@@ -392,8 +392,8 @@ export const Insight = ({ sliceName }: { sliceName: string }) => {
 ### Recipe 7: Migrating `page/` to the Route Chain
 
 A route file used to be a default function beside named exports (`pageConfig`, `head`, `generateHead`, `Loading`,
-`fonts`, …). It is now one chain, and the chain is also what publishes a screen to agents. The legacy shape still
-loads and logs one warning per file at boot (`… uses the legacy route shape …`); migrate file by file, then run
+`fonts`, …). It is now one chain, and the chain is also what publishes a screen to agents. The legacy shape fails
+the build and the load (`… has no route chain as its default export …`); migrate every file, then run
 `bun run akan verify <app>`.
 
 ```tsx

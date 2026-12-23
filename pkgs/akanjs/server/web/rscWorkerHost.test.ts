@@ -1007,7 +1007,7 @@ describe("RscWorker route head", () => {
     });
   }, 20_000);
 
-  test("renders whole when a kept layout declares the param or the query value that moved, or declares nothing", async () => {
+  test("renders whole when a kept layout declares the param or the query value that moved", async () => {
     await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
       const otherOrg = await render(
         "http://localhost/en/org/2/x",
@@ -1021,12 +1021,6 @@ describe("RscWorker route head", () => {
         stateOf("query/board", "http://localhost/en/query/board?tab=a", { headKey: sectionHead("b") }),
       );
       expect(otherTab.trace).toMatchObject({ partial: "full", partialReason: "search-changed" });
-
-      const legacyLayout = await render(
-        "http://localhost/en/shelf/1/y",
-        stateOf("shelf/:shelfId/:bookId", "http://localhost/en/shelf/1/x"),
-      );
-      expect(legacyLayout.trace).toMatchObject({ partial: "full", partialReason: "params-changed" });
     });
   }, 20_000);
 

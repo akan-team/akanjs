@@ -47,9 +47,8 @@ describe("RscWorker render scope", () => {
     });
   }, 20_000);
 
-  test("covers a legacy page module and a component React renders after the shell", async () => {
+  test("covers a component React renders after the shell", async () => {
     await withRenderScopeWorker(async (render) => {
-      expect(await render("http://localhost/en/legacy")).toContain("legacy refused base.error.mutationInRender");
       expect(await render("http://localhost/en/streamed")).toContain("late scope true");
     });
   }, 20_000);

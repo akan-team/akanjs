@@ -19,7 +19,7 @@ lib pages, `devOnly`: `pageRule`.
 - **A route file exports one chain** — `page()`, `layout()` in a `_layout.tsx`, `rootLayout()` in a root
   `_layout.tsx` — and every setting is a stage (`.param`, `.search`, `.config`, `.guard`, `.head`, `.loading`;
   `.notFound` / `.error` on layouts; `.fonts` / `.theme` / `.manifest` / … on the root; `.prompt` / `.app` on a page).
-  A named export beside it fails the build, and the legacy `export default async function Page` is never written anew.
+  A named export beside it, or a default function in place of the chain, fails the build.
 - **Name every `[x]` segment with `.param("x", Type)`** and read query keys only via `.search("k", Type)`; a layout
   may declare a subset. `akan sync` reads the names off the `export default` chain itself, so it refuses a chain bound
   to a variable first and a `[x]` folder whose page declares no `.param("x")`. `lang` is never declared — every stage

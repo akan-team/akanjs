@@ -23,7 +23,7 @@ describe("BuildBatchRunner", () => {
     await writeText(path.join(appDir, "env/env.client.ts"), "export const env = {} as const;\n");
     await writeText(
       path.join(appDir, "page/_index.tsx"),
-      'import { gone } from "./not-there";\nexport default gone;\n',
+      'import { gone } from "./not-there";\nimport { page } from "akanjs/client";\nexport default page().render(() => gone);\n',
     );
 
     const result = await new BuildBatchRunner({ workspaceRoot: root, cwd: appDir }).run({

@@ -28,6 +28,7 @@ const pageInput = ({ pathRoute, params }: NonNullable<ReturnType<typeof RouteTre
 });
 
 const passthroughModule = async () => ({ default: ({ children }: { children: ReactNode }) => children });
+const passthroughLayout = async () => ({ default: layout().render(({ children }) => children) });
 
 const buildDocsApiRoutes = (
   rootExports: Record<string, unknown> = {},
@@ -40,9 +41,9 @@ const buildDocsApiRoutes = (
       ...rootExports,
     }),
     "./docs/_layout.tsx": async () => ({
-      default: ({ children }: { children: ReactNode }) => <section>docs:{children}</section>,
+      default: layout().render(({ children }) => <section>docs:{children}</section>),
     }),
-    "./docs/api.tsx": async () => ({ default: () => <article>api</article> }),
+    "./docs/api.tsx": async () => ({ default: page().render(() => <article>api</article>) }),
   }).build();
 
 function containsElementType(node: ReactNode, type: unknown): boolean {
@@ -80,7 +81,7 @@ describe("RouteTreeBuilder implicit locale", () => {
   test("matches locale-prefixed routes", () => {
     const routes = new RouteTreeBuilder({
       "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
-      "./foo.tsx": async () => ({ default: () => null }),
+      "./foo.tsx": async () => ({ default: page().render(() => null) }),
     }).build();
 
     const matched = RouteTreeBuilder.match("/ko/foo", routes);
@@ -107,8 +108,12 @@ describe("RouteTreeBuilder implicit locale", () => {
           default: ({ children }: { children: ReactNode }) => children,
           head: <title>Foo</title>,
         }),
-        "./foo/bar.tsx": async () => ({ default: () => null }),
-        "./foo/baz.tsx": async () => ({ default: () => null, head: <meta name="description" content="Baz" /> }),
+        "./foo/bar.tsx": async () => ({ default: page().render(() => null) }),
+        "./foo/baz.tsx": async () => ({
+          default: page()
+            .head(<meta name="description" content="Baz" />)
+            .render(() => null),
+        }),
       }).build();
       const bar = RouteTreeBuilder.match("/ko/foo/bar", routes);
       const baz = RouteTreeBuilder.match("/ko/foo/baz", routes);
@@ -135,17 +140,19 @@ describe("RouteTreeBuilder implicit locale", () => {
         head: <title>Root</title>,
       }),
       "./org/_layout.tsx": async () => ({
-        default: ({ children }: { children: ReactNode }) => children,
-        generateHead: async () => {
-          throw new Error("Access denied by guard: User");
-        },
+        default: layout()
+          .head(async () => {
+            throw new Error("Access denied by guard: User");
+          })
+          .render(({ children }) => children),
       }),
-      "./org/home.tsx": async () => ({ default: () => null }),
+      "./org/home.tsx": async () => ({ default: page().render(() => null) }),
       "./moved.tsx": async () => ({
-        default: () => null,
-        generateHead: () => {
-          throw Object.assign(new Error("Redirect to /en/new"), { digest: "AKAN_REDIRECT" });
-        },
+        default: page()
+          .head(() => {
+            throw Object.assign(new Error("Redirect to /en/new"), { digest: "AKAN_REDIRECT" });
+          })
+          .render(() => null),
       }),
     }).build();
     const org = RouteTreeBuilder.match("/en/org/home", routes);
@@ -163,7 +170,7 @@ describe("RouteTreeBuilder implicit locale", () => {
         head: "root",
         wsConnect: false,
       }),
-      "./foo.tsx": async () => ({ default: () => null }),
+      "./foo.tsx": async () => ({ default: page().render(() => null) }),
     }).build();
     const matched = RouteTreeBuilder.match("/ko/foo", routes);
 
@@ -177,12 +184,14 @@ describe("RouteTreeBuilder implicit locale", () => {
         pageConfig: { safeArea: true, topInset: 48 },
       }),
       "./foo/_layout.tsx": async () => ({
-        default: ({ children }: { children: ReactNode }) => children,
-        pageConfig: { bottomInset: 64 },
+        default: layout()
+          .config({ bottomInset: 64 })
+          .render(({ children }) => children),
       }),
       "./foo/detail.tsx": async () => ({
-        default: () => null,
-        pageConfig: { topInset: 96, transition: "stack" },
+        default: page()
+          .config({ topInset: 96, transition: "stack" })
+          .render(() => null),
       }),
     }).build();
     const matched = RouteTreeBuilder.match("/ko/foo/detail", routes);
@@ -207,7 +216,7 @@ describe("RouteTreeBuilder implicit locale", () => {
         default: ({ children }: { children: ReactNode }) => children,
         generateHead: () => null,
       }),
-      "./foo.tsx": async () => ({ default: () => null }),
+      "./foo.tsx": async () => ({ default: page().render(() => null) }),
     }).build();
     const matched = RouteTreeBuilder.match("/ko/foo", routes);
     if (!matched) throw new Error("route did not match");
@@ -229,20 +238,22 @@ describe("RouteTreeBuilder implicit locale", () => {
         ),
       }),
       "./docs/_layout.tsx": async () => ({
-        default: ({ children }: { children: ReactNode }) => children,
-        head: (
-          <>
-            <title>Docs Layout</title>
-            <meta name="description" content="Docs layout description" />
-          </>
-        ),
+        default: layout()
+          .head(
+            <>
+              <title>Docs Layout</title>
+              <meta name="description" content="Docs layout description" />
+            </>,
+          )
+          .render(({ children }) => children),
       }),
       "./docs/guide.tsx": async () => ({
-        default: () => null,
-        head: <title>Guide</title>,
+        default: page()
+          .head(<title>Guide</title>)
+          .render(() => null),
       }),
       "./docs/reference.tsx": async () => ({
-        default: () => null,
+        default: page().render(() => null),
       }),
     }).build();
     const guide = RouteTreeBuilder.match("/ko/docs/guide", routes);
@@ -276,12 +287,17 @@ describe("RouteTreeBuilder implicit locale", () => {
           </>
         ),
       }),
-      "./docs/guide.tsx": async () => ({ default: () => null, head: <title>Guide</title> }),
-      "./docs/api.tsx": async () => ({
-        default: () => null,
-        head: <link rel="canonical" href="https://example.com/docs/api" />,
+      "./docs/guide.tsx": async () => ({
+        default: page()
+          .head(<title>Guide</title>)
+          .render(() => null),
       }),
-      "./about.tsx": async () => ({ default: () => null }),
+      "./docs/api.tsx": async () => ({
+        default: page()
+          .head(<link rel="canonical" href="https://example.com/docs/api" />)
+          .render(() => null),
+      }),
+      "./about.tsx": async () => ({ default: page().render(() => null) }),
     }).build();
     const headHtml = async (pathname: string) => {
       const matched = RouteTreeBuilder.match(pathname, routes);
@@ -310,7 +326,11 @@ describe("RouteTreeBuilder implicit locale", () => {
       "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
       "./(marketing)/about.tsx": async () => {
         loadCount += 1;
-        return { default: () => null, head: "about" };
+        return {
+          default: page()
+            .head("about")
+            .render(() => null),
+        };
       },
     }).build();
     const matched = RouteTreeBuilder.match("/ko/about", routes);
@@ -331,37 +351,45 @@ describe("RouteTreeBuilder implicit locale", () => {
   test("rejects duplicate route patterns and unsupported page exports", async () => {
     expect(() =>
       new RouteTreeBuilder({
-        "./users/[id].tsx": async () => ({ default: () => null }),
-        "./users/:id.tsx": async () => ({ default: () => null }),
+        "./users/[id].tsx": async () => ({
+          default: page()
+            .param("id", String)
+            .render(() => null),
+        }),
+        "./users/:id.tsx": async () => ({
+          default: page()
+            .param("id", String)
+            .render(() => null),
+        }),
       }).build(),
     ).toThrow();
 
     const routes = new RouteTreeBuilder({
-      "./bad.tsx": async () => ({ default: () => null, loader: () => null }) as never,
+      "./bad.tsx": async () => ({ default: page().render(() => null), loader: () => null }) as never,
     }).build();
     const matched = RouteTreeBuilder.match("/ko/bad", routes);
 
     await expect(matched && RouteElementComposer.resolveHead(pageInput(matched))).rejects.toThrow(
-      '[route-convention] unsupported export "loader"',
+      "[route-convention] ./bad.tsx exports loader beside its page() chain",
     );
     await expect(matched && RouteElementComposer.resolveHead(pageInput(matched))).rejects.toMatchObject({
-      code: "invalidRoute",
+      code: "invalidRouteModule",
     });
 
     const routesWithBadFallback = new RouteTreeBuilder({
-      "./bad-fallback.tsx": async () => ({ default: () => null, NotFound: () => null }) as never,
+      "./bad-fallback.tsx": async () => ({ default: page().render(() => null), NotFound: () => null }) as never,
     }).build();
     const badFallback = RouteTreeBuilder.match("/ko/bad-fallback", routesWithBadFallback);
     await expect(badFallback && RouteElementComposer.resolveHead(pageInput(badFallback))).rejects.toThrow(
-      '[route-convention] unsupported export "NotFound"',
+      "[route-convention] ./bad-fallback.tsx exports NotFound beside its page() chain",
     );
 
     const routesWithMetadata = new RouteTreeBuilder({
-      "./with-metadata.tsx": async () => ({ default: () => null, metadata: { title: "x" } }) as never,
+      "./with-metadata.tsx": async () => ({ default: page().render(() => null), metadata: { title: "x" } }) as never,
     }).build();
     const withMetadata = RouteTreeBuilder.match("/ko/with-metadata", routesWithMetadata);
     await expect(withMetadata && RouteElementComposer.resolveHead(pageInput(withMetadata))).rejects.toThrow(
-      '[route-convention] unsupported export "metadata"',
+      "[route-convention] ./with-metadata.tsx exports metadata beside its page() chain",
     );
   });
 
@@ -502,17 +530,16 @@ describe("RouteTreeBuilder implicit locale", () => {
         NotFound: ({ pathname }: { pathname: string }) => <p>root missing {pathname}</p>,
       }),
       "./docs/_layout.tsx": async () => ({
-        default: ({ children }: { children: ReactNode }) => <section>docs:{children}</section>,
-        NotFound: ({ pathname, params }: { pathname: string; params: Record<string, string> }) => (
-          <p>
-            docs missing {params.lang}:{pathname}
-          </p>
-        ),
-        Error: ({ error }: { error?: unknown }) => (
-          <p>docs error {error instanceof Error ? error.message : "unknown"}</p>
-        ),
+        default: layout()
+          .notFound(({ pathname, params }) => (
+            <p>
+              docs missing {params.lang}:{pathname}
+            </p>
+          ))
+          .error(({ error }) => <p>docs error {error instanceof Error ? error.message : "unknown"}</p>)
+          .render(({ children }) => <section>docs:{children}</section>),
       }),
-      "./docs/guide.tsx": async () => ({ default: () => <article>guide</article> }),
+      "./docs/guide.tsx": async () => ({ default: page().render(() => <article>guide</article>) }),
     });
     const routes = builder.build();
     const matched = RouteTreeBuilder.match("/ko/docs/guide", routes);
@@ -593,11 +620,19 @@ describe("a page's .loading(…, { atPress })", () => {
   const buildChatRoutes = (option?: { atPress: boolean | { delayMs: number } }) =>
     new RouteTreeBuilder({
       "./__root_layout.tsx": passthroughModule,
-      "./chat/_layout.tsx": passthroughModule,
+      "./chat/_layout.tsx": passthroughLayout,
       "./chat/[channelId].tsx": chatPage(option),
-      "./chat/new.tsx": async () => ({ default: () => <article>new</article> }),
-      "./[section]/archive.tsx": async () => ({ default: () => <article>archive</article> }),
-      "./mail/[mailId].tsx": async () => ({ default: () => <article>mail</article> }),
+      "./chat/new.tsx": async () => ({ default: page().render(() => <article>new</article>) }),
+      "./[section]/archive.tsx": async () => ({
+        default: page()
+          .param("section", String)
+          .render(() => <article>archive</article>),
+      }),
+      "./mail/[mailId].tsx": async () => ({
+        default: page()
+          .param("mailId", String)
+          .render(() => <article>mail</article>),
+      }),
     } as never).build();
   const composed = async (option?: { atPress: boolean | { delayMs: number } }, suffix = false) => {
     const matched = RouteTreeBuilder.match("/en/chat/a", buildChatRoutes(option));
@@ -711,9 +746,13 @@ describe("RouteTreeBuilder _overrides", () => {
     new RouteTreeBuilder({
       "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
       "./_overrides.tsx": async () => overridesWrapperModule({ Modal: BrandModal }),
-      "./foo.tsx": async () => ({ default: () => <Widget open onCancel={() => {}} title="FOO" /> }),
+      "./foo.tsx": async () => ({
+        default: page().render(() => <Widget open onCancel={() => {}} title="FOO" />),
+      }),
       "./(admin)/_overrides.tsx": async () => overridesWrapperModule({ Modal: InnerModal }),
-      "./(admin)/panel.tsx": async () => ({ default: () => <Widget open onCancel={() => {}} title="PANEL" /> }),
+      "./(admin)/panel.tsx": async () => ({
+        default: page().render(() => <Widget open onCancel={() => {}} title="PANEL" />),
+      }),
     }).build();
 
   async function renderMatched(routes: ReturnType<typeof buildOverrideTree>, pathname: string): Promise<string> {
@@ -750,7 +789,7 @@ describe("RouteTreeBuilder _overrides", () => {
     const routes = new RouteTreeBuilder({
       "./__root_layout.tsx": async () => shellLayoutModule("SHELL"),
       "./_overrides.tsx": async () => overridesWrapperModule({ Modal: BrandModal }),
-      "./foo.tsx": async () => ({ default: () => null }),
+      "./foo.tsx": async () => ({ default: page().render(() => null) }),
     }).build();
     const html = await renderMatched(routes, "/ko/foo");
     expect(html).toContain("SHELL");
@@ -762,10 +801,14 @@ describe("RouteTreeBuilder _overrides", () => {
     const routes = new RouteTreeBuilder({
       "./__root_layout.tsx": async () => shellLayoutModule("SHELL"),
       "./_overrides.tsx": async () => overridesWrapperModule({ Modal: BrandModal }),
-      "./(ws)/_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
-      "./(ws)/chat.tsx": async () => ({ default: () => <Widget open onCancel={() => {}} title="CHAT" /> }),
+      "./(ws)/_layout.tsx": passthroughLayout,
+      "./(ws)/chat.tsx": async () => ({
+        default: page().render(() => <Widget open onCancel={() => {}} title="CHAT" />),
+      }),
       "./(ws)/pageBlock/_overrides.tsx": async () => overridesWrapperModule({ Modal: InnerModal }),
-      "./(ws)/pageBlock/edit.tsx": async () => ({ default: () => <Widget open onCancel={() => {}} title="EDIT" /> }),
+      "./(ws)/pageBlock/edit.tsx": async () => ({
+        default: page().render(() => <Widget open onCancel={() => {}} title="EDIT" />),
+      }),
     }).build();
     const stackOf = (pathname: string) => {
       const matched = RouteTreeBuilder.match(pathname, routes);
@@ -789,8 +832,8 @@ describe("RouteTreeBuilder _overrides", () => {
     const routes = new RouteTreeBuilder({
       "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
       "./_overrides.tsx": async () => overridesWrapperModule({ Modal: BrandModal }),
-      "./(canvas)/_layout.tsx": async () => shellLayoutModule("CANVAS"),
-      "./(canvas)/board.tsx": async () => ({ default: () => null }),
+      "./(canvas)/_layout.tsx": async () => ({ default: layout().render(shellLayoutModule("CANVAS").default) }),
+      "./(canvas)/board.tsx": async () => ({ default: page().render(() => null) }),
     }).build();
     const html = await renderMatched(routes, "/ko/board");
     expect(html).toContain("CANVAS");

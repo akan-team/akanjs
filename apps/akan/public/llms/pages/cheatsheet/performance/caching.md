@@ -187,7 +187,7 @@ Shares an entry with
 
 **The page still reads the full query.** `.search()` reads the URL as requested and `window.location` keeps every parameter. A guard's `request.path`, `usePathCtx().location` and `usePageLocation()` carry the sorted URL the server renders with, the hooks until the first navigation.
 
-**Some pages keep the query as requested.** A page or layout with `.config({ canonicalQuery: false })`, one that declares a tracking parameter with `.search("utm_source", String)`, and a legacy default-function page keep one entry per query as asked.
+**Some pages keep the query as requested.** A page or layout with `.config({ canonicalQuery: false })` and one that declares a tracking parameter with `.search("utm_source", String)` keep one entry per query as asked.
 
 Which One?
 

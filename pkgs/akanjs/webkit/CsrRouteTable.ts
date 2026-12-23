@@ -1,5 +1,4 @@
 import {
-  assertGuardOnChain,
   type Device,
   getExplicitPageConfigKeys,
   insetBreakpoints,
@@ -369,16 +368,17 @@ export class CsrRouteTable {
   }
 
   static #loadedOf(key: string, loaded: RouteModuleSource, check: (resolved: ResolvedRouteModule) => void) {
-    const { kind, pattern } = parseRouteModuleKey(key);
+    const { kind, pattern, isInternalRootLayout } = parseRouteModuleKey(key);
     const resolved =
-      kind === "overrides" ? { module: loaded as RouteModule } : resolveRouteModule(loaded, key, { kind, pattern });
+      kind === "overrides" || isInternalRootLayout
+        ? { module: loaded as RouteModule }
+        : resolveRouteModule(loaded, key, { kind, pattern });
     check(resolved);
     return resolved.module;
   }
 
   static #check(key: string, resolved: ResolvedRouteModule) {
     CsrRouteTable.#validateRouteModuleExports(key, resolved.module);
-    if (!parseRouteModuleKey(key).isInternalRootLayout) assertGuardOnChain(key, resolved);
     validatePageConfig(key, (resolved.module as RouteModuleWithConfig).pageConfig);
   }
 

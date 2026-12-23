@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { rename } from "node:fs/promises";
 import { isAbsolute, resolve, sep } from "node:path";
 import { getEnv } from "akanjs/base";
-import { Try } from "akanjs/server";
 import { adapt } from "akanjs/service";
 import { Err } from "../../lib/dict";
 import type { ModulesOptions } from "../../lib/option";
@@ -138,10 +137,14 @@ export class BlobStorageApi
     );
     return pastePath;
   }
-  @Try()
   async deleteDataByPath(path: string) {
-    await Bun.file(this.#resolveFilePath(path)).delete();
-    return true;
+    try {
+      await Bun.file(this.#resolveFilePath(path)).delete();
+      return true;
+    } catch (error) {
+      this.logger.warn(`deleteDataByPath failed: ${error}`);
+      return false;
+    }
   }
   presignDownload(_path: string, _expiresInSec: number, _opts?: { filename?: string }) {
     return null;
@@ -153,12 +156,15 @@ export class BlobStorageApi
     const file = Bun.file(this.#resolveFilePath(path));
     return (await file.exists()) ? file.size : null;
   }
-  @Try()
   async deleteData(url: string) {
-    const basePath = this.#localPathToUrl("");
-    if (!url.startsWith(basePath)) throw new Err("util.error.invalidBaseUrlForDelete");
-    const path = url.replace(basePath, "");
-    await this.deleteDataByPath(path);
-    return true;
+    try {
+      const basePath = this.#localPathToUrl("");
+      if (!url.startsWith(basePath)) throw new Err("util.error.invalidBaseUrlForDelete");
+      const path = url.replace(basePath, "");
+      return await this.deleteDataByPath(path);
+    } catch (error) {
+      this.logger.warn(`deleteData failed: ${error}`);
+      return false;
+    }
   }
 }

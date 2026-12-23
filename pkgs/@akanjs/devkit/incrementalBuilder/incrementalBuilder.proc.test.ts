@@ -9,6 +9,9 @@ const track = tempRoots();
 
 const crashWindowMs = 2_000;
 
+const pageRendering = (node: string, imports = "") =>
+  `import { page } from "akanjs/client";\n${imports}export default page().render(() => ${node});\n`;
+
 //? Inside the checkout: with no node_modules above it, `Bun.resolveSync` blocks the builder on an npm download.
 const tempApp = async () => track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
 
@@ -152,7 +155,7 @@ process.once("disconnect", () => {});
 process.send({ type: "build-batch-result", data: { generation, errors, artifact: {}, optimizedFonts: { css: "", files: [] } } });
 `,
     );
-    await writeText(path.join(appDir, "page/_index.tsx"), "export default () => null;\n");
+    await writeText(path.join(appDir, "page/_index.tsx"), pageRendering("null"));
     const messages: BuilderMessage[] = [];
     const proc = Bun.spawn(["bun", path.join(import.meta.dir, "incrementalBuilder.proc.ts")], {
       cwd: appDir,
@@ -364,7 +367,7 @@ process.once("disconnect", () => {});
 process.send({ type: "build-batch-result", data: { generation, errors: {}, artifact: {}, optimizedFonts: { css: "", files: [] } } });
 `,
     );
-    await writeText(path.join(appDir, "page/_index.tsx"), "export default () => null;\n");
+    await writeText(path.join(appDir, "page/_index.tsx"), pageRendering("null"));
     const messages: BuilderMessage[] = [];
     const proc = Bun.spawn(["bun", path.join(import.meta.dir, "incrementalBuilder.proc.ts")], {
       cwd: appDir,
@@ -424,7 +427,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
 process.off("disconnect", orphaned);
 `,
     );
-    await writeText(path.join(appDir, "page/_index.tsx"), "export default () => null;\n");
+    await writeText(path.join(appDir, "page/_index.tsx"), pageRendering("null"));
     const messages: BuilderMessage[] = [];
     const proc = Bun.spawn(["bun", path.join(import.meta.dir, "incrementalBuilder.proc.ts")], {
       cwd: appDir,
@@ -484,7 +487,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
 `,
     );
     const page = path.join(appDir, "page/_index.tsx");
-    await writeText(page, 'import { Card } from "../ui/Card";\nexport default Card;\n');
+    await writeText(page, pageRendering("<Card />", 'import { Card } from "../ui/Card";\n'));
     await writeText(path.join(appDir, "ui/Card.tsx"), '"use client";\nexport const Card = () => null;\n');
 
     const messages: BuilderMessage[] = [];
@@ -551,7 +554,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
 `,
     );
     const page = path.join(appDir, "page/_index.tsx");
-    await writeText(page, 'import { Card } from "../ui/Card";\nexport default Card;\n');
+    await writeText(page, pageRendering("<Card />", 'import { Card } from "../ui/Card";\n'));
     await writeText(path.join(appDir, "ui/Card.tsx"), '"use client";\nexport const Card = () => null;\n');
 
     const messages: BuilderMessage[] = [];
@@ -612,7 +615,7 @@ else {
     );
     await writeText(path.join(appDir, "env/env.client.ts"), "export const env = {} as const;\n");
     const page = path.join(appDir, "page/_index.tsx");
-    await writeText(page, 'import { Card } from "../ui/Card";\nexport default Card;\n');
+    await writeText(page, pageRendering("<Card />", 'import { Card } from "../ui/Card";\n'));
     await writeText(path.join(appDir, "ui/Card.tsx"), '"use client";\nexport const Card = () => null;\n');
 
     const messages: BuilderMessage[] = [];
@@ -760,7 +763,7 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
     );
     const page = path.join(appDir, "page/_index.tsx");
     const signal = path.join(appDir, "lib/demo/demo.signal.ts");
-    await writeText(page, "export default () => null;\n");
+    await writeText(page, pageRendering("null"));
     await writeText(signal, "export const signal = 0;\n");
     await writeText(
       path.join(appDir, "tsconfig.json"),
@@ -801,11 +804,11 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
       await until(proc, "boot-armed", () => messages.some((message) => message.type === "boot-armed"));
       await writeText(signal, "export const signal = 1;\n");
       await until(proc, "the signal save's pages status", () => pagesStatuses().length === 1);
-      await writeText(page, "export default () => 1;\n");
+      await writeText(page, pageRendering("1"));
       await until(proc, "the next save's pages status", () => pagesStatuses().length === 2);
-      await writeText(page, "export default () => 2;\n");
+      await writeText(page, pageRendering("2"));
       await until(proc, "the third save's pages status", () => pagesStatuses().length === 3);
-      await writeText(page, "export default () => 3;\n");
+      await writeText(page, pageRendering("3"));
       await until(proc, "the fourth save's pages status", () => pagesStatuses().length === 4);
     } finally {
       proc.kill();
@@ -833,7 +836,7 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
 `,
     );
     const page = path.join(appDir, "page/_index.tsx");
-    await writeText(page, "export default () => null;\n");
+    await writeText(page, pageRendering("null"));
     const messages: BuilderMessage[] = [];
     const proc = Bun.spawn(["bun", path.join(import.meta.dir, "incrementalBuilder.proc.ts")], {
       cwd: appDir,
@@ -867,9 +870,9 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
       //? Degraded mode sends boot-armed before its watcher starts, and a save made before then is never seen.
       await until(proc, "the degraded watcher's log line", () => stdout.includes("[degraded] watching"));
       await writeText(fixed, "");
-      await writeText(page, "export default () => 1;\n");
+      await writeText(page, pageRendering("1"));
       await until(proc, "the recovered builder's boot-armed", () => sent("boot-armed").length === 2);
-      await writeText(page, "export default () => 2;\n");
+      await writeText(page, pageRendering("2"));
       await until(proc, "the recovered builder's invalidate", () =>
         messages.some((message) => message.type === "invalidate" && message.generation === 9),
       );

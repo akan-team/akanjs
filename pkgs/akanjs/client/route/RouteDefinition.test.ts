@@ -7,7 +7,7 @@ import type { LayoutModule, PageModule, PageProps } from "../csrTypes";
 import { AkanNotFoundError } from "../router";
 import { ScreenBreakpoint } from "../screenBreakpoint";
 import { Translator } from "../translator";
-import { assertGuardOnChain, isRouteDefinition, resolveRouteModule } from "./resolveRouteModule";
+import { isRouteDefinition, resolveRouteModule } from "./resolveRouteModule";
 import { RouteArgError, RouteArgPending } from "./routeArgs";
 import { layout, page, rootLayout } from "./routeBuilders";
 import { RouteDefinition, routeLoadingAtPressMarker } from "./RouteDefinition";
@@ -180,29 +180,15 @@ describe("page() chain", () => {
     expect(() => page().param("id", ID).param("id", ID)).toThrow('declares "id" twice');
   });
 
-  test("passes a legacy module through untouched", () => {
-    const legacy = { default: () => null, pageConfig: { transition: "fade" as const } };
-    const resolved = resolveRouteModule(legacy as never, "./legacy.tsx", { kind: "page" });
-    expect(resolved.module).toBe(legacy as never);
-    expect(resolved.definition).toBeUndefined();
-    expect(isRouteDefinition(legacy.default)).toBe(false);
-  });
-
-  test("refuses a guard beside a legacy default, and keeps a chain's", () => {
-    const guard = async () => undefined;
-    const chain = resolveRouteModule(
-      {
-        default: page()
-          .guard(guard)
-          .render(() => null),
-      } as never,
-      "./a.tsx",
+  test("refuses a default function in place of a chain", () => {
+    const plain = { default: () => null, pageConfig: { transition: "fade" as const } };
+    expect(isRouteDefinition(plain.default)).toBe(false);
+    expect(() => resolveRouteModule(plain as never, "./plain.tsx", { kind: "page" })).toThrow(
+      "./plain.tsx has no route chain as its default export; write `export default page()…`",
     );
-    expect(assertGuardOnChain("./a.tsx", chain)).toBe(chain);
-    const legacy = resolveRouteModule({ default: () => null, guard } as never, "./a.tsx");
-    expect(() => assertGuardOnChain("./a.tsx", legacy)).toThrow("exports guard beside a legacy default");
-    const unguarded = resolveRouteModule({ default: () => null } as never, "./a.tsx");
-    expect(assertGuardOnChain("./a.tsx", unguarded)).toBe(unguarded);
+    expect(() => resolveRouteModule({ default: () => null } as never, "./_layout.tsx", { kind: "layout" })).toThrow(
+      "write `export default layout()…`",
+    );
   });
 });
 

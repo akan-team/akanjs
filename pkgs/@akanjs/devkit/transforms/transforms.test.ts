@@ -566,11 +566,14 @@ describe("BarrelAnalyzer and rewriteBarrelImports", () => {
   test("rewrites akanjs/server value imports to leaf subpaths", async () => {
     const analyzer = fakeAnalyzer([
       ["AkanOption", { subpath: "akanjs/server/akanOption", originalName: "AkanOption" }],
-      ["Try", { subpath: "akanjs/server/decorators", originalName: "Try" }],
+      [
+        "ProcessMetricsCollector",
+        { subpath: "akanjs/server/processMetricsCollector", originalName: "ProcessMetricsCollector" },
+      ],
     ]);
 
     const rewritten = await rewriteBarrelImports(
-      'import { AkanOption, Try } from "akanjs/server";\nexport const option = new AkanOption();\n',
+      'import { AkanOption, ProcessMetricsCollector } from "akanjs/server";\nexport const option = new AkanOption();\n',
       ["akanjs/server"],
       analyzer,
     );
@@ -578,7 +581,7 @@ describe("BarrelAnalyzer and rewriteBarrelImports", () => {
     expect(rewritten).toBe(
       [
         'import { AkanOption } from "akanjs/server/akanOption";',
-        'import { Try } from "akanjs/server/decorators";',
+        'import { ProcessMetricsCollector } from "akanjs/server/processMetricsCollector";',
         "export const option = new AkanOption();\n",
       ].join("\n"),
     );

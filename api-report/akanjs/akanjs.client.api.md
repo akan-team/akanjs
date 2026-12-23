@@ -1003,12 +1003,12 @@ export interface RouteRender {
     getLayoutViewport?: () => PromiseOrObject<RouteViewport | undefined>;
     getLayoutManifest?: () => PromiseOrObject<WebAppManifest | undefined>;
     getRouteDefinition?: () => PromiseOrObject<RouteDefinition | undefined>;
-    getSearchNames?: () => PromiseOrObject<string[] | undefined>;
+    getSearchNames?: () => PromiseOrObject<string[]>;
     getBreakpointWatch?: () => PromiseOrObject<null | {
         drawn: Partial<Record<TailwindBreakpoint, boolean>>;
         scope: "all" | "page";
     }>;
-    getParamNames?: () => PromiseOrObject<string[] | undefined>;
+    getParamNames?: () => PromiseOrObject<string[]>;
 }
 
 export type RouteSearchType = RouteArgType | [
@@ -1260,8 +1260,6 @@ export interface WebAppManifestIcon {
     [key: string]: unknown;
 }
 
-export declare const assertGuardOnChain: (label: string, resolved: ResolvedRouteModule) => ResolvedRouteModule;
-
 export declare const authTokenKey: () => string;
 
 export declare const breakpointAt: (widthPx: number) => InsetBreakpoint;
@@ -1477,7 +1475,9 @@ export declare const resetAuth: () => void;
 
 export declare const resolvePageState: ({ configChain, path, basePath, platform, deviceSafeArea, cssSafeArea, width, }: ResolvePageStateOptions) => PageState;
 
-export declare const resolveRouteModule: (mod: RouteModuleSource, key: string, { kind, pattern }?: ResolveRouteModuleOption) => ResolvedRouteModule;
+export declare const resolveRouteModule: (mod: RouteModuleSource, key: string, { kind, pattern }?: ResolveRouteModuleOption) => ResolvedRouteModule & {
+    definition: RouteDefinition;
+};
 
 export declare const resolveServerUrl: (url: string) => string;
 

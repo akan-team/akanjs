@@ -6,22 +6,8 @@ const validate = (source: string, kind: "page" | "layout", rootLayout = false) =
   RouteSourceValidator.validateRouteSourceExports(source, `page/_${kind}.tsx`, kind, { rootLayout });
 
 describe("RouteSourceValidator", () => {
-  test("accepts every root-layout config export the route tree honors", () => {
-    const source = [
-      "export default function Layout() { return null; }",
-      "export const fonts = [];",
-      "export const manifest = {};",
-      'export const theme = "dark";',
-      "export const reconnect = true;",
-      "export const wsConnect = true;",
-      "export const layoutStyle = {};",
-    ].join("\n");
-
-    expect(() => validate(source, "layout", true)).not.toThrow();
-  });
-
   test("refuses an export only the generated root layout defines on an app's root layout, which it would ignore", () => {
-    const layout = "export default function Layout({ children }) { return children; }";
+    const layout = "export default rootLayout().render(({ children }) => children);";
     for (const source of [
       `${layout}\nexport const LevelBoundary = ({ children }) => children;`,
       `${layout}\nexport { Boundary as LevelBoundary } from "./boundary";`,
@@ -38,21 +24,10 @@ describe("RouteSourceValidator", () => {
   });
 
   test("rejects root-layout-only exports on a nested layout and on a page", () => {
-    const source = ["export default function Layout() { return null; }", "export const wsConnect = true;"].join("\n");
+    const source = ["export default layout().render(() => null);", "export const wsConnect = true;"].join("\n");
 
     expect(() => validate(source, "layout")).toThrow('unsupported export "wsConnect"');
     expect(() => validate(source, "page")).toThrow('unsupported export "wsConnect"');
-  });
-
-  test("reads devOnly off pageConfig without evaluating the module", () => {
-    const source = [
-      "export default function Page() { return null; }",
-      "export const pageConfig = { devOnly: true };",
-    ].join("\n");
-
-    expect(RouteSourceValidator.validateRouteSourceExports(source, "page/_index.tsx", "page")).toEqual({
-      devOnly: true,
-    });
   });
 });
 
@@ -131,14 +106,14 @@ describe("RouteSourceValidator route chains", () => {
     expect(() => chain(renamed.join("\n"), "page", "/")).toThrow('exports its chain through "memo"');
   });
 
-  test("still reads the legacy shape as before, which never takes a guard", () => {
+  test("refuses a default function in place of a chain", () => {
     const source = [
       "export default function Page() { return null; }",
       "export const pageConfig = { devOnly: false };",
     ].join("\n");
-    expect(chain(source, "page", "/")).toEqual({ devOnly: false });
-    expect(() => chain(`${source}\nexport const guard = async () => undefined;`, "page", "/")).toThrow(
-      "exports guard beside a legacy default",
+    expect(() => chain(source, "page", "/")).toThrow("has no route chain as its default export");
+    expect(() => chain("export default function Layout() { return null; }", "layout", "/")).toThrow(
+      "write `export default layout()…`",
     );
   });
 });

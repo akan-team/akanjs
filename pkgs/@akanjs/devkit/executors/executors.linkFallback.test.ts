@@ -22,7 +22,7 @@ const { lstat, mkdir, mkdtemp, readFile, rm, writeFile } = fsPromises;
 const originalEnv = { ...process.env };
 const originalPlatform = process.platform;
 const tempRoots: string[] = [];
-const PAGE_SOURCE = "export default function Page() {\n  return null;\n}\n";
+const PAGE_SOURCE = 'import { page } from "akanjs/client";\nexport default page().render(() => null);\n';
 
 const setPlatform = (platform: NodeJS.Platform) =>
   Object.defineProperty(process, "platform", { value: platform, configurable: true, writable: true });

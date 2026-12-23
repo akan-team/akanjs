@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { type Device, layout as layoutChain, type PathRoute, type RouteRender } from "akanjs/client";
+import { type Device, layout as layoutChain, page as pageChain, type PathRoute, type RouteRender } from "akanjs/client";
 import type { ReactElement, ReactNode } from "react";
 import { RouteTreeBuilder } from "../server/worker/routeTreeBuilder";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 
 const device = { info: { platform: "web" }, topSafeArea: 0, bottomSafeArea: 0 } as unknown as Device;
-const layout = (label: string) => async () => ({ default: () => label });
-const page = (label: string) => async () => ({ default: () => label });
+const rootBoundary = (label: string) => async () => ({ default: () => label });
+const layout = (label: string) => async () => ({ default: layoutChain().render(() => label) });
+const page = (label: string) => async () => ({ default: pageChain().render(() => label) });
 const overrides = (label: string) => async () => ({ default: Object.assign(() => null, { label }) });
 const originalBasePaths = process.env.AKAN_PUBLIC_BASE_PATHS;
 
@@ -56,11 +57,11 @@ afterEach(() => {
 describe("CsrRouteTable lays out a page as the SSR route tree does", () => {
   test("an app whose root layout sits in a route group (page/(app)/_layout.tsx)", async () => {
     const { ssr, csr } = await bothSides({
-      "./(app)/__root_layout.tsx": layout("app-root"),
+      "./(app)/__root_layout.tsx": rootBoundary("app-root"),
       "./(app)/(public)/_layout.tsx": layout("public"),
       "./(app)/(public)/_index.tsx": page("index"),
       "./(app)/(public)/dashboard.tsx": page("dashboard"),
-      "./(app)/(public)/mission/__root_layout.tsx": layout("mission"),
+      "./(app)/(public)/mission/__root_layout.tsx": rootBoundary("mission"),
       "./(app)/(public)/mission/_index.tsx": page("mission"),
     });
     expect(csr).toEqual(ssr);
@@ -73,7 +74,7 @@ describe("CsrRouteTable lays out a page as the SSR route tree does", () => {
   test("an overrides manifest above a grouped root layout stays outside it", async () => {
     const { ssr, csr } = await bothSides({
       "./_overrides.tsx": overrides("overrides"),
-      "./(app)/__root_layout.tsx": layout("app-root"),
+      "./(app)/__root_layout.tsx": rootBoundary("app-root"),
       "./(app)/(public)/_layout.tsx": layout("public"),
       "./(app)/(public)/dashboard.tsx": page("dashboard"),
     });
@@ -83,8 +84,8 @@ describe("CsrRouteTable lays out a page as the SSR route tree does", () => {
 
   test("an app whose root layout is page/_layout.tsx, with a grouped root boundary under it", async () => {
     const { ssr, csr } = await bothSides({
-      "./__root_layout.tsx": layout("root"),
-      "./(tab)/__root_layout.tsx": layout("tab"),
+      "./__root_layout.tsx": rootBoundary("root"),
+      "./(tab)/__root_layout.tsx": rootBoundary("tab"),
       "./(tab)/explore.tsx": page("explore"),
       "./detail/_layout.tsx": layout("detail"),
       "./detail/_index.tsx": page("detail"),
@@ -98,11 +99,11 @@ describe("CsrRouteTable lays out a page as the SSR route tree does", () => {
   test("a basePath's own root layout, with the other basePath's pages left out", async () => {
     const { ssr, csr } = await bothSides(
       {
-        "./admin/__root_layout.tsx": layout("admin-root"),
+        "./admin/__root_layout.tsx": rootBoundary("admin-root"),
         "./admin/users.tsx": page("users"),
         "./admin/settings/_layout.tsx": layout("settings"),
         "./admin/settings/_index.tsx": page("settings"),
-        "./shop/__root_layout.tsx": layout("shop-root"),
+        "./shop/__root_layout.tsx": rootBoundary("shop-root"),
         "./shop/cart.tsx": page("cart"),
       },
       { basePaths: ["admin", "shop"], current: "admin" },
@@ -117,7 +118,7 @@ describe("CsrRouteTable lays out a page as the SSR route tree does", () => {
 
   test("routes a lib syncs in under (libs)/(<lib>) keep the app's root layout", async () => {
     const { ssr, csr } = await bothSides({
-      "./__root_layout.tsx": layout("root"),
+      "./__root_layout.tsx": rootBoundary("root"),
       "./(libs)/(shared)/login/_index.tsx": page("login"),
       "./(libs)/(shared)/oauth/consent.tsx": page("consent"),
       "./_index.tsx": page("index"),
@@ -136,7 +137,7 @@ describe("CsrRouteTable's not-found routes", () => {
     const asked: string[] = [];
     const table = await CsrRouteTable.boot(
       {
-        "./__root_layout.tsx": layout("root"),
+        "./__root_layout.tsx": rootBoundary("root"),
         "./org/_layout.tsx": async () => ({
           default: layoutChain()
             .notFound(({ pathname }) => `no ${pathname}`)
@@ -168,7 +169,7 @@ describe("CsrRouteTable's not-found routes", () => {
   test("with no .notFound() above it, the default page draws under the root layouts alone", async () => {
     const table = await CsrRouteTable.boot(
       {
-        "./__root_layout.tsx": layout("root"),
+        "./__root_layout.tsx": rootBoundary("root"),
         "./admin/_layout.tsx": layout("admin"),
         "./admin/users.tsx": page("users"),
       },
@@ -188,8 +189,12 @@ describe("CsrRouteTable's not-found routes", () => {
 
 describe("CsrRouteTable as the window resizes", () => {
   const context: CsrRouteContext = {
-    "./__root_layout.tsx": layout("root"),
-    "./trips.tsx": async () => ({ default: () => "trips", pageConfig: { topInset: { base: 48, lg: 64 } } }),
+    "./__root_layout.tsx": rootBoundary("root"),
+    "./trips.tsx": async () => ({
+      default: pageChain()
+        .config({ topInset: { base: 48, lg: 64 } })
+        .render(() => "trips"),
+    }),
     "./about.tsx": page("about"),
   };
   const resizeListeners = new Set<() => void>();
@@ -251,7 +256,7 @@ describe("CsrRouteTable reads a layout's `keep`", () => {
     const plain = layoutChain().render(({ children }: { children: ReactNode }) => children);
     const table = await CsrRouteTable.boot(
       {
-        "./__root_layout.tsx": layout("root"),
+        "./__root_layout.tsx": rootBoundary("root"),
         "./home/_layout.tsx": async () => ({ default: kept }),
         "./home/_index.tsx": page("chat"),
         "./home/work/_layout.tsx": async () => ({ default: plain }),

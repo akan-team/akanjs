@@ -185,7 +185,7 @@ What changed
 
 From 4.0.0 To 4.0.1
 
-4.0.1 drops the switches that kept an older release's behaviour. A deployment that set one changes as below.
+4.0.1 drops the switches and shapes that kept an older release's behaviour. Code or a deployment still using one changes as below.
 
 Instead
 
@@ -196,6 +196,10 @@ Instead
 - AKAN_PUBLIC_LOG_LEVEL=log, LogLevelInput, Logger.normalizeLevel: `info` and `LogLevel`. The log query's `level=log` matches nothing.
 
 - SYNC_DOMAIN: `AKAN_PUBLIC_SYNC_NAVIGATION`.
+
+- export default function Page, assertGuardOnChain: Fails the build and the load. Write one `page()`, `layout()` or `rootLayout()` chain; each named export is a stage.
+
+- @Try(), MethodWrapDecorator: Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
 
 Verify
 

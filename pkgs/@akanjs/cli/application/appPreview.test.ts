@@ -8,6 +8,11 @@ import { PreviewView } from "@akanjs/devkit/preview";
 import type { AkanLocalePrefix, LogRecord } from "akanjs/common";
 import { AppPreview, type AppPreviewPage, type AppPreviewReport } from "./appPreview";
 
+const routeInfo: AppRouteSource["info"] = {
+  devOnly: false,
+  chain: { kind: "page", params: [], apps: [], search: [], guarded: false },
+};
+
 const i18n = { defaultLocale: "en", locales: ["en", "ko"] };
 const dev = "http://localhost:8282";
 
@@ -353,7 +358,7 @@ describe("AppPreview.planOf", () => {
 describe("AppPreview.changedPages", () => {
   const pageDir = "/repo/apps/demo/page";
   const sourcesOf = (files: string[]): AppRouteSource[] =>
-    files.map((file) => ({ key: `./${file}`, absPath: `${pageDir}/${file}`, info: { devOnly: false } }));
+    files.map((file) => ({ key: `./${file}`, absPath: `${pageDir}/${file}`, info: routeInfo }));
   const sources = sourcesOf([
     "_layout.tsx",
     "_index.tsx",
@@ -706,7 +711,7 @@ describe("AppPreview.run", () => {
         getDevPort: async () => server.port,
         getConfig: async () => ({ i18n, api: { prefix: "/api" } }),
         getRouteSources: async () =>
-          files.map((file) => ({ key: `./${file}`, absPath: path.join(pageDir, file), info: { devOnly: false } })),
+          files.map((file) => ({ key: `./${file}`, absPath: path.join(pageDir, file), info: routeInfo })),
       } as unknown as App;
       const report = await AppPreview.run(app, { changed: true, csr: true, paths: ["/openapi.json"] });
       const origin = `http://localhost:${server.port}`;

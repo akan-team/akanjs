@@ -200,15 +200,14 @@ export interface RouteRender {
   getLayoutManifest?: () => PromiseOrObject<WebAppManifest | undefined>;
   /** The `page()` chain behind a page render, when it was declared as one — what a page prompt is read off. */
   getRouteDefinition?: () => PromiseOrObject<RouteDefinition | undefined>;
-  /** The query names the level reads; `undefined` for a legacy module, which receives every one. */
-  getSearchNames?: () => PromiseOrObject<string[] | undefined>;
+  getSearchNames?: () => PromiseOrObject<string[]>;
   /** A server level's `.breakpoint()`s with what each reads in this request, for the watch drawn beside its output. */
   getBreakpointWatch?: () => PromiseOrObject<{
     drawn: Partial<Record<TailwindBreakpoint, boolean>>;
     scope: "page" | "all";
   } | null>;
-  /** The params the level reads beyond `lang`; `undefined` for a legacy module, which receives every one. */
-  getParamNames?: () => PromiseOrObject<string[] | undefined>;
+  /** The params the level reads beyond `lang`. */
+  getParamNames?: () => PromiseOrObject<string[]>;
 }
 export interface RouteViewport {
   /** `viewport-fit=cover`: the page runs under the notch and home indicator, and `env(safe-area-inset-*)` measures them. */

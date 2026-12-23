@@ -139,7 +139,7 @@ describe("optional peers of akanjs", () => {
 
   test("the CSR shell build of a page drawing akanjs/ui components imports none", async () => {
     const { reached } = await buildCsr(
-      'import { Link, System } from "akanjs/ui";\n\nexport default function Page() {\n  return (\n    <Link href="/">\n      <System.ThemeToggle />\n    </Link>\n  );\n}\n',
+      'import { page } from "akanjs/client";\nimport { Link, System } from "akanjs/ui";\n\nexport default page().render(() => (\n  <Link href="/">\n    <System.ThemeToggle />\n  </Link>\n));\n',
     );
 
     expect(reached).toEqual([]);

@@ -24,7 +24,6 @@ import {
 import { createElement } from "react";
 import { defaultPageState, validatePageConfig } from "../../client/frameConfig";
 import {
-  assertGuardOnChain,
   type ResolvedRouteModule,
   resolveRouteModule,
   type RouteModuleSource,
@@ -50,7 +49,6 @@ export interface RouteModuleCacheStats {
 
 export class RouteTreeBuilder {
   static readonly logger = new Logger("RouteTreeBuilder");
-  static readonly #legacyWarned = new Set<string>();
   static readonly #moduleCacheStats: RouteModuleCacheStats = {
     moduleCount: 0,
     loadedModuleCount: 0,
@@ -251,17 +249,9 @@ export class RouteTreeBuilder {
   }
 
   static #resolveModule(key: string, kind: RouteModuleKindWithOverrides, mod: RouteModuleSource): ResolvedRouteModule {
-    if (kind === "overrides") return { module: mod as RouteModule };
     const parsed = parseRouteModuleKey(key);
-    const resolved = resolveRouteModule(mod, key, { kind, pattern: parsed.pattern });
-    if (!parsed.isInternalRootLayout) assertGuardOnChain(key, resolved);
-    if (!resolved.definition && !parsed.isInternalRootLayout && !RouteTreeBuilder.#legacyWarned.has(key)) {
-      RouteTreeBuilder.#legacyWarned.add(key);
-      RouteTreeBuilder.logger.warn(
-        `${key} uses the legacy route shape (a default function beside named exports). Write \`export default ${kind === "layout" ? "layout()" : "page()"}…\` instead — see the "Migrating page/" recipe.`,
-      );
-    }
-    return resolved;
+    if (kind === "overrides" || parsed.isInternalRootLayout) return { module: mod as RouteModule };
+    return resolveRouteModule(mod, key, { kind, pattern: parsed.pattern });
   }
 
   static #validateRouteModuleExports(key: string, kind: RouteModuleKindWithOverrides, mod: RouteModule) {
@@ -335,13 +325,11 @@ export class RouteTreeBuilder {
       },
       getSearchNames: async () => {
         const { definition } = await loadModule();
-        if (definition) return definition.args.filter((arg) => arg.kind === "search").map((arg) => arg.name);
-        return parseRouteModuleKey(key).isInternalRootLayout ? [] : undefined;
+        return definition?.args.filter((arg) => arg.kind === "search").map((arg) => arg.name) ?? [];
       },
       getParamNames: async () => {
         const { definition } = await loadModule();
-        if (definition) return definition.args.filter((arg) => arg.kind === "param").map((arg) => arg.name);
-        return parseRouteModuleKey(key).isInternalRootLayout ? [] : undefined;
+        return definition?.args.filter((arg) => arg.kind === "param").map((arg) => arg.name) ?? [];
       },
       getBreakpointWatch: async () => {
         const drawn = ScreenBreakpoint.drawnOf((await loadModule()).module.default);

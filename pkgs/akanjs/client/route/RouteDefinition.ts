@@ -181,7 +181,7 @@ export abstract class RouteDefinition<
       );
   }
 
-  /** The module shape every route loader reads, so a chain and a legacy module walk one path from here on. */
+  /** The named-export module shape every route loader reads. */
   toRouteModule(): PageModule & LayoutModule {
     const render = this.#render;
     if (!render)
@@ -263,9 +263,9 @@ export abstract class RouteDefinition<
   }
 
   /**
-   * What a route's render output depends on: a chain's declared args plus `lang`. A legacy module declares nothing,
-   * so it depends on the params of its own path (`paramNames`, every param when unknown) and, for a page, every
-   * search value — a layout reads no query.
+   * What a route's render output depends on: a chain's declared args plus `lang`. A render with no chain behind it
+   * (the generated root layout) declares nothing, so it depends on the params of its own path (`paramNames`, every
+   * param when unknown) and, for a page, every search value — a layout reads no query.
    */
   static renderArgsKey(
     render: unknown,

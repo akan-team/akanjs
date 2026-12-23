@@ -196,14 +196,4 @@ describe("route cache query", () => {
       }).toEqual({ requestedHit: 2, requestedMiss: 1, rewrittenHit: 1, rewrittenMiss: 1 });
     });
   }, 15_000);
-
-  test("a page without a declared search receives every parameter and is keyed on the query as requested", async () => {
-    await withCacheWorker(async (rsc) => {
-      const news = await renderOf(rsc, proxiedRequest("/en/legacy?utm_source=news", "en"));
-      const ads = await renderOf(rsc, proxiedRequest("/en/legacy?utm_source=ads", "en"));
-
-      expect([news.cache, ads.cache]).toEqual(["miss", "miss"]);
-      expect(ads.body).toContain("ads");
-    });
-  }, 15_000);
 });

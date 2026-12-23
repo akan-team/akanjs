@@ -73,7 +73,6 @@ export {
   isAkanConsoleInputComplete,
   startAkanConsole,
 } from "./console";
-export { type MethodWrapDecorator, Try } from "./decorators";
 export { StageFailedError } from "./di/stageFailedError";
 export type { HostedAppSpec } from "./hosted/hostedApp";
 export { HostedAppError, type HostedAppErrorCode } from "./hosted/hostedAppError";

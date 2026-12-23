@@ -166,12 +166,7 @@ export default page()
     expect(scan(file).map(({ line }) => line)).toEqual([5, 7]);
   });
 
-  test("reads a page exported by name, a stage given by name and a call by string key", () => {
-    const legacy = fileOf(
-      PAGE,
-      `import { fetch } from "@apps/demo/client";\nconst Page = async () => {\n  await fetch.approveItem("x");\n  return null;\n};\nexport default Page;\n`,
-    );
-    expect(scan(legacy).map(({ line }) => line)).toEqual([3]);
+  test("reads a stage given by name and a call by string key", () => {
     const named = fileOf(
       PAGE,
       `import { fetch } from "@apps/demo/client";\nimport { page } from "akanjs/client";\nconst render = async () => {\n  await fetch["approveItem"]("x");\n  return null;\n};\nexport default page().render(render);\n`,
@@ -195,10 +190,6 @@ export default page()
       `${PAGE}:7`,
       "apps/demo/page/item/_layout.tsx:5",
     ]);
-  });
-
-  test("reads a legacy default-exported page function", () => {
-    expect(scan(pageOf(`async function Page() { await fetch.approveItem("x"); return null; }`))).toHaveLength(1);
   });
 
   test("an app load, a file outside page/ and a page with no fetch import are not read", () => {

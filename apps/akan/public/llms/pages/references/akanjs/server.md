@@ -15,7 +15,6 @@
 - AkanOption (#AkanOption)
 - AkanResponse (#AkanResponse)
 - WebProxy (#WebProxy)
-- Try (#Try)
 
 ## Content
 
@@ -59,8 +58,6 @@ Exports
 
 - migration: Declares a data migration in `script/migration/`, which `akan migrate` runs.
 
-- Try: Legacy decorator: logs a warning and returns `undefined` instead of throwing.
-
 - Everything else: Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.
 
 Where It Is Imported
@@ -73,7 +70,7 @@ File
 
 - lib/option.ts: One per app and one per lib. — Example: `import { AkanOption } from "akanjs/server";`
 
-- srvkit/*.ts: Server-only helpers: proxy classes and legacy decorated classes. — Example: `import { AkanResponse, Try, type WebProxy } from "akanjs/server";`
+- srvkit/*.ts: Server-only helpers such as proxy classes. — Example: `import { AkanResponse, type WebProxy } from "akanjs/server";`
 
 - script/migration/*.ts: One data migration per file. — Example: `import { migration } from "akanjs/server";`
 
@@ -417,20 +414,6 @@ Type
 
 - WebProxyResult, WebProxyNextInit: What `next` and `rewrite` return, and the `{ request: { headers } }` they take.
 
-Try
-
-`@Try()` is a legacy method decorator for best-effort external calls: when the method throws, it logs a warning and returns `undefined` instead. The storage adaptors in `libs/util` still use it.
-
-The legacy shape, on a constructor-style client:
-
-**It logs through `this.logger`.** On a class without a `logger` field, the error disappears silently.
-
-**The caller gets `undefined`.** Check the result before you use it.
-
-**The method becomes async.** The wrapper always returns a Promise, even around a synchronous method.
-
-New code catches the error itself in an `adapt()` adaptor, as `catch` → `logger.error` → `return null`:
-
 ## Code Examples
 
 ### apps/myapp/main.ts
@@ -556,54 +539,6 @@ export const option = new AkanOption<ModulesOptions>().applyWebProxy({
   proxy: MaintenanceProxy,
   matcher: /^\/[a-z]{2}\/shop(\/|$)/,
 });
-```
-
-### apps/myapp/srvkit/partnerApi.ts
-
-```ts
-import { Logger } from "akanjs/common";
-import { Try } from "akanjs/server";
-
-export interface PartnerApiOptions {
-  host?: string;
-}
-
-export class PartnerApi {
-  readonly logger = new Logger("PartnerApi");
-  readonly #host: string;
-
-  constructor(options: PartnerApiOptions = {}) {
-    this.#host = options.host ?? "https://partner.example.com";
-  }
-
-  @Try()
-  async syncInventory() {
-    const res = await fetch(`${this.#host}/inventory`, {
-      signal: AbortSignal.timeout(20_000),
-    });
-    return (await res.json()) as { sku: string; stock: number }[];
-  }
-}
-```
-
-### apps/myapp/srvkit/partnerApi.ts
-
-```ts
-import { adapt } from "akanjs/service";
-
-export class PartnerApi extends adapt("partnerApi" as const) {
-  async syncInventory() {
-    try {
-      const res = await fetch("https://partner.example.com/inventory", {
-        signal: AbortSignal.timeout(20_000),
-      });
-      return (await res.json()) as { sku: string; stock: number }[];
-    } catch (error) {
-      this.logger.error(`syncInventory failed: ${error}`);
-      return null;
-    }
-  }
-}
 ```
 
 ## Agent Notes

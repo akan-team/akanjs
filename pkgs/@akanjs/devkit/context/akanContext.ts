@@ -346,7 +346,7 @@ const getAppRoutes = async (app: AppExecutor, workspaceRoot: string): Promise<Ak
   const pages: { source: (typeof sources)[number]; parsed: ReturnType<typeof parseRouteModuleKey> }[] = [];
   for (const source of sources) {
     const parsed = parseRouteModuleKey(source.key);
-    if (parsed.kind === "layout" && source.info.chain?.guarded) guardedLayouts.add(parsed.routeSegments.join("/"));
+    if (parsed.kind === "layout" && source.info.chain.guarded) guardedLayouts.add(parsed.routeSegments.join("/"));
     else if (parsed.kind === "page") pages.push({ source, parsed });
   }
   return pages
@@ -360,8 +360,8 @@ const getAppRoutes = async (app: AppExecutor, workspaceRoot: string): Promise<Ak
       return {
         path: parsed.pattern.replace(/^\/:lang/, "") || "/",
         file: path.relative(workspaceRoot, source.absPath).replaceAll(path.sep, "/"),
-        search: source.info.chain?.search ?? [],
-        guarded: !!source.info.chain?.guarded || underGuard,
+        search: source.info.chain.search,
+        guarded: source.info.chain.guarded || underGuard,
         devOnly: source.info.devOnly,
       };
     })

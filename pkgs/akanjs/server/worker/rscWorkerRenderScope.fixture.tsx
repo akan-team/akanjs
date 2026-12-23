@@ -57,12 +57,6 @@ export const pages: PagesContext = {
         <p>{await outcomeOf(() => client.handler.approveItem(itemId, { duringRender: true }))}</p>
       )),
   }),
-  "./legacy/_index.tsx": async () => ({
-    default: async () => {
-      await Bun.sleep(10);
-      return <p>{`legacy ${await outcomeOf(() => client.handler.approveItem("1234567890abcdef12345678"))}`}</p>;
-    },
-  }),
   "./streamed/_index.tsx": async () => ({
     default: page().render(() => (
       <Suspense fallback={<i>streaming</i>}>

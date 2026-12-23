@@ -89,8 +89,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const path = location?.pathRoute.path ?? "the root";
   //? A pushed entry renders before the URL moves to it, so its route renders read its own path through usePage().
   const renderPath = entryPathOf(location?.pathname);
-  //? A page's layers wait for its route guards; the root layouts, drawn once for every page, do not. A sync layer
-  //? waits too: under a root layout's guard, a legacy page is the only layer its location has.
+  //? A page's layers wait for its route guards; the root layouts, drawn once for every page, do not.
   const guarded = location && CsrGuards.declared(location) ? location : null;
   const guardKey = guarded ? CsrGuards.keyOf(guarded) : null;
   const locationId = location ? CsrRefresh.idOf(location) : null;
