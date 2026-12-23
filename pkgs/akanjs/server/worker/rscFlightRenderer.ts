@@ -6,6 +6,7 @@ import { isDevBuild } from "../routing/devBuild";
 import { ForwardedError } from "../shared/forwardedError";
 import type { RscTraceMetadata } from "../shared/ssrTypes";
 import { type FlightRenderOptions, type FlightRenderResult, RscFlightStream } from "./rscFlightStream";
+import { isAkanNotFoundError, isAkanRedirectError } from "./rscRenderControl";
 
 export class RscFlightRenderer {
   readonly #logger: Logger;
@@ -66,6 +67,19 @@ export class RscFlightRenderer {
     this.#inFlightRenders.delete(requestId);
   }
 
+  /** Whether it was a failure: a redirect, a not-found or an abort nobody waited for is none. */
+  reportUnhandledRejection(reason: unknown): boolean {
+    if (isAkanRedirectError(reason) || isAkanNotFoundError(reason)) return false;
+    const description = reason instanceof Error ? (reason.stack ?? reason.message) : String(reason);
+    if (RscFlightRenderer.#isExpectedRequestAbort(reason)) {
+      this.#logger.debug(`[rsc] unhandled rejection of an aborted request: ${description}`);
+      return false;
+    }
+    this.#logger.error(`[rsc] unhandled rejection: ${description}`);
+    this.#forward(reason, null, null);
+    return true;
+  }
+
   // Past the first Flight chunk only a late redirect reaches the host, so this log is the only record of the failure.
   //? Security: React sends the returned digest to the browser, and a thrown message can quote a statement's row data.
   #reportRenderError(error: unknown, trace?: RscTraceMetadata): string {
@@ -85,7 +99,7 @@ export class RscFlightRenderer {
   }
 
   //? The worker loads no `option.ts`, so the app's reporter runs in the host, which rebuilds the error from this.
-  #forward(error: unknown, digest: string, routeId: string | null) {
+  #forward(error: unknown, digest: string | null, routeId: string | null) {
     if (typeof error === "object" && error !== null) {
       if (this.#forwarded.has(error)) return;
       this.#forwarded.add(error);

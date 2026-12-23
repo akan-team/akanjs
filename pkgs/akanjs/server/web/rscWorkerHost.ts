@@ -133,7 +133,7 @@ type RscInMsg =
   | {
       type: "render-error";
       error: SerializedError;
-      digest: string;
+      digest: string | null;
       routeId: string | null;
       traceId: string | null;
     }
