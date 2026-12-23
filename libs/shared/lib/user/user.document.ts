@@ -117,6 +117,10 @@ export class User extends by(cnst.User) {
 
 export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   static override _onSchema(schema: SchemaOf<UserModel, User>) {
+    //? `createdAt` follows the field because the finders sort by it; without it SQLite walks every member instead.
+    schema.index({ removedAt: 1, phone: 1, createdAt: 1 }, { name: "user_phone" });
+    schema.index({ removedAt: 1, accountId: 1, createdAt: 1 }, { name: "user_accountId_createdAt" });
+    schema.index({ removedAt: 1, nickname: 1, status: 1, createdAt: 1 }, { name: "user_nickname_createdAt" });
     schema.pre<User>("save", function (next) {
       if (this.isModified("images")) this.imageNum = this.images.length;
     });
