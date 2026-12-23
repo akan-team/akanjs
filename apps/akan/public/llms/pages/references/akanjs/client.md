@@ -116,6 +116,8 @@ A store action that opens the record it just created:
 
 **Redirect from a guard.** In a route's `.guard()`, `router.redirect("/signin")` answers the request with a 307 before anything renders, even after an awaited query.
 
+**A page visited before shows at once.** A link or Back to it on an SSR page draws the last render from memory. If that is over 15 seconds old, or this tab has written through `fetch` since, the page is asked for again behind it and swapped in, keeping the scroll, open forms and component state.
+
 **`shallow` keeps the page.** On an SSR page, a push or replace that keeps the path writes the URL and the store's search params without asking the server, and so do back and forward between them. Client components see it at once; a server component's `.search()` at the next full navigation. A new path, or a CSR app, navigates normally.
 
 **A navigation guard keeps an unsaved page.** It is asked for `push`, `replace`, `back`, a `Link`, the browser's back and forward, a native back or swipe, and the agent's `navigate`; a refused browser back is undone before the page changes.

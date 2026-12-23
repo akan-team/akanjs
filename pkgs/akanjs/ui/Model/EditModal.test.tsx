@@ -303,6 +303,19 @@ describe("Model.EditModal form drafts", () => {
     back.unmount();
   });
 
+  test("keeps what was typed when a replayed edit page is rendered again with the version its refetch read", async () => {
+    startDrafts();
+    const newer = new Date(savedAt.getTime() + 1_000);
+    const releaseRefetch = holdRefetch({ id: itemId, title: "remote", updatedAt: newer });
+    const editor = await replayedFromCache(() => mountEditor(editOf("saved", savedAt), false));
+    await releaseRefetch();
+    expect(itemState().editModalTestItemForm.title).toBe("remote");
+    await editor.typeTitle("remote, typed");
+    await editor.rerender(editOf("remote", newer));
+    expect(itemState().editModalTestItemForm.title).toBe("remote, typed");
+    editor.unmount();
+  });
+
   test("keeps the offered draft stored when a refresh refills the form with a newer version", async () => {
     startDrafts();
     const editor = await mountEditor(editOf("saved", savedAt), true);

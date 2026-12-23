@@ -233,6 +233,10 @@ export function applyAkanSegmentCachePatch<T>({
   return { status: "patched", tree: patchedTree, patchedNode, outletKey };
 }
 
+export function rendersSameRoute(node: { routerState: AkanRouterStateV1 | null }, state: AkanRouterStateV1 | null) {
+  return node.routerState && state ? node.routerState.routeId === state.routeId : node.routerState === state;
+}
+
 export function rememberRscCacheEntry<T>(
   cache: RscNavigationCache<T>,
   href: string,

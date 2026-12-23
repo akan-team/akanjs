@@ -604,6 +604,40 @@ describe("Load.View", () => {
     await unmount();
   });
 
+  test("a refreshed page's newer record replaces the one on screen, an older one does not", async () => {
+    makeStore();
+    sliceState.set({ loadTestItem: null, loadTestItemViewAt: new Date(0), loadTestItemStaleAt: new Date(0) });
+    calls.loadTestItem?.mockClear();
+    const renderView = (item: Item) => <span>{item.title}</span>;
+    const now = Date.now();
+    const { container, rerender, unmount } = mount(
+      <View<"loadTestItem", Item> view={serverView({ viewAt: new Date(now - 2000) })} renderView={renderView} />,
+    );
+    expect(container.textContent).toBe("Ada");
+    await act(async () => {
+      sliceState.set({ loadTestItemModal: "edit" });
+    });
+
+    await rerender(
+      <View<"loadTestItem", Item>
+        view={serverView({ title: "Ada L.", viewAt: new Date(now) })}
+        renderView={renderView}
+      />,
+    );
+    expect(container.textContent).toBe("Ada L.");
+    expect(sliceState.get()).toMatchObject({ loadTestItem: { title: "Ada L." }, loadTestItemModal: "edit" });
+
+    await rerender(
+      <View<"loadTestItem", Item>
+        view={serverView({ title: "Old Ada", viewAt: new Date(now - 1000) })}
+        renderView={renderView}
+      />,
+    );
+    expect(container.textContent).toBe("Ada L.");
+    expect(calls.loadTestItem).not.toHaveBeenCalled();
+    await unmount();
+  });
+
   const [ada, grace] = ["aaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbb"];
   const renderTitle = (item: Item) => <span>{item.title}</span>;
   const holdEndpoint = async (endpoint: string, run: (land: (record: Item) => Promise<void>) => Promise<void>) => {
