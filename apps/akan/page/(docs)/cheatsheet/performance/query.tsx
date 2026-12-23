@@ -789,6 +789,127 @@ export class TaskService extends serve(db.task, () => ({})) {
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="groups" title={l.trans({ en: "Totals Per Group", ko: "그룹별 집계" })}>
+          <Docs.Title>{l.trans({ en: "Totals Per Group", ko: "그룹별 집계" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>group</code> counts the matching rows room by room, status by status or day by day in one
+                    statement. <code>latestPer</code> reads the newest row of each. Both take the query of any filter:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>group</code>은 조건에 맞는 행을 방별, 상태별, 날짜별로 한 문장에서 셉니다.{" "}
+                    <code>latestPer</code>는 각 그룹의 가장 최근 행을 읽습니다. 둘 다 어떤 필터의 쿼리든 받습니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/task/task.document.ts"
+            code={`export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
+  async tallyByStatus(projectId: string) {
+    return await this.Task.group(this.queryInProject(projectId), {
+      by: ["status"],
+      sum: ["hours"],
+      max: ["updatedAt"],
+    });
+    // → [{ key: { status: "done" }, count: 12, sum: { hours: 40 }, min: {}, max: { updatedAt: Dayjs } }, …]
+  }
+  async tallyByDay(projectId: string) {
+    return await this.Task.group(this.queryInProject(projectId), { day: { of: "createdAt", utcOffset: 540 } });
+    // → [{ day: "2026-01-05", count: 3, … }, …]
+  }
+  async newestOfEach(projectIds: string[]) {
+    return await this.Task.latestPer(this.queryInProjects(projectIds), { by: "project" });
+    // → Task[], newest first
+  }
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Groups are made by a text, number, boolean or relation.</strong> A date is grouped with{" "}
+                      <code>day</code>, whose <code>utcOffset</code> is in minutes: 540 cuts days at midnight in Seoul.
+                      Rows without a value form a group whose key is <code>null</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>텍스트, 숫자, 불리언, 관계로 그룹을 만듭니다.</strong> 날짜는 <code>day</code>로 묶고,{" "}
+                      <code>utcOffset</code>은 분 단위입니다. 540이면 서울의 자정을 기준으로 날짜가 바뀝니다. 값이 없는
+                      행은 key가 <code>null</code>인 그룹이 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Only groups that hold a row come back,</strong> ordered by day and then by key. A status
+                      or day with nothing in it is absent, so a chart fills its own gaps.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>행이 있는 그룹만 돌아옵니다.</strong> 날짜, key 순서로 정렬됩니다. 해당하는 행이 없는
+                      상태나 날짜는 빠지므로 차트의 빈 칸은 직접 채웁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Index the group after the condition.</strong> With{" "}
+                      <code>{"schema.index({ removedAt: 1, project: 1, status: 1 })"}</code> SQLite counts without
+                      reading a document. <code>latestPer</code> reads one row per value when an index holds the field
+                      and then the date, as <code>{"schema.index({ removedAt: 1, project: 1, createdAt: -1 })"}</code>{" "}
+                      does, and every matching row when none does.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>인덱스에서 그룹 field를 조건 뒤에 둡니다.</strong>{" "}
+                      <code>{"schema.index({ removedAt: 1, project: 1, status: 1 })"}</code>이 있으면 SQLite는
+                      document를 읽지 않고 셉니다. <code>latestPer</code>는{" "}
+                      <code>{"schema.index({ removedAt: 1, project: 1, createdAt: -1 })"}</code>처럼 field 다음에 날짜가
+                      오는 인덱스가 있으면 값마다 한 행만 읽고, 없으면 조건에 맞는 행을 모두 읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Live rows only.</strong> Removed rows are never counted, and <code>latestPer</code> leaves
+                      out rows without a value.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>삭제되지 않은 행만 다룹니다.</strong> 삭제된 행은 세지 않으며, <code>latestPer</code>는
+                      값이 없는 행을 제외합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="raw" title={l.trans({ en: "Raw Query", ko: "Raw 쿼리" })}>
           <Docs.Title>{l.trans({ en: "Raw Query", ko: "Raw 쿼리" })}</Docs.Title>
           <Docs.Description>

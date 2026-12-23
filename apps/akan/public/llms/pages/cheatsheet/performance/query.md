@@ -12,6 +12,7 @@
 - Basic Filter (#basic)
 - Optional Conditions (#optional)
 - Range And OR (#range)
+- Totals Per Group (#groups)
 - Raw Query (#raw)
 - How It Becomes SQL (#sql)
 - Query Habits (#tips)
@@ -99,6 +100,18 @@ Use `q.between` for a period and `q.any` for OR. Date dashboards and status boar
 **Pass dates as they arrive.** A `Date` argument reaches the query as a `Dayjs`, and dates are compared as epoch milliseconds.
 
 **One object with several keys is already AND.** `{ project: projectId, status: "done" }` needs no `q.all`.
+
+Totals Per Group
+
+`group` counts the matching rows room by room, status by status or day by day in one statement. `latestPer` reads the newest row of each. Both take the query of any filter:
+
+**Groups are made by a text, number, boolean or relation.** A date is grouped with `day`, whose `utcOffset` is in minutes: 540 cuts days at midnight in Seoul. Rows without a value form a group whose key is `null`.
+
+**Only groups that hold a row come back,** ordered by day and then by key. A status or day with nothing in it is absent, so a chart fills its own gaps.
+
+**Index the group after the condition.** With `schema.index({ removedAt: 1, project: 1, status: 1 })` SQLite counts without reading a document. `latestPer` reads one row per value when an index holds the field and then the date, as `schema.index({ removedAt: 1, project: 1, createdAt: -1 })` does, and every matching row when none does.
+
+**Live rows only.** Removed rows are never counted, and `latestPer` leaves out rows without a value.
 
 Raw Query
 
@@ -490,6 +503,29 @@ inPeriod: filter()
       q.any({ status: "done" }, { status: "reviewing" }),
     ),
   ),
+```
+
+### apps/myapp/lib/task/task.document.ts
+
+```ts
+export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
+  async tallyByStatus(projectId: string) {
+    return await this.Task.group(this.queryInProject(projectId), {
+      by: ["status"],
+      sum: ["hours"],
+      max: ["updatedAt"],
+    });
+    // → [{ key: { status: "done" }, count: 12, sum: { hours: 40 }, min: {}, max: { updatedAt: Dayjs } }, …]
+  }
+  async tallyByDay(projectId: string) {
+    return await this.Task.group(this.queryInProject(projectId), { day: { of: "createdAt", utcOffset: 540 } });
+    // → [{ day: "2026-01-05", count: 3, … }, …]
+  }
+  async newestOfEach(projectIds: string[]) {
+    return await this.Task.latestPer(this.queryInProjects(projectIds), { by: "project" });
+    // → Task[], newest first
+  }
+}
 ```
 
 ### apps/myapp/lib/post/post.document.ts

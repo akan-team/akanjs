@@ -6828,6 +6828,7 @@ Headings:
 - Basic Filter
 - Optional Conditions
 - Range And OR
+- Totals Per Group
 - Raw Query
 - How It Becomes SQL
 - Query Habits

@@ -86,6 +86,11 @@ this is the full contract behind them.
   "active" }` those that also match the condition; `accumulate: { $sum: "totalValue", status: "active" }` adds the
   field up over the same rows (`field(Float, { default: 0, accumulate: … })`), a stored value that is not a number
   counting as nothing — the same answer on SQLite and Postgres.
+- **Totals per group are one statement, not a read of every row nor a `count` per value.** `this.<Model>.group(query, {
+  by: ["status"], sum: ["bytes"], max: ["createdAt"] })` answers `{ key, count, sum, min, max }` per group that holds a
+  live row; `day: { of: "createdAt", utcOffset: 540 }` (minutes) adds `day: "YYYY-MM-DD"`. `this.<Model>.latestPer(query,
+  { by: "room", at: "createdAt" })` is the newest document of each value, one row read per value when an index holds
+  `by` and then `at` after the fields the query pins. Pass a filter's own query: `this.queryInOrg(orgId)`.
 - **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
   key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
   or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
