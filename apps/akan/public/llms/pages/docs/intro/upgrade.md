@@ -199,7 +199,7 @@ Instead
 
 - export default function Page, assertGuardOnChain: Fails the build and the load. Write one `page()`, `layout()` or `rootLayout()` chain; each named export is a stage.
 
-- @Try(): Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
+- @Try(), MethodWrapDecorator: Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
 
 Verify
 

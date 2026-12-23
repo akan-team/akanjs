@@ -365,7 +365,7 @@ export default page()
         }),
       },
       {
-        name: "@Try()",
+        name: ["@Try()", "MethodWrapDecorator"],
         desc: l.trans({
           en: "Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.",
           ko: "메서드 안에서 에러를 잡습니다. `catch (error) { this.logger.warn(…); return null; }`",
