@@ -9,6 +9,8 @@ interface ProcessEcho {
 }
 
 export class ProcessRun {
+  static readonly #drainMs = 2_000;
+
   static spawn(command: string, args: string[], cwd: string, options: SpawnOptions, echo: ProcessEcho) {
     const target = { command, args, cwd: options.cwd?.toString() ?? cwd };
     return ProcessRun.#settle(spawn(command, args, { cwd, ...options }), target, echo);
@@ -33,11 +35,20 @@ export class ProcessRun {
       stderr += data.toString();
       record(data);
     });
+    //? `close` waits for the output to end, which a process the command left behind may hold open for good.
+    let drain: NodeJS.Timeout | undefined;
+    proc.on("exit", () => {
+      drain = setTimeout(() => {
+        proc.stdout?.destroy();
+        proc.stderr?.destroy();
+      }, ProcessRun.#drainMs);
+    });
     return new Promise((resolve, reject) => {
       proc.on("error", (cause) =>
         reject(new CommandExecutionError({ ...target, code: null, signal: null, stdout, stderr, cause })),
       );
       proc.on("close", (code: number | null, signal: NodeJS.Signals | null) => {
+        clearTimeout(drain);
         if (code !== 0 || signal) reject(new CommandExecutionError({ ...target, code, signal, stdout, stderr }));
         else resolve(stdout);
       });
