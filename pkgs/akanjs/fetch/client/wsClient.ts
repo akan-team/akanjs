@@ -6,7 +6,6 @@ import {
   websocketBinaryFrameContract,
   websocketCredentialContract,
   type WebsocketHeartbeatAckData,
-  websocketHeartbeatContract,
 } from "akanjs/common";
 import type {
   WebsocketAuthAck,
@@ -21,6 +20,7 @@ import type {
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import type { LiveRoomReads } from "./liveReads";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
+import { WsHeartbeat } from "./wsHeartbeat";
 import { WsReconnect } from "./wsReconnect";
 
 export interface WsClientReconnectOptions extends BackoffPolicy {
@@ -109,6 +109,7 @@ export class WsClient {
   #ws: WebSocket | null = null;
   #opening = false;
   readonly #reconnect = new WsReconnect(this.logger, () => this.#connect());
+  readonly #heartbeat = new WsHeartbeat(this.logger, (ws) => this.#abandon(ws));
   #roomSubscribeMap = new Map<string, SubscribeOption>();
   /**
    * Server room id → the id subscribed under: a live room's id carries internal args the client cannot know, so the
@@ -126,8 +127,6 @@ export class WsClient {
   #unconnectedWarnTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #jwt: string | null = null;
   #renewing: Promise<unknown> | null = null;
-  #heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  #lastInboundAt = 0;
   #options: WsClientOptions = {};
   #state: WsClientState = "closed";
   connected = false;
@@ -181,7 +180,7 @@ export class WsClient {
       const stale = this.#ws;
       this.#ws = null;
       this.connected = false;
-      this.#stopHeartbeat();
+      this.#heartbeat.stop();
       stale.onopen = null;
       stale.onmessage = null;
       stale.close();
@@ -207,7 +206,7 @@ export class WsClient {
       this.connected = true;
       this.logger.debug(`WebSocket connected`);
       this.#setState("open");
-      this.#startHeartbeat();
+      this.#heartbeat.start(ws);
       // Before the resubscribes: the server applies it synchronously, so every room below is authorized with it.
       if (this.#jwt) this.#sendAuth();
       const reconnected = this.#hadConnection;
@@ -232,7 +231,7 @@ export class WsClient {
       this.#handleMessage("connect", undefined);
     };
     this.#ws.onmessage = (e) => {
-      this.#lastInboundAt = Date.now();
+      this.#heartbeat.heard();
       try {
         if (typeof e.data !== "string") {
           const frame = websocketBinaryFrameContract.decode(e.data as ArrayBuffer);
@@ -295,7 +294,7 @@ export class WsClient {
             const last = roomSubscribe?.cursor.seq ?? null;
             if (!roomSubscribe || (seq !== undefined && last !== null && seq <= last)) break;
             if (seq !== undefined) roomSubscribe.cursor.seq = seq;
-            for (const handler of roomSubscribe.resync) handler();
+            this.#tellEach(roomSubscribe.resync);
             break;
           }
           default:
@@ -316,7 +315,7 @@ export class WsClient {
       this.logger.debug(`WebSocket closed: ${event.code} ${event.reason}`);
       this.#ws = null;
       this.connected = false;
-      this.#stopHeartbeat();
+      this.#heartbeat.stop();
       //? Only a socket that stayed up ends the streak: a gateway that upgrades and drops at once is another failure.
       if (openedAt && Date.now() - openedAt >= WsClient.stableMs) this.#reconnect.restartCount();
       if (this.#destroyed) return;
@@ -373,32 +372,12 @@ export class WsClient {
     });
   }
 
-  #startHeartbeat() {
-    this.#stopHeartbeat();
-    this.#lastInboundAt = Date.now();
-    this.#heartbeatTimer = setInterval(() => this.#beat(), websocketHeartbeatContract.intervalMs);
-    // A pending interval would otherwise hold a server-side runtime open past the last socket.
-    this.#heartbeatTimer.unref?.();
-  }
-
-  #stopHeartbeat() {
-    if (this.#heartbeatTimer) clearInterval(this.#heartbeatTimer);
-    this.#heartbeatTimer = null;
-  }
-
-  #beat() {
-    const ws = this.#ws;
-    if (ws?.readyState !== WebSocket.OPEN) return;
-    // A socket dropped without a FIN accepts `send()` forever; closing it hands it to the resubscribing reconnect.
-    if (Date.now() - this.#lastInboundAt > websocketHeartbeatContract.silenceMs) {
-      this.logger.warn(`WebSocket is silent, reconnecting`);
-      this.#stopHeartbeat();
-      //? Bun's `close()` waits up to 30 s for the Close frame a dead peer never sends; a browser has no `terminate()`.
-      if ("terminate" in ws) (ws as unknown as Bun.WebSocket).terminate();
-      else ws.close();
-      return;
-    }
-    ws.send(JSON.stringify(websocketHeartbeatContract.makeRequest()));
+  //? On a dead peer the `close` event waits for a Close frame that never comes, 30 s in Bun and a minute in Chrome.
+  #abandon(ws: WebSocket) {
+    if ("terminate" in ws) (ws as unknown as Bun.WebSocket).terminate();
+    else ws.close();
+    ws.onclose?.(new CloseEvent("close", { code: 1006 }));
+    ws.onmessage = null;
   }
 
   //? Bun takes headers and TLS on a WebSocket; a browser's constructor takes neither.
@@ -429,7 +408,7 @@ export class WsClient {
     const missed = ack.current === false || (option.recovering && !ack.replayed && !current);
     option.recovering = false;
     for (const reads of [...option.reads]) reads.subscribed(ack.current);
-    if (missed) for (const handler of option.resync) handler();
+    if (missed) this.#tellEach(option.resync);
   }
   #handleMessage(key: string, data: unknown) {
     const listenerSet = this.#listenerMap.get(key);
@@ -449,9 +428,19 @@ export class WsClient {
     //? A frame numbered at or below the last one taken arrived twice, once replayed and once live.
     if (seq !== undefined && last !== null && seq <= last) return;
     if (seq !== undefined) roomSubscribe.cursor.seq = seq;
-    for (const listener of roomSubscribe.listener) listener(data);
+    this.#tellEach(roomSubscribe.listener, data);
     //? A hole in the numbering is a frame the server dropped for this socket, under backpressure.
-    if (seq !== undefined && last !== null && seq > last + 1) for (const handler of roomSubscribe.resync) handler();
+    if (seq !== undefined && last !== null && seq > last + 1) this.#tellEach(roomSubscribe.resync);
+  }
+
+  //? The room's cursor has moved past the frame, so one that a throwing listener kept from the others is gone for good.
+  #tellEach<Args extends unknown[]>(listeners: Iterable<(...args: Args) => void>, ...args: Args) {
+    for (const listener of listeners)
+      try {
+        listener(...args);
+      } catch (error) {
+        this.logger.error(`WebSocket listener failed: ${error instanceof Error ? error.message : error}`);
+      }
   }
 
   destroy() {
@@ -459,7 +448,7 @@ export class WsClient {
     this.#destroyed = true;
     this.#connectRequested = false;
     this.#connectOnUse = false;
-    this.#stopHeartbeat();
+    this.#heartbeat.stop();
     this.#reconnect.cancel();
     for (const timer of this.#unconnectedWarnTimers.values()) clearTimeout(timer);
     this.#unconnectedWarnTimers.clear();

@@ -3465,6 +3465,88 @@ describe("WsClient", () => {
     }
   });
 
+  test("a tab back in view asks a quiet socket whether it is still there, and replaces one that does not answer", async () => {
+    setFakeWebSocket();
+    const browser = globalThis as { window?: unknown; document?: unknown };
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    browser.window = new EventTarget();
+    browser.document = page;
+    const waits: number[] = [];
+    globalThis.setTimeout = ((handler: TimerHandler, wait?: number, ...args: unknown[]) => {
+      waits.push(wait ?? 0);
+      return originalSetTimeout(handler, 0, ...args);
+    }) as typeof setTimeout;
+    const pingsOf = (ws: FakeWebSocket) => ws.sent.filter((frame) => JSON.parse(frame).key === "__ping").length;
+    const comeBack = () => page.dispatchEvent(new Event("visibilitychange"));
+    const client = new WsClient("ws://example/ws").configure({ reconnect: { min: 0, jitter: 0 } });
+    client.logger.warn = (() => undefined) as typeof client.logger.warn;
+    try {
+      setSystemTime(new Date("2026-12-24T00:00:00Z"));
+      client.connect();
+      const ws = FakeWebSocket.instances[0];
+      ws.open();
+      comeBack();
+      expect(pingsOf(ws)).toBe(0);
+
+      setSystemTime(new Date("2026-12-24T00:01:00Z"));
+      comeBack();
+      comeBack();
+      expect(pingsOf(ws)).toBe(1);
+      ws.receive({ type: "pong" });
+      await new Promise((resolve) => originalSetTimeout(resolve, 10));
+      expect(FakeWebSocket.instances).toHaveLength(1);
+
+      setSystemTime(new Date("2026-12-24T00:02:00Z"));
+      waits.length = 0;
+      ws.close = () => {
+        ws.readyState = FakeWebSocket.CLOSING;
+      };
+      comeBack();
+      await waitUntil(() => FakeWebSocket.instances.length > 1);
+      expect(waits[0]).toBeLessThanOrEqual(5_000);
+      expect(client.state).toBe("connecting");
+      ws.receive({ type: "pub", roomId: "late", data: 1 });
+      ws.onclose?.({ code: 1006, reason: "" });
+      expect(FakeWebSocket.instances).toHaveLength(2);
+    } finally {
+      client.destroy();
+      delete browser.window;
+      delete browser.document;
+    }
+  });
+
+  test("a listener that throws keeps neither the frame nor the refetch after a hole from the room's others", () => {
+    setFakeWebSocket();
+    const client = new WsClient("ws://example/ws");
+    client.logger.error = (() => undefined) as typeof client.logger.error;
+    client.logger.warn = (() => undefined) as typeof client.logger.warn;
+    const heard: unknown[] = [];
+    let resyncs = 0;
+    client.subscribe({
+      key: "roomChat",
+      data: ["c1"],
+      handleEvent: () => {
+        throw new Error("this one is broken");
+      },
+    });
+    client.subscribe({
+      key: "roomChat",
+      data: ["c1"],
+      handleEvent: (data) => heard.push(data),
+      handleResync: () => {
+        resyncs += 1;
+      },
+    });
+    client.connect();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    ws.receive({ type: "pub", roomId: "roomChat-c1", data: "one", seq: 1 });
+    ws.receive({ type: "pub", roomId: "roomChat-c1", data: "three", seq: 3 });
+    expect(heard).toEqual(["one", "three"]);
+    expect(resyncs).toBe(1);
+    client.destroy();
+  });
+
   test("warns when realtime APIs are used and nothing ever connects", async () => {
     setFakeWebSocket();
     await captureWarnings(async (warnings) => {
