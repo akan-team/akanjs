@@ -53,15 +53,15 @@ export class DocumentHydrator {
         async value(this: DocumentRecord, { touch }: DocumentTouchOptions = {}) {
           if (!this.id) return store.create(this);
           rows.assertLiveRow(this);
-          return store.update(this.id as string, rows.changesOf(this), touch === false ? { touch } : {});
+          return rows.save(this, (changes) =>
+            store.update(this.id as string, changes, touch === false ? { touch } : {}),
+          );
         },
       },
       refresh: {
         async value(this: DocumentRecord) {
           const fresh = (await store.pickById(this.id as string)) as DocumentRecord & Record<symbol, StoredRead>;
-          Object.assign(this, fresh);
-          Reflect.deleteProperty(this, StoredRows.readRemoved);
-          return rows.withStoredRow(this, fresh[StoredRows.storedRow]);
+          return rows.refreshed(this, fresh);
         },
       },
       isModified: {

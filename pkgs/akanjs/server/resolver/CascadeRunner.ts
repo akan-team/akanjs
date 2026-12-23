@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { AkanError, LIBS_REMOVE_HOOK } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { type CascadeWithPath, type ConstantModel, ConstantRegistry } from "akanjs/constant";
-import { documentQueryHelper, type DocumentSchema } from "akanjs/document";
+import { documentQueryHelper, type DocumentSchema, NoDocumentError } from "akanjs/document";
 import type { DatabaseService, Service, ServiceCls } from "akanjs/service";
 
 /** A relation the removed document owns: the ids it holds name documents to remove. */
@@ -114,7 +114,17 @@ export class CascadeRunner {
       // Mark on removal, not up front: a repeat finds no live row, and a nested drain stops at a page of marked rows.
       if (seen.has(`${edge.refName}:${id}`)) continue;
       seen.add(`${edge.refName}:${id}`);
+      await CascadeRunner.#removeLive(service, edge.refName, id);
+    }
+  }
+
+  // Another request can remove a target between the listing and here; the rest of the cascade still has to run.
+  static async #removeLive(service: DatabaseService & Service, refName: string, id: string) {
+    try {
       await service.__remove(id);
+    } catch (error) {
+      if (!(error instanceof NoDocumentError) || error.lookup?.refName !== refName || error.lookup.id !== id)
+        throw error;
     }
   }
 
@@ -133,7 +143,7 @@ export class CascadeRunner {
       for (const id of ids) {
         if (seen.has(`${edge.refName}:${id}`)) continue;
         seen.add(`${edge.refName}:${id}`);
-        await service.__remove(id);
+        await CascadeRunner.#removeLive(service, edge.refName, id);
         removed += 1;
       }
       if (!removed) return;

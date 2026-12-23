@@ -2574,6 +2574,7 @@ interface DocumentDatabaseOwner {
     deleteMeta(key: string): Promise<void>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transaction?<T>(fn: () => PromiseOrObject<T>): Promise<T>;
+    transactionKey?(): object | undefined;
     readSteady?<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     hasTable?(table: string): Promise<boolean>;

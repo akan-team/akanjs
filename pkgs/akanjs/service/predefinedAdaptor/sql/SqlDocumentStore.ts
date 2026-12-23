@@ -94,7 +94,7 @@ export class SqlDocumentStore {
     this.#codec = new DocumentRowCodec(database, this.table, dialect, this.compiler);
     const leadingNulls = dialect.name === "postgres" ? new LeadingNulls(schema, this.compiler) : null;
     this.#scope = new QueryScope(this.table, this.compiler, dialect, leadingNulls);
-    this.#rows = new StoredRows(this, this.#codec, logger);
+    this.#rows = new StoredRows(owner, this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
     this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
     this.#writer = new DocumentWriter({
