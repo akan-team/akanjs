@@ -9,7 +9,13 @@ import {
   Translator,
   usePage,
 } from "akanjs/client";
-import { getRequestFrameState, getRequestRenderSearch, setRequestTheme, untrackedRequest } from "akanjs/fetch";
+import {
+  getRequestFrameState,
+  getRequestRenderSearch,
+  getRequestSplitFontSrcs,
+  setRequestTheme,
+  untrackedRequest,
+} from "akanjs/fetch";
 import { Children, type CSSProperties, Fragment, type ReactNode, Suspense } from "react";
 import { FontCss } from "../fontCss";
 import { frameSlotContainerClassNames, frameSlotContentClassNames, frameSlotStyles } from "../Layout/frameSlot";
@@ -100,7 +106,7 @@ SSR.Provider = SSRProvider;
 
 const ServerFontFace = ({ fonts }: { fonts: ReactFont[] }) => {
   const css = FontCss.getRuntimeCss(fonts);
-  const preloads = FontCss.getPreloads(fonts);
+  const preloads = FontCss.getPreloads(fonts, getRequestSplitFontSrcs());
   if (!css && preloads.length === 0) return null;
   return (
     <>

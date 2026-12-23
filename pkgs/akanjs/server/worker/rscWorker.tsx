@@ -1,12 +1,13 @@
 import { AkanError } from "akanjs/base";
 import type { LayoutFallbackRoute, PathRoute } from "akanjs/client";
 import { type AkanI18nConfig, DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
-import { RenderScope, requestStorage } from "akanjs/fetch";
+import { RenderScope, requestStorage, setRequestSplitFontSrcs } from "akanjs/fetch";
 import { toManifestJson } from "../../client/webManifest";
 import type { PagePromptRunInput, PagePromptVisibleInput } from "../../signal/mcp/pagePrompt";
 import type { TraceParentRef } from "../../signal/requestTrace";
 import { runTraced, SignalTrace } from "../../signal/trace";
 import type { ClientManifest } from "../artifact";
+import type { CssAsset } from "../buildArtifact";
 import { LogForwarder } from "../logging/logForwarder";
 import { metricRegistry } from "../metrics/metricRegistry";
 import { OtlpExporter } from "../otlp/otlpExporter";
@@ -34,7 +35,7 @@ interface InitMsg {
   clientManifest: ClientManifest;
   pagesBundlePath: string;
   pagesBundleBuildId: number;
-  cssAssets?: Record<string, { cssUrl: string; cssRelPath: string }>;
+  cssAssets?: Record<string, CssAsset>;
   basePaths?: string[];
   i18n?: AkanI18nConfig;
 }
@@ -55,14 +56,14 @@ interface CancelMsg {
 interface ReloadMsg {
   type: "reload";
   clientManifest: ClientManifest;
-  cssAssets?: Record<string, { cssUrl: string; cssRelPath: string }>;
+  cssAssets?: Record<string, CssAsset>;
   buildId: number;
   pagesBundlePath?: string;
   reloadId?: number;
 }
 interface UpdateCssAssetsMsg {
   type: "updateCssAssets";
-  cssAssets: Record<string, { cssUrl: string; cssRelPath: string }>;
+  cssAssets: Record<string, CssAsset>;
 }
 interface InvalidateCacheMsg {
   type: "invalidate-cache";
@@ -124,7 +125,8 @@ export class RscRenderer {
   #clientManifest: ClientManifest = {};
   #pathRoutes: PathRoute[] = [];
   #fallbackRoutes: LayoutFallbackRoute[] = [];
-  #cssAssets: Record<string, { cssUrl: string; cssRelPath: string }> = {};
+  #cssAssets: Record<string, CssAsset> = {};
+  #splitFontSrcs: Record<string, string> = {};
   #basePaths: string[] = [];
   #i18n: AkanI18nConfig = DEFAULT_AKAN_I18N;
   #pagesBundlePath = "";
@@ -238,7 +240,7 @@ export class RscRenderer {
         return;
       case "updateCssAssets":
         this.#logger.verbose(`received updateCssAssets count=${Object.keys(msg.cssAssets).length}`);
-        this.#cssAssets = msg.cssAssets;
+        this.#holdCssAssets(msg.cssAssets);
         return;
       case "invalidate-cache":
         this.#logger.verbose(`received invalidate-cache reason=${msg.reason ?? "(none)"}`);
@@ -308,7 +310,7 @@ export class RscRenderer {
     const startedAt = Date.now();
     try {
       this.#clientManifest = msg.clientManifest;
-      this.#cssAssets = msg.cssAssets ?? {};
+      this.#holdCssAssets(msg.cssAssets ?? {});
       this.#basePaths = msg.basePaths ?? Object.keys(this.#cssAssets);
       this.#i18n = msg.i18n ?? DEFAULT_AKAN_I18N;
       this.#pagesBundlePath = msg.pagesBundlePath;
@@ -339,7 +341,7 @@ export class RscRenderer {
     const startedAt = Date.now();
     const seq = ++this.#reloadSeq;
     //? Taken in message order: an `updateCssAssets` that arrives while the bundle imports is newer than this one.
-    if (msg.cssAssets) this.#cssAssets = msg.cssAssets;
+    if (msg.cssAssets) this.#holdCssAssets(msg.cssAssets);
     try {
       const nextPagesBundlePath =
         msg.pagesBundlePath && msg.pagesBundlePath !== this.#pagesBundlePath
@@ -456,8 +458,16 @@ export class RscRenderer {
     return this.#runInRequestScope(request, () => runTraced(SignalTrace.create(routeId, "page", "page", parent), fn));
   }
 
+  #holdCssAssets(cssAssets: Record<string, CssAsset>) {
+    this.#cssAssets = cssAssets;
+    this.#splitFontSrcs = Object.assign({}, ...Object.values(cssAssets).map((asset) => asset.splitFontSrcs));
+  }
+
   #runInRequestScope<T>(request: Request, fn: () => Promise<T>): Promise<T> {
-    const render = () => RenderScope.run(fn);
+    const render = () => {
+      setRequestSplitFontSrcs(this.#splitFontSrcs);
+      return RenderScope.run(fn);
+    };
     return requestStorage ? requestStorage.run(request, render) : render();
   }
 }

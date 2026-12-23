@@ -506,6 +506,8 @@ Font / createFont
 
 - subsets (string[], default ["latin"]): Character sets to keep, such as `latin` or `ks-x-1001` for Korean.
 
+- split ("auto"): Cuts each file in two. The first holds Latin, the letters your app's own source uses and those in `subsetText` / `subsetFiles`, and is the one preloaded. The second holds the rest of `subsets`, and a browser fetches it once a page shows one of its letters. The build writes the `unicode-range` of both. With `subset: false` it does nothing.
+
 - subset (false): Skips subsetting. The file is only converted to woff2.
 
 - optimize (boolean, default true): `false` serves the file from `src` as is, with no build step and no preload.
@@ -521,6 +523,10 @@ Font / createFont
 A Korean font in two weights, applied to the whole app:
 
 **Paths are public URLs.** `/fonts/NotoSansKR-Regular.woff2` is read from `apps/myapp/public/fonts/`. A relative path such as `./font.woff2` is not found.
+
+**A variable font is one path.** Write its range, as in `weight: "400 700"`, and the build cuts the font's weight axis to it, so weights you do not use are not downloaded.
+
+**Split a font with many letters.** With `split: "auto"`, a page showing only the app's own text fetches the first of two files. List letters that arrive as data in `subsetText`: a page needing both files shows its first text sooner but downloads a little more in total.
 
 **createFont is a shim.** `createFont` and the named factories `Noto_Sans_KR`, `Inter`, `Roboto` and `Nanum_Gothic_Coding` return `null`. They keep old font-factory imports loading; they declare nothing.
 

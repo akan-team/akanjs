@@ -258,6 +258,7 @@ class BuildBatch {
         minify: this.#target.minify,
         cssByBasePath,
         fontCss: optimizedFonts.css,
+        splitFontSrcs: optimizedFonts.splitSrcs,
         importedByBasePath: cssCompiler.importedStylesheetsByBasePath,
         warn: (message) => this.#logger.warn(message),
       });

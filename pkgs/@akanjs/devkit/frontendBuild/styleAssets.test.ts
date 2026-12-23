@@ -33,6 +33,17 @@ describe("StyleAssets.write", () => {
     expect(written).toContain("font-family: A");
   });
 
+  test("names the file to preload for a split font on every stylesheet, and nothing when no font is split", async () => {
+    const artifactDir = await makeRoot();
+    const input = { artifactDir, minify: false, fontCss: "", importedByBasePath: {}, warn: () => {} };
+    const cssByBasePath = { "": css, admin: css };
+    const splitFontSrcs = { "/_akan/fonts/a.woff2": "/_akan/fonts/a-1.woff2" };
+    const split = await StyleAssets.write({ ...input, cssByBasePath, splitFontSrcs });
+    expect(Object.values(split.cssAssets).map((asset) => asset.splitFontSrcs)).toEqual([splitFontSrcs, splitFontSrcs]);
+    const unsplit = await StyleAssets.write({ ...input, cssByBasePath, splitFontSrcs: {} });
+    expect(Object.keys(unsplit.cssAssets[""] ?? {})).toEqual(["cssUrl", "cssRelPath"]);
+  });
+
   test("a build that minifies writes the same rules under another name", async () => {
     const artifactDir = await makeRoot();
     const cssByBasePath = { "": css, empty: "" };

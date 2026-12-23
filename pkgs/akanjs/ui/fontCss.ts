@@ -18,7 +18,7 @@ export interface FontPreload {
 const REGULAR_STYLE_ORDER: ReactFontStyle[] = ["normal", "oblique", "italic"];
 
 export class FontCss {
-  static getPreloads(fonts: ReactFont[]): FontPreload[] {
+  static getPreloads(fonts: ReactFont[], splitFontSrcs: Record<string, string> = {}): FontPreload[] {
     const seen = new Set<string>();
     const preloads: FontPreload[] = [];
     for (const font of fonts) {
@@ -29,7 +29,7 @@ export class FontCss {
         const isPreloaded = face.path.preload ?? face === regularFace;
         if (!isPreloaded || seen.has(face.optimizedSrc)) continue;
         seen.add(face.optimizedSrc);
-        preloads.push({ href: face.optimizedSrc, type: "font/woff2" });
+        preloads.push({ href: splitFontSrcs[face.optimizedSrc] ?? face.optimizedSrc, type: "font/woff2" });
       }
     }
     return preloads;

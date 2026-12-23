@@ -37,6 +37,7 @@
     "dayjs": "^1.11.23",
     "fontaine": "^1.0.1",
     "fonteditor-core": "^2.6.3",
+    "fontverter": "^2.0.0",
     "ignore": "^7.0.12",
     "ink": "^6.8.0",
     "ora": "^9.4.1",

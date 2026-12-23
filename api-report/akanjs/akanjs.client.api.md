@@ -701,6 +701,7 @@ export interface ReactFont {
     subsets?: ReactFontSubset[];
     subsetText?: string;
     subsetFiles?: string[];
+    split?: "auto";
     subset?: false;
     category?: ReactFontCategory;
     variable?: string;

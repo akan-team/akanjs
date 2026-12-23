@@ -59,6 +59,8 @@ export interface MobileDeepLinkAssociation {
 export interface CssAsset {
   cssUrl: string;
   cssRelPath: string;
+  /** Of each font face split by letters, the URL its declaration hashes to and the URL of the file to preload. */
+  splitFontSrcs?: Record<string, string>;
 }
 
 export interface DictAsset {
