@@ -5,7 +5,10 @@ import type { AkanSqlClient, SqlFrag } from "../types";
 export const DOC_TABLE = "search_doc";
 export const FTS_TABLE = "search_fts";
 
-export type SearchColumns = Record<(typeof textFieldRoles)[number], string>;
+export type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
+  /** What tells one tenant's rows from another's; absent where the planner picks them out by itself. */
+  scope?: string;
+};
 export type ModelTriggers = [name: string, sql: string][];
 
 export interface SearchIndexOwner {
@@ -23,6 +26,8 @@ export interface SearchQuery {
   prefix: boolean;
   columns: readonly SearchColumn[] | undefined;
   weights: readonly number[];
+  /** Each list holds a value every wanted row has, so an engine may skip the rows without one. */
+  scopes?: readonly (readonly string[])[];
 }
 
 /** What differs between fts5 and Postgres; `SearchIndex` owns the rest (disabled marker, hashes, claims, backfill). */
@@ -35,7 +40,12 @@ export interface SearchEngine {
    */
   ensureSchema(current: boolean): Promise<string[]>;
   /** One SQL expression per role over the `alias` row, or null when the model declares no text role. */
-  columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD"): SearchColumns | null;
+  columns(
+    constant: ConstantModel,
+    database: DatabaseModel,
+    alias: "NEW" | "OLD",
+    scopePaths?: readonly string[],
+  ): SearchColumns | null;
   /** The DDL that keeps a ref's mirror rows current. Hashed, so a template change rebuilds the ref. */
   modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
   /** `replace` swaps existing definitions; otherwise only the missing ones are created. */
@@ -46,6 +56,8 @@ export interface SearchEngine {
   /** Whether `merge` folds anything; an index that keeps no segments has nothing to fold on a timer. */
   readonly merges: boolean;
   merge(): Promise<void>;
+  /** Counts the index again after many rows were written; absent where a plan does not rest on the counts. */
+  analyze?(): Promise<void>;
   /** A subquery exposing `rid` and a `score` that sorts best-first ascending; null matches nothing. */
   join(query: SearchQuery): SqlFrag | null;
 }

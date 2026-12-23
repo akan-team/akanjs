@@ -1673,13 +1673,13 @@ export declare class SearchIndex {
     constructor(owner: SearchIndexOwner, { enabled, tokenizer, maxTerms, maxLength, }: SearchIndexOptions, engine?: SearchEngine);
     get enabled(): boolean;
     ensureSchema(): Promise<void>;
-    ensureRef(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
+    ensureRef(constant: ConstantModel, database: DatabaseModel, scopePaths?: readonly string[]): Promise<boolean>;
     retryPending(): Promise<number>;
     reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>): Promise<boolean>;
     optimize(): Promise<boolean>;
     suspend(database: DatabaseModel): Promise<void>;
     resume(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
-    join(query: SearchQuery): import("./sql/types").SqlFrag | null;
+    join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery): import("./sql/types").SqlFrag | null;
 }
 
 export interface SearchIndexOptions {
@@ -2842,18 +2842,21 @@ declare const Scheduler_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
 
-type SearchColumns = Record<(typeof textFieldRoles)[number], string>;
+type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
+    scope?: string;
+};
 
 interface SearchEngine {
     schemaDescriptor(): unknown;
     ensureSchema(current: boolean): Promise<string[]>;
-    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD"): SearchColumns | null;
+    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[]): SearchColumns | null;
     modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
     createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean): Promise<void>;
     dropModelTriggers(ref: string): Promise<void>;
     readonly backfillLock: string;
     readonly merges: boolean;
     merge(): Promise<void>;
+    analyze?(): Promise<void>;
     join(query: SearchQuery): SqlFrag | null;
 }
 
@@ -2875,6 +2878,7 @@ interface SearchQuery {
     prefix: boolean;
     columns: readonly SearchColumn[] | undefined;
     weights: readonly number[];
+    scopes?: readonly (readonly string[])[];
 }
 
 interface SentQuery {

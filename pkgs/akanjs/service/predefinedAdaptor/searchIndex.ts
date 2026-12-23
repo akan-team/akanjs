@@ -1,10 +1,11 @@
 import { Logger } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
-import type { DatabaseModel } from "akanjs/document";
+import type { DatabaseModel, DocumentQuery } from "akanjs/document";
 import { DocumentStoreError } from "../documentStoreError";
 import { Fts5SearchEngine } from "./sql/search/fts5";
 import { SearchMirror } from "./sql/search/mirror";
+import { SearchScope } from "./sql/search/scope";
 import {
   DOC_TABLE,
   type SearchColumns,
@@ -71,6 +72,9 @@ export class SearchIndex {
   readonly #claims = new Map<string, string>();
   // Refs another process held at boot: not waited on, but retried, since nothing else would return to them.
   readonly #pending = new Map<string, [ConstantModel, DatabaseModel]>();
+  readonly #scopePaths = new Map<string, readonly string[]>();
+  // Only a mirror this process saw whole may be read by scope: a row not yet rewritten names none.
+  readonly #scoped = new Set<string>();
 
   constructor(
     owner: SearchIndexOwner,
@@ -122,15 +126,27 @@ export class SearchIndex {
     else await ensure();
   }
 
-  /** Returns whether this ref's mirror is now current. `false` means another process is rebuilding it. */
-  async ensureRef(constant: ConstantModel, database: DatabaseModel) {
+  /**
+   * Returns whether this ref's mirror is now current. `false` means another process is rebuilding it. `scopePaths` are
+   * the fields a search is narrowed by; left out, those of the last call stand.
+   */
+  async ensureRef(constant: ConstantModel, database: DatabaseModel, scopePaths?: readonly string[]) {
+    if (scopePaths) this.#scopePaths.set(database.refName, scopePaths);
+    const current = await this.#ensureRef(constant, database);
+    if (current) this.#scoped.add(database.refName);
+    else this.#scoped.delete(database.refName);
+    return current;
+  }
+
+  async #ensureRef(constant: ConstantModel, database: DatabaseModel) {
     const ref = database.refName;
-    const columns = this.#enabled ? this.#engine.columns(constant, database, "NEW") : null;
+    const paths = this.#scopePaths.get(ref) ?? [];
+    const columns = this.#enabled ? this.#engine.columns(constant, database, "NEW", paths) : null;
     if (!columns) {
       await this.#engine.dropModelTriggers(ref);
       return true;
     }
-    const triggers = this.#engine.modelTriggers(ref, columns, this.#engine.columns(constant, database, "OLD"));
+    const triggers = this.#engine.modelTriggers(ref, columns, this.#engine.columns(constant, database, "OLD", paths));
     // Hashing the trigger SQL, not just the columns, lets a changed trigger template invalidate it.
     const hash = await descriptorHash(triggers);
     if ((await this.#owner.getMeta(`${REF_META_PREFIX}${ref}`)) === hash) {
@@ -177,6 +193,7 @@ export class SearchIndex {
     const conn = this.#owner.getConnection();
     await conn.execute(`DELETE FROM ${quoteIdent(DOC_TABLE)} WHERE "ref" = ?`, [ref]);
     let cursor = "";
+    let isLarge = false;
     for (;;) {
       const rows = await conn
         .prepare(
@@ -184,22 +201,25 @@ export class SearchIndex {
         )
         .all<{ id: string }>(cursor);
       const last = rows.at(-1)?.id;
-      if (!last) return true;
+      if (!last) break;
       await conn.execute(
-        `INSERT INTO ${quoteIdent(DOC_TABLE)}("ref", "refId", ${SearchMirror.docColumns})
+        `INSERT INTO ${quoteIdent(DOC_TABLE)}("ref", "refId", ${SearchMirror.docColumns(columns)})
          SELECT '${ref}', NEW."id", ${SearchMirror.columnList(columns)}
          FROM ${quoteIdent(ref)} AS NEW
          WHERE NEW."removedAt" IS NULL AND NEW."id" > ? AND NEW."id" <= ? ${this.#engine.backfillLock}
-         ${SearchMirror.upsertTail}`,
+         ${SearchMirror.upsertTail(columns)}`,
         [cursor, last],
       );
-      if (rows.length < BACKFILL_CHUNK) return true;
+      if (rows.length < BACKFILL_CHUNK) break;
+      isLarge = true;
       cursor = last;
       if (onChunk && !(await onChunk())) {
         this.#logger.warn(`Search backfill for ${ref} stopped: another process took the claim over`);
         return false;
       }
     }
+    if (isLarge) await this.#engine.analyze?.();
+    return true;
   }
 
   /** Returns whether this process was the one that merged. */
@@ -221,6 +241,7 @@ export class SearchIndex {
 
   /** Pair with `resume`. The hash is cleared here too: a process dying mid-import must not skip the backfill. */
   async suspend(database: DatabaseModel) {
+    this.#scoped.delete(database.refName);
     await this.#owner.setMeta(`${REF_META_PREFIX}${database.refName}`, "");
     await this.#engine.dropModelTriggers(database.refName);
   }
@@ -231,14 +252,24 @@ export class SearchIndex {
     return await this.ensureRef(constant, database);
   }
 
-  /** The subquery `q.search()` joins; null when the text holds nothing to match, which matches no row. */
-  join(query: SearchQuery) {
+  /**
+   * The subquery `q.search()` joins; null when the text holds nothing to match, which matches no row. `within` is the
+   * whole query the search is part of: what it holds a scope field to is read apart from every other row.
+   */
+  join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery) {
     if (query.text.length > this.#maxLength || query.text.split(/\s+/).filter(Boolean).length > this.#maxTerms)
       throw new Err.BadRequest("base.error.invalidArgument", {
         name: "search",
         expected: `at most ${this.#maxTerms} words and ${this.#maxLength} characters`,
       });
-    return this.#engine.join(query);
+    return this.#engine.join({ ...query, scopes: this.#scopesOf(query.ref, within) });
+  }
+
+  // A model with no scope field is one scope of its own, told apart by the empty value.
+  #scopesOf(ref: string, within: DocumentQuery | undefined) {
+    if (!this.#scoped.has(ref)) return [];
+    const paths = this.#scopePaths.get(ref) ?? [];
+    return paths.length ? SearchScope.valuesOf(within, paths) : [[""]];
   }
 
   async #clearRefHashes() {

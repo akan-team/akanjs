@@ -1,8 +1,10 @@
+import { FIELD_META } from "akanjs/base";
 import type { Logger } from "akanjs/common";
-import type { ConstantModel } from "akanjs/constant";
+import type { ConstantModel, FieldObject } from "akanjs/constant";
 import type { DatabaseModel, DocumentIndexDescriptor, DocumentSchema } from "akanjs/document";
 import { type DeclaredIndex, DeclaredIndexes } from "./DeclaredIndexes";
 import type { QueryCompiler } from "./QueryCompiler";
+import { SearchScope } from "./search/scope";
 import type { DocumentDatabaseOwner, PrunedIndex, SqlDialect, UndeclaredIndex } from "./types";
 import { descriptorHash, quoteIdent } from "./values";
 
@@ -110,7 +112,7 @@ export class SqlTableSchema {
       await this.#owner.setMeta(metaKey, hash);
     }
     for (const index of kept) this.#warnUndeclared(index);
-    await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database);
+    await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
   }
 
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {
@@ -129,6 +131,11 @@ export class SqlTableSchema {
       if (index.exists) pruned.push(await this.#dropStaleIndex(index));
       else await this.#owner.deleteMeta(index.metaKey);
     return pruned;
+  }
+
+  #searchScope() {
+    const fields = this.#database.doc[FIELD_META] as unknown as FieldObject;
+    return SearchScope.pathsOf(fields, this.#schema.indexes.filter(DeclaredIndexes.builds));
   }
 
   // Only an index whose meta key says an earlier boot built it is adopted or pruned; one made by hand has none.

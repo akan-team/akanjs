@@ -13,6 +13,14 @@ import { toPostgresSql } from "../values";
 
 // Unprepared, a parameterized `unsafe` costs two round trips; the URL's `?prepare=false` (PgBouncer) still wins.
 const prepared = { prepare: true } as const;
+const unprepared = { prepare: false } as const;
+
+/**
+ * Written into a statement to have it planned with its values on every run. Postgres plans a prepared one without them
+ * after a few runs, and then takes a common word of a text search for a rare one.
+ */
+export const PLANNED_PER_RUN = "/* planned per run */";
+const preparedFor = (sql: string) => (sql.includes(PLANNED_PER_RUN) ? unprepared : prepared);
 
 //? postgres.js sets a query's `state` when a pooled connection takes it, so the time before that is the pool wait.
 const timed = async <T extends readonly MaybeRow[]>(
@@ -58,7 +66,7 @@ class PostgresStatement implements AkanSqlStatement, SentStatement {
   }
   async run(...params: unknown[]) {
     const { sql, params: positionalParams } = toPostgresSql(this.sql, params);
-    return await timed(this, params, this.client.unsafe(sql, bindings(positionalParams), prepared));
+    return await timed(this, params, this.client.unsafe(sql, bindings(positionalParams), preparedFor(sql)));
   }
   async get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null> {
     const rows = await this.all<Row>(...params);
@@ -66,7 +74,7 @@ class PostgresStatement implements AkanSqlStatement, SentStatement {
   }
   async all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]> {
     const { sql, params: positionalParams } = toPostgresSql(this.sql, params);
-    return (await timed(this, params, this.client.unsafe(sql, bindings(positionalParams), prepared))) as Row[];
+    return (await timed(this, params, this.client.unsafe(sql, bindings(positionalParams), preparedFor(sql)))) as Row[];
   }
 }
 
@@ -90,7 +98,11 @@ export class PostgresAkanClient implements AkanSqlClient {
   async askFor<Row>({ sql, params }: SentQuery, text: string, bound: unknown[]): Promise<Row[]> {
     const statement = new PostgresStatement(this.client, sql, this.planner);
     const { sql: positional, params: values } = toPostgresSql(text, bound);
-    return (await timed(statement, params, this.client.unsafe(positional, bindings(values), prepared))) as Row[];
+    return (await timed(
+      statement,
+      params,
+      this.client.unsafe(positional, bindings(values), preparedFor(positional)),
+    )) as Row[];
   }
   async close() {
     if ("end" in this.client) await this.client.end();
