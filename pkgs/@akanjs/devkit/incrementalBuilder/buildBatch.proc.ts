@@ -142,11 +142,23 @@ class BuildBatch {
     );
   }
 
+  async #clientEntriesFound(): Promise<string[] | null> {
+    const { clientEntriesFile } = this.#request;
+    if (!clientEntriesFile) return null;
+    return (await Bun.file(clientEntriesFile)
+      .json()
+      .catch(() => null)) as string[] | null;
+  }
+
   // Takes every entry the routes reach as a root, so a route build naming any of them finds it in the registry.
   async #buildSsrRegistry(): Promise<void> {
     const started = Date.now();
     try {
-      const bundler = new SsrDevBundler(this.#app, { buildTarget: this.#target });
+      const entries = await this.#clientEntriesFound();
+      const bundler = new SsrDevBundler(this.#app, {
+        buildTarget: this.#target,
+        ...(entries ? { discovery: () => ({ discover: async () => entries }) } : {}),
+      });
       //? Runs before pages, so the graph is the last build's, as in the resident builder: a save it holds still waits.
       const hold = await ServerGraphFile.touches(
         await ServerGraphFile.read(this.#request.artifactDir),

@@ -4,6 +4,7 @@ import type { App } from "../command";
 import { AsyncDefaultExportDetector } from "../transforms/asyncDefaultExportDetector";
 import { ModelReference } from "../transforms/modelReference";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
+import { FileSys } from "../util/fileSys";
 
 export interface PageEntry {
   key: string;
@@ -26,6 +27,14 @@ const importSpecifier = (fromAbsPath: string, toAbsPath: string) => {
   return rel.startsWith(".") ? rel : `./${rel}`;
 };
 
+//? The boot build's worker, the resident builder and the registry's worker each write them, over what another is bundling.
+async function writeGeneratedFile(absPath: string, source: string): Promise<void> {
+  const written = await Bun.file(absPath)
+    .text()
+    .catch(() => null);
+  if (written !== source) await FileSys.writeTextAtomic(absPath, source);
+}
+
 // UiOverrideProvider is a client component, so `_overrides.tsx` mounts through a generated "use client" layout.
 async function writeGeneratedOverridesLayoutFile(opts: {
   appCwdPath: string;
@@ -43,7 +52,7 @@ export default function AkanUiOverridesLayout({ children }: { children?: ReactNo
   return createElement(UiOverrideProvider, { value }, children);
 }
 `;
-  await Bun.write(absPath, source);
+  await writeGeneratedFile(absPath, source);
   return absPath;
 }
 
@@ -155,7 +164,7 @@ async function assertEnvClientConvention(appCwdPath: string, appName: string) {
 
 async function writeGeneratedDictionaryMacroFile(appCwdPath: string, appName: string): Promise<string> {
   const absPath = path.join(path.resolve(appCwdPath), IMPLICIT_DICT_DIR, "useDict.ts");
-  await Bun.write(
+  await writeGeneratedFile(
     absPath,
     `import { getAllDictionary } from "@apps/${appName}/lib/dict" with { type: "macro" };
 
@@ -308,7 +317,7 @@ ${inheritedImport}${userImport}
 ${layoutExports}${layoutReturn};
 }
 `;
-  await Bun.write(absPath, source);
+  await writeGeneratedFile(absPath, source);
   return absPath;
 }
 

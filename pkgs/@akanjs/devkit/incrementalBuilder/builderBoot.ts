@@ -8,6 +8,7 @@ import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery
 import { HmrWatcher } from "../frontendBuild/hmrWatcher";
 import { SourceMtimeIndex } from "../frontendBuild/sourceMtimeIndex";
 import { WatchRootResolver } from "../frontendBuild/watchRootResolver";
+import type { BootRouteBuild } from "./bootRouteBuild";
 import type { OptimizedFonts } from "./buildBatchProtocol";
 import type { BuildBatchRunner } from "./buildBatchRunner";
 import { BuilderChannel } from "./builderChannel";
@@ -20,6 +21,7 @@ export interface IncrementalBuilderOptions {
   discovery: ClientEntryDiscovery;
   initialGeneration?: number;
   baseline?: SourceMtimeIndex;
+  bootRoutes?: BootRouteBuild | null;
 }
 
 type IncrementalBuilderBootDeps = Pick<IncrementalBuilderOptions, "artifact" | "optimizedFonts" | "discovery"> & {
@@ -35,7 +37,11 @@ export class BuilderBoot {
   }
 
   // Discovery stays in-process because route builds need it live; it is free at boot, building its graph lazily.
-  static async buildBootDeps(app: App, runner: BuildBatchRunner): Promise<IncrementalBuilderBootDeps> {
+  static async buildBootDeps(
+    app: App,
+    runner: BuildBatchRunner,
+    bootRoutes: BootRouteBuild | null = null,
+  ): Promise<IncrementalBuilderBootDeps> {
     const result = await runner.run({
       appName: app.name,
       workspaceRoot: app.workspace.workspaceRoot,
@@ -52,7 +58,7 @@ export class BuilderBoot {
     if (result.errors.base) throw new Error(result.errors.base);
     if (!result.artifact || !result.optimizedFonts)
       throw new Error("boot build reported success without an artifact; the build worker likely died");
-    const discovery = await GraphClientEntryDiscovery.create(app);
+    const discovery = (await bootRoutes?.discovery) ?? (await GraphClientEntryDiscovery.create(app));
     return {
       artifact: result.artifact,
       optimizedFonts: result.optimizedFonts,
