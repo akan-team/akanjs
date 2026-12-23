@@ -15,11 +15,11 @@ import type { Service } from "akanjs/service";
 import type { Internal, InternalCls } from "akanjs/signal";
 import { ConformanceEnv } from "./conformance";
 import { ServedMcpCatalogue } from "./ServedMcpCatalogue";
+import { StallWatch } from "./stallWatch";
 import { publishTestBaseEnv } from "./testBaseEnv";
 
 const MAX_RETRY = 5;
 const TEST_LISTEN_PORT_BASE = 38080;
-const MAX_ACTIVATION_TIME = 30000;
 
 type TestStorage = "memory" | "tempFile";
 
@@ -160,14 +160,13 @@ export class TestServer {
     this.#web = options.web ?? false;
   }
   async init() {
+    await StallWatch.over("The test server's boot", this.#initWithRetry());
+  }
+  async #initWithRetry() {
     let lastError: unknown;
     for (let i = 0; i < MAX_RETRY; i++) {
       try {
-        const watchdog = setTimeout(() => {
-          throw new Error("TestServer Init Timeout");
-        }, MAX_ACTIVATION_TIME);
         await this.#init();
-        clearTimeout(watchdog);
         return;
       } catch (e) {
         lastError = e;
