@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { CommandLine } from "./commandLine";
 import { FmtConfig } from "./fmtConfig";
@@ -44,7 +45,7 @@ export class Formatter {
   }
 
   static async #spawn(root: string, args: string[]) {
-    const proc = Bun.spawn(
+    const { stdout, stderr, exitCode, signalCode } = await BoundedChild.run(
       [
         process.execPath,
         "fmt",
@@ -55,21 +56,16 @@ export class Formatter {
         ...(existsSync(path.join(root, ".gitignore")) ? ["--ignore-path=.gitignore"] : []),
         ...args,
       ],
-      { cwd: root, stdout: "pipe", stderr: "pipe" },
+      { name: "bun fmt", cwd: root },
     );
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
     const diagnostics = Formatter.parseErrors(stderr, Formatter.#missingStylesheet(root));
     //? 1 says only that a checked file needs formatting; anything above it is a failure stderr explains.
-    if (exitCode > 1 && diagnostics.length === 0)
+    if ((exitCode === null || exitCode > 1) && diagnostics.length === 0)
       throw new CliError(
         "failed",
         stderr.trim() && !WithheldEnvFile.namesEnvFile(stderr)
           ? stderr.trim()
-          : `bun fmt exited with ${exitCode} and named no file.`,
+          : `bun fmt ${signalCode ? `was killed by ${signalCode}` : `exited with ${exitCode}`} and named no file.`,
       );
     return { stdout, diagnostics };
   }

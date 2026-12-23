@@ -306,6 +306,14 @@ export const rerunCommandOf =
     return ["akan", commandName, ...rerun].join(" ");
   };
 
+//? `process.exit` drops what a pipe has not taken yet, and a reader slower than the command got the first 64 KB of its
+//? report. Only `end` calls back once it is all handed over; Bun calls back an empty `write` at once.
+const handOverOutput = async () => {
+  await Promise.all(
+    [process.stdout, process.stderr].map((stream) => new Promise<void>((resolve) => stream.end(() => resolve()))),
+  );
+};
+
 const cliFailureOf = () => {
   let failing = false;
   const failure = {
@@ -324,6 +332,7 @@ const cliFailureOf = () => {
       failing = true;
       printCliError(error, failure.stream);
       await failure.report(error).catch((reportError: unknown) => printCliError(reportError, "error"));
+      await handOverOutput();
       process.exit(failure.exitCodeOf(error));
     },
   };

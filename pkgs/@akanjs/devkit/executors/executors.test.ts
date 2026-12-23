@@ -80,6 +80,17 @@ describe("Executor filesystem helpers", () => {
     expect(message).toContain("spawn failed");
   });
 
+  test("does not wait for a process the command left behind, which still holds its output open", async () => {
+    const exec = new Executor("fixture", await makeTempRoot());
+    const left = 'Bun.spawn([process.execPath, "--eval", "await Bun.sleep(15_000)"], { stdout: "inherit" }).unref();';
+    const started = performance.now();
+
+    expect(await exec.spawn(process.execPath, ["--eval", `${left} console.log("done"); process.exit(0);`])).toBe(
+      "done\n",
+    );
+    expect(performance.now() - started).toBeLessThan(10_000);
+  }, 20_000);
+
   test("reports inherited stdio command failures with a fallback message", async () => {
     const root = await makeTempRoot();
     const exec = new Executor("fixture", root);
