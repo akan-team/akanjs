@@ -53,6 +53,15 @@ const refresh = async () => {
     await globalThis.__AKAN_RSC_REFRESH__?.();
   });
 };
+const later = async (ms: number, run: () => Promise<void>) => {
+  const now = Date.now();
+  const clock = spyOn(Date, "now").mockImplementation(() => now + ms);
+  try {
+    await run();
+  } finally {
+    clock.mockRestore();
+  }
+};
 const back = async (expected: string) => {
   await act(async () => window.history.back());
   await waitFor(() => shown() === expected);
@@ -838,6 +847,102 @@ describe("rscClient account change", () => {
   });
 });
 
+describe("rscClient page shown again", () => {
+  const answering = (pathname: string, texts: string[]) =>
+    served.set(pathname, () => responseOf((texts.length > 1 ? texts.shift() : texts[0]) ?? ""));
+
+  test("a page left before this tab's own write shows at once and is read again behind it", async () => {
+    answering("/notebook", ["one note", "two notes"]);
+    await navigate("/notebook");
+    await navigate("/notebook/new");
+    StaleReads.mark();
+
+    let first: string | null | undefined;
+    await act(async () => {
+      await globalThis.__AKAN_RSC_NAVIGATE__?.("/notebook");
+      await Promise.resolve();
+      first = shown();
+    });
+    await waitFor(() => shown() === "two notes");
+
+    expect(first).not.toBe("two notes");
+    expect(shown()).toBe("two notes");
+    expect(fetchCountOf("/notebook")).toBe(2);
+    expect(window.location.pathname).toBe("/notebook");
+    expect(globalThis.__AKAN_RSC_IS_FROM_CACHE__?.()).toBe(false);
+  });
+
+  test("a page rendered a while ago is read again on a link and on Back, a recent one is not", async () => {
+    answering("/pinboard", ["morning", "noon", "evening"]);
+    await navigate("/pinboard");
+    await navigate("/pinboard/card");
+    await navigate("/pinboard");
+    expect(fetchCountOf("/pinboard")).toBe(1);
+
+    await later(16_000, async () => {
+      await navigate("/pinboard/card");
+      await navigate("/pinboard");
+      await waitFor(() => shown() === "noon");
+    });
+    expect(shown()).toBe("noon");
+    await navigate("/pinboard/card");
+    await later(40_000, () => back("evening"));
+    expect(shown()).toBe("evening");
+  });
+
+  test("reading one page again keeps the others for the next visit", async () => {
+    await navigate("/museum");
+    await navigate("/museum/a");
+    await navigate("/museum/b");
+    await later(16_000, async () => {
+      await navigate("/museum");
+      await waitFor(() => fetchCountOf("/museum") === 2);
+      await navigate("/museum/a");
+      expect(shown()).toBe("/museum/a");
+    });
+    expect(globalThis.__AKAN_RSC_IS_FROM_CACHE__?.()).toBe(false);
+    expect(fetchCountOf("/museum/a")).toBe(2);
+  });
+
+  test("a page that cannot be read again stays on screen", async () => {
+    await navigate("/cottage");
+    await navigate("/cottage/door");
+    served.set("/cottage", () => Promise.reject(new TypeError("Failed to fetch")));
+    const reload = spyOn(window.location, "reload").mockImplementation(() => undefined);
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    await later(16_000, async () => {
+      await navigate("/cottage");
+      await waitFor(() => warn.mock.calls.length > 0);
+    });
+    expect(shown()).toBe("/cottage");
+    expect(reload).not.toHaveBeenCalled();
+    expect(warn.mock.calls.join(" ")).toContain("/cottage stays as it was last rendered");
+    warn.mockRestore();
+    reload.mockRestore();
+    await navigate("/cottage/door");
+    expect(shown()).toBe("/cottage/door");
+  });
+
+  test("a click made while a page is read again is not held up by it, nor undone once it lands", async () => {
+    await navigate("/veranda");
+    await navigate("/veranda/step");
+    let land: (response: Response) => void = () => undefined;
+    served.set("/veranda", () => new Promise<Response>((resolve) => (land = resolve)));
+    await later(16_000, async () => {
+      await navigate("/veranda");
+      await waitFor(() => fetchCountOf("/veranda") === 2);
+      await navigate("/orchard");
+    });
+    expect(shown()).toBe("/orchard");
+    await act(async () => {
+      land(responseOf("veranda again"));
+      await sleep(10);
+    });
+    expect(shown()).toBe("/orchard");
+    expect(window.location.pathname).toBe("/orchard");
+  });
+});
+
 describe("rscClient prefetch", () => {
   const prefetch = async (href: string) => {
     await act(async () => {
@@ -845,16 +950,6 @@ describe("rscClient prefetch", () => {
       await sleep(10);
     });
   };
-  const later = async (ms: number, run: () => Promise<void>) => {
-    const now = Date.now();
-    const clock = spyOn(Date, "now").mockImplementation(() => now + ms);
-    try {
-      await run();
-    } finally {
-      clock.mockRestore();
-    }
-  };
-
   test("a page prefetched moments before the click commits as current, without asking the server again", async () => {
     await navigate("/store");
     await prefetch("/store/item");
@@ -1508,6 +1603,22 @@ describe("rscClient patch cache", () => {
     expect(document.head.querySelectorAll("title").length).toBe(1);
     expect(window.location.pathname).toBe("/deck/b");
     expect(globalThis.__AKAN_RSC_IS_FROM_CACHE__?.()).toBe(true);
+  });
+
+  test("a page laid as a patch is read again whole when it is shown again a while later", async () => {
+    framed("/drawer/a", "drawer");
+    framed("/drawer/b", "drawer");
+    framed("/drawer/c", "drawer");
+    await navigate("/drawer/a");
+    await navigate("/drawer/b");
+    await navigate("/drawer/c");
+    await later(16_000, async () => {
+      await navigate("/drawer/b");
+      await waitFor(() => shown() === "/drawer/b");
+    });
+    expect(shown()).toBe("/drawer/b");
+    expect(document.title).toBe("/drawer/b");
+    expect(fetchCountOf("/drawer/b")).toBe(2);
   });
 
   test("a patch cached under one fragment of a page is replayed for another fragment of it", async () => {
