@@ -12,6 +12,7 @@ import {
   type SearchIndexOwner,
   type SearchQuery,
 } from "./sql/search/types";
+import { StatementProbe } from "./sql/statementProbe";
 import { descriptorHash, quoteIdent } from "./sql/values";
 
 export { Fts5SearchEngine } from "./sql/search/fts5";
@@ -147,7 +148,9 @@ export class SearchIndex {
     try {
       // Safe to replace now: the backfill re-reads the model table, catching a write that slips through the window.
       await this.#engine.createModelTriggers(ref, triggers, true);
-      const reconciled = await this.reconcileRef(ref, columns, () => this.#renewLock(ref));
+      const reconciled = await StatementProbe.unplanned(
+        async () => await this.reconcileRef(ref, columns, () => this.#renewLock(ref)),
+      );
       // Only a completed pass writes the hash, or a half-written mirror stays wrong until the descriptor changes.
       if (reconciled) await this.#owner.setMeta(`${REF_META_PREFIX}${ref}`, hash);
       if (reconciled) this.#pending.delete(ref);
