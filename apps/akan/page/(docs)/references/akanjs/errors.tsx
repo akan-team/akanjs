@@ -109,8 +109,8 @@ export default page()
       {
         name: "503",
         desc: l.trans({
-          en: "The server cannot answer right now, as while it restarts or its database is busy. Retry after `Retry-After`, or in a moment.",
-          ko: "재시작 중이거나 데이터베이스가 바쁠 때처럼 서버가 지금은 답하지 못합니다. `Retry-After`만큼, 없으면 잠시 뒤 재시도합니다.",
+          en: "The server is restarting or its database is busy. Retry after `Retry-After`, or in a moment.",
+          ko: "서버가 재시작 중이거나 데이터베이스가 바쁩니다. `Retry-After`만큼, 없으면 잠시 뒤 재시도합니다.",
         }),
       },
       {
