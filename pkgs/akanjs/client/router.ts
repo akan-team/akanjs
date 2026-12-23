@@ -276,8 +276,8 @@ class Router {
       },
       refresh: (refreshOptions) => {
         const router = options.router;
-        const pathInfo = this.#getPathInfo(location.pathname);
-        this.postPathChange(pathInfo);
+        const goingTo = globalThis.__AKAN_PENDING_NAVIGATION__?.entry?.href;
+        this.postPathChange(this.#getPathInfo(goingTo ?? location.pathname));
         router.refresh(refreshOptions);
       },
     };

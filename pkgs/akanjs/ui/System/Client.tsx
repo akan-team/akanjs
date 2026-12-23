@@ -481,7 +481,7 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
         },
         back: () => csrLocation.back(),
         refresh: () => {
-          syncHref(window.location.href);
+          syncHref(PendingNavigation.target() ?? window.location.href);
           void refreshRsc();
         },
         prefetch: prefetchRsc,

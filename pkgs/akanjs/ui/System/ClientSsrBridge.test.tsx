@@ -35,6 +35,22 @@ describe("ClientSsrBridge", () => {
     unmount();
   });
 
+  test("a refresh asked for while a navigation loads leaves the store on the page it goes to", () => {
+    const { unmount } = mount(<ClientSsrBridge lang="en" />);
+    act(() => {
+      PendingNavigation.begin("http://localhost/en/to?step=2");
+      router.refresh();
+    });
+    expect(ShellState.get()).toMatchObject({ pathname: "/en/to", path: "/to", searchParams: { step: "2" } });
+
+    act(() => {
+      PendingNavigation.clear();
+      router.refresh();
+    });
+    expect(ShellState.get()).toMatchObject({ pathname: "/en/from", path: "/from" });
+    unmount();
+  });
+
   test("a navigation to the location a push already moved the store to writes nothing", () => {
     const { unmount } = mount(<ClientSsrBridge lang="en" />);
     act(() => ShellState.set({ pathname: "/en/chat/b", path: "/chat/b", searchParams: { thread: "1" } }));
