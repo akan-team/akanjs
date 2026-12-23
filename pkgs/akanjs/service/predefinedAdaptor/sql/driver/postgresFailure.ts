@@ -1,5 +1,6 @@
 import { AkanError } from "akanjs/base";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
+import { DocumentStoreError } from "../../../documentStoreError";
 
 //* Ours, for a Postgres that answers nothing: no connection can be made, and those open are as good as cut.
 const silent = "postgresSilent";
@@ -35,6 +36,9 @@ export class PostgresFailure {
   ]);
   //* lock_not_available: a `lock_timeout` the connection URL sets.
   static readonly #lockTimeout = "55P03";
+
+  //* character_not_in_repertoire and untranslatable_character: a NUL bound as text, or written `\u0000` in jsonb.
+  static readonly #unstorableText = new Set(["22021", "22P05"]);
 
   /** No connection could be made, so the next one asked for now would fail as well. */
   static isAway(error: unknown) {
@@ -72,6 +76,8 @@ export class PostgresFailure {
     const text = error instanceof Error ? error.message : String(error);
     if (code === PostgresFailure.#lockTimeout)
       return new DatabaseUnavailableError("databaseLocked", `The database is locked: ${text}`, { cause: error });
+    if (PostgresFailure.#unstorableText.has(code))
+      return new DocumentStoreError("unstorableValue", `Postgres takes no such text: ${text}`, { cause: error });
     if (PostgresFailure.isCut(error) && mayHaveWritten)
       return new DatabaseUnavailableError(
         "databaseUnanswered",

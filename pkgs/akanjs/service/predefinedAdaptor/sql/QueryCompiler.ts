@@ -14,14 +14,9 @@ import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
 import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect, SqlFrag } from "./types";
-import { BASE_COLUMN_LEAF, quoteIdent } from "./values";
+import { BASE_COLUMN_LEAF, isJsonRecord, isUnstorable, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
-const isPlainRecord = (value: unknown) => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-};
 
 let compileWrittenOut: (compiler: QueryCompiler, where: DocumentQuery) => CompiledQuery;
 
@@ -220,11 +215,12 @@ export class QueryCompiler {
     if (isDocumentQueryNode(value) && value.kind === "op") {
       switch (value.op) {
         case "eq":
-          return leaf.eq(path, value.value, kind);
+          return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.eq(path, value.value, kind);
         case "ne":
-          return leaf.ne(path, value.value, kind);
+          return leaf.ne(path, isUnstorable(value.value) ? null : value.value, kind);
         case "oneOf": {
-          const values = (value.value as unknown[]) ?? [];
+          //? Dropped, not refused: a loader asks for the keys of many callers in one list.
+          const values = ((value.value as unknown[]) ?? []).filter((item) => !isUnstorable(item));
           if (!values.length) return { sql: "0 = 1", params: [] };
           if (field?.isArray) {
             const parts = values.map((item) => this.#arrayHas(leaf, path, item, ctx));
@@ -236,8 +232,10 @@ export class QueryCompiler {
           return this.#inList(leaf, path, values, kind, ctx, false);
         }
         case "notOneOf": {
-          const values = (value.value as unknown[]) ?? [];
-          if (!values.length) return { sql: "1 = 1", params: [] };
+          const listed = (value.value as unknown[]) ?? [];
+          const values = listed.filter((item) => !isUnstorable(item));
+          if (!values.length)
+            return listed.length && !field?.isArray ? leaf.ne(path, null, kind) : { sql: "1 = 1", params: [] };
           if (field?.isArray) {
             const parts = values.map((item) => this.#arrayHas(leaf, path, item, ctx));
             return {
@@ -251,9 +249,11 @@ export class QueryCompiler {
         case "gte":
         case "lt":
         case "lte":
+          this.#assertOrdered(path, value.value);
           return leaf.compare(path, value.op, value.value, kind);
         case "between": {
           const [from, to] = value.value as [unknown, unknown];
+          this.#assertOrdered(path, [from, to]);
           return leaf.between(path, from, to, kind);
         }
         case "exists":
@@ -265,7 +265,7 @@ export class QueryCompiler {
         case "has":
           return this.#arrayHas(leaf, path, value.value, ctx);
         case "contains":
-          return leaf.contains(path, value.value);
+          return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.contains(path, value.value);
       }
     }
     const shorthand = operatorShorthandOf(value);
@@ -276,13 +276,21 @@ export class QueryCompiler {
         params: parts.flatMap((part) => part.params),
       };
     }
-    if (isPlainRecord(value) && this.#holdsSingleValue(path, field))
+    if (isJsonRecord(value) && this.#holdsSingleValue(path, field))
       throw new DocumentStoreError(
         "invalidQuery",
         `Query value at "${path}" on "${this.ref}" is an object, but the field holds a single value`,
       );
     if (field?.isArray && !Array.isArray(value)) return this.#arrayHas(leaf, path, value, ctx);
-    return leaf.eq(path, value, kind);
+    return isUnstorable(value) ? { sql: "0 = 1", params: [] } : leaf.eq(path, value, kind);
+  }
+
+  #assertOrdered(path: string, value: unknown) {
+    if (isUnstorable(value))
+      throw new DocumentStoreError(
+        "unstorableValue",
+        `Cannot compare "${path}" on "${this.ref}" with a string holding U+0000 (NUL): Postgres takes none`,
+      );
   }
 
   #holdsSingleValue(path: string, field: FieldProps | undefined) {
@@ -303,6 +311,7 @@ export class QueryCompiler {
   }
 
   #arrayHas(leaf: QueryLeafOps, path: string, value: unknown, ctx: CompileContext) {
+    if (isUnstorable(value)) return { sql: "0 = 1", params: [] };
     if (!ctx.memberTests.includes(path)) ctx.memberTests.push(path);
     return leaf.arrayHas(path, value);
   }
