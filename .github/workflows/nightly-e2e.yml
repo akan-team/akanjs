@@ -94,7 +94,7 @@ jobs:
       # checkout has neither.
       - run: bun run runAkan sync minimal
       - run: bun run runAkan sync shared
-      # The bundle gate is the Bundle size job of ci.yml.
+      # The bundle gate runs in the Route JS budget and bundle size job of ci.yml.
       - run: bun run testGates --only=type,scaling,heap
         timeout-minutes: 20
 
