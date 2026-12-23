@@ -1,0 +1,13 @@
+build-essential
+ca-certificates
+curl
+dbus-x11
+fonts-dejavu-core
+git
+libgtk-3-dev
+libwebkit2gtk-4.1-dev
+pkg-config
+procps
+squashfs-tools
+xauth
+xvfb

@@ -64,6 +64,24 @@ jobs:
         env:
           AKAN_BROWSER_E2E: "1"
 
+  desktop-e2e:
+    name: Desktop apps and their updates
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Install what a Linux desktop build links and a window needs
+        run: |
+          # A mirror that accepts the connection and sends nothing held this step for ten minutes and more.
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-akan-ci > /dev/null
+          sudo apt-get update
+          sudo xargs -a infra/test/desktop/packages.txt apt-get install -y --no-install-recommends
+        timeout-minutes: 15
+      # --host: a runner missing a package fails here instead of building the container that stands in for one.
+      - run: bun run testDesktopE2e --host
+        timeout-minutes: 50
+
   gates:
     name: Type, scaling and heap gates
     runs-on: ubuntu-latest
@@ -103,7 +121,7 @@ jobs:
 
   report:
     name: Open or close the failure issue
-    needs: [dev-registry-e2e, dev-stability, browser-e2e, gates, packages-macos]
+    needs: [dev-registry-e2e, dev-stability, browser-e2e, desktop-e2e, gates, packages-macos]
     # A run dispatched on a branch tells whoever dispatched it; the issue is about main.
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
