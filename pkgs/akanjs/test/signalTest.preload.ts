@@ -1,9 +1,13 @@
 import { afterAll, setDefaultTimeout } from "bun:test";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { hookLimitMs } from "./hookLimit";
 import { SignalSandbox } from "./signalSandbox";
 import { TestDataDir } from "./testDataDir";
 
 const isSignalTarget = process.env.AKAN_TEST_SIGNAL === "1";
+const setupFile = path.resolve("srvkit/signalTest.spec.ts");
 
 if (isSignalTarget) {
   //? Before the runtime's graph loads, so no module it imports holds the unguarded fetch or socket functions.
@@ -16,4 +20,5 @@ if (isSignalTarget) {
     await terminateSignalTestContext();
     closeDataDir();
   });
+  if (/\.signal\.test\.tsx?$/.test(Bun.main) && existsSync(setupFile)) await import(pathToFileURL(setupFile).href);
 }
