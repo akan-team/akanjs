@@ -180,4 +180,26 @@ describe.if(ConformanceEnv.has("postgres away", "postgres"))("a Postgres that go
       await admin.execute(`DROP ROLE "${role}"`);
     }
   });
+
+  test("builds indexes on fresh connections when the URL turns `fetch_types` off", async () => {
+    const url = new URL((direct.database.config as { url: string }).url);
+    url.searchParams.set("fetch_types", "false");
+    const bare = await direct.through(url.toString());
+    try {
+      const names = ["probe_a_idx", "probe_b_idx", "probe_c_idx"];
+      await Promise.all(
+        names.map(async (name) =>
+          (bare.database as PostgresDatabase).buildIndexConcurrently({
+            name,
+            next: `${name}_next`,
+            create: (index: string) => `CREATE INDEX IF NOT EXISTS "${index}" ON "probe" ("title")`,
+            replace: false,
+          }),
+        ),
+      );
+      for (const name of names) expect(await (direct.database as PostgresDatabase).hasValidIndex(name)).toBe(true);
+    } finally {
+      await bare.close();
+    }
+  });
 });

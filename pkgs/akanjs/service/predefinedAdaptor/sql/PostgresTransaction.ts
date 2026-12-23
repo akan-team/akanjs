@@ -75,6 +75,8 @@ export class PostgresTransaction {
   /** Runs `work` under the session lock `key`. A connection that ends takes the lock with it and is not given back. */
   static async underLock(pool: PostgresPool, key: string, work: (send: PostgresSend) => Promise<void>) {
     const locked = async (sql: Sql, taken: () => void) => {
+      //? postgres.js never settles a reservation that has to open the connection when `fetch_types` is off.
+      await sql.unsafe("SELECT 1");
       const reserved = await sql.reserve();
       taken();
       let cut: unknown;
