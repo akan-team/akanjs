@@ -4,6 +4,7 @@ import type { Redis } from "ioredis";
 import { ConformanceEnv } from "../../test/conformance";
 import type { AkanJob } from "../ipcTypes";
 import { BullQueue, type QueueAdaptor } from "./queue.adaptor";
+import { RedisLink } from "./redisLink";
 import { SolidQueue } from "./solidQueue.adaptor";
 import { getSolidConfig } from "./solidSqlite";
 
@@ -47,7 +48,7 @@ const openQueue = async (kind: QueueKind, location: string, { leaseMs = 30_000 }
   const client: Redis = new Redis(ConformanceEnv.url("redis") as string, { lazyConnect: true });
   await client.connect();
   const queue = new BullQueue();
-  Object.assign(queue, { redis: client, prefix: location });
+  Object.assign(queue, { redis: client, link: new RedisLink(client, queue.logger), prefix: location });
   await queue.onInit();
   return {
     queue,

@@ -4,6 +4,7 @@ import type { AkanJob, AkanJobOptions, AkanWorker } from "../ipcTypes";
 import { ServerHold } from "../serverHold";
 import { RedisCache } from "./cache.adaptor";
 import { QueueBackoff } from "./queueBackoff";
+import { RedisPulse } from "./redisPulse";
 
 interface BullEmitter {
   on(event: "error", listener: (error: Error) => void): unknown;
@@ -11,11 +12,14 @@ interface BullEmitter {
   close(): Promise<void>;
 }
 interface QueueLike extends BullEmitter {
-  add(name: string, args: unknown[], options?: AkanJobOptions): Promise<unknown>;
+  add(name: string, args: unknown[], options?: AkanJobOptions & { jobId: string }): Promise<unknown>;
 }
 type BullJob = AkanJob & { finishedOn?: number | null };
 type WorkerLike = AkanWorker &
-  BullEmitter & { on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown };
+  BullEmitter & {
+    readonly client: Promise<Redis>;
+    on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
+  };
 interface BullOptions {
   connection: Redis | RedisOptions;
   prefix: string;
@@ -53,6 +57,7 @@ export interface QueueAdaptor {
 export class BullQueue
   extends adapt("bullQueue", ({ plug }) => ({
     redis: plug(RedisCache, (redisCache) => redisCache.getClient()),
+    link: plug(RedisCache, (redisCache) => redisCache.link),
     prefix: plug(RedisCache, (redisCache) => `${redisCache.keyPrefix}queue`),
   }))
   implements QueueAdaptor
@@ -61,6 +66,7 @@ export class BullQueue
   static readonly #failedJobs = { age: 7 * 24 * 60 * 60, count: 1000 };
   #queues = new Map<string, QueueLike>();
   #workers: WorkerLike[] = [];
+  readonly #lastLogged = new Map<string, number>();
   #Queue!: QueueConstructor;
   #Worker!: WorkerConstructor;
 
@@ -89,7 +95,7 @@ export class BullQueue
       prefix: this.prefix,
       defaultJobOptions: { removeOnComplete: true, removeOnFail: BullQueue.#failedJobs },
     });
-    newQueue.on("error", (error) => this.logger.warn(`Queue ${key} error: ${error.message}`));
+    newQueue.on("error", (error) => this.#warn(`Queue ${key}`, error));
     this.#queues.set(key, newQueue);
     return newQueue;
   }
@@ -108,7 +114,8 @@ export class BullQueue
       prefix: this.prefix,
       settings: { backoffStrategy: BullQueue.cappedBackoff },
     });
-    worker.on("error", (error) => this.logger.warn(`Worker ${key} error: ${error.message}`));
+    worker.on("error", (error) => this.#warn(`Worker ${key}`, error));
+    void worker.client.then(RedisPulse.keep, () => undefined);
     worker.on("failed", (job, error) => {
       if (!onFailed || !job || !BullQueue.failedForGood(job)) return;
       Promise.resolve(onFailed(job, error)).catch((hookError: unknown) =>
@@ -119,8 +126,19 @@ export class BullQueue
     return worker;
   }
   async registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob> {
-    const job = await this.getQueue(key).add(key, args, BullQueue.#withCappedBackoff(jobOptions));
+    //? A connection lost before Redis's answer has ioredis send the job again, and bullmq stores one id only once.
+    const options = { ...BullQueue.#withCappedBackoff(jobOptions), jobId: Bun.randomUUIDv7() };
+    const job = await this.link.write(async () => await this.getQueue(key).add(key, args, options));
     return job as unknown as AkanJob;
+  }
+  //? Only a failure to connect carries a code, and every queue and worker has one more with each try at a Redis away.
+  #warn(source: string, error: NodeJS.ErrnoException) {
+    if (error.code) {
+      const now = Date.now();
+      if (now - (this.#lastLogged.get(source) ?? Number.NEGATIVE_INFINITY) < 60_000) return;
+      this.#lastLogged.set(source, now);
+    }
+    this.logger.warn(`${source} error: ${error.message}`);
   }
   //* bullmq runs its builtin strategy for its own types, blind to `maxDelay`, so a cap travels under a type of ours:
   //* `akan:<type>:<delay>:<maxDelay>`.

@@ -929,6 +929,114 @@ volumes:
               </li>
             </ul>
 
+            <Docs.SubSubTitle>{l.trans({ en: "When Redis is away", ko: "Redis가 끊겼을 때" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "In multiple and cluster, a server lives through a Redis that is gone, restarts or hangs. A call waits up to 3 seconds for it; after that, what needs Redis is answered at once until it is back:",
+                ko: "multiple과 cluster의 서버는 Redis가 없어지거나 다시 시작하거나 멈춰도 계속 동작합니다. 호출은 Redis를 최대 3초 기다리고, 그 뒤로는 돌아올 때까지 Redis가 필요한 일에 곧바로 답합니다:",
+              })}
+            </div>
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A cached answer is worked out again.</strong> An endpoint with <code>cache</code> runs as
+                      if nothing were cached, and one with <code>idempotency</code> runs without its claim.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>캐시된 답은 다시 계산합니다.</strong> <code>cache</code>를 쓴 endpoint는 캐시가 빈 것처럼
+                      실행되고, <code>idempotency</code>를 쓴 endpoint는 중복 확인 없이 실행됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A rate limit is counted by each process.</strong> Callers are let in up to the limit once
+                      per process, not once in all, so an outage loosens a limit and never locks people out.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>rate limit은 프로세스마다 따로 셉니다.</strong> 한도가 전체가 아니라 프로세스마다 하나씩
+                      적용됩니다. 끊긴 동안 한도는 느슨해지지만 사용자가 막히지는 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A job or your own cache call is refused.</strong> It answers 503{" "}
+                      <code>databaseUnreachable</code> with <code>Retry-After</code> when nothing was stored, and{" "}
+                      <code>databaseUnanswered</code> when it was sent and may be.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>job 등록과 직접 부른 캐시는 거절합니다.</strong> 아무것도 저장되지 않았으면{" "}
+                      <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로, 보냈지만 답을 받지
+                      못했으면 <code>databaseUnanswered</code>로 답합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Live subscriptions catch up.</strong> Events between servers stop while Redis is away, and
+                      every subscribed client is told to read again once it is back.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실시간 구독은 놓친 것을 따라잡습니다.</strong> 끊긴 동안 서버 사이의 이벤트는 멈추고,
+                      돌아오면 구독 중인 모든 클라이언트에 다시 읽으라고 알립니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A job can run twice.</strong> One that is running when Redis stays away for more than
+                      about 30 seconds is handed out again afterwards, so write a job so that a second run does no harm.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>job은 두 번 실행될 수 있습니다.</strong> 실행 중에 Redis가 약 30초 넘게 끊기면 그 job을
+                      나중에 다시 맡기므로, 두 번 실행되어도 괜찮게 작성합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Let Redis keep its data.</strong> Waiting jobs live only there: run it with{" "}
+                      <code>--appendonly yes</code> on a volume and <code>--maxmemory-policy noeviction</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Redis가 데이터를 지키게 합니다.</strong> 대기 중인 job은 Redis에만 있습니다. 볼륨 위에서{" "}
+                      <code>--appendonly yes</code>와 <code>--maxmemory-policy noeviction</code>으로 실행합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+
             <Docs.SubSubTitle>{l.trans({ en: "Uploaded files", ko: "업로드한 파일" })}</Docs.SubSubTitle>
             <div>
               {l.trans({

@@ -3,6 +3,7 @@ import { getEnv } from "akanjs/base";
 import { adapt } from "../adapt";
 import { RedisCache } from "./cache.adaptor";
 import { RedisEnvelope } from "./redisEnvelope";
+import { RedisPulse } from "./redisPulse";
 
 export interface WsSocketData {
   socketId?: string;
@@ -116,10 +117,10 @@ export class WebSocketRedisAdaptor
       return `${appName}-${environment}-${process.env.POD_NAME ?? hostname()}-${process.pid}`;
     }),
     publisher: plug(RedisCache, (cache) =>
-      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 5000) }),
+      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 1_000) }),
     ),
     subscriber: plug(RedisCache, (cache) =>
-      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 5000) }),
+      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 1_000) }),
     ),
   }))
   implements WebsocketAdaptor
@@ -181,17 +182,13 @@ export class WebSocketRedisAdaptor
       this.#publisherReady = false;
       this.logger.warn("Publisher disconnected, buffering messages...");
     });
-    this.publisher.on("error", (err: Error) => {
-      this.logger.warn(`Publisher error: ${err.message}`);
-    });
+    this.publisher.on("error", (err: Error) => this.#warnOfLink("Publisher", err));
 
     //* Off, so the `ready` loop below alone decides what is subscribed: ioredis would also restore a channel whose
     //* UNSUBSCRIBE it dropped in an outage, and that channel would stay subscribed with no room on it.
     this.subscriber.options.autoResubscribe = false;
     // What other servers published while the subscriber was down is lost, while every socket here stays open.
-    this.subscriber.on("error", (err: Error) => {
-      this.logger.warn(`Subscriber error: ${err.message}`);
-    });
+    this.subscriber.on("error", (err: Error) => this.#warnOfLink("Subscriber", err));
     this.subscriber.on("close", () => {
       this.#loseSubscriber();
       this.#feed?.lost();
@@ -233,8 +230,10 @@ export class WebSocketRedisAdaptor
       });
     });
 
-    await this.publisher.connect();
-    await this.subscriber.connect();
+    for (const client of [this.publisher, this.subscriber]) {
+      RedisPulse.keep(client);
+      await client.connect();
+    }
     this.subscriber.on("messageBuffer", (channel: Buffer, message: Buffer) =>
       this.#receive(message, channel.toString("utf-8")),
     );
@@ -598,11 +597,21 @@ export class WebSocketRedisAdaptor
   #refused({ channel }: BufferedMessage, err: unknown) {
     if (!(err instanceof Error) || !err.message.startsWith("NOPERM")) return false;
     const family = channel.slice(0, channel.lastIndexOf(":"));
-    const now = Date.now();
-    if (now - (this.#lastLogged.get(family) ?? Number.NEGATIVE_INFINITY) < 60_000) return true;
-    this.#lastLogged.set(family, now);
+    if (this.#loggedLately(family)) return true;
     this.logger.error(`Redis refused a PUBLISH to ${channel}; events on ${family} are being dropped: ${err.message}`);
     return true;
+  }
+
+  //? One more comes with every try to reach a Redis that is away.
+  #warnOfLink(link: "Publisher" | "Subscriber", err: Error) {
+    if (!this.#loggedLately(`${link}:${err.message}`)) this.logger.warn(`${link} error: ${err.message}`);
+  }
+
+  #loggedLately(what: string) {
+    const now = Date.now();
+    if (now - (this.#lastLogged.get(what) ?? Number.NEGATIVE_INFINITY) < 60_000) return true;
+    this.#lastLogged.set(what, now);
+    return false;
   }
 
   //? An error reply leaves the publisher connected, and a flush on the next send would fail the same way.

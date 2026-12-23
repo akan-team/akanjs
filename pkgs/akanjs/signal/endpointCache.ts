@@ -1,4 +1,4 @@
-import { type CacheAdaptor, CacheAdaptorRole, EndpointCacheKeys } from "akanjs/service";
+import { type CacheAdaptor, CacheAdaptorRole, DatabaseUnavailableError, EndpointCacheKeys } from "akanjs/service";
 import dayjs from "dayjs";
 import type { EndpointInfo } from "./endpointInfo";
 import type { SignalContext } from "./signalContext";
@@ -21,6 +21,7 @@ const FLIGHT_CAP_MS = 60_000;
 // admitted caller, inside the `timeout` deadline. The entry is shared, hence no internal arguments.
 export class EndpointCache {
   static #refused = new Set<string>();
+  static readonly #away = new Set<string>();
 
   static declares(endpointInfo: EndpointInfo): boolean {
     const ttl = endpointInfo.signalOption.cache;
@@ -90,11 +91,21 @@ export class EndpointCache {
   // A cache backend that is down must not take the endpoint down with it: the call runs uncached instead.
   static async #key(context: SignalContext, cache: CacheAdaptor) {
     try {
-      return await EndpointCacheKeys.entryKey(cache, context.key, context.args);
+      const key = await EndpointCacheKeys.entryKey(cache, context.key, context.args);
+      EndpointCache.#away.delete(context.key);
+      return key;
     } catch (error) {
-      context.adaptor.logger.warn(`Cache read failed for ${context.key}: ${String(error)}`);
+      EndpointCache.#failed(context, "read", error);
       return undefined;
     }
+  }
+  //? A cache that is away fails every call the same way, so an endpoint says it once until the cache answers again.
+  static #failed(context: SignalContext, what: "read" | "write", error: unknown) {
+    if (DatabaseUnavailableError.is(error)) {
+      if (EndpointCache.#away.has(context.key)) return;
+      EndpointCache.#away.add(context.key);
+    }
+    context.adaptor.logger.warn(`Cache ${what} failed for ${context.key}: ${String(error)}`);
   }
   static async #read(context: SignalContext, cache: CacheAdaptor, callKey: string) {
     let key = callKey;
@@ -105,7 +116,7 @@ export class EndpointCache {
       const { returnRef, arrDepth } = context.endpointInfo.returns;
       return { key, answer: TaggedJson.parse(entry.stored, { ref: returnRef, arrDepth }) };
     } catch (error) {
-      context.adaptor.logger.warn(`Cache read failed for ${context.key}: ${String(error)}`);
+      EndpointCache.#failed(context, "read", error);
       await cache.delete(EndpointCacheKeys.topic, key).catch(() => undefined);
       return { key };
     }
@@ -127,7 +138,7 @@ export class EndpointCache {
         expireAt: dayjs().add(lifeMs, "millisecond"),
       });
     } catch (error) {
-      context.adaptor.logger.warn(`Cache write failed for ${context.key}: ${String(error)}`);
+      EndpointCache.#failed(context, "write", error);
     }
   }
 }
