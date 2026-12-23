@@ -74,7 +74,6 @@ export const assertJwtSecretConfigured = ({
   configuredSecret?: string;
 }) => {
   if (operationMode === "local" || process.env.JWT_SECRET || configuredSecret) return;
-  if (process.env.AKAN_ALLOW_DERIVED_JWT_SECRET === "1") return;
   throw new Err("util.error.jwtSecretRequired");
 };
 

@@ -4,7 +4,6 @@ import { type LogContextSnapshot, readLogContext } from "./logContext";
 
 export const logLevels = ["trace", "verbose", "debug", "info", "warn", "error"] as const;
 export type LogLevel = (typeof logLevels)[number];
-export type LogLevelInput = LogLevel | "log";
 
 // OTel SeverityNumber bands: TRACE 1-4, DEBUG 5-8, INFO 9-12, WARN 13-16, ERROR 17-20. `verbose` is TRACE's upper tier.
 export const logSeverity = { trace: 1, verbose: 3, debug: 5, info: 9, warn: 13, error: 17 } as const satisfies {
@@ -52,7 +51,7 @@ export interface LoggerSinkEntry {
 export type LoggerSink = (entry: LoggerSinkEntry) => void | Promise<void>;
 
 export interface LoggerSinkOptions {
-  minLevel?: LogLevelInput;
+  minLevel?: LogLevel;
 }
 
 export interface LoggerEmitInput {
@@ -115,17 +114,17 @@ export class Logger {
   static #sinkFloorSev = Number.POSITIVE_INFINITY;
   static #sinks = new Map<LoggerSink, number | null>();
 
-  static setLevel(level: LogLevelInput) {
-    Logger.level = Logger.normalizeLevel(level);
+  static setLevel(level: LogLevel) {
+    Logger.level = level;
     Logger.#consoleSev = logSeverity[Logger.level];
   }
-  static setFileLevel(level: LogLevelInput) {
-    Logger.fileLevel = Logger.normalizeLevel(level);
+  static setFileLevel(level: LogLevel) {
+    Logger.fileLevel = level;
     Logger.#fileSev = logSeverity[Logger.fileLevel];
     Logger.#refreshSinkFloor();
   }
   static addSink(sink: LoggerSink, { minLevel }: LoggerSinkOptions = {}) {
-    Logger.#sinks.set(sink, minLevel === undefined ? null : logSeverity[Logger.normalizeLevel(minLevel)]);
+    Logger.#sinks.set(sink, minLevel === undefined ? null : logSeverity[minLevel]);
     Logger.#refreshSinkFloor();
     return () => Logger.removeSink(sink);
   }
@@ -139,11 +138,8 @@ export class Logger {
   static get isNdjson() {
     return Logger.format !== "text";
   }
-  static shouldLog(logLevel: LogLevelInput) {
-    return Logger.#shouldLog(Logger.normalizeLevel(logLevel));
-  }
-  static normalizeLevel(level: LogLevelInput): LogLevel {
-    return level === "log" ? "info" : level;
+  static shouldLog(logLevel: LogLevel) {
+    return Logger.#shouldLog(logLevel);
   }
   static levelAtOrAbove(sev: number): LogLevel {
     return logLevels.find((level) => logSeverity[level] >= sev) ?? "error";
@@ -253,7 +249,6 @@ export class Logger {
     if (Logger.#shouldLog("error")) Logger.#write(name, msg, context, "error");
   }
   static #levelFromEnv(value: string | undefined, fallback: LogLevel): LogLevel {
-    if (value === "log") return "info";
     return (logLevels as readonly string[]).includes(value ?? "") ? (value as LogLevel) : fallback;
   }
   static #formatFromEnv(value: string | undefined): LogFormat {
@@ -376,9 +371,5 @@ export class Logger {
     const stream = outputStream === "error" ? "stderr" : "stdout";
     Logger.#emit(Logger.#entry(Logger.#buildRecord(undefined, msg, "", null, stream, readLogContext()), msg));
     if (Logger.consoleOutput) LogConsole.writeRaw(msg, stream, method);
-  }
-  static {
-    if (envValue("AKAN_PUBLIC_LOG_LEVEL") === "log" && typeof window === "undefined")
-      Logger.warn("AKAN_PUBLIC_LOG_LEVEL=log is deprecated and now means info; set AKAN_PUBLIC_LOG_LEVEL=info.");
   }
 }

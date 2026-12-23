@@ -10,12 +10,15 @@ export interface ApiPolicyVerdict {
   bumped: boolean;
   /** The reason an added changeset gives on its `API-compatible:` line, or null when an export was removed. */
   compatible: string | null;
-  /** The version a release branch moves the package to: a minor or a major, or a patch whose notes say why it is compatible. */
+  /** The upgrade note an added changeset gives on its `API-breaking:` line, which passes a removal under a patch. */
+  breaking: string | null;
+  /** The version a release branch moves the package to: a minor or a major, or a patch whose notes carry either line. */
   released: string | null;
 }
 
 export class ApiReportPolicy {
   static readonly #compatibleLine = /^\s*API-compatible:[ \t]+(\S.*?)\s*$/m;
+  static readonly #breakingLine = /^\s*API-breaking:[ \t]+(\S.*?)\s*$/m;
   readonly #root: string;
   readonly #reportDir: string;
   readonly #packageName: string;
@@ -52,7 +55,7 @@ export class ApiReportPolicy {
     for (const file of listed.split("\n").filter((name) => name.endsWith(ApiReport.extension)))
       before.set(file, (await this.#git.run(["show", `${mergeBase}:${treeDir}/${file}`])) ?? "");
     const breaks = ApiReportDiff.breaks(before, await this.readReports());
-    if (!breaks.length) return { breaks, bumped: false, compatible: null, released: null };
+    if (!breaks.length) return { breaks, bumped: false, compatible: null, breaking: null, released: null };
     const removes = breaks.some(({ kind }) => kind === "removed");
     const added = [
       ...(
@@ -72,18 +75,25 @@ export class ApiReportPolicy {
       await Promise.all(added.map(async (file) => await Bun.file(path.join(this.#root, file)).text()))
     ).flatMap((text) => {
       const bump = ChangesetBump.of(text, this.#packageName);
-      return bump ? [{ bump, reason: ApiReportPolicy.#compatibleReasonOf(text) }] : [];
+      return bump
+        ? [{ bump, reason: ApiReportPolicy.#compatibleReasonOf(text), breaking: ApiReportPolicy.#breakingNoteOf(text) }]
+        : [];
     });
     return {
       breaks,
       bumped: changesets.some(({ bump }) => ChangesetBump.atLeast(bump, "minor")),
       compatible: removes ? null : (changesets.find(({ reason }) => reason)?.reason ?? null),
+      breaking: changesets.find(({ breaking }) => breaking)?.breaking ?? null,
       released: await this.#released(mergeBase, removes),
     };
   }
 
   static #compatibleReasonOf(text: string) {
     return ApiReportPolicy.#compatibleLine.exec(text)?.[1] ?? null;
+  }
+
+  static #breakingNoteOf(text: string) {
+    return ApiReportPolicy.#breakingLine.exec(text)?.[1] ?? null;
   }
 
   //? `changeset version` deletes the changesets a release consumes, so on a release branch none is left to count: the
@@ -116,6 +126,7 @@ export class ApiReportPolicy {
     if (ChangesetBump.atLeast(bump, "minor")) return after;
     const end = lines.findIndex((line, idx) => idx > start && line.startsWith("## "));
     const entry = lines.slice(start + 1, end === -1 ? undefined : end).join("\n");
+    if (ApiReportPolicy.#breakingNoteOf(entry)) return after;
     return !removes && ApiReportPolicy.#compatibleReasonOf(entry) ? after : null;
   }
 }

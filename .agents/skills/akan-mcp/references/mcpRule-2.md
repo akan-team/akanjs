@@ -70,7 +70,7 @@ delegates to lives in `akanjs/server` (`OAuthAuthorize`, `OAuthToken`, `OAuthReg
   once the issuer is named; `--header "Authorization: Bearer …"` needs a token minted with `aud`.
 - **`JWT_SECRET`** (or `security.jwtSecret`) is required outside `local`; the boot refuses without it, because the
   derived fallback is seeded from the app, environment and repo names and forges an admin token for anyone who
-  knows them. `AKAN_ALLOW_DERIVED_JWT_SECRET=1` accepts that risk explicitly.
+  knows them.
 
 ## Fewer Tools Per Client — `shelves` And `search`
 

@@ -215,8 +215,7 @@ what it was; a sink reads `entry.record` and renders only if it touches `entry.m
 
 The level ladder is `trace verbose debug info warn error`. `log` was a seventh tier *below* `info` that
 `AKAN_PUBLIC_LOG_LEVEL=info` silently dropped; `Logger` has no `.log()` now, and `no-deprecated-log-level`
-refuses a call to it — write `.info()`. `AKAN_PUBLIC_LOG_LEVEL=log` still boots, normalized to `info` with one
-warning.
+refuses a call to it — write `.info()`. `AKAN_PUBLIC_LOG_LEVEL` takes one of the six names; any other value is `info`.
 
 - **Request context is on by default, production included.** `SignalContext.try` / `SignalContext.run` own the
   `AsyncLocalStorage` scope for the whole call, including the 500 log, so every line of one request shares a

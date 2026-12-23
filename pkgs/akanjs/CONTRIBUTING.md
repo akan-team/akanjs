@@ -77,10 +77,13 @@ CI fails when the reports no longer match the source, and on a pull request it c
 - A change that only adds to a declaration, such as a new optional property or union member, counts too: the check
   cannot tell it is compatible. When existing code keeps compiling and behaving as before, a `patch` changeset passes
   with a line of its own that says why: `API-compatible: <why>`. A removed export never passes that way.
+- A break the maintainers chose to ship in a patch, a removed export included, passes under a `patch` changeset with
+  a line of its own that says how to upgrade: `API-breaking: <how to upgrade>`.
 - A release pull request has no changeset to show, since `changeset version` removed them. It passes instead when
   `pkgs/akanjs/package.json` moves `akanjs` a minor or a major above the base and `pkgs/akanjs/CHANGELOG.md` has that
   version's entry, which now holds the upgrade notes. A patch release carrying a changed declaration passes only when
-  it removes no export and its entry keeps an `API-compatible:` line, so a folded release note has to carry one.
+  its entry keeps an `API-breaking:` line, or removes no export and keeps an `API-compatible:` line, so a folded
+  release note has to carry one.
 - Mark an export `/** @deprecated <what instead> */` and release that before removing it. The report shows the tag,
   and adding or removing it is not a change.
 - `exports` names every public subpath and holds no wildcard: a file reachable only through `akanjs/server/*` was

@@ -1553,7 +1553,6 @@ export declare class SignalContext<Ctx extends HttpExecutionContext | WebSocketE
     isBodyReadFailure(error: unknown): boolean;
     get args(): unknown[];
     set args(args: unknown[]);
-    static unguardedOpen(): boolean;
     authorize(): Promise<boolean>;
     canListForAccount(): Promise<boolean>;
     static setHttpPeerResolver(resolve: HttpPeerResolver | null): void;

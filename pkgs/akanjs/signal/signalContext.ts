@@ -150,14 +150,11 @@ export class SignalContext<
   #isLeavingRoom() {
     return this.transport === "websocket" && this.getWebSocketContext().eventType === "unsubscribe";
   }
-  static unguardedOpen(): boolean {
-    return process.env.AKAN_UNGUARDED_ENDPOINTS === "open";
-  }
   // Sequential, not parallel: a call refused by two guards names the same one every time and stops at the first.
   async #checkGuards(scope?: GuardScope) {
     const guards = this.endpointInfo.signalOption.guards ?? [];
     //? Fails closed: a guard list left out is refused, not open; `[Public]` is how an endpoint is opened on purpose.
-    if (!guards.length && scope !== "resource" && !SignalContext.unguardedOpen())
+    if (!guards.length && scope !== "resource")
       throw new Exception.Forbidden(`Access denied: "${this.key}" declares no guards`);
     for (const GuardCls of guards) {
       if (scope && (GuardCls.scope === "account" ? "account" : "resource") !== scope) continue;
@@ -189,7 +186,7 @@ export class SignalContext<
    */
   async canListForAccount(): Promise<boolean> {
     const declared = this.endpointInfo.signalOption.guards ?? [];
-    if (!declared.length) return SignalContext.unguardedOpen();
+    if (!declared.length) return false;
     const guards = declared.filter((GuardCls) => GuardCls.scope === "account");
     if (guards.length === 0) return true;
     try {

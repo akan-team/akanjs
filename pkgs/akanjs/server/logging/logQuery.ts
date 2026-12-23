@@ -1,4 +1,4 @@
-import { Logger, type LogLevelInput, type LogRecord, logSeverity } from "../../common/Logger";
+import { Logger, type LogLevel, type LogRecord, logSeverity } from "../../common/Logger";
 import { TraceContext } from "../../common/TraceContext";
 
 /** Fields AND together; a list inside a field is an OR. */
@@ -79,8 +79,7 @@ export class LogQueryMatcher {
   static parseMinSev(value: string | undefined): number | undefined {
     if (value === undefined || value === "") return undefined;
     if (/^\d+$/.test(value)) return Number(value);
-    const level = Logger.normalizeLevel(value as LogLevelInput);
-    return level in logSeverity ? logSeverity[level] : undefined;
+    return value in logSeverity ? logSeverity[value as LogLevel] : undefined;
   }
 
   /** Lists take repeated keys or comma-separated values; `level` is sugar for `minSev`; `since` takes a duration. */

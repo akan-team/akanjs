@@ -15,30 +15,28 @@ import {
 
 describe("assertJwtSecretConfigured", () => {
   const originalJwtSecret = process.env.JWT_SECRET;
-  const originalAllow = process.env.AKAN_ALLOW_DERIVED_JWT_SECRET;
 
   afterEach(() => {
     if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = originalJwtSecret;
-    if (originalAllow === undefined) delete process.env.AKAN_ALLOW_DERIVED_JWT_SECRET;
-    else process.env.AKAN_ALLOW_DERIVED_JWT_SECRET = originalAllow;
   });
 
-  test("refuses a derived secret anywhere but a developer's machine", () => {
+  test("refuses a derived secret anywhere but a developer's machine, whatever the environment says", () => {
     delete process.env.JWT_SECRET;
-    delete process.env.AKAN_ALLOW_DERIVED_JWT_SECRET;
-    expect(() => assertJwtSecretConfigured({ operationMode: "cloud" })).toThrow("util.error.jwtSecretRequired");
+    process.env.AKAN_ALLOW_DERIVED_JWT_SECRET = "1";
+    try {
+      expect(() => assertJwtSecretConfigured({ operationMode: "cloud" })).toThrow("util.error.jwtSecretRequired");
+    } finally {
+      delete process.env.AKAN_ALLOW_DERIVED_JWT_SECRET;
+    }
     expect(() => assertJwtSecretConfigured({ operationMode: "local" })).not.toThrow();
   });
 
-  test("accepts a secret from either channel, or an explicit acceptance of the risk", () => {
-    delete process.env.AKAN_ALLOW_DERIVED_JWT_SECRET;
+  test("accepts a secret from either channel", () => {
     process.env.JWT_SECRET = "from-env";
     expect(() => assertJwtSecretConfigured({ operationMode: "cloud" })).not.toThrow();
     delete process.env.JWT_SECRET;
     expect(() => assertJwtSecretConfigured({ operationMode: "cloud", configuredSecret: "from-config" })).not.toThrow();
-    process.env.AKAN_ALLOW_DERIVED_JWT_SECRET = "1";
-    expect(() => assertJwtSecretConfigured({ operationMode: "cloud" })).not.toThrow();
   });
 });
 
@@ -54,7 +52,6 @@ describe("an env file that sets nothing", () => {
   } as ReturnType<typeof base.getEnv>;
   const originalEnv = {
     JWT_SECRET: process.env.JWT_SECRET,
-    AKAN_ALLOW_DERIVED_JWT_SECRET: process.env.AKAN_ALLOW_DERIVED_JWT_SECRET,
     HOST_NAME: process.env.HOST_NAME,
   };
 

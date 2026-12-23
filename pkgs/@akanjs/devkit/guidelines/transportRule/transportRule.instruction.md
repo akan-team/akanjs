@@ -11,8 +11,7 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - Slice-level `guards` only reach the generated query/mutation endpoints. A `pubsub`/`message` endpoint declares none unless it names its own `guards` in its signal option.
 - **An endpoint that declares no guards is refused** — 403 over HTTP and WebSocket, and MCP neither lists nor runs
   it: a named slice's `init()`, a root slice, a `pubsub`/`message`/`query`/`mutation`. Local operation names each in a boot `warn`;
-  anywhere else the boot fails, so the deploy does. Write `guards: [Public]` to keep one open on purpose;
-  `AKAN_UNGUARDED_ENDPOINTS=open` answers them to anyone as before, with a boot warning.
+  anywhere else the boot fails, so the deploy does. Write `guards: [Public]` to keep one open on purpose.
 - **A generated verb is taken off HTTP with `guards: { cru: false }`** (or `get`/`create`/`update`/`remove:
   false`), and a verb whose guards resolve to none is not mounted at all. `mcp: { cru: false }` does **not** do
   this: it keeps the verbs off the agent shelf while HTTP serves them to whoever passes their guards.

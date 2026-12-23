@@ -164,8 +164,8 @@ export default page()
       {
         name: ["Logger#log()", "Logger.log()"],
         desc: l.trans({
-          en: "`.info()`, the level they already wrote at. `AKAN_PUBLIC_LOG_LEVEL=log` still means `info`.",
-          ko: "`.info()`를 씁니다. 원래도 그 레벨로 기록했습니다. `AKAN_PUBLIC_LOG_LEVEL=log`는 계속 `info`를 뜻합니다.",
+          en: "`.info()`, the level they already wrote at.",
+          ko: "`.info()`를 씁니다. 원래도 그 레벨로 기록했습니다.",
         }),
       },
       {
@@ -324,6 +324,37 @@ export default page()
         desc: l.trans({
           en: "A stored document missing a field reads its declared default in a `select` read too, where it read `null`.",
           ko: "필드가 빠진 채 저장된 문서는 `select` 읽기에서도 선언한 기본값으로 읽힙니다. 전에는 `null`이었습니다.",
+        }),
+      },
+    ];
+
+    const switchRows = [
+      {
+        name: "AKAN_UNGUARDED_ENDPOINTS=open",
+        desc: l.trans({
+          en: "Ignored: an endpoint with no guards is refused. Give each one `guards`, `[Public]` to open it.",
+          ko: "읽지 않습니다. 가드가 없는 엔드포인트는 거절됩니다. 각각 `guards`를 주고, 열어 둘 것은 `[Public]`으로 엽니다.",
+        }),
+      },
+      {
+        name: "AKAN_ALLOW_DERIVED_JWT_SECRET=1",
+        desc: l.trans({
+          en: "Ignored: outside `local` a server boots only with `JWT_SECRET` or `security.jwtSecret`.",
+          ko: "읽지 않습니다. `local` 밖의 서버는 `JWT_SECRET`이나 `security.jwtSecret`이 있어야 부팅합니다.",
+        }),
+      },
+      {
+        name: ["AKAN_PUBLIC_LOG_LEVEL=log", "LogLevelInput", "Logger.normalizeLevel"],
+        desc: l.trans({
+          en: "`info` and `LogLevel`. The log query's `level=log` matches nothing.",
+          ko: "`info`와 `LogLevel`을 씁니다. 로그 조회의 `level=log`는 아무것도 고르지 않습니다.",
+        }),
+      },
+      {
+        name: "SYNC_DOMAIN",
+        desc: l.trans({
+          en: "`AKAN_PUBLIC_SYNC_NAVIGATION`.",
+          ko: "`AKAN_PUBLIC_SYNC_NAVIGATION`을 씁니다.",
         }),
       },
     ];
@@ -737,6 +768,24 @@ akan agent install`}
                 ko: '`typescript`는 6에 머뭅니다. 프레임워크 도구가 그 compiler API를 쓰므로 의존성을 7로 올리지 않습니다. 더 빠른 Bun의 `bun check`로 typecheck하려면 루트 `package.json`에 `"akan": { "typechecker": "bun" }`을 넣습니다.',
               })}
             </div>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-0" title={l.trans({ en: "From 4.0.0 To 4.0.1", ko: "4.0.0에서 4.0.1로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.0 To 4.0.1", ko: "4.0.0에서 4.0.1로" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "4.0.1 drops the switches that kept an older release's behaviour. A deployment that set one changes as below.",
+                ko: "4.0.1은 이전 릴리스의 동작을 남겨 두던 스위치를 없앴습니다. 그중 하나를 설정한 배포는 아래처럼 바꿉니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "Removed", ko: "사라진 것" })}
+              descLabel={l.trans({ en: "Instead", ko: "대신" })}
+              items={switchRows}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
