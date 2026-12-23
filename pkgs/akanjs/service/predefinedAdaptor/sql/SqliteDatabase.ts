@@ -63,6 +63,7 @@ export class SqliteDatabase
   static readonly #commit = StatementProbe.fixed("COMMIT");
   #db!: Database;
   #reader: Database | null = null;
+  #isReaderBehind = false;
   #plans: SqlitePlans | null = null;
   #client!: BunSqliteClient;
   #steadyCounts!: SteadyCounts;
@@ -158,9 +159,16 @@ export class SqliteDatabase
   }
 
   async indexesBuilt(table: string) {
-    const missing = await this.#line.outwaitRead(() => this.#statistics.missingOf(this.#db, table));
-    if (!missing.length) return;
+    const { missing, untold } = await this.#line.outwaitRead(() => ({
+      missing: this.#statistics.missingOf(this.#db, table),
+      untold: this.#statistics.untoldOf(this.#db, table),
+    }));
     try {
+      if (untold.length) {
+        await this.#line.outwait(() => this.#statistics.assume(this.#db, untold), { askedAt: performance.now() });
+        this.#isReaderBehind = !this.#inMemory;
+      }
+      if (!missing.length) return;
       await this.transaction(() => {
         this.#statistics.gather(this.#db, missing);
       });
@@ -178,6 +186,11 @@ export class SqliteDatabase
   async #reloadStatistics() {
     if (this.#inMemory) return;
     const fresh = await this.#line.outwaitRead(() => this.#openReader());
+    this.#takeReader(fresh);
+  }
+
+  #takeReader(fresh: Database | null) {
+    this.#isReaderBehind = false;
     this.#reader?.close();
     this.#reader = fresh;
     this.#plans?.close();
@@ -341,6 +354,7 @@ export class SqliteDatabase
       this.#reader = Database.deserialize(this.#committed, { readonly: true, strict: true });
       this.#dropBytes();
     }
+    if (this.#isReaderBehind) this.#takeReader(this.#openReader());
     return this.#reader;
   }
 

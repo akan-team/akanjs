@@ -70,9 +70,7 @@ const bootOn = async ({ database, dialect }: SqlDriver, schema = schemaOf()) => 
   await store.ensure();
   return store;
 };
-const openFilled = async (kind: SqlDriverKind, removedOf: (idx: number) => boolean) => {
-  const driver = await ConformanceEnv.openSqlDriver(kind);
-  await bootOn(driver);
+const fillEmpty = async (driver: SqlDriver, removedOf: (idx: number) => boolean) => {
   const rowOf = (idx: number) => [
     idx.toString(16).padStart(24, "0"),
     idx,
@@ -97,6 +95,11 @@ const openFilled = async (kind: SqlDriverKind, removedOf: (idx: number) => boole
     for (let at = 0; at < rowCount; at += batch)
       await insert.run(...Array.from({ length: batch }, (_, idx) => rowOf(at + idx)).flat());
   });
+};
+const openFilled = async (kind: SqlDriverKind, removedOf: (idx: number) => boolean) => {
+  const driver = await ConformanceEnv.openSqlDriver(kind);
+  await bootOn(driver);
+  await fillEmpty(driver, removedOf);
   if (kind === "sqlite") await (driver.database as SqliteDatabase).analyze();
   else await driver.database.getConnection().execute(`ANALYZE "statRow"`);
   return driver;
@@ -168,6 +171,32 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     const added = (await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_code");
     expect(added?.stat).toBe("4000 736 1 live=100");
     expect(await planOf(() => store.find({}, { limit: 20 }))).toContain("statRow_removedAt_createdAt");
+  });
+
+  test("a table that fills after the boot reads a selective filter through its index before any statistics", async () => {
+    driver = await ConformanceEnv.openSqlDriver("sqlite");
+    const store = await bootOn(driver, schemaOf().index({ owner: 1, note: 1 }));
+    await fillEmpty(driver, () => false);
+    const byNote = { sort: { score: -1, createdAt: -1 }, limit: 20 } as const;
+    const plan = await planOf(() => store.find({ owner: "u7", note: "n7" }, byNote));
+    expect(plan).toContain("statRow_owner_note");
+    expect(await planOf(() => store.find({}, byScore))).toContain("statRow_removedAt_score_createdAt");
+    expect((await statisticsOf()).every(({ stat }) => / assumed$/.test(stat))).toBe(true);
+
+    await (driver.database as SqliteDatabase).analyze();
+    expect((await statisticsOf()).some(({ stat }) => / assumed$/.test(stat))).toBe(false);
+    expect(await planOf(() => store.find({ owner: "u7", note: "n7" }, byNote))).toContain("statRow_owner_note");
+  });
+
+  test("what was assumed of an empty table gives way to its rows at the next boot", async () => {
+    driver = await ConformanceEnv.openSqlDriver("sqlite");
+    await bootOn(driver);
+    await fillEmpty(driver, () => false);
+    driver = await driver.restart();
+    await bootOn(driver);
+    expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_owner_createdAt")?.stat).toBe(
+      "4000 736 20 1 live=100",
+    );
   });
 
   test("the statistics count live rows alone, and a later boot leaves them", async () => {
