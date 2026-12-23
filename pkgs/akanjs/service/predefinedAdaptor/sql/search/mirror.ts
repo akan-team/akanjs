@@ -19,6 +19,11 @@ export class SearchMirror {
   // enum values contain is folded, as each costs another nested `replace`.
   static readonly #slugSeparators = [" ", "-", ".", "/", ":", "@", ",", "+", "#", "(", ")", "'"];
 
+  // A Korean noun is written with its particle attached (회의에서, 회의를), so held whole it would miss most of its uses.
+  static takesEnding(term: string) {
+    return /[가-힣][^\p{L}\p{N}]*$/u.test(term);
+  }
+
   static sqlString(value: string) {
     return value.replaceAll("'", "''");
   }
