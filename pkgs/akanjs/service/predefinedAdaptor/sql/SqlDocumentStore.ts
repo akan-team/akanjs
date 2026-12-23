@@ -2,6 +2,7 @@ import { type Cls, dayjs, FIELD_META } from "akanjs/base";
 import { Logger, toError } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import {
+  baseDocumentColumns,
   type DatabaseModel,
   type DocumentPurgeOptions,
   type DocumentQuery,
@@ -22,6 +23,7 @@ import { LeadingNulls } from "./LeadingNulls";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";
+import { RowImport } from "./RowImport";
 import { RowWires } from "./RowWires";
 import { SqlTableSchema } from "./SqlTableSchema";
 import { type StoredRead, StoredRows } from "./StoredRows";
@@ -200,20 +202,13 @@ export class SqlDocumentStore {
 
   /** Rows as another database stored them: a taken id is replaced, and no hook runs or field is derived. */
   async importRows(rows: TransferRow[]) {
-    const write = async () => {
-      const statement = this.owner.getConnection().prepare(
-        `INSERT INTO ${quoteIdent(this.table)} ("id", "createdAt", "updatedAt", "removedAt", "_doc") VALUES (?, ?, ?, ?, ${this.dialect.docValuePlaceholder()})
-           ON CONFLICT("id") DO UPDATE SET "createdAt" = excluded."createdAt", "updatedAt" = excluded."updatedAt", "removedAt" = excluded."removedAt", "_doc" = excluded."_doc"`,
+    const write = async () =>
+      await RowImport.write(
+        this.owner.getConnection(),
+        { name: this.table, columns: [...baseDocumentColumns, "_doc"], key: ["id"] },
+        rows.map((row) => ({ ...row, _doc: assertStorableJson(JSON.stringify(row._doc), this.table) })),
+        { _doc: this.dialect.docValuePlaceholder() },
       );
-      for (const row of rows)
-        await statement.run(
-          row.id,
-          row.createdAt,
-          row.updatedAt,
-          row.removedAt,
-          assertStorableJson(JSON.stringify(row._doc), this.table),
-        );
-    };
     if (this.owner.transaction) await this.owner.transaction(write);
     else await write();
     await this.#written();
