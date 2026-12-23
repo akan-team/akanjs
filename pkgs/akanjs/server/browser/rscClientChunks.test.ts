@@ -44,6 +44,26 @@ describe("reportingRootErrors", () => {
     });
   });
 
+  test("a section the page left before it arrived is no error, and one that broke in a whole document is", () => {
+    const reportError = (error: unknown) => {
+      reported.push(error);
+    };
+    Object.defineProperty(globalThis, "reportError", { configurable: true, writable: true, value: reportError });
+    const unfinished = new Error("The server could not finish this Suspense boundary");
+    const errors = reportingRootErrors(() => undefined);
+    try {
+      globalThis.__RSC_CLOSED__ = false;
+      errors.onRecoverableError(unfinished);
+      expect(reported).toEqual([]);
+
+      globalThis.__RSC_CLOSED__ = true;
+      errors.onRecoverableError(unfinished);
+      expect(reported).toEqual([unfinished]);
+    } finally {
+      globalThis.__RSC_CLOSED__ = undefined;
+    }
+  });
+
   test("without reportError, it dispatches a window error event, then logs what no listener cancelled", () => {
     Reflect.deleteProperty(globalThis, "reportError");
     const seen: { message: string; error: unknown; cancelable: boolean }[] = [];

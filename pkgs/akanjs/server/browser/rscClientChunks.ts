@@ -1,5 +1,6 @@
 import type { FlightLineRowHandler } from "../shared/flightRowReader";
 import type { PageErrorReport } from "./rscClientErrors";
+import { isDocumentCutShort } from "./rscInlineStream";
 
 export interface ChunkNavigation {
   navId: number;
@@ -199,6 +200,7 @@ export const reportingRootErrors = (onError: (error: unknown) => void, report?: 
     onError(error);
   },
   onRecoverableError: (error: unknown) => {
+    if (isDocumentCutShort()) return;
     report?.(error, "recoverable");
     reportGlobalError(error);
   },

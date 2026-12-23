@@ -24,7 +24,7 @@ const documentOf = async () => {
     bootstrap: { token, modules: ["/client.js"] },
     modulePreloads: [],
   });
-  return `${await new Response(withHead).text()}${SsrInlineScripts.endTags(token)}`;
+  return `${await new Response(withHead).text()}${SsrInlineScripts.startTags(token)}${SsrInlineScripts.endTags(token)}`;
 };
 
 const documents: string[] = [];

@@ -4,7 +4,6 @@ import { createFromReadableStream } from "react-server-dom-webpack/client.browse
 import { AkanError } from "../../base/akanError";
 import { csrLocation } from "../../client/csrLocation";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
-import { DictionaryGroups } from "../../client/dictionaryGroups";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
 import { writeRscShallowQuery } from "../../client/rscShallowQuery";
@@ -40,7 +39,8 @@ import { fetchRscNavigationResponse } from "./rscClientFetch";
 import { commitRscPatch, type RscPatchedResult, validateRscPatchForGuardedCommit } from "./rscClientPatch";
 import { RscEarlyInput } from "./rscEarlyInput";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
-import { createInitialRscStream } from "./rscInlineStream";
+import { readInitialRsc } from "./rscInlineStream";
+import { refreshForLateDictionary } from "./rscLateDictionary";
 import {
   type AkanSegmentCacheNode,
   commitLatestRscNavigation,
@@ -343,12 +343,14 @@ const caches = new RscClientCache<RscThenable>({
   navId: () => navigationSeq,
   pendingTarget: () => pendingRequest?.target,
 });
-const initialThenable = createRscThenable(flightRowPassOf(createInitialRscStream()));
+const initialRsc = readInitialRsc();
+const initialThenable = createRscThenable(initialRsc.rows);
 const initialRouterState = decodeAkanRouterState(globalThis.__AKAN_RSC_INITIAL_STATE__);
 const initialNode = createRscNavigationCacheNode({
   href: normalizeHref(window.location.href),
   thenable: initialThenable,
   routerState: initialRouterState,
+  streamed: initialRsc.streamed,
 });
 caches.pages.set(initialNode.href, initialNode);
 let currentRouterState: AkanRouterStateV1 | null = initialRouterState;
@@ -370,6 +372,14 @@ const stillOnItsEntry = (node: RscCacheNode) => {
     ?.__akanRouter;
   const here = normalizeHref(window.location.href);
   return node === shownNode && pageKeyOf(node.href) === withoutHash(entry?.shallow ? entry.rendered : here);
+};
+
+globalThis.__AKAN_LATE_REDIRECT__ = (method, location) => {
+  deleteRscCacheEntryIfCurrent(caches.pages, initialNode.href, initialNode);
+  if (initialNode !== shownNode) return;
+  if (pendingRequest)
+    parkedRedirect.park({ node: initialNode, location: normalizeHref(location), replace: method === "replace" });
+  else if (stillOnItsEntry(initialNode)) window.location[method](location);
 };
 
 //? Only a request whose page has not committed is cut: a committed one may still stream the Suspense content on screen.
@@ -776,25 +786,12 @@ const rootOptions = isBuildBundle() ? reportingRootErrors(loadDocumentForLazyChu
 const hydrate = () => {
   for (const tag of document.head.querySelectorAll("script[data-akan-boot]")) tag.remove();
   RscEarlyInput.hydrating(() => hydrateRoot(document, createElement(Root), rootOptions));
-  scrollRestoration.restoreDocumentLoad();
+  scrollRestoration.restoreDocumentLoad(initialRsc.streamed);
 };
 //? Hydrating without the dictionary still beats a dead page: client components show their keys until a navigation
 //? loads it.
 const initialDictionary = DictionaryAsset.load(globalThis.__AKAN_DICT_URL__).catch((error: unknown) =>
   console.error(`[rscClient] the page's dictionary failed to load: ${String(error)}`),
 );
-//? A component showed a key of a group its route's files left out: once that file merges, the page renders again.
-//? A navigation still loading renders the next page with it, so the refresh waits for it to settle.
-let lateRefreshQueued = false;
-const refreshForLateDictionary = () => {
-  if (lateRefreshQueued) return;
-  lateRefreshQueued = true;
-  window.setTimeout(() => {
-    lateRefreshQueued = false;
-    if (pendingRequest) refreshForLateDictionary();
-    else void globalThis.__AKAN_RSC_REFRESH__?.();
-  }, 50);
-};
-DictionaryGroups.install();
-DictionaryGroups.onMerged(refreshForLateDictionary);
+refreshForLateDictionary(() => !!pendingRequest);
 void Promise.allSettled([initialThenable, initialDictionary]).then(hydrate);

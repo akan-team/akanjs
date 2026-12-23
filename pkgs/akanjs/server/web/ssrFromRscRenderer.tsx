@@ -155,6 +155,11 @@ const runInRequestContext = (
   else void run();
 };
 
+const TAG_END = ">".charCodeAt(0);
+
+const staysPending = (promise: Promise<unknown>): Promise<boolean> =>
+  Promise.race([promise.then(() => false), new Promise<boolean>((resolve) => setImmediate(() => resolve(true)))]);
+
 export function interleaveRscScriptsWithHtml(
   htmlStream: ReadableStream<Uint8Array>,
   rscClientStream: ReadableStream<Uint8Array>,
@@ -178,6 +183,7 @@ export function interleaveRscScriptsWithHtml(
   const queueDrainResolvers: Array<() => void> = [];
   const scriptAvailableResolvers: Array<() => void> = [];
   let errored = false;
+  let started = false;
   let rscDone = false;
   let lateControlDone = !options.lateControl;
   let htmlReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
@@ -228,6 +234,20 @@ export function interleaveRscScriptsWithHtml(
 
       const waitForScriptAvailable = () => new Promise<void>((resolve) => scriptAvailableResolvers.push(resolve));
 
+      const startClient = () => {
+        if (!started && !errored) controller.enqueue(encoder.encode(SsrInlineScripts.startTags(token)));
+        started = true;
+      };
+
+      //? React writes a flush in one go, its first holding the whole shell, so where its output pauses every element but
+      //? <body> is closed. A page goes live there: React hydrates around a boundary whose content has yet to come.
+      const flushWhileQuiet = async (next: Promise<unknown>) => {
+        startClient();
+        const arrived = next.then(() => true);
+        do flushPendingRscScripts();
+        while (!errored && !(await Promise.race([arrived, waitForScriptAvailable()])));
+      };
+
       const pumpRscScripts = async () => {
         rscReader = rscClientStream.getReader();
         try {
@@ -267,10 +287,14 @@ export function interleaveRscScriptsWithHtml(
 
         htmlReader = htmlStream.getReader();
         try {
+          let last: Uint8Array | undefined;
           for (;;) {
-            const { value, done } = await htmlReader.read();
+            const next = htmlReader.read();
+            if (last?.at(-1) === TAG_END && (await staysPending(next))) await flushWhileQuiet(next);
+            const { value, done } = await next;
             if (done || errored) break;
             controller.enqueue(value);
+            last = value;
           }
         } finally {
           htmlReader.releaseLock();
@@ -278,6 +302,7 @@ export function interleaveRscScriptsWithHtml(
         }
 
         if (errored) return;
+        startClient();
         while (
           !errored &&
           (!rscDone || !lateControlDone || pendingControlScripts.length > 0 || pendingRscChunks.length > 0)
@@ -394,8 +419,7 @@ export class SsrFromRscRenderer {
       injectThemeInitScript: input.injectThemeInitScript,
     });
 
-    // Splice only at chunk boundaries (Fizz may split inside SVG paths or attributes). The bootstrap modules start at
-    // the end block: one React emitted mid-stream could run cached before $RC() restores Suspense segments.
+    // Splice only where React's output pauses: a chunk may end inside an SVG path or an attribute.
     return interleaveRscScriptsWithHtml(withHeadScripts, sanitizeFlightForClientStream(rscForClient), {
       token,
       lateControl: input.lateControl,

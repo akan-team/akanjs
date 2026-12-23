@@ -65,7 +65,8 @@ export class RscScrollRestoration {
     return undefined;
   }
 
-  scrollTo(scrollY: number) {
+  /** Holds the offset as the page grows; a document that is still arriving passes `streamed`, its end. */
+  scrollTo(scrollY: number, streamed?: Promise<void>) {
     this.#cancelPending?.();
     window.scrollTo(0, scrollY);
     if (scrollY === 0 || typeof ResizeObserver === "undefined") return;
@@ -74,12 +75,12 @@ export class RscScrollRestoration {
       if (Math.abs(window.scrollY - scrollY) > 1) window.scrollTo(0, scrollY);
     });
     observer.observe(document.body);
-    this.#holdWhile(observer, RESTORE_WINDOW_MS);
+    this.#holdWhile(observer, RESTORE_WINDOW_MS, streamed);
   }
 
   //? The browser looks for a fragment's target only while the document loads, so one that a `.loading()` boundary or a
   //? navigation brings in later is scrolled to when it appears; React parks a segment it has not revealed in `[hidden]`.
-  scrollToHash(hash: string, fallbackScrollY = 0) {
+  scrollToHash(hash: string, fallbackScrollY = 0, streamed?: Promise<void>) {
     this.#cancelPending?.();
     const id = RscScrollRestoration.#fragmentIdOf(hash);
     const shownTarget = () => {
@@ -100,21 +101,21 @@ export class RscScrollRestoration {
       appeared.scrollIntoView();
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
-    const cancel = this.#holdWhile(observer, FRAGMENT_WAIT_MS);
+    const cancel = this.#holdWhile(observer, FRAGMENT_WAIT_MS, streamed);
   }
 
-  restoreDocumentLoad() {
+  restoreDocumentLoad(streamed?: Promise<void>) {
     if (window.history.scrollRestoration === "manual") {
       this.#manual = true;
       const { scrollY } = RscScrollRestoration.#entryOf(window.history.state);
       if (scrollY !== undefined) {
-        this.scrollTo(scrollY);
+        this.scrollTo(scrollY, streamed);
         return;
       }
     }
     //? A reload or history visit keeps its restored offset; off the top, the target is reached or the visitor scrolled.
     if (window.location.hash && window.scrollY === 0 && !RscScrollRestoration.#isRevisit())
-      this.scrollToHash(window.location.hash);
+      this.scrollToHash(window.location.hash, 0, streamed);
   }
 
   static #isRevisit(): boolean {
@@ -122,14 +123,21 @@ export class RscScrollRestoration {
     return entry?.type === "reload" || entry?.type === "back_forward";
   }
 
-  #holdWhile(observer: { disconnect: () => void }, windowMs: number): () => void {
-    const timer = setTimeout(() => cancel(), windowMs);
+  #holdWhile(observer: { disconnect: () => void }, windowMs: number, streamed?: Promise<void>): () => void {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let isHeld = true;
     const cancel = () => {
+      isHeld = false;
       observer.disconnect();
       clearTimeout(timer);
       for (const type of userScrollEvents) window.removeEventListener(type, cancel, true);
       if (this.#cancelPending === cancel) this.#cancelPending = null;
     };
+    const countDown = () => {
+      if (isHeld) timer = setTimeout(cancel, windowMs);
+    };
+    if (streamed) void streamed.then(countDown);
+    else countDown();
     for (const type of userScrollEvents) window.addEventListener(type, cancel, { capture: true, passive: true });
     this.#cancelPending = cancel;
     return cancel;
