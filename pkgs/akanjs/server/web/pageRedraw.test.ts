@@ -1,0 +1,158 @@
+import "react-dom/server.browser";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { AkanError } from "akanjs/base";
+import { DEFAULT_AKAN_I18N } from "akanjs/common";
+import { RouteClientCache } from "../artifact";
+import { outletClientManifest, outletSsrModuleMap } from "../browser/rscOutletManifest.fixture";
+import type { BaseBuildArtifact } from "../buildArtifact";
+import { defaultAkanImageConfig } from "../imageConfig";
+import { HtmlResultCache } from "./htmlResultCache";
+import { RscWorker } from "./rscWorkerHost";
+import { WebDocumentRoute } from "./webDocumentRoute";
+import { WebRouteContext } from "./webRouteContext";
+import { WebRscRoute } from "./webRscRoute";
+
+const artifact: BaseBuildArtifact = {
+  rscClientUrl: "/_akan/client/rsc.js",
+  vendorMap: { react: "/_akan/client/react.js" },
+  pagesBundlePath: path.join(import.meta.dir, "pageRedraw.fixture.tsx"),
+  pagesBundleBuildId: 1,
+  rscRuntimeClientManifest: outletClientManifest,
+  rscRuntimeSsrManifest: { moduleLoading: null, moduleMap: outletSsrModuleMap },
+  cssAssets: {},
+  domains: [],
+  subRoutes: {},
+  basePaths: [],
+  branches: [],
+  i18n: DEFAULT_AKAN_I18N,
+  imageConfig: defaultAkanImageConfig,
+};
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "akan-page-redraw-"));
+const workerEnv: Record<string, string> = {
+  AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "../worker/rscWorker.tsx"),
+  AKAN_PUBLIC_APP_NAME: "pageredraw",
+  AKAN_PUBLIC_REPO_NAME: "akanjs",
+  AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+  AKAN_HTML_RESULT_CACHE: "0",
+  AKAN_TEST_REDRAW_DIR: dir,
+};
+const savedEnv = Object.fromEntries(Object.keys(workerEnv).map((key) => [key, process.env[key]]));
+
+const drawn = (name: string) => (fs.existsSync(path.join(dir, name)) ? fs.statSync(path.join(dir, name)).size : 0);
+
+/** What of the body arrived, whether it ended or was cut. */
+const sentOf = async (response: Response) => {
+  const reader = response.body?.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const chunk = await reader?.read().catch(() => undefined);
+    if (!chunk || chunk.done) return text;
+    text += decoder.decode(chunk.value, { stream: true });
+  }
+};
+
+describe("a page whose worker ends while it draws", () => {
+  let rsc: RscWorker;
+  let documents: WebDocumentRoute;
+  let navigations: Record<string, (req: Request) => Promise<Response>>;
+
+  const open = async (pathname: string, init?: RequestInit) => {
+    const request = new Request(`http://localhost${pathname}`, init);
+    const response = await documents.render(request, new URL(request.url));
+    return { status: response.status, text: await sentOf(response) };
+  };
+  const navigate = async (pathname: string) => {
+    const request = new Request(`http://localhost/__rsc?url=${encodeURIComponent(pathname)}`);
+    const response = (await navigations["/__rsc"]?.(request)) as Response;
+    return { status: response.status, text: await sentOf(response) };
+  };
+  const again = (name: string) => fs.rmSync(path.join(dir, name), { force: true });
+
+  beforeAll(async () => {
+    Object.assign(process.env, workerEnv);
+    rsc = new RscWorker(artifact);
+    await rsc.ready;
+    const context = new WebRouteContext({
+      devScripts: null,
+      artifact,
+      prodMode: true,
+      renderState: { buildId: 0, cssAssets: {}, cssBytesByUrl: {} },
+      subRoutes: {},
+      seedIndex: { entries: [], globalLayoutFiles: [] },
+      routeCache: new RouteClientCache({
+        buildRoute: async (routeId) => {
+          throw new AkanError("artifactMissing", `no route build in this test: ${routeId}`);
+        },
+      }),
+      hub: () => null,
+    });
+    const htmlCache = new HtmlResultCache({ prodMode: true, devRegistry: false });
+    documents = new WebDocumentRoute(context, { rsc, importMapKey: "k1", htmlCache });
+    navigations = new WebRscRoute(context, { rsc, importMapKey: "k1" }).routes() as typeof navigations;
+  });
+
+  afterAll(() => {
+    rsc.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  test("is drawn by the next worker when none of it was sent, for a load and for a navigation", async () => {
+    const loaded = await open("/en/unsent");
+    expect(loaded.status).toBe(200);
+    expect(loaded.text).toContain("whole page");
+    expect(drawn("unsent")).toBe(2);
+    const moved = await navigate("/en/unsent-move");
+    expect(moved.status).toBe(200);
+    expect(moved.text).toContain("whole page");
+    expect(drawn("unsent-move")).toBe(2);
+  });
+
+  test("is drawn again for a load whose shell was not ready", async () => {
+    const loaded = await open("/en/shell");
+    expect(loaded.status).toBe(200);
+    expect(loaded.text).toContain("whole page");
+    expect(loaded.text.match(/<main>/g)).toHaveLength(1);
+    expect(drawn("shell")).toBe(2);
+  });
+
+  test("takes the other pages of that worker with it, which are all drawn again", async () => {
+    again("shell");
+    const all = await Promise.all(Array.from({ length: 6 }, async () => open("/en/shell")));
+    expect(all.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200, 200]);
+    expect(drawn("shell")).toBeGreaterThan(6);
+  });
+
+  test("is not drawn a third time", async () => {
+    expect((await open("/en/always")).status).toBe(500);
+    expect(drawn("always")).toBe(2);
+  });
+
+  test("is not drawn again once a part of it was sent", async () => {
+    const { status, text } = await open("/en/streamed");
+    expect(status).toBe(200);
+    expect(text).toContain("page loading");
+    expect(drawn("streamed")).toBe(1);
+  });
+
+  test("is not drawn again for a caller who has left, or for a request that is not a read", async () => {
+    expect((await open("/en/unsent-post", { method: "POST" })).status).toBe(500);
+    expect(drawn("unsent-post")).toBe(1);
+    again("shell");
+    const left = new AbortController();
+    const leaving = open("/en/shell", { signal: left.signal });
+    await Bun.sleep(30);
+    left.abort();
+    expect((await leaving).status).toBe(499);
+    await Bun.sleep(300);
+    expect(drawn("shell")).toBeLessThan(2);
+  });
+});
