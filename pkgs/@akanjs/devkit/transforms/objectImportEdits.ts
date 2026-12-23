@@ -6,7 +6,6 @@ export interface ObjectImportCandidate {
   element: ts.ImportSpecifier;
   local: string;
   imported: string;
-  file?: string;
   shadowed: boolean;
   typeUse: boolean;
   keep: { reason: ObjectKeepReason; node: ts.Node } | null;

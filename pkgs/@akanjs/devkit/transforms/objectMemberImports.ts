@@ -2,7 +2,7 @@ import path from "node:path";
 import ts from "typescript";
 import type { PackageEntry } from "./barrelAnalyzer";
 import { resolveModuleFile } from "./moduleResolution";
-import { isNodeModule, isUseClient } from "./moduleSyntax";
+import { importsHead, isNodeModule, isUseClient } from "./moduleSyntax";
 import {
   type ObjectImportCandidate as Candidate,
   ObjectImportEdits,
@@ -131,18 +131,11 @@ export class ObjectMemberImports {
   async rewrite(source: string, importer: string): Promise<ObjectMemberRewrite | null> {
     const locals = ObjectMemberImports.#candidateLocals(source);
     if (locals.size === 0) return null;
-    const sourceFile = ts.createSourceFile(
-      importer,
-      source,
-      ts.ScriptTarget.Latest,
-      true,
-      ObjectModule.scriptKindOf(importer),
-    );
-    const candidates = ObjectMemberImports.#importsOf(sourceFile, locals);
-    if (candidates.size === 0) return null;
+    const parse = (text: string) =>
+      ts.createSourceFile(importer, text, ts.ScriptTarget.Latest, true, ObjectModule.scriptKindOf(importer));
     const read: ObjectLookupRead = { files: new Set(), barrels: new Set() };
-    const sources = new Map<Candidate, ObjectSource>();
-    for (const candidate of candidates.values()) {
+    const objects = new Map<string, ObjectSource>();
+    for (const [local, candidate] of ObjectMemberImports.#importsOf(parse(importsHead(source)), locals)) {
       const specifier = (candidate.declaration.moduleSpecifier as ts.StringLiteral).text;
       const file = await this.#resolve(specifier, importer);
       if (!file) continue;
@@ -151,12 +144,14 @@ export class ObjectMemberImports {
       if (!facts || !shape) continue;
       const objectSource = { file, object: candidate.imported, facts, shape };
       if (!(await this.#lookup.namesFile(objectSource, read))) continue;
-      candidate.file = file;
       read.files.add(file);
-      sources.set(candidate, objectSource);
+      objects.set(local, objectSource);
     }
-    if (sources.size === 0) return null;
-    ObjectMemberImports.#classifyUses(sourceFile, new Map([...sources.keys()].map((c) => [c.local, c])));
+    //? Few importers name an object module, so the whole text is parsed only for one that does.
+    if (objects.size === 0) return null;
+    const sourceFile = parse(source);
+    const candidates = ObjectMemberImports.#importsOf(sourceFile, new Set(objects.keys()));
+    ObjectMemberImports.#classifyUses(sourceFile, candidates);
     const clientImporter = isUseClient(source);
     const result: ObjectMemberRewrite = {
       contents: null,
@@ -167,7 +162,9 @@ export class ObjectMemberImports {
       barrels: [],
     };
     const plan = new ObjectImportEdits(source, sourceFile, this.#keepLines);
-    for (const [candidate, objectSource] of sources) {
+    for (const [local, objectSource] of objects) {
+      const candidate = candidates.get(local);
+      if (!candidate) continue;
       const { file, facts } = objectSource;
       const lineOf = (node: ts.Node) => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
       const keep = (reason: ObjectKeepReason, node: ts.Node, objectLine?: number) =>
