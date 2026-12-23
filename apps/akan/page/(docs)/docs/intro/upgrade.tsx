@@ -360,8 +360,8 @@ export default page()
       {
         name: ["export default function Page", "assertGuardOnChain"],
         desc: l.trans({
-          en: "A route file whose default export is a function fails the build and the load. Write it as one `page()`, `layout()` or `rootLayout()` chain, each named export a stage of it.",
-          ko: "default export가 함수인 route 파일은 빌드와 로드에서 실패합니다. `page()`, `layout()`, `rootLayout()` chain 하나로 쓰고, named export는 각각 그 chain의 stage로 옮깁니다.",
+          en: "Fails the build and the load. Write one `page()`, `layout()` or `rootLayout()` chain; each named export is a stage.",
+          ko: "빌드와 로드에서 실패합니다. `page()`, `layout()`, `rootLayout()` chain 하나로 쓰고 named export는 stage로 옮깁니다.",
         }),
       },
       {

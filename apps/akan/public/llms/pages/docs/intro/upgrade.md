@@ -197,7 +197,7 @@ Instead
 
 - SYNC_DOMAIN: `AKAN_PUBLIC_SYNC_NAVIGATION`.
 
-- export default function Page, assertGuardOnChain: A route file whose default export is a function fails the build and the load. Write it as one `page()`, `layout()` or `rootLayout()` chain, each named export a stage of it.
+- export default function Page, assertGuardOnChain: Fails the build and the load. Write one `page()`, `layout()` or `rootLayout()` chain; each named export is a stage.
 
 - @Try(): Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
 
