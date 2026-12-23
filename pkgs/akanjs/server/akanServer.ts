@@ -87,6 +87,14 @@ export interface AkanServerConsoleInfo {
   adaptorStages: string[][];
 }
 
+const apiOnlyOf = (base: ApiSurface, builtinRoutes: AkanAppPrepared["builtinRoutes"]): AkanAppPrepared => ({
+  ...base,
+  builtinRoutes,
+  renderEnvRoutes: {},
+  hmrHub: null,
+  webProxyRunner: null,
+});
+
 export class AkanServer {
   status: "stopped" | "initializing" | "initialized" | "starting" | "running" | "stopping" = "stopped";
   #prepared: AkanAppPrepared | null = null;
@@ -338,7 +346,7 @@ export class AkanServer {
     if (listensBeforeWeb && awaitsDevArtifact()) {
       const { WebSurfaceHold } = await import("./routing/webSurfaceHold");
       this.#webHold = { hold: new WebSurfaceHold(), web: requestedWeb };
-      this.#prepared = this.#apiOnly({ routes, wsRoutes, routeOptions }, {});
+      this.#prepared = apiOnlyOf({ routes, wsRoutes, routeOptions }, {});
       this.status = "initialized";
       return this;
     }
@@ -347,10 +355,6 @@ export class AkanServer {
     this.#prepared = prepared;
     this.status = "initialized";
     return this;
-  }
-
-  #apiOnly(base: ApiSurface, builtinRoutes: AkanAppPrepared["builtinRoutes"]): AkanAppPrepared {
-    return { ...base, builtinRoutes, renderEnvRoutes: {}, hmrHub: null, webProxyRunner: null };
   }
 
   async #mountWeb(base: ApiSurface, requestedWeb: AkanWebConfig): Promise<AkanAppPrepared | null> {
@@ -364,7 +368,7 @@ export class AkanServer {
     if (!requestedWeb.ssr) {
       const csrOnly = requestedWeb.csr ? await (await import("./web/webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
-      const apiOnly = this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      const apiOnly = apiOnlyOf(base, this.#builtinRoutes.timed(null, this.#initTimings));
       if (!csrOnly) {
         if (requestedWeb.csr)
           this.logger.warn("AKAN_CSR is on, but this build has no CSR document to serve: serving the api only");
@@ -389,7 +393,7 @@ export class AkanServer {
     if (!webRouter) {
       this.web = { ssr: false, csr: false };
       this.logger.warn("web off: no build artifact under .akan/artifact; serving api only");
-      return this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      return apiOnlyOf(base, this.#builtinRoutes.timed(null, this.#initTimings));
     }
     this.#webRouter = webRouter;
     this.web = webRouter.web;
