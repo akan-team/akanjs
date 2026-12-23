@@ -1,6 +1,6 @@
 import { type HmrClientKind, type HmrCssAsset, type HmrMessage, hmrSocketPath } from "../../hmrProtocol";
 import { HmrClientReports } from "./hmrClientReports";
-import { hmrHost, type HmrMessageOf, type HmrTraceRecord, reloadSoon } from "./hmrHost";
+import { hmrHost, type HmrMessageOf, type HmrTraceRecord, reloadOnceServed, reloadSoon } from "./hmrHost";
 import { HmrOverlay } from "./hmrOverlay";
 import { HmrReactRefresh } from "./hmrReactRefresh";
 import {
@@ -59,6 +59,7 @@ export class HmrClient {
 
   #start() {
     hmrHost().__AKAN_DEV_SYNC_NAVIGATION__ = (href, kind) => this.#sendSyncNavigation(href, kind);
+    hmrHost().__AKAN_DEV_RELOAD__ = () => void reloadOnceServed();
     if (!this.#systemPage) this.#reports.listen();
     this.#refresh.installStubs();
     //? A CSR page has no import map to load the refresh runtime from; the registry dev bundle installs its own.
@@ -354,7 +355,7 @@ export class HmrClient {
       (err: unknown) => {
         console.error("[akan-hmr] RSC refresh failed, falling back to full reload", err);
         this.#overlay.relabel(overlayToken, "Update failed, reloading...");
-        reloadSoon(250);
+        void reloadOnceServed();
       },
     );
   }

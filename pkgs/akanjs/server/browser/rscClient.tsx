@@ -144,7 +144,8 @@ function hardNavigateAfterRscFailure(target: string, replace = false, error?: un
   documentNavigationFallbackInFlight = true;
   console.warn(`[rscClient] RSC navigation failed, falling back to document navigation: ${String(error)}`);
   //? `replace` or `assign` to the address the tab already shows with a `#fragment` only scrolls; it loads nothing.
-  if (normalizeHref(target) === normalizeHref(window.location.href)) window.location.reload();
+  if (normalizeHref(target) === normalizeHref(window.location.href))
+    (globalThis.__AKAN_DEV_RELOAD__ ?? (() => window.location.reload()))();
   else if (replace) window.location.replace(target);
   else window.location.assign(target);
 }
