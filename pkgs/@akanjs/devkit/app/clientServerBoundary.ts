@@ -1,5 +1,6 @@
 import path from "node:path";
 import ts from "typescript";
+import { importsHead } from "../transforms/moduleSyntax";
 import { CliError } from "../util/cliError";
 
 export interface ServerImport {
@@ -44,7 +45,7 @@ export class ClientServerBoundary {
   static serverImportsOf(file: string, text: string): ServerImport[] {
     if (ClientServerBoundary.#silencedFile.test(text)) return [];
     const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind);
+    const source = ts.createSourceFile(file, importsHead(text), ts.ScriptTarget.Latest, false, kind);
     return source.statements.flatMap((statement) => {
       if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) return [];
       if (!ts.isStringLiteral(statement.moduleSpecifier)) return [];

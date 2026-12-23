@@ -18,10 +18,11 @@ export class SideEffectImportOrder {
       name: "akan-side-effect-order",
       setup(build) {
         const specifiers = new Map<string, string>();
+        const esModules = new Map<string, Promise<boolean>>();
         //? Listed after the `__dirname` plugin: Bun runs one onLoad per module, so a module that one rewrites stays as is.
         build.onLoad({ filter: SideEffectImportOrder.#vendorModule }, async ({ path: modulePath }) => {
           const source = readModuleSource(modulePath);
-          const rewritten = await SideEffectImportOrder.rewrite(source, modulePath);
+          const rewritten = await SideEffectImportOrder.rewrite(source, modulePath, esModules);
           return rewritten === source ? undefined : { contents: rewritten, loader: "js" };
         });
         //? The prefix alone: an onResolve that matches an import loses its package's `sideEffects`, even unanswered.
@@ -40,7 +41,12 @@ export class SideEffectImportOrder {
     };
   }
 
-  static async rewrite(source: string, filePath: string): Promise<string> {
+  //? Dozens of a package's modules import the same few files, each parsed whole to tell: `esModules` holds the answers.
+  static async rewrite(
+    source: string,
+    filePath: string,
+    esModules = new Map<string, Promise<boolean>>(),
+  ): Promise<string> {
     if (!/\bimport\s*["']/.test(source)) return source;
     const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
     const literals = sourceFile.statements.flatMap((statement) =>
@@ -51,7 +57,9 @@ export class SideEffectImportOrder {
         ? [statement.moduleSpecifier]
         : [],
     );
-    const late = await Promise.all(literals.map((literal) => SideEffectImportOrder.#runsLate(literal.text, filePath)));
+    const late = await Promise.all(
+      literals.map((literal) => SideEffectImportOrder.#runsLate(literal.text, filePath, esModules)),
+    );
     return literals
       .filter((_, idx) => late[idx])
       .reverse()
@@ -63,11 +71,12 @@ export class SideEffectImportOrder {
   }
 
   //? Judged off the specifier, never resolved: a `Bun.resolveSync` primes the bundler's resolution, browser field lost.
-  static async #runsLate(specifier: string, importer: string) {
+  static async #runsLate(specifier: string, importer: string, esModules: Map<string, Promise<boolean>>) {
     const from = path.dirname(importer);
     const target = specifier.startsWith(".") ? path.resolve(from, specifier) : null;
     //? An ESM import already keeps its place among the others.
-    if (target && (await SideEffectImportOrder.#isEsModule(target))) return false;
+    if (target && (await esModules.getOrInsertComputed(target, (file) => SideEffectImportOrder.#isEsModule(file))))
+      return false;
     const sideEffects = await SideEffectImportOrder.#sideEffectsOf(
       target ? path.dirname(target) : SideEffectImportOrder.#packageDirOf(specifier, from),
     );

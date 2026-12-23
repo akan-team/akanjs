@@ -46,6 +46,7 @@ export class ClientEntriesBundler {
   #ssrManifest: SsrManifest = { moduleLoading: null, moduleMap: {} };
   #entryUrlsByAbsPath = new Map<string, string>();
   #entryOutputAbsByAbsPath = new Map<string, string>();
+  readonly #absByInput = new Map<string, string>();
   #entryOutputsByAbsPath = new Map<string, string[]>();
   #entryDepsByAbsPath = new Map<string, string[]>();
   #entryChunkUrlsByAbsPath = new Map<string, string[]>();
@@ -169,13 +170,16 @@ export class ClientEntriesBundler {
   }
 
   #addReferences({ references }: LinkedClientChunks): void {
+    const urlsByChunk = new Map<string, string[]>();
+    const depsByChunk = new Map<string, Set<string>>();
     for (const [reference, { chunk, name }] of references) {
       const hash = reference.lastIndexOf("#");
       const entry = reference.slice(0, hash);
-      const chunkUrls = this.#collectChunkUrls(chunk);
+      const chunkUrls = urlsByChunk.getOrInsertComputed(chunk, () => this.#collectChunkUrls(chunk));
       const outputs = this.#entryOutputsByAbsPath.getOrInsert(entry, []);
       if (!outputs.includes(chunk)) outputs.push(chunk);
-      const deps = new Set([...(this.#entryDepsByAbsPath.get(entry) ?? []), ...this.#collectClientDeps(chunk)]);
+      const chunkDeps = depsByChunk.getOrInsertComputed(chunk, () => this.#collectClientDeps(chunk));
+      const deps = new Set([...(this.#entryDepsByAbsPath.get(entry) ?? []), ...chunkDeps]);
       this.#entryDepsByAbsPath.set(entry, [...deps].sort());
       const clientReferenceId = toClientReferencePath(entry, this.#app.workspace.workspaceRoot);
       this.#clientReferenceIdByAbsPath.set(entry, clientReferenceId);
@@ -209,14 +213,7 @@ export class ClientEntriesBundler {
   }
 
   #graph(): ClientBundleGraph {
-    const absByInput = new Map<string, string>();
-    const absOf = (input: string) => {
-      const known = absByInput.get(input);
-      if (known) return known;
-      const abs = this.#absFromEntryPoint(input);
-      absByInput.set(input, abs);
-      return abs;
-    };
+    const absOf = (input: string) => this.#absFromEntryPoint(input);
     const importsByModule = new Map<string, ClientModuleImport[]>();
     const linkedByInput = new Map<string, ClientLinkedInput>();
     for (const [input, { imports = [] }] of Object.entries(this.#metafileInputs)) {
@@ -388,10 +385,12 @@ export class ClientEntriesBundler {
 
   //? A file taken apart by export is linked as several inputs, each named by the file's path and its part.
   #absFromEntryPoint(input: string): string {
-    const p = input.replace(ModuleParts.specifier, "");
-    if (path.isAbsolute(p)) return path.resolve(p);
-    const candidates = [path.resolve(process.cwd(), p), path.resolve(this.#app.cwdPath, p)];
-    return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[0];
+    return this.#absByInput.getOrInsertComputed(input, () => {
+      const p = input.replace(ModuleParts.specifier, "");
+      if (path.isAbsolute(p)) return path.resolve(p);
+      const candidates = [path.resolve(process.cwd(), p), path.resolve(this.#app.cwdPath, p)];
+      return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[0];
+    });
   }
 
   // Walk only static chunk imports. Dynamic imports stay lazy and outside eager manifest chunks.

@@ -80,6 +80,27 @@ describe("GraphClientEntryDiscovery", () => {
     expect(await discovery.discover([file("S.tsx")])).toEqual([file("ui/Other.tsx")]);
   });
 
+  test("the server modules read between an export's move and the next walk do not outlive that walk", async () => {
+    const file = await tempDir();
+    await Bun.write(file("ui/index.ts"), 'export * from "./Foo";\nexport * from "./Other";\n');
+    await Bun.write(file("ui/Foo.tsx"), "export const Foo = 1;\nexport const Bar = 2;\n");
+    await Bun.write(file("ui/Other.tsx"), "export const Other = 3;\n");
+    await Bun.write(file("S.tsx"), 'import { Bar } from "@demo/ui";\nexport const s = Bar;\n');
+    const resolvePackage = async (pkgName: string) => {
+      const leaf = pkgName === "@demo/ui" ? "index.ts" : `${pkgName.slice("@demo/ui/".length)}.tsx`;
+      return { pkgName, entryFile: file(`ui/${leaf}`), pkgDir: file("ui") };
+    };
+    const discovery = new GraphClientEntryDiscovery({ barrelImports: ["@demo/ui"] }, resolvePackage as never);
+    expect(await discovery.serverModules([file("S.tsx")])).toEqual([file("S.tsx"), file("ui/Foo.tsx")]);
+
+    await Bun.write(file("ui/Foo.tsx"), "export const Foo = 1;\n");
+    await Bun.write(file("ui/Other.tsx"), "export const Other = 3;\nexport const Bar = 2;\n");
+    discovery.invalidate([file("ui/Foo.tsx"), file("ui/Other.tsx")]);
+    await discovery.serverModules([file("S.tsx")]);
+    await discovery.discover([file("S.tsx")]);
+    expect(await discovery.serverModules([file("S.tsx")])).toEqual([file("S.tsx"), file("ui/Other.tsx")]);
+  });
+
   test("a resolution still in flight when its target appears is not what the next walk reads", async () => {
     const file = await tempDir();
     await Bun.write(file("S.tsx"), 'import "./B";\n');
@@ -104,6 +125,46 @@ describe("GraphClientEntryDiscovery", () => {
     gate.resolve();
     await walk;
     expect(await discovery.discover([file("S.tsx")])).toEqual([file("C.tsx")]);
+  });
+
+  test("every module of nested import cycles reaches what the cycles lead to, whichever one is asked first", async () => {
+    const file = await tempDir();
+    const imports: Record<string, string[]> = {
+      A: ["B", "Left"],
+      B: ["C"],
+      C: ["A", "D"],
+      D: ["E"],
+      E: ["D", "Right"],
+      F: ["E"],
+      G: ["Left"],
+    };
+    for (const [name, targets] of Object.entries(imports))
+      await Bun.write(
+        file(`${name}.tsx`),
+        `${targets.map((target) => `import { ${target} } from "./${target}";\n`).join("")}export const ${name} = () => [${targets.join(", ")}];\n`,
+      );
+    for (const name of ["Left", "Right"])
+      await Bun.write(file(`${name}.tsx`), `"use client";\nexport const ${name} = () => null;\n`);
+    const expected: Record<string, string[]> = {
+      A: ["Left", "Right"],
+      B: ["Left", "Right"],
+      C: ["Left", "Right"],
+      D: ["Right"],
+      E: ["Right"],
+      F: ["Right"],
+      G: ["Left"],
+    };
+    const names = Object.keys(imports);
+    for (const first of names.keys()) {
+      const discovery = new GraphClientEntryDiscovery({ barrelImports: [] }, (async () => null) as never, {
+        byExport: true,
+      });
+      for (const name of [...names.slice(first), ...names.slice(0, first)])
+        expect([name, await discovery.discoverRendered([file(`${name}.tsx`)])]).toEqual([
+          name,
+          (expected[name] ?? []).map((entry) => file(`${entry}.tsx`)),
+        ]);
+    }
   });
 
   test("a dense import cycle is walked once per file, not once per path", async () => {
