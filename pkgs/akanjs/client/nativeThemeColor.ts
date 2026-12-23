@@ -3,6 +3,7 @@ import { isNativeApp } from "./nativeHost";
 
 export class NativeThemeColor {
   static #sent: string | null = null;
+  static #sending: Promise<void> = Promise.resolve();
   static #canvas: CanvasRenderingContext2D | null | undefined;
 
   static follow(color: string | null) {
@@ -10,8 +11,9 @@ export class NativeThemeColor {
     const hex = color === null ? null : NativeThemeColor.hex(color);
     if (hex === NativeThemeColor.#sent) return;
     NativeThemeColor.#sent = hex;
-    void import("@akanjs/native/plugins/appearance")
-      .then(async ({ appearance }) => {
+    NativeThemeColor.#sending = NativeThemeColor.#sending
+      .then(async () => {
+        const { appearance } = await import("@akanjs/native/plugins/appearance");
         if (!appearance.isSupported("setThemeColor") || !appearance.isAllowed("setThemeColor")) return;
         await appearance.setThemeColor({ color: hex });
       })
