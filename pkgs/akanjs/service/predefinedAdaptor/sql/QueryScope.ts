@@ -32,6 +32,9 @@ interface ReadScope extends DocumentScopeOptions {
 
 export class QueryScope {
   static readonly #deepSkip = 100;
+  //? Each value of a list is planned and read to the end of the page: past these it costs more than it can save.
+  static readonly #eachValues = 20;
+  static readonly #eachValueRows = 2000;
   static readonly #liveUnindexed = '+"removedAt" IS NULL';
   static readonly #latest = { createdAt: -1 } as const;
   readonly #table: string;
@@ -60,6 +63,9 @@ export class QueryScope {
     const page = this.#page(limitValue, skipValue);
     const time = options.sample || joins.length ? null : QueryScope.#timeOf(options.sort);
     const isDeep = limitValue > 0 && Number.isSafeInteger(skipValue) && skipValue >= QueryScope.#deepSkip;
+    const each = options.sample || joins.length ? null : this.#eachValuePage(query, options, operation);
+    if (each)
+      return { deep: null, star: "*", tail: `${each.sql} ${order}${page.sql}`, args: [...each.params, ...page.params] };
     return {
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
       // A bare `*` would drag the join subquery's `rid`/`score` into the row.
@@ -67,6 +73,31 @@ export class QueryScope {
       tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(joins)} WHERE ${where} ${order}${page.sql}`,
       args: [...this.joinParams(joins), ...params, ...page.params],
     };
+  }
+
+  #eachValuePage(query: DocumentQuery | undefined, options: FindManyOptions, operation: string): SqlFrag | null {
+    const rows = Number(options.limit ?? 0) + Number(options.skip ?? 0);
+    if (!Number(options.limit ?? 0) || !Number.isSafeInteger(rows) || options.withRemoved) return null;
+    const keys = QueryScope.#keysOf(options.sort);
+    const each = this.#leadingNulls?.eachValueOf(query, keys);
+    if (!each || each.queries.length > QueryScope.#eachValues) return null;
+    if (each.queries.length * rows > QueryScope.#eachValueRows) return null;
+    const table = quoteIdent(this.#table);
+    const order = `ORDER BY ${this.#ledBy(each.lead, keys)}, ${this.#compiler.orderBy(keys)} LIMIT ${rows}`;
+    const pages = each.queries.map((one) => this.safeQuery(one, operation, options));
+    return {
+      sql: `FROM (${pages.map(({ where }) => `(SELECT * FROM ${table} WHERE ${where} ${order})`).join(" UNION ALL ")}) AS ${table}`,
+      params: pages.flatMap(({ params }) => params),
+    };
+  }
+
+  static #keysOf(sort: SortOption): Record<string, 1 | -1> {
+    return sort && Object.keys(sort).length ? sort : QueryScope.#latest;
+  }
+
+  #ledBy(lead: string[], keys: Record<string, 1 | -1>) {
+    const [direction] = Object.values(keys);
+    return lead.map((path) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), direction)).join(", ");
   }
 
   // One statement, so the time found and the rows read from it are of the same moment.
@@ -167,12 +198,9 @@ export class QueryScope {
   #pageOrder(query: DocumentQuery | undefined, { sort, limit, withRemoved }: FindManyOptions, joins: SearchJoin[]) {
     const order = this.#orderBy(sort, joins);
     if (!this.#leadingNulls || !Number(limit ?? 0) || withRemoved || joins.length) return order;
-    const keys: Record<string, 1 | -1> = sort && Object.keys(sort).length ? sort : QueryScope.#latest;
-    const [direction] = Object.values(keys);
+    const keys = QueryScope.#keysOf(sort);
     const lead = this.#leadingNulls.of(query, keys);
-    return [...lead.map((path) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), direction)), order].join(
-      ", ",
-    );
+    return lead.length ? `${this.#ledBy(lead, keys)}, ${order}` : order;
   }
 
   // Scores sort best-first ascending (bm25 is negative; Postgres negates its rank), `id` keeping paging stable on ties.
