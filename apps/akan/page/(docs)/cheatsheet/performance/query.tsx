@@ -1202,10 +1202,10 @@ export class TaskService extends serve(db.task, () => ({})) {
                   en: (
                     <span>
                       <strong>Read many rows in batches.</strong> SQLite answers on the server's own thread, so a report
-                      over 100,000 rows holds up every other request until it is read.{" "}
+                      over 100,000 rows holds up every other request.{" "}
                       <code>{"for await (const tasks of this.Task.find(query).batches(500))"}</code> reads the rows that
-                      match when it starts, in the same order, and lets other requests in between two batches. The whole
-                      read takes about twice as long, so keep a plain <code>find</code> for short lists.
+                      match when it starts, in order, and lets other requests in between. It takes about twice as long,
+                      so keep a plain <code>find</code> for short lists.
                     </span>
                   ),
                   ko: (
