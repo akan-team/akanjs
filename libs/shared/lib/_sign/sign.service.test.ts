@@ -211,7 +211,9 @@ describe("SignService email codes", () => {
     const sentTo: string[] = [];
     const userModel = new UserModel();
     Object.defineProperty(userModel, "getAccountId", { value: async () => "ann@client.example.com" });
-    Object.defineProperty(userModel, "signCodeOf", { value: () => ({ registerEmailCode: async () => undefined, countEmailSend: async () => undefined }) });
+    Object.defineProperty(userModel, "signCodeOf", {
+      value: () => ({ registerEmailCode: async () => undefined, countEmailSend: async () => undefined }),
+    });
     Object.defineProperty(userModel, "findIdByAccountId", { value: async () => user.id });
     const userService = new UserService();
     Object.defineProperty(userService, "getPrepareUser", { value: async () => ({ ...user, status: "prepare" }) });

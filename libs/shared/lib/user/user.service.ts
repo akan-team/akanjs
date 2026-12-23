@@ -177,10 +177,14 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       }
     };
     const adminToken = admin
-      ? await renewed("admin", () => this.adminService.refreshAdminToken(admin, undefined, undefined, optionsOf(attemptIds.admin)))
+      ? await renewed("admin", () =>
+          this.adminService.refreshAdminToken(admin, undefined, undefined, optionsOf(attemptIds.admin)),
+        )
       : null;
     const account = adminToken ? decodeJwtPayload<Account>(adminToken.jwt) : undefined;
-    const userToken = user ? await renewed("user", () => this.refreshUserToken(user, account, optionsOf(attemptIds.user))) : null;
+    const userToken = user
+      ? await renewed("user", () => this.refreshUserToken(user, account, optionsOf(attemptIds.user)))
+      : null;
     const jwt = userToken?.jwt ?? adminToken?.jwt;
     if (!jwt) return null;
     return {

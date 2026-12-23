@@ -243,7 +243,14 @@ export const rotateRefreshSession = async (
   refreshTokenHash: string,
   nextRefreshTokenHash: string,
   nextExpiresAt: Date,
-  { graceMs = 0, attemptId, now = dayjs(), reuseRevokes = "account", clientId, device }: RotateRefreshSessionOptions = {},
+  {
+    graceMs = 0,
+    attemptId,
+    now = dayjs(),
+    reuseRevokes = "account",
+    clientId,
+    device,
+  }: RotateRefreshSessionOptions = {},
 ) => {
   const session = await getSession(cache, refreshTokenHash);
   if (!session) throw new Err("shared.error.invalidRefreshToken");
