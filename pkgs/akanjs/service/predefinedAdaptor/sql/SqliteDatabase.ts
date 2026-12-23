@@ -334,6 +334,10 @@ export class SqliteDatabase
     return (await this.#plans?.readsIndexOnly(sql).catch(() => false)) ?? false;
   }
 
+  async narrowsByIndex(sql: string): Promise<boolean> {
+    return (await this.#plans?.narrowsByIndex(sql).catch(() => false)) ?? false;
+  }
+
   // A private in-memory database cannot be opened a second time, so work outside a transaction reads a copy of the
   // last commit. Serialized after the transaction's first write it would hold that write, so it is taken before BEGIN.
   #keepCommitted() {

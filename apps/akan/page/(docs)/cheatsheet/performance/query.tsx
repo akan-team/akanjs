@@ -1287,6 +1287,26 @@ export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A range beside another sort needs only its own index.</strong> With{" "}
+                      <code>{"schema.index({ removedAt: 1, dueAt: 1 })"}</code>, a list of <code>dueAt</code> up to now
+                      sorted by <code>createdAt</code> is read through the shorter of the two indexes, whether no row
+                      matches or every row does.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>정렬과 다른 field의 범위 조건에는 그 field의 인덱스만 있으면 됩니다.</strong>{" "}
+                      <code>{"schema.index({ removedAt: 1, dueAt: 1 })"}</code>이 있으면 <code>dueAt</code>이 지난 것을{" "}
+                      <code>createdAt</code> 순으로 볼 때, 맞는 행이 하나도 없든 전부이든 두 인덱스 중 더 짧은 쪽으로
+                      읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <Docs.LinkGrid
               items={[

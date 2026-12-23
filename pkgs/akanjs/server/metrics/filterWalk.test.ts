@@ -30,6 +30,30 @@ describe("filter walk advice", () => {
     );
   });
 
+  test("says nothing of a range an index already leads, but still names the equality beside it", () => {
+    const indexed = (sql: string) =>
+      new FilterWalk(
+        sql,
+        () => true,
+        (path) => path === "score",
+      ).advice()?.line ?? null;
+    const range = `NULLIF(("_doc" #> '{score}'), 'null'::jsonb) >= ?::text::jsonb`;
+    const order = `"removedAt" DESC NULLS FIRST, "createdAt" DESC NULLS LAST, "id" DESC NULLS LAST`;
+    expect(indexed(list(range, order))).toBeNull();
+    expect(indexed(list(`${extract("score")} > ?`))).toBeNull();
+    expect(indexed(list(`${extract("score")} > ? AND ${extract("ownerId")} = ?`))).toBe(
+      "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
+    );
+  });
+
+  test("reads the sort of a look ahead out of the walk inside it", () => {
+    const walk = `SELECT * FROM "memo" WHERE "removedAt" IS NULL ORDER BY "createdAt" DESC, "id" DESC LIMIT 512`;
+    const filter = `("removedAt" IS NULL) AND (+${extract("score")} >= ? AND ${extract("ownerId")} = ?)`;
+    expect(adviceOf(`SELECT 1 FROM (${walk}) AS "walk" WHERE (${filter}) LIMIT 1 OFFSET ?`)).toBe(
+      "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
+    );
+  });
+
   test("advises an IN list for a count only", () => {
     expect(adviceOf(count(`${extract("ownerId")} IN (?, ?)`))).toBe("schema.index({ removedAt: 1, ownerId: 1 });");
     expect(adviceOf(list(`${extract("ownerId")} IN (?, ?)`))).toBeNull();

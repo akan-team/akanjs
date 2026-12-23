@@ -29,7 +29,7 @@ export class QueryCompiler {
   readonly #lists: BoundList;
 
   static {
-    compileWrittenOut = (compiler, where) => compiler.#compile(where, true);
+    compileWrittenOut = (compiler, where) => compiler.#compile(where, { writtenLists: true });
   }
 
   constructor(
@@ -45,11 +45,15 @@ export class QueryCompiler {
     return baseDocumentColumns.has(path) ? BASE_COLUMN_LEAF : this.dialect;
   }
 
-  compile(query?: DocumentQuery): CompiledQuery {
-    return this.#compile(query, false);
+  /** No index is read for the conditions on a path of `unindexed`. */
+  compile(query?: DocumentQuery, { unindexed }: { unindexed?: ReadonlySet<string> } = {}): CompiledQuery {
+    return this.#compile(query, { unindexed });
   }
 
-  #compile(query: DocumentQuery | undefined, writtenLists: boolean): CompiledQuery {
+  #compile(
+    query: DocumentQuery | undefined,
+    { writtenLists = false, unindexed }: Partial<Pick<CompileContext, "writtenLists" | "unindexed">>,
+  ): CompiledQuery {
     const joins: SearchJoin[] = [];
     const memberTests: string[] = [];
     const raws: string[] = [];
@@ -62,6 +66,7 @@ export class QueryCompiler {
       raws,
       conjunctive: true,
       writtenLists,
+      unindexed,
       root: query,
     });
     return { where: compiled.sql || "1 = 1", params: compiled.params, joins, memberTests, raws };
@@ -166,7 +171,10 @@ export class QueryCompiler {
     const parts = Object.entries(query).flatMap(([path, value]) => {
       if (value === undefined)
         throw new DocumentStoreError("invalidQuery", `Undefined query value is not allowed: ${path}`);
-      return [this.compileField(path, value, ctx)];
+      const part = this.compileField(path, value, ctx);
+      if (!ctx.unindexed?.has(path)) return [part];
+      const expr = this.fieldExpr(path);
+      return [{ ...part, sql: part.sql.replaceAll(expr, `+${expr}`) }];
     });
     if (!parts.length) return { sql: "1 = 1", params: [] };
     return {

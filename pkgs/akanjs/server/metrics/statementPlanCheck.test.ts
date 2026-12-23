@@ -160,6 +160,33 @@ describe("dev query-plan check", () => {
     }
   });
 
+  test("says nothing of a range whose index was tried, and names the field no index serves beside it", async () => {
+    const ranged = sorted().index({ removedAt: 1, score: 1 });
+    const { driver, Memo } = await openStatementModel("sqlite", StatementPlanCheck.minRows + 200, ranged);
+    const listed = async (query: object) =>
+      await Memo.find(query as never)
+        .sort({ createdAt: -1 })
+        .limit(20);
+    try {
+      statementMetrics.reset();
+      statementMetrics.planCheck = new StatementPlanCheck();
+      await traced("memoScored", async () => {
+        await listed({ score: q.lte(-1) });
+        await listed({ score: q.lte(30) });
+        await listed({ score: q.gte(0) });
+        await Memo.find({ score: q.gte(0) } as never).sort({ createdAt: -1 });
+      });
+      expect(records).toEqual([]);
+      await traced("memoScoredByOwner", async () => await listed({ score: q.gte(0), ownerId: "nobody" }));
+      expect(records.map(({ message }) => /schema\.index\([^;]+;/.exec(message)?.[0])).toEqual([
+        "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
+      ]);
+      expect(records[0].message).toContain("filter on ownerId");
+    } finally {
+      await driver.close();
+    }
+  });
+
   test("holds a test run's findings until flush, once per statement", async () => {
     const small = await openStatementModel("sqlite", 30, sorted());
     try {

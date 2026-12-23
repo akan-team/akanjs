@@ -19,6 +19,8 @@ export interface StatementPlanner {
   rowsUpTo(table: string, limit: number): Promise<number>;
   isModelTable(table: string): boolean;
   declaresPath?(table: string, path: string): boolean;
+  /** Whether an index of `table` narrows a filter on `path` alone. */
+  leadsIndex?(table: string, path: string): boolean;
 }
 
 export interface SentStatement {
