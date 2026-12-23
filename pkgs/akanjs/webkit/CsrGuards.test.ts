@@ -247,6 +247,40 @@ describe("CsrGuards", () => {
     await settle();
   });
 
+  test("refuses the page on screen when a guard's router.replace has yet to begin its move, and asks again if it is given up", async () => {
+    const session = { isSignedIn: false };
+    let asks = 0;
+    const location = locationOf(async () => {
+      asks += 1;
+      if (session.isSignedIn) return;
+      setTimeout(() => {
+        CsrPendingNavigation.begin(
+          "http://localhost/en/signin",
+          { href: "http://localhost/en/here" } as never,
+          { entryId: "entry-signin" } as never,
+          true,
+        );
+      }, 0);
+      router.replace("/signin");
+    });
+    csrLocation.replace({ akanEntryId: location.entryId }, "/en/here");
+    const refused = CsrGuards.of(location);
+    await settle();
+    csrLocation.replace({ akanEntryId: "entry-signin" }, "/en/signin");
+    CsrPendingNavigation.end();
+    expect(await refused).toBe(false);
+
+    csrLocation.replace({ akanEntryId: location.entryId }, "/en/here");
+    asks = 0;
+    const givenUp = CsrGuards.of(location);
+    await settle();
+    session.isSignedIn = true;
+    CsrPendingNavigation.end();
+    expect(await givenUp).toBe(true);
+    expect(asks).toBe(2);
+    csrLocation.replace({}, "/en");
+  });
+
   test("refuses on a redirect made while a guard ran even when the router stays on the entry", async () => {
     const location = locationOf(async () => {
       await Promise.resolve();

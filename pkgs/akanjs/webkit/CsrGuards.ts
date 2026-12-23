@@ -1,5 +1,6 @@
 import { csrLocation, type PathRoute, RouteDefinition, RouteGuards, router } from "akanjs/client";
 import { sessionIdentity } from "../client/sessionIdentity";
+import { CsrDeparture, type CsrDepartureEnd } from "./CsrDeparture";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 interface GuardedLocation {
@@ -140,19 +141,26 @@ export class CsrGuards {
     //? history entry keeps the language it was visited in.
     const path =
       pathname === undefined ? undefined : `${router.routeOf(pathname, params.lang)}${search ? `?${search}` : ""}`;
-    for (const render of CsrGuards.#rendersOf(pathRoute)) {
-      if (!render?.guard) continue;
+    const guards = CsrGuards.#rendersOf(pathRoute).flatMap((render) => render?.guard ?? []);
+    for (let at = 0; at < guards.length;) {
+      let failure: { error: unknown } | null = null;
       try {
-        await render.guard({ params, searchParams, path });
+        await guards[at]({ params, searchParams, path });
       } catch (error) {
-        if (router.navigationCount() !== navigations) return false;
-        const refusal = RouteGuards.refusalOf(error);
+        failure = { error };
+      }
+      const end = router.navigationCount() === navigations ? "here" : await CsrGuards.#endOf(location, redirects);
+      if (end === "left") return false;
+      navigations = router.navigationCount();
+      //? The move given up may have been this guard's refusal, which only it can tell from a tap: it is asked again.
+      if (end === "again") continue;
+      if (failure) {
+        const refusal = RouteGuards.refusalOf(failure.error);
         if ((refusal as { digest?: unknown } | null)?.digest !== "AKAN_NOT_FOUND") throw refusal;
         router.notFound();
         return false;
       }
-      if (router.navigationCount() !== navigations && !(await CsrGuards.#stays(location, redirects))) return false;
-      navigations = router.navigationCount();
+      at += 1;
     }
     return true;
   }
@@ -160,13 +168,15 @@ export class CsrGuards {
   //? A move none of the guards made, such as a tab tapped while one waited on the network, leaves the router on or
   //? heading to the entry; a refusal's never does. A move still under way from the entry is waited out, since a
   //? guard's own move may be drawn ahead before it lands.
-  static async #stays({ entryId }: GuardedLocation, redirects: number): Promise<boolean> {
-    if (!entryId || router.redirectCount() !== redirects) return false;
-    for (;;) {
+  static async #endOf({ entryId }: GuardedLocation, redirects: number): Promise<CsrDepartureEnd> {
+    if (!entryId || router.redirectCount() !== redirects) return "left";
+    const { href } = csrLocation;
+    await CsrDeparture.moveBegun();
+    for (let isLeaving = false; ; isLeaving = true) {
       const targetId = CsrPendingNavigation.targetId();
-      if (targetId === entryId) return true;
-      if ((csrLocation.state as { akanEntryId?: string } | null)?.akanEntryId !== entryId) return false;
-      if (!targetId) return true;
+      if (targetId === entryId) return "here";
+      if ((csrLocation.state as { akanEntryId?: string } | null)?.akanEntryId !== entryId) return "left";
+      if (!targetId) return isLeaving && csrLocation.href === href ? "again" : "here";
       await new Promise((resolve) => setTimeout(resolve, 16));
     }
   }
