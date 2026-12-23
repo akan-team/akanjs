@@ -1,5 +1,5 @@
 import { getHomeServerOrigin } from "akanjs/base";
-import { AnsweredFailure } from "../common/answeredFailure";
+import { isAnswered } from "../common/answeredFailure";
 import type { BrowserErrorKind, BrowserErrorShell } from "../signal/browserError";
 import { desktopPlatform, nativePlatform } from "./nativeHost";
 import type { RscClientErrorSender } from "./rscClientErrorSender";
@@ -20,7 +20,7 @@ export class NativeErrorReport {
       if (event.error) NativeErrorReport.report(event.error, "error", shell);
     });
     window.addEventListener("unhandledrejection", (event) => {
-      if (!AnsweredFailure.is(event.reason)) NativeErrorReport.report(event.reason, "rejection", shell);
+      if (!isAnswered(event.reason)) NativeErrorReport.report(event.reason, "rejection", shell);
     });
   }
 

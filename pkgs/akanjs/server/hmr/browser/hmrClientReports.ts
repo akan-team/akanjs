@@ -1,4 +1,4 @@
-import { AnsweredFailure } from "../../../common/answeredFailure";
+import { isAnswered } from "../../../common/answeredFailure";
 import type { HmrClientKind, HmrClientReport } from "../../hmrProtocol";
 import { hmrHost } from "./hmrHost";
 
@@ -27,7 +27,7 @@ export class HmrClientReports {
     const host = hmrHost();
     host.addEventListener("error", (event) => this.report("error", event.error, event.message));
     host.addEventListener("unhandledrejection", (event) => {
-      if (!AnsweredFailure.is(event.reason)) this.report("rejection", event.reason);
+      if (!isAnswered(event.reason)) this.report("rejection", event.reason);
     });
   }
 

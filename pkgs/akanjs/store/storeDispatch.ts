@@ -1,5 +1,5 @@
 import { AbortSignals, hasErrKey, Logger } from "akanjs/common";
-import { AnsweredFailure } from "../common/answeredFailure";
+import { markAnswered } from "../common/answeredFailure";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import type { ActionOwner } from "./actionTag";
 
@@ -19,7 +19,7 @@ export class StoreDispatch {
       this.#call(actionKey, args).then(resolve, (error: unknown) => {
         if (this.#answer(actionKey, error, args)) {
           void dispatched.catch(() => undefined);
-          AnsweredFailure.mark(error);
+          markAnswered(error);
         }
         reject(error);
       });

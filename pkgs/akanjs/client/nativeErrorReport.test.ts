@@ -2,7 +2,7 @@ import "../test/registerDom";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import { resetEnvCache } from "akanjs/base";
-import { AnsweredFailure } from "../common/answeredFailure";
+import { markAnswered } from "../common/answeredFailure";
 import { until } from "../test/until";
 import { NativeErrorReport } from "./nativeErrorReport";
 
@@ -185,7 +185,7 @@ console.info(JSON.stringify(seen.filter((type) => type === "error" || type === "
   test("sends no failure an action told its user of", async () => {
     openShell("ios");
     const told = Object.assign(new Error("wrongPassword"), { error: "user.error.wrongPassword" });
-    AnsweredFailure.mark(told);
+    markAnswered(told);
     reject(told);
     reject(new RangeError("a bug"));
     await until(() => posts().length >= 1);

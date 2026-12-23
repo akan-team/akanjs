@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { restoreRemoteError } from "akanjs/fetch";
-import { AnsweredFailure } from "../common/answeredFailure";
+import { quietAnswered } from "../common/answeredFailure";
 import { store } from "./store";
 import { setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
@@ -48,7 +48,7 @@ afterEach(() => {
 
 describe("answered failures", () => {
   test("a failure the user was told of is no uncaught error of the handler that awaited the action", async () => {
-    AnsweredFailure.listen();
+    quietAnswered();
     window.addEventListener("unhandledrejection", report);
     const told = await failureOf(() => instance.do.signin());
     const silent = await failureOf(() => instance.do.refreshQuietly());
@@ -61,7 +61,7 @@ describe("answered failures", () => {
   });
 
   test("a bug in an action, and a failure no action answered, are still reported", async () => {
-    AnsweredFailure.listen();
+    quietAnswered();
     window.addEventListener("unhandledrejection", report);
     const bug = await failureOf(() => instance.do.breakDown());
     const elsewhere = restoreRemoteError({ error: "answered.error.wrongPassword" }, 401);

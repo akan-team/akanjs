@@ -925,11 +925,11 @@ describe("the account of every tab", () => {
         getItem: (key: string) => localStore.get(key) ?? null,
         setItem: (key: string, value: string) => {
           localStore.set(key, value);
-          page.dispatchEvent(Object.assign(new Event("storage"), { key, newValue: value }));
+          page.dispatchEvent(Object.assign(new Event("storage"), { key, newValue: value, storageArea: localStorage }));
         },
         removeItem: (key: string) => {
           localStore.delete(key);
-          page.dispatchEvent(Object.assign(new Event("storage"), { key, newValue: null }));
+          page.dispatchEvent(Object.assign(new Event("storage"), { key, newValue: null, storageArea: localStorage }));
         },
       },
       configurable: true,

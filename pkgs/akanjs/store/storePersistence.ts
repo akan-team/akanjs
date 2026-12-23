@@ -54,13 +54,13 @@ export class StorePersistence {
   #followTabs() {
     if (this.#tabsFollowed) return;
     this.#tabsFollowed = true;
-    window.addEventListener("storage", (event) => {
+    const hear = (event: StorageEvent | PageTransitionEvent) => {
+      //? A page in the back/forward cache is sent no storage event while it is away.
+      if ("persisted" in event) return event.persisted && this.#adopt(null);
       if (event.storageArea === this.#getStorage("persist")) void this.#adopt(event.key);
-    });
-    //? A page in the back/forward cache is sent no event while it is away.
-    window.addEventListener("pageshow", (event) => {
-      if (event.persisted) void this.#adopt(null);
-    });
+    };
+    window.addEventListener("storage", hear);
+    window.addEventListener("pageshow", hear);
   }
 
   //? Loaded when another tab first writes: most pages close without one.

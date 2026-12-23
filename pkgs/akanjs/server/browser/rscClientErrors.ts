@@ -1,10 +1,10 @@
 import type { RscClientErrorSender } from "../../client/rscClientErrorSender";
-import { AnsweredFailure } from "../../common/answeredFailure";
+import { isAnswered, quietAnswered } from "../../common/answeredFailure";
 import type { BrowserErrorKind } from "../../signal/browserError";
 
 export type PageErrorReport = (error: unknown, kind: BrowserErrorKind) => void;
 //? As the page's first script loads, so it is added before any reporter of the app.
-AnsweredFailure.listen();
+quietAnswered();
 
 export const pageErrorReporter = (routeIdOf: () => string | null): PageErrorReport | null => {
   const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
@@ -28,7 +28,7 @@ export const pageErrorReporter = (routeIdOf: () => string | null): PageErrorRepo
     if (event.error) report(event.error, "error");
   });
   window.addEventListener("unhandledrejection", (event) => {
-    if (!AnsweredFailure.is(event.reason)) report(event.reason, "rejection");
+    if (!isAnswered(event.reason)) report(event.reason, "rejection");
   });
   return report;
 };

@@ -6,7 +6,7 @@ import { st } from "akanjs/store";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import * as ReactDOM from "react-dom/client";
 import { followTabAccount } from "../client/cookie";
-import { AnsweredFailure } from "../common/answeredFailure";
+import { quietAnswered } from "../common/answeredFailure";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { CsrDictionary } from "./CsrDictionary";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
@@ -32,7 +32,7 @@ export interface BootCsrOptions {
 }
 
 export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootReads }: BootCsrOptions = {}) => {
-  AnsweredFailure.listen();
+  quietAnswered();
   const i18n = parseAkanI18nEnv();
   window.document.body.style.overflow = "hidden";
   initializeMobileTargetFromSearch();

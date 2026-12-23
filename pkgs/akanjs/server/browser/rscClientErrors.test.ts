@@ -1,6 +1,6 @@
 import "../../test/registerDom";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { AnsweredFailure } from "../../common/answeredFailure";
+import { markAnswered } from "../../common/answeredFailure";
 import { pageErrorReporter } from "./rscClientErrors";
 
 const pageId = "0af7651916cd43dd8448eb211c80319c";
@@ -82,7 +82,7 @@ describe("pageErrorReporter", () => {
     openPage([{ name: "akan-report", description: pageId }]);
     pageErrorReporter(() => "/orders");
     const told = Object.assign(new Error("wrongPassword"), { error: "user.error.wrongPassword" });
-    AnsweredFailure.mark(told);
+    markAnswered(told);
     const reject = (reason: unknown) => {
       const event = Object.assign(new Event("unhandledrejection", { cancelable: true }), { reason });
       window.dispatchEvent(event);

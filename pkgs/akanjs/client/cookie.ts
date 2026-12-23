@@ -29,7 +29,7 @@ interface CookieOptions {
   maxAge?: number;
 }
 
-const isCsrClient = () => {
+export const isCsrClient = () => {
   const env = getEnv();
   return env.side === "client" && env.renderMode === "csr";
 };
@@ -192,14 +192,14 @@ interface SetAuthOption {
 }
 //? Kept, not read back when needed: another tab's sign-out has already changed the cookies this tab would read.
 let actingToken: string | undefined;
-const heldToken = () => getAuthToken() ?? getSessionClaims();
-const announceAuth = () => {
+export const heldToken = () => getAuthToken() ?? getSessionClaims();
+export const announceAuth = () => {
   if (typeof window === "undefined") return;
   actingToken = heldToken();
   window.dispatchEvent(new Event("akan:auth"));
 };
 //? A socket authenticates at its handshake, so one opened before the server set the session cookies stays signed out.
-const reopenSocket = () => {
+export const reopenSocket = () => {
   const { ws } = fetch;
   if (ws?.state === "open" || ws?.state === "connecting") ws.connect?.({ fresh: true });
 };
@@ -207,7 +207,7 @@ const reopenSocket = () => {
  * the session cookie elsewhere unless the server already holds it there (`SessionCookie.issue`). An answer with no
  * token beside a session the server holds is a cookie-only session: fetch sends no token and the socket reconnects. */
 export const setAuth = (option: SetAuthOption = {}) => {
-  tellTabs(holdAuth(option));
+  void tellTabs(holdAuth(option));
 };
 
 const holdAuth = ({ jwt }: SetAuthOption) => {
@@ -240,7 +240,7 @@ const sweepDocumentCookies = (duplicates: SessionCookieDuplicate[]) => {
 };
 
 // `null` when copies of the session cookie outlive the sweep: a host-only copy cannot be told from a planted one.
-const readCookieSession = (): string | null | undefined => {
+export const readCookieSession = (): string | null | undefined => {
   const first = readSessionToken(cookieJar());
   if (!first.duplicate) return first.token;
   SessionCookies.report([first.duplicate], pageLocation()?.host ?? "");
@@ -296,58 +296,37 @@ const dropAuth = () => {
 /** Signs this browser out, every open tab of the origin included; an HttpOnly session the server holds ends only with
  * `SessionCookie.expire`, so call this after the server's answer. */
 export const resetAuth = () => {
-  tellTabs(dropAuth());
+  void tellTabs(dropAuth());
 };
 
 const tabsKey = () => `akan:account:${storedAuthTokenKey()}`;
 
 //? A `storage` event rather than a `BroadcastChannel`, which keeps a page out of the back/forward cache. Told once the
 //? token is stored, since the tab hearing it reads the store.
-const tellTabs = (stored: Promise<unknown> | null) => {
-  if (typeof window === "undefined") return;
-  void Promise.resolve(stored)
-    .catch(() => undefined)
-    .then(() => {
-      try {
-        localStorage.setItem(tabsKey(), String(Date.now()));
-        localStorage.removeItem(tabsKey());
-      } catch {
-        //? A page refused storage shares none with another tab.
-      }
-    });
+const tellTabs = async (stored: Promise<unknown> | null) => {
+  try {
+    await stored;
+    localStorage.setItem(tabsKey(), "1");
+    localStorage.removeItem(tabsKey());
+  } catch {
+    //? A page refused storage shares none with another tab.
+  }
 };
-
-const cookieSession = {
-  acting: () => actingToken,
-  held: heldToken,
-  stored: async () => (isCsrClient() ? await getStoredAuthToken() : undefined),
-  inCookie: readCookieSession,
-  announce: () => {
-    EarlyReadsSlot.forget(getEnv().appName);
-    announceAuth();
-  },
-  reopen: reopenSocket,
-};
-export type CookieSession = typeof cookieSession;
 
 /** Follows the account of the origin's other tabs; `onMoved` runs once `fetch` and the socket act for the new one. */
 export const followTabAccount = (onMoved: () => void): (() => void) => {
-  //? Loaded when a tab first tells: most pages close without one.
-  const adopt = () =>
+  const hear = (event: StorageEvent | PageTransitionEvent) => {
+    //? A page in the back/forward cache is sent no storage event while it is away.
+    if ("persisted" in event ? !event.persisted : event.key !== tabsKey() || !event.newValue) return;
+    //? Loaded when a tab first tells: most pages close without one.
     void import("./tabAccount")
-      .then(({ adoptTabAccount }) => adoptTabAccount(cookieSession))
+      .then(({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken))
       .then((moved) => moved && onMoved());
-  const hear = (event: StorageEvent) => {
-    if (event.key === tabsKey() && event.newValue !== null) adopt();
-  };
-  //? A page in the back/forward cache is sent no event while it is away.
-  const reshown = (event: PageTransitionEvent) => {
-    if (event.persisted) adopt();
   };
   window.addEventListener("storage", hear);
-  window.addEventListener("pageshow", reshown);
+  window.addEventListener("pageshow", hear);
   return () => {
     window.removeEventListener("storage", hear);
-    window.removeEventListener("pageshow", reshown);
+    window.removeEventListener("pageshow", hear);
   };
 };
