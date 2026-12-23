@@ -39,6 +39,12 @@ describe("LayoutCheck", () => {
     ).toEqual([]);
   });
 
+  test("leaves alone the cache a type checker writes beside a tsconfig", async () => {
+    const caches = ["tsconfig.tsbuildinfo", "tsconfig.bun-check.tsbuildinfo", "tsconfig.spec.bun-check.tsbuildinfo"];
+    expect(await reportOf("app", ["tsconfig.json", ...caches])).toEqual([]);
+    expect(await reportOf("lib", ["tsconfig.json", ...caches])).toEqual([]);
+  });
+
   test("names each root entry no facet owns under the rule for its side and kind", async () => {
     expect(await reportOf("app", ["helper.ts", "base/util.ts", "ios/App.swift"])).toEqual([
       "apps/demo/base [akan.layout.app-root-folder] unsupported app root folder",
