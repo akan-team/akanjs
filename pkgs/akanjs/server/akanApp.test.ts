@@ -781,6 +781,48 @@ describe("AkanApp", () => {
     );
   }, 25_000);
 
+  test("a stop answers the requests under way, a page's call to its own server among them", async () => {
+    const { serverPath, runtimeDir } = await makeRoot("akan-app-drain-");
+    await Bun.write(
+      serverPath,
+      `
+        export const server = {
+          async start() {
+            const http = Bun.serve({
+              unix: process.env.AKAN_CHILD_SOCKET,
+              async fetch(req) {
+                const { pathname, searchParams } = new URL(req.url);
+                if (pathname === "/data") return new Response("data");
+                if (pathname !== "/page") return new Response("ok");
+                await Bun.sleep(300);
+                const own = await fetch("http://localhost:" + searchParams.get("port") + "/data");
+                return new Response("page with " + (await own.text()));
+              },
+            });
+            process.on("message", (message) => {
+              if (!message || typeof message !== "object") return;
+              ${answerHealthPing}
+              if (message.type === "shutdown") { http.stop(true); process.exit(0); }
+            });
+            ${sendReady()}
+          },
+        };
+      `,
+    );
+    const app = new AkanApp(serverPath, { replica: 1, runtimeDir, wsBasePort: 0, port: 0 });
+    const running = app.start();
+    const port = await portOf(app);
+    await waitForReady(port);
+
+    const page = fetch(`http://127.0.0.1:${port}/page?port=${port}`).then((res) => res.text());
+    await wait(100);
+    await app.stop();
+    await running;
+
+    expect(await page).toBe("page with data");
+    await expect(fetch(`http://127.0.0.1:${port}/ok`)).rejects.toThrow();
+  }, 20_000);
+
   test("restarts a ready child when its unix upstream stops accepting connections", async () => {
     const { root, serverPath, runtimeDir } = await makeRoot("akan-app-upstream-");
     const counterPath = path.join(root, "counter.txt");
