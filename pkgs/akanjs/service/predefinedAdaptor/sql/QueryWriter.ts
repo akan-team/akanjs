@@ -71,7 +71,7 @@ export class QueryWriter {
     operation: string,
   ) {
     const { assignments, params } = this.#compiledUpdate(resolveDocumentUpdate(update), options);
-    const { where, params: whereParams } = this.#scope.writeQuery(query, operation, options);
+    const { where, params: whereParams } = this.#scope.writeQuery(query, operation, { ...options, isWhole: true });
     const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${where}`;
     const changes = this.#dialect.affectedRows(
       await this.#owner

@@ -18,6 +18,7 @@ import { MigrationTables } from "./MigrationTables";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import { SqliteInsightSession } from "./SqliteInsightSession";
+import { SqliteStatistics } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
 import { StatementProbe } from "./statementProbe";
 import { SteadyCounts } from "./SteadyCounts";
@@ -59,18 +60,13 @@ export class SqliteDatabase
   readonly dialect = new SqliteDialect();
   static readonly #begin = StatementProbe.fixed("BEGIN IMMEDIATE");
   static readonly #commit = StatementProbe.fixed("COMMIT");
-  //? 0x10000 weighs every table; no `analysis_limit`, as a sample sees only null `removedAt` and rates it selective.
-  //? Bun on macOS runs the system's SQLite: before 3.46 (macOS 15 has 3.43) the flag means nothing, so all is analyzed.
-  static #optimizeOf(db: Database) {
-    const { version } = db.query("SELECT sqlite_version() AS version").get() as { version: string };
-    return Bun.semver.order(version, "3.46.0") < 0 ? "ANALYZE" : "PRAGMA optimize = 0x10002";
-  }
   #db!: Database;
   #reader: Database | null = null;
   #plans: SqlitePlans | null = null;
   #client!: BunSqliteClient;
   #steadyCounts!: SteadyCounts;
   readonly #stores = new DocumentStores();
+  readonly #statistics = new SqliteStatistics();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
     () => this.#client,
@@ -139,11 +135,32 @@ export class SqliteDatabase
     await this.#client?.close();
   }
 
-  //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.
   async analyze() {
     await this.transaction(() => {
-      this.#db.run(SqliteDatabase.#optimizeOf(this.#db));
+      this.#statistics.refresh(this.#db);
     });
+    this.#reloadStatistics();
+  }
+
+  async indexesBuilt(table: string) {
+    const missing = this.#statistics.missingOf(this.#db, table);
+    if (!missing.length) return;
+    try {
+      await this.transaction(() => {
+        this.#statistics.gather(this.#db, missing);
+      });
+      this.#reloadStatistics();
+    } catch (error) {
+      this.#warnUngathered(error);
+    }
+  }
+
+  liveShareOf(table: string) {
+    return this.#statistics.liveShareOf(table);
+  }
+
+  //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.
+  #reloadStatistics() {
     if (this.#inMemory) return;
     const stale = this.#reader;
     this.#reader = this.#openReader();
@@ -151,15 +168,17 @@ export class SqliteDatabase
     this.#plans?.close();
   }
 
-  // Statistics only steer the planner: a write lock another process holds past busy_timeout must not stop a boot.
   #analyzeAtBoot() {
     try {
-      this.#db.run(SqliteDatabase.#optimizeOf(this.#db));
+      this.#statistics.refresh(this.#db);
     } catch (error) {
-      this.logger.warn(
-        `SQLite statistics were not refreshed at boot: ${error instanceof Error ? error.message : error}`,
-      );
+      this.#warnUngathered(error);
     }
+  }
+
+  // Statistics only steer the planner: a write lock another process holds past busy_timeout must not stop a boot.
+  #warnUngathered(error: unknown) {
+    this.logger.warn(`SQLite statistics were not refreshed at boot: ${error instanceof Error ? error.message : error}`);
   }
 
   // Under a rollback journal a second connection reads while the writer holds only RESERVED, which spilling its dirty

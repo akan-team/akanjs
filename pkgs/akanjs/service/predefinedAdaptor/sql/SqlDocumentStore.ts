@@ -47,6 +47,7 @@ import type {
 } from "./types";
 import { UpdateCompiler } from "./UpdateCompiler";
 import { assertStorableJson, decodeDateValue, quoteIdent } from "./values";
+import { WholeRead } from "./WholeRead";
 
 export class SqlDocumentStore {
   readonly schema: DocumentSchema;
@@ -65,6 +66,7 @@ export class SqlDocumentStore {
   readonly #queryWriter: QueryWriter;
   readonly #aggregates: AggregateQuery;
   readonly #writeListeners = new Set<DocumentWriteListener>();
+  #ensured: Promise<void> | null = null;
   static readonly #logger = new Logger("SqlDocumentStore");
 
   constructor(
@@ -93,7 +95,11 @@ export class SqlDocumentStore {
     });
     this.#codec = new DocumentRowCodec(database, this.table, dialect, this.compiler);
     const leadingNulls = dialect.name === "postgres" ? new LeadingNulls(schema, this.compiler) : null;
-    this.#scope = new QueryScope(this.table, this.compiler, dialect, leadingNulls);
+    const wholeRead =
+      dialect.name === "sqlite"
+        ? new WholeRead(schema, this.compiler, () => this.owner.liveShareOf?.(this.table))
+        : null;
+    this.#scope = new QueryScope({ table: this.table, compiler: this.compiler, dialect, leadingNulls, wholeRead });
     this.#rows = new StoredRows(this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
     this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
@@ -112,7 +118,8 @@ export class SqlDocumentStore {
   }
 
   ensure() {
-    return this.#tableSchema.ensure();
+    this.#ensured ??= this.#tableSchema.ensure().then(() => this.owner.indexesBuilt?.(this.table));
+    return this.#ensured;
   }
 
   onWrite(listener: DocumentWriteListener) {

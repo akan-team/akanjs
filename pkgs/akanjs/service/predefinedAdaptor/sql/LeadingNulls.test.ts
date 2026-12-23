@@ -44,6 +44,7 @@ describe("LeadingNulls", () => {
     ["a sort that settles its own ties", {}, { createdAt: -1, id: -1 }, ["removedAt"]],
     ["a time range on the sorted column", { createdAt: { gte: 5, lt: 9 } }, latest, ["removedAt"]],
     ["a field held at one value", { status: "open" }, latest, ["removedAt"]],
+    ["a list of one value", { status: q.oneOf(["open"]) }, latest, ["removedAt"]],
     ["the same, combined", q.all({ status: "open" }, { createdAt: q.gte(5) }), latest, ["removedAt"]],
     ["two sort keys in one direction", { ownerId: "u1" }, { score: -1, createdAt: -1 }, ["removedAt"]],
     ["a field held at null", { ownerId: null, score: 3 }, latest, ["removedAt", "ownerId"]],
@@ -51,6 +52,7 @@ describe("LeadingNulls", () => {
   const unserved: [name: string, query: DocumentQuery, sort: Record<string, 1 | -1>][] = [
     ["a condition no index holds", { status: "open", score: 3 }, latest],
     ["a list of values ahead of the sort", { status: q.oneOf(["open", "done"]) }, latest],
+    ["a list of null alone", { ownerId: "u1", score: q.oneOf([null]) }, latest],
     ["a range ahead of the sort", { ownerId: "u1", score: { gt: 3 } }, latest],
     ["a sort no index holds", {}, { score: -1 }],
     ["two directions", { ownerId: "u1" }, { score: 1, createdAt: -1 }],

@@ -85,7 +85,7 @@ export class AggregateQuery {
     operation: "count" | "sum",
     options: DocumentScopeOptions = {},
   ): AggregateSql {
-    const { where, params, joins, raws } = this.#scope.safeQuery(query, operation, options);
+    const { where, params, joins, raws } = this.#scope.safeQuery(query, operation, { ...options, isWhole: true });
     return {
       sql: `FROM ${quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
       params: [...this.#scope.joinParams(joins), ...params],

@@ -1426,6 +1426,7 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     transactionKey(): object | undefined;
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
     hasTable(table: string): Promise<boolean>;
+    indexesBuilt(table: string): Promise<void>;
     hasValidIndex(name: string): Promise<boolean>;
     indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     buildIndexConcurrently({ name, next, create, replace }: ConcurrentIndexBuild): Promise<void>;
@@ -1952,6 +1953,8 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
     analyze(): Promise<void>;
+    indexesBuilt(table: string): Promise<void>;
+    liveShareOf(table: string): number | undefined;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
     openInsight(): Promise<InsightSession>;
@@ -2576,6 +2579,8 @@ interface DocumentDatabaseOwner {
     transaction?<T>(fn: () => PromiseOrObject<T>): Promise<T>;
     readSteady?<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
+    indexesBuilt?(table: string): Promise<void>;
+    liveShareOf?(table: string): number | undefined;
     hasTable?(table: string): Promise<boolean>;
     readsIndexOnly?(sql: string): Promise<boolean>;
     hasValidIndex?(name: string): Promise<boolean>;
