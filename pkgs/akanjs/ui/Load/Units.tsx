@@ -41,7 +41,7 @@ interface DefaultProps<L extends { id: string }> {
 }
 
 const keepAll = () => true;
-const keepOrder = () => 1;
+const keepOrder = () => 0;
 
 interface UnitsProps<RefName extends string, Light extends { id: string }> extends DefaultProps<Light> {
   init: ClientInit<RefName, Light>;
