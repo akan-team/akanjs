@@ -87,6 +87,18 @@ describe("FrameworkGraph", () => {
     });
   });
 
+  it("reads no scratch workspace a killed test run left in a package's local/ folder", async () => {
+    const files = {
+      "pkgs/akanjs/base/scalar.ts": "export class Scalar {}\n",
+      "pkgs/@akanjs/devkit/app/build.ts": "export class Build {}\n",
+      "pkgs/@akanjs/devkit/local/akan-cli-x/apps/demo/ui/Left.tsx": "export class Left {}\n",
+    };
+    await withWorkspace(files, async (root) => {
+      const map = await FrameworkGraph.build(root);
+      expect(map?.facets.flatMap(({ classes }) => classes.map(({ name }) => name)).sort()).toEqual(["Build", "Scalar"]);
+    });
+  });
+
   it("rebuilds an installed map on a new version, and an in-repo one on a save under it", async () => {
     await withWorkspace(installed("3.1.0"), async (root) => {
       const first = await FrameworkGraph.cached(root);
