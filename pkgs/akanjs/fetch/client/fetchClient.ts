@@ -3,11 +3,9 @@ import {
   AbortSignals,
   endpointNames,
   type FetchPolicy,
-  fileUploadContract,
   Logger,
   modelNames,
   readSessionToken,
-  resolveFileUploadCapability,
   type RetryPolicy,
   sliceNames,
 } from "akanjs/common";
@@ -46,9 +44,11 @@ import { GeneratedEndpoints } from "./generatedEndpoints";
 import { classifyArgs } from "./httpArgs";
 import { HttpClient } from "./httpClient";
 import { InflightQueries } from "./inflightQueries";
+import type { LiveSubscribePolicy } from "./liveReads";
 import { ModelRuntimes } from "./modelRuntimes";
 import { type ErrorConstructor, type RestoredError, restoreRemoteError } from "./remoteError";
 import { deepCopy, forwardedVisitorHeaders, makeRequestQueryCacheKey, originFromEnv, sameOrigin } from "./requestScope";
+import { roomHandlersOf } from "./roomHandlers";
 import {
   helpersOf,
   makeArgSerializer,
@@ -62,6 +62,7 @@ import { SliceInitHandle } from "./sliceInitHandle";
 import { expandQueryArgs, normalizeQueryArgs } from "./sliceQueryArgs";
 import { assertStreamable } from "./streamCall";
 import { TestClientIps } from "./testClientIps";
+import { hasUploadFilesEndpoint, UPLOAD_HANDLER_KEY, uploadCallOf, uploadFilesOf } from "./uploadCall";
 import type { WsClient, WsClientOptions } from "./wsClient";
 
 export type { FetchBridge, FetchBridgeCall, FetchClaim, FetchProxy };
@@ -106,6 +107,27 @@ export class FetchClient {
     });
     this.handler = this.#handlers.proxy;
     this.applySignal(serializedSignal);
+    this.#setHandlerFactory(
+      UPLOAD_HANDLER_KEY,
+      () =>
+        uploadCallOf({
+          serializedSignal: () => this.serializedSignal,
+          bridged: () => !!this.#bridgeOf(),
+          refuse: (name, option) => {
+            this.#refuseInApp(name);
+            this.#refuseInRender(name, option);
+          },
+          write: (send, keepsReads) => this.#inflight.writing(send, keepsReads),
+          post: ({ endpointKey, prefix }, endpoint, body, option) =>
+            this.http.post(FetchClient.makeHttpUrl(endpointKey, endpoint, prefix, new Map()), body, {
+              headers: this.#makeRequestHeaders(option),
+              baseUrl: this.#baseUrlOf(endpoint),
+            }),
+        }) as FetchHandler,
+    );
+    // An app endpoint of this name keeps it: one applied above is left alone, a later one replaces this.
+    if (!hasUploadFilesEndpoint(this.serializedSignal))
+      this.#setHandlerFactory("uploadFiles", () => uploadFilesOf(this.handler[UPLOAD_HANDLER_KEY]));
   }
   get origin(): string {
     return this.#target.origin;
@@ -423,7 +445,7 @@ export class FetchClient {
             if (FetchClient.bridged) return () => undefined;
             const args = argData.slice(0, roomArgLength);
             const handleEvent = argData[roomArgLength] as (data: unknown) => void;
-            const fetchPolicy = argData[roomArgLength + 1] as FetchPolicy | undefined;
+            const fetchPolicy = argData[roomArgLength + 1] as LiveSubscribePolicy | undefined;
             const data = roomArgs.map((arg, idx) => serializerMap.get(arg.name)?.(args[idx]) ?? null);
             const wrapped = (data: unknown) => {
               this.#inflight.detach();
@@ -431,13 +453,8 @@ export class FetchClient {
               handleEvent(parsedReturn);
             };
             const ws = this.#target.wsOf(fetchPolicy?.origin);
-            const handleResync =
-              fetchPolicy?.onResync &&
-              (() => {
-                this.#inflight.detach();
-                fetchPolicy.onResync?.();
-              });
-            const room = { key, data, handleEvent: wrapped, handleResync, handleRefused: fetchPolicy?.onRefused };
+            const detach = () => this.#inflight.detach();
+            const room = { key, data, handleEvent: wrapped, ...roomHandlersOf(fetchPolicy, detach) };
             ws.subscribe(room);
             return () => ws.unsubscribe(room);
           };
@@ -584,38 +601,8 @@ export class FetchClient {
       );
     }
 
-    this.#setHandlerFactory(names.addModelFiles, () => {
-      const upload = async (fileList: FileList | File[], parentId?: string, option?: FetchPolicy) => {
-        //? A host relays JSON tool calls and MCP refuses a file upload: a bridged view has no way to send the bytes.
-        if (this.#bridgeOf())
-          throw new FetchClientError(
-            "uploadUnavailable",
-            "File upload is unavailable in an MCP App view: its host relays tool calls, not files.",
-          );
-        const cap = resolveFileUploadCapability(this.serializedSignal);
-        const endpoint = cap ? this.serializedSignal[cap.refName]?.endpoint[cap.endpointKey] : undefined;
-        if (!cap || !endpoint)
-          throw new FetchClientError(
-            "uploadUnavailable",
-            "File upload is not configured. Mark an upload mutation with { fileUpload: true } (e.g. shared FileEndpoint.addFiles).",
-          );
-        const { fields, buildMetas } = fileUploadContract;
-        const formData = new FormData();
-        for (let i = 0; i < fileList.length; i++) formData.append(fields.files, fileList[i]);
-        formData.append(fields.metas, JSON.stringify(buildMetas(fileList)));
-        formData.append(fields.type, refName);
-        if (parentId) formData.append(fields.parentId, parentId);
-        const url = FetchClient.makeHttpUrl(cap.endpointKey, endpoint, cap.prefix, new Map());
-        return await this.http.post(url, formData, {
-          headers: this.#makeRequestHeaders(option),
-          baseUrl: this.#baseUrlOf(endpoint),
-        });
-      };
-      return ((fileList: FileList | File[], parentId?: string, option?: FetchPolicy) => {
-        this.#refuseInApp(names.addModelFiles);
-        this.#refuseInRender(names.addModelFiles, option);
-        return this.#inflight.writing(() => upload(fileList, parentId, option), option?.keepsReads);
-      }) as FetchHandler;
+    this.#setHandlerFactory(names.addModelFiles, () => (fileList, parentId, option) => {
+      return this.handler[UPLOAD_HANDLER_KEY](names.addModelFiles, fileList, refName, parentId, option);
     });
   }
 

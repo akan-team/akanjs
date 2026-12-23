@@ -23,6 +23,7 @@ interface VerifiedToken {
 
 export class AccountMiddleware implements Middleware {
   static readonly refName = "AccountMiddleware";
+  static readonly passesAnswer = true;
   static readonly #logger = new Logger("AccountMiddleware");
   //? A socket re-presents the same token on every frame, and its signature verifies the same way until it expires;
   //? the revocation check below is not cached, so a revoked session still loses the next frame.

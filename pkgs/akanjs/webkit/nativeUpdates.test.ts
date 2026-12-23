@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { AkanNativeError } from "@akanjs/native/core";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 
@@ -17,7 +17,7 @@ afterEach(() => {
   delete (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__;
 });
 
-const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" = "android") => {
+const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" | "linux" = "android") => {
   host = installMockHost({
     platform,
     plugins: {
@@ -44,7 +44,11 @@ const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" 
   return host;
 };
 
-const loaded = () => Promise.resolve();
+const shown = { load: () => Promise.resolve(), isShown: () => true };
+const until = async (check: () => boolean) => {
+  for (const started = Date.now(); !check(); await Bun.sleep(5))
+    if (Date.now() - started > 3000) throw new Error("it never came");
+};
 //? What confirms a release is one per page load, so each test that confirms reads the module afresh.
 const freshUpdates = async (load: string) =>
   ((await import(`./nativeUpdates?${load}`)) as typeof import("./nativeUpdates")).NativeUpdates;
@@ -54,16 +58,18 @@ describe("NativeUpdates", () => {
     const NativeUpdates = await freshUpdates("once");
     const before = calls.notifyReady;
     installShell("web");
-    await NativeUpdates.confirm(loaded);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
     host?.uninstall();
     installShell("windows");
     (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__ = { gateway: "http://localhost:5000" };
-    await NativeUpdates.confirm(loaded);
-    await Bun.sleep(5);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before);
     delete (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__;
-    await Promise.all([NativeUpdates.confirm(loaded), NativeUpdates.confirm(loaded)]);
-    await Bun.sleep(5);
+    NativeUpdates.confirm(shown);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before + 1);
   });
 
@@ -72,12 +78,11 @@ describe("NativeUpdates", () => {
     const before = calls.notifyReady;
     installShell("macos");
     const { promise, resolve } = Promise.withResolvers<void>();
-    const confirming = NativeUpdates.confirm(() => promise);
-    await Bun.sleep(5);
+    NativeUpdates.confirm({ ...shown, load: () => promise });
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before);
     resolve();
-    await confirming;
-    await Bun.sleep(5);
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before + 1);
   });
 
@@ -85,10 +90,103 @@ describe("NativeUpdates", () => {
     const NativeUpdates = await freshUpdates("broken");
     const before = calls.notifyReady;
     installShell("android");
-    await NativeUpdates.confirm(() => Promise.reject(new Error("threw on import")));
-    await NativeUpdates.confirm(loaded);
-    await Bun.sleep(5);
+    NativeUpdates.confirm({ ...shown, load: () => Promise.reject(new Error("threw on import")) })();
+    await Bun.sleep(150);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before);
+  });
+
+  test("waits for a page that is still drawing or on its way to another, and leaves the verdict to the page after it", async () => {
+    const NativeUpdates = await freshUpdates("redirect");
+    const before = calls.notifyReady;
+    installShell("ios");
+    const leave = NativeUpdates.confirm({ ...shown, isShown: () => false });
+    await Bun.sleep(150);
+    leave();
+    await Bun.sleep(150);
+    expect(calls.notifyReady).toBe(before);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
+    expect(calls.notifyReady).toBe(before + 1);
+  });
+
+  test("confirms by the modules alone after ten looks at pages still waiting, as in an outage", async () => {
+    const NativeUpdates = await freshUpdates("outage");
+    const before = calls.notifyReady;
+    installShell("android");
+    const confirmedAt: number[] = [];
+    let looks = 0;
+    const isShown = () => {
+      looks += 1;
+      confirmedAt.push(calls.notifyReady - before);
+      return false;
+    };
+    const leave = NativeUpdates.confirm({ ...shown, isShown });
+    await until(() => looks === 4);
+    leave();
+    NativeUpdates.confirm({ ...shown, isShown });
+    await until(() => calls.notifyReady > before);
+    expect({ looks, confirmedBefore: Math.max(...confirmedAt) }).toEqual({
+      looks: NativeUpdates.maxLooks,
+      confirmedBefore: 0,
+    });
+  });
+
+  test("a page its visitor has left spends none of the looks of the page after it", async () => {
+    const NativeUpdates = await freshUpdates("left");
+    const before = calls.notifyReady;
+    installShell("macos");
+    const looks = { first: 0, second: 0 };
+    const waitingOn = (page: keyof typeof looks) => ({
+      ...shown,
+      isShown: () => {
+        looks[page] += 1;
+        return false;
+      },
+    });
+    const leave = NativeUpdates.confirm(waitingOn("first"));
+    await until(() => looks.first === 7);
+    leave();
+    NativeUpdates.confirm(waitingOn("second"));
+    await until(() => calls.notifyReady > before);
+    expect(looks.second).toBe(NativeUpdates.maxLooks - 7);
+  });
+
+  test("confirms within two seconds where a hidden window's timers come once a second", async () => {
+    const NativeUpdates = await freshUpdates("hidden");
+    const before = calls.notifyReady;
+    installShell("windows");
+    let looks = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => looks * 1000);
+    NativeUpdates.confirm({
+      ...shown,
+      isShown: () => {
+        looks += 1;
+        return false;
+      },
+    });
+    await until(() => calls.notifyReady > before);
+    clock.mockRestore();
+    expect(looks).toBe(2);
+  });
+
+  test("confirms within two seconds a release whose pages send the visitor on for ever", async () => {
+    const NativeUpdates = await freshUpdates("endless");
+    const before = calls.notifyReady;
+    installShell("linux");
+    let now = 0;
+    let pages = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => now);
+    while (calls.notifyReady === before && pages < 20) {
+      const leave = NativeUpdates.confirm({ ...shown, isShown: () => false });
+      await Bun.sleep(5);
+      leave();
+      now += 200;
+      pages += 1;
+    }
+    clock.mockRestore();
+    expect(pages).toBe(11);
   });
 
   test("a return to the front checks and downloads what it finds, then waits ten minutes before looking again", async () => {

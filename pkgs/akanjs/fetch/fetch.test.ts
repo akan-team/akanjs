@@ -26,9 +26,11 @@ import {
   type SliceCls,
 } from "akanjs/signal";
 import { TraceContext } from "../common/TraceContext";
+import { liveReadHeader } from "../common/websocketContract";
 import { AppScope } from "./appScope";
 import { type FetchBridgeCall, FetchClient, type FetchProxy } from "./client/fetchClient";
 import { HttpClient } from "./client/httpClient";
+import type { LiveRoomReads } from "./client/liveReads";
 import { type ErrorResponsePayload, type RestoredError, restoreRemoteError } from "./client/remoteError";
 import { WsClient } from "./client/wsClient";
 import type { FetchClientType, FetchTypeOfSignal, MergeAllFetchTypes, SliceMeta } from "./fetchType";
@@ -1482,12 +1484,69 @@ describe("FetchClient over a bridge", () => {
     FetchClient.setBridge({ call: async () => "bridged" });
     try {
       await expect(upload()).rejects.toThrow("MCP App view");
+      const named = client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem") as Promise<unknown>;
+      await expect(named).rejects.toThrow("MCP App view");
       expect(fetchCalls).toEqual([]);
     } finally {
       FetchClient.setBridge(null);
     }
     await upload();
     expect(fetchCalls.map((call) => call.url)).toEqual(["https://api.example/addFiles"]);
+  });
+
+  const uploadEndpoint: SerializedSignal["endpoint"][string] = {
+    type: "mutation",
+    fileUpload: true,
+    args: [arg("body", "files", { refName: "Upload", arrDepth: 1 }), arg("body", "metas"), arg("body", "type")],
+    returns: { refName: "String" },
+  };
+  const sentForms = () =>
+    fetchCalls.map(({ url, init }) => {
+      const form = init?.body as FormData;
+      const headers = new Headers(init?.headers);
+      return [url, form.get("type"), form.get("parentId"), headers.get("authorization")];
+    });
+
+  test("uploads through the marked endpoint with the type it is named, under either name", async () => {
+    setMockFetch();
+    const client = new FetchClient("https://api.example", {}, { file: { endpoint: { addFiles: uploadEndpoint } } });
+    client.applySignal({ fetchTestItem: databaseSignal });
+    client.setJwt("own");
+    const files = [new File(["x"], "x.txt")];
+    await (client.handler.uploadFiles(files, "fetchTestItem", "parent-1") as Promise<unknown>);
+    await (client.handler.addFetchTestItemFiles(files) as Promise<unknown>);
+    await (client
+      .clone({ jwt: "cloned", connect: false })
+      .instance.handler.uploadFiles(files, "user") as Promise<unknown>);
+    expect(sentForms()).toEqual([
+      ["https://api.example/addFiles", "fetchTestItem", "parent-1", "Bearer own"],
+      ["https://api.example/addFiles", "fetchTestItem", null, "Bearer own"],
+      ["https://api.example/addFiles", "user", null, "Bearer cloned"],
+    ]);
+  });
+
+  test("refuses an upload as unavailable in an app with no fileUpload endpoint", async () => {
+    setMockFetch();
+    const client = new FetchClient("https://api.example", {}, { fetchTestItem: databaseSignal });
+    const upload = client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem") as Promise<unknown>;
+    await expect(upload).rejects.toMatchObject({ code: "uploadUnavailable" });
+    expect(fetchCalls).toEqual([]);
+  });
+
+  test("leaves `uploadFiles` to an app's own endpoint of that name, and the model's call to the upload", async () => {
+    setMockFetch();
+    const own: SerializedSignal["endpoint"][string] = { type: "mutation", args: [], returns: { refName: "String" } };
+    const client = new FetchClient(
+      "https://api.example",
+      {},
+      { fetchTestItem: databaseSignal, file: { endpoint: { addFiles: uploadEndpoint, uploadFiles: own } } },
+    );
+    await (client.handler.uploadFiles() as Promise<unknown>);
+    await (client.handler.addFetchTestItemFiles([new File(["x"], "x.txt")]) as Promise<unknown>);
+    expect(fetchCalls.map((call) => call.url)).toEqual([
+      "https://api.example/uploadFiles",
+      "https://api.example/addFiles",
+    ]);
   });
 
   test("hands the bridge a query's signal, sends nothing once it is spent, and rejects on abort regardless", async () => {
@@ -1584,9 +1643,10 @@ describe("FetchClient inside an app's load", () => {
       };
       const created = thrown(() => client.handler.createThing("Made", 1));
       const uploaded = thrown(() => client.handler.addFetchTestItemFiles([new File(["x"], "x.txt")]));
+      const named = thrown(() => client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem"));
       const subscribed = thrown(() => client.handler.subscribeRoomThing("room-1", () => undefined));
       const sent = thrown(() => client.handler.sendThing("hello"));
-      return { fetched, created, uploaded, subscribed, sent };
+      return { fetched, created, uploaded, named, subscribed, sent };
     });
 
     expect(refusals.fetched).toBe("fetched");
@@ -1597,6 +1657,7 @@ describe("FetchClient inside an app's load", () => {
     });
     expect(refusals.created).toBeInstanceOf(TestErr);
     expect(refusalOf(refusals.uploaded).data).toEqual({ app: "showThing", endpoint: "addFetchTestItemFiles" });
+    expect(refusalOf(refusals.named).data).toEqual({ app: "showThing", endpoint: "uploadFiles" });
     expect(refusalOf(refusals.subscribed).data).toEqual({ app: "showThing", endpoint: "roomThing" });
     expect(refusalOf(refusals.sent).data).toEqual({ app: "showThing", endpoint: "sendThing" });
     expect(fetchCalls.map((call) => call.url)).toEqual(["https://api.example/custom/1234567890abcdef12345678"]);
@@ -3038,6 +3099,29 @@ describe("FetchClient database signal helpers", () => {
     expect(fetchCalls).toHaveLength(2);
   });
 
+  test("an init names the live cursors its list and insight came with, to a caller that shares the queries too", async () => {
+    if (!requestStorage) return;
+    const memo = requestStorage;
+    let stamped = true;
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      const insight = String(url).includes("Insight");
+      const headers = stamped ? { [liveReadHeader]: insight ? "of-insight" : "of-list" } : undefined;
+      return Response.json(insight ? { count: 1 } : [{ title: "Row", count: 1, nested: { label: "N" } }], { headers });
+    }) as unknown as typeof globalThis.fetch;
+    const client = new FetchClient("https://api.example", {}, { fetchTestItem: databaseSignal });
+    const initOf = async () => {
+      const handle = client.handler.initFetchTestItemByOwner("abcdefabcdefabcdefabcdef") as unknown as {
+        fetchTestItemInitByOwner: Promise<Record<string, unknown>>;
+      };
+      return await handle.fetchTestItemInitByOwner;
+    };
+    const twoReads = () =>
+      memo.run(new Request("https://example.test"), async () => [await initOf(), await initOf()] as const);
+    for (const init of await twoReads()) expect(init.liveReads).toEqual(["of-list", "of-insight"]);
+    stamped = false;
+    for (const init of await twoReads()) expect(init).not.toHaveProperty("liveReads");
+  });
+
   test("resolves the list without waiting for the aggregate", async () => {
     setMockFetch();
     const mockFetch = globalThis.fetch;
@@ -3728,6 +3812,112 @@ describe("WsClient", () => {
     client.destroy();
   });
 
+  const watchLiveRoom = (client: WsClient, cursors: () => string[] | undefined) => {
+    const seen = { resyncs: 0, verdicts: [] as (boolean | undefined)[] };
+    client.subscribe({
+      key: "taskLiveInOrg",
+      data: ["o1"],
+      handleEvent: () => undefined,
+      handleResync: () => {
+        seen.resyncs += 1;
+      },
+      reads: { cursors, subscribed: (current) => seen.verdicts.push(current) },
+    });
+    return seen;
+  };
+  const lastFrame = (ws: FakeWebSocket) =>
+    JSON.parse(ws.sent.at(-1) ?? "{}") as { token: number; reads?: string[]; since?: object };
+  const ackLiveRoom = (ws: FakeWebSocket, ack: object = {}) =>
+    ws.receive({
+      type: "sub",
+      roomId: "taskLiveInOrg-o1::digest",
+      requestRoomId: "taskLiveInOrg-o1",
+      subscribe: true,
+      ...ack,
+    });
+
+  test("a first subscribe hands over the cursors of the rows shown, and only a server that calls them behind has them refetched", () => {
+    for (const [current, resyncs] of [
+      [true, 0],
+      [false, 1],
+      [undefined, 0],
+    ] as const) {
+      setFakeWebSocket();
+      const client = new WsClient("ws://example/ws");
+      const seen = watchLiveRoom(client, () => ["list-1", "insight-1"]);
+      client.connect();
+      const ws = FakeWebSocket.instances[0];
+      ws.open();
+      expect(lastFrame(ws).reads).toEqual(["list-1", "insight-1"]);
+      ackLiveRoom(ws, current === undefined ? {} : { current });
+      expect(seen).toEqual({ resyncs, verdicts: [current] });
+      client.destroy();
+    }
+  });
+
+  test("rows without a cursor send none, as a client that knows none does", () => {
+    setFakeWebSocket();
+    const client = new WsClient("ws://example/ws");
+    watchLiveRoom(client, () => undefined);
+    client.connect();
+    FakeWebSocket.instances[0].open();
+    expect(JSON.parse(FakeWebSocket.instances[0].sent[0] ?? "{}")).toEqual({
+      key: "taskLiveInOrg",
+      data: ["o1"],
+      subscribe: true,
+      token: expect.any(Number),
+    });
+    client.destroy();
+  });
+
+  test("an ack of an earlier subscribe of the room is not taken for the last one's", () => {
+    setFakeWebSocket();
+    const client = new WsClient("ws://example/ws");
+    client.connect();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const first = watchLiveRoom(client, () => ["list-1"]);
+    const { token } = lastFrame(ws);
+    const second = watchLiveRoom(client, () => ["list-2"]);
+    expect(lastFrame(ws).reads).toEqual(["list-1", "list-2"]);
+    ackLiveRoom(ws, { token, current: true });
+    expect([first, second].map(({ verdicts }) => verdicts)).toEqual([[], []]);
+    ackLiveRoom(ws, { token: lastFrame(ws).token, current: false });
+    expect([first, second]).toEqual([
+      { resyncs: 1, verdicts: [false] },
+      { resyncs: 1, verdicts: [false] },
+    ]);
+    client.destroy();
+  });
+
+  test("a return after a drop spares the refetch only when every subscriber's rows were asked about", async () => {
+    for (const [plainToo, resyncs] of [
+      [false, 0],
+      [true, 1],
+    ] as const) {
+      setFakeWebSocket();
+      const client = new WsClient("ws://example/ws").configure({ reconnect: { min: 1, jitter: 0 } });
+      const seen = watchLiveRoom(client, () => ["list-1"]);
+      if (plainToo)
+        client.subscribe({
+          key: "taskLiveInOrg",
+          data: ["o1"],
+          handleEvent: () => undefined,
+          handleResync: () => undefined,
+        });
+      client.connect();
+      FakeWebSocket.instances[0].open();
+      FakeWebSocket.instances[0].close();
+      await new Promise((resolve) => originalSetTimeout(resolve, 20));
+      const second = FakeWebSocket.instances[1];
+      second.open();
+      expect(lastFrame(second).reads).toEqual(["list-1"]);
+      ackLiveRoom(second, { current: true });
+      expect(seen.resyncs).toBe(resyncs);
+      client.destroy();
+    }
+  });
+
   test("gives up after maxAttempts in a row and says so, and every state change is reported", async () => {
     setFakeWebSocket();
     const states: string[] = [];
@@ -4327,6 +4517,34 @@ describe("FetchClient websocket generation", () => {
       subscribe: false,
     });
     expect(resyncs).toBe(0);
+  });
+
+  test("a read asked for once a live room is acked does not join one sent before, which may miss what was written since", async () => {
+    setFakeWebSocket();
+    const requests = setGatedFetch();
+    const signals = { service: serviceSignal, fetchTestItem: databaseSignal };
+    const client = new FetchClient("https://api.example", {}, signals);
+    client.connect();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const ask = () => client.handler.getThing("1234567890abcdef12345678", [], null) as Promise<string>;
+    const subscribe = client.handler.subscribeFetchTestItemLiveInRoot as (...args: unknown[]) => () => void;
+    Object.assign(globalThis, { window: {} });
+    try {
+      const reads: LiveRoomReads = { cursors: () => undefined, subscribed: () => undefined };
+      subscribe("1234567890abcdef12345678", () => undefined, { crystalize: false, reads });
+      const early = [ask(), ask()];
+      expect(requests).toHaveLength(1);
+      const roomId = "fetchTestItemLiveInRoot-1234567890abcdef12345678";
+      ws.receive({ type: "sub", roomId, requestRoomId: roomId, subscribe: true });
+      const late = ask();
+      expect(requests).toHaveLength(2);
+      requests[0]?.answer("early");
+      requests[1]?.answer("late");
+      expect(await Promise.all([...early, late])).toEqual(["early", "early", "late"]);
+    } finally {
+      Reflect.deleteProperty(globalThis, "window");
+    }
   });
 
   test("the socket sits under the configured websocket prefix", () => {

@@ -262,6 +262,8 @@ export type WebsocketReqData = {
   data: unknown[];
   subscribe?: boolean;
   since?: WebsocketRoomCursor;
+  /** On a live room's subscribe: the `x-akan-live-read` cursors of the answers the subscriber shows. */
+  reads?: string[];
   token?: number;
 };
 export type WebsocketMessageData = { type: "msg"; key: string; data: object | object[] };
@@ -288,6 +290,10 @@ export type WebsocketSubscribeAck = {
   cursor?: WebsocketRoomCursor;
   /** Answering `since`: `true` when every frame after it was sent ahead of this ack, `false` for a gap. */
   replayed?: boolean;
+  /** Answering `reads`: `true` when nothing the room shows was written since, `false` when something was or may have been. */
+  current?: boolean;
+  /** The subscribe frame this answers. */
+  token?: number;
 };
 /** `seq` numbers the frames one server process delivers for a room, one apart. */
 export type WebsocketPublishData = { type: "pub"; roomId: string; data: object | object[] | null; seq?: number };

@@ -53,6 +53,7 @@ export class MiddlewareChain {
   readonly #global: Map<string, MiddlewareCls>;
   readonly #globalSize: number;
   readonly #env: BackendEnv;
+  readonly #passesAnswer: boolean;
   #run: ChainRun | null = null;
   #composing: Promise<ChainRun> | null = null;
   constructor(classes: MiddlewareCls[], global: Map<string, MiddlewareCls>, env: BackendEnv) {
@@ -60,6 +61,8 @@ export class MiddlewareChain {
     this.#global = global;
     this.#globalSize = global.size;
     this.#env = env;
+    //? Own, not inherited: a subclass that overrides `use` has promised nothing.
+    this.#passesAnswer = classes.every((cls) => Object.hasOwn(cls, "passesAnswer") && cls.passesAnswer === true);
   }
 
   //? The global map is filled while DiLifecycle registers modules; a size it has since changed to is a new chain.
@@ -67,9 +70,11 @@ export class MiddlewareChain {
     return this.#global === global && this.#env === env && this.#globalSize === global.size;
   }
 
-  run(context: SignalContext, core: () => Promise<unknown>): Promise<unknown> {
-    if (this.#run) return this.#run(context, core);
-    return this.#compose().then((run) => run(context, core));
+  /** `core` is told whether every middleware hands its answer on unread. */
+  run(context: SignalContext, core: (passesAnswer: boolean) => Promise<unknown>): Promise<unknown> {
+    const answer = () => core(this.#passesAnswer);
+    if (this.#run) return this.#run(context, answer);
+    return this.#compose().then((run) => run(context, answer));
   }
 
   // Every handler resolves before the first call runs; one whose setup failed leaves nothing cached, so the next retries.

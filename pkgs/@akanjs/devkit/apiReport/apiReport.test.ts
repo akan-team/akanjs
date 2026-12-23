@@ -99,7 +99,7 @@ const writeFixture = async (overrides: Record<string, string> = {}) => {
 };
 
 //? Each generate runs the TypeScript declaration emit, which took up to 5.5 s on a CI runner under coverage.
-setDefaultTimeout(30_000);
+setDefaultTimeout(90_000);
 
 const generate = async (overrides: Record<string, string> = {}) =>
   await ApiReport.generate(await writeFixture(overrides));

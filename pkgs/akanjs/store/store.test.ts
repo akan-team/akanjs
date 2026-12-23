@@ -6,6 +6,7 @@ import { ConstantRegistry, MAX_PAGE_SIZE, via } from "akanjs/constant";
 import { type ClientSignal, HttpClient, restoreRemoteError } from "akanjs/fetch";
 import type { SerializedSignal } from "akanjs/signal";
 import { isValidElement } from "react";
+import { LiveReads, type LiveRoomReads, type LiveSubscribePolicy } from "../fetch/client/liveReads";
 import type { RootStoreCls } from "./rootStore";
 import { store, type StoreCls } from "./store";
 import { MemoryStorage, setTestEnv } from "./store.fixture";
@@ -92,16 +93,18 @@ const makeSignal = () => {
     handleEvent: (event: unknown) => void;
     onResync?: () => void;
     onRefused?: (error: unknown) => void;
+    reads?: LiveRoomReads;
     open: boolean;
   }[] = [];
   const recordRoom = (...argData: unknown[]) => {
     const handleEvent = argData.at(-2) as (event: unknown) => void;
-    const policy = argData.at(-1) as { onResync?: () => void; onRefused?: (error: unknown) => void };
+    const policy = argData.at(-1) as LiveSubscribePolicy;
     const room = {
       args: argData.slice(0, -2),
       handleEvent,
       onResync: policy?.onResync,
       onRefused: policy?.onRefused,
+      reads: policy?.reads,
       open: true,
     };
     rooms.push(room);
@@ -2498,6 +2501,103 @@ describe("live sync store action", () => {
     await new Promise((resolve) => setTimeout(resolve, 2));
     await instance.do.watchLiveStoreTestItemByTitle(["Ben"]);
     expect(liveState(instance).staleAt).toBe(0);
+  });
+
+  const arrangeRead = async () => {
+    const { instance, signal } = await arrange();
+    let reads = 0;
+    const ask = signal.calls.storeTestItemListByTitle;
+    signal.calls.storeTestItemListByTitle = mock(async (...args: unknown[]) => {
+      reads += 1;
+      const cursor = `read-${reads}`;
+      return LiveReads.note(await ask(...args), cursor);
+    });
+    const load = () => instance.do.refreshStoreTestItemByTitle({ invalidate: true });
+    await load();
+    const watch = (args: unknown[] | null) => instance.do.watchLiveStoreTestItemByTitle(args);
+    const subscribed = (idx: number, current?: boolean) => signal.rooms[idx].reads?.subscribed(current);
+    return {
+      instance,
+      signal,
+      load,
+      watch,
+      subscribed,
+      cursorsOf: (idx: number) => signal.rooms[idx].reads?.cursors(),
+    };
+  };
+
+  test("a room is asked about the rows on screen when it opens, and not again once the server answered", async () => {
+    for (const current of [true, false, undefined]) {
+      const { signal, watch, subscribed, cursorsOf } = await arrangeRead();
+      await watch(["Ada"]);
+      expect(cursorsOf(0)).toEqual(["read-1"]);
+      subscribed(0, current);
+      expect(cursorsOf(0)).toBeUndefined();
+      await watch(["Ada"]);
+      expect(signal.rooms).toHaveLength(1);
+    }
+  });
+
+  test("rows read before the room was live are asked about again, and those read since are not", async () => {
+    const { signal, load, watch, subscribed, cursorsOf } = await arrangeRead();
+    await watch(["Ada"]);
+    expect(cursorsOf(0)).toEqual(["read-1"]);
+    const held = Promise.withResolvers<void>();
+    const ask = signal.calls.storeTestItemListByTitle;
+    signal.calls.storeTestItemListByTitle = mock(async (...args: unknown[]) => {
+      const rows = await ask(...args);
+      await held.promise;
+      return rows;
+    });
+    const loading = load();
+    subscribed(0, false);
+    held.resolve();
+    await loading;
+    expect(signal.rooms.map(({ open }) => open)).toEqual([false, true]);
+    expect(cursorsOf(1)).toEqual(["read-2"]);
+
+    subscribed(1, false);
+    await load();
+    expect(signal.rooms).toHaveLength(2);
+    expect(cursorsOf(1)).toBeUndefined();
+  });
+
+  test("rows read before the room was live need no second question once the server vouched for older ones", async () => {
+    const { signal, load, watch, subscribed, cursorsOf } = await arrangeRead();
+    await watch(["Ada"]);
+    cursorsOf(0);
+    const loading = load();
+    subscribed(0, true);
+    await loading;
+    expect(signal.rooms).toHaveLength(1);
+    expect(cursorsOf(0)).toBeUndefined();
+  });
+
+  test("rows loaded while a server that knows no cursors had not answered are asked about once, then left alone", async () => {
+    const { signal, load, watch, subscribed, cursorsOf } = await arrangeRead();
+    await watch(["Ada"]);
+    cursorsOf(0);
+    await load();
+    subscribed(0);
+    expect(signal.rooms).toHaveLength(2);
+    expect(cursorsOf(1)).toEqual(["read-2"]);
+    subscribed(1);
+    expect(signal.rooms).toHaveLength(2);
+  });
+
+  test("a list a page seeds over an open room is asked about, and the same list shown again is not", async () => {
+    const { instance, signal, watch, subscribed, cursorsOf } = await arrangeRead();
+    await watch(["Ada"]);
+    cursorsOf(0);
+    subscribed(0, true);
+    const seeded = LiveReads.note(new DataList([]), "page-read");
+    instance.set({ storeTestItemInitListByTitle: seeded, storeTestItemListByTitle: seeded });
+    await watch(["Ada"]);
+    expect(signal.rooms.map(({ open }) => open)).toEqual([false, true]);
+    expect(cursorsOf(1)).toEqual(["page-read"]);
+    subscribed(1, true);
+    await watch(["Ada"]);
+    expect(signal.rooms).toHaveLength(2);
   });
 
   test("a filled pauseOn argument opens no room, and clearing it opens one", async () => {

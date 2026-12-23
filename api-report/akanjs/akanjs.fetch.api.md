@@ -227,7 +227,7 @@ export interface FetchInitForm<Input, Filter extends FilterInstance> {
     insight?: boolean;
 }
 
-export type FetchProxy<FetchType = unknown, SliceMetaObj extends Record<string, SliceMeta> = Record<never, never>> = typeof global.fetch & FetchClient & FetchType & {
+export type FetchProxy<FetchType = unknown, SliceMetaObj extends Record<string, SliceMeta> = Record<never, never>> = typeof global.fetch & FetchClient & FetchType & UploadFetch<FetchType> & {
     slice: SliceMetaObj;
     instance: FetchClient;
     _FetchType: FetchType;
@@ -1087,7 +1087,7 @@ type AppliedBaseSliceFetchType<RefName extends string, Input, Full, _Capitalized
 } & {
     [K in `get${_CapitalizedRefName}Edit`]: (id: string, option?: FetchPolicy) => Promise<ServerEdit<RefName, Full>>;
 } & {
-    [K in `add${_CapitalizedRefName}Files`]: (fileList: FileList | File[], parentId?: string, option?: FetchPolicy) => Promise<ProtoFile[]>;
+    [K in `add${_CapitalizedRefName}Files`]: ModelFilesCall;
 } & {
     [K in `merge${_CapitalizedRefName}`]: (modelOrId: Full | string, data: Partial<_PurifiedInput>, option?: FetchPolicy) => Promise<Full>;
 };
@@ -1160,6 +1160,11 @@ type LastProxyFetchValue<Signals extends readonly FetchSignalInput[], Key extend
     _FetchType: infer FetchType;
 } ? Key extends keyof FetchType ? LastProxyFetchValue<Rest, Key, FetchType[Key]> : LastProxyFetchValue<Rest, Key, Current> : LastProxyFetchValue<Rest, Key, Current> : Current;
 
+interface LiveRoomReads {
+    cursors(): string[] | undefined;
+    subscribed(current?: boolean): void;
+}
+
 type MergeDirectFetchTypes<Signals extends readonly FetchSignalInput[], Acc = Record<never, never>> = Signals extends readonly [
     infer First extends FetchSignalInput,
     ...infer Rest extends readonly FetchSignalInput[]
@@ -1187,6 +1192,10 @@ type MessageListenFetchType<EInfoObj extends {
 };
 
 type MessageListenFn<E, SlceCls extends SliceCls | never> = (handleEvent: (data: EndpInfoReturns<E, SlceCls>) => PromiseOrObject<void>, options?: FetchPolicy) => () => void;
+
+interface ModelFilesCall {
+    (fileList: FileList | File[], parentId?: string, option?: FetchPolicy): Promise<ProtoFile[]>;
+}
 
 type OrNull<T, Nullable> = Nullable extends true ? T | null : T;
 
@@ -1238,6 +1247,7 @@ interface RoomSubscription {
     handleEvent: (data: unknown) => void;
     handleResync?: () => void;
     handleRefused?: (error: unknown) => void;
+    reads?: LiveRoomReads;
 }
 
 interface SentRequest {
@@ -1307,6 +1317,10 @@ type SliceListFetch<S extends SliceCls> = {
 type SliceServerInit<S extends SliceCls, Suffix extends keyof _SliceMap<S>> = ServerInit<_RefName<S>, _Light<S>, _Insight<S>, SliceInfoArgs<_SliceMap<S>[Suffix]>, _Filter<S>>;
 
 type UnknownRecord = Record<string, unknown>;
+
+type UploadFetch<FetchType> = unknown extends FetchType ? unknown : "uploadFiles" extends keyof FetchType ? unknown : {
+    uploadFiles: (fileList: FileList | File[], type: string, parentId?: string, option?: FetchPolicy) => Promise<ProtoFile[]>;
+};
 
 type WsRequestPayload = unknown | unknown[];
 

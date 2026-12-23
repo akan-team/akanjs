@@ -4,6 +4,7 @@ import { adapt } from "../adapt";
 import { sendAkanIpc } from "../ipcTypes";
 import type {
   LiveChange,
+  LiveChangeFeed,
   LiveChangeHandler,
   WebsocketAdaptor,
   WsCredentialClaims,
@@ -39,6 +40,8 @@ export class SolidPubSub
   #changeHandler: LiveChangeHandler | null = null;
   #revocationHandler: ((claims: WsCredentialClaims) => void) | null = null;
   #liveModels: string[] = [];
+  #followed: string[] = [];
+  #feed: LiveChangeFeed | null = null;
   readonly #messageHandler = (message: unknown) => {
     if (!message || typeof message !== "object") return;
     const data = message as {
@@ -49,6 +52,8 @@ export class SolidPubSub
       change?: LiveChange;
       claims?: WsCredentialClaims;
       ack?: number;
+      models?: string[];
+      id?: string;
     };
     if (data.type === "pubsub.subscribed" && data.ack !== undefined) {
       this.#acks.get(data.ack)?.();
@@ -59,7 +64,12 @@ export class SolidPubSub
       return;
     }
     if (data.type === "live.change" && data.change && data.origin !== this.serverId) {
+      this.#feed?.heard(data.change, data.id);
       this.#changeHandler?.(data.change);
+      return;
+    }
+    if (data.type === "live.mark" && data.models && data.id) {
+      for (const model of data.models) this.#feed?.placed(model, data.id);
       return;
     }
     if (data.type === "ws.revoke" && data.claims && data.origin !== this.serverId) {
@@ -70,7 +80,7 @@ export class SolidPubSub
       sendAkanIpc({
         type: "pubsub.snapshot",
         rooms: [...new Set([...this.#socketRooms.values()].flatMap((rooms) => [...rooms]))],
-        liveModels: this.#liveModels,
+        liveModels: this.#wantedModels,
         pid: process.pid,
       });
     }
@@ -88,6 +98,8 @@ export class SolidPubSub
     this.#changeHandler = null;
     this.#revocationHandler = null;
     this.#liveModels = [];
+    this.#followed = [];
+    this.#feed = null;
     this.#socketRooms.clear();
   }
 
@@ -96,7 +108,10 @@ export class SolidPubSub
   }
 
   publishChange(change: LiveChange): void {
-    sendAkanIpc({ type: "live.change", change, origin: this.serverId });
+    const id = crypto.randomUUID();
+    this.#feed?.wrote(id, change);
+    sendAkanIpc({ type: "live.change", change, origin: this.serverId, id });
+    if (!this.behindGateway) this.#feed?.placed(change.refName, id);
   }
 
   onChange(handler: LiveChangeHandler): void {
@@ -113,7 +128,23 @@ export class SolidPubSub
 
   reportLiveModels(models: string[]): void {
     this.#liveModels = models;
-    sendAkanIpc({ type: "live.models", models, pid: process.pid });
+    sendAkanIpc({ type: "live.models", models: this.#wantedModels, pid: process.pid });
+  }
+
+  get #wantedModels() {
+    return [...new Set([...this.#followed, ...this.#liveModels])];
+  }
+
+  followChanges(models: string[], feed: LiveChangeFeed): void {
+    this.#followed = models;
+    this.#feed = feed;
+    const id = crypto.randomUUID();
+    if (!this.behindGateway) for (const model of models) feed.placed(model, id);
+    //? In this order: the gateway hands a mark only to a child it knows to follow one of the models.
+    else {
+      sendAkanIpc({ type: "live.models", models: this.#wantedModels, pid: process.pid });
+      sendAkanIpc({ type: "live.mark", models, id });
+    }
   }
 
   setEventHandler(handler: WsRedisEventHandler): void {

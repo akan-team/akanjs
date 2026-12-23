@@ -2,7 +2,7 @@
 import { cn } from "akanjs/client";
 import { actionTagOf } from "akanjs/store";
 import { Field as AkanField } from "akanjs/ui";
-import { type ComponentProps, memo } from "react";
+import { type ComponentProps, memo, useMemo } from "react";
 
 import { Editor } from "./Editor";
 import type { RichProps } from "./field.type";
@@ -42,6 +42,7 @@ const Rich = memo(
   }: RichProps) => {
     // No useFieldTool here: it cannot describe an Any field, so AgentRichPlugin publishes this setter as markdown.
     const agentAction = agentName ?? actionTagOf(onChange)?.action ?? null;
+    const sliceUpload = useMemo(() => sliceUploadOf(slice), [slice]);
     return (
       <div className={cn("flex flex-col", className)}>
         {label ? <AkanField.Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
@@ -49,7 +50,7 @@ const Rich = memo(
           value={value}
           placeholder={placeholder}
           lineHint={lineHint}
-          addFilesGql={addFilesGql ?? sliceUploadOf(slice)}
+          addFilesGql={addFilesGql ?? sliceUpload}
           addFile={addFile}
           attachments={attachments}
           onAttachmentsChange={onAttachmentsChange}

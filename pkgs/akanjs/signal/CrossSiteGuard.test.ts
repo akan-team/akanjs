@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { liveReadHeader } from "../common/websocketContract";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 
 const assert = (headers: Record<string, string>, requestUrl = "http://akan-child/api/signinAdmin") => {
@@ -96,6 +97,17 @@ describe("CrossSiteGuard", () => {
     expect(res.headers.get("access-control-allow-origin")).toBe("https://app.localhost");
     expect(res.headers.get("vary")).toBe("Accept-Encoding, origin");
     expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+  });
+
+  test("lets a page of an allowed origin read the live cursor of an answer that carries one", () => {
+    const req = new Request("http://akan-child/api/me", { headers: { origin: "https://app.localhost" } });
+    const exposed = (headers: Record<string, string>) =>
+      CrossSiteGuard.withCors(req, new Response("{}", { headers })).headers.get("access-control-expose-headers");
+    expect(exposed({ [liveReadHeader]: "cursor" })).toBe(liveReadHeader);
+    expect(exposed({ [liveReadHeader]: "cursor", "access-control-expose-headers": "etag" })).toBe(
+      `etag, ${liveReadHeader}`,
+    );
+    expect(exposed({})).toBeNull();
   });
 
   test("leaves an answer for another origin unlabelled", () => {

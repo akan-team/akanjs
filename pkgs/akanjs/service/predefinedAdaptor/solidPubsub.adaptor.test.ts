@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { INJECT_META } from "akanjs/base";
 import type { InjectInfo } from "../injectInfo";
 import { SolidPubSub } from "./solidPubsub.adaptor";
-import type { LiveChange } from "./websocket.adaptor";
+import type { LiveChange, LiveChangeFeed } from "./websocket.adaptor";
 
 // A replica behind the gateway: what it hands the gateway, and what it does with what the gateway hands it.
 describe("SolidPubSub", () => {
@@ -25,7 +25,7 @@ describe("SolidPubSub", () => {
   test("hands a committed write to the gateway and routes one another replica made", () => {
     const change: LiveChange = { refName: "ticket", next: `{"id":"a"}` };
     pubsub.publishChange(change);
-    expect(sent).toEqual([{ type: "live.change", change, origin: "replica-0" }]);
+    expect(sent).toEqual([{ type: "live.change", change, origin: "replica-0", id: expect.any(String) }]);
 
     const routed: LiveChange[] = [];
     pubsub.onChange((received) => routed.push(received));
@@ -120,6 +120,60 @@ describe("SolidPubSub", () => {
     await pubsub.onDestroy();
     await ticks();
     expect(pending.settled).toBe(true);
+  });
+
+  const recordingFeed = () => {
+    const fed: unknown[][] = [];
+    const feed: LiveChangeFeed = {
+      wrote: (id, { refName }) => fed.push(["wrote", refName, id]),
+      placed: (refName, id) => fed.push(["placed", refName, id]),
+      heard: ({ refName }, id) => fed.push(["heard", refName, id]),
+      lost: () => fed.push(["lost"]),
+    };
+    return { feed, fed };
+  };
+
+  test("a lone server places a mark, and each change of its own as it is written", () => {
+    const { feed, fed } = recordingFeed();
+    pubsub.followChanges(["ticket", "note"], feed);
+    const mark = fed[0]?.[2];
+    expect(fed.splice(0)).toEqual([
+      ["placed", "ticket", mark],
+      ["placed", "note", mark],
+    ]);
+    pubsub.publishChange({ refName: "ticket", next: "{}" });
+    const id = fed[0]?.[2];
+    expect(id).not.toBe(mark);
+    expect(fed).toEqual([
+      ["wrote", "ticket", id],
+      ["placed", "ticket", id],
+    ]);
+  });
+
+  test("behind the gateway asks for a model's changes with no room open, and places its own where the gateway says", () => {
+    Object.assign(pubsub, { behindGateway: true });
+    const { feed, fed } = recordingFeed();
+    pubsub.followChanges(["ticket"], feed);
+    pubsub.reportLiveModels(["ticket", "note"]);
+    pubsub.reportLiveModels([]);
+    expect(sent.splice(0)).toEqual([
+      { type: "live.models", models: ["ticket"], pid: process.pid },
+      { type: "live.mark", models: ["ticket"], id: expect.any(String) },
+      { type: "live.models", models: ["ticket", "note"], pid: process.pid },
+      { type: "live.models", models: ["ticket"], pid: process.pid },
+    ]);
+    expect(fed).toEqual([]);
+
+    const change: LiveChange = { refName: "ticket", next: "{}" };
+    pubsub.publishChange(change);
+    const { id } = sent[0] as { id: string };
+    process.emit("message", { type: "live.change", change, origin: "replica-1", id: "theirs" });
+    process.emit("message", { type: "live.mark", models: ["ticket"], id });
+    expect(fed).toEqual([
+      ["wrote", "ticket", id],
+      ["heard", "ticket", "theirs"],
+      ["placed", "ticket", id],
+    ]);
   });
 
   test("reports its live models to the gateway, and again in every room snapshot", () => {

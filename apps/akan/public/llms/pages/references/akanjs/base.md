@@ -217,7 +217,7 @@ Upload
 
 **Only with `fileUpload: true`.** `Upload` is valid only in the body of a mutation flagged this way, and that mutation is never published to MCP.
 
-**One per app.** The generated `fetch.add<Model>Files(fileList)` and store action `upload<Field>On<Model>(fileList)` both post to the mutation marked `fileUpload: true`. With two, only the first is used.
+**One per app.** The generated `fetch.uploadFiles(fileList, type)` and store action `upload<Field>On<Model>(fileList)` both post to the mutation marked `fileUpload: true`. With two, only the first is used.
 
 **The body is fixed.** The client always sends `files`, `metas`, `type` and `parentId`, and `fileList` may be a `File[]` or the `FileList` from `input.files`.
 

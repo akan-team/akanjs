@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { getEnv } from "akanjs/base";
 import { adapt } from "../adapt";
 import { RedisCache } from "./cache.adaptor";
+import { RedisEnvelope } from "./redisEnvelope";
 
 export interface WsSocketData {
   socketId?: string;
@@ -17,6 +18,21 @@ export interface LiveChange {
   previous?: string;
 }
 export type LiveChangeHandler = (change: LiveChange) => void;
+
+/**
+ * Where an adaptor reports a model's changes in the one order every server of the app hears them, which is what lets a
+ * server vouch for a list another one read. An `id` is unique and must not be guessable.
+ */
+export interface LiveChangeFeed {
+  /** A change this server is publishing: it has no place in the order until `placed` names it. */
+  wrote(id: string, change: LiveChange): void;
+  /** `id` stands here: a change of this server's own come back, or a mark that carries none. */
+  placed(refName: string, id: string): void;
+  /** A change another server published; an older server names no id. */
+  heard(change: LiveChange, id?: string): void;
+  /** Changes may have been missed, so what was heard before no longer leads up to what is heard next. */
+  lost(): void;
+}
 
 /** Claim name to values: a socket whose credential carries any one of them is closed. */
 export type WsCredentialClaims = Record<string, string[]>;
@@ -47,6 +63,11 @@ export interface WebsocketAdaptor {
   onChange?(handler: LiveChangeHandler): void;
   /** The models this server holds live rooms for, each time that changes, so changes to the rest pass it by. */
   reportLiveModels?(models: string[]): void;
+  /**
+   * Hears every change to these models from now on, rooms or none, and places a mark for each model once it does.
+   * Without it a live list is read again after each first subscribe, as no server can tell what it missed.
+   */
+  followChanges?(models: string[], feed: LiveChangeFeed): void;
   /** To the app's other servers, each closing its own sockets whose credential carries one of the claims. */
   publishRevocation?(claims: WsCredentialClaims): void;
   onRevocation?(handler: (claims: WsCredentialClaims) => void): void;
@@ -103,10 +124,6 @@ export class WebSocketRedisAdaptor
   }))
   implements WebsocketAdaptor
 {
-  //* `[version][kind][origin length][origin][room length][room][payload]`; the payload is what the publisher hands its
-  //* own sockets, so a receiver needs no model.
-  static readonly #version = 1;
-  static readonly #kind = { json: 0x6a, bytes: 0x62, change: 0x63, revoke: 0x72 } as const;
   //* Every server of an app must split rooms the same way, or it listens on shards the others never publish to. More
   //* shards bring what a server hears closer to its own rooms, at one more SUBSCRIBE for a room alone in its shard.
   static readonly #shards = 16_384;
@@ -128,6 +145,9 @@ export class WebSocketRedisAdaptor
   /** Whether the subscriber has ever been up, so the first `ready` is a start rather than a recovery. */
   #subscriberStarted = false;
   #destroyed = false;
+  /** The models followed, by channel. */
+  readonly #followed = new Map<string, string>();
+  #feed: LiveChangeFeed | null = null;
   readonly #lossWaiters = new Set<() => void>();
   readonly #lastLogged = new Map<string, number>();
 
@@ -174,6 +194,7 @@ export class WebSocketRedisAdaptor
     });
     this.subscriber.on("close", () => {
       this.#loseSubscriber();
+      this.#feed?.lost();
       if (!this.#subscriberReady) return;
       this.#subscriberReady = false;
       //? Redis's idle `timeout` spares only a client holding a channel, so it cuts off a server holding no room.
@@ -214,7 +235,9 @@ export class WebSocketRedisAdaptor
 
     await this.publisher.connect();
     await this.subscriber.connect();
-    this.subscriber.on("messageBuffer", (_channel: Buffer, message: Buffer) => this.#receive(message));
+    this.subscriber.on("messageBuffer", (channel: Buffer, message: Buffer) =>
+      this.#receive(message, channel.toString("utf-8")),
+    );
     this.logger.verbose(`WebSocket Redis adaptor initialized (serverId: ${this.serverId})`);
   }
 
@@ -250,6 +273,8 @@ export class WebSocketRedisAdaptor
     this.#rooms.clear();
     this.#socketRooms.clear();
     this.#channels.clear();
+    this.#followed.clear();
+    this.#feed = null;
     this.logger.verbose("WebSocket Redis adaptor destroyed");
   }
 
@@ -263,17 +288,19 @@ export class WebSocketRedisAdaptor
     this.#send({
       channel: this.#roomChannel(roomId),
       roomId,
-      message: this.#pack(bytes ? "bytes" : "json", roomId, payload),
+      message: RedisEnvelope.pack(this.serverId, bytes ? "bytes" : "json", roomId, payload),
       coalesce,
       seq: this.#sent++,
     });
   }
 
   publishChange(change: LiveChange): void {
+    const id = crypto.randomUUID();
+    this.#feed?.wrote(id, change);
     this.#send({
       channel: this.#changeChannel(change.refName),
       roomId: "",
-      message: this.#pack("change", "", JSON.stringify(change)),
+      message: RedisEnvelope.pack(this.serverId, "change", id, JSON.stringify(change)),
       coalesce: false,
       seq: this.#sent++,
     });
@@ -283,11 +310,33 @@ export class WebSocketRedisAdaptor
     this.#handlers.change = handler;
   }
 
+  followChanges(models: string[], feed: LiveChangeFeed): void {
+    this.#feed = feed;
+    for (const model of models) {
+      const channel = this.#changeChannel(model);
+      if (this.#followed.has(channel)) continue;
+      this.#followed.set(channel, model);
+      const hold = this.#hold(channel);
+      if (hold.confirmed) this.#mark(channel);
+      else void this.#subscribe(channel, hold);
+    }
+  }
+
+  #mark(channel: string) {
+    this.#send({
+      channel,
+      roomId: "",
+      message: RedisEnvelope.pack(this.serverId, "mark", crypto.randomUUID(), ""),
+      coalesce: false,
+      seq: this.#sent++,
+    });
+  }
+
   publishRevocation(claims: WsCredentialClaims): void {
     this.#send({
       channel: this.#revocationChannel,
       roomId: "",
-      message: this.#pack("revoke", "", JSON.stringify(claims)),
+      message: RedisEnvelope.pack(this.serverId, "revoke", "", JSON.stringify(claims)),
       coalesce: false,
       seq: this.#sent++,
     });
@@ -387,6 +436,7 @@ export class WebSocketRedisAdaptor
     const hold = this.#channels.get(channel) ?? { rooms: 0, confirmed: false };
     hold.rooms += 1;
     this.#channels.set(channel, hold);
+    return hold;
   }
 
   #release(channel: string) {
@@ -429,7 +479,9 @@ export class WebSocketRedisAdaptor
   #subscribe(channel: string, hold: ChannelHold): Promise<void> {
     const reply: Promise<void> = this.subscriber.subscribe(channel).then(
       () => {
-        if (hold.reply === reply) hold.confirmed = true;
+        if (hold.reply !== reply) return;
+        hold.confirmed = true;
+        if (this.#followed.has(channel)) this.#mark(channel);
       },
       (err: Error) => {
         this.logger.warn(`Subscribe to ${channel} failed: ${err.message}`);
@@ -441,15 +493,27 @@ export class WebSocketRedisAdaptor
     return reply;
   }
 
-  #receive(message: Buffer) {
+  #receive(message: Buffer, channel: string) {
     try {
-      const unpacked = this.#unpack(message);
-      if (!unpacked || unpacked.origin === this.serverId) return;
-      if (unpacked.kind === WebSocketRedisAdaptor.#kind.change) {
-        this.#handlers.change?.(JSON.parse(unpacked.payload.toString()) as LiveChange);
+      const unpacked = RedisEnvelope.unpack(message, (version) => {
+        if (!this.#lastLogged.has("version"))
+          this.logger.warn(`Dropping cross-server events of envelope version ${version}; this server reads 1`);
+        this.#lastLogged.set("version", Date.now());
+      });
+      if (!unpacked) return;
+      const own = unpacked.origin === this.serverId;
+      const isChange = unpacked.kind === RedisEnvelope.kind.change;
+      const model = this.#followed.get(channel);
+      if (model && ((own && isChange) || unpacked.kind === RedisEnvelope.kind.mark))
+        this.#feed?.placed(model, unpacked.roomId);
+      if (own) return;
+      if (isChange) {
+        const change = JSON.parse(unpacked.payload.toString()) as LiveChange;
+        if (model) this.#feed?.heard(change, unpacked.roomId || undefined);
+        this.#handlers.change?.(change);
         return;
       }
-      if (unpacked.kind === WebSocketRedisAdaptor.#kind.revoke) {
+      if (unpacked.kind === RedisEnvelope.kind.revoke) {
         this.#handlers.revocation?.(JSON.parse(unpacked.payload.toString()) as WsCredentialClaims);
         return;
       }
@@ -457,52 +521,13 @@ export class WebSocketRedisAdaptor
       const handleEvent = this.#handlers.event;
       if (!handleEvent || !this.#rooms.has(unpacked.roomId)) return;
       const data =
-        unpacked.kind === WebSocketRedisAdaptor.#kind.bytes
+        unpacked.kind === RedisEnvelope.kind.bytes
           ? new Uint8Array(unpacked.payload)
           : (JSON.parse(unpacked.payload.toString()) as unknown);
       handleEvent(unpacked.roomId, data);
     } catch (err) {
       this.logger.warn(`Failed to handle Redis WS message: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }
-
-  #pack(kind: "json" | "bytes" | "change" | "revoke", roomId: string, payload: string | Uint8Array): Buffer {
-    const origin = Buffer.from(this.serverId, "utf-8");
-    const room = Buffer.from(roomId, "utf-8");
-    const header = Buffer.alloc(2 + 2 + origin.length + 2 + room.length);
-    let offset = header.writeUInt8(WebSocketRedisAdaptor.#version, 0);
-    offset = header.writeUInt8(WebSocketRedisAdaptor.#kind[kind], offset);
-    offset = header.writeUInt16BE(origin.length, offset);
-    offset += origin.copy(header, offset);
-    offset = header.writeUInt16BE(room.length, offset);
-    room.copy(header, offset);
-    const body = typeof payload === "string" ? Buffer.from(payload, "utf-8") : payload;
-    return Buffer.concat([header, body]);
-  }
-
-  #unpack(buffer: Buffer): { kind: number; origin: string; roomId: string; payload: Buffer } | null {
-    if (buffer.length < 6) return null;
-    if (buffer.readUInt8(0) !== WebSocketRedisAdaptor.#version) {
-      if (!this.#lastLogged.has("version"))
-        this.logger.warn(
-          `Dropping cross-server events of envelope version ${buffer.readUInt8(0)}; this server reads 1`,
-        );
-      this.#lastLogged.set("version", Date.now());
-      return null;
-    }
-    const kind = buffer.readUInt8(1);
-    let offset = 2;
-    const originLength = buffer.readUInt16BE(offset);
-    offset += 2;
-    if (buffer.length < offset + originLength + 2) return null;
-    const origin = buffer.subarray(offset, offset + originLength).toString("utf-8");
-    offset += originLength;
-    const roomLength = buffer.readUInt16BE(offset);
-    offset += 2;
-    if (buffer.length < offset + roomLength) return null;
-    const roomId = buffer.subarray(offset, offset + roomLength).toString("utf-8");
-    offset += roomLength;
-    return { kind, origin, roomId, payload: buffer.subarray(offset) };
   }
 
   #addToBuffer(buffered: BufferedMessage): void {

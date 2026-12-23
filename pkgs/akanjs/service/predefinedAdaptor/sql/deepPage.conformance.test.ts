@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
@@ -40,6 +41,9 @@ const pageDatabase = DatabaseRegistry.buildModel(
   PageFilter,
 );
 
+const idsIn = (answer: string | null | undefined) =>
+  (JSON.parse(answer ?? "null") as { id: string }[] | null)?.map(({ id }) => id);
+
 const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriverOptions = {}) => {
   describe(`sql deep pages (${kind}, ${storage})`, () => {
     let driver: SqlDriver;
@@ -70,10 +74,15 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
       await driver?.close();
     });
 
+    //? macOS 15's own SQLite (3.43) does not read a page through an index on a document's field alone, so it is not walked.
+    const { version } = new Database(":memory:").query("SELECT sqlite_version() AS version").get() as {
+      version: string;
+    };
+    const coversFields = Bun.semver.order(version, "3.46.0") >= 0;
     const shapes: [name: string, query: DocumentQuery, options: FindManyOptions, walks: boolean][] = [
       ["latest first", {}, {}, true],
       ["oldest first", {}, { sort: { createdAt: 1 } }, true],
-      ["an indexed owner's, latest first", { ownerId: "u1" }, { sort: { createdAt: -1 } }, true],
+      ["an indexed owner's, latest first", { ownerId: "u1" }, { sort: { createdAt: -1 } }, coversFields],
       ["selected fields", {}, { select: { label: true } }, true],
       ["one time on every row", {}, { sort: { updatedAt: -1 } }, false],
       ["a condition no index holds", { score: 3 }, {}, false],
@@ -90,12 +99,17 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
             expect([skip, limit, await store.findIds(query, page)]).toEqual([skip, limit, expected]);
             const rows = (await store.find(query, page)) as { id: string }[];
             expect([skip, limit, rows.map(({ id }) => String(id))]).toEqual([skip, limit, expected]);
+            const answer = await store.textReader(PageLight)?.(query, page);
+            if (kind === "sqlite") expect([skip, limit, idsIn(answer)]).toEqual([skip, limit, expected]);
           }
-        const [near, far] = await sentStatements(driver, async () => {
+        const [near, far, answered] = await sentStatements(driver, async () => {
           await store.find(query, { ...options, skip: 99, limit: 20 });
           await store.find(query, { ...options, skip: 100, limit: 20 });
+          await store.textReader(PageLight)?.(query, { ...options, skip: 100, limit: 20 });
         });
-        expect([near.startsWith("WITH"), far.startsWith("WITH")]).toEqual([false, walks && walksIndex]);
+        const isDeep = walks && walksIndex;
+        expect([near.startsWith("WITH"), far.startsWith("WITH")]).toEqual([false, isDeep]);
+        if (kind === "sqlite") expect(answered.startsWith("WITH")).toBe(isDeep);
       });
 
     test("a page far down, read in a transaction, holds the rows the transaction wrote", async () => {

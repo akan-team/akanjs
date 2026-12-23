@@ -15,9 +15,11 @@ import type {
   WebsocketReqData,
   WebsocketResData,
   WebsocketResyncData,
+  WebsocketRoomCursor,
   WebsocketSubscribeAck,
 } from "akanjs/signal";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
+import type { LiveRoomReads } from "./liveReads";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
 import { WsReconnect } from "./wsReconnect";
 
@@ -63,6 +65,9 @@ interface SubscribeOption {
   /** Resubscribed after a drop or a budget refusal: the ack says whether what was missed came back. */
   recovering: boolean;
   refused: Set<(error: unknown) => void>;
+  reads: Set<LiveRoomReads>;
+  /** How many of the room's subscribers the last subscribe frame sent a cursor for. */
+  asked: number;
   /** Subscribes sent again after a budget refusal since the room was last acked. */
   retries: number;
   /** The last subscribe frame sent for the room; an error frame carrying another answers an earlier one. */
@@ -78,6 +83,7 @@ interface RoomSubscription {
   handleEvent: (data: unknown) => void;
   handleResync?: () => void;
   handleRefused?: (error: unknown) => void;
+  reads?: LiveRoomReads;
 }
 
 interface SubscribeRefusal {
@@ -209,15 +215,7 @@ export class WsClient {
       this.#roomSubscribeMap.forEach((option) => {
         const { epoch, seq } = option.cursor;
         const since = reconnected && epoch !== null && seq !== null ? { epoch, seq } : undefined;
-        option.token = nextSubscribeToken();
-        const data: WebsocketReqData = {
-          key: option.key,
-          data: option.data,
-          subscribe: true,
-          token: option.token,
-          ...(since ? { since } : {}),
-        };
-        this.#ws?.send(JSON.stringify(data));
+        this.#sendSubscribe(option, true, since);
         //? Counted afresh: a replay starts right after `since`, and a restarted server numbers from 1 again.
         option.cursor = { epoch: null, seq: null };
         option.recovering = reconnected;
@@ -417,16 +415,18 @@ export class WsClient {
 
   #acknowledge(ack: WebsocketSubscribeAck) {
     const option = this.#roomSubscribeMap.get(ack.requestRoomId);
-    if (!option) return;
+    //? An ack naming another frame answers a subscribe the room has since been left and joined again over.
+    if (!option || (ack.token !== undefined && ack.token !== option.token)) return;
     option.retries = 0;
     if (ack.cursor) {
       option.cursor.epoch = ack.cursor.epoch;
       if (option.cursor.seq === null || ack.cursor.seq > option.cursor.seq) option.cursor.seq = ack.cursor.seq;
     }
-    if (!option.recovering) return;
+    const current = !!ack.current && option.asked >= option.resync.size;
+    const missed = ack.current === false || (option.recovering && !ack.replayed && !current);
     option.recovering = false;
-    if (ack.replayed === true) return;
-    for (const handler of option.resync) handler();
+    for (const reads of [...option.reads]) reads.subscribed(ack.current);
+    if (missed) for (const handler of option.resync) handler();
   }
   #handleMessage(key: string, data: unknown) {
     const listenerSet = this.#listenerMap.get(key);
@@ -567,13 +567,18 @@ export class WsClient {
         cursor: { epoch: null, seq: null },
         recovering: false,
         refused: new Set(),
+        reads: new Set(),
+        asked: 0,
         retries: 0,
         token: 0,
       };
       this.#roomSubscribeMap.set(roomId, roomSubscribe);
-      if (this.#ws?.readyState === WebSocket.OPEN) this.#sendSubscribe(roomSubscribe, true);
       this.logger.verbose(`Websocket subscribe pubsub for ${roomId}`);
     }
+    const joined = roomSubscribe.listener.size > 0;
+    if (option.reads) roomSubscribe.reads.add(option.reads);
+    //? Sent again for a room already joined only to ask about the rows this subscriber shows.
+    if ((!joined || option.reads) && this.#ws?.readyState === WebSocket.OPEN) this.#sendSubscribe(roomSubscribe, true);
     roomSubscribe.listener.add(option.handleEvent);
     if (option.handleResync) roomSubscribe.resync.add(option.handleResync);
     if (option.handleRefused) roomSubscribe.refused.add(option.handleRefused);
@@ -588,6 +593,7 @@ export class WsClient {
     roomSusbscribe.listener.delete(option.handleEvent);
     if (option.handleResync) roomSusbscribe.resync.delete(option.handleResync);
     if (option.handleRefused) roomSusbscribe.refused.delete(option.handleRefused);
+    if (option.reads) roomSusbscribe.reads.delete(option.reads);
     this.logger.verbose(`Unsubscribe pubsub for ${roomId} - ${roomSusbscribe.listener.size} listeners remaining`);
     if (roomSusbscribe.listener.size === 0) {
       if (this.#ws?.readyState === WebSocket.OPEN) {
@@ -597,13 +603,18 @@ export class WsClient {
       this.logger.verbose(`Websocket unsubscribe for ${roomId}`);
     }
   }
-  #sendSubscribe(option: SubscribeOption, subscribe: boolean) {
+  #sendSubscribe(option: SubscribeOption, subscribe: boolean, since?: WebsocketRoomCursor) {
     if (subscribe) option.token = nextSubscribeToken();
+    const asked = subscribe ? [...option.reads].map((reads) => reads.cursors() ?? []) : [];
+    option.asked = asked.filter(({ length }) => length).length;
+    const reads = asked.flat();
     const payload: WebsocketReqData = {
       key: option.key,
       data: option.data,
       subscribe,
       ...(subscribe ? { token: option.token } : {}),
+      ...(since ? { since } : {}),
+      ...(reads.length ? { reads } : {}),
     };
     this.#ws?.send(JSON.stringify(payload));
   }

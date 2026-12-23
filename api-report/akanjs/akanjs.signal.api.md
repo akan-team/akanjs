@@ -839,6 +839,7 @@ export interface LiveSliceOption<ArgName extends string = string> {
 }
 
 export declare class Logging extends Logging_base {
+    static readonly passesAnswer = true;
     use(): Promise<(context: SignalContext, next: () => Promise<unknown>) => Promise<unknown>>;
 }
 
@@ -1124,9 +1125,7 @@ export interface Middleware<Env extends BackendEnv = BackendEnv> {
     use(env: Env): PromiseOrObject<(context: SignalContext, next: () => Promise<unknown>) => PromiseOrObject<unknown>>;
 }
 
-export type MiddlewareCls = Cls<Middleware, {
-    readonly refName: string;
-}>;
+export type MiddlewareCls = Cls<Middleware, MiddlewareStatics>;
 
 export declare class Msg {
     static readonly schema: JsonSchema;
@@ -1889,6 +1888,7 @@ export interface SubscribeRateSetting {
 }
 
 export declare class Timeout extends Timeout_base {
+    static readonly passesAnswer = true;
     use(): Promise<(context: SignalContext, next: () => Promise<unknown>) => Promise<unknown>>;
 }
 
@@ -1941,6 +1941,7 @@ export type WebsocketReqData = {
     data: unknown[];
     subscribe?: boolean;
     since?: WebsocketRoomCursor;
+    reads?: string[];
     token?: number;
 };
 
@@ -1964,6 +1965,8 @@ export type WebsocketSubscribeAck = {
     subscribe: boolean;
     cursor?: WebsocketRoomCursor;
     replayed?: boolean;
+    current?: boolean;
+    token?: number;
 };
 
 export declare class Ws implements InternalArg {
@@ -2852,6 +2855,11 @@ type MergeEndpointMetas<EndpClses extends readonly EndpointCls[], Acc = unknown>
     infer First extends EndpointCls,
     ...infer Rest extends readonly EndpointCls[]
 ] ? MergeEndpointMetas<Rest, Assign<Acc, EndpointMetaOf<First>>> : Acc;
+
+interface MiddlewareStatics {
+    readonly refName: string;
+    readonly passesAnswer?: boolean;
+}
 
 type NamesWs<InternalArgs extends any[]> = true extends {
     [K in keyof InternalArgs]: IsSame<NonNullable<InternalArgs[K]>, WsArg>;

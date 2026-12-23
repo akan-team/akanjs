@@ -4,11 +4,14 @@ import { type ConstantField, MAX_PAGE_SIZE, resolvePageLimit, resolvePageSkip } 
 import { baseDocumentColumns, documentQueryHelper, getFilterSortByKey } from "akanjs/document";
 import { type EndpointCls, sliceEndpoint } from "../../signal/endpoint";
 import type { EndpointInfo } from "../../signal/endpointInfo";
+import { RowAnswer } from "../../signal/rowAnswer";
 import type { SliceCls } from "../../signal/slice";
 import type { SliceInfo } from "../../signal/sliceInfo";
 import type { LiveEndpointOption } from "../../signal/types";
 import { invalidSignal as invalid } from "./invalidSignal";
+import { ListRows } from "./listRows";
 import { LivePause } from "./livePause";
+import { LiveReads } from "./liveReads";
 import { signalResolverLogger } from "./signalResolverLogger";
 import { SliceCrud } from "./sliceCrud";
 
@@ -41,27 +44,35 @@ export class SliceResolver {
         const argLength = sliceInfo.args.length;
 
         const listKey = namesOfSlice.list;
-        endpointObj[listKey] = SliceCrud.paged(
-          (builder as any).query([sliceInfo.light], sliceInfo.signalOption)._addArgs(sliceInfo.args),
-        )
-          ._addInternalArgs(sliceInfo.internalArgs)
-          .exec(async function (this: any, ...requestArgs: any) {
-            const args = requestArgs.slice(0, argLength);
-            const skip = resolvePageSkip(requestArgs[argLength]);
-            const limit = SliceResolver.#clientPageLimit(listKey, capitalize(sliceName), requestArgs[argLength + 1]);
-            const sort = requestArgs[argLength + 2] ?? "latest";
-            const internalArgs = requestArgs.slice(argLength + 3);
-            const query = assertSliceQuery(
-              await sliceInfo.execFn?.apply(this, [...args, ...internalArgs, documentQueryHelper]),
-              key,
-            );
-            return (await this[serviceName].__list(query, {
-              skip,
-              limit,
-              sort,
-              select: SliceResolver.#selectForConstant(sliceInfo.light),
-            })) as any;
-          });
+        const listOf = async (self: any, requestArgs: any[]) => {
+          const args = requestArgs.slice(0, argLength);
+          const skip = resolvePageSkip(requestArgs[argLength]);
+          const limit = SliceResolver.#clientPageLimit(listKey, capitalize(sliceName), requestArgs[argLength + 1]);
+          const sort = requestArgs[argLength + 2] ?? "latest";
+          const internalArgs = requestArgs.slice(argLength + 3);
+          const query = assertSliceQuery(
+            await sliceInfo.execFn?.apply(self, [...args, ...internalArgs, documentQueryHelper]),
+            key,
+          );
+          return { query, option: { skip, limit, sort, select: SliceResolver.#selectForConstant(sliceInfo.light) } };
+        };
+        endpointObj[listKey] = RowAnswer.mark(
+          SliceCrud.paged((builder as any).query([sliceInfo.light], sliceInfo.signalOption)._addArgs(sliceInfo.args))
+            ._addInternalArgs(sliceInfo.internalArgs)
+            .exec(async function (this: any, ...requestArgs: any) {
+              const { query, option } = await listOf(this, requestArgs);
+              const service = this[serviceName];
+              return (await LiveReads.read(service, sliceInfo, query, () => service.__list(query, option))) as any;
+            }),
+          async function (this: any, ...requestArgs: any) {
+            const { query, option } = await listOf(this, requestArgs);
+            const service = this[serviceName];
+            return await LiveReads.read(service, sliceInfo, query, async () => {
+              const text = await ListRows.textOf(service, sliceInfo.light, query as any, option);
+              return text === null ? await service.__list(query, option) : new RowAnswer(text);
+            });
+          },
+        );
 
         // The live exec returns the query itself: the router tests each write against it for room membership.
         if (sliceInfo.liveOption) {
@@ -113,7 +124,8 @@ export class SliceResolver {
               await sliceInfo.execFn?.apply(this, [...args, ...internalArgs, documentQueryHelper]),
               key,
             );
-            return await this[serviceName].__insight(query);
+            const service = this[serviceName];
+            return await LiveReads.read(service, sliceInfo, query, () => service.__insight(query));
           });
       });
 

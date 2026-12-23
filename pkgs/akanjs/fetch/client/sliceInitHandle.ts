@@ -3,6 +3,7 @@ import { modelNames, sliceNames } from "akanjs/common";
 import { type BaseInsight, type BaseObject, withSharedInstances } from "akanjs/constant";
 
 import { FetchHandle } from "./fetchHandle";
+import { LiveReads } from "./liveReads";
 import { ModelRuntimes } from "./modelRuntimes";
 
 export interface SliceInitInput {
@@ -80,6 +81,7 @@ export class SliceInitHandle {
       [queryArgsOfModel]: queryArgs,
       [sortOfModel]: sort,
       [modelInitAt]: new Date(),
+      ...LiveReads.initOf(modelObjList, modelObjInsight),
     };
     this.#serverInit = serverInit;
     return ModelRuntimes.of(serverInit);
