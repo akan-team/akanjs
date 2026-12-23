@@ -232,12 +232,6 @@ export class FetchClient {
     }
     return this;
   }
-  //? Never shared again: what `source` holds came through the registry, and a new version makes every client apply it all.
-  #adoptSignal(source: FetchClient) {
-    this.applySignal(source.serializedSignal, { share: false });
-    this.#ownSignal = { ...source.serializedSignal };
-    this.#sharedRegistryAppliedVersion = source.#sharedRegistryAppliedVersion;
-  }
   #setHandlerFactory(key: string, factory: FetchHandlerFactory, generatedBy?: string) {
     this.#handlers.set(key, factory, generatedBy);
   }
@@ -273,7 +267,10 @@ export class FetchClient {
     retry?: RetryPolicy | false;
   } = {}) {
     const instance = new FetchClient(origin ?? this.origin, {}, {}, this.ErrorCls);
-    instance.#adoptSignal(this);
+    //? Never shared again: what this client holds came through the registry, and a new version makes every client apply it all.
+    instance.applySignal(this.serializedSignal, { share: false });
+    instance.#ownSignal = { ...this.serializedSignal };
+    instance.#sharedRegistryAppliedVersion = this.#sharedRegistryAppliedVersion;
     instance.configureWs({ ...this.#target.wsOptions, ...ws });
     instance.http.setRetry(retry ?? this.http.retry);
     instance.http.setTimeout(this.http.timeout);
