@@ -35,7 +35,7 @@ export class BundledChunk {
   static read(source: string, chunkOf: (specifier: string) => string | null): BundledChunk {
     const imports: ChunkImport[] = [];
     let code = source.replace(BundledChunk.#importStatement, (statement, clause: string | undefined, specifier) => {
-      const chunk = chunkOf(specifier);
+      const chunk = chunkOf(BundledChunk.#unquote(specifier));
       if (!chunk) return statement;
       imports.push({ chunk, bindings: BundledChunk.#bindings(clause ?? "", "import") });
       return "";
@@ -55,6 +55,11 @@ export class BundledChunk {
   /** Whether the code may name the variable: a property or a string of that name only keeps an import too many. */
   uses(local: string): boolean {
     return new RegExp(`(?<![\\w$])${local.replaceAll("$", "\\$")}(?![\\w$])`).test(this.code);
+  }
+
+  //? Bun writes a specifier as a string literal, so a Windows path comes with each backslash doubled.
+  static #unquote(literal: string): string {
+    return literal.includes("\\") ? (JSON.parse(`"${literal}"`) as string) : literal;
   }
 
   static #bindings(clause: string, kind: "import" | "export"): ChunkBinding[] {

@@ -17,11 +17,14 @@ interface LinkFixture {
   routes: Record<string, string[]>;
   late?: string[];
   minify?: boolean;
+  /** A folder under the temporary one to build in. */
+  under?: string;
 }
 
-const link = async ({ files, routes, late = [], minify = true }: LinkFixture) => {
-  const root = await realpath(await mkdtemp(path.join(tmpdir(), "akan-link-")));
-  roots.push(root);
+const link = async ({ files, routes, late = [], minify = true, under = "" }: LinkFixture) => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), "akan-link-")));
+  roots.push(base);
+  const root = path.join(base, under);
   const source = (name: string) => path.join(root, "src", name);
   await Promise.all(Object.entries(files).map(([name, text]) => Bun.write(source(name), text)));
   const partOf = (reference: string) => {
@@ -209,6 +212,43 @@ describe("ClientChunkLinker", () => {
         ...names.map((name) => `lazy ${name} lib`),
       ]);
     });
+
+  test("a joined chunk finds a chunk outside it whose path has a backslash", async () => {
+    const names = ["l0", "l1", "l2", "l3"];
+    const { run, linked, builtCount } = await link({
+      under: "z\\s9",
+      files: {
+        "base.js": 'export const base = () => "base";\n',
+        ...Object.fromEntries(
+          names.map((name) => [
+            `${name}.js`,
+            `import { base } from "./base.js";\nexport const ${name} = () => "${name} " + base();\n`,
+          ]),
+        ),
+        ...Object.fromEntries(
+          names.map((name) => [
+            `lazy-${name}.js`,
+            `import { ${name} } from "./${name}.js";\nexport const open = () => "lazy " + ${name}();\n`,
+          ]),
+        ),
+        "page.js": [
+          ...names.map((name) => `import { ${name} } from "./${name}.js";`),
+          `export const Page = async () => [${names.map((name) => `${name}()`).join(", ")}, ...(await Promise.all([`,
+          ...names.map((name) => `  import("./lazy-${name}.js").then((loaded) => loaded.open()),`),
+          "]))];",
+        ].join("\n"),
+        "menu.js": `import { base } from "./base.js";\nexport const Menu = () => [base(), ${names.map((name) => `import("./lazy-${name}.js")`).join(", ")}];\n`,
+      },
+      routes: { "/page": ["page.js#Page"], "/menu": ["menu.js#Menu"] },
+    });
+
+    expect(linked.outputs.size).toBeLessThan(builtCount);
+    expect(await run(["page.js#Page"], "log.push(...(await m0()));")).toEqual([
+      ...names.map((name) => `${name} base`),
+      ...names.map((name) => `lazy ${name} base`),
+    ]);
+    expect(await run(["menu.js#Menu"], "log.push(m0()[0]);")).toEqual(["base"]);
+  });
 
   test("a lazy chunk is told of the files it needs that the page has not loaded", async () => {
     const big = `/* ${"x".repeat(10)} */ export const big = ${JSON.stringify("y".repeat(20_000))};\n`;
