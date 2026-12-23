@@ -15,9 +15,18 @@ const step = () => {
 const fs = process.getBuiltinModule("node:fs");
 const { renameSync, rmSync, mkdirSync, openSync } = fs;
 Object.assign(fs, {
-  renameSync: (...args: Parameters<typeof renameSync>) => (step(), renameSync(...args)),
-  rmSync: (...args: Parameters<typeof rmSync>) => (step(), rmSync(...args)),
-  mkdirSync: (...args: Parameters<typeof mkdirSync>) => (step(), mkdirSync(...args)),
+  renameSync: (...args: Parameters<typeof renameSync>) => {
+    step();
+    return renameSync(...args);
+  },
+  rmSync: (...args: Parameters<typeof rmSync>) => {
+    step();
+    return rmSync(...args);
+  },
+  mkdirSync: (...args: Parameters<typeof mkdirSync>) => {
+    step();
+    return mkdirSync(...args);
+  },
   openSync: (...args: Parameters<typeof openSync>) => {
     if (args[1] === "w") step();
     return openSync(...args);
