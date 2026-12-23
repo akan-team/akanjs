@@ -172,9 +172,10 @@ describe("RichMarkdownReader on hostile text", () => {
       tail: `${"[".repeat(20_000)}](${"x".repeat(20_000)}`,
     };
     const script = `const { RichMarkdownReader } = await import(${JSON.stringify(`${import.meta.dir}/richMarkdownReader.ts`)});
-for (const text of ${JSON.stringify(Object.values(shapes))}) RichMarkdownReader.read(text);`;
+for (const text of await Bun.stdin.json()) RichMarkdownReader.read(text);`;
     const child = Bun.spawnSync([process.execPath, "-e", script], {
       timeout: 10_000,
+      stdin: Buffer.from(JSON.stringify(Object.values(shapes))),
       stdout: "ignore",
       stderr: "ignore",
     });
