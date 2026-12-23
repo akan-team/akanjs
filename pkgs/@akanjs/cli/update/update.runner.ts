@@ -9,6 +9,7 @@ import {
   UpdatePackFolder,
   UpdateUploader,
 } from "@akanjs/devkit/mobile";
+import { BuildLock } from "@akanjs/devkit/workspace/buildLock";
 import type { MobilePublicEnvOptions, MobileSignOptions, MobileTargetOptions } from "../native/native.runner";
 import { NativeStage, reportNativeBuild } from "../native/nativeStage";
 import type { UpdatePlatform } from "./updatePlatform";
@@ -62,8 +63,10 @@ export class UpdateRunner extends runner("update") {
       : against
         ? await NativePublicEnv.recordedIn(against)
         : null;
-    await NativeStage.buildCsr(app, env, undefined, pinned);
-    const { pack } = await nativeApp.packUpdate(platform, { out });
+    const { pack } = await BuildLock.run(app, async () => {
+      await NativeStage.buildCsr(app, env, undefined, pinned);
+      return await nativeApp.packUpdate(platform, { out });
+    });
     app.logger.info(
       `packed ${mobileTarget.name} ${platform} for channel '${pack.channel}' to ${pack.out}: ${pack.files} files, ${(pack.size / 1024).toFixed(0)} KiB, native API ${pack.nativeApi}`,
     );
@@ -153,23 +156,25 @@ export class UpdateRunner extends runner("update") {
         revoke,
         resetSequence,
       });
-    const carried = await NativeStage.stage(app, nativePlatform, targets, env, arch);
-    for (const mobileTarget of targets) {
-      const nativeApp = new NativeApp(app, mobileTarget, env);
-      const published = await nativeApp.publishUpdate(nativePlatform, {
-        ...(channel ? { channel } : {}),
-        ...(arch ? { arch } : {}),
-        sign,
-        notarize,
-        revoke,
-        resetSequence,
-        ...(carried && NativeStage.carriesServer(mobileTarget, nativePlatform) ? { server: carried } : {}),
-      });
-      reportNativeBuild(app, mobileTarget, env, published.build);
-      app.log(
-        `${app.name}/${mobileTarget.name} ${published.bundle}: ${published.dir}/${published.channel}.json, ${published.files} files, ${Math.round(published.size / 1024)} KiB`,
-      );
-      await reportUpload(app, nativeApp, mobileTarget, published, { uploader, upload });
-    }
+    await BuildLock.run(app, async () => {
+      const carried = await NativeStage.stage(app, nativePlatform, targets, env, arch);
+      for (const mobileTarget of targets) {
+        const nativeApp = new NativeApp(app, mobileTarget, env);
+        const published = await nativeApp.publishUpdate(nativePlatform, {
+          ...(channel ? { channel } : {}),
+          ...(arch ? { arch } : {}),
+          sign,
+          notarize,
+          revoke,
+          resetSequence,
+          ...(carried && NativeStage.carriesServer(mobileTarget, nativePlatform) ? { server: carried } : {}),
+        });
+        reportNativeBuild(app, mobileTarget, env, published.build);
+        app.log(
+          `${app.name}/${mobileTarget.name} ${published.bundle}: ${published.dir}/${published.channel}.json, ${published.files} files, ${Math.round(published.size / 1024)} KiB`,
+        );
+        await reportUpload(app, nativeApp, mobileTarget, published, { uploader, upload });
+      }
+    });
   }
 }
