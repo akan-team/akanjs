@@ -12,6 +12,7 @@ import {
   resolveDocumentUpdate,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import type { ListReferee } from "./ListRace";
 import type { QueryScope } from "./QueryScope";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 import type {
@@ -23,18 +24,28 @@ import type {
 } from "./types";
 import { assertStorableJson, jsonStr, quoteIdent, stableJson } from "./values";
 
+export interface QueryWriterOptions {
+  owner: DocumentDatabaseOwner;
+  store: SqlDocumentStore;
+  dialect: SqlDialect;
+  scope: QueryScope;
+  referee: ListReferee;
+}
+
 export class QueryWriter {
   static readonly #purgeBatchRows = 1000;
   readonly #owner: DocumentDatabaseOwner;
   readonly #store: SqlDocumentStore;
   readonly #dialect: SqlDialect;
   readonly #scope: QueryScope;
+  readonly #referee: ListReferee;
 
-  constructor(owner: DocumentDatabaseOwner, store: SqlDocumentStore, dialect: SqlDialect, scope: QueryScope) {
+  constructor({ owner, store, dialect, scope, referee }: QueryWriterOptions) {
     this.#owner = owner;
     this.#store = store;
     this.#dialect = dialect;
     this.#scope = scope;
+    this.#referee = referee;
   }
 
   async updateOne(
@@ -45,8 +56,13 @@ export class QueryWriter {
   ) {
     const resolved = resolveDocumentUpdate(update);
     const { assignments, params } = this.#compiledUpdate(resolved, options);
-    const { where, params: whereParams } = this.#scope.writeQuery(query, operation, options);
-    const subquery = `SELECT ${quoteIdent("id")} FROM ${quoteIdent(this.#store.table)} WHERE ${where} ORDER BY ${this.#store.compiler.orderBy()} LIMIT 1`;
+    const { where, params: whereParams, raws } = this.#scope.writeQuery(query, operation, options);
+    const race = raws.length ? null : this.#scope.raceOf(query, { ...options, limit: 1 });
+    const newest = (await race?.settle(this.#referee)) ?? {
+      tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${where} ORDER BY ${this.#store.compiler.orderBy()} LIMIT 1`,
+      args: whereParams,
+    };
+    const subquery = `SELECT ${quoteIdent("id")} ${newest.tail}`;
     //? Postgres re-checks a row another write changed meanwhile against the outer WHERE only, never the subquery's,
     //? so the condition is repeated there or two racing writes both apply it (READ COMMITTED's EvalPlanQual).
     const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND (${where})`;
@@ -54,7 +70,7 @@ export class QueryWriter {
       await this.#owner
         .getConnection()
         .prepare(sql)
-        .run(...params, ...whereParams, ...whereParams),
+        .run(...params, ...newest.args, ...whereParams),
     );
     if (changes > 0) return { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
     if (!options.upsert) return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };

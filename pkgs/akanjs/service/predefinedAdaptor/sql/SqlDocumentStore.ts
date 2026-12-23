@@ -23,6 +23,8 @@ import { DocumentRowCodec } from "./DocumentRowCodec";
 import { DocumentWriter } from "./DocumentWriter";
 import { GroupedQuery } from "./GroupedQuery";
 import { LeadingNulls } from "./LeadingNulls";
+import type { ListReferee } from "./ListRace";
+import { ListRoutes } from "./ListRoutes";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";
@@ -77,6 +79,10 @@ export class SqlDocumentStore {
   readonly #aggregates: AggregateQuery;
   readonly #groups: GroupedQuery;
   readonly #writeListeners = new Set<DocumentWriteListener>();
+  readonly #referee: ListReferee = {
+    narrows: async (sql) => (await this.owner.narrowsByIndex?.(sql)) ?? false,
+    first: async <Row>(sql: string, params: unknown[]) => await this.prepareStmt(sql).get<Row>(...params),
+  };
   #ensured: Promise<void> | null = null;
   static readonly #logger = new Logger("SqlDocumentStore");
 
@@ -110,7 +116,14 @@ export class SqlDocumentStore {
       dialect.name === "sqlite"
         ? new WholeRead(schema, this.compiler, () => this.owner.liveShareOf?.(this.table))
         : null;
-    this.#scope = new QueryScope({ table: this.table, compiler: this.compiler, dialect, leadingNulls, wholeRead });
+    this.#scope = new QueryScope({
+      table: this.table,
+      compiler: this.compiler,
+      dialect,
+      leadingNulls,
+      listRoutes: new ListRoutes(schema, this.compiler),
+      wholeRead,
+    });
     this.#rows = new StoredRows(owner, this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
     this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
@@ -124,7 +137,7 @@ export class SqlDocumentStore {
       prepare: (sql) => this.prepareStmt(sql),
       written: (doc, previous) => this.#written({ doc, previous }),
     });
-    this.#queryWriter = new QueryWriter(owner, this, dialect, this.#scope);
+    this.#queryWriter = new QueryWriter({ owner, store: this, dialect, scope: this.#scope, referee: this.#referee });
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
     this.#groups = new GroupedQuery({
       table: this.table,
@@ -447,9 +460,11 @@ export class SqlDocumentStore {
     return isSteady && this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
   }
 
-  async #listed<Row>(columns: string, { tail, args, deep }: ReturnType<QueryScope["listQuery"]>) {
-    if (deep && (await this.owner.readsIndexOnly?.(deep.walk)))
+  async #listed<Row>(columns: string, { race, deep, ...plain }: ReturnType<QueryScope["listQuery"]>) {
+    const settled = await race?.settle(this.#referee);
+    if (settled?.isWalk !== false && deep && (await this.owner.readsIndexOnly?.(deep.walk)))
       return await this.prepareStmt(`${deep.head} SELECT ${columns} ${deep.tail}`).all<Row>(...deep.args);
+    const { tail, args } = settled ?? plain;
     return await this.prepareStmt(`SELECT ${columns} ${tail}`).all<Row>(...args);
   }
 

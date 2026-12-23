@@ -1,10 +1,22 @@
 import { Database } from "bun:sqlite";
+import type { DocumentSchema } from "akanjs/document";
 import type { Sql } from "postgres";
 import type { PostgresPool } from "./driver/postgresPool";
 import type { StatementPlanner } from "./statementProbe";
 import { quoteIdent, toPostgresSql } from "./values";
 
-type PlannedModels = ReadonlyMap<string, { compiler?: { declaresPath(path: string): boolean } }>;
+interface PlannedModel {
+  compiler?: { declaresPath(path: string): boolean };
+  schema?: DocumentSchema;
+}
+type PlannedModels = ReadonlyMap<string, PlannedModel>;
+
+const leadsIndex = (models: PlannedModels, table: string, path: string) =>
+  !!models
+    .get(table)
+    ?.schema?.indexes.some(
+      ({ fields, where }) => !where && Object.keys(fields).find((field) => field !== "removedAt") === path,
+    );
 
 const rowsUpToSql = (table: string, limit: number) =>
   `SELECT count(*) AS "n" FROM (SELECT 1 FROM ${quoteIdent(table)} LIMIT ${Math.max(1, Math.trunc(limit))}) AS "rows"`;
@@ -14,7 +26,8 @@ const rowsUpToSql = (table: string, limit: number) =>
 //? copied into an empty one.
 export class SqlitePlans implements StatementPlanner {
   static readonly #limit = 256;
-  readonly #indexOnly = new Map<string, boolean>();
+  static readonly #narrowed = /^SEARCH .+ USING (?:COVERING )?INDEX \S+ \((?!removedAt=\?\)$)/;
+  readonly #judged = new Map<string, boolean>();
   readonly #source: string | Database;
   readonly #models: PlannedModels;
   #db: Database | null = null;
@@ -40,22 +53,35 @@ export class SqlitePlans implements StatementPlanner {
   }
 
   async readsIndexOnly(sql: string): Promise<boolean> {
-    const known = this.#indexOnly.get(sql);
+    return await this.#judge("reads", sql, (step) => step.includes("USING COVERING INDEX"));
+  }
+
+  async narrowsByIndex(sql: string): Promise<boolean> {
+    return await this.#judge("narrows", sql, (step) => SqlitePlans.#narrowed.test(step));
+  }
+
+  async #judge(question: "reads" | "narrows", sql: string, holds: (step: string) => boolean): Promise<boolean> {
+    const key = `${question} ${sql}`;
+    const known = this.#judged.get(key);
     if (known !== undefined) return known;
     const steps = await this.explain(sql);
-    const isIndexOnly = steps.length > 0 && steps.every((step) => step.includes("USING COVERING INDEX"));
-    if (this.#indexOnly.size >= SqlitePlans.#limit) this.#indexOnly.clear();
-    this.#indexOnly.set(sql, isIndexOnly);
-    return isIndexOnly;
+    const isHeld = steps.length > 0 && steps.every(holds);
+    if (this.#judged.size >= SqlitePlans.#limit) this.#judged.clear();
+    this.#judged.set(key, isHeld);
+    return isHeld;
   }
 
   declaresPath(table: string, path: string) {
     return !!this.#models.get(table)?.compiler?.declaresPath(path);
   }
 
+  leadsIndex(table: string, path: string) {
+    return leadsIndex(this.#models, table, path);
+  }
+
   /** Called once statistics are gathered anew as well, which every plan read before them may differ from. */
   close() {
-    this.#indexOnly.clear();
+    this.#judged.clear();
     this.#db?.close();
     this.#db = null;
   }
@@ -126,5 +152,9 @@ export class PostgresPlans implements StatementPlanner {
 
   declaresPath(table: string, path: string) {
     return !!this.#models.get(table)?.compiler?.declaresPath(path);
+  }
+
+  leadsIndex(table: string, path: string) {
+    return leadsIndex(this.#models, table, path);
   }
 }

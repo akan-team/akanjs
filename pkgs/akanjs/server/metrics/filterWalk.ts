@@ -27,14 +27,18 @@ const LIVE_TERM = /^\+?"removedAt" IS NULL$/;
 const SQLITE_WALK = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX \S+ \(removedAt=\?\)$/;
 const POSTGRES_WALK = /^\s*(?:->\s+)?Index Cond: \("removedAt" IS NULL\)$/;
 const POSTGRES_FILTER = /^\s*Filter: /;
+//? How `ListRace` asks whether a page fills early on the walk along its sort.
+const WALK_AHEAD = /^SELECT 1 FROM \((SELECT .+) LIMIT \d+\) AS "walk" WHERE /;
 
 export class FilterWalk {
   readonly #sql: string;
   readonly #declares: (path: string) => boolean;
+  readonly #isIndexed: (path: string) => boolean;
 
-  constructor(sql: string, declares: (path: string) => boolean) {
+  constructor(sql: string, declares: (path: string) => boolean, isIndexed: (path: string) => boolean = () => false) {
     this.#sql = sql;
     this.#declares = declares;
+    this.#isIndexed = isIndexed;
   }
 
   /** True when the only thing the index narrows is `removedAt`, so every live row is read. */
@@ -61,6 +65,8 @@ export class FilterWalk {
     //? SQLite reads an ordered `IN` list through the sort's index instead, so such a term earns no line there.
     const equal = terms.filter(({ kind }) => kind === "eq" || (kind === "in" && !sort.length)).map(({ path }) => path);
     const range = terms.find(({ kind }) => kind === "range")?.path;
+    //? A range its index was passed over for: most rows meet it, and the walk along the sort is the shorter one.
+    if (!equal.length && range && this.#isIndexed(range)) return null;
     const fields = [...new Set(equal)];
     if (range && !fields.includes(range) && (!fields.length || !sort.length)) fields.push(range);
     if (!fields.length) return null;
@@ -72,6 +78,8 @@ export class FilterWalk {
   }
 
   #sort(): [string, 1 | -1][] {
+    const ahead = WALK_AHEAD.exec(this.#sql)?.[1];
+    if (ahead) return new FilterWalk(ahead, this.#declares).#sort();
     const clause = this.#clause("ORDER BY", ["LIMIT", "OFFSET", "RETURNING"]);
     if (!clause) return [];
     const sort: [string, 1 | -1][] = [];

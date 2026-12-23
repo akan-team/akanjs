@@ -259,6 +259,8 @@ export interface DocumentDatabaseOwner {
   hasTable?(table: string): Promise<boolean>;
   /** Whether `sql` is answered from an index alone, in the index's own order, without reading one stored row. */
   readsIndexOnly?(sql: string): Promise<boolean>;
+  /** Whether `sql` reads one table, through an index that narrows it by more than whether a row is live. */
+  narrowsByIndex?(sql: string): Promise<boolean>;
   hasValidIndex?(name: string): Promise<boolean>;
   /** The `definition` `indexesOf` would read for each index, without building it on `table`; undefined if unknown. */
   indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
@@ -312,6 +314,8 @@ export interface CompileContext {
   root: DocumentQuery;
   /** Each list value gets its own placeholder, where a query binds the whole list as one. */
   writtenLists: boolean;
+  /** The paths whose conditions SQLite must not choose an index by. */
+  unindexed?: ReadonlySet<string>;
 }
 
 /**

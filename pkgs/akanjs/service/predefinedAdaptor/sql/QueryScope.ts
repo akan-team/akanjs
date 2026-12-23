@@ -7,6 +7,8 @@ import {
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { LeadingNulls } from "./LeadingNulls";
+import { ListRace } from "./ListRace";
+import type { ListRoutes } from "./ListRoutes";
 import type { QueryCompiler } from "./QueryCompiler";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
@@ -22,6 +24,7 @@ export interface QueryScopeOptions {
   compiler: QueryCompiler;
   dialect: SqlDialect;
   leadingNulls?: LeadingNulls | null;
+  listRoutes?: ListRoutes | null;
   wholeRead?: WholeRead | null;
 }
 
@@ -41,13 +44,22 @@ export class QueryScope {
   readonly #compiler: QueryCompiler;
   readonly #dialect: SqlDialect;
   readonly #leadingNulls: LeadingNulls | null;
+  readonly #listRoutes: ListRoutes | null;
   readonly #wholeRead: WholeRead | null;
 
-  constructor({ table, compiler, dialect, leadingNulls = null, wholeRead = null }: QueryScopeOptions) {
+  constructor({
+    table,
+    compiler,
+    dialect,
+    leadingNulls = null,
+    listRoutes = null,
+    wholeRead = null,
+  }: QueryScopeOptions) {
     this.#table = table;
     this.#compiler = compiler;
     this.#dialect = dialect;
     this.#leadingNulls = leadingNulls;
+    this.#listRoutes = listRoutes;
     this.#wholeRead = wholeRead;
   }
 
@@ -56,7 +68,7 @@ export class QueryScope {
   }
 
   listQuery(query: DocumentQuery | undefined, options: FindManyOptions, operation = "find") {
-    const { where, params, joins } = this.safeQuery(query, operation, options);
+    const { where, params, joins, raws } = this.safeQuery(query, operation, options);
     const limitValue = Number(options.limit ?? 0);
     const skipValue = Number(options.skip ?? 0);
     const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#pageOrder(query, options, joins)}`;
@@ -65,14 +77,79 @@ export class QueryScope {
     const isDeep = limitValue > 0 && Number.isSafeInteger(skipValue) && skipValue >= QueryScope.#deepSkip;
     const each = options.sample || joins.length ? null : this.#eachValuePage(query, options, operation);
     if (each)
-      return { deep: null, star: "*", tail: `${each.sql} ${order}${page.sql}`, args: [...each.params, ...page.params] };
+      return {
+        race: null,
+        deep: null,
+        star: "*",
+        tail: `${each.sql} ${order}${page.sql}`,
+        args: [...each.params, ...page.params],
+      };
+    const isPlain = !joins.length && !raws.length;
     return {
+      race: isPlain ? this.raceOf(query, options) : null,
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
       // A bare `*` would drag the join subquery's `rid`/`score` into the row.
       star: joins.length ? `${quoteIdent(this.#table)}.*` : "*",
       tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(joins)} WHERE ${where} ${order}${page.sql}`,
       args: [...this.joinParams(joins), ...params, ...page.params],
     };
+  }
+
+  /** How to read a sorted list whose filter an index narrows to an unknown number of rows; null for any other. */
+  raceOf(query: DocumentQuery | undefined, options: FindManyOptions): ListRace | null {
+    const [limit, skip] = [Number(options.limit ?? 0), Number(options.skip ?? 0)];
+    if (options.sample || options.withRemoved || !Number.isSafeInteger(limit + skip)) return null;
+    const keys = QueryScope.#keysOf(options.sort);
+    const routes = this.#listRoutes?.of(query, keys);
+    if (!routes) return null;
+    const race = { table: this.#table, routes, rows: limit && limit + skip };
+    const page = this.#page(limit, skip);
+    const order = this.#compiler.orderBy(keys);
+    const readBy = ({ sql, params }: SqlFrag, by = order) => ({
+      tail: `FROM ${quoteIdent(this.#table)} WHERE ${sql} ORDER BY ${by}${page.sql}`,
+      args: [...params, ...page.params],
+    });
+    if (this.#dialect.name === "postgres") {
+      //? Postgres walks along the sort only for one that names `removedAt`.
+      const isServed = !limit || routes.narrow.some(({ isExact }) => isExact);
+      const lead = this.#leadingNulls?.of({}, keys);
+      if (isServed || !lead?.length || this.#leadingNulls?.of(query, keys).length) return null;
+      const led = `${this.#ledBy(lead, keys)}, ${order}`;
+      const filter = this.#filterOf(query);
+      return new ListRace({
+        ...race,
+        filter,
+        order: led,
+        isPlannerTrusted: true,
+        walk: () => readBy(filter, led),
+        through: () => readBy(filter),
+      });
+    }
+    const contested = [routes.walk, ...routes.narrow].flatMap(({ paths }) => [...paths]);
+    const unwalked = new Set(contested.filter((path) => !routes.walk.paths.has(path)));
+    const walked = this.#filterOf(query, { unindexed: unwalked });
+    const looked = this.#filterOf(query, { unindexed: new Set(contested), live: QueryScope.#liveUnindexed });
+    return new ListRace({
+      ...race,
+      filter: walked,
+      order,
+      walk: () => readBy(walked),
+      // The whole filter again beside the rows found: it holds conditions the index does not.
+      through: ({ held }) =>
+        readBy({
+          sql: `rowid IN (SELECT rowid FROM ${quoteIdent(this.#table)} WHERE ${held.sql}) AND ${looked.sql}`,
+          params: [...held.params, ...looked.params],
+        }),
+    });
+  }
+
+  #filterOf(
+    query: DocumentQuery | undefined,
+    { unindexed, live }: { unindexed?: ReadonlySet<string>; live?: string } = {},
+  ): SqlFrag {
+    const isLive = live ? documentQueryHelper.raw(live) : documentQueryHelper.empty("removedAt");
+    const { where, params } = this.#compiler.compile(documentQueryHelper.all(isLive, query), { unindexed });
+    return { sql: where, params };
   }
 
   #eachValuePage(query: DocumentQuery | undefined, options: FindManyOptions, operation: string): SqlFrag | null {
