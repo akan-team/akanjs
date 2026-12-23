@@ -165,7 +165,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
       throw new Err("admin.error.passwordSigninClosed");
     const challenge = this.adminModel.signChallenge;
     const signinTry = await challenge.takeSigninTry(accountId, ip);
-    if (!signinTry) throw new Err("admin.error.tooManySigninAttempts");
+    if (signinTry.lock) throw new Err("admin.error.tooManySigninAttempts");
     const adminSecret = await this.adminModel.findAdminSecret(accountId);
     const isMatched = await SignChallenge.isStoredPasswordMatch(password, adminSecret?.password);
     if (!adminSecret || !isMatched) {

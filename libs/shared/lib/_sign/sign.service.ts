@@ -93,9 +93,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     ip: string | null = null,
   ): Promise<db.util.AccessToken> {
     const signinTry = await this.challenge.takeSigninTry(accountId, ip);
-    if (!signinTry) throw new Err("user.error.tooManySigninAttempts");
-    const user =
-      (await this.signinWithResetPassword(accountId, password)) ?? (await this.findUserByPassword(accountId, password));
+    if (signinTry.lock === "caller") throw new Err("user.error.tooManySigninAttempts");
+    const resetUser = await this.signinWithResetPassword(accountId, password);
+    if (signinTry.lock && !resetUser) throw new Err("user.error.tooManySigninAttempts");
+    const user = resetUser ?? (await this.findUserByPassword(accountId, password));
     if (!user) {
       this.challenge.failSignin(signinTry);
       throw new Err("user.error.invalidCredentials");
@@ -108,6 +109,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     if (!userId || !(await this.challenge.consumeResetPassword(userId, password))) return null;
     await this.userModel.setPasswordInActiveUser(userId, password);
     await this.userModel.revokeRefreshSessions(userId);
+    await this.challenge.clearAccountSigninFailures(accountId);
     return await this.userModel.getUser(userId);
   }
   // Every miss looks the same to the caller, so a sign-in cannot tell which account ids exist.
@@ -160,14 +162,16 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.userModel.setPasswordInActiveUser(userId, password);
     await this.userModel.revokeRefreshSessions(userId);
   }
-  //? An unknown account and a reset asked again within three minutes answer like a sent mail, so neither tells the
-  //? caller whether the account exists; the earlier mail's password still works.
+  //? An unknown account, a reset asked again within three minutes and a mail that failed all answer like a sent mail,
+  //? so none tells the caller whether the account exists; the earlier mail's password still works.
   async resetPassword(accountId: string): Promise<boolean> {
     const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
     if (!userId || !(await this.challenge.isResetable(userId))) return true;
     const password = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
-    if (!(await this.emailApi.sendPasswordResetMail(accountId, password, this.host)))
-      throw new Err("user.error.resetMailFailed");
+    if (!(await this.emailApi.sendPasswordResetMail(accountId, password, this.host))) {
+      this.logger.warn("A password reset mail could not be sent; the caller was answered as if it went");
+      return true;
+    }
     await this.challenge.setResetPassword(userId, password);
     await this.challenge.logResetTime(userId);
     return true;
@@ -175,6 +179,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   async requestEmailCodeInPrepareUser(userId: string) {
     const user = await this.userService.getPrepareUser(userId);
     const accountId = await this.userModel.getAccountId(user.id);
+    await this.codes.countEmailSend(accountId);
     if (!(await this.sendEmailCode(user.id, accountId))) throw new Err("user.error.emailCodeMailFailed");
   }
   /*
@@ -193,6 +198,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   async requestEmailCodeInActiveUser(userId: string, email: string) {
     const user = await this.userModel.getActiveUser(userId);
     const address = email.trim().toLowerCase();
+    await this.codes.countEmailSend(address);
     if (!(await this.sendEmailCode(user.id, address, "address"))) throw new Err("user.error.emailCodeMailFailed");
   }
   async verifyEmailInActiveUser(userId: string, email: string, emailCode: string) {
@@ -217,25 +223,36 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
    * "이 메일이 가입돼 있는가" 를 묻는 조회창이 된다.
    */
   async requestEmailCodeForResetPassword(accountId: string) {
+    if (!isEmail(accountId)) throw new Err("user.error.invalidAccountId");
+    //? Counted before the lookup and apart from sign-up's codes: a limit only an account can reach would tell which has one.
+    await this.codes.countEmailSend(accountId, "emailCodeResets");
     const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
-    if (!userId) return;
+    //? An address without an account holds a code nobody is sent, so wrong guesses run out for it as for one with an account.
+    if (!userId) {
+      await this.codes.registerEmailCode(SignService.noAccountSlotOf(accountId), accountId, this.generateCode());
+      return;
+    }
     //? The result is not answered: an error only an existing account could raise would make this an account lookup.
     await this.sendEmailCode(userId, accountId);
   }
+  private static noAccountSlotOf(accountId: string) {
+    return `noAccount:${accountId.toLowerCase()}`;
+  }
   async verifyEmailCodeForResetPassword(accountId: string, emailCode: string) {
     const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
-    if (!userId) throw new Err("user.error.invalidEmailCode");
-    const isValid = await this.codes.isEmailCodeValid(userId, accountId, emailCode);
-    if (!isValid) throw new Err("user.error.invalidEmailCode");
+    const slot = userId ?? SignService.noAccountSlotOf(accountId);
+    const isValid = await this.codes.isEmailCodeValid(slot, accountId, emailCode);
+    if (!userId || !isValid) throw new Err("user.error.invalidEmailCode");
     return await this.challenge.setSignToken(userId, "password");
   }
   async resetPasswordWithSignToken(accountId: string, password: string, signToken: string) {
-    const user = await this.userModel.pickByAccountId(accountId, ["active"]);
-    if ((await this.challenge.consumeSignToken("password", signToken)) !== user.id)
+    const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
+    if (!userId || (await this.challenge.consumeSignToken("password", signToken)) !== userId)
       throw new Err("user.error.invalidSignToken");
-    await this.userModel.setPasswordInActiveUser(user.id, password);
+    await this.userModel.setPasswordInActiveUser(userId, password);
     // 비밀번호가 바뀌면 남아 있던 세션은 전부 끊는다 — 탈취당한 쪽이 계속 들어와 있으면 재설정이 무의미하다.
-    await this.userModel.revokeRefreshSessions(user.id);
+    await this.userModel.revokeRefreshSessions(userId);
+    await this.challenge.clearAccountSigninFailures(accountId);
   }
   private async sendEmailCode(userId: string, accountId: string, purpose: "accountId" | "address" = "accountId") {
     if (!isEmail(accountId)) throw new Err("user.error.invalidAccountId");

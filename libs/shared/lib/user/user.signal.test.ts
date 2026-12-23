@@ -119,9 +119,14 @@ describe("User Credentials", () => {
     await expect(fetch.signinWithPassword(accountId, password)).rejects.toThrow(/tooManySigninAttempts/);
   });
 
+  //? Not `expect(...).rejects`: bun:test waits for it synchronously, so the callers of a Promise.all would take turns.
   const missFrom = async (caller: typeof sharedFetch, accountId: string, missNum = 10) => {
-    for (let miss = 0; miss < missNum; miss++)
-      await expect(caller.signinWithPassword(accountId, "wrong-password")).rejects.toThrow(/invalidCredentials/);
+    for (let miss = 0; miss < missNum; miss++) {
+      const refusal = await caller
+        .signinWithPassword(accountId, "wrong-password")
+        .catch((error: Error) => error.message);
+      expect(refusal).toMatch(/invalidCredentials/);
+    }
   };
 
   it("locks password sign-in per caller address, so a stranger's misses leave the owner's address open", async () => {
@@ -146,6 +151,43 @@ describe("User Credentials", () => {
     const signToken = await userService.userModel.signChallenge.setSignToken(userId, "signin");
     expect((await owner.signinWithSignToken(signToken)).jwt).toBeTruthy();
   }, 20_000);
+
+  const lockAccount = async (accountId: string) => {
+    const strangers = Array.from({ length: 5 }, () => fetch.clone() as typeof sharedFetch);
+    await Promise.all(strangers.map((stranger) => missFrom(stranger, accountId)));
+    return strangers[0] as typeof sharedFetch;
+  };
+
+  it("opens the account cap when a mailbox reset completes, not when one is asked or its code checked", async () => {
+    const accountId = userSpec.testEmail();
+    const password = sample.string({ length: 12 });
+    await signupWithPassword(accountId, password);
+    const stranger = await lockAccount(accountId);
+    const owner = fetch.clone() as typeof sharedFetch;
+    await stranger.requestEmailCodeForResetPassword(accountId);
+    await expect(owner.signinWithPassword(accountId, password)).rejects.toThrow(/tooManySigninAttempts/);
+    const signToken = await owner.verifyEmailCodeForResetPassword(accountId, userSpec.testEmailCode ?? "");
+    await expect(owner.signinWithPassword(accountId, password)).rejects.toThrow(/tooManySigninAttempts/);
+    const nextPassword = sample.string({ length: 12 });
+    expect(await owner.resetPasswordWithSignToken(accountId, nextPassword, signToken)).toBe(true);
+    expect((await owner.signinWithPassword(accountId, nextPassword)).jwt).toBeTruthy();
+    await expect(stranger.signinWithPassword(accountId, nextPassword)).rejects.toThrow(/tooManySigninAttempts/);
+  });
+
+  it("lets the mailed temporary password through the account cap, but not from an address locked on its own", async () => {
+    const accountId = userSpec.testEmail();
+    const password = sample.string({ length: 12 });
+    const userId = await signupWithPassword(accountId, password);
+    const stranger = await lockAccount(accountId);
+    const owner = fetch.clone() as typeof sharedFetch;
+    const userService = await liveUserService(await userSpec.getUserAgentWithPassword());
+    const mailed = sample.string({ length: 16 });
+    await userService.userModel.signChallenge.setResetPassword(userId, mailed);
+    await expect(owner.signinWithPassword(accountId, password)).rejects.toThrow(/tooManySigninAttempts/);
+    await expect(stranger.signinWithPassword(accountId, mailed)).rejects.toThrow(/tooManySigninAttempts/);
+    expect((await owner.signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
+    expect((await (fetch.clone() as typeof sharedFetch).signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
+  });
 
   it("answers a reset for an unknown account, or one asked again within three minutes, as sent", async () => {
     expect(await fetch.resetPassword(userSpec.testEmail())).toBe(true);
@@ -396,27 +438,64 @@ describe("Email Verification of an Active Account", () => {
     expect(typeof (await anonFetch.verifyEmailCodeForResetPassword(accountId, code))).toBe("string");
   });
 
-  it("counts wrong codes per flow, so misses on the public reset check never lock verification, nor the reverse", async () => {
+  it("counts no guess while no code is live, so guessing alone never locks a user's reset", async () => {
+    const stranger = anonFetch.clone() as typeof sharedFetch;
+    const target = await userSpec.getUserAgentWithPassword();
+    const accountId = (await target.fetch.myAccountId()) ?? "";
+    for (let missNum = 0; missNum < 12; missNum++)
+      await expect(stranger.verifyEmailCodeForResetPassword(accountId, wrongCode)).rejects.toThrow(/invalidEmailCode/);
+    await stranger.requestEmailCodeForResetPassword(accountId);
+    expect(typeof (await stranger.verifyEmailCodeForResetPassword(accountId, code))).toBe("string");
+  });
+
+  it("drops a code after five guesses, and a fresh code takes its own five", async () => {
+    const stranger = anonFetch.clone() as typeof sharedFetch;
+    const target = await userSpec.getUserAgentWithPassword();
+    const accountId = (await target.fetch.myAccountId()) ?? "";
+    await stranger.requestEmailCodeForResetPassword(accountId);
+    for (let missNum = 0; missNum < 5; missNum++)
+      await expect(stranger.verifyEmailCodeForResetPassword(accountId, wrongCode)).rejects.toThrow(/invalidEmailCode/);
+    await expect(stranger.verifyEmailCodeForResetPassword(accountId, code)).rejects.toThrow(/invalidEmailCode/);
+    await stranger.requestEmailCodeForResetPassword(accountId);
+    expect(typeof (await stranger.verifyEmailCodeForResetPassword(accountId, code))).toBe("string");
+  });
+
+  it("spends each flow's guesses on its own code, so the public reset check never drops a verify code, nor the reverse", async () => {
+    const stranger = anonFetch.clone() as typeof sharedFetch;
     const resetTarget = await userSpec.getUserAgentWithPassword();
     const resetAccountId = (await resetTarget.fetch.myAccountId()) ?? "";
     const address = userSpec.testEmail();
     await resetTarget.fetch.requestEmailCodeInActiveUser(address);
-    for (let missNum = 0; missNum < 10; missNum++)
-      await expect(anonFetch.verifyEmailCodeForResetPassword(resetAccountId, wrongCode)).rejects.toThrow(
+    await stranger.requestEmailCodeForResetPassword(resetAccountId);
+    for (let missNum = 0; missNum < 5; missNum++)
+      await expect(stranger.verifyEmailCodeForResetPassword(resetAccountId, wrongCode)).rejects.toThrow(
         /invalidEmailCode/,
       );
-    await expect(anonFetch.verifyEmailCodeForResetPassword(resetAccountId, wrongCode)).rejects.toThrow(
-      /tooManyCodeFailures/,
-    );
     expect(await resetTarget.fetch.verifyEmailInActiveUser(address, code)).toBe(true);
 
     const verifier = await userSpec.getUserAgentWithPassword();
     const verifierAccountId = (await verifier.fetch.myAccountId()) ?? "";
-    await anonFetch.requestEmailCodeForResetPassword(verifierAccountId);
-    for (let missNum = 0; missNum < 10; missNum++)
-      await expect(verifier.fetch.verifyEmailInActiveUser(address, wrongCode)).rejects.toThrow(/invalidEmailCode/);
-    await expect(verifier.fetch.verifyEmailInActiveUser(address, wrongCode)).rejects.toThrow(/tooManyCodeFailures/);
-    expect(typeof (await anonFetch.verifyEmailCodeForResetPassword(verifierAccountId, code))).toBe("string");
+    const verifierAddress = userSpec.testEmail();
+    await verifier.fetch.requestEmailCodeInActiveUser(verifierAddress);
+    await stranger.requestEmailCodeForResetPassword(verifierAccountId);
+    for (let missNum = 0; missNum < 5; missNum++)
+      await expect(verifier.fetch.verifyEmailInActiveUser(verifierAddress, wrongCode)).rejects.toThrow(
+        /invalidEmailCode/,
+      );
+    expect(typeof (await stranger.verifyEmailCodeForResetPassword(verifierAccountId, code))).toBe("string");
+  });
+
+  it("asks a reset of an address without an account to stop where one with an account does", async () => {
+    const known = (await (await userSpec.getUserAgentWithPassword()).fetch.myAccountId()) ?? "";
+    for (const accountId of [known, userSpec.testEmail()]) {
+      const caller = anonFetch.clone() as typeof sharedFetch;
+      for (let sendNum = 0; sendNum < 5; sendNum++)
+        expect(await caller.requestEmailCodeForResetPassword(accountId)).toBe(true);
+      await expect(caller.requestEmailCodeForResetPassword(accountId)).rejects.toThrow(/tooManyEmailCodes/);
+      await expect(caller.resetPasswordWithSignToken(accountId, "next-password-1", "no-such-token")).rejects.toThrow(
+        /invalidSignToken/,
+      );
+    }
   });
 
   it("keeps a pending verify code when anyone asks to reset the account's password", async () => {
