@@ -21,7 +21,9 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.FutureTask
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 
 /**
@@ -34,6 +36,11 @@ import org.json.JSONObject
  * Network and file work run on a worker thread; AkanNativeUpdates is only touched on the main thread.
  */
 class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPluginSpec {
+    private companion object {
+        const val FETCHERS = 4
+        const val FILE_TRIES = 3
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private var downloading = false
     /** The running download's call (one at a time); its cancellation stops the read loop. */
@@ -83,7 +90,7 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
         reply.resolve(
             UpdatesUpdateState(
                 bundle = AkanNativeUpdates.active?.bundle,
-                sequence = AkanNativeUpdates.active?.sequence ?: 0.0,
+                sequence = AkanNativeUpdates.active?.sequence ?: config.embeddedSequence,
                 pending = state.pending?.bundle,
                 trial = AkanNativeUpdates.onTrial,
                 rolledBack = state.rolledBack,
@@ -190,6 +197,7 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
      */
     private fun fetch(url: String, limit: Long, sink: (ByteArray, Int) -> Unit) {
         val connection = URL(url).openConnection() as HttpURLConnection
+        var read = false
         try {
             connection.connectTimeout = 30_000
             connection.readTimeout = 30_000
@@ -215,8 +223,10 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
                     sink(buffer, n)
                 }
             }
+            read = true
         } finally {
-            connection.disconnect()
+            //? A body read to its end and closed returns the socket to the keep-alive pool; disconnect() closes it.
+            if (!read) connection.disconnect()
         }
     }
 
@@ -296,11 +306,75 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
         )
     }
 
+    /** Removes what an earlier attempt left in [staging] that this release does not list. */
+    private fun prune(staging: File, files: List<ReleaseFile>) {
+        val listed = files.mapTo(HashSet()) { it.path }
+        staging.walkBottomUp().filter { it.isFile && it.relativeTo(staging).invariantSeparatorsPath !in listed }.forEach { it.delete() }
+    }
+
+    private fun placeFile(file: ReleaseFile, destination: File, config: AkanNativeUpdateConfig, snap: Snapshot, failure: AtomicReference<Throwable?>) {
+        if (destination.isFile && destination.length() == file.size && hex(destination) == file.sha256) return
+        destination.parentFile?.mkdirs()
+        val local = localCopy(file, snap)
+        if (local != null) return destination.writeBytes(local)
+        var attempt = 1
+        while (true) {
+            try {
+                return downloadFile(file, destination, config, failure)
+            } catch (f: Failure) {
+                if (f.report != AkanNativeUpdateReason.DOWNLOAD || f.code == AkanNativeErrorCode.NOT_FOUND || attempt >= FILE_TRIES) throw f
+                Thread.sleep(500L shl attempt)
+                attempt++
+            }
+        }
+    }
+
+    /** Straight to the file, hashed on the way: never the whole file in memory. */
+    private fun downloadFile(file: ReleaseFile, destination: File, config: AkanNativeUpdateConfig, failure: AtomicReference<Throwable?>) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var size = 0L
+        destination.outputStream().use { out ->
+            try {
+                fetch("${base(config)}/files/${file.sha256}", file.size) { buffer, n ->
+                    if (failure.get() != null) throw Failure(AkanNativeErrorCode.CANCELLED, "another file of the release failed")
+                    digest.update(buffer, 0, n)
+                    try {
+                        out.write(buffer, 0, n)
+                    } catch (e: IOException) {
+                        throw Failure(AkanNativeErrorCode.INTERNAL, "cannot write ${file.path}: ${e.message ?: e}", AkanNativeUpdateReason.DISK)
+                    }
+                    size += n
+                }
+            } catch (f: Failure) {
+                throw if (f.report != null || f.code == AkanNativeErrorCode.CANCELLED) f else Failure(f.code, f.message ?: "download failed", AkanNativeUpdateReason.DOWNLOAD)
+            } catch (e: IOException) {
+                throw Failure(AkanNativeErrorCode.INTERNAL, "${file.path}: ${e.message ?: e}", AkanNativeUpdateReason.DOWNLOAD)
+            }
+        }
+        if (size != file.size || digest.digest().joinToString("") { "%02x".format(it) } != file.sha256) {
+            destination.delete()
+            throw Failure(AkanNativeErrorCode.INTERNAL, "${file.path} does not match its hash", AkanNativeUpdateReason.VERIFY)
+        }
+    }
+
     /** Relative, "/"-separated, no empty, "." or ".." segments. */
     private fun isSafePath(path: String): Boolean =
         path.isNotEmpty() && path.length < 512 && path.split("/").none { it.isEmpty() || it == "." || it == ".." || it.contains('\\') || it.contains('\u0000') }
 
     private fun hex(data: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+
+    private fun hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     /** The running bundle's copy of a file with the same content, as bytes (the APK's own is in assets). */
     private fun localCopy(file: ReleaseFile, snap: Snapshot): ByteArray? {
@@ -331,49 +405,41 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
         }
     }
 
+    /**
+     * Fetches [FETCHERS] files at a time into bundles/<bundle>.partial, which a failed attempt leaves for the next one:
+     * a file kept there counts once it matches its hash again, and a failed download is tried [FILE_TRIES] times.
+     */
     private fun place(release: Release, config: AkanNativeUpdateConfig, snap: Snapshot) {
         val target = AkanNativeUpdates.bundleDirectory(release.bundle)
         val staging = File(target.parentFile, "${release.bundle}.partial")
-        staging.deleteRecursively()
+        target.parentFile?.listFiles { dir -> dir.name.endsWith(".partial") && dir != staging }?.forEach { it.deleteRecursively() }
+        prune(staging, release.files)
         staging.mkdirs()
         val total = release.files.sumOf { it.size }.toDouble()
         var received = 0L
         val events = UpdatesEvents(context)
-        for (file in release.files) {
-            val destination = File(staging, file.path)
-            destination.parentFile?.mkdirs()
-            val local = localCopy(file, snap)
-            if (local != null) destination.writeBytes(local)
-            else {
-                // Straight to the file, hashed on the way: never the whole file in memory.
-                val digest = MessageDigest.getInstance("SHA-256")
-                var size = 0L
-                destination.outputStream().use { out ->
+        val queue = ConcurrentLinkedQueue(release.files)
+        val failure = AtomicReference<Throwable?>(null)
+        val fetchers = List(FETCHERS) {
+            Thread {
+                while (failure.get() == null) {
+                    val file = queue.poll() ?: break
                     try {
-                        fetch("${base(config)}/files/${file.sha256}", file.size) { buffer, n ->
-                            digest.update(buffer, 0, n)
-                            try {
-                                out.write(buffer, 0, n)
-                            } catch (e: IOException) {
-                                throw Failure(AkanNativeErrorCode.INTERNAL, "cannot write ${file.path}: ${e.message ?: e}", AkanNativeUpdateReason.DISK)
-                            }
-                            size += n
-                        }
-                    } catch (f: Failure) {
-                        throw if (f.report != null || f.code == AkanNativeErrorCode.CANCELLED) f else Failure(f.code, f.message ?: "download failed", AkanNativeUpdateReason.DOWNLOAD)
-                    } catch (e: IOException) {
-                        throw Failure(AkanNativeErrorCode.INTERNAL, "${file.path}: ${e.message ?: e}", AkanNativeUpdateReason.DOWNLOAD)
+                        placeFile(file, File(staging, file.path), config, snap, failure)
+                    } catch (e: Throwable) {
+                        failure.compareAndSet(null, e)
+                        break
+                    }
+                    synchronized(queue) {
+                        received += file.size
+                        val progress = UpdatesUpdateProgress(received = received.toDouble(), total = total)
+                        main.post { events.progress(progress) }
                     }
                 }
-                if (size != file.size || digest.digest().joinToString("") { "%02x".format(it) } != file.sha256) {
-                    staging.deleteRecursively()
-                    throw Failure(AkanNativeErrorCode.INTERNAL, "${file.path} does not match its hash", AkanNativeUpdateReason.VERIFY)
-                }
-            }
-            received += file.size
-            val progress = UpdatesUpdateProgress(received = received.toDouble(), total = total)
-            main.post { events.progress(progress) }
+            }.apply { start() }
         }
+        fetchers.forEach(Thread::join)
+        failure.get()?.let { throw it }
         // The shell checks the envelope against the files at every launch (AkanNativeUpdates.verified).
         File(staging, "manifest.signed.json").writeBytes(release.envelope)
         if (release.files.any { File(staging, it.path).length() != it.size }) {
