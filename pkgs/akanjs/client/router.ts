@@ -209,8 +209,6 @@ class Router {
   #deepLinks = new DeepLinkStack([]);
   #indexPath = "/";
   #navigation: Promise<void> = Promise.resolve();
-  //? Only what no `PendingNavigation` entry holds yet: a CSR replace begins a timer turn after it is asked.
-  #askedHref: string | null = null;
   #redirects = 0;
   #navigations = 0;
   #guards = new NavigationGuards();
@@ -294,16 +292,16 @@ class Router {
     };
     this.#instance = {
       push: (href: string, routeOptions) => {
-        this.#askedHref = null;
+        this.#history.askedHref = null;
         return options.router.push(posted(href), routeOptions);
       },
       replace: (href: string, routeOptions) => {
         const to = posted(href);
-        this.#askedHref = to;
+        this.#history.askedHref = to;
         // for avoiding set state while rendering in redirect
         return new Promise<void>((made) =>
           setTimeout(() => {
-            if (this.#askedHref === to) this.#askedHref = null;
+            if (this.#history.askedHref === to) this.#history.askedHref = null;
             made(options.router.replace(to, routeOptions));
           }, 0),
         );
@@ -704,7 +702,7 @@ class Router {
     if (getEnv().side === "server")
       throw new ClientRuntimeError("clientOnly", "getDestination is only available in client side");
     const pending = globalThis.__AKAN_PENDING_NAVIGATION__?.entry?.href;
-    const address = this.#askedHref ?? (pending === undefined ? csrLocation.href : csrLocation.strip(pending));
+    const address = this.#history.askedHref ?? (pending === undefined ? csrLocation.href : csrLocation.strip(pending));
     const prefix = this.#isCsr || shouldExposeBasePath() ? this.#prefix : "";
     return pendingLocationOf(address, (href) => this.#getPathInfo(href, prefix).path);
   }

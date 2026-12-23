@@ -7,7 +7,6 @@ import { DictionaryAsset } from "../../client/dictionaryAsset";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
 import { writeRscShallowQuery } from "../../client/rscShallowQuery";
-import { AnsweredFailure } from "../../common/answeredFailure";
 import { parseSearchParams } from "../../common/parseSearchParams";
 import {
   type FlightLineRowHandler,
@@ -42,6 +41,7 @@ import { RscEarlyInput } from "./rscEarlyInput";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { readInitialRsc } from "./rscInlineStream";
 import { refreshForLateDictionary } from "./rscLateDictionary";
+import { pathnameOf, RscLoadingMove } from "./rscLoadingMove";
 import {
   type AkanSegmentCacheNode,
   commitLatestRscNavigation,
@@ -207,7 +207,6 @@ function akanHistoryState(replace: boolean, shallow = false) {
 // The href the page on screen was rendered for; a shallow entry changes the query without rendering anything.
 let renderedHref = normalizeHref(window.location.href);
 const scrollRestoration = new RscScrollRestoration();
-const pathnameOf = (href: string) => new URL(href).pathname;
 
 function commitHistory(target: string, replace: boolean | undefined) {
   if (replace) csrLocation.replace(akanHistoryState(true), target);
@@ -220,14 +219,6 @@ function commitHistory(target: string, replace: boolean | undefined) {
 function showShallowQuery(href: string): void {
   const query = withoutHash(href) === withoutHash(renderedHref) ? null : parseSearchParams(new URL(href).search);
   writeRscShallowQuery(query);
-}
-
-//? A move loading this very path has a query the page on screen was never rendered with. Written over it unasked, that
-//? query would show in the address and nowhere in the page, so a shallow change made then loads its page instead.
-function isLoadingThisPath(): boolean {
-  const target = PendingNavigation.target();
-  if (target === null || withoutHash(target) === withoutHash(renderedHref)) return false;
-  return pathnameOf(target) === pathnameOf(renderedHref);
 }
 
 /** Writes the entry without asking the server for the page; only a change that keeps the rendered path qualifies. */
@@ -626,31 +617,23 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
   };
 }
 
-//? A shallow change made while its own path is loading lands as that move would have: a push writes no entry until its
-//? page commits, so the change taking its place is what stacks one.
-let loadingMove: { pending: PendingNavigationEntry; replace?: boolean; scrollToTop?: boolean } | null = null;
-
 function installNavigate(
   setThenable: (thenable: RscThenable) => void,
   setScrollRequest: (request: ScrollRequest) => void,
 ): void {
   globalThis.__AKAN_RSC_NAVIGATE__ = async (href, asked = {}) => {
-    const isOverLoad = !!asked.shallow && isLoadingThisPath();
+    const isOverLoad = RscLoadingMove.isOver(asked, renderedHref);
     if (asked.shallow && !isOverLoad && navigateShallow(normalizeHref(href), asked.replace)) {
       supersedeKeepingPage();
       return;
     }
-    const taken = isOverLoad && loadingMove?.pending === PendingNavigation.entry() ? loadingMove : null;
-    const options = taken
-      ? { scrollToTop: taken.scrollToTop, ...asked, replace: !!asked.replace && !!taken.replace }
-      : asked;
+    const options = isOverLoad ? RscLoadingMove.takeOver(asked) : asked;
     forgetPagesOfAnotherAccount();
     caches.prefetches.prune();
     const navId = supersedeForPageNavigation();
     const target = normalizeHref(href);
     const signal = requestSignalOf(navId, target);
-    const pending = PendingNavigation.begin(target, { from: renderedHref, traversal: options.traversal });
-    loadingMove = { pending, replace: options.replace, scrollToTop: options.scrollToTop };
+    const pending = RscLoadingMove.begin(target, renderedHref, options);
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
     let endsPending = true;
     //? A redirect replaces the entry this navigation is on, which a push does not write until its page commits.
@@ -682,12 +665,12 @@ function installNavigate(
           return true;
         };
         if (caches.replayPatch(target, navId, (patch) => commitPatch(patch, true))) return;
-        const warmed = caches.takePrefetch(target, signal);
-        if (!warmed?.arrived) PendingNavigation.wait(pending);
-        const prefetched = (await warmed?.response) ?? undefined;
+        const taken = caches.takePrefetch(target, signal);
+        if (!taken?.arrived) PendingNavigation.wait(pending);
+        const prefetched = (await taken?.response) ?? undefined;
         if (signal.aborted) return;
         if (!prefetched) PendingNavigation.wait(pending);
-        servedFromCache = !!prefetched && !warmed?.fresh;
+        servedFromCache = !!prefetched && !taken?.fresh;
         const fetched = await fetchRsc(target, {
           replaceOnRedirect,
           navId,
@@ -800,7 +783,6 @@ window.addEventListener("popstate", (event) => {
   }, 0);
 });
 
-AnsweredFailure.listen();
 window.addEventListener("unhandledrejection", (event) => loadDocumentForLazyChunkFailure(event.reason));
 const reportPageError = pageErrorReporter(() => currentRouterState?.routeId ?? null);
 const rootOptions = isBuildBundle() ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError) : undefined;

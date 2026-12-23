@@ -3,6 +3,9 @@ import { AnsweredFailure } from "../../common/answeredFailure";
 import type { BrowserErrorKind } from "../../signal/browserError";
 
 export type PageErrorReport = (error: unknown, kind: BrowserErrorKind) => void;
+//? As the page's first script loads, so it is added before any reporter of the app.
+AnsweredFailure.listen();
+
 export const pageErrorReporter = (routeIdOf: () => string | null): PageErrorReport | null => {
   const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
   //? Only a page the server lets report names its request id, in the document's own `Server-Timing`.
