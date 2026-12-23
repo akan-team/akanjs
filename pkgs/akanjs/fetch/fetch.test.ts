@@ -971,6 +971,21 @@ describe("HttpClient", () => {
     expect(fetchCalls).toHaveLength(2);
   });
 
+  test("restores a 503 that names its wait as a server unavailable for that long, keeping its code", async () => {
+    setMockFetch();
+    const locked = { error: "Service Unavailable", code: "databaseLocked", statusCode: 503 };
+    const client = new HttpClient("https://api.example");
+    rawResponses.push(Response.json(locked, { status: 503, headers: { "retry-after": "1" } }));
+    const waited = (await client.get("/items").catch((error: unknown) => error)) as RestoredError & { code?: string };
+    expect(waited.message).toBe("base.error.serverUnavailable");
+    expect(waited).toMatchObject({ statusCode: 503, code: "databaseLocked", data: { seconds: 1 } });
+    expect(HttpClient.retryWait(waited, 1, { min: 10, jitter: 0 })).toBe(1_000);
+
+    rawResponses.push(Response.json(locked, { status: 503 }));
+    const refused = (await client.get("/items").catch((error: unknown) => error)) as RestoredError;
+    expect(HttpClient.retryWait(refused, 1, { min: 10, jitter: 0 })).toBeNull();
+  });
+
   test("keeps a generalized 429 that names no wait a refusal, and does not send it again", async () => {
     setMockFetch();
     rawResponses.push(
