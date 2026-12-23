@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { ConstantRegistry, via } from "akanjs/constant";
 import type { DatabaseSignal, SerializedSignal } from "akanjs/signal";
 import { AppScope } from "../appScope";
@@ -157,6 +157,22 @@ describe("FetchClient syncing the process registry", () => {
     expect("countGadgets" in last.handler).toBe(true);
     expect(typeof last.handler.countGadgets).toBe("function");
     expect("countWidgets" in first.handler).toBe(true);
+  });
+
+  test("a clone holds and still syncs what its source does, and no other client applies its signals again for it", () => {
+    const source = FetchClient.from(moduleOf(libWidget())).instance;
+    const other = new FetchClient("", {}, {});
+    expect("countWidgets" in other.handler).toBe(true);
+    const applied = spyOn(other, "applySignal");
+
+    const clone = source.clone({ connect: false });
+    expect("aKeyNoClientHas" in other.handler).toBe(false);
+    expect(applied).not.toHaveBeenCalled();
+    expect(callable(clone, "createWidget")).toBe(true);
+    expect(clone.instance.ownSerializedSignal).toEqual(source.serializedSignal);
+
+    new FetchClient("", {}, gadgets());
+    expect(callable(clone, "countGadgets")).toBe(true);
   });
 });
 

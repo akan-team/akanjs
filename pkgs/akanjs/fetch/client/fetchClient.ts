@@ -232,6 +232,12 @@ export class FetchClient {
     }
     return this;
   }
+  //? Never shared again: what `source` holds came through the registry, and a new version makes every client apply it all.
+  #adoptSignal(source: FetchClient) {
+    this.applySignal(source.serializedSignal, { share: false });
+    this.#ownSignal = { ...source.serializedSignal };
+    this.#sharedRegistryAppliedVersion = source.#sharedRegistryAppliedVersion;
+  }
   #setHandlerFactory(key: string, factory: FetchHandlerFactory, generatedBy?: string) {
     this.#handlers.set(key, factory, generatedBy);
   }
@@ -266,7 +272,8 @@ export class FetchClient {
     /** This client's unless given; every call's unless it names one. A mutation retries under one Idempotency-Key. */
     retry?: RetryPolicy | false;
   } = {}) {
-    const instance = new FetchClient(origin ?? this.origin, {}, this.serializedSignal, this.ErrorCls);
+    const instance = new FetchClient(origin ?? this.origin, {}, {}, this.ErrorCls);
+    instance.#adoptSignal(this);
     instance.configureWs({ ...this.#target.wsOptions, ...ws });
     instance.http.setRetry(retry ?? this.http.retry);
     instance.http.setTimeout(this.http.timeout);
