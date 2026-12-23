@@ -1,7 +1,8 @@
+import { AkanError } from "akanjs/base";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 
 //* Ours, for a Postgres that answers nothing: no connection can be made, and those open are as good as cut.
-const silent = "AKAN_NO_ANSWER";
+const silent = "postgresSilent";
 
 /** What an error of the driver says about Postgres being away, told as what the caller may do about it. */
 export class PostgresFailure {
@@ -52,7 +53,7 @@ export class PostgresFailure {
 
   static silence(ms: number) {
     const text = `Postgres has answered nothing for ${ms / 1000} s, not even a login`;
-    return Object.assign(new Error(text), { code: silent });
+    return new AkanError(silent, text, { statusCode: 503 });
   }
 
   /** It came from Postgres, not from the way there. */

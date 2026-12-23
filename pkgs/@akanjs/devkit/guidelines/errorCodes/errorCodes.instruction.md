@@ -29,7 +29,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `baseMismatch`, `handlerAlreadySet`, `invalidArgType`, `invalidErrors`, `invalidStream`, `liveAlreadySet`, `missingModel`, `missingSlice`, `nullableLastArg` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `browserError` | 500 | `BrowserError` | no | yes | `signal/browserError.ts` |
 | `browserScriptBuildFailed` | 500 | `BrowserScriptError` | no | yes | `server/hmr/browserScriptError.ts` |
-| `builderUnavailable`, `fileGrantUnavailable`, `secretStoreUnavailable` | 503 | `AkanError` | no | yes | `base/akanError.ts` |
+| `builderUnavailable`, `fileGrantUnavailable`, `postgresSilent`, `secretStoreUnavailable` | 503 | `AkanError` | no | yes | `base/akanError.ts` |
 | `bytesThroughAny`, `invalidStream`, `noHandler`, `notRegistered`, `undefinedReturn`, `wrongTransport` | 500 | `SignalContractError` | no | yes | `signal/signalContractError.ts` |
 | `checksumMismatch`, `encryptedFile`, `fileMissing`, `integrityFailed`, `invalidManifest`, `noRestoreTarget`, `plaintextManifest` | 500 | `SnapshotRestoreError` | no | yes | `server/ops/snapshotRestoreError.ts` |
 | `clientOnly`, `deviceNotLoaded`, `dictionaryLate`, `dictionaryNotFound`, `nonErrorRefusal`, `offsiteRefused`, `routerNotInitialized`, `runtimeNotRegistered` | 500 | `ClientRuntimeError` | no | yes | `client/clientRuntimeError.ts` |
