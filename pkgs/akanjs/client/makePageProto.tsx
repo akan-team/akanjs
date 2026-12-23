@@ -5,6 +5,7 @@ import * as React from "react";
 import { type Context, type ReactNode, use } from "react";
 import { csrLocation } from "./csrLocation";
 import type { PathContextType } from "./csrTypes";
+import { HeldMessages } from "./heldMessages";
 import { sharedContextKey } from "./sharedContextKey";
 import { Translator } from "./translator";
 
@@ -89,11 +90,11 @@ export interface TransMessageOption {
 }
 
 const msg = {
-  info: () => null,
-  success: () => null,
-  error: () => null,
-  warning: () => null,
-  loading: () => null,
+  info: HeldMessages.holder("info"),
+  success: HeldMessages.holder("success"),
+  error: HeldMessages.holder("error"),
+  warning: HeldMessages.holder("warning"),
+  loading: HeldMessages.holder("loading"),
 } as {
   info: (key: TransMessage<Record<string, unknown>>, option?: TransMessageOption) => void;
   success: (key: TransMessage<Record<string, unknown>>, option?: TransMessageOption) => void;

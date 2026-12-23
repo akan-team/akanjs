@@ -396,15 +396,12 @@ function resolveThemePolicy(theme: AkanTheme): string | null {
   return theme;
 }
 
-export const ClientInner = () => {
-  const uiOperation = ShellState.use("uiOperation");
-  return (
-    <>
-      <div key="modal-root" id="modal-root" />
-      {uiOperation === "idle" ? <Messages key="messages" /> : null}
-    </>
-  );
-};
+export const ClientInner = () => (
+  <>
+    <div key="modal-root" id="modal-root" />
+    <Messages key="messages" />
+  </>
+);
 Client.Inner = ClientInner;
 
 interface ClientSsrBridgeProps {
