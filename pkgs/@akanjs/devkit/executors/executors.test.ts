@@ -723,6 +723,36 @@ describe("Workspace and app executor environment contracts", () => {
       expect(existsSync(path.join(akan, file))).toBe(false);
   });
 
+  test("akan start keeps the client modules the last server built, and nothing a tab could load them through", async () => {
+    const root = await makeTempRoot();
+    process.env.AKAN_PUBLIC_REPO_NAME = "repo";
+    process.env.AKAN_PUBLIC_SERVE_DOMAIN = "example.com";
+    process.env.AKAN_PUBLIC_ENV = "local";
+    process.env.PORT_OFFSET = "0";
+    await writeJson(path.join(root, "package.json"), rootPackageJson());
+    await mkdir(path.join(root, "apps/startkept/page"), { recursive: true });
+    await writeFile(path.join(root, "apps/startkept/akan.config.ts"), "export default {};\n");
+    const artifact = path.join(root, "apps/startkept/.akan/artifact");
+    const kept = ["ssr-dev/graph.json", "ssr-dev/modules/a.js", "ssr-dev/modules/a.js.map"];
+    const removed = [
+      "base-artifact.json",
+      "client/app.js",
+      "csr-dev/graph.json",
+      "ssr-dev/manifest.json",
+      "ssr-dev/app.js",
+      "ssr-dev/vendor-1.js",
+      "ssr-dev/patch-2.js",
+      "ssr-dev/.patching",
+    ];
+    for (const file of [...kept, ...removed]) await writeText(path.join(artifact, file), "x");
+
+    const app = AppExecutor.from(new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" }), "startkept");
+    await app.prepareCommand("start");
+
+    for (const file of kept) expect(existsSync(path.join(artifact, file))).toBe(true);
+    for (const file of removed) expect(existsSync(path.join(artifact, file))).toBe(false);
+  });
+
   test("akan start removes a cache temp file a killed start left, and keeps one a running start is writing", async () => {
     const root = await makeTempRoot();
     process.env.AKAN_PUBLIC_REPO_NAME = "repo";

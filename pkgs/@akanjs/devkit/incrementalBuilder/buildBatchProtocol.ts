@@ -20,10 +20,14 @@ export interface BuildBatchRequest {
   cssAssets: PagesBatchCssAssets | null; // an unchanged compile skips the broadcast instead of busting hashes
   artifactDir: string;
   trace?: HmrTrace;
+  clientEntriesFile?: string; // the routes' client entries the builder already found, too many for an argv; `ssr` only
   metadata?: string[]; // signal and dictionary saves no batch has built green yet; `pages` batches only
 }
 
-export type BatchWork = Pick<BuildBatchRequest, "generation" | "needs" | "changedFiles" | "trace">;
+export type BatchWork = Pick<
+  BuildBatchRequest,
+  "generation" | "needs" | "changedFiles" | "trace" | "clientEntriesFile"
+>;
 
 export type PagesBatchCssAssets = CssPayload["cssAssets"];
 

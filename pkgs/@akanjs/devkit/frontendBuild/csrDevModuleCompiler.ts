@@ -14,6 +14,7 @@ import type {
   CsrDevBarrelStamp,
   CsrDevCompiledModule,
   CsrDevContext,
+  CsrDevGraphModule,
   CsrDevNarrowedImport,
   CsrDevSharedHelpers,
 } from "./csrDevTypes";
@@ -46,6 +47,8 @@ export interface CsrDevCompileOptions {
   refuseNewVendor?: boolean;
   /** Stop at an import no recorded resolution answers, instead of running the resolution build (a whole-app build). */
   refusePrepass?: boolean;
+  /** Modules an earlier build left, by file: walked through instead of compiled. */
+  kept?: ReadonlyMap<string, CsrDevGraphModule>;
 }
 
 export interface CsrDevCompileResult {
@@ -53,6 +56,8 @@ export interface CsrDevCompileResult {
   refusedVendors: string[];
   unresolved: string[];
   barrels?: Record<string, CsrDevBarrelStamp>;
+  /** The files of `kept` the walk reached. */
+  taken?: string[];
 }
 
 //* Every module becomes its own CJS factory: one Bun.build with each import external, so a save re-runs only the
@@ -95,11 +100,27 @@ export class CsrDevModuleCompiler {
   async compile(
     startFiles: string[],
     known: Set<string>,
-    { refuseNewVendor = false, refusePrepass = false }: CsrDevCompileOptions = {},
+    { refuseNewVendor = false, refusePrepass = false, kept = new Map() }: CsrDevCompileOptions = {},
   ): Promise<CsrDevCompileResult> {
     const compiled = new Map<string, CsrDevCompiledModule>();
     const seen = new Set([...known, ...startFiles]);
-    let frontier = [...new Set(startFiles)];
+    const taken = new Set<string>();
+    const pastKept = (files: string[]): string[] => {
+      const reached = [...files];
+      for (const file of reached) {
+        const module = kept.get(file);
+        if (!module) continue;
+        taken.add(file);
+        for (const dep of module.deps) {
+          const depFile = CsrDevPaths.isStub(dep) ? dep : this.#paths.fileOf(dep);
+          if (CsrDevPaths.isStub(dep) || seen.has(depFile)) continue;
+          seen.add(depFile);
+          reached.push(depFile);
+        }
+      }
+      return reached.filter((file) => !kept.has(file));
+    };
+    let frontier = pastKept([...new Set(startFiles)]);
     while (frontier.length > 0) {
       const refusedVendors = refuseNewVendor ? frontier.filter((file) => CsrDevPaths.isVendorFile(file)) : [];
       if (refusedVendors.length > 0) return { modules: [...compiled.values()], refusedVendors, unresolved: [] };
@@ -121,7 +142,7 @@ export class CsrDevModuleCompiler {
           next.push(dep);
         }
       }
-      frontier = next;
+      frontier = pastKept(next);
     }
     const { fallbacks } = this.#resolver;
     if (fallbacks.size > 0)
@@ -129,7 +150,8 @@ export class CsrDevModuleCompiler {
         `[csr-dev] ${fallbacks.size} import(s) outside the browser build's graph resolved with Bun's runtime resolver: ${[...fallbacks].slice(0, 5).join(", ")}${fallbacks.size > 5 ? ", ..." : ""}`,
       );
     const modules = [...compiled.values()];
-    return { modules, refusedVendors: [], unresolved: [], barrels: await this.#barrelStamps(modules) };
+    const barrels = await this.#barrelStamps(modules);
+    return { modules, refusedVendors: [], unresolved: [], barrels, taken: [...taken] };
   }
 
   async #barrelStamps(modules: CsrDevCompiledModule[]): Promise<Record<string, CsrDevBarrelStamp>> {
@@ -159,6 +181,7 @@ export class CsrDevModuleCompiler {
   }
 
   async #bunBuild(files: string[], vendor: boolean): Promise<BuildRound> {
+    const startedAt = Date.now();
     //? Keyed as the output is: by the disk's spelling, which a case-only rename leaves apart from the requested path.
     const mtimes = new Map(files.map((file) => [CsrDevPaths.realpath(file), CsrDevPaths.mtimeOf(file)]));
     const hashes = new Map(
@@ -235,11 +258,31 @@ export class CsrDevModuleCompiler {
         deps: this.#emittedDeps(code),
         mtimeMs: mtimes.get(file) ?? CsrDevPaths.mtimeOf(file),
         hash: hashes.get(file) ?? "",
+        startedAt,
+        ...this.#otherInputs(file, inputs, macroOutputs),
         ...(narrowed && Object.keys(narrowed).length > 0 ? { narrowed } : {}),
         ...(routed ? { routed } : {}),
       });
     }
     return { modules, misses, tangled };
+  }
+
+  //? A stylesheet counts as none: the registry build loads every one as an empty module.
+  #otherInputs(
+    file: string,
+    inputs: string[],
+    macroOutputs: Map<string, string>,
+  ): Pick<CsrDevCompiledModule, "inlined" | "untracked"> {
+    const others = [...new Set(inputs)].filter((input) => input !== file && !input.endsWith(".css"));
+    const fromPackages = others.every(
+      (input) => CsrDevPaths.isVendorFile(input) && (CsrDevPaths.isScript(input) || input.endsWith(".json")),
+    );
+    const redirected = (this.#context.routeRuntime?.redirectOf(file) ?? null) !== null;
+    if (!fromPackages || redirected || macroOutputs.has(file)) return { untracked: true };
+    if (others.length === 0) return {};
+    return {
+      inlined: Object.fromEntries(others.map((input) => [this.#paths.idOf(input), CsrDevPaths.mtimeOf(input)])),
+    };
   }
 
   //? A package file that cannot be a CommonJS factory would fail every module built beside it, and no save fixes a
@@ -283,6 +326,8 @@ export class CsrDevModuleCompiler {
       deps: [],
       mtimeMs: CsrDevPaths.mtimeOf(real),
       hash: "",
+      startedAt: Date.now(),
+      untracked: true,
     };
   }
 
@@ -484,7 +529,7 @@ export class CsrDevModuleCompiler {
       code: `${binding}${"\n".repeat(CsrDevPaths.lineCount(preamble))}${code.slice(marker)}`,
       helpers: {
         hash,
-        definition: `__akan.defineHelpers(${JSON.stringify(hash)}, function () {\n${preamble}return { ${names.join(", ")} };\n});\n`,
+        definition: `${CsrDevPaths.helpersOpening(hash)}${preamble}return { ${names.join(", ")} };\n${CsrDevPaths.helpersClosing}`,
       },
     };
   }

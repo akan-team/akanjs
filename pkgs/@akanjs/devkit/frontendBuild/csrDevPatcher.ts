@@ -5,6 +5,7 @@ import type { CsrDevCompileResult } from "./csrDevModuleCompiler";
 import { CsrDevPaths } from "./csrDevPaths";
 import { CsrDevResolver } from "./csrDevResolver";
 import type { CsrDevBarrelStamp, CsrDevCode, CsrDevContext, CsrDevGraph } from "./csrDevTypes";
+import { DevBarrelImports } from "./devBarrelImports";
 import type { CsrDevUpdate, CsrDevUpdateOptions, DevRegistryBundler } from "./devRegistryBundler";
 
 interface CsrDevPatcherState {
@@ -554,13 +555,7 @@ export class CsrDevPatcher {
   ): Promise<Record<string, CsrDevBarrelStamp>> {
     const { paths } = this.#bundler;
     const saved = new Set(changedFiles.map((file) => paths.idOf(file)));
-    const stale = Object.entries(graph.barrels ?? {})
-      .filter(([, { read }]) =>
-        Object.entries(read).some(
-          ([id, mtimeMs]) => saved.has(id) || CsrDevPaths.mtimeOf(paths.fileOf(id)) !== mtimeMs,
-        ),
-      )
-      .map(([barrel]) => barrel);
+    const stale = DevBarrelImports.movedIn(graph.barrels ?? {}, paths, saved);
     const barrelImports = stale.length > 0 ? await this.#bundler.barrelImports(context) : null;
     if (!barrelImports) return {};
     const barrels = await barrelImports.stamps(stale, (file) => paths.idOf(file));

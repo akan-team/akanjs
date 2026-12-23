@@ -22,6 +22,7 @@ const module: CsrDevCompiledModule = {
   deps: [],
   mtimeMs: 0,
   hash: "",
+  startedAt: 0,
 };
 const readModule = (dir: string) => readFileSync(path.join(dir, csrDevModuleFile("a.ts", ".js")), "utf8");
 const makeWriter = async (
