@@ -1,5 +1,11 @@
 # create-akan-workspace
 
+## 4.0.1
+
+### Patch Changes
+
+- a2c787f: A new workspace typechecks with Bun's own `bun check`, and `--libs true` works outside a git repository.
+
 ## 4.0.0
 
 ### Major Changes

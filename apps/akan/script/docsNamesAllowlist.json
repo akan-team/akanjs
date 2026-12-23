@@ -30,5 +30,8 @@
   "ConformanceEnv.tempDir": "helper of the adaptor conformance suites; its cleanup only retries now",
   "listObjects": "method of the util library's StorageApi, whose source the workspace holds",
   "deleteDataByPath": "method of the util library's StorageApi, whose source the workspace holds",
-  "objectLine": "field of `akan quality runtime --format json`, printed beside the finding it belongs to"
+  "objectLine": "field of `akan quality runtime --format json`, printed beside the finding it belongs to",
+  "EndpointBuilder": "type of akanjs/signal that only a helper building endpoints names; its hover says the rest",
+  "followChanges": "optional method of the WebsocketAdaptor type, which only a custom adaptor writes; its hover says the rest",
+  "SignalContext.unguardedOpen": "removed in 4.0.1 with the switch it read, which the upgrade page names; no app called it"
 }

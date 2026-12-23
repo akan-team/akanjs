@@ -43,7 +43,7 @@ by `akan agent install`; edit anything outside the markers freely.
   `pkgs/@akanjs/devkit/codeAgent/skills/`. Edit those sources, then run `akan agent install`.
 
 <!-- akan:agent:start -->
-<!-- akan:agent:version 4.0.0 -->
+<!-- akan:agent:version 4.0.1 -->
 
 ## Workspace
 
