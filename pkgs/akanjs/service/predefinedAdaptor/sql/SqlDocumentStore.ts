@@ -23,7 +23,7 @@ import { DocumentRowCodec } from "./DocumentRowCodec";
 import { DocumentWriter } from "./DocumentWriter";
 import { GroupedQuery } from "./GroupedQuery";
 import { LeadingNulls } from "./LeadingNulls";
-import type { ListReferee } from "./ListRace";
+import { ListReader } from "./ListReader";
 import { ListRoutes } from "./ListRoutes";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
@@ -79,10 +79,7 @@ export class SqlDocumentStore {
   readonly #aggregates: AggregateQuery;
   readonly #groups: GroupedQuery;
   readonly #writeListeners = new Set<DocumentWriteListener>();
-  readonly #referee: ListReferee = {
-    narrows: async (sql) => (await this.owner.narrowsByIndex?.(sql)) ?? false,
-    first: async <Row>(sql: string, params: unknown[]) => await this.prepareStmt(sql).get<Row>(...params),
-  };
+  readonly #lists: ListReader;
   #ensured: Promise<void> | null = null;
   static readonly #logger = new Logger("SqlDocumentStore");
 
@@ -137,7 +134,8 @@ export class SqlDocumentStore {
       prepare: (sql) => this.prepareStmt(sql),
       written: (doc, previous) => this.#written({ doc, previous }),
     });
-    this.#queryWriter = new QueryWriter({ owner, store: this, dialect, scope: this.#scope, referee: this.#referee });
+    this.#lists = new ListReader({ owner, prepare: (sql) => this.prepareStmt(sql) });
+    this.#queryWriter = new QueryWriter({ owner, store: this, dialect, scope: this.#scope, referee: this.#lists });
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
     this.#groups = new GroupedQuery({
       table: this.table,
@@ -320,7 +318,7 @@ export class SqlDocumentStore {
     const list = this.#scope.listQuery(query, options);
     const projection = this.#codec.resolveProjection(options.select);
     if (projection) {
-      const rows = await this.#listed<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
+      const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
       return rows.map((row) =>
         this.#rows.readAs(
           this.#rows.withStoredRow(
@@ -331,7 +329,7 @@ export class SqlDocumentStore {
         ),
       );
     }
-    return this.#documentsOf(await this.#listed<SqliteDocumentRow>(list.star, list));
+    return this.#documentsOf(await this.#lists.read<SqliteDocumentRow>(list.star, list));
   }
 
   #documentsOf(rows: SqliteDocumentRow[]) {
@@ -351,7 +349,7 @@ export class SqlDocumentStore {
     if (!wire) return null;
     return async (query, options = {}) => {
       const list = this.#scope.listQuery(query, options);
-      const text = wire.textOf(await this.#listed<ProjectedSqliteDocumentRow>(wire.columns, list));
+      const text = wire.textOf(await this.#lists.read<ProjectedSqliteDocumentRow>(wire.columns, list));
       if (text === null) this.#wires.rest(light);
       return text;
     };
@@ -359,7 +357,7 @@ export class SqlDocumentStore {
 
   async findIds(query?: DocumentQuery, options: Omit<FindManyOptions, "select"> = {}) {
     const list = this.#scope.listQuery(query, options, "findIds");
-    const rows = await this.#listed<{ id: string }>(`${quoteIdent(this.table)}."id"`, list);
+    const rows = await this.#lists.read<{ id: string }>(`${quoteIdent(this.table)}."id"`, list);
     return rows.map((row) => row.id);
   }
 
@@ -458,14 +456,6 @@ export class SqlDocumentStore {
   async #aggregate<Row>({ sql, params, isSteady }: AggregateSql) {
     const read = async () => await this.prepareStmt(sql).get<Row>(...params);
     return isSteady && this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
-  }
-
-  async #listed<Row>(columns: string, { race, deep, ...plain }: ReturnType<QueryScope["listQuery"]>) {
-    const settled = await race?.settle(this.#referee);
-    if (settled?.isWalk !== false && deep && (await this.owner.readsIndexOnly?.(deep.walk)))
-      return await this.prepareStmt(`${deep.head} SELECT ${columns} ${deep.tail}`).all<Row>(...deep.args);
-    const { tail, args } = settled ?? plain;
-    return await this.prepareStmt(`SELECT ${columns} ${tail}`).all<Row>(...args);
   }
 
   private prepareStmt(sql: string) {
