@@ -61,17 +61,33 @@ export const pickAppState = (appState: Record<string, unknown>) => ({
   name: appState.name,
 });
 
-// Snapshot the scene to an SVG data URL. Keeps exportToSvg's intrinsic size so
-// the <img> has a real aspect ratio (width-only resize then works like an image).
+const previewScale = 2;
+
+//? Not exportToSvg: its font subsetting runs `new Function`, refused by the script policy, and whole fonts get inlined.
 export const renderPreview = async (module: ExcalidrawModule, scene: ExcalidrawScene): Promise<string | null> => {
   if (scene.elements.length === 0) return null;
-  const svg = await module.exportToSvg({
-    elements: scene.elements as never[],
-    appState: { ...scene.appState, exportWithDarkMode: false } as never,
-    files: scene.files as never,
-  });
-  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.outerHTML)}`;
+  const pngOf = async (files: ExcalidrawScene["files"] | null) => {
+    const canvas = await module.exportToCanvas({
+      elements: scene.elements as never[],
+      appState: { ...scene.appState, exportWithDarkMode: false } as never,
+      files: files as never,
+      getDimensions: (width: number, height: number) => ({
+        width: width * previewScale,
+        height: height * previewScale,
+        scale: previewScale,
+      }),
+    });
+    return {
+      url: canvas.toDataURL("image/png"),
+      width: canvas.width / previewScale,
+      height: canvas.height / previewScale,
+    };
+  };
+  //? An image file from another origin taints the canvas and toDataURL throws; the drawing is then shown without it.
+  const png = await pngOf(scene.files ?? null).catch(() => pngOf(null));
+  //? A 2x bitmap in an SVG of the drawing's own size keeps the <img>'s intrinsic width, which onLoad sizes the node by.
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${png.width}" height="${png.height}" viewBox="0 0 ${png.width} ${png.height}" preserveAspectRatio="xMidYMid meet"><image href="${png.url}" width="${png.width}" height="${png.height}"/></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 };
 
 // Uploads any inline (data URL) scene images, replacing them with hosted URLs so
