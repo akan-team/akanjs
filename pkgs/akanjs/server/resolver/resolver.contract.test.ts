@@ -1127,6 +1127,32 @@ describe("ServiceResolver cascade", () => {
     expect(child.calls).toEqual([{ method: "__remove", arg: "file-own" }]);
   });
 
+  test("goes on when another request removes a target first, and stops at any other failure", async () => {
+    const child = childTarget(true);
+    const { service } = buildCascade(
+      constantOf(parentRef, { removeRef: new Map([["gallery", cascadeChildFull]]) }),
+      child,
+      cascadeChildConstant,
+    );
+    service.__databaseModel = {
+      __remove: async (id: string) => ({ id, gallery: ["file-taken", "file-own"] }),
+    } as never;
+    const missed = (id: string) => new NoDocumentError("No Document", { lookup: { refName: "cascadeChild", id } });
+    const removed: string[] = [];
+    let refusal: Error = missed("file-taken");
+    child.service.__remove = async (id: string) => {
+      if (id === "file-taken") throw refusal;
+      removed.push(id);
+      return { id };
+    };
+    await service.__remove("parent-1");
+    expect(removed).toEqual(["file-own"]);
+
+    refusal = missed("something-else");
+    await expect(service.__remove("parent-2")).rejects.toBe(refusal);
+    expect(removed).toEqual(["file-own"]);
+  });
+
   test("looks up a long array's live ids in chunks a database can bind, and removes every one", async () => {
     const removed: string[] = [];
     const lookups: number[] = [];

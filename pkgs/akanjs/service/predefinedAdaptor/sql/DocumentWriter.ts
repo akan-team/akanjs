@@ -189,11 +189,13 @@ export class DocumentWriter {
 
   async #pickByIdForWrite(id: string) {
     const doc = await this.#findOneForWrite({ id } as DocumentQuery);
-    if (!doc)
-      throw new NoDocumentError(`No Document (${this.#store.table}): ${id}`, {
-        lookup: { refName: this.#store.table, id },
-      });
+    if (!doc) throw this.#missed(id);
     return doc;
+  }
+
+  #missed(id: string) {
+    const refName = this.#store.table;
+    return new NoDocumentError(`No Document (${refName}): ${id}`, { lookup: { refName, id } });
   }
 
   async #writeUpdatedDocument(
@@ -210,22 +212,24 @@ export class DocumentWriter {
     if (runSaveHooks) await this.#runHooks("save", crudType, doc, "pre", previous);
     await this.#runHooks(crudType, crudType, doc, "pre", previous);
     const row = this.#codec.toRow(doc);
-    const stored = (originalData as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
-    await this.#writeChanges(
+    const read = (originalData as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
+    const stored = await this.#writeChanges(
       id,
-      stored && !("fields" in stored) ? stored : this.#codec.toRow(originalData),
+      read && !("fields" in read) ? read : this.#codec.toRow(originalData),
       row,
       touch,
     );
+    this.#adoptConcurrent(doc, row, { ...stored, id });
     await this.#written(doc, previous);
     await this.#runHooks(crudType, crudType, doc, "post", previous);
     if (runSaveHooks) await this.#runHooks("save", crudType, doc, "post", previous);
-    return this.#rows.withStoredRow(doc, row);
+    return this.#rows.withStoredRow(doc, stored);
   }
 
   /**
    * Merges only the fields that changed into the stored `_doc`, so a concurrent write to another field survives. A key
    * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by.
+   * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
   async #writeChanges(id: string, read: StoredRow, written: StoredRow, touch: boolean) {
     const before = StoredRows.encodedFields(read);
@@ -251,10 +255,24 @@ export class DocumentWriter {
       assignments.push(`"_doc" = ${merged.sql}`);
       params.push(...merged.params);
     }
-    await this.#owner
+    const stored = await this.#owner
       .getConnection()
-      .prepare(`UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE "id" = ?`)
-      .run(...params, id);
+      .prepare(
+        `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE "id" = ? AND "removedAt" IS NULL RETURNING "createdAt", "updatedAt", "removedAt", "_doc"`,
+      )
+      .get<StoredRow>(...params, id);
+    if (!stored) throw this.#missed(id);
+    return stored;
+  }
+
+  // Another write that landed after the read is in the stored row alone, and hooks and live rooms are told of `doc`.
+  #adoptConcurrent(doc: DocumentRecord, written: StoredRow, stored: SqliteDocumentRow) {
+    const [ours, kept] = [StoredRows.encodedFields(written), StoredRows.encodedFields(stored)];
+    const fields = [...new Set([...ours.keys(), ...kept.keys()])].filter((key) => ours.get(key) !== kept.get(key));
+    if (Number(stored.updatedAt) !== Number(written.updatedAt)) fields.push("updatedAt");
+    if (!fields.length) return;
+    const fresh = this.#codec.fromRow(stored) as DocumentRecord;
+    for (const field of fields) doc[field] = fresh[field];
   }
 
   // The document path only, as mongoose exempts `bulkWrite`; checked before save hooks so the error names the
