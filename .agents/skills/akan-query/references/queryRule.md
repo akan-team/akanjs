@@ -138,6 +138,7 @@ this is the full contract behind them.
   waits until it ends, its read does not and sees the last commit. Keep it short, and never await inside it a write
   started outside it. A lock another process holds is waited for without stopping the server, up to
   `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
+  On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
 
 ## Text Search In A Filter — `q.search()`
 

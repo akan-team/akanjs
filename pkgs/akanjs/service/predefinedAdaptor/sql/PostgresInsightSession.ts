@@ -1,6 +1,8 @@
-import type { Options, PostgresType, Sql, UnsafeQueryOptions } from "postgres";
+import type { Options, PostgresType, Sql, TransactionSql, UnsafeQueryOptions } from "postgres";
 import { InsightQueryError } from "../../insightQueryError";
-import type { InsightSession } from "./types";
+import { PostgresFailure } from "./driver/postgresFailure";
+import { PostgresTransaction } from "./PostgresTransaction";
+import type { InsightSession, TransactionContext } from "./types";
 import { quoteIdent } from "./values";
 
 interface PostgresInsightSessionProps {
@@ -95,13 +97,26 @@ export class PostgresInsightSession implements InsightSession {
   }
 
   async read(statement: string, timeoutMs: number) {
+    const context: TransactionContext = { afterCommit: [] };
+    const query = async (transaction: TransactionSql) => {
+      await transaction.unsafe(`SET LOCAL search_path = ${quoteIdent(this.#schema)}`);
+      await transaction.unsafe(`SET LOCAL statement_timeout = ${Math.max(1, Math.floor(timeoutMs))}`);
+      const rows = await transaction.unsafe(statement, [], PostgresInsightSession.#extendedProtocol);
+      return [...rows] as Record<string, unknown>[];
+    };
     try {
-      return await this.#sql.begin("read only", async (transaction) => {
-        await transaction.unsafe(`SET LOCAL search_path = ${quoteIdent(this.#schema)}`);
-        await transaction.unsafe(`SET LOCAL statement_timeout = ${Math.max(1, Math.floor(timeoutMs))}`);
-        const rows = await transaction.unsafe(statement, [], PostgresInsightSession.#extendedProtocol);
-        return [...rows] as Record<string, unknown>[];
-      });
+      return await this.#sql.begin(
+        "read only",
+        async (transaction) =>
+          await PostgresTransaction.whileOpen(
+            context,
+            async () =>
+              await query(transaction).catch((error: unknown) => {
+                if (PostgresFailure.isCut(error)) context.failure = error;
+                throw error;
+              }),
+          ),
+      );
     } catch (error) {
       const code = (error as { code?: string }).code;
       //? Security: the driver's text names the table, schema or function the statement reached for; it stays the cause.
@@ -114,7 +129,7 @@ export class PostgresInsightSession implements InsightSession {
       //? 57014 is the `statement_timeout` above cancelling it: the deadline `InsightQuery` races, reached here first.
       if (code === "57014")
         throw new InsightQueryError("insightTimeout", `Insight query exceeded ${timeoutMs}ms.`, { cause: error });
-      throw error;
+      throw PostgresFailure.of(error);
     }
   }
 

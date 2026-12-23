@@ -124,6 +124,7 @@ export interface SqlDriver {
     dialect: SqlDialect;
     restart: () => Promise<SqlDriver>;
     sibling: (search?: SearchConfig) => Promise<SqlDriver>;
+    through: (url: string) => Promise<SqlDriver>;
     reconfigure: (search: SearchConfig) => Promise<SqlDriver>;
     close: () => Promise<void>;
 }

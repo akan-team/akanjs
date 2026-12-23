@@ -38,6 +38,8 @@ export interface SqlDriver {
   restart: () => Promise<SqlDriver>;
   /** A second adaptor on the same storage while this one stays open: another process, with these search settings. */
   sibling: (search?: SearchConfig) => Promise<SqlDriver>;
+  /** A second adaptor on the same Postgres schema, reached at `url`. */
+  through: (url: string) => Promise<SqlDriver>;
   /** A restart with other text search settings — a redeploy that changed `AKAN_SEARCH_*`. */
   reconfigure: (search: SearchConfig) => Promise<SqlDriver>;
   close: () => Promise<void>;
@@ -290,6 +292,11 @@ export class ConformanceEnv {
       sibling: async (search: SearchConfig = {}) =>
         await ConformanceEnv.#openSqlAdaptor(kind, {
           config: ConformanceEnv.#withSearch(storage.config, search),
+          remove: async () => undefined,
+        }),
+      through: async (url: string) =>
+        await ConformanceEnv.#openSqlAdaptor(kind, {
+          config: { ...storage.config, url },
           remove: async () => undefined,
         }),
       reconfigure: async (search: SearchConfig) => {

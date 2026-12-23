@@ -169,12 +169,7 @@ export interface SqliteEnv {
   database?: DatabaseConfig;
 }
 
-export interface TransactionContext {
-  afterCommit: (() => PromiseOrObject<void>)[];
-  /** The callbacks queued to run ahead of `afterCommit`. */
-  first?: (() => PromiseOrObject<void>)[];
-  closed?: boolean;
-}
+export type { TransactionContext } from "./TransactionScope";
 
 export const RESERVED_RE =
   /^sqlite_|^_akan_meta$|^_akan_migration_run$|^_akan_migration_change$|^search_doc$|^search_fts$/i;

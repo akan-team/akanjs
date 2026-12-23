@@ -204,7 +204,10 @@ describe("SignalFailure", () => {
         },
       ],
       [(code) => new InsightQueryError(code as never, secret), { insightUnavailable: 500 }],
-      [(code) => new DatabaseUnavailableError(code as never, secret), { databaseLocked: 503 }],
+      [
+        (code) => new DatabaseUnavailableError(code as never, secret),
+        { databaseLocked: 503, databaseUnreachable: 503, databaseUnanswered: 503 },
+      ],
     ];
     withEnv({ NODE_ENV: "production", AKAN_COMMAND_TYPE: undefined, AKAN_ERROR_DETAIL: undefined }, () => {
       for (const [make, statuses] of families)
