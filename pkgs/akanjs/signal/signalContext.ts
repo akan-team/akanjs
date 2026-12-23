@@ -164,9 +164,10 @@ export class SignalContext<
   }
   /**
    * Re-checks the guards of a subscribed room outside a request; only global middlewares (account resolution) run. On
-   * a fresh context, so a guard that memoizes per context cannot replay the verdict it gave at subscribe.
+   * a fresh context, so a guard that memoizes per context cannot replay the verdict it gave at subscribe. `failOpen`
+   * passes a guard that failed (a 5xx, such as a database that is away) rather than refused.
    */
-  async authorize(): Promise<boolean> {
+  async authorize({ failOpen = false }: { failOpen?: boolean } = {}): Promise<boolean> {
     const fresh = new SignalContext<Ctx, Env>(this.key, this.#request, {
       ...this.#option,
       ctx: undefined,
@@ -176,8 +177,8 @@ export class SignalContext<
     try {
       await fresh.#withMiddleware(async () => await fresh.#checkGuards(), { endpointMiddlewares: false })();
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      return failOpen && SignalFailure.statusOf(error) >= 500;
     }
   }
   /**

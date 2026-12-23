@@ -1,6 +1,7 @@
 interface SocketSubscribes {
   arrived: number;
   running: number;
+  rechecks: number;
   leftAt: Map<string, number>;
 }
 
@@ -11,7 +12,12 @@ export class PendingSubscribes {
   #bySocket = new WeakMap<Bun.ServerWebSocket<unknown>, SocketSubscribes>();
 
   arrive(ws: Bun.ServerWebSocket<unknown>, isSubscribe: boolean) {
-    const pending = this.#bySocket.get(ws) ?? { arrived: 0, running: 0, leftAt: new Map<string, number>() };
+    const pending = this.#bySocket.get(ws) ?? {
+      arrived: 0,
+      running: 0,
+      rechecks: 0,
+      leftAt: new Map<string, number>(),
+    };
     this.#bySocket.set(ws, pending);
     pending.arrived += 1;
     if (isSubscribe) pending.running += 1;
@@ -29,6 +35,16 @@ export class PendingSubscribes {
     const pending = this.#bySocket.get(ws);
     if (!pending?.running) return;
     pending.leftAt.set(requestRoomId, Math.max(pending.leftAt.get(requestRoomId) ?? 0, arrival));
+  }
+
+  /** A recheck reads the rooms held; a subscribe still running passed its guards on what the recheck found changed. */
+  recheck(ws: Bun.ServerWebSocket<unknown>) {
+    const pending = this.#bySocket.get(ws);
+    if (pending) pending.rechecks += 1;
+  }
+
+  rechecksOf(ws: Bun.ServerWebSocket<unknown>) {
+    return this.#bySocket.get(ws)?.rechecks ?? 0;
   }
 
   isLeft(ws: Bun.ServerWebSocket<unknown>, requestRoomId: string, arrival: number) {

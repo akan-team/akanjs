@@ -36,8 +36,14 @@ export interface LiveChangeFeed {
   lost(): void;
 }
 
-/** Claim name to values: a socket whose credential carries any one of them is closed. */
+/** Claim name to values: a socket whose credential carries any one of them is meant. */
 export type WsCredentialClaims = Record<string, string[]>;
+
+export interface WsRevocationOption {
+  /** The sockets stay open and their rooms are authorized again. An adaptor that ignores it closes them instead. */
+  recheck?: boolean;
+}
+export type WsRevocationHandler = (claims: WsCredentialClaims, option?: WsRevocationOption) => void;
 
 export interface WebsocketPublishOption {
   /** Only the newest frame for the room matters, so an undelivered older one may be dropped for it. */
@@ -71,8 +77,8 @@ export interface WebsocketAdaptor {
    */
   followChanges?(models: string[], feed: LiveChangeFeed): void;
   /** To the app's other servers, each closing its own sockets whose credential carries one of the claims. */
-  publishRevocation?(claims: WsCredentialClaims): void;
-  onRevocation?(handler: (claims: WsCredentialClaims) => void): void;
+  publishRevocation?(claims: WsCredentialClaims, option?: WsRevocationOption): void;
+  onRevocation?(handler: WsRevocationHandler): void;
   /** Resolves once what another server publishes to the room reaches this one, or sooner if that link is down or stalls. */
   joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string, option?: WebsocketJoinOption): Promise<void>;
   leaveRoom(ws: Bun.ServerWebSocket<unknown>, room: string): Promise<void>;
@@ -100,7 +106,7 @@ interface RedisHandlers {
   event: WsRedisEventHandler | null;
   change: LiveChangeHandler | null;
   recovery: ((rooms: string[]) => void) | null;
-  revocation: ((claims: WsCredentialClaims) => void) | null;
+  revocation: WsRevocationHandler | null;
 }
 
 interface ChannelHold {
@@ -338,18 +344,18 @@ export class WebSocketRedisAdaptor
     });
   }
 
-  publishRevocation(claims: WsCredentialClaims): void {
+  publishRevocation(claims: WsCredentialClaims, { recheck = false }: WsRevocationOption = {}): void {
     this.#send({
       channel: this.#revocationChannel,
       roomId: "",
-      message: RedisEnvelope.pack(this.serverId, "revoke", "", JSON.stringify(claims)),
+      message: RedisEnvelope.pack(this.serverId, recheck ? "recheck" : "revoke", "", JSON.stringify(claims)),
       coalesce: false,
       seq: this.#sent++,
     });
   }
 
   //? Kept out of `#channels`, whose count decides the room resync and the outage warning: neither means anything here.
-  onRevocation(handler: (claims: WsCredentialClaims) => void): void {
+  onRevocation(handler: WsRevocationHandler): void {
     this.#handlers.revocation = handler;
     if (this.#subscriberReady) this.#subscribeRevocations();
   }
@@ -518,8 +524,9 @@ export class WebSocketRedisAdaptor
         this.#handlers.change?.(change);
         return;
       }
-      if (unpacked.kind === RedisEnvelope.kind.revoke) {
-        this.#handlers.revocation?.(JSON.parse(unpacked.payload.toString()) as WsCredentialClaims);
+      const recheck = unpacked.kind === RedisEnvelope.kind.recheck;
+      if (recheck || unpacked.kind === RedisEnvelope.kind.revoke) {
+        this.#handlers.revocation?.(JSON.parse(unpacked.payload.toString()) as WsCredentialClaims, { recheck });
         return;
       }
       // A shard carries other rooms too; a server with nobody in this one stops before reading the payload.

@@ -135,6 +135,8 @@ export {
   type WebsocketJoinOption,
   type WebsocketPublishOption,
   type WsCredentialClaims,
+  type WsRevocationHandler,
+  type WsRevocationOption,
 } from "./predefinedAdaptor";
 export * from "./rateLimiter";
 export * from "./serve";

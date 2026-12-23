@@ -201,7 +201,7 @@ export class ApiRouter {
         }
         SignalResolver.handleWsOpen(ws, registry);
         WsCredentialExpiry.watch(ws);
-        WsCredentialRevocation.track(ws);
+        WsCredentialRevocation.track(ws, (option) => SignalResolver.revalidateWsRooms(ws, registry, live, option));
       },
       message: async (ws, message) => {
         if (HostedAppSocket.owns(ws)) return HostedAppSocket.message(ws, message);
