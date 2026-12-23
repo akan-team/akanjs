@@ -7,17 +7,10 @@ import { BuildTarget } from "./buildTarget";
 import { FontPruner } from "./fontPruner";
 
 const COMPRESSIBLE_EXTS = new Set([".css", ".html", ".js", ".json", ".svg"]);
-// Brotli 11 is ~100x slower than gzip: worth it for the one CSS asset per basePath and one dictionary per locale, not
-// for hundreds of JS chunks.
-const MAX_BROTLI_QUALITY = 11;
-const BROTLI_QUALITY_BY_EXT = { ".css": MAX_BROTLI_QUALITY } as const;
-const DEFAULT_BROTLI_QUALITY = 9;
+//? Since Bun 1.5 quality 11 takes about 0.1 s per MB, against 0.02 s for 9, and cuts 6% more off the client files.
+const BROTLI_QUALITY = 11;
 const GZIP_LEVEL = 9;
-const ROOT_BROTLI_QUALITY: Record<string, number | undefined> = {
-  client: undefined,
-  styles: undefined,
-  dict: MAX_BROTLI_QUALITY,
-};
+const SERVED_ROOTS = ["client", "styles", "dict"];
 const { formatBytes } = FontPruner;
 
 export interface PrecompressArtifactsResult {
@@ -30,13 +23,9 @@ export interface PrecompressArtifactsResult {
 export async function precompressArtifacts(app: App): Promise<PrecompressArtifactsResult> {
   //* WebRouter serves client/, styles/ and dict/ through the same sidecar-aware WebRouteContext.fileResponse.
   const artifactDir = BuildTarget.artifactDirOf(app.dist.cwdPath);
-  const roots = Object.entries(ROOT_BROTLI_QUALITY).map(([dir, brotliQuality]) => ({
-    root: path.join(artifactDir, dir),
-    brotliQuality,
-  }));
   const result: PrecompressArtifactsResult = { files: 0, inputBytes: 0, outputBytes: 0, brotliBytes: 0 };
 
-  await Promise.all(roots.map(({ root, brotliQuality }) => precompressRoot(root, result, brotliQuality)));
+  await Promise.all(SERVED_ROOTS.map((dir) => precompressRoot(path.join(artifactDir, dir), result)));
   if (result.files > 0) {
     app.verbose(
       `[precompress] wrote ${result.files} sidecars (${formatBytes(result.inputBytes)} -> gzip ${formatBytes(
@@ -47,11 +36,7 @@ export async function precompressArtifacts(app: App): Promise<PrecompressArtifac
   return result;
 }
 
-async function precompressRoot(
-  root: string,
-  result: PrecompressArtifactsResult,
-  brotliQuality?: number,
-): Promise<void> {
+async function precompressRoot(root: string, result: PrecompressArtifactsResult): Promise<void> {
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) return;
   const glob = new Bun.Glob("**/*");
   for await (const filePath of glob.scan({ cwd: root, absolute: true })) {
@@ -59,7 +44,7 @@ async function precompressRoot(
     const bytes = await Bun.file(filePath).bytes();
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     const gz = Bun.gzipSync(buffer, { level: GZIP_LEVEL });
-    const br = brotliCompress(buffer, brotliQuality ?? brotliQualityOf(path.extname(filePath).toLowerCase()));
+    const br = brotliCompress(buffer);
     //? No 1 KB floor, unlike a response compressed as it is sent: serving a sidecar costs nothing per request.
     const smaller = [
       { ext: ".gz", encoded: gz },
@@ -76,43 +61,38 @@ async function precompressRoot(
 
 export async function servedBrotliBytesOf(artifactDir: string, filePath: string): Promise<number> {
   const root = path.relative(artifactDir, filePath).split(path.sep)[0] ?? "";
-  if (!Object.hasOwn(ROOT_BROTLI_QUALITY, root) || !(await shouldPrecompress(filePath))) return Bun.file(filePath).size;
+  if (!SERVED_ROOTS.includes(root) || !(await shouldPrecompress(filePath))) return Bun.file(filePath).size;
   const bytes = await Bun.file(filePath).bytes();
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  const quality = ROOT_BROTLI_QUALITY[root] ?? brotliQualityOf(path.extname(filePath).toLowerCase());
-  return Math.min(bytes.byteLength, brotliCompress(buffer, quality).byteLength);
+  return Math.min(bytes.byteLength, brotliCompress(buffer).byteLength);
 }
 
 export function chunkBrotliBytesOf(bytes: Uint8Array): number {
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  return Math.min(bytes.byteLength, brotliCompress(buffer, brotliQualityOf(".js")).byteLength);
-}
-
-function brotliQualityOf(ext: string): number {
-  return BROTLI_QUALITY_BY_EXT[ext as keyof typeof BROTLI_QUALITY_BY_EXT] ?? DEFAULT_BROTLI_QUALITY;
+  return Math.min(bytes.byteLength, brotliCompress(buffer).byteLength);
 }
 
 export function dictionaryBrotliBytesOf(source: string): number {
   const bytes = new TextEncoder().encode(source);
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  return brotliCompress(buffer, ROOT_BROTLI_QUALITY.dict ?? MAX_BROTLI_QUALITY).byteLength;
+  return brotliCompress(buffer).byteLength;
 }
 
 //? What a browser downloads of a `dict/` file once this phase has run: its `.br`, or the file when that is no smaller.
 export async function dictionaryServedBytesOf(source: string): Promise<number> {
   const bytes = new TextEncoder().encode(source);
   const params = {
-    [zlib.constants.BROTLI_PARAM_QUALITY]: ROOT_BROTLI_QUALITY.dict ?? MAX_BROTLI_QUALITY,
+    [zlib.constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
     [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.byteLength,
   };
   const encoded = await promisify(zlib.brotliCompress)(bytes, { params });
   return Math.min(bytes.byteLength, encoded.byteLength);
 }
 
-function brotliCompress(buffer: ArrayBuffer, quality: number): Buffer {
+function brotliCompress(buffer: ArrayBuffer): Buffer {
   return zlib.brotliCompressSync(buffer, {
     params: {
-      [zlib.constants.BROTLI_PARAM_QUALITY]: quality,
+      [zlib.constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
       [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buffer.byteLength,
     },
   });
