@@ -23,6 +23,7 @@ import {
 } from "./clientBuildTypes";
 import { ClientChunkLinker, type LinkedClientChunks } from "./clientChunkLinker";
 import { type ClientBundleRoot, ClientRouteRoots } from "./clientRouteRoots";
+import { CompileHint } from "./compileHint";
 import { WorkerChunks } from "./workerChunks";
 
 export class ClientEntriesBundler {
@@ -122,6 +123,8 @@ export class ClientEntriesBundler {
     }
     if (linked) this.#addReferences(linked);
     this.#assertNarrowedExports();
+    if (this.#target === "browser" && this.#buildTarget.production)
+      await CompileHint.write(this.#metafileOutputsByAbs.keys());
 
     return {
       manifest: this.#manifest,
