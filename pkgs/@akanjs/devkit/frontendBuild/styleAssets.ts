@@ -8,6 +8,7 @@ export interface StyleAssetsInput {
   minify: boolean;
   cssByBasePath: Record<string, string>;
   fontCss: string;
+  splitFontSrcs?: Record<string, string>;
   importedByBasePath: Record<string, ImportedStylesheet[]>;
   warn: (message: string) => void;
 }
@@ -29,9 +30,10 @@ export class StyleAssets {
         return cssText ? [StyleAssets.#writeOne(input, basePath, cssText)] : [];
       }),
     );
+    const splitFonts = Object.keys(input.splitFontSrcs ?? {}).length ? { splitFontSrcs: input.splitFontSrcs } : {};
     return {
       cssAssets: Object.fromEntries(
-        written.map(({ basePath, cssUrl, cssRelPath }) => [basePath, { cssUrl, cssRelPath }]),
+        written.map(({ basePath, cssUrl, cssRelPath }) => [basePath, { cssUrl, cssRelPath, ...splitFonts }]),
       ),
       cssTextByUrl: Object.fromEntries(written.map(({ cssUrl, cssText }) => [cssUrl, cssText])),
     };

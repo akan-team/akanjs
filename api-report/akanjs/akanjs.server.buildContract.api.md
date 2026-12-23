@@ -230,6 +230,7 @@ export interface CsrUpdatedPayload {
 export interface CssAsset {
     cssUrl: string;
     cssRelPath: string;
+    splitFontSrcs?: Record<string, string>;
 }
 
 export interface CssPayload {

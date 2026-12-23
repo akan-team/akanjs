@@ -1030,6 +1030,14 @@ export default page()
         }),
       },
       {
+        key: "split",
+        type: '"auto"',
+        desc: l.trans({
+          en: "Cuts each file in two. The first holds Latin, the letters your app's own source uses and those in `subsetText` / `subsetFiles`, and is the one preloaded. The second holds the rest of `subsets`, and a browser fetches it once a page shows one of its letters. The build writes the `unicode-range` of both. With `subset: false` it does nothing.",
+          ko: "파일마다 둘로 나눕니다. 첫 파일에는 라틴 문자, 앱 소스에 나오는 글자, `subsetText` / `subsetFiles`의 글자가 들어가고, preload도 이 파일만 합니다. 둘째 파일에는 `subsets`의 나머지 글자가 들어가며, 그 글자가 화면에 나올 때 브라우저가 받습니다. 두 파일의 `unicode-range`는 빌드가 계산합니다. `subset: false`면 아무 일도 하지 않습니다.",
+        }),
+      },
+      {
         key: "subset",
         type: "false",
         desc: l.trans({
@@ -2738,6 +2746,43 @@ export default rootLayout()
                       <strong>경로는 public URL입니다.</strong> <code>/fonts/NotoSansKR-Regular.woff2</code>는{" "}
                       <code>apps/myapp/public/fonts/</code>에서 읽습니다. <code>./font.woff2</code> 같은 상대 경로는
                       찾지 못합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A variable font is one path.</strong> Write its range, as in{" "}
+                      <code>weight: "400 700"</code>, and the build cuts the font's weight axis to it, so weights you do
+                      not use are not downloaded.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>가변 폰트는 path 하나로 씁니다.</strong> <code>weight: "400 700"</code>처럼 범위를 적으면
+                      빌드가 폰트의 굵기 축을 그 범위로 줄여, 쓰지 않는 굵기는 내려받지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Split a font with many letters.</strong> With <code>split: "auto"</code>, a page showing
+                      only the app's own text fetches the first of two files. List letters that arrive as data in{" "}
+                      <code>subsetText</code>: a page needing both files shows its first text sooner but downloads a
+                      little more in total.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>글자가 많은 폰트는 나눕니다.</strong> <code>split: "auto"</code>를 쓰면 앱 자체의 글만
+                      나오는 페이지는 두 파일 중 첫 파일만 받습니다. 데이터로 들어오는 글자는 <code>subsetText</code>에
+                      적습니다. 두 파일이 다 필요한 페이지는 첫 글자가 더 빨리 보이는 대신 전체로는 조금 더
+                      내려받습니다.
                     </span>
                   ),
                 })}

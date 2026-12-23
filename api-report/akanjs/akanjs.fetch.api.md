@@ -31,6 +31,7 @@ export interface AkanRequestStore {
     request: Request;
     theme?: AkanTheme;
     frameState?: unknown;
+    splitFontSrcs?: Record<string, string>;
     queryCache: Map<string, Promise<unknown>>;
     queryLog: RequestQueryRecord[];
     policy: AkanRequestPolicy;
@@ -512,6 +513,8 @@ export declare function getRequestRenderSearch(): string | undefined;
 
 export declare function getRequestScriptHashes(): string[] | undefined;
 
+export declare function getRequestSplitFontSrcs(): Record<string, string>;
+
 export declare function getRequestStore(): AkanRequestStore | undefined;
 
 export declare function getRequestTheme(): AkanTheme | undefined;
@@ -533,6 +536,8 @@ export declare function scriptNonce(): string | undefined;
 export declare function setRequestFrameState(frameState: unknown): void;
 
 export declare function setRequestRenderSearch(search: string): void;
+
+export declare function setRequestSplitFontSrcs(splitFontSrcs: Record<string, string>): void;
 
 export declare function setRequestTheme(theme: AkanTheme | undefined): void;
 

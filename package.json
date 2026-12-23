@@ -127,6 +127,7 @@
     "firebase-admin": "^13.10.0",
     "fontaine": "^1.0.1",
     "fonteditor-core": "^2.6.3",
+    "fontverter": "^2.0.0",
     "ignore": "^7.0.12",
     "immer": "^11.1.21",
     "ink": "^6.8.0",

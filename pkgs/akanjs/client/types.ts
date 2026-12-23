@@ -73,6 +73,7 @@ export const getOptimizedFontSrc = (font: ReactFont, path: ReactFontPath) => {
     subsets: font.subsets,
     subsetText: font.subsetText,
     subsetFiles: font.subsetFiles,
+    split: font.split,
     declarations: [...(font.declarations ?? []), ...(path.declarations ?? [])],
   });
   return `${FONT_URL_PREFIX}/${slugFontPart(font.name)}-${slugFontPart(String(path.weight))}-${style}-${hash}.woff2`;
@@ -204,6 +205,8 @@ export interface ReactFont {
   subsets?: ReactFontSubset[];
   subsetText?: string;
   subsetFiles?: string[];
+  /** `"auto"` serves the letters the app's own source uses first, and the rest once a page shows one of them. */
+  split?: "auto";
   subset?: false;
   category?: ReactFontCategory;
   variable?: string;

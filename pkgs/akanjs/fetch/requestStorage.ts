@@ -28,6 +28,7 @@ export interface AkanRequestStore {
   request: Request;
   theme?: AkanTheme;
   frameState?: unknown;
+  splitFontSrcs?: Record<string, string>;
   queryCache: Map<string, Promise<unknown>>;
   queryLog: RequestQueryRecord[];
   policy: AkanRequestPolicy;
@@ -135,6 +136,16 @@ export function setRequestFrameState(frameState: unknown): void {
 
 export function getRequestFrameState<FrameState = unknown>(): FrameState | undefined {
   return getRequestStore()?.frameState as FrameState | undefined;
+}
+
+/** Of each split font face, the URL its declaration hashes to and the URL of the file a page preloads. */
+export function setRequestSplitFontSrcs(splitFontSrcs: Record<string, string>): void {
+  const store = getRequestStore();
+  if (store) store.splitFontSrcs = splitFontSrcs;
+}
+
+export function getRequestSplitFontSrcs(): Record<string, string> {
+  return getRequestStore()?.splitFontSrcs ?? {};
 }
 
 // Here, free of client deps, so the RSC worker reads request headers/cookies without `akanjs/client`'s macro chain.

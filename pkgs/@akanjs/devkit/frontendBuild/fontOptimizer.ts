@@ -1,27 +1,30 @@
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import type {
-  ReactFont,
-  ReactFontDeclaration,
-  ReactFontFace,
-  ReactFontPath,
-  ReactFontStyle,
-  ReactFontSubset,
-} from "akanjs/client";
+import type { ReactFont, ReactFontDeclaration, ReactFontFace, ReactFontPath, ReactFontStyle } from "akanjs/client";
 import type { FontCategory } from "fontaine";
 import ts from "typescript";
 import type { App } from "../command";
 import { FileSys } from "../util/fileSys";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
 import type { BuildTarget } from "./buildTarget";
+import { FontLetters } from "./fontLetters";
+import { FontSubsetter } from "./fontSubsetter";
+import { UnicodeRange } from "./unicodeRange";
 
 const FONT_URL_PREFIX = "/_akan/fonts";
-const DEFAULT_FONT_SUBSETS: ReactFontSubset[] = ["latin"];
 
 export interface OptimizeAppFontsResult {
   css: string;
   fonts: ReactFont[];
   files: string[];
+  /** Of each split face, the URL its declaration hashes to and the URL of the file with its first letters. */
+  splitSrcs: Record<string, string>;
+}
+
+interface FontPart {
+  src: string;
+  bytes: Uint8Array;
+  unicodeRange?: string;
 }
 
 interface FontCacheFile {
@@ -35,6 +38,7 @@ interface FontOptimizerCache extends BuildCacheStamp {
   key: string;
   css: string;
   files: FontCacheFile[];
+  splitSrcs: Record<string, string>;
 }
 
 export class FontOptimizer {
@@ -42,17 +46,24 @@ export class FontOptimizer {
   #target: BuildTarget;
   #artifactRoot: string;
   #cacheRoot: string;
-  #stamp = buildCacheStamp([import.meta.path]);
+  #stamp = buildCacheStamp([
+    import.meta.path,
+    ...["fontLetters.ts", "fontSubsetter.ts", "fontTables.ts", "unicodeRange.ts"].map((name) =>
+      path.join(import.meta.dir, name),
+    ),
+  ]);
   #files: string[] = [];
+  #splitSrcs: Record<string, string> = {};
+  readonly #letters: FontLetters;
   #cssParts: string[] = [];
   #woff2Ready: Promise<void> | null = null;
 
-  static #ksX1001Text: string | null = null;
-  static readonly #cacheVersion = 4;
+  static readonly #cacheVersion = 5;
 
   constructor(app: App, target: BuildTarget) {
     this.#app = app;
     this.#target = target;
+    this.#letters = new FontLetters(app);
     this.#artifactRoot = target.artifactDir;
     //? A build reads fonts from fresh `dist/public` copies, whose stamps never match, so it caches beside its output.
     this.#cacheRoot = target.production ? this.#artifactRoot : path.join(app.cwdPath, ".akan/cache");
@@ -64,7 +75,7 @@ export class FontOptimizer {
     const cached = cacheKey ? await this.#readCache(cacheKey) : null;
     if (cached) {
       this.#app.verbose(`[font] reused ${cached.files.length} cached file(s); skipped subsetting`);
-      return { css: cached.css, fonts, files: cached.files };
+      return { ...cached, fonts };
     }
     for (const font of fonts) {
       if (!this.#isFontOptimizationEnabled(font)) continue;
@@ -72,7 +83,7 @@ export class FontOptimizer {
     }
     const fontUtilityCss = this.#buildFontUtilityRules(fonts);
     if (fontUtilityCss) this.#cssParts.push(fontUtilityCss);
-    const result = { css: this.#cssParts.join("\n"), fonts, files: this.#files };
+    const result = { css: this.#cssParts.join("\n"), fonts, files: this.#files, splitSrcs: this.#splitSrcs };
     // An unwritable cache is a slower start, never a failed one.
     if (cacheKey) await this.#writeCache(cacheKey, result).catch(() => undefined);
     return result;
@@ -99,8 +110,8 @@ export class FontOptimizer {
         if (!stamp) return null;
         sources.push({ subsetFile: filePath, ...stamp });
       }
-      if (this.#getFontSubsets(font).includes("auto"))
-        sources.push({ autoSubsetText: this.#cacheDigest(await this.#collectAutoSubsetText()) });
+      if (font.split === "auto" || FontLetters.subsetsOf(font).includes("auto"))
+        sources.push({ autoSubsetLetters: this.#cacheDigest([...new Set(await this.#letters.auto())].sort()) });
     }
     const lockfile = await this.#lockfileDigest();
     return this.#cacheDigest({
@@ -150,7 +161,7 @@ export class FontOptimizer {
     }
   }
 
-  async #readCache(key: string): Promise<{ css: string; files: string[] } | null> {
+  async #readCache(key: string): Promise<Omit<OptimizeAppFontsResult, "fonts"> | null> {
     const cache = (await Bun.file(this.#cachePath)
       .json()
       .catch(() => null)) as Partial<FontOptimizerCache> | null;
@@ -165,7 +176,7 @@ export class FontOptimizer {
         await Bun.write(path.join(this.#artifactRoot, file.path), bytes);
       files.push(path.join(this.#artifactRoot, file.path));
     }
-    return { css: cache.css, files };
+    return { css: cache.css, files, splitSrcs: cache.splitSrcs ?? {} };
   }
 
   // A start killed mid-write leaves a short or stale file under the name the entry lists, so the bytes must match.
@@ -194,6 +205,7 @@ export class FontOptimizer {
       key,
       css: result.css,
       files,
+      splitSrcs: result.splitSrcs,
     };
     await FileSys.writeTextAtomic(this.#cachePath, JSON.stringify(cache));
     await this.#pruneCachedFonts(files);
@@ -238,15 +250,14 @@ export class FontOptimizer {
         continue;
       }
 
-      const outputPath = path.join(this.#artifactRoot, face.optimizedSrc.replace(/^\/_akan\//, ""));
-      await mkdir(path.dirname(outputPath), { recursive: true });
-
       const sourceBuffer = Buffer.from(await Bun.file(sourcePath).arrayBuffer());
-      const outputBuffer = await this.#buildFontBuffer(font, sourceBuffer, sourcePath);
-      await Bun.write(outputPath, outputBuffer);
-      this.#files.push(outputPath);
-
-      faceCss.push(this.#buildOptimizedFontFaceRule(font, face));
+      for (const part of await this.#buildFontParts(font, face, sourceBuffer, sourcePath)) {
+        const outputPath = path.join(this.#artifactRoot, part.src.replace(/^\/_akan\//, ""));
+        await mkdir(path.dirname(outputPath), { recursive: true });
+        await Bun.write(outputPath, part.bytes);
+        this.#files.push(outputPath);
+        faceCss.push(this.#buildOptimizedFontFaceRule(font, face, part));
+      }
       const fallbackCss = await this.#buildFontaineFallbackCss(font, face, sourcePath);
       if (fallbackCss) faceCss.push(fallbackCss);
     }
@@ -265,7 +276,7 @@ export class FontOptimizer {
       this.#app.logger.warn(
         `[font] ${path.relative(this.#app.cwdPath, filePath)} declares fonts the build cannot read without evaluating the module — write the list inline, or nothing is subset for it and every /_akan/fonts request 404s`,
       );
-    return fonts.map((font) => ({ ...font, subsets: font.subsets ?? [...DEFAULT_FONT_SUBSETS] }));
+    return fonts.map((font) => ({ ...font, subsets: [...FontLetters.subsetsOf(font)] }));
   }
 
   #isReadableFont(value: unknown): value is ReactFont {
@@ -346,10 +357,6 @@ export class FontOptimizer {
     return null;
   }
 
-  #getFontSubsets(font: ReactFont): ReactFontSubset[] {
-    return font.subsets ?? DEFAULT_FONT_SUBSETS;
-  }
-
   #getFontVariableName(font: ReactFont) {
     return font.variable ?? `--font-${font.name}`;
   }
@@ -388,9 +395,10 @@ export class FontOptimizer {
       style,
       display: font.display,
       subset: font.subset,
-      subsets: this.#getFontSubsets(font),
+      subsets: FontLetters.subsetsOf(font),
       subsetText: font.subsetText,
       subsetFiles: font.subsetFiles,
+      split: font.split,
       declarations: [...(font.declarations ?? []), ...(fontPath.declarations ?? [])],
     });
     return `${FONT_URL_PREFIX}/${this.#slugFontPart(font.name)}-${this.#slugFontPart(String(fontPath.weight))}-${style}-${hash}.woff2`;
@@ -441,11 +449,53 @@ export class FontOptimizer {
     return null;
   }
 
-  // The font libraries are imported lazily so a cache hit loads none of them.
-  async #buildFontBuffer(font: ReactFont, sourceBuffer: Buffer, sourcePath: string) {
-    if (font.subset === false) return this.#convertToWoff2(sourceBuffer, sourcePath);
-    const { default: subsetFont } = await import("subset-font");
-    return subsetFont(sourceBuffer, await this.#getSubsetText(font), { targetFormat: "woff2" });
+  async #buildFontParts(
+    font: ReactFont,
+    face: ReactFontFace,
+    sourceBuffer: Buffer,
+    sourcePath: string,
+  ): Promise<FontPart[]> {
+    const subsetter = await FontSubsetter.open(sourceBuffer, face.weight);
+    if (font.subset === false) {
+      //? fonteditor-core rewrites only the tables it knows, which would leave a variable font with one weight.
+      const isVariable = !!subsetter.tables?.has("fvar");
+      const bytes = isVariable ? await subsetter.toWoff2() : await this.#convertToWoff2(sourceBuffer, sourcePath);
+      return [{ src: face.optimizedSrc, bytes }];
+    }
+    const texts =
+      font.split === "auto"
+        ? await this.#letters.split(font, subsetter.tables?.codePoints() ?? null)
+        : [await this.#letters.of(font)];
+    const subsets: { text: string; bytes: Buffer }[] = [];
+    let isAxisKept = false;
+    for (const text of texts) {
+      const subset = await subsetter.subset(text);
+      if (!subset.bytes) {
+        this.#app.logger.warn(
+          `[font] ${font.name} (${face.src}) loses its weights when it is subset, so the whole file is served`,
+        );
+        return [{ src: face.optimizedSrc, bytes: await subsetter.toWoff2() }];
+      }
+      isAxisKept ||= subset.isAxisKept;
+      subsets.push({ text, bytes: subset.bytes });
+    }
+    if (isAxisKept)
+      this.#app.logger.warn(
+        `[font] ${font.name} (${face.src}) cannot have its weight axis limited to ${face.weight} without losing weights, so the whole axis is served`,
+      );
+    if (subsets.length === 1) return [{ src: face.optimizedSrc, bytes: subsets[0].bytes }];
+    const parts = subsets.map(({ text, bytes }, idx) => ({
+      src: this.#getSplitFontSrc(face, idx === 0 ? "" : "rest-", bytes),
+      bytes,
+      unicodeRange: UnicodeRange.of([...text].map((char) => char.codePointAt(0) ?? 0)),
+    }));
+    this.#splitSrcs[face.optimizedSrc] = parts[0].src;
+    return parts;
+  }
+
+  // Named after its bytes: a font URL is cached for good, and which letters a file holds moves with the app's text.
+  #getSplitFontSrc(face: ReactFontFace, part: string, bytes: Uint8Array) {
+    return face.optimizedSrc.replace(/\.woff2$/, `-${part}${this.#sha256(bytes).slice(0, 12)}.woff2`);
   }
 
   async #convertToWoff2(buffer: Buffer, sourcePath: string) {
@@ -472,82 +522,16 @@ export class FontOptimizer {
     return path.join(this.#app.workspace.workspaceRoot, "libs", dep, "public", ...rest);
   }
 
-  async #getSubsetText(font: ReactFont) {
-    const parts = new Set<string>();
-    const subsets = this.#getFontSubsets(font);
-    for (const subset of subsets) parts.add(await this.#getSubsetPresetText(subset));
-    if (font.subsetText) parts.add(font.subsetText);
-    for (const filePath of font.subsetFiles ?? []) {
-      const abs = path.isAbsolute(filePath) ? filePath : path.join(this.#app.cwdPath, filePath);
-      const file = Bun.file(abs);
-      if (await file.exists()) parts.add(await file.text());
-    }
-    return [...parts].join("");
-  }
-
-  async #getSubsetPresetText(subset: ReactFontSubset) {
-    if (subset === "latin") return FontOptimizer.#rangeText(0x20, 0x7e);
-    if (subset === "latin-ext")
-      return `${FontOptimizer.#rangeText(0x20, 0x7e)}${FontOptimizer.#rangeText(0xa0, 0x024f)}`;
-    if (subset === "ks-x-1001") return FontOptimizer.#getKsX1001Text();
-    if (subset === "auto") return this.#collectAutoSubsetText();
-    return "";
-  }
-
-  // Keep the order stable: #buildCacheKey hashes this text. `lib` counts because dictionaries hold user-visible text.
-  async #collectAutoSubsetText() {
-    //* Synced lib pages hold app-visible text too, and a glob never crosses the symlink that mounts them.
-    const libPageRoots = (await this.#app.getPageRoots()).filter((root) => root.keyPrefix).map((root) => root.dir);
-    const roots = [...["page", "ui", "lib"].map((dir) => path.join(this.#app.cwdPath, dir)), ...libPageRoots];
-    const glob = new Bun.Glob("**/*.{ts,tsx,js,jsx,html,md}");
-    const parts: string[] = [];
-    for (const root of [...new Set(roots)].sort()) {
-      const isDir = await stat(root).then(
-        (entry) => entry.isDirectory(),
-        () => false,
-      );
-      if (!isDir) continue;
-      const filePaths: string[] = [];
-      for await (const filePath of glob.scan({ cwd: root, absolute: true })) filePaths.push(filePath);
-      for (const filePath of filePaths.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)))
-        parts.push(await Bun.file(filePath).text());
-    }
-    return parts.join("");
-  }
-
-  static #getKsX1001Text() {
-    if (FontOptimizer.#ksX1001Text) return FontOptimizer.#ksX1001Text;
-    try {
-      const decoder = new TextDecoder("euc-kr");
-      const chars = new Set<string>();
-      for (let lead = 0xa1; lead <= 0xfe; lead++) {
-        for (let trail = 0xa1; trail <= 0xfe; trail++) {
-          const char = decoder.decode(Uint8Array.of(lead, trail));
-          if (char && char !== "\uFFFD") chars.add(char);
-        }
-      }
-      FontOptimizer.#ksX1001Text = [...chars].join("");
-    } catch {
-      FontOptimizer.#ksX1001Text = FontOptimizer.#rangeText(0xac00, 0xd7a3);
-    }
-    return FontOptimizer.#ksX1001Text;
-  }
-
-  static #rangeText(start: number, end: number) {
-    let text = "";
-    for (let code = start; code <= end; code++) text += String.fromCodePoint(code);
-    return text;
-  }
-
-  #buildOptimizedFontFaceRule(font: ReactFont, face: ReactFontFace) {
+  #buildOptimizedFontFaceRule(font: ReactFont, face: ReactFontFace, part: FontPart) {
     const declarations = [
       ["font-family", this.#quote(font.name)],
-      ["src", `url(${this.#quote(face.optimizedSrc)}) format("woff2")`],
+      ["src", `url(${this.#quote(part.src)}) format("woff2")`],
       ["font-weight", String(face.weight)],
       ["font-style", face.style],
       ["font-display", font.display ?? "swap"],
       ...this.#toDeclarationEntries(font.declarations),
       ...this.#toDeclarationEntries(face.path.declarations),
+      ...(part.unicodeRange ? [["unicode-range", part.unicodeRange] as const] : []),
     ];
     return `@font-face {\n${declarations.map(([prop, value]) => `  ${prop}: ${value};`).join("\n")}\n}`;
   }

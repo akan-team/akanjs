@@ -1,14 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { chmod, mkdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { getFontFaces } from "akanjs/client";
+import subsetFont from "subset-font";
 import type { App } from "../command";
 import { tempDirs } from "../test/testHelpers";
 import { BuildTarget } from "./buildTarget";
 import { FontOptimizer } from "./fontOptimizer";
+import { FontTables } from "./fontTables";
 
 const SOURCE_FONT = path.resolve(import.meta.dir, "../../../../libs/shared/public/fonts/Assistant-Regular.woff2");
 
 const tempRoot = tempDirs("akan-devkit-font-");
+
+const VARIABLE_FONT = path.resolve(path.dirname(SOURCE_FONT), "NotoSansKR.ttf");
 
 const makeApp = async (layoutSource: string) => {
   const root = await tempRoot();
@@ -24,6 +29,7 @@ const makeApp = async (layoutSource: string) => {
     dist: { cwdPath: path.join(root, "dist/apps/demo") },
     workspace: { workspaceRoot: root },
     getPageKeys: async () => ["./_layout.tsx"],
+    getPageRoots: async () => [],
     verbose: (message: string) => verboses.push(message),
     logger: { warn: (message: string) => warnings.push(message) },
   } as unknown as App;
@@ -368,5 +374,236 @@ describe("FontOptimizer discovery", () => {
 
     expect(result.fonts.map((font) => font.name)).toEqual(["Assistant"]);
     expect(warnings).toHaveLength(1);
+  });
+});
+
+const latin = Array.from({ length: 95 }, (_, idx) => String.fromCodePoint(0x20 + idx)).join("");
+
+//? The whole 10 MB font takes the woff2 encoder most of a minute, so a test that needs no size reads a cut of it.
+const smallVariableFont = async () =>
+  await subsetFont(Buffer.from(await Bun.file(VARIABLE_FONT).arrayBuffer()), `${latin}안녕하세요힝쾀뷁`, {
+    targetFormat: "sfnt",
+  });
+
+const makeVariableApp = async (weight: number | string, extra = "", text = "", source?: Blob) => {
+  const made = await makeApp(`
+export const fonts = [
+  { name: "Noto",${extra} paths: [{ src: "/fonts/Noto.ttf", weight: ${JSON.stringify(weight)} }] },
+];
+export default function Layout() {
+  return ${JSON.stringify(text)};
+}
+`);
+  await Bun.write(path.join(made.cwdPath, "public/fonts/Noto.ttf"), source ?? (await smallVariableFont()));
+  return made;
+};
+
+const tablesOf = async (file: string) => await FontTables.read(Buffer.from(await Bun.file(file).arrayBuffer()));
+const lettersOf = async (file: string) =>
+  [...((await tablesOf(file))?.codePoints() ?? [])].map((code) => String.fromCodePoint(code)).join("");
+
+describe("FontOptimizer output of a font with one weight per file", () => {
+  test("is the stylesheet and the subset it was before a range or a split existed", async () => {
+    const { app, warnings } = await makeApp(layoutWith());
+    const result = await optimize(app);
+
+    expect(result.css).toBe(`@font-face {
+  font-family: "Assistant";
+  src: url("/_akan/fonts/assistant-400-normal-1us4fy1.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Noto Sans");
+  size-adjust: 87.3418%;
+  ascent-override: 116.8971%;
+  descent-override: 32.8594%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Arial");
+  size-adjust: 92.8666%;
+  ascent-override: 109.9427%;
+  descent-override: 30.9045%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Helvetica Neue");
+  size-adjust: 92%;
+  ascent-override: 110.9783%;
+  descent-override: 31.1957%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Segoe UI");
+  size-adjust: 93.378%;
+  ascent-override: 109.3406%;
+  descent-override: 30.7353%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+
+:root { --font-Assistant: "Assistant", "Assistant fallback"; }
+.font-Assistant { font-family: var(--font-Assistant); }`);
+    expect(result.files.map((file) => path.basename(file))).toEqual(["assistant-400-normal-1us4fy1.woff2"]);
+    const subset = await subsetFont(Buffer.from(await Bun.file(SOURCE_FONT).arrayBuffer()), latin, {
+      targetFormat: "woff2",
+    });
+    expect(Buffer.from(await Bun.file(result.files[0]).bytes()).equals(subset)).toBe(true);
+    expect(result.splitSrcs).toEqual({});
+    expect(warnings).toEqual([]);
+  });
+});
+
+describe("FontOptimizer weight range", () => {
+  test("limits the weight axis to the range the face declares and keeps its variations", async () => {
+    const { app, warnings } = await makeVariableApp("400 700");
+    const { css, files } = await optimize(app);
+
+    const tables = await tablesOf(files[0]);
+    expect(tables?.axisRange("wght")).toEqual({ min: 400, max: 700 });
+    expect(tables?.has("gvar")).toBe(true);
+    expect(css).toContain("font-weight: 400 700;");
+    expect(warnings).toEqual([]);
+  }, 60_000);
+
+  test("leaves the axis of a face with one weight, or with a range as wide as the font's, as it is", async () => {
+    for (const weight of [400, "100 900", "1 1000"]) {
+      const { app } = await makeVariableApp(weight);
+      const { files } = await optimize(app);
+      expect((await tablesOf(files[0]))?.axisRange("wght")).toEqual({ min: 100, max: 900 });
+    }
+  }, 60_000);
+
+  test("keeps the whole axis, and warns once with the font's name, when limiting it drops the variations", async () => {
+    const { app, warnings } = await makeVariableApp(
+      "400 700",
+      ' subsetFiles: ["letters.txt"],',
+      "",
+      Bun.file(VARIABLE_FONT),
+    );
+    const syllables = Array.from({ length: 0xd7a3 - 0xac00 + 1 }, (_, idx) => String.fromCodePoint(0xac00 + idx));
+    await Bun.write(path.join(app.cwdPath, "letters.txt"), syllables.join(""));
+    const { files } = await optimize(app);
+
+    const tables = await tablesOf(files[0]);
+    expect(tables?.has("gvar")).toBe(true);
+    expect(tables?.axisRange("wght")).toEqual({ min: 100, max: 900 });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("Noto (/fonts/Noto.ttf)");
+  }, 180_000);
+
+  test("a variable font that is not subset keeps its weights", async () => {
+    const { app } = await makeVariableApp("400 700", " subset: false,");
+    const { files } = await optimize(app);
+    const tables = await tablesOf(files[0]);
+    expect(tables?.has("gvar")).toBe(true);
+    expect(tables?.codePoints()?.size).toBe(latin.length + 8);
+  }, 60_000);
+});
+
+describe("FontOptimizer split", () => {
+  const split = ' split: "auto", subsets: ["latin", "ks-x-1001"],';
+
+  const unicodeRangesOf = (css: string) =>
+    [...css.matchAll(/unicode-range: ([^;]+);/g)].map(
+      ([, range]) =>
+        new Set(
+          range.split(",").flatMap((part) => {
+            const [start, end = start] = part.replace("U+", "").split("-");
+            const from = Number.parseInt(start, 16);
+            return Array.from({ length: Number.parseInt(end, 16) - from + 1 }, (_, idx) => from + idx);
+          }),
+        ),
+    );
+
+  test("puts latin and the letters of the app's source in the first file, and the rest of the subsets in the second", async () => {
+    const { app, warnings } = await makeVariableApp("400 700", split, "안녕하세요");
+    const { css, files, fonts, splitSrcs } = await optimize(app);
+
+    expect(files).toHaveLength(2);
+    const [first, rest] = await Promise.all(files.map(lettersOf));
+    expect([...first].sort().join("")).toBe([...latin, ..."안녕하세요"].sort().join(""));
+    expect([...rest].sort().join("")).toBe("쾀힝");
+
+    const ranges = unicodeRangesOf(css);
+    expect(ranges).toHaveLength(2);
+    expect([...ranges[0]].map((code) => String.fromCodePoint(code)).join("")).toBe(first);
+    expect([...ranges[1]].map((code) => String.fromCodePoint(code)).join("")).toBe(rest);
+    expect(ranges[0].isDisjointFrom(ranges[1])).toBe(true);
+
+    const urls = [...css.matchAll(/src: url\("([^"]+)"\) format/g)].map((match) => match[1]);
+    expect(urls).toEqual(files.map((file) => `/_akan/fonts/${path.basename(file)}`));
+    expect(splitSrcs).toEqual({ [getFontFaces(fonts[0])[0].optimizedSrc]: urls[0] });
+    for (const file of files) expect((await tablesOf(file))?.axisRange("wght")).toEqual({ min: 400, max: 700 });
+    expect(warnings).toEqual([]);
+  }, 60_000);
+
+  test("holds together the letters the same font holds unsplit", async () => {
+    const { app } = await makeVariableApp(400, split, "안녕");
+    const { app: unsplitApp } = await makeVariableApp(400, ' subsets: ["latin", "ks-x-1001"],', "안녕");
+    const parts = await Promise.all((await optimize(app)).files.map(lettersOf));
+    const whole = await lettersOf((await optimize(unsplitApp)).files[0]);
+    expect(new Set(parts.join(""))).toEqual(new Set(whole));
+  }, 60_000);
+
+  test("writes the fallback face once", async () => {
+    const { app } = await makeVariableApp(400, split, "안녕");
+    const { app: unsplitApp } = await makeVariableApp(400, "", "안녕");
+    const { css } = await optimize(app);
+    const { css: unsplitCss } = await optimize(unsplitApp);
+    expect(sizeAdjusts(css)).toEqual(sizeAdjusts(unsplitCss));
+    expect(sizeAdjusts(css).length).toBeGreaterThan(0);
+  }, 60_000);
+
+  test("holds the letters of subsetFiles in the first file", async () => {
+    const { app, cwdPath } = await makeApp(
+      layoutWith(`\n    split: "auto",\n    subsets: ["latin-ext"],\n    subsetFiles: ["letters.txt"],`),
+    );
+    await writeFile(path.join(cwdPath, "letters.txt"), "é");
+    const { files } = await optimize(app);
+    expect(await lettersOf(files[0])).toBe(`${latin}é`);
+  });
+
+  test("stays one file under the declared URL when no letter is left for the second", async () => {
+    const { app } = await makeApp(layoutWith(`\n    split: "auto",`));
+    const { css, files, fonts, splitSrcs } = await optimize(app);
+    expect(files).toHaveLength(1);
+    expect(`/_akan/fonts/${path.basename(files[0])}`).toBe(getFontFaces(fonts[0])[0].optimizedSrc);
+    expect(css).not.toContain("unicode-range");
+    expect(splitSrcs).toEqual({});
+  });
+
+  test("a new letter in the source moves both files to new URLs, and any other edit reuses them", async () => {
+    const splitLayout = (text: string) =>
+      layoutWith(`\n    split: "auto",\n    subsets: ["latin-ext"],`) + `// ${text}\n`;
+    const { app, cwdPath, reusedCount } = await makeApp(splitLayout("é"));
+    const first = await optimize(app);
+    expect(first.files).toHaveLength(2);
+
+    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("éé e"));
+    await rm(path.join(cwdPath, ".akan/artifact"), { recursive: true, force: true });
+    const second = await optimize(app);
+    expect(reusedCount()).toBe(1);
+    expect(second).toEqual(first);
+    for (const file of second.files) expect(await Bun.file(file).exists()).toBe(true);
+
+    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("éè"));
+    const third = await optimize(app);
+    expect(reusedCount()).toBe(1);
+    expect(Object.keys(third.splitSrcs)).toEqual(Object.keys(first.splitSrcs));
+    expect(third.files.some((file) => first.files.includes(file))).toBe(false);
   });
 });

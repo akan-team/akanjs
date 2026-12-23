@@ -79,4 +79,13 @@ describe("FontCss.getPreloads", () => {
     expect(FontCss.getPreloads([pretendard(paths, { preload: false })])).toEqual([]);
     expect(FontCss.getPreloads([pretendard(paths, { optimize: false })])).toEqual([]);
   });
+
+  test("preloads the first file of a split face, once", () => {
+    const font = pretendard([{ src: "/fonts/Variable.woff2", weight: "400 700" }], { split: "auto" });
+    const [{ href: declared }] = FontCss.getPreloads([font]);
+    const served = "/_akan/fonts/pretendard-first.woff2";
+    expect(FontCss.getPreloads([font, font], { [declared]: served })).toEqual([{ href: served, type: "font/woff2" }]);
+    const unsplit = pretendard(font.paths);
+    expect(FontCss.getPreloads([unsplit])[0].href).not.toBe(declared);
+  });
 });

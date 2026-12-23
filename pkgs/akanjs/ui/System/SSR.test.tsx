@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
+import type { ReactFont } from "akanjs/client";
 import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { setTestEnv } from "../testHelpers.fixture";
@@ -71,5 +72,24 @@ describe("SSR.Wrapper", () => {
     const reserved = await htmlFor();
     expect(classOf(reserved, "topInsetContainer")).not.toContain("bg-transparent");
     expect(classOf(reserved, "bottomSafeArea")).not.toContain("pointer-events-none");
+  });
+
+  test("preloads the file the request names for a split font", async () => {
+    if (!requestStorage) throw new Error("request storage is unavailable");
+    const { getFontFaces } = await import("akanjs/client");
+    const { setRequestSplitFontSrcs } = await import("akanjs/fetch");
+    const font: ReactFont = { name: "brand", split: "auto", paths: [{ src: "/fonts/Brand.woff2", weight: "400 700" }] };
+    const html = await requestStorage.run(new Request("http://localhost/en/home"), async () => {
+      setRequestSplitFontSrcs({ [getFontFaces(font)[0].optimizedSrc]: "/_akan/fonts/brand-first.woff2" });
+      const page = (
+        <SSR.Wrapper appName="ssrtest" lang="en" path="/home" fonts={[font]}>
+          {null}
+        </SSR.Wrapper>
+      );
+      return new Response(await renderToReadableStream(page)).text();
+    });
+    expect([...html.matchAll(/rel="preload" href="([^"]+)"/g)].map((match) => match[1])).toEqual([
+      "/_akan/fonts/brand-first.woff2",
+    ]);
   });
 });
