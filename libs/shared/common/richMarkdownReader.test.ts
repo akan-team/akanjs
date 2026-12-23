@@ -158,6 +158,23 @@ describe("RichMarkdownReader on hostile text", () => {
     expect(paragraph.children?.map((node) => node.type)).toEqual(["text", "link", "text", "akan-mention"]);
   });
 
+  it("nests a list no deeper than a document is drawn, however far a line is indented", () => {
+    const depthOf = (node: Node): number => 1 + Math.max(0, ...(node.children ?? []).map(depthOf));
+    for (const markdown of [
+      `${" ".repeat(200_000)}- far`,
+      `${Array.from({ length: 2_000 }, (_, level) => `${" ".repeat(level)}- far`).join("\n")}`,
+    ]) {
+      const [list] = blocks(markdown);
+      expect(texts(list)).toContain("far");
+      expect(depthOf(list)).toBeLessThan(100);
+    }
+  });
+
+  it("reads an island nested past any document as the code it looks like", () => {
+    const island = `${'{"type":"quote","children":['.repeat(5_000)}${"]}".repeat(5_000)}`;
+    expect(blocks(`\`\`\`akan-node\n${island}\n\`\`\``)[0].type).toBe("code");
+  });
+
   // In a child, because a pattern that backtracks holds its thread and no test timeout can end it.
   it("takes time in proportion to the text", () => {
     const shapes: Record<string, string> = {

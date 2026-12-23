@@ -37,6 +37,8 @@ export class RichMarkdownReader {
     "akan-page-block",
   ]);
 
+  // Each level is two nodes deep, so a list at the limit still fits a document of `RichNode.maxDepth`.
+  static readonly #maxListDepth = Math.floor(RichNode.maxDepth / 2) - 5;
   static readonly #separator = /^\s*<!--.*-->\s*$/s;
   static readonly #fence = /^ {0,3}(`{3,}|~{3,})(.*)$/;
   static readonly #rule = /^ {0,3}([-*_])[ \t]*(\1[ \t]*){2,}$/;
@@ -172,14 +174,19 @@ export class RichMarkdownReader {
   #list() {
     const items: ListLine[] = [];
     const opening = RichMarkdownReader.#listItemOf(this.#lines[this.#at])?.indent ?? 0;
-    const indents = Array.from({ length: Math.floor(opening / 2) }, (_, level) => level * 2);
+    const outer = Math.min(Math.floor(opening / 2), RichMarkdownReader.#maxListDepth);
+    const indents = Array.from({ length: outer }, (_, level) => level * 2);
     while (this.#at < this.#lines.length) {
       const line = this.#lines[this.#at];
       const item = RichMarkdownReader.#listItemOf(line);
       if (item) {
         while (indents.length && (indents.at(-1) ?? 0) > item.indent) indents.pop();
         if (!indents.length || (indents.at(-1) ?? 0) < item.indent) indents.push(item.indent);
-        items.push({ ...item, depth: indents.length - 1, lines: [item.text] });
+        items.push({
+          ...item,
+          depth: Math.min(indents.length - 1, RichMarkdownReader.#maxListDepth),
+          lines: [item.text],
+        });
         this.#at += 1;
       } else if (/^\s+\S/.test(line) && !this.#startsBlock(this.#at)) {
         items.at(-1)?.lines.push(line.trim());
@@ -279,10 +286,13 @@ export class RichMarkdownReader {
     }
   }
 
-  static #isNode(value: unknown): value is object {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  static #isNode(value: unknown, depth = 0): value is object {
+    if (!value || typeof value !== "object" || Array.isArray(value) || depth > RichNode.maxDepth) return false;
     const { type, children } = value as IslandNode;
     if (typeof type !== "string" || !RichMarkdownReader.islandTypes.has(type)) return false;
-    return children === undefined || (Array.isArray(children) && children.every(RichMarkdownReader.#isNode));
+    return (
+      children === undefined ||
+      (Array.isArray(children) && children.every((child) => RichMarkdownReader.#isNode(child, depth + 1)))
+    );
   }
 }
