@@ -832,12 +832,11 @@ describe("AkanApp", () => {
 
       await expect(fetch(`http://127.0.0.1:${port}/stop-http`).then((res) => res.text())).resolves.toBe("stopping");
 
-      const unreachable = await waitFor(async () => {
+      const heldForRespawn = await waitFor(async () => {
         const res = await fetch(`http://127.0.0.1:${port}/after-stop`);
-        const text = await res.text();
-        return res.status === 503 ? text : null;
+        return (await Bun.file(counterPath).text()) === "2" ? `${res.status} ${await res.text()}` : null;
       });
-      expect(unreachable).toContain("upstream is unreachable");
+      expect(heldForRespawn).toBe("200 ok");
 
       const recovered = await waitForRestart(port);
 

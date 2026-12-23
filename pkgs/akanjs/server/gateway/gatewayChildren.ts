@@ -116,9 +116,10 @@ export class GatewayChildren {
   }
 
   //? Falls back rather than refusing: API traffic needs no worker, and a queued page waits for its respawn.
-  pickRenderingChild() {
-    const rendering = this.renderingCandidates();
-    return this.#roundRobin(rendering.length > 0 ? rendering : this.federationCandidates());
+  pickRenderingChild(except?: ChildState) {
+    const others = (candidates: ChildState[]) => (except ? candidates.filter((child) => child !== except) : candidates);
+    const rendering = others(this.renderingCandidates());
+    return this.#roundRobin(rendering.length > 0 ? rendering : others(this.federationCandidates()));
   }
 
   #roundRobin(candidates: ChildState[]) {
