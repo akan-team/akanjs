@@ -1173,7 +1173,8 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 스킴 핸들러와 에셋 서버는 번들 폴더를 루트로 서빙한다. `env.runtime.json`도 번들의 것을 쓴다. boot.json과 ACL은 바이너리의 것 그대로다.
   - 버리는 번들: 다른 `nativeApi`로 만든 번들과, 바이너리 빌드 시각(`updates.json`의 `embeddedSequence`)보다 오래된 번들. Capacitor는 새 바이너리가 설치되면 라이브 업데이트를 무조건 버린다(`CAPBridgeViewController.swift:18-29`, `Bridge.java:429-455`). akan-native는 이 규칙을 지문과 시각으로 좁혔다.
   - 플러그인 `@akanjs/native/plugins/updates`의 동작:
-    - `check`, `download`: 서명을 검증하고, 파일마다 sha256을 확인한다. 실행 중인 번들에 같은 파일이 있으면 복사하고 없으면 받는다. `bundles/<id>.partial`에 다 받은 뒤, 모든 파일이 그 크기로 있는지 보고 rename한다. 셸의 정리(`prune`)는 `.partial`을 지우지 않는다(받는 도중 notifyReady가 불리면 예전에는 지워졌다).
+    - `check`, `download`: 서명을 검증하고, 파일마다 sha256을 확인한다. 실행 중인 번들에 같은 파일이 있으면 복사하고 없으면 네 개씩 동시에 받는다(Android는 연결을 다시 쓴다). 실패한 파일은 세 번까지 다시 받는다. `bundles/<id>.partial`에 다 받은 뒤, 모든 파일이 그 크기로 있는지 보고 rename한다. 실패한 시도의 `.partial`은 남겨 두고, 다음 시도는 해시가 맞는 파일을 다시 받지 않는다. 다른 릴리스의 `.partial`은 지운다. 셸의 정리(`prune`)는 `.partial`을 지우지 않는다(받는 도중 notifyReady가 불리면 예전에는 지워졌다). 2026-12-23 실제 배포에서 파일 732개를 한 연결씩 차례로 받는 데 234초가 걸렸고, 파일 하나가 실패하면 전체를 처음부터 다시 받았다.
+    - `getState`: 앱에 든 번들이 돌 때 `sequence`는 0이 아니라 바이너리 빌드 시각(`embeddedSequence`)이다. 필수 업데이트를 sequence로 막는 앱이 새로 설치한 스토어 빌드를 옛 빌드로 보지 않게 한다.
     - `apply`: 지금 새 번들로 다시 로드한다.
     - `notifyReady`, `reset`
 - 앱(UP-1, macOS·Windows·Linux): 데스크톱 플러그인(Bun Worker)이 앱 전체를 바꾼다. macOS는 `.app`, Windows·Linux는 앱 폴더다.

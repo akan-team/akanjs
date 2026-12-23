@@ -16,7 +16,7 @@ import { useLiveValue } from "../../../packages/react/src/index.ts";
 export interface UpdateState {
   /** The downloaded bundle running now; null = the one inside the app. */
   bundle: string | null;
-  /** Its sequence (publish time, seconds); 0 for the app's own bundle. */
+  /** Its sequence (publish time, seconds); for the app's own bundle, the app's build time (`embeddedSequence`). */
   sequence: number;
   /**
    * Downloaded and verified, runs at the next launch or after apply(). Desktop: the app installs it as it quits, unless

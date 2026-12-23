@@ -13,6 +13,8 @@ import Foundation
 /// plugins/updater/src/updater.rs:1661-1708), nothing unsigned decides what gets served.
 final class UpdatesPlugin: UpdatesPluginSpec {
     static let id = "updates"
+    private static let fetchers = 4
+    private static let fileTries = 3
     private let context: AkanNativePluginContext
     private var downloading = false
     /// sha256 of files of the running bundle, by path (computed on demand, once).
@@ -78,7 +80,7 @@ final class UpdatesPlugin: UpdatesPluginSpec {
         let state = AkanNativeUpdates.readState()
         reply.resolve(UpdatesUpdateState(
             bundle: AkanNativeUpdates.active?.bundle,
-            sequence: AkanNativeUpdates.active?.sequence ?? 0,
+            sequence: AkanNativeUpdates.active?.sequence ?? config.embeddedSequence,
             pending: state.pending?.bundle,
             trial: AkanNativeUpdates.onTrial,
             rolledBack: state.rolledBack,
@@ -227,6 +229,41 @@ final class UpdatesPlugin: UpdatesPluginSpec {
         }
     }
 
+    /// A release file into a temporary file, tried `fileTries` times unless it is missing or the download was cancelled.
+    private static func fetchFile(_ file: ReleaseFile, _ base: String) async throws -> URL {
+        guard let url = URL(string: "\(base)/files/\(file.sha256)") else { throw Failure(code: .internalError, message: "bad file URL") }
+        var attempt = 1
+        while true {
+            do {
+                return try await download(url, size: file.size)
+            } catch let failure as Failure {
+                if failure.code == .notFound || attempt >= fileTries { throw Failure(code: failure.code, message: failure.message, report: .download) }
+            } catch {
+                if cancelled(error) { throw error }
+                if attempt >= fileTries { throw Failure(code: .internalError, message: "\(file.path): \(error.localizedDescription)", report: .download) }
+            }
+            try await Task.sleep(nanoseconds: 500_000_000 << UInt64(attempt))
+            attempt += 1
+        }
+    }
+
+    /// Whether an earlier attempt left this file whole in the staging folder.
+    private static func kept(_ destination: URL, _ file: ReleaseFile) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.intValue == file.size
+            && (try? hex(file: destination)) == file.sha256
+    }
+
+    /// Removes what an earlier attempt left in `staging` that this release does not list.
+    private static func prune(_ staging: URL, _ files: [ReleaseFile]) {
+        let listed = Set(files.map(\.path))
+        let root = staging.resolvingSymlinksInPath().path + "/"
+        guard let walk = FileManager.default.enumerator(at: staging, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
+        for case let url as URL in walk where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+            let path = url.resolvingSymlinksInPath().path
+            if !path.hasPrefix(root) || !listed.contains(String(path.dropFirst(root.count))) { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
     /// SHA-256 of a file, read in pieces.
     private static func hex(file: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: file)
@@ -347,40 +384,55 @@ final class UpdatesPlugin: UpdatesPluginSpec {
         error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
+    /// Fetches `fetchers` files at a time into bundles/<bundle>.partial, which a failed attempt leaves for the next one:
+    /// a file kept there counts once it matches its hash again, and a failed download is tried `fileTries` times.
     private func place(_ release: Release, _ config: AkanNativeUpdateConfig) async throws {
         let fm = FileManager.default
         let target = AkanNativeUpdates.bundleDirectory(release.bundle)
-        let staging = target.deletingLastPathComponent().appendingPathComponent("\(release.bundle).partial", isDirectory: true)
-        try? fm.removeItem(at: staging)
+        let folder = target.deletingLastPathComponent()
+        let staging = folder.appendingPathComponent("\(release.bundle).partial", isDirectory: true)
+        for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasSuffix(".partial") && name != staging.lastPathComponent {
+            try? fm.removeItem(at: folder.appendingPathComponent(name))
+        }
+        Self.prune(staging, release.files)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        let total = release.files.reduce(0) { $0 + $1.size }
+        let total = Double(release.files.reduce(0) { $0 + $1.size })
         var received = 0
         let events = UpdatesEvents(context)
+        var fetches: [ReleaseFile] = []
         for file in release.files {
             let destination = staging.appendingPathComponent(file.path)
             try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let local = localCopy(file) {
+            if !Self.kept(destination, file) {
+                guard let local = localCopy(file) else {
+                    fetches.append(file)
+                    continue
+                }
+                try? fm.removeItem(at: destination)
                 try fm.copyItem(at: local, to: destination)
-            } else {
-                guard let url = URL(string: "\(Self.base(config))/files/\(file.sha256)") else { throw Failure(code: .internalError, message: "bad file URL") }
-                let downloaded: URL
-                do {
-                    downloaded = try await Self.download(url, size: file.size)
-                } catch let failure as Failure {
-                    throw Failure(code: failure.code, message: failure.message, report: .download)
-                } catch {
-                    if Self.cancelled(error) { throw error }
-                    throw Failure(code: .internalError, message: "\(file.path): \(error.localizedDescription)", report: .download)
-                }
-                guard (try? Self.hex(file: downloaded)) == file.sha256 else {
-                    try? fm.removeItem(at: downloaded)
-                    try? fm.removeItem(at: staging)
-                    throw Failure(code: .internalError, message: "\(file.path) does not match its hash", report: .verify)
-                }
-                try fm.moveItem(at: downloaded, to: destination)
             }
             received += file.size
-            events.progress(UpdatesUpdateProgress(received: Double(received), total: Double(total)))
+            events.progress(UpdatesUpdateProgress(received: Double(received), total: total))
+        }
+        let base = Self.base(config)
+        try await withThrowingTaskGroup(of: (ReleaseFile, URL).self) { group in
+            var next = fetches.makeIterator()
+            for _ in 0..<Self.fetchers {
+                guard let file = next.next() else { break }
+                group.addTask { (file, try await Self.fetchFile(file, base)) }
+            }
+            while let (file, downloaded) = try await group.next() {
+                guard (try? Self.hex(file: downloaded)) == file.sha256 else {
+                    try? fm.removeItem(at: downloaded)
+                    throw Failure(code: .internalError, message: "\(file.path) does not match its hash", report: .verify)
+                }
+                let destination = staging.appendingPathComponent(file.path)
+                try? fm.removeItem(at: destination)
+                try fm.moveItem(at: downloaded, to: destination)
+                received += file.size
+                events.progress(UpdatesUpdateProgress(received: Double(received), total: total))
+                if let file = next.next() { group.addTask { (file, try await Self.fetchFile(file, base)) } }
+            }
         }
         // The shell checks the envelope against the files at every launch (AkanNativeUpdates.verified).
         try release.envelope.write(to: staging.appendingPathComponent("manifest.signed.json"))

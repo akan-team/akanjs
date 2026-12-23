@@ -75,7 +75,7 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions = {}): Deskt
         const current = ifRunning(u, state.trial) ?? ifRunning(u, state.current);
         return {
           bundle: current?.bundle ?? null,
-          sequence: current?.sequence ?? 0,
+          sequence: current?.sequence ?? c.embeddedSequence,
           pending: state.pending?.bundle ?? null,
           trial: u.onTrial || u.rollingBack,
           rolledBack: state.rolledBack ?? null,

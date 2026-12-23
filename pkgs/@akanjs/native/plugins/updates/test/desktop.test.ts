@@ -285,6 +285,13 @@ describe("desktop updates: the channel a server moves this device to", () => {
   });
 });
 
+describe("desktop updates: the state a page reads", () => {
+  test("an app no release installed reports its own build as the sequence it runs", async () => {
+    const { call } = await harness({ embeddedSequence: 1797899270 });
+    expect(await call("getState")).toMatchObject({ result: { bundle: null, sequence: 1797899270, trial: false } });
+  });
+});
+
 describe("desktop updates: the trial of a release that carries a server", () => {
   test("a server that never comes up rolls the release back at once and keeps it for another try", async () => {
     const server = fakeServer();
