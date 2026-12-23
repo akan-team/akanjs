@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -70,6 +70,27 @@ describe("CsrDevResolver before its resolution build", () => {
     });
     await prepassed.prepass();
     expect(prepassed.serializeRuntimeResolved()).toEqual({});
+  });
+
+  test("the resolution build writes a module its entries share once, and records only the entries' own imports", async () => {
+    const shared = "x".repeat(100_000);
+    await Bun.write(file("apps/demo/ui/shared.ts"), `export const shared = "${shared}";\n`);
+    const ids = Array.from({ length: 8 }, (_, index) => `apps/demo/ui/Sharing${index}.tsx`);
+    for (const id of ids)
+      await Bun.write(file(id), 'import { shared } from "./shared";\nexport const Sharing = () => shared;\n');
+    const prepassed = new CsrDevResolver({ paths, context, entryFiles: ids.map(file) });
+    const build = spyOn(Bun, "build");
+
+    await prepassed.prepass();
+
+    const built = await Promise.all(build.mock.results.map(({ value }) => value as ReturnType<typeof Bun.build>));
+    build.mockRestore();
+    const written = built.flatMap(({ outputs }) => outputs).reduce((bytes, { size }) => bytes + size, 0);
+    expect(written).toBeGreaterThan(shared.length);
+    expect(written).toBeLessThan(2 * shared.length);
+    expect(prepassed.serialize()).toEqual(
+      Object.fromEntries(ids.map((id) => [id, { "./shared": "apps/demo/ui/shared.ts" }])),
+    );
   });
 
   test("a relative import follows a file moved into a folder or renamed, which Bun's resolver cache does not", async () => {
