@@ -11,6 +11,18 @@ import type { QueryCompiler } from "./QueryCompiler";
 /** What an index does with a condition: holds its column at one value, at NULL, or reads a part of it. */
 type IndexTest = "value" | "null" | "part";
 
+interface ValueList {
+  path: string;
+  node: DocumentOperatorNode;
+  values: unknown[];
+}
+
+/** One query for each value of a list, whose pages an index gives in order once the sort leads with `lead`. */
+export interface EachValueQueries {
+  lead: string[];
+  queries: DocumentQuery[];
+}
+
 //? Postgres does not count `"removedAt" IS NULL` as one value, as SQLite does: an index led by such a column is in the
 //? order of the next one only for a sort that names both, and any other reads and sorts every live row for one page.
 export class LeadingNulls {
@@ -28,17 +40,63 @@ export class LeadingNulls {
    * That index holds every condition: past one it does not hold, rows are read one by one until enough of them match.
    */
   of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): string[] {
+    const tests = this.#testsOf(query);
+    return (tests && this.#servedBy(tests, sort)) ?? [];
+  }
+
+  /**
+   * A list of values breaks the order of the index that holds them: each value's rows are in order, all of them are
+   * not. Null where the page is in order as it is, or no index gives one value's rows in order either.
+   */
+  eachValueOf(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): EachValueQueries | null {
+    const tests = query && this.#testsOf(query);
+    if (!tests || this.#servedBy(tests, sort)) return null;
+    const [list, ...others] = LeadingNulls.#listsOf(query);
+    if (!list || others.length) return null;
+    const lead = this.#servedBy(new Map(tests).set(list.path, "value"), sort);
+    if (!lead) return null;
+    return { lead, queries: list.values.map((value) => LeadingNulls.#narrowed(query, list.node, value)) };
+  }
+
+  #testsOf(query: DocumentQuery | undefined): Map<string, IndexTest> | null {
+    const tests = new Map<string, IndexTest>([["removedAt", "null"]]);
+    return !query || this.#collect(query, tests) ? tests : null;
+  }
+
+  #servedBy(tests: Map<string, IndexTest>, sort: Record<string, 1 | -1>): string[] | null {
     const keys = Object.keys(sort);
     if (keys.at(-1) === "id") keys.pop();
-    if (!keys.length || new Set(Object.values(sort)).size > 1) return [];
-    const tests = new Map<string, IndexTest>([["removedAt", "null"]]);
-    if (query && !this.#collect(query, tests)) return [];
+    if (!keys.length || new Set(Object.values(sort)).size > 1) return null;
     for (const { fields, where } of this.#schema.indexes) {
       const isBuilt = !where && Object.values(fields).every((order) => order === 1 || order === -1);
       const lead = isBuilt ? LeadingNulls.#leadOf(Object.keys(fields), keys, tests) : null;
       if (lead) return lead;
     }
-    return [];
+    return null;
+  }
+
+  //? Values told apart by `Set` alone: two equal dates would have their rows read, and listed, twice.
+  static #listsOf(query: DocumentQuery): ValueList[] {
+    if (isDocumentQueryNode(query))
+      return query.kind === "all" ? query.queries.flatMap((part) => LeadingNulls.#listsOf(part)) : [];
+    return Object.entries(query).flatMap(([path, node]) => {
+      if (!isDocumentQueryNode(node) || node.kind !== "op" || node.op !== "oneOf" || !Array.isArray(node.value))
+        return [];
+      const values = [...new Set<unknown>(node.value)];
+      const isPlain =
+        values.every((value) => typeof value === "string") || values.every((value) => Number.isFinite(value));
+      return isPlain && values.length > 1 ? [{ path, node, values }] : [];
+    });
+  }
+
+  static #narrowed(query: DocumentQuery, list: DocumentOperatorNode, value: unknown): DocumentQuery {
+    if (isDocumentQueryNode(query))
+      return query.kind === "all"
+        ? { ...query, queries: query.queries.map((part) => LeadingNulls.#narrowed(part, list, value)) }
+        : query;
+    return Object.fromEntries(
+      Object.entries(query).map(([path, held]) => [path, held === list ? { ...list, op: "eq", value } : held]),
+    );
   }
 
   static #leadOf(columns: string[], keys: string[], tests: Map<string, IndexTest>): string[] | null {
