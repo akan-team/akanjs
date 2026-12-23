@@ -122,6 +122,10 @@ export class HostedApps {
     }
   }
 
+  leaving() {
+    for (const { apps } of this.#groups) for (const app of apps.values()) app.leaving();
+  }
+
   async stop(killAfterMs?: number) {
     this.#closed = true;
     await Promise.all(this.#groups.flatMap(({ apps }) => [...apps.values()].map((app) => app.stop(killAfterMs))));

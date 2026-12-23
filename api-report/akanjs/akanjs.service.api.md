@@ -377,6 +377,8 @@ export type AkanIpcMessage = {
     holds?: number;
     wakeAt?: null | number;
 } | {
+    type: "leaving";
+} | {
     type: "live.change";
     change: LiveChange;
     origin?: string;

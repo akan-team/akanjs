@@ -984,6 +984,44 @@ volumePermissions: { enabled: false }`}
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Notice before the port closes.</strong> After <code>SIGTERM</code> the server goes on
+                      answering for up to 3 seconds (<code>AKAN_STOP_NOTICE_MS</code>), less once nobody has asked for a
+                      second. <code>/_akan/app/ready</code> says 503 and every answer closes its connection, so a proxy
+                      that checks it sends the next request elsewhere. Have it check at least once a second.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>포트를 닫기 전에 먼저 알립니다.</strong> <code>SIGTERM</code>을 받은 서버는 최대 3초(
+                      <code>AKAN_STOP_NOTICE_MS</code>) 동안 계속 답하고, 1초 동안 요청이 없으면 더 일찍 닫습니다.
+                      그동안 <code>/_akan/app/ready</code>는 503을 돌려주고 모든 응답이 연결을 닫으므로, 이 경로를
+                      확인하는 프록시는 다음 요청을 다른 서버로 보냅니다. 적어도 1초에 한 번 확인하게 합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Under systemd, set KillMode=mixed.</strong> Its default signals every process at once, the
+                      page renderer too, which cuts the pages under way. <code>mixed</code> signals the main process and
+                      leaves the others to it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>systemd에서는 KillMode=mixed로 둡니다.</strong> 기본값은 페이지 렌더러를 포함한 모든
+                      프로세스에 한꺼번에 신호를 보내 진행 중인 페이지가 끊깁니다. <code>mixed</code>는 메인
+                      프로세스에만 신호를 보내고 나머지는 메인 프로세스에 맡깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>A 40-second grace period.</strong> On shutdown the server answers the requests it has
                       already taken for up to 15 seconds, then cleans up, 30 seconds in all (
                       <code>AKAN_SHUTDOWN_TIMEOUT_MS</code>). The extra 10 seconds keep SIGKILL from landing the moment

@@ -8,11 +8,14 @@ import { OrphanGroup } from "./orphanGroup";
 type ParentChannelOwner = Pick<AkanServer, "logger" | "shutdownTimeoutMs" | "stop" | "status">;
 
 export class ParentChannel {
+  static readonly #parentLeadsWithinMs = 500;
+
   readonly #owner: ParentChannelOwner;
   readonly #logger: Logger;
   readonly #logging: Pick<ServerLogging, "setMinSev">;
   readonly #webRouter: () => WebRouter | null;
   readonly #rscWorker: () => AkanRscWorkerStatus;
+  readonly #parentLeaving = Promise.withResolvers<void>();
   #parentGone: boolean = false;
   #orphanExiting = false;
 
@@ -31,6 +34,18 @@ export class ParentChannel {
 
   get gone() {
     return this.#parentGone;
+  }
+
+  /**
+   * Whether a signal this process got is the parent's to act on. systemd signals every process of a service at once, and
+   * a replica gone while the gateway still answers leaves the gateway with 503s; one signalled alone stops by itself.
+   */
+  async leadsStop(): Promise<boolean> {
+    if (!process.env.AKAN_CHILD_SOCKET || !process.send || !process.connected) return false;
+    return await Promise.race([
+      this.#parentLeaving.promise.then(() => true),
+      Bun.sleep(ParentChannel.#parentLeadsWithinMs).then(() => false),
+    ]);
   }
 
   register() {
@@ -87,7 +102,8 @@ export class ParentChannel {
     else if (message.type === "log.level") {
       this.#logging.setMinSev(message.minSev);
       this.#webRouter()?.setLogLevel(message.minSev);
-    } else if (message.type === "shutdown") {
+    } else if (message.type === "leaving") this.#parentLeaving.resolve();
+    else if (message.type === "shutdown") {
       void this.#owner
         .stop()
         .then(() => process.exit(0))

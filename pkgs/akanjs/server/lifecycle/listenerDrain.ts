@@ -1,4 +1,5 @@
 import { isDevHosted } from "../routing/devBuild";
+import { LeavingNotice } from "./leavingNotice";
 
 interface DrainOptions {
   budgetMs: number;
@@ -6,6 +7,8 @@ interface DrainOptions {
   reopen?: (port: number | undefined) => Bun.Server<unknown>;
   /** Answers with no end of their own, which nothing waits for. */
   endless?: () => number;
+  /** Has a server answer through the notice until it stops; without it a stop closes the port at once. */
+  announce?: (notice: LeavingNotice, bound: Bun.Server<unknown>) => void;
 }
 
 /** Closes a server's port and waits for the answers it still owes, so a stop cuts none of them short. */
@@ -18,14 +21,25 @@ export class ListenerDrain {
   }
 
   /** How many answers were still owed when the budget ran out. */
-  static async run(server: Bun.Server<unknown>, { budgetMs, reopen, endless = () => 0 }: DrainOptions) {
+  static async run(server: Bun.Server<unknown>, { budgetMs, reopen, endless = () => 0, announce }: DrainOptions) {
     const owedBy = (bound: Bun.Server<unknown>) => Math.max(0, bound.pendingRequests - endless());
-    if (!budgetMs || !owedBy(server)) return 0;
+    if (!budgetMs) return 0;
     const deadline = performance.now() + budgetMs;
     //? Read first: a stopped server no longer names its port.
     const { port } = server;
-    void server.stop();
-    const own = ListenerDrain.#attempt(() => reopen?.(port));
+    let own: Bun.Server<unknown> | undefined;
+    const close = () => {
+      if (!owedBy(server)) return;
+      void server.stop();
+      own = ListenerDrain.#attempt(() => reopen?.(port));
+    };
+    const notice = announce ? new LeavingNotice(LeavingNotice.msOf(budgetMs)) : null;
+    if (notice) {
+      announce?.(notice, server);
+      await notice.given();
+      await notice.stopUnread(close);
+    } else close();
+    if (notice && own) announce?.(notice, own);
     const settled = async (bound: Bun.Server<unknown>) => {
       while (owedBy(bound) && performance.now() < deadline) await Bun.sleep(ListenerDrain.#pollMs);
       return owedBy(bound);
@@ -33,9 +47,12 @@ export class ListenerDrain {
     const cut = await settled(server);
     if (!own) return cut;
     //? A proxy on this machine reaches the reopened port too, so what it sent meanwhile is finished as well.
-    void own.stop();
-    const cutLate = await settled(own);
-    void own.stop(true);
+    const late = own;
+    const closeLate = () => void late.stop();
+    if (notice) await notice.stopUnread(closeLate);
+    else closeLate();
+    const cutLate = await settled(late);
+    void late.stop(true);
     return cut + cutLate;
   }
 
