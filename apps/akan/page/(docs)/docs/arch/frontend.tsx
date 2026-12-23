@@ -616,6 +616,43 @@ export default page()
               </div>
             </div>
 
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>What a person does in between is kept.</strong> Once the page responds, the last press on
+                      each control runs, <code>onChange</code> runs for a field that was changed, and a form with{" "}
+                      <code>onSubmit</code> and no <code>action</code> is submitted. A link works all along.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>그 사이에 한 일은 사라지지 않습니다.</strong> 페이지가 반응하기 시작하면 컨트롤마다 마지막
+                      누름이 실행되고, 바뀐 필드의 <code>onChange</code>가 실행되고, <code>action</code> 없이{" "}
+                      <code>onSubmit</code>만 있는 폼이 제출됩니다. 링크는 처음부터 동작합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A replayed press is no user gesture.</strong> The browser may refuse a file picker, a
+                      popup or a clipboard write it asks for, so keep the control on screen for a second press.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>다시 실행된 누름은 사용자 제스처가 아닙니다.</strong> 그 누름이 여는 파일 선택창, 팝업,
+                      클립보드 쓰기는 브라우저가 막을 수 있으니, 다시 누를 수 있게 컨트롤을 화면에 남겨 두세요.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+
             <Docs.SubSubTitle>
               {l.trans({ en: "Send the shell first, stream the rest", ko: "셸을 먼저 보내고, 나머지는 스트리밍" })}
             </Docs.SubSubTitle>

@@ -38,6 +38,7 @@ import {
 import { pageErrorReporter } from "./rscClientErrors";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
 import { commitRscPatch, type RscPatchedResult, validateRscPatchForGuardedCommit } from "./rscClientPatch";
+import { RscEarlyInput } from "./rscEarlyInput";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { createInitialRscStream } from "./rscInlineStream";
 import {
@@ -771,7 +772,7 @@ const reportPageError = pageErrorReporter(() => currentRouterState?.routeId ?? n
 const rootOptions = isBuildBundle() ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError) : undefined;
 const hydrate = () => {
   for (const tag of document.head.querySelectorAll("script[data-akan-boot]")) tag.remove();
-  hydrateRoot(document, createElement(Root), rootOptions);
+  RscEarlyInput.hydrating(() => hydrateRoot(document, createElement(Root), rootOptions));
   scrollRestoration.restoreDocumentLoad();
 };
 //? Hydrating without the dictionary still beats a dead page: client components show their keys until a navigation
