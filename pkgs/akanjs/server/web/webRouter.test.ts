@@ -1007,6 +1007,32 @@ describe("WebRouter client assets", () => {
       }),
     );
   });
+
+  test("asks a proxy to read scripts and stylesheets whole, so pictures asked for later do not go between their pieces", async () => {
+    const files = {
+      "client/chunks/kept.js": "export const kept = 1;",
+      "styles/root.css": "a{color:red}",
+      "dict/en-abc.js": 'export const lang = "en";',
+      "fonts/brand.woff2": "font",
+    };
+    await withArtifactFiles({ "base-artifact.json": "{}", ...files }, () =>
+      withFullSsrCacheHarness(async ({ renderEnvRoutes }) => {
+        const buffered = await Promise.all(
+          Object.keys(files).map(async (name) => {
+            const route = renderEnvRoutes[`/_akan/${name.split("/")[0]}/*`];
+            const res = await route?.(new Request(`https://example.test/_akan/${name}`));
+            return [name, res?.status, res?.headers.get("X-Accel-Buffering")];
+          }),
+        );
+        expect(buffered).toEqual([
+          ["client/chunks/kept.js", 200, "yes"],
+          ["styles/root.css", 200, "yes"],
+          ["dict/en-abc.js", 200, "yes"],
+          ["fonts/brand.woff2", 200, null],
+        ]);
+      }),
+    );
+  });
 });
 
 describe("WebRouter dictionary assets", () => {
