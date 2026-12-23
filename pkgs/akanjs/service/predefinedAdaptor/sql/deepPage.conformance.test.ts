@@ -12,7 +12,7 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind, type SqlDriverOptions } from "../../../test/conformance";
-import { sentStatements } from "./sentStatements.fixture";
+import { queryPlanOf, sentQueries, sentStatements } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { FindManyOptions } from "./types";
 
@@ -111,6 +111,20 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
         expect([near.startsWith("WITH"), far.startsWith("WITH")]).toEqual([false, isDeep]);
         if (kind === "sqlite") expect(answered.startsWith("WITH")).toBe(isDeep);
       });
+
+    if (kind === "postgres")
+      for (const [name, query, options] of [shapes[0], shapes[1], shapes[2], shapes[3]])
+        test(`${name}: every page is read through the index in its order, and nothing else is sorted`, async () => {
+          for (const skip of [0, 300]) {
+            const [sent] = await sentQueries(driver, async () => {
+              await store.find(query, { ...options, skip, limit: 20 });
+            });
+            const plan = await queryPlanOf(driver, sent, ["bitmapscan", "sort"]);
+            expect(plan).toMatch(/Index Scan (?:Backward )?using/);
+            expect(plan).not.toMatch(/(?<!Incremental )Sort {2}\(/);
+            expect(plan).not.toContain("Filter:");
+          }
+        });
 
     test("a page far down, read in a transaction, holds the rows the transaction wrote", async () => {
       const before = await store.findIds({}, { skip: 120, limit: 3 });

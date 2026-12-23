@@ -18,6 +18,7 @@ import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
 import { DocumentRowCodec } from "./DocumentRowCodec";
 import { DocumentWriter } from "./DocumentWriter";
+import { LeadingNulls } from "./LeadingNulls";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";
@@ -25,6 +26,7 @@ import { RowWires } from "./RowWires";
 import { SqlTableSchema } from "./SqlTableSchema";
 import { type StoredRead, StoredRows } from "./StoredRows";
 import type {
+  AggregateSql,
   AkanSqlClient,
   AkanSqlStatement,
   DocumentDatabaseOwner,
@@ -90,7 +92,8 @@ export class SqlDocumentStore {
       logger,
     });
     this.#codec = new DocumentRowCodec(database, this.table, dialect, this.compiler);
-    this.#scope = new QueryScope(this.table, this.compiler, dialect);
+    const leadingNulls = dialect.name === "postgres" ? new LeadingNulls(schema, this.compiler) : null;
+    this.#scope = new QueryScope(this.table, this.compiler, dialect, leadingNulls);
     this.#rows = new StoredRows(this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
     this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
@@ -346,22 +349,13 @@ export class SqlDocumentStore {
   }
 
   async count(query?: DocumentQuery, options: DocumentScopeOptions = {}) {
-    const { where, params, joins } = this.#scope.safeQuery(query, "count", options);
-    const row = await this.#aggregate<{ count: number }>(
-      `SELECT count(*) as count FROM ${quoteIdent(this.table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
-      [...this.#scope.joinParams(joins), ...params],
-    );
+    const row = await this.#aggregate<{ count: number }>(this.#aggregates.count(query, options));
     return row?.count ?? 0;
   }
 
   /** The stored numbers at `path` added up over the live rows the query matches; 0 when none. */
   async sum(path: string, query?: DocumentQuery) {
-    const total = this.#aggregates.sumOf(path);
-    const { where, params, joins } = this.#scope.safeQuery(query, "sum", {});
-    const row = await this.#aggregate<{ total: number | string | null }>(
-      `SELECT ${total} as total FROM ${quoteIdent(this.table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
-      [...this.#scope.joinParams(joins), ...params],
-    );
+    const row = await this.#aggregate<{ total: number | string | null }>(this.#aggregates.sum(path, query));
     return Number(row?.total ?? 0);
   }
 
@@ -382,8 +376,9 @@ export class SqlDocumentStore {
       else accumulated.push({ key });
     }
     if (!accumulated.length) return result;
-    const { sql, params } = this.#aggregates.insight(accumulated, query);
-    const row = await this.#aggregate<Record<string, number | string | null>>(sql, params);
+    const row = await this.#aggregate<Record<string, number | string | null>>(
+      this.#aggregates.insight(accumulated, query),
+    );
     accumulated.forEach(({ key }, idx) => {
       result[key] = Number(row?.[`f${idx}`] ?? 0);
     });
@@ -416,9 +411,9 @@ export class SqlDocumentStore {
     return this.#rows.readAs(copy, { removedAt: (doc as Record<symbol, unknown>)[StoredRows.readRemoved] });
   }
 
-  async #aggregate<Row>(sql: string, params: unknown[]) {
+  async #aggregate<Row>({ sql, params, isSteady }: AggregateSql) {
     const read = async () => await this.prepareStmt(sql).get<Row>(...params);
-    return this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
+    return isSteady && this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
   }
 
   async #listed<Row>(columns: string, { tail, args, deep }: ReturnType<QueryScope["listQuery"]>) {

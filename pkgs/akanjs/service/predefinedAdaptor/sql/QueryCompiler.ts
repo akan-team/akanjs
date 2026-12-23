@@ -52,11 +52,12 @@ export class QueryCompiler {
   #compile(query: DocumentQuery | undefined, writtenLists: boolean): CompiledQuery {
     const joins: SearchJoin[] = [];
     const memberTests: string[] = [];
+    const raws: string[] = [];
     if (!query || (typeof query === "object" && !Array.isArray(query) && Object.keys(query).length === 0)) {
-      return { where: "1 = 1", params: [], joins, memberTests };
+      return { where: "1 = 1", params: [], joins, memberTests, raws };
     }
-    const compiled = this.compileNode(query, { joins, memberTests, conjunctive: true, writtenLists });
-    return { where: compiled.sql || "1 = 1", params: compiled.params, joins, memberTests };
+    const compiled = this.compileNode(query, { joins, memberTests, raws, conjunctive: true, writtenLists });
+    return { where: compiled.sql || "1 = 1", params: compiled.params, joins, memberTests, raws };
   }
 
   // Rows the keys tie on would come back in plan order, which varies per query: a row repeats or vanishes across
@@ -142,6 +143,7 @@ export class QueryCompiler {
       if (query.kind === "raw") {
         if (/[;]/.test(query.sql))
           throw new DocumentStoreError("invalidQuery", "Raw SQL query fragments must be a single statement fragment");
+        ctx.raws.push(query.sql);
         return { sql: `(${query.sql})`, params: query.params };
       }
       throw new DocumentStoreError("invalidQuery", "Operator nodes must be attached to a document path");

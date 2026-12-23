@@ -279,11 +279,19 @@ export interface CompiledQuery {
   joins: SearchJoin[];
   /** The array fields it tests for a member, a subquery on SQLite. */
   memberTests: string[];
+  /** Its `q.raw()` fragments, which may read the clock: its answer can change with nothing written. */
+  raws: string[];
+}
+
+export interface AggregateSql extends SqlFrag {
+  /** Whether it answers the same until something is written. */
+  isSteady: boolean;
 }
 
 export interface CompileContext {
   joins: SearchJoin[];
   memberTests: string[];
+  raws: string[];
   conjunctive: boolean;
   /** Each list value gets its own placeholder, where a query binds the whole list as one. */
   writtenLists: boolean;

@@ -15,6 +15,7 @@ import { PostgresUrl } from "./driver/postgresUrl";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
 import { PostgresInsightSession } from "./PostgresInsightSession";
+import { PostgresSteadyCounts, type SteadyAnswer } from "./PostgresSteadyCounts";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import { PostgresPlans } from "./statementPlans";
@@ -65,6 +66,10 @@ export class PostgresDatabase
     () => this.getConnection(),
     (position) => `$${position}`,
   );
+  readonly #steadyCounts = new PostgresSteadyCounts(async (sql, params, at, text) => {
+    const [answer] = await this.#client.askFor<SteadyAnswer>({ sql, params }, text, [at, ...params]);
+    return answer;
+  });
   #schemaTurn: Promise<void> = Promise.resolve();
   #schema = "public";
   #insightRole: string | null = null;
@@ -72,7 +77,7 @@ export class PostgresDatabase
 
   override async onInit() {
     const { default: postgres } = await import("postgres");
-    const options = this.#clientOptions();
+    const options = { ...this.#clientOptions(), onclose: () => this.#steadyCounts.forget() };
     this.#sql = this.config.url
       ? postgres(this.config.url, { ...options, ...PostgresUrl.poolSizeOf(this.config.url) })
       : postgres({
@@ -263,6 +268,11 @@ export class PostgresDatabase
     }
     await TransactionScope.runAfterCommit(context);
     return result;
+  }
+
+  async readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T> {
+    if (TransactionScope.live(this.#transaction)) return await read();
+    return await this.#steadyCounts.read(sql, params, read);
   }
 
   async afterCommit(fn: () => PromiseOrObject<void>, options: AfterCommitOptions = {}) {

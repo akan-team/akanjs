@@ -21,7 +21,7 @@ export class SteadyCounts {
   /** `read` runs its statement before it first waits, so no write falls between the version and the count. */
   async read<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T> {
     if (!this.#costly.has(sql)) return await this.#timed(sql, read);
-    const key = SteadyCounts.#keyOf(sql, params);
+    const key = SteadyCounts.keyOf(sql, params);
     if (key === null) return await read();
     const at = String(this.#version.values()[0]);
     if (at !== this.#keptAt) {
@@ -45,7 +45,7 @@ export class SteadyCounts {
   }
 
   //? JSON writes NaN and Infinity as null, which would answer one bound with another's count.
-  static #keyOf(sql: string, params: readonly unknown[]): string | null {
+  static keyOf(sql: string, params: readonly unknown[]): string | null {
     const isPlain = params.every(
       (param) =>
         param === null || typeof param === "string" || typeof param === "boolean" || Number.isFinite(param as number),

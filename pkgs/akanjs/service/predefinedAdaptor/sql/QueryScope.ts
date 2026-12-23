@@ -6,6 +6,7 @@ import {
   LiveRowScope,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import type { LeadingNulls } from "./LeadingNulls";
 import type { QueryCompiler } from "./QueryCompiler";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
@@ -17,21 +18,29 @@ interface PageTime {
 
 export class QueryScope {
   static readonly #deepSkip = 100;
+  static readonly #liveUnindexed = '+"removedAt" IS NULL';
+  static readonly #latest = { createdAt: -1 } as const;
   readonly #table: string;
   readonly #compiler: QueryCompiler;
   readonly #dialect: SqlDialect;
+  readonly #leadingNulls: LeadingNulls | null;
 
-  constructor(table: string, compiler: QueryCompiler, dialect: SqlDialect) {
+  constructor(table: string, compiler: QueryCompiler, dialect: SqlDialect, leadingNulls: LeadingNulls | null = null) {
     this.#table = table;
     this.#compiler = compiler;
     this.#dialect = dialect;
+    this.#leadingNulls = leadingNulls;
+  }
+
+  static isSteady(raws: string[]) {
+    return raws.every((raw) => raw === QueryScope.#liveUnindexed);
   }
 
   listQuery(query: DocumentQuery | undefined, options: FindManyOptions, operation = "find") {
     const { where, params, joins } = this.safeQuery(query, operation, options);
     const limitValue = Number(options.limit ?? 0);
     const skipValue = Number(options.skip ?? 0);
-    const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#orderBy(options.sort, joins)}`;
+    const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#pageOrder(query, options, joins)}`;
     const page = this.#page(limitValue, skipValue);
     const time = options.sample || joins.length ? null : QueryScope.#timeOf(options.sort);
     const isDeep = limitValue > 0 && Number.isSafeInteger(skipValue) && skipValue >= QueryScope.#deepSkip;
@@ -103,7 +112,7 @@ export class QueryScope {
   //? reads every live row sooner than five ids by primary key. The `+` keeps that index out of a read by a list of ids.
   #live(query: DocumentQuery | undefined) {
     return this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)
-      ? documentQueryHelper.raw('+"removedAt" IS NULL')
+      ? documentQueryHelper.raw(QueryScope.#liveUnindexed)
       : documentQueryHelper.empty("removedAt");
   }
 
@@ -135,6 +144,18 @@ export class QueryScope {
   // The JOIN precedes the WHERE in the text, so its bindings go first; a wrong order raises nothing, just wrong rows.
   joinParams(joins: SearchJoin[]) {
     return joins.flatMap((join) => join.params);
+  }
+
+  // Only for a page: a list read whole is not cut short by the index's order, so its plan is left as it was.
+  #pageOrder(query: DocumentQuery | undefined, { sort, limit, withRemoved }: FindManyOptions, joins: SearchJoin[]) {
+    const order = this.#orderBy(sort, joins);
+    if (!this.#leadingNulls || !Number(limit ?? 0) || withRemoved || joins.length) return order;
+    const keys: Record<string, 1 | -1> = sort && Object.keys(sort).length ? sort : QueryScope.#latest;
+    const [direction] = Object.values(keys);
+    const lead = this.#leadingNulls.of(query, keys);
+    return [...lead.map((path) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), direction)), order].join(
+      ", ",
+    );
   }
 
   // Scores sort best-first ascending (bm25 is negative; Postgres negates its rank), `id` keeping paging stable on ties.

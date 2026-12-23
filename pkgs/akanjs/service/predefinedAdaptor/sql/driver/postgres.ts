@@ -42,6 +42,11 @@ const timed = async <T extends readonly MaybeRow[]>(
   }
 };
 
+interface SentQuery {
+  sql: string;
+  params: readonly unknown[];
+}
+
 class PostgresStatement implements AkanSqlStatement, SentStatement {
   readonly shape: StatementShape;
   constructor(
@@ -80,6 +85,12 @@ export class PostgresAkanClient implements AkanSqlClient {
   }
   prepare(sql: string): AkanSqlStatement {
     return new PostgresStatement(this.client, sql, this.planner);
+  }
+  /** Sends `text`, and is measured and explained as the statement it answers for. */
+  async askFor<Row>({ sql, params }: SentQuery, text: string, bound: unknown[]): Promise<Row[]> {
+    const statement = new PostgresStatement(this.client, sql, this.planner);
+    const { sql: positional, params: values } = toPostgresSql(text, bound);
+    return (await timed(statement, params, this.client.unsafe(positional, bindings(values), prepared))) as Row[];
   }
   async close() {
     if ("end" in this.client) await this.client.end();

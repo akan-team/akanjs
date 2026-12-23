@@ -1,8 +1,13 @@
-import { baseDocumentColumns, type DocumentQuery, documentQueryHelper } from "akanjs/document";
+import {
+  baseDocumentColumns,
+  type DocumentQuery,
+  documentQueryHelper,
+  type DocumentScopeOptions,
+} from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { QueryCompiler } from "./QueryCompiler";
-import type { QueryScope } from "./QueryScope";
-import type { SqlDialect, SqlFrag } from "./types";
+import { QueryScope } from "./QueryScope";
+import type { AggregateSql, SqlDialect } from "./types";
 import { quoteIdent } from "./values";
 
 /** One field of an insight: a count, or the sum of `sum`, over the rows `condition` also matches. */
@@ -31,8 +36,19 @@ export class AggregateQuery {
     return this.#dialect.sumOf(path);
   }
 
+  count(query: DocumentQuery | undefined, options: DocumentScopeOptions): AggregateSql {
+    const rows = this.#rows(query, "count", options);
+    return { ...rows, sql: `SELECT count(*) as count ${rows.sql}` };
+  }
+
+  sum(path: string, query: DocumentQuery | undefined): AggregateSql {
+    const total = this.sumOf(path);
+    const rows = this.#rows(query, "sum");
+    return { ...rows, sql: `SELECT ${total} as total ${rows.sql}` };
+  }
+
   /** One statement answering every field over the live rows `query` matches, the n-th as column `f<n>`. */
-  insight(fields: AccumulatedField[], query?: DocumentQuery): SqlFrag {
+  insight(fields: AccumulatedField[], query?: DocumentQuery): AggregateSql {
     //* A sum reads every row's document, so a condition tested on that read costs nothing more. With counts alone the
     //* read may stay inside an index, and a condition of its own may be served by another: each keeps its own read.
     const readsDocuments = fields.some(({ sum, condition }) => sum !== undefined && !condition);
@@ -40,28 +56,40 @@ export class AggregateQuery {
     const select = `SELECT ${columns.map(({ sql }, idx) => `${sql} AS ${quoteIdent(`f${idx}`)}`).join(", ")}`;
     const params = columns.flatMap((column) => column.params);
     const rows = columns.find((column) => column.rows)?.rows;
-    return rows ? { sql: `${select} ${rows.sql}`, params: [...params, ...rows.params] } : { sql: select, params };
+    const isSteady = columns.every((column) => column.isSteady);
+    return rows
+      ? { sql: `${select} ${rows.sql}`, params: [...params, ...rows.params], isSteady }
+      : { sql: select, params, isSteady };
   }
 
   #column(
     field: AccumulatedField,
     query: DocumentQuery | undefined,
     readsDocuments: boolean,
-  ): SqlFrag & { rows?: SqlFrag } {
+  ): AggregateSql & { rows?: AggregateSql } {
     const aggregate = field.sum === undefined ? "count(*)" : this.sumOf(field.sum);
-    if (!field.condition) return { sql: aggregate, params: [], rows: this.#rows(query, field) };
-    const rows = this.#rows(documentQueryHelper.all(query ?? {}, field.condition), field);
+    const operation = field.sum === undefined ? "count" : "sum";
+    if (!field.condition) {
+      const rows = this.#rows(query, operation);
+      return { sql: aggregate, params: [], isSteady: rows.isSteady, rows };
+    }
+    const rows = this.#rows(documentQueryHelper.all(query ?? {}, field.condition), operation);
     const condition = this.#compiler.compile(field.condition);
     if (readsDocuments && field.sum === undefined && !condition.joins.length)
-      return { sql: `count(*) FILTER (WHERE ${condition.where})`, params: condition.params };
-    return { sql: `(SELECT ${aggregate} ${rows.sql})`, params: rows.params };
+      return { ...rows, sql: `count(*) FILTER (WHERE ${condition.where})`, params: condition.params };
+    return { ...rows, sql: `(SELECT ${aggregate} ${rows.sql})` };
   }
 
-  #rows(query: DocumentQuery | undefined, { sum }: AccumulatedField): SqlFrag {
-    const { where, params, joins } = this.#scope.safeQuery(query, sum === undefined ? "count" : "sum", {});
+  #rows(
+    query: DocumentQuery | undefined,
+    operation: "count" | "sum",
+    options: DocumentScopeOptions = {},
+  ): AggregateSql {
+    const { where, params, joins, raws } = this.#scope.safeQuery(query, operation, options);
     return {
       sql: `FROM ${quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
       params: [...this.#scope.joinParams(joins), ...params],
+      isSteady: QueryScope.isSteady(raws),
     };
   }
 }
