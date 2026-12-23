@@ -87,6 +87,53 @@ describe("ClientEntriesBundler", () => {
   });
 });
 
+describe("ClientEntriesBundler compile hint", () => {
+  const firstLinesOf = async (command: "production" | "dev", routed: boolean) => {
+    const root = await realTempRoot();
+    const [large, small] = [path.join(root, "Large.tsx"), path.join(root, "Small.tsx")];
+    await writeText(large, `export const Large = ${JSON.stringify("large ".repeat(6_000))};\n`);
+    await writeText(small, 'export const Small = "small";\n');
+    const parts = [
+      { entry: large, file: large, names: ["Large"] },
+      { entry: small, file: small, names: ["Small"] },
+    ];
+    const app = {
+      name: "demo",
+      cwdPath: path.join(root, "app"),
+      dist: { cwdPath: path.join(root, "dist") },
+      workspace: { workspaceRoot: root },
+      getConfig: async () => ({ optimizeImports: [] }),
+      getPublicEnv: () => ({}),
+    } as never;
+    const first = new Map([
+      ["/large", [large]],
+      ["/small", [small]],
+    ]);
+    const bundle = () =>
+      new ClientEntriesBundler({
+        app,
+        entries: routed ? [] : [large, small],
+        roots: routed ? ClientRouteRoots.plan(parts, { first }) : [],
+        buildTarget: BuildTarget[command](app),
+      }).bundle();
+    await bundle();
+    const { entryOutputsByAbsPath } = await bundle();
+    return Promise.all(
+      [large, small].map(async (entry) => {
+        const [output = ""] = entryOutputsByAbsPath.get(entry) ?? [];
+        return (await Bun.file(output).text()).split("\n").filter((line) => line === "//# allFunctionsCalledOnLoad")
+          .length;
+      }),
+    );
+  };
+
+  for (const routed of [true, false])
+    test(`${routed ? "a route's" : "a vendor's"} large file asks Chrome to compile all of it as it downloads, in a build only`, async () => {
+      expect(await firstLinesOf("production", routed)).toEqual([1, 0]);
+      expect(await firstLinesOf("dev", routed)).toEqual([0, 0]);
+    }, 30_000);
+});
+
 describe("ClientEntriesBundler metafile", () => {
   const withFlag = async (flag: string | undefined, run: () => Promise<void>) => {
     const shellFlag = process.env.AKAN_BUILD_METAFILE;
