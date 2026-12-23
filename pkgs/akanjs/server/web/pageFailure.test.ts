@@ -14,10 +14,12 @@ const unset = { endpoint: null, accountId: null, digest: null };
 
 let reported: [Error, ErrorReportContext][] = [];
 const quiet: { mockRestore: () => void }[] = [];
+let logged: string[] = [];
 const listen = () => {
   reported = [];
+  logged = [];
   ErrorReporting.use((error, context) => void reported.push([error, context]));
-  quiet.push(spyOn(Logger.prototype, "error").mockImplementation(() => undefined));
+  quiet.push(spyOn(Logger.prototype, "error").mockImplementation((message) => void logged.push(String(message))));
 };
 afterEach(() => {
   ErrorReporting.use(null);
@@ -49,13 +51,14 @@ describe("an error in the server's HTML render of a page", () => {
     await RequestTrace.run(trace, () => renderHtml(clientComponent, req));
     await ErrorReporting.flush();
 
+    expect(logged).toHaveLength(1);
     expect(reported).toHaveLength(1);
     const [error, context] = reported[0] ?? [];
     expect(AkanError.is(error, "notInitialized")).toBe(true);
     expect(context).toEqual({ ...unset, source: "render", traceId: trace.traceId, routeId: "/:lang/orders/:orderId" });
   });
 
-  test("is left to the RSC worker's report when a server component raised it, which its digest tells", async () => {
+  test("is left to the RSC worker's report and log line when a server component raised it, which its digest tells", async () => {
     listen();
     const serverComponent = `${boundary('"$L1"')}1:E{"digest":"a1b2c3d4","name":"Error","message":"row 42 had no price","stack":[],"env":"Server"}\n`;
     const html = await renderHtml(serverComponent, new Request("https://shop.test/en/orders/7"));
@@ -63,6 +66,7 @@ describe("an error in the server's HTML render of a page", () => {
 
     expect(html).toContain("Loading");
     expect(reported).toEqual([]);
+    expect(logged).toEqual([]);
   });
 });
 

@@ -134,17 +134,22 @@ export class ByteStreamAnswer {
       );
     }
     let failed = false;
+    let cancelled = false;
+    const left = () => cancelled || gone.aborted || abandoned.aborted;
     const body = new ReadableStream<Uint8Array>(
       {
         pull: async (controller) => {
           try {
             const { value, done } = first ?? (await reader.read());
             first = null;
+            //? Bun has already closed the body of a caller who left, and a second close or a chunk throws.
+            if (left()) return release();
             if (!done) return controller.enqueue(value);
             release();
             controller.close();
           } catch (error) {
             release();
+            if (left()) return;
             //? The head is out, so the caller sees a broken transfer and only this line says why.
             context.adaptor.logger.error(`${context.key} stopped streaming: ${String(error)}`);
             failed = true;
@@ -155,6 +160,7 @@ export class ByteStreamAnswer {
           }
         },
         cancel: async (reason) => {
+          cancelled = true;
           release();
           if (!failed) await reader.cancel(reason);
         },

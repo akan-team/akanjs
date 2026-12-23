@@ -46,7 +46,9 @@ export class HttpExecutionContext<Appended = unknown> {
     const hasUploadArgs = hasBodyArgs && endpointInfo.args.some((arg) => arg.type === "body" && arg.argRef === Upload);
     if (body && endpointInfo.type === "mutation" && hasBodyArgs && this.req.body) {
       if (hasUploadArgs) {
-        const formData = await this.req.formData();
+        const formData = await this.req.formData().catch(() => {
+          throw new Exception.BadRequest("The request body is not a whole multipart form");
+        });
         //? Prototype-free: a field named `__proto__` would otherwise swap the record's prototype, not add a key.
         this.body = Object.create(null) as RuntimeRecord;
         for (const [key, value] of formData.entries()) {
