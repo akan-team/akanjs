@@ -90,6 +90,7 @@ class StreamEndpoint extends endpoint(ServiceModel.from(StreamService), ({ query
   ),
   failsFirst: query(ByteStream, { guards: [Public] }).exec(() => new Source({ failAt: 0 }).stream),
   failsLater: query(ByteStream, { guards: [Public] }).exec(() => new Source({ failAt: 3 }).stream),
+  trickles: query(ByteStream, { guards: [Public] }).exec(() => new Source({ hangAt: 1 }).stream),
   slowStart: query(ByteStream, { guards: [Public], timeout: 80 }).exec(() => new Source({ hangAt: 0 }).stream),
   slowHandler: query(ByteStream, { guards: [Public], timeout: 40 }).exec(async () => {
     const { stream } = new Source();
@@ -121,6 +122,17 @@ const clientOf = (surface: keyof typeof ports) => {
   const signal = { byteStreamTest: FetchSerializer.serializeServiceSignal(StreamEndpoint) };
   const client = new FetchClient(`http://127.0.0.1:${ports[surface]}/api`, {}, signal);
   return client.handler as unknown as StreamFetch;
+};
+
+const errorLines = async (run: () => Promise<void>) => {
+  const lines: string[] = [];
+  const remove = Logger.addSink(({ record }) => void lines.push(record.message), { minLevel: "error" });
+  try {
+    await run();
+  } finally {
+    remove();
+  }
+  return lines;
 };
 
 const until = async (holds: () => boolean) => {
@@ -320,6 +332,19 @@ for (const surface of surfaces)
       expect(await until(() => second.cancelled)).toBe(true);
     });
 
+    test("logs nothing of a caller who left while the source was still working on the next bytes", async () => {
+      const lines = await errorLines(async () => {
+        const response = await clientOf(surface).trickles();
+        const source = Source.last;
+        const reader = response.body?.getReader();
+        await reader?.read();
+        await reader?.cancel();
+        expect(await until(() => source.cancelled)).toBe(true);
+        await Bun.sleep(50);
+      });
+      expect(lines).toEqual([]);
+    });
+
     test("answers what fails before the first byte as the endpoint's error", async () => {
       await expect(clientOf(surface).failsFirst()).rejects.toMatchObject({ statusCode: 500 });
       await expect(clientOf(surface).file(path.join(root, "gone.bin"))).rejects.toMatchObject({ statusCode: 500 });
@@ -327,9 +352,14 @@ for (const surface of surfaces)
     });
 
     test("breaks a transfer whose source fails later, instead of ending it short or leaving it open", async () => {
-      const broken = await Promise.all(Array.from({ length: 8 }, async () => await clientOf(surface).failsLater()));
-      const endings = await Promise.allSettled(broken.map(async (response) => await response.bytes()));
-      expect(endings.map(({ status }) => status)).toEqual(broken.map(() => "rejected"));
+      const lines = await errorLines(async () => {
+        const broken = await Promise.all(Array.from({ length: 8 }, async () => await clientOf(surface).failsLater()));
+        const endings = await Promise.allSettled(broken.map(async (response) => await response.bytes()));
+        expect(endings.map(({ status }) => status)).toEqual(broken.map(() => "rejected"));
+      });
+      expect(lines.filter((line) => line.includes("stopped streaming"))).toEqual(
+        Array.from({ length: 8 }, () => "failsLater stopped streaming: Error: disk failed at 3"),
+      );
     }, 20_000);
 
     test("holds the deadline to the first byte, and cancels what missed it", async () => {
