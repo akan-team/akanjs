@@ -1,0 +1,302 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { MetafileOutput } from "./clientBuildTypes";
+import { ClientChunkLinker } from "./clientChunkLinker";
+import { ClientRouteRoots } from "./clientRouteRoots";
+
+const roots: string[] = [];
+afterAll(async () => {
+  await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true })));
+});
+
+interface LinkFixture {
+  files: Record<string, string>;
+  /** The parts each route loads first, as `file#name`. */
+  routes: Record<string, string[]>;
+  late?: string[];
+  minify?: boolean;
+}
+
+const link = async ({ files, routes, late = [], minify = true }: LinkFixture) => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "akan-link-")));
+  roots.push(root);
+  const source = (name: string) => path.join(root, "src", name);
+  await Promise.all(Object.entries(files).map(([name, text]) => Bun.write(source(name), text)));
+  const partOf = (reference: string) => {
+    const [name = "", exported = ""] = reference.split("#");
+    return { entry: source(name), file: source(name), names: [exported] };
+  };
+  const plan = ClientRouteRoots.plan([...new Set([...Object.values(routes).flat(), ...late])].map(partOf), {
+    first: new Map(
+      Object.entries(routes).map(([route, held]) => [route, held.map((reference) => partOf(reference).entry)]),
+    ),
+  });
+  const rootFiles = new Map(plan.map((held, index) => [source(`root-${index}.js`), held]));
+  await Promise.all([...rootFiles].map(([file, held]) => Bun.write(file, ClientRouteRoots.source(held))));
+  const builtDir = path.join(root, "built");
+  const outdir = path.join(root, "out");
+  const result = await Bun.build({
+    entrypoints: [...rootFiles.keys()],
+    root: path.join(root, "src"),
+    outdir: builtDir,
+    target: "browser",
+    splitting: true,
+    minify,
+    metafile: true,
+    naming: { entry: "[name]-[hash].[ext]", chunk: "chunks/[hash].[ext]" },
+  });
+  const outputs = new Map(
+    Object.entries(result.metafile?.outputs ?? {}).map(([file, info]) => [
+      path.resolve(builtDir, file),
+      info as MetafileOutput,
+    ]),
+  );
+  const absOf = (input: string) => path.resolve(process.cwd(), input);
+  const linked = await ClientChunkLinker.link({
+    builtDir,
+    outdir,
+    outputs,
+    inputs: result.metafile?.inputs ?? {},
+    absOf,
+    roots: new Map(
+      [...outputs].flatMap(([file, { entryPoint }]) => {
+        const held = entryPoint ? rootFiles.get(absOf(entryPoint)) : undefined;
+        return held ? [[file, held] as const] : [];
+      }),
+    ),
+    minify,
+  });
+  const referenceOf = (reference: string) => {
+    const [name = "", exported = ""] = reference.split("#");
+    const found = linked.references.get(`${source(name)}#${exported}`);
+    if (!found) throw new Error(`${reference} was not found`);
+    return found;
+  };
+  const filesOf = (references: string[]) => {
+    const reached = new Set(references.map((reference) => referenceOf(reference).chunk));
+    for (const file of reached)
+      for (const { path: imported, kind } of linked.outputs.get(file)?.imports ?? [])
+        if (kind !== "dynamic-import") reached.add(imported);
+    return [...reached];
+  };
+  return {
+    linked,
+    builtCount: outputs.size,
+    referenceOf,
+    filesOf,
+    /** Loads the references one after another in a process of its own, and gives what the page printed. */
+    run: async (references: string[], then = "") => {
+      const page = path.join(root, `page-${Bun.randomUUIDv7()}.js`);
+      const loads = references.map((reference, index) => {
+        const { chunk, name } = referenceOf(reference);
+        return `const m${index} = (await import(${JSON.stringify(chunk)}))[${JSON.stringify(name)}];`;
+      });
+      await Bun.write(page, `globalThis.log = [];\n${loads.join("\n")}\n${then}\nconsole.info(JSON.stringify(log));\n`);
+      const child = Bun.spawn([process.execPath, "--no-env-file", page], { stdout: "pipe", stderr: "pipe" });
+      const [out, error] = await Promise.all([
+        Bun.readableStreamToText(child.stdout),
+        Bun.readableStreamToText(child.stderr),
+        child.exited,
+      ]);
+      if (child.exitCode !== 0) throw new Error(error);
+      return JSON.parse(out) as string[];
+    },
+  };
+};
+
+const sharedOf = (outputs: ReadonlyMap<string, MetafileOutput>) =>
+  [...outputs].find(([, { inputs = {} }]) => Object.keys(inputs).some((input) => input.endsWith("/big.js")))?.[0] ?? "";
+
+const says = (name: string, imports: string[] = [], body = "") =>
+  [...imports.map((file) => `import ${JSON.stringify(file)};`), `log.push(${JSON.stringify(name)});`, body].join("\n");
+
+describe("ClientChunkLinker", () => {
+  test("finds every reference in the chunk holding it, under the name it has there", async () => {
+    const { run, filesOf } = await link({
+      files: {
+        "a.js":
+          'import { mark } from "./shared.js";\nexport const A = () => "a " + mark();\nexport default () => "a default";\n',
+        "b.js": 'import { mark } from "./shared.js";\nexport default () => "b " + mark();\n',
+        "shared.js": 'export const mark = () => "shared";\n',
+      },
+      routes: {
+        "/a": ["a.js#A", "a.js#default"],
+        "/b": ["b.js#default"],
+        "/ab": ["a.js#A", "a.js#default", "b.js#default"],
+      },
+    });
+
+    expect(await run(["a.js#A", "a.js#default", "b.js#default"], "log.push(m0(), m1(), m2());")).toEqual([
+      "a shared",
+      "a default",
+      "b shared",
+    ]);
+    expect(filesOf(["a.js#A"]).length).toBeLessThanOrEqual(2);
+  });
+
+  for (const minify of [true, false])
+    test(`runs what a module imports for effect first, in the order it is written${minify ? "" : ", unminified"}`, async () => {
+      const { run } = await link({
+        files: {
+          "setup.js": says("setup"),
+          "register.js": says("register", ["./setup.js"]),
+          "a.js": says("a", ["./register.js", "./theme.js"], "export const A = 1;"),
+          "b.js": says("b", ["./register.js"], "export const B = 1;"),
+          "theme.js": says("theme"),
+        },
+        routes: { "/a": ["a.js#A"], "/b": ["b.js#B"], "/ab": ["a.js#A", "b.js#B"] },
+        minify,
+      });
+
+      expect(await run(["a.js#A"])).toEqual(["setup", "register", "theme", "a"]);
+      expect(await run(["b.js#B"])).toEqual(["setup", "register", "b"]);
+      expect(await run(["a.js#A", "b.js#B"])).toEqual(["setup", "register", "theme", "a", "b"]);
+    });
+
+  test("a file re-exporting another's component still runs what only it imports, whichever file that is in", async () => {
+    const kit = {
+      "button.js": "log.push('button');\nexport const Button = () => 'button';\n",
+      "boot.js": says("boot"),
+      "kit.js": 'import "./boot.js";\nexport { Button } from "./button.js";\n',
+      "other.js": 'import { Button } from "./button.js";\nexport const Other = () => Button();\n',
+      "extra.js": "export const Extra = 1;\n",
+    };
+    const inEntry = await link({ files: kit, routes: { "/kit": ["kit.js#Button"], "/other": ["other.js#Other"] } });
+    const inChunk = await link({
+      files: kit,
+      routes: { "/kit": ["kit.js#Button"], "/kits": ["kit.js#Button", "extra.js#Extra"], "/other": ["other.js#Other"] },
+    });
+
+    expect((await inEntry.run(["kit.js#Button"], "log.push(m0());")).toSorted()).toEqual(["boot", "button", "button"]);
+    expect(await inChunk.run(["kit.js#Button"], "log.push(m0());")).toEqual(["boot", "button", "button"]);
+    for (const { run } of [inEntry, inChunk])
+      expect(await run(["other.js#Other"], "log.push(m0());")).toEqual(["button", "button"]);
+  });
+
+  for (const minify of [true, false])
+    test(`joins the small chunks lazy code splits off, and a lazy import still finds its module${minify ? "" : ", unminified"}`, async () => {
+      const lazyCount = 4;
+      const names = Array.from({ length: lazyCount }, (_, index) => `l${index}`);
+      const { run, linked, builtCount, filesOf } = await link({
+        files: {
+          ...Object.fromEntries(names.map((name) => [`${name}.js`, `export const ${name} = () => "${name} lib";\n`])),
+          ...Object.fromEntries(
+            names.map((name) => [
+              `lazy-${name}.js`,
+              `import { ${name} } from "./${name}.js";\nexport const open = () => "lazy " + ${name}();\n`,
+            ]),
+          ),
+          "page.js": [
+            ...names.map((name) => `import { ${name} } from "./${name}.js";`),
+            `export const Page = async () => [${names.map((name) => `${name}()`).join(", ")}, ...(await Promise.all([`,
+            ...names.map((name) => `  import("./lazy-${name}.js").then((loaded) => loaded.open()),`),
+            "]))];",
+          ].join("\n"),
+          "menu.js": `export const Menu = () => [${names.map((name) => `import("./lazy-${name}.js")`).join(", ")}];\n`,
+        },
+        routes: { "/page": ["page.js#Page"], "/menu": ["menu.js#Menu"] },
+        minify,
+      });
+
+      expect(linked.outputs.size).toBeLessThan(builtCount);
+      const files = filesOf(["page.js#Page"]).map((file) => Object.keys(linked.outputs.get(file)?.inputs ?? {}));
+      expect(files).toHaveLength(3);
+      expect(files.filter((inputs) => inputs.length === lazyCount)).toHaveLength(1);
+      expect(await run(["page.js#Page"], "log.push(...(await m0()));")).toEqual([
+        ...names.map((name) => `${name} lib`),
+        ...names.map((name) => `lazy ${name} lib`),
+      ]);
+    });
+
+  test("a lazy chunk is told of the files it needs that the page has not loaded", async () => {
+    const big = `/* ${"x".repeat(10)} */ export const big = ${JSON.stringify("y".repeat(20_000))};\n`;
+    const { linked, referenceOf, run } = await link({
+      files: {
+        "big.js": big,
+        "one.js": 'import { big } from "./big.js";\nexport const one = () => big;\n',
+        "two.js": 'import { big } from "./big.js";\nexport const two = () => big + 2;\n',
+        "page.js": 'export const Page = () => [import("./one.js"), import("./two.js")];\n',
+      },
+      routes: { "/page": ["page.js#Page"] },
+    });
+
+    const text = await Bun.file(referenceOf("page.js#Page").chunk).text();
+    const table = text.match(/__akanChunks\(import\.meta\.url,(\[[^\]]*\]),(\[\[.*?\]\])\);/);
+    const ids = JSON.parse(table?.[1] ?? "[]") as string[];
+    const nodes = JSON.parse(table?.[2] ?? "[]") as [string, ...number[]][];
+    const files = new Set([...linked.outputs.keys()].map((file) => path.basename(file)));
+    expect(ids).toHaveLength(3);
+    for (const [file] of nodes) expect(files.has(path.basename(file))).toBe(true);
+    expect(nodes.filter(([, ...needed]) => needed.length === 1)).toHaveLength(2);
+    for (const id of ids) expect(files.has(`${id}.js`)).toBe(true);
+
+    const asked = await run(
+      ["page.js#Page"],
+      `globalThis.document = { head: { appendChild: ({ href }) => log.push(href.href) }, createElement: () => ({}), querySelector: () => null };
+      const loaded = await Promise.all(m0());
+      log.push(loaded.map((held) => Object.keys(held).join()).join());`,
+    );
+    expect(asked).toEqual([Bun.pathToFileURL(sharedOf(linked.outputs)).href, "one,two"]);
+  });
+
+  test("records a file that only re-exports under the chunk that serves it", async () => {
+    const { linked, referenceOf } = await link({
+      files: {
+        "button.js": "export const Button = () => 'button';\n",
+        "boot.js": says("boot"),
+        "kit.js": 'import "./boot.js";\nexport { Button } from "./button.js";\n',
+        "other.js": 'import { Button } from "./button.js";\nexport const Other = () => Button();\n',
+        "extra.js": "export const Extra = 1;\n",
+      },
+      routes: {
+        "/kit": ["kit.js#Button"],
+        "/kits": ["kit.js#Button", "extra.js#Extra"],
+        "/other": ["other.js#Other"],
+      },
+    });
+    const holding = [...linked.outputs].flatMap(([file, { inputs = {} }]) =>
+      Object.keys(inputs).some((input) => input.endsWith("/kit.js")) ? [file] : [],
+    );
+
+    expect(holding).toEqual([referenceOf("kit.js#Button").chunk]);
+  });
+
+  test("a change renames the files leading to it and leaves the others cached", async () => {
+    const build = async (mark: string) => {
+      const { linked, referenceOf } = await link({
+        files: {
+          "a.js": 'import { mark } from "./mark.js";\nexport const A = () => mark;\n',
+          "mark.js": `export const mark = ${JSON.stringify(mark)};\n`,
+          "b.js": 'import { mark } from "./mark.js";\nexport const B = () => [mark];\n',
+          "c.js": 'export const C = () => "c";\n',
+        },
+        routes: { "/a": ["a.js#A"], "/b": ["b.js#B"], "/c": ["c.js#C"] },
+      });
+      expect(linked.outputs.size).toBeGreaterThan(3);
+      return ["a.js#A", "b.js#B", "c.js#C"].map((reference) => path.basename(referenceOf(reference).chunk));
+    };
+    const [before, same, after] = [await build("one"), await build("one"), await build("two")];
+
+    expect(same).toEqual(before);
+    expect(after[0]).not.toBe(before[0] ?? "");
+    expect(after[1]).not.toBe(before[1] ?? "");
+    expect(after[2]).toBe(before[2] ?? "");
+  });
+
+  test("a component no route loads first is in no file a route loads", async () => {
+    const { run, filesOf } = await link({
+      files: {
+        "a.js": 'export const A = () => "a";\n',
+        "late.js": 'export const Late = () => "late-marker";\n',
+      },
+      routes: { "/a": ["a.js#A"] },
+      late: ["late.js#Late"],
+    });
+
+    const texts = await Promise.all(filesOf(["a.js#A"]).map((file) => Bun.file(file).text()));
+    expect(texts.join("")).not.toContain("late-marker");
+    expect(await run(["late.js#Late"], "log.push(m0());")).toEqual(["late-marker"]);
+  });
+});

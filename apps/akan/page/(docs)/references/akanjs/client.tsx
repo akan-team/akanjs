@@ -1033,8 +1033,8 @@ export default page()
         key: "split",
         type: '"auto"',
         desc: l.trans({
-          en: "Cuts each file in two. The first holds Latin, the letters your app's own source uses and those in `subsetText` / `subsetFiles`, and is the one preloaded. The second holds the rest of `subsets`, and a browser fetches it once a page shows one of its letters. The build writes the `unicode-range` of both. With `subset: false` it does nothing.",
-          ko: "파일마다 둘로 나눕니다. 첫 파일에는 라틴 문자, 앱 소스에 나오는 글자, `subsetText` / `subsetFiles`의 글자가 들어가고, preload도 이 파일만 합니다. 둘째 파일에는 `subsets`의 나머지 글자가 들어가며, 그 글자가 화면에 나올 때 브라우저가 받습니다. 두 파일의 `unicode-range`는 빌드가 계산합니다. `subset: false`면 아무 일도 하지 않습니다.",
+          en: "Cuts each file in two: the letters your app's source uses, preloaded, and the rest, fetched when a page shows one.",
+          ko: "파일마다 둘로 나눕니다. 앱 소스에 나오는 글자는 미리 받고, 나머지는 그 글자가 화면에 나올 때 받습니다.",
         }),
       },
       {

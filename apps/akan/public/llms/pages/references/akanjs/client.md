@@ -508,7 +508,7 @@ Font / createFont
 
 - subsets (string[], default ["latin"]): Character sets to keep, such as `latin` or `ks-x-1001` for Korean.
 
-- split ("auto"): Cuts each file in two. The first holds Latin, the letters your app's own source uses and those in `subsetText` / `subsetFiles`, and is the one preloaded. The second holds the rest of `subsets`, and a browser fetches it once a page shows one of its letters. The build writes the `unicode-range` of both. With `subset: false` it does nothing.
+- split ("auto"): Cuts each file in two: the letters your app's source uses, preloaded, and the rest, fetched when a page shows one.
 
 - subset (false): Skips subsetting. The file is only converted to woff2.
 

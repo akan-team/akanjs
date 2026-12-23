@@ -114,9 +114,9 @@ describe("which entries keep the whole runtime because per module made a page no
     ]);
     const sizes = await new RouteRuntimePays().sizesOf(
       {
-        entryOutputAbsByAbsPath: new Map([
-          ["Board", board],
-          ["Memo", memo],
+        entryOutputsByAbsPath: new Map([
+          ["Board", [board]],
+          ["Memo", [memo]],
         ]),
         graph: {
           importsByModule: new Map(),
