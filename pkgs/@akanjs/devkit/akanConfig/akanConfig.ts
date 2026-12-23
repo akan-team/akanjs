@@ -125,8 +125,9 @@ export interface LibContributions {
   bin?: { lib: string; bin: AkanBinConfig }[];
   workers?: LibWorkers[];
   docker: LibDockerConfig;
-  /** Keep globs rewritten to the app's own `public/`, where `akan sync` mounts each lib's assets. */
+  /** Both rewritten to the app's own `public/`, where `akan sync` mounts each lib's assets. */
   keepFonts?: string[];
+  webOnly?: string[];
 }
 
 const emptyLibContributions = (): LibContributions => ({
@@ -136,6 +137,7 @@ const emptyLibContributions = (): LibContributions => ({
   workers: [],
   docker: { preRuns: [], installRuns: [], postRuns: [] },
   keepFonts: [],
+  webOnly: [],
 });
 
 const normalizePackageNames = (names: unknown, owner: string): string[] => {
@@ -145,8 +147,8 @@ const normalizePackageNames = (names: unknown, owner: string): string[] => {
   return [...new Set(names.map((name: string) => name.trim()))];
 };
 
-const normalizeKeepFonts = (keepFonts: string[] | undefined) => [
-  ...new Set((keepFonts ?? []).map((glob) => glob.trim().replace(/^\/+/, "")).filter(Boolean)),
+const normalizePublicGlobs = (globs: string[] | undefined) => [
+  ...new Set((globs ?? []).map((glob) => glob.trim().replace(/^\/+|\/+$/g, "")).filter(Boolean)),
 ];
 
 class LibConfigRefusal extends Error {}
@@ -242,8 +244,12 @@ export class AkanAppConfig implements AppConfigResult {
     this.assets = {
       pruneFonts: config?.assets?.pruneFonts ?? true,
       keepFonts: [
-        ...normalizeKeepFonts(config?.assets?.keepFonts as string[] | undefined),
+        ...normalizePublicGlobs(config?.assets?.keepFonts as string[] | undefined),
         ...(libContributions.keepFonts ?? []),
+      ],
+      webOnly: [
+        ...normalizePublicGlobs(config?.assets?.webOnly as string[] | undefined),
+        ...(libContributions.webOnly ?? []),
       ],
     };
     this.syncPageLibs = (config?.syncPageLibs as string[] | boolean | undefined) ?? false;
@@ -574,6 +580,9 @@ export class AkanAppConfig implements AppConfigResult {
       keepFonts: libConfigs.flatMap((libConfig) =>
         (libConfig?.assets.keepFonts ?? []).map((glob) => `libs/${libConfig?.lib.name}/${glob}`),
       ),
+      webOnly: libConfigs.flatMap((libConfig) =>
+        (libConfig?.assets.webOnly ?? []).map((glob) => `libs/${libConfig?.lib.name}/${glob}`),
+      ),
     };
   }
   #resolveProductionDependencyVersion(lib: string) {
@@ -721,7 +730,10 @@ export class AkanLibConfig implements LibConfigResult {
       installRuns: config?.docker?.installRuns ?? [],
       postRuns: config?.docker?.postRuns ?? [],
     };
-    this.assets = { keepFonts: normalizeKeepFonts(config?.assets?.keepFonts as string[] | undefined) };
+    this.assets = {
+      keepFonts: normalizePublicGlobs(config?.assets?.keepFonts as string[] | undefined),
+      webOnly: normalizePublicGlobs(config?.assets?.webOnly as string[] | undefined),
+    };
     this.plugins = plugins;
   }
   static async from(lib: Lib, { bustImportCache = false }: { bustImportCache?: boolean } = {}) {

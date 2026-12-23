@@ -1356,6 +1356,22 @@ describe("AkanAppConfig lib docker runs", () => {
   });
 });
 
+describe("AkanAppConfig assets", () => {
+  test("holds an app's own paths, and a lib's under the folder its public files are mounted at", async () => {
+    const config = await loadExtAppConfig(
+      "akan-config-assets-",
+      "export default { assets: { webOnly: ['/downloads/', 'press/**/*.zip', 'downloads'], keepFonts: ['fonts/A.woff2'] } };\n",
+      "export default { assets: { webOnly: ['skills'], keepFonts: ['fonts/B.woff2'] } };\n",
+    );
+
+    expect(config.assets).toEqual({
+      pruneFonts: true,
+      keepFonts: ["fonts/A.woff2", "libs/extlib/fonts/B.woff2"],
+      webOnly: ["downloads", "press/**/*.zip", "libs/extlib/skills"],
+    });
+  });
+});
+
 describe("AkanAppConfig trustedDependencies and bin", () => {
   const sha256 = "b".repeat(64);
   const libBin = { ffmpeg: { "linux-x64": { url: "https://files.test/ffmpeg.tar.xz", sha256, file: "bin/ffmpeg" } } };

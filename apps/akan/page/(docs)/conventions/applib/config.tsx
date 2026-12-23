@@ -167,8 +167,8 @@ export default page()
           {
             name: "assets",
             desc: l.trans({
-              en: "Which fonts the build prunes from its `public/` copy. A library sets `keepFonts` only.",
-              ko: "빌드가 `public/` 복사본에서 폰트를 덜어내는 방식입니다. 라이브러리는 `keepFonts`만 씁니다.",
+              en: "Which fonts the build prunes from its `public/` copy, and which files stay out of native apps. A library sets `keepFonts` and `webOnly` only.",
+              ko: "빌드가 `public/` 복사본에서 덜어낼 폰트와 네이티브 앱에 넣지 않을 파일입니다. 라이브러리는 `keepFonts`와 `webOnly`만 씁니다.",
             }),
             marks: appAndLib,
           },
@@ -2699,6 +2699,14 @@ export default config;`}
                       desc: l.trans({
                         en: "Globs against the library's own `public/` whose fonts survive pruning.",
                         ko: "정리 대상에서 빼 둘 폰트를 라이브러리 자신의 `public/` 기준 glob으로 적습니다.",
+                      }),
+                      marks: { deps: true, others: false },
+                    },
+                    {
+                      name: "assets.webOnly",
+                      desc: l.trans({
+                        en: "Files of the library's own `public/` that no phone or desktop app carries.",
+                        ko: "라이브러리 자신의 `public/`에서 폰·데스크톱 앱에 넣지 않을 파일입니다.",
                       }),
                       marks: { deps: true, others: false },
                     },
