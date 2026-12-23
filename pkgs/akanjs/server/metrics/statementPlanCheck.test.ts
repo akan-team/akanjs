@@ -1,8 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { Logger, type LogRecord } from "akanjs/common";
 import { createDocumentQueryHelper, DocumentSchema } from "akanjs/document";
 import { StatementFingerprint, StatementProbe } from "akanjs/service";
+import { searchConfConstant, searchConfDatabase } from "../../service/predefinedAdaptor/search.conformance.fixture";
+import type { SqlDocumentStore } from "../../service/predefinedAdaptor/sql/SqlDocumentStore";
+import { SqlitePlans } from "../../service/predefinedAdaptor/sql/statementPlans";
 import { runTraced, SignalTrace } from "../../signal/trace";
+import { ConformanceEnv } from "../../test/conformance";
 import { statementMetrics, StatementStat } from "./statementMetrics";
 import { openStatementModel, type StatementModel } from "./statementModel.fixture";
 import { StatementPlanCheck } from "./statementPlanCheck";
@@ -78,6 +82,21 @@ describe("dev query-plan check", () => {
     statementMetrics.planCheck = new StatementPlanCheck([ignoredScan]);
     await traced("memoByScore", async () => await large.Memo.count({ score: q.gte(6) } as never));
     expect(records).toEqual([]);
+  });
+
+  test("asks for no plan while a search index is filled, which changes the schema once per model at boot", async () => {
+    statementMetrics.planCheck = new StatementPlanCheck();
+    const explain = spyOn(SqlitePlans.prototype, "explain");
+    const driver = await ConformanceEnv.openSqlDriver("sqlite");
+    try {
+      const database = driver.database as unknown as { getStore: (...args: unknown[]) => SqlDocumentStore };
+      await database.getStore(searchConfConstant, searchConfDatabase, new DocumentSchema()).ensure();
+      await settle();
+      expect(explain).not.toHaveBeenCalled();
+    } finally {
+      explain.mockRestore();
+      await driver.close();
+    }
   });
 
   test("checks each filter of a shared fingerprint, so an unindexed field is found after an indexed one", async () => {
