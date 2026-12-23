@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { resetEnvCache, SLICE_META } from "akanjs/base";
+import { Logger } from "akanjs/common";
 import { ConstantRegistry, type ProtoFile, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
 import { formUploadOf } from "./formUploadOf";
@@ -48,7 +49,8 @@ const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) =>
   const uploads: Deferred[] = [];
   const reads: string[] = [];
   const fileStatus = new Map<string, string>();
-  const reading: { hold: boolean } = { hold: false };
+  const reading: { hold: boolean; failures: number } = { hold: false, failures: 0 };
+  const saving: { fails: boolean } = { fails: false };
   const saved: unknown[] = [];
   const postSets: unknown[] = [];
   const sent: unknown[] = [];
@@ -60,6 +62,7 @@ const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) =>
         uploads.push({ resolve, reject });
       }),
     createUpPost: async (data: unknown) => {
+      if (saving.fails) throw new Error("the server is restarting");
       saved.push(data);
       return { id: "saved", ...(data as object) };
     },
@@ -70,6 +73,10 @@ const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) =>
     upFile: (id: string) => {
       reads.push(id);
       if (reading.hold) return new Promise(() => undefined);
+      if (reading.failures > 0) {
+        reading.failures -= 1;
+        return Promise.reject(new Error("the network blinked"));
+      }
       return Promise.resolve(fileOf(id, fileStatus.get(id) ?? "active"));
     },
   };
@@ -98,6 +105,7 @@ const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) =>
     reads,
     fileStatus,
     reading,
+    saving,
     saved,
     postSets,
     UpPostStore,
@@ -173,11 +181,11 @@ describe("upload<Field>On<Model> pending state", () => {
   test("check<Model>Submitable keeps submit disabled while an upload is in flight", async () => {
     const { instance, uploads, state } = makeInstance();
     const done = instance.do.uploadImageOnUpPost(picked);
-    await instance.do.checkUpPostSubmitable();
+    await instance.do.checkUpPostSubmitable(false);
     expect(state().upPostSubmit.disabled).toBe(true);
     uploads[0]?.resolve([fileOf("f1")]);
     await done;
-    await instance.do.checkUpPostSubmitable();
+    await instance.do.checkUpPostSubmitable(false);
     expect(state().upPostSubmit.disabled).toBeFalsy();
   });
 
@@ -445,6 +453,27 @@ describe("formUploadOf", () => {
   });
 });
 
+describe("submit<Model>", () => {
+  test("stops loading when the save fails, and keeps what was decided about the button meanwhile", async () => {
+    const { instance, saving, state } = makeInstance();
+    await instance.do.setTitleOnUpPost("typed");
+    await instance.do.checkUpPostSubmitable(false);
+    expect(state().upPostSubmit).toEqual({ disabled: false, loading: false, times: 0 });
+
+    saving.fails = true;
+    const failing = instance.do.submitUpPost();
+    expect(state().upPostSubmit.loading).toBe(true);
+    await expect(failing).rejects.toThrow("the server is restarting");
+    expect(state().upPostSubmit).toEqual({ disabled: false, loading: false, times: 0 });
+
+    saving.fails = false;
+    const landing = instance.do.submitUpPost();
+    await instance.do.checkUpPostSubmitable(true);
+    await landing;
+    expect(state().upPostSubmit).toEqual({ disabled: true, loading: false, times: 1 });
+  });
+});
+
 describe("upload status poll", () => {
   const flush = async () => {
     for (let i = 0; i < 4; i++) await Promise.resolve();
@@ -477,6 +506,39 @@ describe("upload status poll", () => {
     jest.advanceTimersByTime(3000);
     await flush();
     expect(state().upPostForm.images[0].status).toBe("active");
+  });
+
+  test("asks again after a read that failed, and gives up only with its last attempt", async () => {
+    jest.useFakeTimers();
+    const warn = spyOn(Logger, "warn").mockImplementation(() => undefined);
+    try {
+      const { instance, uploads, reads, reading, fileStatus, state } = makeInstance();
+      fileStatus.set("f1", "active");
+      reading.failures = 1;
+      const done = instance.do.uploadImageOnUpPost(picked);
+      uploads[0]?.resolve([fileOf("f1", "uploading")]);
+      await done;
+      for (let tick = 0; tick < 3; tick += 1) {
+        jest.advanceTimersByTime(3000);
+        await flush();
+      }
+      expect(state().upPostForm.image.status).toBe("active");
+      expect(reads).toHaveLength(2);
+      expect(warn).not.toHaveBeenCalled();
+
+      reading.failures = Number.POSITIVE_INFINITY;
+      const again = instance.do.uploadImageOnUpPost(picked);
+      uploads[1]?.resolve([fileOf("f2", "uploading")]);
+      await again;
+      for (let tick = 0; tick < 50; tick += 1) {
+        jest.advanceTimersByTime(3000);
+        await flush();
+      }
+      expect(reads.filter((id) => id === "f2")).toHaveLength(40);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("a poll write keeps another field's upload in flight", async () => {
