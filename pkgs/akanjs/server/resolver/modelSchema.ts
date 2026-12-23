@@ -8,6 +8,16 @@ import {
   type SaveEventType,
 } from "akanjs/document";
 
+// Rows tie on any other key, a field most of them leave empty above all, and come back by id: an index that ends before
+// it has every tied row read and sorted for one page.
+const untiedSortKeys = new Set(["createdAt", "updatedAt", "id"]);
+const indexedSortOf = (sortFields: [string, 1 | -1][]): [string, 1 | -1][] => {
+  const [lastKey, direction] = sortFields[sortFields.length - 1];
+  return untiedSortKeys.has(lastKey) || sortFields.some(([key]) => key === "id")
+    ? sortFields
+    : [...sortFields, ["id", direction]];
+};
+
 export const modelSchemaOf = (constant: ConstantModel, database: DatabaseModel): DocumentSchema => {
   const schema = new DocumentSchema();
   database.model._onSchema(schema as any);
@@ -18,7 +28,7 @@ export const modelSchemaOf = (constant: ConstantModel, database: DatabaseModel):
     if (!sort || typeof sort !== "object") continue;
     const sortFields = Object.entries(sort as Record<string, 1 | -1>);
     if (!sortFields.length) continue;
-    const fields = Object.fromEntries([["removedAt", 1] as const, ...sortFields]);
+    const fields = Object.fromEntries([["removedAt", 1] as const, ...indexedSortOf(sortFields)]);
     const key = Object.keys(fields).join(",");
     if (indexedSortFieldKeys.has(key)) continue;
     indexedSortFieldKeys.add(key);
