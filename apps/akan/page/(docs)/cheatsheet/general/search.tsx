@@ -649,6 +649,77 @@ export class ProductObject extends via(ProductInput, (field) => ({
                 })}
               </li>
             </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Searching One Tenant", ko: "한 테넌트 안에서 찾기" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Every model shares one text index, yet a search narrowed to one organization, room or owner should
+                    not pay for all the others. SQLite reads the matching rows of that value alone when two things hold:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    텍스트 인덱스는 모든 모델이 함께 쓰지만, 한 조직이나 방, 소유자로 좁힌 검색이 나머지 몫까지 치를
+                    이유는 없습니다. 아래 두 조건이 맞으면 SQLite는 그 값에 속한 행만 읽습니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The field leads one of the model's indexes,</strong> as <code>org</code> does in{" "}
+                      <code>{"schema.index({ org: 1, createdAt: -1 })"}</code>. <code>removedAt</code> and the other
+                      base columns before it do not count. The field is an <code>ID</code>, a relation or a plain{" "}
+                      <code>String</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>그 필드가 모델 인덱스의 맨 앞에 있습니다.</strong>{" "}
+                      <code>{"schema.index({ org: 1, createdAt: -1 })"}</code>의 <code>org</code>가 그렇습니다. 앞에
+                      놓인 <code>removedAt</code> 같은 기본 컬럼은 세지 않습니다. 필드는 <code>ID</code>나 관계, 일반{" "}
+                      <code>String</code>이어야 합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The filter holds it to a value,</strong> or to a list of up to 64, beside the search:{" "}
+                      <code>{"q.all({ org: orgId }, q.search(text))"}</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>필터가 검색과 나란히 그 필드의 값을 정합니다.</strong> 값 하나 또는 64개까지의 목록이면
+                      됩니다: <code>{"q.all({ org: orgId }, q.search(text))"}</code>.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Any other search finds the same documents, only slower in a large table. A <code>trigram</code>{" "}
+                    tokenizer gains less, and Postgres picks the tenant's rows out by itself.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    그 밖의 검색도 찾는 문서는 같고, 큰 테이블에서 느릴 뿐입니다. <code>trigram</code> 토크나이저에서는
+                    이득이 작고, Postgres는 스스로 그 테넌트의 행을 골라 읽습니다.
+                  </span>
+                ),
+              })}
+            </div>
             <Docs.SubSubTitle>{l.trans({ en: "Ordering", ko: "정렬" })}</Docs.SubSubTitle>
             <Docs.Table
               stacked
@@ -1037,17 +1108,19 @@ export class ProductObject extends via(ProductInput, (field) => ({
                   en: (
                     <span>
                       <strong>
-                        <code>schema.index()</code> has nothing to do with search.
+                        <code>schema.index()</code> makes no field searchable.
                       </strong>{" "}
-                      Even <code>{'schema.index({ name: "text" })'}</code> builds an ordinary lookup index.
+                      <code>{'schema.index({ name: "text" })'}</code> builds nothing and warns at boot; only a{" "}
+                      <code>text</code> role does.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        <code>schema.index()</code>는 검색과 무관합니다.
+                        <code>schema.index()</code>로는 검색 대상이 되지 않습니다.
                       </strong>{" "}
-                      <code>{'schema.index({ name: "text" })'}</code>라고 써도 일반 조회 인덱스만 만듭니다.
+                      <code>{'schema.index({ name: "text" })'}</code>는 아무것도 만들지 않고 부팅 때 경고만 남깁니다.
+                      검색 대상은 <code>text</code> 역할로만 정합니다.
                     </span>
                   ),
                 })}

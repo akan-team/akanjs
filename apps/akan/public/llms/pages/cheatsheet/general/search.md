@@ -126,6 +126,16 @@ How input is matched
 
 **Blank input matches nothing.** An empty search box never turns into a full listing.
 
+Searching One Tenant
+
+Every model shares one text index, yet a search narrowed to one organization, room or owner should not pay for all the others. SQLite reads the matching rows of that value alone when two things hold:
+
+**The field leads one of the model's indexes,** as `org` does in `schema.index({ org: 1, createdAt: -1 })`. `removedAt` and the other base columns before it do not count. The field is an `ID`, a relation or a plain `String`.
+
+**The filter holds it to a value,** or to a list of up to 64, beside the search: `q.all({ org: orgId }, q.search(text))`.
+
+Any other search finds the same documents, only slower in a large table. A `trigram` tokenizer gains less, and Postgres picks the tenant's rows out by itself.
+
 Ordering
 
 When sort is
@@ -200,7 +210,7 @@ Where `q.search()` cannot go, and what else tends to surprise people:
 
 **Not in query-level writes.** The model's `updateOne` / `updateMany` / `removeOne` / `removeMany` and the generated `updateBySearch` / `removeBySearch` family refuse it (the error names `updateOneByQuery` or `updateManyByQuery`), because a bulk write cannot join the index.
 
-**`schema.index()` has nothing to do with search.** Even `schema.index({ name: "text" })` builds an ordinary lookup index.
+**`schema.index()` makes no field searchable.** `schema.index({ name: "text" })` builds nothing and warns at boot; only a `text` role does.
 
 **Removed documents leave the index,** soft deletes included, and a restored one comes back.
 

@@ -260,7 +260,11 @@ describe("SearchIndex.join", () => {
   test("joins text up to the term and length limits, as it did before them", async () => {
     const index = await build();
     const atLimit = index.join(queryOf(words(DEFAULT_SEARCH_MAX_TERMS)));
-    expect(atLimit?.params).toEqual([Fts5SearchEngine.matchExpression(words(DEFAULT_SEARCH_MAX_TERMS)), "searchTest"]);
+    const columns = ["title", "desc", "tag", "filter"] as const;
+    expect(atLimit?.params).toEqual([
+      Fts5SearchEngine.matchExpression(words(DEFAULT_SEARCH_MAX_TERMS), { columns }),
+      "searchTest",
+    ]);
     expect(index.join(queryOf("x".repeat(DEFAULT_SEARCH_MAX_LENGTH)))).not.toBeNull();
   });
 

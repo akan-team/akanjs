@@ -157,6 +157,11 @@ this is the full contract behind them.
 - Scope a search with `columns` (`q.search(text, { columns: ["title"] })`) and re-weight with `weights`, a tuple of
   finite, non-negative numbers positional over `["title", "desc", "tag", "filter"]` — Postgres ranks by weight
   class and has no reading for a negative one.
+- A search held to a value of a field that leads one of the model's indexes (`q.all({ org: orgId }, q.search(text))`
+  with `schema.index({ org: 1, … })`; `ID`, relation or plain `String`; one value or a list of up to 64) reads only
+  that value's rows of the SQLite text index. Any other condition is tested after the match, so its cost follows every
+  tenant's matches: declare the index before paging, caching or splitting a slow search.
+- Several `q.search()` in one `q.all()` must all match, and the first gives the order.
 
 
 ## Text Search Fields — the `text` role

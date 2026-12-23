@@ -11,10 +11,6 @@ export interface MirrorSegment {
 
 /** The `search_doc` row both engines keep, and the parts of the SQL that fills it which read alike in both. */
 export class SearchMirror {
-  static readonly docColumns = textFieldRoles.map(quoteIdent).join(", ");
-  static readonly upsertTail = `ON CONFLICT("ref", "refId") DO UPDATE SET ${textFieldRoles
-    .map((role) => `${quoteIdent(role)} = excluded.${quoteIdent(role)}`)
-    .join(", ")}`;
   // unicode61 splits on every non-alphanumeric, fragmenting a `key_value` holding an email or path; only what ids and
   // enum values contain is folded, as each costs another nested `replace`.
   static readonly #slugSeparators = [" ", "-", ".", "/", ":", "@", ",", "+", "#", "(", ")", "'"];
@@ -36,8 +32,29 @@ export class SearchMirror {
     return `NULLIF('${key}_' || ${SearchMirror.#slug(value)}, '${key}_')`;
   }
 
+  static #names(columns: SearchColumns) {
+    return columns.scope === undefined ? textFieldRoles : ([...textFieldRoles, "scope"] as const);
+  }
+
+  static docColumns(columns: SearchColumns) {
+    return SearchMirror.#names(columns).map(quoteIdent).join(", ");
+  }
+
   static columnList(columns: SearchColumns) {
-    return textFieldRoles.map((role) => columns[role]).join(", ");
+    return SearchMirror.#names(columns)
+      .map((name) => columns[name])
+      .join(", ");
+  }
+
+  static upsertTail(columns: SearchColumns) {
+    const set = SearchMirror.#names(columns).map((name) => `${quoteIdent(name)} = excluded.${quoteIdent(name)}`);
+    return `ON CONFLICT("ref", "refId") DO UPDATE SET ${set.join(", ")}`;
+  }
+
+  static changed(next: SearchColumns, prev: SearchColumns) {
+    return SearchMirror.#names(next)
+      .map((name) => `${next[name]} IS NOT ${prev[name]}`)
+      .join(" OR ");
   }
 
   /** The declared field behind each segment of a text path, or null when the model does not declare it. */

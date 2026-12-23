@@ -13,7 +13,7 @@ import {
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
-import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect } from "./types";
+import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect, SqlFrag } from "./types";
 import { BASE_COLUMN_LEAF, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
@@ -56,7 +56,14 @@ export class QueryCompiler {
     if (!query || (typeof query === "object" && !Array.isArray(query) && Object.keys(query).length === 0)) {
       return { where: "1 = 1", params: [], joins, memberTests, raws };
     }
-    const compiled = this.compileNode(query, { joins, memberTests, raws, conjunctive: true, writtenLists });
+    const compiled = this.compileNode(query, {
+      joins,
+      memberTests,
+      raws,
+      conjunctive: true,
+      writtenLists,
+      root: query,
+    });
     return { where: compiled.sql || "1 = 1", params: compiled.params, joins, memberTests, raws };
   }
 
@@ -122,9 +129,17 @@ export class QueryCompiler {
             "invalidQuery",
             `Text search on "${this.ref}" must sit at an AND position; q.search() cannot be nested under q.any() or q.not().`,
           );
-        const join = this.#searchJoin(query, ctx.joins.length);
-        if (join) ctx.joins.push(join);
-        return { sql: join ? "" : "0 = 1", params: [] };
+        const found = this.#searchRows(query, ctx.root);
+        // Blank input matches nothing: an unscoped fallthrough would turn a search endpoint into a full listing.
+        if (!found) return { sql: "0 = 1", params: [] };
+        // Only the first gives the order. SQLite would join a second by asking the index again for every row.
+        if (ctx.joins.length)
+          return {
+            sql: `${quoteIdent(this.ref)}."id" IN (SELECT "rid" FROM ${found.sql} "__s")`,
+            params: found.params,
+          };
+        ctx.joins.push(this.#searchJoin(found));
+        return { sql: "", params: [] };
       }
       if (query.kind === "all" || query.kind === "any") {
         const subCtx = query.kind === "all" ? ctx : { ...ctx, conjunctive: false };
@@ -160,7 +175,7 @@ export class QueryCompiler {
     };
   }
 
-  #searchJoin(node: Extract<DocumentQueryNode, { kind: "search" }>, index: number): SearchJoin | null {
+  #searchRows(node: Extract<DocumentQueryNode, { kind: "search" }>, within: DocumentQuery): SqlFrag | null {
     const search = this.searchIndex();
     if (!search)
       throw new DocumentStoreError(
@@ -185,17 +200,14 @@ export class QueryCompiler {
         "invalidQuery",
         `Search weights on "${this.ref}" must be ${searchColumns.length} finite, non-negative numbers: ${JSON.stringify(node.weights)}`,
       );
-    const subquery = search.join({ ref: this.ref, text: node.text, prefix: !!node.prefix, columns, weights });
-    // Blank input matches nothing: an unscoped fallthrough would turn a search endpoint into a full listing.
-    if (!subquery) return null;
-    // Only `rid`/`score` are exposed: `search_doc`'s own `title` would be ambiguous against a model's, and `rid` keeps
-    // the outer `"id"` unambiguous so the base table stays un-aliased.
-    const alias = `__s${index}`;
-    return {
-      alias,
-      sql: `JOIN ${subquery.sql} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`,
-      params: subquery.params,
-    };
+    return search.join({ ref: this.ref, text: node.text, prefix: !!node.prefix, columns, weights }, within);
+  }
+
+  // Only `rid`/`score` are exposed: `search_doc`'s own `title` would be ambiguous against a model's, and `rid` keeps
+  // the outer `"id"` unambiguous so the base table stays un-aliased.
+  #searchJoin({ sql, params }: SqlFrag): SearchJoin {
+    const alias = "__s0";
+    return { alias, sql: `JOIN ${sql} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`, params };
   }
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {

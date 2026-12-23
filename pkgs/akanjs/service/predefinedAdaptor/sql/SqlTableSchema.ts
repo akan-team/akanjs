@@ -1,8 +1,10 @@
+import { FIELD_META } from "akanjs/base";
 import type { Logger } from "akanjs/common";
-import type { ConstantModel } from "akanjs/constant";
+import type { ConstantModel, FieldObject } from "akanjs/constant";
 import type { DatabaseModel, DocumentIndexDescriptor, DocumentQuery, DocumentSchema } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
+import { SearchScope } from "./search/scope";
 import {
   type CreateIndexProps,
   type DocumentDatabaseOwner,
@@ -133,7 +135,7 @@ export class SqlTableSchema {
       await this.#owner.setMeta(metaKey, hash);
     }
     for (const index of kept) this.#warnUndeclared(index);
-    await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database);
+    await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
   }
 
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {
@@ -152,6 +154,11 @@ export class SqlTableSchema {
       if (index.exists) pruned.push(await this.#dropStaleIndex(index));
       else await this.#owner.deleteMeta(index.metaKey);
     return pruned;
+  }
+
+  #searchScope() {
+    const fields = this.#database.doc[FIELD_META] as unknown as FieldObject;
+    return SearchScope.pathsOf(fields, this.#schema.indexes.filter(SqlTableSchema.#builds));
   }
 
   static #builds(index: DocumentIndexDescriptor) {

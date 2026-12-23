@@ -240,9 +240,9 @@ export class PostgresSearchEngine implements SearchEngine {
 DECLARE
   next_values text[] := ${values(next)};
 BEGIN
-  ${unchanged}INSERT INTO ${this.#doc} ("ref", "refId", ${SearchMirror.docColumns})
+  ${unchanged}INSERT INTO ${this.#doc} ("ref", "refId", ${SearchMirror.docColumns(next)})
     VALUES ('${ref}', NEW."id", ${textFieldRoles.map((_, idx) => `next_values[${idx + 1}]`).join(", ")})
-    ${SearchMirror.upsertTail};
+    ${SearchMirror.upsertTail(next)};
   RETURN NULL;
 END
 $akan$`,
