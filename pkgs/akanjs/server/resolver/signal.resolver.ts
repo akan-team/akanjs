@@ -484,10 +484,8 @@ export class SignalResolver {
     const declared = Object.entries(endpointMeta).flatMap(([key, endpointInfo]) =>
       EndpointErrorContract.keysOf(endpointInfo.signalOption.errors).map((errorKey) => `${key} → ${errorKey}`),
     );
-    if (!declared.length) return;
-    const known = new Set(DictionaryRegistry.getKeys());
-    if (!known.size) return;
-    const undefinedKeys = declared.filter((entry) => !known.has(entry.split(" → ")[1] ?? ""));
+    if (!declared.length || !DictionaryRegistry.getLanguages().length) return;
+    const undefinedKeys = declared.filter((entry) => !DictionaryRegistry.hasKey(entry.split(" → ")[1] ?? ""));
     if (!undefinedKeys.length) return;
     SignalResolver.logger.warn(
       `${undefinedKeys.join(", ")}: declared in \`errors\`, defined in no dictionary's \`.error({})\`. Add the key, or drop it from the declaration.`,

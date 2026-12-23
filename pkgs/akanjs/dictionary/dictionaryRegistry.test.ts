@@ -69,6 +69,19 @@ describe("DictionaryRegistry", () => {
     expect(keys).toContain("registryService.signal.ping.desc");
   });
 
+  test("finds by path exactly the keys it lists", () => {
+    makeTrans({ registryService: serviceModule() as never, registryItem: modelModule() as never });
+    makeTrans({
+      registryItem: { dict: modelDictionary(["en"] as [string]).error({ late: ["Late"] }) } as never,
+    });
+    const keys = DictionaryRegistry.getKeys();
+    expect(keys).toContain("registryItem.error.late");
+    expect(keys).toContain("registryItem.summary");
+    expect(keys.filter((key) => !DictionaryRegistry.hasKey(key))).toEqual([]);
+    for (const key of ["registryItem", "registryItem.error", "registryItem.error.gone", "nobody.error.late", ""])
+      expect([key, DictionaryRegistry.hasKey(key)]).toEqual([key, keys.includes(key)]);
+  });
+
   test("names the configured locales no dictionary declared", () => {
     makeTrans({
       registryService: serviceModule() as never,
