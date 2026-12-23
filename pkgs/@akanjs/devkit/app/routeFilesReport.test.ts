@@ -1,18 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { tempDirs, writeText as write } from "../test/testHelpers";
 import { RouteFilesReport } from "./routeFilesReport";
 import { RouteJsBudget } from "./routeJsBudget";
 
-const write = async (file: string, text: string) => {
-  await mkdir(path.dirname(file), { recursive: true });
-  await Bun.write(file, text);
-};
+const makeTempRoot = tempDirs("akan-route-files-");
 
 describe("RouteFilesReport", () => {
   test("lists each file once, sorted, with routes as ascending indexes whose served bytes sum to the budget's", async () => {
-    const artifactDir = await mkdtemp(path.join(tmpdir(), "route-files-"));
+    const artifactDir = await makeTempRoot();
     await write(path.join(artifactDir, "client/rsc.js"), "r".repeat(3000));
     await write(path.join(artifactDir, "client/rsc.js.br"), "b".repeat(900));
     await write(path.join(artifactDir, "client/chunks/tiny.js"), "t".repeat(200));
@@ -41,7 +37,7 @@ describe("RouteFilesReport", () => {
   });
 
   test("writes the same bytes for the same input and does not throw when the directory cannot be written", async () => {
-    const appDir = await mkdtemp(path.join(tmpdir(), "route-files-app-"));
+    const appDir = await makeTempRoot();
     const report = RouteFilesReport.build(
       "demo",
       { "/a": ["/_akan/x.js"] },

@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { tempDirs } from "../test/testHelpers";
 import type { BuildCacheStamp } from "./buildCacheStamp";
 import { CssCandidateCache } from "./cssCandidateCache";
 
+const makeTempRoot = tempDirs("akan-css-candidate-");
+
 const scan = async (source: string) => {
-  const dir = await mkdtemp(path.join(tmpdir(), "css-candidate-"));
+  const dir = await makeTempRoot();
   const file = path.join(dir, "probe.tsx");
   await writeFile(file, source);
   return await new CssCandidateCache(path.join(dir, "cache.json")).load().then((c) => c.candidatesFor(file));
@@ -72,7 +74,7 @@ describe("CssCandidateCache token extraction", () => {
 
 describe("CssCandidateCache persistence", () => {
   const writeCache = async (stamp: BuildCacheStamp) => {
-    const dir = await mkdtemp(path.join(tmpdir(), "css-candidate-"));
+    const dir = await makeTempRoot();
     const file = path.join(dir, "probe.tsx");
     const cachePath = path.join(dir, "cache.json");
     await writeFile(file, `const c = "w-full";`);
@@ -102,7 +104,7 @@ describe("CssCandidateCache persistence", () => {
 
   test("keeps another base path's entries, so each base path reuses its scan on the next start", async () => {
     const stamp = { akanjs: "1.0.0", bun: "1.0.0+a", code: "1:1" };
-    const dir = await mkdtemp(path.join(tmpdir(), "css-candidate-"));
+    const dir = await makeTempRoot();
     const cachePath = path.join(dir, "cache.json");
     const [rootFile, adminFile] = [path.join(dir, "root.tsx"), path.join(dir, "admin.tsx")];
     await writeFile(rootFile, `const c = "w-full";`);

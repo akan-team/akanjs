@@ -130,6 +130,11 @@ describe("FrameworkMapBuilder", () => {
     expect(map.facets.flatMap(({ classes }) => classes.map(({ name }) => name))).not.toContain("Ignored");
   });
 
+  it("reads no test, fixture or benchmark, whose imports are not the framework's", () => {
+    const paths = ["a.ts", "a.tsx", "a.test.ts", "a.spec.tsx", "a.bench.ts", "a.fixture.ts", "a.d.ts", "a.md"];
+    expect(paths.filter((file) => FrameworkMapBuilder.isSourcePath(file))).toEqual(["a.ts", "a.tsx"]);
+  });
+
   it("counts facet imports by kind and layers facets by value imports only", () => {
     const map = build();
     expect(
