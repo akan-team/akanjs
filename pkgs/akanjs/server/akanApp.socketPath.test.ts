@@ -82,6 +82,43 @@ test("a runtime folder too long for a socket serves from a folder under temp and
   expect(await socketsIn(fallback)).toEqual([]);
 }, 20_000);
 
+test("a second gateway in the same folder sweeps a dead run's socket and leaves the first one's alone", async () => {
+  const { serverPath, runtimeDir } = await makeApp(1);
+  const dead = path.join(runtimeDir, "akan-child-deadbeef-00.sock");
+  const apps: { app: AkanApp; running: Promise<unknown> }[] = [];
+  const serve = async () => {
+    const app = new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 });
+    apps.push({ app, running: app.start() });
+    for (let waited = 0; waited < 10_000; waited += 50) {
+      const url = `http://127.0.0.1:${ListeningPort.of(app)}/`;
+      if (
+        (await fetch(url).then(
+          (res) => res.text(),
+          () => "",
+        )) === "from-child"
+      )
+        return url;
+      await wait(50);
+    }
+    throw new Error("the gateway never served");
+  };
+  try {
+    await serve();
+    const [live] = (await socketsIn(runtimeDir)).filter((name) => name.startsWith("akan-child-"));
+    await Bun.write(dead, "");
+    await serve();
+
+    const left = await socketsIn(runtimeDir);
+    expect(left).toContain(live ?? "no socket");
+    expect(left).not.toContain(path.basename(dead));
+  } finally {
+    for (const { app, running } of apps) {
+      await app.stop();
+      await Promise.race([running, wait(1_000)]);
+    }
+  }
+}, 30_000);
+
 test("a socket path too long even under temp refuses to start before any replica spawns", async () => {
   const limit = spyOn(UnixSocketPath, "limitOf").mockReturnValue(40);
   const spawn = spyOn(Bun, "spawn");

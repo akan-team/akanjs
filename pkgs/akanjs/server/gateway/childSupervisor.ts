@@ -63,13 +63,18 @@ export class ChildSupervisor {
       throw error;
     }
     await mkdir(runtimeDir, { recursive: true });
-    // Run-scoped socket names never conflict but never get reused either, so sweep every leftover.
+    //? Run-scoped socket names are never reused, so a dead run's stay behind. One that answers belongs to a gateway
+    //? still serving from this folder, as an old release does until its successor is up.
     for (const dir of new Set([runtimeDir, childSocketDir])) {
       const entries = await readdir(dir).catch(() => []);
       await Promise.all(
         entries
-          .filter((name) => /^akan-(child-.*|control)\.sock$/.test(name))
-          .map((name) => rm(path.join(dir, name), { force: true }).catch(() => undefined)),
+          .filter((name) => /^akan-child-.*\.sock$/.test(name))
+          .map((name) => path.join(dir, name))
+          .map(async (socketPath) => {
+            if (await UnixSocketPath.answers(socketPath)) return;
+            await rm(socketPath, { force: true }).catch(() => undefined);
+          }),
       );
     }
   }
