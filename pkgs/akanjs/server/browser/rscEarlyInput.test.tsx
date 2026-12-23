@@ -115,6 +115,23 @@ describe("RscEarlyInput", () => {
     expect(log()).toEqual(["submit  true small"]);
   });
 
+  test("leaves a field that follows the caret every letter typed into it", async () => {
+    serve();
+    await goLive();
+    const words = at<HTMLTextAreaElement>("words");
+    await act(async () => words.focus());
+    for (const letter of "typed")
+      await act(async () => {
+        const typed = `${words.value}${letter}`;
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(words, typed);
+        words.setSelectionRange(typed.length, typed.length);
+        const input = new Event("input", { bubbles: true });
+        Object.defineProperty(input, "isTrusted", { value: true });
+        words.dispatchEvent(input);
+      });
+    expect(words.value).toBe("typed");
+  });
+
   test("hydrates and nothing more when nothing was done", async () => {
     serve();
     await goLive();
