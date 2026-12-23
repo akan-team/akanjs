@@ -5,6 +5,7 @@ import { Logger, parseAkanI18nEnv, parseBasePaths, parseSearchParams } from "aka
 import { st } from "akanjs/store";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import * as ReactDOM from "react-dom/client";
+import { followTabAccount } from "../client/cookie";
 import { AnsweredFailure } from "../common/answeredFailure";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { CsrDictionary } from "./CsrDictionary";
@@ -60,6 +61,7 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
 
   //? With nothing stored, a web CSR page still adopts a session cookie an SSR page on its origin wrote at sign-in.
   initAuth(jwt ? { jwt } : {});
+  followTabAccount(() => router.refresh());
   //? After the auth, which says whose stack it may be; a launch link still lays its own stack once the page is up.
   if (isAppStart) CsrStack.resume(device.lang);
   //? Through the slot the page's first script filled: `BootReads` rides in that script alone.

@@ -3215,6 +3215,28 @@ export const refreshToken = async () => {
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Every tab follows the account.</strong> When <code>setAuth</code> or{" "}
+                      <code>resetAuth</code> changes who is signed in, the origin's other tabs take over the new
+                      credential, reconnect their socket and run <code>router.refresh()</code>, guards included; a token
+                      refresh moves none. Call <code>resetAuth</code> after the server ended its session. State your
+                      stores hold is yours to clear, on the window's <code>akan:auth</code> event.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>모든 탭이 계정을 따라갑니다.</strong> <code>setAuth</code>나 <code>resetAuth</code>로
+                      로그인한 계정이 바뀌면, 같은 origin의 다른 탭도 새 인증을 넘겨받고 socket을 다시 연결한 뒤 guard를
+                      포함해 <code>router.refresh()</code>를 합니다. token 갱신에는 움직이지 않습니다.{" "}
+                      <code>resetAuth</code>는 서버가 세션을 끝낸 뒤에 부르세요. store에 남은 상태는 window의{" "}
+                      <code>akan:auth</code> 이벤트에서 직접 비웁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>A foreign token is dropped.</strong> <code>initAuth</code> ignores a token minted for
                       another app or environment, and clears it when it came from the cookie.
                     </span>

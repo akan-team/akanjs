@@ -19,7 +19,10 @@ export const Bridge = ({ mePromise, selfPromise }: BridgeProps) => {
     st.set({
       ...(me ? { me: new cnst.Admin().set(me as cnst.Admin) } : {}),
       ...(self ? { self: new User().set(self as cnst.User) } : {}),
+      //? Signed out in another tab: this page is rendered again for nobody, and its store still holds the account.
+      ...(me === null && st.get().me.id ? { me: new cnst.Admin() } : {}),
+      ...(self === null && st.get().self.id ? { self: new User() } : {}),
     });
-  }, [meFullfilled, selfFullfilled]);
+  }, [meFullfilled, selfFullfilled, me, self]);
   return null;
 };

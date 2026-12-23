@@ -195,15 +195,15 @@ export default page()
       {
         name: "persist(Type, options?)",
         desc: l.trans({
-          en: "Kept in `localStorage`. For values that must survive a reload.",
-          ko: "`localStorage`에 보관합니다. 새로고침 후에도 남아야 하는 값에 씁니다.",
+          en: "Kept in `localStorage` and the same in every open tab. For values that must survive a reload.",
+          ko: "`localStorage`에 보관하고 열린 모든 탭이 같은 값을 봅니다. 새로고침 후에도 남아야 하는 값에 씁니다.",
         }),
       },
       {
         name: "session(Type, options?)",
         desc: l.trans({
-          en: "Kept in `sessionStorage`. For values needed only in the current browser session.",
-          ko: "`sessionStorage`에 보관합니다. 현재 브라우저 세션 동안만 필요한 값에 씁니다.",
+          en: "Kept in `sessionStorage`, one value per tab. For values needed only in the current browser session.",
+          ko: "`sessionStorage`에 탭마다 따로 보관합니다. 현재 브라우저 세션 동안만 필요한 값에 씁니다.",
         }),
       },
       {

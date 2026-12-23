@@ -43,6 +43,7 @@ const installBrowser = (searchParams: Record<string, string | string[]> = {}) =>
   const sessionStorage = new MemoryStorage();
   const win = {
     localStorage,
+    addEventListener: () => undefined,
     sessionStorage,
     location: { pathname: "/store-test", protocol: "http:", hostname: "localhost", host: "localhost" },
   };

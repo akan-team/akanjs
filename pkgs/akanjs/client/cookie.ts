@@ -17,6 +17,7 @@ import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { serverKeyOf } from "./serverOrigin";
+import { sessionIdentity } from "./sessionIdentity";
 import { secretStorage } from "./storage";
 import { storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
@@ -193,6 +194,14 @@ interface SetAuthOption {
 const announceAuth = () => {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("akan:auth"));
 };
+//? The account this tab last acted for: the server's answer changes the cookies before `setAuth` runs, so what they
+//? said just before it is already the new account.
+let tabAccount: string | null = null;
+const movedAccount = () => {
+  const last = tabAccount;
+  tabAccount = sessionIdentity();
+  return last !== null && last !== tabAccount;
+};
 //? A socket authenticates at its handshake, so one opened before the server set the session cookies stays signed out.
 const reopenSocket = () => {
   const { ws } = fetch;
@@ -206,8 +215,8 @@ export const setAuth = ({ jwt }: SetAuthOption = {}) => {
   const cookieOnly = !token && serverHoldsSession();
   fetch.setJwt(cookieOnly ? null : token);
   // A CSR client authenticates with the bearer header alone; a cookie copy would only leave the token in a jar.
-  if (isCsrClient()) void secretStorage.setItem(storedAuthTokenKey(), token);
-  else {
+  const kept = isCsrClient() ? secretStorage.setItem(storedAuthTokenKey(), token) : null;
+  if (!kept) {
     //? Security: a page that sends the cookie needs no copy in localStorage, which outlives the session and any sign-out.
     void secretStorage.removeItem(storedAuthTokenKey());
     if (!serverHoldsSession()) setCookie(authTokenKey(), token);
@@ -216,6 +225,7 @@ export const setAuth = ({ jwt }: SetAuthOption = {}) => {
   for (const key of retiredAuthTokenKeys()) removeCookie(key);
   void secretStorage.removeItem(legacyAuthTokenKey);
   if (cookieOnly) reopenSocket();
+  if (movedAccount()) tellTabs(kept);
   announceAuth();
 };
 
@@ -255,7 +265,7 @@ export const initAuth = ({ jwt }: InitAuthOption = {}) => {
   if (token && !isOwnAuthToken(token)) {
     // A neighbouring app's token decodes fine and fails every guard: adopting it would trade our credential for a 401.
     Logger.warn("JWT ignored: it was minted for another app or environment");
-    if (!jwt) resetAuth();
+    if (!jwt) dropAuth();
     return;
   }
   if (token && sent) setAuth({ jwt: token });
@@ -264,18 +274,81 @@ export const initAuth = ({ jwt }: InitAuthOption = {}) => {
     fetch.setJwt(token);
     announceAuth();
   }
+  movedAccount();
   // Whether, never which: a record at this level reaches the rotating log file and every live subscriber.
   Logger.verbose(`JWT ${token ? "restored" : "not found"}`);
 };
 
-/** Signs this page out; an HttpOnly session the server holds ends only with `SessionCookie.expire`. */
-export const resetAuth = () => {
+const dropAuth = () => {
+  const heldByServer = serverHoldsSession();
   fetch.setJwt(null);
   removeCookie(authTokenKey());
   removeCookie(SessionCookie.claimsKey());
   for (const key of retiredAuthTokenKeys()) removeCookie(key);
-  void secretStorage.removeItem(storedAuthTokenKey());
+  const forgotten = secretStorage.removeItem(storedAuthTokenKey());
   void secretStorage.removeItem(legacyAuthTokenKey);
   EarlyReadsSlot.forget(getEnv().appName);
+  //? No token was sent over such a socket: its handshake carried the cookie, which `setJwt` has nothing to take back.
+  if (heldByServer) reopenSocket();
+  movedAccount();
   announceAuth();
+  return forgotten;
+};
+
+/** Signs this browser out, every open tab of the origin included; an HttpOnly session the server holds ends only with
+ * `SessionCookie.expire`, so call this after the server's answer. */
+export const resetAuth = () => {
+  tellTabs(dropAuth());
+};
+
+const tabsKey = () => `akan:account:${storedAuthTokenKey()}`;
+
+//? A `storage` event rather than a `BroadcastChannel`, which keeps a page out of the back/forward cache. Told once the
+//? token is stored, since the tab hearing it reads the store.
+const tellTabs = (stored: Promise<unknown> | null) => {
+  if (typeof window === "undefined") return;
+  void Promise.resolve(stored)
+    .catch(() => undefined)
+    .then(() => {
+      try {
+        localStorage.setItem(tabsKey(), String(Date.now()));
+        localStorage.removeItem(tabsKey());
+      } catch {
+        //? A page refused storage shares none with another tab.
+      }
+    });
+};
+
+//* Whether the account this tab acts for changed under it: signed out, in or over to another account in another tab.
+const adoptAccount = async () => {
+  const stored = isCsrClient() ? await getStoredAuthToken() : undefined;
+  const token = stored || readCookieSession();
+  fetch.setJwt(token && isOwnAuthToken(token) ? token : null);
+  if (!movedAccount()) return false;
+  EarlyReadsSlot.forget(getEnv().appName);
+  reopenSocket();
+  announceAuth();
+  return true;
+};
+
+/** Follows the account of the origin's other tabs; `onMoved` runs once `fetch` and the socket act for the new one. */
+export const followTabAccount = (onMoved: () => void): (() => void) => {
+  const adopt = () =>
+    void adoptAccount().then(
+      (moved) => moved && onMoved(),
+      (error: unknown) => Logger.warn(`The account another tab changed could not be read: ${String(error)}`),
+    );
+  const hear = (event: StorageEvent) => {
+    if (event.key === tabsKey() && event.newValue !== null) adopt();
+  };
+  //? A page in the back/forward cache is sent no event while it is away.
+  const reshown = (event: PageTransitionEvent) => {
+    if (event.persisted) adopt();
+  };
+  window.addEventListener("storage", hear);
+  window.addEventListener("pageshow", reshown);
+  return () => {
+    window.removeEventListener("storage", hear);
+    window.removeEventListener("pageshow", reshown);
+  };
 };

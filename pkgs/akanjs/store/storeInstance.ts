@@ -43,7 +43,11 @@ export class StoreInstance {
   #derivedMeta: StateDerivedMeta = { drafts: {}, persistSession: {}, search: {}, computed: {}, derivedKeys: new Set() };
   #computedByDep = new Map<string, string[]>();
   #computedOrder = new Map<string, number>();
-  readonly #persistence = new StorePersistence(this.#derivedMeta, () => this.#state);
+  readonly #persistence = new StorePersistence(
+    this.#derivedMeta,
+    () => this.#state,
+    (patch) => this.set(patch),
+  );
   readonly #built = new StoreBuilt();
 
   get = (): StoreStateRecord => this.#state;
