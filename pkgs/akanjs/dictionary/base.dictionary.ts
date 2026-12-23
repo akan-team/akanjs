@@ -52,6 +52,8 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
       "The request is too large for the server to accept.",
       "요청이 너무 커서 서버가 받을 수 없습니다.",
     ],
+    requestFailed: ["That did not work. Please try again.", "요청을 처리하지 못했습니다. 다시 시도해주세요."],
+    forbidden: ["You do not have permission to do this.", "이 작업을 할 권한이 없습니다."],
     unexpectedResponse: [
       "The server returned an unexpected response ({status}).",
       "서버가 예상하지 못한 응답을 보냈습니다. ({status})",
