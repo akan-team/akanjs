@@ -74,6 +74,7 @@ export class CsrDevModuleCompiler {
   readonly #routePrefix: string;
   readonly #assets = new Set<string>();
   #barrels: Promise<DevBarrelImports | null> | null = null;
+  #signals: SignalDescriptors | null = null;
   readonly #narrowed = new Map<string, Record<string, CsrDevNarrowedImport>>();
   readonly #routed = new Map<string, string>();
 
@@ -296,11 +297,11 @@ export class CsrDevModuleCompiler {
         .map(async (file) => [file, await Bun.file(file).text()] as const),
     );
     const importers = sources.filter(([, source]) => hasMacroImport(source));
-    const descriptors = routeRuntime
-      ? new SignalDescriptors(this.#app.workspace.workspaceRoot, routeRuntime.scopes, {
-          onUnread: (reason) => this.#app.logger.warn(`[csr-dev] ${reason}, so their pieces run the macro`),
-        }).plugin
-      : null;
+    if (routeRuntime)
+      this.#signals ??= new SignalDescriptors(this.#app.workspace.workspaceRoot, routeRuntime.scopes, {
+        onUnread: (reason) => this.#app.logger.warn(`[csr-dev] ${reason}, so their pieces run the macro`),
+      });
+    const descriptors = this.#signals?.plugin;
     const outputs = await Promise.all(
       importers.map(async ([file]) => {
         const result = await Bun.build({

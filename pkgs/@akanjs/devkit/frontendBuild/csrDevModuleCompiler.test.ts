@@ -415,20 +415,27 @@ describe("CsrDevModuleCompiler barrel narrowing", () => {
 describe("CsrDevModuleCompiler loading per module", () => {
   const makeTempRoot = tempDirs("akan-csr-dev-descriptors-");
 
-  test("answers a module piece's macro with descriptors read from the signal, in a process of its own", async () => {
+  test("answers each module piece's macro with descriptors read from the signal once, in a process of its own", async () => {
     const root = CsrDevPaths.realpath(await makeTempRoot());
+    const readsFile = path.join(root, "reads.txt");
+    await Bun.write(readsFile, "");
     await Bun.write(
       path.join(root, "apps/demo/lib/sig.ts"),
-      `const serialized = { draft: { endpoint: { draftOf: { type: "query", args: [], returns: { refName: "draft-descriptor-ref" } } } } };
+      `import { appendFileSync } from "node:fs";
+appendFileSync(${JSON.stringify(readsFile)}, "read\\n");
+const serialized = Object.fromEntries(["draft", "tally"].map((name) => [name, { endpoint: { [\`\${name}Of\`]: { type: "query", args: [], returns: { refName: \`\${name}-descriptor-ref\` } } } }]));
 export const fetch = { ownSerializedSignal: serialized };
-export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : { [name]: serialized[name as "draft"] });
+export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : { [name]: serialized[name] });
 `,
     );
-    const piece = path.join(root, "apps/demo/lib/__client/draft.fetch.ts");
+    const pieceOf = (name: string) => path.join(root, `apps/demo/lib/__client/${name}.fetch.ts`);
+    const macro = 'import { getSerializedSignalOf } from "../sig" with { type: "macro" };\n';
+    await Bun.write(pieceOf("tally"), `${macro}export const tally = getSerializedSignalOf("tally");\n`);
     await Bun.write(
-      piece,
-      'import { getSerializedSignalOf } from "../sig" with { type: "macro" };\nexport const descriptors = getSerializedSignalOf("draft");\n',
+      pieceOf("draft"),
+      `${macro}import { tally } from "./tally.fetch";\nexport const descriptors = [getSerializedSignalOf("draft"), tally];\n`,
     );
+    const piece = pieceOf("draft");
     const dir = JSON.stringify(import.meta.dir);
 
     const compiled = (await printedInOwnProcess(
@@ -470,7 +477,9 @@ console.log(JSON.stringify({ answered, logged, factories: modules.map(({ factory
       root,
     )) as { answered: number; logged: string[]; factories: string[] };
 
-    expect({ answered: compiled.answered, logged: compiled.logged }).toEqual({ answered: 1, logged: [] });
+    expect({ answered: compiled.answered, logged: compiled.logged }).toEqual({ answered: 2, logged: [] });
     expect(compiled.factories.join("\n")).toContain("draft-descriptor-ref");
+    expect(compiled.factories.join("\n")).toContain("tally-descriptor-ref");
+    expect(await Bun.file(readsFile).text()).toBe("read\n");
   }, 30_000);
 });
