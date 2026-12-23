@@ -226,6 +226,25 @@ for (const mode of modes)
       }
     });
 
+    test.each([
+      ["one call", ["news"]],
+      ["the whole endpoint", null],
+    ])("an answer being computed when another instance drops %s is kept for nobody else", async (scope, args) => {
+      const [reader, writer] = instances;
+      const category = args?.[0] ?? scope;
+      const read = async (instance: Instance) => {
+        const url = `http://localhost:${instance.port}/api/crossItem/crossSlowAnswer/${encodeURIComponent(category)}`;
+        return (await (await fetch(url)).json()) as string;
+      };
+      const before = read(reader);
+      await Bun.sleep(100);
+      await call(writer, "dropCrossAnswer", { args });
+      const after = await read(reader);
+      expect(after).not.toBe(await before);
+      expect(await read(reader)).toBe(after);
+      expect(await read(writer)).toBe(after);
+    });
+
     test("a session revoked on one instance closes its sockets on another, and leaves another session's open", async () => {
       const [holder, revoker] = instances;
       const bearerOf = (sid: string) => ({

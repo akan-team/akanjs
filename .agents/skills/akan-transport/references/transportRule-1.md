@@ -185,10 +185,9 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   good. **A `{ cache }` TTL is capped at one day**, the generation's life: an entry outliving its token could never be
   read, so a longer TTL is written as a day. Entries under an old token stay in the cache until their own TTL, and a
   Redis that BullMQ shares has to run `noeviction`, so nothing frees them early: give an endpoint you invalidate often
-  a short TTL. The one-call form
-  deletes that entry, so a miss for those arguments already running can write it back; reach for the endpoint-wide
-  form when that matters. It answers `false` (logged as an error) when the cache failed. A cached call reads the
-  generation before its entry.
+  a short TTL. The one-call form leaves a marker in the entry's place for ten minutes, so a miss for those arguments
+  already running, on any instance, finds the place taken and writes nothing. It answers `false` (logged as an error)
+  when the cache failed. A cached call reads the generation before its entry.
 - **A cache backend that is down does not take the endpoint down.** A failed read is warned and the call runs
   uncached; a failed write is warned and dropped.
 - A call runs the cross-site check and an `ip` rate limit, then the body read, then the default middleware chain
