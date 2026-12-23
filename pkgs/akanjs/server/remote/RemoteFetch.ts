@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { TrustedProxy } from "akanjs/common";
+import { type PinnedFetchTarget, PinnedTarget } from "../pinnedTarget";
 import { RemoteError } from "./remoteError";
 
 export type RemoteAddressLookup = (hostname: string) => Promise<{ address: string; family?: number }[]>;
@@ -60,16 +61,16 @@ export class RemoteFetch {
     const timeout = AbortSignal.timeout(timeoutMs);
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
     try {
-      const { target, tls } = await this.#pinned(url, signal);
+      const pinned = await this.#pinned(url, signal);
       const headers = new Headers(request.headers);
-      if (target.host !== url.host) headers.set("host", url.host);
-      const response = await fetchImpl(target, {
+      for (const [name, value] of Object.entries(pinned.headers)) headers.set(name, value);
+      const response = await fetchImpl(pinned.url, {
         method: request.method ?? "GET",
         headers,
         ...(request.body === undefined ? {} : { body: request.body }),
         redirect: "manual",
         signal,
-        ...(tls ? { tls } : {}),
+        ...(pinned.tls ? { tls: pinned.tls } : {}),
       });
       if (response.status >= 300 && response.status < 400) {
         await response.body?.cancel().catch(() => undefined);
@@ -96,15 +97,14 @@ export class RemoteFetch {
     }
   }
 
-  //? With the address in the url, `serverName` is what Bun sends as SNI and checks the certificate against.
-  async #pinned(url: URL, signal: AbortSignal): Promise<{ target: URL; tls?: { serverName: string } }> {
-    if (this.allowsPrivate) return { target: url };
+  async #pinned(url: URL, signal: AbortSignal): Promise<PinnedFetchTarget> {
+    if (this.allowsPrivate) return PinnedTarget.of(url, []);
     const host = url.hostname.startsWith("[") ? url.hostname.slice(1, -1) : url.hostname;
     const literal = /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(":");
     if (literal) {
       if (TrustedProxy.isPrivateAddress(host))
         throw new RemoteError("remoteUrlRejected", "The URL points into a private network.");
-      return { target: url };
+      return PinnedTarget.of(url, []);
     }
     const resolve = this.#options.lookup ?? RemoteFetch.#lookup;
     const addresses = await RemoteFetch.#until(
@@ -115,10 +115,7 @@ export class RemoteFetch {
     //? Every record is checked: a name answering one public and one private address gets no second try.
     if (addresses.some(({ address }) => TrustedProxy.isPrivateAddress(address)))
       throw new RemoteError("remoteUrlRejected", "The URL points into a private network.");
-    const { address } = addresses.find(({ family }) => family === 4) ?? addresses[0];
-    const target = new URL(url.href);
-    target.hostname = address.includes(":") ? `[${address}]` : address;
-    return { target, tls: { serverName: host } };
+    return PinnedTarget.of(url, addresses);
   }
 
   static readonly #lookup: RemoteAddressLookup = async (hostname) => await lookup(hostname, { all: true });
