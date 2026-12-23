@@ -1,23 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
 import path from "node:path";
 import type { BuilderMessage, BuilderReq } from "akanjs/server/buildContract";
 import { createTempApp, tempRoots, writeText } from "../test/testHelpers";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-//? Windows keeps a killed builder's folder locked for a moment after the process has exited.
-const track = tempRoots(async (root) => {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await rm(root, { recursive: true, force: true });
-      return;
-    } catch (error) {
-      if (attempt >= 20 || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
-      await wait(100);
-    }
-  }
-});
+const track = tempRoots();
 
 const crashWindowMs = 2_000;
 

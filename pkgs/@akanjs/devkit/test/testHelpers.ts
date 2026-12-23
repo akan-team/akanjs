@@ -91,8 +91,21 @@ export const makeCliTempWorkspace = async (parentDir = os.tmpdir()) => {
   return { root, workspace };
 };
 
+//? Windows refuses to delete the folder a process ended in, or a file it held open, until a moment after that process
+//? exits, and Bun's `rm` ignores `maxRetries` there.
+const removeOnceReleased = async (root: string) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await rm(root, { recursive: true, force: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EBUSY" || attempt >= 30) throw error;
+      await Bun.sleep(100);
+    }
+  }
+};
+
 // Registers the afterEach that removes the root of every value the returned tracker was handed.
-export const tempRoots = (remove = (root: string) => rm(root, { recursive: true, force: true })) => {
+export const tempRoots = (remove = removeOnceReleased) => {
   const roots: string[] = [];
   afterEach(async () => {
     await Promise.all(roots.splice(0).map((root) => remove(root)));
