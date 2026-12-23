@@ -14,24 +14,10 @@ permissions:
   contents: read
 
 jobs:
+  # A job spends about 28 s on setup, and waits for a runner before it: the checks that take seconds share one. Each step
+  # runs whatever the one before it did, so a red one hides no other.
   lint:
     name: Lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - name: Format, import order and class order
-        # bun fmt has no GitHub reporter: each file it lists becomes an annotation. Naming the shell turns pipefail
-        # on, which the default shell leaves off, so the step fails with bun fmt's exit code.
-        shell: bash
-        run: |
-          bun fmt --no-script --list-different | awk '{ print "::error file=" $0 "::Not formatted. Run `bun fmt --no-script` and commit the result." }'
-      - name: Lint, with the rules that need types
-        run: bun lint --no-script --type-aware --quiet -f github .
-
-  akan-lint:
-    name: Akan lint
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -40,10 +26,29 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
-      - run: bun run buildAkan
+      - name: Format, import order and class order
+        # bun fmt has no GitHub reporter: each file it lists becomes an annotation. Naming the shell turns pipefail
+        # on, which the default shell leaves off, so the step fails with bun fmt's exit code.
+        shell: bash
+        run: |
+          bun fmt --no-script --list-different | awk '{ print "::error file=" $0 "::Not formatted. Run `bun fmt --no-script` and commit the result." }'
+      - name: Lint, with the rules that need types
+        if: ${{ !cancelled() }}
+        run: bun lint --no-script --type-aware --quiet -f github .
+      - name: Dependency audit
+        if: ${{ !cancelled() }}
+        run: bun test --isolate ./infra/test/audit && bun run audit:deps
+      - name: Helm chart
+        if: ${{ !cancelled() }}
+        run: bun test --isolate ./infra/test/chart
+      - if: ${{ !cancelled() }}
+        run: bun run buildAkan
       - name: Generated agent files match their sources
+        if: ${{ !cancelled() }}
         run: bun run runAkan agent install --check
-      - run: bun run runAkan lint-all --no-fix
+      - name: Akan lint
+        if: ${{ !cancelled() }}
+        run: bun run runAkan lint-all --no-fix
 
   typecheck:
     name: Typecheck
@@ -54,56 +59,19 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bun run typecheckPkgs
       - name: TypeScript 6 reaches the same verdict
+        if: ${{ !cancelled() }}
         run: bun run typecheckPkgsTsc
-
-  api-report:
-    name: API report
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      # Full history: a removed or changed export is checked against the report where the branch left the base.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/setup
-      - run: bun run api:report --check
-      - if: github.event_name == 'pull_request'
-        run: bun run api:report --base "origin/$BASE_REF"
-        env:
-          BASE_REF: ${{ github.base_ref }}
-
-  dependency-audit:
-    name: Dependency audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - run: bun test --isolate ./infra/test/audit
-      - run: bun run audit:deps
-
-  helm-chart:
-    name: Helm chart
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - run: bun test --isolate ./infra/test/chart
-
-  typecheck-libs:
-    name: Typecheck libs
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - run: bun run buildAkan
+      - if: ${{ !cancelled() }}
+        run: bun run buildAkan
       - name: Seed each lib's gitignored test env from its tracked example
+        if: ${{ !cancelled() }}
         run: for lib in util shared; do cp "libs/$lib/env/env.server.example.ts" "libs/$lib/env/env.server.testing.ts"; done
-      - run: bun run runAkan typecheck util
-      - run: bun run runAkan typecheck shared
-      - name: TypeScript 6 reaches the same verdict
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan typecheck util
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan typecheck shared
+      - name: TypeScript 6 reaches the same verdict on the libs
+        if: ${{ !cancelled() }}
         run: bun run runAkan typecheck util && bun run runAkan typecheck shared
         env:
           AKAN_TYPECHECKER: tsc
@@ -150,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [akanjs, "@akanjs/devkit", "@akanjs/cli", "@akanjs/code", "@akanjs/native", "@akanjs/language", "@akanjs/vscode", create-akan-workspace, use-agentic]
+        package: [akanjs, "@akanjs/devkit", "@akanjs/cli"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -177,6 +145,39 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: ${{ steps.coverage.outputs.junit }}
+          path: local/junit/
+          if-no-files-found: warn
+
+  test-small-packages:
+    name: Test the small packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan test @akanjs/code --parallel=2 --coverage --junit local/junit/code.xml
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan test @akanjs/native --parallel=2 --coverage --junit local/junit/native.xml
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan test @akanjs/language --parallel=2 --coverage --junit local/junit/language.xml
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan test @akanjs/vscode --parallel=2 --coverage --junit local/junit/vscode.xml
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan test create-akan-workspace --parallel=2 --coverage --junit local/junit/create-akan-workspace.xml
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan test use-agentic --parallel=2 --coverage --junit local/junit/use-agentic.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-small-packages
+          path: local/coverage/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: junit-small-packages
           path: local/junit/
           if-no-files-found: warn
 
@@ -237,7 +238,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [akanjs, "@akanjs/devkit", "@akanjs/cli", "@akanjs/code"]
+        # Setup takes about four minutes here, so the short suite of @akanjs/code follows that of @akanjs/cli.
+        package: [akanjs, "@akanjs/devkit", "@akanjs/cli"]
     defaults:
       run:
         shell: bash
@@ -253,6 +255,8 @@ jobs:
       - run: bun run runAkan test "$PACKAGE" --parallel=2 --junit local/junit/report.xml
         env:
           PACKAGE: ${{ matrix.package }}
+      - if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
+        run: bun run runAkan test @akanjs/code --parallel=2 --junit local/junit/code.xml
       - name: Name the junit artifact
         id: junit
         if: ${{ !cancelled() }}
@@ -303,7 +307,7 @@ jobs:
       - run: bun scripts/third-party-notices.ts --check
 
   route-js-budget:
-    name: Route JS budget
+    name: Route JS budget and bundle size
     # A called workflow sees its caller's `github` context, so this skips the run npm-publish.yml calls: an app's budget never holds a release.
     if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
     runs-on: ubuntu-latest
@@ -313,31 +317,25 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
       # --fast skips the typecheck, which fails on the empty env files a fresh checkout seeds; the budget reads only bundles.
+      # The metafile lets a failing entry of the size gate list the inputs that put the most bytes into it.
       - run: bun run runAkan build minimal --fast --check-budget
-      - run: bun run runAkan build akan --fast --check-budget
-
-  bundle-size:
-    name: Bundle size
-    # Skips the run npm-publish.yml calls, as route-js-budget does: a bundle's size never holds a release.
-    if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - run: bun run buildAkan
-      # The metafile lets a failing entry list the inputs that put the most bytes into it.
-      - run: bun run runAkan build minimal --fast
         env:
           AKAN_BUILD_METAFILE: "1"
-      - run: bun run testGates --only=bundle
+      - name: Bundle size
+        if: ${{ !cancelled() }}
+        run: bun run testGates --only=bundle
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan build akan --fast --check-budget
 
   sync:
     name: Sync is clean
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Full history: a removed or changed export is checked against the report where the branch left the base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
       - run: bun run runAkan sync-all
@@ -378,6 +376,14 @@ jobs:
         run: bun test --isolate ./frontendBuild/nativeCore.test.ts
         env:
           REQUIRE_SYNCED_LIBS: "1"
+      - name: API report
+        if: ${{ !cancelled() }}
+        run: bun run api:report --check
+      - name: API report against the base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: bun run api:report --base "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
 
   conformance:
     name: Conformance (Postgres ${{ matrix.postgres }}, Redis ${{ matrix.redis }})
