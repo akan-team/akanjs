@@ -56,6 +56,9 @@ export class SsoFlow {
       return NativeSso.respond(
         native,
         await service.handOffNativeSso(native, async () => {
+          //? Security: an account answers only to the provider it was made with, and that is read from the start; the
+          //? address of another provider would sign its holder in to a start that names this one.
+          if (native.ssoType !== type) throw new Err("user.error.ssoStateMismatch");
           if (params.get("error")) throw new Err("user.error.ssoCancelled");
           return await SsoProvider.identify(type, SsoFlow.#codeOf(params), native.origin);
         }),
