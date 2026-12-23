@@ -257,6 +257,14 @@ export default page()
         example: '.body("data", cnst.StoryInput)',
       },
       {
+        name: "{ maxItems }",
+        desc: l.trans({
+          en: "The most items a list argument takes: 10,000 unless named, nested lists counted too; `Infinity` lifts it.",
+          ko: "목록 인자가 받는 최대 항목 수입니다. 기본은 10,000개이고 중첩 목록도 셉니다. `Infinity`면 제한이 없습니다.",
+        }),
+        example: '.body("points", [Int], { maxItems: 50_000 })',
+      },
+      {
         name: ".msg(name, Type, options?)",
         desc: l.trans({
           en: "A payload field of a `message` or of a `process` job.",

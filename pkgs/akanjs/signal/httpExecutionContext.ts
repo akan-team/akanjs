@@ -1,6 +1,6 @@
 import { Any, Binary, type Cls, ID, PrimitiveRegistry, Upload } from "akanjs/base";
 import { serialize } from "akanjs/constant";
-import { deserializeArg } from "./argDeserializer";
+import { admitArgItems, deserializeArg } from "./argDeserializer";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 import type { ArgInfo, EndpointInfo } from "./endpointInfo";
 import { Exception } from "./exception";
@@ -104,7 +104,9 @@ export class HttpExecutionContext<Appended = unknown> {
       case "param":
         return deserializeArg(arg, raw);
       case "body":
-        return arg.argRef === Upload ? raw : deserializeArg(arg, raw);
+        if (arg.argRef !== Upload) return deserializeArg(arg, raw);
+        admitArgItems(arg, raw);
+        return raw;
       case "search": {
         const value =
           arg.argRef === Any ? HttpExecutionContext.#parseAny(arg.name, raw as string | string[] | null) : raw;

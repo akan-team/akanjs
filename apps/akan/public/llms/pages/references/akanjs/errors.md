@@ -152,6 +152,8 @@ Codes
 
 - base.error.requiredArgument: {name} is required.
 
+- base.error.tooManyItems: {name} takes at most {max} items.
+
 - base.error.invalidField: {field} has an invalid value.
 
 - base.error.documentNotFound: The requested item does not exist.
@@ -190,7 +192,7 @@ Codes
 
 - MigrationScriptError (500, answers code and status, server/migration/migrationScriptError.ts): baseColumn, duplicateParam, finalDelete, invalidBatchSize, invalidParamName, noSqlDialect, notDocField, readOnly, rowNotFound, serverNotBooted
 
-- SignalDeclarationError (500, answers code and status, signal/signalDeclarationError.ts): baseMismatch, handlerAlreadySet, invalidArgType, invalidErrors, invalidStream, liveAlreadySet, missingModel, missingSlice, nullableLastArg
+- SignalDeclarationError (500, answers code and status, signal/signalDeclarationError.ts): baseMismatch, handlerAlreadySet, invalidArgOption, invalidArgType, invalidErrors, invalidStream, liveAlreadySet, missingModel, missingSlice, nullableLastArg
 
 - BrowserError (500, answers code and status, signal/browserError.ts): browserError
 
