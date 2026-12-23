@@ -108,7 +108,8 @@ export class WebRscRoute {
     // Behind proxies req.url is internal; forwarded headers give the browser's origin for the same-origin check.
     const clientOrigin = getClientFacingOrigin(req);
     const target = reqUrl.searchParams.get("url");
-    const rawTargetUrl = target ? new URL(target, clientOrigin) : reqUrl;
+    const rawTargetUrl = target ? URL.parse(target, clientOrigin) : reqUrl;
+    if (!rawTargetUrl) return new Response("Bad Request", { status: 400 });
     const i18n = context.artifact.i18n;
     const { locale: targetLocale, path: targetPath, isPrefixed } = LocalePath.split(rawTargetUrl.pathname, i18n);
     const localizedTargetUrl = new URL(rawTargetUrl);

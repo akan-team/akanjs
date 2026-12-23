@@ -10,29 +10,44 @@ interface InlineNode {
   style?: unknown;
 }
 
+interface InlineRule {
+  kind: "escape" | "code" | "mention" | "autolink" | "link" | "bold" | "strike" | "highlight" | "italic";
+  opens: string;
+  pattern: RegExp;
+  labelled?: boolean;
+}
+
 export class RichInlineReader {
   static readonly formatBits = { bold: 1, italic: 2, strike: 4, code: 16, highlight: 128 } as const;
 
   /*
-   * Precedence order, earliest match wins and ties go to the first rule listed: an escape and a code span are
-   * literal, so they have to be claimed before `**` inside them is read as emphasis. Every emphasis body steps
-   * over `\x` as one unit, so an escaped delimiter never closes the span it sits in.
+   * Precedence order: the text is read once, left to right, and the first rule that matches where it stands wins, so
+   * an escape and a code span are claimed before `**` inside them is read as emphasis. Every emphasis body steps over
+   * `\x` as one unit, so an escaped delimiter never closes the span it sits in.
+   *
+   * Security: sticky, because this runs on the server over text a stranger sent, and a pattern that searches ahead
+   * for each token reads the rest of the text once per token.
    */
-  static readonly #rules = [
-    { kind: "escape", pattern: /\\([!-/:-@[-`{-~])/ },
-    { kind: "code", pattern: /`([^`\n]+)`/ },
-    { kind: "mention", pattern: MentionGrammar.pattern },
-    { kind: "autolink", pattern: /<((?:https?|mailto):[^\s<>]+)>/ },
-    { kind: "link", pattern: /\[((?:\\.|[^\]\\])*)\]\((?:<([^<>\s]+)>|([^()\s]+))(?:\s+"((?:\\.|[^"\\])*)")?\)/ },
-    { kind: "bold", pattern: /\*\*((?:\\[\s\S]|[^\\])+?)\*\*/ },
-    { kind: "strike", pattern: /~~((?:\\[\s\S]|[^\\])+?)~~/ },
-    { kind: "highlight", pattern: /==((?:\\[\s\S]|[^\\])+?)==/ },
-    // `_` never opens inside a word, so `snake_case_name` stays one literal word as CommonMark reads it.
+  static readonly #rules: readonly InlineRule[] = [
+    { kind: "escape", opens: "\\", pattern: /\\([!-/:-@[-`{-~])/y },
+    { kind: "code", opens: "`", pattern: /`([^`\n]+)`/y },
+    { kind: "mention", opens: "@[", pattern: new RegExp(MentionGrammar.pattern, "y"), labelled: true },
+    { kind: "autolink", opens: "<", pattern: /<((?:https?|mailto):[^\s<>]+)>/y },
     {
-      kind: "italic",
-      pattern: /\*((?:\\.|[^\\*\n])+)\*|(?<![\p{L}\p{N}_\\])_((?:\\.|[^\\_\n])+)_(?![\p{L}\p{N}_])/u,
+      kind: "link",
+      opens: "[",
+      pattern: /\[((?:\\.|[^\]\\])*)\]\((?:<([^<>\s]+)>|([^()\s]+))(?:\s+"((?:\\.|[^"\\])*)")?\)/y,
+      labelled: true,
     },
-  ] as const;
+    { kind: "bold", opens: "**", pattern: /\*\*((?:\\[\s\S]|[^\\])+?)\*\*/y },
+    { kind: "strike", opens: "~~", pattern: /~~((?:\\[\s\S]|[^\\])+?)~~/y },
+    { kind: "highlight", opens: "==", pattern: /==((?:\\[\s\S]|[^\\])+?)==/y },
+    { kind: "italic", opens: "*", pattern: /\*((?:\\.|[^\\*\n])+)\*/uy },
+    { kind: "italic", opens: "_", pattern: /_((?:\\.|[^\\_\n])+)_(?![\p{L}\p{N}_])/uy },
+  ];
+  static readonly #opener = /[\\`@<[*~=_]/g;
+  static readonly #label = /(?:\\.|[^\]\\])*/y;
+  static readonly #wordEnd = /[\p{L}\p{N}_\\]$/u;
 
   static read(text: string, format = 0): object[] {
     return RichInlineReader.#merge(RichInlineReader.#read(text, format));
@@ -50,18 +65,53 @@ export class RichInlineReader {
   }
 
   static #read(text: string, format: number): InlineNode[] {
-    if (!text) return [];
-    let found: { at: number; kind: string; match: RegExpExecArray } | null = null;
-    for (const rule of RichInlineReader.#rules) {
-      const match = rule.pattern.exec(text);
-      if (!match || (found && match.index >= found.at)) continue;
-      found = { at: match.index, kind: rule.kind, match };
+    const nodes: InlineNode[] = [];
+    const refusedUntil = new Map<string, number>();
+    let plainFrom = 0;
+    let at = RichInlineReader.#openerFrom(text, 0);
+    while (at >= 0) {
+      const found = RichInlineReader.#tokenAt(text, at, plainFrom, refusedUntil);
+      if (!found) {
+        at = RichInlineReader.#openerFrom(text, at + 1);
+        continue;
+      }
+      if (at > plainFrom) nodes.push(RichNode.text(text.slice(plainFrom, at), format));
+      for (const node of RichInlineReader.#node(found.kind, found.match, format)) nodes.push(node);
+      plainFrom = at + found.match[0].length;
+      at = RichInlineReader.#openerFrom(text, plainFrom);
     }
-    if (!found) return [RichNode.text(text, format)];
-    const { at, kind, match } = found;
-    const before = at ? [RichNode.text(text.slice(0, at), format)] : [];
-    const after = RichInlineReader.#read(text.slice(at + match[0].length), format);
-    return [...before, ...RichInlineReader.#node(kind, match, format), ...after];
+    if (plainFrom < text.length) nodes.push(RichNode.text(text.slice(plainFrom), format));
+    return nodes;
+  }
+
+  static #openerFrom(text: string, from: number) {
+    RichInlineReader.#opener.lastIndex = from;
+    return RichInlineReader.#opener.exec(text)?.index ?? -1;
+  }
+
+  static #tokenAt(text: string, at: number, plainFrom: number, refusedUntil: Map<string, number>) {
+    for (const { kind, opens, pattern, labelled } of RichInlineReader.#rules) {
+      if (!text.startsWith(opens, at)) continue;
+      if (at < (refusedUntil.get(kind) ?? 0)) continue;
+      if (opens === "_" && RichInlineReader.#insideWord(text, at, plainFrom)) continue;
+      pattern.lastIndex = at;
+      const match = pattern.exec(text);
+      if (match) return { kind, match };
+      if (labelled) refusedUntil.set(kind, RichInlineReader.#labelEnd(text, at + opens.length));
+    }
+    return null;
+  }
+
+  // Every `[` before the `]` that ends this label shares it, so what follows that `]` refuses all of them at once.
+  static #labelEnd(text: string, from: number) {
+    RichInlineReader.#label.lastIndex = from;
+    RichInlineReader.#label.exec(text);
+    return RichInlineReader.#label.lastIndex;
+  }
+
+  // `_` never opens inside a word, so `snake_case_name` stays one literal word as CommonMark reads it.
+  static #insideWord(text: string, at: number, plainFrom: number) {
+    return RichInlineReader.#wordEnd.test(text.slice(Math.max(plainFrom, at - 2), at));
   }
 
   static #node(kind: string, match: RegExpExecArray, format: number): InlineNode[] {

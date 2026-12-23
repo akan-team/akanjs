@@ -1123,6 +1123,25 @@ describe("WebRouter dictionary assets", () => {
     expect(dictionaryHeaders).toEqual(["/_akan/dict/ko-def.js", "/_akan/dict/en-abc.js"]);
   });
 
+  test("refuses an RSC navigation whose target is no URL as the caller's mistake", async () => {
+    const answers = await withFullSsrCacheHarness(
+      async ({ renderEnvRoutes, fakeWorker }) => {
+        const statuses = await Promise.all(
+          ["http://[", "https://", "//", "http://a:99999/"].map(
+            async (target) =>
+              (await renderEnvRoutes["/__rsc"](
+                new Request(`https://example.test/__rsc?url=${encodeURIComponent(target)}`),
+              )).status,
+          ),
+        );
+        return { statuses, renders: fakeWorker.renderCalls.length };
+      },
+      { artifact: artifactWithDictionaries() },
+    );
+
+    expect(answers).toEqual({ statuses: [400, 400, 400, 400], renders: 0 });
+  });
+
   test("names no dictionary for an artifact built before the asset", async () => {
     const inputs: Array<Parameters<SsrFromRscRenderer["render"]>[0]> = [];
     const rscHeader = await withFullSsrCacheHarness(

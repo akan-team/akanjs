@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { readdir, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -58,6 +58,25 @@ const optimizerFor = (
 
 const remotePatterns = [{ protocol: "http" as const, hostname: "localhost" }];
 const loopbackOrigin = { remotePatterns, dangerouslyAllowLocalIP: true };
+
+const publicAddress = "203.0.113.9";
+//? Stands in for the network behind `publicAddress`: what is sent there reaches the local upstream.
+const withPublicNetwork = async (run: (sent: { url: string; host: string | null }[]) => Promise<void>) => {
+  const sent: { url: string; host: string | null }[] = [];
+  const network = globalThis.fetch;
+  const routed = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    sent.push({ url, host: new Headers(init?.headers).get("host") });
+    if (url.includes("[2001:db8::9]")) throw new TypeError("no route to host");
+    return await network(url.replace(publicAddress, "127.0.0.1"), init);
+  };
+  const spy = spyOn(globalThis, "fetch").mockImplementation(routed as typeof fetch);
+  try {
+    await run(sent);
+  } finally {
+    spy.mockRestore();
+  }
+};
 
 const cacheEntries = async (cacheDir: string) => {
   const names = await readdir(path.join(root, cacheDir)).catch(() => [] as string[]);
@@ -400,6 +419,19 @@ describe("ImageOptimizer", () => {
     });
   });
 
+  test("connects to the address it checked, not to whatever the name answers next", async () => {
+    await withUpstreamImage(async ({ url, port }) => {
+      const remote = optimizerFor("cache-pinned", { remotePatterns }, true, async () => [
+        { address: "2001:db8::9" },
+        { address: publicAddress },
+      ]);
+      await withPublicNetwork(async (sent) => {
+        expect((await remote.handle(request(url, 32, "image/webp"))).status).toBe(200);
+        expect(sent).toEqual([{ url: `http://${publicAddress}:${port}/photo.png`, host: `localhost:${port}` }]);
+      });
+    });
+  });
+
   test("checks the address again on every redirect hop", async () => {
     await withUpstreamImage(
       async ({ url, hits }) => {
@@ -407,9 +439,11 @@ describe("ImageOptimizer", () => {
           "cache-redirect",
           { remotePatterns: [...remotePatterns, { protocol: "http", hostname: "127.0.0.1" }] },
           true,
-          async () => [{ address: "203.0.113.9" }],
+          async () => [{ address: publicAddress }],
         );
-        expect((await remote.handle(request(url, 32, "image/webp"))).status).toBe(400);
+        await withPublicNetwork(async () => {
+          expect((await remote.handle(request(url, 32, "image/webp"))).status).toBe(400);
+        });
         expect(hits()).toBe(1);
       },
       (req, port) =>
