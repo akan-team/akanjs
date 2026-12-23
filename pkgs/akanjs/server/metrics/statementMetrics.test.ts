@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import path from "node:path";
-import { createDocumentQueryHelper } from "akanjs/document";
+import { createDocumentQueryHelper, DocumentSchema } from "akanjs/document";
 import { type AkanMetricFamily, StatementProbe } from "akanjs/service";
+import { sentQueries } from "../../service/predefinedAdaptor/sql/sentStatements.fixture";
 import { runTraced, SignalTrace } from "../../signal/trace";
 import { MetricExposition } from "./metricExposition";
 import { metricRegistry } from "./metricRegistry";
@@ -128,6 +129,23 @@ describe("statement metrics", () => {
     expect(trace.spans.map((span) => span.name).filter((name) => name.startsWith("db:"))).toEqual([
       "db:statMemo.count",
     ]);
+  });
+
+  test("counts each statement a list with a range sends, its looks ahead among them", async () => {
+    const schema = new DocumentSchema().index({ removedAt: 1, createdAt: -1 }).index({ removedAt: 1, score: 1 });
+    const { driver, Memo } = await openStatementModel("sqlite", 400, schema);
+    try {
+      statementMetrics.reset();
+      const trace = new SignalTrace("memoScored", "query", { mode: "full" });
+      const sent = await sentQueries(driver, async () => {
+        await runTraced(trace, async () => await Memo.find({ score: q.gte(0) } as never).limit(20));
+      });
+      expect(sent.length).toBeGreaterThan(1);
+      expect(trace.dbQueryCount).toBe(sent.length);
+      expect(statementMetrics.top(50).reduce((sum, { count }) => sum + count, 0)).toBe(sent.length);
+    } finally {
+      await driver.close();
+    }
   });
 
   test("times a write's wait for the SQLite write turn apart from its run", async () => {

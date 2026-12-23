@@ -20,6 +20,8 @@ interface Condition {
   path: string;
   node: DocumentOperatorNode;
 }
+/** A part of a filter every match meets: a condition on a path, or anything else. */
+type Conjunct = Condition | { query: DocumentQuery };
 
 interface Held {
   hold: Hold;
@@ -31,6 +33,8 @@ export interface IndexRoute {
   paths: ReadonlySet<string>;
   /** The conditions it answers by itself. */
   held: SqlFrag;
+  /** The rest of the filter. */
+  rest: DocumentQuery;
   /** Whether it reads the rows of one value of each field. */
   isExact: boolean;
 }
@@ -57,19 +61,19 @@ export class ListRoutes {
 
   /** Null where one index is known to be the shorter: no range and no list in the filter, or a value one row has. */
   of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
-    const conditions = ListRoutes.#conditionsOf(query ?? {});
-    const held = this.#heldOf(conditions);
+    const conjuncts = ListRoutes.#conjunctsOf(query ?? {});
+    const held = this.#heldOf(conjuncts);
     if (!held || ![...held.values()].some(({ hold }) => hold !== "one")) return null;
-    const walk = this.#walkOf(held, sort);
+    const walk = this.#walkOf(conjuncts, held, sort);
     if (!walk) return null;
-    const narrow = this.#narrowOf(held, walk, ListRoutes.#factsOf(conditions));
+    const narrow = this.#narrowOf(conjuncts, held, walk);
     const isUncertain = narrow.some(({ paths }) =>
       [...paths].some((path) => !walk.paths.has(path) && held.get(path)?.hold !== "one"),
     );
     return isUncertain && !this.#isSingle(held) ? { walk, narrow } : null;
   }
 
-  #walkOf(held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute | null {
+  #walkOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute | null {
     const keys = Object.keys(sort);
     //? `SqliteDialect.createIndex` writes no direction, so an index is in the order of a sort in one direction alone.
     if (!keys.length || new Set(Object.values(sort)).size > 1) return null;
@@ -83,10 +87,11 @@ export class ListRoutes {
       if (!lead.every((column) => column === "removedAt" || held.get(column)?.hold === "one")) continue;
       if (!longest || lead.length > longest.length) longest = lead;
     }
-    return longest && this.#routeOf(held.has(keys[0]) ? [...longest, keys[0]] : longest, held);
+    return longest && this.#routeOf(held.has(keys[0]) ? [...longest, keys[0]] : longest, conjuncts, held);
   }
 
-  #narrowOf(held: Map<string, Held>, walk: IndexRoute, facts: ReadonlySet<string>): IndexRoute[] {
+  #narrowOf(conjuncts: Conjunct[], held: Map<string, Held>, walk: IndexRoute): IndexRoute[] {
+    const facts = ListRoutes.#factsOf(conjuncts);
     const whole: string[][] = [];
     const partial: IndexRoute[] = [];
     for (const { fields, where } of this.#indexes) {
@@ -94,9 +99,9 @@ export class ListRoutes {
       const paths = columns.filter((column) => column !== "removedAt");
       if (!paths.length) continue;
       if (where) {
-        const known = ListRoutes.#conditionsOf(where);
-        if (!known.includes(null) && [...ListRoutes.#factsOf(known)].every((fact) => facts.has(fact)))
-          partial.push(this.#routeOf(columns, held, where));
+        const known = ListRoutes.#conjunctsOf(where);
+        const isKnown = known.every((part) => "path" in part) && ListRoutes.#factsOf(known).isSubsetOf(facts);
+        if (isKnown) partial.push(this.#routeOf(columns, conjuncts, held, where));
       } else if (!paths.every((path) => walk.paths.has(path))) whole.push(columns);
     }
     const widest = whole.filter(
@@ -108,7 +113,7 @@ export class ListRoutes {
             (other.length > columns.length || at < idx),
         ),
     );
-    return [...partial, ...widest.map((columns) => this.#routeOf(columns, held))];
+    return [...partial, ...widest.map((columns) => this.#routeOf(columns, conjuncts, held))];
   }
 
   static #narrowed(columns: string[], held: Map<string, Held>): string[] {
@@ -122,12 +127,12 @@ export class ListRoutes {
     return reached;
   }
 
-  #routeOf(columns: string[], held: Map<string, Held>, where?: DocumentQuery): IndexRoute {
-    const conditions = columns.flatMap((column) => held.get(column)?.conditions ?? []);
+  #routeOf(columns: string[], conjuncts: Conjunct[], held: Map<string, Held>, where?: DocumentQuery): IndexRoute {
+    const conditions: Conjunct[] = columns.flatMap((column) => held.get(column)?.conditions ?? []);
     const { where: sql, params } = this.#compiler.compile(
       documentQueryHelper.all(
         columns.includes("removedAt") && documentQueryHelper.empty("removedAt"),
-        ...conditions.map(({ path, node }) => ({ [path]: node })),
+        ...conditions.map(ListRoutes.#queryOf),
       ),
     );
     //? SQLite reads a partial index only for a filter that names its condition with the same literals.
@@ -135,6 +140,7 @@ export class ListRoutes {
     return {
       paths: new Set(columns.filter((column) => column !== "removedAt")),
       isExact: columns.every((column) => column === "removedAt" || held.get(column)?.hold === "one"),
+      rest: documentQueryHelper.all(...conjuncts.filter((part) => !conditions.includes(part)).map(ListRoutes.#queryOf)),
       held: { sql: predicate ? `${sql} AND ${inlineParams(predicate.where, predicate.params)}` : sql, params },
     };
   }
@@ -147,11 +153,11 @@ export class ListRoutes {
   }
 
   /** Null for a filter by id, or one with a list of no values. */
-  #heldOf(conditions: (Condition | null)[]): Map<string, Held> | null {
+  #heldOf(conjuncts: Conjunct[]): Map<string, Held> | null {
     const held = new Map<string, Held>();
-    for (const condition of conditions) {
-      if (!condition) continue;
-      const { path, node } = condition;
+    for (const conjunct of conjuncts) {
+      if (!("path" in conjunct)) continue;
+      const { path, node } = conjunct;
       if (path === "id" || (node.op === "oneOf" && Array.isArray(node.value) && !node.value.length)) return null;
       const hold = path === "removedAt" ? null : this.#holdOf(path, node);
       if (!hold) continue;
@@ -159,7 +165,7 @@ export class ListRoutes {
       const isTighter = !known || hold === "one" || (hold === "several" && known.hold === "stretch");
       held.set(path, {
         hold: isTighter ? hold : known.hold,
-        conditions: [...(known?.conditions ?? []), condition],
+        conditions: [...(known?.conditions ?? []), conjunct],
       });
     }
     return held;
@@ -178,24 +184,25 @@ export class ListRoutes {
     return ListRoutes.#stretches.has(op) ? "stretch" : null;
   }
 
-  /** The conditions every match meets, with null for each part of the filter that is not one on a path. */
-  static #conditionsOf(query: DocumentQuery): (Condition | null)[] {
+  static #conjunctsOf(query: DocumentQuery): Conjunct[] {
     if (isDocumentQueryNode(query))
-      return query.kind === "all" ? query.queries.flatMap((part) => ListRoutes.#conditionsOf(part)) : [null];
-    return Object.entries(query).flatMap(([path, value]) => {
+      return query.kind === "all" ? query.queries.flatMap((part) => ListRoutes.#conjunctsOf(part)) : [{ query }];
+    return Object.entries(query).flatMap(([path, value]): Conjunct[] => {
       const nodes = isDocumentQueryNode(value) ? [value] : operatorShorthandOf(value);
       return (nodes ?? [{ kind: "op", op: "eq", value } as const]).map((node) =>
-        node.kind === "op" ? { path, node } : null,
+        node.kind === "op" ? { path, node } : { query: { [path]: node } },
       );
     });
   }
 
-  static #factsOf(conditions: (Condition | null)[]): Set<string> {
+  static #queryOf(conjunct: Conjunct): DocumentQuery {
+    return "path" in conjunct ? { [conjunct.path]: conjunct.node } : conjunct.query;
+  }
+
+  static #factsOf(conjuncts: Conjunct[]): Set<string> {
     return new Set(
-      conditions.flatMap((condition) =>
-        condition
-          ? [stableJson([condition.path, condition.node.op, encodeSqlValue(condition.node.value) ?? null])]
-          : [],
+      conjuncts.flatMap((part) =>
+        "path" in part ? [stableJson([part.path, part.node.op, encodeSqlValue(part.node.value) ?? null])] : [],
       ),
     );
   }

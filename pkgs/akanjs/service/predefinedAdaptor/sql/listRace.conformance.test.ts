@@ -233,8 +233,14 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
         const wide = await pageSent(async () => await store.find({ nextAt: q.gte(0) }, { sort: latest, limit: 20 }));
         expect(wide.plan).toMatch(/using "raceRow_removedAt_startAt_id"/);
         expect(wide.plan).not.toMatch(/(?<!Incremental )Sort {2}\(/);
+        expect(wide.looks).toHaveLength(2);
         const few = await pageSent(async () => await store.find({ nextAt: q.lte(5) }, { sort: latest, limit: 20 }));
         expect(few.plan).toContain("raceRow_removedAt_nextAt");
+        expect(few.looks).toHaveLength(1);
+        for (const page of [{ sort: latest }, { sort: latest, limit: 20, skip: 3000 }]) {
+          const { looks } = await pageSent(async () => await store.find({ nextAt: q.gte(0) }, page));
+          expect(looks).toHaveLength(0);
+        }
       });
     }
 
@@ -276,11 +282,12 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
         ])
           for (const run of [
             () => store.find(query, { sort: latest, limit: 20 }),
-            () => store.findIds(query, { sort: latest }),
             () => store.findOne(query),
             () => store.exists(query),
           ])
             expect((await pageSent(run)).plan).toMatch(walked);
+        const whole = await pageSent(async () => await store.findIds({ expireAt: q.gte(0) }, { sort: latest }));
+        expect(whole.plan).toMatch(walked);
       });
 
       test("the look ahead ends with the shorter way where the matches are all at the far end of the sort", async () => {
@@ -288,12 +295,12 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
           async () => await store.find({ expireAt: q.lte(300) }, { sort: latest, limit: 20 }),
         );
         expect(oldest.plan).toContain("raceRow_removedAt_expireAt");
-        expect(passedIn(oldest.looks)).toBeLessThanOrEqual(640);
+        expect(passedIn(oldest.looks)).toBeLessThanOrEqual(320);
         const newest = await pageSent(
           async () => await store.find({ expireAt: q.gte(4500) }, { sort: latest, limit: 20 }),
         );
         expect(newest.plan).toMatch(walked);
-        expect(passedIn(newest.looks)).toBeLessThanOrEqual(128);
+        expect(passedIn(newest.looks)).toBeLessThanOrEqual(64);
       });
     }
   });

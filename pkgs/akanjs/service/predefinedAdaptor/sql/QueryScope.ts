@@ -38,6 +38,9 @@ export class QueryScope {
   //? Each value of a list is planned and read to the end of the page: past these it costs more than it can save.
   static readonly #eachValues = 20;
   static readonly #eachValueRows = 2000;
+  //? Measured on Postgres 16: one look along the sort costs half a millisecond, and saves a sort of every match.
+  static readonly #ledRows = 128;
+  static readonly #passedPerLed = 4;
   static readonly #liveUnindexed = '+"removedAt" IS NULL';
   static readonly #latest = { createdAt: -1 } as const;
   readonly #table: string;
@@ -111,7 +114,7 @@ export class QueryScope {
     });
     if (this.#dialect.name === "postgres") {
       //? Postgres walks along the sort only for one that names `removedAt`.
-      const isServed = !limit || routes.narrow.some(({ isExact }) => isExact);
+      const isServed = !limit || limit + skip > QueryScope.#ledRows || routes.narrow.some(({ isExact }) => isExact);
       const lead = this.#leadingNulls?.of({}, keys);
       if (isServed || !lead?.length || this.#leadingNulls?.of(query, keys).length) return null;
       const led = `${this.#ledBy(lead, keys)}, ${order}`;
@@ -120,7 +123,7 @@ export class QueryScope {
         ...race,
         filter,
         order: led,
-        isPlannerTrusted: true,
+        looksOnce: QueryScope.#ledRows * QueryScope.#passedPerLed,
         walk: () => readBy(filter, led),
         through: () => readBy(filter),
       });
@@ -128,18 +131,21 @@ export class QueryScope {
     const contested = [routes.walk, ...routes.narrow].flatMap(({ paths }) => [...paths]);
     const unwalked = new Set(contested.filter((path) => !routes.walk.paths.has(path)));
     const walked = this.#filterOf(query, { unindexed: unwalked });
-    const looked = this.#filterOf(query, { unindexed: new Set(contested), live: QueryScope.#liveUnindexed });
     return new ListRace({
       ...race,
       filter: walked,
       order,
       walk: () => readBy(walked),
-      // The whole filter again beside the rows found: it holds conditions the index does not.
-      through: ({ held }) =>
-        readBy({
-          sql: `rowid IN (SELECT rowid FROM ${quoteIdent(this.#table)} WHERE ${held.sql}) AND ${looked.sql}`,
-          params: [...held.params, ...looked.params],
-        }),
+      through: ({ held, rest }) => {
+        const { sql, params } = this.#filterOf(rest, {
+          unindexed: new Set(contested),
+          live: QueryScope.#liveUnindexed,
+        });
+        return readBy({
+          sql: `rowid IN (SELECT rowid FROM ${quoteIdent(this.#table)} WHERE ${held.sql}) AND ${sql}`,
+          params: [...held.params, ...params],
+        });
+      },
     });
   }
 
