@@ -1,6 +1,7 @@
 import { EndpointCache } from "./endpointCache";
 import type { EndpointInfo } from "./endpointInfo";
 import { HttpExecutionContext } from "./httpExecutionContext";
+import { JsonAnswer } from "./jsonAnswer";
 import type { SignalContext } from "./signalContext";
 
 type ExecFn = NonNullable<EndpointInfo["execFn"]>;
@@ -27,8 +28,7 @@ export class RowAnswer {
     return ctx.constructor === HttpExecutionContext && ctx.res === Response ? rowExec : null;
   }
 
-  //? The header `Response.json` sets.
   toResponse() {
-    return new Response(this.#text, { headers: { "content-type": "application/json;charset=utf-8" } });
+    return JsonAnswer.ofText(this.#text);
   }
 }
