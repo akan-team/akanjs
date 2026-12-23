@@ -70,6 +70,17 @@ export class UnixSocketPath {
     return socketPath;
   }
 
+  /** Whether a process is listening on it, rather than one that died having left the file behind. */
+  static async answers(socketPath: string): Promise<boolean> {
+    try {
+      const socket = await Bun.connect<undefined>({ unix: socketPath, socket: { data: () => undefined } });
+      socket.end();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   static #limitPassed(socketPath: string, { platform, limit = UnixSocketPath.limitOf(platform) }: UnixSocketSite) {
     return limit !== null && UnixSocketPath.lengthOf(socketPath) > limit ? limit : null;
   }
