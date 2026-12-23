@@ -65,6 +65,10 @@ export const dictionary = modelDictionary(["en", "ko"])
     signoutAdmin: fn(["Sign out Admin", "관리자 로그아웃"]),
     refreshAdminJwt: fn(["Refresh Admin JWT", "관리자 JWT 갱신"]).arg((t) => ({
       refreshToken: t(["Refresh Token", "리프레시 토큰"]).desc(["Refresh Token", "리프레시 토큰"]),
+      attemptId: t(["Attempt ID", "시도 ID"]).desc([
+        "Random id repeated until this refresh is answered",
+        "이 갱신이 응답받을 때까지 되풀이해 보내는 임의의 ID",
+      ]),
     })),
     addAdminRole: fn(["Add Admin Role", "관리자 권한 추가"]).arg((t) => ({
       adminId: t(["Admin ID", "관리자 아이디"]).desc(["Admin ID Description", "관리자 아이디 설명"]),

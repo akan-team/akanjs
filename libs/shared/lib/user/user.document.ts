@@ -194,7 +194,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     refreshTokenHash: string,
     nextRefreshTokenHash: string,
     nextExpiresAt: Date,
-    options: Pick<RotateRefreshSessionOptions, "graceMs" | "reuseRevokes" | "device"> = {},
+    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "reuseRevokes" | "device"> = {},
   ) {
     return await rotateRefreshSession(this.userCache, refreshTokenHash, nextRefreshTokenHash, nextExpiresAt, options);
   }

@@ -100,7 +100,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     refreshToken: string,
     account?: Account,
     readSelf: (userId: string) => Promise<Self | null> = async () => null,
-    options: Pick<RotateRefreshSessionOptions, "graceMs"> = {},
+    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId"> = {},
   ) {
     const nextRefreshToken = this.securityService.createRefreshToken();
     const session = await this.adminModel.rotateRefreshSession(

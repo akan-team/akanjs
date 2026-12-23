@@ -583,13 +583,17 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     }),
   refreshJwt: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
     .body("refreshToken", String, { nullable: true })
+    .body("attemptId", String, { nullable: true })
     .with(Account)
     .with(Req)
-    .exec(async function (refreshToken, account, request) {
+    .exec(async function (refreshToken, attemptId, account, request) {
       const token = refreshToken ?? readRefreshTokenCookie(request, "user");
       if (!token) throw new Err("user.error.noRefreshToken");
       return makeAccessTokenResponse(
-        await this.userService.refreshUserToken(token, account, { graceMs: browserRefreshGraceMs }),
+        await this.userService.refreshUserToken(token, account, {
+          graceMs: browserRefreshGraceMs,
+          attemptId: attemptId ?? undefined,
+        }),
         { req: request },
       ) as never;
     }),

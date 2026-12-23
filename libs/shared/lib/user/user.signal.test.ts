@@ -80,6 +80,24 @@ describe("User Signal", () => {
       expect(sibling.refreshToken).toBeTruthy();
       expect((await userAgent.fetch.refreshJwt(refreshedToken.refreshToken)).jwt).toBeTruthy();
     });
+
+    it("answers a refresh again an hour later when it names the same attempt, and ends the account's sessions when not", async () => {
+      const agent = await userSpec.getUserAgentWithPassword();
+      const refreshIn = async (minutes: number, refreshToken: string | null, attemptId?: string) => {
+        setSystemTime(dayjs().add(minutes, "minute").toDate());
+        try {
+          return (await agent.fetch.refreshJwt(refreshToken, attemptId)).refreshToken ?? null;
+        } finally {
+          setSystemTime();
+        }
+      };
+      const held = agent.accessToken.refreshToken ?? null;
+      await refreshIn(0, held, "phone-attempt");
+      const renewed = await refreshIn(60, held, "phone-attempt");
+      const next = await refreshIn(70, renewed, "phone-attempt-2");
+      await expect(refreshIn(80, held, "phone-attempt")).rejects.toThrow("shared.error.refreshTokenReuseDetected");
+      await expect(refreshIn(80, next, "phone-attempt-3")).rejects.toThrow("shared.error.revokedRefreshToken");
+    });
   });
 });
 

@@ -3,6 +3,7 @@ import { dayjs } from "akanjs/base";
 import { CacheDatabase } from "akanjs/document";
 import { ConformanceEnv } from "akanjs/test";
 import {
+  browserRefreshGraceMs,
   createRefreshSession,
   getRefreshSession,
   listRefreshSessions,
@@ -158,6 +159,101 @@ for (const kind of ConformanceEnv.cacheKinds("refresh session")) {
       } finally {
         setSecuritySignalHook({});
       }
+    });
+
+    describe("a refresh attempt that names itself", () => {
+      const start = dayjs();
+      const after = (seconds: number) => start.add(seconds, "second");
+      const rotate = async (presented: string, next: string, seconds: number, attemptId?: string) =>
+        await rotateRefreshSession(cache, presented, next, expiresAt(), {
+          graceMs: browserRefreshGraceMs,
+          now: after(seconds),
+          ...(attemptId ? { attemptId } : {}),
+        });
+      const reuse = "shared.error.refreshTokenReuseDetected";
+      beforeEach(async () => {
+        for (const refreshTokenHash of ["h0", "laptop"])
+          await createRefreshSession(cache, {
+            subject: "user",
+            subjectId: "u1",
+            refreshTokenHash,
+            expiresAt: expiresAt(),
+          });
+      });
+
+      test("is answered again after its answer hung for a minute, and the other devices stay signed in", async () => {
+        await rotate("h0", "lost", 0, "phone-attempt");
+        await rotate("h0", "h1", 60, "phone-attempt");
+        expect((await rotate("h1", "h2", 3600, "phone-attempt-2")).refreshTokenHash).toBe("h2");
+        expect((await rotate("laptop", "laptop1", 3600)).refreshTokenHash).toBe("laptop1");
+      });
+
+      test("is answered to an app that wakes after an hour, and however often its answer is lost", async () => {
+        await rotate("h0", "lost", 0, "phone-attempt");
+        await rotate("h0", "lost-again", 3600, "phone-attempt");
+        expect((await rotate("h0", "h1", 7200, "phone-attempt")).refreshTokenHash).toBe("h1");
+      });
+
+      test("is theft from anywhere once a token it was answered with has been used", async () => {
+        await rotate("h0", "lost", 0, "phone-attempt");
+        await rotate("h0", "h1", 60, "phone-attempt");
+        await rotate("h1", "h2", 120, "phone-attempt-2");
+        await expect(
+          rotateRefreshSession(cache, "h0", "stolen", expiresAt(), {
+            graceMs: browserRefreshGraceMs,
+            now: after(180),
+            attemptId: "phone-attempt",
+          }),
+        ).rejects.toThrow(reuse);
+        await expect(rotate("h2", "h3", 200)).rejects.toThrow("shared.error.revokedRefreshToken");
+      });
+
+      test("still catches a copied token whose holder names another attempt, or none", async () => {
+        for (const [presented, attemptId] of [
+          ["h0", "thief-attempt"],
+          ["laptop", undefined],
+        ] as const) {
+          await createRefreshSession(cache, {
+            subject: "user",
+            subjectId: presented,
+            refreshTokenHash: `${presented}-copied`,
+            expiresAt: expiresAt(),
+          });
+          await rotate(`${presented}-copied`, `${presented}-own`, 0, "own-attempt");
+          await expect(rotate(`${presented}-copied`, `${presented}-stolen`, 60, attemptId)).rejects.toThrow(reuse);
+          await expect(rotate(`${presented}-own`, `${presented}-next`, 61, "own-attempt")).rejects.toThrow(
+            "shared.error.revokedRefreshToken",
+          );
+        }
+      });
+
+      test("is caught as theft when the thief spent the token first", async () => {
+        await rotate("h0", "stolen", 0, "thief-attempt");
+        await expect(rotate("h0", "h1", 60, "phone-attempt")).rejects.toThrow(reuse);
+        await expect(rotate("stolen", "stolen1", 61, "thief-attempt")).rejects.toThrow(
+          "shared.error.revokedRefreshToken",
+        );
+      });
+
+      test("of two tabs refreshing at once, the one whose answer was lost may still ask again", async () => {
+        await Promise.all([rotate("h0", "tab1", 0, "tab1-attempt"), rotate("h0", "tab2-lost", 0, "tab2-attempt")]);
+        expect((await rotate("h0", "tab2", 60, "tab2-attempt")).refreshTokenHash).toBe("tab2");
+        await rotate("tab1", "tab1-next", 90, "tab1-attempt-2");
+        await expect(rotate("h0", "late", 120, "tab2-attempt")).rejects.toThrow(reuse);
+      });
+
+      test("is refused like any other once its session is signed out", async () => {
+        const session = await rotate("h0", "lost", 0, "phone-attempt");
+        await revokeRefreshSessionBySid(cache, "user", "u1", session.id);
+        await expect(rotate("h0", "h1", 60, "phone-attempt")).rejects.toThrow("shared.error.revokedRefreshToken");
+      });
+
+      test("leaves no id behind that reads as sent, only its hash", async () => {
+        await rotate("h0", "h1", 0, "phone-attempt");
+        const kept = await cache.hkeys("refreshAttemptsByTokenHash", "h0");
+        expect(kept).toHaveLength(1);
+        expect(kept).not.toContain("phone-attempt");
+      });
     });
 
     test("stays strictly single-use unless a grace window is asked for", async () => {
