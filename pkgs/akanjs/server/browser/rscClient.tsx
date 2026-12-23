@@ -7,6 +7,7 @@ import { DictionaryAsset } from "../../client/dictionaryAsset";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
 import { writeRscShallowQuery } from "../../client/rscShallowQuery";
+import { AnsweredFailure } from "../../common/answeredFailure";
 import { parseSearchParams } from "../../common/parseSearchParams";
 import {
   type FlightLineRowHandler,
@@ -799,6 +800,7 @@ window.addEventListener("popstate", (event) => {
   }, 0);
 });
 
+AnsweredFailure.listen();
 window.addEventListener("unhandledrejection", (event) => loadDocumentForLazyChunkFailure(event.reason));
 const reportPageError = pageErrorReporter(() => currentRouterState?.routeId ?? null);
 const rootOptions = isBuildBundle() ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError) : undefined;

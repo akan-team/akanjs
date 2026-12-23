@@ -162,7 +162,7 @@ Fires when
 
 - akan.layout.module-ui-file: A `.tsx` in a module folder whose name is not an allowed role, such as `OrderCard.tsx`.
 
-- akan.runtime.whole: `akan build` and `akan verify`, as a warning: the build could not read which modules this line names, so the pages holding it load every module's. It says how many pages and KB, measured against a build where the line is readable. Nothing is printed where a page loses under 4 KB.
+- akan.runtime.whole: `akan build`, `akan verify`: this line makes pages load every module; it names how many pages, the KB and the fix.
 
 - akan.runtime.whole-scope: `akan quality runtime` only, as a note: a client file reads `st`, `fetch` or `sig` by a computed key nothing asserts as a name, hands it on or re-exports it, so its pages load the scope's whole client runtime. Assert the key as a name, name the endpoint, or read the names where the object is.
 

@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { AnsweredFailure } from "../../common/answeredFailure";
 import { pageErrorReporter } from "./rscClientErrors";
 
 const pageId = "0af7651916cd43dd8448eb211c80319c";
@@ -75,6 +76,22 @@ describe("pageErrorReporter", () => {
     await sleep(50);
 
     expect(bodies().map(({ kind, digest }) => [kind, digest])).toEqual([["recoverable", "a1b2c3d4"]]);
+  });
+
+  test("sends no failure an action told its user of, though the page listened before any action failed", async () => {
+    openPage([{ name: "akan-report", description: pageId }]);
+    pageErrorReporter(() => "/orders");
+    const told = Object.assign(new Error("wrongPassword"), { error: "user.error.wrongPassword" });
+    AnsweredFailure.mark(told);
+    const reject = (reason: unknown) => {
+      const event = Object.assign(new Event("unhandledrejection", { cancelable: true }), { reason });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect([reject(told), reject(new RangeError("a bug"))]).toEqual([true, false]);
+    await sleep(50);
+    expect([...new Set(bodies().map(({ message }) => message))]).toEqual(["a bug"]);
   });
 
   test("sends a message and a stack without their query strings, email addresses and credentials", async () => {

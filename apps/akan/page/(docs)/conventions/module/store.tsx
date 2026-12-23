@@ -1786,9 +1786,10 @@ st.set({ ticketModal: null });`}
                       <strong>
                         <code>void st.do.x()</code> needs no <code>catch</code>.
                       </strong>{" "}
-                      A failure already shown as a toast, listed in <code>static silent</code> or aborted leaves no
-                      unhandled rejection. An error that is not an <code>Err</code>, a bug in the action, still does, so
-                      the page's error reports show it.
+                      Nor does a handler that awaits it. A failure already shown as a toast, listed in{" "}
+                      <code>static silent</code> or aborted is no uncaught error, while a caller that catches still gets
+                      it. An error that is not an <code>Err</code>, a bug in the action, still reaches the page's error
+                      reports.
                     </span>
                   ),
                   ko: (
@@ -1796,9 +1797,9 @@ st.set({ ticketModal: null });`}
                       <strong>
                         <code>void st.do.x()</code>에는 <code>catch</code>가 필요 없습니다.
                       </strong>{" "}
-                      이미 토스트로 보여 준 실패, <code>static silent</code>에 적은 실패, 취소된 액션은 처리되지 않은
-                      rejection을 남기지 않습니다. <code>Err</code>가 아닌 에러, 곧 액션의 버그는 남겨서 페이지의 에러
-                      리포트에 잡힙니다.
+                      액션을 기다리는 핸들러도 마찬가지입니다. 이미 토스트로 보여 준 실패, <code>static silent</code>에
+                      적은 실패, 취소된 액션은 처리되지 않은 에러로 남지 않고, <code>catch</code>하는 호출부는 그대로
+                      받습니다. <code>Err</code>가 아닌 에러, 곧 액션의 버그는 페이지의 에러 리포트에 잡힙니다.
                     </span>
                   ),
                 })}

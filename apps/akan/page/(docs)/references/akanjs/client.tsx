@@ -233,8 +233,8 @@ export default page()
       {
         name: "getDestination()",
         desc: l.trans({
-          en: "Where the app is going, as `{ href, pathname, path, searchParams }`: the address the last `push` or `replace` is loading, else the one on screen. `getPath` and `window.location` keep the old address until the new page is drawn, so add a query value to this one or two quick moves drop the first. Browser only.",
-          ko: "앱이 가고 있는 주소 `{ href, pathname, path, searchParams }`입니다. 마지막 `push`나 `replace`가 불러오는 중이면 그 주소, 아니면 지금 화면의 주소입니다. `getPath`와 `window.location`은 새 페이지가 그려질 때까지 이전 주소를 주므로, 쿼리 값을 더할 때는 이 주소에 더해야 연달아 이동해도 앞의 값이 남습니다. 브라우저에서만 됩니다.",
+          en: "Where the app is going, or is: a `PendingLocation`. Add a query value to its `href`, never to `getPath()`.",
+          ko: "앱이 가고 있는, 또는 지금 있는 주소(`PendingLocation`)입니다. 쿼리 값은 `getPath()`가 아니라 이 `href`에 더하세요.",
         }),
       },
       {
@@ -1505,13 +1505,35 @@ export class ProjectStore extends store(sig.project, () => ({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Two quick moves build on each other.</strong> <code>getPath()</code> and{" "}
+                      <code>window.location</code> keep the old address until the new page is drawn.{" "}
+                      <code>router.getDestination()</code> is the address the last <code>push</code> or{" "}
+                      <code>replace</code> is loading, so a query value added to it keeps the one before. A move a
+                      navigation guard still holds is not in it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>연달아 한 이동은 서로 이어집니다.</strong> <code>getPath()</code>와{" "}
+                      <code>window.location</code>은 새 페이지가 그려질 때까지 이전 주소입니다.{" "}
+                      <code>router.getDestination()</code>은 마지막 <code>push</code>나 <code>replace</code>가 불러오는
+                      주소라서, 여기에 쿼리 값을 더하면 앞의 값이 남습니다. navigation guard가 아직 붙들고 있는 이동은
+                      들어 있지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         <code>shallow</code> keeps the page.
                       </strong>{" "}
                       An SSR push or replace that keeps the path writes the URL and the store's search params without
                       asking the server, as do back and forward between them. Client components see it at once, a server
-                      component's <code>.search()</code> at the next full navigation. A new path, a page still loading
-                      at this path, and a CSR app navigate normally.
+                      component's <code>.search()</code> at the next full navigation. A new path, one still loading and
+                      a CSR app navigate normally.
                     </span>
                   ),
                   ko: (

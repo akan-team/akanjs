@@ -1,4 +1,5 @@
 import type { RscClientErrorSender } from "../../client/rscClientErrorSender";
+import { AnsweredFailure } from "../../common/answeredFailure";
 import type { BrowserErrorKind } from "../../signal/browserError";
 
 export type PageErrorReport = (error: unknown, kind: BrowserErrorKind) => void;
@@ -23,6 +24,8 @@ export const pageErrorReporter = (routeIdOf: () => string | null): PageErrorRepo
   window.addEventListener("error", (event) => {
     if (event.error) report(event.error, "error");
   });
-  window.addEventListener("unhandledrejection", (event) => report(event.reason, "rejection"));
+  window.addEventListener("unhandledrejection", (event) => {
+    if (!AnsweredFailure.is(event.reason)) report(event.reason, "rejection");
+  });
   return report;
 };

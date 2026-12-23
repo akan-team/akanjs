@@ -493,8 +493,8 @@ akan quality baseline`,
       {
         name: "akan.runtime.whole",
         desc: l.trans({
-          en: "`akan build` and `akan verify`, as a warning: the build could not read which modules this line names, so the pages holding it load every module's. It says how many pages and KB, measured against a build where the line is readable. Nothing is printed where a page loses under 4 KB.",
-          ko: "`akan build`와 `akan verify`에서 경고로 뜹니다. 빌드가 이 줄이 어떤 모듈을 가리키는지 읽지 못해서, 이 줄을 가진 페이지가 모든 모듈의 것을 불러옵니다. 읽을 수 있을 때의 빌드와 비교해 잰 페이지 수와 KB를 함께 알려 줍니다. 페이지가 잃는 것이 4KB보다 작으면 뜨지 않습니다.",
+          en: "`akan build`, `akan verify`: this line makes pages load every module; it names how many pages, the KB and the fix.",
+          ko: "`akan build`·`akan verify`: 이 줄 때문에 페이지가 모든 모듈을 받습니다. 페이지 수, KB, 고칠 방법을 함께 알려 줍니다.",
         }),
       },
       {

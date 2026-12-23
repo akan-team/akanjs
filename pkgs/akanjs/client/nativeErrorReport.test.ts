@@ -2,6 +2,7 @@ import "../test/registerDom";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import { resetEnvCache } from "akanjs/base";
+import { AnsweredFailure } from "../common/answeredFailure";
 import { until } from "../test/until";
 import { NativeErrorReport } from "./nativeErrorReport";
 
@@ -179,6 +180,17 @@ console.info(JSON.stringify(seen.filter((type) => type === "error" || type === "
     );
     const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
     expect([stdout.trim(), exitCode]).toEqual(['["error","unhandledrejection"]', 0]);
+  });
+
+  test("sends no failure an action told its user of", async () => {
+    openShell("ios");
+    const told = Object.assign(new Error("wrongPassword"), { error: "user.error.wrongPassword" });
+    AnsweredFailure.mark(told);
+    reject(told);
+    reject(new RangeError("a bug"));
+    await until(() => posts().length >= 1);
+    await sleep(20);
+    expect(bodies().map(({ message }) => message)).toEqual(["a bug"]);
   });
 
   test("stays out of what a web page loads", async () => {
