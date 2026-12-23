@@ -64,6 +64,8 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
   //? answers its caller but caches nothing (a registry check walks this instance beside the slow lane's route builds).
   #epoch = 0;
   #rendered: RenderedEntries | null;
+  //? Null for a file whose imports are not followed. Replaced by an invalidation, so a walk under way keeps its own.
+  #serverImports = new Map<string, string[] | null>();
 
   constructor(
     akanConfig: Pick<AkanConfig, "barrelImports">,
@@ -77,7 +79,6 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
           fileOf: async (file) => (isNodeModule(file) ? null : await this.#facts(file)),
           resolve: async (spec, fromDir) =>
             NON_SOURCE_EXT_RE.test(spec) ? null : await this.#resolveSpecifier(spec, fromDir),
-          epoch: () => this.#epoch,
         })
       : null;
     this.#analyzer = new BarrelAnalyzer({ resolvePackage, ...(packageRoot ? { packageRoot } : {}) });
@@ -132,23 +133,37 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
   }
 
   async serverModules(seeds: string[], { importsAs }: DiscoverOptions = {}): Promise<string[]> {
+    const known = this.#serverImports;
     const seen = new Set<string>();
     const queue = seeds.map((seed) => path.resolve(seed));
     for (const absPath of queue) {
-      if (seen.has(absPath) || isNodeModule(absPath)) continue;
-      const facts = await this.#facts(absPath);
-      if (!facts || facts.isClientEntry) continue;
-      seen.add(absPath);
+      if (seen.has(absPath)) continue;
       const swaps = importsAs?.get(absPath);
-      for (const imp of facts.imports) {
-        const swapped = swaps?.get(imp.path);
-        const spec = swapped === undefined ? imp.path : swapped;
-        if (!spec || NON_SOURCE_EXT_RE.test(spec)) continue;
-        const resolved = await this.#resolveSpecifier(spec, path.dirname(absPath));
-        if (resolved) queue.push(path.resolve(resolved));
+      let imported = swaps ? undefined : known.get(absPath);
+      if (imported === undefined) {
+        imported = await this.#serverImportsOf(absPath, swaps);
+        if (!swaps) known.set(absPath, imported);
       }
+      if (!imported) continue;
+      seen.add(absPath);
+      for (const file of imported) if (!seen.has(file)) queue.push(file);
     }
     return [...seen].sort();
+  }
+
+  async #serverImportsOf(absPath: string, swaps?: ReadonlyMap<string, string | null>): Promise<string[] | null> {
+    if (isNodeModule(absPath)) return null;
+    const facts = await this.#facts(absPath);
+    if (!facts || facts.isClientEntry) return null;
+    const files = new Set<string>();
+    for (const { path: written } of facts.imports) {
+      const swapped = swaps?.get(written);
+      const spec = swapped === undefined ? written : swapped;
+      if (!spec || NON_SOURCE_EXT_RE.test(spec)) continue;
+      const resolved = await this.#resolveSpecifier(spec, path.dirname(absPath));
+      if (resolved) files.add(path.resolve(resolved));
+    }
+    return [...files];
   }
 
   async resolveImport(spec: string, importerDir: string): Promise<string | null> {
@@ -178,6 +193,7 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
     this.#reachableEntriesCache.clear();
     this.#swappedEntriesCaches = new WeakMap();
     this.#rendered?.forget();
+    this.#serverImports = new Map();
     for (const [barrel, before] of this.#analyzer.forget(files))
       if (!this.#reread.has(barrel)) this.#reread.set(barrel, before);
     this.#forgetObjects(files);
@@ -210,6 +226,8 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
       const [was, now] = await Promise.all([before, this.#analyzer.analyze(barrel)]);
       if (exportsKeyOf(was) === exportsKeyOf(now)) continue;
       for (const importer of this.#barrelImporters.get(barrel) ?? []) this.#factsCache.delete(importer);
+      this.#rendered?.forget();
+      this.#serverImports = new Map();
     }
   }
 

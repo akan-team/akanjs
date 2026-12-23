@@ -12,7 +12,7 @@ import {
   TsconfigPaths,
 } from "./moduleResolution";
 import { readModuleSource } from "./moduleSource";
-import { hasMacroImport, isNodeModule, loaderFor, type NamedItem } from "./moduleSyntax";
+import { hasMacroImport, importsHead, isNodeModule, loaderFor, type NamedItem } from "./moduleSyntax";
 import { ObjectMemberImports } from "./objectMemberImports";
 import { PartModules, type PartSource } from "./partModules";
 import type { RouteRuntime } from "./routeRuntime";
@@ -284,7 +284,7 @@ export const rewriteBarrelImports = async (
 ): Promise<string | null> => {
   // Sound pre-filter before the costly parse: a static import cannot name a specifier absent from the text.
   if (!barrels.some((barrel) => source.includes(barrel))) return null;
-  const statements = findImportStatements(source, reexports);
+  const statements = findImportStatements(importsHead(source, barrels), reexports);
   if (statements.length === 0) return null;
 
   // Walk import statements in reverse so replacements don't shift earlier ranges.
