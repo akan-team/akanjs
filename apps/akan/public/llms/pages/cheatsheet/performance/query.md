@@ -237,6 +237,8 @@ When a filter becomes a busy traffic path, index the fields it compares in the m
 
 **Sort keys are indexed for you.** Each order in the filter's `sort` map gets an index together with `removedAt`; the fields you filter on do not.
 
+**A range beside another sort needs only its own index.** With `schema.index({ removedAt: 1, dueAt: 1 })`, a list of `dueAt` up to now sorted by `createdAt` is read through the shorter of the two indexes, whether no row matches or every row does.
+
 Indexes And Hooks
 
 The full `_onSchema` API, including unique indexes.
