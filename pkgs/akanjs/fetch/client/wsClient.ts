@@ -419,8 +419,11 @@ export class WsClient {
     if (!option || (ack.token !== undefined && ack.token !== option.token)) return;
     option.retries = 0;
     if (ack.cursor) {
+      const { epoch, seq } = option.cursor;
+      //? A frame that came before the room's first ack is numbered by the room just left, unless the ack replayed it.
+      const isRenumbered = epoch === null && !ack.replayed;
       option.cursor.epoch = ack.cursor.epoch;
-      if (option.cursor.seq === null || ack.cursor.seq > option.cursor.seq) option.cursor.seq = ack.cursor.seq;
+      if (seq === null || isRenumbered || ack.cursor.seq > seq) option.cursor.seq = ack.cursor.seq;
     }
     const current = !!ack.current && option.asked >= option.resync.size;
     const missed = ack.current === false || (option.recovering && !ack.replayed && !current);
