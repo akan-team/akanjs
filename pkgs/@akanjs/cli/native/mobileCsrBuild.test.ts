@@ -1,4 +1,5 @@
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, describe, expect, mock, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -35,10 +36,13 @@ const { AppPublicEnv } = await import("@akanjs/devkit/frontendBuild/appPublicEnv
 NativeApp.prototype.assertPublishable = async () => undefined;
 
 const target = { name: "default", appName: "Demo", appId: "com.demo.app", version: "1.0.0", buildNum: 1 };
+const repo = mkdtempSync(path.join(tmpdir(), "akan-mobile-build-"));
+afterAll(() => rmSync(repo, { recursive: true, force: true }));
 const app = {
   name: "demo",
   cwdPath: "/repo/apps/demo",
-  workspace: { workspaceRoot: "/repo" },
+  workspace: { workspaceRoot: repo },
+  dist: { cwdPath: path.join(repo, "dist/apps/demo") },
   getConfig: async () => ({
     app: { name: "demo" },
     basePaths: new Set<string>(),
