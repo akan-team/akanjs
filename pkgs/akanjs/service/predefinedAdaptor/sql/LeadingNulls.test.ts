@@ -47,6 +47,7 @@ describe("LeadingNulls", () => {
     ["the same, combined", q.all({ status: "open" }, { createdAt: q.gte(5) }), latest, ["removedAt"]],
     ["two sort keys in one direction", { ownerId: "u1" }, { score: -1, createdAt: -1 }, ["removedAt"]],
     ["a field held at null", { ownerId: null, score: 3 }, latest, ["removedAt", "ownerId"]],
+    ["an empty field", q.all(q.empty("ownerId"), { score: 3 }), latest, ["removedAt", "ownerId"]],
   ];
   const unserved: [name: string, query: DocumentQuery, sort: Record<string, 1 | -1>][] = [
     ["a condition no index holds", { status: "open", score: 3 }, latest],
@@ -60,6 +61,7 @@ describe("LeadingNulls", () => {
     ["not one", q.not({ status: "open" }), latest],
     ["raw SQL", q.raw(`"createdAt" > 5`), latest],
     ["a value it excludes", { status: q.ne("open") }, latest],
+    ["a key that is absent", q.all(q.missing("ownerId"), { score: 3 }), latest],
     ["an array's member", { tags: "news" }, latest],
     ["a declared string against a number", { status: 5 }, latest],
   ];

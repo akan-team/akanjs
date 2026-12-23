@@ -247,9 +247,9 @@ export class QueryCompiler {
         case "exists":
           return leaf.exists(path);
         case "missing":
-          return leaf.missing(path);
+          return this.#missing(leaf, path, kind, ctx);
         case "empty":
-          return leaf.empty(path);
+          return leaf.empty(path, kind);
         case "has":
           return this.#arrayHas(leaf, path, value.value, ctx);
         case "contains":
@@ -281,6 +281,13 @@ export class QueryCompiler {
   #inList(leaf: QueryLeafOps, path: string, values: unknown[], kind: PathKind, ctx: CompileContext, negated: boolean) {
     const bound = ctx.writtenLists ? null : this.#lists.compare(path, values, { kind, negated });
     return bound ?? (negated ? leaf.notInList(path, values, kind) : leaf.inList(path, values, kind));
+  }
+
+  //? No index holds whether a key is there, but every row without one is among those an index on the field holds as NULL.
+  #missing(leaf: QueryLeafOps, path: string, kind: PathKind, ctx: CompileContext) {
+    const missing = leaf.missing(path);
+    if (ctx.writtenLists || baseDocumentColumns.has(path)) return missing;
+    return { sql: `(${leaf.empty(path, kind).sql} AND ${missing.sql})`, params: [] };
   }
 
   #arrayHas(leaf: QueryLeafOps, path: string, value: unknown, ctx: CompileContext) {

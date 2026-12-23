@@ -78,8 +78,7 @@ export class SqliteDialect implements SqlDialect {
     return { sql: `json_type(${this.docColumn()}, ${this.#path(path)}) IS NULL`, params: [] };
   }
   empty(path: string): SqlFrag {
-    const type = `json_type(${this.docColumn()}, ${this.#path(path)})`;
-    return { sql: `(${type} IS NULL OR ${type} = 'null')`, params: [] };
+    return this.eq(path, null);
   }
   arrayHas(path: string, value: unknown): SqlFrag {
     return {
