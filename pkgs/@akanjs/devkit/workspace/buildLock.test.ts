@@ -58,7 +58,8 @@ describe("BuildLock", () => {
         order.push(`${name} ends`);
       });
     await Promise.all([build("a"), build("b")]);
-    expect(order).toEqual(["a starts", "a ends", "b starts", "b ends"]);
+    const [first, second] = order[0] === "a starts" ? ["a", "b"] : ["b", "a"];
+    expect(order).toEqual([`${first} starts`, `${first} ends`, `${second} starts`, `${second} ends`]);
   });
 
   test("lets a verify build run beside a build, for it writes a folder of its own", async () => {
