@@ -1,11 +1,10 @@
 import { ACTION_META, ACTION_OWNER_META, STATE_DERIVED_META, STATE_INIT_META } from "akanjs/base";
-import { AbortSignals, type DynamicRecord, Logger, stateSetterName } from "akanjs/common";
+import { type DynamicRecord, stateSetterName } from "akanjs/common";
 import { ConstantRegistry } from "akanjs/constant";
 import type { SerializedArg } from "akanjs/signal";
 import { enableMapSet, produce } from "immer";
 import type { EffectCallback, RefObject } from "react";
 import { type AgentGate, useAgentGate, useScopePath } from "use-agentic";
-import { showActionErrorMessage } from "./actionErrorMessage";
 import { type ActionOwner, actionTagOf, tagAction } from "./actionTag";
 import { useFormTools } from "./agentic/useFormTools";
 import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
@@ -16,6 +15,7 @@ import type { SliceActionKey, SliceActionRole, SliceStateRole } from "./sliceRol
 import type { SliceStateKey } from "./state";
 import { type ComputedMeta, evaluateInitializers, type SearchParamsState, type StateDerivedMeta } from "./stateBuilder";
 import { StoreBuilt } from "./storeBuilt";
+import { type StoreAction, StoreDispatch } from "./storeDispatch";
 import { StoreFacade } from "./storeFacade";
 import { StorePersistence } from "./storePersistence";
 import { StoreStateError } from "./storeStateError";
@@ -24,8 +24,6 @@ import type { StoreUseOptions } from "./types";
 enableMapSet();
 
 type StoreStateRecord = Record<string, unknown>;
-
-type StoreAction = (...args: unknown[]) => unknown;
 
 export type ReactAPI = {
   useSyncExternalStore: <T>(
@@ -269,6 +267,7 @@ export class StoreInstance {
   readonly #sliceStateRoles = new Map<string, SliceStateRole>();
   readonly #actionArity = new Map<string, number>();
   readonly #actionOwners = new Map<string, ActionOwner>();
+  readonly #dispatch = new StoreDispatch(this.#ctx, this.#actionOwners);
   readonly #liveKeys = new Map<string, Map<string, Map<AgentGate | null, number>>>();
   readonly #generatedSetters = new Set<string>();
 
@@ -430,42 +429,10 @@ export class StoreInstance {
     for (const k of Object.keys(actions)) {
       if (StoreFacade.isBuiltFrom(this.do, k, actions[k])) continue;
       rebuilt.add(k);
-      const dispatch = async (...args: unknown[]) => {
-        Logger.verbose(`${k} action loading...`);
-        const start = Date.now();
-        try {
-          await (this.#ctx[k] as StoreAction)(...args);
-          Logger.verbose(`=> ${k} action dispatched (${Date.now() - start}ms)`);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          const silent = this.#actionOwners.get(k)?.silent === true;
-          if (silent || AbortSignals.isAbortOf(error, args)) Logger.verbose(`${k} action failed silently: ${message}`);
-          else {
-            this.#showActionErrorMessage(k, error);
-            Logger.error(`${k} action error return: ${message}`);
-          }
-          throw error;
-        }
-      };
+      const dispatch = (...args: unknown[]) => this.#dispatch.run(k, args);
       // Carried over, not rebuilt: a generated setter's tag holds the state path this wrapper cannot know.
       this.do[k] = StoreFacade.builtFrom(tagAction(dispatch, actionTagOf(actions[k]) ?? { action: k }), actions[k]);
     }
-  }
-
-  #showActionErrorMessage(actionKey: string, error: unknown) {
-    const showMessage = this.#ctx.showMessage;
-    if (typeof showMessage !== "function") return;
-    showActionErrorMessage(error, (content) => {
-      try {
-        showMessage({ type: "error", key: actionKey, duration: 3, content });
-      } catch (messageError) {
-        Logger.warn(
-          `Failed to show ${actionKey} action error message: ${
-            messageError instanceof Error ? messageError.message : String(messageError)
-          }`,
-        );
-      }
-    });
   }
 
   #buildSlice(refName: string, suffix: string, serializedSlice: { args?: SerializedArg[] }) {

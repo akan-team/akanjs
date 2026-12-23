@@ -423,6 +423,21 @@ describe("StoreInstance runtime", () => {
     expect(instance.get().messages).toMatchObject([{ key: "failLoudly" }]);
   });
 
+  //? A real process: the runner's own `unhandledRejection` handler would fail the suite on the rejection this needs.
+  test("a dropped action leaves an unhandled rejection for a bug alone, not for a failure already answered", async () => {
+    const proc = Bun.spawn([process.execPath, `${import.meta.dir}/droppedAction.fixture.ts`], {
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 20_000,
+    });
+    const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+    expect(exitCode).toBe(0);
+    expect(JSON.parse(stdout.slice(stdout.lastIndexOf("\n")))).toEqual({
+      unhandled: ["TypeError: a bug in the action"],
+      toasts: ["signin", "breakDown"],
+    });
+  });
+
   test("an action that rejects with an abort shows no toast, whatever reason the signal was aborted with", async () => {
     setupEnv();
     const hang = () => new Promise<never>(() => undefined);
