@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { RouteRuntimeCost } from "./routeRuntimeCosts";
 import type { RouteRuntimeCause } from "./routeRuntimePlan";
 
 export interface RouteRuntimeBuildReport {
@@ -11,6 +12,8 @@ export interface RouteRuntimeBuildReport {
   //? build kept it for them among this app's other pages: they load per module.
   refused?: string[];
   causes: RouteRuntimeCause[];
+  //? Only the lines the build measured to cost their pages something, the dearest first.
+  costs?: RouteRuntimeCost[];
   dictionary?: RouteRuntimeDictionaryFallback[];
 }
 
@@ -45,6 +48,7 @@ export class RouteRuntimeReport {
         [
           `Last build of apps/${report.app}: ${RouteRuntimeReport.summary(report)}.`,
           ...RouteRuntimeReport.#perModuleLines(report.perModule),
+          ...(report.costs ?? []).map((cost) => RouteRuntimeReport.#costLine(cost)),
           ...report.causes.flatMap((cause) => RouteRuntimeReport.#causeLines(cause)),
           ...RouteRuntimeReport.#refusedLines(report.refused ?? []),
           ...(report.dictionary ?? []).flatMap((fallback) => RouteRuntimeReport.#dictionaryLines(fallback)),
@@ -58,6 +62,10 @@ export class RouteRuntimeReport {
     const more =
       routes.length > RouteRuntimeReport.shown ? `, and ${routes.length - RouteRuntimeReport.shown} more` : "";
     return [`  per module: ${routes.slice(0, RouteRuntimeReport.shown).join(", ")}${more}`];
+  }
+
+  static #costLine({ file, line, routes, bytes }: RouteRuntimeCost): string {
+    return `  costs ${count(routes, "route")} ${Math.round(bytes / 1024)} KB each: ${file}${line ? `:${line}` : ""}`;
   }
 
   static #causeLines({ rule, file, line, message, entries, routes, chains }: RouteRuntimeCause): string[] {

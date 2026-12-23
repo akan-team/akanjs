@@ -58,6 +58,26 @@ describe("ApplicationBuildReporter.printSummary", () => {
     );
   });
 
+  test("prints a line for each place that costs pages their split, five at most, and nothing for a build that lost none", () => {
+    const runtimeWarnings = Array.from({ length: 7 }, (_, idx) => ({
+      file: `apps/shop/ui/Pick${idx}.tsx`,
+      line: 12,
+      message: "85 of 90 pages load every module's code and texts for this line, 226 KB more each: `patch`",
+      fix: "`akan quality runtime` names every page",
+    }));
+    ApplicationBuildReporter.printSummary({ ...resultFor("main"), runtimeWarnings });
+    const warned = rawLog.mock.calls.map(([line = ""]) => line).filter((line) => line.startsWith("Warning:"));
+    expect(warned).toHaveLength(6);
+    expect(warned[0]).toBe(
+      "Warning: apps/shop/ui/Pick0.tsx:12: 85 of 90 pages load every module's code and texts for this line, 226 KB more each: `patch` (`akan quality runtime` names every page)",
+    );
+    expect(warned[5]).toBe("Warning: 2 more such lines: `akan quality runtime`");
+
+    rawLog.mockClear();
+    ApplicationBuildReporter.printSummary(resultFor("main"));
+    expect(rawLog.mock.calls.map(([line = ""]) => line).filter((line) => line.startsWith("Warning:"))).toEqual([]);
+  });
+
   test("prints each locale's dictionary size, and its API description file's where the build split one out", async () => {
     const artifactDir = await tempRoot();
     await mkdir(path.join(artifactDir, "dict"));

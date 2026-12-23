@@ -261,11 +261,16 @@ export class VerifyPipeline {
   }
 
   async #build(target: VerifyTarget): Promise<StepOutcome> {
-    const { routeJsWarnings = [] } = await this.#applicationRunner.build(
+    const { routeJsWarnings = [], runtimeWarnings = [] } = await this.#applicationRunner.build(
       AppExecutor.from(this.#workspace, target.name),
       { verify: true },
     );
-    return { diagnostics: routeJsWarnings.map((warning) => VerifyDiagnostics.fromRouteJsBudget(warning)) };
+    return {
+      diagnostics: [
+        ...routeJsWarnings.map((warning) => VerifyDiagnostics.fromRouteJsBudget(warning)),
+        ...runtimeWarnings.map((warning) => VerifyDiagnostics.fromRouteRuntime(warning)),
+      ],
+    };
   }
 
   async #ssr(scope: VerifyScope): Promise<StepOutcome> {

@@ -57,9 +57,17 @@ export interface RuntimeUseProblem {
   message: string;
 }
 
+interface RuntimeUseRead {
+  owners: RuntimeUseOwner[];
+  baseStore: boolean;
+  baseDescriptor: boolean;
+  reads: boolean;
+}
+
 export type RuntimeUseVerdict = (
-  | { resolvable: true; owners: RuntimeUseOwner[]; baseStore: boolean; baseDescriptor: boolean; reads: boolean }
-  | ({ resolvable: false; problems: RuntimeUseProblem[] } & RuntimeUseProblem)
+  | ({ resolvable: true } & RuntimeUseRead)
+  //? `known`: what the rest of the file reads, once the problems are gone.
+  | ({ resolvable: false; problems: RuntimeUseProblem[]; known: RuntimeUseRead } & RuntimeUseProblem)
 ) & { constants: RuntimeConstantUse };
 
 export interface RuntimeUseOptions {
@@ -176,18 +184,18 @@ export class RuntimeUse {
     const problems = sortedProblems(this.#problems);
     const constants = this.#constants.use;
     const [first] = problems;
-    if (first) return { resolvable: false, ...first, problems, constants };
     const owners = [...this.#owners.values()].sort((a, b) =>
       `${a.scope}/${a.module}` < `${b.scope}/${b.module}` ? -1 : 1,
     );
-    return {
-      resolvable: true,
+    const known = {
       owners,
       baseStore: this.#baseStore,
       baseDescriptor: this.#baseDescriptor,
       reads: this.#reads,
-      constants,
     };
+    return first
+      ? { resolvable: false, ...first, problems, known, constants }
+      : { resolvable: true, ...known, constants };
   }
 
   #targetOf(specifier: string) {
@@ -589,11 +597,7 @@ export class RuntimeUse {
     else if (!ts.isObjectLiteralExpression(value)) {
       if (own && spread) return;
       if (!ts.isIdentifier(value) || !this.#writtenByName(value, own, spread, depth))
-        this.#problem(
-          "computed-access",
-          argument,
-          `the state keys it writes are not written out; ${writeKeys[own ? "own" : "other"]}`,
-        );
+        this.#problem("computed-access", argument, `its keys are not written out; ${writeKeys[own ? "own" : "other"]}`);
     } else
       for (const property of value.properties) {
         if (ts.isSpreadAssignment(property)) {

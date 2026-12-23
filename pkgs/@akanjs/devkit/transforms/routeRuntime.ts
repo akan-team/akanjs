@@ -23,6 +23,12 @@ export interface RouteRuntimeResult {
   wholeConstants?: boolean;
 }
 
+export interface RouteRuntimeAssumptions {
+  guess?: boolean;
+  //? Plans as if every name a file picks at run time were written out: what those lines cost is the difference.
+  written?: boolean;
+}
+
 interface Planned {
   graph: RouteRuntimeGraph;
   //? Every file a store file imports, itself included: it loads no store piece, which would import that store back.
@@ -92,6 +98,7 @@ export class RouteRuntime {
     store: new Map<string, RouteRuntimeWhy>(),
   };
   #planned: Planned | null = null;
+  #assumesWritten = false;
   #decided: RouteRuntimePlan | null = null;
 
   static async read(workspaceRoot: string, appScope: string): Promise<RouteRuntime | null> {
@@ -190,7 +197,11 @@ export class RouteRuntime {
   }
 
   //* Over a bundle whose every entry loads the whole runtime: the entries that keep it, whose files stay as written.
-  plan({ importsByModule, entries, entriesByRoute }: RouteRuntimeBundle): Set<string> {
+  plan(
+    { importsByModule, entries, entriesByRoute }: RouteRuntimeBundle,
+    { guess = true, written = false }: RouteRuntimeAssumptions = {},
+  ): Set<string> {
+    this.#assumesWritten = written;
     const graph = new RouteRuntimeGraph(importsByModule, (absPath) => runtimeFile.test(this.fileNameOf(absPath) ?? ""));
     const stores = graph.modules.filter((module) => storeFile.test(this.fileNameOf(module) ?? ""));
     const storeSide = graph.closureOf(stores);
@@ -208,6 +219,7 @@ export class RouteRuntime {
       bringsPieces: (file) =>
         !!this.#routeOf(file)?.pieces.some((piece) => !piece.endsWith("/_base.fetch") && !piece.endsWith(".cnst")),
       nameOf: (file) => this.#nameOf(file),
+      guess,
     });
     this.#decided = decided;
     return this.#settled(planned, decided);
@@ -441,7 +453,7 @@ export class RouteRuntime {
     if (!storeModule && !sideNeeds.length && !mayUse) return { source, perModule: true, pieces: [] };
     const sourceFile = parsed(fileName, source);
     if (!sourceFile) return null;
-    const verdict = RuntimeUse.analyze({ fileName, text: source, sourceFile }, this.#table);
+    const verdict = this.#useOf({ fileName, text: source, sourceFile });
     const pieces = storeSide
       ? (this.#descriptorsOf(
           verdict,
@@ -462,6 +474,12 @@ export class RouteRuntime {
     );
     const result = this.#routed(source, sourceFile, edits, pieces, constants);
     return constants ? result : { ...result, wholeConstants: true };
+  }
+
+  #useOf(input: { fileName: string; text: string; sourceFile: ts.SourceFile }): RuntimeUseVerdict {
+    const verdict = RuntimeUse.analyze(input, this.#table);
+    if (verdict.resolvable || !this.#assumesWritten) return verdict;
+    return { resolvable: true, ...verdict.known, constants: verdict.constants };
   }
 
   #constantFileOf(source: string, fileName: string): RouteRuntimeResult | null {
@@ -686,7 +704,7 @@ export class RouteRuntime {
     };
     const sourceFile = hasMacroImport(text) ? null : parsed(fileName, text);
     if (!sourceFile) return untold("holds a macro import or does not parse, so the names it reads are not followed");
-    const verdict = RuntimeUse.analyze({ fileName, text, sourceFile }, this.#table);
+    const verdict = this.#useOf({ fileName, text, sourceFile });
     if (!verdict.resolvable) return untold(verdict.message, verdict.line);
     const stores: string[] = [];
     const unsynced = ({ scope, module: name }: { scope: string; module: string }) =>
