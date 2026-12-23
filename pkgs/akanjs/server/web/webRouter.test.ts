@@ -2360,6 +2360,34 @@ describe("WebRouter full SSR cache orchestration", () => {
     });
   });
 
+  test("asks for the page's own stylesheet in a header, ahead of whatever the document preloads", async () => {
+    const styled = (cssUrl: string) => ({ cssUrl, cssRelPath: cssUrl.slice(1) });
+    const artifact = {
+      ...createTestArtifact(),
+      cssAssets: { "": styled("/_akan/styles/main.css"), office: styled("/_akan/styles/office.css") },
+      basePaths: ["office"],
+    };
+    await withFullSsrCacheHarness(
+      async ({ fullSsr }) => {
+        const linkOf = async (path: string, init?: RequestInit) => {
+          const response = await fullSsr(new Request(`https://example.test${path}`, init));
+          await response.text();
+          return [response.headers.get("X-Akan-Cache"), response.headers.get("Link")];
+        };
+        const main = "</_akan/styles/main.css>; rel=preload; as=style";
+
+        expect(await linkOf("/en/docs")).toEqual(["MISS", main]);
+        expect(await linkOf("/en/docs")).toEqual(["HIT", main]);
+        expect(await linkOf("/en/docs/head", { method: "HEAD" })).toEqual(["BYPASS", main]);
+        expect((await linkOf("/en/office/docs"))[1]).toBe("</_akan/styles/office.css>; rel=preload; as=style");
+      },
+      { artifact },
+    );
+    await withFullSsrCacheHarness(async ({ fullSsr }) => {
+      expect((await fullSsr(new Request("https://example.test/en/docs"))).headers.has("Link")).toBe(false);
+    });
+  });
+
   test("answers a cache hit with the stored encoding the client takes", async () => {
     await withFullSsrCacheHarness(
       async ({ fullSsr }) => {
