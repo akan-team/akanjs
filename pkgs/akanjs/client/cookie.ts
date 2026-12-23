@@ -206,8 +206,8 @@ export const reopenSocket = () => {
 /** Sets the active auth token on fetch, then keeps it where the next launch finds it: client storage on a CSR client,
  * the session cookie elsewhere unless the server already holds it there (`SessionCookie.issue`). An answer with no
  * token beside a session the server holds is a cookie-only session: fetch sends no token and the socket reconnects. */
-export const setAuth = (option: SetAuthOption = {}) => {
-  void tellTabs(holdAuth(option));
+export const setAuth = ({ jwt }: SetAuthOption = {}) => {
+  void tellTabs(holdAuth({ jwt }));
 };
 
 const holdAuth = ({ jwt }: SetAuthOption) => {
