@@ -81,6 +81,23 @@ describe("EndpointRateLimit", () => {
     expect((await call("limited", limitedInfo)).status).toBe(200);
   });
 
+  test("addresses of one IPv6 network share a budget, for an ip budget and an anonymous account one", async () => {
+    for (const by of ["ip", "account"] as const) {
+      const endpointInfo = buildEndpoint
+        .query(String, { guards: [Public], rateLimit: { calls: 2, by } })
+        .exec(() => "ok");
+      const from = async (address: string) => {
+        peer = address;
+        return (await call(`limited:${by}`, endpointInfo)).status;
+      };
+
+      expect(await from("2001:db8:1:2::a")).toBe(200);
+      expect(await from("2001:db8:1:2:ffff:1:2:3")).toBe(200);
+      expect(await from("2001:db8:1:2::b")).toBe(429);
+      expect(await from("2001:db8:1:3::a")).toBe(200);
+    }
+  });
+
   test("an account budget counts the account, and an anonymous caller by address", async () => {
     const endpointInfo = buildEndpoint
       .query(String, { guards: [Public], rateLimit: { calls: 1, by: "account" } })

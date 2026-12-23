@@ -1,5 +1,6 @@
 import { createOpaqueToken, hashToken } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
+import { addressBlockOf } from "akanjs/common";
 import type { CacheDatabase } from "akanjs/document";
 
 import { Err } from "../lib/dict";
@@ -62,7 +63,7 @@ export class SignChallenge {
     await this.#cache.delete("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip));
   }
   static #signinCallerKeyOf(accountId: string, ip: string | null) {
-    return hashToken(JSON.stringify([accountId, ip ?? ""]));
+    return hashToken(JSON.stringify([accountId, ip ? addressBlockOf(ip) : ""]));
   }
   static #dummyHash: Promise<string> | undefined;
   //? An account with no password, or none at all, still pays for one bcrypt verify, so the answer time does not

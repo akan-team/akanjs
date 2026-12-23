@@ -121,6 +121,15 @@ describe("McpAuth callerKey", () => {
     SignalContext.setHttpPeerResolver(() => ({ address: "198.51.100.4", port: 50_000 }));
     expect(auth().callerKey(proxied)).toBe("ip:198.51.100.4");
   });
+
+  test("keys the addresses of one IPv6 network alike", () => {
+    const keyFrom = (address: string) => {
+      SignalContext.setHttpPeerResolver(() => ({ address, port: 50_000 }));
+      return auth().callerKey(request());
+    };
+    expect(keyFrom("2001:db8:1:2::a")).toBe(keyFrom("2001:db8:1:2:ffff:1:2:3"));
+    expect(keyFrom("2001:db8:1:3::a")).not.toBe(keyFrom("2001:db8:1:2::a"));
+  });
 });
 
 describe("McpAuth host", () => {
