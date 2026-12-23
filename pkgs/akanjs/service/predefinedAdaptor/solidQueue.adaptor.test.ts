@@ -1,5 +1,5 @@
-import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, test } from "bun:test";
+import { Database, type Statement } from "bun:sqlite";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -420,5 +420,81 @@ describe("SolidQueue under faults", () => {
     await openQueue(filePath);
     await Bun.sleep(20);
     expect(rowsOf(filePath)).toEqual([{ id: next.id, status: "running" }]);
+  });
+});
+
+describe("SolidQueue backlog", () => {
+  // Written straight into the table: a job's place in line is its priority, then when it was asked for.
+  const fill = (filePath: string, jobs: { priority: number; createdAt: number; runAt: number; lapsed?: boolean }[]) => {
+    const db = new Database(filePath);
+    const insert = db.prepare(
+      `INSERT INTO "_akan_solid_jobs" ("id", "queue", "name", "payload", "status", "priority", "runAt", "attempts", "maxAttempts", "lockedBy", "lockedUntil", "createdAt", "updatedAt")
+       VALUES (?, ?, 'mail', ?, ?, ?, ?, ?, 3, ?, ?, ?, 0)`,
+    );
+    db.transaction(() => {
+      for (const [idx, { priority, createdAt, runAt, lapsed }] of jobs.entries())
+        insert.run(
+          `job-${idx}`,
+          queueName,
+          JSON.stringify({ args: [idx] }),
+          lapsed ? "running" : "pending",
+          priority,
+          runAt,
+          lapsed ? 1 : 0,
+          lapsed ? "gone" : null,
+          lapsed ? 1 : null,
+          createdAt,
+        );
+    })();
+    db.close();
+  };
+  const jobsOf = (length: number) =>
+    Array.from({ length }, (_, idx) => ({
+      priority: (idx * 7) % 3,
+      createdAt: 1_000 + ((idx * 7919) % length),
+      runAt: idx % 4 === 3 ? Number.MAX_SAFE_INTEGER : 1_000 + ((idx * 31) % length),
+      lapsed: idx % 20 === 1,
+    }));
+
+  test.each([[40], [1_600]])("of %d jobs the due ones are claimed by priority, then by age", async (length) => {
+    const filePath = newFilePath();
+    const queue = await openQueue(filePath);
+    const jobs = jobsOf(length);
+    fill(filePath, jobs);
+    const expected = jobs
+      .map((job, idx) => ({ ...job, idx }))
+      .filter(({ runAt }) => runAt !== Number.MAX_SAFE_INTEGER)
+      .sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt)
+      .map(({ idx }) => `job-${idx}`);
+    const claimed: (string | undefined)[] = [];
+    for (let job = queue.claimJob("mail"); job; job = queue.claimJob("mail")) claimed.push(job.id);
+    expect(claimed).toEqual(expected);
+  });
+
+  test("a long backlog is not sorted for each job taken from it", async () => {
+    const filePath = newFilePath();
+    const query = spyOn(Database.prototype, "query");
+    try {
+      const queue = await openQueue(filePath);
+      fill(filePath, jobsOf(3_000));
+      const statements = query.mock.results.map(({ value }) => value as Statement);
+      const taken = statements.map((statement) => spyOn(statement, "get"));
+      queue.claimJob("mail");
+      const sent = statements.filter((_, idx) => taken[idx].mock.calls.length);
+      const db = new Database(filePath, { readonly: true });
+      const plans = sent.flatMap((statement) =>
+        db
+          .query(`EXPLAIN QUERY PLAN ${statement.toString()}`)
+          .all()
+          .map((row) => (row as { detail: string }).detail),
+      );
+      db.close();
+      expect(plans).toContain(
+        "SEARCH _akan_solid_jobs USING INDEX _akan_solid_jobs_order_idx (queue=? AND name=? AND status=?)",
+      );
+      expect(plans.join("\n")).not.toContain("TEMP B-TREE");
+    } finally {
+      query.mockRestore();
+    }
   });
 });

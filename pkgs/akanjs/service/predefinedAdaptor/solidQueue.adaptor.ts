@@ -1,4 +1,4 @@
-import type { Database, Statement } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { AkanError, getEnv } from "akanjs/base";
 import { replicaIdxOf } from "../../common/replicaIdx";
 import { adapt } from "../adapt";
@@ -7,16 +7,8 @@ import { ServerHold } from "../serverHold";
 import { ServerWake } from "../serverWake";
 import type { ProcessWorkerOptions, QueueAdaptor } from "./queue.adaptor";
 import { QueueBackoff } from "./queueBackoff";
+import { SolidJobLine, type SolidJobRow } from "./solidJobLine";
 import { getSolidConfig, openSolidDatabase, type SolidConfig, type SolidEnv } from "./solidSqlite";
-
-type JobRow = {
-  id: string;
-  name: string;
-  payload: string;
-  attempts: number;
-  maxAttempts: number;
-  lockedUntil: number | null;
-};
 
 interface JobPayload {
   args: unknown[];
@@ -90,7 +82,7 @@ export class SolidQueue
   now = () => Date.now();
   #db!: Database;
   #workers = new Map<string, SolidWorker>();
-  #claimStmt!: Statement;
+  #line!: SolidJobLine;
   #cleanupTimer: Timer | null = null;
   #unwatchWake: (() => void) | null = null;
   #closed = false;
@@ -123,19 +115,7 @@ export class SolidQueue
       `CREATE INDEX IF NOT EXISTS "_akan_solid_jobs_claim_idx"
        ON "_akan_solid_jobs" ("queue", "name", "status", "runAt", "priority", "createdAt")`,
     );
-    this.#claimStmt = this.#db.query(
-      `SELECT "id", "name", "payload", "attempts", "maxAttempts", "lockedUntil"
-       FROM "_akan_solid_jobs"
-       WHERE "queue" = ?
-         AND "name" = ?
-         AND "runAt" <= ?
-         AND (
-          "status" = 'pending'
-          OR ("status" = 'running' AND "lockedUntil" IS NOT NULL AND "lockedUntil" <= ? AND "attempts" < "maxAttempts")
-         )
-       ORDER BY "priority" ASC, "createdAt" ASC
-       LIMIT 1`,
-    );
+    this.#line = new SolidJobLine(this.#db, this.queueName);
     process.on("message", this.#messageHandler);
     this.#unwatchWake = ServerWake.watch(async () => this.#nextDueAt());
     this.#cleanupTimer = setInterval(() => this.#startCleanup(), this.config.cleanupIntervalMs);
@@ -224,7 +204,7 @@ export class SolidQueue
 
   #claimNext(name: string, now: number): AkanJob | null {
     for (;;) {
-      const row = this.#claimStmt.get(this.queueName, name, now, now) as JobRow | null;
+      const row = this.#line.next(name, now);
       if (!row) return null;
       const payload = SolidQueue.#payloadOf(row.payload);
       if (!payload) {
@@ -251,7 +231,7 @@ export class SolidQueue
     }
   }
 
-  #failUnreadable(row: JobRow, now: number) {
+  #failUnreadable(row: SolidJobRow, now: number) {
     const message = "Its payload is not the JSON of a job's arguments, so no worker can run it";
     this.logger.error(`Solid job failed ${row.name}/${row.id}: ${message}`);
     this.#db
@@ -337,7 +317,7 @@ export class SolidQueue
            AND "attempts" >= "maxAttempts"
          RETURNING "id", "name", "payload", "attempts"`,
       )
-      .all(message, now, this.queueName, name, now) as Pick<JobRow, "id" | "name" | "payload" | "attempts">[];
+      .all(message, now, this.queueName, name, now) as Pick<SolidJobRow, "id" | "name" | "payload" | "attempts">[];
     for (const row of rows) {
       const payload = SolidQueue.#payloadOf(row.payload);
       const job = {
