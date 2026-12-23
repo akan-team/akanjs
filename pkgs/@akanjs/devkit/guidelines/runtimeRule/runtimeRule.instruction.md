@@ -977,11 +977,7 @@ serving without a key. Everything else is behind the ops channel.
 touched** — an app's and a lib's own `public/` keep every file, because one shared font folder is picked over
 differently by every app that mounts it and by other repos.
 
-**`assets: { webOnly }`** names files and folders of `public/`, by name or glob, that the web serves and no phone or
-desktop app carries: an installer to download, a press kit. A page inside the app cannot load them by path, so it
-links to the server's address. A file no browser may fetch belongs in `private/`, which is neither served nor carried. Like
-`keepFonts`, it is written in the `akan.config.ts` that owns the files, against that lib's or app's own `public/`, and a
-native build warns of a name that matches nothing.
+**`webOnly`** globs keep `public/` files out of native apps.
 
 ```ts
 const config: LibConfig = { assets: { keepFonts: ["fonts/Assistant-*.woff2"] } }; // libs/<lib>/akan.config.ts
