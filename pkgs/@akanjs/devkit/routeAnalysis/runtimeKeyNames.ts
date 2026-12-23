@@ -1,17 +1,17 @@
 import ts from "typescript";
 import type { RuntimeLexicalScope } from "./runtimeLexicalScope";
 import { staticName, uncast } from "./runtimeSyntax";
-import type { RuntimeTypeNames } from "./runtimeTypeNames";
+import { RuntimeTypeNames } from "./runtimeTypeNames";
 
 const maxDepth = 8;
 
 export class RuntimeKeyNames {
   readonly #lexical: RuntimeLexicalScope;
-  readonly #types: RuntimeTypeNames;
+  readonly types: RuntimeTypeNames;
 
-  constructor(lexical: RuntimeLexicalScope, types: RuntimeTypeNames) {
+  constructor(lexical: RuntimeLexicalScope) {
     this.#lexical = lexical;
-    this.#types = types;
+    this.types = new RuntimeTypeNames(lexical);
   }
 
   //? An assertion to literal names wins over the value under it: the author states the key behaves as that name.
@@ -20,10 +20,10 @@ export class RuntimeKeyNames {
     while (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value)) value = value.expression;
     if (ts.isStringLiteralLike(value) || ts.isNumericLiteral(value)) return [value.text];
     if (ts.isAsExpression(value) || ts.isTypeAssertionExpression(value) || ts.isSatisfiesExpression(value))
-      return this.#types.literalsOf(value.type) ?? this.namesOf(value.expression, depth);
+      return this.types.literalsOf(value.type) ?? this.namesOf(value.expression, depth);
     if (!ts.isIdentifier(value) || depth >= maxDepth) return null;
-    const type = this.#types.typeOf(value);
-    const stated = type && this.#types.literalsOf(type);
+    const type = this.types.typeOf(value);
+    const stated = type && this.types.literalsOf(type);
     if (stated) return stated;
     const initializer = this.constantOf(value);
     return initializer ? this.namesOf(initializer, depth + 1) : this.#listedNamesOf(value);

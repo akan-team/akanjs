@@ -28,7 +28,6 @@ import {
   uncast,
   unwrap,
 } from "./runtimeSyntax";
-import { RuntimeTypeNames } from "./runtimeTypeNames";
 
 export type { RuntimeConstantName, RuntimeConstantRead, RuntimeConstantUse } from "./runtimeConstantReads";
 export type { RuntimeImportKind, RuntimeImportTarget } from "./runtimeImports";
@@ -126,8 +125,7 @@ export class RuntimeUse {
   readonly #options: RuntimeUseOptions;
   readonly #storeFile: boolean;
   readonly #lexical = new RuntimeLexicalScope();
-  readonly #types = new RuntimeTypeNames(this.#lexical);
-  readonly #keys = new RuntimeKeyNames(this.#lexical, this.#types);
+  readonly #keys = new RuntimeKeyNames(this.#lexical);
   readonly #slices: RuntimeSliceKey;
   readonly #bindings = new Map<ts.Identifier, RuntimeBinding>();
   readonly #owners = new Map<string, RuntimeUseOwner>();
@@ -611,9 +609,10 @@ export class RuntimeUse {
   }
 
   #writtenByName(value: ts.Identifier, own: boolean, spread: boolean, depth: number): boolean {
-    const type = this.#types.typeOf(value);
-    if (own && (this.#types.isRest(value) || (type && this.#types.isObject(type)))) return true;
-    const members = type && this.#types.membersOf(type);
+    const { types } = this.#keys;
+    const type = types.typeOf(value);
+    if (own && (types.isRest(value) || (type && types.isObject(type)))) return true;
+    const members = type && types.membersOf(type);
     if (members) for (const name of members.keys()) this.#record("st.use", name, value);
     if (type) return !!members;
     const initializer = depth < maxNamed ? this.#keys.constantOf(value) : null;

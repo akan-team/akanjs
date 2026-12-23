@@ -13,6 +13,7 @@ import { type ConstantRewrite, RouteConstants } from "./routeConstants";
 import { RouteRuntimeEdits, type RouteRuntimeTextEdit } from "./routeRuntimeEdits";
 import { type RouteRuntimeBundle, RouteRuntimeGraph } from "./routeRuntimeGraph";
 import { type RouteRuntimeKeep, RouteRuntimePlan, type RouteRuntimeWhy } from "./routeRuntimePlan";
+import { RuntimeUseReader } from "./runtimeUseReader";
 import { StoreBootstrap } from "./storeBootstrap";
 
 export interface RouteRuntimeResult {
@@ -80,6 +81,14 @@ const parsed = (fileName: string, source: string): ts.SourceFile | null => {
 //* What a client module imports where pages load per module: the page runtime's handles plus the pieces of the
 //* modules it names, or the app's whole runtime assembled from the same pieces. Each piece is imported by a name the
 //* module passes to `loadedAfter`, never for its side effect alone, so the piece's chunk loads before the module's.
+const readText = (absPath: string) => {
+  try {
+    return readFileSync(absPath, "utf8");
+  } catch {
+    return null;
+  }
+};
+
 export class RouteRuntime {
   readonly #workspaceRoot: string;
   readonly #table: RuntimeNameTable;
@@ -98,7 +107,7 @@ export class RouteRuntime {
     store: new Map<string, RouteRuntimeWhy>(),
   };
   #planned: Planned | null = null;
-  #assumesWritten = false;
+  readonly #uses: RuntimeUseReader;
   #decided: RouteRuntimePlan | null = null;
 
   static async read(workspaceRoot: string, appScope: string): Promise<RouteRuntime | null> {
@@ -118,10 +127,11 @@ export class RouteRuntime {
     workspaceRoot: string,
     table: RuntimeNameTable,
     pieces: ReadonlySet<string>,
-    read: (absPath: string) => string | null = RouteRuntime.#readFile,
+    read: (absPath: string) => string | null = readText,
   ) {
     this.#workspaceRoot = workspaceRoot;
     this.#table = table;
+    this.#uses = new RuntimeUseReader(table);
     this.#pieces = pieces;
     this.#read = read;
     const graph = new RuntimeConstantGraph(table, (file) => read(path.join(workspaceRoot, file)));
@@ -131,14 +141,6 @@ export class RouteRuntime {
   static #unsynced(scope: string, module: string) {
     const synced = /^(?:apps|libs)\//.test(scope) ? `akan sync ${path.basename(scope)}` : "akan sync";
     return `names ${module}, which has no generated piece: run \`${synced}\``;
-  }
-
-  static #readFile(absPath: string) {
-    try {
-      return readFileSync(absPath, "utf8");
-    } catch {
-      return null;
-    }
   }
 
   get table() {
@@ -201,7 +203,7 @@ export class RouteRuntime {
     { importsByModule, entries, entriesByRoute }: RouteRuntimeBundle,
     { guess = true, written = false }: RouteRuntimeAssumptions = {},
   ): Set<string> {
-    this.#assumesWritten = written;
+    this.#uses.assumesWritten = written;
     const graph = new RouteRuntimeGraph(importsByModule, (absPath) => runtimeFile.test(this.fileNameOf(absPath) ?? ""));
     const stores = graph.modules.filter((module) => storeFile.test(this.fileNameOf(module) ?? ""));
     const storeSide = graph.closureOf(stores);
@@ -453,7 +455,7 @@ export class RouteRuntime {
     if (!storeModule && !sideNeeds.length && !mayUse) return { source, perModule: true, pieces: [] };
     const sourceFile = parsed(fileName, source);
     if (!sourceFile) return null;
-    const verdict = this.#useOf({ fileName, text: source, sourceFile });
+    const verdict = this.#uses.of({ fileName, text: source, sourceFile });
     const pieces = storeSide
       ? (this.#descriptorsOf(
           verdict,
@@ -474,12 +476,6 @@ export class RouteRuntime {
     );
     const result = this.#routed(source, sourceFile, edits, pieces, constants);
     return constants ? result : { ...result, wholeConstants: true };
-  }
-
-  #useOf(input: { fileName: string; text: string; sourceFile: ts.SourceFile }): RuntimeUseVerdict {
-    const verdict = RuntimeUse.analyze(input, this.#table);
-    if (verdict.resolvable || !this.#assumesWritten) return verdict;
-    return { resolvable: true, ...verdict.known, constants: verdict.constants };
   }
 
   #constantFileOf(source: string, fileName: string): RouteRuntimeResult | null {
@@ -704,7 +700,7 @@ export class RouteRuntime {
     };
     const sourceFile = hasMacroImport(text) ? null : parsed(fileName, text);
     if (!sourceFile) return untold("holds a macro import or does not parse, so the names it reads are not followed");
-    const verdict = this.#useOf({ fileName, text, sourceFile });
+    const verdict = this.#uses.of({ fileName, text, sourceFile });
     if (!verdict.resolvable) return untold(verdict.message, verdict.line);
     const stores: string[] = [];
     const unsynced = ({ scope, module: name }: { scope: string; module: string }) =>
