@@ -100,5 +100,4 @@ libs/*/plugin/index.ts
 libs/*/client.ts
 libs/*/server.ts
 libs/*/index.ts
-**/tsconfig.tsbuildinfo
-**/tsconfig.bun-check.tsbuildinfo
+**/*.tsbuildinfo

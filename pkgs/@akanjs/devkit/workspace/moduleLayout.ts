@@ -22,9 +22,10 @@ const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export class ModuleLayout {
   //? Dot entries are skipped, as the `Bun.Glob("*")` listing sync has always read these folders through skips them.
+  //? A `*.tsbuildinfo` is the cache `tsc` or `bun check` leaves beside whichever tsconfig it was run on.
   static async entriesOf(dir: string) {
     const entries = (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter(
-      (entry) => !entry.name.startsWith("."),
+      (entry) => !entry.name.startsWith(".") && !entry.name.endsWith(".tsbuildinfo"),
     );
     const isDirs = await Promise.all(
       entries.map(
