@@ -1,5 +1,5 @@
 import { DataList } from "akanjs/base";
-import type { DynamicRecord } from "akanjs/common";
+import { type DynamicRecord, Logger, type RetryPolicy } from "akanjs/common";
 import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
@@ -12,6 +12,8 @@ type Light = BaseObject;
 interface Insight {
   count: number;
 }
+
+const catchUpRetry: RetryPolicy = { attempts: 6 };
 
 export const sliceLiveActionsOf = (list: SliceListContext) => {
   const { refName, fetch, cnst, keys, slice, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
@@ -118,8 +120,15 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       if (!subscribe) return;
       const policy: LiveSubscribePolicy = {
         crystalize: false,
-        // The events missed while the socket was down are gone, so the list is refetched rather than patched.
-        onResync: () => void refresh({ invalidate: true }),
+        // The events missed while the socket was down are gone, so the list is refetched rather than patched. A server
+        // that just came back is asked by every client at once, so a read it refuses is sent again.
+        onResync: () => {
+          this.set({ [namesOfSlice.modelStaleAt]: new Date() });
+          refresh({ invalidate: true, retry: catchUpRetry }).catch((error: unknown) => {
+            const reason = error instanceof Error ? error.message : error;
+            Logger.warn(`${namesOfSlice.modelList} could not be read again after a reconnect: ${reason}`);
+          });
+        },
         //? Watched again only by the next watch, so a refused room costs one subscribe per mount, never a retry loop.
         onRefused: (error: unknown) => {
           if (room.signature === signature) room.drop();

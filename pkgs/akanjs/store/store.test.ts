@@ -2696,6 +2696,28 @@ describe("live sync store action", () => {
     expect(signal.calls.storeTestItemListByTitle).toHaveBeenCalled();
   });
 
+  test("the reload after a drop is retried, and one that still fails leaves the list stale for the next mount to read", async () => {
+    const warn = spyOn(Logger, "warn").mockImplementation(() => undefined);
+    try {
+      const { instance, signal } = await arrange();
+      await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
+      signal.calls.storeTestItemListByTitle = mock(async () => {
+        throw new Error("the server is still starting");
+      });
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      signal.rooms[0].onResync?.();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const [asked] = signal.calls.storeTestItemListByTitle.mock.calls as unknown[][];
+      expect(asked?.at(-1)).toMatchObject({ retry: { attempts: 6 } });
+      expect(warn).toHaveBeenCalledTimes(1);
+      const initAt = (instance.get().storeTestItemInitAtByTitle as Date).getTime();
+      expect(liveState(instance).staleAt).toBeGreaterThan(initAt);
+      expect(instance.get().storeTestItemListLoadingByTitle).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("an event that lands during a refetch is not applied, and the refetch reads the rows once more", async () => {
     const { instance, signal } = await arrange();
     const ada = light("aaaaaaaaaaaaaaaaaaaaaaaa", "Ada", 300);
