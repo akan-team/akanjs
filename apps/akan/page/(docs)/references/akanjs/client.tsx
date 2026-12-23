@@ -2617,8 +2617,8 @@ export default page()
                 {
                   name: "resolveRouteModule(mod, key, { kind, pattern })",
                   desc: l.trans({
-                    en: "Unfolds a chain's default export into the named-export shape. A legacy module passes through.",
-                    ko: "chain의 default export를 named-export 모양으로 펼칩니다. legacy module은 그대로 통과합니다.",
+                    en: "Unfolds a chain's default export into the named-export shape, and refuses a module whose default is not a chain.",
+                    ko: "chain의 default export를 named-export 모양으로 펼칩니다. default가 chain이 아닌 module은 거절합니다.",
                   }),
                 },
                 {

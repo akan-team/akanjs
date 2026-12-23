@@ -8,9 +8,7 @@ export default page()
   .head(({ lang }) => {
     const title = lang === "ko" ? "akanjs/server | Akan.js" : "akanjs/server | Akan.js";
     const description =
-      lang === "ko"
-        ? "AkanApp과 서버 옵션, 응답, WebProxy, Try helper."
-        : "AkanApp, the server options, responses, WebProxy and the Try helper.";
+      lang === "ko" ? "AkanApp과 서버 옵션, 응답, WebProxy." : "AkanApp, the server options, responses and WebProxy.";
     return (
       <>
         <title>{title}</title>
@@ -138,14 +136,6 @@ export default page()
         }),
       },
       {
-        name: "Try",
-        href: "#Try",
-        desc: l.trans({
-          en: "Legacy decorator: logs a warning and returns `undefined` instead of throwing.",
-          ko: "legacy decorator입니다. 에러를 던지는 대신 경고를 남기고 `undefined`를 반환합니다.",
-        }),
-      },
-      {
         name: <span className="font-sans">{l.trans({ en: "Everything else", ko: "그 밖의 export" })}</span>,
         desc: l.trans({
           en: "Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.",
@@ -176,10 +166,10 @@ export default page()
       {
         name: "srvkit/*.ts",
         desc: l.trans({
-          en: "Server-only helpers: proxy classes and legacy decorated classes.",
-          ko: "서버 전용 helper입니다. proxy class와 legacy decorator를 쓰는 class가 있습니다.",
+          en: "Server-only helpers such as proxy classes.",
+          ko: "proxy class 같은 서버 전용 helper입니다.",
         }),
-        example: 'import { AkanResponse, Try, type WebProxy } from "akanjs/server";',
+        example: 'import { AkanResponse, type WebProxy } from "akanjs/server";',
       },
       {
         name: "script/migration/*.ts",
@@ -1746,147 +1736,6 @@ export const option = new AkanOption<ModulesOptions>().applyWebProxy({
             <Docs.SubSubTitle>{l.trans({ en: "Types", ko: "타입" })}</Docs.SubSubTitle>
             <Docs.IntroTable type={l.trans({ en: "Type", ko: "타입" })} items={proxyTypeRows} />
           </Docs.Description>
-        </Scroll.Slide>
-        <Divider />
-
-        <Scroll.Slide id="Try" title="Try">
-          <Docs.Title>Try</Docs.Title>
-          <Docs.Description>
-            <div>
-              {l.trans({
-                en: "`@Try()` is a legacy method decorator for best-effort external calls: when the method throws, it logs a warning and returns `undefined` instead. The storage adaptors in `libs/util` still use it.",
-                ko: "`@Try()`는 실패해도 호출한 쪽이 멈추면 안 되는 외부 호출에 쓰던 legacy method decorator입니다. 메서드가 에러를 던지면 경고를 남기고 대신 `undefined`를 반환합니다. `libs/util`의 storage adaptor가 아직 씁니다.",
-              })}
-            </div>
-            <div>
-              {l.trans({
-                en: "The legacy shape, on a constructor-style client:",
-                ko: "생성자 방식 client에 붙인 legacy 형태입니다:",
-              })}
-            </div>
-          </Docs.Description>
-          <Code.Snippet
-            className="w-full"
-            title="apps/myapp/srvkit/partnerApi.ts"
-            code={`import { Logger } from "akanjs/common";
-import { Try } from "akanjs/server";
-
-export interface PartnerApiOptions {
-  host?: string;
-}
-
-export class PartnerApi {
-  readonly logger = new Logger("PartnerApi");
-  readonly #host: string;
-
-  constructor(options: PartnerApiOptions = {}) {
-    this.#host = options.host ?? "https://partner.example.com";
-  }
-
-  @Try()
-  async syncInventory() {
-    const res = await fetch(\`\${this.#host}/inventory\`, {
-      signal: AbortSignal.timeout(20_000),
-    });
-    return (await res.json()) as { sku: string; stock: number }[];
-  }
-}`}
-          />
-          <Docs.Description>
-            <ul className={bulletList}>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>
-                        It logs through <code>this.logger</code>.
-                      </strong>{" "}
-                      On a class without a <code>logger</code> field, the error disappears silently.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>
-                        <code>this.logger</code>로 기록합니다.
-                      </strong>{" "}
-                      <code>logger</code> 필드가 없는 class에서는 에러가 조용히 사라집니다.
-                    </span>
-                  ),
-                })}
-              </li>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>
-                        The caller gets <code>undefined</code>.
-                      </strong>{" "}
-                      Check the result before you use it.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>
-                        호출한 쪽은 <code>undefined</code>를 받습니다.
-                      </strong>{" "}
-                      결과를 쓰기 전에 확인합니다.
-                    </span>
-                  ),
-                })}
-              </li>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>The method becomes async.</strong> The wrapper always returns a Promise, even around a
-                      synchronous method.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>메서드가 async가 됩니다.</strong> 동기 메서드에 붙여도 감싼 함수는 항상 Promise를
-                      돌려줍니다.
-                    </span>
-                  ),
-                })}
-              </li>
-            </ul>
-            <div>
-              {l.trans({
-                en: (
-                  <span>
-                    New code catches the error itself in an <code>adapt()</code> adaptor, as <code>catch</code> →{" "}
-                    <code>logger.error</code> → <code>return null</code>:
-                  </span>
-                ),
-                ko: (
-                  <span>
-                    새 코드는 <code>adapt()</code> adaptor 안에서 에러를 직접 잡습니다. <code>catch</code> →{" "}
-                    <code>logger.error</code> → <code>return null</code> 순서입니다:
-                  </span>
-                ),
-              })}
-            </div>
-          </Docs.Description>
-          <Code.Snippet
-            className="w-full"
-            title="apps/myapp/srvkit/partnerApi.ts"
-            code={`import { adapt } from "akanjs/service";
-
-export class PartnerApi extends adapt("partnerApi" as const) {
-  async syncInventory() {
-    try {
-      const res = await fetch("https://partner.example.com/inventory", {
-        signal: AbortSignal.timeout(20_000),
-      });
-      return (await res.json()) as { sku: string; stock: number }[];
-    } catch (error) {
-      this.logger.error(\`syncInventory failed: \${error}\`);
-      return null;
-    }
-  }
-}`}
-          />
         </Scroll.Slide>
         <DocsToc />
       </Scroll>

@@ -122,7 +122,7 @@ export class McpAppBoot {
 
   static async #load(app: string, page: RouteModuleSource, route: McpAppRoute, lang: string): Promise<ReactNode> {
     const { definition } = resolveRouteModule(page, `the page of ${app}`, { kind: "page" });
-    if (definition?.kind !== "page")
+    if (definition.kind !== "page")
       throw new WebkitError("invalidAppModule", `the module handed to the ${app} view is not a page() chain`);
     const pageDefinition = definition as PageDefinition;
     return await pageDefinition.loadApp(app, { lang, ...pageDefinition.resolveArgs(route) });

@@ -172,7 +172,6 @@ export { isNotFoundView } from "./notFoundView";
 export { isRedirectMove } from "./redirectMove";
 export { resolveServerUrl } from "./resolveServerUrl";
 export {
-  assertGuardOnChain,
   isRouteDefinition,
   LayoutDefinition,
   type LayoutExtra,

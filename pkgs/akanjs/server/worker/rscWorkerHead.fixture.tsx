@@ -90,15 +90,6 @@ export const pages: PagesContext = {
       .head(headOf("doc"))
       .render(({ docId }) => <p>{`doc ${docId} body`}</p>),
   }),
-  "./shelf/[shelfId]/_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
-  "./shelf/[shelfId]/[bookId].tsx": async () => ({
-    default: page()
-      .param("shelfId", String)
-      .param("bookId", String)
-      .config({ rscPatchHeadSafe: true })
-      .head(headOf("book"))
-      .render(({ bookId }) => <p>{`book ${bookId} body`}</p>),
-  }),
   "./quiet/_layout.tsx": async () => ({
     default: layout()
       .head(() => <>{false}</>)

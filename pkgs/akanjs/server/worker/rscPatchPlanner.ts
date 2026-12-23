@@ -225,8 +225,7 @@ export class RscPatchPlanner {
     }
   }
 
-  //? A chain layout receives only the args it declares, so a param or a query value it does not name may differ under
-  //? it. A legacy layout receives every param; the query is the page's to read, as it is in CSR.
+  //? A layout receives only the args it declares, so a param or a query value it does not name may differ under it.
   static async #readChangeOf(
     layouts: RouteRender[],
     from: RouteRead,
@@ -234,12 +233,11 @@ export class RscPatchPlanner {
   ): Promise<"params-changed" | "search-changed" | undefined> {
     const reads = await Promise.all(
       layouts.map(async (layout) => ({
-        params: await layout.getParamNames?.(),
+        params: (await layout.getParamNames?.()) ?? [],
         search: (await layout.getSearchNames?.()) ?? [],
       })),
     );
-    const everyParam = [...new Set([...Object.keys(from.params), ...Object.keys(to.params)])];
-    if (reads.some(({ params }) => (params ?? everyParam).some((name) => from.params[name] !== to.params[name])))
+    if (reads.some(({ params }) => params.some((name) => from.params[name] !== to.params[name])))
       return "params-changed";
     const moved = (name: string) => JSON.stringify(from.searchParams[name]) !== JSON.stringify(to.searchParams[name]);
     return reads.some(({ search }) => search.some(moved)) ? "search-changed" : undefined;

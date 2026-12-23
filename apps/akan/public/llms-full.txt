@@ -1840,7 +1840,6 @@ Headings:
 - AkanOption
 - AkanResponse
 - WebProxy
-- Try
 
 akanjs/server
 
@@ -1882,8 +1881,6 @@ Exports
 
 - migration: Declares a data migration in `script/migration/`, which `akan migrate` runs.
 
-- Try: Legacy decorator: logs a warning and returns `undefined` instead of throwing.
-
 - Everything else: Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.
 
 Where It Is Imported
@@ -1896,11 +1893,13 @@ File
 
 - lib/option.ts: One per app and one per lib. — Example: `import { AkanOption } from "akanjs/server";`
 
-- srvkit/*.ts: Server-only helpers: proxy classes and legacy decorated classes. — Example: `import { AkanResponse, Try, type WebProxy } from "akanjs/server";`
+- srvkit/*.ts: Server-only helpers such as proxy classes. — Example: `import { AkanResponse, type WebProxy } from "akanjs/server";`
 
 - script/migration/*.ts: One data migration per file. — Example: `import { migration } from "akanjs/server";`
 
 AkanApp
+
+`AkanApp` is what `main.ts` starts. It decides how many server processes run, and keeps them running until the container stops.
 
 ## akanjs/signal
 

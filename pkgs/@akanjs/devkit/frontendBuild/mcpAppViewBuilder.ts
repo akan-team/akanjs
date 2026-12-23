@@ -132,8 +132,7 @@ export class McpAppViewBuilder {
     for (const page of pageEntries) {
       if (parseRouteModuleKey(page.key).kind !== "page") continue;
       const source = await Bun.file(page.moduleAbsPath).text();
-      const apps =
-        RouteSourceValidator.validateRouteSourceExports(source, page.moduleAbsPath, "page").chain?.apps ?? [];
+      const apps = RouteSourceValidator.validateRouteSourceExports(source, page.moduleAbsPath, "page").chain.apps;
       for (const name of apps) {
         if (!McpAppViewBuilder.#appName.test(name))
           throw new Error(

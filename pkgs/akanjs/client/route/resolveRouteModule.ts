@@ -9,26 +9,30 @@ export interface ResolveRouteModuleOption {
   pattern?: string;
 }
 
-/** What a route file's module may be: the named-export shape, or one default export holding a chain. */
+/** A route file's one default export holding a chain, or the named-export module Akan.js generates beside them. */
 export type RouteModuleSource = RouteModule | { default: RouteDefinition };
 
 export interface ResolvedRouteModule {
   module: RouteModule;
-  /** Present when the module's default export was a `page()` / `layout()` / `rootLayout()` chain. */
+  /** Absent only for the generated root layout and an overrides wrapper, which load as they are. */
   definition?: RouteDefinition;
 }
 
 export const isRouteDefinition = (value: unknown): value is RouteDefinition =>
   typeof value === "object" && value !== null && (value as Record<symbol, unknown>)[routeDefinitionMarker] === true;
 
-/** Unfolds a chain module into the named-export shape every loader reads; a legacy module passes through untouched. */
+/** Unfolds a chain module into the named-export shape every loader reads. */
 export const resolveRouteModule = (
   mod: RouteModuleSource,
   key: string,
   { kind, pattern }: ResolveRouteModuleOption = {},
-): ResolvedRouteModule => {
+): ResolvedRouteModule & { definition: RouteDefinition } => {
   const definition: unknown = mod.default;
-  if (!isRouteDefinition(definition)) return { module: mod as RouteModule };
+  if (!isRouteDefinition(definition))
+    throw new ClientRouteError(
+      "invalidRouteModule",
+      `[route-convention] ${key} has no route chain as its default export; write \`export default ${kind === "layout" ? "layout()" : "page()"}…\` — see the "Migrating page/" recipe`,
+    );
   const named = Object.keys(mod).filter((name) => name !== "default");
   if (named.length)
     throw new ClientRouteError(
@@ -44,13 +48,4 @@ export const resolveRouteModule = (
     throw new ClientRouteError("invalidRouteModule", `[route-convention] ${key} is a layout file but exports page()`);
   if (pattern) definition.assertPattern(pattern, key);
   return { module: definition.toRouteModule(), definition };
-};
-
-/** The export sets allow `guard` for an unfolded chain and the generated root layout; the legacy shape never gained it. */
-export const assertGuardOnChain = (label: string, resolved: ResolvedRouteModule): ResolvedRouteModule => {
-  if (resolved.definition || !("guard" in resolved.module)) return resolved;
-  throw new ClientRouteError(
-    "invalidRouteModule",
-    `[route-convention] ${label} exports guard beside a legacy default; declare it with .guard() on its chain`,
-  );
 };

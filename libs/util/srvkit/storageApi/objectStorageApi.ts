@@ -1,6 +1,5 @@
 import type { CloudFrontClient } from "@aws-sdk/client-cloudfront";
 import { Logger } from "akanjs/common";
-import { Try } from "akanjs/server";
 import { S3Client } from "bun";
 import { Err } from "../../lib/dict";
 import { ensureReadableStreamReady } from "./ensureReadableStreamReady";
@@ -209,18 +208,26 @@ export class ObjectStorageApi implements StorageBackend {
     });
     return `${this.urlPrefix}/${destKey}`;
   }
-  @Try()
   async deleteData(url: string, host?: string) {
-    if (!url.startsWith(this.urlPrefix)) throw new Err("util.error.invalidBaseUrlForDelete");
-    const Key = url.replace(`${this.urlPrefix}/`, "");
-    await this.#s3.file(Key).delete();
-    return true;
+    try {
+      if (!url.startsWith(this.urlPrefix)) throw new Err("util.error.invalidBaseUrlForDelete");
+      const Key = url.replace(`${this.urlPrefix}/`, "");
+      await this.#s3.file(Key).delete();
+      return true;
+    } catch (error) {
+      this.logger.warn(`deleteData failed: ${error}`);
+      return false;
+    }
   }
-  @Try()
   async deleteDataByPath(path: string) {
-    const Key = `${this.root}/${path}`;
-    await this.#s3.file(Key).delete();
-    return true;
+    try {
+      const Key = `${this.root}/${path}`;
+      await this.#s3.file(Key).delete();
+      return true;
+    } catch (error) {
+      this.logger.warn(`deleteDataByPath failed: ${error}`);
+      return false;
+    }
   }
   // Only `host` is signed, so the uploader may send any content-type; Bun's `type` option would sign a GET-only
   // response-content-type instead.

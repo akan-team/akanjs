@@ -357,6 +357,20 @@ export default page()
           ko: "`AKAN_PUBLIC_SYNC_NAVIGATION`을 씁니다.",
         }),
       },
+      {
+        name: ["export default function Page", "assertGuardOnChain"],
+        desc: l.trans({
+          en: "A route file whose default export is a function fails the build and the load. Write it as one `page()`, `layout()` or `rootLayout()` chain, each named export a stage of it.",
+          ko: "default export가 함수인 route 파일은 빌드와 로드에서 실패합니다. `page()`, `layout()`, `rootLayout()` chain 하나로 쓰고, named export는 각각 그 chain의 stage로 옮깁니다.",
+        }),
+      },
+      {
+        name: "@Try()",
+        desc: l.trans({
+          en: "Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.",
+          ko: "메서드 안에서 에러를 잡습니다. `catch (error) { this.logger.warn(…); return null; }`",
+        }),
+      },
     ];
 
     const verifyRows = [
@@ -777,8 +791,8 @@ akan agent install`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "4.0.1 drops the switches that kept an older release's behaviour. A deployment that set one changes as below.",
-                ko: "4.0.1은 이전 릴리스의 동작을 남겨 두던 스위치를 없앴습니다. 그중 하나를 설정한 배포는 아래처럼 바꿉니다.",
+                en: "4.0.1 drops the switches and shapes that kept an older release's behaviour. Code or a deployment still using one changes as below.",
+                ko: "4.0.1은 이전 릴리스의 동작을 남겨 두던 스위치와 형태를 없앴습니다. 아직 그중 하나를 쓰는 코드나 배포는 아래처럼 바꿉니다.",
               })}
             </div>
             <Docs.IntroTable

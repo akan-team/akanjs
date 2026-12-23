@@ -774,17 +774,16 @@ keys() · entries() · forEach(fn)`,
                   en: (
                     <span>
                       <strong>Some pages keep the query as requested.</strong> A page or layout with{" "}
-                      <code>.config({"{ canonicalQuery: false }"})</code>, one that declares a tracking parameter with{" "}
-                      <code>.search("utm_source", String)</code>, and a legacy default-function page keep one entry per
-                      query as asked.
+                      <code>.config({"{ canonicalQuery: false }"})</code> and one that declares a tracking parameter
+                      with <code>.search("utm_source", String)</code> keep one entry per query as asked.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>요청 그대로의 쿼리를 쓰는 페이지도 있습니다.</strong>{" "}
                       <code>.config({"{ canonicalQuery: false }"})</code>를 둔 페이지나 layout,{" "}
-                      <code>.search("utm_source", String)</code>처럼 추적 파라미터를 선언한 페이지, 예전 default 함수
-                      페이지는 요청된 쿼리마다 항목을 따로 둡니다.
+                      <code>.search("utm_source", String)</code>처럼 추적 파라미터를 선언한 페이지는 요청된 쿼리마다
+                      항목을 따로 둡니다.
                     </span>
                   ),
                 })}

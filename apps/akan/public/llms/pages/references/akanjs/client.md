@@ -486,7 +486,7 @@ Every route loader reads route files through these two functions. App code never
 
 Function
 
-- resolveRouteModule(mod, key, { kind, pattern }): Unfolds a chain's default export into the named-export shape. A legacy module passes through.
+- resolveRouteModule(mod, key, { kind, pattern }): Unfolds a chain's default export into the named-export shape, and refuses a module whose default is not a chain.
 
 - isRouteDefinition(value): True when the value is a `page()`, `layout()` or `rootLayout()` chain.
 

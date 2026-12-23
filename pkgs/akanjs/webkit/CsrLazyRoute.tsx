@@ -143,12 +143,12 @@ export class CsrLazyRoute {
     const load = () => {
       held.loading ??= loader().then(
         (source) => {
+          //? WebKit answers a second import() of a module that threw with an empty one, which must not count as loaded.
+          if (!source.default)
+            throw new WebkitError("invalidRouteModule", `[route-convention] ${key} has no default export`);
           const resolved = resolveRouteModule(source, key, { kind, pattern });
           check(resolved);
           const module = resolved.module as LoadedModule;
-          //? WebKit answers a second import() of a module that threw with an empty one, which must not count as loaded.
-          if (!(module as LazyModule).default)
-            throw new WebkitError("invalidRouteModule", `[route-convention] ${key} has no default export`);
           CsrLazyRoute.#assertDeclared(key, declaration, module);
           held.module = module;
           return module;

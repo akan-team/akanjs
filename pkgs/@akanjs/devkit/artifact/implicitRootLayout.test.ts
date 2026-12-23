@@ -34,10 +34,9 @@ describe("resolveSsrPageEntries", () => {
     expect(groupedRoot?.seedAbsPaths).toContain(groupedLayoutPath);
 
     const generatedSource = await Bun.file(groupedRoot?.moduleAbsPath ?? "").text();
-    // Both user modules go through the route resolver, so a `rootLayout()` chain and the legacy exports read alike.
     expect(generatedSource).toContain('import * as inheritedModule from "../../../page/_layout.tsx";');
     expect(generatedSource).toContain(
-      'const inheritedLayout = assertGuardOnChain("page/_layout.tsx", resolveRouteModule(inheritedModule as never',
+      'const inheritedLayout = resolveRouteModule(inheritedModule as never, "page/_layout.tsx").module as LayoutModule;',
     );
     expect(generatedSource).not.toContain("<System.Provider");
     expect(generatedSource).toContain("export async function generateHead(props: PageProps)");

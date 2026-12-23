@@ -4,8 +4,8 @@ import { router } from "../../client/router";
 import type { PagesContext } from "../worker/routeTreeBuilder";
 
 export const pages: PagesContext = {
-  "./__root_layout.tsx": async () => ({
-    default: rootLayout()
+  "./__root_layout.tsx": async () =>
+    rootLayout()
       .manifest({ name: "Dex" })
       .head(
         <>
@@ -20,8 +20,8 @@ export const pages: PagesContext = {
           <p id="missing">{`missing ${pathname}`}</p>
         </>
       ))
-      .render(({ children }: { children: ReactNode }) => <main>{children}</main>),
-  }),
+      .render(({ children }: { children: ReactNode }) => <main>{children}</main>)
+      .toRouteModule(),
   "./creature/[name].tsx": async () => ({
     default: page()
       .param("name", String)

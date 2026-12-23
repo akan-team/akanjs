@@ -23,7 +23,10 @@ const appOf = async (i18n: { defaultLocale: string; locales: string[] }) => {
   await write(path.join(appDir, "client.ts"), "export {};\n");
   await write(path.join(appDir, "env/env.client.ts"), "export const env = {};\n");
   await write(path.join(appDir, "lib/dict.ts"), "export const getAllDictionary = () => ({});\n");
-  await write(path.join(appDir, "page/_index.tsx"), "export default function Page() {\n  return null;\n}\n");
+  await write(
+    path.join(appDir, "page/_index.tsx"),
+    'import { page } from "akanjs/client";\nexport default page().render(() => null);\n',
+  );
   return {
     name: "demo",
     cwdPath: appDir,

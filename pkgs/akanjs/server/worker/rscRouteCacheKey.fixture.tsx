@@ -44,9 +44,4 @@ export const pages: PagesContext = {
       );
     }),
   }),
-  "./legacy.tsx": async () => ({
-    default: (({ searchParams }: { searchParams: Record<string, string> }) => (
-      <p>{`legacy=${JSON.stringify(searchParams)}`}</p>
-    )) as never,
-  }),
 };

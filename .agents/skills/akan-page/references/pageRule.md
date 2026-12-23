@@ -11,8 +11,7 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
   again in the background once it is in front. A guard that moves the router ends the chain and the page draws
   nothing; a refused or failed check runs again when its layer is retried.
 - Root layouts are drawn once for every page and are not gated themselves; their guards still run in each page's
-  chain, and a legacy page under them waits too. `guard` is a stage only: a legacy module that exports one, a root
-  layout's included, fails to load and fails `akan build`.
+  chain. `guard` is a stage only.
 - **Not found.** On the server a refusal's not-found keeps only the layouts above the refusing guard, and a path no page matches
   asks the guards of the layouts its not-found would sit under first. In a CSR bundle `router.notFound()` moves to
   `/404`, drawn by the deepest `.notFound()` of the layouts the path sits under, or a default page.
@@ -94,6 +93,5 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
   reads it off the source without evaluating it.
 - `.config({ keep: true })` on a layout: a native app draws it once for its `transition: "none"` pages, so what it
   draws by the path goes in a `usePage()` component.
-- The legacy shape — `export default async function Page` beside `pageConfig` / `head` / `Loading` exports — still
-  loads and logs one deprecation warning per file at boot. Migrate with the `workspaceRecipes` recipe "Migrating
-  `page/` to the route chain".
+- The legacy shape — `export default async function Page` beside `pageConfig` / `head` / `Loading` exports — fails
+  the build and the load. Migrate with the `workspaceRecipes` recipe "Migrating `page/` to the route chain".

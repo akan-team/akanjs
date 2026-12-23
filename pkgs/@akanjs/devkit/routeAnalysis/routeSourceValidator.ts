@@ -5,8 +5,7 @@ import ts from "typescript";
 export interface RouteSourceInfo {
   /** `pageConfig.devOnly === true`, or `.config({ devOnly: true })` on a chain, read straight off the AST. */
   devOnly: boolean;
-  /** Present when the default export is a `page()` / `layout()` / `rootLayout()` chain. */
-  chain?: RouteSourceChain;
+  chain: RouteSourceChain;
 }
 
 export interface RouteSourceChain {
@@ -90,11 +89,10 @@ export class RouteSourceValidator {
       throw new Error(`[route-convention] head and generateHead cannot both be exported in ${filePath}`);
     }
     const chain = RouteSourceValidator.#readChain(sourceFile, filePath);
-    if (!chain && exported.has("guard"))
+    if (!chain)
       throw new Error(
-        `[route-convention] ${filePath} exports guard beside a legacy default; declare it with .guard() on its chain`,
+        `[route-convention] ${filePath} has no route chain as its default export; write \`export default ${kind === "layout" ? "layout()" : "page()"}…\` — see the "Migrating page/" recipe`,
       );
-    if (!chain) return { devOnly: RouteSourceValidator.#readDevOnly(sourceFile, filePath) };
     const named = [...exported].filter((name) => name !== "default");
     if (named.length)
       throw new Error(
@@ -118,7 +116,7 @@ export class RouteSourceValidator {
     };
   }
 
-  // Null for the legacy shape. Read off the source because the build enumerates routes without importing them.
+  // Read off the source because the build enumerates routes without importing them.
   static #readChain(sourceFile: ts.SourceFile, filePath: string) {
     for (const statement of sourceFile.statements) {
       const local = RouteSourceValidator.#defaultLocalOf(statement);
@@ -230,23 +228,6 @@ export class RouteSourceValidator {
       throw new Error(
         `[route-convention] ${filePath} sits under [${undeclared}] but declares no .param("${undeclared}") — a page reads only what it declares`,
       );
-  }
-
-  // Only a literal is accepted: the build reads it without importing the route, and a value the parser cannot settle
-  // would ship a route its author believed excluded.
-  static #readDevOnly(sourceFile: ts.SourceFile, filePath: string): boolean {
-    for (const statement of sourceFile.statements) {
-      if (!ts.isVariableStatement(statement)) continue;
-      const isExported = ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false;
-      if (!isExported) continue;
-      for (const declaration of statement.declarationList.declarations) {
-        if (!ts.isIdentifier(declaration.name) || declaration.name.text !== "pageConfig") continue;
-        const initializer = RouteSourceValidator.unwrapExpression(declaration.initializer);
-        if (initializer && ts.isObjectLiteralExpression(initializer))
-          return RouteSourceValidator.#devOnlyOf(initializer, filePath);
-      }
-    }
-    return false;
   }
 
   static #devOnlyOf(config: ts.Expression | undefined, filePath: string): boolean {

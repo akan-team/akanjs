@@ -734,11 +734,6 @@ export interface MergedManifest {
     knownEntries: Set<string>;
 }
 
-export type MethodWrapDecorator = {
-    (target: unknown, key: string | symbol, descriptor: PropertyDescriptor): PropertyDescriptor;
-    <T extends (...args: never[]) => unknown>(method: T, context: ClassMethodDecoratorContext): T;
-};
-
 export type MigrationAction = (typeof migrationActions)[number];
 
 export interface MigrationApplyResult {
@@ -1790,8 +1785,6 @@ export declare class StageFailedError extends AkanError<"stageFailed"> {
     readonly errors: Error[];
     constructor(message: string, errors: Error[]);
 }
-
-export declare const Try: () => MethodWrapDecorator;
 
 export interface WebProxy {
     use(request: Bun.BunRequest): PromiseOrObject<WebProxyReturn>;

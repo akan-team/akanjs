@@ -118,9 +118,8 @@ beforeAll(() => {
     },
     getStoredAuthToken: async () => storageState.jwt ?? undefined,
     validatePageConfig: () => undefined,
-    // The fixtures are legacy-shaped modules, which the real resolver passes through untouched.
+    //? The fixtures are bare named-export modules, which the real resolver would refuse as no chain.
     resolveRouteModule: (mod: unknown) => ({ module: mod }),
-    assertGuardOnChain: () => undefined,
   }));
   mock.module("react-dom/client", () => ({
     createRoot: () => ({ render: () => undefined }),

@@ -25,7 +25,7 @@ isolateEnv();
 const makeTempRoot = tempDirs("akan-devkit-");
 const trackRoot = tempRoots();
 
-const PAGE_SOURCE = "export default function Page() {\n  return null;\n}\n";
+const PAGE_SOURCE = 'import { page } from "akanjs/client";\nexport default page().render(() => null);\n';
 
 const rootPackageJson = (extra: Partial<PackageJson> = {}): PackageJson => ({
   name: "fixture",
@@ -1024,9 +1024,11 @@ describe("Workspace and app executor environment contracts", () => {
       const workspace = new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" });
       return { root, app: AppExecutor.from(workspace, appName) };
     };
-    const devOnlyPage = `export const pageConfig = { devOnly: true };\n${PAGE_SOURCE}`;
-    const layout = "export default function Layout({ children }) { return children; }\n";
-    const devOnlyLayout = `export const pageConfig = { devOnly: true };\n${layout}`;
+    const configuredPage = (config: string) =>
+      `import { page } from "akanjs/client";\nexport default page().config(${config}).render(() => null);\n`;
+    const devOnlyPage = configuredPage("{ devOnly: true }");
+    const devOnlyLayout =
+      'import { layout } from "akanjs/client";\nexport default layout().config({ devOnly: true }).render(({ children }) => children);\n';
 
     test("keeps dev-only routes outside of a build", async () => {
       const { app } = await makeAppWithRoutes("devonly-start", {
@@ -1062,7 +1064,7 @@ describe("Workspace and app executor environment contracts", () => {
 
     test("treats devOnly: false as a normal route", async () => {
       const { app } = await makeAppWithRoutes("devonly-false", {
-        "_index.tsx": `export const pageConfig = { devOnly: false, cache: true };\n${PAGE_SOURCE}`,
+        "_index.tsx": configuredPage("{ devOnly: false, cache: true }"),
       });
       await app.prepareCommand("build");
 
@@ -1071,7 +1073,7 @@ describe("Workspace and app executor environment contracts", () => {
 
     test("rejects a devOnly value the build cannot read statically", async () => {
       const { app } = await makeAppWithRoutes("devonly-dynamic", {
-        "_index.tsx": `export const pageConfig = { devOnly: process.env.NODE_ENV !== "production" };\n${PAGE_SOURCE}`,
+        "_index.tsx": configuredPage('{ devOnly: process.env.NODE_ENV !== "production" }'),
       });
 
       await expect(app.getPageKeys({ refresh: true })).rejects.toThrow("devOnly must be a literal true or false");
@@ -1080,7 +1082,7 @@ describe("Workspace and app executor environment contracts", () => {
     test("reads devOnly through a satisfies annotation", async () => {
       const { app } = await makeAppWithRoutes("devonly-satisfies", {
         "_index.tsx": PAGE_SOURCE,
-        "debug/_index.tsx": `export const pageConfig = { devOnly: true } satisfies { devOnly: boolean };\n${PAGE_SOURCE}`,
+        "debug/_index.tsx": configuredPage("{ devOnly: true } satisfies { devOnly: boolean }"),
       });
       await app.prepareCommand("build");
 
@@ -1184,11 +1186,14 @@ describe("Workspace and app executor environment contracts", () => {
       const workspace = new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" });
       return AppExecutor.from(workspace, appName);
     };
-    const wsConnectLayout = [
-      "export const wsConnect = false;",
-      "export default function Layout({ children }) { return children; }",
+    const rootWsConnectLayout = [
+      'import { rootLayout } from "akanjs/client";',
+      "export default rootLayout().wsConnect(false).render(({ children }) => children);",
       "",
     ].join("\n");
+    const layoutSource =
+      'import { layout } from "akanjs/client";\nexport default layout().render(({ children }) => children);\n';
+    const wsConnectExportLayout = `export const wsConnect = false;\n${layoutSource}`;
 
     test("accepts wsConnect on a configured base-path root layout", async () => {
       process.env.AKAN_PUBLIC_BASE_PATHS = "web,admin";
@@ -1200,7 +1205,7 @@ describe("Workspace and app executor environment contracts", () => {
           "};",
           "",
         ].join("\n"),
-        { "admin/_layout.tsx": wsConnectLayout },
+        { "admin/_layout.tsx": rootWsConnectLayout },
       );
 
       await expect(app.getPageKeys({ refresh: true })).resolves.toEqual(["./admin/_layout.tsx"]);
@@ -1210,7 +1215,7 @@ describe("Workspace and app executor environment contracts", () => {
       const app = await makeRouteValidationApp(
         "nested-layout-ws",
         'export default { routes: [{ basePath: "admin", domains: {} }] };\n',
-        { "admin/users/_layout.tsx": wsConnectLayout },
+        { "admin/users/_layout.tsx": wsConnectExportLayout },
       );
 
       await expect(app.getPageKeys({ refresh: true })).rejects.toThrow(/unsupported export "wsConnect"/);
@@ -1218,17 +1223,13 @@ describe("Workspace and app executor environment contracts", () => {
 
     test("accepts wsConnect on a grouped root layout", async () => {
       const app = await makeRouteValidationApp("grouped-root-ws", "export default {};\n", {
-        "(docs)/_layout.tsx": wsConnectLayout,
+        "(docs)/_layout.tsx": rootWsConnectLayout,
       });
 
       await expect(app.getPageKeys({ refresh: true })).resolves.toEqual(["./(docs)/_layout.tsx"]);
     });
 
-    const levelBoundaryLayout = [
-      "export const LevelBoundary = ({ children }) => children;",
-      "export default function Layout({ children }) { return children; }",
-      "",
-    ].join("\n");
+    const levelBoundaryLayout = `export const LevelBoundary = ({ children }) => children;\n${layoutSource}`;
 
     test("refuses a LevelBoundary export on the app's root layout, which the generated one would ignore", async () => {
       const app = await makeRouteValidationApp("root-level-boundary", "export default {};\n", {
@@ -1242,7 +1243,7 @@ describe("Workspace and app executor environment contracts", () => {
 
     test("refuses a LevelBoundary export on a grouped root layout under the app's own, naming the grouped file", async () => {
       const app = await makeRouteValidationApp("nested-root-level-boundary", "export default {};\n", {
-        "_layout.tsx": "export default function Layout({ children }) { return children; }\n",
+        "_layout.tsx": layoutSource,
         "(home)/_layout.tsx": levelBoundaryLayout,
       });
 
@@ -1252,7 +1253,7 @@ describe("Workspace and app executor environment contracts", () => {
     });
   });
 
-  test("accepts head route exports during page key discovery", async () => {
+  test("accepts head chain stages during page key discovery", async () => {
     const root = await makeTempRoot();
     process.env.AKAN_PUBLIC_REPO_NAME = "repo";
     process.env.AKAN_PUBLIC_SERVE_DOMAIN = "example.com";
@@ -1262,19 +1263,27 @@ describe("Workspace and app executor environment contracts", () => {
     await writeFile(path.join(root, "apps/demo/akan.config.ts"), "export default {};\n");
     await writeFile(
       path.join(root, "apps/demo/page/_layout.tsx"),
-      ["export const head = null;", "export default function Layout({ children }) { return children; }", ""].join("\n"),
+      [
+        'import { rootLayout } from "akanjs/client";',
+        "export default rootLayout().head(<title>Root</title>).render(({ children }) => children);",
+        "",
+      ].join("\n"),
     );
     await writeFile(
       path.join(root, "apps/demo/page/docs/_layout.tsx"),
       [
-        "export async function generateHead() { return null; }",
-        "export default function Layout({ children }) { return children; }",
+        'import { layout } from "akanjs/client";',
+        "export default layout().head(async () => <title>Docs</title>).render(({ children }) => children);",
         "",
       ].join("\n"),
     );
     await writeFile(
       path.join(root, "apps/demo/page/docs/intro.tsx"),
-      ["export const head = null;", "export default function Page() { return null; }", ""].join("\n"),
+      [
+        'import { page } from "akanjs/client";',
+        "export default page().head(<title>Intro</title>).render(() => null);",
+        "",
+      ].join("\n"),
     );
 
     const workspace = new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" });

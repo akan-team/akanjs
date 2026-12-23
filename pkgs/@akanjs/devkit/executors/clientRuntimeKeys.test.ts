@@ -1672,7 +1672,7 @@ describe("the first sync of a new checkout", () => {
           "lib/option.ts": option,
           ...kitModuleNamed("org", "Org"),
           "ui/Items.tsx": `import { st } from "@libs/${base}/client";\nexport const Items = () => st.use.itemCount();\n`,
-          "page/about/_index.tsx": "export default function Page() {\n  return null;\n}\n",
+          "page/about/_index.tsx": 'import { page } from "akanjs/client";\nexport default page().render(() => null);\n',
         },
       },
       appFiles: {

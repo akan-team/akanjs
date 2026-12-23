@@ -179,10 +179,6 @@ export class RenderMutationScanner {
       ts.forEachChild(node, visit);
     };
     visit(sourceFile);
-    for (const statement of sourceFile.statements) {
-      const legacy = RenderMutationScanner.#legacyPageOf(statement, functions);
-      if (legacy) bodies.push(legacy);
-    }
     return bodies;
   }
 
@@ -194,16 +190,5 @@ export class RenderMutationScanner {
       current = current.expression.expression;
     }
     return false;
-  }
-
-  static #legacyPageOf(statement: ts.Statement, functions: Map<string, ts.Node>) {
-    if (ts.isFunctionDeclaration(statement))
-      return statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)
-        ? statement.body
-        : undefined;
-    if (!ts.isExportAssignment(statement)) return undefined;
-    const expression = RenderMutationScanner.#unwrap(statement.expression);
-    if (ts.isIdentifier(expression)) return functions.get(expression.text);
-    return ts.isArrowFunction(expression) || ts.isFunctionExpression(expression) ? expression.body : undefined;
   }
 }
