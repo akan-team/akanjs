@@ -12,6 +12,21 @@ beforeAll(() => {
 
 const renderToText = async (node: ReactNode) => new Response(await renderToReadableStream(node)).text();
 
+const attributeOf = (html: string, name: string) =>
+  html.match(new RegExp(`<img[^>]*? ${name}="([^"]*)"`, "i"))?.[1]?.replaceAll("&amp;", "&");
+
+//? What Chrome, Firefox and Safari do: the first `sizes` entry whose condition holds, then the smallest candidate as
+//? sharp as the screen.
+const pickedWidth = (html: string, viewport: number, density: number) => {
+  const widths = [...(attributeOf(html, "srcset") ?? "").matchAll(/ (\d+)w/g)].map(([, width]) => Number(width));
+  const size = [
+    ...(attributeOf(html, "sizes") ?? "").matchAll(/(\(min-resolution: 2\.5dppx\) )?min\((\d+)vw, (\d+)px\)/g),
+  ]
+    .filter(([, dense]) => !dense || density >= 2.5)
+    .map(([, , vw, px]) => Math.min((Number(vw) * viewport) / 100, Number(px)))[0];
+  return widths.find((width) => size && width / size >= density) ?? widths.at(-1);
+};
+
 describe("Image", () => {
   test("renders a muted box and requests nothing when there is no url", async () => {
     for (const html of [
@@ -32,6 +47,44 @@ describe("Image", () => {
 
     expect(html).toContain("/_akan/image?url=%2Fphoto.png");
     expect(html).not.toContain("bg-muted");
+  });
+
+  test("sends a phone a wide image at the phone's own width, and a desktop the one it always got", async () => {
+    const hero = await renderToText(<Image src="/hero.webp" alt="hero" width={1600} height={1000} />);
+    const half = await renderToText(<Image src="/half.webp" alt="half" width={600} height={600} />);
+    const phones = [
+      [412, 2.625],
+      [390, 3],
+      [360, 3],
+      [390, 2],
+    ] as const;
+
+    expect(phones.map(([viewport, density]) => pickedWidth(hero, viewport, density))).toEqual([1080, 1080, 1080, 1080]);
+    expect([pickedWidth(hero, 1920, 1), pickedWidth(hero, 1920, 2)]).toEqual([1920, 3840]);
+    expect([pickedWidth(half, 1920, 1), pickedWidth(half, 1920, 2)]).toEqual([640, 1200]);
+  });
+
+  test("keeps a banner cut to its box as sharp as the part of it that shows", async () => {
+    const banner = await renderToText(<Image src="/banner.webp" alt="banner" width={1600} height={400} />);
+
+    expect(pickedWidth(banner, 390, 3)).toBe(3840);
+  });
+
+  test("keeps the 1x and 2x pair of a small box, and the caller's own `sizes`", async () => {
+    const avatar = await renderToText(<Image src="/avatar.webp" alt="avatar" width={48} height={48} />);
+    const fluid = await renderToText(<Image src="/hero.webp" alt="hero" width={1600} height={1000} sizes="1600px" />);
+
+    expect(attributeOf(avatar, "srcset")).toMatch(/w=48&q=75 1x, .*w=96&q=75 2x$/);
+    expect(attributeOf(avatar, "sizes")).toBeUndefined();
+    expect(attributeOf(fluid, "sizes")).toBe("1600px");
+  });
+
+  test("preloads the file the <img> picks", async () => {
+    const html = await renderToText(<Image src="/hero.webp" alt="hero" width={1600} height={1000} priority />);
+    const preloaded = (name: string) => html.match(new RegExp(`<link[^>]*? ${name}="([^"]*)"`, "i"))?.[1];
+
+    expect(preloaded("imagesizes")).toBe(html.match(/<img[^>]*? sizes="([^"]*)"/)?.[1]);
+    expect(preloaded("imagesrcset")).toBe(html.match(/<img[^>]*? srcset="([^"]*)"/i)?.[1]);
   });
 
   test("hands no next/image placeholder props to the <img>", async () => {
