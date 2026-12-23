@@ -2830,6 +2830,7 @@ interface SearchEngine {
     readonly backfillLock: string;
     readonly merges: boolean;
     merge(): Promise<void>;
+    analyze?(): Promise<void>;
     join(query: SearchQuery): SqlFrag | null;
 }
 

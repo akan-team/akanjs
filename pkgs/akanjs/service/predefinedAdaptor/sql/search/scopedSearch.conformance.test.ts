@@ -242,6 +242,33 @@ const describeDriver = (kind: SqlDriverKind, tokenizer: string) => {
   });
 };
 
+describe.if(ConformanceEnv.sqlDrivers("search statistics").includes("postgres"))("a large rebuild on Postgres", () => {
+  test("counts the index again, so a small tenant's search is planned from its own rows", async () => {
+    const driver = await ConformanceEnv.openSqlDriver("postgres");
+    try {
+      const conn = driver.database.getConnection();
+      const counted = async () =>
+        (
+          await conn
+            .prepare(
+              `SELECT count(*) AS "count" FROM pg_stats WHERE schemaname = current_schema() AND tablename = 'search_doc' AND attname = 'tsv'`,
+            )
+            .get<{ count: number }>()
+        )?.count;
+      await storeOn(driver);
+      expect(await counted()).toBe(0);
+      await driver.database.getSearchIndex()?.suspend(database);
+      await conn.execute(
+        `INSERT INTO "scopeConf" ("id", "createdAt", "updatedAt", "_doc") SELECT lpad(n::text, 24, '0'), n, n, jsonb_build_object('org', lpad((n % 50)::text, 24, '0'), 'headline', 'meeting ' || n) FROM generate_series(1, 6000) n`,
+      );
+      expect(await driver.database.getSearchIndex()?.resume(constant, database)).toBe(true);
+      expect(await counted()).toBe(1);
+    } finally {
+      await driver.close();
+    }
+  });
+});
+
 describe("a mirror an earlier release built", () => {
   let driver: SqlDriver;
 

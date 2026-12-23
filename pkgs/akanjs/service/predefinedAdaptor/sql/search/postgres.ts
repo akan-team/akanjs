@@ -203,7 +203,13 @@ export class PostgresSearchEngine implements SearchEngine {
       );
     }
     await conn.execute(this.#purgeFunction());
+    await this.analyze();
     return added;
+  }
+
+  //? With no statistics of `tsv`, Postgres expects a word in a few rows and reads every match before the tenant's own.
+  async analyze() {
+    await this.#owner.getConnection().execute(`ANALYZE ${this.#doc}`);
   }
 
   columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD") {

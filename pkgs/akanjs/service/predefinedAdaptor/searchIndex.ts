@@ -190,6 +190,7 @@ export class SearchIndex {
     const conn = this.#owner.getConnection();
     await conn.execute(`DELETE FROM ${quoteIdent(DOC_TABLE)} WHERE "ref" = ?`, [ref]);
     let cursor = "";
+    let isLarge = false;
     for (;;) {
       const rows = await conn
         .prepare(
@@ -197,7 +198,7 @@ export class SearchIndex {
         )
         .all<{ id: string }>(cursor);
       const last = rows.at(-1)?.id;
-      if (!last) return true;
+      if (!last) break;
       await conn.execute(
         `INSERT INTO ${quoteIdent(DOC_TABLE)}("ref", "refId", ${SearchMirror.docColumns(columns)})
          SELECT '${ref}', NEW."id", ${SearchMirror.columnList(columns)}
@@ -206,13 +207,16 @@ export class SearchIndex {
          ${SearchMirror.upsertTail(columns)}`,
         [cursor, last],
       );
-      if (rows.length < BACKFILL_CHUNK) return true;
+      if (rows.length < BACKFILL_CHUNK) break;
+      isLarge = true;
       cursor = last;
       if (onChunk && !(await onChunk())) {
         this.#logger.warn(`Search backfill for ${ref} stopped: another process took the claim over`);
         return false;
       }
     }
+    if (isLarge) await this.#engine.analyze?.();
+    return true;
   }
 
   /** Returns whether this process was the one that merged. */

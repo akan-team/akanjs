@@ -56,6 +56,8 @@ export interface SearchEngine {
   /** Whether `merge` folds anything; an index that keeps no segments has nothing to fold on a timer. */
   readonly merges: boolean;
   merge(): Promise<void>;
+  /** Counts the index again after many rows were written; absent where a plan does not rest on the counts. */
+  analyze?(): Promise<void>;
   /** A subquery exposing `rid` and a `score` that sorts best-first ascending; null matches nothing. */
   join(query: SearchQuery): SqlFrag | null;
 }

@@ -94,6 +94,8 @@ for (const kind of ConformanceEnv.sqlDrivers("tenant search")) {
   console.info(
     `${kind}: ${rows} lines of ${tenants} tenants, indexed in ${Math.round(performance.now() - indexedAt)} ms`,
   );
+  //? Until Postgres has analysed a table it was just filled with, its plan may read every match before the tenant's.
+  if (kind === "postgres") await driver.database.getConnection().execute("VACUUM ANALYZE");
   const cases: [string, DocumentQuery][] = [];
   for (const [size, tenant] of [
     ["largest", 0],
