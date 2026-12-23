@@ -5,7 +5,7 @@ export type WebsocketRoute = (
   ws: Bun.ServerWebSocket<unknown>,
   data: unknown[],
   event?: "message" | "subscribe" | "unsubscribe",
-  request?: Pick<WebsocketReqData, "since" | "reads" | "token">,
+  request?: Pick<WebsocketReqData, "since" | "reads" | "token" | "rejoin">,
 ) => PromiseOrObject<unknown>;
 
 export type WebsocketRoutes = Record<string, WebsocketRoute>;

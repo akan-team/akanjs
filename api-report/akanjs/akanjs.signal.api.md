@@ -1943,6 +1943,7 @@ export type WebsocketReqData = {
     since?: WebsocketRoomCursor;
     reads?: string[];
     token?: number;
+    rejoin?: boolean;
 };
 
 export type WebsocketResData = WebsocketAuthAck | WebsocketMessageData | WebsocketPublishData | WebsocketResyncData | WebsocketSubscribeAck;

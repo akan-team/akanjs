@@ -66,7 +66,7 @@ What the caller does
 
 - 502: A server this one called failed or answered badly. Retry later; the request itself is fine.
 
-- 503: The server cannot answer right now, as while it restarts or its database is busy. Retry after `Retry-After`, or in a moment.
+- 503: The server is restarting or its database is busy. Retry after `Retry-After`, or in a moment.
 
 - 504: The work took longer than its deadline. Retry later, or ask for less in one call.
 
@@ -92,7 +92,7 @@ Answered when
 
 - unstorableValue: A value to store holds a string with U+0000 (NUL), which no database mode stores. — Remove the NUL character from the text before sending it.
 
-- liveRoomLimit: A live list asked for more live rooms than the server follows. `data` holds the `limit` and what it is counted `per`. — The client stops updating that list live and does not retry. Reload for the latest, or open fewer live lists.
+- liveRoomLimit: A live list asked for more live rooms than the server follows. `data` holds the `limit` and what it is counted `per`. — The client stops updating a new list live and does not retry: reload for the latest, or open fewer live lists. One that was live before a reconnect is asked for again until there is room.
 
 - livePaused: A subscription to a live slice while an argument named in `.live({ pauseOn })` carries a value. — Nothing: the list updates by refetching instead of subscribing.
 
@@ -174,7 +174,7 @@ Codes
 
 - SnapshotCaptureError (500, answers code and status, server/ops/snapshotCaptureError.ts): alreadyExists, captureFailed, databaseMissing, invalidId, noUploadUrl, unsupportedDatabaseMode, uploadFailed
 
-- AkanError (500, answers code and status, base/akanError.ts): alreadyInitialized, artifactMissing, buildFailed, circularDependency, clientComponentOnServer, compressorNotInitialized, consoleDisabled, databaseLocked, desktopAppRequired, duplicateRegistration, envProfileUnbuilt, invalidArtifact, invalidCascade, invalidConfig, invalidIdentity, invalidKey, invalidMetric, invalidRoute, invalidRscResponse, invalidSignal, ipcRequired, jobStalled, listFailed, liveRoomTaken, missingFilterQuery, nonErrorThrown, notInitialized, notRegistered, redisUriMissing, routeConflict, routerNotReady, rpcDisposed, rscQueueOverflow, rscWorkerFailed, rscWorkerStopped, secretEnvInvalid, secretEnvMissing, secretRefused, shutdownTimeout, storageNotShared, transferUnsupported, unencodableValue, unguardedEndpoint, unroutableLiveQuery
+- AkanError (500, answers code and status, base/akanError.ts): alreadyInitialized, artifactMissing, buildFailed, circularDependency, clientComponentOnServer, compressorNotInitialized, consoleDisabled, desktopAppRequired, duplicateRegistration, envProfileUnbuilt, invalidArtifact, invalidCascade, invalidConfig, invalidIdentity, invalidKey, invalidMetric, invalidRoute, invalidRscResponse, invalidSignal, ipcRequired, jobStalled, listFailed, liveRoomTaken, missingFilterQuery, nonErrorThrown, notInitialized, notRegistered, redisUriMissing, routeConflict, routerNotReady, rpcDisposed, rscQueueOverflow, rscWorkerFailed, rscWorkerStopped, secretEnvInvalid, secretEnvMissing, secretRefused, shutdownTimeout, storageNotShared, transferUnsupported, unencodableValue, unguardedEndpoint, unroutableLiveQuery
 
 - WebkitError (500, answers code and status, webkit/webkitError.ts): appNotStarted, downloadUnsupported, guardNotBuilt, hostDeclined, hostFailed, hostTimeout, invalidAppModule, invalidPath, invalidRouteModule, invalidToolCall, noRootElement, noRootLayout, noRootRoute, purchaseNotConfigured, routeNotFound, toolFailed
 
@@ -196,7 +196,7 @@ Codes
 
 - BrowserScriptError (500, answers code and status, server/hmr/browserScriptError.ts): browserScriptBuildFailed
 
-- AkanError (503, answers code and status, base/akanError.ts): builderUnavailable, fileGrantUnavailable, secretStoreUnavailable
+- AkanError (503, answers code and status, base/akanError.ts): builderUnavailable, fileGrantUnavailable, postgresSilent, secretStoreUnavailable
 
 - SignalContractError (500, answers code and status, signal/signalContractError.ts): bytesThroughAny, invalidStream, noHandler, notRegistered, undefinedReturn, wrongTransport
 

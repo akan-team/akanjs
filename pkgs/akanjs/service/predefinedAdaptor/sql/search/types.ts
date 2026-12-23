@@ -17,6 +17,8 @@ export interface SearchIndexOwner {
   setMeta(key: string, value: string): Promise<void>;
   lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
   transaction?<T>(fn: () => Promise<T>): Promise<T>;
+  /** The index and the ref's triggers as the database holds them now; absent where no release's differ from another's. */
+  searchLayout?(ref: string): string;
 }
 
 // `ref` names both the model table and the `search_doc."ref"` value — the mirror keys rows by table name.

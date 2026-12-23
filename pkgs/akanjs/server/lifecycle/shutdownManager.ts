@@ -4,16 +4,16 @@ import { reportedTraceOf } from "../../signal/trace";
 import { StartGuard } from "./startGuard";
 
 export class ShutdownManager {
-  static register(logger: Logger, onShutdown: () => Promise<void>): void {
+  static register(logger: Logger, onShutdown: (signal?: NodeJS.Signals) => Promise<void>): void {
     //? Bun runs a handler in the async context of what raised it, a start step's too, where a stop would not wait.
-    const shutdown = () => StartGuard.outside(onShutdown);
+    const shutdown = (signal?: NodeJS.Signals) => StartGuard.outside(() => onShutdown(signal));
     const signals: NodeJS.Signals[] = ["SIGTERM", "SIGINT"];
 
     for (const signal of signals) {
       process.on(signal, async () => {
         logger.debug(`Received ${signal}, starting graceful shutdown...`);
         try {
-          await shutdown();
+          await shutdown(signal);
           process.exit(0);
         } catch (error) {
           logger.error(`Failed to shutdown gracefully: ${error instanceof Error ? error.message : String(error)}`);

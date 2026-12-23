@@ -31,6 +31,7 @@ import { createServerEnvPlugin } from "../transforms/serverEnvPlugin";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
 import { ProjectTypecheck } from "../typecheck/projectTypecheck";
 import { Spinner } from "../util/spinner";
+import { BuildLock } from "../workspace/buildLock";
 import { DevEnv, parseEnvFile } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
 import { AppBin } from "./appBin";
@@ -205,6 +206,10 @@ export class ApplicationBuildRunner {
     this.#spinner = spinner && process.stderr.isTTY;
     if (spinner && !this.#spinner) this.#reporter ??= ApplicationBuildReporter.create();
     if (this.#verify) this.#app.useVerifyDist();
+    return await BuildLock.run(this.#app, () => this.#buildAlone());
+  }
+
+  async #buildAlone(): Promise<BuildResult> {
     const { web, assets, baseDevEnv, dockerVariants } = await this.#app.getConfig();
     const environment = this.#environment ?? baseDevEnv.env;
     DevEnv.assertDeployable(baseDevEnv, environment, "akan build");

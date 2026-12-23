@@ -563,6 +563,8 @@ describe("NativeRunner mobile", () => {
       name: "demo",
       cwdPath: "/repo/apps/demo",
       workspace: { workspaceRoot: "/repo" },
+      dist: { cwdPath: "/repo/dist/apps/demo" },
+      logger: { warn: () => undefined },
       getConfig: async () => ({
         app: { name: "demo" },
         basePaths: new Set<string>(),

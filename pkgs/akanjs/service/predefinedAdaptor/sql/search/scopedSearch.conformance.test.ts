@@ -283,6 +283,55 @@ describe.if(ConformanceEnv.sqlDrivers("search statistics").includes("postgres"))
   });
 });
 
+describe("another release on the same file", () => {
+  let driver: SqlDriver;
+  let other: SqlDriver;
+  let store: SqlDocumentStore;
+  const org = idOf("a", 1);
+  const room = idOf("b", 1);
+  const write = async (headline: string) => await store.create({ kind: "memo", members: [], org, room, headline });
+  const found = async (query: DocumentQuery) => (await store.findIds(q.all(query, q.search("budget")))).length;
+
+  beforeEach(async () => {
+    driver = await ConformanceEnv.openSqlDriver("sqlite");
+    store = await storeOn(driver);
+    await write("budget one");
+    other = await driver.sibling();
+  });
+  afterEach(async () => {
+    await other.close();
+    await driver.close();
+  });
+
+  test("that keeps no tenant beside a row leaves the running one its answers", async () => {
+    const conn = other.database.getConnection();
+    const triggers = await conn
+      .prepare(`SELECT "name", "sql" FROM "sqlite_master" WHERE "type" = 'trigger' AND "tbl_name" = 'search_doc'`)
+      .all<{ name: string; sql: string }>();
+    for (const { name } of triggers) await conn.execute(`DROP TRIGGER "${name}"`);
+    await conn.execute(`DROP TABLE "search_fts"`);
+    await conn.execute(
+      `CREATE VIRTUAL TABLE "search_fts" USING fts5("title", "desc", "tag", "filter", content='search_doc', content_rowid='fid')`,
+    );
+    for (const { sql } of triggers)
+      await conn.execute(sql.replaceAll(', "scope"', "").replaceAll(/, (?:new|old)\."scope"/g, ""));
+    await conn.execute(`INSERT INTO "search_fts"("search_fts") VALUES('rebuild')`);
+    expect(await found({ org })).toBe(1);
+    await write("budget two");
+    expect(await found({ org })).toBe(2);
+    expect(await found({ org: idOf("a", 2) })).toBe(0);
+  });
+
+  test("that narrows a search by fewer fields hides no row it writes the triggers for", async () => {
+    const narrower = new DocumentSchema().index({ removedAt: 1, org: 1, createdAt: -1 });
+    await new SqlDocumentStore(other.database, constant, database, narrower, other.dialect).ensure();
+    await write("budget two");
+    expect(await found({ room })).toBe(2);
+    await store.ensure();
+    expect(await found({ room })).toBe(2);
+  });
+});
+
 describe("a mirror an earlier release built", () => {
   let driver: SqlDriver;
 

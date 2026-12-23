@@ -201,6 +201,10 @@ Failures
 
 - readinessProbe — 10s — 3s — 2 — Takes the pod out of the Service after two misses in a row.
 
+**Notice before the port closes.** After `SIGTERM` the server goes on answering for up to 3 seconds (`AKAN_STOP_NOTICE_MS`), less once nobody has asked for a second. `/_akan/app/ready` says 503 and every answer closes its connection, so a proxy that checks it sends the next request elsewhere. Have it check at least once a second.
+
+**Under systemd, set KillMode=mixed.** Its default signals every process at once, the page renderer too, which cuts the pages under way. `mixed` signals the main process and leaves the others to it.
+
 **A 40-second grace period.** On shutdown the server answers the requests it has already taken for up to 15 seconds, then cleans up, 30 seconds in all (`AKAN_SHUTDOWN_TIMEOUT_MS`). The extra 10 seconds keep SIGKILL from landing the moment that drain ends.
 
 **A gateway restarts its own children.** With several processes, such as `2,1,0`, the gateway restarts a crashed one, and the probes still watch the pod.

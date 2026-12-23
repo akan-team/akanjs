@@ -377,6 +377,8 @@ export type AkanIpcMessage = {
     holds?: number;
     wakeAt?: null | number;
 } | {
+    type: "leaving";
+} | {
     type: "live.change";
     change: LiveChange;
     origin?: string;
@@ -1575,6 +1577,7 @@ export interface RawFindOptions {
 
 export declare class RedisCache extends RedisCache_base implements CacheAdaptor {
     static resolveUrl(): string;
+    get link(): RedisLink;
     set(topic: string, key: string, value: CacheValue, option?: CacheSetOptions): Promise<void>;
     get<T extends CacheValue = CacheValue>(topic: string, key: string): Promise<T | undefined>;
     delete(topic: string, key: string): Promise<void>;
@@ -1981,6 +1984,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     liveShareOf(table: string): number | undefined;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
+    searchLayout(ref: string): string;
     openInsight(): Promise<InsightSession>;
     stores(): SqlDocumentStore[];
     getStore(constant: ConstantModel, database: DatabaseModel, schema: SchemaOf): SqlDocumentStore;
@@ -2550,6 +2554,7 @@ type BullJob = AkanJob & {
 
 declare const BullQueue_base: import("..").AdaptorCls<{}, {
     redis: import("..").InjectInfo<"plug", Redis, never, never>;
+    link: import("..").InjectInfo<"plug", import("./redisLink").RedisLink, never, never>;
     prefix: import("..").InjectInfo<"plug", string, never, never>;
 }>;
 
@@ -2857,7 +2862,9 @@ declare class QueryCompiler {
 }
 
 interface QueueLike extends BullEmitter {
-    add(name: string, args: unknown[], options?: AkanJobOptions): Promise<unknown>;
+    add(name: string, args: unknown[], options?: AkanJobOptions & {
+        jobId: string;
+    }): Promise<unknown>;
 }
 
 declare const RateLimit_base: import("..").AdaptorCls<{}, {
@@ -2876,6 +2883,13 @@ interface RedisEnv extends BaseEnv {
         username?: string;
         password?: string;
     };
+}
+
+declare class RedisLink {
+    static patienceMs: number;
+    constructor(client: Redis, logger: Logger);
+    read<T>(command: () => Promise<T>): Promise<T>;
+    write<T>(command: () => Promise<T>): Promise<T>;
 }
 
 declare const Scheduler_base: import("..").AdaptorCls<{}, {
@@ -2906,6 +2920,7 @@ interface SearchIndexOwner {
     setMeta(key: string, value: string): Promise<void>;
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
+    searchLayout?(ref: string): string;
 }
 
 interface SearchJoin extends SqlFrag {
@@ -3066,6 +3081,7 @@ interface WireMessage {
 }
 
 type WorkerLike = AkanWorker & BullEmitter & {
+    readonly client: Promise<Redis>;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
 

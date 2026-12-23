@@ -1,6 +1,7 @@
 import { hostname } from "node:os";
 import { dayjs } from "akanjs/base";
 import { adapt } from "../adapt";
+import { DatabaseUnavailableError } from "../databaseUnavailableError";
 import { ServerHold } from "../serverHold";
 import { ServerWake } from "../serverWake";
 import { CacheAdaptorRole } from "./role.adaptor";
@@ -64,11 +65,13 @@ export class Scheduler
   static readonly #topic = "akan:schedule";
   static readonly #minuteMs = 60_000;
   static readonly #runningLeaseMs = 30_000;
+  static readonly #retryMs = 1_000;
   readonly #owner = `${hostname()}-${process.pid}-${Bun.randomUUIDv7()}`;
   readonly lockMap = new Map<string, boolean>();
   readonly cronMap = new Map<string, AkanCronJob>();
   readonly #wakes = new Map<string, { cron: string; wake?: CronWake }>();
   #unwatchWake: (() => void) | null = null;
+  #destroyed = false;
   readonly intervalMap = new Map<string, NodeJS.Timeout>();
   readonly timeoutMap = new Map<string, NodeJS.Timeout>();
   readonly initMap = new Map<string, () => Promise<void>>();
@@ -93,13 +96,14 @@ export class Scheduler
         this.lockMap.set(key, true);
         // Bun.cron fires on minute boundaries, so rounding names the same tick on instances whose clocks disagree.
         const tick = Math.round(Date.now() / Scheduler.#minuteMs) * Scheduler.#minuteMs;
-        const claimed = await this.cache.setIfAbsent(Scheduler.#topic, `cron:${key}@${tick}`, this.#owner, {
-          expireAt: dayjs(tick + 10 * Scheduler.#minuteMs),
-        });
-        if (!claimed) return;
+        const expiresAt = tick + 10 * Scheduler.#minuteMs;
+        const nextTick = Bun.cron.parse(cronStr, new Date(tick))?.getTime() ?? expiresAt;
+        const until = Math.min(expiresAt, nextTick) - Scheduler.#retryMs;
+        if (!(await this.#acquire(`cron:${key}@${tick}`, () => expiresAt - Date.now(), until))) return;
         const now = Date.now();
         this.logger.debug(`Schedule ${key} started`);
-        const ran = await this.#holding(`cron:${key}`, Scheduler.#runningLeaseMs, { release: true }, callback);
+        const hold = { release: true, until };
+        const ran = await this.#holding(`cron:${key}`, Scheduler.#runningLeaseMs, hold, callback);
         if (!ran) this.logger.warn(`Schedule ${key} is still running on another instance, skipped`);
         else this.logger.debug(`Schedule ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
@@ -158,7 +162,8 @@ export class Scheduler
         this.lockMap.set(key, true);
         const now = Date.now();
         // Held for a period and kept, so the next run anywhere is a period later; a locked job renews it while running.
-        const ran = await this.#holding(`interval:${key}`, scheduleTime, { release: false, renew: lock }, callback);
+        const hold = { release: false, renew: lock, until: now + scheduleTime - Scheduler.#retryMs };
+        const ran = await this.#holding(`interval:${key}`, scheduleTime, hold, callback);
         if (ran) this.logger.debug(`Schedule interval ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
         this.logger.error(`Schedule interval ${key} error: ${e}`);
@@ -244,24 +249,44 @@ export class Scheduler
   async #holding(
     lease: string,
     ttlMs: number,
-    { release, renew = true }: { release: boolean; renew?: boolean },
+    { release, renew = true, until }: { release: boolean; renew?: boolean; until: number },
     run: () => Promise<void>,
   ) {
-    if (!(await this.cache.acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs))) return false;
+    if (!(await this.#acquire(lease, () => ttlMs, until))) return false;
     const stopRenewing = renew ? this.#renewing(lease, ttlMs) : null;
     try {
       await ServerHold.during(`schedule:${lease}`, run);
       return true;
     } finally {
       stopRenewing?.();
-      if (release) await this.cache.releaseLease(Scheduler.#topic, lease, this.#owner);
+      if (release) await this.#release(lease);
     }
+  }
+  //* A run that falls into an outage of the cache waits for its end, or a daily job would miss a day over a minute. The
+  //* owner may ask again for what it already holds, as a lease granted by an answer that was lost.
+  async #acquire(lease: string, ttlMs: () => number, until: number): Promise<boolean> {
+    for (let waited = false; ; waited = true) {
+      try {
+        return await this.cache.acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs());
+      } catch (e) {
+        if (!DatabaseUnavailableError.is(e) || this.#destroyed || Date.now() >= until) throw e;
+        if (!waited) this.logger.warn(`Schedule ${lease} waits for the cache, which decides who runs it: ${e}`);
+        await Bun.sleep(Scheduler.#retryMs);
+      }
+    }
+  }
+  //? The run itself is over, and a lease that could not be given back lapses by itself.
+  async #release(lease: string) {
+    await this.cache
+      .releaseLease(Scheduler.#topic, lease, this.#owner)
+      .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not released: ${String(e)}`));
   }
   #renewing(lease: string, ttlMs: number) {
     const timer = setInterval(
       () => {
+        //? Not `renewLease`: one that lapsed while the cache was away is free, and the run it stands for still goes on.
         void this.cache
-          .renewLease(Scheduler.#topic, lease, this.#owner, ttlMs)
+          .acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs)
           .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not renewed: ${String(e)}`));
       },
       Math.max(ttlMs / 3, 10),
@@ -283,10 +308,11 @@ export class Scheduler
       await this.cache.set(Scheduler.#topic, `${lease}:done`, this.#owner, { expireAt: dayjs().add(1, "minute") });
     } finally {
       stopRenewing();
-      await this.cache.releaseLease(Scheduler.#topic, lease, this.#owner);
+      await this.#release(lease);
     }
   }
   override async onDestroy() {
+    this.#destroyed = true;
     this.#unwatchWake?.();
     this.#unwatchWake = null;
     this.#wakes.clear();

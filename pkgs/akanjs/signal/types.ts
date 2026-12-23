@@ -265,6 +265,8 @@ export type WebsocketReqData = {
   /** On a live room's subscribe: the `x-akan-live-read` cursors of the answers the subscriber shows. */
   reads?: string[];
   token?: number;
+  /** The room was accepted before, as `since` says too: it is taken past the limit a new one is refused at. */
+  rejoin?: boolean;
 };
 export type WebsocketMessageData = { type: "msg"; key: string; data: object | object[] };
 /**

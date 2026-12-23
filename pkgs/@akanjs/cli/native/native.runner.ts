@@ -8,6 +8,7 @@ import {
   NativePublicEnv,
   resolveMobileTargets,
 } from "@akanjs/devkit/mobile";
+import { BuildLock } from "@akanjs/devkit/workspace/buildLock";
 import { ApplicationRunner } from "../application/application.runner";
 import { InterruptTeardown } from "../application/interruptTeardown";
 import { NativeStage, reportNativeBuild } from "./nativeStage";
@@ -70,21 +71,23 @@ export class NativeRunner extends runner("native") {
       for (const mobileTarget of targets)
         await NativeBuildFolder.assertFree(new NativeApp(app, mobileTarget, env).outDir(platform));
     const pinned = publicEnv ? await NativePublicEnv.load(publicEnv) : null;
-    const carried = await NativeStage.stage(app, platform, targets, env, arch, pinned);
-    await NativeStage.runTargets(targets, async (mobileTarget) => {
-      reportNativeBuild(
-        app,
-        mobileTarget,
-        env,
-        await new NativeApp(app, mobileTarget, env).build(platform, {
-          profile,
-          ...(carried && NativeStage.carriesServer(mobileTarget, platform) ? { server: carried } : {}),
-          ...(installer ? { installer } : {}),
-          ...(arch ? { arch } : {}),
-          sign,
-          notarize,
-        }),
-      );
+    await BuildLock.run(app, async () => {
+      const carried = await NativeStage.stage(app, platform, targets, env, arch, pinned);
+      await NativeStage.runTargets(targets, async (mobileTarget) => {
+        reportNativeBuild(
+          app,
+          mobileTarget,
+          env,
+          await new NativeApp(app, mobileTarget, env).build(platform, {
+            profile,
+            ...(carried && NativeStage.carriesServer(mobileTarget, platform) ? { server: carried } : {}),
+            ...(installer ? { installer } : {}),
+            ...(arch ? { arch } : {}),
+            sign,
+            notarize,
+          }),
+        );
+      });
     });
   }
   async buildDesktop(app: App, options: MobileBuildOptions = {}) {
@@ -104,11 +107,13 @@ export class NativeRunner extends runner("native") {
     const abandoned = "Abandoning the app's shutdown; its window may stay open.";
     if (operation === "release") {
       if (platform === "windows") await NativeBuildFolder.assertFree(nativeApp.outDir(platform));
-      const carried = await NativeStage.stage(app, platform, [mobileTarget], env);
-      const running = await nativeApp.run(platform, {
-        ...selection,
-        profile: "release",
-        ...(carried ? { server: carried } : {}),
+      const running = await BuildLock.run(app, async () => {
+        const carried = await NativeStage.stage(app, platform, [mobileTarget], env);
+        return await nativeApp.run(platform, {
+          ...selection,
+          profile: "release",
+          ...(carried ? { server: carried } : {}),
+        });
       });
       teardown.add(async () => await running.stop(), abandoned, 130);
       await running.exited;
@@ -137,14 +142,16 @@ export class NativeRunner extends runner("native") {
   }
   async releaseIos(app: App, { target, env = "main", teamId, adHoc = false, publicEnv }: IosReleaseOptions = {}) {
     const targets = await resolveMobileTargets(app, target);
-    await NativeStage.buildCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
-    for (const mobileTarget of targets)
-      reportNativeBuild(
-        app,
-        mobileTarget,
-        env,
-        await new NativeApp(app, mobileTarget, env).releaseIos({ teamId, adHoc }),
-      );
+    await BuildLock.run(app, async () => {
+      await NativeStage.buildCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
+      for (const mobileTarget of targets)
+        reportNativeBuild(
+          app,
+          mobileTarget,
+          env,
+          await new NativeApp(app, mobileTarget, env).releaseIos({ teamId, adHoc }),
+        );
+    });
   }
 
   async releaseAndroid(
@@ -154,13 +161,15 @@ export class NativeRunner extends runner("native") {
   ) {
     const targets = await resolveMobileTargets(app, target);
     NativeApp.androidSigning();
-    await NativeStage.buildCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
-    for (const mobileTarget of targets)
-      reportNativeBuild(
-        app,
-        mobileTarget,
-        env,
-        await new NativeApp(app, mobileTarget, env).releaseAndroid({ formats: [format] }),
-      );
+    await BuildLock.run(app, async () => {
+      await NativeStage.buildCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
+      for (const mobileTarget of targets)
+        reportNativeBuild(
+          app,
+          mobileTarget,
+          env,
+          await new NativeApp(app, mobileTarget, env).releaseAndroid({ formats: [format] }),
+        );
+    });
   }
 }

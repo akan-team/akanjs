@@ -10,6 +10,6 @@ A text search narrowed to one organization, room or owner no longer reads the ma
 - A search in a small model on SQLite no longer reads the matches of the large models beside it.
 - Two `q.search()` in one query take the time of two searches. On SQLite the second used to be run again for every row of the first.
 
-The documents found and their order stay the same. On SQLite, the first boot rebuilds the text index once from the model tables. Until every process runs this release, one that starts on an earlier release puts the old index back, so do not restart an old one after the first new one.
+The documents found and their order stay the same. On SQLite, the first boot rebuilds the text index once from the model tables. An earlier release may run beside this one, and may start again after it, as in a rolling deploy or a rollback: it then puts its own index back, and the running new process notices, answers the same documents and reads the whole index for them until its next start.
 
 API-compatible: `SearchIndex.ensureRef` and `SearchIndex.join` take one more optional argument, and `SearchEngine.analyze` is optional.

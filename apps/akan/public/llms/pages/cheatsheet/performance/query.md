@@ -227,7 +227,7 @@ Five habits keep filters easy to find and fast to run:
 
 **`q.contains` reads every row.** It is a `LIKE '%…%'` scan that no index can serve; a search box wants `q.search`.
 
-**Read many rows in batches.** SQLite answers on the server's own thread, so a report over 100,000 rows holds up every other request until it is read. `for await (const tasks of this.Task.find(query).batches(500))` reads the rows that match when it starts, in the same order, and lets other requests in between two batches. The whole read takes about twice as long, so keep a plain `find` for short lists.
+**Read many rows in batches.** SQLite answers on the server's own thread, so a report over 100,000 rows holds up every other request. `for await (const tasks of this.Task.find(query).batches(500))` reads the rows that match when it starts, in order, and lets other requests in between. It takes about twice as long, so keep a plain `find` for short lists.
 
 Index The Hot Paths
 

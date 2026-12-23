@@ -4283,6 +4283,67 @@ describe("WsClient", () => {
     }
   });
 
+  test("keeps asking for a room that was live when the server it moved to is full of the caller's others", () => {
+    setFakeWebSocket();
+    const client = new WsClient("ws://example/ws").configure({ reconnect: { min: 1, jitter: 0 } });
+    client.logger.warn = (() => undefined) as typeof client.logger.warn;
+    const refusals: unknown[] = [];
+    let resyncs = 0;
+    client.subscribe({
+      key: "commandOfPc",
+      data: ["pc-7"],
+      handleEvent: () => undefined,
+      handleResync: () => {
+        resyncs += 1;
+      },
+      handleRefused: (error: unknown) => refusals.push(error),
+    });
+    client.connect();
+    const accept = { type: "sub", roomId: "commandOfPc-pc-7", requestRoomId: "commandOfPc-pc-7", subscribe: true };
+    FakeWebSocket.instances[0].open();
+    expect(JSON.parse(FakeWebSocket.instances[0].sent.at(-1) ?? "{}")).not.toHaveProperty("rejoin");
+    FakeWebSocket.instances[0].receive(accept);
+    const timers: { run: () => void; ms: number }[] = [];
+    const timeout = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
+      timers.push({ run, ms });
+      return { unref: () => undefined };
+    }) as never);
+    const random = spyOn(Math, "random").mockReturnValue(0);
+    try {
+      FakeWebSocket.instances[0].close();
+      timers.at(-1)?.run();
+      const ws = FakeWebSocket.instances[1];
+      ws.open();
+      const refuse = (per: "caller" | "socket") =>
+        ws.receive({
+          error: "base.error.liveRoomLimit",
+          code: "liveRoomLimit",
+          statusCode: 429,
+          data: { limit: 2_000, per },
+          key: "commandOfPc",
+          requestRoomId: "commandOfPc-pc-7",
+          token: subscribeTokenOf(ws, ["pc-7"]),
+        });
+      const waits: (number | undefined)[] = [];
+      for (let attempt = 0; attempt < 7; attempt++) {
+        refuse("caller");
+        waits.push(timers.at(-1)?.ms);
+        timers.at(-1)?.run();
+        expect(JSON.parse(ws.sent.at(-1) ?? "{}")).toMatchObject({ data: ["pc-7"], subscribe: true, rejoin: true });
+      }
+      expect(waits).toEqual([5_000, 10_000, 20_000, 40_000, 60_000, 60_000, 60_000]);
+      expect([refusals.length, resyncs]).toEqual([0, 0]);
+      ws.receive(accept);
+      expect(resyncs).toBe(1);
+      refuse("socket");
+      expect(refusals).toHaveLength(1);
+    } finally {
+      timeout.mockRestore();
+      random.mockRestore();
+      client.destroy();
+    }
+  });
+
   test("resyncs a room accepted only on a retry after a budget refusal, so a row written meanwhile reaches the list", () => {
     setFakeWebSocket();
     const client = new WsClient("ws://example/ws");

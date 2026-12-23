@@ -70,6 +70,14 @@ describe("importsHead", () => {
     expect(importsHead(`import "./first";${body}import "./last";${body}`)).toEndWith('import "./last";');
   });
 
+  test("takes a long run of comments after the word without trying every way to split it", () => {
+    const comments = "/**/".repeat(20_000);
+    expect(importsHead(`import a from ${comments} "./a";${body}`)).toEndWith(' "./a";');
+    const startedAt = performance.now();
+    expect(importsHead(`const from${comments} = 1;${body}`)).toBe("");
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
+  });
+
   test("is empty for a text that names no module", () => {
     expect(importsHead(body)).toBe("");
     expect(importsHead(`import { a } from "./a";${body}`, ["@demo/ui"])).toBe("");

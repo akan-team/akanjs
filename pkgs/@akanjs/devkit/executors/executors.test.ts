@@ -1513,7 +1513,7 @@ describe("scan info construction", () => {
   });
 
   test("lists script/migration by id with a checksum that ignores line endings and a BOM, and skips tests", async () => {
-    const { root, app } = await createTempApp("migrating");
+    const { root, app } = trackRoot(await createTempApp("migrating"));
     expect(await AppInfo.scanMigrations(app)).toEqual([]);
     const dir = path.join(root, "apps", "migrating", "script", "migration");
     await writeText(path.join(dir, "202610211000_ownership.ts"), "export default 1;\r\nexport const a = 2;\r\n");

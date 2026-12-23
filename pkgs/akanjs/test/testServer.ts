@@ -17,6 +17,7 @@ import { ConformanceEnv } from "./conformance";
 import { ServedMcpCatalogue } from "./ServedMcpCatalogue";
 import { StallWatch } from "./stallWatch";
 import { publishTestBaseEnv } from "./testBaseEnv";
+import { TestDataDir } from "./testDataDir";
 
 const MAX_RETRY = 5;
 const TEST_LISTEN_PORT_BASE = 38080;
@@ -139,6 +140,7 @@ export class TestServer {
       serverMode = "all",
     }: { workerId?: number; port?: number; serverMode?: "federation" | "batch" | "all" } = {},
   ) {
+    TestDataDir.ensure();
     const resolvedPort = port ?? TEST_LISTEN_PORT_BASE + resolveWorkerId(workerId);
     process.env.NODE_ENV = "test";
     process.env.SERVER_MODE = serverMode;

@@ -46,6 +46,20 @@ const Fields = () => {
   );
 };
 
+const Composer = () => {
+  const [words, setWords] = useState("");
+  const [caret, setCaret] = useState(0);
+  return (
+    <textarea
+      id="words"
+      data-caret={caret}
+      value={words}
+      onChange={(event) => setWords(event.target.value)}
+      onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+    />
+  );
+};
+
 export const EarlyInputDocument = (): ReactNode => (
   <html>
     <head>
@@ -62,6 +76,7 @@ export const EarlyInputDocument = (): ReactNode => (
         link
       </a>
       <Fields />
+      <Composer />
       <Suspense fallback={null}>
         <Late />
       </Suspense>

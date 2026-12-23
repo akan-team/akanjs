@@ -30,6 +30,8 @@ paths:
   files nothing imports.
 - A module its `serve()` gates (`enabled`, `operationMode`) answers 404 `moduleNotMounted` in a signal test: mount it
   with `configureSignalTest({ enableModules: ["<module>"] })` (or `"@edge"`) atop the file, never through `process.env`.
+- What every signal test of an app or lib needs (an environment default, a stand-in, `configureSignalTest({ env })`)
+  goes in its `srvkit/signalTest.spec.ts`: `akan test` runs it before each `*.signal.test.ts`, and the file overrides it.
 - A test with no test server whose code reads `getEnv()` (an adapter's send step) calls `configureTestEnv()` from
   `akanjs/test` atop the file; build the adapter as `Object.assign(new XApi(), { <injected>: … })`.
 - Wait on a state with `until(read, timeoutMs?)` from `akanjs/test`, never a local loop: it resolves with `read`'s

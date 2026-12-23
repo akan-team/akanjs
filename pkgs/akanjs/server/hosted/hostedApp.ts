@@ -136,6 +136,10 @@ export class HostedApp {
     }
   }
 
+  leaving() {
+    this.#child?.send({ type: "leaving" } satisfies AkanIpcMessage);
+  }
+
   async stop(killAfterMs?: number) {
     this.#closed = true;
     this.#wake.close();

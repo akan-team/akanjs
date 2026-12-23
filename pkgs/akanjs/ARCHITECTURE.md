@@ -136,6 +136,7 @@ Declared in [service/ipcTypes.ts](service/ipcTypes.ts).
 | `metrics.report` | `ServerMetrics` | `AkanApp` |
 | `log.records` | `LogForwarder` | `AkanApp` |
 | `log.level` | `ChildSupervisor`, `GatewayLogging` | `ParentChannel` |
+| `leaving` | `AkanApp`, `HostedApp` | `ParentChannel` |
 | `shutdown` | `ChildSupervisor`, `HostedApp` | `ParentChannel` |
 | `file.resolve` | `NativeFile` | — |
 | `file.resolved` | — | `NativeFile` |

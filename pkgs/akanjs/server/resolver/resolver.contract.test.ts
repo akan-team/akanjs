@@ -2968,6 +2968,23 @@ describe("SignalResolver declaration contracts", () => {
     }
   });
 
+  test("takes back the rooms a caller had on a server that ended, up to twice what it may newly open", async () => {
+    LiveRoomLimit.configure({ roomsPerCaller: 2 });
+    try {
+      const { route } = resolveLiveCategoryRoute();
+      const socket = () => Object.assign(makeWs(), { remoteAddress: "192.0.2.77", data: {} });
+      const refused = { code: "liveRoomLimit", statusCode: 429, data: { limit: 2, per: "caller" } };
+      await route(socket(), ["news"], "subscribe");
+      await route(socket(), ["sports"], "subscribe");
+      await expect(route(socket(), ["music"], "subscribe")).rejects.toMatchObject(refused);
+      for (const category of ["music", "film"])
+        expect(await route(socket(), [category], "subscribe", { rejoin: true })).toMatchObject({ subscribe: true });
+      await expect(route(socket(), ["food"], "subscribe", { rejoin: true })).rejects.toMatchObject(refused);
+    } finally {
+      LiveRoomLimit.reset();
+    }
+  });
+
   test("counts a caller's rooms across its sockets, by account else address, and frees them as its sockets leave", async () => {
     LiveRoomLimit.configure({ roomsPerCaller: 2 });
     try {

@@ -1,13 +1,12 @@
-import { Database, SQLiteError } from "bun:sqlite";
+import { Database } from "bun:sqlite";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { SqliteFileLock } from "./sqliteFileLock";
 
 // Two dev servers sharing a lib both regenerate its barrels, and a mid-scan watcher reads a half-written one as a user
 // edit. An expired wait proceeds unlocked: stalling the watcher is worse than the torn read `writeTextAtomic` prevents.
 export class CodegenLock {
-  //? An empty SQLite file, for its lock alone: the system drops it with the process that holds it. A file naming its
-  //? holder outlives a killed one, and of two waiters removing it the second removed the lock the first had just taken.
   static readonly fileName = "codegen.lock.sqlite";
   static readonly waitTimeoutMs = 10_000;
   static readonly #pollMs = 25;
@@ -61,9 +60,9 @@ export class CodegenLock {
     const deadline = Date.now() + CodegenLock.waitTimeoutMs;
     await mkdir(path.dirname(lockPath), { recursive: true }).catch(() => undefined);
     for (;;) {
-      const taken = CodegenLock.#tryLock(lockPath);
+      const taken = SqliteFileLock.tryTake(lockPath);
       if (taken instanceof Database) return taken;
-      if (taken.code !== "SQLITE_BUSY") {
+      if (!SqliteFileLock.isHeldElsewhere(taken)) {
         CodegenLock.#logger.warn(
           `codegen lock at ${lockPath} cannot be taken (${taken.message}); continuing without it`,
         );
@@ -76,19 +75,6 @@ export class CodegenLock {
         return null;
       }
       await Bun.sleep(CodegenLock.#pollMs);
-    }
-  }
-
-  static #tryLock(lockPath: string): Database | SQLiteError {
-    let database: Database | undefined;
-    try {
-      database = new Database(lockPath);
-      database.run("BEGIN EXCLUSIVE");
-      return database;
-    } catch (error) {
-      database?.close();
-      if (error instanceof SQLiteError) return error;
-      throw error;
     }
   }
 }
