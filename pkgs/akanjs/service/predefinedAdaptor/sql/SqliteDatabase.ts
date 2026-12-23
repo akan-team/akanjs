@@ -15,6 +15,7 @@ import { DocumentStores } from "./DocumentStores";
 import { BunSqliteClient } from "./driver/bunSqlite";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
+import { SearchLayouts } from "./search/searchLayouts";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import { SqliteInsightSession } from "./SqliteInsightSession";
@@ -70,6 +71,7 @@ export class SqliteDatabase
   #plans: SqlitePlans | null = null;
   #client!: BunSqliteClient;
   #steadyCounts!: SteadyCounts;
+  readonly #searchLayouts = new SearchLayouts();
   readonly #stores = new DocumentStores();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
@@ -188,6 +190,10 @@ export class SqliteDatabase
 
   getSearchIndex() {
     return this.#searchIndex;
+  }
+
+  searchLayout(ref: string) {
+    return this.#searchLayouts.of(this.#readerOf() ?? this.#db, ref);
   }
 
   async openInsight(): Promise<InsightSession> {

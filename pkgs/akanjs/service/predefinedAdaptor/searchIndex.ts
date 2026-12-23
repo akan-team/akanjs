@@ -73,7 +73,7 @@ export class SearchIndex {
   readonly #pending = new Map<string, [ConstantModel, DatabaseModel]>();
   readonly #scopePaths = new Map<string, readonly string[]>();
   // Only a mirror this process saw whole may be read by scope: a row not yet rewritten names none.
-  readonly #scoped = new Set<string>();
+  readonly #scoped = new Map<string, string | undefined>();
 
   constructor(
     owner: SearchIndexOwner,
@@ -132,7 +132,7 @@ export class SearchIndex {
   async ensureRef(constant: ConstantModel, database: DatabaseModel, scopePaths?: readonly string[]) {
     if (scopePaths) this.#scopePaths.set(database.refName, scopePaths);
     const current = await this.#ensureRef(constant, database);
-    if (current) this.#scoped.add(database.refName);
+    if (current) this.#scoped.set(database.refName, this.#owner.searchLayout?.(database.refName));
     else this.#scoped.delete(database.refName);
     return current;
   }
@@ -264,9 +264,20 @@ export class SearchIndex {
 
   // A model with no scope field is one scope of its own, told apart by the empty value.
   #scopesOf(ref: string, within: DocumentQuery | undefined) {
-    if (!this.#scoped.has(ref)) return [];
+    if (!this.#scoped.has(ref) || !this.#isOwnLayout(ref)) return [];
     const paths = this.#scopePaths.get(ref) ?? [];
     return paths.length ? SearchScope.valuesOf(within, paths) : [[""]];
+  }
+
+  //? Another release that starts on this file puts its own index there, which may lack the scope or name other fields.
+  //? Taking it back here would have two running releases rebuild over each other, so that waits for the next start.
+  #isOwnLayout(ref: string) {
+    if (this.#owner.searchLayout?.(ref) === this.#scoped.get(ref)) return true;
+    this.#scoped.delete(ref);
+    this.#logger.warn(
+      `Another release changed the search index of ${ref}: until the next start a search reads it whole`,
+    );
+    return false;
   }
 
   async #clearRefHashes() {
