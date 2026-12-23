@@ -186,6 +186,10 @@ The chart in `infra/app` runs a branch in `cluster` when that branch's values sa
 
 **Tune Postgres in its URL.** Pool size, SSL and prepared statements ride the query string: `?max=20&ssl=require`, and `prepare=false` behind a PgBouncer in transaction mode.
 
+**Postgres may go away and come back.** While it refuses connections, calls that need it answer 503 `databaseUnreachable` with `Retry-After` at once, and the server finds it again by itself. A write whose connection ended before the answer is `databaseUnanswered`: it may be stored, so look before you send it again.
+
+**A Postgres that hangs counts as away.** When it has answered nothing for 15 seconds, not even a new login, what waits for it answers 503. A long statement or a wait for a lock is left alone while logins are answered. `database.postgres.hangTimeoutMs` sets the time, and `0` waits without end.
+
 Uploaded files
 
 A deployed multiple or cluster app runs several instances, and each must read the files the others wrote. Keep uploads in one of two places:

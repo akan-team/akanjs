@@ -3,20 +3,22 @@ import type { PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type { DatabaseModel, DocumentSchema, SchemaOf } from "akanjs/document";
 import { baseDocumentColumns } from "akanjs/document";
-import type { ReservedSql, Sql, TransactionSql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 import { adapt } from "../../adapt";
 import { InsightQueryError } from "../../insightQueryError";
 import { ScheduleAdaptorRole } from "../role.adaptor";
 import { PostgresSearchEngine, RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, SearchIndex } from "../searchIndex";
 import { PostgresDialect } from "./dialect/postgres";
 import { DocumentStores } from "./DocumentStores";
-import { PostgresAkanClient } from "./driver/postgres";
+import { PostgresAkanClient, type PostgresSessionLink } from "./driver/postgres";
+import { PostgresPool } from "./driver/postgresPool";
 import { PostgresUrl } from "./driver/postgresUrl";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
 import { PostgresInsightSession } from "./PostgresInsightSession";
 import { PostgresStatistics } from "./PostgresStatistics";
 import { PostgresSteadyCounts, type SteadyAnswer } from "./PostgresSteadyCounts";
+import { PostgresTransaction } from "./PostgresTransaction";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import { PostgresPlans } from "./statementPlans";
@@ -49,6 +51,7 @@ export class PostgresDatabase
         user: process.env.POSTGRES_USER ?? env.database?.postgres?.user ?? "akan",
         password: process.env.POSTGRES_PASSWORD ?? env.database?.postgres?.password ?? "akan",
         insightUrl: process.env.POSTGRES_INSIGHT_URL ?? env.database?.postgres?.insightUrl,
+        hangTimeoutMs: env.database?.postgres?.hangTimeoutMs ?? 15_000,
         search: searchConfigOf(env),
       } satisfies PostgresDatabaseConfig & { search: Required<SearchConfig> };
     }),
@@ -56,12 +59,10 @@ export class PostgresDatabase
   implements DatabaseAdaptor
 {
   readonly dialect = new PostgresDialect();
-  static readonly #begin = StatementProbe.fixed("BEGIN");
-  static readonly #commit = StatementProbe.fixed("COMMIT");
-  #sql!: Sql;
+  #pool!: PostgresPool;
   #client!: PostgresAkanClient;
   readonly #stores = new DocumentStores();
-  readonly #plans = new PostgresPlans(() => this.#sql, this.#stores.byRefName);
+  readonly #plans = new PostgresPlans(() => this.#pool, this.#stores.byRefName);
   #transaction = new AsyncLocalStorage<TransactionContext & { client: PostgresAkanClient }>();
   readonly #meta = new MetaTable(
     () => this.getConnection(),
@@ -77,19 +78,8 @@ export class PostgresDatabase
   #searchIndex!: SearchIndex;
 
   override async onInit() {
-    const { default: postgres } = await import("postgres");
-    const options = { ...this.#clientOptions(), onclose: () => this.#steadyCounts.forget() };
-    this.#sql = this.config.url
-      ? postgres(this.config.url, { ...options, ...PostgresUrl.poolSizeOf(this.config.url) })
-      : postgres({
-          host: this.config.host,
-          port: this.config.port,
-          database: this.config.database,
-          username: this.config.user,
-          password: this.config.password,
-          ...options,
-        });
-    this.#client = new PostgresAkanClient(this.#sql, this.#plans);
+    this.#pool = await this.#openPool();
+    this.#client = new PostgresAkanClient({ pool: this.#pool }, this.#plans);
     this.#schema =
       (await this.#client.prepare(`SELECT current_schema() AS "schema"`).get<{ schema: string | null }>())?.schema ??
       this.#schema;
@@ -110,6 +100,21 @@ export class PostgresDatabase
     await this.#searchIndex.ensureSchema();
     this.scheduler.registerInterval(RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, async () => {
       await this.#searchIndex.retryPending();
+    });
+  }
+
+  async #openPool() {
+    const { default: postgres } = await import("postgres");
+    const { url, host, port, database, user: username, password } = this.config;
+    const open = (options: object): Sql => {
+      const all = { ...this.#clientOptions(), ...options };
+      return url ? postgres(url, all) : postgres({ host, port, database, username, password, ...all });
+    };
+    return new PostgresPool({
+      size: Number(open(PostgresUrl.poolSizeOf(url ?? "")).options.max),
+      open: (options) => open({ ...options, max: 1 }),
+      hangTimeoutMs: this.config.hangTimeoutMs,
+      onClose: () => this.#steadyCounts.forget(),
     });
   }
 
@@ -250,23 +255,10 @@ export class PostgresDatabase
   async transaction<T>(fn: () => PromiseOrObject<T>): Promise<T> {
     if (TransactionScope.live(this.#transaction)) return await fn();
     const context: TransactionContext = { afterCommit: [] };
-    const askedAt = performance.now();
-    let result: T;
-    let committedFrom = 0;
-    try {
-      result = (await this.#sql.begin(async (transaction) => {
-        StatementProbe.sent(PostgresDatabase.#begin, [], 0, performance.now() - askedAt, 0);
-        const value = await this.#transaction.run(
-          Object.assign(context, { client: new PostgresAkanClient(transaction, this.#plans) }),
-          async () => await fn(),
-        );
-        committedFrom = performance.now();
-        return value;
-      })) as T;
-      StatementProbe.sent(PostgresDatabase.#commit, [], performance.now() - committedFrom, 0, 0);
-    } finally {
-      context.closed = true;
-    }
+    const result = await PostgresTransaction.run(this.#pool, context, async (session) => {
+      const client = new PostgresAkanClient({ session, transaction: context }, this.#plans);
+      return await this.#transaction.run(Object.assign(context, { client }), async () => await fn());
+    });
     await TransactionScope.runAfterCommit(context);
     return result;
   }
@@ -336,10 +328,11 @@ export class PostgresDatabase
   async indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]) {
     const probe = "_akan_index_probe";
     try {
-      return await this.transaction(
-        async () =>
-          await (this.getConnection().client as TransactionSql).savepoint(async (savepoint) => {
-            const client = new PostgresAkanClient(savepoint);
+      return await this.transaction(async () => {
+        const { session, transaction } = this.getConnection().link as PostgresSessionLink;
+        const probed = async (savepoint: TransactionSql) =>
+          await PostgresTransaction.whileOpen(transaction, async () => {
+            const client = new PostgresAkanClient({ session: savepoint, transaction });
             await client.execute(`CREATE TEMP TABLE ${quoteIdent(probe)} (LIKE ${quoteIdent(table)})`);
             for (const [idx, index] of indexes.entries())
               await client.execute(this.dialect.createIndex({ ...index, name: `${probe}_${idx}`, table: probe }));
@@ -348,8 +341,9 @@ export class PostgresDatabase
             await client.execute(`DROP TABLE ${quoteIdent(probe)}`);
             const definitions = new Map(rows.map(({ name, definition }) => [name, definition]));
             return indexes.map((_, idx) => definitions.get(`${probe}_${idx}`));
-          }),
-      );
+          });
+        return await session.savepoint(probed);
+      });
     } catch (error) {
       this.logger.warn(
         `Could not compare the indexes on ${table} with its declared ones, so none of them is taken for a declared index: ${error instanceof Error ? error.message : String(error)}`,
@@ -359,31 +353,31 @@ export class PostgresDatabase
   }
 
   // `CREATE INDEX` blocks writes; `CONCURRENTLY` cannot run in a transaction, and a failed build leaves an invalid
-  // index `IF NOT EXISTS` keeps.
+  // index `IF NOT EXISTS` keeps. A per-index session lock replaces the schema lock, which would stall other schemas.
   async buildIndexConcurrently({ name, next, create, replace }: ConcurrentIndexBuild) {
-    await this.#underIndexLock(name, async (reserved) => {
+    await PostgresTransaction.underLock(this.#pool, `akan:index:${name}`, async (send) => {
       const valid = async (index: string) =>
         (
-          await reserved.unsafe(`SELECT indisvalid AS "valid" FROM pg_index WHERE indexrelid = to_regclass($1)`, [
+          await send(`SELECT indisvalid AS "valid" FROM pg_index WHERE indexrelid = to_regclass($1)`, [
             quoteIdent(index),
           ])
         ).at(0)?.valid as boolean | undefined;
       if (!replace) {
         const state = await valid(name);
         if (state) return;
-        if (state === false) await reserved.unsafe(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
-        await reserved.unsafe(create(name));
+        if (state === false) await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
+        await send(create(name));
         return;
       }
       // Built beside the old one and swapped in, so the rows refusing the new definition leaves the old in place.
-      await reserved.unsafe(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(next)}`);
+      await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(next)}`);
       try {
-        await reserved.unsafe(create(next));
+        await send(create(next));
       } catch (error) {
-        await reserved.unsafe(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(next)}`);
+        await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(next)}`);
         throw error;
       }
-      await reserved.unsafe(
+      await send(
         `DROP INDEX IF EXISTS ${quoteIdent(name)}; ALTER INDEX ${quoteIdent(next)} RENAME TO ${quoteIdent(name)}`,
       );
     });
@@ -391,25 +385,9 @@ export class PostgresDatabase
   }
 
   async dropIndexConcurrently(name: string) {
-    await this.#underIndexLock(name, async (reserved) => {
-      await reserved.unsafe(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
+    await PostgresTransaction.underLock(this.#pool, `akan:index:${name}`, async (send) => {
+      await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
     });
     StatementProbe.schemaChanged();
-  }
-
-  // A per-index session lock replaces the schema lock, which would stall other schemas.
-  async #underIndexLock(name: string, fn: (reserved: ReservedSql) => Promise<void>) {
-    const reserved = await this.#sql.reserve();
-    const key = `akan:index:${name}`;
-    try {
-      await reserved.unsafe(`SELECT pg_advisory_lock(hashtext(current_schema() || $1))`, [key]);
-      try {
-        await fn(reserved);
-      } finally {
-        await reserved.unsafe(`SELECT pg_advisory_unlock(hashtext(current_schema() || $1))`, [key]);
-      }
-    } finally {
-      reserved.release();
-    }
   }
 }

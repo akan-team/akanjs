@@ -887,6 +887,46 @@ volumes:
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Postgres may go away and come back.</strong> While it refuses connections, calls that need
+                      it answer 503 <code>databaseUnreachable</code> with <code>Retry-After</code> at once, and the
+                      server finds it again by itself. A write whose connection ended before the answer is{" "}
+                      <code>databaseUnanswered</code>: it may be stored, so look before you send it again.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Postgres는 끊겼다가 돌아올 수 있습니다.</strong> 연결을 거절하는 동안 DB가 필요한 호출은
+                      곧바로 <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로 답하고, 서버가
+                      스스로 다시 연결합니다. 답이 오기 전에 연결이 끊긴 쓰기는 <code>databaseUnanswered</code>입니다.
+                      이미 저장되었을 수 있으니 다시 보내기 전에 확인합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A Postgres that hangs counts as away.</strong> When it has answered nothing for 15
+                      seconds, not even a new login, what waits for it answers 503. A long statement or a wait for a
+                      lock is left alone while logins are answered. <code>database.postgres.hangTimeoutMs</code> sets
+                      the time, and <code>0</code> waits without end.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>멈춘 Postgres도 끊긴 것으로 봅니다.</strong> 새 로그인을 포함해 15초 동안 아무 답도 없으면
+                      기다리던 호출이 503으로 답합니다. 로그인에 답하는 동안에는 오래 걸리는 쿼리나 lock 대기를 끊지
+                      않습니다. 시간은 <code>database.postgres.hangTimeoutMs</code>로 정하고, <code>0</code>이면 끝없이
+                      기다립니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
 
             <Docs.SubSubTitle>{l.trans({ en: "Uploaded files", ko: "업로드한 파일" })}</Docs.SubSubTitle>

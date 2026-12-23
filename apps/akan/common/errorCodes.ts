@@ -316,7 +316,7 @@ export const errorCodes: ErrorCodeData = {
       file: "signal/exception.ts",
     },
     {
-      codes: ["databaseLocked"],
+      codes: ["databaseLocked", "databaseUnanswered", "databaseUnreachable"],
       byStatus: false,
       statusCode: 503,
       error: "DatabaseUnavailableError",

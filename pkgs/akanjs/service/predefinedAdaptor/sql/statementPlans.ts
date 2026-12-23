@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import type { Sql } from "postgres";
+import type { PostgresPool } from "./driver/postgresPool";
 import type { StatementPlanner } from "./statementProbe";
 import { quoteIdent, toPostgresSql } from "./values";
 
@@ -95,23 +96,27 @@ export class SqlitePlans implements StatementPlanner {
 }
 
 export class PostgresPlans implements StatementPlanner {
-  readonly #sql: () => Sql;
+  readonly #pool: () => PostgresPool;
   readonly #models: PlannedModels;
 
-  constructor(sql: () => Sql, models: PlannedModels) {
-    this.#sql = sql;
+  constructor(pool: () => PostgresPool, models: PlannedModels) {
+    this.#pool = pool;
     this.#models = models;
   }
 
   async explain(sql: string, params: readonly unknown[]): Promise<string[]> {
     const { sql: text, params: values } = toPostgresSql(sql, [...params]);
     const bindings = values as NonNullable<Parameters<Sql["unsafe"]>[1]>;
-    const rows = await this.#sql().unsafe(`EXPLAIN (COSTS OFF) ${text}`, bindings, { prepare: false });
+    const rows = await this.#pool().run(
+      async (client) => await client.unsafe(`EXPLAIN (COSTS OFF) ${text}`, bindings, { prepare: false }),
+    );
     return rows.map((row) => String(row["QUERY PLAN"]));
   }
 
   async rowsUpTo(table: string, limit: number): Promise<number> {
-    const rows = await this.#sql().unsafe(rowsUpToSql(table, limit), [], { prepare: false });
+    const rows = await this.#pool().run(
+      async (client) => await client.unsafe(rowsUpToSql(table, limit), [], { prepare: false }),
+    );
     return Number(rows.at(0)?.n ?? 0);
   }
 

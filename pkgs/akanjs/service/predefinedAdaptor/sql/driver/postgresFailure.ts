@@ -1,0 +1,90 @@
+import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
+
+//* Ours, for a Postgres that answers nothing: no connection can be made, and those open are as good as cut.
+const silent = "AKAN_NO_ANSWER";
+
+/** What an error of the driver says about Postgres being away, told as what the caller may do about it. */
+export class PostgresFailure {
+  static readonly #noConnection = new Set([
+    "ECONNREFUSED",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    "EHOSTUNREACH",
+    "ENETUNREACH",
+    "CONNECT_TIMEOUT",
+    "CONNECTION_ENDED",
+    //* cannot_connect_now: the server is starting, stopping or recovering.
+    "57P03",
+    silent,
+  ]);
+  //* too_many_connections, for the server, the database or the role.
+  static readonly #full = "53300";
+  static readonly #cut = new Set([
+    "CONNECTION_CLOSED",
+    "CONNECTION_DESTROYED",
+    "ECONNRESET",
+    "EPIPE",
+    "ETIMEDOUT",
+    //* admin_shutdown, crash_shutdown, idle_in_transaction_session_timeout, idle_session_timeout.
+    "57P01",
+    "57P02",
+    "25P03",
+    "57P05",
+    silent,
+  ]);
+  //* lock_not_available: a `lock_timeout` the connection URL sets.
+  static readonly #lockTimeout = "55P03";
+
+  /** No connection could be made, so the next one asked for now would fail as well. */
+  static isAway(error: unknown) {
+    return PostgresFailure.#noConnection.has(PostgresFailure.#codeOf(error));
+  }
+
+  /** The connection that carried the statement is over, and with it any transaction open on it. */
+  static isCut(error: unknown) {
+    return PostgresFailure.#cut.has(PostgresFailure.#codeOf(error));
+  }
+
+  /** The pool threw the connection away. */
+  static isDiscarded(error: unknown) {
+    return PostgresFailure.#codeOf(error) === "CONNECTION_DESTROYED";
+  }
+
+  static silence(ms: number) {
+    const text = `Postgres has answered nothing for ${ms / 1000} s, not even a login`;
+    return Object.assign(new Error(text), { code: silent });
+  }
+
+  /** It came from Postgres, not from the way there. */
+  static isAnswer(error: unknown) {
+    return (error as { name?: unknown } | null)?.name === "PostgresError";
+  }
+
+  /** Postgres gives out no more connections. Those already open are served on. */
+  static isFull(error: unknown) {
+    return PostgresFailure.#codeOf(error) === PostgresFailure.#full;
+  }
+
+  /** `error` as the refusal it stands for, or itself. `mayHaveWritten`: it was sent, outside an open transaction. */
+  static of(error: unknown, mayHaveWritten = false): unknown {
+    const code = PostgresFailure.#codeOf(error);
+    const text = error instanceof Error ? error.message : String(error);
+    if (code === PostgresFailure.#lockTimeout)
+      return new DatabaseUnavailableError("databaseLocked", `The database is locked: ${text}`, { cause: error });
+    if (PostgresFailure.isCut(error) && mayHaveWritten)
+      return new DatabaseUnavailableError(
+        "databaseUnanswered",
+        `The database's connection ended before it answered, so the write may or may not be stored: ${text}`,
+        { cause: error },
+      );
+    if (PostgresFailure.isCut(error) || PostgresFailure.isAway(error) || PostgresFailure.isFull(error))
+      return new DatabaseUnavailableError("databaseUnreachable", `The database cannot be reached: ${text}`, {
+        cause: error,
+      });
+    return error;
+  }
+
+  static #codeOf(error: unknown) {
+    return String((error as { code?: unknown } | null)?.code ?? "");
+  }
+}

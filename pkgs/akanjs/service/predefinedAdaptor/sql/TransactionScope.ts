@@ -1,12 +1,23 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
 import type { PromiseOrObject } from "akanjs/base";
-import type { AfterCommitOptions, TransactionContext } from "./types";
+import type { AfterCommitOptions } from "./types";
+
+export interface TransactionContext {
+  afterCommit: (() => PromiseOrObject<void>)[];
+  /** The callbacks queued to run ahead of `afterCommit`. */
+  first?: (() => PromiseOrObject<void>)[];
+  closed?: boolean;
+  /** Why it ended with its connection, before the work in it was done. */
+  failure?: unknown;
+}
 
 export class TransactionScope {
   //? A task the transaction started without awaiting keeps its async context past the commit: it must not join the
   //? finished transaction, queue onto callbacks that already ran, or reuse the connection Postgres gave back.
   static live<T extends TransactionContext>(storage: AsyncLocalStorage<T>) {
     const context = storage.getStore();
+    //? What is left of the work must not go on outside it: half of it would be stored.
+    if (context?.failure) throw context.failure;
     return context && !context.closed ? context : undefined;
   }
 

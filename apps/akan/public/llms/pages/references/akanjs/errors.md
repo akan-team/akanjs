@@ -206,7 +206,7 @@ Codes
 
 - Exception.Conflict (409, answers its own JSON without code, signal/exception.ts): conflict
 
-- DatabaseUnavailableError (503, answers code and status, service/databaseUnavailableError.ts): databaseLocked
+- DatabaseUnavailableError (503, answers code and status, service/databaseUnavailableError.ts): databaseLocked, databaseUnanswered, databaseUnreachable
 
 - ConfigValueError (500, answers code and status, base/configValueError.ts): databaseModeNotBuilt, databaseModeUnset, invalidDatabaseMode, invalidUrl, missingPublicEnv, noDatabaseMode
 

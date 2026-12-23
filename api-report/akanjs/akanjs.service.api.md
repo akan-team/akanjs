@@ -934,12 +934,12 @@ export type DatabaseServiceForModel<Db extends DatabaseModel, LibSrvs extends Cl
 ]> = DatabaseService<DbRefName<Db>, DbInput<Db>, DbDoc<Db>, DbObj<Db>, DbModel<Db>, DbInsight<Db>, DbFilter<Db>, LibSrvs, DbQuery<Db>, DbSort<Db>>;
 
 export declare class DatabaseUnavailableError extends AkanError<DatabaseUnavailableErrorCode, {
-    seconds: number;
+    seconds?: number;
 }> {
     constructor(code: DatabaseUnavailableErrorCode, message: string, options?: DatabaseUnavailableOptions);
 }
 
-export type DatabaseUnavailableErrorCode = "databaseLocked";
+export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnanswered" | "databaseUnreachable";
 
 export interface DatabaseUnavailableOptions {
     cause?: unknown;
@@ -1460,6 +1460,7 @@ export interface PostgresDatabaseConfig {
     user?: string;
     password?: string;
     insightUrl?: string;
+    hangTimeoutMs?: number;
 }
 
 export declare class PostgresDialect implements SqlDialect {
@@ -2785,9 +2786,9 @@ interface OpenaiUsage {
 type PathKind = "json" | "text";
 
 declare class PostgresAkanClient implements AkanSqlClient {
-    readonly client: Sql | TransactionSql;
+    readonly link: PostgresLink;
     readonly planner: StatementPlanner | null;
-    constructor(client: Sql | TransactionSql, planner?: StatementPlanner | null);
+    constructor(link: PostgresLink, planner?: StatementPlanner | null);
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<import("postgres").RowList<(import("postgres").Row & Iterable<import("postgres").Row>)[]>>;
     prepare(sql: string): AkanSqlStatement;
     askFor<Row>({ sql, params }: SentQuery, text: string, bound: unknown[]): Promise<Row[]>;
@@ -2804,9 +2805,36 @@ declare const PostgresDatabase_base: import("../..").AdaptorCls<{}, {
         user: string;
         password: string;
         insightUrl: string | undefined;
+        hangTimeoutMs: number;
         search: Required<SearchConfig>;
     }, SqliteEnv, never>;
 }>;
+
+type PostgresLink = PostgresSessionLink | {
+    pool: PostgresPool;
+};
+
+declare class PostgresPool {
+    constructor(props: PostgresPoolProps);
+    run<T>(work: PostgresWork<T>, { alone }?: {
+        alone?: boolean | undefined;
+    }): Promise<T>;
+    end(): Promise<void>;
+}
+
+interface PostgresPoolProps {
+    size: number;
+    open: (options?: Pick<Options<Record<string, PostgresType>>, "fetch_types" | "onclose" | "onparameter">) => Sql;
+    hangTimeoutMs?: number;
+    onClose?: () => void;
+}
+
+interface PostgresSessionLink {
+    session: TransactionSql;
+    transaction: TransactionContext;
+}
+
+type PostgresWork<T> = (sql: Sql, taken: () => void) => Promise<T>;
 
 type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 
@@ -2992,6 +3020,13 @@ interface ToolCallRequest {
     id: string;
     name: string;
     args: Record<string, unknown>;
+}
+
+interface TransactionContext {
+    afterCommit: (() => PromiseOrObject<void>)[];
+    first?: (() => PromiseOrObject<void>)[];
+    closed?: boolean;
+    failure?: unknown;
 }
 
 type TurnStop = "end" | "length" | "toolUse";
