@@ -1,6 +1,7 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { spyOn } from "bun:test";
 import type { SqlDriver } from "../../../test/conformance";
+import { PostgresAkanClient } from "./driver/postgres";
 import type { AkanSqlClient, AkanSqlStatement } from "./types";
 
 export interface SentQuery {
@@ -43,9 +44,19 @@ export const sentQueries = async (driver: SqlDriver, run: () => Promise<unknown>
     recorders.set(client, recorder);
     return recorder;
   });
+  const askFor = PostgresAkanClient.prototype.askFor;
+  const askedSpy = spyOn(PostgresAkanClient.prototype, "askFor").mockImplementation(async function (
+    this: PostgresAkanClient,
+    answered,
+    ...rest
+  ) {
+    sent.push({ sql: answered.sql, params: [...answered.params] });
+    return (await askFor.call(this, answered, ...rest)) as never;
+  });
   try {
     await run();
   } finally {
+    askedSpy.mockRestore();
     spy.mockRestore();
   }
   return sent;
@@ -54,12 +65,18 @@ export const sentQueries = async (driver: SqlDriver, run: () => Promise<unknown>
 export const sentStatements = async (driver: SqlDriver, run: () => Promise<unknown>) =>
   (await sentQueries(driver, run)).map(({ sql }) => sql);
 
-export const queryPlanOf = async (driver: SqlDriver, { sql, params }: SentQuery) => {
+/** `avoided` names further Postgres steps to plan without, each still taken where nothing else can answer. */
+export const queryPlanOf = async (
+  driver: SqlDriver,
+  { sql, params }: SentQuery,
+  avoided: ("bitmapscan" | "sort")[] = [],
+) => {
   const connection = driver.database.getConnection();
   if (driver.kind === "postgres")
     return await driver.database.transaction(async () => {
       // A small table is cheaper to read whole; with that ruled out, an index the condition can use is used.
-      await driver.database.getConnection().execute("SET LOCAL enable_seqscan = off");
+      for (const step of ["seqscan", ...avoided])
+        await driver.database.getConnection().execute(`SET LOCAL enable_${step} = off`);
       const rows = await driver.database
         .getConnection()
         .prepare(`EXPLAIN ${sql}`)

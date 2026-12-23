@@ -1421,6 +1421,7 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     }[]>;
     deleteMeta(key: string): Promise<void>;
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
+    readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
@@ -2535,6 +2536,7 @@ interface CompiledQuery {
     params: unknown[];
     joins: SearchJoin[];
     memberTests: string[];
+    raws: string[];
 }
 
 interface ConcurrentIndexBuild {
@@ -2755,6 +2757,7 @@ declare class PostgresAkanClient implements AkanSqlClient {
     constructor(client: Sql | TransactionSql, planner?: StatementPlanner | null);
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<import("postgres").RowList<(import("postgres").Row & Iterable<import("postgres").Row>)[]>>;
     prepare(sql: string): AkanSqlStatement;
+    askFor<Row>({ sql, params }: SentQuery, text: string, bound: unknown[]): Promise<Row[]>;
     close(): Promise<void>;
 }
 
@@ -2846,6 +2849,11 @@ interface SearchQuery {
     prefix: boolean;
     columns: readonly SearchColumn[] | undefined;
     weights: readonly number[];
+}
+
+interface SentQuery {
+    sql: string;
+    params: readonly unknown[];
 }
 
 type ServiceMixinOmitKey = "_libsOnDestroy" | "_libsOnInit" | "_libsPostCreate" | "_libsPostRemove" | "_libsPostUpdate" | "_libsPreCreate" | "_libsPreRemove" | "_libsPreUpdate" | "_postCreate" | "_postRemove" | "_postUpdate" | "_preCreate" | "_preRemove" | "_preUpdate" | "afterCommit" | "onDestroy" | "onInit" | "transaction";
