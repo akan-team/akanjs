@@ -1981,6 +1981,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     liveShareOf(table: string): number | undefined;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
+    searchLayout(ref: string): string;
     openInsight(): Promise<InsightSession>;
     stores(): SqlDocumentStore[];
     getStore(constant: ConstantModel, database: DatabaseModel, schema: SchemaOf): SqlDocumentStore;
@@ -2901,6 +2902,7 @@ interface SearchIndexOwner {
     setMeta(key: string, value: string): Promise<void>;
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
+    searchLayout?(ref: string): string;
 }
 
 interface SearchJoin extends SqlFrag {
