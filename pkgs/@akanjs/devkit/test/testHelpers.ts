@@ -160,6 +160,9 @@ export const heldMtimeIndex = () => {
     readonly trackedFileCount = 0;
     readonly coverageGaps: { path: string; code: string }[] = [];
     readonly hasUnsettledDirs = false;
+    settlesIn() {
+      return 0;
+    }
     get primed() {
       return this.#primed;
     }
