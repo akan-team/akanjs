@@ -1,10 +1,12 @@
+import { addressBlockOf } from "akanjs/common";
+
 export interface FailureLimiterOptions {
   limit: number;
   windowMs?: number;
   maxClients?: number;
 }
 
-//* Per address, never global, or a failing caller locks out a valid one; an unknown address is never counted.
+//* Per address, an IPv6 one by its /64, never global, or a failing caller locks out a valid one; an unknown address is never counted.
 export class FailureLimiter {
   readonly #limit: number;
   readonly #windowMs: number;
@@ -19,19 +21,20 @@ export class FailureLimiter {
 
   blocked(client: string | null | undefined, now = Date.now()): boolean {
     if (!client) return false;
-    return this.#recent(client, now).length >= this.#limit;
+    return this.#recent(addressBlockOf(client), now).length >= this.#limit;
   }
 
   fail(client: string | null | undefined, now = Date.now()) {
     if (!client) return;
-    const recent = this.#recent(client, now);
-    this.#failures.delete(client);
+    const counted = addressBlockOf(client);
+    const recent = this.#recent(counted, now);
+    this.#failures.delete(counted);
     while (this.#failures.size >= this.#maxClients) {
       const oldest = this.#failures.keys().next().value;
       if (oldest === undefined) break;
       this.#failures.delete(oldest);
     }
-    this.#failures.set(client, [...recent, now].slice(-this.#limit));
+    this.#failures.set(counted, [...recent, now].slice(-this.#limit));
   }
 
   #recent(client: string, now: number) {

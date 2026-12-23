@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { authTokenKey, websocketCredentialContract } from "akanjs/common";
-import type { WebsocketAdaptor, WsCredentialClaims } from "akanjs/service";
+import type { WebsocketAdaptor, WsCredentialClaims, WsRevocationHandler, WsRevocationOption } from "akanjs/service";
 import { AppWsData } from "./appWsData";
-import { WsCredentialRevocation } from "./wsCredentialRevocation";
+import { WsCredentialRevocation, type WsRoomRecheck } from "./wsCredentialRevocation";
 
 Object.assign(process.env, {
   AKAN_PUBLIC_APP_NAME: "alpha",
@@ -16,31 +16,36 @@ const jwtOf = (claims: Record<string, unknown>) =>
 
 const tracked: Bun.ServerWebSocket<unknown>[] = [];
 
-const socketWith = (headers: Record<string, string> = {}) => {
+const socketWith = (headers: Record<string, string> = {}, recheck?: WsRoomRecheck) => {
   const closes: [number, string][] = [];
+  const frames: unknown[] = [];
   const data = AppWsData.fromRequest(new Request("http://localhost/api/ws", { headers }));
   const ws = {
     data,
     close: (code: number, reason: string) => closes.push([code, reason]),
+    send: (frame: string) => frames.push(JSON.parse(frame)),
   } as unknown as Bun.ServerWebSocket<unknown>;
-  WsCredentialRevocation.track(ws);
+  WsCredentialRevocation.track(ws, recheck);
   tracked.push(ws);
-  return { ws, data, closes };
+  return { ws, data, closes, frames };
 };
 
-const bearer = (claims: Record<string, unknown>) => socketWith({ authorization: `Bearer ${jwtOf(claims)}` });
+const bearer = (claims: Record<string, unknown>, recheck?: WsRoomRecheck) =>
+  socketWith({ authorization: `Bearer ${jwtOf(claims)}` }, recheck);
 
 const otherServers = () => {
   const published: WsCredentialClaims[] = [];
-  let deliver: (claims: WsCredentialClaims) => void = () => {};
+  const rechecked: WsCredentialClaims[] = [];
+  let deliver: WsRevocationHandler = () => {};
   const websocket = {
-    publishRevocation: (claims: WsCredentialClaims) => published.push(claims),
-    onRevocation: (handler: (claims: WsCredentialClaims) => void) => {
+    publishRevocation: (claims: WsCredentialClaims, option?: WsRevocationOption) =>
+      (option?.recheck ? rechecked : published).push(claims),
+    onRevocation: (handler: WsRevocationHandler) => {
       deliver = handler;
     },
   } as unknown as WebsocketAdaptor;
   WsCredentialRevocation.use(websocket);
-  return { published, deliver: (claims: WsCredentialClaims) => deliver(claims) };
+  return { published, rechecked, deliver: ((claims, option) => deliver(claims, option)) as WsRevocationHandler };
 };
 
 const revoked: [number, string][] = [
@@ -95,5 +100,27 @@ describe("WsCredentialRevocation", () => {
     WsCredentialRevocation.revoke({ sid: ["s-1"] });
 
     expect([renewedAway.closes, renewedInto.closes, closed.closes]).toEqual([[], revoked, []]);
+  });
+
+  test("checks the rooms of one person again on every server, tells the client what it lost, and closes nothing", async () => {
+    const { published, rechecked, deliver } = otherServers();
+    const removed = bearer({ self: { id: "u-1" } }, async () => ["team-1"]);
+    const allowed = bearer({ self: { id: "u-1" } }, async () => []);
+    const failing = bearer({ self: { id: "u-1" } }, async () => await Promise.reject(new Error("away")));
+    const other = bearer({ self: { id: "u-2" }, sub: "u-1" }, async () => ["team-1"]);
+
+    WsCredentialRevocation.recheckRooms({ "self.id": [] });
+    WsCredentialRevocation.recheckRooms({ "self.id": ["u-1"] });
+    await Bun.sleep(1);
+
+    expect(removed.frames).toEqual([{ type: "auth", revokedRooms: ["team-1"] }]);
+    expect([allowed, failing, other].flatMap(({ frames }) => frames)).toEqual([]);
+    expect([rechecked, published]).toEqual([[{ "self.id": ["u-1"] }], []]);
+
+    deliver({ "self.id": ["u-2"] }, { recheck: true });
+    await Bun.sleep(1);
+    expect(other.frames).toHaveLength(1);
+    expect(rechecked).toHaveLength(1);
+    expect([removed, allowed, failing, other].flatMap(({ closes }) => closes)).toEqual([]);
   });
 });

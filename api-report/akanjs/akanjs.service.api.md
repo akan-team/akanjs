@@ -487,6 +487,7 @@ export type AkanIpcMessage = {
     type: "ws.revoke";
     claims: WsCredentialClaims;
     origin?: string;
+    recheck?: boolean;
 };
 
 export interface AkanJob<Data = unknown, Returns = unknown> {
@@ -1067,6 +1068,7 @@ export declare class EndpointCacheKeys {
     static readonly topic = "cache";
     static readonly generationTtlMs = 86400000;
     static entryKey(cache: Pick<CacheAdaptor, "get" | "setIfAbsent">, endpoint: string, args: unknown[]): Promise<string>;
+    static textOf(args: unknown[]): string;
     static read(cache: Pick<CacheAdaptor, "get">, key: string): Promise<{
         key: string;
         stored?: string;
@@ -1833,8 +1835,8 @@ export declare class SolidPubSub extends SolidPubSub_base implements WebsocketAd
     publish(roomId: string, data: unknown): void;
     publishChange(change: LiveChange): void;
     onChange(handler: LiveChangeHandler): void;
-    publishRevocation(claims: WsCredentialClaims): void;
-    onRevocation(handler: (claims: WsCredentialClaims) => void): void;
+    publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
+    onRevocation(handler: WsRevocationHandler): void;
     reportLiveModels(models: string[]): void;
     followChanges(models: string[], feed: LiveChangeFeed): void;
     setEventHandler(handler: WsRedisEventHandler): void;
@@ -2182,8 +2184,8 @@ export declare class WebSocketRedisAdaptor extends WebSocketRedisAdaptor_base im
     publishChange(change: LiveChange): void;
     onChange(handler: LiveChangeHandler): void;
     followChanges(models: string[], feed: LiveChangeFeed): void;
-    publishRevocation(claims: WsCredentialClaims): void;
-    onRevocation(handler: (claims: WsCredentialClaims) => void): void;
+    publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
+    onRevocation(handler: WsRevocationHandler): void;
     setEventHandler(handler: WsRedisEventHandler): void;
     clearEventHandler(): void;
     onRecovered(handler: (rooms: string[]) => void): void;
@@ -2203,8 +2205,8 @@ export interface WebsocketAdaptor {
     onChange?(handler: LiveChangeHandler): void;
     reportLiveModels?(models: string[]): void;
     followChanges?(models: string[], feed: LiveChangeFeed): void;
-    publishRevocation?(claims: WsCredentialClaims): void;
-    onRevocation?(handler: (claims: WsCredentialClaims) => void): void;
+    publishRevocation?(claims: WsCredentialClaims, option?: WsRevocationOption): void;
+    onRevocation?(handler: WsRevocationHandler): void;
     joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string, option?: WebsocketJoinOption): Promise<void>;
     leaveRoom(ws: Bun.ServerWebSocket<unknown>, room: string): Promise<void>;
     leaveAllRooms(ws: Bun.ServerWebSocket<unknown>): Promise<void>;
@@ -2224,6 +2226,12 @@ export interface WebsocketPublishOption {
 }
 
 export type WsCredentialClaims = Record<string, string[]>;
+
+export type WsRevocationHandler = (claims: WsCredentialClaims, option?: WsRevocationOption) => void;
+
+export interface WsRevocationOption {
+    recheck?: boolean;
+}
 
 export declare function adapt<Name extends string>(name: Name): AdaptorCls<{}>;
 export declare function adapt<Name extends string, Injection extends InjectBuilder<"env" | "memory" | "plug" | "use">>(name: Name, injectBuilder: Injection): AdaptorCls<{}, ReturnType<Injection>>;

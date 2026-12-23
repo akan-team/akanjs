@@ -1860,9 +1860,13 @@ export type WebsocketRoutes = Record<string, WebsocketRoute>;
 
 export declare class WsCredentialRevocation {
     static use(websocket: WebsocketAdaptor): void;
-    static track(ws: Bun.ServerWebSocket<unknown>): void;
+    static track(ws: Bun.ServerWebSocket<unknown>, recheck?: WsRoomRecheck): void;
     static untrack(ws: Bun.ServerWebSocket<unknown>): void;
     static revoke(claims: WsCredentialClaims): void;
+    static recheckRooms(claims: WsCredentialClaims): void;
+    static recheckSocket(ws: Bun.ServerWebSocket<unknown>, option?: {
+        failOpen?: boolean;
+    }): Promise<void>;
 }
 
 export declare const assertAkanConsoleAllowed: (env?: Partial<Pick<BaseEnv, "environment" | "operationMode">>) => void;
@@ -2015,4 +2019,8 @@ type SerializedRoutesManifest = Omit<RoutesManifest, "knownEntries"> & Partial<P
 type ServerMode = "all" | "batch" | "federation";
 
 declare const WEB_PROXY_RESULT: unique symbol;
+
+type WsRoomRecheck = (option?: {
+    failOpen?: boolean;
+}) => Promise<string[]>;
 ```

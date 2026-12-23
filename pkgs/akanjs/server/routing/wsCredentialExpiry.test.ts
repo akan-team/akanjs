@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { websocketCredentialContract } from "akanjs/common";
 import { AppWsData } from "./appWsData";
 import { WsCredentialExpiry } from "./wsCredentialExpiry";
+import { WsCredentialRevocation } from "./wsCredentialRevocation";
 
 Object.assign(process.env, {
   AKAN_PUBLIC_APP_NAME: "alpha",
@@ -61,5 +62,28 @@ describe("WsCredentialExpiry", () => {
     await sleep(50);
     expect([...renewed.closes, ...signedOut.closes]).toEqual([]);
     WsCredentialExpiry.unwatch(renewed.ws);
+  });
+
+  test("checks the rooms of a credential that never expires again each hour, until the socket closes", () => {
+    const { ws } = socketWith("Bearer opaque-key");
+    const checks: unknown[] = [];
+    WsCredentialRevocation.track(ws, async (option) => {
+      checks.push(option);
+      return [];
+    });
+    jest.useFakeTimers();
+    try {
+      WsCredentialExpiry.watch(ws);
+      jest.advanceTimersByTime(59 * 60_000);
+      expect(checks).toEqual([]);
+      jest.advanceTimersByTime(61 * 60_000);
+      expect(checks).toEqual([{ failOpen: true }, { failOpen: true }]);
+      WsCredentialExpiry.unwatch(ws);
+      jest.advanceTimersByTime(120 * 60_000);
+      expect(checks).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+      WsCredentialRevocation.untrack(ws);
+    }
   });
 });

@@ -92,14 +92,15 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     account: Account,
     ip: string | null = null,
   ): Promise<db.util.AccessToken> {
-    if (await this.challenge.isSigninLocked(accountId, ip)) throw new Err("user.error.tooManySigninAttempts");
+    const signinTry = await this.challenge.takeSigninTry(accountId, ip);
+    if (!signinTry) throw new Err("user.error.tooManySigninAttempts");
     const user =
       (await this.signinWithResetPassword(accountId, password)) ?? (await this.findUserByPassword(accountId, password));
     if (!user) {
-      await this.challenge.failSignin(accountId, ip);
+      this.challenge.failSignin(signinTry);
       throw new Err("user.error.invalidCredentials");
     }
-    await this.challenge.clearSigninFailures(accountId, ip);
+    await this.challenge.clearSigninFailures(signinTry);
     return await this.userService._issueUserToken(await this.userService._assertSignable(user), account);
   }
   private async signinWithResetPassword(accountId: string, password: string) {

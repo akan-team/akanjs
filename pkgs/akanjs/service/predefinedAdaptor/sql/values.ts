@@ -5,6 +5,11 @@ import type { QueryLeafOps } from "./types";
 
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Buffer);
+export const isJsonRecord = (value: unknown): value is Record<string, unknown> => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
 export const toPostgresSql = (sql: string, params: unknown[]) => {
   if (params.length === 1 && isPlainObject(params[0])) {
     const named = params[0];
@@ -43,6 +48,13 @@ export const assertStorableJson = (json: string, table: string) => {
       `Cannot store a string holding U+0000 (NUL) in "${table}": Postgres refuses it inside jsonb, so no database mode stores one`,
     );
   return json;
+};
+
+/** Whether nothing stored can equal `value`, as `assertStorableJson` lets no string holding U+0000 in. */
+export const isUnstorable = (value: unknown): boolean => {
+  if (typeof value === "string") return value.includes("\0");
+  if (Array.isArray(value)) return value.some(isUnstorable);
+  return isJsonRecord(value) && Object.entries(value).some(([key, held]) => isUnstorable(key) || isUnstorable(held));
 };
 
 // `%` and `_` in the searched text are the text, not wildcards; both dialects are told `\` escapes them.

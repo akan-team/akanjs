@@ -257,12 +257,14 @@ export class SearchIndex {
    * whole query the search is part of: what it holds a scope field to is read apart from every other row.
    */
   join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery) {
-    if (query.text.length > this.#maxLength || query.text.split(/\s+/).filter(Boolean).length > this.#maxTerms)
+    // No stored word holds a NUL, fts5 reads one as the end of the expression and Postgres takes none.
+    const text = query.text.replaceAll("\0", " ");
+    if (text.length > this.#maxLength || text.split(/\s+/).filter(Boolean).length > this.#maxTerms)
       throw new Err.BadRequest("base.error.invalidArgument", {
         name: "search",
         expected: `at most ${this.#maxTerms} words and ${this.#maxLength} characters`,
       });
-    return this.#engine.join({ ...query, scopes: this.#scopesOf(query.ref, within) });
+    return this.#engine.join({ ...query, text, scopes: this.#scopesOf(query.ref, within) });
   }
 
   // A model with no scope field is one scope of its own, told apart by the empty value.

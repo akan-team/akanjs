@@ -1,7 +1,6 @@
-import { Binary, FIELD_META } from "akanjs/base";
-import { bearerTokenOf, CookieJar, plainFieldsOf, readSessionToken } from "akanjs/common";
+import { bearerTokenOf, CookieJar, readSessionToken } from "akanjs/common";
 import { Err, type ErrPayload } from "akanjs/dictionary";
-import { type CacheAdaptor, CacheAdaptorRole } from "akanjs/service";
+import { type CacheAdaptor, CacheAdaptorRole, EndpointCacheKeys } from "akanjs/service";
 import dayjs from "dayjs";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { isExceptionLike } from "./exception";
@@ -29,7 +28,6 @@ export class EndpointIdempotency {
   static readonly keepMs = 24 * 60 * 60_000;
   static readonly #leaseMs = 30_000;
   static readonly #topic = "idempotency";
-  static readonly #tag = "\u0000akan";
 
   //? An MCP call's headers are its JSON-RPC envelope's, and its context answers a value where this replays a Response.
   static applies(context: SignalContext): boolean {
@@ -51,7 +49,7 @@ export class EndpointIdempotency {
     const caller = EndpointIdempotency.#callerOf(context, req);
     if (!caller) return await run();
     const cache = context.getAdaptor(CacheAdaptorRole) as unknown as CacheAdaptor;
-    const args = EndpointIdempotency.#digest(EndpointIdempotency.#encode(context.args));
+    const args = EndpointIdempotency.#digest(EndpointCacheKeys.textOf(context.args));
     const key = `${context.key}:${caller}:${args}:${idempotencyKey}`;
     const owner = `running:${Bun.randomUUIDv7()}`;
     let claimed: boolean;
@@ -172,35 +170,6 @@ export class EndpointIdempotency {
 
   static #digest(text: string) {
     return new Bun.CryptoHasher("sha256").update(text).digest("hex").slice(0, 32);
-  }
-
-  static #encode(value: unknown) {
-    return JSON.stringify(EndpointIdempotency.#toDigested(value));
-  }
-
-  //? JSON spells a Map `{}` and bytes an index map, so two calls that differ only there would share one digest.
-  static #toDigested(value: unknown): unknown {
-    const tag = EndpointIdempotency.#tag;
-    if (value instanceof Map)
-      return { [tag]: "map", entries: [...value].map(([key, item]) => [key, EndpointIdempotency.#toDigested(item)]) };
-    if (ArrayBuffer.isView(value))
-      return {
-        [tag]: "bytes",
-        base64: Binary.serializeValue(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)),
-      };
-    if (Array.isArray(value)) return value.map((item) => EndpointIdempotency.#toDigested(item));
-    if (!EndpointIdempotency.#isRecord(value)) return value;
-    return Object.fromEntries(
-      Object.entries(plainFieldsOf(value)).map(([key, item]) => [key, EndpointIdempotency.#toDigested(item)]),
-    );
-  }
-
-  static #isRecord(value: unknown): value is object {
-    if (!value || typeof value !== "object") return false;
-    const prototype: unknown = Object.getPrototypeOf(value);
-    if (prototype === null || prototype === Object.prototype) return true;
-    const modelCls: unknown = (value as { constructor?: unknown }).constructor;
-    return typeof modelCls === "function" && FIELD_META in modelCls;
   }
 
   static #decode(stored: unknown): KeptAnswer | null {

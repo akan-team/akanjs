@@ -573,7 +573,7 @@ describe("WebSocketRedisAdaptor channels", () => {
     const reader = await openAdaptor("server-b");
     const writer = await openAdaptor("server-a");
     const [heard, echoed]: unknown[][] = [[], []];
-    reader.adaptor.onRevocation((claims) => heard.push(claims));
+    reader.adaptor.onRevocation((claims, option) => heard.push([claims, option]));
     reader.subscriber.emit("ready");
     reader.subscriber.emit("close");
     reader.subscriber.emit("ready");
@@ -587,11 +587,19 @@ describe("WebSocketRedisAdaptor channels", () => {
 
     writer.publisher.emit("ready");
     writer.adaptor.publishRevocation({ sid: ["s-1"] });
-    await until(() => writer.publisher.sent.length === 1);
-    const [{ channel, message }] = writer.publisher.sent;
-    expect(channel).toBe("app:ws:revoke");
-    for (const server of [reader, writer]) server.subscriber.emit("messageBuffer", Buffer.from(channel), message);
-    expect([heard, echoed]).toEqual([[{ sid: ["s-1"] }], []]);
+    writer.adaptor.publishRevocation({ "self.id": ["u-1"] }, { recheck: true });
+    await until(() => writer.publisher.sent.length === 2);
+    for (const { channel, message } of writer.publisher.sent) {
+      expect(channel).toBe("app:ws:revoke");
+      for (const server of [reader, writer]) server.subscriber.emit("messageBuffer", Buffer.from(channel), message);
+    }
+    expect([heard, echoed]).toEqual([
+      [
+        [{ sid: ["s-1"] }, { recheck: false }],
+        [{ "self.id": ["u-1"] }, { recheck: true }],
+      ],
+      [],
+    ]);
   });
 
   test("resolves a join once Redis confirms the SUBSCRIBE, and a room on the same channel waits for that reply", async () => {

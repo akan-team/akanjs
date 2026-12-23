@@ -18,6 +18,8 @@ export class McpSearch {
   static readonly readName = "readTool";
   static readonly defaultLimit = 8;
   static readonly maxLimit = 20;
+  static readonly #maxTerms = 32;
+  static readonly #maxQueryLength = 1_000;
 
   readonly listed: ReadonlySet<string>;
   readonly #limit: number;
@@ -61,7 +63,9 @@ export class McpSearch {
   ): Promise<{ error: string } | { tools: Pick<McpTool, "name" | "description" | "inputSchema">[]; added: boolean }> {
     const query = typeof args.query === "string" ? args.query.trim() : "";
     if (!query) return { error: "`query` names what the tool should do, in words." };
-    const terms = McpSearch.#words(query);
+    //? Each word is compared with every word of every tool, and a request body holds millions of them.
+    const words = McpSearch.#words(query.slice(0, McpSearch.#maxQueryLength));
+    const terms = [...new Set(words)].slice(0, McpSearch.#maxTerms);
     const ranked = visible
       .filter((tool) => !this.listed.has(tool.name))
       .map((tool, order) => ({ tool, order, score: this.#score(tool, terms) }))

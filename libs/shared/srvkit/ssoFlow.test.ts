@@ -281,4 +281,31 @@ describe("SsoFlow", () => {
     expect(identify).toHaveBeenCalledWith("google", "c", "https://office.akanjs.com");
     expect(callback.headers.get("location")).toBe("angelo://sso/callback?code=native-code&state=n1");
   });
+
+  test("a native sign-in is finished only by the provider it began with", async () => {
+    const identify = spyOn(SsoProvider, "identify").mockResolvedValue(ann);
+    const start = {
+      ssoType: "google" as const,
+      callbackScheme: "app",
+      codeChallenge: OAuthPkce.challengeOf("v".repeat(64)),
+      nonce: "n1",
+      origin,
+      lang: "en",
+      returnPage: false,
+    };
+    const response = await SsoFlow.callback(
+      "facebook",
+      requestOf(`${origin}/api/user/facebook/callback?code=c&state=native-state`),
+      serviceOf({
+        takeNativeSso: async () => start,
+        handOffNativeSso: async (_start, identifyWith) =>
+          await identifyWith().then(
+            () => ({ code: "native-code" }),
+            (error: Error) => ({ error: error.message }),
+          ),
+      }),
+    );
+    expect(identify).not.toHaveBeenCalled();
+    expect(response.headers.get("location")).toBe("app://sso/callback?error=user.error.ssoStateMismatch&state=n1");
+  });
 });

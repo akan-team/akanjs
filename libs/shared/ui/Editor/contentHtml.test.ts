@@ -305,4 +305,14 @@ describe("ContentHtml.resolve", () => {
     expect(ContentHtml.resolve(clean)).toBe(clean);
     expect(ContentHtml.resolve(null)).toBeNull();
   });
+
+  test("drops a node named like an object's own member, and still draws the rest", () => {
+    for (const type of ["__proto__", "constructor", "toString", "valueOf", "hasOwnProperty"]) {
+      const content = RichNode.root([
+        { type, version: 1 },
+        { type: "paragraph", version: 1, children: [RichNode.text("kept")] },
+      ]);
+      expect(ContentHtml.render(ContentHtml.resolve(content))).toContain("kept");
+    }
+  });
 });

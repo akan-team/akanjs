@@ -550,6 +550,14 @@ const { jwt, refreshToken } = await response.json();`}
                 })}
               </Docs.CodeText>
             </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'When a person loses a right but keeps the session, as when they leave a team, call `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })` after the write. The guards of the rooms they joined run again on every server, and only the refused rooms are dropped.',
+                  ko: '팀에서 나간 경우처럼 세션은 그대로이고 권한만 잃었다면, 저장한 뒤 `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })`를 부릅니다. 모든 서버에서 그 사람이 들어간 방의 guard를 다시 실행하고, 거부된 방만 내보냅니다.',
+                })}
+              </Docs.CodeText>
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

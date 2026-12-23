@@ -224,7 +224,7 @@ export type AkanIpcMessage =
    * their changes. The gateway alone sends it for a change, to the child that wrote it.
    */
   | { type: "live.mark"; models: string[]; id: string }
-  | { type: "ws.revoke"; claims: WsCredentialClaims; origin?: string }
+  | { type: "ws.revoke"; claims: WsCredentialClaims; origin?: string; recheck?: boolean }
   /** Child → gateway: every model whose changes the child wants. */
   | { type: "live.models"; models: string[]; pid?: number }
   | { type: "queue.enqueued"; queue: string; name: string; jobId: string }

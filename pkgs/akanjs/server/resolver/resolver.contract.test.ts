@@ -1945,6 +1945,53 @@ describe("SignalResolver declaration contracts", () => {
     expect(await SignalResolver.revalidateWsRooms(member, registry)).toEqual([]);
   });
 
+  test("a guard that fails rather than refuses keeps the room on the hourly check, and loses it on one asked for", async () => {
+    const { registry } = withFakeWebsocket();
+    let isAway = false;
+    class AwayGuard {
+      static name = "AwayGuard";
+      static scope = "account" as const;
+      canPass(): boolean {
+        if (isAway) throw new Error("the database is away");
+        return true;
+      }
+    }
+    class AwayRoomEndpoint extends endpoint(serverResolverTestServiceModel, (builder) => ({
+      awayRoom: builder.pubsub(Int, { guards: [AwayGuard] }).room("roomId", ID),
+    })) {}
+    const { awayRoom } = resolveWith(AwayRoomEndpoint, new AwayRoomEndpoint(), { registry }).wsRoutes;
+    const member = makeWs();
+    await awayRoom(member, [validId], "subscribe");
+    isAway = true;
+    expect(await SignalResolver.revalidateWsRooms(member, registry, undefined, { failOpen: true })).toEqual([]);
+    expect(await SignalResolver.revalidateWsRooms(member, registry)).toEqual([`awayRoom-${validId}`]);
+  });
+
+  test("a subscribe still running when the rooms are checked again answers to what the check found changed", async () => {
+    const { registry } = withFakeWebsocket();
+    const entered = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    class SlowRoomEndpoint extends endpoint(serverResolverTestServiceModel, (builder) => ({
+      slowRoom: builder
+        .pubsub(Int, { guards: [ServerResolverTestRoomGuard] })
+        .room("roomId", ID)
+        .exec(async () => {
+          entered.resolve();
+          await held.promise;
+        }),
+    })) {}
+    const { slowRoom } = resolveWith(SlowRoomEndpoint, new SlowRoomEndpoint(), { registry }).wsRoutes;
+    const member = makeWs();
+    member.data.account = { role: "member" };
+    const subscribing = slowRoom(member, [validId], "subscribe");
+    await entered.promise;
+    member.data.account = { role: "guest" };
+    expect(await SignalResolver.revalidateWsRooms(member, registry)).toEqual([]);
+    held.resolve();
+    await expect(subscribing).rejects.toMatchObject({ statusCode: 403 });
+    expect(member.subscribed).toEqual([]);
+  });
+
   test("a pubsub with no exec runs its guards, parses its room, joins it and receives what is published", async () => {
     const { registry, websocket } = withFakeWebsocket();
     const localPublishes: { roomId: string; data: unknown }[] = [];

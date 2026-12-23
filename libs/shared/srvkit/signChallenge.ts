@@ -1,5 +1,6 @@
 import { createOpaqueToken, hashToken } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
+import { addressBlockOf } from "akanjs/common";
 import type { CacheDatabase } from "akanjs/document";
 
 import { Err } from "../lib/dict";
@@ -7,6 +8,13 @@ import { hashPassword, isPasswordMatch } from "./bcrypt";
 import { emitSecuritySignal } from "./securitySignalHook";
 
 export type SignTokenPurpose = "signin" | "password";
+
+export interface SigninTry {
+  accountId: string;
+  ip: string | null;
+  callerTries: number;
+  accountTries: number;
+}
 
 export class SignChallenge {
   static readonly maxSigninFails = 10;
@@ -32,24 +40,19 @@ export class SignChallenge {
   }
   //? Misses count per account and caller address, so a stranger who knows the accountId locks out only their own
   //? address; the account-wide count only bounds guesses spread over many addresses, and a success never resets it.
-  async isSigninLocked(accountId: string, ip: string | null) {
-    const [callerFails, accountFails] = await Promise.all([
-      this.#cache.get<number>("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip)),
-      this.#cache.get<number>("accountSigninFails", hashToken(accountId)),
-    ]);
-    return (
-      Number(callerFails ?? 0) >= SignChallenge.maxSigninFails ||
-      Number(accountFails ?? 0) >= SignChallenge.maxAccountSigninFails
-    );
+  //? Security: a try is counted before its password is compared, or guesses sent together would all pass a count none
+  //? of them is in yet; `clearSigninFailures` takes a right one back out.
+  async takeSigninTry(accountId: string, ip: string | null): Promise<SigninTry | null> {
+    const callerTries = await this.#countSignin("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip), 1);
+    if (callerTries > SignChallenge.maxSigninFails) return null;
+    const accountTries = await this.#countSignin("accountSigninFails", hashToken(accountId), 1);
+    if (accountTries <= SignChallenge.maxAccountSigninFails) return { accountId, ip, callerTries, accountTries };
+    await this.#countSignin("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip), -1);
+    return null;
   }
-  async failSignin(accountId: string, ip: string | null) {
-    const expireAt = dayjs().add(15, "minute");
-    const callerFails = await this.#cache.incr("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip), 1, {
-      expireAt,
-    });
-    const accountFails = await this.#cache.incr("accountSigninFails", hashToken(accountId), 1, { expireAt });
-    const isAccountLocked = accountFails === SignChallenge.maxAccountSigninFails;
-    if (isAccountLocked || callerFails === SignChallenge.maxSigninFails)
+  failSignin({ accountId, ip, callerTries, accountTries }: SigninTry) {
+    const isAccountLocked = accountTries === SignChallenge.maxAccountSigninFails;
+    if (isAccountLocked || callerTries === SignChallenge.maxSigninFails)
       emitSecuritySignal({
         kind: "signinLocked",
         subject: this.#subject,
@@ -58,11 +61,15 @@ export class SignChallenge {
         scope: isAccountLocked ? "account" : "caller",
       });
   }
-  async clearSigninFailures(accountId: string, ip: string | null) {
+  async clearSigninFailures({ accountId, ip }: SigninTry) {
     await this.#cache.delete("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip));
+    await this.#countSignin("accountSigninFails", hashToken(accountId), -1);
+  }
+  async #countSignin(topic: "signinFails" | "accountSigninFails", key: string, by: number) {
+    return await this.#cache.incr(topic, key, by, { expireAt: dayjs().add(15, "minute") });
   }
   static #signinCallerKeyOf(accountId: string, ip: string | null) {
-    return hashToken(JSON.stringify([accountId, ip ?? ""]));
+    return hashToken(JSON.stringify([accountId, ip ? addressBlockOf(ip) : ""]));
   }
   static #dummyHash: Promise<string> | undefined;
   //? An account with no password, or none at all, still pays for one bcrypt verify, so the answer time does not

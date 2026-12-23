@@ -10,7 +10,14 @@ interface Unpacked {
 export class RedisEnvelope {
   static readonly #version = 1;
   //* A `change` and a `mark` carry their id in the room field, which a server older than the id reads for neither.
-  static readonly kind = { json: 0x6a, bytes: 0x62, change: 0x63, revoke: 0x72, mark: 0x6d } as const;
+  static readonly kind = {
+    json: 0x6a,
+    bytes: 0x62,
+    change: 0x63,
+    revoke: 0x72,
+    recheck: 0x61,
+    mark: 0x6d,
+  } as const;
 
   static pack(
     origin: string,

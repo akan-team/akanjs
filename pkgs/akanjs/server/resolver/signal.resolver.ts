@@ -13,6 +13,7 @@ import type {
 import type { Endpoint, EndpointCls } from "../../signal/endpoint";
 import { EndpointErrorContract } from "../../signal/endpointErrorContract";
 import { EndpointInfo } from "../../signal/endpointInfo";
+import { Exception } from "../../signal/exception";
 import type { Internal, InternalCls } from "../../signal/internal";
 import { Machine } from "../../signal/internalArg";
 import type { InternalInfo } from "../../signal/internalInfo";
@@ -349,6 +350,7 @@ export class SignalResolver {
           wsRoutes[key] = calls.tracked(async (ws, message, event, request) => {
             const subscribe = event === "subscribe";
             const arrival = SignalResolver.#pendingSubscribes.arrive(ws, subscribe);
+            const rechecks = SignalResolver.#pendingSubscribes.rechecksOf(ws);
             try {
               return await SignalContext.run(endpoint, endpointInfo, key, "websocket", async () => {
                 const websocket = websocketOf(registry);
@@ -364,6 +366,7 @@ export class SignalResolver {
                 const requestRoomId = context.getRequestRoomId(key);
                 const baseRoomId = context.getRoomId(key);
                 if (subscribe) {
+                  await SignalResolver.#assertStillAllowed(ws, context, rechecks);
                   const isClosed = SignalResolver.#closedWs.has(ws);
                   //? The request id, as no room was joined: a live room's id would drop the alias a resubscribe set.
                   const unsubscribed: WebsocketSubscribeAck = {
@@ -536,18 +539,33 @@ export class SignalResolver {
     return SignalResolver.#liveWsPubsubRoomCtx.get(ws)?.get(roomId) === context ? { cursor } : null;
   }
 
+  //? No await after the last look, so a recheck that comes later finds the room already held.
+  static async #assertStillAllowed(ws: Bun.ServerWebSocket<unknown>, context: SignalContext, rechecks: number) {
+    for (let checked = rechecks; checked !== SignalResolver.#pendingSubscribes.rechecksOf(ws);) {
+      checked = SignalResolver.#pendingSubscribes.rechecksOf(ws);
+      if (await context.authorize()) continue;
+      await SignalResolver.#runLifecycleHandlers(
+        [context as SignalContext<WebSocketExecutionContext>],
+        ["unsubscribe"],
+      );
+      throw new Exception.Forbidden(`Access denied: "${context.key}" was withdrawn while it was subscribed to`);
+    }
+  }
+
   // Rooms are authorized once at subscribe; without this re-check a signed-out socket would keep its old rooms.
   static async revalidateWsRooms(
     ws: Bun.ServerWebSocket<any>,
     registry: InjectRegistry,
     live?: LiveRegistry,
+    option: { failOpen?: boolean } = {},
   ): Promise<string[]> {
+    SignalResolver.#pendingSubscribes.recheck(ws);
     const roomCtxMap = SignalResolver.#liveWsPubsubRoomCtx.get(ws);
     if (!roomCtxMap?.size) return [];
     const websocket = websocketOf(registry);
     const revokedRooms: string[] = [];
     for (const [roomId, roomCtx] of [...roomCtxMap]) {
-      if (await roomCtx.authorize()) continue;
+      if (await roomCtx.authorize(option)) continue;
       if (!SignalResolver.#leaveWsRoom(ws, roomId, roomCtx, websocket, live)) continue;
       //? Not acked yet, so the client has no alias for a live room's id and knows the room only by its own label.
       revokedRooms.push(SignalResolver.#unacked.has(roomCtx) ? roomCtx.getRequestRoomId(roomCtx.key) : roomId);

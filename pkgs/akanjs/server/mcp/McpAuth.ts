@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { AkanError, type PromiseOrObject } from "akanjs/base";
-import { bearerTokenOf, decodeJwtPayload, Logger } from "akanjs/common";
+import { addressBlockOf, bearerTokenOf, decodeJwtPayload, Logger } from "akanjs/common";
 import { SignalContext } from "../../signal/signalContext";
 import type { HttpRoutes } from "../routeTypes";
 import { McpAuthSite } from "./McpAuthSite";
@@ -213,7 +213,7 @@ export class McpAuth {
   callerKey(req: Request): string {
     const token = McpAuth.#bearer(req);
     // Security: only a trusted proxy's header or a verified token names a budget, or any caller could pick a fresh one.
-    if (!token || !this.#props.verify) return `ip:${SignalContext.clientIpOf(req) ?? "anonymous"}`;
+    if (!token || !this.#props.verify) return `ip:${addressBlockOf(SignalContext.clientIpOf(req) ?? "anonymous")}`;
     const claims = McpAuth.#claims(token);
     const id = [claims?.sid, claims?.jti, claims?.sub].find((value) => typeof value === "string" && value);
     return typeof id === "string" ? `token:${id}` : `token:${createHash("sha256").update(token).digest("base64url")}`;

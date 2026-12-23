@@ -1,4 +1,5 @@
-import { dayjs } from "akanjs/base";
+import { Binary, dayjs, FIELD_META } from "akanjs/base";
+import { plainFieldsOf } from "akanjs/common";
 import type { CacheAdaptor } from "./predefinedAdaptor/cache.adaptor";
 
 // A random per-endpoint token, replaced on invalidation and never reused, so a lost generation revives no entries.
@@ -10,9 +11,40 @@ export class EndpointCacheKeys {
   static readonly #droppedTtlMs = 600_000;
   //? Not JSON, so an instance of an earlier release cannot take it for an answer.
   static readonly #dropped = "dropped:";
+  static readonly #tag = "\u0000akan";
 
   static async entryKey(cache: Pick<CacheAdaptor, "get" | "setIfAbsent">, endpoint: string, args: unknown[]) {
-    return `${endpoint}:${await EndpointCacheKeys.#generation(cache, endpoint)}:${JSON.stringify(args)}`;
+    return `${endpoint}:${await EndpointCacheKeys.#generation(cache, endpoint)}:${EndpointCacheKeys.textOf(args)}`;
+  }
+
+  /** A call's arguments as JSON text, the same for two calls only when their arguments are. */
+  static textOf(args: unknown[]) {
+    return JSON.stringify(EndpointCacheKeys.#tagged(args));
+  }
+
+  //? JSON spells a Map `{}` and bytes an index map, so two calls that differ only there would share one text.
+  static #tagged(value: unknown): unknown {
+    const tag = EndpointCacheKeys.#tag;
+    if (value instanceof Map)
+      return { [tag]: "map", entries: [...value].map(([key, item]) => [key, EndpointCacheKeys.#tagged(item)]) };
+    if (ArrayBuffer.isView(value))
+      return {
+        [tag]: "bytes",
+        base64: Binary.serializeValue(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)),
+      };
+    if (Array.isArray(value)) return value.map((item) => EndpointCacheKeys.#tagged(item));
+    if (!EndpointCacheKeys.#isRecord(value)) return value;
+    return Object.fromEntries(
+      Object.entries(plainFieldsOf(value)).map(([key, item]) => [key, EndpointCacheKeys.#tagged(item)]),
+    );
+  }
+
+  static #isRecord(value: unknown): value is object {
+    if (!value || typeof value !== "object") return false;
+    const prototype: unknown = Object.getPrototypeOf(value);
+    if (prototype === null || prototype === Object.prototype) return true;
+    const modelCls: unknown = (value as { constructor?: unknown }).constructor;
+    return typeof modelCls === "function" && FIELD_META in modelCls;
   }
 
   /** What is stored for `key`, and the key its answer lives under since the last time it was dropped. */

@@ -164,14 +164,15 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     if ((await adminSsoPolicy().canPasswordSignin?.(accountId)) === false)
       throw new Err("admin.error.passwordSigninClosed");
     const challenge = this.adminModel.signChallenge;
-    if (await challenge.isSigninLocked(accountId, ip)) throw new Err("admin.error.tooManySigninAttempts");
+    const signinTry = await challenge.takeSigninTry(accountId, ip);
+    if (!signinTry) throw new Err("admin.error.tooManySigninAttempts");
     const adminSecret = await this.adminModel.findAdminSecret(accountId);
     const isMatched = await SignChallenge.isStoredPasswordMatch(password, adminSecret?.password);
     if (!adminSecret || !isMatched) {
-      await challenge.failSignin(accountId, ip);
+      challenge.failSignin(signinTry);
       throw new Err("admin.error.invalidCredentials");
     }
-    await challenge.clearSigninFailures(accountId, ip);
+    await challenge.clearSigninFailures(signinTry);
     const admin = await this.adminModel.getAdmin(adminSecret.id);
     if (!isBcryptHash(adminSecret.password ?? "")) await admin.set({ password }).save();
     void admin.updateAccess().save();

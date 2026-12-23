@@ -169,6 +169,9 @@ const SignalTestCachedInput = via((f) => ({
 const SignalTestCachedObject = via(SignalTestCachedInput, (f) => ({
   memo: f.hidden(String).optional(),
 }));
+class SignalTestScope extends via((field) => ({
+  limits: field(Map, { of: Int }),
+})) {}
 class SignalTestCachedLight extends via(SignalTestCachedObject, ["title", "counts", "openedAt"] as const, () => ({})) {
   label() {
     return `${this.title}@${this.openedAt.format("YYYY-MM-DD")}#${this.counts.get("views") ?? 0}`;
@@ -1321,6 +1324,17 @@ describe("SignalContext execution", () => {
     const entries = [...cache.expiries].filter(([key]) => key.startsWith(`${EndpointCacheKeys.topic}:`));
     expect(entries).toHaveLength(1);
     expect(livesAboutADay(entries[0]?.[1])).toBe(true);
+  });
+
+  test("arguments that differ only in what a Map holds, or in bytes, are kept under a key each", async () => {
+    const cache = new FakeCacheAdaptor();
+    const keyOf = async (arg: unknown) => await EndpointCacheKeys.entryKey(cache, "contextKey", [arg]);
+    const scopeOf = (name: string) => new SignalTestScope({ limits: new Map([[name, 1]]) });
+
+    expect(await keyOf(scopeOf("mine"))).not.toBe(await keyOf(scopeOf("theirs")));
+    expect(await keyOf(scopeOf("mine"))).toBe(await keyOf(scopeOf("mine")));
+    expect(await keyOf(new Uint8Array([1, 2]))).not.toBe(await keyOf({ 0: 1, 1: 2 }));
+    expect(await keyOf({ status: "active" })).toEndWith(':[{"status":"active"}]');
   });
 
   test("drops an endpoint's cached answers before the TTL: every one, or the one for given args", async () => {

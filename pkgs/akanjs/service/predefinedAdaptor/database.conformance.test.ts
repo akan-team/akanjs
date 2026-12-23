@@ -12,6 +12,7 @@ import {
   type DatabaseModel,
   DatabaseRegistry,
   DataLoader,
+  type DocumentQuery,
   DocumentSchema,
   from,
   into,
@@ -565,6 +566,51 @@ const describeDriver = (kind: SqlDriverKind) => {
         statusCode: 400,
       });
       expect(await store.find({})).toHaveLength(0);
+    });
+
+    test("[DI-9] a string holding U+0000 equals nothing stored, so a query for one answers instead of failing", async () => {
+      await store.create({ title: "nul", note: "x", tags: ["byte"], meta: { tier: "gold" } });
+      await store.create({ title: "bare" });
+      const nul = "nul\u0000";
+      const found = async (query: unknown) =>
+        titlesOf(await store.find(query as DocumentQuery, { sort: { title: 1 } })).join(" ");
+
+      for (const query of [
+        { title: nul },
+        { title: q.contains(nul) },
+        { tags: q.has(nul) },
+        { tags: nul },
+        { meta: { tier: nul } },
+        { meta: { [nul]: "gold" } },
+        { id: nul },
+      ])
+        expect(await found(query)).toBe("");
+      expect(await found({ title: q.oneOf(["nul", nul]) })).toBe("nul");
+      expect(await found({ title: q.oneOf([nul]) })).toBe("");
+      expect(await found({ note: q.ne(nul) })).toBe("nul");
+      expect(await found({ note: q.notOneOf([nul]) })).toBe("nul");
+      expect(await found({ tags: q.notOneOf([nul]) })).toBe("bare nul");
+      expect(await found({ title: q.notOneOf(["bare", nul]) })).toBe("nul");
+      await expect(store.find({ title: q.gt(nul) } as DocumentQuery)).rejects.toMatchObject({
+        code: "unstorableValue",
+        statusCode: 400,
+      });
+      expect(await found({ title: "nul\\u0000" })).toBe("");
+      await expect(store.pickById(nul)).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test.skipIf(!onPostgres)("[DI-9] raw SQL given a U+0000 is the caller's mistake", async () => {
+      await expect(store.find(q.raw(`"id" = ?`, ["nul\u0000"]))).rejects.toMatchObject({
+        code: "unstorableValue",
+        statusCode: 400,
+      });
+    });
+
+    test("[FTS] U+0000 in the searched text separates words", async () => {
+      await store.create({ title: "Quarterly revenue report" });
+      expect(titlesOf(await store.find(q.search("revenue\u0000report")))).toEqual(["Quarterly revenue report"]);
+      expect(titlesOf(await store.find(q.search("revenue\u0000")))).toEqual(["Quarterly revenue report"]);
+      expect(await store.find(q.search("\u0000"))).toHaveLength(0);
     });
 
     test("[FTS] q.search finds a document by a word of its title", async () => {

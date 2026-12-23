@@ -1,4 +1,4 @@
-import { addressBlockOf, Logger } from "akanjs/common";
+import { Logger } from "akanjs/common";
 import { ReportText } from "../client/reportText";
 import { SignalContext } from "../signal/signalContext";
 import { ClientErrorReport } from "./clientErrorReport";
@@ -71,9 +71,8 @@ export class ScriptPolicyReport {
 
   static #admitAddress(req: Request): boolean {
     const address = SignalContext.clientIpOf(req);
-    const block = address ? addressBlockOf(address) : null;
-    if (ScriptPolicyReport.#perAddress.blocked(block)) return false;
-    ScriptPolicyReport.#perAddress.fail(block);
+    if (ScriptPolicyReport.#perAddress.blocked(address)) return false;
+    ScriptPolicyReport.#perAddress.fail(address);
     return true;
   }
 
