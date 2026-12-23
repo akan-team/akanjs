@@ -28,6 +28,15 @@ describe("BundledChunk", () => {
     expect(chunk.preloadTable).toBeNull();
   });
 
+  test("names the chunk a Windows path loads with its backslashes as they are", () => {
+    const chunk = BundledChunk.read(String.raw`import{a}from"akan-chunk:C:\\z\\chunks\\x.js";a();`, (specifier) =>
+      specifier.startsWith("akan-chunk:") ? specifier.slice("akan-chunk:".length) : null,
+    );
+
+    expect(chunk.imports).toEqual([{ chunk: String.raw`C:\z\chunks\x.js`, bindings: [{ imported: "a", local: "a" }] }]);
+    expect(chunk.code).toBe("a();");
+  });
+
   test("takes an unminified chunk apart", () => {
     const chunk = read('import {\n  a as b\n} from "./x.js";\nvar d = b;\nexport {\n  d\n};\n');
 
