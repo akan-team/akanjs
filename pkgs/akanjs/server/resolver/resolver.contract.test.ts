@@ -2307,6 +2307,41 @@ describe("SignalResolver declaration contracts", () => {
     expect(cleaned).toEqual([`unsubscribe:${validId}`, `unsubscribe:${validId}`]);
   });
 
+  test("runs the cleanup of every subscribe to a room taken twice, and of one that could not be joined", async () => {
+    const cleaned: number[] = [];
+    let taken = 0;
+    class TakenEndpoint extends endpoint(serverResolverTestServiceModel, (builder) => ({
+      takenRoom: builder
+        .pubsub(ServerResolverTestLight, { guards: [Public] })
+        .room("roomId", ID)
+        .with(Ws)
+        .exec((_roomId, ws) => {
+          const turn = ++taken;
+          const leave = () => void cleaned.push(turn);
+          ws.on("unsubscribe", leave);
+          ws.on("disconnect", leave);
+        }),
+    })) {}
+    const { registry, websocket } = withFakeWebsocket();
+    const { takenRoom } = resolveWith(TakenEndpoint, new TakenEndpoint(), { registry }).wsRoutes ?? {};
+
+    const ws = makeWs();
+    await takenRoom?.(ws, [validId], "subscribe");
+    await takenRoom?.(ws, [validId], "subscribe");
+    expect(cleaned).toEqual([]);
+    await takenRoom?.(ws, [validId], "unsubscribe");
+    expect(cleaned.toSorted()).toEqual([1, 2]);
+
+    await takenRoom?.(ws, [validId], "subscribe");
+    await takenRoom?.(ws, [validId], "subscribe");
+    await SignalResolver.handleWsClose(ws, registry);
+    expect(cleaned.toSorted()).toEqual([1, 2, 3, 4]);
+
+    websocket.instance.joinRoom = () => Promise.reject(new Error("the broker is away"));
+    await expect(Promise.resolve(takenRoom?.(makeWs(), [validId], "subscribe"))).rejects.toThrow("the broker is away");
+    expect(cleaned.toSorted()).toEqual([1, 2, 3, 4, 5]);
+  });
+
   test("runs an unsubscribe cleanup once when its socket closes while the cleanup runs", async () => {
     const cleaned: string[] = [];
     let release: () => void = () => undefined;

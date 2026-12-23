@@ -39,6 +39,9 @@ export class RoomAdmission {
         });
       if (caller) RoomAdmission.#count(ws, roomId, caller);
     }
+    //? Not run now: a handler that lets go by the socket's id would undo what this subscribe has just taken.
+    const before = held.get(roomId);
+    if (before && before !== context) context.getWebSocketContext().succeed(before.getWebSocketContext());
     held.set(roomId, context);
   }
 

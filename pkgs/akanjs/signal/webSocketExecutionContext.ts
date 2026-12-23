@@ -48,4 +48,9 @@ export class WebSocketExecutionContext<Appended = unknown> {
     if (event === "disconnect") this.onDisconnect.delete(handler);
     else this.onUnsubscribe.delete(handler);
   };
+  /** Takes over what a subscribe to the same room before this one registered, to run when the socket leaves the room. */
+  succeed(before: WebSocketExecutionContext) {
+    for (const handler of before.onDisconnect) this.onDisconnect.add(handler);
+    for (const handler of before.onUnsubscribe) this.onUnsubscribe.add(handler);
+  }
 }

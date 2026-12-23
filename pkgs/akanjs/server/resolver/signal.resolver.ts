@@ -526,7 +526,9 @@ export class SignalResolver {
     try {
       await websocket.joinRoom(ws, roomId, { live: context.endpointInfo.signalOption.live?.refName });
     } catch (error) {
-      SignalResolver.#leaveWsRoom(ws, roomId, context as SignalContext<WebSocketExecutionContext>, websocket, live);
+      const roomCtx = context as SignalContext<WebSocketExecutionContext>;
+      if (SignalResolver.#leaveWsRoom(ws, roomId, roomCtx, websocket, live))
+        await SignalResolver.#runLifecycleHandlers([roomCtx], ["unsubscribe"]);
       throw error;
     } finally {
       SignalResolver.#unacked.delete(context);
