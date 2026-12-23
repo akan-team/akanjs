@@ -58,9 +58,10 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     callerSignal: AbortSignal | undefined,
     load: (signal: AbortSignal) => Promise<T>,
     commit: (loaded: T, requestedAt: Date) => object,
+    isRefresh = false,
   ) => {
     if (callerSignal?.aborted) return requests.endSpent(callerSignal);
-    self.set({ [namesOfSlice.modelListLoading]: true });
+    self.set({ [namesOfSlice.modelListLoading]: true, [namesOfSlice.isRefreshingOfModel]: isRefresh });
     const { ticket, signal, dispose, endsQuietly } = requests.claim(callerSignal);
     try {
       for (let round = 0; round < 2; round += 1) {
@@ -85,7 +86,8 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
       throw error;
     } finally {
       dispose();
-      if (requests.isCurrent(ticket)) self.set({ [namesOfSlice.modelListLoading]: false });
+      if (requests.isCurrent(ticket))
+        self.set({ [namesOfSlice.modelListLoading]: false, [namesOfSlice.isRefreshingOfModel]: false });
     }
   };
   return {
@@ -168,15 +170,13 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
       const pageOfModel = currentState[namesOfSlice.pageOfModel] as number;
       const limitOfModel = currentState[namesOfSlice.limitOfModel] as number;
       const sortOfModel = currentState[namesOfSlice.sortOfModel] as Sort;
-      if (
-        !invalidate &&
-        !["sleep", "reset"].includes(modelOperation) &&
+      const isSameWindow =
         isQueryEqual(queryArgs, queryArgsOfModel) &&
         page === pageOfModel &&
         limit === limitOfModel &&
-        isQueryEqual(sort as unknown as object, sortOfModel as unknown as object)
-      )
-        return;
+        isQueryEqual(sort as unknown as object, sortOfModel as unknown as object);
+      if (!invalidate && !["sleep", "reset"].includes(modelOperation) && isSameWindow) return;
+      const isLoadedBefore = (currentState[namesOfSlice.modelInitAt] as Date).getTime() > 0;
       await loadList(
         this,
         fetchPolicy.signal,
@@ -204,6 +204,7 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
             ...(fresh ? { [namesOfSlice.isCumulativeOfModel]: false } : {}),
           };
         },
+        isSameWindow && isLoadedBefore,
       );
     },
   };

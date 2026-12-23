@@ -1126,6 +1126,29 @@ describe("signal generated store contract", () => {
     expect(signal.calls.storeTestItemInsightByTitle).toHaveBeenCalledTimes(1);
   });
 
+  test("tells a load that reads the shown rows again from one that asks for others", async () => {
+    setupEnv();
+    const signal = makeSignal();
+    class RefreshStore extends store(signal, () => ({})) {}
+    StoreRegistry.register(RefreshStore);
+    const instance = new StoreInstance(makeRoot("refreshRoot", RefreshStore));
+    const refreshingDuring = async (load: () => unknown) => {
+      const loading = load();
+      expect(instance.get().storeTestItemListLoadingByTitle).toBe(true);
+      const isRefreshing = instance.get().isRefreshingOfStoreTestItemByTitle;
+      await loading;
+      expect(instance.get().isRefreshingOfStoreTestItemByTitle).toBe(false);
+      return isRefreshing;
+    };
+
+    expect(await refreshingDuring(() => instance.do.initStoreTestItemByTitle("Ada"))).toBe(false);
+    expect(await refreshingDuring(() => instance.do.refreshStoreTestItemByTitle())).toBe(true);
+    expect(await refreshingDuring(() => instance.do.refreshStoreTestItemByTitle({ page: 2 }))).toBe(false);
+    expect(await refreshingDuring(() => instance.do.setPageOfStoreTestItemByTitle(1))).toBe(false);
+    expect(await refreshingDuring(() => instance.do.setQueryArgsOfStoreTestItemByTitle("Bob"))).toBe(false);
+    expect(await refreshingDuring(() => instance.do.refreshStoreTestItemByTitle())).toBe(true);
+  });
+
   test("clears the list spinner when a page request fails", async () => {
     setupEnv();
     const signal = makeSignal();

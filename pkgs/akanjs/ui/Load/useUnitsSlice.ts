@@ -29,6 +29,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const [claim] = useState(() => new SliceClaim(init, pageKey));
   const modelList = storeUse[namesOfSlice.modelList]() as DataList<Light>;
   const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
+  const isRefreshing = storeUse[namesOfSlice.isRefreshingOfModel]({ agent: false }) as boolean;
   const initQueryArgs = (init as DynamicRecord)[names.queryArgsOfModel] as object[];
   const initModelInitAt = (init as DynamicRecord)[names.modelInitAt] as Date;
   const initHasMoreOfModel = (init as DynamicRecord)[names.hasMoreOfModel] as boolean;
@@ -105,5 +106,5 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
     void storeDo[namesOfSlice.refreshModel]({ invalidate: true });
   }, [initSignature]);
 
-  return { paging, modelList, modelListLoading, modelInitList };
+  return { paging, modelList, modelListLoading, isRefreshing, modelInitList };
 };

@@ -49,6 +49,7 @@ export interface SliceStateValues<Default, Light extends { id: string }, Insight
   limitOfModel: number;
   hasMoreOfModel: boolean;
   isCumulativeOfModel: boolean;
+  isRefreshingOfModel: boolean;
   hasInsightOfModel: boolean;
   queryArgsOfModel: Args;
   sortOfModel: Sort;
@@ -68,6 +69,7 @@ interface SliceStateNames<RefName extends string, Model extends string, Suffix e
   limitOfModel: `limitOf${Model}${Suffix}`;
   hasMoreOfModel: `hasMoreOf${Model}${Suffix}`;
   isCumulativeOfModel: `isCumulativeOf${Model}${Suffix}`;
+  isRefreshingOfModel: `isRefreshingOf${Model}${Suffix}`;
   hasInsightOfModel: `hasInsightOf${Model}${Suffix}`;
   queryArgsOfModel: `queryArgsOf${Model}${Suffix}`;
   sortOfModel: `sortOf${Model}${Suffix}`;
@@ -194,6 +196,7 @@ const sliceStateDefaults = (
   limitOfModel: 20,
   hasMoreOfModel: false,
   isCumulativeOfModel: false,
+  isRefreshingOfModel: false,
   hasInsightOfModel: true,
   queryArgsOfModel: [],
   sortOfModel: "latest",

@@ -52,7 +52,7 @@ export default function TableList<
 }: TableListProps<T, Input, Full, Light, Filter>) {
   const { l } = usePage();
   const { sliceName } = slice;
-  const { initModel, modelList, modelListLoading } = useSliceList<Light>(slice);
+  const { initModel, modelList, modelListLoading, isRefreshing } = useSliceList<Light>(slice);
   useEffect(() => {
     if (queryArgs.length) void initModel(...(queryArgs as object[]), init);
   }, []);
@@ -120,7 +120,7 @@ export default function TableList<
         <Table
           dataSource={[...modelList] as unknown[]}
           columns={cols}
-          loading={!!modelListLoading}
+          loading={!!modelListLoading && !isRefreshing}
           bordered
           size="small"
           rowKey={(model: Light) => model.id}

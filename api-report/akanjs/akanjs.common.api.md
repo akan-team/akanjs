@@ -1415,6 +1415,7 @@ export declare const sliceNames: (refName: string, suffix?: string) => {
         limitOfModel: string;
         hasMoreOfModel: string;
         isCumulativeOfModel: string;
+        isRefreshingOfModel: string;
         hasInsightOfModel: string;
         queryArgsOfModel: string;
         sortOfModel: string;

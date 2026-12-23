@@ -1159,6 +1159,7 @@ interface SliceStateNames<RefName extends string, Model extends string, Suffix e
     limitOfModel: `limitOf${Model}${Suffix}`;
     hasMoreOfModel: `hasMoreOf${Model}${Suffix}`;
     isCumulativeOfModel: `isCumulativeOf${Model}${Suffix}`;
+    isRefreshingOfModel: `isRefreshingOf${Model}${Suffix}`;
     hasInsightOfModel: `hasInsightOf${Model}${Suffix}`;
     queryArgsOfModel: `queryArgsOf${Model}${Suffix}`;
     sortOfModel: `sortOf${Model}${Suffix}`;
@@ -1180,6 +1181,7 @@ interface SliceStateValues<Default, Light extends {
     limitOfModel: number;
     hasMoreOfModel: boolean;
     isCumulativeOfModel: boolean;
+    isRefreshingOfModel: boolean;
     hasInsightOfModel: boolean;
     queryArgsOfModel: Args;
     sortOfModel: Sort;
