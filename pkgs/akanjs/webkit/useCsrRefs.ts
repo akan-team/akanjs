@@ -1,6 +1,13 @@
 "use client";
 import { AkanError } from "akanjs/base";
-import type { NavigationIntent, PageState, PathRoute, RouterInstance, TransitionType } from "akanjs/client";
+import type {
+  NavigationIntent,
+  PageState,
+  PathRoute,
+  RouteOptions,
+  RouterInstance,
+  TransitionType,
+} from "akanjs/client";
 import { useRef } from "react";
 
 export const useCsrRefs = () => {
@@ -9,7 +16,7 @@ export const useCsrRefs = () => {
   const transitionPlanId = useRef(0);
   const navigationLocked = useRef(false);
   const pendingNavigation = useRef<NavigationIntent | null>(null);
-  const waitingNavigation = useRef<{ kind: "push" | "replace"; href: string; scrollToTop?: boolean } | null>(null);
+  const waitingNavigation = useRef<{ kind: "push" | "replace"; href: string; options?: RouteOptions } | null>(null);
   const renderCountRef = useRef(0);
   const basePageStateMap = useRef(new WeakMap<PathRoute, PathRoute["pageState"]>());
   const topSafeAreaRef = useRef<HTMLDivElement>(null);

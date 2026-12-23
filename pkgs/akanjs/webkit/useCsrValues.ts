@@ -86,7 +86,7 @@ const useCsrRouter = ({
         pageContentRef.current.scrollTop = getScrollTop(location);
         return;
       }
-      const made = runForwardNavigation(cancelled?.kind === "push" ? "push" : kind, href, { scrollToTop });
+      const made = runForwardNavigation(cancelled?.kind === "push" ? "push" : kind, href, options);
       if (!cancelled && pendingNavigation.current && isRedirectMove(options))
         sentByRedirect.add(pendingNavigation.current);
       CsrMoves.follow(cancelled, made);
@@ -102,13 +102,16 @@ const useCsrRouter = ({
         CsrRefresh.request(location, scope);
       },
       back: async ({ scrollToTop }: RouteOptions = {}) => {
+        const isSentOn = !!pendingNavigation.current && sentByRedirect.has(pendingNavigation.current);
+        //? The page on screen redirected and draws nothing: a back leaves it, or lets the redirect go on with none under it.
+        if (isSentOn && !getPrevLocation()) return;
         CsrMoves.settle(waitingNavigation.current);
         waitingNavigation.current = null;
         CsrPendingNavigation.end();
         //? Back from a page still preparing returns to the one on screen, which is where the frame already is.
         const cancelled = cancelPendingNavigation();
         CsrMoves.settle(cancelled);
-        if (cancelled) return;
+        if (cancelled && !isSentOn) return;
         const targetLocation = getPrevLocation();
         if (!targetLocation) return;
         const location = getCurrentLocation();

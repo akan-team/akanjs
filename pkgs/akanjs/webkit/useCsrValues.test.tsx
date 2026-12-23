@@ -1,7 +1,8 @@
 import "../test/registerDom";
-import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { CsrContextType, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
-import { act, Activity, useEffect } from "react";
+import { Logger } from "akanjs/common";
+import { act, Activity, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PendingNavigation } from "../client/pendingNavigation";
 import { setTestEnv } from "../ui/testHelpers.fixture";
@@ -247,16 +248,30 @@ interface Screen {
   segment: string;
   transition?: TransitionType;
   guard?: () => void | Promise<void>;
+  /** Runs in the page's own render, before it draws. */
+  body?: () => unknown;
+  layout?: () => Promise<void>;
   cache?: boolean;
   gesture?: boolean;
   sync?: boolean;
   drawsAfterMs?: number;
 }
 
+const layoutRenderOf = (load: () => Promise<void>) => ({
+  kind: "layout",
+  isAsync: true,
+  render: async ({ children }: { children: ReactNode }) => {
+    await load();
+    return <section>{children}</section>;
+  },
+});
+
 const screenRouteOf = ({
   segment,
   transition = "none",
   guard,
+  body,
+  layout,
   cache,
   gesture,
   sync,
@@ -267,15 +282,17 @@ const screenRouteOf = ({
     return { ...pathRouteOf(segment, transition, cache, gesture), renderPage: { kind: "page", render: view } } as never;
   const slowView = async () => {
     await new Promise((resolve) => setTimeout(resolve, drawsAfterMs));
+    body?.();
     return view();
   };
-  const drawn = drawsAfterMs ? slowView : view;
+  const drawn = drawsAfterMs || body ? slowView : view;
   const mod = (
     guard ? client.page().guard(guard).render(drawn).toRouteModule() : client.page().render(drawn).toRouteModule()
   ) as { default: unknown; guard?: unknown };
   return {
     ...pathRouteOf(segment, transition, cache, gesture),
     renderPage: { kind: "page", isAsync: true, render: mod.default, guard: mod.guard },
+    ...(layout ? { renderLayouts: [layoutRenderOf(layout)] } : {}),
   } as unknown as PathRoute;
 };
 
@@ -316,9 +333,12 @@ const mountFrame = (path: string, screens: Screen[], { tabBarOn }: { tabBarOn?: 
   const Frame = () => {
     const values = useCsrValues(routeGuide, pathRoutes);
     seen.latest = values;
+    //? As CSR.Wrapper, which draws the stack once the router is initialized: a first page's guard then moves this frame.
+    const [isLoaded, setIsLoaded] = useState(false);
     useEffect(() => {
       const canGoBack = () => values.history.current.idx > 0;
       client.router.init({ type: "csr", lang: "en", router: { ...values.router, canGoBack } });
+      setIsLoaded(true);
     }, []);
     useEffect(() => void seen.shown.push(values.location.pathname), [values.location.pathname]);
     //? What `Layout.BottomTab` registers: every page under its layout then reads `cache` in its resolved page state.
@@ -332,6 +352,7 @@ const mountFrame = (path: string, screens: Screen[], { tabBarOn }: { tabBarOn?: 
         height: 64,
       });
     }, []);
+    if (!isLoaded) return null;
     return values.stackEntries.map(({ key, location, pageType }) => {
       const activity = pageType === "cached" ? "hidden" : pageType;
       return (
@@ -339,7 +360,10 @@ const mountFrame = (path: string, screens: Screen[], { tabBarOn }: { tabBarOn?: 
           <client.pageActivityContext.Provider value={{ activity, focused: activity === "current" }}>
             <client.pathContext.Provider value={{ location } as never}>
               <RenderLayer
-                renders={[location.pathRoute.renderPage]}
+                renders={[
+                  ...location.pathRoute.renderLayouts.filter(({ isAsync }) => isAsync),
+                  location.pathRoute.renderPage,
+                ]}
                 index={0}
                 params={location.params}
                 searchParams={location.searchParams}
@@ -466,6 +490,172 @@ describe("useCsrValues when a page is refused as it slides in", () => {
     expect(frame.seen.latest?.location.pathname).toBe("/en/home");
     expect(frame.stack()).toEqual(["/en/home"]);
     expect(frame.seen.shown).not.toContain("/en/detail");
+  });
+});
+
+describe("useCsrValues when the page on screen sends a signed-out visitor on", () => {
+  const session = { isSignedIn: false };
+  const readSelf = () => {
+    const self = (session.isSignedIn ? { id: "member" } : undefined) as { id: string };
+    return self.id;
+  };
+  const isErrorShown = (container: HTMLElement) => !!container.querySelector('[role="alert"]');
+  const signin: Screen = { segment: "signin", drawsAfterMs: 200 };
+  let errors: ReturnType<typeof spyOn>;
+  beforeEach(() => {
+    session.isSignedIn = false;
+    errors = spyOn(Logger, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => errors.mockRestore());
+
+  //? Reads the frame every few ms: an error screen shown only until the sign-in page is drawn is a fault all the same.
+  const watched = async (container: HTMLElement, ms: number) => {
+    let hasShownError = false;
+    for (let waited = 0; waited < ms; waited += 10) {
+      await elapse(10);
+      hasShownError ||= isErrorShown(container);
+    }
+    return hasShownError;
+  };
+
+  for (const [name, home] of [
+    ["guard", { guard: () => void client.router.replace("/signin"), body: readSelf }],
+    [
+      "layout",
+      {
+        layout: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          if (!session.isSignedIn) client.router.redirect("/signin");
+        },
+        body: readSelf,
+      },
+    ],
+    [
+      "layout with router.replace",
+      {
+        layout: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          if (!session.isSignedIn) client.router.replace("/signin");
+        },
+        body: readSelf,
+      },
+    ],
+    [
+      "page",
+      {
+        body: () => {
+          if (!session.isSignedIn) client.router.replace("/signin");
+          return readSelf();
+        },
+      },
+    ],
+  ] satisfies [string, Partial<Screen>][])
+    test(`sent on by its ${name}, it shows no error on the way and logs none`, async () => {
+      const frame = mountFrame("/en/home", [{ segment: "home", ...home }, signin]);
+      expect(await watched(frame.container, 700)).toBe(false);
+      expect(frame.seen.latest?.location.pathname).toBe("/en/signin");
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+  test("on a refresh the page's failure waits for its layout, which sends the visitor on later", async () => {
+    session.isSignedIn = true;
+    const layout = async () => {
+      if (session.isSignedIn) return;
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      client.router.redirect("/signin");
+    };
+    const frame = mountFrame("/en/home", [{ segment: "home", layout, body: readSelf }, signin]);
+    await drawnWithin(100);
+    expect(frame.container.textContent).toBe("home");
+
+    session.isSignedIn = false;
+    act(() => client.router.refresh());
+    expect(await watched(frame.container, 800)).toBe(false);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/signin");
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  test("a kept page that failed as the visitor was sent off it is asked again when it is back", async () => {
+    const layout = async () => {
+      if (!session.isSignedIn) client.router.replace("/signin");
+    };
+    const frame = mountFrame("/en/home", [{ segment: "home", cache: true, layout, body: readSelf }, signin]);
+    await drawnWithin(500);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/signin");
+
+    session.isSignedIn = true;
+    act(() => void client.router.push("/home"));
+    await drawnWithin(300);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/home");
+    expect(isErrorShown(frame.container)).toBe(false);
+    expect(frame.container.textContent).toContain("home");
+  });
+
+  test("a page that fails with no move under way shows its error and logs it once", async () => {
+    const frame = mountFrame("/en/home", [{ segment: "home", layout: async () => {}, body: readSelf }, signin]);
+    await drawnWithin(200);
+    expect(isErrorShown(frame.container)).toBe(true);
+    expect(errors).toHaveBeenCalledTimes(1);
+  });
+
+  test("a back while its redirect is on the way leaves the page, which would stay blank, for the one under it", async () => {
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      {
+        segment: "home",
+        transition: "stack",
+        guard: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          client.router.redirect("/signin");
+        },
+      },
+      { segment: "signin", drawsAfterMs: 1_500 },
+    ]);
+    act(() => void client.router.push("/home"));
+    await drawnWithin(900);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/home");
+
+    act(() => void client.router.back());
+    await drawnWithin(900);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/feed");
+    expect(frame.stack()?.[0]).toBe("/en/feed");
+  });
+
+  test("a back with no page under the one that redirected lets the redirect go on", async () => {
+    const frame = mountFrame("/en/home", [
+      { segment: "home", guard: () => client.router.redirect("/signin") },
+      { segment: "signin", drawsAfterMs: 300 },
+    ]);
+    await elapse(100);
+    act(() => void client.router.back());
+    await drawnWithin(700);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/signin");
+    expect(frame.container.textContent).toContain("signin");
+  });
+
+  test("a second move made while the first page's guard still runs never ends on a blank page", async () => {
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      {
+        segment: "home",
+        transition: "stack",
+        guard: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 700));
+        },
+      },
+      { segment: "news" },
+    ]);
+    act(() => void client.router.push("/home"));
+    await elapse(100);
+    act(() => void client.router.push("/news"));
+    await drawnWithin(900);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/news");
+    expect(frame.container.textContent).toContain("news");
+
+    act(() => void client.router.back());
+    await drawnWithin(900);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/home");
+    expect(frame.container.textContent).toContain("home");
   });
 });
 
