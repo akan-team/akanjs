@@ -781,6 +781,26 @@ describe("AkanApp", () => {
     );
   }, 25_000);
 
+  test("a second gateway in the same folder sweeps a dead run's socket and leaves the first one's alone", async () => {
+    const { serverPath, runtimeDir } = await makeRoot("akan-app-overlap-");
+    await writeOkChild(serverPath, "first");
+    const options = { replica: 1, runtimeDir, wsBasePort: 0 };
+    const dead = path.join(runtimeDir, "akan-child-deadbeef-00.sock");
+
+    await withApp(serverPath, options, async (port) => {
+      await waitForReady(port);
+      await Bun.write(dead, "");
+      await withApp(serverPath, options, async (secondPort) => {
+        await waitForReady(secondPort);
+        expect(await Bun.file(dead).exists()).toBe(false);
+        for (let idx = 0; idx < 3; idx += 1)
+          expect(await fetch(`http://127.0.0.1:${port}/`).then((res) => res.text())).toBe("first");
+        expect((await waitForReady(port)).children[0]?.restartCount).toBe(0);
+      });
+      expect(await fetch(`http://127.0.0.1:${port}/`).then((res) => res.text())).toBe("first");
+    });
+  }, 20_000);
+
   test("restarts a ready child when its unix upstream stops accepting connections", async () => {
     const { root, serverPath, runtimeDir } = await makeRoot("akan-app-upstream-");
     const counterPath = path.join(root, "counter.txt");
