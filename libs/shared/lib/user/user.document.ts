@@ -240,11 +240,14 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     accountId: string,
     verifies: cnst.Verify["value"][],
     droppedVerify?: cnst.Verify["value"],
+    dropsPassword = false,
   ) {
     await this.User.updateMany({ accountId, status: "prepare" }, ({ unset, pull }) =>
       droppedVerify ? { accountId: unset(), verifies: pull(droppedVerify) } : { accountId: unset() },
     );
-    const { modifiedCount } = await this.User.updateOne({ id: userId }, { accountId, verifies });
+    const { modifiedCount } = await this.User.updateOne({ id: userId }, ({ unset }) =>
+      dropsPassword ? { accountId, verifies, password: unset() } : { accountId, verifies },
+    );
     return !!modifiedCount;
   }
   async setPasswordInPrepareUser(userId: string, accountId: string, password: string) {
@@ -332,11 +335,13 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     if (userExists) throw new Err("user.error.accountIdAlreadyExists");
     await this.signChallenge.assertResignable(accountId, resignupDays);
     const verifies = await this.verifiesKeptOnAccountId(userId, accountId);
+    //? Whoever opened the draft may have typed its password; the provider vouches for the person signing in, not for that.
     return await this.claimAccountId(
       userId,
       accountId,
-      [...verifies.filter((verify) => verify !== ssoType), ssoType],
+      [...verifies.filter((verify) => verify !== ssoType && verify !== "password"), ssoType],
       ssoType,
+      true,
     );
   }
   // A provider whose identifier for an account changed: the row moves onto the new id once, only if it signed up with

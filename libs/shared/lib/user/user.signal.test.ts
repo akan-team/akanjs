@@ -1055,6 +1055,26 @@ describe("SSO Sign-up", () => {
     expect(await verifiesOf(sso.prepareUserId)).toContain("github");
   });
 
+  it("drops a password typed into a draft when the draft takes a provider's identity, under a new id or the same one", async () => {
+    const hashOf = async (userId: string) =>
+      ((await userService.userModel.User.pickById(userId, { password: true })) as { password?: string }).password ??
+      null;
+    for (const takesSameId of [false, true]) {
+      const { userId, signupToken } = await fetch.generatePrepareUser(null);
+      const typed = userSpec.testEmail();
+      await fetch.setAccountIdInPrepareUser(userId, typed, signupToken);
+      await fetch.setPasswordInPrepareUser(userId, typed, "planted-pw-1234", signupToken);
+      expect(await hashOf(userId)).toBeTruthy();
+      const ssoAccountId = takesSameId ? typed : userSpec.testEmail();
+      await userService.userModel.setSsoInPrepareUser(userId, ssoAccountId, "google");
+      expect([takesSameId, await hashOf(userId)]).toEqual([takesSameId, null]);
+      expect(await verifiesOf(userId)).toEqual(["google"]);
+      await userService.activateUserByAdmin(userId);
+      const stranger = fetch.clone() as typeof sharedFetch;
+      await expect(stranger.signinWithPassword(ssoAccountId, "planted-pw-1234")).rejects.toThrow(/invalidCredentials/);
+    }
+  });
+
   it("drops the first provider's verify when a draft signs in with a second one", async () => {
     const first = await ssoSignin("github", githubAccountId());
     if (!first.prepareUserId) throw new Error("the sign-in opened no draft");
