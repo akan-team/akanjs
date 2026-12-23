@@ -17,6 +17,11 @@ const codesOf = (serverSecret = "server-secret-a") => {
     delete: async (topic: string, key: string) => {
       store.delete(keyOf(topic, key));
     },
+    getDel: async (topic: string, key: string) => {
+      const value = store.get(keyOf(topic, key));
+      store.delete(keyOf(topic, key));
+      return value;
+    },
     incr: async (topic: string, key: string, by = 1) => {
       const sum = Number(store.get(keyOf(topic, key)) ?? 0) + by;
       store.set(keyOf(topic, key), sum);
@@ -39,6 +44,25 @@ describe("SignCode phone codes", () => {
     await expect(codes.isPhoneCodeValid("u1", phone, purpose, "654321")).rejects.toThrow(/tooManyCodeFailures/);
     await codes.registerPhoneCode("u2", phone, purpose, "123456");
     expect(await codes.isPhoneCodeValid("u2", phone, purpose, "123456")).toBe(true);
+  });
+
+  test("guesses sent together get no more tries than one after another", async () => {
+    const { codes } = codesOf();
+    await codes.registerPhoneCode("u1", phone, purpose, "000500");
+    const answers = await Promise.allSettled(
+      Array.from({ length: 1_000 }, (_, value) =>
+        codes.isPhoneCodeValid("u1", phone, purpose, String(value).padStart(6, "0")),
+      ),
+    );
+    expect(answers.filter(({ status }) => status === "fulfilled")).toHaveLength(SignCode.maxCodeFails);
+    expect(answers.some((answer) => answer.status === "fulfilled" && answer.value)).toBe(false);
+  });
+
+  test("a right code sent twice at once is accepted once", async () => {
+    const { codes } = codesOf();
+    await codes.registerPhoneCode("u1", phone, purpose, "123456");
+    const answers = await Promise.all([1, 2, 3].map(() => codes.isPhoneCodeValid("u1", phone, purpose, "123456")));
+    expect(answers.filter(Boolean)).toHaveLength(1);
   });
 
   test("a wrong code counts one miss and a code for another number never verifies", async () => {
@@ -100,6 +124,14 @@ describe("SignCode email codes", () => {
     expect(await codes.isEmailCodeValid("u1", accountId, "123456")).toBe(true);
     expect(await codes.isEmailCodeValid("u1", accountId, "123456")).toBe(false);
     expect(await codes.isEmailCodeValid("u1", accountId, "654321", "address")).toBe(true);
+  });
+
+  test("codes asked for together stop at five an hour", async () => {
+    const { codes } = codesOf();
+    const asked = await Promise.allSettled(
+      Array.from({ length: 20 }, () => codes.registerEmailCode("u1", accountId, "123456")),
+    );
+    expect(asked.filter(({ status }) => status === "fulfilled")).toHaveLength(5);
   });
 
   test("a code mailed by the build before the HMAC answers as wrong", async () => {

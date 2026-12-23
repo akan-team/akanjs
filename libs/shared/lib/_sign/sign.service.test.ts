@@ -251,8 +251,8 @@ describe("SignService password sign-in", () => {
     Object.defineProperty(userModel, "findByAccountId", { value: async () => stored });
     Object.defineProperty(userModel, "signChallenge", {
       value: {
-        isSigninLocked: async () => false,
-        failSignin: async (accountId: string) => {
+        takeSigninTry: async (accountId: string) => ({ accountId, ip: null, callerTries: 1, accountTries: 1 }),
+        failSignin: ({ accountId }: { accountId: string }) => {
           failed.push(accountId);
         },
       },

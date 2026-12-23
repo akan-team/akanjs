@@ -9,6 +9,7 @@ export type EmailCodePurpose = "accountId" | "address";
 //? A bare hash of six digits is reversed from a copied cache in a million tries, so the digest is keyed (JWT secret).
 export class SignCode {
   static readonly maxCodeFails = 10;
+  static readonly #maxEmailCodesPerHour = 5;
   static readonly #keyLabel = "akan-shared-sign-code-hmac-v1";
   readonly #cache: CacheDatabase;
   readonly #key: Buffer;
@@ -33,9 +34,8 @@ export class SignCode {
     emailCode: string,
     purpose: EmailCodePurpose = "accountId",
   ) {
-    const sendNum = (await this.#cache.get<number>("emailCodeSends", accountId)) ?? 0;
-    if (sendNum >= 5) throw new Err("user.error.tooManyEmailCodes");
-    await this.#cache.set("emailCodeSends", accountId, sendNum + 1, { expireAt: dayjs().add(1, "hour") });
+    const sendNum = await this.#cache.incr("emailCodeSends", accountId, 1, { expireAt: dayjs().add(1, "hour") });
+    if (sendNum > SignCode.#maxEmailCodesPerHour) throw new Err("user.error.tooManyEmailCodes");
     const slot = SignCode.#emailCodeSlotOf(userId, purpose);
     await this.#cache.set("emailCode", slot, this.#digestOf("emailCode", slot, accountId, emailCode), {
       expireAt: dayjs().add(10, "minute"),
@@ -51,17 +51,16 @@ export class SignCode {
     return await this.#checkCode("emailCode", slot, slot, this.#digestOf("emailCode", slot, accountId, emailCode));
   }
   // Misses count for a day however many codes were sent, so asking for a fresh code never resets the guesses.
+  //? Security: a try is counted before it is compared, or guesses sent together would all read the count from before
+  //? them; and a code is taken as it is accepted, so of two sent together one is.
   async #checkCode(topic: "phoneCode" | "emailCode", slot: string, failKey: string, answer: string) {
-    const fails = Number((await this.#cache.get<number>("codeFails", failKey)) ?? 0);
-    if (fails >= SignCode.maxCodeFails) throw new Err("user.error.tooManyCodeFailures");
     const stored = await this.#cache.get<string>(topic, slot);
     //? A pre-HMAC `<holder>:<sha256>` value is longer than a digest: answered as a wrong code, left uncounted.
     if (typeof stored === "string" && stored.length !== answer.length) return false;
-    if (typeof stored !== "string" || !timingSafeEqual(Buffer.from(stored), Buffer.from(answer))) {
-      await this.#cache.incr("codeFails", failKey, 1, { expireAt: dayjs().add(1, "day") });
-      return false;
-    }
-    await this.#cache.delete(topic, slot);
+    const tries = await this.#cache.incr("codeFails", failKey, 1, { expireAt: dayjs().add(1, "day") });
+    if (tries > SignCode.maxCodeFails) throw new Err("user.error.tooManyCodeFailures");
+    if (typeof stored !== "string" || !timingSafeEqual(Buffer.from(stored), Buffer.from(answer))) return false;
+    if ((await this.#cache.getDel<string>(topic, slot)) !== stored) return false;
     await this.#cache.delete("codeFails", failKey);
     return true;
   }
