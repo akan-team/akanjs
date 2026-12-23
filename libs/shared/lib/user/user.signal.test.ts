@@ -257,6 +257,15 @@ describe("User Credentials", () => {
     await expect(fetch.signinWithPassword(accountId ?? "", newPassword)).rejects.toThrow(/invalidCredentials/);
   });
 
+  it("refuses an agent's token at removing its own user, while the person still can", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const userService = await liveUserService(agent);
+    const userAgentFetch = await agentFetchOf(userService, agent.accessToken.jwt);
+    await expect(userAgentFetch.removeUser(agent.user.id)).rejects.toThrow(/Person|noAuthenticationAccount/);
+    expect((await agent.fetch.getSelf())?.id).toBe(agent.user.id);
+    expect((await agent.fetch.removeUser(agent.user.id)).id).toBe(agent.user.id);
+  });
+
   it("refuses a sign-up that proved no identity", async () => {
     const accountId = userSpec.testEmail();
     const { userId, signupToken } = await fetch.generatePrepareUser(null);

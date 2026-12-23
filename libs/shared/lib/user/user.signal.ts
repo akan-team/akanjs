@@ -37,7 +37,16 @@ export class UserInternal extends internal(srv.user, ({ cron }) => ({
 
 export class UserSlice extends slice(
   srv.user,
-  { guards: { root: Staff, get: Public, cru: SelfOrAdmin, create: Admin, update: [SelfOrAdmin, OwnImages] } },
+  {
+    guards: {
+      root: Staff,
+      get: Public,
+      cru: SelfOrAdmin,
+      create: Admin,
+      update: [SelfOrAdmin, OwnImages],
+      remove: [SelfOrAdmin, Person],
+    },
+  },
   () => ({}),
 ) {}
 
