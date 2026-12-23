@@ -329,6 +329,8 @@ export class RscRenderer {
       this.#send({ type: "ready" });
     } catch (error) {
       this.#logger.error(`init failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+      //? The host ends this process on reading the error, and queued log records would go with it.
+      this.#logForwarder.flush();
       this.#send({
         type: "error",
         requestId: "__init__",
