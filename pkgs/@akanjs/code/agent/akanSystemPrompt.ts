@@ -34,7 +34,7 @@ export const akanSystemPrompt = (profile: CodeAgentProfile, model?: { provider: 
   if (profile.tools.builtin.includes("write"))
     lines.push(
       "- Prefer `hashline_edit` with the `LINE#HH` anchors returned by `read` for surgical multi-hunk edits; fall back to `edit` only when needed.",
-      "- After editing, call `akan_verify` once. It runs sync, lint, typecheck, a fast build and the SSR check over what the working tree changed; never run `akan lint`, `akan typecheck` or `akan build` separately. A turn that edits and does not verify is not finished.",
+      "- After editing, call `akan_verify` once. It runs sync, lint, typecheck, a check that each server can start, a fast build and the SSR check over what the working tree changed; never run `akan lint`, `akan typecheck` or `akan build` separately. A turn that edits and does not verify is not finished.",
     );
   else
     lines.push(

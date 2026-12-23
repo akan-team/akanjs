@@ -63,6 +63,36 @@ export class CascadeRunner {
     this.#report();
   }
 
+  /** What `seal` would refuse, read before any service is live. */
+  unmountedTargets(): { refName: string; reason: string }[] {
+    return [...this.#modules].flatMap(([refName, { constant }]) => {
+      const { removeRef, removeWith } = constant.full.cascade;
+      const removed = [...removeRef].map(([key, modelRef]) => {
+        const target = ConstantRegistry.getRefName(modelRef);
+        return { refName, target, reason: CascadeRunner.#unmountedRef(refName, key, target) };
+      });
+      const owners = [...removeWith]
+        .filter(([, path]) => !path.anyOwner && !path.typeValues.length)
+        .map(([key, path]) => {
+          const target = CascadeRunner.#ownerOf(path);
+          return { refName, target, reason: CascadeRunner.#unmountedOwner(refName, key, target) };
+        });
+      return [...removed, ...owners].filter(({ target }) => !this.#modules.has(target));
+    });
+  }
+
+  static #unmountedRef(refName: string, key: string, target: string) {
+    return `Cascade field "${refName}.${key}" removes "${target}", which this app does not mount`;
+  }
+
+  static #unmountedOwner(refName: string, key: string, owner: string) {
+    return `Cascade field "${refName}.${key}" is owned by "${owner}", which this app does not mount`;
+  }
+
+  static #ownerOf(path: CascadeWithPath) {
+    return path.refName ?? ConstantRegistry.getRefName(path.modelRef as never);
+  }
+
   async run(refName: string, doc: Record<string, unknown>) {
     const plan = this.#plans.get(refName);
     if (!plan) return;
@@ -153,12 +183,8 @@ export class CascadeRunner {
   #collectRefEdges(refName: string, mod: CascadeModule) {
     return [...mod.constant.full.cascade.removeRef].map(([key, modelRef]) => {
       const target = ConstantRegistry.getRefName(modelRef);
-      if (!this.#modules.has(target)) {
-        throw new AkanError(
-          "invalidCascade",
-          `Cascade field "${refName}.${key}" removes "${target}", which this app does not mount`,
-        );
-      }
+      if (!this.#modules.has(target))
+        throw new AkanError("invalidCascade", CascadeRunner.#unmountedRef(refName, key, target));
       return { key, refName: target };
     });
   }
@@ -185,13 +211,9 @@ export class CascadeRunner {
       }
       return mounted;
     }
-    const owner = path.refName ?? ConstantRegistry.getRefName(path.modelRef as never);
-    if (!this.#modules.has(owner)) {
-      throw new AkanError(
-        "invalidCascade",
-        `Cascade field "${childRef}.${key}" is owned by "${owner}", which this app does not mount`,
-      );
-    }
+    const owner = CascadeRunner.#ownerOf(path);
+    if (!this.#modules.has(owner))
+      throw new AkanError("invalidCascade", CascadeRunner.#unmountedOwner(childRef, key, owner));
     return [owner];
   }
 

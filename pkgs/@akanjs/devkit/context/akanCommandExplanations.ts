@@ -14,7 +14,7 @@ const explanations: Record<string, string> = {
   "add-enum-field":
     "`akan add-enum-field --app <app-or-lib> --module <module> --field <field> --values a,b --format json` adds an enum field to source constant/dictionary files without editing generated files.",
   verify:
-    "`akan verify [<app-or-lib-or-pkg>]` syncs, lints, typechecks and fast-builds what git reports as changed in one run, printing one line per problem; run it instead of lint, typecheck and build in turn.",
+    "`akan verify [<app-or-lib-or-pkg>]` syncs, lints, typechecks and fast-builds what git reports as changed and checks that each app's server can start, in one run, printing one line per problem; run it instead of lint, typecheck and build in turn.",
   sync: "`akan sync <app-or-lib>` refreshes generated Akan files from source conventions.",
   lint: "`akan lint <app-or-lib-or-pkg>` formats with `bun fmt` and lints with `bun lint` after preparing generated files.",
   typecheck:

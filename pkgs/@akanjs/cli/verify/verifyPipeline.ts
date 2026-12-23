@@ -19,6 +19,7 @@ import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
 import { VerifyScope, type VerifyTarget } from "./verifyScope";
+import { VerifyServerStart } from "./verifyServerStart";
 
 export interface VerifyPipelineOptions {
   lintOnly?: boolean;
@@ -92,15 +93,21 @@ export class VerifyPipeline {
           { repeat: repeatComments },
         )),
       );
+    //? Every app of the scope, one that only uses an edited lib as well: two layers can each be right and clash together.
+    const servers = scope.targets.filter((target) => target.type === "app");
+    if (!lintOnly && servers.length) {
+      if (this.#clean)
+        await this.#each("server", servers, (target) => this.#server(target), VerifyPipeline.#concurrency);
+      else this.#skip("server");
+    }
     const apps = edited.filter((target) => target.type === "app");
-    const clean = !this.#diagnostics.some((diagnostic) => diagnostic.severity === "error");
     if (!lintOnly && build && apps.length) {
-      if (clean) await this.#each("build", apps, (target) => this.#build(target));
+      if (this.#clean) await this.#each("build", apps, (target) => this.#build(target));
       else this.#skip("build");
     }
     if (!lintOnly && scope.touchesTsx) await this.#each("ssr", [null], () => this.#ssr(scope));
     return {
-      ok: !this.#diagnostics.some((diagnostic) => diagnostic.severity === "error"),
+      ok: this.#clean,
       targets: scope.targets.map((target) => target.name),
       ms: Math.round(performance.now() - startedAt),
       steps: [...this.#steps.values()],
@@ -150,6 +157,10 @@ export class VerifyPipeline {
 
   #failed(name: VerifyStepName) {
     return this.#steps.get(name)?.status === "fail";
+  }
+
+  get #clean() {
+    return !this.#diagnostics.some((diagnostic) => diagnostic.severity === "error");
   }
 
   async #sync(target: VerifyTarget): Promise<StepOutcome> {
@@ -243,6 +254,10 @@ export class VerifyPipeline {
       if (error instanceof TypecheckFailure) return { diagnostics: VerifyDiagnostics.fromTypecheck(error.records) };
       throw error;
     }
+  }
+
+  async #server(target: VerifyTarget): Promise<StepOutcome> {
+    return { diagnostics: await VerifyServerStart.check(AppExecutor.from(this.#workspace, target.name)) };
   }
 
   async #build(target: VerifyTarget): Promise<StepOutcome> {

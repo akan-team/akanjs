@@ -7,7 +7,7 @@ import type { MaintainabilityReport } from "../quality/maintainabilityReport";
 import type { QualityWarning } from "../quality/qualityScanner";
 import type { TypecheckRecord } from "../typecheck/typeChecker";
 
-export type VerifyStepName = "sync" | "lint" | "typecheck" | "build" | "ssr";
+export type VerifyStepName = "sync" | "lint" | "typecheck" | "server" | "build" | "ssr";
 
 export interface VerifyDiagnostic {
   step: VerifyStepName;

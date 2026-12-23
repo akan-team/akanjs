@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdir, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -13,11 +13,14 @@ import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyPipeline } from "./verifyPipeline";
 import { VerifyReport } from "./verifyReport";
 import { VerifyScope } from "./verifyScope";
+import { VerifyServerStart } from "./verifyServerStart";
 
 const repoRoot = path.resolve(import.meta.dir, "../../../..");
 const roots: string[] = [];
+const spies: { mockRestore: () => void }[] = [];
 
 afterEach(async () => {
+  for (const spy of spies.splice(0)) spy.mockRestore();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -30,6 +33,13 @@ const linted = async (root: string) => {
     'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.compose(akan.base, akan.typeAware);\n',
   );
   await writeText(path.join(root, FmtConfig.file), FmtConfig.block());
+};
+
+//? A sync writes the server of a real app, which loads akanjs: a temporary workspace has none to resolve.
+const serverStarts = () => {
+  const check = spyOn(VerifyServerStart, "check").mockResolvedValue([]);
+  spies.push(check);
+  return check;
 };
 
 const brokenPackage = async () => {
@@ -207,6 +217,7 @@ describe("VerifyPipeline", () => {
 
   test("warns of a route over its JS budget or with no entry, which only akan build --check-budget fails on", async () => {
     const { root, workspace } = await createTempApp("demo");
+    serverStarts();
     await linted(root);
     const changed = "apps/demo/common/value.ts";
     await writeText(path.join(root, changed), "export const value = 1;\n");
@@ -297,5 +308,55 @@ describe("VerifyPipeline", () => {
     expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
       "apps/demo/main.ts:2:14 TS2322 Type 'string' is not assignable to type 'number'.",
     ]);
+  }, 60_000);
+
+  test("asks each app of the scope whether its server starts, one that only uses the edited lib as well, and builds none that does not", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    const check = serverStarts().mockResolvedValue([
+      {
+        step: "server",
+        file: "apps/demo/server.ts",
+        line: 0,
+        col: 0,
+        code: "akan.server.start",
+        severity: "error",
+        message: "The server of demo would not start: clash",
+      },
+    ]);
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/main.ts"), 'export { port } from "@libs/util";\n');
+    await writeJson(path.join(root, "libs/util/package.json"), { name: "util", version: "1.0.0", dependencies: {} });
+    await writeJson(path.join(root, "libs/util/tsconfig.json"), {});
+    await writeText(path.join(root, "libs/util/akan.config.ts"), "export default {};\n");
+    await mkdir(path.join(root, "libs/util/lib/__scalar"), { recursive: true });
+    await writeText(path.join(root, "libs/util/index.ts"), "export const port = 8282;\n");
+    const builds: unknown[] = [];
+    const applicationRunner = {
+      typecheck: async () => undefined,
+      typecheckLibrary: async () => undefined,
+      build: async (_app: unknown, options: unknown) => builds.push(options),
+    } as unknown as ApplicationRunner;
+    const names = { apps: ["demo"], libs: ["util"], pkgs: [] };
+    const run = async (file: string) =>
+      await new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner).run(
+        VerifyScope.resolve([{ code: "??", file }], names),
+      );
+
+    const lib = await run("libs/util/index.ts");
+    expect(check.mock.calls.map(([app]) => app.name)).toEqual(["demo"]);
+    expect(lib.ok).toBe(false);
+    expect(VerifyReport.text(lib).split("\n").slice(1)).toEqual([
+      "apps/demo/server.ts akan.server.start The server of demo would not start: clash",
+    ]);
+
+    const app = await run("apps/demo/main.ts");
+    expect(Object.fromEntries(app.steps.map((step) => [step.name, step.status]))).toEqual({
+      sync: "pass",
+      lint: "pass",
+      typecheck: "pass",
+      server: "fail",
+      build: "skip",
+    });
+    expect(builds).toEqual([]);
   }, 60_000);
 });
