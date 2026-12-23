@@ -1916,6 +1916,7 @@ export declare class WebSocketExecutionContext<Appended = unknown> {
     makeResponse(result: unknown, endpointInfo: EndpointInfo): Response;
     on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
     off: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
+    succeed(before: WebSocketExecutionContext): void;
 }
 
 export type WebsocketAuthAck = {
