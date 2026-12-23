@@ -1,4 +1,4 @@
-import { parseAkanI18nEnv } from "akanjs/common";
+import { parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
 
 import { ModelDictInfo, ScalarDictInfo } from "./dictInfo";
 import type { DictModule } from "./locale";
@@ -67,6 +67,15 @@ export class DictionaryRegistry {
     for (const models of Object.values(root))
       for (const [refName, node] of Object.entries(models)) DictionaryRegistry.#collectKeys(refName, node, keys);
     return [...keys].sort();
+  }
+
+  static hasKey(key: string): boolean {
+    const [refName = "", ...path] = key.split(".");
+    return DictionaryRegistry.getLanguages().some((language) => {
+      const model = DictionaryRegistry.#roots.findLast((root) => root[language]?.[refName])?.[language]?.[refName];
+      const node = path.length ? pathGetLoose(path.join("."), model, ".") : model;
+      return DictionaryRegistry.#isNode(node) && typeof node.t === "string";
+    });
   }
 
   /** Test-only reset; the registry is module-level global state. */
