@@ -574,16 +574,17 @@ describe("FontOptimizer split", () => {
     );
     await writeFile(path.join(cwdPath, "letters.txt"), "é");
     const { files } = await optimize(app);
-    expect(await lettersOf(files[0])).toBe(`${latin}é`);
+    expect(await lettersOf(files[0])).toBe(`${latin}\u00adé`);
   });
 
-  test("stays one file under the declared URL when no letter is left for the second", async () => {
-    const { app } = await makeApp(layoutWith(`\n    split: "auto",`));
+  test("stays one file under the declared URL when no letter is left for the second, and says so", async () => {
+    const { app, warnings } = await makeApp(layoutWith(`\n    split: "auto",`));
     const { css, files, fonts, splitSrcs } = await optimize(app);
     expect(files).toHaveLength(1);
     expect(`/_akan/fonts/${path.basename(files[0])}`).toBe(getFontFaces(fonts[0])[0].optimizedSrc);
     expect(css).not.toContain("unicode-range");
     expect(splitSrcs).toEqual({});
+    expect(warnings).toEqual([expect.stringContaining('add "ks-x-1001" to subsets')]);
   });
 
   test("a new letter in the source moves both files to new URLs, and any other edit reuses them", async () => {
