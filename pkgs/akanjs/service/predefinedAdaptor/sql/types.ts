@@ -243,6 +243,10 @@ export interface DocumentDatabaseOwner {
   readSteady?<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
   /** Runs `fn` as the only schema change: Postgres races two `CREATE … IF NOT EXISTS` into a duplicate-key error. */
   lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
+  /** Called once the indexes `table` declares are built. */
+  indexesBuilt?(table: string): Promise<void>;
+  /** The part of `table`'s rows that is live, between 0 and 1, or undefined while it is not known. */
+  liveShareOf?(table: string): number | undefined;
   hasTable?(table: string): Promise<boolean>;
   /** Whether `sql` is answered from an index alone, in the index's own order, without reading one stored row. */
   readsIndexOnly?(sql: string): Promise<boolean>;

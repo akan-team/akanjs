@@ -10,10 +10,24 @@ import type { LeadingNulls } from "./LeadingNulls";
 import type { QueryCompiler } from "./QueryCompiler";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
+import type { WholeRead } from "./WholeRead";
 
 interface PageTime {
   column: string;
   direction: 1 | -1;
+}
+
+export interface QueryScopeOptions {
+  table: string;
+  compiler: QueryCompiler;
+  dialect: SqlDialect;
+  leadingNulls?: LeadingNulls | null;
+  wholeRead?: WholeRead | null;
+}
+
+interface ReadScope extends DocumentScopeOptions {
+  /** Whether every match is read, where a page stops once it is full. */
+  isWhole?: boolean;
 }
 
 export class QueryScope {
@@ -24,12 +38,14 @@ export class QueryScope {
   readonly #compiler: QueryCompiler;
   readonly #dialect: SqlDialect;
   readonly #leadingNulls: LeadingNulls | null;
+  readonly #wholeRead: WholeRead | null;
 
-  constructor(table: string, compiler: QueryCompiler, dialect: SqlDialect, leadingNulls: LeadingNulls | null = null) {
+  constructor({ table, compiler, dialect, leadingNulls = null, wholeRead = null }: QueryScopeOptions) {
     this.#table = table;
     this.#compiler = compiler;
     this.#dialect = dialect;
     this.#leadingNulls = leadingNulls;
+    this.#wholeRead = wholeRead;
   }
 
   static isSteady(raws: string[]) {
@@ -91,7 +107,7 @@ export class QueryScope {
     return this.#dialect.name === "postgres" ? Math.sign(skip) * Math.round(Math.abs(skip)) : skip;
   }
 
-  safeQuery(query: DocumentQuery | undefined, operation: string, { withRemoved = false }: DocumentScopeOptions) {
+  safeQuery(query: DocumentQuery | undefined, operation: string, { withRemoved = false, isWhole = false }: ReadScope) {
     if (withRemoved) {
       const compiled = this.#compiler.compile(query ?? {});
       // The search mirror drops a row when it is removed, so the join would silently leave every removed row out.
@@ -105,13 +121,14 @@ export class QueryScope {
         "invalidQuery",
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
-    return this.#compiler.compile(documentQueryHelper.all(this.#live(query), query ?? {}));
+    return this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}));
   }
 
   //? SQLite is given no statistics, so it expects 10 rows from `"removedAt" IS NULL` on an index leading with it and
   //? reads every live row sooner than five ids by primary key. The `+` keeps that index out of a read by a list of ids.
-  #live(query: DocumentQuery | undefined) {
-    return this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)
+  #live(query: DocumentQuery | undefined, isWhole: boolean) {
+    return (this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)) ||
+      (isWhole && this.#wholeRead?.isTableScan(query))
       ? documentQueryHelper.raw(QueryScope.#liveUnindexed)
       : documentQueryHelper.empty("removedAt");
   }
@@ -127,7 +144,7 @@ export class QueryScope {
   }
 
   // An atomic write has no join for the search; ignoring it would widen the write to every other match.
-  writeQuery(query: DocumentQuery | undefined, operation: string, options: DocumentScopeOptions) {
+  writeQuery(query: DocumentQuery | undefined, operation: string, options: ReadScope) {
     const compiled = this.safeQuery(query, operation, options);
     if (compiled.joins.length)
       throw new DocumentStoreError(

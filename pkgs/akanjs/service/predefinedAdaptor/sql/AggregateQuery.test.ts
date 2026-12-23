@@ -26,7 +26,12 @@ class TallyDoc extends by(TallyFull) {}
 describe("AggregateQuery", () => {
   const dialect = new SqliteDialect();
   const compiler = new QueryCompiler(TallyDoc[FIELD_META], dialect, "tally", () => null);
-  const aggregates = new AggregateQuery("tally", dialect, compiler, new QueryScope("tally", compiler, dialect));
+  const aggregates = new AggregateQuery(
+    "tally",
+    dialect,
+    compiler,
+    new QueryScope({ table: "tally", compiler, dialect }),
+  );
   const recent = q.raw(`"createdAt" > (unixepoch() - 60) * 1000`);
   const asked = (query?: DocumentQuery) => [
     aggregates.count(query, {}).isSteady,

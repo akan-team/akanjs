@@ -15,6 +15,7 @@ import { PostgresUrl } from "./driver/postgresUrl";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
 import { PostgresInsightSession } from "./PostgresInsightSession";
+import { PostgresStatistics } from "./PostgresStatistics";
 import { PostgresSteadyCounts, type SteadyAnswer } from "./PostgresSteadyCounts";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
@@ -308,6 +309,20 @@ export class PostgresDatabase
       .prepare(`SELECT to_regclass($1) IS NOT NULL AS "exists"`)
       .get<{ exists: boolean }>(quoteIdent(table));
     return !!row?.exists;
+  }
+
+  async indexesBuilt(table: string) {
+    try {
+      await PostgresStatistics.gather(
+        () => this.getConnection(),
+        (alter) => this.lockSchema(alter),
+        table,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Statistics of ${table} were not set up, so a page of it may be sorted instead of read from its index: ${error instanceof Error ? error.message : error}`,
+      );
+    }
   }
 
   async hasValidIndex(name: string) {

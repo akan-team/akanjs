@@ -1,0 +1,240 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { ID, Int } from "akanjs/base";
+import { ConstantRegistry, via } from "akanjs/constant";
+import {
+  by,
+  createDocumentQueryHelper,
+  type DatabaseCls,
+  DatabaseRegistry,
+  DocumentSchema,
+  from,
+  into,
+} from "akanjs/document";
+import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
+import { SqlDocumentStore } from "./SqlDocumentStore";
+import type { SqliteDatabase } from "./SqliteDatabase";
+
+const q = createDocumentQueryHelper();
+
+class StatInput extends via((f) => ({
+  title: f(String),
+  code: f(String),
+  note: f(String),
+  owner: f(ID),
+  phase: f(String),
+  score: f(Int),
+  tags: f([String]),
+})) {}
+class StatObject extends via(StatInput, () => ({})) {}
+class StatLight extends via(StatObject, ["title"] as const, () => ({})) {}
+class StatFull extends via(StatObject, StatLight, () => ({})) {}
+class StatInsight extends via(StatFull, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) })) {}
+const statConstant = ConstantRegistry.buildModel("statRow", StatInput, StatObject, StatFull, StatLight, StatInsight, {
+  StatInput,
+  StatObject,
+  StatFull,
+  StatLight,
+  StatInsight,
+});
+class StatFilter extends from(StatFull, () => ({ query: {}, sort: {} })) {}
+class StatDoc extends by(StatFull) {}
+class StatModel extends into(StatDoc, StatFilter, statConstant, () => ({})) {}
+const statDatabase = DatabaseRegistry.buildModel(
+  "statRow",
+  StatInput as unknown as DatabaseCls<InstanceType<typeof StatInput>>,
+  StatDoc,
+  StatModel,
+  StatObject,
+  StatInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
+  StatFilter,
+);
+const schemaOf = () =>
+  new DocumentSchema()
+    .index({ removedAt: 1, createdAt: -1 })
+    .index({ removedAt: 1, score: -1, createdAt: -1 })
+    .index({ removedAt: 1, owner: 1, createdAt: -1 })
+    .index({ removedAt: 1, phase: 1, createdAt: -1 })
+    .index(
+      { removedAt: 1, title: 1 },
+      { name: "statRow_open", where: { phase: q.oneOf(["open", "it's (held), now"]) } },
+    )
+    .index({ code: 1 }, { unique: true })
+    .index({ tags: 1 });
+
+const rowCount = 4000;
+
+const byScore = { sort: { score: -1, createdAt: -1 }, limit: 20 } as const;
+const bootOn = async ({ database, dialect }: SqlDriver, schema = schemaOf()) => {
+  const store = new SqlDocumentStore(database, statConstant, statDatabase, schema, dialect);
+  await store.ensure();
+  return store;
+};
+const openFilled = async (kind: SqlDriverKind, removedOf: (idx: number) => boolean) => {
+  const driver = await ConformanceEnv.openSqlDriver(kind);
+  await bootOn(driver);
+  const rowOf = (idx: number) => [
+    idx.toString(16).padStart(24, "0"),
+    idx,
+    idx,
+    removedOf(idx) ? 10_000 + idx : null,
+    JSON.stringify({
+      title: `t${idx}`,
+      code: `c${idx}`,
+      note: `n${idx}`,
+      owner: `u${idx % 200}`,
+      phase: idx % 3 ? "open" : "done",
+      score: (idx * 7919) % 1000,
+      tags: [`g${idx % 50}`],
+    }),
+  ];
+  const batch = 500;
+  const values = new Array(batch).fill("(?, ?, ?, ?, ?)").join(", ");
+  await driver.database.transaction(async () => {
+    const insert = driver.database
+      .getConnection()
+      .prepare(`INSERT INTO "statRow" ("id", "createdAt", "updatedAt", "removedAt", "_doc") VALUES ${values}`);
+    for (let at = 0; at < rowCount; at += batch)
+      await insert.run(...Array.from({ length: batch }, (_, idx) => rowOf(at + idx)).flat());
+  });
+  if (kind === "sqlite") await (driver.database as SqliteDatabase).analyze();
+  else await driver.database.getConnection().execute(`ANALYZE "statRow"`);
+  return driver;
+};
+
+describe("statistics of a table with removed rows (sqlite)", () => {
+  let driver: SqlDriver;
+  const openStore = async (removedOf: (idx: number) => boolean) => {
+    driver = await openFilled("sqlite", removedOf);
+    return await bootOn(driver);
+  };
+  const planOf = async (run: () => Promise<unknown>) => await queryPlanOf(driver, (await sentQueries(driver, run))[0]);
+  const statisticsOf = async () =>
+    await driver.database
+      .getConnection()
+      .prepare(`SELECT "idx", "stat" FROM "sqlite_stat1" WHERE "tbl" = 'statRow' ORDER BY "idx"`)
+      .all<{ idx: string; stat: string }>();
+
+  afterEach(async () => {
+    await driver?.close();
+  });
+
+  for (const [name, removedOf] of [
+    ["a third removed", (idx: number) => idx % 3 === 1],
+    ["none removed", () => false],
+  ] as const) {
+    test(`with ${name}, a selective filter is read and sorted, and a wide one is not`, async () => {
+      const store = await openStore(removedOf);
+      expect(await planOf(() => store.find({ owner: "u7" }, byScore))).toContain("statRow_removedAt_owner_createdAt");
+      expect(await planOf(() => store.find({ phase: "open" }, byScore))).toContain("statRow_removedAt_score_createdAt");
+      expect(await planOf(() => store.find({ code: q.oneOf(["c3", "c6", "c9"]) }))).toContain("statRow_code_unique");
+    });
+
+    test(`with ${name}, the newest row and the newest of a wide filter come off the index of the sort`, async () => {
+      const store = await openStore(removedOf);
+      const newest = "statRow_removedAt_createdAt";
+      expect(await planOf(() => store.findOne({}))).toContain(newest);
+      expect(await planOf(() => store.findOne({ title: q.contains("t") }))).toContain(newest);
+      expect(await planOf(() => store.find({ title: q.contains("t") }, { limit: 20 }))).toContain(newest);
+    });
+  }
+
+  test("a count or a write no index narrows reads the table where most rows are live, and the live ones where few are", async () => {
+    const counted = (store: SqlDocumentStore) => [
+      () => store.count({ note: q.contains("99") }),
+      () => store.count({ tags: q.has("g3") }),
+      () => store.updateManyByQuery({ tags: q.has("g3") }, { title: "t" }, { touch: false }),
+    ];
+    const live = await openStore((idx) => idx % 5 === 0);
+    const plansOf = async (store: SqlDocumentStore) => {
+      const plans: string[] = [];
+      for (const run of counted(store)) plans.push(await planOf(run));
+      return plans;
+    };
+    for (const plan of await plansOf(live)) expect(plan).toMatch(/^SCAN statRow$/m);
+    expect(await live.count({ tags: q.has("g3") })).toBe(80);
+    expect(await planOf(() => live.count({}))).toContain("COVERING INDEX");
+    expect(await planOf(() => live.count({ owner: "u7" }))).toContain("statRow_removedAt_owner_createdAt");
+    await driver.close();
+
+    const removed = await openStore((idx) => idx % 10 !== 3);
+    for (const plan of await plansOf(removed)) expect(plan).toContain("(removedAt=?)");
+  });
+
+  test("an index a new release adds to a filled table has statistics once the boot is done", async () => {
+    await openStore(() => false);
+    driver = await driver.restart();
+    const store = await bootOn(driver, schemaOf().index({ removedAt: 1, code: 1 }));
+    const added = (await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_code");
+    expect(added?.stat).toBe("4000 736 1 live=100");
+    expect(await planOf(() => store.find({}, { limit: 20 }))).toContain("statRow_removedAt_createdAt");
+  });
+
+  test("the statistics count live rows alone, and a later boot leaves them", async () => {
+    await openStore((idx) => idx % 2 === 1);
+    const gathered = await statisticsOf();
+    expect(Object.fromEntries(gathered.map(({ idx, stat }) => [idx, stat]))).toEqual({
+      sqlite_autoindex_statRow_1: "4000 1",
+      statRow_code_unique: "4000 1",
+      statRow_open: expect.stringMatching(/^\d+ 520 1 live=50$/),
+      statRow_removedAt_createdAt: "4000 520 1 live=50",
+      statRow_removedAt_owner_createdAt: "4000 520 20 1 live=50",
+      statRow_removedAt_phase_createdAt: "4000 520 520 1 live=50",
+      statRow_removedAt_score_createdAt: "4000 520 4 1 live=50",
+      statRow_tags: "4000 80",
+    });
+    const kept = "4000 500 1 live=50";
+    await driver.database
+      .getConnection()
+      .execute(`UPDATE "sqlite_stat1" SET "stat" = ? WHERE "idx" = 'statRow_removedAt_createdAt'`, [kept]);
+    driver = await driver.restart();
+    await bootOn(driver);
+    expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_createdAt")?.stat).toBe(kept);
+  });
+});
+
+describe.skipIf(!ConformanceEnv.sqlDrivers("statistics").includes("postgres"))(
+  "statistics of a table with removed rows (postgres)",
+  () => {
+    let driver: SqlDriver;
+    const pagePlan = async (store: SqlDocumentStore, query = {}) =>
+      await queryPlanOf(driver, (await sentQueries(driver, () => store.find(query, byScore)))[0]);
+    const byScoreIndex = /using "statRow_removedAt_score_createdAt"/;
+
+    afterEach(async () => {
+      await driver?.close();
+    });
+
+    test("a page reads the index of its sort, not another one that leads with removedAt", async () => {
+      driver = await openFilled("postgres", (idx) => idx % 3 === 1);
+      expect(await pagePlan(await bootOn(driver))).toMatch(byScoreIndex);
+    });
+
+    test("a table an earlier release made and filled is told at the next boot, once", async () => {
+      driver = await openFilled("postgres", (idx) => idx % 3 === 1);
+      const connection = driver.database.getConnection();
+      const optionsOf = async () =>
+        await connection
+          .prepare(
+            `SELECT a.attoptions::text AS "options", s.n_distinct AS "distinct" FROM pg_attribute a JOIN pg_stats s ON s.tablename = 'statRow' AND s.attname = a.attname AND s.schemaname = current_schema() WHERE a.attrelid = to_regclass('"statRow"') AND a.attname = 'removedAt'`,
+          )
+          .get<{ options: string | null; distinct: number }>();
+      await connection.execute(`ALTER TABLE "statRow" ALTER COLUMN "removedAt" RESET (n_distinct)`);
+      await connection.execute(`ANALYZE "statRow" ("removedAt")`);
+      expect((await optionsOf())?.distinct).not.toBe(1);
+      const store = await bootOn(driver);
+      expect(await optionsOf()).toEqual({ options: expect.stringContaining("n_distinct=1"), distinct: 1 });
+      expect(await pagePlan(store)).toMatch(byScoreIndex);
+    });
+
+    test("a list of one value reads a page as that value does", async () => {
+      driver = await openFilled("postgres", (idx) => idx % 3 === 1);
+      const store = await bootOn(driver);
+      const pageOf = async (query: Parameters<typeof store.find>[0]) =>
+        await queryPlanOf(driver, (await sentQueries(driver, () => store.find(query, { limit: 20 })))[0]);
+      const plan = await pageOf({ phase: q.oneOf(["open"]) });
+      expect(plan).toContain("statRow_removedAt_phase_createdAt");
+      expect(plan).not.toMatch(/(?<!Incremental )Sort {2}\(/);
+    });
+  },
+);

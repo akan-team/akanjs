@@ -77,6 +77,6 @@ export class LeadingNulls {
     const operands = Array.isArray(value) ? value : [value];
     if (this.#compiler.pathKind(path) === "text" && !operands.every((operand) => typeof operand === "string"))
       return null;
-    return op === "eq" ? "value" : "part";
+    return op === "eq" || (op === "oneOf" && operands.length === 1 && operands[0] !== null) ? "value" : "part";
   }
 }
