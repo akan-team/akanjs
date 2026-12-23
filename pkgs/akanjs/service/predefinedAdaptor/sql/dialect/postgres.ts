@@ -142,8 +142,8 @@ export class PostgresDialect implements SqlDialect {
   missing(path: string): SqlFrag {
     return { sql: `${this.#jsonb(path)} IS NULL`, params: [] };
   }
-  empty(path: string): SqlFrag {
-    return { sql: `(${this.#jsonb(path)} IS NULL OR jsonb_typeof(${this.#jsonb(path)}) = 'null')`, params: [] };
+  empty(path: string, kind: PathKind = "json"): SqlFrag {
+    return this.eq(path, null, kind);
   }
   // `@>` on a missing value is NULL where SQLite's `EXISTS` says false; the `AND` fixes that and keeps the GIN index.
   arrayHas(path: string, value: unknown): SqlFrag {

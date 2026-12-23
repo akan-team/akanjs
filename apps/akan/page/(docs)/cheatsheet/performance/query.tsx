@@ -210,7 +210,10 @@ export default page()
           en: "The key is absent from the stored JSON. Use it only for rows older than the field.",
           ko: "저장된 JSON에 key가 없습니다. field보다 먼저 쓰인 행을 찾을 때만 씁니다.",
         }),
-        example: sqlOf(`q.missing("deletedAt")`, `json_type(_doc, '$.deletedAt') IS NULL`),
+        example: sqlOf(
+          `q.missing("deletedAt")`,
+          `json_extract(_doc, '$.deletedAt') IS NULL AND json_type(_doc, '$.deletedAt') IS NULL`,
+        ),
       },
       {
         name: "q.empty",
@@ -218,10 +221,7 @@ export default page()
           en: "Has no value: the key is absent or holds `null`.",
           ko: "값이 없습니다. key가 없거나 `null`을 담고 있습니다.",
         }),
-        example: sqlOf(
-          `q.empty("assignee")`,
-          `json_type(_doc, '$.assignee') IS NULL OR json_type(_doc, '$.assignee') = 'null'`,
-        ),
+        example: sqlOf(`q.empty("assignee")`, `json_extract(_doc, '$.assignee') IS NULL`),
       },
     ];
 

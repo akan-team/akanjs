@@ -317,14 +317,14 @@ q.exists("assignee")
 
 ```ts
 q.missing("deletedAt")
-// → json_type(_doc, '$.deletedAt') IS NULL
+// → json_extract(_doc, '$.deletedAt') IS NULL AND json_type(_doc, '$.deletedAt') IS NULL
 ```
 
 ### q.empty
 
 ```ts
 q.empty("assignee")
-// → json_type(_doc, '$.assignee') IS NULL OR json_type(_doc, '$.assignee') = 'null'
+// → json_extract(_doc, '$.assignee') IS NULL
 ```
 
 ### q.has

@@ -70,8 +70,8 @@ export class LeadingNulls {
   }
 
   #testOf(path: string, { op, value }: DocumentOperatorNode): IndexTest | null {
-    if (op === "eq" && value === null) return "null";
-    if (op === "empty" || op === "missing") return baseDocumentColumns.has(path) ? "null" : null;
+    if (op === "empty" || (op === "eq" && value === null)) return "null";
+    if (op === "missing") return baseDocumentColumns.has(path) ? "null" : null;
     if (op !== "eq" && !LeadingNulls.#parts.has(op)) return null;
     //? Against an operand that is not a string, a declared string compares as jsonb, which its index is not built on.
     const operands = Array.isArray(value) ? value : [value];
