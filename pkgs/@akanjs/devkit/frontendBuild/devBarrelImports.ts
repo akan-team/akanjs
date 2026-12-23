@@ -117,6 +117,21 @@ export class DevBarrelImports {
     return Bun.hash(narrowed ?? "").toString(36);
   }
 
+  /** The barrels one of whose files moved, by mtime or by name in `saved`, since they were stamped. */
+  static movedIn(
+    barrels: Record<string, CsrDevBarrelStamp>,
+    paths: CsrDevPaths,
+    saved: ReadonlySet<string> = new Set(),
+  ): string[] {
+    return Object.entries(barrels)
+      .filter(([, { read }]) =>
+        Object.entries(read).some(
+          ([id, mtimeMs]) => saved.has(id) || CsrDevPaths.mtimeOf(paths.fileOf(id)) !== mtimeMs,
+        ),
+      )
+      .map(([barrel]) => barrel);
+  }
+
   async stamps(barrels: Iterable<string>, idOf: (file: string) => string): Promise<Record<string, CsrDevBarrelStamp>> {
     const stamped = await Promise.all(
       [...barrels].map(async (barrel) => {

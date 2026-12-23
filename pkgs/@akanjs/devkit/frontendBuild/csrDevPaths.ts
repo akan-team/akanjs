@@ -6,6 +6,7 @@ export class CsrDevPaths {
   static readonly stubPrefix = "stub:";
   static readonly emptyStubPrefix = "stub:empty:";
   static readonly vendorPrefix = "vendor:";
+  static readonly helpersClosing = "});\n";
   readonly root: string;
 
   constructor(workspaceRoot: string) {
@@ -21,6 +22,10 @@ export class CsrDevPaths {
 
   fileOf(id: string): string {
     return path.isAbsolute(id) ? id : path.join(this.root, id);
+  }
+
+  static helpersOpening(hash: string): string {
+    return `__akan.defineHelpers(${JSON.stringify(hash)}, function () {\n`;
   }
 
   static isStub(target: string): boolean {

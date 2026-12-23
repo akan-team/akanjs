@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { CSR_DEV_MANIFEST_FILE, type CsrDevManifest } from "akanjs/server/hmr/csrDevManifest";
 import { isAkanRuntimeMetadataFile } from "akanjs/server/hmr/runtimeMetadataFile";
 import type { App } from "../command";
 import type { BuildTarget } from "./buildTarget";
@@ -8,8 +9,16 @@ import { CsrDevModuleCompiler } from "./csrDevModuleCompiler";
 import { CsrDevPatcher } from "./csrDevPatcher";
 import { CsrDevPaths } from "./csrDevPaths";
 import { CsrDevResolver } from "./csrDevResolver";
-import type { CsrDevBarrelStamp, CsrDevCompiledModule, CsrDevContext, CsrDevGraph } from "./csrDevTypes";
+import type {
+  CsrDevBarrelStamp,
+  CsrDevCompiledModule,
+  CsrDevContext,
+  CsrDevGraph,
+  CsrDevModuleFiles,
+} from "./csrDevTypes";
 import { DevBarrelImports } from "./devBarrelImports";
+import { KeptRegistryModules } from "./keptRegistryModules";
+import { RegistryInputStamps } from "./registryInputStamps";
 import { RegistryMetadataFingerprint } from "./registryMetadataFingerprint";
 import { WatchRootResolver } from "./watchRootResolver";
 
@@ -106,6 +115,8 @@ export abstract class DevRegistryBundler {
   }
 
   async holds(files: string[]): Promise<boolean> {
+    //? A start leaves the last server's graph, which only the next whole build may read, and no manifest.
+    if (!(await this.writer.readJson<CsrDevManifest>(CSR_DEV_MANIFEST_FILE))) return false;
     const graph = await this.writer.readJson<CsrDevGraph>("graph.json");
     return graph !== null && files.every((file) => graph.modules[this.paths.idOf(file)] !== undefined);
   }
@@ -133,13 +144,24 @@ export abstract class DevRegistryBundler {
     const metadata = await this.metadataFingerprint();
     const entries = await this.writeEntries(context);
     const roots = await this.rootFiles(Object.values(entries.files));
-    const resolver = new CsrDevResolver({ paths: this.paths, context, entryFiles: roots });
-    await resolver.prepass();
+    const kept = await KeptRegistryModules.read({
+      paths: this.paths,
+      writer: this.writer,
+      context,
+      barrelImports: async () => await this.barrelImports(context),
+    });
+    const { resolution, runtimeResolved } = kept;
+    const resolver = new CsrDevResolver({ paths: this.paths, context, entryFiles: roots, resolution, runtimeResolved });
+    //? With modules kept, an import no record answers runs it (`compile`); most starts have none.
+    if (kept.modules.size === 0) await resolver.prepass();
     const compiler = this.compiler(context, resolver);
-    const { modules: compiled, barrels } = await compiler.compile(
-      [...roots, ...(context.refreshFile ? [context.refreshFile] : [])],
-      new Set(),
-    );
+    const {
+      modules: compiled,
+      barrels,
+      taken = [],
+    } = await compiler.compile([...roots, ...(context.refreshFile ? [context.refreshFile] : [])], new Set(), {
+      kept: kept.modules,
+    });
     const graph: CsrDevGraph = {
       version: 1,
       configKey: context.configKey,
@@ -147,18 +169,31 @@ export abstract class DevRegistryBundler {
         ? this.paths.idOf(context.refreshFile)
         : `${CsrDevPaths.vendorPrefix}react-refresh/runtime`,
       entries: this.entryIds(entries.files),
-      modules: {},
+      modules: Object.fromEntries(
+        taken.flatMap((file) => {
+          const module = kept.modules.get(file);
+          return module ? [[this.paths.idOf(file), module]] : [];
+        }),
+      ),
       resolution: {},
       pending: [],
       metadata,
+      barrels: kept.barrels,
+      toolchain: KeptRegistryModules.toolchainOf(this.paths),
+      stamps: kept.stampsOf(taken),
       ...(context.routeRuntime ? { routeTable: context.routeRuntime.digest } : {}),
     };
     this.merge(graph, resolver, compiled, barrels);
     await this.writer.markBuilding();
     await this.writer.writeModules(compiled);
-    const vendorFile = await this.writer.writeVendor(graph);
+    const { code } = kept;
+    for (const module of compiled) {
+      code.modules.set(module.id, module.factory);
+      if (module.helpers) code.helpers.set(module.helpers.hash, module.helpers.definition);
+    }
+    const vendorFile = await this.writer.writeVendor(graph, code);
     const epoch = Date.now();
-    await this.writer.writeApp(graph, { generation, vendorFile, epoch });
+    await this.writer.writeApp(graph, { generation, vendorFile, epoch }, code);
     await this.writer.writeState(graph, { version: 1, generation, vendorFile, entries: graph.entries, epoch });
     await this.writer.pruneAfterFullBuild(graph, vendorFile, { generation, assets: compiler.assets });
     await this.writer.clearBuilding();
@@ -186,7 +221,13 @@ export abstract class DevRegistryBundler {
     compiled: CsrDevCompiledModule[],
     barrels: Record<string, CsrDevBarrelStamp> = {},
   ): void {
-    for (const module of compiled)
+    const stamps = (graph.stamps ??= {});
+    const inputs = new RegistryInputStamps(this.paths);
+    //? A registry this process did not begin may hold modules of another compiler: a later whole build takes none.
+    if (graph.toolchain !== KeptRegistryModules.toolchainOf(this.paths)) delete graph.toolchain;
+    for (const module of compiled) {
+      const inlined = Object.keys(module.inlined ?? {}).map((id) => this.paths.fileOf(id));
+      for (const file of [module.file, ...inlined]) inputs.record(stamps, file, module.startedAt);
       graph.modules[module.id] = {
         vendor: module.vendor,
         mtimeMs: module.mtimeMs,
@@ -195,7 +236,9 @@ export abstract class DevRegistryBundler {
         ...(module.helpers ? { helpers: module.helpers.hash } : {}),
         ...(module.narrowed ? { narrowed: module.narrowed } : {}),
         ...(module.routed ? { routed: module.routed } : {}),
+        ...(module.untracked ? {} : { files: DevRegistryBundler.#filesOf(module) }),
       };
+    }
     const narrowing = new Set(Object.values(graph.modules).flatMap((module) => Object.keys(module.narrowed ?? {})));
     graph.barrels = Object.fromEntries(
       Object.entries({ ...graph.barrels, ...barrels }).filter(([barrel]) => narrowing.has(barrel)),
@@ -205,6 +248,14 @@ export abstract class DevRegistryBundler {
     graph.pending = graph.pending.filter((id) => !compiledIds.has(id));
     graph.resolution = resolver.serialize();
     graph.runtimeResolved = resolver.serializeRuntimeResolved();
+  }
+
+  static #filesOf({ factory, sourceMap, inlined }: CsrDevCompiledModule): CsrDevModuleFiles {
+    return {
+      factory: Bun.hash(factory).toString(36),
+      ...(sourceMap ? { map: Buffer.byteLength(sourceMap) } : {}),
+      ...(inlined ? { inlined } : {}),
+    };
   }
 
   entryIds(files: Record<string, string>): Record<string, string> {
