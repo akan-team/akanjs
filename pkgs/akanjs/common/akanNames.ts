@@ -20,6 +20,7 @@ export const sliceNames = (refName: string, suffix = "") => {
       limitOfModel: `limitOf${Model}${Suffix}`,
       hasMoreOfModel: `hasMoreOf${Model}${Suffix}`,
       isCumulativeOfModel: `isCumulativeOf${Model}${Suffix}`,
+      isRefreshingOfModel: `isRefreshingOf${Model}${Suffix}`,
       hasInsightOfModel: `hasInsightOf${Model}${Suffix}`,
       queryArgsOfModel: `queryArgsOf${Model}${Suffix}`,
       sortOfModel: `sortOf${Model}${Suffix}`,

@@ -280,6 +280,8 @@ Slice state
 
 - <model>ListLoading<Suffix>: boolean: Whether the list is loading.
 
+- isRefreshingOf<Model><Suffix>: boolean: Whether that load reads the rows on screen again, not another page or filter.
+
 - <model>InitList<Suffix>: DataList<Light>: Rows from the last init or refresh.
 
 - <model>InitAt<Suffix>: Date: When the list was last initialized.

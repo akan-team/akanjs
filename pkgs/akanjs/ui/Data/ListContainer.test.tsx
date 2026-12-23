@@ -63,6 +63,35 @@ describe("Data.ListContainer", () => {
     unmount();
   });
 
+  test("keeps its cards and table rows on screen while they are read again", async () => {
+    const row = { id: "aaaaaaaaaaaaaaaaaaaaaaaa", title: "Ada" };
+    calls.listContainerTestItemList?.mockImplementation(async () => [row]);
+    const { container, unmount } = await mountSuspense(
+      <ListContainer slice={slice} columns={["title"]} renderItem={() => <i>card</i>} />,
+    );
+    await waitFor(() => container.querySelector("i") !== null);
+    const [, tableToggle] = container.querySelectorAll("button[aria-pressed]");
+    const setLoading = async (isRefreshing: boolean) =>
+      await act(async () => {
+        st.set({ listContainerTestItemListLoading: true, isRefreshingOfListContainerTestItem: isRefreshing } as never);
+      });
+
+    await setLoading(true);
+    expect(container.querySelector("i")?.textContent).toBe("card");
+    await setLoading(false);
+    expect(container.querySelector("i")).toBeNull();
+
+    await act(async () => {
+      tableToggle?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const drawnWhileOthersLoad = container.innerHTML;
+    await setLoading(true);
+    expect(container.querySelector("tbody")?.textContent).toContain("Ada");
+    expect(container.innerHTML).not.toBe(drawnWhileOthersLoad);
+    calls.listContainerTestItemList?.mockImplementation(async () => []);
+    unmount();
+  });
+
   test("hands the dashboard the app's summary and the listing's filter, and applies the filter it picks", async () => {
     makeStore({ summary: { total: 5 }, summaryLoading: false });
     const renderDashboard = mock((_: { onSelect: (setting: { queryKey: string }) => void; queryKey: string }) => (

@@ -303,6 +303,37 @@ describe("Load.Units", () => {
     await unmount();
   });
 
+  test("draws nothing over its rows while they are read again, and still counts as loading for the agent", async () => {
+    makeStore();
+    const { container, unmount } = mount(
+      <Units<"loadTestItem", Item>
+        init={serverInit({ initAt: new Date(1) })}
+        loading={<b>loading-units</b>}
+        renderItem={(item) => <span>{item.title}</span>}
+      />,
+    );
+    let answer = () => {};
+    calls.loadTestItemList?.mockImplementationOnce(
+      async () =>
+        await new Promise((resolve) => (answer = () => resolve([{ id: "aaaaaaaaaaaaaaaaaaaaaaaa", title: "Eve" }]))),
+    );
+    let refreshed: Promise<void> | undefined;
+    await act(async () => {
+      refreshed = sliceState.do.refreshLoadTestItem?.();
+    });
+    expect(sliceState.get().loadTestItemListLoading).toBe(true);
+    expect(container.textContent).toBe("Ada");
+    expect(container.querySelector("[data-akan-loading]")).not.toBeNull();
+
+    await act(async () => {
+      answer();
+      await refreshed;
+    });
+    expect(container.textContent).toBe("Eve");
+    expect(container.querySelector("[data-akan-loading]")).toBeNull();
+    await unmount();
+  });
+
   test("keeps each row mounted when the slice re-renders", async () => {
     makeStore();
     const { container, unmount } = mount(

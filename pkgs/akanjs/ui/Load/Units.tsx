@@ -109,7 +109,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   const cnst = ConstantRegistry.getDatabase(refName);
   const { namesOfSlice } = sliceNamesOf(modelName, sliceName);
   const { loadMoreOfModel, setPageOfModel } = namesOfSlice;
-  const { paging, modelList, modelListLoading, modelInitList } = useUnitsSlice(init, staleTime);
+  const { paging, modelList, modelListLoading, isRefreshing, modelInitList } = useUnitsSlice(init, staleTime);
   const { loaded, page, total } = paging;
 
   const moreProps = useMoreProps(paging, storeDo[loadMoreOfModel], storeDo[setPageOfModel], reverse);
@@ -134,7 +134,7 @@ function Render<RefName extends string, Light extends { id: string }>({
         return { id: item.id, ...(label ? { label } : {}) };
       }),
   });
-  const showLoading = loaded && modelListLoading;
+  const reloadMark = loaded && modelListLoading ? <LoadingMark>{isRefreshing ? null : loading}</LoadingMark> : null;
   if (renderList)
     return (
       <>
@@ -154,7 +154,7 @@ function Render<RefName extends string, Light extends { id: string }>({
         ) : typeof renderEmpty === "function" ? (
           renderEmpty()
         ) : null}
-        {showLoading ? <LoadingMark>{loading}</LoadingMark> : null}
+        {reloadMark}
       </>
     );
   else if (!renderItem) throw new UiError("missingRenderItem", "renderItem is required");
@@ -181,7 +181,7 @@ function Render<RefName extends string, Light extends { id: string }>({
               ? renderEmpty()
               : null}
       </ContainerWrapper>
-      {showLoading ? <LoadingMark>{loading}</LoadingMark> : null}
+      {reloadMark}
     </>
   );
 }

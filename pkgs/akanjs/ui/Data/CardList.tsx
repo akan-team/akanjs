@@ -60,7 +60,7 @@ export default function CardList<
   const storeUse = st.use as { [key: string]: () => unknown };
   const { refName, sliceName } = slice;
   const { namesOfSlice } = sliceNamesOf(refName, sliceName);
-  const { initModel, modelList, modelListLoading } = useSliceList<Light>(slice);
+  const { initModel, modelList, modelListLoading, isRefreshing } = useSliceList<Light>(slice);
   const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
   const RenderItem: any = renderItem;
   useEffect(() => {
@@ -68,7 +68,7 @@ export default function CardList<
   }, []);
   return (
     <div className={className}>
-      {modelListLoading ? (
+      {modelListLoading && !isRefreshing ? (
         <div className={cn(gridClassName, cardListClassName)}>
           {new Array(limitOfModel || 20)
             .fill(0)

@@ -577,6 +577,13 @@ this.set((state) => { state.ticketForm.title = ""; });`,
         desc: l.trans({ en: "Whether the list is loading.", ko: "목록을 불러오는 중인지 나타냅니다." }),
       },
       {
+        name: "isRefreshingOf<Model><Suffix>: boolean",
+        desc: l.trans({
+          en: "Whether that load reads the rows on screen again, not another page or filter.",
+          ko: "그중 다른 페이지나 필터가 아니라 화면의 행을 다시 읽는 중인지 나타냅니다.",
+        }),
+      },
+      {
         name: "<model>InitList<Suffix>: DataList<Light>",
         desc: l.trans({ en: "Rows from the last init or refresh.", ko: "마지막 init 또는 refresh가 받은 행입니다." }),
       },
