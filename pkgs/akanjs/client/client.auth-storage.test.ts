@@ -916,8 +916,8 @@ describe("the account of every tab", () => {
     makeJwt({ appName: "test-app", environment: "debug", self: { id }, iat: issuedAt });
   const nobody = makeJwt({ appName: "test-app", environment: "debug" });
   //* Two copies of the module over one jar and one store, as two tabs of an origin are; `fetch` is the second tab's.
-  const openTabs = async (tag: string, jwt: string) => {
-    installBrowserGlobals(`${authTokenKey()}=${jwt}`);
+  const openTabs = async (tag: string, jwt: string, cookie = authTokenKey()) => {
+    installBrowserGlobals(`${cookie}=${jwt}`);
     const page = new EventTarget();
     Object.defineProperty(globalThis, "window", { value: page, configurable: true });
     Object.defineProperty(globalThis, "localStorage", {
@@ -942,12 +942,12 @@ describe("the account of every tab", () => {
     other.initAuth();
     const moved: number[] = [];
     const leave = other.followTabAccount(() => moved.push(moved.length));
-    const act = async (run: (tab: CookieModule) => void) => {
+    const act = async (run: (tab: CookieModule) => void, sent: string | null = jwt) => {
       run(acting);
-      fetchState.jwt = jwt;
+      fetchState.jwt = sent;
       socketState.state = "open";
       socketState.handshakes = 0;
-      await Bun.sleep(5);
+      await Bun.sleep(30);
       return { moved: moved.length, jwt: fetchState.jwt as string | null, handshakes: socketState.handshakes };
     };
     return { act, page, moved, leave };
@@ -975,6 +975,13 @@ describe("the account of every tab", () => {
     expect(socketState.handshakes).toBe(1);
   });
 
+  test("a tab whose session only the server holds follows a sign-out too", async () => {
+    const tabs = await openTabs("held", account("u1", 1), sessionCookie.SessionCookie.claimsKey());
+    fetchState.jwt = null;
+    expect(await tabs.act((tab) => tab.resetAuth(), null)).toEqual({ moved: 1, jwt: null, handshakes: 1 });
+    tabs.leave();
+  });
+
   test("a token refresh in one tab moves no other tab", async () => {
     const tabs = await openTabs("refresh", account("u1", 1));
     expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u1", 2) }))).toMatchObject({ moved: 0, handshakes: 0 });
@@ -985,10 +992,10 @@ describe("the account of every tab", () => {
     const tabs = await openTabs("bfcache", account("u1", 1));
     documentCookies.clear();
     tabs.page.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
-    await Bun.sleep(5);
+    await Bun.sleep(30);
     expect(tabs.moved).toHaveLength(0);
     tabs.page.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
-    await Bun.sleep(5);
+    await Bun.sleep(30);
     expect([tabs.moved.length, fetchState.jwt]).toEqual([1, null]);
     tabs.leave();
   });

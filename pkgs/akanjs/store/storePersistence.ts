@@ -55,37 +55,21 @@ export class StorePersistence {
     if (this.#tabsFollowed) return;
     this.#tabsFollowed = true;
     window.addEventListener("storage", (event) => {
-      if (event.storageArea === this.#getStorage("persist")) this.#adopt(event.key);
+      if (event.storageArea === this.#getStorage("persist")) void this.#adopt(event.key);
     });
     //? A page in the back/forward cache is sent no event while it is away.
     window.addEventListener("pageshow", (event) => {
-      if (event.persisted) this.#adopt(null);
+      if (event.persisted) void this.#adopt(null);
     });
   }
 
-  /** Takes what the browser keeps under `storageKey` now, or under every key for `null`, as `clear()` reports. */
-  #adopt(storageKey: string | null) {
-    const state = this.readState();
-    const patch: StoreStateRecord = {};
-    for (const [key, meta] of Object.entries(this.meta.persistSession)) {
-      if (meta.kind !== "persist" || !(key in state)) continue;
-      if (storageKey !== null && meta.storageKey !== storageKey) continue;
-      try {
-        const raw = this.#getStorage("persist")?.getItem(meta.storageKey) ?? null;
-        const kept = raw === null ? meta.getDefault() : meta.parse(JSON.parse(raw));
-        const isSame = JSON.stringify(meta.serialize(kept)) === JSON.stringify(meta.serialize(state[key]));
-        if (!isSame) patch[key] = kept;
-      } catch (error) {
-        Logger.warn(`Failed to follow persist state ${key} of another tab: ${String(error)}`);
-      }
-    }
-    if (!Object.keys(patch).length) return;
+  //? Loaded when another tab first writes: most pages close without one.
+  async #adopt(storageKey: string | null) {
+    const { keptPatchOf } = await import("./persistedTabs");
+    const patch = keptPatchOf(this.meta, this.readState(), storageKey);
+    if (!patch) return;
     this.#isFollowing = true;
-    try {
-      this.setState(patch);
-    } finally {
-      this.#isFollowing = false;
-    }
+    this.setState(patch);
   }
 
   save(next: StoreStateRecord, changedKeys: ReadonlySet<string>) {
