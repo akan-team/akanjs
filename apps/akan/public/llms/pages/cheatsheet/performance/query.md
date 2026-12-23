@@ -204,7 +204,7 @@ Why A JSON Document?
 
 Query Habits
 
-Four habits keep filters easy to find and fast to run:
+Five habits keep filters easy to find and fast to run:
 
 **Name filters with a preposition.** `inProject`, `inPeriod` and `byStatuses` say what the list is scoped to; never `getXInY` or `listX`.
 
@@ -213,6 +213,8 @@ Four habits keep filters easy to find and fast to run:
 **Prefer helpers to raw SQL.** Helpers work on both SQLite and Postgres and bind every value for you.
 
 **`q.contains` reads every row.** It is a `LIKE '%…%'` scan that no index can serve; a search box wants `q.search`.
+
+**Read many rows in batches.** SQLite answers on the server's own thread, so a report over 100,000 rows holds up every other request until it is read. `for await (const tasks of this.Task.find(query).batches(500))` reads the rows that match when it starts, in the same order, and lets other requests in between two batches. The whole read takes about twice as long, so keep a plain `find` for short lists.
 
 Index The Hot Paths
 

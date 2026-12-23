@@ -833,6 +833,7 @@ type FindManyChain<Doc> = Promise<Doc[]> & {
     skip(skip: number): FindManyChain<Doc>;
     limit(limit: number): FindManyChain<Doc>;
     select(projection?: unknown): FindManyChain<Doc>;
+    batches(size?: number): AsyncGenerator<Doc[], void>;
 };
 
 type FindOneChain<Doc> = Promise<Doc | null> & {
