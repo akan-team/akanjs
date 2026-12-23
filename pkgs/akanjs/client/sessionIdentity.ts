@@ -9,9 +9,10 @@ const volatileClaims = ["iat", "exp", "nbf", "jti"] as const;
  * A mark of the signed-in account that a token refresh leaves alone, `anon` when signed out. It hashes the whole JWT
  * payload: the claim naming the user lives in the app's own `AddData`, not in `Account`.
  */
-export const sessionIdentity = (): string => {
-  if (typeof window === "undefined") return "anon";
-  const jwt = getAuthToken() ?? getSessionClaims();
+export const sessionIdentity = (): string =>
+  typeof window === "undefined" ? "anon" : identityOf(getAuthToken() ?? getSessionClaims());
+
+export const identityOf = (jwt: string | undefined): string => {
   if (!jwt) return "anon";
   try {
     const payload = decodeJwtPayload<Record<string, unknown>>(jwt);

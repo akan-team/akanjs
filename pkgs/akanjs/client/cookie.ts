@@ -29,7 +29,7 @@ interface CookieOptions {
   maxAge?: number;
 }
 
-const isCsrClient = () => {
+export const isCsrClient = () => {
   const env = getEnv();
   return env.side === "client" && env.renderMode === "csr";
 };
@@ -190,11 +190,16 @@ export interface GetOption {
 interface SetAuthOption {
   jwt?: string | null;
 }
-const announceAuth = () => {
-  if (typeof window !== "undefined") window.dispatchEvent(new Event("akan:auth"));
+//? Kept, not read back when needed: another tab's sign-out has already changed the cookies this tab would read.
+let actingToken: string | undefined;
+export const heldToken = () => getAuthToken() ?? getSessionClaims();
+export const announceAuth = () => {
+  if (typeof window === "undefined") return;
+  actingToken = heldToken();
+  window.dispatchEvent(new Event("akan:auth"));
 };
 //? A socket authenticates at its handshake, so one opened before the server set the session cookies stays signed out.
-const reopenSocket = () => {
+export const reopenSocket = () => {
   const { ws } = fetch;
   if (ws?.state === "open" || ws?.state === "connecting") ws.connect?.({ fresh: true });
 };
@@ -202,12 +207,16 @@ const reopenSocket = () => {
  * the session cookie elsewhere unless the server already holds it there (`SessionCookie.issue`). An answer with no
  * token beside a session the server holds is a cookie-only session: fetch sends no token and the socket reconnects. */
 export const setAuth = ({ jwt }: SetAuthOption = {}) => {
+  void tellTabs(holdAuth({ jwt }));
+};
+
+const holdAuth = ({ jwt }: SetAuthOption) => {
   const token = jwt ?? "";
   const cookieOnly = !token && serverHoldsSession();
   fetch.setJwt(cookieOnly ? null : token);
   // A CSR client authenticates with the bearer header alone; a cookie copy would only leave the token in a jar.
-  if (isCsrClient()) void secretStorage.setItem(storedAuthTokenKey(), token);
-  else {
+  const kept = isCsrClient() ? secretStorage.setItem(storedAuthTokenKey(), token) : null;
+  if (!kept) {
     //? Security: a page that sends the cookie needs no copy in localStorage, which outlives the session and any sign-out.
     void secretStorage.removeItem(storedAuthTokenKey());
     if (!serverHoldsSession()) setCookie(authTokenKey(), token);
@@ -217,6 +226,7 @@ export const setAuth = ({ jwt }: SetAuthOption = {}) => {
   void secretStorage.removeItem(legacyAuthTokenKey);
   if (cookieOnly) reopenSocket();
   announceAuth();
+  return kept;
 };
 
 interface InitAuthOption {
@@ -230,7 +240,7 @@ const sweepDocumentCookies = (duplicates: SessionCookieDuplicate[]) => {
 };
 
 // `null` when copies of the session cookie outlive the sweep: a host-only copy cannot be told from a planted one.
-const readCookieSession = (): string | null | undefined => {
+export const readCookieSession = (): string | null | undefined => {
   const first = readSessionToken(cookieJar());
   if (!first.duplicate) return first.token;
   SessionCookies.report([first.duplicate], pageLocation()?.host ?? "");
@@ -255,27 +265,68 @@ export const initAuth = ({ jwt }: InitAuthOption = {}) => {
   if (token && !isOwnAuthToken(token)) {
     // A neighbouring app's token decodes fine and fails every guard: adopting it would trade our credential for a 401.
     Logger.warn("JWT ignored: it was minted for another app or environment");
-    if (!jwt) resetAuth();
+    if (!jwt) dropAuth();
     return;
   }
-  if (token && sent) setAuth({ jwt: token });
+  if (token && sent) void holdAuth({ jwt: token });
   else if (token) {
     //? Not written back: rewriting a parent-domain copy as host-only would keep it after its writer clears it.
     fetch.setJwt(token);
     announceAuth();
-  }
+  } else actingToken = heldToken();
   // Whether, never which: a record at this level reaches the rotating log file and every live subscriber.
   Logger.verbose(`JWT ${token ? "restored" : "not found"}`);
 };
 
-/** Signs this page out; an HttpOnly session the server holds ends only with `SessionCookie.expire`. */
-export const resetAuth = () => {
+const dropAuth = () => {
+  const heldByServer = serverHoldsSession();
   fetch.setJwt(null);
   removeCookie(authTokenKey());
   removeCookie(SessionCookie.claimsKey());
   for (const key of retiredAuthTokenKeys()) removeCookie(key);
-  void secretStorage.removeItem(storedAuthTokenKey());
+  const forgotten = secretStorage.removeItem(storedAuthTokenKey());
   void secretStorage.removeItem(legacyAuthTokenKey);
   EarlyReadsSlot.forget(getEnv().appName);
+  //? No token was sent over such a socket: its handshake carried the cookie, which `setJwt` has nothing to take back.
+  if (heldByServer) reopenSocket();
   announceAuth();
+  return forgotten;
+};
+
+/** Signs this browser out, every open tab of the origin included; an HttpOnly session the server holds ends only with
+ * `SessionCookie.expire`, so call this after the server's answer. */
+export const resetAuth = () => {
+  void tellTabs(dropAuth());
+};
+
+const tabsKey = () => `akan:account:${storedAuthTokenKey()}`;
+
+//? A `storage` event rather than a `BroadcastChannel`, which keeps a page out of the back/forward cache. Told once the
+//? token is stored, since the tab hearing it reads the store.
+const tellTabs = async (stored: Promise<unknown> | null) => {
+  try {
+    await stored;
+    localStorage.setItem(tabsKey(), "1");
+    localStorage.removeItem(tabsKey());
+  } catch {
+    //? A page refused storage shares none with another tab.
+  }
+};
+
+/** Follows the account of the origin's other tabs; `onMoved` runs once `fetch` and the socket act for the new one. */
+export const followTabAccount = (onMoved: () => void): (() => void) => {
+  const hear = (event: StorageEvent | PageTransitionEvent) => {
+    //? A page in the back/forward cache is sent no storage event while it is away.
+    if ("persisted" in event ? !event.persisted : event.key !== tabsKey() || !event.newValue) return;
+    //? Loaded when a tab first tells: most pages close without one.
+    void import("./tabAccount")
+      .then(({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken))
+      .then((moved) => moved && onMoved());
+  };
+  window.addEventListener("storage", hear);
+  window.addEventListener("pageshow", hear);
+  return () => {
+    window.removeEventListener("storage", hear);
+    window.removeEventListener("pageshow", hear);
+  };
 };

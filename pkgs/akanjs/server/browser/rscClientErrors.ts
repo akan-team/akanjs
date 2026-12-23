@@ -1,7 +1,11 @@
 import type { RscClientErrorSender } from "../../client/rscClientErrorSender";
+import { isAnswered, quietAnswered } from "../../common/answeredFailure";
 import type { BrowserErrorKind } from "../../signal/browserError";
 
 export type PageErrorReport = (error: unknown, kind: BrowserErrorKind) => void;
+//? As the page's first script loads, so it is added before any reporter of the app.
+quietAnswered();
+
 export const pageErrorReporter = (routeIdOf: () => string | null): PageErrorReport | null => {
   const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
   //? Only a page the server lets report names its request id, in the document's own `Server-Timing`.
@@ -23,6 +27,8 @@ export const pageErrorReporter = (routeIdOf: () => string | null): PageErrorRepo
   window.addEventListener("error", (event) => {
     if (event.error) report(event.error, "error");
   });
-  window.addEventListener("unhandledrejection", (event) => report(event.reason, "rejection"));
+  window.addEventListener("unhandledrejection", (event) => {
+    if (!isAnswered(event.reason)) report(event.reason, "rejection");
+  });
   return report;
 };

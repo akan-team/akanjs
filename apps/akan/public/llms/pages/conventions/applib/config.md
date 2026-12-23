@@ -356,7 +356,7 @@ A server-rendered page's browser code loads per route, with no field to set: the
 
 **What a client module brings.** The descriptors and stores of only the modules it names (`st.use.memoList()`, `fetch.memo(id)`). One that picks a name at run time (`st.do[name]`), or a `Load`, `Model` or `Data` component on the page, brings the app's whole runtime.
 
-**Assert a computed key as a name.** `st.slice[sliceName as "memo"]` is read as that name. A key nothing asserts and a runtime object handed to another file keep the whole runtime; `akan quality runtime` says what to write instead.
+**Give a computed key or a patch a type that names it.** `key: "draft" | "pinned"`, `st.slice[sliceName as "memo"]` and `patch: { draft: string }` are read as those names. A `string` key keeps the whole runtime; `akan build` names the line, its pages and the KB it costs.
 
 **Only the browser code of server-rendered pages changes.** Server rendering, a CSR build and a native app still load everything.
 

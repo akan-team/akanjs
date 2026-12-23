@@ -16,6 +16,8 @@ export class RouterHistory {
   #idx = 0;
   //? Each client pushes the entry only once the next page is ready, so a write here would stamp the page being left.
   writtenByNavigation = false;
+  //? Only what no `PendingNavigation` entry holds yet: a CSR replace begins a timer turn after it is asked.
+  askedHref: string | null = null;
   #listensToPopstate = false;
   #backsAwaitingPopstate = 0;
   //? The popstates this router's own `history.go` and an allowed `back` cause, by the entry index each lands on.

@@ -195,6 +195,8 @@ export interface SerializedArg {
   example?: string | number | boolean | Date;
   enum?: string;
   oneOf?: (string | number)[];
+  /** The most items a list argument takes, where its declaration names one. */
+  maxItems?: number;
   /** The model a filter's id argument points at, so a UI can offer a picker. */
   ref?: string;
 }

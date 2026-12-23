@@ -215,7 +215,7 @@ describe("VerifyPipeline", () => {
     expect(result.steps.find((step) => step.name === "lint")?.fixed).toBe(1);
   }, 60_000);
 
-  test("warns of a route over its JS budget or with no entry, which only akan build --check-budget fails on", async () => {
+  test("warns of a route over its JS budget or with no entry, which only akan build --check-budget fails on, and of a line that costs pages their split", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
     await linted(root);
@@ -235,7 +235,17 @@ describe("VerifyPipeline", () => {
       typecheck: async () => undefined,
       build: async (_app: unknown, options: unknown) => {
         builds.push(options);
-        return { routeJsWarnings: warnings };
+        return {
+          routeJsWarnings: warnings,
+          runtimeWarnings: [
+            {
+              file: "apps/demo/lib/note/note.store.ts",
+              line: 12,
+              message: "85 of 90 pages load every module's code and texts for this line, 226 KB more each: `patch`",
+              fix: "spread it",
+            },
+          ],
+        };
       },
     } as unknown as ApplicationRunner;
     const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
@@ -248,6 +258,7 @@ describe("VerifyPipeline", () => {
     expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
       "apps/demo/akan.budget.json warning akan.budget /:lang loads 128,000 bytes brotli, over its limit of 126,976; akan build --check-budget fails on it fix: shrink what the route loads, or raise its entry with akan build demo --raise-budget",
       "apps/demo/akan.budget.json warning akan.budget /:lang/new has no entry; akan build --check-budget fails on it fix: record it with akan build demo --update-budget",
+      "apps/demo/lib/note/note.store.ts:12 warning akan.runtime.whole 85 of 90 pages load every module's code and texts for this line, 226 KB more each: `patch` fix: spread it",
     ]);
   }, 60_000);
 

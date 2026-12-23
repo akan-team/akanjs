@@ -1,4 +1,5 @@
 import { Logger } from "akanjs/common";
+import type { RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import { ErrorReport } from "../util/errorReport";
 import { DictionarySizes } from "./dictionarySizes";
 import { RouteJsBudget, type RouteJsBudgetWarning, type RouteJsSize } from "./routeJsBudget";
@@ -19,6 +20,7 @@ export interface ApplicationBuildResult {
   environment: string;
   routeJs?: RouteJsSize[];
   routeJsWarnings?: RouteJsBudgetWarning[];
+  runtimeWarnings?: RouteRuntimeWarning[];
 }
 
 export interface ApplicationBuildProgressReporter {
@@ -45,6 +47,10 @@ export class ApplicationBuildReporter {
       ApplicationBuildReporter.printRouteJsWarnings(result);
       Logger.rawLog("");
     }
+    if (result.runtimeWarnings?.length) {
+      ApplicationBuildReporter.printRuntimeWarnings(result);
+      Logger.rawLog("");
+    }
     const dictionaries = DictionarySizes.of(result.artifactDir);
     for (const size of dictionaries) Logger.rawLog(DictionarySizes.format(size));
     if (dictionaries.length) Logger.rawLog("");
@@ -57,6 +63,16 @@ export class ApplicationBuildReporter {
   static printRouteJsWarnings({ routeJsWarnings = [] }: Pick<ApplicationBuildResult, "routeJsWarnings">) {
     for (const { file, message, fix } of routeJsWarnings) Logger.rawLog(`Warning: ${file}: ${message} (${fix})`);
   }
+
+  static printRuntimeWarnings({ runtimeWarnings = [] }: Pick<ApplicationBuildResult, "runtimeWarnings">) {
+    const { shownWarnings } = ApplicationBuildReporter;
+    for (const { file, line, message, fix } of runtimeWarnings.slice(0, shownWarnings))
+      Logger.rawLog(`Warning: ${file}${line ? `:${line}` : ""}: ${message} (${fix})`);
+    if (runtimeWarnings.length > shownWarnings)
+      Logger.rawLog(`Warning: ${runtimeWarnings.length - shownWarnings} more such lines: \`akan quality runtime\``);
+  }
+
+  static readonly shownWarnings = 5;
 
   static readonly localBuildNotice =
     "Built for local: no endpoint rate limits, Redis on localhost and the first database mode. For a host others can reach, `akan build <app> --env main` with AKAN_PUBLIC_REPO_NAME and AKAN_PUBLIC_SERVE_DOMAIN set.";

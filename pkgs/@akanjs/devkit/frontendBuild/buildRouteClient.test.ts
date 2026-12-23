@@ -633,7 +633,7 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
             return seenNow();
           };
           const summary = result.runtimeReport ? RouteRuntimeReport.summary(result.runtimeReport) : null;
-          return { browser: await bundledText(clientOut), run, load, seenNow, summary };
+          return { browser: await bundledText(clientOut), run, load, seenNow, summary, report: result.runtimeReport };
         };
         return { ...fixture, file, buildRoutes };
       };
@@ -755,6 +755,52 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
         const report = await Bun.file(path.join(appDir, RouteRuntimeReport.file)).json();
         expect(report).toMatchObject({ perModule: ["/draft", "/board"], notSmaller: [], refused: ["/board"] });
       }, 30_000);
+
+      test("a line picking a name at run time is told with the pages it is on and what each loads more for it, and not where a page loses nothing", async () => {
+        const { appDir, file, buildRoutes } = await describedFixture({ whole: 3000 });
+        await write(file("Shared"), namingDraft);
+        await write(file("Frame"), picking);
+        await write(file("Draft"), '"use client";\nexport { shared } from "./Shared";\n');
+        await write(file("Plain"), '"use client";\nexport const Plain = () => "plain-ui-marker";\n');
+
+        const { report } = await buildRoutes({
+          "/draft": [file("Frame"), file("Draft")],
+          "/plain": [file("Frame"), file("Plain")],
+          "/alone": [file("Plain")],
+        });
+
+        const [cost, ...others] = report?.costs ?? [];
+        expect(others).toEqual([]);
+        expect(cost).toMatchObject({ file: "apps/demo/ui/Frame.tsx", line: 3, shared: false });
+        expect(cost?.routes).toEqual(["/draft", "/plain"]);
+        expect(cost?.bytes).toBeGreaterThan(20 * 1024);
+        expect((await readdir(path.join(appDir, ".akan/artifact"))).sort()).toEqual(["client", "client-ssr"]);
+
+        const light = await describedFixture({ whole: 10 });
+        await write(light.file("Frame"), picking);
+        const { report: quiet } = await light.buildRoutes({ "/plain": [light.file("Frame")] });
+        expect(quiet?.causes).toMatchObject([{ rule: "reader", file: "apps/demo/ui/Frame.tsx" }]);
+        expect(quiet).not.toHaveProperty("costs");
+      }, 60_000);
+
+      test("a layout part most pages hold beside the whole runtime stays split where the build measures the other pages smaller for it", async () => {
+        const { file, buildRoutes, warnings } = await describedFixture({ whole: 3000 });
+        await write(file("Shared"), namingDraft);
+        await write(file("Pick"), picking);
+        await write(file("Layout"), '"use client";\nexport { shared } from "./Shared";\n');
+        await write(file("Read"), '"use client";\nexport const Read = () => "read-ui-marker";\n');
+
+        const { report, run } = await buildRoutes({
+          "/a": [file("Layout"), file("Pick")],
+          "/b": [file("Layout"), file("Pick")],
+          "/read": [file("Layout"), file("Read")],
+        });
+
+        expect(report?.perModule).toEqual(["/read"]);
+        expect(report?.costs).toMatchObject([{ file: "apps/demo/ui/Pick.tsx", routes: ["/a", "/b"] }]);
+        expect(warnings).toEqual([]);
+        expect(await run("/a")).toEqual(["piece:draft", "whole:tally"]);
+      }, 60_000);
 
       test("a production build answers each export of a client file from its own entry, so a route asking one loads no import of the other; under start the file is one entry", async () => {
         const { root, appDir, app, file, warnings } = await describedFixture();

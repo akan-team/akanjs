@@ -41,6 +41,7 @@ import { RscEarlyInput } from "./rscEarlyInput";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { readInitialRsc } from "./rscInlineStream";
 import { refreshForLateDictionary } from "./rscLateDictionary";
+import { beginMove, isOverLoadingMove, pathnameOf, takeOverMove } from "./rscLoadingMove";
 import {
   type AkanSegmentCacheNode,
   commitLatestRscNavigation,
@@ -206,7 +207,6 @@ function akanHistoryState(replace: boolean, shallow = false) {
 // The href the page on screen was rendered for; a shallow entry changes the query without rendering anything.
 let renderedHref = normalizeHref(window.location.href);
 const scrollRestoration = new RscScrollRestoration();
-const pathnameOf = (href: string) => new URL(href).pathname;
 
 function commitHistory(target: string, replace: boolean | undefined) {
   if (replace) csrLocation.replace(akanHistoryState(true), target);
@@ -621,17 +621,19 @@ function installNavigate(
   setThenable: (thenable: RscThenable) => void,
   setScrollRequest: (request: ScrollRequest) => void,
 ): void {
-  globalThis.__AKAN_RSC_NAVIGATE__ = async (href, options = {}) => {
-    if (options.shallow && navigateShallow(normalizeHref(href), options.replace)) {
+  globalThis.__AKAN_RSC_NAVIGATE__ = async (href, asked = {}) => {
+    const isOverLoad = isOverLoadingMove(asked, renderedHref);
+    if (asked.shallow && !isOverLoad && navigateShallow(normalizeHref(href), asked.replace)) {
       supersedeKeepingPage();
       return;
     }
+    const options = isOverLoad ? takeOverMove(asked) : asked;
     forgetPagesOfAnotherAccount();
     caches.prefetches.prune();
     const navId = supersedeForPageNavigation();
     const target = normalizeHref(href);
     const signal = requestSignalOf(navId, target);
-    const pending = PendingNavigation.begin(target, { from: renderedHref, traversal: options.traversal });
+    const pending = beginMove(target, renderedHref, options);
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
     let endsPending = true;
     //? A redirect replaces the entry this navigation is on, which a push does not write until its page commits.

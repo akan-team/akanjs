@@ -365,6 +365,7 @@ export interface Endpoint<DictShape extends EndpointDictArgShape = Record<never,
 export interface EndpointArgProps<Optional extends boolean = false> {
     nullable?: Optional;
     example?: Dayjs | boolean | number | string;
+    maxItems?: number;
 }
 
 export type EndpointBuilder<SrvModule extends ServiceModel = ServiceModel> = (builder: BuildEndpoint<SrvModule>) => {
@@ -1430,6 +1431,7 @@ export interface SerializedArg {
     example?: Date | boolean | number | string;
     enum?: string;
     oneOf?: (number | string)[];
+    maxItems?: number;
     ref?: string;
 }
 
@@ -1585,7 +1587,7 @@ export type SignalContractErrorCode = "bytesThroughAny" | "invalidStream" | "noH
 export declare class SignalDeclarationError extends AkanError<SignalDeclarationErrorCode> {
 }
 
-export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgType" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
+export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgOption" | "invalidArgType" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
 
 export declare class SignalFailure {
     static readonly message = "Internal Server Error";

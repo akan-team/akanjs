@@ -47,6 +47,7 @@ export class FetchSerializer {
           }
         : {}),
       ...(argInfo.enum ? { enum: argInfo.enum.refName } : {}),
+      ...(Number.isFinite(argInfo.option?.maxItems) ? { maxItems: argInfo.option?.maxItems } : {}),
     };
   }
 

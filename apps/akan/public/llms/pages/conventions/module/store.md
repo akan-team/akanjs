@@ -134,9 +134,9 @@ Declared as
 
 - menuOpen: false: A plain value in memory that resets with the store. For ordinary UI state.
 
-- persist(Type, options?): Kept in `localStorage`. For values that must survive a reload.
+- persist(Type, options?): Kept in `localStorage` and the same in every open tab. For values that must survive a reload.
 
-- session(Type, options?): Kept in `sessionStorage`. For values needed only in the current browser session.
+- session(Type, options?): Kept in `sessionStorage`, one value per tab. For values needed only in the current browser session.
 
 - search(paramKey, Type, options?): Read-only, parsed from the URL query string. For filters and tabs a link should carry.
 
@@ -376,7 +376,7 @@ Check a store against these rules before you commit it:
 
 **No `try/catch` in an action.** A thrown `Err` shows as a toast. For a client-side check, call `msg.error("<key>")` and return early instead of throwing. When no screen waits on an action (a token refresh), name it in the store's `static silent = ["refreshToken"] satisfies (keyof UserStore)[]`: it then shows no toast, and a caller that needs the error awaits it.
 
-**`void st.do.x()` needs no `catch`.** A failure already shown as a toast, listed in `static silent` or aborted leaves no unhandled rejection. An error that is not an `Err`, a bug in the action, still does, so the page's error reports show it.
+**`void st.do.x()` needs no `catch`.** Nor does a handler that awaits it. A failure already shown as a toast, listed in `static silent` or aborted is no uncaught error, while a caller that catches still gets it. An error that is not an `Err`, a bug in the action, still reaches the page's error reports.
 
 **Use `pick` for required state, `get` when `null` is a valid branch.** See Reading And Writing State.
 

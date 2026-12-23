@@ -2122,16 +2122,18 @@ export default config;`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Assert a computed key as a name.</strong> <code>st.slice[sliceName as "memo"]</code> is
-                      read as that name. A key nothing asserts and a runtime object handed to another file keep the
-                      whole runtime; <code>akan quality runtime</code> says what to write instead.
+                      <strong>Give a computed key or a patch a type that names it.</strong>{" "}
+                      <code>key: "draft" | "pinned"</code>, <code>st.slice[sliceName as "memo"]</code> and{" "}
+                      <code>patch: {"{ draft: string }"}</code> are read as those names. A <code>string</code> key keeps
+                      the whole runtime; <code>akan build</code> names the line, its pages and the KB it costs.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>계산된 키는 이름으로 단언합니다.</strong> <code>st.slice[sliceName as "memo"]</code>는 그
-                      이름으로 읽습니다. 아무도 단언하지 않은 키와 다른 파일로 넘긴 런타임 객체는 전체 런타임을
-                      불러오며, 대신 무엇을 적으면 되는지는 <code>akan quality runtime</code>이 알려 줍니다.
+                      <strong>계산된 키와 패치에는 이름이 드러나는 타입을 적습니다.</strong>{" "}
+                      <code>key: "draft" | "pinned"</code>, <code>st.slice[sliceName as "memo"]</code>,{" "}
+                      <code>patch: {"{ draft: string }"}</code>는 그 이름으로 읽습니다. <code>string</code> 키는 전체
+                      런타임을 불러오며, <code>akan build</code>가 그 줄과 해당 페이지 수, 늘어난 KB를 알려 줍니다.
                     </span>
                   ),
                 })}

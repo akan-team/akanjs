@@ -47,6 +47,8 @@ export interface RouteRuntimePlanInput {
   //? Why an entry a store file imports cannot be narrowed, or null.
   storeSide: (root: string) => string | null;
   bringsPieces: (file: string) => boolean;
+  //? False where a build measures the plan without the guess that shared entries follow the pages keeping the runtime.
+  guess?: boolean;
   nameOf: (file: string) => string;
 }
 
@@ -70,7 +72,7 @@ export class RouteRuntimePlan {
     );
     this.#keepReaders();
     this.#keepAskers();
-    this.#keepMajority(true);
+    this.#keepMajority(input.guess ?? true);
     this.#settle();
   }
 
@@ -88,6 +90,11 @@ export class RouteRuntimePlan {
 
   isWhole(route: readonly string[]) {
     return route.some((entry) => this.keeps.has(entry));
+  }
+
+  //? Whether an entry follows the whole pages holding it though a page loading per module holds it too.
+  get guessed(): boolean {
+    return [...this.keeps.values()].some((keep) => keep.rule === "majority" && keep.others > 0);
   }
 
   chainTo(root: string, target: string): string[] {

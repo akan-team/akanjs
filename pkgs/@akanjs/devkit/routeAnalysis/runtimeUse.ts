@@ -56,9 +56,17 @@ export interface RuntimeUseProblem {
   message: string;
 }
 
+interface RuntimeUseRead {
+  owners: RuntimeUseOwner[];
+  baseStore: boolean;
+  baseDescriptor: boolean;
+  reads: boolean;
+}
+
 export type RuntimeUseVerdict = (
-  | { resolvable: true; owners: RuntimeUseOwner[]; baseStore: boolean; baseDescriptor: boolean; reads: boolean }
-  | ({ resolvable: false; problems: RuntimeUseProblem[] } & RuntimeUseProblem)
+  | ({ resolvable: true } & RuntimeUseRead)
+  //? `known`: what the rest of the file reads, once the problems are gone.
+  | ({ resolvable: false; problems: RuntimeUseProblem[]; known: RuntimeUseRead } & RuntimeUseProblem)
 ) & { constants: RuntimeConstantUse };
 
 export interface RuntimeUseOptions {
@@ -96,6 +104,11 @@ const fetchClientMembers = new Set([
 const isPlain = (step: Step) => "none" in step || ("leaf" in step && !step.next);
 const isThisParameter = ({ name }: ts.ParameterDeclaration) => ts.isIdentifier(name) && name.text === "this";
 const assertKey = 'assert the key as the name it stands for (`key as "name"`)';
+const writeKeys = {
+  own: "spread it (`this.set({ ...patch })`) or write each key",
+  other: "write each key, or type it as an object naming them",
+} as const;
+const maxNamed = 8;
 const nothingRead: RuntimeUseVerdict = {
   resolvable: true,
   owners: [],
@@ -169,18 +182,18 @@ export class RuntimeUse {
     const problems = sortedProblems(this.#problems);
     const constants = this.#constants.use;
     const [first] = problems;
-    if (first) return { resolvable: false, ...first, problems, constants };
     const owners = [...this.#owners.values()].sort((a, b) =>
       `${a.scope}/${a.module}` < `${b.scope}/${b.module}` ? -1 : 1,
     );
-    return {
-      resolvable: true,
+    const known = {
       owners,
       baseStore: this.#baseStore,
       baseDescriptor: this.#baseDescriptor,
       reads: this.#reads,
-      constants,
     };
+    return first
+      ? { resolvable: false, ...first, problems, known, constants }
+      : { resolvable: true, ...known, constants };
   }
 
   #targetOf(specifier: string) {
@@ -567,7 +580,7 @@ export class RuntimeUse {
   }
 
   //? `own`: a store's uncast `this.set` looks up no module for keys a spread copies; a bare value may be an updater.
-  #written(argument: ts.Expression, own = false, spread = false) {
+  #written(argument: ts.Expression, own = false, spread = false, depth = 0) {
     const value = uncast(argument);
     const updater = inlineFunction(value);
     if (updater) {
@@ -580,7 +593,9 @@ export class RuntimeUse {
     } else if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
       this.#written(value.right, own, spread);
     else if (!ts.isObjectLiteralExpression(value)) {
-      if (!own || !spread) this.#problem("computed-access", argument, "the state keys it writes are not written out");
+      if (own && spread) return;
+      if (!ts.isIdentifier(value) || !this.#writtenByName(value, own, spread, depth))
+        this.#problem("computed-access", argument, `its keys are not written out; ${writeKeys[own ? "own" : "other"]}`);
     } else
       for (const property of value.properties) {
         if (ts.isSpreadAssignment(property)) {
@@ -591,6 +606,18 @@ export class RuntimeUse {
         if (names) for (const name of names) this.#record("st.use", name, property);
         else this.#problem("computed-access", property, `the state key is computed; ${assertKey}`);
       }
+  }
+
+  #writtenByName(value: ts.Identifier, own: boolean, spread: boolean, depth: number): boolean {
+    const { types } = this.#keys;
+    const type = types.typeOf(value);
+    if (own && (types.isRest(value) || (type && types.isObject(type)))) return true;
+    const members = type && types.membersOf(type);
+    if (members) for (const name of members.keys()) this.#record("st.use", name, value);
+    if (type) return !!members;
+    const initializer = depth < maxNamed ? this.#keys.constantOf(value) : null;
+    if (initializer) this.#written(initializer, own, spread, depth + 1);
+    return !!initializer;
   }
 
   #declare(declaration: ts.VariableDeclaration, handle: RuntimeHandle) {

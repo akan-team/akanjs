@@ -491,6 +491,13 @@ akan quality baseline`,
         }),
       },
       {
+        name: "akan.runtime.whole",
+        desc: l.trans({
+          en: "`akan build`, `akan verify`: this line makes pages load every module; it names how many pages, the KB and the fix.",
+          ko: "`akan build`·`akan verify`: 이 줄 때문에 페이지가 모든 모듈을 받습니다. 페이지 수, KB, 고칠 방법을 함께 알려 줍니다.",
+        }),
+      },
+      {
         name: "akan.runtime.whole-scope",
         desc: l.trans({
           en: "`akan quality runtime` only, as a note: a client file reads `st`, `fetch` or `sig` by a computed key nothing asserts as a name, hands it on or re-exports it, so its pages load the scope's whole client runtime. Assert the key as a name, name the endpoint, or read the names where the object is.",
@@ -568,8 +575,8 @@ akan quality baseline`,
       {
         name: "[majority]",
         desc: l.trans({
-          en: "More pages that keep the whole runtime hold the entry than pages loading per module. It is usually a shared layout part: clear the reasons of the pages that hold it and the entry follows.",
-          ko: "이 엔트리를 가진 페이지 가운데 전체 런타임을 유지하는 쪽이 모듈별로 불러오는 쪽보다 많습니다. 보통 공용 레이아웃 부품입니다. 이 엔트리를 가진 페이지들의 이유를 없애면 함께 바뀝니다.",
+          en: "More pages that keep the whole runtime hold the entry than pages loading per module, and the build measured all pages smaller with it kept whole too. It is usually a shared layout part: clear the reasons of the pages that hold it and the entry follows.",
+          ko: "이 엔트리를 가진 페이지 가운데 전체 런타임을 유지하는 쪽이 모듈별로 불러오는 쪽보다 많고, 빌드가 재 보니 함께 전체를 유지할 때 페이지 전체가 더 작았습니다. 보통 공용 레이아웃 부품입니다. 이 엔트리를 가진 페이지들의 이유를 없애면 함께 바뀝니다.",
         }),
       },
       {
