@@ -2,6 +2,7 @@
 import { clamp } from "akanjs/common";
 import { useDebounce } from "akanjs/webkit";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { isEnterPress } from "./enterPress";
 import { useOverlayLayerProps, useOverlayPortal } from "./overlayLayer";
 import { useOverlayPosition } from "./overlayPosition";
 import type { LabelOption } from "./Select";
@@ -48,7 +49,7 @@ const handleSelectKey = (
     return;
   }
   // Space commits only where it is not text: a searchable field has to be able to type one.
-  if (e.key !== "Enter" && !(e.key === " " && !searchable)) return;
+  if (!isEnterPress(e) && !(e.key === " " && !searchable)) return;
   e.preventDefault();
   if (!isOpen) {
     setIsOpen(true);
