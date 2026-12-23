@@ -1144,10 +1144,12 @@ describe("AkanApp", () => {
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
       expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
       expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      expect(res.headers.get("x-accel-buffering")).toBe("yes");
       const font = await fetch(`http://127.0.0.1:${port}/_akan/fonts/brand.woff2`);
       expect(await font.text()).toBe("font-bytes");
       expect(font.headers.get("access-control-allow-origin")).toBe("*");
       expect(font.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(font.headers.get("x-accel-buffering")).toBeNull();
       for (const name of ["gone.js", "..%2Fbase-artifact.json"]) {
         const missing = await fetch(`http://127.0.0.1:${port}/_akan/client/${name}`);
         expect([
