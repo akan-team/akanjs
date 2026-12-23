@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { ScriptPolicy } from "../scriptPolicy";
 import { flightSanitizeCorpus } from "../web/flightSanitize.fixture";
 import { sanitizeFlightForClientStream } from "../web/ssrFromRscRenderer";
+import type { EarlyInputState } from "./earlyInput";
 import { readBytes, streamOfChunks } from "./flightRows.fixture";
 import {
   createInlineRscScript,
@@ -72,6 +73,7 @@ describe("a Flight chunk as a data block", () => {
 });
 
 interface Booted {
+  window: Window;
   self: Record<string, unknown>;
   document: Window["document"];
   moved: string[];
@@ -81,15 +83,19 @@ interface Booted {
 //? A window of its own, never the global registration: that swaps in a TransformStream the Flight streams above
 //? cannot pipe through.
 const boot = (data: Partial<SsrBootstrapData> & { themeInit?: 1 }, cookie = "", between = ""): Booted => {
-  const { document } = new Window({
+  const window = new Window({
     url: "http://localhost/en",
     settings: { disableJavaScriptFileLoading: true, handleDisabledFileLoadingAsSuccess: true },
   });
+  const { document } = window;
   document.head.innerHTML = `<script type="application/json">${JSON.stringify({ token, modules: [], ...data })}</script>${between}<script type="text/plain" id="boot"></script>`;
   document.body.innerHTML = "<main>page</main>";
   const moved: string[] = [];
   let current: unknown = document.getElementById("boot");
-  const self: Record<string, unknown> = {};
+  const self: Record<string, unknown> = {
+    addEventListener: document.addEventListener.bind(document),
+    removeEventListener: document.removeEventListener.bind(document),
+  };
   const page = {
     get currentScript() {
       return current;
@@ -118,6 +124,7 @@ const boot = (data: Partial<SsrBootstrapData> & { themeInit?: 1 }, cookie = "", 
   };
   new Function("self", "document", "window", SsrInlineScripts.bootstrap)(self, page, view);
   return {
+    window,
     self,
     document,
     moved,
@@ -168,6 +175,23 @@ describe("the document's bootstrap script", () => {
     expect(themeOf(boot({ themeInit: 1 }))).toBe("dark");
     expect(themeOf(boot({ themeInit: 1 }, "a=1; theme=light"))).toBeNull();
     expect(themeOf(boot({}))).toBeNull();
+  });
+
+  test("keeps what a person does until the client code takes over, unless the page has none or it fails to load", () => {
+    const heldBy = ({ self }: Booted) => (self.__AKAN_EARLY_INPUT__ as EarlyInputState | undefined)?.held.size;
+    const press = ({ document }: Booted) => document.querySelector("main")?.click();
+
+    const withoutClient = boot({});
+    press(withoutClient);
+    expect(heldBy(withoutClient)).toBeUndefined();
+
+    const page = boot({ modules: ["/_akan/client/rsc.js"] });
+    page.flush(SsrInlineScripts.endTags(token));
+    press(page);
+    expect(heldBy(page)).toBe(1);
+    page.document.querySelector("script[src]")?.dispatchEvent(new page.window.Event("error"));
+    page.document.body.click();
+    expect(heldBy(page)).toBe(1);
   });
 
   test("reads each flush's blocks in order as they arrive, then closes and starts the bootstrap modules at the end", () => {

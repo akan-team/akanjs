@@ -500,16 +500,17 @@ else window.addEventListener("load", onLoad, { once: true });`}
                 {l.trans({
                   en: (
                     <span>
-                      A browser test that clicks or types at <code>load</code> can meet an unhydrated page and lose the
-                      event. Assert the action's result and let the runner retry, or wait for a marker a client effect
-                      sets, such as <code>document.documentElement.dataset.hydrated</code>.
+                      A browser test that clicks or types at <code>load</code> can meet an unhydrated page, which acts
+                      on it once it is live. Wait for the action's result and do not click again, or wait first for a
+                      marker a client effect sets, such as <code>document.documentElement.dataset.hydrated</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <code>load</code> 시점에 클릭하거나 입력하는 브라우저 테스트는 아직 hydrate되지 않은 페이지를 만나
-                      이벤트를 잃을 수 있습니다. 동작의 결과를 단언하고 러너가 재시도하게 하거나, 클라이언트 effect가
-                      남기는 표시 (예: <code>document.documentElement.dataset.hydrated</code>)를 기다리세요.
+                      <code>load</code> 시점에 클릭하거나 입력하는 브라우저 테스트는 아직 hydrate되지 않은 페이지를 만날
+                      수 있고, 페이지는 준비된 뒤에 그 동작을 실행합니다. 다시 클릭하지 말고 결과를 기다리거나,
+                      클라이언트 effect가 남기는 표시 (예: <code>document.documentElement.dataset.hydrated</code>)를
+                      먼저 기다리세요.
                     </span>
                   ),
                 })}

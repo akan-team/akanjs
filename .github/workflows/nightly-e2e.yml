@@ -63,6 +63,11 @@ jobs:
         timeout-minutes: 10
         env:
           AKAN_BROWSER_E2E: "1"
+      - run: bun test --isolate ./server/browser/rscEarlyInput.e2e.test.ts
+        working-directory: pkgs/akanjs
+        timeout-minutes: 10
+        env:
+          AKAN_BROWSER_E2E: "1"
 
   desktop-e2e:
     name: Desktop apps and their updates

@@ -1,5 +1,6 @@
 import type { AkanTheme } from "akanjs/fetch";
 import { ScriptPolicy } from "../scriptPolicy";
+import { earlyInputSource } from "./earlyInput";
 import { HeadSplice } from "./headSplice";
 import type { SsrLateRedirect } from "./ssrTypes";
 
@@ -104,6 +105,7 @@ export class SsrInlineScripts {
   if (d.dictionaryUrl) self.__AKAN_DICT_URL__ = d.dictionaryUrl;
   if (d.importMapKey) self.__AKAN_IMPORT_MAP_KEY__ = d.importMapKey;
   if (d.prefix) self.__AKAN_PREFIX__ = d.prefix;
+  if (d.modules.length) {${earlyInputSource}}
   if (d.themeInit) try {
     if (!document.cookie.match(/(?:^|;\\s*)theme=([^;]+)/)) {
       var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -123,6 +125,7 @@ export class SsrInlineScripts {
           s.type = "module";
           s.async = false;
           s.src = d.modules[j];
+          s.onerror = self.__AKAN_EARLY_INPUT__.stop;
           document.head.appendChild(s);
         }
       } else self.__RSC_PUSH__(v[0], v[1]);

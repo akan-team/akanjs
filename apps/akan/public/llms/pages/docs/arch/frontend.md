@@ -85,6 +85,10 @@ When the page responds to input
 
 How soon the user can type, click or filter. Only hydrated islands move this, and every element you keep on the server makes them smaller.
 
+**What a person does in between is kept.** Once the page responds, the last press on each control runs, `onChange` runs for a field that was changed, and a form with `onSubmit` and no `action` is submitted. A link works all along.
+
+**A replayed press is no user gesture.** The browser may refuse a file picker, a popup or a clipboard write it asks for, so keep the control on screen for a second press.
+
 Send the shell first, stream the rest
 
 A page does not have to wait for every query before it sends anything. fetch.init<Model><Suffix>, fetch.view<Model> and fetch.edit<Model> can be used in two ways, and the choice decides where the data lands:

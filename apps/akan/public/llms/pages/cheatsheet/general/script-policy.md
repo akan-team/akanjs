@@ -109,7 +109,7 @@ In the page source, the route state, the dictionary URL and each Flight chunk ar
 
 For `DOMContentLoaded` the test is `document.readyState !== "loading"`.
 
-A browser test that clicks or types at `load` can meet an unhydrated page and lose the event. Assert the action's result and let the runner retry, or wait for a marker a client effect sets, such as `document.documentElement.dataset.hydrated`.
+A browser test that clicks or types at `load` can meet an unhydrated page, which acts on it once it is live. Wait for the action's result and do not click again, or wait first for a marker a client effect sets, such as `document.documentElement.dataset.hydrated`.
 
 Upgrading
 

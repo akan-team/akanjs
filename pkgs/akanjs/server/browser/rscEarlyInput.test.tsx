@@ -1,0 +1,125 @@
+import "../../test/registerDom";
+import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { act } from "react";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToReadableStream } from "react-dom/server.edge";
+import { earlyInputSource } from "../shared/earlyInput";
+import { RscEarlyInput } from "./rscEarlyInput";
+import { EarlyInputDocument } from "./rscEarlyInput.document.fixture";
+
+let root: Root | undefined;
+let html = "";
+
+beforeAll(async () => {
+  const stream = await renderToReadableStream(<EarlyInputDocument />);
+  await stream.allReady;
+  html = await Bun.readableStreamToText(stream);
+});
+
+const serve = (body?: string) => {
+  document.documentElement.innerHTML = html.slice(html.indexOf("<head>"), html.lastIndexOf("</html>"));
+  if (body) document.body.innerHTML = body;
+  globalThis.earlyInputLog = [];
+  new Function("self", earlyInputSource)(globalThis);
+};
+const goLive = () =>
+  act(async () => {
+    RscEarlyInput.hydrating(() => {
+      root = hydrateRoot(document, <EarlyInputDocument />);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+const at = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const log = () => globalThis.earlyInputLog;
+const held = () => [...(globalThis.__AKAN_EARLY_INPUT__?.held.keys() ?? [])].map((element) => element.id);
+
+afterEach(async () => {
+  globalThis.__AKAN_EARLY_INPUT__?.stop();
+  globalThis.__AKAN_EARLY_INPUT__ = undefined;
+  await act(async () => root?.unmount());
+  root = undefined;
+});
+
+describe("the early input recorder", () => {
+  test("keeps a press the browser does nothing for, and leaves the browser what it does itself", () => {
+    serve(`
+      <button id="button" type="button"><i id="icon"></i></button>
+      <div id="row"></div>
+      <button id="loose"></button>
+      <a id="link" href="/there"><span id="inLink"></span></a>
+      <a id="anchor"></a>
+      <details><summary id="summary"></summary></details>
+      <button id="popover" popovertarget="row" type="button"></button>
+      <input id="field" /><label id="label"></label>
+      <my-toggle id="custom"></my-toggle>
+      <form action="/search"><button id="sends"></button></form>
+      <form method="dialog"><button id="closes"></button></form>
+    `);
+    for (const id of ["icon", "row", "loose", "inLink", "anchor", "summary", "popover", "field", "label", "custom"])
+      at(id).click();
+    expect(held()).toEqual(["button", "row", "loose", "anchor"]);
+    const sent: string[] = [];
+    document.addEventListener("submit", (event) => {
+      sent.push((event.target as Element).querySelector("button")?.id ?? "");
+      event.preventDefault();
+    });
+    at("sends").click();
+    at("closes").click();
+    expect(sent).toContain("sends");
+    expect(held()).toEqual(["button", "row", "loose", "anchor"]);
+  });
+
+  test("lets a listener outside React hear a kept press only when it is replayed", async () => {
+    serve();
+    let heard = 0;
+    const hear = () => (heard += 1);
+    document.addEventListener("click", hear);
+    at("other").click();
+    expect(heard).toBe(0);
+    await goLive();
+    expect(heard).toBe(1);
+    document.removeEventListener("click", hear);
+  });
+
+  test("holds back a submit that would load the page again with the typed values in its URL", () => {
+    serve('<form id="form"><input id="secret" name="secret" /><button id="send"></button></form>');
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    at("send").dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    const enter = new Event("submit", { bubbles: true, cancelable: true });
+    at("form").dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(held()).toEqual(["send", "form"]);
+  });
+});
+
+describe("RscEarlyInput", () => {
+  test("replays each control's last press once, in the order they were last pressed", async () => {
+    serve();
+    at("icon").click();
+    at("other").click();
+    at("icon").click();
+    await goLive();
+    expect(log()).toEqual(["other", "press"]);
+    at("press").click();
+    expect(log()).toEqual(["other", "press", "press"]);
+  });
+
+  test("tells React of a box ticked before it was listening, before the press that follows", async () => {
+    serve();
+    at("agreed").click();
+    at("send").click();
+    await goLive();
+    expect(at("state").textContent).toBe(" true small");
+    expect(at<HTMLInputElement>("agreed").checked).toBe(true);
+    expect(log()).toEqual(["submit  true small"]);
+  });
+
+  test("hydrates and nothing more when nothing was done", async () => {
+    serve();
+    await goLive();
+    expect(log()).toEqual([]);
+    at("other").click();
+    expect(log()).toEqual(["other"]);
+  });
+});
