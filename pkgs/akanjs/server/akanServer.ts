@@ -1,5 +1,13 @@
 import type { AkanWebConfig, AkanWebOption } from "akanjs";
-import { AkanError, type BackendEnv, type BaseEnv, getApiPrefix, getEnv, getWsPrefix } from "akanjs/base";
+import {
+  AkanError,
+  type BackendEnv,
+  type BaseEnv,
+  DatabaseModes,
+  getApiPrefix,
+  getEnv,
+  getWsPrefix,
+} from "akanjs/base";
 import { Logger } from "akanjs/common";
 import {
   type Adaptor,
@@ -18,6 +26,7 @@ import type { AkanLib, AkanLibProps } from "./akanLib";
 import { getWebConfigFromEnv } from "./buildArtifact";
 import { ConfiguredSingletons } from "./configuredSingletons";
 import { DiLifecycle } from "./di/diLifecycle";
+import type { StartProblem } from "./di/startCheck";
 import { HostedApps } from "./hosted/hostedApps";
 import { ParentChannel } from "./lifecycle/parentChannel";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
@@ -281,6 +290,13 @@ export class AkanServer {
       serviceStages: this.#di.hierarchy.serviceStages.map((stage) => [...stage]),
       adaptorStages: this.#di.hierarchy.adaptorStages.map((stage) => [...stage]),
     };
+  }
+
+  /** What `start` would refuse, found without starting: it opens no database, port or outside service. */
+  async startProblems(): Promise<StartProblem[]> {
+    const declared = process.env.AKAN_DATABASE_MODES?.trim();
+    const modes = declared ? DatabaseModes.parseList(declared, "AKAN_DATABASE_MODES") : DatabaseModes.all;
+    return await this.#di.startProblems([...modes]);
   }
 
   async init(option: { routes?: boolean; web?: AkanWebOption } = {}) {

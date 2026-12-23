@@ -138,7 +138,7 @@ export function serve(
     static get enabled() {
       if (enabledOption === undefined) {
         // Never cached: one process may boot several servers, each under its own SERVER_MODE (`TestServer` sets it).
-        const mode = process.env.SERVER_MODE;
+        const mode = process.env.SERVER_MODE ?? "all";
         return !serverMode || mode === serverMode || mode === "all";
       }
       // A thunk resolves on first read instead of at module load, so it may consult config the boot fills in later.

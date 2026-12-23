@@ -101,7 +101,7 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 `akan verify [targets...] [--files <paths>] [--lint-only] [--no-build] [--max <n>] [--format <format>] [--comments]`
 
-Check a change in one run: sync, lint with fixes, typecheck, a build of each changed app's server and SSR routes, and the SSR check for a `.tsx` change. It prints one line when everything passes and one line per problem otherwise, so it is the one command to run after an edit.
+Check a change in one run: sync, lint with fixes, typecheck, whether each app's server can start, a build of each changed app's server and SSR routes, and the SSR check for a `.tsx` change. It prints one line when everything passes and one line per problem otherwise, so it is the one command to run after an edit.
 
 - targets (String): Apps, libraries or packages, space- or comma-separated, checked whole. Left out, what git reports as changed.
 
@@ -127,7 +127,9 @@ Check a change in one run: sync, lint with fixes, typecheck, a build of each cha
 
 - akan.comment.added: A warning per code comment added since the last commit, so each one gets a second look. A later run leaves out the ones already reported, counting them on one `akan.comment.kept` line only beside a new one, and `--comments` lists them again. `--lint-only` skips it.
 
-- build: Skipped while lint or typecheck reports an error. It writes to `dist/verify/<app>`, so a build in `dist/apps/<app>` stays as `akan build` left it.
+- server: Loads each app's `server.ts` without starting it, an app that only uses a changed library included, and says what would refuse the start: two different indexes of one name, an injected service the app does not mount, a cycle of injections, a cascade to a model that is not mounted. It opens no database or port and runs no `onInit`.
+
+- build: Skipped while lint, typecheck or the server check reports an error. It writes to `dist/verify/<app>`, so a build in `dist/apps/<app>` stays as `akan build` left it.
 
 - exit code: `0` passes, `1` fails, and `2` means a target is not in the workspace.
 

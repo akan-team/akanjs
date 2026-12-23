@@ -1,3 +1,4 @@
+import type { DatabaseMode } from "akanjs";
 import { type BackendEnv, DatabaseModes, INTERNAL_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ConstantRegistry } from "akanjs/constant";
@@ -39,6 +40,7 @@ import {
   resolveDatabaseMode,
 } from "./predefinedAdaptor";
 import { collectAdaptors, resolveAdaptorHierarchy, resolveServiceHierarchy } from "./resolveHierarchy";
+import { StartCheck } from "./startCheck";
 import {
   assertUniqueRegistrations,
   type DiModuleCandidate,
@@ -221,6 +223,17 @@ export class DiLifecycle {
       }
     }
     assertUniqueRegistrations("adaptor", adaptorRegistrations);
+  }
+
+  async startProblems(modes: DatabaseMode[]) {
+    return await new StartCheck({
+      database: this.#database,
+      service: this.#service,
+      adaptor: this.#declaredAdaptors(),
+      adaptorRole: new Map<AdaptorCls, AdaptorCls>(this.#declaredRoles()),
+      cascade: this.#cascade,
+      modes,
+    }).problems();
   }
 
   // Unwinds on failure: stage siblings that succeeded are live, and a retrying caller would accumulate them.
@@ -479,13 +492,23 @@ export class DiLifecycle {
     );
   }
 
-  async #initializeAdaptor() {
-    const adaptorMap = new Map<string, AdaptorCls>([
-      ...Object.entries(this.#predefinedAdaptor).map(([, adaptorCls]) => [adaptorCls.refName, adaptorCls] as const),
+  #declaredAdaptors() {
+    return new Map<string, AdaptorCls>([
+      ...Object.values(this.#predefinedAdaptor).map((adaptorCls) => [adaptorCls.refName, adaptorCls] as const),
       ...this.#adaptor.entries(),
     ]);
-    for (const [role, adaptorCls] of Object.entries(this.#predefinedAdaptor)) {
-      const roleCls = predefinedAdaptorRole[role as keyof typeof predefinedAdaptorRole];
+  }
+
+  #declaredRoles() {
+    return Object.entries(this.#predefinedAdaptor).map(
+      ([role, adaptorCls]) =>
+        [predefinedAdaptorRole[role as keyof typeof predefinedAdaptorRole], adaptorCls as AdaptorCls] as const,
+    );
+  }
+
+  async #initializeAdaptor() {
+    const adaptorMap = this.#declaredAdaptors();
+    for (const [roleCls, adaptorCls] of this.#declaredRoles()) {
       this.registry.adaptorRole.set(roleCls, adaptorCls);
       this.registry.adaptorCls.set(roleCls.refName, roleCls);
     }

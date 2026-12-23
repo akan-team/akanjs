@@ -26,8 +26,8 @@ start; `pageRule`, `ssrRule` and `cssRule` answer a question they leave open.
    reports manual action.
 3. Never hand-edit a generated file (listed below). After adding, renaming or deleting a file, run
    `akan sync <app-or-lib>`.
-4. After editing, run `akan verify [<app-or-lib>]` once: it syncs, lints with fixes, typechecks, fast-builds and
-   checks SSR over what changed. Fix and rerun until it prints `verify ok`; never run `akan lint`, `akan typecheck`
+4. After editing, run `akan verify [<app-or-lib>]` once: it syncs, lints with fixes, typechecks, checks that
+   the server can start, fast-builds and checks SSR over what changed. Fix and rerun until it prints `verify ok`; never run `akan lint`, `akan typecheck`
    and `akan build` one by one. Run it before a slow end-to-end suite (Playwright, `npm test`), so what it asks for
    is fixed before that run rather than repeating it.
 5. After a page, UI or runtime change, run `akan preview <app> --changed` (or name the paths) and quote its verdict
