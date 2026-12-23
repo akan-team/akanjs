@@ -1552,8 +1552,8 @@ process.on("disconnect", () => process.exit(0));
 process.on("message", (message) => {
   if (message.type === "init") {
     if (spawn === 2) {
-      process.send?.({ type: "error", requestId: "__init__", message: "pages bundle failed to import" });
       fs.writeFileSync(spawnsFile + ".init-failed", "1");
+      process.send?.({ type: "error", requestId: "__init__", message: "pages bundle failed to import" });
       return;
     }
     process.send?.({ type: "ready" });
