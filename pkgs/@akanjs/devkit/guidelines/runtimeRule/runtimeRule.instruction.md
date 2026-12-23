@@ -988,7 +988,7 @@ const config: AppConfig = { assets: { pruneFonts: false } }; // emergency valve,
   applies to the fonts the app *does* use, not only the ones it does not.
 - **A face whose `weight` is a range (`"400 700"`) has its variable font's `wght` axis cut to that range**, and
   `split: "auto"` serves Latin and the letters of the app's own source in a first, preloaded file and the rest of
-  `subsets` in a second one a browser fetches when a page shows one of its letters. Never write `unicode-range` in
+  `subsets` (`["latin", "ks-x-1001"]` for Korean) in a second one a browser fetches when a page shows one of its letters. Never write `unicode-range` in
   `declarations` for either.
 - **The keep-set is derived per app, per build; there is no list of fonts to drop.** An exclude list would rot
   the moment another app or repo started using one of them, and nobody would know to update it. A font survives

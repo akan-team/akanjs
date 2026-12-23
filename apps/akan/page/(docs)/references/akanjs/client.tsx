@@ -2771,18 +2771,18 @@ export default rootLayout()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Split a font with many letters.</strong> With <code>split: "auto"</code>, a page showing
-                      only the app's own text fetches the first of two files. List letters that arrive as data in{" "}
-                      <code>subsetText</code>: a page needing both files shows its first text sooner but downloads a
-                      little more in total.
+                      <strong>Split a font with many letters.</strong> With <code>split: "auto"</code> and{" "}
+                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>, a page showing only the app's own text fetches
+                      the first of two files. List letters that arrive as data in <code>subsetText</code>: a page
+                      needing both files shows its first text sooner but downloads a little more in total.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>글자가 많은 폰트는 나눕니다.</strong> <code>split: "auto"</code>를 쓰면 앱 자체의 글만
-                      나오는 페이지는 두 파일 중 첫 파일만 받습니다. 데이터로 들어오는 글자는 <code>subsetText</code>에
-                      적습니다. 두 파일이 다 필요한 페이지는 첫 글자가 더 빨리 보이는 대신 전체로는 조금 더
-                      내려받습니다.
+                      <strong>글자가 많은 폰트는 나눕니다.</strong> <code>split: "auto"</code>와{" "}
+                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>를 함께 쓰면 앱 자체의 글만 나오는 페이지는 두
+                      파일 중 첫 파일만 받습니다. 데이터로 들어오는 글자는 <code>subsetText</code>에 적습니다. 두 파일이
+                      다 필요한 페이지는 첫 글자가 더 빨리 보이는 대신 전체로는 조금 더 내려받습니다.
                     </span>
                   ),
                 })}

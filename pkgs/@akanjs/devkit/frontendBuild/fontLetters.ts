@@ -8,6 +8,8 @@ const DEFAULT_FONT_SUBSETS: ReactFontSubset[] = ["latin"];
 /** The letters each font of an app keeps: its `subsets`, its `subsetText` and `subsetFiles`, and the app's own source. */
 export class FontLetters {
   static #ksX1001Text: string | null = null;
+  //? A browser draws these itself: where text is cut short, at a soft hyphen, around a `<q>` and over a password.
+  static readonly #browserText = "…\u00ad“”‘’●";
   readonly #app: App;
   #auto: Promise<string> | null = null;
 
@@ -24,6 +26,7 @@ export class FontLetters {
     const subsetText = await this.of(font);
     const likely = new Set([
       ...FontLetters.#rangeText(0x20, 0x7e),
+      ...FontLetters.#browserText,
       ...(await this.auto()),
       ...(await this.#declared(font)),
     ]);

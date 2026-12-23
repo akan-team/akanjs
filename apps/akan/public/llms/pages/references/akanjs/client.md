@@ -528,7 +528,7 @@ A Korean font in two weights, applied to the whole app:
 
 **A variable font is one path.** Write its range, as in `weight: "400 700"`, and the build cuts the font's weight axis to it, so weights you do not use are not downloaded.
 
-**Split a font with many letters.** With `split: "auto"`, a page showing only the app's own text fetches the first of two files. List letters that arrive as data in `subsetText`: a page needing both files shows its first text sooner but downloads a little more in total.
+**Split a font with many letters.** With `split: "auto"` and `subsets: ["latin", "ks-x-1001"]`, a page showing only the app's own text fetches the first of two files. List letters that arrive as data in `subsetText`: a page needing both files shows its first text sooner but downloads a little more in total.
 
 **createFont is a shim.** `createFont` and the named factories `Noto_Sans_KR`, `Inter`, `Roboto` and `Nanum_Gothic_Coding` return `null`. They keep old font-factory imports loading; they declare nothing.
 

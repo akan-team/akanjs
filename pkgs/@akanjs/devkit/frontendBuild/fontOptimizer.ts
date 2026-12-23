@@ -466,6 +466,10 @@ export class FontOptimizer {
       font.split === "auto"
         ? await this.#letters.split(font, subsetter.tables?.codePoints() ?? null)
         : [await this.#letters.of(font)];
+    if (font.split === "auto" && texts.length === 1)
+      this.#app.logger.warn(
+        `[font] ${font.name} (${face.src}) is served as one file: its subsets hold no letter past the first file's. For Korean, add "ks-x-1001" to subsets, or remove split`,
+      );
     const subsets: { text: string; bytes: Buffer }[] = [];
     let isAxisKept = false;
     for (const text of texts) {
