@@ -374,7 +374,9 @@ Check a store against these rules before you commit it:
 
 **Use generated actions after a mutation.** `this.setTicket(await fetch.x())` updates the open model and every loaded list that holds the row.
 
-**No `try/catch` in an action.** A thrown `Err` shows as a toast. For a client-side check, call `msg.error("<key>")` and return early instead of throwing. When no screen waits on an action (a token refresh), name it in the store's `static silent = ["refreshToken"] satisfies (keyof UserStore)[]`: it then shows no toast, and the caller awaits it and handles the error.
+**No `try/catch` in an action.** A thrown `Err` shows as a toast. For a client-side check, call `msg.error("<key>")` and return early instead of throwing. When no screen waits on an action (a token refresh), name it in the store's `static silent = ["refreshToken"] satisfies (keyof UserStore)[]`: it then shows no toast, and a caller that needs the error awaits it.
+
+**`void st.do.x()` needs no `catch`.** A failure already shown as a toast, listed in `static silent` or aborted leaves no unhandled rejection. An error that is not an `Err`, a bug in the action, still does, so the page's error reports show it.
 
 **Use `pick` for required state, `get` when `null` is a valid branch.** See Reading And Writing State.
 
