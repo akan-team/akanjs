@@ -1846,7 +1846,7 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     wake(name?: string): void;
-    claimJob(name: string): AkanJob | null;
+    claimJob(name: string): Promise<AkanJob | null>;
     runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): Promise<void>;
     failStalled(name: string, { onFailed }?: ProcessWorkerOptions): Promise<void>;
 }

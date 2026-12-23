@@ -72,7 +72,6 @@ export const errorCodes: ErrorCodeData = {
         "clientComponentOnServer",
         "compressorNotInitialized",
         "consoleDisabled",
-        "databaseLocked",
         "desktopAppRequired",
         "duplicateRegistration",
         "envProfileUnbuilt",

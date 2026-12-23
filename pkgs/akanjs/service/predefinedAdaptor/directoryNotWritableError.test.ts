@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { SqliteDatabase } from "./database.adaptor";
 import { DirectoryNotWritableError } from "./directoryNotWritableError";
-import { getSolidConfig, openSolidDatabase } from "./solidSqlite";
+import { SolidDatabase } from "./solidDatabase";
+import { getSolidConfig } from "./solidSqlite";
 import { BlobStorage } from "./storage.adaptor";
 
 const uid = process.getuid?.();
@@ -54,7 +55,7 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
       ...getSolidConfig({ solid: { filePath: "unused.db" } }),
       filePath: path.join(readOnly, "_solid.db"),
     };
-    expectRefused(await refusedFor(() => openSolidDatabase(config)));
+    expectRefused(await refusedFor(() => SolidDatabase.open(config)));
   });
 
   test("BlobStorage, at the nearest directory of its roots that exists", async () => {
