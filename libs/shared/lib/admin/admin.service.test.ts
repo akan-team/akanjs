@@ -268,6 +268,7 @@ for (const kind of ConformanceEnv.cacheKinds("admin refresh token")) {
       const refreshAdminJwt = AdminEndpoint[ENDPOINT_META].refreshAdminJwt.execFn as unknown as (
         this: { adminService: AdminService; userService: unknown },
         refreshToken: string | null,
+        attemptId: string | null,
         account: undefined,
         req: Request,
       ) => Promise<Response>;
@@ -277,7 +278,7 @@ for (const kind of ConformanceEnv.cacheKinds("admin refresh token")) {
           method: "POST",
           headers: sessionTokenContract.makeHeaders(),
         });
-        const response = await refreshAdminJwt.call(endpoint, refreshToken, undefined, req);
+        const response = await refreshAdminJwt.call(endpoint, refreshToken, null, undefined, req);
         return (await response.json()) as { refreshToken?: string };
       };
       const consoleToken = crypto.randomUUID();
