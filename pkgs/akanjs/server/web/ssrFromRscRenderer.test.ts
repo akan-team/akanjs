@@ -64,14 +64,17 @@ function byteStream(chunks: Uint8Array[]): ReadableStream<Uint8Array> {
   });
 }
 
-function heldHtmlStream(): { stream: ReadableStream<Uint8Array>; release: () => void } {
+function heldHtmlStream(first = `<main>first${rscBootstrap}`): {
+  stream: ReadableStream<Uint8Array>;
+  release: () => void;
+} {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      controller.enqueue(encoder.encode(`<main>first${rscBootstrap}`));
+      controller.enqueue(encoder.encode(first));
       await released;
       controller.enqueue(encoder.encode("second</main>"));
       controller.close();
@@ -268,21 +271,40 @@ describe("inline RSC chunks", () => {
 });
 
 describe("inline RSC interleaving", () => {
-  test("appends ready RSC scripts after complete HTML", async () => {
-    const html = textStream([
-      { text: `<main>one${rscBootstrap}`, delayMs: 5 },
-      { text: "two</main>", delayMs: 20 },
-    ]);
-    const rsc = textStream([{ text: "A" }]);
-    const output = await new Response(interleaveRscScriptsWithHtml(html, rsc)).text();
-    const firstHtmlIndex = output.indexOf("<main>one");
-    const scriptIndex = output.indexOf(createInlineRscScript(encoder.encode("A")));
-    const secondHtmlIndex = output.indexOf("two</main>");
+  test("writes the ready Flight rows and starts the client where the HTML pauses", async () => {
+    const html = heldHtmlStream("<main>shell</main>");
+    const reader = interleaveRscScriptsWithHtml(html.stream, textStream([{ text: "A" }]), { token: "t0" }).getReader();
+    const rows = createInlineRscScript(encoder.encode("A"), "t0");
+    const start = SsrInlineScripts.startTags("t0");
+    const read = async () => decoder.decode((await reader.read()).value);
+    let paused = "";
+    while (!paused.includes(rows)) paused += await read();
 
-    expect(firstHtmlIndex).toBeGreaterThanOrEqual(0);
-    expect(output.indexOf(rscBootstrap)).toBeGreaterThan(firstHtmlIndex);
-    expect(secondHtmlIndex).toBeGreaterThan(firstHtmlIndex);
-    expect(scriptIndex).toBeGreaterThan(secondHtmlIndex);
+    expect(paused.indexOf(start)).toBeGreaterThan(paused.indexOf("shell</main>"));
+    expect(paused).not.toContain(SsrInlineScripts.endTags("t0"));
+
+    html.release();
+    let rest = "";
+    for (let next = await reader.read(); !next.done; next = await reader.read()) rest += decoder.decode(next.value);
+    expect(rest).toContain("second</main>");
+    expect(rest).not.toContain(start);
+    expect(rest.endsWith(SsrInlineScripts.endTags("t0"))).toBe(true);
+  });
+
+  test("writes nothing between two chunks of one flush, nor where a chunk ends inside a tag", async () => {
+    const whole = "<main><a>one</a><path d='M1 2'></path></main>";
+    const ofOneFlush = byteStream(
+      ["<main><a>", "one</a>", "<path d='M1 2'></path></main>"].map((text) => encoder.encode(text)),
+    );
+    const cutInsideATag = textStream([
+      { text: "<main><a>one</a><path d='M1 " },
+      { text: "2'></path></main>", delayMs: 20 },
+    ]);
+
+    for (const html of [ofOneFlush, cutInsideATag])
+      expect(await new Response(interleaveRscScriptsWithHtml(html, textStream([{ text: "A" }]))).text()).toStartWith(
+        whole,
+      );
   });
 
   test("does not wait for delayed RSC chunks before flushing HTML", async () => {
@@ -347,48 +369,36 @@ describe("inline RSC interleaving", () => {
     expect(output).toContain(closeTags);
   });
 
-  test("writes the end block, where the bootstrap modules start, after the last Flight block and its flush", async () => {
+  test("starts the client at the end of an HTML that never paused, and closes the Flight after its last rows", async () => {
     const html = textStream([{ text: `<main>shell${rscBootstrap}</main>` }]);
     const rsc = textStream([{ text: "final", delayMs: 20 }]);
     const output = await new Response(interleaveRscScriptsWithHtml(html, rsc, { token: "t0" })).text();
-    const htmlIndex = output.indexOf("<main>shell");
-    const scriptIndex = output.indexOf(
-      `${createInlineRscScript(encoder.encode("final"), "t0")}${SsrInlineScripts.flushTag}`,
-    );
+    const rows = `${createInlineRscScript(encoder.encode("final"), "t0")}${SsrInlineScripts.flushTag}`;
 
-    expect(htmlIndex).toBeGreaterThanOrEqual(0);
-    expect(scriptIndex).toBeGreaterThan(htmlIndex);
-    expect(output.endsWith(SsrInlineScripts.endTags("t0"))).toBe(true);
-    expect(output.indexOf(SsrInlineScripts.endTags("t0"))).toBeGreaterThan(scriptIndex);
-    expect(output).not.toContain('<script type="module"');
+    expect(output).toBe(
+      `<main>shell${rscBootstrap}</main>${SsrInlineScripts.startTags("t0")}${rows}${SsrInlineScripts.endTags("t0")}`,
+    );
   });
 
-  test("emits late redirect as a soft redirect script after complete HTML", async () => {
+  test("sends a late redirect at once while a section is still to come", async () => {
     const redirect = {
       type: "redirect" as const,
       location: "/login?next=%2Fdashboard",
       method: "replace" as const,
       status: 307 as const,
     };
-    const lateControl = sleep(8).then(() => redirect);
-    const html = textStream([
-      { text: "<main>shell", delayMs: 5 },
-      { text: `${rscBootstrap}content</main>`, delayMs: 20 },
-      { text: "<footer>tail</footer>", delayMs: 20 },
-    ]);
-    const rsc = textStream([{ text: "flight" }]);
-    const output = await new Response(interleaveRscScriptsWithHtml(html, rsc, { lateControl })).text();
-    const firstHtmlIndex = output.indexOf("<main>shell");
-    const redirectIndex = output.indexOf(createSoftRedirectScript(redirect));
-    const secondHtmlIndex = output.indexOf("content</main>");
-    const thirdHtmlIndex = output.indexOf("<footer>tail</footer>");
+    const html = heldHtmlStream("<main>shell</main>");
+    const reader = interleaveRscScriptsWithHtml(html.stream, textStream([{ text: "flight" }]), {
+      lateControl: sleep(8).then(() => redirect),
+    }).getReader();
+    let paused = "";
+    while (!paused.includes(createSoftRedirectScript(redirect))) paused += decoder.decode((await reader.read()).value);
 
-    expect(firstHtmlIndex).toBeGreaterThanOrEqual(0);
-    expect(secondHtmlIndex).toBeGreaterThan(firstHtmlIndex);
-    expect(thirdHtmlIndex).toBeGreaterThan(secondHtmlIndex);
-    expect(redirectIndex).toBeGreaterThan(thirdHtmlIndex);
-    expect(output).toContain(createInlineRscScript(encoder.encode("flight")));
-    expect(output).toContain(closeTags);
+    expect(paused).toStartWith("<main>shell</main>");
+    expect(paused).toContain(createInlineRscScript(encoder.encode("flight")));
+    expect(paused).not.toContain("second</main>");
+    html.release();
+    await reader.cancel();
   });
 
   test("flushes complete RSC stream after a late redirect", async () => {
@@ -438,8 +448,8 @@ describe("inline RSC interleaving", () => {
     expect(output).toContain("second</main>");
   });
 
-  test("reads no RSC chunk past the byte cap while the HTML streams", async () => {
-    const html = heldHtmlStream();
+  test("reads no RSC chunk past the byte cap while the HTML stands inside a tag", async () => {
+    const html = heldHtmlStream("<main class='");
     const chunks = ["AAAA", "BB", "C"].map((text) => encoder.encode(text));
     let pulls = 0;
     const rsc = new ReadableStream<Uint8Array>(
@@ -462,18 +472,19 @@ describe("inline RSC interleaving", () => {
     expect(pullsBeforeHtmlEnds).toBe(1);
   });
 
-  test("encodes no RSC script until the HTML has ended", async () => {
-    const html = heldHtmlStream();
+  test("encodes no RSC script in the turn that passes the shell on", async () => {
+    const html = heldHtmlStream("<main>shell</main>");
     const flight = encoder.encode('0:"a"\n');
     const encode = spyOn(TextEncoder.prototype, "encode");
+    const encoded = () => encode.mock.calls.filter(([text]) => text === createInlineRscScript(flight)).length;
     try {
-      const output = new Response(interleaveRscScriptsWithHtml(html.stream, byteStream([flight]))).text();
+      const reader = interleaveRscScriptsWithHtml(html.stream, byteStream([flight])).getReader();
+      await reader.read();
+      const withTheShell = encoded();
       await sleep(20);
-      const scriptsBeforeHtmlEnds = encode.mock.calls.filter(([text]) => text?.includes("__RSC_PUSH__(")).length;
-      html.release();
 
-      expect(await output).toContain(createInlineRscScript(flight));
-      expect(scriptsBeforeHtmlEnds).toBe(0);
+      expect({ withTheShell, onceItPaused: encoded() }).toEqual({ withTheShell: 0, onceItPaused: 1 });
+      await reader.cancel();
     } finally {
       encode.mockRestore();
     }
@@ -775,6 +786,39 @@ describe("SsrFromRscRenderer.renderDocument", () => {
     expect(html).not.toContain('<div hidden id="S:');
     expect(html).not.toContain("<p>Loading</p>");
     expect(html).toContain("<h1>Indexed headline</h1>");
+  });
+});
+
+describe("SsrFromRscRenderer.render of a page with a slow section", () => {
+  test("starts the client as soon as the shell is out, ahead of the section", async () => {
+    const section = Promise.withResolvers<void>();
+    const stream = await new SsrFromRscRenderer().render({
+      rscStream: new ReadableStream<Uint8Array>({
+        async start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              '0:["$","html",null,{"children":[["$","head","head",{}],["$","body","body",{"children":[["$","button","b",{"children":"press"}],["$","$Sreact.suspense","s",{"fallback":"Loading","children":"$L1"}]]}]]}]\n',
+            ),
+          );
+          await section.promise;
+          controller.enqueue(encoder.encode('1:["$","p",null,{"children":"The slow section"}]\n'));
+          controller.close();
+        },
+      }),
+      ssrManifest: { moduleLoading: null, moduleMap: {} },
+      bootstrapModules: ["/_akan/rsc-client.js"],
+    });
+    const reader = stream.getReader();
+    let shell = "";
+    while (!shell.includes('["start"]')) shell += decoder.decode((await reader.read()).value);
+    section.resolve();
+    let rest = "";
+    for (let next = await reader.read(); !next.done; next = await reader.read()) rest += decoder.decode(next.value);
+
+    expect(shell).toContain("press</button>");
+    expect(shell).not.toContain("The slow section");
+    expect(rest).toContain("<p>The slow section</p>");
+    expect(rest).toContain('["end"]');
   });
 });
 

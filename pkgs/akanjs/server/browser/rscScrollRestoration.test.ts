@@ -1,5 +1,5 @@
 import "../../test/registerDom";
-import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, type Mock, spyOn, test } from "bun:test";
 import { RscScrollRestoration } from "./rscScrollRestoration";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -74,6 +74,27 @@ describe("RscScrollRestoration on a document opened at a fragment", () => {
       } finally {
         navigation.mockRestore();
       }
+    }
+  });
+
+  test("waits for the target as long as the document is still arriving, and a while past its end", async () => {
+    jest.useFakeTimers();
+    try {
+      const document = Promise.withResolvers<void>();
+      new RscScrollRestoration().restoreDocumentLoad(document.promise);
+      jest.advanceTimersByTime(60_000);
+      expect(jest.getTimerCount()).toBe(0);
+
+      document.resolve();
+      await document.promise;
+      expect(jest.getTimerCount()).toBe(1);
+      revealSegment();
+      jest.useRealTimers();
+      await settle();
+
+      expect(scrolledTo).toEqual(["moves"]);
+    } finally {
+      jest.useRealTimers();
     }
   });
 

@@ -186,7 +186,7 @@ describe("the document's bootstrap script", () => {
     expect(heldBy(withoutClient)).toBeUndefined();
 
     const page = boot({ modules: ["/_akan/client/rsc.js"] });
-    page.flush(SsrInlineScripts.endTags(token));
+    page.flush(SsrInlineScripts.startTags(token));
     press(page);
     expect(heldBy(page)).toBe(1);
     page.document.querySelector("script[src]")?.dispatchEvent(new page.window.Event("error"));
@@ -194,16 +194,21 @@ describe("the document's bootstrap script", () => {
     expect(heldBy(page)).toBe(1);
   });
 
-  test("reads each flush's blocks in order as they arrive, then closes and starts the bootstrap modules at the end", () => {
+  test("reads each flush's blocks in order as they arrive, and starts the bootstrap modules before the last of them", () => {
     const { self, document, flush } = boot({ modules: ["/_akan/client/rsc.js"] });
+    const started = () =>
+      [...document.head.querySelectorAll('script[type="module"]')].map((script) => script.getAttribute("src"));
 
     flush(`${flight("first")}${flight("second")}`);
     expect(self.__RSC_CHUNKS__).toEqual([
       [1, "first"],
       [1, "second"],
     ]);
+    expect(started()).toEqual([]);
+
+    flush(SsrInlineScripts.startTags(token));
+    expect(started()).toEqual(["/_akan/client/rsc.js"]);
     expect(self.__RSC_CLOSED__).toBe(false);
-    expect(document.head.querySelector('script[type="module"]')).toBeNull();
 
     flush(`${createInlineRscScript(new Uint8Array([0xff]), token)}${SsrInlineScripts.endTags(token)}`);
     expect(self.__RSC_CHUNKS__).toEqual([
@@ -212,13 +217,13 @@ describe("the document's bootstrap script", () => {
       [3, "/w=="],
     ]);
     expect(self.__RSC_CLOSED__).toBe(true);
-    expect(document.head.querySelector('script[type="module"]')?.getAttribute("src")).toBe("/_akan/client/rsc.js");
+    expect(started()).toEqual(["/_akan/client/rsc.js"]);
   });
 
   test("inserts each bootstrap module as a module script that runs in the order written, not as each one loads", () => {
     const { document, flush } = boot({ modules: ["/_akan/client/first.js", "/_akan/client/second.js"] });
 
-    flush(SsrInlineScripts.endTags(token));
+    flush(SsrInlineScripts.startTags(token));
 
     const inserted = [...document.head.querySelectorAll("script[src]")].map((script) => ({
       src: script.getAttribute("src"),
@@ -269,6 +274,16 @@ describe("the document's bootstrap script", () => {
       [1, "two"],
       [1, "three"],
     ]);
+  });
+
+  test("hands a late redirect to the page once it is live, which may have moved on", () => {
+    const { self, moved, flush } = boot({});
+    const handed: unknown[] = [];
+    self.__AKAN_LATE_REDIRECT__ = (method: string, location: string) => handed.push([method, location]);
+
+    flush(createSoftRedirectScript({ type: "redirect", location: "/login", method: "replace", status: 307 }, token));
+
+    expect({ handed, moved }).toEqual({ handed: [["replace", "/login"]], moved: [] });
   });
 
   test("follows a late redirect the moment its block is flushed", () => {
