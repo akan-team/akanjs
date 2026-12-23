@@ -23,6 +23,7 @@ describe.skipIf(!enabled)("what a person does before hydration, in a browser und
     expect(run.pressedLive.log).toEqual(["other", "press", "press"]);
     expect(run.fields).toMatchObject({ state: "hello true large", text: "hello" });
     expect(run.submitted).toMatchObject({ log: ["submit sent false small"], text: "sent", documents: 1 });
+    expect(run.typedLive).toBe("typed live");
     expect(run.beforeChunk.log).toEqual([]);
     expect(run.afterChunk.log).toEqual(["late"]);
   }, 60_000);

@@ -65,12 +65,12 @@ export class RscEarlyInput {
     early.stop();
     const input = new RscEarlyInput(early);
     hydrate();
+    input.#keepMissed();
     if (early.held.size) queueMicrotask(() => input.#replay());
   }
 
   private constructor(early: EarlyInputState) {
     this.#early = early;
-    this.#keepMissed();
   }
 
   #replay(): void {
@@ -98,17 +98,21 @@ export class RscEarlyInput {
     setTimeout(() => this.#replay(), RETRY_MS);
   }
 
-  //? React drops a press on a boundary whose client chunk is still loading, and lets the browser submit its form.
+  //? React drops a press on a boundary whose client chunk is still loading, and lets the browser submit its form. It has
+  //? to have had the event first: the probe also makes it call `onSelect`, and a render that starts there before
+  //? `onChange` puts the old value back into a field being typed in.
   #keepMissed(): void {
     const keep = (event: Event) => {
-      if (!(event.target instanceof Element) || !event.isTrusted || reachesReact(event.target)) return;
+      if (!(event.target instanceof Element) || !event.isTrusted) return;
+      if (event.type !== "submit" && !event.cancelBubble) return;
+      if (reachesReact(event.target)) return;
       this.#early.keep(event);
       this.#retry();
     };
     const types = ["click", "input", "submit"];
-    for (const type of types) window.addEventListener(type, keep, true);
+    for (const type of types) document.addEventListener(type, keep, true);
     setTimeout(() => {
-      for (const type of types) window.removeEventListener(type, keep, true);
+      for (const type of types) document.removeEventListener(type, keep, true);
     }, LIFE_MS);
   }
 }
