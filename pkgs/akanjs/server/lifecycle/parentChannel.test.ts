@@ -72,4 +72,39 @@ describe("ParentChannel", () => {
     const since = Date.now();
     expect((await pongOf("null", { idle: true }, failing)).wakeAt).toBeGreaterThanOrEqual(since);
   }, 30_000);
+
+  test("leaves a stop to the gateway that says it is leaving, and to nobody when none does", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "akan-parent-channel-"));
+    roots.push(root);
+    const script = path.join(root, "replica.ts");
+    await Bun.write(
+      script,
+      `
+        import { ParentChannel } from ${JSON.stringify(path.join(import.meta.dir, "parentChannel.ts"))};
+        const owner = { logger: { warn() {} }, shutdownTimeoutMs: 1000, stop: async () => {} };
+        const channel = new ParentChannel(owner, { setMinSev() {} }, () => null);
+        channel.register();
+        process.send?.({ type: "hello" });
+        process.send?.({ type: "led", led: await channel.leadsStop() });
+      `,
+    );
+    const ledBy = async (says: boolean, env: Record<string, string> = { AKAN_CHILD_SOCKET: "/tmp/replica.sock" }) => {
+      const led = Promise.withResolvers<boolean>();
+      const proc = Bun.spawn(["bun", script], {
+        env: { ...process.env, ...env },
+        stdio: ["ignore", "ignore", "inherit"],
+        ipc: (message: { type: string; led?: boolean }) => {
+          if (message.type === "hello" && says) proc.send({ type: "leaving" });
+          if (message.type === "led") led.resolve(message.led === true);
+        },
+      });
+      try {
+        return await led.promise;
+      } finally {
+        proc.kill();
+        await proc.exited;
+      }
+    };
+    expect(await Promise.all([ledBy(true), ledBy(false), ledBy(true, {})])).toEqual([true, false, false]);
+  }, 15_000);
 });

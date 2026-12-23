@@ -3,6 +3,7 @@ import { connect, createServer, type Server, type Socket } from "node:net";
 /** A port in front of a backend that a test can close, freeze and open again, as an outage does. */
 export class TcpProxy {
   readonly #links = new Set<{ client: Socket; upstream: Socket }>();
+  readonly #stranded = new Set<{ client: Socket; upstream: Socket }>();
   readonly #target: { host: string; port: number };
   #server: Server | null = null;
   #frozen = false;
@@ -80,6 +81,21 @@ export class TcpProxy {
     for (const link of this.#links) this.#hold(link);
   }
 
+  /** What is open now carries nothing any more and never ends, as when the other machine is gone; new ones work. */
+  strand() {
+    this.#frozen = false;
+    for (const link of this.#links) {
+      this.#hold(link);
+      this.#stranded.add(link);
+      this.#links.delete(link);
+    }
+  }
+
+  /** The backend goes on doing what it is asked, and nobody hears of it. */
+  loseAnswers() {
+    for (const { upstream } of this.#links) upstream.pause();
+  }
+
   thaw() {
     this.#frozen = false;
     for (const { client, upstream } of this.#links) {
@@ -89,6 +105,10 @@ export class TcpProxy {
   }
 
   async close() {
+    for (const { client, upstream } of this.#stranded) {
+      client.destroy();
+      upstream.destroy();
+    }
     if (this.#server) await this.refuse();
   }
 

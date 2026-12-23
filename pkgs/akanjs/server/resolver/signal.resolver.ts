@@ -382,7 +382,7 @@ export class SignalResolver {
                   }
                   const roomId = liveOption ? context.getLiveRoomId(key, query) : baseRoomId;
                   const roomCtxMap = SignalResolver.#liveWsPubsubRoomCtx.get(ws) ?? new Map();
-                  RoomAdmission.admit(ws, roomCtxMap, roomId, context, live, query);
+                  RoomAdmission.admit(ws, roomCtxMap, roomId, context, { live, query, rejoin: !!request?.rejoin });
                   SignalResolver.#liveWsPubsubRoomCtx.set(ws, roomCtxMap);
                   //? A binary frame goes out unnumbered, so a binary room acks no cursor and its resubscribe resyncs.
                   const isBinaryRoom = endpointInfo.returns.returnRef === Binary && !endpointInfo.returns.arrDepth;

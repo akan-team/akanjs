@@ -14,7 +14,6 @@ import type {
   WebsocketReqData,
   WebsocketResData,
   WebsocketResyncData,
-  WebsocketRoomCursor,
   WebsocketSubscribeAck,
 } from "akanjs/signal";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
@@ -66,9 +65,11 @@ interface SubscribeOption {
   recovering: boolean;
   refused: Set<(error: unknown) => void>;
   reads: Set<LiveRoomReads>;
+  /** The server accepted the room once, so a limit that others fill is waited out rather than ending it. */
+  joined: boolean;
   /** How many of the room's subscribers the last subscribe frame sent a cursor for. */
   asked: number;
-  /** Subscribes sent again after a budget refusal since the room was last acked. */
+  /** Subscribes sent again after a refusal since the room was last acked. */
   retries: number;
   /** The last subscribe frame sent for the room; an error frame carrying another answers an earlier one. */
   token: number;
@@ -214,7 +215,7 @@ export class WsClient {
       this.#roomSubscribeMap.forEach((option) => {
         const { epoch, seq } = option.cursor;
         const since = reconnected && epoch !== null && seq !== null ? { epoch, seq } : undefined;
-        this.#sendSubscribe(option, true, since);
+        this.#sendSubscribe(option, true, { since, rejoin: option.joined });
         //? Counted afresh: a replay starts right after `since`, and a restarted server numbers from 1 again.
         option.cursor = { epoch: null, seq: null };
         option.recovering = reconnected;
@@ -249,7 +250,7 @@ export class WsClient {
           const error = restoreRemoteError(parsed, 500, this.ErrorCls);
           this.#options.onError?.(error, parsed.key);
           refuseSubscribe(this.#roomSubscribeMap, parsed, error, (option) => {
-            if (this.#ws?.readyState === WebSocket.OPEN) this.#sendSubscribe(option, true);
+            if (this.#ws?.readyState === WebSocket.OPEN) this.#sendSubscribe(option, true, { rejoin: option.joined });
           });
           throw error;
         }
@@ -397,6 +398,7 @@ export class WsClient {
     //? An ack naming another frame answers a subscribe the room has since been left and joined again over.
     if (!option || (ack.token !== undefined && ack.token !== option.token)) return;
     option.retries = 0;
+    option.joined = true;
     if (ack.cursor) {
       const { epoch, seq } = option.cursor;
       //? A frame that came before the room's first ack is numbered by the room just left, unless the ack replayed it.
@@ -560,6 +562,7 @@ export class WsClient {
         recovering: false,
         refused: new Set(),
         reads: new Set(),
+        joined: false,
         asked: 0,
         retries: 0,
         token: 0,
@@ -595,7 +598,11 @@ export class WsClient {
       this.logger.verbose(`Websocket unsubscribe for ${roomId}`);
     }
   }
-  #sendSubscribe(option: SubscribeOption, subscribe: boolean, since?: WebsocketRoomCursor) {
+  #sendSubscribe(
+    option: SubscribeOption,
+    subscribe: boolean,
+    { since, rejoin }: Pick<WebsocketReqData, "since" | "rejoin"> = {},
+  ) {
     if (subscribe) option.token = nextSubscribeToken();
     const asked = subscribe ? [...option.reads].map((reads) => reads.cursors() ?? []) : [];
     option.asked = asked.filter(({ length }) => length).length;
@@ -606,6 +613,7 @@ export class WsClient {
       subscribe,
       ...(subscribe ? { token: option.token } : {}),
       ...(since ? { since } : {}),
+      ...(rejoin && !since ? { rejoin } : {}),
       ...(reads.length ? { reads } : {}),
     };
     this.#ws?.send(JSON.stringify(payload));
@@ -619,12 +627,16 @@ const nextSubscribeToken = () => ++lastSubscribeToken;
 //? A room refused for a limit is dropped, or every reconnect would send it again and be refused again; one refused
 //? for a budget is sent again after the server's `seconds`, plus up to a second per attempt so sockets refused
 //? together do not return together, and dropped like a limit once it has been sent `subscribeRetryLimit` times.
+//? A room that was live is dropped only for what its own socket holds: what others hold on a server they were all
+//? moved to is no fault of its own, and the place it needs comes free.
 const subscribeRetryDelayOf = (refusal: SubscribeRefusal, option: SubscribeOption) => {
-  if (refusal.code === "liveRoomLimit" || option.retries >= subscribeRetryLimit) return null;
+  const data = isRecord(refusal.data) ? refusal.data : {};
+  const isLimit = refusal.code === "liveRoomLimit";
+  if (option.joined ? isLimit && data.per === "socket" : isLimit || option.retries >= subscribeRetryLimit) return null;
   option.retries += 1;
-  const seconds = Number(isRecord(refusal.data) ? refusal.data.seconds : undefined);
+  const seconds = Number(isLimit ? 5 * 2 ** Math.min(4, option.retries - 1) : data.seconds);
   const waitMs = Math.min(60, Math.max(1, Number.isFinite(seconds) ? seconds : 1)) * 1_000;
-  return waitMs + Math.random() * 1_000 * option.retries;
+  return waitMs + Math.random() * 1_000 * Math.min(subscribeRetryLimit, option.retries);
 };
 
 const refuseSubscribe = (

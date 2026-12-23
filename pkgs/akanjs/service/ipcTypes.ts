@@ -253,6 +253,8 @@ export type AkanIpcMessage =
   | { type: "log.records"; records: LogRecord[]; dropped?: number; pid?: number }
   /** Hub → child: the lowest severity any subscriber wants; `null` tells the child to stop forwarding. */
   | { type: "log.level"; minSev: number | null }
+  /** To a child: the server in front of it was told to stop, goes on answering for now, and sends `shutdown` after. */
+  | { type: "leaving" }
   | { type: "shutdown"; signal?: string }
   /** Desktop server → the shell that started it: the path behind a file picker grant (forServer). */
   | { type: "file.resolve"; id: string; grant: string }

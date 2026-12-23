@@ -247,7 +247,8 @@ export class ApiRouter {
           const eventType =
             typeof msg.subscribe === "boolean" ? (msg.subscribe ? "subscribe" : "unsubscribe") : "message";
           const { since, reads, token } = msg;
-          const call = () => wsRoute(ws, msg.data, eventType, { since, reads, token });
+          const rejoin = msg.rejoin === true || !!since;
+          const call = () => wsRoute(ws, msg.data, eventType, { since, reads, token, rejoin });
           const result = await (trace ? RequestTrace.run(trace, call) : call());
           ws.send(JSON.stringify(result));
         } catch (error) {

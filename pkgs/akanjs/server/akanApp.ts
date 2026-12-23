@@ -67,6 +67,7 @@ export class AkanApp {
   readonly #ownRoutes = this.#createOwnRoutes();
   #resolveStopped: (() => void) | null = null;
   #exitAfterStop = false;
+  #announces = false;
 
   constructor(serverPathOrOptions: string | AkanAppOptions = "./server", options: AkanAppOptions = {}) {
     SelfExec.adopt();
@@ -172,6 +173,7 @@ export class AkanApp {
   async stop(signal = "SIGTERM") {
     if (this.#children.stopping) return;
     this.#children.markStopping();
+    this.#children.fanoutToAll({ type: "leaving" });
     for (const timer of [this.#snapshotTimer, this.#healthTimer, this.#metricsTimer]) if (timer) clearInterval(timer);
     this.#snapshotTimer = null;
     this.#healthTimer = null;
@@ -197,6 +199,12 @@ export class AkanApp {
       budgetMs,
       endless: () => this.#logging.stream?.following ?? 0,
       reopen: (port) => this.#serve({ port, hostname: ServerLimits.loopbackHost }),
+      announce: this.#announces
+        ? (notice, bound) => {
+            const { fetch, ...options } = this.#serveOptions();
+            bound.reload({ ...options, fetch: notice.handler(fetch) });
+          }
+        : undefined,
     });
     if (cut) this.logger.warn(`Stopping with ${cut} request(s) unanswered after ${budgetMs}ms`);
   }
@@ -204,6 +212,7 @@ export class AkanApp {
   #handleShutdownSignal(signal: NodeJS.Signals) {
     if (this.#children.stopping) process.exit(1);
     this.#exitAfterStop = true;
+    this.#announces = signal === "SIGTERM";
     void this.stop(signal).catch((error) => {
       this.logger.error(`Failed to shutdown gateway: ${error instanceof Error ? error.message : String(error)}`);
       process.exit(1);
@@ -239,11 +248,14 @@ export class AkanApp {
   }
 
   #serve(at: { port: number | undefined; hostname: string | undefined }) {
-    return Bun.serve({
+    return Bun.serve({ ...at, ...this.#serveOptions() });
+  }
+
+  #serveOptions() {
+    return {
       idleTimeout: this.#limits.idleTimeout,
       maxRequestBodySize: this.#limits.uploadBodyBytes,
-      ...at,
-      fetch: (req, server) =>
+      fetch: (req: Request, server: Bun.Server<GatewayWsData>) =>
         ServerLimits.holdOpen(server, req, this.#limits.idleTimeout, () => this.#handleFetch(req, server)),
       websocket: {
         idleTimeout: this.#limits.wsIdleTimeout,
@@ -254,8 +266,8 @@ export class AkanApp {
         close: (ws, code, reason) => this.#ws.close(ws, code, reason),
         drain: (ws) => this.#ws.drain(ws),
         data: {} as GatewayWsData,
-      },
-    });
+      } satisfies Bun.WebSocketHandler<GatewayWsData>,
+    };
   }
 
   async #handleFetch(req: Request, server: Bun.Server<GatewayWsData>): Promise<Response | undefined> {

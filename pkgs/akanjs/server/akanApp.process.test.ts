@@ -152,6 +152,16 @@ test.each(["SIGTERM", "SIGINT"] as const)("a %s shuts every replica down, then e
   expect(exitCodes).toEqual([0]);
 });
 
+test("tells its replicas of the stop first, so one the same signal reached waits to be asked", async () => {
+  const { running, children } = await startGateway({ replica: 2 });
+
+  process.emit("SIGTERM", "SIGTERM");
+
+  expect(children.map(({ sent }) => sent.at(-1)?.type)).toEqual(["leaving", "leaving"]);
+  expect(await settles(running)).toBe("stopped");
+  expect(children.map(({ sent }) => sent.at(-1)?.type)).toEqual(["shutdown", "shutdown"]);
+});
+
 test("a second signal during the shutdown exits 1 at once", async () => {
   const { running } = await startGateway({ replica: 1 });
 

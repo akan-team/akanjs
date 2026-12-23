@@ -190,6 +190,22 @@ The chart in `infra/app` runs a branch in `cluster` when that branch's values sa
 
 **A Postgres that hangs counts as away.** When it has answered nothing for 15 seconds, not even a new login, what waits for it answers 503. A long statement or a wait for a lock is left alone while logins are answered. `database.postgres.hangTimeoutMs` sets the time, and `0` waits without end.
 
+When Redis is away
+
+In multiple and cluster, a server lives through a Redis that is gone, restarts or hangs. A call waits up to 3 seconds for it; after that, what needs Redis is answered at once until it is back:
+
+**A cached answer is worked out again.** An endpoint with `cache` runs as if nothing were cached, and one with `idempotency` runs without its claim.
+
+**A rate limit is counted by each process.** Callers are let in up to the limit once per process, not once in all, so an outage loosens a limit and never locks people out.
+
+**A job or your own cache call is refused.** It answers 503 `databaseUnreachable` with `Retry-After` when nothing was stored, and `databaseUnanswered` when it was sent and may be.
+
+**Live subscriptions catch up.** Events between servers stop while Redis is away, and every subscribed client is told to read again once it is back.
+
+**A job can run twice.** One that is running when Redis stays away for more than about 30 seconds is handed out again afterwards, so write a job so that a second run does no harm.
+
+**Let Redis keep its data.** Waiting jobs live only there: run it with `--appendonly yes` on a volume and `--maxmemory-policy noeviction`.
+
 Uploaded files
 
 A deployed multiple or cluster app runs several instances, and each must read the files the others wrote. Keep uploads in one of two places:
