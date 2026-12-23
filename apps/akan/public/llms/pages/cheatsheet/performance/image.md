@@ -76,7 +76,9 @@ srcSet
 
 Good for
 
-- `width` only — A 1x/2x pair, each rounded up to an allowed width — A fixed-size box: avatar, thumbnail
+- `width` up to 320 — A 1x/2x pair, each rounded up to an allowed width — A fixed-size box: avatar, thumbnail
+
+- `width` above 320 — The `deviceSizes` up to its 2x as `w` candidates, with a `sizes` that stops at the viewport — A picture a phone shows narrower: hero, card
 
 - `sizes`, with or without `width` — All 15 allowed widths as `w` candidates; `width` is ignored — A fluid box that follows the viewport
 
@@ -86,7 +88,7 @@ Good for
 
 - `unoptimized` — None; the original `src` is used — An image another service already optimized
 
-**`sizes` wins over `width`.** Once it is present, the width no longer shapes the URLs, so give it only to a fluid element.
+**`sizes` wins over `width`.** Once it is present, the width no longer shapes the URLs. Give it to a fluid element, and to one drawn wider than the screen, such as a map that scrolls sideways: `sizes="1600px"`.
 
 **`unoptimized` is not for SVGs.** `data:`, `blob:` and `.svg` sources skip the optimizer on their own. The flag is for images optimized elsewhere.
 
@@ -94,7 +96,7 @@ Good for
 
 - src (string): A direct URL that wins over `file.url`. With neither, an empty `bg-muted` box renders and nothing is requested.
 
-- width (number, default file.imageSize[0]): The rendered width in CSS pixels. It picks the 1x/2x candidates.
+- width (number, default file.imageSize[0]): The rendered width in CSS pixels. It picks the candidates; above 320, a narrower screen gets a smaller one.
 
 - height (number, default file.imageSize[1]): The rendered height in CSS pixels. It reserves space, so the layout does not jump.
 

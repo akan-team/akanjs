@@ -177,12 +177,23 @@ export default page()
     ];
     const srcSetRows = [
       {
-        given: l.trans({ en: "`width` only", ko: "`width`만" }),
+        given: l.trans({ en: "`width` up to 320", ko: "320 이하의 `width`" }),
         srcSet: l.trans({
           en: "A 1x/2x pair, each rounded up to an allowed width",
           ko: "1x/2x 두 개, 각각 허용된 폭으로 올림",
         }),
         fits: l.trans({ en: "A fixed-size box: avatar, thumbnail", ko: "고정 크기: 아바타, 썸네일" }),
+      },
+      {
+        given: l.trans({ en: "`width` above 320", ko: "320보다 큰 `width`" }),
+        srcSet: l.trans({
+          en: "The `deviceSizes` up to its 2x as `w` candidates, with a `sizes` that stops at the viewport",
+          ko: "2x까지의 `deviceSizes`를 `w` 후보로, 뷰포트 폭을 넘지 않는 `sizes`와 함께",
+        }),
+        fits: l.trans({
+          en: "A picture a phone shows narrower: hero, card",
+          ko: "휴대폰에서 더 좁게 그려지는 그림: 대표 이미지, 카드",
+        }),
       },
       {
         given: l.trans({ en: "`sizes`, with or without `width`", ko: "`sizes` (`width` 유무 무관)" }),
@@ -216,7 +227,8 @@ export default page()
             <strong>
               <code>sizes</code> wins over <code>width</code>.
             </strong>{" "}
-            Once it is present, the width no longer shapes the URLs, so give it only to a fluid element.
+            Once it is present, the width no longer shapes the URLs. Give it to a fluid element, and to one drawn wider
+            than the screen, such as a map that scrolls sideways: <code>sizes="1600px"</code>.
           </>
         ),
         ko: (
@@ -224,7 +236,8 @@ export default page()
             <strong>
               <code>sizes</code>가 <code>width</code>보다 우선합니다.
             </strong>{" "}
-            <code>sizes</code>가 있으면 width는 URL에 쓰이지 않으니, 폭이 변하는 요소에만 줍니다.
+            <code>sizes</code>가 있으면 width는 URL에 쓰이지 않습니다. 폭이 변하는 요소에, 그리고 가로로 스크롤하는
+            지도처럼 화면보다 넓게 그리는 요소에 줍니다: <code>sizes="1600px"</code>.
           </>
         ),
       }),
@@ -272,8 +285,8 @@ export default page()
         type: "number",
         default: "file.imageSize[0]",
         desc: l.trans({
-          en: "The rendered width in CSS pixels. It picks the 1x/2x candidates.",
-          ko: "화면에 그려지는 폭(CSS 픽셀)입니다. 이 값으로 1x/2x 후보를 고릅니다.",
+          en: "The rendered width in CSS pixels. It picks the candidates; above 320, a narrower screen gets a smaller one.",
+          ko: "화면에 그려지는 폭(CSS 픽셀)입니다. 이 값으로 후보를 고르고, 320보다 크면 더 좁은 화면은 더 작은 파일을 받습니다.",
         }),
       },
       {
