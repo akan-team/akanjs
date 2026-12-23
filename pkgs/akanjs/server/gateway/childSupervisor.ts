@@ -332,10 +332,11 @@ export class ChildSupervisor {
     );
   }
 
-  async stopAll(signal: string) {
+  async stopAll(signal: string, waitedMs = 0) {
     for (const child of this.#children.values()) child.restart.cancel();
     // Anything alive after the full budget is stuck or trapping SIGTERM, so escalate straight to SIGKILL.
-    const killAfterMs = GatewayConfig.childShutdownWaitMs();
+    const budgetMs = GatewayConfig.childShutdownWaitMs();
+    const killAfterMs = Math.max(budgetMs / 2, budgetMs - waitedMs);
     await Promise.all(
       [...this.#children.values()].map((child) =>
         ChildProcess.stop(child.proc, {

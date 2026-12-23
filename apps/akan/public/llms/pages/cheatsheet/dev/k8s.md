@@ -201,7 +201,7 @@ Failures
 
 - readinessProbe — 10s — 3s — 2 — Takes the pod out of the Service after two misses in a row.
 
-**A 40-second grace period.** On shutdown the server drains for up to 30 seconds (`AKAN_SHUTDOWN_TIMEOUT_MS`). The extra 10 seconds keep SIGKILL from landing the moment that drain ends.
+**A 40-second grace period.** On shutdown the server answers the requests it has already taken for up to 15 seconds, then cleans up, 30 seconds in all (`AKAN_SHUTDOWN_TIMEOUT_MS`). The extra 10 seconds keep SIGKILL from landing the moment that drain ends.
 
 **A gateway restarts its own children.** With several processes, such as `2,1,0`, the gateway restarts a crashed one, and the probes still watch the pod.
 
