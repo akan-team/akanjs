@@ -11,8 +11,8 @@ const seed = async (root: string, rel: string, content = "export const x = 1;\n"
   return abs;
 };
 
-const primed = async (indexRoots: string[], dirSettleMs?: number) => {
-  const index = new SourceMtimeIndex({ roots: indexRoots, dirSettleMs });
+const primed = async (indexRoots: string[], settleMs?: number) => {
+  const index = new SourceMtimeIndex({ roots: indexRoots, settleMs });
   await index.prime();
   return index;
 };
@@ -83,7 +83,7 @@ describe("SourceMtimeIndex", () => {
     expect(await index.collectChanges()).toEqual([]);
   });
 
-  // `utimes` pins the parent's mtime to reproduce Linux's coarse directory clock on any host; `dirSettleMs` is
+  // `utimes` pins the parent's mtime to reproduce Linux's coarse directory clock on any host; `settleMs` is
   // pinned wide so the assertion does not depend on how long the lines above took.
   test("finds a created directory even when the clock never moves the parent's mtime", async () => {
     const root = await makeRoot();

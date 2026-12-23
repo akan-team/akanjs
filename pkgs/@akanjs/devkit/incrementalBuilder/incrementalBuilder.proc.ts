@@ -91,7 +91,15 @@ class IncrementalBuilder {
     );
     this.#watcher = new BuilderWatch(
       options.app,
-      { logger, lanes, csr: this.#csr, ssr: this.#ssr, graphPayloads: this.#graphPayloads, metadata: this.#metadata },
+      {
+        logger,
+        lanes,
+        csr: this.#csr,
+        ssr: this.#ssr,
+        graphPayloads: this.#graphPayloads,
+        metadata: this.#metadata,
+        baseline: options.baseline,
+      },
       { nextGeneration: () => ++this.#generation, refreshDiscovery: (job) => this.#refreshDiscovery(job) },
     );
   }
@@ -411,10 +419,11 @@ class IncrementalBuilder {
     let recoveredFiles: string[] | null = null;
     const bootRunner = new BuildBatchRunner({ workspaceRoot, cwd: app.cwdPath });
     const initialGeneration = BuilderBoot.initialGeneration();
+    const baseline = watch ? await BuilderBoot.baselineOf(app) : undefined;
     try {
       const deps = await BuilderBoot.buildBootDeps(app, bootRunner);
       BuilderChannel.emit({ type: "base-built", phaseMs: deps.basePhaseMs });
-      builder = new IncrementalBuilder({ app, watch, initialGeneration, ...deps });
+      builder = new IncrementalBuilder({ app, watch, initialGeneration, baseline, ...deps });
     } catch (err) {
       if (!watch) throw err;
       const recovered = await BuilderBoot.recoverBoot(
@@ -422,7 +431,7 @@ class IncrementalBuilder {
         err,
         logger,
         bootRunner,
-        initialGeneration,
+        { initialGeneration, baseline },
         (options) => new IncrementalBuilder(options),
       );
       builder = recovered.builder;
