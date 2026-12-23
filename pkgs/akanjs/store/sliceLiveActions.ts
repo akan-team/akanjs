@@ -1,5 +1,5 @@
 import { DataList } from "akanjs/base";
-import { Backoff, type DynamicRecord, Logger, sleep } from "akanjs/common";
+import { type DynamicRecord, Logger, type RetryPolicy } from "akanjs/common";
 import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
@@ -13,12 +13,11 @@ interface Insight {
   count: number;
 }
 
-const catchUpAttempts = 6;
+const catchUpRetry: RetryPolicy = { attempts: 6 };
 
 export const sliceLiveActionsOf = (list: SliceListContext) => {
   const { refName, fetch, cnst, keys, slice, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
   let liveWatchers = 0;
-  let catchUps = 0;
   let liveClosed: { signature: string; at: Date } | null = null;
   const closeLiveWatch = () => {
     if (!room.signature) return;
@@ -119,27 +118,17 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       // The generated subscriber serializes room args as the list query does; a hand-built id would not.
       const subscribe = fetch[keys.endpoint.subscribeLive] as ((...args: unknown[]) => () => void) | undefined;
       if (!subscribe) return;
-      // The events missed while the socket was down are gone, so the list is refetched rather than patched. A server
-      // that just came back is asked by every client at once, so a read it fails is asked again while the room is open.
-      const catchUp = async () => {
-        catchUps += 1;
-        const turn = catchUps;
-        this.set({ [namesOfSlice.modelStaleAt]: new Date() });
-        for (let attempt = 1; attempt <= catchUpAttempts; attempt += 1) {
-          try {
-            await refresh({ invalidate: true });
-            return;
-          } catch (error) {
-            const reason = error instanceof Error ? error.message : error;
-            Logger.warn(`${namesOfSlice.modelList} could not be read again after a reconnect: ${reason}`);
-          }
-          await sleep(Backoff.delay(attempt));
-          if (turn !== catchUps || room.signature !== signature) return;
-        }
-      };
       const policy: LiveSubscribePolicy = {
         crystalize: false,
-        onResync: () => void catchUp(),
+        // The events missed while the socket was down are gone, so the list is refetched rather than patched. A server
+        // that just came back is asked by every client at once, so a read it refuses is sent again.
+        onResync: () => {
+          this.set({ [namesOfSlice.modelStaleAt]: new Date() });
+          refresh({ invalidate: true, retry: catchUpRetry }).catch((error: unknown) => {
+            const reason = error instanceof Error ? error.message : error;
+            Logger.warn(`${namesOfSlice.modelList} could not be read again after a reconnect: ${reason}`);
+          });
+        },
         //? Watched again only by the next watch, so a refused room costs one subscribe per mount, never a retry loop.
         onRefused: (error: unknown) => {
           if (room.signature === signature) room.drop();

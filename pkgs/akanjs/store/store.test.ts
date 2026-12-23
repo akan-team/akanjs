@@ -1,7 +1,7 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
 import { ACTION_META, DataList, Int, SLICE_META, STATE_DERIVED_META, STATE_INIT_META, STATE_META } from "akanjs/base";
 import { Translator } from "akanjs/client/translator";
-import { AbortSignals, Backoff, Logger } from "akanjs/common";
+import { AbortSignals, Logger } from "akanjs/common";
 import { ConstantRegistry, MAX_PAGE_SIZE, via } from "akanjs/constant";
 import { type ClientSignal, HttpClient, restoreRemoteError } from "akanjs/fetch";
 import type { SerializedSignal } from "akanjs/signal";
@@ -2681,36 +2681,24 @@ describe("live sync store action", () => {
     expect(signal.calls.storeTestItemListByTitle).toHaveBeenCalled();
   });
 
-  test("a reload the server fails after a drop is asked again until it answers, and the list counts as stale till then", async () => {
-    const delay = spyOn(Backoff, "delay").mockReturnValue(1);
+  test("the reload after a drop is retried, and one that still fails leaves the list stale for the next mount to read", async () => {
     const warn = spyOn(Logger, "warn").mockImplementation(() => undefined);
     try {
       const { instance, signal } = await arrange();
       await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
-      const cyd = light("cccccccccccccccccccccccc", "Cyd", 400);
-      let asked = 0;
       signal.calls.storeTestItemListByTitle = mock(async () => {
-        asked += 1;
-        if (asked < 3) throw new Error("the server is still starting");
-        return [cyd];
+        throw new Error("the server is still starting");
       });
+      await new Promise((resolve) => setTimeout(resolve, 2));
       signal.rooms[0].onResync?.();
-      expect(liveState(instance).staleAt).toBeGreaterThan(0);
-      await new Promise((resolve) => setTimeout(resolve, 40));
-      expect(asked).toBe(3);
-      expect(liveState(instance).titles).toEqual(["Cyd"]);
-
-      asked = Number.NEGATIVE_INFINITY;
-      signal.rooms[0].onResync?.();
-      await instance.do.watchLiveStoreTestItemByTitle(null);
-      signal.calls.storeTestItemListByTitle.mockClear();
-      await new Promise((resolve) => setTimeout(resolve, 40));
-      expect(signal.calls.storeTestItemListByTitle).not.toHaveBeenCalled();
-      expect(liveState(instance).staleAt).toBeGreaterThan(
-        (instance.get().storeTestItemInitAtByTitle as Date).getTime(),
-      );
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const [asked] = signal.calls.storeTestItemListByTitle.mock.calls as unknown[][];
+      expect(asked?.at(-1)).toMatchObject({ retry: { attempts: 6 } });
+      expect(warn).toHaveBeenCalledTimes(1);
+      const initAt = (instance.get().storeTestItemInitAtByTitle as Date).getTime();
+      expect(liveState(instance).staleAt).toBeGreaterThan(initAt);
+      expect(instance.get().storeTestItemListLoadingByTitle).toBe(false);
     } finally {
-      delay.mockRestore();
       warn.mockRestore();
     }
   });
