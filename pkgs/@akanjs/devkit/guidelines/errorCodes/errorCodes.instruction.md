@@ -26,7 +26,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `badRequest` | 400 | `Exception.BadRequest` | yes | no | `signal/exception.ts` |
 | `badRequest` | 400 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `baseColumn`, `duplicateParam`, `finalDelete`, `invalidBatchSize`, `invalidParamName`, `noSqlDialect`, `notDocField`, `readOnly`, `rowNotFound`, `serverNotBooted` | 500 | `MigrationScriptError` | no | yes | `server/migration/migrationScriptError.ts` |
-| `baseMismatch`, `handlerAlreadySet`, `invalidArgType`, `invalidErrors`, `invalidStream`, `liveAlreadySet`, `missingModel`, `missingSlice`, `nullableLastArg` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
+| `baseMismatch`, `handlerAlreadySet`, `invalidArgOption`, `invalidArgType`, `invalidErrors`, `invalidStream`, `liveAlreadySet`, `missingModel`, `missingSlice`, `nullableLastArg` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `browserError` | 500 | `BrowserError` | no | yes | `signal/browserError.ts` |
 | `browserScriptBuildFailed` | 500 | `BrowserScriptError` | no | yes | `server/hmr/browserScriptError.ts` |
 | `builderUnavailable`, `fileGrantUnavailable`, `postgresSilent`, `secretStoreUnavailable` | 503 | `AkanError` | no | yes | `base/akanError.ts` |
