@@ -20,6 +20,7 @@ import { Href } from "./href";
 import { KeptLang } from "./keptLang";
 import { isMcpView } from "./mcpView";
 import { type NavigationAttempt, type NavigationGuard, NavigationGuards, NavigationRefused } from "./navigationGuards";
+import { type PendingLocation, pendingLocationOf } from "./pendingLocation";
 import { redirectMoveOptions } from "./redirectMove";
 import { AkanNotFoundError, AkanRedirectError, type RedirectOptions } from "./routeControl";
 import { RouterHistory } from "./routerHistory";
@@ -208,6 +209,8 @@ class Router {
   #deepLinks = new DeepLinkStack([]);
   #indexPath = "/";
   #navigation: Promise<void> = Promise.resolve();
+  //? Only what no `PendingNavigation` entry holds yet: a CSR replace begins a timer turn after it is asked.
+  #askedHref: string | null = null;
   #redirects = 0;
   #navigations = 0;
   #guards = new NavigationGuards();
@@ -290,11 +293,20 @@ class Router {
       return CsrRuntimeParams.carry(fullHref);
     };
     this.#instance = {
-      push: (href: string, routeOptions) => options.router.push(posted(href), routeOptions),
+      push: (href: string, routeOptions) => {
+        this.#askedHref = null;
+        return options.router.push(posted(href), routeOptions);
+      },
       replace: (href: string, routeOptions) => {
         const to = posted(href);
+        this.#askedHref = to;
         // for avoiding set state while rendering in redirect
-        return new Promise<void>((made) => setTimeout(() => made(options.router.replace(to, routeOptions)), 0));
+        return new Promise<void>((made) =>
+          setTimeout(() => {
+            if (this.#askedHref === to) this.#askedHref = null;
+            made(options.router.replace(to, routeOptions));
+          }, 0),
+        );
       },
       prefetch: (href, priority) => options.router.prefetch?.(this.#getPathInfo(href).href, priority),
       back: (routeOptions) => {
@@ -682,6 +694,19 @@ class Router {
     if (getEnv().side === "server")
       throw new ClientRuntimeError("clientOnly", "getPath is only available in client side");
     return this.routeOf(pathname);
+  }
+  /**
+   * The address the app is going to: the one the last `push` or `replace` is loading, or the one on screen once nothing
+   * is. `getPath` and `window.location` keep the old address until the page loading is drawn, so a move that adds to the
+   * address is written from this. A move a navigation guard has not let through yet is not in it.
+   */
+  getDestination(): PendingLocation {
+    if (getEnv().side === "server")
+      throw new ClientRuntimeError("clientOnly", "getDestination is only available in client side");
+    const pending = globalThis.__AKAN_PENDING_NAVIGATION__?.entry?.href;
+    const address = this.#askedHref ?? (pending === undefined ? csrLocation.href : csrLocation.strip(pending));
+    const prefix = this.#isCsr || shouldExposeBasePath() ? this.#prefix : "";
+    return pendingLocationOf(address, (href) => this.#getPathInfo(href, prefix).path);
   }
   getFullPath(withLang = true) {
     if (getEnv().side === "server")

@@ -102,6 +102,8 @@ Method
 
 - getPath(): The current route without the locale and basePath. Browser only.
 
+- getDestination(): Where the app is going, as `{ href, pathname, path, searchParams }`: the address the last `push` or `replace` is loading, else the one on screen. `getPath` and `window.location` keep the old address until the new page is drawn, so add a query value to this one or two quick moves drop the first. Browser only.
+
 - getPrefixedPath(path): Adds the locale and basePath to a path when the app has a basePath.
 
 - navigation(): The last push, replace or back as a promise. It rejects when a navigation guard or the route refused to move.
@@ -118,7 +120,7 @@ A store action that opens the record it just created:
 
 **A page visited before shows at once.** A link or Back to it on an SSR page draws the last render from memory. If that is over 15 seconds old, or this tab has written through `fetch` since, the page is asked for again behind it and swapped in, keeping the scroll, open forms and component state.
 
-**`shallow` keeps the page.** On an SSR page, a push or replace that keeps the path writes the URL and the store's search params without asking the server, and so do back and forward between them. Client components see it at once; a server component's `.search()` at the next full navigation. A new path, or a CSR app, navigates normally.
+**`shallow` keeps the page.** An SSR push or replace that keeps the path writes the URL and the store's search params without asking the server, as do back and forward between them. Client components see it at once, a server component's `.search()` at the next full navigation. A new path, a page still loading at this path, and a CSR app navigate normally.
 
 **A navigation guard keeps an unsaved page.** It is asked for `push`, `replace`, `back`, a `Link`, the browser's back and forward, a native back or swipe, and the agent's `navigate`; a refused browser back is undone before the page changes.
 

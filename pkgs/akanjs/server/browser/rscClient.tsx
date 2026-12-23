@@ -221,6 +221,14 @@ function showShallowQuery(href: string): void {
   writeRscShallowQuery(query);
 }
 
+//? A move loading this very path has a query the page on screen was never rendered with. Written over it unasked, that
+//? query would show in the address and nowhere in the page, so a shallow change made then loads its page instead.
+function isLoadingThisPath(): boolean {
+  const target = PendingNavigation.target();
+  if (target === null || withoutHash(target) === withoutHash(renderedHref)) return false;
+  return pathnameOf(target) === pathnameOf(renderedHref);
+}
+
 /** Writes the entry without asking the server for the page; only a change that keeps the rendered path qualifies. */
 function navigateShallow(target: string, replace: boolean | undefined): boolean {
   if (pathnameOf(target) !== pathnameOf(renderedHref)) return false;
@@ -617,21 +625,31 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
   };
 }
 
+//? A shallow change made while its own path is loading lands as that move would have: a push writes no entry until its
+//? page commits, so the change taking its place is what stacks one.
+let loadingMove: { pending: PendingNavigationEntry; replace?: boolean; scrollToTop?: boolean } | null = null;
+
 function installNavigate(
   setThenable: (thenable: RscThenable) => void,
   setScrollRequest: (request: ScrollRequest) => void,
 ): void {
-  globalThis.__AKAN_RSC_NAVIGATE__ = async (href, options = {}) => {
-    if (options.shallow && navigateShallow(normalizeHref(href), options.replace)) {
+  globalThis.__AKAN_RSC_NAVIGATE__ = async (href, asked = {}) => {
+    const isOverLoad = !!asked.shallow && isLoadingThisPath();
+    if (asked.shallow && !isOverLoad && navigateShallow(normalizeHref(href), asked.replace)) {
       supersedeKeepingPage();
       return;
     }
+    const taken = isOverLoad && loadingMove?.pending === PendingNavigation.entry() ? loadingMove : null;
+    const options = taken
+      ? { scrollToTop: taken.scrollToTop, ...asked, replace: !!asked.replace && !!taken.replace }
+      : asked;
     forgetPagesOfAnotherAccount();
     caches.prefetches.prune();
     const navId = supersedeForPageNavigation();
     const target = normalizeHref(href);
     const signal = requestSignalOf(navId, target);
     const pending = PendingNavigation.begin(target, { from: renderedHref, traversal: options.traversal });
+    loadingMove = { pending, replace: options.replace, scrollToTop: options.scrollToTop };
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
     let endsPending = true;
     //? A redirect replaces the entry this navigation is on, which a push does not write until its page commits.
@@ -663,12 +681,12 @@ function installNavigate(
           return true;
         };
         if (caches.replayPatch(target, navId, (patch) => commitPatch(patch, true))) return;
-        const taken = caches.takePrefetch(target, signal);
-        if (!taken?.arrived) PendingNavigation.wait(pending);
-        const prefetched = (await taken?.response) ?? undefined;
+        const warmed = caches.takePrefetch(target, signal);
+        if (!warmed?.arrived) PendingNavigation.wait(pending);
+        const prefetched = (await warmed?.response) ?? undefined;
         if (signal.aborted) return;
         if (!prefetched) PendingNavigation.wait(pending);
-        servedFromCache = !!prefetched && !taken?.fresh;
+        servedFromCache = !!prefetched && !warmed?.fresh;
         const fetched = await fetchRsc(target, {
           replaceOnRedirect,
           navId,

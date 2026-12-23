@@ -6,6 +6,7 @@ import path from "node:path";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { PendingNavigation } from "../../client/pendingNavigation";
+import { router } from "../../client/router";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { Translator } from "../../client/translator";
 import { StaleReads } from "../../fetch/staleReads";
@@ -2469,6 +2470,43 @@ describe("rscClient pending navigation", () => {
     });
     expect(PendingNavigation.target()).toBeNull();
     expect(shown()).toBe("/pending/stay");
+  });
+
+  test("two moves in a row that each add to the address both land, the second shallow or not", async () => {
+    const adding = (key: string, value: string) => {
+      const url = new URL(router.getDestination().href, origin);
+      url.searchParams.set(key, value);
+      return `${url.pathname}${url.search}`;
+    };
+    for (const [path, shallow] of [
+      ["/pending/find", false],
+      ["/pending/search", true],
+    ] as const) {
+      await navigate(path);
+      await waitFor(() => shown() === path);
+      const entries = window.history.length;
+      const first = heldPage(path);
+      served.set(path, first.serve);
+      const { settled } = await start(adding("sort", "new"));
+      expect(window.location.search).toBe("");
+      expect(router.getDestination()).toEqual({
+        href: `${path}?sort=new`,
+        pathname: path,
+        path,
+        searchParams: { sort: "new" },
+      });
+      served.set(path, () => responseOf(`${path} sorted`));
+      await navigate(adding("peek", "3"), { shallow, replace: true });
+      await act(async () => {
+        first.release();
+        await settled;
+      });
+      expect(window.location.search).toBe("?sort=new&peek=3");
+      expect(shown()).toBe(`${path} sorted`);
+      expect(router.getDestination().href).toBe(`${path}?sort=new&peek=3`);
+      expect(readRscShallowQuery()).toBeNull();
+      if (shallow) expect(window.history.length).toBe(entries + 1);
+    }
   });
 
   test("the query a shallow change wrote over the page stays until the next page commits, and Back restores it", async () => {

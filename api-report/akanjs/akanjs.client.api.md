@@ -1623,6 +1623,7 @@ declare class Router {
     setLang(lang: string): never;
     routeOf(pathname: string, lang?: string): string;
     getPath(pathname?: string): string;
+    getDestination(): PendingLocation;
     getFullPath(withLang?: boolean): string;
     getPrefix(): string;
     getPrefixedPath(path: string): string;

@@ -231,6 +231,13 @@ export default page()
         }),
       },
       {
+        name: "getDestination()",
+        desc: l.trans({
+          en: "Where the app is going, as `{ href, pathname, path, searchParams }`: the address the last `push` or `replace` is loading, else the one on screen. `getPath` and `window.location` keep the old address until the new page is drawn, so add a query value to this one or two quick moves drop the first. Browser only.",
+          ko: "앱이 가고 있는 주소 `{ href, pathname, path, searchParams }`입니다. 마지막 `push`나 `replace`가 불러오는 중이면 그 주소, 아니면 지금 화면의 주소입니다. `getPath`와 `window.location`은 새 페이지가 그려질 때까지 이전 주소를 주므로, 쿼리 값을 더할 때는 이 주소에 더해야 연달아 이동해도 앞의 값이 남습니다. 브라우저에서만 됩니다.",
+        }),
+      },
+      {
         name: "getPrefixedPath(path)",
         desc: l.trans({
           en: "Adds the locale and basePath to a path when the app has a basePath.",
@@ -1501,10 +1508,10 @@ export class ProjectStore extends store(sig.project, () => ({
                       <strong>
                         <code>shallow</code> keeps the page.
                       </strong>{" "}
-                      On an SSR page, a push or replace that keeps the path writes the URL and the store's search params
-                      without asking the server, and so do back and forward between them. Client components see it at
-                      once; a server component's <code>.search()</code> at the next full navigation. A new path, or a
-                      CSR app, navigates normally.
+                      An SSR push or replace that keeps the path writes the URL and the store's search params without
+                      asking the server, as do back and forward between them. Client components see it at once, a server
+                      component's <code>.search()</code> at the next full navigation. A new path, a page still loading
+                      at this path, and a CSR app navigate normally.
                     </span>
                   ),
                   ko: (
@@ -1514,8 +1521,8 @@ export class ProjectStore extends store(sig.project, () => ({
                       </strong>{" "}
                       SSR 페이지에서 경로가 같은 push·replace는 서버에 페이지를 묻지 않고 URL과 store의 search param만
                       바꾸며, 그런 항목 사이의 뒤로·앞으로 가기도 그대로 shallow입니다. 클라이언트 컴포넌트는 바로 보고,
-                      서버 컴포넌트의 <code>.search()</code>는 다음 전체 이동 때 봅니다. 경로가 다르거나 CSR 앱이면
-                      평소처럼 이동합니다.
+                      서버 컴포넌트의 <code>.search()</code>는 다음 전체 이동 때 봅니다. 경로가 다르거나, CSR 앱이거나,
+                      같은 경로의 페이지를 아직 불러오는 중이면 평소처럼 이동합니다.
                     </span>
                   ),
                 })}
