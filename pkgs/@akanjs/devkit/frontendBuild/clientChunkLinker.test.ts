@@ -216,7 +216,7 @@ describe("ClientChunkLinker", () => {
   test("a joined chunk finds a chunk outside it whose path has a backslash", async () => {
     const names = ["l0", "l1", "l2", "l3"];
     const { run, linked, builtCount } = await link({
-      under: "C:\\z\\s9",
+      under: "z\\s9",
       files: {
         "base.js": 'export const base = () => "base";\n',
         ...Object.fromEntries(
