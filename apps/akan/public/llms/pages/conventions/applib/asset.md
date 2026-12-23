@@ -189,6 +189,8 @@ In the build
 
 - Fonts in `public/` — Unreferenced fonts are dropped by `assets.pruneFonts`; list any to keep in `assets.keepFonts`.
 
+- Phone and desktop apps — They carry `public/` without the files and folders `assets.webOnly` names.
+
 ## Code Examples
 
 ### apps/myapp/ui/ProductGuideLink.tsx

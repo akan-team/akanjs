@@ -26,7 +26,7 @@ const target = (config: Partial<AkanNativeTarget> = {}) => ({
 const appDir = "/repo/apps/portal";
 const nativeDir = "/repo/dist/native/portal";
 
-const fakeApp = (plugins: AkanPlugin[] = [], routes: AkanRouteConfig[] = []) =>
+const fakeApp = (plugins: AkanPlugin[] = [], routes: AkanRouteConfig[] = [], webOnly: string[] = []) =>
   ({
     name: "portal",
     cwdPath: appDir,
@@ -37,6 +37,7 @@ const fakeApp = (plugins: AkanPlugin[] = [], routes: AkanRouteConfig[] = []) =>
       i18n: { locales: ["en", "ko"] },
       api: { prefix: "/api", websocketPrefix: "/ws" },
       routes,
+      assets: { pruneFonts: true, keepFonts: [], webOnly },
     }),
     getDevPort: async () => 8284,
     collectPlugins: async () => plugins,
@@ -462,6 +463,28 @@ describe("NativeApp", () => {
     expect(await injected()).toContain('"indexPath":"/console"');
     await nativeApp.assembleWeb("android");
     expect(await injected()).toContain('"indexPath":"/mobile"');
+  });
+
+  test("keeps assets.webOnly out of the app, and says which of its names match nothing", async () => {
+    const root = await makeTempRoot();
+    await writeText(path.join(root, "dist/csr/index.html"), "<html><head></head><body></body></html>");
+    for (const file of ["downloads/setup.dmg", "logo.png", "libs/social/logo.png"])
+      await writeText(path.join(root, "dist/public", file), file);
+    const warned: string[] = [];
+    const app = {
+      ...fakeApp([], [], ["downloads", "downlaods", "libs/social/skills", "libs/unmounted/skills"]),
+      cwdPath: root,
+      workspace: { workspaceRoot: root },
+      dist: { cwdPath: path.join(root, "dist") },
+      logger: { warn: (message: string) => warned.push(message) },
+    } as unknown as App;
+
+    expect(await new NativeApp(app, target({})).assembleWeb("ios")).toEqual([
+      "index.html",
+      "libs/social/logo.png",
+      "logo.png",
+    ]);
+    expect(warned.map((message) => /"([^"]+)"/.exec(message)?.[1])).toEqual(["downlaods", "libs/social/skills"]);
   });
 
   test("builds its config from the app's locales, the plugins' native contributions and the inlined public env", async () => {

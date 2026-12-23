@@ -11,6 +11,7 @@ export interface AkanApiConfig {
 export interface AkanAssetsConfig {
     pruneFonts: boolean;
     keepFonts: string[];
+    webOnly: string[];
 }
 
 export type AkanBinConfig = Record<string, {
@@ -476,7 +477,7 @@ export type FileConventionScanSets = {
     [key in keyof FileConventionScanResult]: FileConventionScanSet;
 };
 
-export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts">;
+export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 
 export type LibConfig = ((lib: LibConfigContext) => LibConfigInput) | LibConfigInput;
 

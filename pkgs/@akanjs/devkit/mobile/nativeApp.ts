@@ -23,6 +23,7 @@ import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
 import { NativeWebDir } from "./nativeWebDir";
 import { ServerBundleSecrets } from "./serverBundleSecrets";
 import { type DesktopUpdatePack, type NativeUpdatePack, UpdatePackFolder } from "./updatePackFolder";
+import { WebOnlyFiles } from "./webOnlyFiles";
 
 type TaskOptions = Parameters<NativeBuildApiModule["build"]>[0];
 type DeviceSelector = NonNullable<Parameters<NativeBuildApiModule["run"]>[0]["device"]>;
@@ -99,15 +100,21 @@ export class NativeApp {
   async assembleWeb(platform: NativePlatform) {
     const dist = this.app.dist.cwdPath;
     const env = this.env ?? ((await NativePublicEnv.inlined(this.app)).AKAN_PUBLIC_ENV as NativeEnv | undefined);
-    return await this.web.assemble(
+    const publicDir = path.join(dist, "public");
+    const webOnly = new WebOnlyFiles((await this.app.getConfig()).assets.webOnly);
+    const files = await this.web.assemble(
       { ...this.target.config, indexPath: this.indexPath(platform) },
       {
         html: path.join(dist, "csr", targetHtmlFilename(this.target.config)),
-        publicDir: path.join(dist, "public"),
+        publicDir,
+        webOnly,
         fontsDir: path.join(dist, ".akan", "artifact", "fonts"),
       },
       NativeServerUrl.allowedOrigins({ ...this.target.config, name: this.target.name }, env ?? "debug"),
     );
+    for (const glob of await webOnly.unmatchedIn(publicDir))
+      this.app.logger.warn(`assets.webOnly "${glob}" names nothing under public/, so it keeps nothing out of the app`);
+    return files;
   }
 
   /** Where a desktop build stages the executables it carries (akan.config.ts `bin`). */

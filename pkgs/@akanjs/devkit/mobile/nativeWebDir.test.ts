@@ -4,6 +4,7 @@ import path from "node:path";
 import type { AkanNativeTarget } from "../akanConfig";
 import { tempDirs } from "../test/testHelpers";
 import { NativeWebDir } from "./nativeWebDir";
+import { WebOnlyFiles } from "./webOnlyFiles";
 
 const makeTempRoot = tempDirs("akan-native-web-");
 
@@ -58,6 +59,31 @@ describe("NativeWebDir", () => {
 
     expect(files).toEqual(["_akan/fonts/pretendard/400.woff2", "images/logo.png", "index.html"]);
     expect(await Bun.file(path.join(root, "web/index.html")).text()).toContain("window.__AKAN_MOBILE_TARGET__");
+  });
+
+  test("leaves out the public files and folders kept to the web, and nothing whose name only begins like one", async () => {
+    const root = await makeTempRoot();
+    const publicDir = path.join(root, "dist/public");
+    await write(path.join(root, "index.html"), "<html><head></head></html>");
+    for (const file of [
+      "downloads/setup.dmg",
+      "downloads/old/setup.dmg",
+      "downloads.png",
+      "libs/social/skills/a/SKILL.md",
+      "libs/social/logo.png",
+      "press/kit.zip",
+      "press/photo.png",
+    ])
+      await write(path.join(publicDir, file), file);
+
+    const files = await new NativeWebDir(path.join(root, "web")).assemble(target, {
+      html: path.join(root, "index.html"),
+      publicDir,
+      webOnly: new WebOnlyFiles(["downloads", "libs/social/skills", "press/*.zip"]),
+    });
+
+    expect(files).toEqual(["downloads.png", "index.html", "libs/social/logo.png", "press/photo.png"]);
+    expect(await Bun.file(path.join(publicDir, "downloads/setup.dmg")).exists()).toBe(true);
   });
 
   test("takes the chunks the page reaches, and leaves another page's", async () => {
