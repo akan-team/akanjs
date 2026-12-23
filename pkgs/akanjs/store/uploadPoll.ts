@@ -41,6 +41,7 @@ export const pollUploadedFiles = ({ files, readName, read, holds, land }: Upload
           land(currentFile);
           if (currentFile.status !== "uploading" || attemptsLeft <= 0) clearInterval(intervalKey);
         } catch (error) {
+          if (attemptsLeft > 0) return;
           clearInterval(intervalKey);
           Logger.warn(
             `Upload poll for ${readName} ${file.id} stopped: ${error instanceof Error ? error.message : String(error)}`,

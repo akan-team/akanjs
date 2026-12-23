@@ -95,19 +95,22 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       this.set({ [names.modelSubmit]: { ...modelSubmit, disabled: isDisabled } });
     },
     [names.submitModel]: async function (this: SetGet, option?: CreateOption<Full>) {
-      const currentState = this.get() as { [key: string]: any };
-      const modelForm = currentState[names.modelForm] as Input & { id: string };
-      const modelSubmit = currentState[names.modelSubmit] as { loading: boolean; times: number };
-      this.set({ [names.modelSubmit]: { ...modelSubmit, loading: true } });
-      if (modelForm.id)
-        await ((this as unknown as DynamicRecord)[names.updateModelInForm] as (...args: any[]) => Promise<Full>)(
-          option,
-        );
-      else
-        await ((this as unknown as DynamicRecord)[names.createModelInForm] as (...args: any[]) => Promise<Full>)(
-          option,
-        );
-      this.set({ [names.modelSubmit]: { ...modelSubmit, loading: false, times: modelSubmit.times + 1 } });
+      const submitting = (patch: (submit: { times: number }) => object) => {
+        const modelSubmit = (this.get() as StateRecord)[names.modelSubmit] as { times: number };
+        this.set({ [names.modelSubmit]: { ...modelSubmit, ...patch(modelSubmit) } });
+      };
+      const modelForm = (this.get() as StateRecord)[names.modelForm] as Input & { id: string };
+      const save = (this as unknown as DynamicRecord)[
+        modelForm.id ? names.updateModelInForm : names.createModelInForm
+      ] as (option?: CreateOption<Full>) => Promise<void>;
+      submitting(() => ({ loading: true }));
+      try {
+        await save(option);
+      } catch (error) {
+        submitting(() => ({ loading: false }));
+        throw error;
+      }
+      submitting(({ times }) => ({ loading: false, times: times + 1 }));
     },
   };
 };
