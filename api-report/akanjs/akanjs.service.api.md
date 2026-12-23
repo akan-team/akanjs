@@ -1050,7 +1050,11 @@ export declare class EndpointCacheKeys {
     static readonly topic = "cache";
     static readonly generationTtlMs = 86400000;
     static entryKey(cache: Pick<CacheAdaptor, "get" | "setIfAbsent">, endpoint: string, args: unknown[]): Promise<string>;
-    static invalidate(cache: Pick<CacheAdaptor, "delete" | "get" | "set" | "setIfAbsent">, endpoint: string, args?: unknown[]): Promise<void>;
+    static read(cache: Pick<CacheAdaptor, "get">, key: string): Promise<{
+        key: string;
+        stored?: string;
+    }>;
+    static invalidate(cache: Pick<CacheAdaptor, "get" | "set" | "setIfAbsent">, endpoint: string, args?: unknown[]): Promise<void>;
 }
 
 export type ExtractInjectInfoObject<InjectInfoMap extends {
