@@ -45,8 +45,13 @@ export const useEditSeed = <Full extends { id: string }>({
     const served = (modelEdit as ServerEdit<string, Full>).refName;
     const editType: "edit" | "new" = served && (modelEdit as DynamicRecord)[names.modelObj] ? "edit" : "new";
     const seedKey = EditSeed.keyOf(modelEdit as DynamicRecord, names.modelObj, names.modelViewAt);
+    const state = st.get() as unknown as DynamicRecord;
+    // `edit<Model>` may have read this very version already, for a page replayed from the navigation cache.
+    const filled =
+      seedKey === filledSeedRef.current ||
+      EditSeed.isHeld(modelEdit as DynamicRecord, names.modelObj, state[names.modelForm] as Full | null);
     // While any form of the model is open it may hold typing, this editor's or another's; a closed one reopens as before.
-    if (seedKey === filledSeedRef.current && (st.get() as unknown as DynamicRecord)[names.modelModal]) return;
+    if (filled && state[names.modelModal]) return;
     filledSeedRef.current = seedKey;
     const cnst = ConstantRegistry.getDatabase(modelName);
     const modelRef = cnst.full;

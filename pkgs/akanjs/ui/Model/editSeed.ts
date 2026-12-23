@@ -1,12 +1,23 @@
 import { deepObjectify } from "akanjs/common";
 
+interface SeededRecord {
+  id: string | null;
+  updatedAt?: unknown;
+}
+
 export class EditSeed {
   static keyOf(edit: Record<string, unknown>, modelObjKey: string, viewAtKey: string): string {
-    const modelObj = edit[modelObjKey] as { id: string; updatedAt?: unknown } | undefined;
+    const modelObj = edit[modelObjKey] as SeededRecord | undefined;
     if (edit.refName && modelObj)
       // The record's version, not `<model>ViewAt`: that is stamped per fetch, so every refresh would read as new.
       return `edit:${modelObj.id}@${EditSeed.#timeOf(modelObj.updatedAt) ?? EditSeed.#timeOf(edit[viewAtKey])}`;
     return `new:${EditSeed.#stableStringify(deepObjectify(edit, { serializable: true, convertDate: "string" }))}`;
+  }
+
+  static isHeld(edit: Record<string, unknown>, modelObjKey: string, form: SeededRecord | null | undefined): boolean {
+    const modelObj = edit[modelObjKey] as SeededRecord | undefined;
+    const version = EditSeed.#timeOf(modelObj?.updatedAt);
+    return version !== null && form?.id === modelObj?.id && EditSeed.#timeOf(form?.updatedAt) === version;
   }
 
   static #timeOf(value: unknown): number | null {

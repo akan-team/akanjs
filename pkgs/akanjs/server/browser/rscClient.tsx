@@ -49,6 +49,7 @@ import {
   mountsNewRouteLevels,
   NEW_ROUTE_LEVEL_WAIT_MS,
   observeRscNavigationNode,
+  rendersSameRoute,
   type RscNavigationCacheNode,
   settledOrAfter,
 } from "./rscNavigationState";
@@ -244,8 +245,9 @@ async function fetchRsc(
     options.navId === undefined
       ? undefined
       : { navId: options.navId, href, replace: options.replaceOnRedirect ?? (() => true) };
+  const asked = caches.askedNow();
   const thenableOf = (rows: FlightRowPass) =>
-    navigation ? createRscThenable(rows, chunkRecorderOf(navigation)) : createRscThenable(rows);
+    caches.noteAsked(createRscThenable(rows, ...(navigation ? [chunkRecorderOf(navigation)] : [])), asked);
   const responseResult = await fetchRscNavigationResponse(href, {
     buildId: options.buildId,
     currentRouterState,
@@ -531,29 +533,25 @@ function installCacheClear(): void {
       void globalThis.__AKAN_RSC_REFRESH__?.();
       return;
     }
-    const href = normalizeHref(window.location.href);
-    if (!currentFullNode) return;
-    const currentFullState = currentFullNode.routerState;
-    const canRestoreFullNode =
-      pageKeyOf(currentFullNode.href) === pageKeyOf(href) &&
-      ((!currentFullState && !currentRouterState) ||
-        (currentFullState !== null &&
-          currentRouterState !== null &&
-          currentFullState.routeId === currentRouterState.routeId));
-    if (canRestoreFullNode) {
-      resetAkanSegmentOutletPatches();
-      caches.pages.set(currentFullNode.href, currentFullNode);
-    }
+    const here = pageKeyOf(normalizeHref(window.location.href));
+    if (!currentFullNode || pageKeyOf(currentFullNode.href) !== here) return;
+    if (!rendersSameRoute(currentFullNode, currentRouterState)) return;
+    resetAkanSegmentOutletPatches();
+    caches.pages.set(currentFullNode.href, currentFullNode);
   };
 }
 
 function installRefresh(setThenable: (thenable: RscThenable) => void): void {
-  globalThis.__AKAN_RSC_REFRESH__ = async (options = {}) => {
+  globalThis.__AKAN_RSC_REFRESH__ = async ({ replayed, ...options } = {}) => {
     //? Cutting the move would lose a press: a page refreshes unasked when its session renews or its screen differs.
     if (options.buildId === undefined && isLeavingPage()) return await owedRefresh.owe();
     const navId = supersedeForRefresh();
     const target = normalizeHref(window.location.href);
-    caches.clear();
+    if (!replayed) caches.clear();
+    const failed = (error: unknown) => {
+      if (!replayed) hardNavigateAfterRscFailure(target, true, error);
+      else console.warn(`[rscClient] ${target} stays as it was last rendered: ${String(error)}`);
+    };
     try {
       const next = await fetchRsc(target, {
         ...options,
@@ -575,7 +573,7 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
         navId,
         getCurrentNavId: () => navigationSeq,
         isExpectedNavigationError: (error) => error instanceof RscRedirectNavigationStarted,
-        onLatestError: (error) => hardNavigateAfterRscFailure(target, true, error),
+        onLatestError: failed,
       });
       // Awaited before committing so use() never suspends the root transition (see trackRscThenable).
       await next.node.thenable;
@@ -600,7 +598,7 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
       else rememberCommittedRouteState(next.node);
     } catch (error) {
       if (error instanceof RscRedirectNavigationStarted) return;
-      if (navId === navigationSeq) hardNavigateAfterRscFailure(target, true, error);
+      if (navId === navigationSeq) failed(error);
     } finally {
       settleRequestOf(navId);
     }
@@ -626,6 +624,7 @@ function installNavigate(
     let endsPending = true;
     //? A redirect replaces the entry this navigation is on, which a push does not write until its page commits.
     let ownsEntry = !!options.replace;
+    let replay: RscThenable | undefined;
     const replaceOnRedirect = () => ownsEntry;
     const scrollY = options.scrollY ?? ((options.scrollToTop ?? true) ? 0 : undefined);
     const hash = options.scrollY === undefined ? new URL(target).hash : "";
@@ -647,6 +646,7 @@ function installNavigate(
           const { thenable } = patch.patchedNode;
           if (!committed || !thenable) return committed;
           endsPending = false;
+          if (fromCache) replay = thenable;
           whenAkanSegmentOutletDraws(patch.outletKey, thenable, () => PendingNavigation.end(pending));
           return true;
         };
@@ -726,6 +726,7 @@ function installNavigate(
         getCurrentNavId: () => navigationSeq,
       });
       if (!committed) return;
+      replay = replayed?.thenable;
       if (notFound) forgetCommittedRouteState();
       else rememberCommittedRouteState(nextNode);
     } catch (error) {
@@ -738,6 +739,8 @@ function installNavigate(
     } finally {
       settleRequestOf(navId);
       if (endsPending) PendingNavigation.end(pending);
+      if (replay && navId === navigationSeq && caches.isOutdated(replay))
+        void globalThis.__AKAN_RSC_REFRESH__?.({ replayed: true });
     }
   };
 }

@@ -158,6 +158,8 @@ Store key
 
 **Newer store data wins.** If the store already holds this record with a later `<model>ViewAt`, `Load.View` keeps the store's copy instead of the older payload.
 
+**A refreshed page brings its record.** When `router.refresh()` or a revisit renders the page again, a payload newer than the store's copy replaces it. The view modal, or an edit form open on the record, stays as it is.
+
 **Going back after a save loads the record again.** If the navigation cache replays a payload from before the save, `Load.View` fetches the record again with `st.do.view<Model>(id)`.
 
 Practical Rules
