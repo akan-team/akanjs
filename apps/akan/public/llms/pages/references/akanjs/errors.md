@@ -174,7 +174,7 @@ Codes
 
 - SnapshotCaptureError (500, answers code and status, server/ops/snapshotCaptureError.ts): alreadyExists, captureFailed, databaseMissing, invalidId, noUploadUrl, unsupportedDatabaseMode, uploadFailed
 
-- AkanError (500, answers code and status, base/akanError.ts): alreadyInitialized, artifactMissing, buildFailed, circularDependency, clientComponentOnServer, compressorNotInitialized, consoleDisabled, databaseLocked, desktopAppRequired, duplicateRegistration, envProfileUnbuilt, invalidArtifact, invalidCascade, invalidConfig, invalidIdentity, invalidKey, invalidMetric, invalidRoute, invalidRscResponse, invalidSignal, ipcRequired, jobStalled, listFailed, liveRoomTaken, missingFilterQuery, nonErrorThrown, notInitialized, notRegistered, redisUriMissing, routeConflict, routerNotReady, rpcDisposed, rscQueueOverflow, rscWorkerFailed, rscWorkerStopped, secretEnvInvalid, secretEnvMissing, secretRefused, shutdownTimeout, storageNotShared, transferUnsupported, unencodableValue, unguardedEndpoint, unroutableLiveQuery
+- AkanError (500, answers code and status, base/akanError.ts): alreadyInitialized, artifactMissing, buildFailed, circularDependency, clientComponentOnServer, compressorNotInitialized, consoleDisabled, desktopAppRequired, duplicateRegistration, envProfileUnbuilt, invalidArtifact, invalidCascade, invalidConfig, invalidIdentity, invalidKey, invalidMetric, invalidRoute, invalidRscResponse, invalidSignal, ipcRequired, jobStalled, listFailed, liveRoomTaken, missingFilterQuery, nonErrorThrown, notInitialized, notRegistered, redisUriMissing, routeConflict, routerNotReady, rpcDisposed, rscQueueOverflow, rscWorkerFailed, rscWorkerStopped, secretEnvInvalid, secretEnvMissing, secretRefused, shutdownTimeout, storageNotShared, transferUnsupported, unencodableValue, unguardedEndpoint, unroutableLiveQuery
 
 - WebkitError (500, answers code and status, webkit/webkitError.ts): appNotStarted, downloadUnsupported, guardNotBuilt, hostDeclined, hostFailed, hostTimeout, invalidAppModule, invalidPath, invalidRouteModule, invalidToolCall, noRootElement, noRootLayout, noRootRoute, purchaseNotConfigured, routeNotFound, toolFailed
 
@@ -196,7 +196,7 @@ Codes
 
 - BrowserScriptError (500, answers code and status, server/hmr/browserScriptError.ts): browserScriptBuildFailed
 
-- AkanError (503, answers code and status, base/akanError.ts): builderUnavailable, fileGrantUnavailable, secretStoreUnavailable
+- AkanError (503, answers code and status, base/akanError.ts): builderUnavailable, fileGrantUnavailable, postgresSilent, secretStoreUnavailable
 
 - SignalContractError (500, answers code and status, signal/signalContractError.ts): bytesThroughAny, invalidStream, noHandler, notRegistered, undefinedReturn, wrongTransport
 
