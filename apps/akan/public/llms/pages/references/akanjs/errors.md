@@ -92,7 +92,7 @@ Answered when
 
 - unstorableValue: A value to store holds a string with U+0000 (NUL), which no database mode stores. — Remove the NUL character from the text before sending it.
 
-- liveRoomLimit: A live list asked for more live rooms than the server follows. `data` holds the `limit` and what it is counted `per`. — The client stops updating that list live and does not retry. Reload for the latest, or open fewer live lists.
+- liveRoomLimit: A live list asked for more live rooms than the server follows. `data` holds the `limit` and what it is counted `per`. — The client stops updating a new list live and does not retry: reload for the latest, or open fewer live lists. One that was live before a reconnect is asked for again until there is room.
 
 - livePaused: A subscription to a live slice while an argument named in `.live({ pauseOn })` carries a value. — Nothing: the list updates by refetching instead of subscribing.
 

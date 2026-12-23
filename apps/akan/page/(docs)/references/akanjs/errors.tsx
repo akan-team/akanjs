@@ -218,8 +218,8 @@ export default page()
           ko: "live 목록이 서버가 따라가는 live room 수를 넘겨 요청했습니다. `data`에 `limit`과 세는 단위 `per`가 있습니다.",
         }),
         does: l.trans({
-          en: "The client stops updating that list live and does not retry. Reload for the latest, or open fewer live lists.",
-          ko: "client는 그 목록의 실시간 갱신을 멈추고 재시도하지 않습니다. 새로고침하거나 live 목록을 덜 엽니다.",
+          en: "The client stops updating a new list live and does not retry: reload for the latest, or open fewer live lists. One that was live before a reconnect is asked for again until there is room.",
+          ko: "client는 새 목록의 실시간 갱신을 멈추고 재시도하지 않습니다. 새로고침하거나 live 목록을 덜 엽니다. 재연결 전에 실시간이던 목록은 자리가 날 때까지 다시 요청합니다.",
         }),
       },
       {
