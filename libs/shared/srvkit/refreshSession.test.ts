@@ -610,7 +610,7 @@ for (const kind of ConformanceEnv.cacheKinds("refresh session")) {
     });
 
     test("a session from before devices were recorded takes the refreshing request's; others keep their own", async () => {
-      const phone = { kind: "native", userAgent: "ZiPR/1.0 (iPhone)", network: "198.51.100.0/24" } as const;
+      const phone = { kind: "native", userAgent: "SampleApp/1.0 (iPhone)", network: "198.51.100.0/24" } as const;
       await createRefreshSession(cache, {
         subject: "user",
         subjectId: "u1",
