@@ -1,5 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
+import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { BunChecker } from "./bunChecker";
 import { BunCheckOutput } from "./bunCheckOutput";
@@ -81,7 +82,9 @@ export class ProjectTypecheck {
 
   async check(tsconfigPath: string, report: "pretty" | "records" = "pretty", tsBuildInfoFile?: string) {
     if ((await this.#checker()) === "bun") return await this.#checkWithBun(tsconfigPath, report, tsBuildInfoFile);
-    const proc = Bun.spawn([process.execPath, await ProjectTypecheck.workerEntry(this.workspaceRoot)], {
+    const command = [process.execPath, await ProjectTypecheck.workerEntry(this.workspaceRoot)];
+    const { stdout, stderr, exitCode, signalCode } = await BoundedChild.run(command, {
+      name: "The type check",
       cwd: this.workspaceRoot,
       env: {
         ...this.env,
@@ -90,21 +93,17 @@ export class ProjectTypecheck {
         ...(tsBuildInfoFile ? { AKAN_TYPECHECK_BUILDINFO: tsBuildInfoFile } : {}),
         ...(report === "records" ? { AKAN_TYPECHECK_FORMAT: "json", AKAN_TYPECHECK_ROOT: this.workspaceRoot } : {}),
       },
-      stdout: "pipe",
-      stderr: "pipe",
     });
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
     if (exitCode === 0) return;
     const records = report === "records" ? ProjectTypecheck.#parseRecords(stdout) : null;
     if (records?.length) throw new TypecheckFailure(records);
     const output = (stderr || stdout).trim();
     if (exitCode === TypecheckFailure.workerExitCode && report === "pretty")
       throw new CliError("checkFailed", output || "Typecheck failed");
-    throw new Error(output || `Typecheck failed with exit code ${exitCode}`);
+    throw new Error(
+      output ||
+        `Typecheck failed: its worker ${signalCode ? `was killed by ${signalCode}` : `exited with ${exitCode}`}`,
+    );
   }
 
   async #checkWithBun(tsconfigPath: string, report: "pretty" | "records", tsBuildInfoFile?: string) {

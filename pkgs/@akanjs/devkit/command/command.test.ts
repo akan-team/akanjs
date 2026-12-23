@@ -927,6 +927,15 @@ describe("the exit code of a command that failed", () => {
     expect(checked.stdout).toContain("found problems");
   }, 30_000);
 
+  test("comes only after a report of any length is handed to the pipe reading it", async () => {
+    const { stdout, code } = await run(
+      'new CliError("checkFailed", "found a problem\\n".repeat(400_000) + "the last one")',
+    );
+    expect(stdout.length).toBeGreaterThan(400_000 * "found a problem\n".length);
+    expect(stdout.trimEnd().slice(-12)).toBe("the last one");
+    expect(code).toBe(3);
+  }, 30_000);
+
   test("is 2 for a flag commander refuses, a value outside the choices and an unknown command", async () => {
     const choice = ' }).option("mode", String, { enum: ["a", "b"]';
     const [flag, outside, unknownCommand] = await Promise.all([
