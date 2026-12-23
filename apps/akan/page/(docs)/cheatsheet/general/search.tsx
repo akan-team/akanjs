@@ -884,14 +884,14 @@ export class ProductObject extends via(ProductInput, (field) => ({
                   en: (
                     <span>
                       <strong>A fleet restarted at once rebuilds once.</strong> The first process rebuilds and the rest
-                      wait for it. On SQLite a process waits only up to its busy timeout (5 seconds by default), so
-                      stagger restarts when the index is large.
+                      wait for it. On SQLite a process waits up to five minutes, so stagger restarts when a rebuild
+                      takes longer.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>한꺼번에 재시작해도 재생성은 한 번입니다.</strong> 첫 프로세스가 다시 만들고 나머지는
-                      기다립니다. SQLite에서는 busy timeout(기본 5초)까지만 기다리므로, 인덱스가 크면 재시작을 나눠서
+                      기다립니다. SQLite에서는 5분까지 기다리므로, 다시 만드는 데 그보다 오래 걸린다면 재시작을 나눠서
                       하세요.
                     </span>
                   ),
