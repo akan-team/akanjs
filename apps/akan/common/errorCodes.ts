@@ -317,6 +317,15 @@ export const errorCodes: ErrorCodeData = {
       file: "signal/exception.ts",
     },
     {
+      codes: ["databaseLocked"],
+      byStatus: false,
+      statusCode: 503,
+      error: "DatabaseUnavailableError",
+      forwarded: false,
+      wire: true,
+      file: "service/databaseUnavailableError.ts",
+    },
+    {
       codes: [
         "databaseModeNotBuilt",
         "databaseModeUnset",

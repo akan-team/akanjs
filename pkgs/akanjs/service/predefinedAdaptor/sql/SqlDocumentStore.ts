@@ -118,7 +118,11 @@ export class SqlDocumentStore {
   }
 
   ensure() {
-    this.#ensured ??= this.#tableSchema.ensure().then(() => this.owner.indexesBuilt?.(this.table));
+    const prepare = async () => {
+      await this.#tableSchema.ensure();
+      await this.owner.indexesBuilt?.(this.table);
+    };
+    this.#ensured ??= this.owner.preparing?.(prepare) ?? prepare();
     return this.#ensured;
   }
 

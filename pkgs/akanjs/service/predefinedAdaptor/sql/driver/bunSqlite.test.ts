@@ -1,33 +1,33 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { BunSqliteClient, type SqliteWriteTurn } from "./bunSqlite";
+import { BunSqliteClient } from "./bunSqlite";
+import { SqliteWriteLine } from "./sqliteWriteLine";
 
-class HeldTurn {
-  #release = () => {};
-  #done: Promise<void> | null = new Promise<void>((resolve) => {
-    this.#release = resolve;
-  });
-  readonly turn: SqliteWriteTurn = () => this.#done;
+class HeldLine {
+  readonly line = new SqliteWriteLine({ patienceMs: 0 });
+  readonly #held = Promise.withResolvers<void>();
+  constructor() {
+    void this.line.hold({}, async () => await this.#held.promise);
+  }
   release() {
-    this.#done = null;
-    this.#release();
+    this.#held.resolve();
   }
 }
 
 const settles = async (pending: Promise<unknown>) =>
   await Promise.race([pending.then(() => true), Bun.sleep(10).then(() => false)]);
 
-const openClient = (turn: SqliteWriteTurn) => {
+const openClient = (line: () => SqliteWriteLine) => {
   const db = new Database(":memory:", { strict: true });
   db.run(`CREATE TABLE "person" ("id" INTEGER PRIMARY KEY, "name" TEXT NOT NULL)`);
   db.run(`INSERT INTO "person" ("name") VALUES ('Kenny')`);
-  return new BunSqliteClient(db, turn);
+  return () => new BunSqliteClient(db, line());
 };
 
 describe("BunSqliteClient write turn", () => {
   test("lets a statement that only reads rows skip a held turn, however it is spelled", async () => {
-    const held = new HeldTurn();
-    const client = openClient(held.turn);
+    const held = new HeldLine();
+    const client = openClient(() => held.line)();
     for (const sql of [
       `SELECT "name" FROM "person"`,
       `/* list */ SELECT "name" FROM "person"`,
@@ -40,8 +40,8 @@ describe("BunSqliteClient write turn", () => {
   });
 
   test("holds every statement that writes, or changes the transaction or the connection, until the turn is free", async () => {
-    let held = new HeldTurn();
-    const client = openClient(() => held.turn());
+    let held = new HeldLine();
+    const clientOf = openClient(() => held.line);
     for (const [sql, read] of [
       [`INSERT INTO "person" ("name") VALUES ('Lee') RETURNING "id"`, "get"],
       [`WITH "old" AS (SELECT "id" FROM "person") UPDATE "person" SET "name" = 'Park' WHERE "id" IN "old"`, "run"],
@@ -53,8 +53,8 @@ describe("BunSqliteClient write turn", () => {
       ["DETACH other", "run"],
       ["PRAGMA foreign_keys = ON", "run"],
     ] as const) {
-      held = new HeldTurn();
-      const statement = client.prepare(sql);
+      held = new HeldLine();
+      const statement = clientOf().prepare(sql);
       const pending = read === "get" ? statement.get() : statement.run();
       expect(await settles(pending)).toBe(false);
       held.release();

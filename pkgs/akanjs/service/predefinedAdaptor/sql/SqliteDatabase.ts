@@ -13,6 +13,7 @@ import { defaultSqliteFile } from "../sqlitePath";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentStores } from "./DocumentStores";
 import { BunSqliteClient } from "./driver/bunSqlite";
+import { SqliteWriteLine } from "./driver/sqliteWriteLine";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
 import { searchConfigOf } from "./searchConfig";
@@ -73,44 +74,29 @@ export class SqliteDatabase
     () => "?",
   );
   #searchIndex!: SearchIndex;
-  // A second writer would wait on the lock synchronously and park the event loop the holder needs to commit, so other
-  // contexts' writes queue behind `#open`. Their reads use `#reader` instead: a queued read would stall a transaction
-  // that awaits it, and every request after that one.
-  #open: TransactionContext | null = null;
+  // A transaction and a write that waits for another process's lock hold the line, and other contexts' writes queue
+  // behind them. Their reads use `#reader` instead: a queued read would stall a transaction that awaits it, and every
+  // request after that one.
+  #line!: SqliteWriteLine;
   #inMemory = false;
   #committed: Uint8Array | null = null;
-  #queue: Promise<void> = Promise.resolve();
 
   override async onInit() {
     // Resolved first: Bun on Windows fails a recursive mkdir of "." (":memory:", a bare file name) with EEXIST.
     await mkdir(path.dirname(path.resolve(this.config.filePath)), { recursive: true });
     DirectoryNotWritableError.assertFileDir(this.config.filePath);
-    this.#db = new Database(this.config.filePath, { strict: true, create: true });
-    const file = this.#mainFile();
-    this.#inMemory = !file;
-    this.#plans = new SqlitePlans(file || this.#db, this.#stores.byRefName);
-    this.#client = new BunSqliteClient(
-      this.#db,
-      () => this.#writeTurn(),
-      () => this.#readerOf(),
-      !this.#inMemory,
-      this.#plans,
-    );
-    this.#db.run(`PRAGMA journal_mode = ${this.config.journalMode ?? "WAL"}`);
-    this.#db.run(`PRAGMA busy_timeout = ${this.config.busyTimeoutMs ?? 5000}`);
-    this.#db.run(`PRAGMA synchronous = ${this.config.synchronous ?? "NORMAL"}`);
-    this.#db.run(`PRAGMA foreign_keys = ${this.config.foreignKeys === false ? "OFF" : "ON"}`);
-    if (this.config.cacheSize) this.#db.run(`PRAGMA cache_size = ${this.config.cacheSize}`);
-    if (this.config.tempStore) this.#db.run(`PRAGMA temp_store = ${this.config.tempStore}`);
-    this.#steadyCounts = new SteadyCounts(this.#db);
-    this.#analyzeAtBoot();
-    this.#reader = this.#openReader();
-    this.#db.run(
-      `CREATE TABLE IF NOT EXISTS "_akan_meta" ("key" TEXT PRIMARY KEY NOT NULL, "value" TEXT NOT NULL, "updatedAt" INTEGER NOT NULL)`,
-    );
-    for (const statement of MigrationTables.schema(this.dialect)) this.#db.run(statement);
-    this.#searchIndex = new SearchIndex(this, this.config.search);
-    await this.#searchIndex.ensureSchema();
+    this.#line = new SqliteWriteLine({
+      patienceMs: this.config.busyTimeoutMs ?? 5000,
+      onLongWait: (waitedMs) =>
+        this.logger.warn(
+          `Another process has been writing to ${this.config.filePath} for ${Math.round(waitedMs / 1000)} s; its tables are prepared once it is done`,
+        ),
+    });
+    await this.preparing(async () => {
+      await this.#open();
+      this.#searchIndex = new SearchIndex(this, this.config.search);
+      await this.#searchIndex.ensureSchema();
+    });
     this.scheduler.registerCron(
       OPTIMIZE_CRON_KEY,
       OPTIMIZE_CRON,
@@ -123,6 +109,35 @@ export class SqliteDatabase
     this.scheduler.registerInterval(RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, async () => {
       await this.#searchIndex.retryPending();
     });
+  }
+
+  async #open() {
+    const db = new Database(this.config.filePath, { strict: true, create: true });
+    this.#db = db;
+    const file = await this.#line.outwaitRead(() => this.#mainFile());
+    this.#inMemory = !file;
+    this.#plans = new SqlitePlans(file || db, this.#stores.byRefName);
+    this.#client = new BunSqliteClient(
+      db,
+      this.#line,
+      () => this.#transaction.getStore(),
+      () => this.#readerOf(),
+      !this.#inMemory,
+      this.#plans,
+    );
+    for (const statement of [
+      `PRAGMA journal_mode = ${this.config.journalMode ?? "WAL"}`,
+      `PRAGMA synchronous = ${this.config.synchronous ?? "NORMAL"}`,
+      `PRAGMA foreign_keys = ${this.config.foreignKeys === false ? "OFF" : "ON"}`,
+      ...(this.config.cacheSize ? [`PRAGMA cache_size = ${this.config.cacheSize}`] : []),
+      ...(this.config.tempStore ? [`PRAGMA temp_store = ${this.config.tempStore}`] : []),
+      `CREATE TABLE IF NOT EXISTS "_akan_meta" ("key" TEXT PRIMARY KEY NOT NULL, "value" TEXT NOT NULL, "updatedAt" INTEGER NOT NULL)`,
+      ...MigrationTables.schema(this.dialect),
+    ])
+      await this.#client.execute(statement);
+    this.#steadyCounts = new SteadyCounts(db);
+    await this.#analyzeAtBoot();
+    this.#reader = await this.#line.outwaitRead(() => this.#openReader());
   }
 
   override async onDestroy() {
@@ -139,17 +154,17 @@ export class SqliteDatabase
     await this.transaction(() => {
       this.#statistics.refresh(this.#db);
     });
-    this.#reloadStatistics();
+    await this.#reloadStatistics();
   }
 
   async indexesBuilt(table: string) {
-    const missing = this.#statistics.missingOf(this.#db, table);
+    const missing = await this.#line.outwaitRead(() => this.#statistics.missingOf(this.#db, table));
     if (!missing.length) return;
     try {
       await this.transaction(() => {
         this.#statistics.gather(this.#db, missing);
       });
-      this.#reloadStatistics();
+      await this.#reloadStatistics();
     } catch (error) {
       this.#warnUngathered(error);
     }
@@ -160,23 +175,26 @@ export class SqliteDatabase
   }
 
   //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.
-  #reloadStatistics() {
+  async #reloadStatistics() {
     if (this.#inMemory) return;
-    const stale = this.#reader;
-    this.#reader = this.#openReader();
-    stale?.close();
+    const fresh = await this.#line.outwaitRead(() => this.#openReader());
+    this.#reader?.close();
+    this.#reader = fresh;
     this.#plans?.close();
   }
 
-  #analyzeAtBoot() {
+  async #analyzeAtBoot() {
     try {
-      this.#statistics.refresh(this.#db);
+      await this.#line.outwait(() => this.#statistics.refresh(this.#db), {
+        askedAt: performance.now(),
+        patienceMs: this.config.busyTimeoutMs ?? 5000,
+      });
     } catch (error) {
       this.#warnUngathered(error);
     }
   }
 
-  // Statistics only steer the planner: a write lock another process holds past busy_timeout must not stop a boot.
+  // Statistics only steer the planner: a write lock another process holds past `busyTimeoutMs` must not stop a boot.
   #warnUngathered(error: unknown) {
     this.logger.warn(`SQLite statistics were not refreshed at boot: ${error instanceof Error ? error.message : error}`);
   }
@@ -188,7 +206,6 @@ export class SqliteDatabase
     if (!file) return null;
     if (this.#db.query("PRAGMA journal_mode").values().at(0)?.at(0) !== "wal") this.#db.run("PRAGMA cache_spill = OFF");
     const reader = new Database(file, { readonly: true, strict: true });
-    reader.run(`PRAGMA busy_timeout = ${this.config.busyTimeoutMs ?? 5000}`);
     if (this.config.cacheSize) reader.run(`PRAGMA cache_size = ${this.config.cacheSize}`);
     if (this.config.tempStore) reader.run(`PRAGMA temp_store = ${this.config.tempStore}`);
     return reader;
@@ -245,57 +262,57 @@ export class SqliteDatabase
   async transaction<T>(fn: () => PromiseOrObject<T>): Promise<T> {
     if (TransactionScope.live(this.#transaction)) return await fn();
     const askedAt = performance.now();
-    const previous = this.#queue;
-    let release!: () => void;
-    const done = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.#queue = done;
-    await previous;
     const context: TransactionContext = { afterCommit: [] };
-    let result: T;
-    try {
+    const result = await this.#line.hold(context, async () => {
       this.#keepCommitted();
-      this.#open = context;
-      result = await this.#transaction.run(context, async () => {
-        this.#db.run("BEGIN IMMEDIATE");
-        StatementProbe.sent(SqliteDatabase.#begin, [], 0, performance.now() - askedAt, 0);
-        try {
-          const value = await fn();
-          const committedFrom = performance.now();
-          this.#db.run("COMMIT");
-          StatementProbe.sent(SqliteDatabase.#commit, [], performance.now() - committedFrom, 0, 0);
-          return value;
-        } catch (err) {
-          if (this.#db.inTransaction) this.#db.run("ROLLBACK");
-          throw err;
-        }
-      });
-    } finally {
-      context.closed = true;
-      this.#open = null;
-      this.#dropCommitted();
-      release();
-    }
+      try {
+        return await this.#transaction.run(context, async () => {
+          const begun = this.#line.run(() => this.#db.run("BEGIN IMMEDIATE"), { owner: context, askedAt });
+          if (begun) await begun;
+          StatementProbe.sent(SqliteDatabase.#begin, [], 0, performance.now() - askedAt, 0);
+          try {
+            const value = await fn();
+            const committedFrom = performance.now();
+            const committed = this.#line.run(() => this.#db.run("COMMIT"), { owner: context, askedAt: committedFrom });
+            if (committed) await committed;
+            StatementProbe.sent(SqliteDatabase.#commit, [], performance.now() - committedFrom, 0, 0);
+            return value;
+          } catch (err) {
+            if (this.#db.inTransaction) this.#db.run("ROLLBACK");
+            throw err;
+          }
+        });
+      } finally {
+        context.closed = true;
+        this.#dropCommitted();
+      }
+    });
     await TransactionScope.runAfterCommit(context);
     return result;
   }
 
+  async lockSchema<T>(fn: () => Promise<T>): Promise<T> {
+    return this.#inMemory ? await fn() : await this.transaction(fn);
+  }
+
+  async preparing<T>(run: () => Promise<T>): Promise<T> {
+    return await this.#line.preparing(run);
+  }
+
   //? A rollback takes rows back and leaves `total_changes()` where it was, so nothing is kept from an open transaction.
   async readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T> {
-    if (this.#open || this.#db.inTransaction) return await read();
-    return await this.#steadyCounts.read(sql, params, read);
+    if (this.#line.turn() || this.#db.inTransaction) return await read();
+    try {
+      return await this.#steadyCounts.read(sql, params, read);
+    } catch (error) {
+      if (!SqliteWriteLine.isLocked(error)) throw error;
+      return await read();
+    }
   }
 
   //? A table made in the open transaction, or a rollback journal being committed, cannot be explained from outside it.
   async readsIndexOnly(sql: string): Promise<boolean> {
     return (await this.#plans?.readsIndexOnly(sql).catch(() => false)) ?? false;
-  }
-
-  // The last transaction in line, not the open one: a waiter then runs before any transaction asked for after it.
-  #writeTurn() {
-    if (!this.#open || this.#transaction.getStore() === this.#open) return null;
-    return this.#queue;
   }
 
   // A private in-memory database cannot be opened a second time, so work outside a transaction reads a copy of the
@@ -319,7 +336,7 @@ export class SqliteDatabase
   }
 
   #readerOf() {
-    if (!this.#writeTurn()) return null;
+    if (!this.#line.turn(this.#transaction.getStore())) return null;
     if (this.#committed) {
       this.#reader = Database.deserialize(this.#committed, { readonly: true, strict: true });
       this.#dropBytes();
@@ -341,7 +358,7 @@ export class SqliteDatabase
     this.#db.run(`PRAGMA wal_checkpoint(${mode})`);
   }
 
-  vacuum() {
-    this.#db.run("VACUUM");
+  async vacuum() {
+    await this.#line.outwait(() => this.#db.run("VACUUM"), { askedAt: performance.now() });
   }
 }

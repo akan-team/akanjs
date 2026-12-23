@@ -174,6 +174,8 @@ Deploying multiple: docker compose on one host
 
 **Keep the SQLite file on the host's local disk.** The `app-data` volume must live on the host's own filesystem, not on NFS.
 
+**One process writes at a time.** A write waits for another process's transaction while the server goes on answering. Past `database.sqlite.busyTimeoutMs` (5 seconds) nothing is written and the call answers 503 `databaseLocked` with `Retry-After`.
+
 **Uploads share a volume too.** `app-files` is mounted at `/workspace/local` in every replica, which `AKAN_STORAGE_SHARED` declares.
 
 Deploying cluster: the Kubernetes chart

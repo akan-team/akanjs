@@ -5,6 +5,7 @@ export * from "./agentLoop/agentLoopTypes";
 export * from "./agentMeter";
 export * from "./agentRelayPolicy";
 export * from "./base.service";
+export * from "./databaseUnavailableError";
 export * from "./documentStoreError";
 export * from "./endpointCacheKeys";
 export * from "./injectError";

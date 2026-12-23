@@ -153,7 +153,7 @@ Full-text search is on unless you switch it off, and both of its variables are d
 
 - AKAN_SEARCH_TOKENIZER (string, default unicode61 remove_diacritics 2): fts5 tokenizer (Postgres: unicode61 or trigram); `database.search.tokenizer` in env.server.ts wins.
 
-Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits only up to its busy timeout, so stagger the restart when the mirror is large.
+Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits up to five minutes, so stagger the restart when a rebuild takes longer.
 
 Logging Variables
 

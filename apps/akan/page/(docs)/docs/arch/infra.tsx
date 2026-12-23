@@ -780,6 +780,26 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
+                      <strong>One process writes at a time.</strong> A write waits for another process's transaction
+                      while the server goes on answering. Past <code>database.sqlite.busyTimeoutMs</code> (5 seconds)
+                      nothing is written and the call answers 503 <code>databaseLocked</code> with{" "}
+                      <code>Retry-After</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>한 번에 한 프로세스만 씁니다.</strong> 쓰기는 다른 프로세스의 transaction이 끝나기를
+                      기다리고, 그동안에도 서버는 다른 요청에 답합니다. <code>database.sqlite.busyTimeoutMs</code>
+                      (5초)를 넘기면 아무것도 쓰지 않고 <code>Retry-After</code>와 함께 503 <code>databaseLocked</code>
+                      로 답합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Uploads share a volume too.</strong> <code>app-files</code> is mounted at{" "}
                       <code>/workspace/local</code> in every replica, which <code>AKAN_STORAGE_SHARED</code> declares.
                     </span>

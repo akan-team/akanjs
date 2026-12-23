@@ -34,6 +34,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `checksumMismatch`, `encryptedFile`, `fileMissing`, `integrityFailed`, `invalidManifest`, `noRestoreTarget`, `plaintextManifest` | 500 | `SnapshotRestoreError` | no | yes | `server/ops/snapshotRestoreError.ts` |
 | `clientOnly`, `deviceNotLoaded`, `dictionaryLate`, `dictionaryNotFound`, `nonErrorRefusal`, `offsiteRefused`, `routerNotInitialized`, `runtimeNotRegistered` | 500 | `ClientRuntimeError` | no | yes | `client/clientRuntimeError.ts` |
 | `conflict` | 409 | `Exception.Conflict` | yes | no | `signal/exception.ts` |
+| `databaseLocked` | 503 | `DatabaseUnavailableError` | no | yes | `service/databaseUnavailableError.ts` |
 | `databaseModeNotBuilt`, `databaseModeUnset`, `invalidDatabaseMode`, `invalidUrl`, `missingPublicEnv`, `noDatabaseMode` | 500 | `ConfigValueError` | no | yes | `base/configValueError.ts` |
 | `derivedKeyConflict`, `duplicateStateKey`, `invalidComputedDeps`, `invalidDerivedState`, `invalidSilent`, `invalidStateType`, `notDerivedState`, `notRegistered`, `notWritableState`, `stateFactoryRequired` | 500 | `StoreDeclarationError` | no | yes | `store/storeDeclarationError.ts` |
 | `derivedStateWrite`, `fieldNotReady`, `invalidStateValue` | 500 | `StoreStateError` | no | yes | `store/storeStateError.ts` |
