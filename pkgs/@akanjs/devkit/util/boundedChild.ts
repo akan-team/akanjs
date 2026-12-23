@@ -15,8 +15,8 @@ export interface BoundedChildResult {
   signalCode: Bun.Subprocess["signalCode"];
 }
 
-//* Runs a checker to its end and gives what it printed. A checker that never exits is stopped with a message naming it,
-//* and one that exited is not waited for again: a process it left behind may hold its output open for good.
+//* Runs a command to its end and gives what it printed. One that never exits is stopped with a message naming it, and
+//* one that exited is not waited for again: a process it left behind may hold its output open for good.
 export class BoundedChild {
   static readonly limitVariable = "AKAN_CHECK_LIMIT_MINUTES";
   static readonly #defaultLimitMinutes = 15;
@@ -44,7 +44,7 @@ export class BoundedChild {
       const minutes = Number((limitMs / 60_000).toFixed(1));
       throw new CliError(
         "failed",
-        `${name} was still running after ${minutes} minute${minutes === 1 ? "" : "s"}, so it was stopped and nothing it checked counts. Run the command again; if this project needs longer, set ${BoundedChild.limitVariable}.`,
+        `${name} was still running after ${minutes} minute${minutes === 1 ? "" : "s"}, so it was stopped and nothing it did counts. Run the command again; if this project needs longer, set ${BoundedChild.limitVariable}.`,
       );
     }
     const held = Promise.withResolvers<void>();

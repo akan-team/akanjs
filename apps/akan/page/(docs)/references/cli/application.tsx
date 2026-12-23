@@ -1452,7 +1452,7 @@ akan studio myapp --view runtime`,
           {
             name: "AKAN_CHECK_LIMIT_MINUTES",
             desc: l.trans({
-              en: "How long the type check, `bun lint` or `bun fmt` may run before it is stopped and the command fails: 15 minutes unless set.",
+              en: "How long the type check, `bun lint` or `bun fmt` may run before the command fails. 15 minutes unless set.",
               ko: "타입 검사, `bun lint`, `bun fmt`가 이 시간을 넘기면 멈추고 명령이 실패합니다. 정하지 않으면 15분입니다.",
             }),
           },

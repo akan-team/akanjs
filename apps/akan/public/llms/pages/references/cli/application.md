@@ -342,7 +342,7 @@ Typecheck an app or a library with TypeScript, its own `*.test.ts` and `*.spec.t
 
 - bun check: `akan.typechecker: "bun"` in the root `package.json` checks with it, as new workspaces do; `AKAN_TYPECHECKER` overrides.
 
-- AKAN_CHECK_LIMIT_MINUTES: How long the type check, `bun lint` or `bun fmt` may run before it is stopped and the command fails: 15 minutes unless set.
+- AKAN_CHECK_LIMIT_MINUTES: How long the type check, `bun lint` or `bun fmt` may run before the command fails. 15 minutes unless set.
 
 `akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>]`
 

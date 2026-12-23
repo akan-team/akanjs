@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { BoundedChild } from "../util/boundedChild";
+import { CliError } from "../util/cliError";
 import { ProductionLockfile } from "./productionLockfile";
 
 // js-tokens 3.0.2 is locked although 4.0.0 satisfies the range: a re-resolve would move it.
@@ -54,6 +56,24 @@ describe("ProductionLockfile", () => {
       expect(lock).not.toContain('"ms": "^2.0.0"');
     });
   });
+
+  test("stops an install whose registry takes the request and never answers", async () => {
+    using registry = Bun.serve({ port: 0, idleTimeout: 0, fetch: () => new Promise<Response>(() => undefined) });
+    const limit = process.env[BoundedChild.limitVariable];
+    process.env[BoundedChild.limitVariable] = "0.03";
+    try {
+      await withWorkspace(workspaceLock, async (root) => {
+        await writeFile(path.join(root, ".npmrc"), `registry=${registry.url}\n`);
+        const unlocked = { ...productionPackageJson, dependencies: { "loose-envify": "^1.4.0", "left-pad": "^1.3.0" } };
+        const error = await ProductionLockfile.prune(root, unlocked).catch((failure: unknown) => failure);
+        expect(error).toBeInstanceOf(CliError);
+        expect((error as CliError).message).toStartWith("bun install --lockfile-only was still running after");
+      });
+    } finally {
+      if (limit === undefined) delete process.env[BoundedChild.limitVariable];
+      else process.env[BoundedChild.limitVariable] = limit;
+    }
+  }, 20_000);
 
   test("a bun install --frozen-lockfile of the pruned lockfile changes nothing", async () => {
     await withWorkspace(workspaceLock, async (root) => {

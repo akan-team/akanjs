@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { BoundedChild } from "../util/boundedChild";
 import type { PackageJson } from "../workspace/types";
 
 export class ProductionLockfile {
@@ -19,13 +20,13 @@ export class ProductionLockfile {
         Bun.write(path.join(dir, ProductionLockfile.fileName), workspaceLock),
         ...((await npmrc.exists()) ? [Bun.write(path.join(dir, ".npmrc"), npmrc)] : []),
       ]);
-      const install = Bun.spawn([process.execPath, "install", "--lockfile-only", "--no-progress"], {
-        cwd: dir,
-        stdout: "ignore",
-        stderr: "pipe",
-      });
-      const [exitCode, stderr] = await Promise.all([install.exited, new Response(install.stderr).text()]);
-      if (exitCode !== 0) throw new Error(stderr.trim() || `bun install --lockfile-only exited with ${exitCode}`);
+      const name = "bun install --lockfile-only";
+      const { stderr, exitCode, signalCode } = await BoundedChild.run(
+        [process.execPath, "install", "--lockfile-only", "--no-progress"],
+        { name, cwd: dir },
+      );
+      if (exitCode !== 0)
+        throw new Error(stderr.trim() || `${name} ended with ${signalCode ?? `exit code ${exitCode}`}`);
       return await Bun.file(path.join(dir, ProductionLockfile.fileName)).text();
     } finally {
       await rm(dir, { recursive: true, force: true });
