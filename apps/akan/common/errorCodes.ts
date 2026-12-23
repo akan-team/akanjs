@@ -255,7 +255,7 @@ export const errorCodes: ErrorCodeData = {
       file: "server/hmr/browserScriptError.ts",
     },
     {
-      codes: ["builderUnavailable", "fileGrantUnavailable", "secretStoreUnavailable"],
+      codes: ["builderUnavailable", "fileGrantUnavailable", "postgresSilent", "secretStoreUnavailable"],
       byStatus: false,
       statusCode: 503,
       error: "AkanError",
