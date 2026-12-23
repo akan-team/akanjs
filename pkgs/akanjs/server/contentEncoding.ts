@@ -1,5 +1,6 @@
 import { promisify } from "node:util";
 import { brotliCompress, constants, createBrotliCompress, createGzip, gunzipSync, gzip } from "node:zlib";
+import { JsonAnswer } from "../signal/jsonAnswer";
 import { isDevBuild } from "./routing/devBuild";
 
 const COMPRESSIBLE_TYPES = new Set([
@@ -85,14 +86,20 @@ const isWholeBody = (req: Request, response: Pick<Response, "status" | "headers"
 
 const isCompressionOff = () => process.env.AKAN_HTTP_COMPRESS === "false" || process.env.AKAN_HTTP_COMPRESS === "0";
 
+const isNegotiable = (req: Request, response: Pick<Response, "status" | "headers">): boolean =>
+  !response.headers.has("content-encoding") &&
+  isWholeBody(req, response) &&
+  Number(response.headers.get("content-length")) <= MAX_COMPRESS_BYTES &&
+  isCompressibleContentType(response.headers.get("content-type") ?? "") &&
+  !isCompressionOff();
+
+const preferredEncoding = (req: Request): ContentEncoding | null =>
+  acceptedEncodings(req.headers.get("accept-encoding") ?? "")[0] ?? null;
+
 const negotiateEncoding = (req: Request, response: Pick<Response, "status" | "headers">): ContentEncoding | null => {
-  if (response.headers.has("content-encoding")) return null;
-  if (!isWholeBody(req, response)) return null;
-  if (Number(response.headers.get("content-length")) > MAX_COMPRESS_BYTES) return null;
-  if (!isCompressibleContentType(response.headers.get("content-type") ?? "")) return null;
-  if (isCompressionOff()) return null;
+  if (!isNegotiable(req, response)) return null;
   varyOnEncoding(response.headers);
-  return acceptedEncodings(req.headers.get("accept-encoding") ?? "")[0] ?? null;
+  return preferredEncoding(req);
 };
 
 type HeldBody = { bytes: Uint8Array<ArrayBuffer> } | { stream: ReadableStream<Uint8Array>; byteLength: number };
@@ -131,21 +138,30 @@ const holdAvailable = async (body: ReadableStream<Uint8Array>): Promise<HeldBody
   return { stream, byteLength };
 };
 
+const isWorthCompressing = (byteLength: number) => byteLength >= MIN_COMPRESS_BYTES && byteLength <= MAX_COMPRESS_BYTES;
+
 // Compresses a body in hand whole, so it keeps a length; one still being written streams on from its first wait.
 export const compressResponse = async (req: Request, response: Response): Promise<Response> => {
-  const encoding = negotiateEncoding(req, response);
+  if (!isNegotiable(req, response)) return response;
+  varyOnEncoding(response.headers);
+  const text = JsonAnswer.textOf(response);
+  const length = text === undefined ? response.headers.get("content-length") : Buffer.byteLength(text);
+  if (length !== null && !isWorthCompressing(Number(length))) return response;
+  const encoding = preferredEncoding(req);
   if (!encoding || !response.body) return response;
-  const held = response.headers.has("content-length")
-    ? { bytes: new Uint8Array(await response.arrayBuffer()) }
-    : await holdAvailable(response.body);
+  if (text !== undefined) return await compressWhole(Buffer.from(text), encoding, response);
+  const held =
+    length !== null ? { bytes: new Uint8Array(await response.arrayBuffer()) } : await holdAvailable(response.body);
   if ("stream" in held) {
     const resumed = new Response(held.stream, response);
     return held.byteLength > MAX_COMPRESS_BYTES ? resumed : compressStreamResponse(req, resumed);
   }
-  const { bytes } = held;
-  //? A handler-built body carries no Content-Length, so the cap above only sees a proxied one.
-  if (bytes.byteLength < MIN_COMPRESS_BYTES || bytes.byteLength > MAX_COMPRESS_BYTES)
-    return new Response(bytes, response);
+  //? A handler-built body carries no Content-Length, so the check above only sees a proxied one.
+  if (!isWorthCompressing(held.bytes.byteLength)) return new Response(held.bytes, response);
+  return await compressWhole(held.bytes, encoding, response);
+};
+
+const compressWhole = async (bytes: Uint8Array, encoding: ContentEncoding, response: Response): Promise<Response> => {
   const compressed = await compressBody(bytes, encoding);
   const headers = new Headers(response.headers);
   headers.set("Content-Encoding", encoding);

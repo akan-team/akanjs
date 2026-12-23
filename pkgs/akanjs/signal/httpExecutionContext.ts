@@ -4,6 +4,7 @@ import { deserializeArg } from "./argDeserializer";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 import type { ArgInfo, EndpointInfo } from "./endpointInfo";
 import { Exception } from "./exception";
+import { JsonAnswer } from "./jsonAnswer";
 
 type RuntimeRecord = Record<string, unknown>;
 
@@ -115,7 +116,8 @@ export class HttpExecutionContext<Appended = unknown> {
   }
   makeResponse(result: unknown, endpointInfo: EndpointInfo) {
     if (result instanceof Response) return result;
-    return this.res.json(HttpExecutionContext.wireOf(result, endpointInfo));
+    const wire = HttpExecutionContext.wireOf(result, endpointInfo);
+    return this.res === Response ? JsonAnswer.of(wire) : this.res.json(wire);
   }
   static wireOf(result: unknown, endpointInfo: EndpointInfo): unknown {
     if (endpointInfo.returns.arrDepth === 0 && PrimitiveRegistry.has(endpointInfo.returns.returnRef as Cls)) {

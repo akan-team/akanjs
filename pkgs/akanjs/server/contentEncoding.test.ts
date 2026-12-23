@@ -4,6 +4,7 @@ import { connect } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { brotliDecompressSync, constants, gunzipSync } from "node:zlib";
+import { JsonAnswer } from "../signal/jsonAnswer";
 import {
   acceptedEncodings,
   compressResponse,
@@ -311,6 +312,35 @@ describe("compressResponse", () => {
     expect(response.status).toBe(201);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Content-Type")).toBe("application/json");
+  });
+});
+
+describe("compressResponse of a JsonAnswer", () => {
+  const rows = Array.from({ length: 200 }, (_, idx) => ({ id: idx, name: "행" }));
+  const asking = (encoding = "br") => new Request("http://localhost/", { headers: { "accept-encoding": encoding } });
+
+  test("sends a small answer as it was built, without reading it back", async () => {
+    const answer = JsonAnswer.of({ ok: true });
+    expect(await compressResponse(asking(), answer)).toBe(answer);
+    expect(answer.headers.get("Vary")).toBe("Accept-Encoding");
+    expect(answer.bodyUsed).toBe(false);
+  });
+
+  test("compresses a large one whole, and leaves it alone for a caller who takes no encoding", async () => {
+    const response = await compressResponse(asking(), JsonAnswer.of(rows));
+    const bytes = await response.bytes();
+    expect(response.headers.get("Content-Encoding")).toBe("br");
+    expect(response.headers.get("Content-Length")).toBe(String(bytes.byteLength));
+    expect(JSON.parse(brotliDecompressSync(bytes).toString())).toEqual(rows);
+
+    const plain = JsonAnswer.of(rows);
+    expect(await compressResponse(asking("identity"), plain)).toBe(plain);
+  });
+
+  test("goes by the body a wrapper put in its place, not by the text it was made from", async () => {
+    const replaced = new Response(JSON.stringify(rows), JsonAnswer.of({ ok: true }));
+    const response = await compressResponse(asking(), replaced);
+    expect(JSON.parse(brotliDecompressSync(await response.bytes()).toString())).toEqual(rows);
   });
 });
 
