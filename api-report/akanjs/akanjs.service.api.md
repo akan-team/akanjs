@@ -1008,6 +1008,8 @@ export interface DocumentStore {
     exists(query?: DocumentQuery, options?: DocumentScopeOptions): Promise<null | string>;
     count(query?: DocumentQuery, options?: DocumentScopeOptions): Promise<number>;
     insight(query?: DocumentQuery): Promise<any>;
+    group?(query: DocumentQuery | undefined, options: GroupOptions): Promise<any[]>;
+    latestPer?(query: DocumentQuery | undefined, options: LatestPerOptions): Promise<any[]>;
     hydrate(data: DocumentRecord, originalData?: DocumentRecord, options?: {
         track?: boolean;
     }): any;
@@ -1451,6 +1453,7 @@ export declare class PostgresDialect implements SqlDialect {
     docValuePlaceholder(): string;
     extract(path: string, kind?: PathKind): string;
     sumOf(path: string): string;
+    numberOf(path: string): string;
     projectExpr(path: string): string;
     decodeProjected(value: unknown): any;
     eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
@@ -1841,6 +1844,7 @@ export interface SqlDialect {
     docValuePlaceholder(): string;
     extract(path: string, kind?: PathKind): string;
     sumOf(path: string): string;
+    numberOf?(path: string): string;
     projectExpr(path: string): string;
     decodeProjected(value: unknown): unknown;
     packExpr?(paths: readonly string[]): string;
@@ -1939,6 +1943,8 @@ export declare class SqlDocumentStore {
     count(query?: DocumentQuery, options?: DocumentScopeOptions): Promise<number>;
     sum(path: string, query?: DocumentQuery): Promise<number>;
     insight(query?: DocumentQuery): Promise<DocumentRecord>;
+    group(query: DocumentQuery | undefined, options: GroupOptions): Promise<any[]>;
+    latestPer(query: DocumentQuery | undefined, options: LatestPerOptions): Promise<any[]>;
     hydrate(data: DocumentRecord, originalData?: DocumentRecord, { track }?: {
         track?: boolean;
     }): any;
@@ -1991,6 +1997,7 @@ export declare class SqliteDialect implements SqlDialect {
     docValuePlaceholder(): string;
     extract(path: string): string;
     sumOf(path: string): string;
+    numberOf(path: string): string;
     projectExpr(path: string): string;
     decodeProjected(value: unknown): any;
     packExpr(paths: readonly string[]): string;

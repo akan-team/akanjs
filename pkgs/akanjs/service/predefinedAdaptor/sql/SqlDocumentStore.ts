@@ -10,6 +10,8 @@ import {
   type DocumentTouchOptions,
   type DocumentUpdateInput,
   type DocumentUpdateOptions,
+  type GroupOptions,
+  type LatestPerOptions,
   NoDocumentError,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
@@ -18,6 +20,7 @@ import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
 import { DocumentRowCodec } from "./DocumentRowCodec";
 import { DocumentWriter } from "./DocumentWriter";
+import { GroupedQuery } from "./GroupedQuery";
 import { LeadingNulls } from "./LeadingNulls";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
@@ -64,6 +67,7 @@ export class SqlDocumentStore {
   readonly #writer: DocumentWriter;
   readonly #queryWriter: QueryWriter;
   readonly #aggregates: AggregateQuery;
+  readonly #groups: GroupedQuery;
   readonly #writeListeners = new Set<DocumentWriteListener>();
   static readonly #logger = new Logger("SqlDocumentStore");
 
@@ -109,6 +113,14 @@ export class SqlDocumentStore {
     });
     this.#queryWriter = new QueryWriter(owner, this, dialect, this.#scope);
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
+    this.#groups = new GroupedQuery({
+      table: this.table,
+      dialect,
+      compiler: this.compiler,
+      scope: this.#scope,
+      schema,
+      fields,
+    });
   }
 
   ensure() {
@@ -295,7 +307,10 @@ export class SqlDocumentStore {
         ),
       );
     }
-    const rows = await this.#listed<SqliteDocumentRow>(list.star, list);
+    return this.#documentsOf(await this.#listed<SqliteDocumentRow>(list.star, list));
+  }
+
+  #documentsOf(rows: SqliteDocumentRow[]) {
     return rows.map((row) =>
       this.#rows.readAs(
         this.#rows.withStoredRow(this.hydrate(this.#codec.fromRow(row), undefined, { track: false }), row),
@@ -383,6 +398,16 @@ export class SqlDocumentStore {
       result[key] = Number(row?.[`f${idx}`] ?? 0);
     });
     return result;
+  }
+
+  async group(query: DocumentQuery | undefined, options: GroupOptions): Promise<any[]> {
+    const { sql, params, rowOf } = this.#groups.group(query, options);
+    return (await this.prepareStmt(sql).all(...params)).map(rowOf);
+  }
+
+  async latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
+    const { sql, params } = this.#groups.latestPer(query, options);
+    return this.#documentsOf(await this.prepareStmt(sql).all<SqliteDocumentRow>(...params));
   }
 
   static #isCondition(accumulate: object) {

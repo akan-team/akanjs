@@ -3,6 +3,7 @@ import { applyMixins } from "akanjs/common";
 import type { DocumentModel, QueryOf } from "akanjs/constant";
 import type { CacheDatabase, QueryMethodPart } from "./database";
 import type { DataLoader } from "./dataLoader";
+import type { DocumentGroup, GroupOptions, LatestPerOptions } from "./documentGroup";
 import type {
   DocumentPurgeOptions,
   DocumentQuery,
@@ -78,6 +79,13 @@ export type Mdl<
   ): Promise<Doc | null>;
   count(query: _RawQuery, options?: DocumentScopeOptions): Promise<number>;
   exists(query: _RawQuery, options?: DocumentScopeOptions): Promise<string | null>;
+  /** One statement counting the live rows the query matches, group by group, ordered by day and then by key. */
+  group<const Options extends GroupOptions<_RawDoc>>(
+    query: _RawQuery,
+    options: Options,
+  ): Promise<DocumentGroup<_RawDoc, Options>[]>;
+  /** For each value of a field, the newest live row the query matches, newest first; a row without a value has none. */
+  latestPer(query: _RawQuery, options: LatestPerOptions<_RawDoc>): Promise<Doc[]>;
   // `Many`/`One` stay spelled out here. A bare `update`/`remove` would read like the document-path `update(id)` and
   // `doc.remove()` while silently hitting every match — the one place the `find`/`findOne` split is worth breaking.
   updateOne(

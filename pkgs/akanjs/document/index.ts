@@ -3,6 +3,7 @@ export * from "./database";
 export * from "./databaseRegistry";
 export * from "./dataLoader";
 export * from "./documentDeclarationError";
+export * from "./documentGroup";
 export * from "./documentQuery";
 export * from "./documentQueryError";
 export * from "./documentSchema";
