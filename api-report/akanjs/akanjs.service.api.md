@@ -1454,6 +1454,7 @@ export interface PostgresDatabaseConfig {
     user?: string;
     password?: string;
     insightUrl?: string;
+    hangTimeoutMs?: number;
 }
 
 export declare class PostgresDialect implements SqlDialect {
@@ -2792,6 +2793,7 @@ declare const PostgresDatabase_base: import("../..").AdaptorCls<{}, {
         user: string;
         password: string;
         insightUrl: string | undefined;
+        hangTimeoutMs: number;
         search: Required<SearchConfig>;
     }, SqliteEnv, never>;
 }>;
@@ -2810,7 +2812,8 @@ declare class PostgresPool {
 
 interface PostgresPoolProps {
     size: number;
-    open: (onclose: () => void) => Sql;
+    open: (options?: Pick<Options<Record<string, PostgresType>>, "fetch_types" | "onclose" | "onparameter">) => Sql;
+    hangTimeoutMs?: number;
     onClose?: () => void;
 }
 

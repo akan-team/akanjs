@@ -34,6 +34,11 @@ export interface PostgresDatabaseConfig {
   password?: string;
   /** A login role holding SELECT on base columns and nothing else — the one `InsightQuery` reads as. */
   insightUrl?: string;
+  /**
+   * How long Postgres may answer nothing at all, not even a login, before what waits for it is refused; 15 seconds by
+   * default. A statement that takes longer is not affected while Postgres answers. 0 waits without end.
+   */
+  hangTimeoutMs?: number;
 }
 
 export interface SearchConfig {

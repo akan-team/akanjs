@@ -907,6 +907,26 @@ volumes:
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A Postgres that hangs counts as away.</strong> When it has answered nothing for 15
+                      seconds, not even a new login, what waits for it answers 503. A long statement or a wait for a
+                      lock is left alone while logins are answered. <code>database.postgres.hangTimeoutMs</code> sets
+                      the time, and <code>0</code> waits without end.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>멈춘 Postgres도 끊긴 것으로 봅니다.</strong> 새 로그인을 포함해 15초 동안 아무 답도 없으면
+                      기다리던 호출이 503으로 답합니다. 로그인에 답하는 동안에는 오래 걸리는 쿼리나 lock 대기를 끊지
+                      않습니다. 시간은 <code>database.postgres.hangTimeoutMs</code>로 정하고, <code>0</code>이면 끝없이
+                      기다립니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
 
             <Docs.SubSubTitle>{l.trans({ en: "Uploaded files", ko: "업로드한 파일" })}</Docs.SubSubTitle>

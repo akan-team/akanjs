@@ -1,5 +1,8 @@
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 
+//* Ours, for a Postgres that answers nothing: no connection can be made, and those open are as good as cut.
+const silent = "AKAN_NO_ANSWER";
+
 /** What an error of the driver says about Postgres being away, told as what the caller may do about it. */
 export class PostgresFailure {
   static readonly #noConnection = new Set([
@@ -12,6 +15,7 @@ export class PostgresFailure {
     "CONNECTION_ENDED",
     //* cannot_connect_now: the server is starting, stopping or recovering.
     "57P03",
+    silent,
   ]);
   //* too_many_connections, for the server, the database or the role.
   static readonly #full = "53300";
@@ -26,6 +30,7 @@ export class PostgresFailure {
     "57P02",
     "25P03",
     "57P05",
+    silent,
   ]);
   //* lock_not_available: a `lock_timeout` the connection URL sets.
   static readonly #lockTimeout = "55P03";
@@ -43,6 +48,16 @@ export class PostgresFailure {
   /** The pool threw the connection away. */
   static isDiscarded(error: unknown) {
     return PostgresFailure.#codeOf(error) === "CONNECTION_DESTROYED";
+  }
+
+  static silence(ms: number) {
+    const text = `Postgres has answered nothing for ${ms / 1000} s, not even a login`;
+    return Object.assign(new Error(text), { code: silent });
+  }
+
+  /** It came from Postgres, not from the way there. */
+  static isAnswer(error: unknown) {
+    return (error as { name?: unknown } | null)?.name === "PostgresError";
   }
 
   /** Postgres gives out no more connections. Those already open are served on. */

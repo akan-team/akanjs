@@ -11,8 +11,8 @@ class FakeConnections {
   poolOf(size: number) {
     return new PostgresPool({
       size,
-      open: (onclose) => {
-        const connection = { name: `c${this.opened.length}`, ended: false, close: onclose };
+      open: ({ onclose = () => undefined } = {}) => {
+        const connection = { name: `c${this.opened.length}`, ended: false, close: () => onclose(0) };
         this.opened.push(connection);
         const end = async () => {
           connection.ended = true;

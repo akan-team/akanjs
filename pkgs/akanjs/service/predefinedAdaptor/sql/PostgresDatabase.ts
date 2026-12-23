@@ -51,6 +51,7 @@ export class PostgresDatabase
         user: process.env.POSTGRES_USER ?? env.database?.postgres?.user ?? "akan",
         password: process.env.POSTGRES_PASSWORD ?? env.database?.postgres?.password ?? "akan",
         insightUrl: process.env.POSTGRES_INSIGHT_URL ?? env.database?.postgres?.insightUrl,
+        hangTimeoutMs: env.database?.postgres?.hangTimeoutMs ?? 15_000,
         search: searchConfigOf(env),
       } satisfies PostgresDatabaseConfig & { search: Required<SearchConfig> };
     }),
@@ -111,7 +112,8 @@ export class PostgresDatabase
     };
     return new PostgresPool({
       size: Number(open(PostgresUrl.poolSizeOf(url ?? "")).options.max),
-      open: (onclose) => open({ max: 1, onclose }),
+      open: (options) => open({ ...options, max: 1 }),
+      hangTimeoutMs: this.config.hangTimeoutMs,
       onClose: () => this.#steadyCounts.forget(),
     });
   }

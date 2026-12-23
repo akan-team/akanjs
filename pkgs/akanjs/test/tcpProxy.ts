@@ -6,6 +6,7 @@ export class TcpProxy {
   readonly #target: { host: string; port: number };
   #server: Server | null = null;
   #frozen = false;
+  #turningAway = false;
   port = 0;
 
   private constructor(target: { host: string; port: number }) {
@@ -28,6 +29,7 @@ export class TcpProxy {
 
   async accept() {
     const server = createServer((client) => {
+      if (this.#turningAway) return void client.destroy();
       const upstream = connect(this.#target);
       const link = { client, upstream };
       this.#links.add(link);
@@ -64,6 +66,12 @@ export class TcpProxy {
     const closed = new Promise((resolve) => server?.close(resolve));
     this.cut();
     await closed;
+  }
+
+  /** Ends every connection, and each new one as soon as it is accepted, as a balancer with no backend does. */
+  turnAway(on = true) {
+    this.#turningAway = on;
+    if (on) this.cut();
   }
 
   /** Accepts, and carries nothing either way until `thaw`. */
