@@ -6,6 +6,7 @@ import path from "node:path";
 import { Any, type Dayjs, dayjs, ENDPOINT_META, ID, Int, resetEnvCache } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
+import { DictionaryRegistry } from "akanjs/dictionary";
 import {
   assertFilterFitsCrud,
   documentQueryHelper,
@@ -3302,6 +3303,25 @@ describe("SignalResolver declaration contracts", () => {
       expect(Object.keys(routes as object).some((path) => path.includes("unhandled"))).toBe(true);
       expect(warn.mock.calls.map(([line]) => String(line))).toEqual([
         "unhandled: declared with no .exec(), so every call fails. Add the handler; only a pubsub may go without one.",
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("warns at boot about a declared error no dictionary defines", () => {
+    class ErringEndpoint extends endpoint(serverResolverTestServiceModel, ({ query }) => ({
+      erring: query(String, {
+        guards: [Public],
+        errors: { 404: ["resolverErrors.error.known", "resolverErrors.error.unknown"] },
+      }).exec(() => "erring"),
+    })) {}
+    DictionaryRegistry.register({ en: { resolverErrors: { error: { known: { t: "Known" } } } } }, {});
+    const warn = spyOn(SignalResolver.logger, "warn");
+    try {
+      resolveWith(ErringEndpoint, new ErringEndpoint());
+      expect(warn.mock.calls.map(([line]) => String(line))).toEqual([
+        "erring → resolverErrors.error.unknown: declared in `errors`, defined in no dictionary's `.error({})`. Add the key, or drop it from the declaration.",
       ]);
     } finally {
       warn.mockRestore();
