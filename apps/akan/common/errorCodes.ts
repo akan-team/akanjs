@@ -1120,6 +1120,12 @@ export const errorCodes: ErrorCodeData = {
       ko: "요청이 너무 커서 서버가 받을 수 없습니다.",
     },
     {
+      key: "base.error.requestFailed",
+      en: "That did not work. Please try again.",
+      ko: "요청을 처리하지 못했습니다. 다시 시도해주세요.",
+    },
+    { key: "base.error.forbidden", en: "You do not have permission to do this.", ko: "이 작업을 할 권한이 없습니다." },
+    {
       key: "base.error.unexpectedResponse",
       en: "The server returned an unexpected response ({status}).",
       ko: "서버가 예상하지 못한 응답을 보냈습니다. ({status})",

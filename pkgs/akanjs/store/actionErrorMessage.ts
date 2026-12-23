@@ -1,3 +1,4 @@
+import { AkanError } from "akanjs/base";
 import { Translator } from "akanjs/client";
 import { isRecord, Logger } from "akanjs/common";
 import { pageLocale } from "../client/makePageProto";
@@ -15,9 +16,17 @@ const actionErrorDataOf = (error: unknown): TranslationParam | undefined => {
   return Object.keys(data).length ? data : undefined;
 };
 
+//? The server names no key for a failure it hides and for a guard's refusal: both texts are English, for its log.
+const actionErrorTextKey = (error: unknown) => {
+  const key = actionErrorKey(error);
+  if (!isRecord(error) || typeof error.statusCode !== "number") return key;
+  if (error.statusCode === 403 && key.startsWith("Access denied")) return "base.error.forbidden";
+  return key === AkanError.reasonOf(error.statusCode) ? "base.error.requestFailed" : key;
+};
+
 export const actionErrorMessageOf = (error: unknown) => {
   const lang = pageLocale();
-  return Translator.translateByLocale(lang, actionErrorKey(error), actionErrorDataOf(error));
+  return Translator.translateByLocale(lang, actionErrorTextKey(error), actionErrorDataOf(error));
 };
 
 //? Never throws or rejects: the caller is a failed action, whose own rejection must stay the one its caller sees.
@@ -26,7 +35,7 @@ export const showActionErrorMessage = (error: unknown, show: (content: string) =
     Logger.warn(`Failed to show action error message: ${cause instanceof Error ? cause.message : String(cause)}`);
   try {
     const lang = pageLocale();
-    const ready = Translator.ready(lang, actionErrorKey(error));
+    const ready = Translator.ready(lang, actionErrorTextKey(error));
     if (!ready) return show(actionErrorMessageOf(error));
     //? A toast is shown once, so an error of a module whose texts the route did not load waits for them.
     void ready.then(() => show(actionErrorMessageOf(error))).catch(warn);
