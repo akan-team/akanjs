@@ -190,7 +190,7 @@ The index keeps itself current through database triggers. A write from any path 
 
 **A tokenizer change is cheap.** The next boot rebuilds the index from its own copy of the text without re-reading any model table, so the setting is safe to revisit.
 
-**A fleet restarted at once rebuilds once.** The first process rebuilds and the rest wait for it. On SQLite a process waits only up to its busy timeout (5 seconds by default), so stagger restarts when the index is large.
+**A fleet restarted at once rebuilds once.** The first process rebuilds and the rest wait for it. On SQLite a process waits up to five minutes, so stagger restarts when a rebuild takes longer.
 
 On Postgres
 
