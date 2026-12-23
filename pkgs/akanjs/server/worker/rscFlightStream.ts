@@ -16,6 +16,11 @@ import { joinRscChunks } from "./rscWorkerCache";
 //? Flight packs short rows into 4 KB chunks and writes a burst in one task; the host's stream stages cost per message.
 const COALESCED_CHUNK_BYTES = 32 * 1024;
 
+//? In development React sends each element's server frames, and the reader rebuilds every frame by evaluating a function
+//? with as many blank lines above it as the frame's line number. In the generated pages bundle, whose lines name no
+//? source, that is hundreds of megabytes of blank lines for one page, in the host and again in the tab.
+const UNREADABLE_FRAME = /[\\/]\.akan[\\/]artifact[\\/]|[\\/]node_modules[\\/]|^node:|^$/;
+
 //? Declared beside its `type` checks: on a tie with `RscInMsg`, the framework map's channel reader keeps a local union.
 export type RenderControl =
   | { type: "redirect"; location: string; method: "replace" | "push"; status: RedirectStatus }
@@ -82,6 +87,7 @@ export class RscFlightStream {
     const options = this.#options;
     const stream = await renderToReadableStream(element, clientManifest, {
       signal: options.signal,
+      filterStackFrame: (url) => !UNREADABLE_FRAME.test(url),
       onError: (error) => this.#onError(error),
     });
     const reader = stream.getReader();

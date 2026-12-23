@@ -3,6 +3,7 @@ import { Logger } from "akanjs/common";
 
 interface FlightOptions {
   onError: (error: unknown) => string | undefined;
+  filterStackFrame?: (url: string, functionName: string) => boolean;
 }
 type Read = (options: FlightOptions, notFoundProbe: { hit: boolean }) => ReadableStreamReadResult<Uint8Array>;
 
@@ -69,5 +70,22 @@ describe("RscFlightStream message order", () => {
     });
 
     expect(messages).toEqual(["meta", "chunk:first second ", "late-not-found", "chunk:third", "cache-state", "end"]);
+  });
+});
+
+describe("RscFlightStream server frames in development", () => {
+  test("leaves out the generated pages bundle, whose line numbers the reader pays for one by one", async () => {
+    let keeps: FlightOptions["filterStackFrame"];
+    await messagesOf((options) => {
+      keeps = options.filterStackFrame;
+      return { done: true, value: undefined };
+    });
+
+    expect(keeps?.("/repo/apps/web/.akan/artifact/server/pages-1a2b.js", "Page")).toBe(false);
+    expect(keeps?.("C:\\repo\\apps\\web\\.akan\\artifact\\server\\pages-1a2b.js", "Page")).toBe(false);
+    expect(keeps?.("/repo/node_modules/react/index.js", "jsx")).toBe(false);
+    expect(keeps?.("node:internal/process/task_queues", "run")).toBe(false);
+    expect(keeps?.("", "")).toBe(false);
+    expect(keeps?.("/repo/apps/web/page/_index.tsx", "Page")).toBe(true);
   });
 });
