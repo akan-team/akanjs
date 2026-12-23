@@ -112,7 +112,7 @@ A service method that returns one page of results and the total:
 
 Three options cover almost everything, all passed as the second argument of `q.search()`.
 
-- prefix (boolean, default false): Lets the last word match as a prefix, for as-you-type boxes. Without it, `Ken` misses `Kenny`. Every Korean word does so, since its particle is written attached: `회의 가격표` finds `회의에서 가격표를`. — Example: `q.search(text, { prefix: true })`
+- prefix (boolean, default false): Lets the last word match as a prefix: `Ken` finds `Kenny`. Every Korean word always does: `회의` finds `회의에서`. — Example: `q.search(text, { prefix: true })`
 
 - columns (("title" | "desc" | "tag" | "filter")[], default all four): Looks only in the named roles. `thumb` is not indexed, so it is not a column. — Example: `q.search(text, { columns: ["title", "tag"] })`
 

@@ -1857,7 +1857,7 @@ Term
 
 - solo: A single replica running inside the `main.ts` process itself, with no gateway in front.
 
-- RSC worker: A separate process that renders pages on the server. Each replica serving pages has one. When it dies, a page it had sent nothing of is rendered once more by the next.
+- RSC worker: A process that renders pages, one per serving replica. When it dies, the next renders again a page not yet begun.
 
 - web proxy: A class that sees each page load before the router and can redirect, rewrite or answer it.
 
