@@ -933,6 +933,19 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
 export type DatabaseServiceForModel<Db extends DatabaseModel, LibSrvs extends Cls[] = [
 ]> = DatabaseService<DbRefName<Db>, DbInput<Db>, DbDoc<Db>, DbObj<Db>, DbModel<Db>, DbInsight<Db>, DbFilter<Db>, LibSrvs, DbQuery<Db>, DbSort<Db>>;
 
+export declare class DatabaseUnavailableError extends AkanError<DatabaseUnavailableErrorCode, {
+    seconds: number;
+}> {
+    constructor(code: DatabaseUnavailableErrorCode, message: string, options?: DatabaseUnavailableOptions);
+}
+
+export type DatabaseUnavailableErrorCode = "databaseLocked";
+
+export interface DatabaseUnavailableOptions {
+    cause?: unknown;
+    seconds?: number;
+}
+
 export type DbDoc<Db extends DatabaseModel> = Db["_Doc"];
 
 export type DbFilter<Db extends DatabaseModel> = Db["_Filter"];
@@ -1972,12 +1985,14 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     }[]>;
     deleteMeta(key: string): Promise<void>;
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
+    lockSchema<T>(fn: () => Promise<T>): Promise<T>;
+    preparing<T>(run: () => Promise<T>): Promise<T>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     checkpoint(mode?: "FULL" | "PASSIVE" | "RESTART" | "TRUNCATE"): void;
-    vacuum(): void;
+    vacuum(): Promise<void>;
 }
 
 export interface SqliteDatabaseConfig {
@@ -2530,7 +2545,7 @@ declare const BullQueue_base: import("..").AdaptorCls<{}, {
 
 declare class BunSqliteClient implements AkanSqlClient {
     readonly db: Database;
-    constructor(db: Database, writeTurn?: SqliteWriteTurn, readerOf?: SqliteReader, readerLasts?: boolean, planner?: StatementPlanner | null);
+    constructor(db: Database, line?: SqliteWriteLine, writerOf?: SqliteWriter, readerOf?: SqliteReader, readerLasts?: boolean, planner?: StatementPlanner | null);
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<unknown>;
     prepare(sql: string): AkanSqlStatement;
     close(): Promise<void>;
@@ -2586,6 +2601,7 @@ interface DocumentDatabaseOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     indexesBuilt?(table: string): Promise<void>;
     liveShareOf?(table: string): number | undefined;
+    preparing?<T>(run: () => Promise<T>): Promise<T>;
     hasTable?(table: string): Promise<boolean>;
     readsIndexOnly?(sql: string): Promise<boolean>;
     hasValidIndex?(name: string): Promise<boolean>;
@@ -2930,7 +2946,29 @@ interface SqliteEnv {
 
 type SqliteReader = () => Database | null;
 
-type SqliteWriteTurn = () => Promise<void> | null;
+interface SqliteWait {
+    askedAt: number;
+    owner?: object;
+    patienceMs?: number;
+}
+
+declare class SqliteWriteLine {
+    constructor({ patienceMs, onLongWait }: SqliteWriteLineOptions);
+    static isLocked(error: unknown): boolean;
+    turn(owner?: object): Promise<void> | null;
+    hold<T>(owner: object, run: () => Promise<T>): Promise<T>;
+    run(write: () => unknown, wait: SqliteWait): Promise<unknown> | null;
+    outwait<T>(attempt: () => T, { owner, ...waiting }: SqliteWait): Promise<T>;
+    outwaitRead<T>(attempt: () => T, askedAt?: number): Promise<T>;
+    preparing<T>(run: () => Promise<T>): Promise<T>;
+}
+
+interface SqliteWriteLineOptions {
+    patienceMs: number;
+    onLongWait?: (waitedMs: number) => void;
+}
+
+type SqliteWriter = () => object | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;

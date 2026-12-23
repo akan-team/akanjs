@@ -2,14 +2,15 @@ import type { Changes, Database, SQLQueryBindings, Statement } from "bun:sqlite"
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
 import type { AkanSqlClient, AkanSqlStatement } from "../types";
+import { SqliteWriteLine } from "./sqliteWriteLine";
 
-/** Resolves once a write from the calling context may run; `null` when it may run now. */
-export type SqliteWriteTurn = () => Promise<void> | null;
+/** The open transaction the calling context runs in, which holds the write line. */
+export type SqliteWriter = () => object | undefined;
 
 /** The connection a read from the calling context runs on; `null` for the one the statement was prepared on. */
 export type SqliteReader = () => Database | null;
 
-const openTurn: SqliteWriteTurn = () => null;
+const noTransaction: SqliteWriter = () => undefined;
 
 const ownConnection: SqliteReader = () => null;
 
@@ -24,7 +25,8 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
   constructor(
     readonly sql: string,
     private readonly statement: Statement,
-    private readonly writeTurn: SqliteWriteTurn = openTurn,
+    private readonly line: SqliteWriteLine,
+    private readonly writerOf: SqliteWriter = noTransaction,
     private readonly readerOf: SqliteReader = ownConnection,
     private readonly readerLasts = true,
     readonly planner: StatementPlanner | null = null,
@@ -53,21 +55,35 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
 
   // Checked in the step that runs the write: a transaction begun after an earlier check would take the write in.
   async #execute<T>(params: unknown[], use: (statement: Statement) => T, rowsOf: (result: T) => number) {
-    let waitMs = 0;
-    let turn = this.#reads ? null : this.writeTurn();
-    if (turn) {
-      const waitedFrom = performance.now();
-      for (; turn; turn = this.writeTurn()) await turn;
-      waitMs = performance.now() - waitedFrom;
+    const askedAt = performance.now();
+    const owner = this.#reads ? undefined : this.writerOf();
+    let waited = false;
+    for (let turn = this.#reads ? null : this.line.turn(owner); turn; turn = this.line.turn(owner)) {
+      waited = true;
+      await turn;
     }
-    const startedAt = performance.now();
+    let startedAt = askedAt;
+    let ms = 0;
     let rows = 0;
+    const attempt = () => {
+      startedAt = performance.now();
+      try {
+        const result = this.#reads ? this.#read(use) : use(this.statement);
+        rows = rowsOf(result);
+        return result;
+      } finally {
+        ms = performance.now() - startedAt;
+      }
+    };
     try {
-      const result = this.#reads ? this.#read(use) : use(this.statement);
-      rows = rowsOf(result);
-      return result;
+      return attempt();
+    } catch (error) {
+      if (!SqliteWriteLine.isLocked(error)) throw error;
+      waited = true;
+      if (this.#reads) return await this.line.outwaitRead(attempt, askedAt);
+      return await this.line.outwait(attempt, { owner, askedAt });
     } finally {
-      StatementProbe.sent(this, params, performance.now() - startedAt, waitMs, rows);
+      StatementProbe.sent(this, params, ms, waited ? startedAt - askedAt : 0, rows);
     }
   }
 
@@ -91,7 +107,8 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
 export class BunSqliteClient implements AkanSqlClient {
   constructor(
     readonly db: Database,
-    private readonly writeTurn: SqliteWriteTurn = openTurn,
+    private readonly line = new SqliteWriteLine({ patienceMs: 0 }),
+    private readonly writerOf: SqliteWriter = noTransaction,
     private readonly readerOf: SqliteReader = ownConnection,
     private readonly readerLasts = true,
     private readonly planner: StatementPlanner | null = null,
@@ -104,7 +121,8 @@ export class BunSqliteClient implements AkanSqlClient {
     return new BunSqliteStatement(
       sql,
       this.db.query(sql),
-      this.writeTurn,
+      this.line,
+      this.writerOf,
       this.readerOf,
       this.readerLasts,
       this.planner,

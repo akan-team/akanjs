@@ -241,12 +241,17 @@ export interface DocumentDatabaseOwner {
   transactionKey?(): object | undefined;
   /** `read`'s result, or the one the same statement and params last gave if nothing was written since. */
   readSteady?<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
-  /** Runs `fn` as the only schema change: Postgres races two `CREATE … IF NOT EXISTS` into a duplicate-key error. */
+  /**
+   * Runs `fn` as the only schema change, each process finding what the one before it made: Postgres races two
+   * `CREATE … IF NOT EXISTS` into a duplicate-key error, and SQLite would build one replaced index in every replica.
+   */
   lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
   /** Called once the indexes `table` declares are built. */
   indexesBuilt?(table: string): Promise<void>;
   /** The part of `table`'s rows that is live, between 0 and 1, or undefined while it is not known. */
   liveShareOf?(table: string): number | undefined;
+  /** Runs what prepares a table at boot, whose writes wait far longer than a request's for another process's. */
+  preparing?<T>(run: () => Promise<T>): Promise<T>;
   hasTable?(table: string): Promise<boolean>;
   /** Whether `sql` is answered from an index alone, in the index's own order, without reading one stored row. */
   readsIndexOnly?(sql: string): Promise<boolean>;

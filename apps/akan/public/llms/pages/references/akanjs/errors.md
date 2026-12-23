@@ -66,7 +66,7 @@ What the caller does
 
 - 502: A server this one called failed or answered badly. Retry later; the request itself is fine.
 
-- 503: The server cannot answer right now, as while it restarts. Retry in a moment.
+- 503: The server cannot answer right now, as while it restarts or its database is busy. Retry after `Retry-After`, or in a moment.
 
 - 504: The work took longer than its deadline. Retry later, or ask for less in one call.
 
@@ -205,6 +205,8 @@ Codes
 - ClientRuntimeError (500, answers code and status, client/clientRuntimeError.ts): clientOnly, deviceNotLoaded, dictionaryLate, dictionaryNotFound, nonErrorRefusal, offsiteRefused, routerNotInitialized, runtimeNotRegistered
 
 - Exception.Conflict (409, answers its own JSON without code, signal/exception.ts): conflict
+
+- DatabaseUnavailableError (503, answers code and status, service/databaseUnavailableError.ts): databaseLocked
 
 - ConfigValueError (500, answers code and status, base/configValueError.ts): databaseModeNotBuilt, databaseModeUnset, invalidDatabaseMode, invalidUrl, missingPublicEnv, noDatabaseMode
 

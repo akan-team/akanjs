@@ -112,11 +112,11 @@ export class SignalFailure {
     });
   }
 
-  //? A 429 names its wait in `data.seconds`, as `EndpointRateLimit` throws it. A generalized body leaves `data` out,
-  //? so the header is the only place a caller reads it.
+  //? A 429 or a 503 names its wait in `data.seconds`, as `EndpointRateLimit` and `DatabaseUnavailableError` throw it. A
+  //? generalized body leaves `data` out, so the header is the only place a caller reads it.
   static headersOf(error: unknown, statusCode: number): Record<string, string> {
     const seconds = (error as { data?: { seconds?: unknown } } | null)?.data?.seconds;
-    if (statusCode !== 429 || typeof seconds !== "number" || !Number.isFinite(seconds))
+    if ((statusCode !== 429 && statusCode !== 503) || typeof seconds !== "number" || !Number.isFinite(seconds))
       return { "Content-Type": "application/json" };
     return { "Content-Type": "application/json", "Retry-After": String(Math.max(1, Math.ceil(seconds))) };
   }

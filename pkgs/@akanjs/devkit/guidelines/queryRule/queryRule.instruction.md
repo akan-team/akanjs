@@ -134,7 +134,8 @@ this is the full contract behind them.
   `this.afterCommit(fn)`, run once the commit lands, never after a rollback, at once outside one; one that throws is
   logged, never thrown, and the rest still run. On SQLite it holds the only write turn: another request's write
   waits until it ends, its read does not and sees the last commit. Keep it short, and never await inside it a write
-  started outside it.
+  started outside it. A lock another process holds is waited for without stopping the server, up to
+  `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
 
 ## Text Search In A Filter — `q.search()`
 
@@ -198,8 +199,8 @@ this is the full contract behind them.
   `unicode61 remove_diacritics 2`. Changing it rebuilds the index from the mirror on the next boot — the model
   tables are never re-read — so it is a safe knob, unlike a `text` role change, which re-reads every row. The schema
   is ensured in one write turn — a SQLite write transaction, a Postgres schema lock — so of a fleet restarted at
-  once the first rebuilds and the rest find it current. A SQLite process waits for that turn up to its
-  `busy_timeout`, so stagger the restart when the mirror is large.
+  once the first rebuilds and the rest find it current. A SQLite process waits up to five minutes for that turn, so
+  stagger the restart when the mirror takes longer.
 
 ## Cascade Remove — the `cascade` option
 

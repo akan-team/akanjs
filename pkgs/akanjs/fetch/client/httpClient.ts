@@ -309,16 +309,18 @@ export class HttpClient {
   #refusalOf(url: string, res: Response, body: unknown): RestoredError {
     if (res.status in transportErrorKeyMap && !HttpClient.#isServerAnswer(body, res.status))
       return this.#transportError(url, res, JSON.stringify(body));
-    return this.#restoreError(HttpClient.#asRateLimit(body, res), res.status);
+    return this.#restoreError(HttpClient.#asNamedWait(body, res), res.status);
   }
 
-  //? A 429 the server generalized carries its reason and code, and its wait only in Retry-After. It is restored under
-  //? the rate limit's own key and wait, so it is retried and worded as a forwarded one is; with no wait to read (none
-  //? sent, or a cross-origin caller not exposed to the header) it stays a refusal, never a guessed minute's retry.
-  static #asRateLimit(body: unknown, res: Response) {
-    if (res.status !== 429 || !isRecord(body) || dictionaryErrorKey.test(String(body.error))) return body;
+  //? A 429 or a 503 the server generalized carries its reason and code, and its wait only in Retry-After. It is restored
+  //? under the status's own key with that wait, so it is retried and worded as a forwarded one is; with no wait to read
+  //? (none sent, or a cross-origin caller not exposed to the header) it stays a refusal, never a guessed retry.
+  static #asNamedWait(body: unknown, res: Response) {
+    const { status } = res;
+    if ((status !== 429 && status !== 503) || !isRecord(body) || dictionaryErrorKey.test(String(body.error)))
+      return body;
     const seconds = HttpClient.#namedWaitOf(res);
-    return seconds === null ? body : { ...body, error: transportErrorKeyMap[429], data: { seconds } };
+    return seconds === null ? body : { ...body, error: transportErrorKeyMap[status], data: { seconds } };
   }
 
   static #isServerAnswer(body: unknown, status: number) {

@@ -1,4 +1,4 @@
-import type { AkanSqlClient } from "akanjs/service";
+import { type AkanSqlClient, DatabaseUnavailableError } from "akanjs/service";
 import { MigrationError } from "./migrationError";
 
 /**
@@ -47,8 +47,8 @@ export class MigrationLock {
         )
         .get<{ value: string }>(MigrationLock.key, token, now, token, now, now - MigrationLock.ttlMs);
     } catch (error) {
-      //* SQLite: another process's transaction kept the write lock past busy_timeout, as a running apply does.
-      if (/^SQLITE_BUSY/.test(String((error as { code?: unknown } | null)?.code ?? ""))) return false;
+      //* SQLite: another process's transaction kept the write lock past `busyTimeoutMs`, as a running apply does.
+      if (DatabaseUnavailableError.is(error, "databaseLocked")) return false;
       throw error;
     }
     if (!claimed) return false;
