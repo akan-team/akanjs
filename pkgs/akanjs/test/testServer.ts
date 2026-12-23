@@ -18,9 +18,9 @@ import { ServedMcpCatalogue } from "./ServedMcpCatalogue";
 import { StallWatch } from "./stallWatch";
 import { publishTestBaseEnv } from "./testBaseEnv";
 import { TestDataDir } from "./testDataDir";
+import { TestPort } from "./testPort";
 
 const MAX_RETRY = 5;
-const TEST_LISTEN_PORT_BASE = 38080;
 
 type TestStorage = "memory" | "tempFile";
 
@@ -128,7 +128,7 @@ export class TestServer {
   static initClient(env: BaseEnv, workerId?: number) {
     TestServer.applyProcessEnv(env, {
       workerId,
-      port: TEST_LISTEN_PORT_BASE + resolveWorkerId(workerId),
+      port: TestPort.of(resolveWorkerId(workerId)),
       serverMode: "all",
     });
   }
@@ -141,7 +141,7 @@ export class TestServer {
     }: { workerId?: number; port?: number; serverMode?: "federation" | "batch" | "all" } = {},
   ) {
     TestDataDir.ensure();
-    const resolvedPort = port ?? TEST_LISTEN_PORT_BASE + resolveWorkerId(workerId);
+    const resolvedPort = port ?? TestPort.of(resolveWorkerId(workerId));
     process.env.NODE_ENV = "test";
     process.env.SERVER_MODE = serverMode;
     process.env.PORT = String(resolvedPort);
@@ -152,7 +152,7 @@ export class TestServer {
   }
   constructor(env: TestEnv, libs: AkanLib | AkanLib[], options: TestServerOptions = {}) {
     this.workerId = resolveWorkerId(options.workerId);
-    this.#port = options.port ?? TEST_LISTEN_PORT_BASE + this.workerId;
+    this.#port = options.port ?? TestPort.of(this.workerId);
     this.#env = { ...env };
     this.#libs = Array.isArray(libs) ? libs : [libs];
     this.#storage = options.storage ?? "memory";
