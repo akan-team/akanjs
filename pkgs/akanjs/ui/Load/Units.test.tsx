@@ -169,6 +169,31 @@ describe("Load.Units", () => {
     await unmount();
   });
 
+  test("keeps the order the server sent in Firefox too, whose sort swaps two rows a comparator calls greater", async () => {
+    makeStore();
+    const sort = Array.prototype.sort;
+    Array.prototype.sort = function <T>(this: T[], compare?: (a: T, b: T) => number) {
+      if (!compare) return sort.call(this) as T[];
+      for (let end = 1; end < this.length; end += 1)
+        for (let at = end; at > 0 && compare(this[at - 1] as T, this[at] as T) > 0; at -= 1)
+          [this[at - 1], this[at]] = [this[at] as T, this[at - 1] as T];
+      return this;
+    };
+    try {
+      const rows = ["Ada", "Ben", "Cyd"].map((title, idx) => ({ id: `${idx}`.repeat(24), title }));
+      const { container, unmount } = mount(
+        <Units<"loadTestItem", Item>
+          init={{ ...serverInit(), loadTestItemObjList: rows }}
+          renderItem={(item: Item) => <span key={item.id}>{item.title}</span>}
+        />,
+      );
+      expect(container.textContent).toBe("AdaBenCyd");
+      await unmount();
+    } finally {
+      Array.prototype.sort = sort;
+    }
+  });
+
   test("renders the fallback for an unawaited init, then the items", async () => {
     makeStore();
     let release!: (value: ReturnType<typeof serverInit>) => void;
