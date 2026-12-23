@@ -1,3 +1,4 @@
+"use client";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { DefaultDropdown } from "./Dropdown";
