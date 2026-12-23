@@ -97,7 +97,7 @@ describe("ListenerDrain", () => {
 
   test("does not wait for an answer that has no end of its own", async () => {
     const server = serve(() => streamOf(["line"], false));
-    void read(server.url, "/logs");
+    void read(server.url, "/logs").catch(() => undefined);
     await Bun.sleep(20);
     const since = performance.now();
     expect(await ListenerDrain.run(server, { budgetMs: 2_000, endless: () => 1 })).toBe(0);
