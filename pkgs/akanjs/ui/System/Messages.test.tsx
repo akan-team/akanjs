@@ -1,6 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { act } from "react";
+import { act, useEffect } from "react";
 import { l, mountAsync, setTestEnv } from "../testHelpers.fixture";
 import { type AkanUiOverrides, UiOverrideProvider } from "../UiOverride";
 
@@ -112,5 +112,29 @@ describe("Messages", () => {
       ready.mockRestore();
       unmount();
     }
+  });
+
+  test("shows what the page sent before the shell's own effects ran, on a page that has just loaded", async () => {
+    const { makePageProto, registerClientRuntime, ShellState } = await import("akanjs/client");
+    const { ClientInner } = await import("./Client");
+    const { msg } = makePageProto<{ __Dict_Key__: "base.failed" | "base.saved"; __Error_Key__: never }>({});
+    registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), fetch: {}, msg } as never);
+    const Page = () => {
+      useEffect(() => {
+        msg.error("base.failed", { duration: 0 });
+      }, []);
+      return null;
+    };
+    ShellState.set({ uiOperation: "loading" });
+    const { unmount } = await mountAsync(
+      <>
+        <Page />
+        <ClientInner />
+      </>,
+    );
+    expect(stateOf("base.failed")).toBe("in");
+    await act(async () => msg.success("base.saved", { duration: 0 }));
+    expect(stateOf("base.saved")).toBe("in");
+    unmount();
   });
 });
