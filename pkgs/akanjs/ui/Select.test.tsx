@@ -311,6 +311,20 @@ describe("Select keyboard", () => {
     unmount();
   });
 
+  test("an Enter that only finishes a composition leaves the search open", async () => {
+    const { container, unmount } = await hydrate(
+      <Select<"a" | "b"> value="a" options={["a", "b"]} onChange={() => undefined} />,
+    );
+    await press(container, "ArrowDown");
+    await act(async () => {
+      triggerOf(container).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }),
+      );
+    });
+    expect(triggerOf(container).getAttribute("aria-expanded")).toBe("true");
+    unmount();
+  });
+
   test("closes on Escape without choosing anything", async () => {
     const writes: unknown[] = [];
     const { container, unmount } = await hydrate(

@@ -35,6 +35,38 @@ describe("Input", () => {
   });
 });
 
+describe("Enter while an input method composes", () => {
+  const pressEnter = (field: HTMLElement, init: KeyboardEventInit) =>
+    act(() => {
+      field.focus();
+      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init });
+      if (init.keyCode) Object.defineProperty(event, "keyCode", { value: init.keyCode });
+      field.dispatchEvent(event);
+    });
+
+  test("finishes the composition and submits nothing, in every kind of input", () => {
+    const sent: string[] = [];
+    const onPressEnter = (value: string) => void sent.push(value);
+    const { container, unmount } = mount(
+      <>
+        <Input value="안녕" onPressEnter={onPressEnter} />
+        <Input.TextArea value="안녕" onPressEnter={onPressEnter} validate={() => true} />
+        <Input.Password value="안녕" onPressEnter={onPressEnter} validate={() => true} />
+      </>,
+    );
+    const fields = [...container.querySelectorAll<HTMLElement>("input, textarea")];
+    expect(fields).toHaveLength(3);
+    for (const field of fields) {
+      pressEnter(field, { isComposing: true });
+      pressEnter(field, { keyCode: 229 });
+    }
+    expect(sent).toEqual([]);
+    for (const field of fields) pressEnter(field, { keyCode: 13 });
+    expect(sent).toEqual(["안녕", "안녕", "안녕"]);
+    unmount();
+  });
+});
+
 describe("Input.Password", () => {
   test("toggles visibility without submitting the form it sits in", () => {
     let submits = 0;
@@ -85,7 +117,7 @@ describe("Input.Number", () => {
     const props = (input as unknown as { [key: string]: { onKeyDown: (event: unknown) => void } })[propsKey];
     for (const typed of ["0.25", "-1,234.5"]) {
       input.value = typed;
-      await act(async () => props?.onKeyDown({ key: "Enter", currentTarget: input }));
+      await act(async () => props?.onKeyDown({ key: "Enter", nativeEvent: {}, currentTarget: input }));
     }
     expect(entered).toEqual([0.25, -1234.5]);
     expect(input.value).toBe("-1,234.5");

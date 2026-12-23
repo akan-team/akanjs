@@ -61,7 +61,7 @@ export const RichInput = ({
       live.current.onKeyDown({
         key,
         shiftKey: !!event?.shiftKey,
-        nativeEvent: { isComposing: !!event?.isComposing },
+        nativeEvent: { isComposing: !!event?.isComposing, keyCode: event?.keyCode },
         currentTarget: { value, selectionStart: caret, selectionEnd: caret },
         preventDefault: () => {
           prevented = true;
