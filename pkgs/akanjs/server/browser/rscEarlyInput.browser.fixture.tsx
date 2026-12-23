@@ -125,6 +125,12 @@ try {
 
   await open();
   await goLive();
+  await press("words");
+  for (const letter of "typed live") await type(letter);
+  const typedLive = await view.evaluate("document.getElementById('words').value");
+
+  await open();
+  await goLive();
   await press("late");
   await press("late");
   await Bun.sleep(250);
@@ -135,7 +141,7 @@ try {
   const afterChunk = await result();
 
   process.stdout.write(
-    JSON.stringify({ before, presses, pressedLive, fields, submitted, beforeChunk, afterChunk, errors }),
+    JSON.stringify({ before, presses, pressedLive, fields, submitted, typedLive, beforeChunk, afterChunk, errors }),
   );
 } finally {
   view.close();
