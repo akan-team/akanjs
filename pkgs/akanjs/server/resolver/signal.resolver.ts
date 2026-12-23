@@ -410,19 +410,8 @@ export class SignalResolver {
                   return ack;
                 }
                 SignalResolver.#pendingSubscribes.leave(ws, baseRoomId, arrival);
-                //? By the id the subscribe was matched with: a live room's id derived again now can differ (`.with(Ws)`).
-                const heldRooms = [...(SignalResolver.#liveWsPubsubRoomCtx.get(ws) ?? [])].filter(
-                  ([, roomCtx]) => roomCtx.getRoomId(roomCtx.key) === baseRoomId,
-                );
-                for (const [roomId, roomCtx] of heldRooms) {
-                  SignalResolver.#leaveWsRoom(ws, roomId, roomCtx, websocket, liveOption ? live : undefined);
-                  SignalResolver.logger.verbose(`WebSocket unsubscribed from room ${roomId}`);
-                }
-                await SignalResolver.#runLifecycleHandlers(
-                  heldRooms.map(([, roomCtx]) => roomCtx),
-                  ["unsubscribe"],
-                );
-                const roomId = heldRooms[0]?.[0] ?? requestRoomId;
+                const left = await SignalResolver.#leaveRoomsOf(ws, baseRoomId, websocket, liveOption && live);
+                const roomId = left[0] ?? requestRoomId;
                 const ack: WebsocketSubscribeAck = { type: "sub", roomId, requestRoomId, subscribe };
                 return ack;
               });
@@ -453,6 +442,27 @@ export class SignalResolver {
       SignalResolver.logger.verbose(`Resolved endpoint ${endpointInfo.type} ${path} for ${key}`);
     });
     return { routes, wsRoutes, routeOptions };
+  }
+
+  static async #leaveRoomsOf(
+    ws: Bun.ServerWebSocket<unknown>,
+    baseRoomId: string,
+    websocket: WebsocketAdaptor,
+    live?: LiveRegistry,
+  ) {
+    //? By the id the subscribe was matched with: a live room's id derived again now can differ (`.with(Ws)`).
+    const heldRooms = [...(SignalResolver.#liveWsPubsubRoomCtx.get(ws) ?? [])].filter(
+      ([, roomCtx]) => roomCtx.getRoomId(roomCtx.key) === baseRoomId,
+    );
+    for (const [roomId, roomCtx] of heldRooms) {
+      SignalResolver.#leaveWsRoom(ws, roomId, roomCtx, websocket, live);
+      SignalResolver.logger.verbose(`WebSocket unsubscribed from room ${roomId}`);
+    }
+    await SignalResolver.#runLifecycleHandlers(
+      heldRooms.map(([, roomCtx]) => roomCtx),
+      ["unsubscribe"],
+    );
+    return heldRooms.map(([roomId]) => roomId);
   }
 
   static #checkDeclarations(endpointMeta: { [key: string]: EndpointInfo }) {
