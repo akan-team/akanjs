@@ -37,4 +37,5 @@ Full detail: `get_guideline` with `queryRule`, and `workspaceRecipes` for a work
 
 The full guidelines, split where each part fits one read; `akan guideline show <name>` prints the same text.
 
-- `.agents/skills/akan-query/references/queryRule.md` — Slices, Queries, and Hydration · Soft Removal And The Facade's Writes · Text Search In A Filter — `q.search()` · Text Search Fields — the `text` role · Cascade Remove — the `cascade` option
+- `.agents/skills/akan-query/references/queryRule-1.md` — Slices, Queries, and Hydration · Soft Removal And The Facade's Writes · Text Search In A Filter — `q.search()` · Text Search Fields — the `text` role
+- `.agents/skills/akan-query/references/queryRule-2.md` — Cascade Remove — the `cascade` option
