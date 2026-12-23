@@ -19,6 +19,7 @@ import { getWebConfigFromEnv } from "./buildArtifact";
 import { ConfiguredSingletons } from "./configuredSingletons";
 import { DiLifecycle } from "./di/diLifecycle";
 import { HostedApps } from "./hosted/hostedApps";
+import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { ParentChannel } from "./lifecycle/parentChannel";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
 import { StartGuard } from "./lifecycle/startGuard";
@@ -502,10 +503,14 @@ export class AkanServer {
 
   //? Half the shutdown budget, and teardown keeps the rest: the layer above kills this process when the whole runs out.
   async #settleHeldWork(): Promise<number> {
-    if (!this.#hosted && !ServerHold.count) return 0;
     const since = Date.now();
     const budgetMs = this.shutdownTimeoutMs / 2;
-    await this.#hosted?.stop(budgetMs);
+    await this.#listener.drain(
+      ListenerDrain.budgetOf(this.shutdownTimeoutMs),
+      () => this.#logging.stream?.following ?? 0,
+    );
+    this.#listener.close();
+    await this.#hosted?.stop(Math.max(0, budgetMs - (Date.now() - since)));
     if (!(await ServerHold.settled(Math.max(0, budgetMs - (Date.now() - since)))))
       this.logger.warn(`Stopping with work still held: ${ServerHold.reasons.join(", ")}`);
     return Math.min(Date.now() - since, budgetMs);
@@ -521,7 +526,6 @@ export class AkanServer {
       this.#di.getWebsocketAdaptor()?.clearEventHandler();
       await this.#webHold?.hold.settle("the server stopped before the first base build finished");
       this.#webHold = null;
-      this.#listener.close();
       const waitedMs = await this.#settleHeldWork();
 
       this.#webRouter?.dispose();

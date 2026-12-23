@@ -10,6 +10,7 @@ import type { DiLifecycle } from "../di/diLifecycle";
 import type { HmrWsData, HmrWsHub } from "../hmr/wsHub";
 import type { HostedApps } from "../hosted/hostedApps";
 import type { HostedWsData } from "../hosted/hostedAppSocket";
+import { ListenerDrain } from "../lifecycle/listenerDrain";
 import { isPortInUseError } from "../lifecycle/portInUse";
 import type { WebProxyRunner } from "../proxy";
 import { SignalResolver } from "../resolver";
@@ -58,6 +59,8 @@ export class ServerListener {
   #roomReplay: RoomReplay | null = null;
   #websocket: WebsocketAdaptor | null = null;
   #site: ListenSite | null = null;
+  #own: AppServer | null = null;
+  #reopen: ((port: number | undefined) => AppServer) | null = null;
   #attached: { main: NonNullHttpRoutes; ws: NonNullHttpRoutes | null } | null = null;
 
   constructor(owner: ListenerOwner, di: DiLifecycle, solo: boolean, hosted: HostedApps | null = null) {
@@ -124,14 +127,10 @@ export class ServerListener {
     this.#site = site;
     const websocket = this.#websocketHandlers(prepared, webRouter, limits);
     const hostname = ServerLimits.listenHostname();
+    const routes = this.#routeTable(site, prepared, "main");
+    const options = { idleTimeout: site.idleTimeout, maxRequestBodySize: limits.uploadBodyBytes, websocket };
     const serve = () =>
-      Bun.serve({
-        idleTimeout: site.idleTimeout,
-        maxRequestBodySize: limits.uploadBodyBytes,
-        ...(unix ? { unix } : { port, hostname }),
-        routes: this.#routeTable(site, prepared, "main"),
-        websocket,
-      } as Parameters<typeof Bun.serve>[0]);
+      Bun.serve({ ...options, ...(unix ? { unix } : { port, hostname }), routes } as Parameters<typeof Bun.serve>[0]);
     this.#server = unix ? ServerLimits.serveOwnerOnly(unix, serve) : serve();
     if (unix && process.env.AKAN_CHILD_WS_PORT) this.#serveWsFallback(site, prepared, websocket);
 
@@ -139,9 +138,23 @@ export class ServerListener {
     const wsServer = this.#wsServer;
     //? `requestIP` answers `null` for a unix socket and for a request this server never received alike; only the
     //? first is a local hop, and on TCP a request with no socket behind it must not read as one.
-    SignalContext.setHttpPeerResolver((req) => server?.requestIP(req as Bun.BunRequest) ?? (unix ? null : undefined));
+    if (!unix)
+      this.#reopen = (ownPort) => {
+        const at = { port: ownPort, hostname: ServerLimits.loopbackHost };
+        //? Bound before its routes load, in one tick: loading them first leaves the port closed to a page's call.
+        const own: AppServer = Bun.serve({ ...options, ...at, fetch: () => new Response(null, { status: 503 }) });
+        own.reload({ routes: this.#attached?.main ?? routes, websocket } as Parameters<AppServer["reload"]>[0]);
+        this.#own = own;
+        return own;
+      };
+    SignalContext.setHttpPeerResolver(
+      (req) =>
+        server?.requestIP(req as Bun.BunRequest) ??
+        this.#own?.requestIP(req as Bun.BunRequest) ??
+        (unix ? null : undefined),
+    );
     HttpPeer.hangUp = (req) => {
-      for (const bound of [server, wsServer]) bound?.timeout(req, 1);
+      for (const bound of [server, wsServer, this.#own]) bound?.timeout(req, 1);
     };
     this.#publishHmr(prepared.hmrHub);
     this.#bindLocalPublish(server, wsServer);
@@ -163,12 +176,20 @@ export class ServerListener {
     this.#publishHmr(prepared.hmrHub);
   }
 
+  async drain(budgetMs: number, endless: () => number) {
+    if (!this.#server) return;
+    const cut = await ListenerDrain.run(this.#server, { budgetMs, endless, reopen: this.#reopen ?? undefined });
+    if (cut) this.#logger.warn(`Stopping with ${cut} request(s) unanswered after ${budgetMs}ms`);
+  }
+
   close() {
     this.#server?.stop(true);
     this.#wsServer?.stop(true);
     this.#server = null;
     this.#wsServer = null;
     this.#site = null;
+    this.#own = null;
+    this.#reopen = null;
     this.#attached = null;
     SignalContext.setHttpPeerResolver(null);
     HttpPeer.hangUp = null;

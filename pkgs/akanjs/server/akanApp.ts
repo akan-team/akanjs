@@ -16,6 +16,7 @@ import { GatewayStatus } from "./gateway/gatewayStatus";
 import { GatewayWebSocketRelay, type GatewayWsData } from "./gateway/gatewayWebSocketRelay";
 import { ListeningPort } from "./gateway/listeningPort";
 import { EnvProfile } from "./lifecycle/envProfile";
+import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { isPortInUseError } from "./lifecycle/portInUse";
 import { SecretEnv } from "./lifecycle/secretEnv";
 import { AppInfo } from "./ops/appInfo";
@@ -32,6 +33,7 @@ import { RouteHosts } from "./routing/routeHosts";
 import { ServerLimits } from "./routing/serverLimits";
 import { WsUpgrade } from "./routing/wsUpgrade";
 import { SelfExec } from "./selfExec";
+import { ServerConfig } from "./serverConfig";
 
 export type { AkanAppOptions } from "./gateway/gatewayConfig";
 
@@ -174,15 +176,29 @@ export class AkanApp {
     this.#snapshotTimer = null;
     this.#healthTimer = null;
     this.#metricsTimer = null;
+    const since = performance.now();
+    await this.#drain();
     this.#server?.stop(true);
     this.#server = null;
     ListeningPort.record(this, undefined);
-    await this.#supervisor.stopAll(signal);
+    await this.#supervisor.stopAll(signal, performance.now() - since);
     await OtlpExporter.shutdown();
     await this.#logging.stop();
     this.#resolveStopped?.();
     this.#resolveStopped = null;
     if (this.#exitAfterStop) process.exit(0);
+  }
+
+  async #drain() {
+    const server = this.#server;
+    if (!server) return;
+    const budgetMs = ListenerDrain.budgetOf(ServerConfig.defaultShutdownTimeoutMs());
+    const cut = await ListenerDrain.run(server, {
+      budgetMs,
+      endless: () => this.#logging.stream?.following ?? 0,
+      reopen: (port) => this.#serve({ port, hostname: ServerLimits.loopbackHost }),
+    });
+    if (cut) this.logger.warn(`Stopping with ${cut} request(s) unanswered after ${budgetMs}ms`);
   }
 
   #handleShutdownSignal(signal: NodeJS.Signals) {
@@ -217,11 +233,16 @@ export class AkanApp {
     //? Replicas declare the route hosts in their own processes, and here, ahead of them, is where Host is checked.
     if (this.#hostAllowlist?.devDefault) this.#routeHostsPending = !RouteHosts.written(this.#config.artifactDir);
     RouteHosts.declare(this.#config.artifactDir);
-    this.#server = Bun.serve({
+    this.#server = this.#serve({ port: this.#config.port, hostname: ServerLimits.listenHostname() });
+    ListeningPort.record(this, this.#server.port);
+    this.logger.info(`AkanApp gateway is running on port http://localhost:${this.#server.port}`);
+  }
+
+  #serve(at: { port: number | undefined; hostname: string | undefined }) {
+    return Bun.serve({
       idleTimeout: this.#limits.idleTimeout,
       maxRequestBodySize: this.#limits.uploadBodyBytes,
-      port: this.#config.port,
-      hostname: ServerLimits.listenHostname(),
+      ...at,
       fetch: (req, server) =>
         ServerLimits.holdOpen(server, req, this.#limits.idleTimeout, () => this.#handleFetch(req, server)),
       websocket: {
@@ -235,8 +256,6 @@ export class AkanApp {
         data: {} as GatewayWsData,
       },
     });
-    ListeningPort.record(this, this.#server.port);
-    this.logger.info(`AkanApp gateway is running on port http://localhost:${this.#server.port}`);
   }
 
   async #handleFetch(req: Request, server: Bun.Server<GatewayWsData>): Promise<Response | undefined> {
