@@ -55,6 +55,11 @@ type FindManyChain<Doc> = Promise<Doc[]> & {
   skip(skip: number): FindManyChain<Doc>;
   limit(limit: number): FindManyChain<Doc>;
   select(projection?: unknown): FindManyChain<Doc>;
+  /**
+   * The rows that matched when it started, in order and as they are when read, `size` at a time (500 when left out).
+   * Other requests are answered between two batches; a row removed meanwhile is left out.
+   */
+  batches(size?: number): AsyncGenerator<Doc[], void>;
 };
 type FindOneChain<Doc> = Promise<Doc | null> & {
   sort(sort: Record<string, 1 | -1>): FindOneChain<Doc>;

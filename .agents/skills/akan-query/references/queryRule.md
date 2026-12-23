@@ -119,6 +119,11 @@ this is the full contract behind them.
   removed id answers an HTTP or websocket caller 404 `base.error.documentNotFound`, and an agent `No <model> found
   for the arguments given.` The message, which names the table and the id or query, stays on the server. Throw
   your own `Err.NotFound` only where a nullable load decides that nothing found is an error.
+- **A read of thousands of rows goes through `.batches(size)`**: `for await (const rows of
+  this.<Model>.find(query).sort({ createdAt: 1 }).batches(500))`. SQLite answers on the server's thread, so one long
+  `find` stops every request until it ends; between two batches the others run. The rows are those that matched at the
+  start, in the find's order and as they are when read; one removed since is left out. The whole read takes about twice
+  as long: a total wants an aggregate, and a list of a few hundred rows a plain `find`.
 - The facade spells `Many`/`One` out on its writes (`updateOne` / `updateMany` / `removeOne` / `removeMany`); only
   the count was shortened to `count(query)`.
 - **`updateById(id, update)` and `removeById(id)` are those same query-level writes narrowed to one id, not the

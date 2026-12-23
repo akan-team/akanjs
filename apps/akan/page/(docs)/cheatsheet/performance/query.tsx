@@ -1120,8 +1120,8 @@ export class TaskService extends serve(db.task, () => ({})) {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "Four habits keep filters easy to find and fast to run:",
-                ko: "필터를 찾기 쉽고 빠르게 유지하는 네 가지 습관입니다:",
+                en: "Five habits keep filters easy to find and fast to run:",
+                ko: "필터를 찾기 쉽고 빠르게 유지하는 다섯 가지 습관입니다:",
               })}
             </div>
             <ul className={bulletList}>
@@ -1193,6 +1193,28 @@ export class TaskService extends serve(db.task, () => ({})) {
                       </strong>{" "}
                       인덱스를 쓸 수 없는 <code>{"LIKE '%…%'"}</code> 스캔이므로, 검색창에는 <code>q.search</code>를
                       씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Read many rows in batches.</strong> SQLite answers on the server's own thread, so a report
+                      over 100,000 rows holds up every other request until it is read.{" "}
+                      <code>{"for await (const tasks of this.Task.find(query).batches(500))"}</code> reads the rows that
+                      match when it starts, in the same order, and lets other requests in between two batches. The whole
+                      read takes about twice as long, so keep a plain <code>find</code> for short lists.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>많은 행은 나눠 읽습니다.</strong> SQLite는 서버와 같은 스레드에서 답하므로, 10만 행을 읽는
+                      리포트는 다 읽을 때까지 다른 요청을 모두 붙잡습니다.{" "}
+                      <code>{"for await (const tasks of this.Task.find(query).batches(500))"}</code>는 시작할 때 조건에
+                      맞는 행을 같은 순서로 읽고, 묶음 사이마다 다른 요청을 처리합니다. 전체 시간은 두 배쯤 걸리므로
+                      짧은 목록에는 그냥 <code>find</code>를 씁니다.
                     </span>
                   ),
                 })}

@@ -11,6 +11,7 @@ import {
   NoDocumentError,
 } from "akanjs/document";
 import { type DocumentStore, DocumentStoreError, type UpsertByIdOptions } from "akanjs/service";
+import { FindBatches } from "./findBatches";
 import type { SchemaListener } from "./modelSchema";
 import { timedQuery, touchArgs, touchOf } from "./timedQuery";
 
@@ -58,6 +59,9 @@ export const modelFacadeOf = (
       },
       select(select?: any) {
         return createFindManyChain(query, { ...options, select });
+      },
+      batches(size?: number) {
+        return FindBatches.of(store, modelName, query, options, size);
       },
       // eslint-disable-next-line unicorn/no-thenable -- model facade intentionally supports Mongoose-style awaitable queries.
       then(resolve: (value: any[]) => void, reject: (reason: unknown) => void) {
