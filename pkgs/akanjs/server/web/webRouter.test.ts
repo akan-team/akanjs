@@ -1129,9 +1129,11 @@ describe("WebRouter dictionary assets", () => {
         const statuses = await Promise.all(
           ["http://[", "https://", "//", "http://a:99999/"].map(
             async (target) =>
-              (await renderEnvRoutes["/__rsc"](
-                new Request(`https://example.test/__rsc?url=${encodeURIComponent(target)}`),
-              )).status,
+              (
+                await renderEnvRoutes["/__rsc"](
+                  new Request(`https://example.test/__rsc?url=${encodeURIComponent(target)}`),
+                )
+              ).status,
           ),
         );
         return { statuses, renders: fakeWorker.renderCalls.length };
