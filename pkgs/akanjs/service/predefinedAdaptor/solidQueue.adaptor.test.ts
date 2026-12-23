@@ -446,6 +446,7 @@ describe("SolidQueue backlog", () => {
           createdAt,
         );
     })();
+    insert.finalize();
     db.close();
   };
   const jobsOf = (length: number) =>
