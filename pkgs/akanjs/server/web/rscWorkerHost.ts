@@ -324,7 +324,7 @@ export class RscWorker {
   }
 
   #handleMessage(message: RscInMsg, proc: RscProcess): void {
-    if (proc !== this.#worker.proc) return;
+    if (proc !== this.#worker.proc && !(this.#recycler.isRetiring(proc) && RscWorker.#answersRequest(message))) return;
     //? A stopping worker may still sample itself, and its numbers would outlive it.
     if (this.#worker.status === "idle" && message.type === "metrics") return;
     if (message.type === "cache-state") {
@@ -436,6 +436,12 @@ export class RscWorker {
     }
   }
 
+  //? All the host still takes from a worker it is replacing: its samples and reloads would pass for the new one's.
+  static #answersRequest(message: RscInMsg): boolean {
+    if (message.type === "render-error" || message.type === "log.records") return true;
+    return "requestId" in message && message.requestId !== "__init__" && message.requestId !== "__reload__";
+  }
+
   /** The page request's headers as the worker sees them, `x-real-ip` being only the address the host resolved. */
   static workerHeaders(req: Request, clientIp: string | null | undefined): Record<string, string> {
     return RscHostRequests.workerHeaders(req, clientIp);
@@ -466,13 +472,14 @@ export class RscWorker {
   }
 
   #handleExit(proc: RscProcess, code: number | null): void {
-    //? The worker a recycle was replacing died first: the replacement boots on, with nothing to fall back to.
-    if (proc === this.#recycler.rollingRecycle?.oldProc) {
-      this.#recycler.rollingRecycle = null;
+    const err = new AkanError("rscWorkerStopped", `rsc worker exited with code ${code}`);
+    //? A replaced worker's exit takes only what it still held: a replacement boots on, with nothing to fall back to.
+    if (proc !== this.#worker.proc) {
+      this.#recycler.forget(proc);
+      this.#requests.failRequests(err, (requestId) => this.#requests.holderOf(requestId) === proc);
       return;
     }
-    // A replaced proc's late exit must not schedule a second restart.
-    if (proc !== this.#worker.proc || this.#worker.status === "idle") return;
+    if (this.#worker.status === "idle") return;
     //? Exiting while it imports the pages bundle (a `process.exit` at a module's top level) fails the boot like a throw:
     //? a first boot rejects `ready`, as its init error would, instead of restarting into the same exit forever. A kill
     //? from outside (an OOM) is a crash, not the bundle's.
@@ -489,12 +496,13 @@ export class RscWorker {
       }
     }
 
-    const err = new AkanError("rscWorkerStopped", `rsc worker exited with code ${code}`);
     //? Only what this worker was sent: a request still queued never reached it, and the respawn takes it. That holds
     //? across a crash and a respawn that failed to boot, not a crash loop, where it would wait forever.
-    const queued = new Set(this.#requests.queuedSends.map((entry) => entry.requestId));
     const keepsQueue = this.#worker.restart.attempts < RscWorker.#queuedRespawns;
-    this.#requests.failRequests(err, (requestId) => !keepsQueue || !queued.has(requestId));
+    this.#requests.failRequests(err, (requestId) => {
+      const holder = this.#requests.holderOf(requestId);
+      return holder ? holder === proc : !keepsQueue;
+    });
 
     if (this.#worker.killed) {
       this.#worker.status = "stopped";
