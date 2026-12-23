@@ -98,7 +98,7 @@ interface PathRuleOptions {
 interface StartedServer {
   proc: Bun.Subprocess;
   logPath: string;
-  settled: Promise<{ state: "booted" | "failed" | "exited"; detail?: string }>;
+  settled: Promise<{ state: "ready" | "failed" | "exited"; detail?: string }>;
 }
 
 export class AppPreview {
@@ -111,6 +111,8 @@ export class AppPreview {
   //? A client report travels page → replica → gateway log hub → this socket after the page read.
   static readonly logGraceMs = 300;
   static readonly stopGraceMs = 15_000;
+  //? A server this preview started still builds the client registry, and the first page waits for it.
+  static readonly firstBuildMs = 30_000;
 
   static async run(app: App, options: AppPreviewOptions = {}): Promise<AppPreviewReport> {
     const engine = options.engine ?? PreviewChrome.backend;
@@ -158,7 +160,7 @@ export class AppPreview {
             session,
             steps,
             screenshot: options.screenshot ? path.join(previewDir, AppPreview.screenshotName(pagePath)) : null,
-            timeoutMs: options.timeoutMs ?? 60_000,
+            timeoutMs: (options.timeoutMs ?? 60_000) + (started && !report.pages.length ? AppPreview.firstBuildMs : 0),
             waitFor: options.waitFor ?? undefined,
           });
           if (tail) await Bun.sleep(AppPreview.logGraceMs);
@@ -663,7 +665,8 @@ export class AppPreview {
         detached: true,
         ipc: (message: DevHostEvent) => {
           if (!message || typeof message !== "object") return;
-          if ("booted" in message) settle({ state: "booted" });
+          if ("booted" in message) return;
+          if (message.state === "ready") settle({ state: "ready" });
           else if (message.state === "failed")
             settle({ state: "failed", ...(message.detail ? { detail: message.detail } : {}) });
         },
@@ -681,7 +684,7 @@ export class AppPreview {
       state: "timeout" as const,
       detail: undefined,
     });
-    if (state === "booted") return;
+    if (state === "ready") return;
     const what = {
       failed: "failed to boot",
       exited: "exited before it booted",

@@ -47,14 +47,23 @@ export default function AkanUiOverridesLayout({ children }: { children?: ReactNo
   return absPath;
 }
 
-async function pruneGeneratedFiles(dirAbsPath: string, keepAbsPaths: string[]): Promise<void> {
-  const keep = new Set(keepAbsPaths);
+const WRAPPED_FILE_RE = /^import .+ from ("\.[^"]+");$/gm;
+
+//? Not every wrapper this route set lacks: a build leaves out the dev-only pages a dev server beside it goes on serving.
+async function pruneOrphanedWrappers(dirAbsPath: string): Promise<void> {
   const names = await readdir(dirAbsPath).catch(() => [] as string[]);
   await Promise.all(
-    names
-      .map((name) => path.join(dirAbsPath, name))
-      .filter((absPath) => !keep.has(absPath))
-      .map((absPath) => rm(absPath, { force: true })),
+    names.map(async (name) => {
+      const absPath = path.join(dirAbsPath, name);
+      const source = await Bun.file(absPath)
+        .text()
+        .catch(() => "");
+      const wrapped = [...source.matchAll(WRAPPED_FILE_RE)].map(([, specifier]) =>
+        path.resolve(dirAbsPath, JSON.parse(specifier ?? "") as string),
+      );
+      const found = await Promise.all(wrapped.map((file) => Bun.file(file).exists()));
+      if (found.includes(false)) await rm(absPath, { force: true });
+    }),
   );
 }
 
@@ -355,16 +364,9 @@ export async function resolveSsrPageEntries(opts: {
   );
   //? A moved `_overrides.tsx` or root layout leaves a wrapper importing a file that is gone.
   const appCwdAbsPath = path.resolve(opts.appCwdPath);
-  await Promise.all([
-    pruneGeneratedFiles(
-      path.join(appCwdAbsPath, IMPLICIT_OVERRIDES_DIR),
-      base.filter(({ key }) => OVERRIDES_KEY_RE.test(key)).map(({ moduleAbsPath }) => moduleAbsPath),
-    ),
-    pruneGeneratedFiles(
-      path.join(appCwdAbsPath, IMPLICIT_LAYOUT_DIR),
-      generated.map(({ moduleAbsPath }) => moduleAbsPath),
-    ),
-  ]);
+  await Promise.all(
+    [IMPLICIT_OVERRIDES_DIR, IMPLICIT_LAYOUT_DIR].map((dir) => pruneOrphanedWrappers(path.join(appCwdAbsPath, dir))),
+  );
   return [...base, ...generated].sort((a, b) => a.key.localeCompare(b.key));
 }
 

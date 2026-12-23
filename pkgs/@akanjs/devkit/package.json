@@ -52,6 +52,7 @@
     "./transforms/serverEnvProfile": "./transforms/serverEnvProfile.ts",
     "./util/exitCodeError": "./util/exitCodeError.ts",
     "./util/stripAnsi": "./util/stripAnsi.ts",
+    "./workspace/buildLock": "./workspace/buildLock.ts",
     "./workspace/devEnv": "./workspace/devEnv.ts",
     "./workspace/gitStatus": "./workspace/gitStatus.ts"
   },

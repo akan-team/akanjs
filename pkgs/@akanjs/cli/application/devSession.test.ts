@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getArgMetas } from "@akanjs/devkit/command";
+import { tempDirs } from "@akanjs/devkit/test/testHelpers";
 import { camelToKebabCase } from "@akanjs/devkit/util/camelToKebabCase";
 import { stripAnsi } from "@akanjs/devkit/util/stripAnsi";
 import { ApplicationCommand } from "./application.command";
@@ -162,7 +162,7 @@ describe("DevSessionLog", () => {
     await log.open();
     return log;
   };
-  const makeRoot = async () => await mkdtemp(path.join(tmpdir(), "akan-session-log-"));
+  const makeRoot = tempDirs("akan-session-log-");
 
   test("writes one file per app under that app's runtime dir", async () => {
     const root = await makeRoot();
