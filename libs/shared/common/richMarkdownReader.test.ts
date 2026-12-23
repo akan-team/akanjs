@@ -175,6 +175,11 @@ describe("RichMarkdownReader on hostile text", () => {
     expect(blocks(`\`\`\`akan-node\n${island}\n\`\`\``)[0].type).toBe("code");
   });
 
+  it("fills the short rows of an ordinary table up to its header's width", () => {
+    const [table] = blocks("| a | b | c |\n| - | - | - |\n| 1 |");
+    expect(table.children?.map((row) => row.children?.length)).toEqual([3, 3]);
+  });
+
   // In a child, because a pattern that backtracks holds its thread and no test timeout can end it.
   it("takes time in proportion to the text", () => {
     const shapes: Record<string, string> = {
@@ -187,6 +192,10 @@ describe("RichMarkdownReader on hostile text", () => {
       codes: "`a` ".repeat(20_000),
       labels: "@[a".repeat(20_000),
       tail: `${"[".repeat(20_000)}](${"x".repeat(20_000)}`,
+      fence: `${"`".repeat(200_000)}\u2028`,
+      tildes: `${"~".repeat(200_000)}\u2028`,
+      rule: `${"* ".repeat(200_000)}a`,
+      wideTable: `${"|".repeat(40_000)}\n${"|-".repeat(40_000)}|\n${"|a|\n".repeat(40_000)}`,
     };
     const script = `const { RichMarkdownReader } = await import(${JSON.stringify(`${import.meta.dir}/richMarkdownReader.ts`)});
 for (const text of await Bun.stdin.json()) RichMarkdownReader.read(text);`;
