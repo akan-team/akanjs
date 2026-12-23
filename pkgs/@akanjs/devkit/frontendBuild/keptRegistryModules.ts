@@ -70,7 +70,10 @@ export class KeptRegistryModules {
   /** The stamps the taken modules were found to hold under. */
   stampsOf(files: Iterable<string>): Record<string, string> {
     const stamps: Record<string, string> = {};
-    for (const file of files) this.#stamps.record(stamps, file, Number.POSITIVE_INFINITY);
+    for (const file of files) {
+      const inlined = Object.keys(this.modules.get(file)?.files?.inlined ?? {}).map((id) => this.#paths.fileOf(id));
+      for (const input of [file, ...inlined]) this.#stamps.record(stamps, input, Number.POSITIVE_INFINITY);
+    }
     return stamps;
   }
 

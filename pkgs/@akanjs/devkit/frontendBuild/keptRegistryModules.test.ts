@@ -243,6 +243,25 @@ describe("KeptRegistryModules", () => {
     expect(await restart()).toEqual(["apps/demo/size.ts", "node_modules/icons/base.js"]);
   });
 
+  test("a module with a package's data inlined in it is taken at every start, not every other one, until the package moves", async () => {
+    const { root, write, restart } = await started();
+    const colors = async (red: string) => {
+      const dir = path.join(root, "node_modules/colors");
+      await rm(dir, { recursive: true, force: true });
+      await writeText(path.join(dir, "package.json"), JSON.stringify({ name: "colors", main: "colors.json" }));
+      await writeText(path.join(dir, "colors.json"), JSON.stringify({ red }));
+    };
+    await colors("#f00");
+    await write({ "apps/demo/size.ts": 'import colors from "colors";\nexport const size = colors.red;\n' });
+    expect(await restart()).toContain("apps/demo/size.ts");
+    expect(await restart()).toEqual([]);
+    expect(await restart()).toEqual([]);
+
+    await colors("#e00");
+    expect(await restart()).toEqual(["apps/demo/size.ts"]);
+    expect(await restart()).toEqual([]);
+  });
+
   test("an export moved to another file of a narrowed barrel compiles the importers of that name", async () => {
     const { write, restart } = await started(
       {
