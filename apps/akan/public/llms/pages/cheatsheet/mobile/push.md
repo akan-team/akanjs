@@ -324,6 +324,8 @@ Load, save, then notify, with the push fire-and-forget:
 
 **Dead tokens go at once.** APNs `410` or `BadDeviceToken`, and FCM `messaging/registration-token-not-registered`, remove the token from its owner in the same call.
 
+**A busy answer is sent again.** When Apple or Google is too busy to take a push, or the connection never opened, it goes up to three more times within seven seconds, unless a newer push of the same `tag` went out meanwhile. The call waits for that, so `void` it.
+
 **It never throws.** A push is best effort: `push()` answers what it reached (`targetUserIds`, `tokenNum`, `successCount`, `prunedTokens`), and a failed send never fails the caller's own work.
 
 **A megaphone takes the same gate.** An admin notification of `type: "all"` goes to every active user, 500 at a time, through `accepts` like any other push.
@@ -346,7 +348,17 @@ What push() takes
 
 - imageUrl (string): An image shown in the notification.
 
-- badge (number): The app icon's badge count.
+- badge (number): The app icon's badge count. Unset, each iPhone gets its owner's own count from `useBadgeCounter`.
+
+- sender ({ name, avatarUrl? }): Who a message is from. The name goes under the title on iOS and before the body elsewhere; the picture, an absolute URL, replaces the app's icon on the web.
+
+- subtitle (string): A second line in place of the sender's name.
+
+- expireAt (Date): A device out of reach until then is told nothing: for a reminder that is worthless late.
+
+The number on an iPhone's icon
+
+An iOS icon keeps the number the last push named, so the server has to bring it down too. Hand `notificationService.useBadgeCounter` a function that counts what each person has not read, in your service's `onInit`, and call `syncBadgeOfUser(userId)` after someone has read: it sends the number alone, without a notification. Android and browsers count for themselves.
 
 **No topics.** A topic cannot hold an APNs token, cannot ask a person's settings and never reports a dead token, so every send goes to stored tokens. Without `libs/shared`, call `PushNotificationServer.sendEach(targets, message)` from `@libs/util/srvkit` with `{ token, provider }` targets, and stop storing the `invalidTokens` it returns.
 
@@ -512,6 +524,20 @@ export class OrderService extends serve(db.order, ({ service }) => ({
     });
     return order;
   }
+}
+```
+
+### apps/myapp/lib/message/message.service.ts
+
+```ts
+override onInit() {
+  this.notificationService.useBadgeCounter(
+    async (userIds) => await this.messageModel.countUnreadOf(userIds), // Map<userId, number>
+  );
+}
+async readAll(userId: string) {
+  await this.messageModel.markRead(userId);
+  void this.notificationService.syncBadgeOfUser(userId);
 }
 ```
 
