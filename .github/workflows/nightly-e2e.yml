@@ -63,7 +63,7 @@ jobs:
         timeout-minutes: 10
         env:
           AKAN_BROWSER_E2E: "1"
-      - run: bun test --isolate ./server/browser/rscEarlyInput.e2e.test.ts
+      - run: bun test --isolate ./server/browser/rscEarlyInput.e2e.test.ts ./fetch/client/bootReads.e2e.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 10
         env:

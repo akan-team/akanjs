@@ -315,8 +315,12 @@ describe("bootCsr", () => {
     const { BootReads } = await import("../fetch/client/bootReads");
     const pages = { "./_index.tsx": async () => ({ default: () => null }) };
 
+    const drawnAtEnd: number[] = [];
+    const booted = spyOn(BootReads, "booted").mockImplementation(() => void drawnAtEnd.push(drawnRoots.length));
     BootReads.install();
     await bootCsr(pages);
+    expect(drawnAtEnd).toEqual([1]);
+    booted.mockRestore();
     expect(BootReads.sent("https://example.test/api/self", {})).toBeNull();
     await bootCsr(pages, { bootReads: true });
     expect(BootReads.sent("https://example.test/api/self", {})).not.toBeNull();

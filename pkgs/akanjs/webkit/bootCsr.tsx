@@ -42,6 +42,8 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
     if (el) ReactDOM.createRoot(el).render(<RenderFailure error={error} onRetry={() => csrLocation.reload()} />);
     NativeSplash.hide();
     throw error;
+  } finally {
+    EarlyReadsSlot.get()?.booted();
   }
 };
 
