@@ -275,7 +275,7 @@ describe("VerifyPipeline", () => {
     await writeText(path.join(root, "apps/demo/ui/Untouched.tsx"), source.replace("Photo", "Untouched"));
     const applicationRunner = {
       typecheck: async () => undefined,
-      build: async () => ({}),
+      build: async () => ({ artifactDir: path.join(root, "dist/none") }),
     } as unknown as ApplicationRunner;
     const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
 
