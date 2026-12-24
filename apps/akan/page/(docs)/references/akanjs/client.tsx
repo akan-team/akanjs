@@ -2821,17 +2821,17 @@ export default rootLayout()
                   en: (
                     <span>
                       <strong>Split a font with many letters.</strong> With <code>split: "auto"</code> and{" "}
-                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>, a page showing only the app's own text fetches
-                      the first of two files. List letters that arrive as data in <code>subsetText</code>: a page
-                      needing both files shows its first text sooner but downloads a little more in total.
+                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>, a page first fetches Latin and the 1,200 most
+                      common Hangul letters, then a file of rarer ones only when it shows one. The files keep their
+                      names when your text changes. Letters in <code>subsetText</code> join the first file.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>글자가 많은 폰트는 나눕니다.</strong> <code>split: "auto"</code>와{" "}
-                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>를 함께 쓰면 앱 자체의 글만 나오는 페이지는 두
-                      파일 중 첫 파일만 받습니다. 데이터로 들어오는 글자는 <code>subsetText</code>에 적습니다. 두 파일이
-                      다 필요한 페이지는 첫 글자가 더 빨리 보이는 대신 전체로는 조금 더 내려받습니다.
+                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>를 함께 쓰면 페이지는 라틴 문자와 가장 많이 쓰는
+                      한글 1,200자를 먼저 받고, 드문 글자의 파일은 그 글자가 나올 때만 받습니다. 앱의 글이 바뀌어도 파일
+                      이름은 그대로입니다. <code>subsetText</code>의 글자는 첫 파일에 들어갑니다.
                     </span>
                   ),
                 })}
