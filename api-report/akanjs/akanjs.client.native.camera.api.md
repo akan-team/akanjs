@@ -19,7 +19,7 @@ export interface CameraApi {
     }>;
 }
 
-export type PermissionState = "denied" | "granted" | "prompt";
+export type PermissionState = "denied" | "granted" | "prompt" | "prompt-with-rationale";
 
 export interface Photo extends FileRef {
     width?: number;

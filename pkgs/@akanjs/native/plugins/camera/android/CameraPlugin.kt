@@ -24,7 +24,6 @@ import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeVoidReply
 import java.io.File
-import org.json.JSONObject
 
 /**
  * Photo capture without androidx FileProvider (docs/research/android.md §2.8):
@@ -48,23 +47,16 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
     }
 
     override fun checkPermission(reply: AkanNativeReply<CameraCheckPermissionResult>) =
-        resolvePermission(reply, if (declaresCamera) context.permissionState(Manifest.permission.CAMERA) else "granted") {
-            CameraCheckPermissionResult(camera = it)
-        }
+        reply.resolve(CameraCheckPermissionResult(camera = if (declaresCamera) permission() else CameraPermissionState.GRANTED))
 
     override fun requestPermission(reply: AkanNativeReply<CameraRequestPermissionResult>) = withCameraPermission { granted ->
-        resolvePermission(reply, if (granted) "granted" else context.permissionState(Manifest.permission.CAMERA)) {
-            CameraRequestPermissionResult(camera = it)
-        }
+        reply.resolve(CameraRequestPermissionResult(camera = if (granted) CameraPermissionState.GRANTED else permission()))
     }
 
-    /**
-     * permissionState may also answer "prompt-with-rationale" (plugins.md C1), which the spec's
-     * PermissionState does not list: that one still goes out as the plain string.
-     */
-    private fun <T> resolvePermission(reply: AkanNativeReply<T>, state: String, result: (CameraPermissionState) -> T) {
-        val known = CameraPermissionState.entries.firstOrNull { it.json == state }
-        if (known != null) reply.resolve(result(known)) else reply.call.resolve(JSONObject().put("camera", state))
+    /** context.permissionState answers with one of the four AkanNativePermission strings. */
+    private fun permission(): CameraPermissionState {
+        val state = context.permissionState(Manifest.permission.CAMERA)
+        return CameraPermissionState.entries.first { it.json == state }
     }
 
     /**
