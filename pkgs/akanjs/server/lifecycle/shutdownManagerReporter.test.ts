@@ -8,8 +8,10 @@ type ReporterKind = "detached" | "throws" | "rejects" | "ownEndpoint";
 
 const dirs: string[] = [];
 const children: Bun.Subprocess[] = [];
-afterEach(() => {
-  for (const child of children.splice(0)) child.kill("SIGKILL");
+afterEach(async () => {
+  for (const child of children) child.kill("SIGKILL");
+  //? Windows keeps a process's folder from being removed until the process has ended.
+  await Promise.all(children.splice(0).map((child) => child.exited));
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 

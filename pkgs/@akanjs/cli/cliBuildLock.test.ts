@@ -9,6 +9,7 @@ const realRm = fsPromises.rm;
 const inject: {
   beforeMkdir?: (dir: string) => Promise<void>;
   beforeRename?: (from: string) => Promise<void> | void;
+  refusedRename?: (from: string) => void;
   beforeRm?: (target: string) => void;
 } = {};
 mock.module("node:fs/promises", () => ({
@@ -19,7 +20,10 @@ mock.module("node:fs/promises", () => ({
   },
   rename: async (...args: Parameters<typeof fsPromises.rename>) => {
     await inject.beforeRename?.(String(args[0]));
-    return await realRename(...args);
+    return await realRename(...args).catch((error: unknown) => {
+      inject.refusedRename?.(String(args[0]));
+      throw error;
+    });
   },
   rm: async (...args: Parameters<typeof fsPromises.rm>) => {
     inject.beforeRm?.(String(args[0]));
@@ -33,6 +37,7 @@ const roots: string[] = [];
 afterEach(async () => {
   inject.beforeMkdir = undefined;
   inject.beforeRename = undefined;
+  inject.refusedRename = undefined;
   inject.beforeRm = undefined;
   setSystemTime();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -49,11 +54,8 @@ const holdAs = async (lockDir: string, owner: string) => {
 };
 const ownerOf = (lockDir: string) => Bun.file(path.join(lockDir, "owner")).text();
 const ownerPidOf = async (lockDir: string) => (await ownerOf(lockDir)).split("\n")[0];
-const deadPid = async () => {
-  const proc = Bun.spawn([process.execPath, "-e", "0"]);
-  await proc.exited;
-  return proc.pid;
-};
+//? Above every pid a system gives out: the one of a process that has ended may belong to another a moment later.
+const deadPid = 2_147_483_640;
 const letItPoll = () => Bun.sleep(250);
 const fsClockProbed = () => {
   const probed = Promise.withResolvers<void>();
@@ -99,6 +101,11 @@ const mostHoldersOfTwoRacingWaiters = async (lockDir: string) => {
     secondRename.resolve();
     while (!(await ownerOf(lockDir).catch(() => "")).startsWith(`${process.pid}\n`)) await Bun.sleep(5);
   };
+  //? Windows refuses the first one now and then, as the other waiter reads the lock it moves: the race starts over, or
+  //? the second would wait above for a lock nobody has made.
+  inject.refusedRename = (from) => {
+    if (from === lockDir && renames === 1) renames = 0;
+  };
   let holding = 0;
   let most = 0;
   await Promise.all(
@@ -117,7 +124,7 @@ const mostHoldersOfTwoRacingWaiters = async (lockDir: string) => {
 describe("CliBuildLock", () => {
   test("takes over a lock whose owner is gone, and releases only its own", async () => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     const release = await CliBuildLock.acquire(lockDir);
     expect(await ownerPidOf(lockDir)).toBe(`${process.pid}`);
     await holdAs(lockDir, `${process.pid}\nsomeone-else`);
@@ -128,7 +135,7 @@ describe("CliBuildLock", () => {
   test("hands a dead lock to one waiter at a time, however many wait on it", async () => {
     const lockDir = await lockDirIn();
     for (let round = 0; round < 3; round++) {
-      await holdAs(lockDir, `${await deadPid()}\nstale`);
+      await holdAs(lockDir, `${deadPid}\nstale`);
       let holding = 0;
       let most = 0;
       await Promise.all(
@@ -148,20 +155,20 @@ describe("CliBuildLock", () => {
 
   test("keeps a second waiter that judged the same dead lock from moving away the lock the first one made", async () => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     expect(await mostHoldersOfTwoRacingWaiters(lockDir)).toBe(1);
   });
 
   test("ages a removal marker by the filesystem's clock when it runs minutes behind this process's", async () => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     setSystemTime(Date.now() + 200_000);
     expect(await mostHoldersOfTwoRacingWaiters(lockDir)).toBe(1);
   });
 
   test("leaves a lock that a fresh holder took while the waiter was getting to its removal", async () => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     const fresh = `${process.pid}\nfresh\n${Date.now()}`;
     const replaced = Promise.withResolvers<void>();
     inject.beforeMkdir = async (dir) => {
@@ -249,7 +256,7 @@ describe("CliBuildLock", () => {
 
   test("steps past the removal marker of a remover that died holding it, and sweeps old leftovers", async () => {
     const lockDir = await lockDirIn();
-    const stale = `${await deadPid()}\nstale`;
+    const stale = `${deadPid}\nstale`;
     await holdAs(lockDir, stale);
     await mkdir(`${lockDir}.removing-${Bun.hash(stale).toString(36)}.0`);
     await mkdir(`${lockDir}.removed-left-by-a-crash`);
@@ -269,7 +276,7 @@ describe("CliBuildLock", () => {
 
   test("retries a takeover the OS refused to rename, and gives up a refused release without throwing", async () => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     let refusals = 2;
     inject.beforeRename = () => {
       if (refusals-- > 0) throw refusal("EPERM");
@@ -292,7 +299,7 @@ describe("CliBuildLock", () => {
     };
     await expect(CliBuildLock.acquire(lockDir)).rejects.toMatchObject({ code: "EACCES" });
     inject.beforeMkdir = undefined;
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     inject.beforeMkdir = async (dir) => {
       if (dir.includes(".removing-")) throw refusal("ENOSPC");
     };
@@ -345,7 +352,7 @@ describe("CliBuildLock", () => {
 
   test("keeps a takeover whose removal marker the OS would not delete", async () => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     inject.beforeRm = (target) => {
       if (!target.includes(".removing-")) return;
       setSystemTime(Date.now() + 1_000);
@@ -376,7 +383,7 @@ describe("CliBuildLock", () => {
 
   test("tries a dead remover's marker it stepped past only once, and retries only its own", async () => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     const release = await CliBuildLock.acquire(lockDir);
     const ownerToken = await ownerOf(lockDir);
     const markerOf = (attempt: number) => `${lockDir}.removing-${Bun.hash(ownerToken).toString(36)}.${attempt}`;
@@ -400,7 +407,7 @@ describe("CliBuildLock", () => {
 
   test("retries removing the removal marker of a takeover while the OS refuses it for a moment", async () => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     const left = refuseRemovingMarkers(["EBUSY", "EBUSY", "EBUSY"]);
     const release = await CliBuildLock.acquire(lockDir);
     expect(left).toEqual([]);
@@ -453,7 +460,7 @@ describe("CliBuildLock", () => {
 
   test("removes every stale marker its release stepped past", async () => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nstale`);
+    await holdAs(lockDir, `${deadPid}\nstale`);
     const release = await CliBuildLock.acquire(lockDir);
     await mkdir(`${lockDir}.removing-${Bun.hash(await ownerOf(lockDir)).toString(36)}.0`);
     setSystemTime(Date.now() + 121_000);
@@ -532,7 +539,7 @@ describe("CliBuildLock", () => {
     async (_, named) => {
       const hostLine = await hostLineOf(named);
       const lockDir = await lockDirIn();
-      const stale = `${await deadPid()}\nstale`;
+      const stale = `${deadPid}\nstale`;
       await holdAs(lockDir, stale);
       const marker = `${lockDir}.removing-${Bun.hash(stale).toString(36)}.0`;
       await holdAs(marker, `${process.pid}${hostLine}`);
@@ -544,7 +551,7 @@ describe("CliBuildLock", () => {
       await probed;
       await letItPoll();
       expect(await ownerOf(lockDir)).toBe(stale);
-      await Bun.write(path.join(marker, "owner"), `${await deadPid()}${hostLine}`);
+      await Bun.write(path.join(marker, "owner"), `${deadPid}${hostLine}`);
       const release = await acquired;
       expect(await ownerPidOf(lockDir)).toBe(`${process.pid}`);
       await release();
@@ -554,7 +561,7 @@ describe("CliBuildLock", () => {
 
   test.each(hostLines)("takes over at once the lock of a holder that is gone and %s", async (_, named) => {
     const lockDir = await lockDirIn();
-    await holdAs(lockDir, `${await deadPid()}\nheld\n${Date.now()}${await hostLineOf(named)}`);
+    await holdAs(lockDir, `${deadPid}\nheld\n${Date.now()}${await hostLineOf(named)}`);
     const release = await CliBuildLock.acquire(lockDir);
     expect(await ownerPidOf(lockDir)).toBe(`${process.pid}`);
     await release();
@@ -562,7 +569,7 @@ describe("CliBuildLock", () => {
 
   test("waits out the lease of a lock whose holder names another host, though no process has its pid here", async () => {
     const lockDir = await lockDirIn();
-    const remote = `${await deadPid()}\nremote\n${Date.now()}\nanother-host`;
+    const remote = `${deadPid}\nremote\n${Date.now()}\nanother-host`;
     await holdAs(lockDir, remote);
     const acquired = CliBuildLock.acquire(lockDir);
     await letItPoll();
@@ -577,10 +584,10 @@ describe("CliBuildLock", () => {
 
   test("waits on a remover's marker that names another host, though no process has its pid here", async () => {
     const lockDir = await lockDirIn();
-    const stale = `${await deadPid()}\nstale`;
+    const stale = `${deadPid}\nstale`;
     await holdAs(lockDir, stale);
     const marker = `${lockDir}.removing-${Bun.hash(stale).toString(36)}.0`;
-    await holdAs(marker, `${await deadPid()}\nanother-host`);
+    await holdAs(marker, `${deadPid}\nanother-host`);
     const probed = fsClockProbed();
     inject.beforeMkdir = async (dir) => {
       if (dir.includes(".clock-")) throw refusal("ENOSPC");
