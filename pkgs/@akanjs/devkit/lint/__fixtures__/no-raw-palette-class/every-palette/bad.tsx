@@ -20,3 +20,13 @@ export const Purple = () => <div className="bg-purple-500" />; // @flag
 export const Fuchsia = () => <div className="bg-fuchsia-500" />; // @flag
 export const Pink = () => <div className="bg-pink-500" />; // @flag
 export const Rose = () => <div className="bg-rose-500" />; // @flag
+export const Mauve = () => <div className="bg-mauve-500" />; // @flag
+export const Olive = () => <div className="text-olive-600" />; // @flag
+export const Mist = () => <div className="hover:bg-mist-100" />; // @flag
+export const Taupe = () => <div className="border-taupe-300" />; // @flag
+export const InsetRing = () => <div className="inset-ring-red-500" />; // @flag
+export const DropShadow = () => <div className="drop-shadow-red-500/40" />; // @flag
+export const TextShadow = () => <div className="text-shadow-red-500" />; // @flag
+export const MaskStop = () => <div className="mask-b-from-red-500" />; // @flag
+export const ScrollbarThumb = () => <div className="scrollbar-thumb-red-500" />; // @flag
+export const BlockBorder = () => <div className="border-bs-red-500" />; // @flag
