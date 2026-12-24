@@ -12,6 +12,7 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { MemberReads } from "./members/MemberReads";
 import { QueryScope } from "./QueryScope";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
@@ -29,6 +30,7 @@ class RouteInput extends via((f) => ({
   room: f(ID),
   kind: f(String),
   dueAt: f(Int),
+  tags: f([String]),
   card: f(RouteCard).optional(),
 })) {}
 class RouteObject extends via(RouteInput, () => ({})) {}
@@ -66,6 +68,7 @@ const schema = new DocumentSchema()
     { name: "byRoomOwner", where: { "card.owner": q.ne(null) } },
   )
   .index({ removedAt: 1, "card.owner": 1 }, { name: "byToldOwner", where: { "card.isTold": true } })
+  .index({ removedAt: 1, tags: 1 }, { where: { "card.owner": q.ne(null) } })
   .index({ "card.state": 1, dueAt: 1 }, { name: "byState" });
 
 const rowCount = 6000;
@@ -75,6 +78,7 @@ const docOf = (idx: number) => ({
   room: idx % 3 ? "main" : idx % 4 ? "side" : `r${idx % 60}`,
   kind: idx % 7 ? "chat" : "note",
   dueAt: (idx * 3571) % rowCount,
+  tags: idx % 100 === 21 ? ["late", "all"] : ["all"],
   ...(idx % 4 === 1 && {
     card: { owner: `u${(idx >> 2) % 40}`, state: idx === 5 ? "lost" : states[(idx >> 2) % 3], isTold: idx % 8 === 1 },
   }),
@@ -165,14 +169,35 @@ const describeDriver = (kind: SqlDriverKind) => {
       await driver?.close();
     });
 
+    const late: DocumentQuery = { tags: "late", "card.owner": q.oneOf(["u5", "u15"]) };
+    const tagged: Routed[] = [
+      ["an element beside an owner", "tags", late, latest],
+      ["the same in a room", "tags", { ...late, org: "o0", room: "main", "card.state": q.oneOf(states) }, latest],
+      ["an element of every row", "tags", { tags: "all", org: "o0", room: "side", "card.owner": "u7" }, latest],
+    ];
     test("holds the rows, in the order, one statement has", async () => {
-      for (const [name, , query, { sort }] of [...inOrder, ...found])
+      for (const [name, , query, { sort }] of [...inOrder, ...found, ...tagged])
         for (const page of [{ limit: 5 }, { limit: 20, skip: 10 }, {}]) {
           const listed = await store.findIds(query, { sort, ...page });
-          const race = spyOn(QueryScope.prototype, "raceOf").mockReturnValue(null);
-          const plain = await store.findIds(query, { sort, ...page }).finally(() => race.mockRestore());
+          const spies = [
+            spyOn(QueryScope.prototype, "raceOf").mockReturnValue(null),
+            spyOn(MemberReads.prototype, "list").mockResolvedValue(null),
+          ];
+          const plain = await store.findIds(query, { sort, ...page }).finally(() => {
+            for (const spy of spies) spy.mockRestore();
+          });
           expect([name, page, listed]).toEqual([name, page, plain]);
         }
+    });
+
+    test("is the one on a list field that leaves out empty rows, for a filter that asks a value", async () => {
+      expect(await store.count(late)).toBe((await store.findIds(late)).length);
+      for (const run of [() => store.find(late, latest), () => store.count(late)]) {
+        const sent = await sentQueries(driver, run);
+        expect(await queryPlanOf(driver, sent[sent.length - 1])).toContain("_has_routeRow_tags");
+      }
+      const others = await sentQueries(driver, async () => await store.find({ tags: "late" }, latest));
+      expect(others.map(({ sql }) => sql).join()).not.toContain("_has_routeRow_tags");
     });
 
     if (kind !== "sqlite") return;
