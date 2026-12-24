@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RotatingLogWriter } from "./rotatingLogWriter";
@@ -100,6 +100,68 @@ describe("RotatingLogWriter", () => {
     expect(RotatingLogWriter.fileMode("680", warn)).toBe(0o600);
     expect(RotatingLogWriter.fileMode("rw-r--r--", warn)).toBe(0o600);
     expect(warnings).toHaveLength(2);
+  });
+
+  const read = async (name: string) => await readFile(join(tmp, name), "utf8");
+
+  test("keeps the order of lines that come faster than they are written, and splits them at the size limit", async () => {
+    const now = () => new Date(2026, 4, 25, 10);
+    const writer = new RotatingLogWriter({ logDir: tmp, ...akanApp, maxSizeBytes: 1_000, now });
+    const lines = Array.from({ length: 300 }, (_, index) => `한글 ${index}\n`);
+    for (const line of lines) writer.write("gateway", line);
+    await writer.close();
+
+    const names = (await readdir(tmp)).sort();
+    expect(names.length).toBeGreaterThan(2);
+    expect((await Promise.all(names.map(read))).join("")).toBe(lines.join(""));
+    for (const name of names) expect((await stat(join(tmp, name))).size).toBeLessThanOrEqual(1_000);
+  });
+
+  test("writes again once its folder can be made, and tells of the lines lost before that in two warnings", async () => {
+    const warnings: string[] = [];
+    const logDir = join(tmp, "blocked", "logs");
+    await writeFile(join(tmp, "blocked"), "a file where the folder goes");
+    const writer = new RotatingLogWriter({ logDir, ...akanApp, warn: (message) => void warnings.push(message) });
+    for (const line of ["1\n", "2\n", "3\n"]) {
+      writer.write("gateway", line);
+      await Bun.sleep(20);
+    }
+    expect(warnings).toHaveLength(1);
+
+    await rm(join(tmp, "blocked"));
+    writer.write("gateway", "4\n");
+    await writer.close();
+    expect(await Promise.all((await readdir(logDir)).map((name) => readFile(join(logDir, name), "utf8")))).toEqual([
+      "4\n",
+    ]);
+    expect(warnings.map((message) => Number(/(\d+) log lines?/.exec(message)?.[1]))).toEqual([1, 2]);
+  });
+
+  test("writes again after its folder was removed under it", async () => {
+    const warnings: string[] = [];
+    const logDir = join(tmp, "logs");
+    const writer = new RotatingLogWriter({ logDir, ...akanApp, warn: (message) => void warnings.push(message) });
+    writer.write("gateway", "1\n");
+    await writer.close();
+    await rm(logDir, { recursive: true });
+    writer.write("gateway", "2\n");
+    await writer.close();
+    writer.write("gateway", "3\n");
+    await writer.close();
+    expect(await Promise.all((await readdir(logDir)).map((name) => readFile(join(logDir, name), "utf8")))).toEqual([
+      "3\n",
+    ]);
+    expect(warnings).toHaveLength(1);
+  });
+
+  test("holds no more than its limit while lines come faster than they are written, and counts the rest", async () => {
+    const warnings: string[] = [];
+    const warn = (message: string) => void warnings.push(message);
+    const writer = new RotatingLogWriter({ logDir: tmp, ...akanApp, maxWaitingBytes: 100, warn });
+    for (let index = 0; index < 50; index += 1) writer.write("gateway", "123456789\n");
+    await writer.close();
+    expect((await Promise.all((await readdir(tmp)).map(read))).join("")).toBe("123456789\n".repeat(10));
+    expect(warnings.map((message) => Number(/(\d+) log lines?/.exec(message)?.[1]))).toEqual([1, 39]);
   });
 
   test("keeps retention per process key", async () => {
