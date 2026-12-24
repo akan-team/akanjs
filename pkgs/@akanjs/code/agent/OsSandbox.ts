@@ -139,6 +139,7 @@ export class OsSandbox {
   static readonly seatbeltBinary = "/usr/bin/sandbox-exec";
   static readonly #tempMountRefs = new Map<string, number>();
   static #exitHooked: boolean = false;
+  static #darwinUserTemp: string[] | undefined;
 
   static #retainMountpoint(mp: string) {
     const key = path.resolve(mp);
@@ -203,11 +204,22 @@ export class OsSandbox {
     return [...hidden];
   }
 
+  //? macOS `mktemp` ignores TMPDIR and always writes here, so a shell with its own TMPDIR would lose it.
+  static #darwinUserTempDirs(): string[] {
+    if (process.platform !== "darwin") return [];
+    OsSandbox.#darwinUserTemp ??= [
+      Bun.spawnSync(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], { stderr: "ignore" }).stdout.toString().trim(),
+    ].filter((dir) => path.isAbsolute(dir));
+    return OsSandbox.#darwinUserTemp;
+  }
+
   static buildSeatbeltProfile(options: OsSandboxOptions): string {
     const deniedReads = expandCanonical(OsSandbox.hiddenPaths(options.deny, options.home));
     const roots = [options.workspaceRoot, ...(options.writableDirs ?? [])];
     const writable =
-      options.mode === "workspace-write" ? expandCanonical([...roots, "/tmp", "/private/tmp", tmpdir()]) : [];
+      options.mode === "workspace-write"
+        ? expandCanonical([...roots, "/tmp", "/private/tmp", tmpdir(), ...OsSandbox.#darwinUserTempDirs()])
+        : [];
     const gitProtected = options.mode === "workspace-write" ? resolveGitProtectedPaths(roots) : [];
     const lines = [
       "(version 1)",
