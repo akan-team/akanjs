@@ -1,0 +1,154 @@
+//? Chromium names the `import()` target, and Firefox the module that failed to fetch (115 named the target). WebKit
+//? names none, but words only a failed fetch this way: its syntax, link, MIME and evaluation errors read otherwise.
+const namedFetchFailure =
+  /^(?:Failed to fetch dynamically imported module|error loading dynamically imported module): \S+$/;
+export const unnamedFetchFailure = "Importing a module script failed.";
+//? A CSR document under a host's path loads its scripts from under that path.
+const builtScriptPath = /\/_akan\/(?:client|csr)\//;
+export const ownScriptUrlOf = (href: string): URL | null => {
+  try {
+    const url = new URL(href);
+    return url.origin === window.location.origin && builtScriptPath.test(url.pathname) ? url : null;
+  } catch {
+    return null;
+  }
+};
+//? A module fetch that failed records an empty body. Chromium and Firefox give its status; WebKit gives none and
+//? records a cache hit, memory or disk, with an empty body too, but only an answered fetch sets `responseStart`
+//? there. A served empty chunk passes in WebKit and probes 200. Safari before 16.4 gives no body size and lists none.
+//? An observer: `getEntriesByType` stops at 250 entries.
+const maxFallbackProbes = 4;
+//? WebKit does not fetch a module that failed again, so a chunk dropped here is never listed again: a 404 stays, as its
+//? reload can still be skipped, and one whose probe fails or answers another error status stays for three probes.
+const maxUnansweredProbes = 3;
+const failedChunkFetches = new Map<string, number>();
+const noteFailedChunkFetches = (entries: PerformanceEntryList): void => {
+  for (const entry of entries as PerformanceResourceTiming[]) {
+    const answeredAsFailed =
+      entry.responseStatus === undefined
+        ? entry.responseStart > 0
+        : !(entry.responseStatus >= 200 && entry.responseStatus < 300);
+    const failed = entry.decodedBodySize === 0 && entry.initiatorType !== "fetch" && answeredAsFailed;
+    const url = failed ? ownScriptUrlOf(entry.name) : null;
+    //? Bun writes the stylesheets and fonts client code imports under `/_akan/client/` too.
+    if (!url?.pathname.endsWith(".js")) continue;
+    failedChunkFetches.delete(url.href);
+    failedChunkFetches.set(url.href, 0);
+  }
+  for (const url of failedChunkFetches.keys())
+    if (failedChunkFetches.size > maxFallbackProbes) failedChunkFetches.delete(url);
+};
+let loadedPathname: string | null = null;
+let chunkFetchObserver: PerformanceObserver | null = null;
+/** Called once, as the page's first script loads: what later says whether a script of this document is gone. */
+export const watchChunkFetches = (): void => {
+  loadedPathname = window.location.pathname;
+  try {
+    chunkFetchObserver = new PerformanceObserver((list) => noteFailedChunkFetches(list.getEntries()));
+    chunkFetchObserver.observe({ type: "resource", buffered: true });
+  } catch {
+    chunkFetchObserver = null;
+  }
+};
+export const fallbackChunksFor = (named: string | null): string[] => {
+  noteFailedChunkFetches(chunkFetchObserver?.takeRecords() ?? []);
+  return [...failedChunkFetches.keys()].filter((url) => url !== named);
+};
+const settleFailedChunkFetch = (url: string, status: number | null): void => {
+  const unanswered = failedChunkFetches.get(url);
+  if (unanswered === undefined || status === 404) return;
+  if ((status !== null && status < 400) || unanswered + 1 >= maxUnansweredProbes) failedChunkFetches.delete(url);
+  else failedChunkFetches.set(url, unanswered + 1);
+};
+const probesOut = new Map<string, Promise<number | null>>();
+const probeDeadlineMs = 10_000;
+export const statusOf = (url: string): Promise<number | null> => {
+  const out = probesOut.get(url);
+  if (out) return out;
+  //? Not `AbortSignal.timeout`: Chromium before 103, Safari before 16 and Firefox before 100 lack it.
+  const deadline = new AbortController();
+  setTimeout(() => deadline.abort(), probeDeadlineMs);
+  const probe = fetch(url, { method: "HEAD", cache: "no-store", signal: deadline.signal })
+    .then(
+      ({ status }) => status,
+      () => null,
+    )
+    .then((status) => {
+      probesOut.delete(url);
+      settleFailedChunkFetch(url, status);
+      return status;
+    });
+  probesOut.set(url, probe);
+  return probe;
+};
+
+//? Per tab and synchronous, which akanjs/client `storage` (localStorage, async) is not; unrecorded, it never reloads.
+const chunkReloadsKey = "akan.rsc.chunkReloads";
+const claimedChunkReloads = (): string[] => JSON.parse(sessionStorage.getItem(chunkReloadsKey) ?? "[]") as string[];
+const isChunkReloadClaimed = (chunkId: string): boolean => {
+  try {
+    return claimedChunkReloads().includes(chunkId);
+  } catch {
+    return false;
+  }
+};
+export function claimChunkReload(chunkId: string): boolean {
+  try {
+    const reloaded = claimedChunkReloads();
+    if (reloaded.includes(chunkId)) return false;
+    sessionStorage.setItem(chunkReloadsKey, JSON.stringify([...reloaded, chunkId].slice(-32)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+//? The first 404 whose reload is not claimed yet: a claimed one, a chunk a reload did not fix, would shadow any other.
+const unclaimedGoneKey = (urls: string[], keyOf: (url: string) => string): Promise<string | undefined> =>
+  new Promise((resolve) => {
+    let unsettled = urls.length;
+    if (!unsettled) resolve(undefined);
+    for (const url of urls)
+      void statusOf(url).then((status) => {
+        unsettled -= 1;
+        if (status === 404 && !isChunkReloadClaimed(keyOf(url))) resolve(keyOf(url));
+        else if (!unsettled) resolve(undefined);
+      });
+  });
+//? The reload list alone cannot stop a 404 a reload does not fix: each load would claim the next chunk, and past 32
+//? the first again. That loop stays on the path the reload loaded, which a refresh or a shallow update keeps, so after
+//? any reload, the user's or `Reconnect`'s too, only a page navigation to another path probes again.
+const onReloadedPath = () =>
+  window.location.pathname === loadedPathname &&
+  (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+//? A document navigation the router never sees (a plain link, a form post, `location.assign`) fires one of these; they
+//? are heard only while the probe is out, since a `beforeunload` listener used to keep a page out of the bfcache.
+const unloadEvents = ["beforeunload", "pagehide"] as const;
+export const namedChunkOf = (message: string): string | null =>
+  namedFetchFailure.test(message) ? (ownScriptUrlOf(message.slice(message.lastIndexOf(" ") + 1))?.href ?? null) : null;
+
+/** Whether a failure reads as a script's failed fetch, on a page a document load may still help. */
+export const mayBeGoneChunk = (error: unknown): error is TypeError =>
+  error instanceof TypeError &&
+  navigator.onLine &&
+  (!!namedChunkOf(error.message) || error.message === unnamedFetchFailure) &&
+  !onReloadedPath();
+
+//? Only a 404 says this origin no longer serves the chunk; a network failure, a blocked request or a 5xx can pass. A
+//? named chunk that is served can import a gone one statically, which only the page's failed fetches name.
+/** What `claimChunkReload` counts the gone script behind `error` by; null for any other failure, or once claimed. */
+export const goneChunkKeyOf = async (error: unknown): Promise<string | null> => {
+  if (!mayBeGoneChunk(error)) return null;
+  const { message } = error;
+  const named = namedChunkOf(message);
+  let unloading = false;
+  const unload = () => {
+    unloading = true;
+  };
+  for (const type of unloadEvents) window.addEventListener(type, unload);
+  const key =
+    (await unclaimedGoneKey(named ? [named] : [], () => `import() ${message}`)) ??
+    (await unclaimedGoneKey(fallbackChunksFor(named), (gone) => `import() ${message} ${gone}`));
+  for (const type of unloadEvents) window.removeEventListener(type, unload);
+  return key && !unloading ? key : null;
+};

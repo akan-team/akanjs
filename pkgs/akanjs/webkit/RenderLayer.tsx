@@ -32,6 +32,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { RenderFailure } from "./RenderFailure";
 import { useFetch } from "./useFetch";
 import { usePageActivity } from "./usePageActivity";
+import { useShownFailure } from "./useShownFailure";
 
 //? An async render's output is kept between renders, so it is handed a stable outlet rather than the layer below:
 //? an element baked into kept output would pin the params it was made with.
@@ -197,7 +198,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
     };
   }, [record]);
   const isSyncDrawn = !isAsyncRender && (!guarded || isSyncAdmitted);
-  const failure = renderedRef.current?.failure;
+  const failure = useShownFailure(renderedRef.current?.failure, activity);
   const isRefused = isRefusedAt(renderedRef.current, locationId, fulfilled);
   const drawn = isAsyncRender || isRefused ? null : drawnPropsRef.current?.props;
   //? Run again after a refusal, it waits for its own answer like any first run, so a page drawn ahead is not taken

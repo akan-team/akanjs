@@ -4,6 +4,7 @@ import { createFromReadableStream } from "react-server-dom-webpack/client.browse
 import { AkanError } from "../../base/akanError";
 import { csrLocation } from "../../client/csrLocation";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { claimChunkReload } from "../../client/goneChunk";
 import { pageErrorReporter } from "../../client/pageErrorReporter";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
@@ -33,7 +34,6 @@ import { normalizeHref, pageKeyOf, RscClientCache, withoutHash } from "./rscClie
 import {
   type ChunkNavigation,
   chunkRecorderOf,
-  claimChunkReload,
   ifLazyChunkGone,
   isBuildBundle,
   isLinkFailure,
