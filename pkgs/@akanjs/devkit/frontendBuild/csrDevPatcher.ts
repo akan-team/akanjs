@@ -514,16 +514,20 @@ export class CsrDevPatcher {
   ): Promise<Set<string>> {
     const { paths } = this.#bundler;
     const changed = new Set<string>(graph.pending.filter((id) => graph.modules[id]));
-    for (const file of changedFiles) {
-      const id = paths.idOf(file);
-      if (graph.modules[id]) changed.add(id);
-    }
+    const saved = new Set(changedFiles.map((file) => paths.idOf(file)));
+    for (const id of saved) if (graph.modules[id]) changed.add(id);
     for (const id of this.#shadowedImporters(graph, changedFiles)) changed.add(id);
     // Stat, not trust: a save made while CSR was unarmed, or a build that failed, never reached this graph. The hash
     // settles it because route discovery rewrites the generated layout wrappers, touching them on every call.
     for (const [id, module] of Object.entries(graph.modules)) {
       if (module.vendor || changed.has(id)) continue;
       const file = paths.fileOf(id);
+      const holdsStale = ([data, mtimeMs]: [string, number]) =>
+        saved.has(data) || CsrDevPaths.mtimeOf(paths.fileOf(data)) !== mtimeMs;
+      if (Object.entries(module.data ?? {}).some(holdsStale)) {
+        changed.add(id);
+        continue;
+      }
       if (CsrDevPaths.mtimeOf(file) === module.mtimeMs) continue;
       if ((await CsrDevPaths.hashOf(file)) !== module.hash) changed.add(id);
     }
