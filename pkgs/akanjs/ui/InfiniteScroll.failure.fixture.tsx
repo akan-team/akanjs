@@ -1,3 +1,4 @@
+"use client";
 import "../test/registerDom";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";

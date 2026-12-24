@@ -1,6 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, mock, test } from "bun:test";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, useState } from "react";
 import type { AgentRunner, AgentSession, ChatMessage, MessageAttachment, ToolCallRequest } from "use-agentic";
 import { l, mount as mountNode, setTestEnv } from "../testHelpers.fixture";
 import type { ChatProps } from "./Chat";
@@ -1571,16 +1571,24 @@ describe("Agent.Chat", () => {
       new lib.AgenticSurface(),
       scripted({ toolCall: { id: "q1", name: "askUser", args: { question: "Which theme?", choices: ["Dark"] } } }),
     );
+    const Header = () => {
+      const [open, setOpen] = useState(true);
+      return (
+        <Modal
+          confirmClose
+          onCancel={() => {
+            onCancel();
+            setOpen(false);
+          }}
+          open={open}
+        >
+          <input aria-label="modal field" />
+        </Modal>
+      );
+    };
     const { container, unmount } = mount(
       <lib.AgentProvider session={session}>
-        <DefaultChat
-          defaultOpen
-          header={
-            <Modal confirmClose onCancel={onCancel} open>
-              <input aria-label="modal field" />
-            </Modal>
-          }
-        />
+        <DefaultChat defaultOpen header={<Header />} />
       </lib.AgentProvider>,
     );
     try {
