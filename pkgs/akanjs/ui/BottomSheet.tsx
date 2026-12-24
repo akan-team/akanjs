@@ -13,13 +13,16 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { BiX } from "react-icons/bi";
+import { prefersReducedMotion } from "../webkit/prefersReducedMotion";
 import { animated } from "./animated";
 import { buttonRecipe } from "./Button";
 import { FieldNamingProvider, noFieldNaming } from "./controlName";
 import { keepTabInside, useFocusInside } from "./focusables";
 import { OverlayPortalProvider, overlayZ, useOverlayLayerProps, useOverlayPortal } from "./overlayLayer";
+import { PressSlot } from "./PressSlot";
 import { SheetHandle } from "./SheetHandle";
 import { useDismissDrag } from "./useDismissDrag";
+import { useKeyboardInset } from "./useKeyboardInset";
 
 interface BottomSheetProps {
   className?: string;
@@ -79,8 +82,10 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
     }: BottomSheetProps,
     bottomSheetRef,
   ) => {
+    const { l } = usePage();
     const ref = useRef<HTMLDivElement>(null);
     const shown = useRef(false);
+    const keyboardInset = useKeyboardInset(ref);
     const portal = useOverlayPortal();
     const overlayLayerProps = useOverlayLayerProps(true);
     //? It portals out of its page, so the `inert` on a page the CSR stack keeps drawn underneath never reaches it.
@@ -95,12 +100,17 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
 
     const show = async () => {
       shown.current = true;
-      await Promise.all(api.start({ y: 0, opacity: 1, immediate: false, config: config.default }));
+      await Promise.all(api.start({ y: 0, opacity: 1, immediate: prefersReducedMotion(), config: config.default }));
     };
     const hide = async () => {
       // Clamped: an overshoot past the edge would flicker the parked sheet's visibility.
       await Promise.all(
-        api.start({ y: PARKED, opacity: 0, immediate: false, config: { ...config.stiff, velocity: 0, clamp: true } }),
+        api.start({
+          y: PARKED,
+          opacity: 0,
+          immediate: prefersReducedMotion(),
+          config: { ...config.stiff, velocity: 0, clamp: true },
+        }),
       );
     };
     //? The person's dismissal; `open` alone decides what is drawn, so a controlled sheet hides once its parent agrees.
@@ -141,11 +151,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
     return (
       <>
         {driver}
-        {trigger ? (
-          <div className="contents" onClick={() => setSelfOpen(true)}>
-            {trigger}
-          </div>
-        ) : null}
+        {trigger ? <PressSlot onClick={() => setSelfOpen(true)}>{trigger}</PressSlot> : null}
         {portal
           ? createPortal(
               // Sized by nothing, so it catches no click; an overlay opened in the sheet lands here, above the panel.
@@ -165,6 +171,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
                   style={{
                     translateY: y.to((value) => `${value}%`),
                     visibility: y.to((value) => (value < PARKED ? "inherit" : "hidden")),
+                    ...keyboardInset,
                   }}
                   role={isOpen ? "dialog" : undefined}
                   aria-modal={isOpen || undefined}
@@ -182,14 +189,14 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
                   <OverlayPortalProvider value={root}>
                     {header ??
                       (type === "half" ? (
-                        <SheetHandle {...bind()} className="cursor-grab touch-pan-y py-3">
+                        <SheetHandle {...bind()} className="cursor-grab touch-none py-3">
                           {handle}
                         </SheetHandle>
                       ) : (
                         <div className="flex shrink-0 justify-end p-2">
-                          <div className="contents" onClick={dismiss}>
+                          <PressSlot label={l("base.close")} onClick={dismiss}>
                             {close ?? <CloseButton />}
-                          </div>
+                          </PressSlot>
                         </div>
                       ))}
                     <div
