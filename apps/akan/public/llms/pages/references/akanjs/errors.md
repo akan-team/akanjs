@@ -330,7 +330,7 @@ Codes
 
 - RscRouteNotFound (404, answers code and status, server/browser/rscMoveErrors.ts): routeNotFound
 
-- AkanError (502, answers code and status, base/akanError.ts): rscFetchFailed
+- RscFetchFailed (502, answers code and status, server/browser/rscMoveErrors.ts): rscFetchFailed
 
 - RscRedirectNavigationStarted (303, answers code and status, server/browser/rscMoveErrors.ts): rscRedirectStarted
 
