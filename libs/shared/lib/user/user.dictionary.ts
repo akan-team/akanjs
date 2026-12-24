@@ -784,7 +784,7 @@ export const dictionary = modelDictionary(["en", "ko"])
     setNewPassword: ["Set password", "비밀번호 설정"],
     deleteLoading: ["Deleting...", "삭제중..."],
     deleteSuccess: ["Deleted", "삭제되었습니다."],
-    leaveSuccess: ["Leaved", "탈퇴되었습니다."],
+    leaveSuccess: ["Your account has been deleted.", "탈퇴되었습니다."],
     noUserWithPhoneError: [
       "No user with the phone number exists.",
       "해당 휴대폰 번호를 가진 사용자가 존재하지 않습니다.",
