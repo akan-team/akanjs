@@ -6,7 +6,7 @@ import { TextFieldPathSet } from "./textFieldPathSet";
 export const textFieldRoles = ["title", "desc", "tag", "thumb", "filter"] as const;
 export type TextFieldRole = (typeof textFieldRoles)[number];
 
-//? The checks are a server's: a page's bundle, which alone has `AKAN_BUNDLE_COMMAND` set, leaves them out.
+//? The checks are a server's: a page's bundle and the page worker's, which have `AKAN_BUNDLE_COMMAND` set, leave them out.
 export class TextFieldPaths extends TextFieldPathSet {
   readonly children = new TextFieldPathSet();
 

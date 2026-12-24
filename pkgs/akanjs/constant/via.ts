@@ -73,7 +73,7 @@ const toFieldObject = (fieldMap: FieldInfoObject): FieldObject =>
   Object.fromEntries(
     Object.entries(fieldMap).map(([key, info]) => {
       const built = info.toField() as ConstantField;
-      //? The server refuses a wrong declaration: a page's bundle, which alone has this set, leaves the checks out.
+      //? The server refuses a wrong declaration: a page's bundle and the page worker's, which have this set, leave the checks out.
       if (!process.env.AKAN_BUNDLE_COMMAND) assertStorable(key, built);
       return [key, built];
     }),

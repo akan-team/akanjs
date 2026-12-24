@@ -591,6 +591,8 @@ export class ApplicationBuildRunner {
           ...backendConfig,
           entrypoints: [this.#resolveRscWorkerBuildEntry()],
           conditions: ["react-server"],
+          //? The server has checked every model by the time it starts this worker, which leaves the checks out as a page does.
+          define: { ...sharedConfig.define, "process.env.AKAN_BUNDLE_COMMAND": JSON.stringify("build") },
         })
       : null;
     const consoleRuntimeResult = await this.#buildOrThrow("console-runtime", {

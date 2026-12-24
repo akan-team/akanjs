@@ -25,7 +25,7 @@ export class ConstantRegistry {
   static modelRefNameMap = new Map<Cls, string>();
   //? The app or lib that registered each entry, first registrant first: an app extending a lib model reads `["shared", "shop"]`.
   static origin = new Map<`${ConstantOriginKind}:${string}`, string[]>();
-  //? Only a server's start asks about these, so a page's bundle, which alone has this set, leaves them out.
+  //? Only a server's start asks about these, so a page's bundle and the page worker's, which have this set, leave them out.
   static readonly #claims = process.env.AKAN_BUNDLE_COMMAND ? null : new RefNameClaims();
   //? A registration piece and the whole `cnst.ts` can both run in one tab; a repeat must not displace an app's extension.
   //? One exports object can register several names, and a name can come again with other classes: neither is a repeat.
