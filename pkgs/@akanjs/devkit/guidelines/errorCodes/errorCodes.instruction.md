@@ -95,7 +95,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `routeArgInvalid` | 500 | `RouteArgError` | no | yes | `client/route/routeArgs.ts` |
 | `routeArgPending` | 500 | `RouteArgPending` | no | yes | `client/route/routeArgs.ts` |
 | `routeNotFound` | 404 | `RscRouteNotFound` | no | yes | `server/browser/rscMoveErrors.ts` |
-| `rscFetchFailed` | 502 | `AkanError` | no | yes | `base/akanError.ts` |
+| `rscFetchFailed` | 502 | `RscFetchFailed` | no | yes | `server/browser/rscMoveErrors.ts` |
 | `rscRedirectStarted` | 303 | `RscRedirectNavigationStarted` | no | yes | `server/browser/rscMoveErrors.ts` |
 | `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `ssrDevRegistryMissing`, `ssrDevScriptLoadFailed` | 500 | `SsrDevShimError` | no | yes | `server/hmr/browser/ssrDevShimError.ts` |

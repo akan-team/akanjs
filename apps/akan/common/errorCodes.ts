@@ -939,10 +939,10 @@ export const errorCodes: ErrorCodeData = {
       codes: ["rscFetchFailed"],
       byStatus: false,
       statusCode: 502,
-      error: "AkanError",
+      error: "RscFetchFailed",
       forwarded: false,
       wire: true,
-      file: "base/akanError.ts",
+      file: "server/browser/rscMoveErrors.ts",
     },
     {
       codes: ["rscRedirectStarted"],
