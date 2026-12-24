@@ -2,7 +2,7 @@ name: Nightly end-to-end
 
 # The suites a flag gates out of `akan test`, because each boots a dev server, a browser or a probe process. They run
 # here and not in ci.yml, which npm-publish.yml calls before every rc: a slow or host-sensitive suite never holds a
-# pull request or a release.
+# pull request or a release. The browser job of ci.yml runs two short ones for pull requests too.
 on:
   schedule:
     - cron: "30 18 * * *"
