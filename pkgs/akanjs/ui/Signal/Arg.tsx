@@ -3,11 +3,11 @@ import { type Dayjs, type DefaultPrimitiveName, PrimitiveRegistry, type Primitiv
 import { usePage } from "akanjs/client";
 import { type ConstantCls, ConstantRegistry } from "akanjs/constant";
 import type { SerializedArg } from "akanjs/signal";
-import { st } from "akanjs/store";
 import { type ChangeEvent, type ReactNode, useId } from "react";
 import { AiOutlineDelete, AiOutlinePlus } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
 import { FieldNamingProvider, FieldPart, useControlName } from "../controlName";
+import { Copy } from "../Copy";
 import { DatePicker } from "../DatePicker";
 import { Input } from "../Input";
 import { dictText, docDash, docUi } from "../Reference";
@@ -70,14 +70,6 @@ interface ArgTableProps {
 const ArgTable = ({ refName, endpointKey, args }: ArgTableProps) => {
   const { l, lang } = usePage();
   useApiDescriptions(lang);
-  const onCopy = (text: string) => {
-    void navigator.clipboard.writeText(text);
-    st.do.showMessage({
-      content: l.trans({ ko: "클립보드에 복사되었습니다.", en: "Copied to clipboard." }),
-      type: "success",
-      duration: 3,
-    });
-  };
   return (
     <table className={docUi.tableClass}>
       <thead>
@@ -108,15 +100,14 @@ const ArgTable = ({ refName, endpointKey, args }: ArgTableProps) => {
                   <div className="flex max-w-56 flex-wrap gap-1">
                     {argEnum.map((opt, idx) => (
                       <Tooltip content={l._(`${arg.enum}.${opt}`)} key={idx} variant="primary">
-                        <button
-                          className={buttonRecipe({ variant: "outline", size: "xs" }, "font-mono")}
-                          onClick={() => {
-                            onCopy(opt.toString());
-                          }}
-                          type="button"
-                        >
-                          {opt}
-                        </button>
+                        <Copy text={opt.toString()}>
+                          <button
+                            className={buttonRecipe({ variant: "outline", size: "xs" }, "font-mono")}
+                            type="button"
+                          >
+                            {opt}
+                          </button>
+                        </Copy>
                       </Tooltip>
                     ))}
                   </div>

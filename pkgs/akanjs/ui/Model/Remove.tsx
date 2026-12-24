@@ -3,11 +3,12 @@ import { cn, msg, router, usePage } from "akanjs/client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { AiOutlineDelete } from "react-icons/ai";
 
 import { agentAttrs } from "../agentAttrs";
 import { Button } from "../Button";
+import { classOfPressable, usePressable } from "../focusables";
 import { Modal } from "../Modal";
 import { inputRecipe } from "../recipe";
 import { useRowVerbTool } from "./useRowVerbTool";
@@ -64,37 +65,30 @@ export default function Remove({
   const removeTool = useRowVerbTool("remove", modelName, typeNameToRemove ? null : names.removeModel, (id) =>
     removeModel(id),
   );
-  const opener =
-    children === undefined ? (
-      <div
-        className={cn(trigger ? "contents" : "inline size-full", className)}
-        {...agentAttrs(removeTool)}
-        onClick={(e) => {
-          e.stopPropagation();
-          setModalOpen(true);
-        }}
-      >
-        {trigger ?? (
-          <div className="flex size-full cursor-pointer flex-nowrap items-center justify-center gap-2 whitespace-nowrap text-destructive">
-            <AiOutlineDelete /> {l("base.remove")}
-          </div>
-        )}
-      </div>
-    ) : (
-      <div
-        className={cn("cursor-pointer", className)}
-        {...agentAttrs(removeTool)}
-        onClick={(e) => {
-          e.stopPropagation();
-          setModalOpen(true);
-        }}
-      >
-        {children}
-      </div>
-    );
+  const openerRef = useRef<HTMLDivElement>(null);
+  const pressable = usePressable(openerRef);
+  const openerClass = children !== undefined ? "cursor-pointer" : trigger ? "contents" : "inline size-full";
+  const nameLabel = l("base.nameOfModel", { model });
   return (
     <>
-      {opener}
+      <div
+        {...pressable}
+        ref={openerRef}
+        className={cn(classOfPressable(openerClass, !!pressable), className)}
+        {...agentAttrs(removeTool)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setModalOpen(true);
+        }}
+      >
+        {children !== undefined
+          ? children
+          : (trigger ?? (
+              <div className="flex size-full cursor-pointer flex-nowrap items-center justify-center gap-2 whitespace-nowrap text-destructive">
+                <AiOutlineDelete /> {l("base.remove")}
+              </div>
+            ))}
+      </div>
       <Modal
         open={modalOpen}
         onCancel={() => {
@@ -140,7 +134,8 @@ export default function Remove({
         {typeNameToRemove ? (
           <input
             className={inputRecipe({}, "text-center")}
-            placeholder={`${model} name`}
+            aria-label={nameLabel}
+            placeholder={nameLabel}
             value={repeatName}
             onChange={(e) => {
               setRepeatName(e.target.value);

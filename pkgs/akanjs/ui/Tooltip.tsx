@@ -4,6 +4,7 @@ import { useEscapeKey } from "akanjs/webkit";
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { focusablesIn } from "./focusables";
 import { overlayZ, useOverlayPortal } from "./overlayLayer";
 import { type OverlaySide, useAnchoredPosition } from "./overlayPosition";
 import { createOverridable } from "./UiOverride";
@@ -55,6 +56,19 @@ const DefaultTooltip = ({ content, children, side = "top", className, variant = 
   };
   useEffect(() => cancelShow, []);
   useEscapeKey(open, () => setOpen(false), { back: false });
+  // On the control itself: a screen reader reads the description of what has the focus, not of the box around it.
+  useEffect(() => {
+    const trigger = triggerRef.current;
+    if (!open || !trigger) return;
+    const stops = focusablesIn(trigger);
+    const control = stops.find((stop) => stop === document.activeElement) ?? stops[0] ?? trigger;
+    const own = control.getAttribute("aria-describedby");
+    control.setAttribute("aria-describedby", own ? `${own} ${tooltipId}` : tooltipId);
+    return () => {
+      if (own) control.setAttribute("aria-describedby", own);
+      else control.removeAttribute("aria-describedby");
+    };
+  }, [open, tooltipId]);
   if (content === undefined || content === null || content === "") return <>{children}</>;
   const landed = position?.side ?? side;
   const vertical = landed === "top" || landed === "bottom";
@@ -66,7 +80,6 @@ const DefaultTooltip = ({ content, children, side = "top", className, variant = 
     <span
       ref={triggerRef}
       className="relative inline-flex w-fit"
-      aria-describedby={open ? tooltipId : undefined}
       // React bubbles these through portals: focus inside a modal the trigger opened is not on the trigger.
       onPointerEnter={(event) => {
         if (event.pointerType === "touch" || !event.currentTarget.contains(event.target as Node)) return;

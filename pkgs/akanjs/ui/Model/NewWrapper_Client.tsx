@@ -5,9 +5,10 @@ import { capitalize, modelNames } from "akanjs/common";
 import { ConstantRegistry } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { agentAttrs } from "../agentAttrs";
+import { classOfPressable, usePressable } from "../focusables";
 import { type DraftProp, newDraftScope } from "./draftScope";
 import { NewFormOrigin } from "./newFormOrigin";
 import { resetModels } from "./resetModels";
@@ -62,9 +63,19 @@ export const NewWrapper_Client = <Full,>({
       void storeDo[names.newModel](crystal, { modal, setDefault, sliceName, draftScope });
       resetModels(resets);
     });
+  const ref = useRef<HTMLDivElement>(null);
+  const pressable = usePressable(ref);
   return (
     <div
-      className={cn(!disabled && "cursor-pointer", disabled && "pointer-events-none", className)}
+      {...pressable}
+      ref={ref}
+      // Stays a stop while its form is open, so the focus has somewhere to come back to.
+      aria-disabled={(pressable && disabled) || undefined}
+      className={cn(
+        !disabled && "cursor-pointer",
+        disabled && "pointer-events-none",
+        classOfPressable(className, !!pressable),
+      )}
       onClick={(e) => {
         e.stopPropagation();
         if (disabled) return;

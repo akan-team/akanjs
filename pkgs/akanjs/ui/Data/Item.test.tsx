@@ -1,6 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
-import { dayjs } from "akanjs/base";
+import { dayjs, FIELD_META } from "akanjs/base";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { setTestEnv } from "../testHelpers.fixture";
@@ -12,11 +12,17 @@ beforeAll(async () => {
   setTestEnv("itemcolumntest");
   const { registerClientRuntime } = await import("akanjs/client");
   registerClientRuntime({
-    usePage: () => ({ path: "/", lang: "en", l: Object.assign((key: string) => key, { _: (key: string) => key }) }),
+    usePage: () => ({
+      path: "/",
+      lang: "en",
+      l: Object.assign((key: string) => key, { _: (key: string) => texts[key] ?? key }),
+    }),
     fetch: { sortKeyMap: new Map() },
   } as never);
   ({ convToAntdColumn, default: Item } = await import("./Item"));
 });
+
+const texts: Record<string, string> = { "orderStatus.inProgress": "진행 중" };
 
 const cellOf = (column: Parameters<typeof convToAntdColumn>[0], value: unknown) => {
   const { render } = convToAntdColumn(column);
@@ -37,6 +43,26 @@ describe("convToAntdColumn", () => {
     expect(cellOf("luna", null)).toBe("");
     expect(cellOf({ key: "luna", render: (value: number) => `${value} L` }, 5)).toBe("5 L");
   });
+});
+
+test("prints a status and a role in the reader's language, and as stored where the app wrote no text", () => {
+  class Order {
+    static [FIELD_META] = {
+      status: { enum: { refName: "orderStatus" } },
+      roles: { enum: { refName: "orderRole" } },
+    };
+  }
+  const order = new Order();
+  const printed = (column: string, value: unknown) =>
+    renderToStaticMarkup(convToAntdColumn(column).render?.(value as never, order as never) as ReactNode);
+  expect(printed("status", "inProgress")).toContain(">진행 중<");
+  expect(printed("status", "closed")).toContain(">closed<");
+  expect(
+    renderToStaticMarkup(convToAntdColumn("roles").render?.(["admin"] as never, order as never) as ReactNode),
+  ).toContain(">admin<");
+  expect(
+    renderToStaticMarkup(convToAntdColumn("status").render?.("open" as never, {} as never) as ReactNode),
+  ).toContain(">open<");
 });
 
 describe("Data.Item", () => {
