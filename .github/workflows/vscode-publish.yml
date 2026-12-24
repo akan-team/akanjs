@@ -141,15 +141,25 @@ jobs:
     timeout-minutes: 10
     environment: vscode-publish
     permissions:
+      contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: infra/vscode-publish
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: vsix
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      # This job can mint a token of both marketplaces, so its tools and the 160 packages below them come from a
+      # committed lock and run no install script: the one there is fetches a signing tool this publish does not use.
+      - name: Install the two publishing tools
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: infra/vscode-publish
       - name: VS Marketplace
-        run: npx --yes @vscode/vsce@4.1.0 publish --oidc --skip-duplicate --packagePath akan-*.vsix ${{ github.ref_name == 'rc' && '--pre-release' || '' }}
+        run: infra/vscode-publish/node_modules/.bin/vsce publish --oidc --skip-duplicate --packagePath akan-*.vsix ${{ github.ref_name == 'rc' && '--pre-release' || '' }}
       - name: Open VSX
-        run: npx --yes ovsx@1.4.0 publish --trusted-publishing --skip-duplicate --packagePath akan-*.vsix
+        run: infra/vscode-publish/node_modules/.bin/ovsx publish --trusted-publishing --skip-duplicate --packagePath akan-*.vsix
