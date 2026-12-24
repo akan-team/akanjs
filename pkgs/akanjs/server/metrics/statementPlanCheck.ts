@@ -28,7 +28,11 @@ const SCAN = /^(?:SCAN (?:TABLE )?"?([^"\s]+)"?$|\s*(?:->\s+)?(?:Parallel )?Seq 
 const SORT = /^(?:USE TEMP B-TREE FOR ORDER BY|\s*(?:->\s+)?Sort)$/;
 //? `ListRace` reads this way only rows an index found and fewer than the walk along the sort would pass, `MemberReads`
 //? those the index of a list found.
-const FOUND_ROWS = / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT ).+ ORDER BY /;
+const FOUND_ROWS = / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT )/;
+const sortsFoundRows = (sql: string) => {
+  const at = sql.search(FOUND_ROWS);
+  return at >= 0 && sql.includes(" ORDER BY ", at);
+};
 //? What `ListRace` asks before the page itself, which an index would end for both.
 const LOOK_AHEAD = /\) AS "walk" WHERE /;
 const SEARCH_TABLES = /"search_(?:fts|doc)"|\bsearch_(?:fts|doc)\b/;
@@ -131,7 +135,7 @@ export class StatementPlanCheck {
       const large =
         !answersByReading && (await planner.rowsUpTo(table, StatementPlanCheck.minRows)) >= StatementPlanCheck.minRows;
       const { scans, sorts } = StatementPlanCheck.findingOf(plan, table);
-      const finding = large ? { scans, sorts: sorts && !FOUND_ROWS.test(sql) } : { scans: null, sorts: false };
+      const finding = large ? { scans, sorts: sorts && !sortsFoundRows(sql) } : { scans: null, sorts: false };
       if (advice || finding.scans || finding.sorts) this.#warn(checked, finding, advice, plan);
       if (advice || large || answersByReading) state.epoch = epoch;
       else state.dueAt = Math.max(stat.count * 2, 16);
