@@ -134,7 +134,7 @@ Declared as
 
 - menuOpen: false: A plain value in memory that resets with the store. For ordinary UI state.
 
-- persist(Type, options?): Kept in `localStorage` and the same in every open tab. For values that must survive a reload.
+- persist(Type, options?): Kept in `localStorage`: the same in every open tab, and still there at the next visit.
 
 - session(Type, options?): Kept in `sessionStorage`, one value per tab. For values needed only in the current browser session.
 

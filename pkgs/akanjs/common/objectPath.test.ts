@@ -153,6 +153,18 @@ describe("object and path helpers", () => {
     expect(isQueryEqual(null, {})).toBe(false);
   });
 
+  test("a query with a key the other lacks, or with other Map or Set entries, is another query", () => {
+    expect(isQueryEqual({ status: undefined }, { tag: "sale" })).toBe(false);
+    expect(isQueryEqual({ tag: "sale" }, { status: undefined })).toBe(false);
+    expect(isQueryEqual({ status: undefined, tag: "sale" }, { tag: "sale" })).toBe(true);
+    expect(isQueryEqual({ status: null }, {})).toBe(false);
+    expect(isQueryEqual(new Map([["a", 1]]), new Map([["a", 2]]))).toBe(false);
+    expect(isQueryEqual(new Map([["a", { b: 1 }]]), new Map([["a", { b: 1 }]]))).toBe(true);
+    expect(isQueryEqual({ tags: new Set(["x"]) }, { tags: new Set(["y"]) })).toBe(false);
+    expect(isQueryEqual({ tags: new Set(["x"]) }, { tags: new Set(["x"]) })).toBe(true);
+    expect(isQueryEqual(new Map([["a", 1]]), {})).toBe(false);
+  });
+
   test("collects inherited descriptors and applies mixins", () => {
     const descriptors = getAllPropertyDescriptors(ChildFixture);
 

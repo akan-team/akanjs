@@ -261,6 +261,33 @@ describe("sessionHistoryOf", () => {
     signIn(null);
   });
 
+  test("a new nickname keeps the transcripts, those an earlier release kept under the whole token included", async () => {
+    const { sessionIdentity } = await import("../../client/sessionIdentity");
+    const tokenOf = (nickname: string) => jwtOf({ self: { id: "u1", nickname } });
+    const holding = (token: string) =>
+      Object.defineProperty(document, "cookie", { get: () => `__Host-jwt:historytest=${token}`, configurable: true });
+    holding(tokenOf("Mina"));
+    const former = sessionIdentity();
+    const said = [{ role: "user", text: "u1 said" }];
+    const transcript = JSON.stringify({ v: 1, owner: former, messages: said });
+    for (const key of [`akan.agent.historytest.${former}`, `akan.agent.historytest.${former}.notes`, "own-chat"])
+      window.sessionStorage.setItem(key, transcript);
+    const histories = () => [
+      sessionHistoryOf(true),
+      sessionHistoryOf(true, "notes"),
+      sessionHistoryOf({ key: "own-chat" }),
+    ];
+    for (const history of histories()) expect(stored(history)).toEqual(said as ChatMessage[]);
+    sessionHistoryOf({ key: "own-chat" })?.save(said as ChatMessage[]);
+
+    holding(tokenOf("Mina Kim"));
+    for (const history of histories()) {
+      expect(stored(history)).toEqual(said as ChatMessage[]);
+      history?.clear();
+    }
+    signIn(null);
+  });
+
   test("an app-chosen key is dropped, not restored, once another account loads it", () => {
     signIn("u1");
     sessionHistoryOf({ key: "app-chat" })?.save([{ role: "user", text: "u1 said" }]);

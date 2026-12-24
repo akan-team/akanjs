@@ -1,4 +1,5 @@
 import { Logger } from "akanjs/common";
+import { pageStorage } from "../common/pageStorage";
 import { DraftStore } from "./draftStore";
 import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
@@ -37,7 +38,11 @@ export class StorePersistence {
       const meta = this.meta.persistSession[key];
       const storage = this.#getStorage(meta.kind);
       if (!storage) continue;
-      if (meta.kind === "persist") this.#followTabs();
+      if (meta.kind === "persist") {
+        this.#followTabs();
+        const tail = `.${meta.storageKey.split(".persist.").pop()}`;
+        if (Object.keys(storage).some((kept) => kept !== meta.storageKey && kept.endsWith(tail))) void this.#carry();
+      }
       try {
         const raw = storage.getItem(meta.storageKey);
         if (raw === null) continue;
@@ -47,6 +52,12 @@ export class StorePersistence {
         state[key] = meta.getDefault();
       }
     }
+  }
+
+  //? Loaded for the keys a release before 4.0.1 left, which are gone after it.
+  async #carry() {
+    const { carryTabKeys } = await import("./persistedTabs");
+    for (const storageKey of carryTabKeys(this.meta)) await this.#adopt(storageKey);
   }
 
   //? One storage key holds a whole value, so a tab that kept its old copy would write back every part another changed.
@@ -168,11 +179,6 @@ export class StorePersistence {
   };
 
   #getStorage(kind: "persist" | "session") {
-    if (typeof window === "undefined") return null;
-    try {
-      return kind === "persist" ? window.localStorage : window.sessionStorage;
-    } catch {
-      return null;
-    }
+    return pageStorage(kind === "persist" ? "localStorage" : "sessionStorage");
   }
 }

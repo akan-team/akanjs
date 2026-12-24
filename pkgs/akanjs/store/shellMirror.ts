@@ -1,5 +1,6 @@
 import { ShellState, type ShellStateValue } from "akanjs/client";
 import { isQueryEqual } from "akanjs/common";
+import { pageStorage } from "../common/pageStorage";
 import { DraftStore } from "./draftStore";
 import type { StoreInstance } from "./storeInstance";
 
@@ -19,7 +20,7 @@ export class ShellMirror {
     instance.subscribe(() => ShellMirror.#toShell(instance));
     let sized = false;
     ShellState.onMount(() => {
-      const devMode = localStorage.getItem("devMode");
+      const devMode = pageStorage("localStorage")?.getItem("devMode");
       if (devMode) void instance.do.setDevMode(devMode === "true");
       void DraftStore.reconcileIdentity().then(() => DraftStore.sweep());
       if (sized) return;

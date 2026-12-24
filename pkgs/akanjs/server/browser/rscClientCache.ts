@@ -1,6 +1,7 @@
 import type { PrefetchPriority } from "../../client/rscNavigation";
 import { isAuthTokenKey } from "../../common/authCookie";
 import { CookieJar } from "../../common/cookieJar";
+import { readPageCookies } from "../../common/pageStorage";
 import { StaleReads } from "../../fetch/staleReads";
 import type { AkanRouterStateV1 } from "../shared/routeState";
 import { fetchRscPrefetchResponse } from "./rscClientFetch";
@@ -23,7 +24,7 @@ export const pageKeyOf = (href: string) => withoutHash(href) ?? href;
 
 // `/__rsc` is sent with cookies alone, so its auth cookies are the account a cached payload was rendered for.
 const readAuthCookies = () =>
-  CookieJar.parse(document.cookie)
+  CookieJar.parse(readPageCookies())
     .entries()
     .filter(({ name }) => isAuthTokenKey(name))
     .map(({ name, value }) => `${name}=${value}`)

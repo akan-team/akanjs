@@ -195,8 +195,8 @@ export default page()
       {
         name: "persist(Type, options?)",
         desc: l.trans({
-          en: "Kept in `localStorage` and the same in every open tab. For values that must survive a reload.",
-          ko: "`localStorage`에 보관하고 열린 모든 탭이 같은 값을 봅니다. 새로고침 후에도 남아야 하는 값에 씁니다.",
+          en: "Kept in `localStorage`: the same in every open tab, and still there at the next visit.",
+          ko: "`localStorage`에 보관합니다. 열린 모든 탭이 같은 값을 보고, 다음에 방문해도 남아 있습니다.",
         }),
       },
       {
