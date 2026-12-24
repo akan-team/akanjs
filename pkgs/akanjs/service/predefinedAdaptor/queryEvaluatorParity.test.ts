@@ -21,6 +21,7 @@ class ParityPlace extends via((f) => ({
   city: f(String),
   floor: f(Int, { default: 0 }),
   inside: f(Boolean, { default: false }),
+  guests: f([String]).optional(),
 })) {}
 class ParityInput extends via((f) => ({
   title: f(String),
@@ -75,7 +76,7 @@ const seeds = [
     tags: ["new", "cold"],
     dueAt: dayjs(50_000),
     kind: "video",
-    place: { floor: 2, inside: true, city: "Seoul" },
+    place: { floor: 2, inside: true, city: "Seoul", guests: ["ann", "bo"] },
     places: [
       { floor: 2, inside: true, city: "Seoul" },
       { floor: 1, inside: false, city: "Busan" },
@@ -156,6 +157,9 @@ const cases: { name: string; query: DocumentQuery }[] = [
   { name: "oneOf on a list of objects", query: { places: q.oneOf([{ inside: false, floor: 1, city: "Busan" }]) } },
   { name: "notOneOf on a list of objects", query: { places: q.notOneOf([{ inside: true, floor: 2, city: "Seoul" }]) } },
   { name: "a whole list of objects", query: { places: q.eq([{ inside: false, floor: 1, city: "Busan" }]) } },
+  { name: "has on a list inside an object", query: { "place.guests": q.has("ann") } },
+  { name: "a whole list inside an object", query: { "place.guests": ["ann", "bo"] } },
+  { name: "no list inside an object", query: { "place.guests": null } },
   { name: "a map in another order", query: { labels: { a: "1", b: "2" } } },
   {
     name: "a map given as a Map",
@@ -250,6 +254,17 @@ const describeDriver = (kind: SqlDriverKind) => {
         }).toThrow();
         expect(DocumentQueryEvaluator.unevaluableReason(query)).not.toBeNull();
       }
+    });
+
+    test("a path into a list of objects, and a single value for a list in one, are refused by name", async () => {
+      const refusals: [query: DocumentQuery, message: string][] = [
+        [{ "places.city": "Seoul" }, '"places.city" goes through the list "places"'],
+        [{ "places.city": q.ne("Seoul") }, '"places.city" goes through the list "places"'],
+        [q.any({ title: "alpha" }, q.empty("places.city")), '"places.city" goes through the list "places"'],
+        [{ "place.guests": "ann" }, '"place.guests" is a list inside an object'],
+        [{ "place.guests": q.oneOf(["ann"]) }, '"place.guests" is a list inside an object'],
+      ];
+      for (const [query, message] of refusals) await expect(store.find(query)).rejects.toThrow(message);
     });
 
     for (const { name, query } of cases) {

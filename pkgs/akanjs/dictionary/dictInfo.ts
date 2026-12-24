@@ -24,6 +24,8 @@ const getRootModelNode = (rootDict: RootDictionary, language: string, refName: s
 
 const asIs = (t: string) => t;
 
+const textGroups = new Set(["error", "insight", "query", "signal", "sort"]);
+
 // Write order becomes the output's key order.
 const rootWriter = (rootDict: RootDictionary, languages: readonly string[], refName: string) => {
   const at = (idx: number, path: readonly string[]) =>
@@ -36,7 +38,10 @@ const rootWriter = (rootDict: RootDictionary, languages: readonly string[], refN
     withArg: boolean,
   ) => {
     trans.forEach((t, idx) => {
-      at(idx, path)[key] = withArg ? { t: text(t), arg: {} } : { t: text(t) };
+      const node = at(idx, path);
+      //? A model may have a field named as a group of its texts: its label sits on that group's node.
+      const group = !path.length && textGroups.has(key) ? (node[key] as DictionaryNode | undefined) : undefined;
+      node[key] = { ...group, t: text(t), ...(withArg ? { arg: {} } : {}) };
     });
     descTrans?.forEach((t, idx) => {
       ensureNode(at(idx, path), key).desc = { t: text(t) };

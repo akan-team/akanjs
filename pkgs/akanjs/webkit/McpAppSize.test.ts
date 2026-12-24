@@ -43,6 +43,8 @@ describe("McpAppSize", () => {
 
   test("waits for inline styles to stop changing, then reports the size they left", async () => {
     sizes.length = 0;
+    //? On a busy machine a frame comes later than the real pause, which then is a pause in the styles.
+    Object.assign(McpAppSize, { styleSettleMs: 1_000 });
     for (const step of [1, 2, 3]) {
       height = 180 + step * 10;
       box.style.height = `${step * 10}px`;

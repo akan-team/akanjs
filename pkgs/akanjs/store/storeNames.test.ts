@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { FilterInstance } from "akanjs/document";
 import type { SliceAction } from "./action";
 import { store } from "./store";
@@ -34,4 +34,49 @@ test("a slice's actions name the live watch a component of its own holds", () =>
   watch({ watchLiveMemoInTeam: (args) => calls.push(args) })();
 
   expect(calls).toEqual([["team"], [1], null]);
+});
+
+describe("a name that two stores declare", () => {
+  let warned: ReturnType<typeof spyOn<Console, "warn">>;
+  const messages = () => warned.mock.calls.map(([message]) => String(message));
+  beforeEach(() => {
+    warned = spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    warned.mockRestore();
+  });
+
+  class ClashPostStore extends store("clashPost" as const, () => ({ tab: "all", postOnly: 1 })) {
+    refresh() {}
+    openPost() {}
+  }
+  class ClashMemoStore extends store("clashMemo" as const, () => ({ tab: "mine" })) {
+    refresh() {}
+  }
+
+  test("is told once, with both stores and the one that wins", () => {
+    const stores = [StoreRegistry.register(ClashPostStore), StoreRegistry.register(ClashMemoStore)] as const;
+    StoreRegistry.merge("clashRoot", ...stores);
+    StoreRegistry.merge("clashRootAgain", ...stores);
+
+    expect(messages()).toEqual([
+      "refresh is an action of both clashPostStore and clashMemoStore, and only clashMemoStore's is used. Stores share one set of names: rename one of the two.",
+      "tab is a state of both clashPostStore and clashMemoStore, and only clashMemoStore's is used. Stores share one set of names: rename one of the two.",
+    ]);
+  });
+
+  test("is no clash between a library's store and the app's that extends it", () => {
+    class LibUserStore extends store("clashUser" as const, () => ({ tab: "lib" })) {
+      signOut() {}
+    }
+    const libUser = StoreRegistry.register(LibUserStore);
+    class AppUserStore extends store("clashUser" as const, () => ({ tab: "app" }), libUser) {}
+    StoreRegistry.merge(
+      "clashUserRoot",
+      StoreRegistry.merge("clashLib", libUser),
+      StoreRegistry.register(AppUserStore),
+    );
+
+    expect(messages()).toEqual([]);
+  });
 });

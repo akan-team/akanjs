@@ -1728,6 +1728,8 @@ export interface Service {
     readonly logger: Logger;
     onInit(): Promise<void> | void;
     _libsOnInit(): Promise<void>;
+    onServe(): Promise<void> | void;
+    _libsOnServe(): Promise<void>;
     onDestroy(): Promise<void> | void;
     _libsOnDestroy(): Promise<void>;
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
@@ -2988,7 +2990,7 @@ interface SentQuery {
     params: readonly unknown[];
 }
 
-type ServiceMixinOmitKey = "_libsOnDestroy" | "_libsOnInit" | "_libsPostCreate" | "_libsPostRemove" | "_libsPostUpdate" | "_libsPreCreate" | "_libsPreRemove" | "_libsPreUpdate" | "_postCreate" | "_postRemove" | "_postUpdate" | "_preCreate" | "_preRemove" | "_preUpdate" | "afterCommit" | "onDestroy" | "onInit" | "transaction";
+type ServiceMixinOmitKey = "_libsOnDestroy" | "_libsOnInit" | "_libsOnServe" | "_libsPostCreate" | "_libsPostRemove" | "_libsPostUpdate" | "_libsPreCreate" | "_libsPreRemove" | "_libsPreUpdate" | "_postCreate" | "_postRemove" | "_postUpdate" | "_preCreate" | "_preRemove" | "_preUpdate" | "afterCommit" | "onDestroy" | "onInit" | "onServe" | "transaction";
 
 interface ServiceOptions {
     enabled?: (() => boolean) | boolean;

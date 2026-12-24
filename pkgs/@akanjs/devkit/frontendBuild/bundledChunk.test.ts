@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { cpuMsOf } from "../test/testHelpers";
 import { BundledChunk } from "./bundledChunk";
 
 describe("BundledChunk", () => {
@@ -56,10 +57,8 @@ describe("BundledChunk", () => {
 
   test("gives up at once on a long table that never ends", () => {
     const source = `$l(import.meta.url,["a"],[${"[] ".repeat(5_000)}`;
-    const started = performance.now();
 
-    expect(read(source).preloadTable).toBeNull();
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(cpuMsOf(() => expect(read(source).preloadTable).toBeNull())).toBeLessThan(1_000);
   });
 
   test("leaves a lazy import and text that only looks like an import where they are", () => {

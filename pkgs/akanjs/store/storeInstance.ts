@@ -1,7 +1,7 @@
 import { ACTION_META, ACTION_OWNER_META, STATE_DERIVED_META, STATE_INIT_META } from "akanjs/base";
 import { type DynamicRecord, stateSetterName } from "akanjs/common";
 import { ConstantRegistry } from "akanjs/constant";
-import type { SerializedArg } from "akanjs/signal";
+import type { SerializedArg, SerializedSlice } from "akanjs/signal";
 import { enableMapSet, produce } from "immer";
 import type { EffectCallback, RefObject } from "react";
 import { type AgentGate, useAgentGate, useScopePath } from "use-agentic";
@@ -14,16 +14,20 @@ import { sliceKeysOf } from "./sliceKeys";
 import type { SliceActionKey, SliceActionRole, SliceStateRole } from "./sliceRole";
 import type { SliceStateKey } from "./state";
 import { type ComputedMeta, evaluateInitializers, type SearchParamsState, type StateDerivedMeta } from "./stateBuilder";
+import type { StoreCls } from "./store";
 import { StoreBuilt } from "./storeBuilt";
 import { type StoreAction, StoreDispatch } from "./storeDispatch";
 import { StoreFacade } from "./storeFacade";
+import { type StoreLayer, StoreLayers } from "./storeLayers";
 import { StorePersistence } from "./storePersistence";
 import { StoreStateError } from "./storeStateError";
 import type { StoreUseOptions } from "./types";
+import { WaitingModels } from "./waitingModels";
 
 enableMapSet();
 
 type StoreStateRecord = Record<string, unknown>;
+type Slices = { [refName: string]: { [suffix: string]: SerializedSlice } };
 
 export type ReactAPI = {
   useSyncExternalStore: <T>(
@@ -35,10 +39,19 @@ export type ReactAPI = {
   useEffect: (effect: EffectCallback, deps?: any[]) => void;
 };
 
+const producedFrom = (prev: StoreStateRecord, updater: (draft: StoreStateRecord) => StoreStateRecord | undefined) => {
+  const produced = produce(prev, updater);
+  const changedKeys = new Set<string>();
+  for (const key of Object.keys(produced)) if (!Object.is(produced[key], prev[key])) changedKeys.add(key);
+  for (const key of Object.keys(prev)) if (!(key in produced)) changedKeys.add(key);
+  return [{ ...produced }, changedKeys] as const;
+};
+
 export class StoreInstance {
   #state: StoreStateRecord = {};
   // What the server rendered: initializers only, since nothing on the server ever calls `set`.
   #serverState: StoreStateRecord = {};
+  readonly #waiting = new WaitingModels((store) => this.#generate(store));
   #listeners = new Set<() => void>();
   #derivedMeta: StateDerivedMeta = { drafts: {}, persistSession: {}, search: {}, computed: {}, derivedKeys: new Set() };
   #computedByDep = new Map<string, string[]>();
@@ -50,14 +63,20 @@ export class StoreInstance {
   );
   readonly #built = new StoreBuilt();
 
-  get = (): StoreStateRecord => this.#state;
+  get = (): StoreStateRecord => this.#waiting.current(this.#state);
 
   set = (stateOrUpdater: StoreStateRecord | ((state: StoreStateRecord) => void)) => {
     this.#assertNoDerivedMutation(stateOrUpdater);
+    if (typeof stateOrUpdater !== "function")
+      for (const key of Object.keys(stateOrUpdater)) if (!(key in this.#state)) this.#waiting.reach(key);
     const prev = this.#state;
     const [next, changedKeys] =
       typeof stateOrUpdater === "function"
-        ? StoreInstance.#produce(prev, stateOrUpdater)
+        ? producedFrom(prev, (draft) => {
+            const view = this.#waiting.viewOf(draft);
+            const replaced: unknown = stateOrUpdater(view);
+            return (replaced === view ? draft : replaced) as StoreStateRecord | undefined;
+          })
         : this.#patch(prev, stateOrUpdater);
     this.#derive(next, changedKeys);
     this.#state = next;
@@ -65,14 +84,6 @@ export class StoreInstance {
     this.#persistence.syncDrafts(prev, next, changedKeys);
     this.#notify();
   };
-
-  static #produce(prev: StoreStateRecord, updater: (state: StoreStateRecord) => void) {
-    const produced = produce(prev, updater);
-    const changedKeys = new Set<string>();
-    for (const key of Object.keys(produced)) if (!Object.is(produced[key], prev[key])) changedKeys.add(key);
-    for (const key of Object.keys(prev)) if (!(key in produced)) changedKeys.add(key);
-    return [{ ...produced }, changedKeys] as const;
-  }
 
   #patch(prev: StoreStateRecord, patch: StoreStateRecord) {
     const next = { ...prev, ...patch };
@@ -92,7 +103,7 @@ export class StoreInstance {
   #pick = (...fields: string[]) => {
     const ret = {} as StoreStateRecord;
     for (const field of fields) {
-      const val = this.#state[field];
+      const val = this.get()[field];
       if (val === null || val === undefined || val === "")
         throw new StoreStateError("fieldNotReady", `Field ${field} is not ready`);
       ret[field] = val;
@@ -100,12 +111,12 @@ export class StoreInstance {
     return ret;
   };
 
-  #ctx: Record<string, unknown> & DraftFlushing = {
+  #ctx = Object.assign(this.#waiting.holder<Record<string, unknown> & DraftFlushing>(), {
     set: this.set,
     get: this.get,
     pick: this.#pick,
     [flushDraftsKey]: () => this.flushDrafts(),
-  };
+  });
 
   subscribe = (listener: () => void) => {
     this.#listeners.add(listener);
@@ -124,9 +135,9 @@ export class StoreInstance {
   } = ((...args: any[]) => {
     if (args.length === 1 && typeof args[0] === "function") {
       const listener = args[0] as (state: StoreStateRecord, prev: StoreStateRecord) => void;
-      let prev = this.#state;
+      let prev = this.get();
       const wrapped = () => {
-        const next = this.#state;
+        const next = this.get();
         listener(next, prev);
         prev = next;
       };
@@ -141,9 +152,9 @@ export class StoreInstance {
       { equalityFn?: (a: any, b: any) => boolean; fireImmediately?: boolean } | undefined,
     ];
     const equalityFn = options?.equalityFn ?? Object.is;
-    let prev = selector(this.#state);
+    let prev = selector(this.get());
     const wrapped = () => {
-      const next = selector(this.#state);
+      const next = selector(this.get());
       if (!equalityFn(next, prev)) {
         const p = prev;
         prev = next;
@@ -181,9 +192,9 @@ export class StoreInstance {
     };
     return useSyncExternalStore(
       this.subscribe,
-      selectionOf(() => this.#state),
+      selectionOf(this.get),
       // React hydrates each Suspense boundary in its own pass, after earlier boundaries' effects already wrote the store.
-      selectionOf(() => this.#serverState),
+      selectionOf(() => this.#waiting.viewOf(this.#serverState)),
     );
   };
 
@@ -236,7 +247,7 @@ export class StoreInstance {
 
   #touched(selector: (state: StoreStateRecord) => unknown) {
     const touched = new Set<string>();
-    const proxy = new Proxy(this.#state, {
+    const proxy = new Proxy(this.get(), {
       get: (target, key) => {
         if (typeof key === "string") touched.add(key);
         return Reflect.get(target, key);
@@ -263,9 +274,9 @@ export class StoreInstance {
     return ref as RefObject<U>;
   };
 
-  use: { [key: string]: (options?: StoreUseOptions) => unknown } = StoreFacade.guard("use", {});
-  do: { [key: string]: StoreAction } = StoreFacade.guard("do", {});
-  slice: { [key: string]: unknown } = StoreFacade.guard("slice", {});
+  use: { [key: string]: (options?: StoreUseOptions) => unknown } = StoreFacade.guard("use", this.#waiting.holder());
+  do: { [key: string]: StoreAction } = StoreFacade.guard("do", this.#waiting.holder());
+  slice: { [key: string]: unknown } = StoreFacade.guard("slice", this.#waiting.holder());
 
   readonly #sliceActionRoles = new Map<string, SliceActionRole>();
   readonly #sliceStateRoles = new Map<string, SliceStateRole>();
@@ -330,7 +341,15 @@ export class StoreInstance {
   addStore(store: RootStoreCls) {
     const meta = store[STATE_DERIVED_META];
     this.#mergeDerivedMeta(meta);
-    const initializers = store[STATE_INIT_META] ?? {};
+    const parts = StoreLayers.partsOf(store);
+    const now = this.#waiting.admit(parts, () => [...Object.keys(this.do), ...Object.keys(this.#state)]);
+    const layer = StoreLayers.merge(
+      ...parts.map((part) => {
+        const layers = StoreLayers.of(part);
+        return (now.has(part) ? layers.settled() : layers).own;
+      }),
+    );
+    const initializers = layer[STATE_INIT_META];
     const stateKeys = Object.keys(initializers);
     const rootState = evaluateInitializers(
       Object.fromEntries(
@@ -349,15 +368,35 @@ export class StoreInstance {
     });
     const hasNewStateKey = nextState !== this.#state;
     this.#state = nextState;
-    const rebuilt = new Set<string>();
-    this.#mergeActions(store[ACTION_META]);
-    for (const [key, owner] of Object.entries(store[ACTION_OWNER_META] ?? {}))
-      if (this.#built.runs(key, store[ACTION_META][key])) this.#actionOwners.set(key, owner);
-    this.#extendAccessors([...stateKeys, ...searchKeys, ...computedKeys], store[ACTION_META], rebuilt);
-    for (const [refName, suffix, slice] of this.#built.staleSlices(store.slice, rebuilt))
-      this.#buildSlice(refName, suffix, slice);
+    const slices = Object.entries(store.slice).filter(([refName]) => !this.#waiting.has(refName));
+    this.#extend([...stateKeys, ...searchKeys, ...computedKeys], layer, Object.fromEntries(slices));
     if (hasNewStateKey) this.#notify();
     return this;
+  }
+
+  #extend(stateKeys: string[], layer: Pick<StoreLayer, typeof ACTION_META | typeof ACTION_OWNER_META>, slices: Slices) {
+    const { [ACTION_META]: actions, [ACTION_OWNER_META]: owners } = layer;
+    const rebuilt = new Set<string>();
+    this.#mergeActions(actions);
+    for (const [key, owner] of Object.entries(owners))
+      if (this.#built.runs(key, actions[key])) this.#actionOwners.set(key, owner);
+    this.#extendAccessors(stateKeys, actions, rebuilt);
+    for (const [refName, suffix, slice] of this.#built.staleSlices(slices, rebuilt))
+      this.#buildSlice(refName, suffix, slice);
+  }
+
+  //? Told to nobody: a render reads the first key, and the values are the ones it would have found from the start. A name
+  //? held by now was brought by a store merged after this one, or is this store's own.
+  #generate(store: StoreCls) {
+    const layer = StoreLayers.of(store).generated?.();
+    if (!layer) return;
+    const stateKeys = Object.keys(layer[STATE_INIT_META]).filter((key) => !Object.hasOwn(this.#state, key));
+    const values = evaluateInitializers(Object.fromEntries(stateKeys.map((key) => [key, layer[STATE_INIT_META][key]])));
+    for (const state of [this.#waiting.late, this.#state, this.#serverState]) Object.assign(state, values);
+    const actions = Object.fromEntries(
+      Object.entries(layer[ACTION_META]).filter(([key]) => !Object.hasOwn(this.#ctx, key)),
+    );
+    this.#extend(stateKeys, { ...layer, [ACTION_META]: actions }, { [store.refName]: store.slice });
   }
 
   #withRootKeys(
@@ -399,7 +438,7 @@ export class StoreInstance {
         // Subscribing a `<model>Form` publishes its fill tool: the component that shows the form opts it in.
         const formRefName = StoreInstance.#formRefNameOf(k);
         //? Made again only for a key whose model was registered since: its form has tools to publish now.
-        if (!StoreFacade.peek(this.use, k) || (formRefName && !this.#built.hasFormUse(k))) {
+        if (!Object.hasOwn(this.use, k) || (formRefName && !this.#built.hasFormUse(k))) {
           this.use[k] = formRefName
             ? (options?: StoreUseOptions) => {
                 const publish = options?.agent !== false;

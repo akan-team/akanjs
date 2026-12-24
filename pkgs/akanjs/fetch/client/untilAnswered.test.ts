@@ -43,12 +43,13 @@ describe("a read a page makes by itself, sent until it is answered", () => {
   const drawing = (share: number) => {
     random = spyOn(Math, "random").mockImplementation(() => share);
   };
+  const isHealth = (url: unknown) => String(url) === "https://app.example.com/_akan/app/health";
   const sentAt = async (ms: number) => {
     const startedAt = Date.now();
     const times: number[] = [];
     const answer = network.getMockImplementation() as unknown as (...args: unknown[]) => Promise<Response>;
     network.mockImplementation((async (...args: unknown[]) => {
-      times.push((Date.now() - startedAt) / 1000);
+      if (!isHealth(args[0])) times.push((Date.now() - startedAt) / 1000);
       return await answer(...args);
     }) as unknown as typeof fetch);
     const ended = (calls.badge(quiet) as Promise<unknown>).then(
@@ -61,8 +62,9 @@ describe("a read a page makes by itself, sent until it is answered", () => {
   };
   const takes = (ms: number) =>
     network.mockImplementation(
-      ((_url: string, { signal }: RequestInit) =>
+      ((url: string, { signal }: RequestInit) =>
         new Promise<Response>((resolve, reject) => {
+          if (isHealth(url)) return resolve(new Response(null));
           const timer = setTimeout(() => resolve(Response.json("rows")), ms);
           signal?.addEventListener("abort", () => {
             clearTimeout(timer);
@@ -110,6 +112,28 @@ describe("a read a page makes by itself, sent until it is answered", () => {
     const never = await sentAt(600_000);
     expect(never.times).toEqual([0, 25, 75]);
     expect(never.ended).toEqual({ error: "base.error.gatewayTimeout" });
+  });
+
+  test("asks on without end where a line only loses its packets, and gives up a server that answers elsewhere", async () => {
+    drawing(0);
+    const up = { health: false, reads: false };
+    network.mockImplementation(
+      ((url: string, { signal }: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason));
+          if (isHealth(url) ? up.health : up.reads) resolve(isHealth(url) ? new Response(null) : Response.json("rows"));
+        })) as unknown as typeof fetch,
+    );
+    const lost = await sentAt(400_000);
+    expect(lost.ended).toBe("still asking");
+    expect(lost.times).toEqual([0, 21, 43, 67, 95, 131, 183, 243, 303, 363]);
+
+    const asked = lost.times.length;
+    up.health = true;
+    const slow = (calls.badge(quiet) as Promise<unknown>).catch((error: { error?: string }) => error.error);
+    await pass(300_000);
+    expect(await slow).toBe("base.error.gatewayTimeout");
+    expect(lost.times).toHaveLength(asked + 3);
   });
 
   test("counts an answer that came too late apart from a server out of reach", async () => {

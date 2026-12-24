@@ -76,6 +76,7 @@ const transportDetailLimit = 200;
 //* A timer set past 2^31 - 1 ms fires at once.
 const maxTimerMs = 0x7fffffff;
 const defaultAttempts = 4;
+const reachTimeoutMs = 5_000;
 //? An endpoint that declares a longer `timeout` is slow to begin its answer, never to go on with one.
 const bodySilenceMs = DEFAULT_TRY_TIMEOUT_MS;
 export class HttpClient {
@@ -139,10 +140,24 @@ export class HttpClient {
       options,
     );
   }
-  #makeReqContent(data: FormData | Record<string, unknown>): { body: BodyInit; headers: Record<string, string> } {
+  #makeReqContent(
+    data: FormData | Record<string, unknown>,
+    options: FetchOptions,
+  ): { body: BodyInit; headers: Record<string, string> } {
     // No Content-Type: fetch adds the boundary, and a bare "multipart/form-data" throws ERR_FORMDATA_PARSE_ERROR.
     if (data instanceof FormData) return { body: data, headers: {} };
+    const type = new Headers({ ...this.#headers, ...options.headers }).get("content-type");
+    if (type?.startsWith("application/x-www-form-urlencoded"))
+      return { body: HttpClient.#formBodyOf(data), headers: {} };
     return { body: JSON.stringify(data), headers: { "Content-Type": "application/json" } };
+  }
+  static #formBodyOf(data: Record<string, unknown>) {
+    const form = new URLSearchParams();
+    for (const [key, value] of Object.entries(data))
+      for (const item of Array.isArray(value) ? (value as unknown[]) : [value])
+        if (item !== null && item !== undefined)
+          form.append(key, typeof item === "object" ? JSON.stringify(item) : String(item));
+    return form.toString();
   }
   async send<Returns = unknown>(
     method: HttpMutationMethod,
@@ -150,7 +165,7 @@ export class HttpClient {
     data: FormData | Record<string, unknown>,
     options: FetchOptions = {},
   ): Promise<Returns> {
-    const { body, headers } = this.#makeReqContent(data);
+    const { body, headers } = this.#makeReqContent(data, options);
     return await this.#request<Returns>(
       this.#resolveUrl(url, options),
       { method, body, headers: this.#makeHeaders(headers, options) },
@@ -184,7 +199,7 @@ export class HttpClient {
    * a mutation is sent once, since no key can replay a stream.
    */
   async open(url: string, sent: SentRequest | null, options: FetchOptions = {}): Promise<Response> {
-    const { body, headers } = sent ? this.#makeReqContent(sent.body) : { body: undefined, headers: {} };
+    const { body, headers } = sent ? this.#makeReqContent(sent.body, options) : { body: undefined, headers: {} };
     const init: RequestInit = {
       ...(sent ? { method: sent.method, body } : {}),
       headers: this.#makeHeaders({ ...headers, Accept: "application/json, */*" }, options),
@@ -267,7 +282,11 @@ export class HttpClient {
     const policy = retry && !(init.body instanceof FormData) ? retry : null;
     const unanswered =
       policy && "untilAnswered" in policy
-        ? unansweredRead(policy, HttpClient.retryWait, options.declaredTimeout)
+        ? unansweredRead(policy, {
+            retryWait: HttpClient.retryWait,
+            isReached: () => HttpClient.#isReached(url),
+            declaredTimeout: options.declaredTimeout,
+          })
         : undefined;
     //? The budget is the call's, not each try's: every try and every wait between them share one deadline.
     const deadline = this.#deadlineOf(init, options);
@@ -316,11 +335,26 @@ export class HttpClient {
       } catch (error) {
         if (signal?.aborted) throw this.abortError(signal);
         const wait = unanswered
-          ? unanswered.waitAfter(error, attempt)
+          ? await unanswered.waitAfter(error, attempt)
           : retry && HttpClient.retryWait(error, attempt, retry);
+        if (signal?.aborted) throw this.abortError(signal);
         if (wait === null || Date.now() + wait >= deadline) throw error;
         if (await this.#wait(wait, { signal, isTimed: isRateLimited(error) })) unanswered?.lineIsBack();
       }
+    }
+  }
+
+  //? Any answer will do, even an opaque one or another server's 404; a gateway gives this one without the app.
+  static async #isReached(url: string) {
+    const limit = HttpClient.#silenceLimit(reachTimeoutMs);
+    try {
+      const target = new URL("/_akan/app/health", new URL(url, window.location.href));
+      await fetch(target.href, { method: "HEAD", mode: "no-cors", cache: "no-store", signal: limit.signal });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      limit.lift();
     }
   }
 
@@ -504,7 +538,10 @@ export class HttpClient {
   #transportError(url: string, res: Response, detail: string): RestoredError {
     const { status } = res;
     const error = transportErrorKeyMap[status as keyof typeof transportErrorKeyMap] ?? unexpectedResponseKey;
-    const data = status === 429 ? { status, seconds: HttpClient.#retryAfterSeconds(res) } : { status };
+    //? A proxy's own 429 may name no wait at all; a minute is what the message then promises.
+    const seconds =
+      status === 429 || status === 503 ? (HttpClient.#namedWaitOf(res) ?? (status === 429 ? 60 : null)) : null;
+    const data = seconds === null ? { status } : { status, seconds };
     return this.#transportFailure(url, { error, data, details: detail.slice(0, transportDetailLimit) }, status);
   }
 
@@ -530,11 +567,6 @@ export class HttpClient {
     } catch {
       return url.split("?")[0];
     }
-  }
-
-  // A proxy's own 429 may name no wait at all; a minute is what the message then promises.
-  static #retryAfterSeconds(res: Response): number {
-    return HttpClient.#namedWaitOf(res) ?? 60;
   }
 
   static #namedWaitOf(res: Response): number | null {

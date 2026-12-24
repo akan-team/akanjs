@@ -1,4 +1,5 @@
 import { csrLocation, type PathRoute, RouteDefinition, RouteGuards, router } from "akanjs/client";
+import { RouteGuardRuns } from "../client/routeGuardRuns";
 import { sessionIdentity } from "../client/sessionIdentity";
 import { CsrDeparture, type CsrDepartureEnd } from "./CsrDeparture";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
@@ -145,7 +146,7 @@ export class CsrGuards {
     for (let at = 0; at < guards.length;) {
       let failure: { error: unknown } | null = null;
       try {
-        await guards[at]({ params, searchParams, path });
+        await RouteGuardRuns.run(() => guards[at]({ params, searchParams, path }));
       } catch (error) {
         failure = { error };
       }

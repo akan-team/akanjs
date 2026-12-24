@@ -153,6 +153,7 @@ const kinds: Record<string, Kind> = {
     value: (r) => ({ z: r.pick(ints), 3: r.pick(ints), a: 1 }),
   },
   mapDates: { declare: (f) => f(Map, { of: Date }).optional(), value: (r) => ({ z: r.pick(dates), 3: r.pick(dates) }) },
+  mapDateLists: { declare: (f) => f(Map, { of: [Date] }).optional(), value: (r) => ({ z: [r.pick(dates)], 3: [] }) },
   mapText: { declare: (f) => f(Map, { of: [String] }).optional(), value: (r) => ({ z: [r.pick(strings)] }) },
   scalar: { declare: (f) => f(WireGeo), value: geo },
   scalarOptional: { declare: (f) => f(WireGeo).optional(), value: geo },

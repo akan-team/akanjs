@@ -488,6 +488,29 @@ describe("HttpClient", () => {
     expect(await upload).toBe(reason);
   });
 
+  test("sends a record as a form where the caller's header says one, and as JSON elsewhere", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => Response.json({ type: req.headers.get("content-type"), body: await req.text() }),
+    });
+    try {
+      const client = new HttpClient(server.url.origin);
+      const data = { grant_type: "client_credentials", scope: ["a b", "c"], state: null, count: 2 };
+      const form = { headers: { "content-type": "application/x-www-form-urlencoded" } };
+
+      expect(await client.post<unknown>("/token", data, form)).toEqual({
+        type: "application/x-www-form-urlencoded",
+        body: "grant_type=client_credentials&scope=a+b&scope=c&count=2",
+      });
+      expect(await client.post<unknown>("/json", { count: 2 })).toEqual({
+        type: "application/json",
+        body: '{"count":2}',
+      });
+    } finally {
+      await server.stop(true);
+    }
+  });
+
   test("builds paths, urls, and bodies", () => {
     const argMap = new Map<string, unknown>([
       ["id", "id-1"],
@@ -984,6 +1007,21 @@ describe("HttpClient", () => {
     rawResponses.push(Response.json(locked, { status: 503 }));
     const refused = (await client.get("/items").catch((error: unknown) => error)) as RestoredError;
     expect(HttpClient.retryWait(refused, 1, { min: 10, jitter: 0 })).toBeNull();
+  });
+
+  test("keeps the wait a proxy's own 503 page names, and guesses none where it names none", async () => {
+    setMockFetch();
+    const client = new HttpClient("https://api.example");
+    const failed = async (headers: Record<string, string>) => {
+      rawResponses.push(new Response("<html>Restarting</html>", { status: 503, headers }));
+      return (await client.get("/items").catch((error: unknown) => error)) as RestoredError;
+    };
+    const named = await failed({ "retry-after": "5" });
+    expect(named).toMatchObject({ error: "base.error.serverUnavailable", data: { status: 503, seconds: 5 } });
+    expect(HttpClient.retryWait(named, 1, { min: 10, jitter: 0 })).toBe(5_000);
+    const unnamed = await failed({});
+    expect(unnamed.data).toEqual({ status: 503 });
+    expect(HttpClient.retryWait(unnamed, 1, { min: 10, jitter: 0 })).toBe(10);
   });
 
   test("keeps a generalized 429 that names no wait a refusal, and does not send it again", async () => {

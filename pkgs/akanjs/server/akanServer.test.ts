@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, spyOn, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
@@ -8,6 +9,9 @@ import { AkanError, type BackendEnv } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import type { DatabaseConfig, SolidConfig } from "akanjs/service";
 import { DatabaseSignal } from "../signal/signalRegistry";
+import type { AkanServer } from "./akanServer";
+
+type AkanServerStart = AkanServer["start"];
 
 const failureOf = (run: () => unknown) => {
   try {
@@ -1046,6 +1050,118 @@ describe("AkanServer stopping with a request under way", () => {
       use.mockRestore();
       await restore();
     }
+  });
+});
+
+describe("a service's onServe", () => {
+  const startedWith = async (option: Parameters<AkanServerStart>[0], commandType?: string) => {
+    const { ServerResolverTestService } = await loadRuntime();
+    const { replica, served, restore } = await listeningServer();
+    const order: string[] = [];
+    const onInit = spyOn(ServerResolverTestService.prototype, "onInit").mockImplementation(async () => {
+      order.push("init");
+    });
+    const onServe = spyOn(ServerResolverTestService.prototype, "onServe").mockImplementation(async () => {
+      order.push((await served()) ? "serve, port open" : "serve, port closed");
+    });
+    const before = process.env.AKAN_COMMAND_TYPE;
+    if (commandType) process.env.AKAN_COMMAND_TYPE = commandType;
+    try {
+      await replica.start(option);
+      return order;
+    } finally {
+      if (before === undefined) delete process.env.AKAN_COMMAND_TYPE;
+      else process.env.AKAN_COMMAND_TYPE = before;
+      onInit.mockRestore();
+      onServe.mockRestore();
+      await restore();
+    }
+  };
+
+  test("runs after onInit and before the port opens, and in a process that runs the schedules alone", async () => {
+    expect(await startedWith({ listen: true, web: false })).toEqual(["init", "serve, port closed"]);
+    expect(await startedWith({ listen: false, web: false })).toEqual(["init", "serve, port closed"]);
+  });
+
+  test("stays out of an ops command, a script, a console and a start with neither port nor schedule", async () => {
+    expect(await startedWith({ listen: false, web: false, schedules: false }, "script")).toEqual(["init"]);
+    expect(await startedWith({ web: false }, "script")).toEqual(["init"]);
+    expect(await startedWith({ web: false }, "console")).toEqual(["init"]);
+    expect(await startedWith({ listen: false, web: false, schedules: false })).toEqual(["init"]);
+  });
+
+  test("refuses the start when it throws, as onInit does", async () => {
+    const { ServerResolverTestService } = await loadRuntime();
+    const { replica, destroyAll, served, restore } = await listeningServer();
+    const onServe = spyOn(ServerResolverTestService.prototype, "onServe").mockImplementation(() => {
+      throw new Error("the lease table is locked");
+    });
+    try {
+      await expect(replica.start({ listen: true, web: false })).rejects.toThrow("the lease table is locked");
+      expect(await served()).toBe(false);
+      expect(destroyAll).toHaveBeenCalledTimes(1);
+      expect(replica.status).toBe("stopped");
+    } finally {
+      onServe.mockRestore();
+      await restore();
+    }
+  });
+});
+
+describe("ops migrate beside the server that serves", () => {
+  const ranOn = async (argv: string[], prepare: (dbFile: string) => void = () => undefined) => {
+    const { ServerResolverTestService, AkanServer, createLib } = await loadRuntime();
+    const [{ Migrations }, { MigrationCommand }] = await Promise.all([
+      import("./migration/migrations"),
+      import("./migration/migrationCommand"),
+    ]);
+    const tmp = await mkdtemp(join(tmpdir(), "akan-ops-"));
+    const env = createEnv(tmp);
+    const serving = new AkanServer("serverGet", env, "all", createLib());
+    await serving.start({ listen: false, schedules: false });
+    await serving.stop();
+    prepare(join(tmp, "akan.db"));
+    const onInit = spyOn(ServerResolverTestService.prototype, "onInit");
+    const print = spyOn(MigrationCommand, "print").mockImplementation(async () => 0);
+    const server = new AkanServer("serverGet", env, "all", createLib());
+    try {
+      const entry = { id: "202612250000_none", checksum: "c1", load: async () => ({ default: null }) };
+      await new Migrations([entry]).command(server, argv);
+      return { result: print.mock.calls[0]?.[0], inits: onInit.mock.calls.length, status: server.status };
+    } finally {
+      print.mockRestore();
+      onInit.mockRestore();
+      await rm(tmp, { recursive: true, force: true });
+    }
+  };
+
+  test("list opens the database alone, and no service starts", async () => {
+    expect(await ranOn(["list"])).toMatchObject({
+      result: { ok: true, migrations: [{ id: "202612250000_none", status: "pending" }] },
+      inits: 0,
+      status: "stopped",
+    });
+  });
+
+  test("indexes and prune-indexes open the model stores as well, and still no service", async () => {
+    const leftByAnEarlierBuild = (dbFile: string) => {
+      const db = new Database(dbFile, { strict: true });
+      db.run(`CREATE INDEX "serverResolverTestItem_old_idx" ON "serverResolverTestItem" ("createdAt", "removedAt")`);
+      db.run(
+        `INSERT INTO "_akan_meta" VALUES ('index:serverResolverTestItem:serverResolverTestItem_old_idx', 'an earlier build', 0)`,
+      );
+      db.close();
+    };
+    const found = await ranOn(["indexes"], leftByAnEarlierBuild);
+    expect(found).toMatchObject({ result: { ok: true }, inits: 0, status: "stopped" });
+    expect(JSON.stringify(found.result)).toContain("serverResolverTestItem_old_idx");
+    const pruned = await ranOn(["prune-indexes"], leftByAnEarlierBuild);
+    expect(pruned).toMatchObject({ result: { ok: true, failed: [] }, inits: 0, status: "stopped" });
+    expect(JSON.stringify(pruned.result)).toContain("serverResolverTestItem_old_idx");
+  });
+
+  test("an action that runs a script starts the services it may ask for", async () => {
+    expect(await ranOn(["plan", "202612250000_none"])).toMatchObject({ inits: 1, status: "stopped" });
   });
 });
 

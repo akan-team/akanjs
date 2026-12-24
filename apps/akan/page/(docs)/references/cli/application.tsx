@@ -871,8 +871,8 @@ akan script myapp seed.ts`,
         signature:
           "akan migrate <app> [action] [target] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <name>] [--json <boolean>]",
         desc: l.trans({
-          en: "Sync the app, then boot its server without a port or schedules and run one action on the migrations in `apps/<app>/script/migration/`. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
-          ko: "앱을 sync한 뒤 포트와 스케줄 없이 서버를 띄워 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
+          en: "Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
+          ko: "앱을 sync한 뒤 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. `list`, `indexes`, `prune-indexes`는 데이터베이스만 열고, 나머지는 포트와 스케줄 없이 서버를 띄웁니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
         }),
         args: [
           {
@@ -1526,6 +1526,7 @@ akan typecheck myapp --clean true --incremental false`,
           {
             name: "--timeout",
             type: "Number",
+            defaultValue: "20000",
             desc: l.trans({
               en: "Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.",
               ko: "테스트 하나에 허용할 시간(밀리초)입니다. 자체 제한이 있는 테스트는 그대로입니다. 느린 CI에서 늘리세요.",

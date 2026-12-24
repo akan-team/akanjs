@@ -661,6 +661,94 @@ describe("useCsrValues when the page on screen sends a signed-out visitor on", (
   });
 });
 
+describe("useCsrValues when a guard goes on after its redirect", () => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  for (const [name, between] of [
+    ["at once", async () => undefined],
+    ["after a request", async () => await wait(120)],
+  ] as const)
+    test(`two pages that each redirect twice, the second time ${name}, send the visitor where the first says`, async () => {
+      const asked: string[] = [];
+      const sendingTwice = (segment: string, second: string) => async () => {
+        asked.push(segment);
+        client.router.redirect("/signin");
+        await between();
+        client.router.redirect(second);
+      };
+      const frame = mountFrame("/en/feed", [
+        { segment: "feed" },
+        { segment: "home", guard: sendingTwice("home", "/start") },
+        { segment: "start", guard: sendingTwice("start", "/home") },
+        { segment: "signin" },
+      ]);
+
+      await act(async () => void client.router.push("/home"));
+      await drawnWithin(1500);
+
+      expect(asked).toEqual(["home"]);
+      expect(frame.stack()).toEqual(["/en/feed", "/en/signin"]);
+      expect(frame.container.textContent).toContain("signin");
+    });
+
+  test("a catch around a redirect is not run, and a not-found asked for after it does not take its place", async () => {
+    const caught: unknown[] = [];
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      {
+        segment: "home",
+        guard: () => {
+          try {
+            client.router.redirect("/signin");
+          } catch (error) {
+            caught.push(error);
+          }
+          client.router.notFound();
+        },
+      },
+      { segment: "signin" },
+    ]);
+
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(600);
+
+    expect(caught).toEqual([]);
+    expect(frame.stack()).toEqual(["/en/feed", "/en/signin"]);
+  });
+
+  test("where the visitor taps to while the guard goes on stands, and one that never ends holds its redirect no longer than 3 s", async () => {
+    let ends = true;
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      {
+        segment: "home",
+        guard: async () => {
+          client.router.redirect("/signin");
+          await (ends ? wait(300) : new Promise(() => undefined));
+        },
+      },
+      { segment: "signin" },
+      { segment: "news" },
+    ]);
+    await act(async () => void client.router.push("/home"));
+    await elapse(100);
+    act(() => void client.router.push("/news"));
+    await drawnWithin(900);
+    expect(frame.stack()).toEqual(["/en/feed", "/en/news"]);
+
+    ends = false;
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(2900);
+    expect(frame.container.textContent).not.toContain("signin");
+    await drawnWithin(600);
+    expect(frame.stack()?.at(-1)).toBe("/en/signin");
+
+    client.router.redirect("/feed");
+    await drawnWithin(600);
+    expect(frame.stack()?.at(-1)).toBe("/en/feed");
+  });
+});
+
 describe("useCsrValues while a page slides in", () => {
   test("a second push to the page already on its way adds no entry", async () => {
     const frame = mountFrame("/en/home", [{ segment: "home" }, { segment: "detail", transition: "stack" }]);

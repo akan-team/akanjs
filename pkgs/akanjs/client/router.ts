@@ -23,6 +23,7 @@ import { type NavigationAttempt, type NavigationGuard, NavigationGuards, Navigat
 import { type PendingLocation, pendingLocationOf } from "./pendingLocation";
 import { redirectMoveOptions } from "./redirectMove";
 import { AkanNotFoundError, AkanRedirectError, type RedirectOptions } from "./routeControl";
+import { RouteGuardRuns } from "./routeGuardRuns";
 import { RouterHistory } from "./routerHistory";
 import type { PrefetchPriority, RefreshOptions } from "./rscNavigation";
 import { TranslatorState } from "./translatorState";
@@ -209,8 +210,7 @@ class Router {
   #deepLinks = new DeepLinkStack([]);
   #indexPath = "/";
   #navigation: Promise<void> = Promise.resolve();
-  #redirects = 0;
-  #navigations = 0;
+  #moves = { made: 0, redirected: 0 };
   #guards = new NavigationGuards();
   #history = new RouterHistory({
     guards: this.#guards,
@@ -472,7 +472,7 @@ class Router {
     return typeof withdraw === "function" ? withdraw : () => undefined;
   }
   #move(kind: "push" | "replace", href: string, routeOptions?: RouteOptions) {
-    this.#navigations += 1;
+    this.#moves.made += 1;
     const moved = this.#instance[kind](href, routeOptions);
     this.#history.remember(kind);
     this.#postDevSyncNavigation(kind, href);
@@ -481,8 +481,9 @@ class Router {
   /**
    * Asks `guard` before every in-app move — `push`, `replace`, `back`, a `Link`, the browser's back and forward, the
    * agent's navigate — and keeps the page when it answers `false`; returns the call that removes it. A redirect, a
-   * not-found, a locale switch and a move off the origin are not asked. A page holds one with `useNavigationGuard`
-   * from `akanjs/webkit`, which lets go while the page is not the current one.
+   * not-found, a locale switch and a move off the origin are not asked. While one decides, a newer move takes the place
+   * of the one it decides on and is asked about next. A page holds one with `useNavigationGuard` from `akanjs/webkit`,
+   * which lets go while the page is not the current one.
    */
   addNavigationGuard(guard: NavigationGuard) {
     //? The server's router is shared by every request, and nothing navigates there for a guard to keep.
@@ -504,12 +505,13 @@ class Router {
     };
     const verdict = this.#guards.decide(navigation);
     if (verdict === true) return this.#track(move());
-    this.#track(
-      Promise.resolve(verdict).then((isAllowed) => {
-        if (!isAllowed) throw new NavigationRefused(navigation);
-        return move();
-      }),
-    );
+    const moved: Promise<void> = Promise.resolve(verdict).then((isAllowed) => {
+      if (isAllowed === false) throw new NavigationRefused(navigation);
+      if (isAllowed) return move();
+      //? What took its place is the last move, or a back or forward of the browser's, which `navigation()` never holds.
+      if (this.#navigation !== moved) return this.#navigation;
+    });
+    this.#track(moved);
   }
   //? A dev screen replaying a sibling's move was asked over there, and a move off the origin unloads the document,
   //? which only `beforeunload` can hold.
@@ -520,8 +522,9 @@ class Router {
   #routeShown(href: string) {
     return joinHref(this.#getVisiblePathInfo(href));
   }
-  /** The last `push`, `replace` or `back`; rejects when a navigation guard or the route refused to move. A method, not
-   * a getter: through the `router` Proxy a getter would run with the Proxy as `this` and fail on the private field. */
+  /** The last `push`, `replace` or `back`; rejects when a navigation guard or the route refused to move, and follows
+   * the newer move that took its place while a guard was deciding. A method, not a getter: through the `router` Proxy a
+   * getter would run with the Proxy as `this` and fail on the private field. */
   navigation(): Promise<void> {
     return this.#navigation;
   }
@@ -589,7 +592,7 @@ class Router {
     if (getEnv().side === "server") throw new ClientRuntimeError("clientOnly", "back is only available in client side");
     this.#checkInitialized();
     this.#guarded("back", null, () => {
-      this.#navigations += 1;
+      this.#moves.made += 1;
       const moving = this.#instance.back(routeOptions);
       csrLocation.leaving(moving);
       return moving;
@@ -606,12 +609,12 @@ class Router {
   /** Client-side redirects so far: a render that saw this change while it ran redirected instead of drawing. A method
    * for the reason `navigation()` is one. */
   redirectCount(): number {
-    return this.#redirects;
+    return this.#moves.redirected;
   }
   /** Client-side moves so far — push, replace, back, redirect, notFound: a route guard that saw this change sent the
    * visitor elsewhere, so its page does not draw. */
   navigationCount(): number {
-    return this.#navigations;
+    return this.#moves.made;
   }
   redirect(target: string, options: RedirectOptions = {}): never {
     const method = options.method ?? "replace";
@@ -639,12 +642,20 @@ class Router {
       );
       Logger.info(`redirect to:${pathname}`);
       throw new AkanRedirectError(fullHref, method, status);
-    } else {
-      this.#redirects += 1;
-      this.#navigations += 1;
-      this.#instance[method](href, redirectMoveOptions());
-    }
+    } else this.#sendTo(method, href);
     return undefined as never;
+  }
+  #sendTo(method: "push" | "replace", href: string) {
+    if (RouteGuardRuns.isHolding) {
+      Logger.warn(`A route guard asked to go to ${href} after its redirect, which stands`);
+      return;
+    }
+    this.#moves.redirected += 1;
+    this.#moves.made += 1;
+    const { made } = this.#moves;
+    RouteGuardRuns.redirect(() => {
+      if (this.#moves.made === made) this.#instance[method](href, redirectMoveOptions());
+    });
   }
   notFound(): never {
     if (getEnv().side === "server") {
@@ -652,9 +663,7 @@ class Router {
       throw new AkanNotFoundError();
     }
     this.#checkInitialized();
-    this.#redirects += 1;
-    this.#navigations += 1;
-    this.#instance.replace("/404", redirectMoveOptions());
+    this.#sendTo("replace", "/404");
     return undefined as never;
   }
   /** Keeps `lang` for the next start, as `setLang` does, and leaves the page in the language it is in. */

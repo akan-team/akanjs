@@ -198,7 +198,7 @@ Sync the app, then run `apps/<app>/script/<filename>.ts` with Bun. Leave the fil
 
 `akan migrate <app> [action] [target] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <name>] [--json <boolean>]`
 
-Sync the app, then boot its server without a port or schedules and run one action on the migrations in `apps/<app>/script/migration/`. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.
+Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.
 
 - action (String, default list, list | plan | apply | verify | rollback | indexes | prune-indexes): What to do; `plan`, `apply`, `verify` and `rollback` take a target. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.
 
@@ -360,7 +360,7 @@ Prepare an app, library or package, then run its tests with `bun test --isolate`
 
 - --junit (String): Also write a JUnit XML report to this path.
 
-- --timeout (Number): Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.
+- --timeout (Number, default 20000): Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.
 
 `akan build <app> [--write <boolean>] [--fast <boolean>] [--quiet <boolean>] [--profile <profile>] [--env <env>] [--check-budget <boolean>] [--update-budget <boolean>] [--raise-budget <boolean>]`
 

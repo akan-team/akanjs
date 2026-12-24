@@ -187,6 +187,9 @@ export declare class AkanServer {
         routes?: boolean;
         web?: AkanWebOption;
     }): Promise<this>;
+    openDatabase(option?: {
+        models?: boolean;
+    }): Promise<this>;
     listen(): Promise<this>;
     start({ listen, web, schedules }?: {
         listen?: boolean;

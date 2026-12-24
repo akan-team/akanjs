@@ -49,10 +49,11 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
     /**
      * [report]: the reason a failed release is reported under (AkanNativeUpdateReports), null when it is not reported;
      * [bundle] and [sequence]: the release it reports, for a refused envelope what its manifest claims, read without
-     * trusting it.
+     * trusting it; [retryable]: the line was lost, so the same call may work later.
      */
     private class Failure(
         val code: String, message: String, val report: AkanNativeUpdateReason? = null, val bundle: String? = null, val sequence: Double? = null,
+        val retryable: Boolean = false,
     ) : Exception(message)
 
     private class ReleaseFile(val path: String, val sha256: String, val size: Long)
@@ -158,7 +159,9 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
                 work()
             } catch (f: Failure) {
                 f.report?.let { reason -> main.post { AkanNativeUpdateReports.record(AkanNativeUpdateEvent.FAILED, f.bundle, f.sequence, reason) } }
-                reply.reject(f.code, f.message ?: "update failed")
+                reply.reject(f.code, f.message ?: "update failed", retryable = f.retryable)
+            } catch (e: IOException) { // the manifest's request: a failure of the disk is a Failure by now
+                reply.reject(AkanNativeErrorCode.INTERNAL, "update failed: ${e.message ?: e}", retryable = true)
             } catch (e: Throwable) { // OutOfMemoryError too: never leave the call unanswered
                 reply.reject(AkanNativeErrorCode.INTERNAL, "update failed: ${e.message ?: e}")
             } finally {
@@ -348,7 +351,7 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
             } catch (f: Failure) {
                 throw if (f.report != null || f.code == AkanNativeErrorCode.CANCELLED) f else Failure(f.code, f.message ?: "download failed", AkanNativeUpdateReason.DOWNLOAD)
             } catch (e: IOException) {
-                throw Failure(AkanNativeErrorCode.INTERNAL, "${file.path}: ${e.message ?: e}", AkanNativeUpdateReason.DOWNLOAD)
+                throw Failure(AkanNativeErrorCode.INTERNAL, "${file.path}: ${e.message ?: e}", AkanNativeUpdateReason.DOWNLOAD, retryable = true)
             }
         }
         if (size != file.size || digest.digest().joinToString("") { "%02x".format(it) } != file.sha256) {
@@ -399,7 +402,7 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
         try {
             place(release, config, snap)
         } catch (f: Failure) {
-            throw Failure(f.code, f.message ?: "update failed", f.report, release.bundle, release.sequence)
+            throw Failure(f.code, f.message ?: "update failed", f.report, release.bundle, release.sequence, f.retryable)
         } catch (e: IOException) {
             throw Failure(AkanNativeErrorCode.INTERNAL, "update failed: ${e.message ?: e}", AkanNativeUpdateReason.DISK, release.bundle, release.sequence)
         }

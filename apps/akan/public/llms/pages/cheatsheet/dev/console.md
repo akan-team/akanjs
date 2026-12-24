@@ -114,7 +114,7 @@ The running `main.js` process and its in-memory state. The console never attache
 
 **It runs none of the app's background work.** Internal `init`, `interval`, `cron` and `timeout` jobs and queue workers stay with the app, so nothing runs twice.
 
-**Services and adaptors still start.** Each `onInit` runs, so the console opens the same connections the app does.
+**Services and adaptors still start.** Each `onInit` runs, so the console opens the same connections the app does. `onServe` does not run.
 
 **It opens no log stream of its own.** `.tail` and `.trace` read the running server's logs, as the next section shows.
 

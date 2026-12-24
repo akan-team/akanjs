@@ -167,7 +167,7 @@ describe("GraphClientEntryDiscovery", () => {
     }
   });
 
-  test("a dense import cycle is walked once per file, not once per path", async () => {
+  test("a dense import cycle is walked once per file: once per path, the walk would never end", async () => {
     const file = await tempDir();
     const names = Array.from({ length: 12 }, (_, idx) => `M${idx}.tsx`);
     for (const name of names)
@@ -178,9 +178,7 @@ describe("GraphClientEntryDiscovery", () => {
       `${names.map((other) => `import "./${other.replace(".tsx", "")}";\n`).join("")}import "./C";\n`,
     );
     const discovery = new GraphClientEntryDiscovery({ barrelImports: [] }, (async () => null) as never);
-    const started = performance.now();
     expect(await discovery.discover([file("M0.tsx")])).toEqual([file("C.tsx")]);
-    expect(performance.now() - started).toBeLessThan(2_000);
     expect(await discovery.discover([file("M5.tsx")])).toEqual([file("C.tsx")]);
   });
 

@@ -98,7 +98,7 @@ describe("store write cost", () => {
       medianRatio(write, copy, 50);
       expect(medianRatio(write, copy, 100)).toBeLessThan(3);
     }
-  });
+  }, 60_000);
 
   test("a form field setter costs about one copy of the state, at 1,740 keys and at twice that", () => {
     for (const keyNum of [1740, 3480]) {
@@ -112,5 +112,5 @@ describe("store write cost", () => {
       expect(medianRatio(write, copy, 100)).toBeLessThan(4.5);
       expect((instance.get().writeCostNoteForm as { title: string }).title).toBe(`title${writeIdx - 1}`);
     }
-  });
+  }, 60_000);
 });

@@ -4,7 +4,6 @@ import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
-import { liveCatchUp } from "./liveCatchUp";
 import {
   liveLiftIndex,
   liveMoveOf,
@@ -12,6 +11,7 @@ import {
   type LivePlacementProps,
   type LiveSortableRow,
 } from "./liveInsert";
+import { type OwedRead, owedRead } from "./owedRead";
 import type { SliceListContext } from "./sliceListActions";
 import type { SetGet } from "./types";
 
@@ -39,7 +39,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
   const { fetch, cnst, keys, slice, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
   let liveWatchers = 0;
   let liveClosed: { signature: string; at: Date } | null = null;
-  let catchUp: ReturnType<typeof liveCatchUp> | null = null;
+  let catchUp: OwedRead | null = null;
   const closeLiveWatch = () => {
     catchUp?.stop();
     if (!room.signature) return;
@@ -147,7 +147,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       // The generated subscriber serializes room args as the list query does; a hand-built id would not.
       const subscribe = fetch[keys.endpoint.subscribeLive] as ((...args: unknown[]) => () => void) | undefined;
       if (!subscribe) return;
-      const missed = liveCatchUp(
+      const missed = owedRead(
         namesOfSlice.modelList,
         () => refresh({ invalidate: true, untilAnswered: true }),
         () => {
