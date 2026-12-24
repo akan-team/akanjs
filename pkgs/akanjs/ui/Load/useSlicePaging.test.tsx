@@ -75,7 +75,7 @@ const Probe = ({ name, source }: { name: string; source: Parameters<typeof useSl
 };
 
 const pagersOf = (container: HTMLElement) =>
-  [...container.querySelectorAll('[aria-label="Next page"]')].map((next) => {
+  [...container.querySelectorAll('[aria-label="base.nextPage"]')].map((next) => {
     const pages = [...(next.parentElement?.querySelectorAll("button:not([aria-label])") ?? [])];
     return {
       pages: pages.map((button) => button.textContent),

@@ -2,9 +2,10 @@
 import { cn, fetch, usePage } from "akanjs/client";
 import { capitalize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { AiOutlineClose, AiOutlineSearch } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
+import { joinIds, useControlName } from "../controlName";
 import { useRelationWindow } from "../Field/useRelationWindow";
 import { Modal } from "../Modal";
 import { dictLabel } from "./dataText";
@@ -26,6 +27,8 @@ const pageSize = 20;
 // inside a picker). The search is the ref's Admin-guarded root slice, so this is for admin surfaces.
 export default function RefPicker({ className, refName, value, onChange }: RefPickerProps) {
   const { l } = usePage();
+  const valueId = useId();
+  const naming = useControlName({});
   const slice = fetch.slice[refName];
   const filterQuery = fetch.filterQueryMap?.get(refName) ?? {};
   // `bySearch` is the conventional text-search filter; a model without one opens on the newest rows.
@@ -77,6 +80,10 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
   return (
     <div className={cn("flex w-full items-center gap-2", className)}>
       <button
+        {...naming}
+        aria-haspopup="dialog"
+        aria-labelledby={naming["aria-labelledby"] ? joinIds(naming["aria-labelledby"], valueId) : undefined}
+        aria-required={undefined}
         className={buttonRecipe({ variant: "outline", size: "sm" }, "min-w-0 flex-1 justify-start")}
         onClick={() => {
           setOpen(true);
@@ -84,12 +91,13 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
         type="button"
       >
         <AiOutlineSearch className="shrink-0 text-foreground/50" />
-        <span className={cn("truncate", value ? (selected ? "" : "font-mono") : "text-foreground/45")}>
+        <span id={valueId} className={cn("truncate", value ? (selected ? "" : "font-mono") : "text-foreground/45")}>
           {selected ?? value ?? selectLabel}
         </span>
       </button>
       {value ? (
         <button
+          aria-label={l("base.clear")}
           className={buttonRecipe({ variant: "ghost", size: "icon" }, "size-8 shrink-0 text-foreground/50")}
           onClick={() => {
             setPicked(null);

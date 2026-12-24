@@ -1,9 +1,9 @@
 "use client";
-import { cn } from "akanjs/client";
-import { type ReactNode, useState } from "react";
+import { cn, usePage } from "akanjs/client";
+import { type MouseEvent, type ReactNode, useState } from "react";
 import { AiFillCaretDown, AiOutlineEllipsis } from "react-icons/ai";
 import { buttonRecipe } from "./Button";
-
+import { hoverByFocus, pressableProps } from "./focusables";
 import { createOverridable, useUiRecipe } from "./UiOverride";
 import { useMenuOverflow } from "./useMenuOverflow";
 
@@ -33,6 +33,13 @@ export interface MenuProps {
   /** Draws one item's body. The row, its click, and any submenu stay the framework's. */
   renderItem?: (item: MenuItem, active: boolean) => ReactNode;
 }
+
+//? The item picked goes away with its submenu, so a key's focus is put on the row that opened it.
+const focusRowOnKeyPress = (event: MouseEvent, row: string) => {
+  if (event.detail) return;
+  const rowEl = event.currentTarget.parentElement?.closest<HTMLElement>(row);
+  (rowEl?.matches("[tabindex]") ? rowEl : rowEl?.querySelector<HTMLElement>("[tabindex]"))?.focus();
+};
 
 export const DefaultMenu = ({
   items,
@@ -94,6 +101,19 @@ export const DefaultMenu = ({
           .map((item, idx) => {
             const isOverflowItem = overflowMenuItems.some((overflowItem) => overflowItem.key === item.key);
             const overflowClassName = isOverflowItem ? "opacity-50" : "";
+            const isActive = checkIsActive(item.key);
+            const isExpanded = expandedKey === item.key;
+            const expandOnHover = () => {
+              if (mode === "horizontal" && !isOverflowItem && item.children && !isExpanded) setExpandedKey(item.key);
+            };
+            const collapseOnHover = () => {
+              if (mode === "horizontal" && !isOverflowItem) setExpandedKey(undefined);
+            };
+            const rowState = {
+              "aria-current": isActive || undefined,
+              "aria-expanded": item.children ? isExpanded : undefined,
+              "aria-label": inlineCollapsed && typeof item.label === "string" ? item.label : undefined,
+            };
             return (
               <li
                 ref={(el) => {
@@ -105,46 +125,42 @@ export const DefaultMenu = ({
                   "relative m-0 duration-200 hover:opacity-70",
                   overflowClassName,
                   liClassName,
-                  activeStyle === "active" && checkIsActive(item.key) && "bg-border",
-                  activeStyle === "bordered" && checkIsActive(item.key) && "border-b-2 border-background",
+                  activeStyle === "active" && isActive && "bg-border",
+                  activeStyle === "bordered" && isActive && "border-b-2 border-background",
                 )}
                 onClick={() => {
                   if (!isOverflowItem) handleOnClick(item);
                 }}
-                onMouseEnter={() => {
-                  if (mode === "horizontal" && !isOverflowItem && item.children && expandedKey !== item.key)
-                    setExpandedKey(item.key);
-                }}
-                onMouseLeave={() => {
-                  if (mode === "horizontal" && !isOverflowItem) setExpandedKey(undefined);
-                }}
+                onMouseEnter={expandOnHover}
+                onMouseLeave={collapseOnHover}
+                {...(mode === "horizontal" && item.children ? hoverByFocus(expandOnHover, collapseOnHover) : null)}
+                {...(renderItem ? { ...pressableProps, ...rowState } : null)}
               >
                 {renderItem ? (
-                  renderItem(item, checkIsActive(item.key))
+                  renderItem(item, isActive)
                 ) : (
-                  <div className="flex h-full justify-between rounded-none">
-                    <div className={cn("flex items-center gap-1", labelClassName?.(checkIsActive(item.key)))}>
+                  <div className="flex h-full justify-between rounded-none" {...pressableProps} {...rowState}>
+                    <div className={cn("flex items-center gap-1", labelClassName?.(isActive))}>
                       {item.icon}
 
                       {!inlineCollapsed && <div className="whitespace-nowrap text-foreground">{item.label}</div>}
                     </div>
                     {item.children && mode === "inline" && (
                       <AiFillCaretDown
-                        className={cn(
-                          "text-xs transition-transform duration-400",
-                          expandedKey === item.key ? "rotate-180" : "",
-                        )}
+                        className={cn("text-xs transition-transform duration-400", isExpanded ? "rotate-180" : "")}
                       />
                     )}
                   </div>
                 )}
-                {item.children && expandedKey === item.key && (
+                {item.children && isExpanded && (
                   <div className={subMenuClassName}>
                     {item.children.map((child) => (
                       <div
+                        {...pressableProps}
                         onClick={(e) => {
                           e.stopPropagation();
                           onClick?.(child);
+                          focusRowOnKeyPress(e, "li");
                           setExpandedKey(undefined);
                         }}
                         key={child.key}
@@ -174,6 +190,7 @@ interface OverflowMenuProps {
 const OverflowMenu = ({ overflowItems, onClick }: OverflowMenuProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [expandedKey, setExpandedKey] = useState<string>();
+  const { l } = usePage();
   const recipe = useUiRecipe("button") ?? buttonRecipe;
   const handleMouseEnter = () => {
     setIsOpen(true);
@@ -182,8 +199,19 @@ const OverflowMenu = ({ overflowItems, onClick }: OverflowMenuProps) => {
     setIsOpen(false);
   };
   return (
-    <li className="relative h-full" onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
-      <div className="flex h-full items-center justify-center rounded-none">
+    <li
+      className="relative h-full"
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      {...hoverByFocus(handleMouseEnter, handleMouseLeave)}
+    >
+      <div
+        className="flex h-full items-center justify-center rounded-none"
+        {...pressableProps}
+        aria-label={l("base.more")}
+        aria-expanded={isOpen}
+        onClick={handleMouseEnter}
+      >
         <AiOutlineEllipsis />
       </div>
       {isOpen && (
@@ -191,7 +219,12 @@ const OverflowMenu = ({ overflowItems, onClick }: OverflowMenuProps) => {
           {overflowItems.map((item) => (
             <div
               key={item.key}
+              {...pressableProps}
               onClick={() => onClick?.(item)}
+              {...hoverByFocus(
+                () => setExpandedKey(item.children && item.key),
+                () => setExpandedKey(undefined),
+              )}
               className={recipe({ variant: "ghost" }, "relative whitespace-nowrap font-normal text-primary")}
               onMouseEnter={() => {
                 if (item.children && expandedKey !== item.key) setExpandedKey(item.key);
@@ -205,9 +238,11 @@ const OverflowMenu = ({ overflowItems, onClick }: OverflowMenuProps) => {
                 <div className="absolute top-0 left-0 -translate-x-full bg-background p-4 drop-shadow-sm">
                   {item.children.map((child) => (
                     <div
+                      {...pressableProps}
                       onClick={(e) => {
                         e.stopPropagation();
                         onClick?.(child);
+                        focusRowOnKeyPress(e, "[tabindex]");
                         setExpandedKey(undefined);
                       }}
                       key={child.key}

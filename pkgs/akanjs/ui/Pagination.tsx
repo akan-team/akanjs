@@ -1,5 +1,5 @@
 "use client";
-import { cn } from "akanjs/client";
+import { cn, usePage } from "akanjs/client";
 import type { ReactNode } from "react";
 import { BiChevronLeft, BiChevronRight, BiDotsHorizontalRounded } from "react-icons/bi";
 
@@ -25,6 +25,8 @@ export interface PaginationProps {
     activePageNumClassName?: string;
     pageNumClassName?: string;
   };
+  /** Tells one pager from another on the same page. */
+  "aria-label"?: string;
 }
 
 export const DefaultPagination = ({
@@ -37,7 +39,9 @@ export const DefaultPagination = ({
   next,
   ellipsis,
   classNames,
+  "aria-label": ariaLabel,
 }: PaginationProps) => {
+  const { l } = usePage();
   const recipe = useUiRecipe("button") ?? buttonRecipe;
   const totalPages = Math.ceil(total / (itemsPerPage || 1));
   const pageNumbers = new Array(totalPages).fill("").map((_, i) => String(i + 1));
@@ -60,9 +64,13 @@ export const DefaultPagination = ({
 
   if (total <= 0) return empty || null;
   return (
-    <div className={cn("flex items-center justify-center gap-1", classNames?.className)}>
+    <div
+      role="navigation"
+      aria-label={ariaLabel ?? l("base.pages")}
+      className={cn("flex items-center justify-center gap-1", classNames?.className)}
+    >
       <button
-        aria-label="Previous page"
+        aria-label={l("base.previousPage")}
         className={recipe({ variant: "ghost", size: "icon" })}
         disabled={currentPage <= 1}
         onClick={() => {
@@ -99,7 +107,7 @@ export const DefaultPagination = ({
         );
       })}
       <button
-        aria-label="Next page"
+        aria-label={l("base.nextPage")}
         className={recipe({ variant: "ghost", size: "icon" })}
         disabled={currentPage >= totalPages}
         onClick={() => {

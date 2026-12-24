@@ -379,6 +379,7 @@ const ListToolbar = <Light extends { id: string }>({
     return (
       <Dropdown
         buttonClassName={buttonRecipe({ variant: "outline", size: "icon" }, ["size-9", controlClassName])}
+        aria-label={l("base.more")}
         value={<AiOutlineMore />}
         content={toolList.map((tool) => (
           <li key={tool.key}>
@@ -394,6 +395,7 @@ const ListToolbar = <Light extends { id: string }>({
       <Select<string>
         className="w-36 min-w-0"
         selectClassName={cn("min-h-0", controlClassName)}
+        aria-label={l("base.sortBy")}
         value={sortOfModel}
         options={sortKeys.map((sortKey) => ({
           label: dictLabel(l._, `${refName}.sort.${sortKey}`, sortKey),
@@ -442,6 +444,7 @@ const ListToolbar = <Light extends { id: string }>({
         <Select<number>
           className="w-36 min-w-0"
           selectClassName={cn("min-h-0", controlClassName)}
+          aria-label={l("base.rowsPerPage")}
           value={limitOfModel}
           options={pageLimits.map((limit) => ({
             label: `${limit} ${l("base.perPage")}`,

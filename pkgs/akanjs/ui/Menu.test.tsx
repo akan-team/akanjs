@@ -2,7 +2,7 @@ import "../test/registerDom";
 import { beforeAll, describe, expect, mock, test } from "bun:test";
 import { act } from "react";
 import type { MenuItem, MenuProps } from "./Menu";
-import { itemFixtureOf, mount, setTestEnv } from "./testHelpers.fixture";
+import { byRole, itemFixtureOf, l, mount, pressKey, setTestEnv } from "./testHelpers.fixture";
 
 let Menu: typeof import("./Menu").DefaultMenu;
 let st: typeof import("akanjs/store").st;
@@ -25,6 +25,8 @@ const items: MenuItem[] = [
 
 beforeAll(async () => {
   setTestEnv("menutest");
+  const { registerClientRuntime } = await import("akanjs/client");
+  registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), fetch: {} } as never);
   const { storeMaker } = await itemFixtureOf("menuTestItem");
   storeMaker({ root: "menuRoot" })();
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
@@ -50,6 +52,32 @@ const rows = (container: HTMLElement) => [...container.querySelectorAll<HTMLLIEl
 const row = (container: HTMLElement, key: string) => container.querySelector(`li#${key}`);
 const textIn = (container: HTMLElement, text: string) =>
   [...container.querySelectorAll("div")].find((node) => node.textContent === text && !node.children.length);
+
+describe("Menu with a keyboard", () => {
+  test("a row opens its submenu and a pick inside is reported, with the focus back on the row", () => {
+    const onClick = mock((_: MenuItem) => undefined);
+    const { unmount } = render({ onClick, defaultSelectedKeys: ["home"] });
+    expect(byRole("button", "Home").getAttribute("aria-current")).toBe("true");
+    const orders = byRole("button", "Orders");
+    pressKey(orders, "Enter");
+    expect(orders.getAttribute("aria-expanded")).toBe("true");
+    pressKey(byRole("button", "Done"), " ");
+    expect(onClick.mock.calls.map(([item]) => item.key)).toEqual(["done"]);
+    expect(orders.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(orders);
+    unmount();
+  });
+
+  test("what only hovering opened opens for the focus of a key too, and closes as the focus leaves", () => {
+    const { unmount } = render({ mode: "horizontal" });
+    const orders = byRole("button", "Orders");
+    act(() => orders.focus());
+    byRole("button", "Open");
+    act(() => byRole("button", "Settings").focus());
+    expect(orders.getAttribute("aria-expanded")).toBe("false");
+    unmount();
+  });
+});
 
 describe("Menu inline", () => {
   test("opens a parent's submenu without reporting it, and reports the child picked from it once", () => {

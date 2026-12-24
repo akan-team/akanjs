@@ -28,6 +28,7 @@ export const DefaultQuestion = ({ className, question }: QuestionProps) => {
           {question.choices.map((choice) => (
             <Button
               key={choice}
+              aria-pressed={question.multiple ? picked.includes(choice) : undefined}
               onClick={() => (question.multiple ? toggle(choice) : question.answer(choice))}
               size="xs"
               variant={question.multiple && picked.includes(choice) ? "primary" : "outline"}

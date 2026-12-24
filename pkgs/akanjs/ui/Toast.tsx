@@ -1,5 +1,5 @@
 "use client";
-import { cn } from "akanjs/client";
+import { cn, usePage } from "akanjs/client";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 import { overlayZ } from "./overlayLayer";
@@ -43,6 +43,7 @@ export interface ToastItemProps {
 }
 
 export const DefaultToastItem = ({ className, message, onClose, onClosed }: ToastItemProps) => {
+  const { l } = usePage();
   const tone = messageTone[message.type];
   return (
     <div
@@ -66,7 +67,7 @@ export const DefaultToastItem = ({ className, message, onClose, onClosed }: Toas
         </div>
         <span className="min-w-0 flex-1 self-center text-sm leading-snug break-words">{message.content}</span>
         <button
-          aria-label="Dismiss"
+          aria-label={l("base.close")}
           className="-mr-1 shrink-0 self-center rounded-full p-1 text-foreground/30 transition-colors hover:text-foreground/70"
           onClick={onClose}
           type="button"

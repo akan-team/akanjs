@@ -119,19 +119,24 @@ export const Messages = () => {
     });
     for (const { type, key, option } of HeldMessages.take()) msg[type](key, option);
   }, []);
-  if (!messages.length || !portalElement) return null;
+  if (!portalElement) return null;
   const toastMessages: ToastMessage[] = messages.map((message) => ({
     ...message,
     leaving: leavingKeys.includes(message.key),
   }));
   // Portalled: `#pageContainers` is `isolation: isolate`, so no z-index inside it rises above a body-level overlay.
   return createPortal(
-    <Toast
-      messages={toastMessages}
-      topSafeArea={pageState.topSafeArea}
-      onClose={startLeaving}
-      onClosed={dropMessage}
-    />,
+    // Mounted before any message: a reader speaks what is added to a live region, not one that arrives already filled.
+    <div aria-live="polite" className="contents">
+      {toastMessages.length ? (
+        <Toast
+          messages={toastMessages}
+          topSafeArea={pageState.topSafeArea}
+          onClose={startLeaving}
+          onClosed={dropMessage}
+        />
+      ) : null}
+    </div>,
     portalElement,
   );
 };

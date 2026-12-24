@@ -1,5 +1,5 @@
 "use client";
-import { cn } from "akanjs/client";
+import { cn, usePage } from "akanjs/client";
 import { createOverridable } from "../UiOverride";
 
 export interface MenuRow {
@@ -22,6 +22,7 @@ export interface MenuProps {
 }
 
 export const DefaultAgentMenu = ({ className, rows, selected, prefix = "/", onPick }: MenuProps) => {
+  const { l } = usePage();
   if (!rows.length) return null;
   return (
     <div
@@ -29,8 +30,13 @@ export const DefaultAgentMenu = ({ className, rows, selected, prefix = "/", onPi
         "scrollbar-thin flex max-h-40 flex-col overflow-y-auto border-t border-foreground/5 py-1",
         className,
       )}
+      aria-label={l("base.agentSuggestions")}
       role="listbox"
     >
+      {/* The focus stays in the composer while its arrows move the pick, so a reader is told the pick here. */}
+      <span aria-live="polite" className="sr-only">
+        {rows[selected]?.name}
+      </span>
       {rows.map((row, idx) => (
         <button
           aria-selected={idx === selected}
