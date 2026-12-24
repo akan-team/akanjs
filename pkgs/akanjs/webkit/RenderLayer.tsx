@@ -24,7 +24,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { PendingNavigation } from "../client/pendingNavigation";
 import { RedirectCircle } from "../client/redirectCircle";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
@@ -602,7 +601,7 @@ const useDecided = (renderedRef: RefObject<RenderedRoute | null>) => {
 };
 
 //? The router may lead the visitor back to a page before React has seen them leave it, and then nothing else tells its
-//? layers that they came back.
+//? layers that they came back: a Forward pressed while the browser's Back still plays the leave tells of no move either.
 const useEmptiedInFront = (isEmptied: boolean, entryId: string | undefined, askAgain: () => void) => {
   useEffect(() => {
     if (!isEmptied || !entryId) return;
@@ -610,7 +609,8 @@ const useEmptiedInFront = (isEmptied: boolean, entryId: string | undefined, askA
       if (CsrDeparture.isInFront(entryId)) askAgain();
     };
     check();
-    return PendingNavigation.subscribe(check);
+    const timer = setInterval(check, 16);
+    return () => clearInterval(timer);
   }, [isEmptied, entryId]);
 };
 

@@ -421,6 +421,25 @@ describe("a visitor sent about while a guard runs", () => {
     expect([frame.text(), frame.seen.latest?.location.pathname]).toEqual(["home", "/en/home"]);
   });
 
+  test("a page the browser's Forward returns to before React saw it leave asks the guard given up on the way", async () => {
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      { segment: "home", transition: "stack", guard: slowly(300) },
+      { segment: "news", transition: "stack" },
+    ]);
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(150);
+    await act(async () => void client.router.redirect("/news"));
+    await drawnWithin(25);
+    await act(async () => window.history.back());
+    await drawnWithin(100);
+    await act(async () => window.history.forward());
+    //? In one turn of React, as on a busy phone: the leave ends and the Forward lands.
+    await elapse(1000);
+    await drawnWithin(1000);
+    expect([frame.text(), frame.stack()]).toEqual(["home", ["/en/feed", "/en/home"]]);
+  });
+
   test("a guard that never answers gets a notice after a minute, and its late answer still opens the page", async () => {
     const quiet = spyOn(Logger, "error").mockImplementation(() => undefined);
     let answer: () => void = () => undefined;
