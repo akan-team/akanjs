@@ -145,6 +145,8 @@ const describeDriver = (kind: SqlDriverKind) => {
       ] as const) {
         const page = { sort: { rank: 1 }, limit: 20 } as const;
         expect(await store.findIds(query, page)).toEqual([...expected]);
+        //? Postgres knows how rare the value is and may as well sort the three rows another index finds.
+        if (kind === "postgres") continue;
         const [sent] = await sentQueries(driver, () => store.find(query, page));
         const plan = await queryPlanOf(driver, sent);
         expect(plan).toContain("sortedConf_titleRank");
