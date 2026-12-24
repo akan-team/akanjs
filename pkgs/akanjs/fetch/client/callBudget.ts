@@ -1,14 +1,18 @@
 import type { FetchPolicy, RetryPolicy } from "akanjs/common";
+import { getRequestStore } from "../requestStorage";
 
-//? Eight seconds at most between two tries: a server that comes back sends no event as a returning line does.
-const untilAnsweredRetry: RetryPolicy = { attempts: Number.POSITIVE_INFINITY, min: 1_000, max: 8_000 };
+/** What `untilAnswered` becomes in a page: `HttpClient` gives a call that carries it the tries of `unansweredRead`. */
+export interface UnansweredRetry extends RetryPolicy {
+  untilAnswered: true;
+}
 
-/** The budget a call really has: `untilAnswered` counts only in a page, since a server's render would wait on it. */
-export const budgetOf = ({
-  untilAnswered,
-  timeout,
-  retry,
-}: Pick<FetchPolicy, "untilAnswered" | "timeout" | "retry">) =>
-  untilAnswered && typeof window !== "undefined"
-    ? { timeout: false as const, retry: { ...untilAnsweredRetry, ...(retry || {}) } }
-    : { timeout, retry };
+type NamedBudget = Pick<FetchPolicy, "untilAnswered" | "timeout" | "retry">;
+
+/** The budget a call really has: `untilAnswered` has no end only in a page, and a render, whose visitor waits, asks once. */
+export const budgetOf = ({ untilAnswered, timeout, retry }: NamedBudget, clientRetry: RetryPolicy | false) => {
+  if (!untilAnswered) return { timeout, retry };
+  if (typeof window === "undefined")
+    return { timeout, retry: retry ?? (clientRetry || (!getRequestStore() && { attempts: 6 })) };
+  const unanswered: UnansweredRetry = { ...(retry || {}), untilAnswered };
+  return { timeout: false as const, retry: unanswered };
+};

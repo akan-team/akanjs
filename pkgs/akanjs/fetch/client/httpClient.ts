@@ -20,7 +20,8 @@ import {
   type RestoredError,
   restoreRemoteError,
 } from "./remoteError";
-import { DEFAULT_TIMEOUT_MS } from "./requestScope";
+import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS } from "./requestScope";
+import { unansweredRead } from "./unansweredRead";
 
 export interface HttpClientOptions {
   headers?: Record<string, string>;
@@ -75,9 +76,8 @@ const transportDetailLimit = 200;
 //* A timer set past 2^31 - 1 ms fires at once.
 const maxTimerMs = 0x7fffffff;
 const defaultAttempts = 4;
-const defaultTryTimeoutMs = 15_000;
 //? An endpoint that declares a longer `timeout` is slow to begin its answer, never to go on with one.
-const bodySilenceMs = defaultTryTimeoutMs;
+const bodySilenceMs = DEFAULT_TRY_TIMEOUT_MS;
 export class HttpClient {
   static readonly #logger = /* @__PURE__ */ new Logger("HttpClient");
   readonly baseUrl: string;
@@ -225,7 +225,7 @@ export class HttpClient {
     attempt: number,
     retry: RetryPolicy | null,
     { declaredTimeout }: FetchOptions,
-    fallback: number | false = defaultTryTimeoutMs,
+    fallback: number | false = DEFAULT_TRY_TIMEOUT_MS,
   ) {
     const named = retry?.tryTimeout ?? fallback;
     if (!retry || attempt >= (retry.attempts ?? defaultAttempts)) return null;
@@ -265,6 +265,10 @@ export class HttpClient {
       ? { ...init, headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey } }
       : init;
     const policy = retry && !(init.body instanceof FormData) ? retry : null;
+    const unanswered =
+      policy && "untilAnswered" in policy
+        ? unansweredRead(policy, HttpClient.retryWait, options.declaredTimeout)
+        : undefined;
     //? The budget is the call's, not each try's: every try and every wait between them share one deadline.
     const deadline = this.#deadlineOf(init, options);
     const joined = AbortSignals.join([options.signal, this.#sent.signal]);
@@ -275,7 +279,9 @@ export class HttpClient {
     try {
       //? A write still running after its try was cut answers the next one `idempotencyInFlight`, which spends tries fast.
       const tryTimeoutOf = (attempt: number) =>
-        HttpClient.#tryTimeoutOf(attempt, policy, options, mutation ? false : undefined);
+        unanswered
+          ? unanswered.tryTimeout()
+          : HttpClient.#tryTimeoutOf(attempt, policy, options, mutation ? false : undefined);
       const send = (attempt: number) =>
         this.#requestOnce<Returns>(url, sent, {
           deadline,
@@ -283,7 +289,7 @@ export class HttpClient {
           signal,
           isMutation: mutation,
         });
-      return await this.#retrying(send, { deadline, retry: policy, signal });
+      return await this.#retrying(send, { deadline, retry: policy, signal, unanswered });
     } finally {
       settled?.();
       joined.dispose();
@@ -292,32 +298,45 @@ export class HttpClient {
 
   async #retrying<T>(
     send: (attempt: number) => Promise<T>,
-    { deadline, retry, signal }: { deadline: number; retry: RetryPolicy | null; signal?: AbortSignal },
+    {
+      deadline,
+      retry,
+      signal,
+      unanswered,
+    }: {
+      deadline: number;
+      retry: RetryPolicy | null;
+      signal?: AbortSignal;
+      unanswered?: ReturnType<typeof unansweredRead>;
+    },
   ): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       try {
         return await send(attempt);
       } catch (error) {
         if (signal?.aborted) throw this.abortError(signal);
-        const wait = retry ? HttpClient.retryWait(error, attempt, retry) : null;
+        const wait = unanswered
+          ? unanswered.waitAfter(error, attempt)
+          : retry && HttpClient.retryWait(error, attempt, retry);
         if (wait === null || Date.now() + wait >= deadline) throw error;
-        await this.#wait(wait, { signal, isTimed: isRateLimited(error) });
+        if (await this.#wait(wait, { signal, isTimed: isRateLimited(error) })) unanswered?.lineIsBack();
       }
     }
   }
 
-  //? A line back, or a tab shown again, ends a wait for a server that could not be reached; one it named is kept.
+  //? A line back, or a tab shown again, ends a wait for a server that could not be reached and is answered as true; the
+  //? wait a limiting server named is kept.
   #wait(ms: number, { signal, isTimed }: { signal?: AbortSignal; isTimed: boolean }) {
-    return new Promise<void>((resolve, reject) => {
-      const end = () => {
+    return new Promise<boolean>((resolve, reject) => {
+      const end = (isBack: boolean) => {
         signal?.removeEventListener("abort", abort);
-        resolve();
+        resolve(isBack);
       };
       const abort = () => {
         cancel();
         if (signal) reject(this.abortError(signal));
       };
-      const timer = isTimed ? setTimeout(end, ms) : undefined;
+      const timer = isTimed ? setTimeout(() => end(false), ms) : undefined;
       const cancel = isTimed ? () => clearTimeout(timer) : LineReturn.after(ms, end);
       signal?.addEventListener("abort", abort, { once: true });
     });

@@ -451,8 +451,8 @@ export default page()
       {
         name: "{ untilAnswered: true }",
         desc: l.trans({
-          en: "A call's option for what a page reads by itself: the query is sent until the app answers, sooner when the line is back.",
-          ko: "페이지가 스스로 읽는 값에 주는 호출 옵션입니다. 앱이 응답할 때까지 query를 다시 보내며, 연결이 돌아오면 바로 보냅니다.",
+          en: "A call's option for what a page reads by itself: sent until the server is reached, given up after three late answers.",
+          ko: "페이지가 스스로 읽는 값에 주는 호출 옵션입니다. 서버에 닿을 때까지 다시 보내고, 응답이 세 번 늦으면 멈춥니다.",
         }),
       },
       {

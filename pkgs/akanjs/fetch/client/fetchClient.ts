@@ -378,7 +378,10 @@ export class FetchClient {
           }
           const headers = this.#makeRequestHeaders(option);
           const baseUrl = this.#baseUrlOf(endpoint, option?.origin);
-          const { timeout, retry } = budgetOf({ ...option, timeout: option?.timeout ?? endpoint.timeout });
+          const { timeout, retry } = budgetOf(
+            { ...option, timeout: option?.timeout ?? endpoint.timeout },
+            this.http.retry,
+          );
           // An origin override targets another server, so it bypasses the request-query cache keyed by this origin.
           const requestQuery = (requestSignal?: AbortSignal) =>
             this.http.get(url, {

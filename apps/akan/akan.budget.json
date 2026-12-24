@@ -1,7 +1,7 @@
 {
   "env": "local",
   "routeJsBrotliKB": {
-    "/:lang": 246,
+    "/:lang": 247,
     "/:lang/blog": 243,
     "/:lang/blog/benchmark": 244,
     "/:lang/blog/manifesto": 244,
@@ -20,7 +20,7 @@
     "/:lang/cheatsheet/dev/console": 252,
     "/:lang/cheatsheet/dev/constants": 271,
     "/:lang/cheatsheet/dev/docker": 252,
-    "/:lang/cheatsheet/dev/docs": 277,
+    "/:lang/cheatsheet/dev/docs": 278,
     "/:lang/cheatsheet/dev/k8s": 252,
     "/:lang/cheatsheet/dev/migration": 252,
     "/:lang/cheatsheet/dev/pipeline": 252,
@@ -203,6 +203,6 @@
     "/:lang/v1/docs/tutorials/slice": 250,
     "/:lang/v1/docs/tutorials/util": 250,
     "/:lang/v1/docs/tutorials/view": 250,
-    "/:lang/websites": 194
+    "/:lang/websites": 195
   }
 }

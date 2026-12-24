@@ -292,7 +292,7 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   next: 15 seconds for a query unless named, no limit for a mutation unless named. A query slower than that declares its
   `timeout`, which a try then waits out.
 - **What a screen reads by itself** (a badge, a poll) **passes `{ untilAnswered: true }`** as its policy: the query is
-  sent until the app answers, sooner when the line is back, and only a refusal rejects. Never on what a person pressed.
+  sent until the server is reached, and a refusal or the third late answer rejects. Never on what a person pressed.
 - **A failure another process reported travels as itself.** A server-to-server `fetch.<endpoint>(..., { origin })`
   restores the remote `Err` — the same class, key and `data` — so a hop that rethrows it answers its own caller
   with that error and the dictionary translates it. Never wrap the catch in a `new Error`, and never re-key it as a
