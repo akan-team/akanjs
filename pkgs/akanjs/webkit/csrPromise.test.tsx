@@ -156,9 +156,9 @@ const askedInTurn = (asks: Step[][] | null, name: string) => {
     const answer = (as: "admitted" | "sentOn" | "failed") => {
       trace(`${name} ${as} ${ask}`);
       if (as === "failed") ownFailed.add(name);
+      if (as === "admitted") ownAdmitted.add(name);
       if (ask !== asked || own.get(name) !== "asked") return;
       own.set(name, as);
-      if (as === "admitted") ownAdmitted.add(name);
     };
     own.set(name, "asked");
     return await run(
@@ -282,15 +282,22 @@ const play = async (plan: Plan) => {
     await act(async () => perform(does));
   }
   await drawnWithin(12_000);
-  for (let waited = 0; waited < 90_000; waited += 1_000) await elapse(1_000);
-  const moves = client.router.navigationCount();
-  for (let waited = 0; waited < 20_000; waited += 1_000) await elapse(1_000);
+  //? Until nothing has moved for longer than the notice of a page that never answers takes. Twenty turns of pages that
+  //? answer slowly are long, and end on an error all the same.
+  let moves = client.router.navigationCount();
+  let still = 0;
+  for (let waited = 0; still < 90_000 && waited < 900_000; waited += 1_000) {
+    await elapse(1_000);
+    const made = client.router.navigationCount();
+    still = made === moves ? still + 1_000 : 0;
+    moves = made;
+  }
   const page = frame.container.querySelector('[data-page-type="current"]');
   const isLoading = !!page?.querySelector("[data-loading]");
   const segment = frame.seen.latest?.location.pathname.split("/")[2] ?? "";
   const isError = frame.isErrorShown();
   const fault =
-    client.router.navigationCount() !== moves
+    still < 90_000
       ? "circle"
       : isLoading && !isError
         ? "waits for ever"
@@ -518,7 +525,10 @@ describe("the page the visitor ends on", () => {
   const count = Number(process.env.CSR_MODEL_RUNS ?? 150);
   test(`is drawn or tells an error, whatever ${count} random plans do`, async () => {
     const quiet = [
-      spyOn(Logger, "error").mockImplementation((message: unknown) => void logged.push(String(message))),
+      //? Without the stack, whose file names read as pages.
+      spyOn(Logger, "error").mockImplementation(
+        (message: unknown) => void logged.push(String(message).split("\n")[0] ?? ""),
+      ),
       spyOn(Logger, "warn").mockImplementation(() => undefined),
       spyOn(Logger, "info").mockImplementation(() => undefined),
     ];
@@ -553,5 +563,5 @@ describe("the page the visitor ends on", () => {
         );
     }
     expect(faults).toEqual([]);
-  }, 600_000);
+  }, 3_600_000);
 });
