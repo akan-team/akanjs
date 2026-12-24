@@ -933,7 +933,7 @@ export const errorCodes: ErrorCodeData = {
       error: "RscRouteNotFound",
       forwarded: false,
       wire: true,
-      file: "server/browser/rscClient.tsx",
+      file: "server/browser/rscMoveErrors.ts",
     },
     {
       codes: ["rscFetchFailed"],
@@ -951,7 +951,7 @@ export const errorCodes: ErrorCodeData = {
       error: "RscRedirectNavigationStarted",
       forwarded: false,
       wire: true,
-      file: "server/browser/rscClient.tsx",
+      file: "server/browser/rscMoveErrors.ts",
     },
     {
       codes: ["serviceUnavailable"],

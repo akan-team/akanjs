@@ -328,11 +328,11 @@ Codes
 
 - RouteArgPending (500, answers code and status, client/route/routeArgs.ts): routeArgPending
 
-- RscRouteNotFound (404, answers code and status, server/browser/rscClient.tsx): routeNotFound
+- RscRouteNotFound (404, answers code and status, server/browser/rscMoveErrors.ts): routeNotFound
 
 - AkanError (502, answers code and status, base/akanError.ts): rscFetchFailed
 
-- RscRedirectNavigationStarted (303, answers code and status, server/browser/rscClient.tsx): rscRedirectStarted
+- RscRedirectNavigationStarted (303, answers code and status, server/browser/rscMoveErrors.ts): rscRedirectStarted
 
 - ImageOptimizerError (503, answers code and status, server/web/imageOptimizerError.ts): serviceUnavailable
 
