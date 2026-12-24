@@ -11,7 +11,6 @@ import {
   jwtSecret,
   lastPort,
   MAX_FAILURES,
-  OUTPUT_LOG_LIMIT,
   pathWithFirst,
   readServerManifest,
   READY_TIMEOUT,
@@ -21,6 +20,7 @@ import {
   type ServerProcess,
   type SpawnOptions,
 } from "../src/server.ts";
+import { OUTPUT_LOG_LIMIT } from "../src/serverOutputLog.ts";
 import { serverPolicyOf, serverPolicyOfSetting } from "../src/serverPolicy.ts";
 
 interface FakeChild extends ServerProcess {

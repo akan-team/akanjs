@@ -33,16 +33,7 @@
 //   server-output.log: a server that fails before it listens has written nothing to its own log file yet.
 
 import { randomBytes } from "node:crypto";
-import {
-  appendFileSync,
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { resolveGrant } from "./grants.ts";
@@ -50,6 +41,7 @@ import type { DesktopServerState, DesktopServerStatus } from "./plugin.ts";
 import { createReaper, endGroup, REAP_GRACE } from "./processGroup.ts";
 import { createProcessJob } from "./processJob.ts";
 import type { SecretStore } from "./secretStore.ts";
+import { ServerOutputLog } from "./serverOutputLog.ts";
 import { type ServerPolicy, serverPolicyOf } from "./serverPolicy.ts";
 
 export interface ServerManifest extends ServerPolicy {
@@ -140,8 +132,6 @@ export const MAX_FAILURES = 5;
 export const BOOT_RESTART_DELAY = 250;
 /** A run that stayed up this long was healthy: its crash starts the count again. */
 export const HEALTHY_RUN = 60_000;
-/** server-output.log moves to server-output.log.1 past this size. */
-export const OUTPUT_LOG_LIMIT = 1 << 20;
 
 export interface ServerProcess {
   readonly exited: Promise<number | null>;
@@ -507,252 +497,256 @@ async function answerSecret(child: ServerProcess, secrets: DesktopServerOptions[
   }
 }
 
-export function createDesktopServer(options: DesktopServerOptions): DesktopServer {
-  const { dataDir } = options;
-  const spawn = options.spawn ?? spawnServer;
-  const now = options.now ?? (() => performance.now());
-  const pickPort = options.freePort ?? loopbackPort;
-  const argv = serverArgv(options.execPath ?? process.execPath, options.resources, options.manifest.entry);
-  const grace = options.stopGrace ?? STOP_GRACE;
-  const maxFailures = options.manifest.restart === "forever" ? Infinity : (options.manifest.restart ?? MAX_FAILURES);
-  const probe = options.probe ?? probeHealth;
-  const logs = join(dataDir, "runtime", "logs");
-  const outputLog = join(logs, "server-output.log");
-  let outputSize = -1;
-  let env: Record<string, string> = {};
-  let secret = "";
-  let port = 0;
-  let proc: ServerProcess | null = null;
-  let stopping = false;
-  let gaveUp = false;
-  let everReady = false;
+//* One class, however long: a restart, a stop, a give-up and the watchdog each turn on state the others change.
+class CarriedServer implements DesktopServer {
+  readonly ready: Promise<boolean>;
+  readonly #options: DesktopServerOptions;
+  readonly #spawn: NonNullable<DesktopServerOptions["spawn"]>;
+  readonly #now: () => number;
+  readonly #pickPort: NonNullable<DesktopServerOptions["freePort"]>;
+  readonly #probe: NonNullable<DesktopServerOptions["probe"]>;
+  readonly #argv: string[];
+  readonly #grace: number;
+  readonly #maxFailures: number;
+  readonly #output: ServerOutputLog;
+  #env: Record<string, string> = {};
+  #secret = "";
+  #port = 0;
+  #proc: ServerProcess | null = null;
+  #stopping = false;
+  #gaveUp = false;
+  #everReady = false;
   /** The page has the URL: the port no longer moves. */
-  let handedOut = false;
-  let failures = 0;
-  let restartTimer: ReturnType<typeof setTimeout> | undefined;
+  #handedOut = false;
+  #failures = 0;
+  #restartTimer: ReturnType<typeof setTimeout> | undefined;
   /** Groups of servers that crashed, until their SIGKILL: stop() sends it at once. */
-  const crashedGroups = new Set<NonNullable<ServerProcess["killGroup"]>>();
-  let settleReady = (_ready: boolean) => {};
-  const ready = new Promise<boolean>((resolve) => (settleReady = resolve));
-  let state: DesktopServerState = "starting";
-  const setState = (next: DesktopServerState) => {
-    if (next === state || state === "stopped") return;
-    state = next;
+  readonly #crashedGroups = new Set<NonNullable<ServerProcess["killGroup"]>>();
+  #settleReady = (_ready: boolean) => {};
+  #state: DesktopServerState = "starting";
+
+  constructor(options: DesktopServerOptions) {
+    const { manifest } = options;
+    this.#options = options;
+    this.#spawn = options.spawn ?? spawnServer;
+    this.#now = options.now ?? (() => performance.now());
+    this.#pickPort = options.freePort ?? loopbackPort;
+    this.#probe = options.probe ?? probeHealth;
+    this.#argv = serverArgv(options.execPath ?? process.execPath, options.resources, manifest.entry);
+    this.#grace = options.stopGrace ?? STOP_GRACE;
+    this.#maxFailures = manifest.restart === "forever" ? Infinity : (manifest.restart ?? MAX_FAILURES);
+    this.#output = new ServerOutputLog(options.dataDir);
+    this.ready = new Promise<boolean>((resolve) => (this.#settleReady = resolve));
+  }
+
+  get state(): DesktopServerState {
+    return this.#state;
+  }
+
+  async start(): Promise<{ url: string; ready: boolean }> {
+    const { dataDir } = this.#options;
+    const kept = lastPort(dataDir);
     try {
-      options.onState?.(next);
+      this.#port = await this.#pickPort(kept);
+    } catch (error) {
+      this.#port = kept ?? 0;
+      console.error("[akan-native] no free loopback port for the server", error);
+    }
+    try {
+      mkdirSync(dataDir, { recursive: true });
+      this.#secret = jwtSecret(dataDir);
+      this.#configure();
+    } catch (error) {
+      this.#handedOut = true;
+      console.error("[akan-native] the app's server cannot start", error);
+      this.#giveUp(
+        `The app's server cannot start: ${error instanceof Error ? error.message : String(error)}. Its folder is ${dataDir}.`,
+      );
+      return { url: `http://127.0.0.1:${this.#port}`, ready: false };
+    }
+    await this.#launch();
+    const timeout = this.#options.readyTimeout ?? READY_TIMEOUT;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), timeout)));
+    const answer = await Promise.race([this.ready, late]);
+    clearTimeout(timer);
+    this.#handedOut = true;
+    if (!answer && !this.#gaveUp)
+      console.warn(`[akan-native] the server is not ready after ${timeout} ms; opening the window anyway`);
+    return { url: `http://127.0.0.1:${this.#port}`, ready: answer };
+  }
+
+  async stop(): Promise<void> {
+    this.#stopping = true;
+    clearTimeout(this.#restartTimer);
+    this.#settleReady(false);
+    this.#setState("stopped");
+    for (const group of this.#crashedGroups) group("SIGKILL");
+    this.#crashedGroups.clear();
+    const child = this.#proc;
+    if (!child) return;
+    try {
+      child.send({ type: "shutdown", signal: "SIGTERM" });
+    } catch {
+      // The channel closed with the child: exited is settling on its own.
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), this.#grace)));
+    const done = await Promise.race([child.exited.then(() => true), late]);
+    clearTimeout(timer);
+    if (!done) child.kill("SIGKILL");
+    child.killGroup?.("SIGKILL");
+    //? Windows keeps a process's folder and files locked until it has exited, so stop() waits for that too.
+    if (!done) await child.exited;
+  }
+
+  #setState(next: DesktopServerState): void {
+    if (next === this.#state || this.#state === "stopped") return;
+    this.#state = next;
+    try {
+      this.#options.onState?.(next);
     } catch (error) {
       console.error("[akan-native] the server's state handler failed", error);
     }
-  };
+  }
 
-  const record = (line: string) => {
-    try {
-      if (outputSize < 0) {
-        mkdirSync(logs, { recursive: true });
-        outputSize = existsSync(outputLog) ? statSync(outputLog).size : 0;
-      }
-      if (outputSize > OUTPUT_LOG_LIMIT) {
-        renameSync(outputLog, `${outputLog}.1`);
-        outputSize = 0;
-      }
-      const text = `${new Date().toISOString()} ${line}\n`;
-      appendFileSync(outputLog, text);
-      outputSize += Buffer.byteLength(text);
-    } catch {
-      // The console still has the line.
-    }
-  };
-
-  const configure = () => {
-    env = serverEnv(options.manifest, {
-      port,
-      secret,
+  #configure(): void {
+    const { manifest, dataDir, env, binDir } = this.#options;
+    this.#env = serverEnv(manifest, {
+      port: this.#port,
+      secret: this.#secret,
       dataDir,
-      env: options.env ?? process.env,
-      binDir: options.binDir,
+      env: env ?? process.env,
+      binDir,
     });
-  };
+  }
 
-  const giveUp = (message: string) => {
-    gaveUp = true;
-    settleReady(false);
-    setState("gaveUp");
-    record(`[akan-native] ${message}`);
+  /** One start of the server; a throw (the data folder removed meanwhile, no processes left) is one failure. */
+  async #launch(): Promise<void> {
+    if (this.#stopping || this.#gaveUp) return;
     try {
-      options.onGiveUp?.(message);
+      if (!this.#everReady && !this.#handedOut && this.#failures > 0) {
+        const fresh = await this.#pickPort(this.#port);
+        if (this.#stopping || this.#gaveUp) return;
+        if (!this.#handedOut && fresh !== this.#port) {
+          this.#port = fresh;
+          this.#configure();
+        }
+      }
+      mkdirSync(this.#options.dataDir, { recursive: true });
+      this.#run();
     } catch (error) {
-      console.error("[akan-native] the server's give-up handler failed", error);
+      this.#failed(`could not start: ${error instanceof Error ? error.message : String(error)}`);
     }
-  };
+  }
 
-  const failed = (why: string) => {
-    failures++;
-    const count = Number.isFinite(maxFailures) ? `${failures} of ${maxFailures}` : `${failures}`;
-    const line = `[akan-native] the server ${why} (${count} in a row)`;
-    console.error(line);
-    record(line);
-    setState(everReady ? "restarting" : "starting");
-    if (failures >= maxFailures)
-      return giveUp(
-        `The app's server stopped ${maxFailures} times in a row and is not restarted again. Its logs are in ${logs}.`,
-      );
-    //? A server that never gives up and never boots must not spin at BOOT_RESTART_DELAY for the rest of the day.
-    const paced = everReady || failures >= MAX_FAILURES;
-    restartTimer = setTimeout(() => void launch(), (options.restartDelay ?? restartDelay)(failures, paced));
-  };
-
-  //* A hung server still holds its port and its process: only a question it fails to answer tells it apart.
-  const watch = (child: ServerProcess) => {
-    const { watchdog } = options.manifest;
-    if (!watchdog) return () => {};
-    let missed = 0;
-    let asking = false;
-    const timer = setInterval(async () => {
-      if (asking || proc !== child || stopping) return;
-      asking = true;
-      const healthy = await probe(`http://127.0.0.1:${port}${HEALTH_PATH}`, Math.min(watchdog.intervalMs, 5000));
-      asking = false;
-      if (proc !== child || stopping) return;
-      missed = healthy ? 0 : missed + 1;
-      if (missed < watchdog.failures) return;
-      const line = `[akan-native] the server missed ${missed} health checks in a row; killing it to restart`;
-      console.error(line);
-      record(line);
-      clearInterval(timer);
-      child.kill("SIGKILL");
-    }, watchdog.intervalMs);
-    timer.unref?.();
-    return () => clearInterval(timer);
-  };
-
-  const run = () => {
+  #run(): void {
+    const { dataDir, secrets } = this.#options;
     let readyAt: number | null = null;
     let unwatch = () => {};
-    const child = spawn(argv, {
+    const child = this.#spawn(this.#argv, {
       cwd: dataDir,
-      env,
-      onMessage(message) {
+      env: this.#env,
+      onMessage: (message) => {
         const type = (message as { type?: unknown } | null)?.type;
         if (type === "file.resolve") return answerGrant(child, message as { id?: unknown; grant?: unknown });
-        if (type === "secret.request") return void answerSecret(child, options.secrets, message as SecretRequest);
+        if (type === "secret.request") return void answerSecret(child, secrets, message as SecretRequest);
         if (type !== "ready" || readyAt !== null) return;
-        readyAt = now();
-        setState("up");
-        unwatch = watch(child);
-        if (!everReady) {
-          everReady = true;
-          settleReady(true);
+        readyAt = this.#now();
+        this.#setState("up");
+        unwatch = this.#watch(child);
+        if (!this.#everReady) {
+          this.#everReady = true;
+          this.#settleReady(true);
         }
         try {
-          writeFileSync(join(dataDir, "port"), String(port));
+          writeFileSync(join(dataDir, "port"), String(this.#port));
         } catch {
           // The next session picks a port of its own.
         }
       },
       onLine: (line, stream) => {
         (stream === "stderr" ? console.error : console.info)(`[server] ${line}`);
-        if (stream === "stderr" || readyAt === null) record(line);
+        if (stream === "stderr" || readyAt === null) this.#output.record(line);
       },
     });
-    proc = child;
+    this.#proc = child;
     child.exited.then(
       (code) => {
         unwatch();
-        if (proc === child) proc = null;
-        child.killGroup?.(stopping ? "SIGKILL" : "SIGTERM");
-        if (stopping) return;
+        if (this.#proc === child) this.#proc = null;
+        child.killGroup?.(this.#stopping ? "SIGKILL" : "SIGTERM");
+        if (this.#stopping) return;
         const group = child.killGroup;
         if (group) {
-          crashedGroups.add(group);
+          this.#crashedGroups.add(group);
           setTimeout(() => {
-            crashedGroups.delete(group);
+            this.#crashedGroups.delete(group);
             group("SIGKILL");
-          }, grace).unref?.();
+          }, this.#grace).unref?.();
         }
-        if (readyAt !== null && now() - readyAt >= HEALTHY_RUN) failures = 0;
-        failed(`exited with ${code}`);
+        if (readyAt !== null && this.#now() - readyAt >= HEALTHY_RUN) this.#failures = 0;
+        this.#failed(`exited with ${code}`);
       },
       (error: unknown) => console.error("[akan-native] waiting for the server failed", error),
     );
-  };
+  }
 
-  /** One start of the server; a throw (the data folder removed meanwhile, no processes left) is one failure. */
-  const launch = async () => {
-    if (stopping || gaveUp) return;
+  //* A hung server still holds its port and its process: only a question it fails to answer tells it apart.
+  #watch(child: ServerProcess): () => void {
+    const { watchdog } = this.#options.manifest;
+    if (!watchdog) return () => {};
+    let missed = 0;
+    let asking = false;
+    const timer = setInterval(async () => {
+      if (asking || this.#proc !== child || this.#stopping) return;
+      asking = true;
+      const url = `http://127.0.0.1:${this.#port}${HEALTH_PATH}`;
+      const healthy = await this.#probe(url, Math.min(watchdog.intervalMs, 5000));
+      asking = false;
+      if (this.#proc !== child || this.#stopping) return;
+      missed = healthy ? 0 : missed + 1;
+      if (missed < watchdog.failures) return;
+      const line = `[akan-native] the server missed ${missed} health checks in a row; killing it to restart`;
+      console.error(line);
+      this.#output.record(line);
+      clearInterval(timer);
+      child.kill("SIGKILL");
+    }, watchdog.intervalMs);
+    timer.unref?.();
+    return () => clearInterval(timer);
+  }
+
+  #failed(why: string): void {
+    this.#failures++;
+    const count = Number.isFinite(this.#maxFailures)
+      ? `${this.#failures} of ${this.#maxFailures}`
+      : `${this.#failures}`;
+    const line = `[akan-native] the server ${why} (${count} in a row)`;
+    console.error(line);
+    this.#output.record(line);
+    this.#setState(this.#everReady ? "restarting" : "starting");
+    if (this.#failures >= this.#maxFailures)
+      return this.#giveUp(
+        `The app's server stopped ${this.#maxFailures} times in a row and is not restarted again. Its logs are in ${this.#output.folder}.`,
+      );
+    //? A server that never gives up and never boots must not spin at BOOT_RESTART_DELAY for the rest of the day.
+    const paced = this.#everReady || this.#failures >= MAX_FAILURES;
+    const delay = (this.#options.restartDelay ?? restartDelay)(this.#failures, paced);
+    this.#restartTimer = setTimeout(() => void this.#launch(), delay);
+  }
+
+  #giveUp(message: string): void {
+    this.#gaveUp = true;
+    this.#settleReady(false);
+    this.#setState("gaveUp");
+    this.#output.record(`[akan-native] ${message}`);
     try {
-      if (!everReady && !handedOut && failures > 0) {
-        const fresh = await pickPort(port);
-        if (stopping || gaveUp) return;
-        if (!handedOut && fresh !== port) {
-          port = fresh;
-          configure();
-        }
-      }
-      mkdirSync(dataDir, { recursive: true });
-      run();
+      this.#options.onGiveUp?.(message);
     } catch (error) {
-      failed(`could not start: ${error instanceof Error ? error.message : String(error)}`);
+      console.error("[akan-native] the server's give-up handler failed", error);
     }
-  };
-
-  return {
-    ready,
-    get state() {
-      return state;
-    },
-    async start() {
-      const kept = lastPort(dataDir);
-      try {
-        port = await pickPort(kept);
-      } catch (error) {
-        port = kept ?? 0;
-        console.error("[akan-native] no free loopback port for the server", error);
-      }
-      try {
-        mkdirSync(dataDir, { recursive: true });
-        secret = jwtSecret(dataDir);
-        configure();
-      } catch (error) {
-        handedOut = true;
-        console.error("[akan-native] the app's server cannot start", error);
-        giveUp(
-          `The app's server cannot start: ${error instanceof Error ? error.message : String(error)}. Its folder is ${dataDir}.`,
-        );
-        return { url: `http://127.0.0.1:${port}`, ready: false };
-      }
-      await launch();
-      const timeout = options.readyTimeout ?? READY_TIMEOUT;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), timeout)));
-      const answer = await Promise.race([ready, late]);
-      clearTimeout(timer);
-      handedOut = true;
-      if (!answer && !gaveUp)
-        console.warn(`[akan-native] the server is not ready after ${timeout} ms; opening the window anyway`);
-      return { url: `http://127.0.0.1:${port}`, ready: answer };
-    },
-    async stop() {
-      stopping = true;
-      clearTimeout(restartTimer);
-      settleReady(false);
-      setState("stopped");
-      for (const group of crashedGroups) group("SIGKILL");
-      crashedGroups.clear();
-      const child = proc;
-      if (!child) return;
-      try {
-        child.send({ type: "shutdown", signal: "SIGTERM" });
-      } catch {
-        // The channel closed with the child: exited is settling on its own.
-      }
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), grace)));
-      const done = await Promise.race([child.exited.then(() => true), late]);
-      clearTimeout(timer);
-      if (!done) child.kill("SIGKILL");
-      child.killGroup?.("SIGKILL");
-      //? Windows keeps a process's folder and files locked until it has exited, so stop() waits for that too.
-      if (!done) await child.exited;
-    },
-  };
+  }
 }
+
+export const createDesktopServer = (options: DesktopServerOptions): DesktopServer => new CarriedServer(options);
