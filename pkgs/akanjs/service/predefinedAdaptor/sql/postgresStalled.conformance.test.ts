@@ -29,7 +29,10 @@ describe.if(ConformanceEnv.has("postgres stalled", "postgres"))("a Postgres that
   beforeAll(async () => {
     admin = postgres(ConformanceEnv.url("postgres") as string, { max: 1, onnotice: () => undefined });
     const direct = await ConformanceEnv.openSqlDriver("postgres");
-    const through = await direct.through((direct.database.config as { url: string }).url, { hangTimeoutMs });
+    const url = new URL((direct.database.config as { url: string }).url);
+    //? The replica is the whole server's. `infra/test/postgres-init.sql` has every other session's commits wait for none.
+    url.searchParams.set("synchronous_commit", "on");
+    const through = await direct.through(url.toString(), { hangTimeoutMs });
     const { close } = through;
     driver = { ...through, close: async () => void (await Promise.all([close(), direct.close()])) };
     await connection().execute(`CREATE TABLE "probe" ("id" SERIAL PRIMARY KEY, "title" TEXT NOT NULL)`);
