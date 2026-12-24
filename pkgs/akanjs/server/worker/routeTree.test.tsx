@@ -90,6 +90,18 @@ describe("RouteTreeBuilder implicit locale", () => {
     expect(matched?.pathRoute.renderRootLayouts).toHaveLength(1);
   });
 
+  test("matches no page for a first segment that is no locale, and draws its not-found in the default one", () => {
+    const builder = new RouteTreeBuilder({
+      "./__root_layout.tsx": async () => ({ default: () => null }),
+      "./_index.tsx": async () => ({ default: () => null }),
+    });
+    const routes = builder.build();
+    expect(RouteTreeBuilder.match("/ko", routes)?.params).toEqual({ lang: "ko" });
+    expect(RouteTreeBuilder.match("/llms.txt", routes)).toBeNull();
+    expect(RouteTreeBuilder.matchFallback("/llms.txt", builder.getFallbackRoutes())?.params).toEqual({ lang: "en" });
+    expect(RouteTreeBuilder.matchFallback("/ko/nope", builder.getFallbackRoutes())?.params).toEqual({ lang: "ko" });
+  });
+
   test("merges a basePath root's head over the app root's, keeping what the deeper one does not write", async () => {
     const prevBasePaths = process.env.AKAN_PUBLIC_BASE_PATHS;
     process.env.AKAN_PUBLIC_BASE_PATHS = "foo";
