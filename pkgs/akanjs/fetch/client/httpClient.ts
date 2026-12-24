@@ -1,5 +1,13 @@
 import { getEnv } from "akanjs/base";
-import { AbortSignals, Backoff, isRecord, Logger, type RetryPolicy, sessionTokenContract } from "akanjs/common";
+import {
+  AbortSignals,
+  Backoff,
+  isRecord,
+  LineReturn,
+  Logger,
+  type RetryPolicy,
+  sessionTokenContract,
+} from "akanjs/common";
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
 import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
@@ -30,12 +38,17 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
   signal?: AbortSignal;
 }
 
+interface BodyReading {
+  signal?: AbortSignal;
+  isMutation: boolean;
+  /** Called at the head and at each part of the body, by a query whose silent answer another try replaces. */
+  heard?: () => void;
+}
+
 interface SentRequest {
   method: HttpMutationMethod;
   body: FormData | Record<string, unknown>;
 }
-
-const jsonContentType = /^application\/(?:[\w.+-]+\+)?json\b/i;
 
 const transportErrorKeyMap = {
   408: "base.error.gatewayTimeout",
@@ -55,6 +68,7 @@ const retryableKeys = new Set([
   "base.error.tooManyRequests",
   "base.error.idempotencyInFlight",
 ]);
+const isRateLimited = (error: unknown) => (error as RestoredError | undefined)?.error === "base.error.tooManyRequests";
 const unexpectedResponseKey = "base.error.unexpectedResponse";
 const dictionaryErrorKey = /^\w+\.error\./;
 const transportDetailLimit = 200;
@@ -62,7 +76,8 @@ const transportDetailLimit = 200;
 const maxTimerMs = 0x7fffffff;
 const defaultAttempts = 4;
 const defaultTryTimeoutMs = 15_000;
-
+//? An endpoint that declares a longer `timeout` is slow to begin its answer, never to go on with one.
+const bodySilenceMs = defaultTryTimeoutMs;
 export class HttpClient {
   static readonly #logger = /* @__PURE__ */ new Logger("HttpClient");
   readonly baseUrl: string;
@@ -189,12 +204,20 @@ export class HttpClient {
     }
   }
 
-  //? Not `AbortSignal.timeout`, which cannot be called off once the head is in and would cut the body.
-  static #headLimit(ms: number) {
+  //? Not `AbortSignal.timeout`, which cannot be put off as a body comes in and would cut one still on its way.
+  static #silenceLimit(ms: number) {
     const budget = new AbortController();
     const expire = () => budget.abort(new DOMException("The request timed out.", "TimeoutError"));
-    const timer = ms <= maxTimerMs ? setTimeout(expire, Math.max(1, ms)) : undefined;
-    return { signal: budget.signal, lift: () => clearTimeout(timer) };
+    const startOf = (wait: number) => (wait <= maxTimerMs ? setTimeout(expire, Math.max(1, wait)) : undefined);
+    let timer = startOf(ms);
+    return {
+      signal: budget.signal,
+      heard: (wait: number) => {
+        clearTimeout(timer);
+        timer = startOf(wait);
+      },
+      lift: () => clearTimeout(timer),
+    };
   }
 
   //? No try follows the last one, so cutting it would only lose its answer.
@@ -217,11 +240,12 @@ export class HttpClient {
     signal?: AbortSignal,
   ): Promise<Response> {
     if (signal?.aborted) throw this.abortError(signal);
-    const limit = HttpClient.#headLimit(Math.min(deadline - Date.now(), tryTimeout ?? Number.POSITIVE_INFINITY));
+    const limit = HttpClient.#silenceLimit(Math.min(deadline - Date.now(), tryTimeout ?? Number.POSITIVE_INFINITY));
     const joined = AbortSignals.join([signal, limit.signal]);
     try {
       const res = await this.#fetch(url, { ...init, signal: joined.signal }, signal);
-      if (!res.ok) throw this.#refusalOf(url, res, await this.#readBody(url, res, signal));
+      if (!res.ok)
+        throw this.#refusalOf(url, res, await this.#readBody(url, res, { signal, isMutation: !!init.method }));
       return res;
     } catch (error) {
       joined.dispose();
@@ -234,8 +258,8 @@ export class HttpClient {
   //* A mutation retries only under an Idempotency-Key — named, or minted once for every try of this call — so a try
   //* whose answer was lost runs once on the server. An upload is sent once: its body may be a stream already read.
   async #request<Returns>(url: string, init: RequestInit, options: FetchOptions = {}): Promise<Returns> {
-    const retry = options.retry ?? this.#retry;
     const mutation = !!init.method && init.method !== "GET";
+    const retry = options.retry ?? this.#retry;
     const idempotencyKey = options.idempotencyKey ?? (retry && mutation ? HttpClient.#uuid() : undefined);
     const sent: RequestInit = idempotencyKey
       ? { ...init, headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey } }
@@ -252,7 +276,13 @@ export class HttpClient {
       //? A write still running after its try was cut answers the next one `idempotencyInFlight`, which spends tries fast.
       const tryTimeoutOf = (attempt: number) =>
         HttpClient.#tryTimeoutOf(attempt, policy, options, mutation ? false : undefined);
-      const send = (attempt: number) => this.#requestOnce<Returns>(url, sent, deadline, tryTimeoutOf(attempt), signal);
+      const send = (attempt: number) =>
+        this.#requestOnce<Returns>(url, sent, {
+          deadline,
+          tryTimeout: tryTimeoutOf(attempt),
+          signal,
+          isMutation: mutation,
+        });
       return await this.#retrying(send, { deadline, retry: policy, signal });
     } finally {
       settled?.();
@@ -271,21 +301,24 @@ export class HttpClient {
         if (signal?.aborted) throw this.abortError(signal);
         const wait = retry ? HttpClient.retryWait(error, attempt, retry) : null;
         if (wait === null || Date.now() + wait >= deadline) throw error;
-        await this.#wait(wait, signal);
+        await this.#wait(wait, { signal, isTimed: isRateLimited(error) });
       }
     }
   }
 
-  #wait(ms: number, signal?: AbortSignal) {
+  //? A line back, or a tab shown again, ends a wait for a server that could not be reached; one it named is kept.
+  #wait(ms: number, { signal, isTimed }: { signal?: AbortSignal; isTimed: boolean }) {
     return new Promise<void>((resolve, reject) => {
-      const abort = () => {
-        clearTimeout(timer);
-        if (signal) reject(this.abortError(signal));
-      };
-      const timer = setTimeout(() => {
+      const end = () => {
         signal?.removeEventListener("abort", abort);
         resolve();
-      }, ms);
+      };
+      const abort = () => {
+        cancel();
+        if (signal) reject(this.abortError(signal));
+      };
+      const timer = isTimed ? setTimeout(end, ms) : undefined;
+      const cancel = isTimed ? () => clearTimeout(timer) : LineReturn.after(ms, end);
       signal?.addEventListener("abort", abort, { once: true });
     });
   }
@@ -326,17 +359,24 @@ export class HttpClient {
   async #requestOnce<Returns>(
     url: string,
     init: RequestInit,
-    deadline: number,
-    tryTimeout: number | null,
-    signal?: AbortSignal,
+    {
+      deadline,
+      tryTimeout,
+      signal,
+      isMutation,
+    }: { deadline: number; tryTimeout: number | null; signal?: AbortSignal; isMutation: boolean },
   ) {
     if (signal?.aborted) throw this.abortError(signal);
-    const limit = tryTimeout === null ? null : HttpClient.#headLimit(tryTimeout);
+    const limit = tryTimeout === null ? null : HttpClient.#silenceLimit(tryTimeout);
     const joined = this.#withDeadline(init, deadline, [signal, limit?.signal]);
     try {
       const res = await this.#fetch(url, joined.init, signal);
-      limit?.lift();
-      const body = await this.#readBody(url, res, signal);
+      if (isMutation) limit?.lift();
+      const body = await this.#readBody(url, res, {
+        signal,
+        isMutation,
+        heard: tryTimeout === null || isMutation ? undefined : () => limit?.heard(Math.min(tryTimeout, bodySilenceMs)),
+      });
       if (res.ok) return LiveReads.note(body as Returns, res.headers.get(liveReadHeader));
       throw this.#refusalOf(url, res, body);
     } finally {
@@ -389,27 +429,48 @@ export class HttpClient {
     } catch (error) {
       if (signal?.aborted) throw this.abortError(signal);
       // A caller's own abort stays an `AbortError`; `AbortSignal.timeout`'s `TimeoutError` is this client giving up.
-      if (error instanceof Error && error.name === "TimeoutError")
-        throw this.#restoreError({ error: transportErrorKeyMap[408], data: { status: 408 } }, 408);
+      if (error instanceof Error && error.name === "TimeoutError") throw this.#timeoutError();
       if (error instanceof Error && error.name === "AbortError") throw error;
       throw this.#transportFailure(url, { error: serverUnreachableKey, details: String(error) }, 503);
     }
   }
 
+  #timeoutError() {
+    return this.#restoreError({ error: transportErrorKeyMap[408], data: { status: 408 } }, 408);
+  }
+
   //* A proxy answers a restarting upstream with its own page (nginx HTML, the gateway's plain-text 503), not our JSON.
-  async #readBody(url: string, res: Response, signal?: AbortSignal) {
-    if (jsonContentType.test(res.headers.get("content-type") ?? "")) {
-      try {
-        return (await res.json()) as unknown;
-      } catch (error) {
-        if (signal?.aborted) throw this.abortError(signal);
-        throw this.#transportError(url, res, String(error));
-      }
-    }
-    const raw = await res.text();
+  async #readBody(url: string, res: Response, reading: BodyReading) {
+    const raw = await this.#readText(url, res, reading);
     const parsed = HttpClient.#parseJson(raw);
     if (parsed === undefined) throw this.#transportError(url, res, raw);
     return parsed;
+  }
+
+  //? A write whose answer broke off has run, and a caller with no identity has no key to run it once under: it is no
+  //? unreachable server, which a retry policy would send it to again.
+  async #readText(url: string, res: Response, { signal, isMutation, heard }: BodyReading) {
+    try {
+      return heard && res.body ? await HttpClient.#textHeard(res.body, heard) : await res.text();
+    } catch (error) {
+      if (signal?.aborted) throw this.abortError(signal);
+      if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
+        throw this.#timeoutError();
+      if (isMutation) throw this.#transportError(url, res, String(error));
+      throw this.#transportFailure(url, { error: serverUnreachableKey, details: String(error) }, 503);
+    }
+  }
+
+  static async #textHeard(body: ReadableStream<Uint8Array>, heard: () => void) {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    for (;;) {
+      heard();
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      text += decoder.decode(value, { stream: true });
+    }
   }
 
   // A body without the JSON content-type may still be ours — a proxy can strip the header.

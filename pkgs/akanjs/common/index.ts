@@ -72,9 +72,11 @@ export { isGuardRefusal } from "./isGuardRefusal";
 export { isQueryEqual } from "./isQueryEqual";
 export { isRecord } from "./isRecord";
 export { isThenable } from "./isThenable";
+export { isUnreachable } from "./isUnreachable";
 export { isValidDate } from "./isValidDate";
 export { decodeJwtPayload } from "./jwtDecode";
 export { KeyedQueue } from "./keyedQueue";
+export { LineReturn } from "./lineReturn";
 export {
   type LogAttrs,
   type LogAttrValue,
