@@ -198,16 +198,31 @@ beforeAll(async () => {
 beforeEach(() => void window.dispatchEvent(new Event("pointerdown")));
 
 describe("rscClient history", () => {
-  test("a shallow entry whose render a same-path push replaced renders again when history returns to it", async () => {
+  test("a shallow entry whose render a same-path push replaced shows that render again when history returns to it", async () => {
     await navigate("/list?peek=a", { shallow: true });
     expect(shown()).toBe("/list");
     await navigate("/list?page=2");
     expect(shown()).toBe("/list?page=2");
 
-    await back("/list?peek=a");
+    await back("/list");
 
     expect(window.location.search).toBe("?peek=a");
-    expect(shown()).toBe("/list?peek=a");
+    expect(shown()).toBe("/list");
+    expect(readRscShallowQuery()).toEqual({ peek: "a" });
+  });
+
+  test("a page whose query changed in place is shown again by Back from the page over it, without asking", async () => {
+    await navigate("/kiosk");
+    await navigate("/kiosk?pane=files", { shallow: true });
+    await navigate("/kiosk-window");
+    expect(shown()).toBe("/kiosk-window");
+
+    await back("/kiosk");
+
+    expect(shown()).toBe("/kiosk");
+    expect(window.location.search).toBe("?pane=files");
+    expect(readRscShallowQuery()).toEqual({ pane: "files" });
+    expect(fetchCountOf("/kiosk")).toBe(1);
   });
 
   test("a refresh on a shallow entry renders for its href, so the entry before it renders again on back", async () => {
@@ -1073,6 +1088,90 @@ describe("rscClient page shown again", () => {
     });
     expect(shown()).toBe("/orchard");
     expect(window.location.pathname).toBe("/orchard");
+  });
+});
+
+describe("rscClient page below", () => {
+  const leftShallow = async (pathname: string) => {
+    await navigate(pathname);
+    await navigate(`${pathname}?pane=files`, { shallow: true });
+    await navigate(`${pathname}/window`);
+    expect(shown()).toBe(`${pathname}/window`);
+  };
+  const landBack = async () => {
+    let first: string | null | undefined;
+    await act(async () => {
+      window.history.back();
+      await sleep(5);
+      first = shown();
+    });
+    return first;
+  };
+
+  test("a page written to since is drawn at once, and asked for again behind it at the address it was left at", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    await leftShallow("/villa");
+    served.set("/villa", () => new Promise<Response>((resolve) => (answer = resolve)));
+    StaleReads.mark();
+
+    await act(async () => window.history.back());
+    await waitFor(() => fetchCountOf("/villa") === 2);
+    expect(shown()).toBe("/villa");
+    expect(readRscShallowQuery()).toEqual({ pane: "files" });
+
+    await act(async () => answer(responseOf("villa anew")));
+    await waitFor(() => shown() === "villa anew");
+    expect(window.location.search).toBe("?pane=files");
+    expect(readRscShallowQuery()).toBeNull();
+  });
+
+  test("a page whose address a refresh rendered since is drawn as the refresh left it", async () => {
+    await navigate("/cabin");
+    await navigate("/cabin?pane=files", { shallow: true });
+    await refresh();
+    expect(shown()).toBe("/cabin?pane=files");
+    await navigate("/cabin/window");
+
+    await back("/cabin?pane=files");
+
+    expect(shown()).toBe("/cabin?pane=files");
+    expect(readRscShallowQuery()).toBeNull();
+    expect(fetchCountOf("/cabin")).toBe(2);
+  });
+
+  test("it is asked for after a sign-out, never drawn from what was kept", async () => {
+    signIn("owner");
+    await leftShallow("/estate");
+    signOut();
+    served.set("/estate", preStreamRedirectTo("/signin"));
+
+    const first = await landBack();
+    await waitFor(() => window.location.pathname === "/signin");
+
+    expect(first).not.toBe("/estate");
+    expect(shown()).toBe("/signin");
+  });
+
+  test("what was typed since the return stays as the fresh answer lands", async () => {
+    const field = (text: string) =>
+      new Response(
+        `0:["$","html",null,{"children":[["$","head","h",{}],["$","body","b",{"children":[["$","main","m",{"children":"${text}"}],["$","input","i",{}]]}]]}]\n`,
+        { headers: { "Content-Type": "text/x-component" } },
+      );
+    let answer: (response: Response) => void = () => undefined;
+    served.set("/form", () => field("form"));
+    await leftShallow("/form");
+    served.set("/form", () => new Promise<Response>((resolve) => (answer = resolve)));
+    StaleReads.mark();
+    await act(async () => window.history.back());
+    await waitFor(() => shown() === "form");
+    const input = document.querySelector("input");
+    if (input) input.value = "half a sentence";
+
+    await act(async () => answer(field("form anew")));
+    await waitFor(() => shown() === "form anew");
+
+    expect(document.querySelector("input")?.value).toBe("half a sentence");
   });
 });
 
@@ -1976,6 +2075,25 @@ describe("rscClient patch cache", () => {
     expect(document.head.querySelectorAll("title").length).toBe(1);
   });
 
+  test("a page laid as a patch is shown again by Back from a page with other layouts, without asking", async () => {
+    framed("/suite/a", "suite");
+    framed("/suite/b", "suite");
+    framed("/pane", "pane");
+    await navigate("/suite/a");
+    await navigate("/suite/b");
+    await navigate("/pane");
+    expect(frameShown()).toBe("pane");
+
+    await back("/suite/b patched");
+
+    expect(shown()).toBe("/suite/b patched");
+    expect(frameShown()).toBe("suite");
+    expect(document.title).toBe("/suite/b patched");
+    expect(document.head.querySelectorAll("title").length).toBe(1);
+    expect(fetchCountOf("/suite/b")).toBe(1);
+    expect(fetchCountOf("/suite/a")).toBe(1);
+  });
+
   test("a not-found view in between keeps the patches of the page before it", async () => {
     framed("/shed/a", "shed");
     framed("/shed/b", "shed");
@@ -2030,7 +2148,7 @@ describe("rscClient patch cache", () => {
     await navigate("/hall/b");
     expect(fetchCountOf("/hall/b")).toBe(1);
 
-    for (let index = 0; index < 32; index += 1) await navigate(`/corridor/${index}`);
+    for (let index = 0; index < 16; index += 1) await navigate(`/corridor/${index}`);
     framed("/hall/a", "hall", "hall v2");
     framed("/hall/b", "hall", "hall v2");
     await navigate("/hall/a");

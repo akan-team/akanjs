@@ -1,12 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { CsrE2eHarness } from "./csrE2eHarness.fixture";
 
+interface PageAsk {
+  page: string;
+  isPatch: boolean;
+}
+
 interface GuardedPage {
+  __e2eAsks?: PageAsk[];
+  __AKAN_STALE_READS__?: Set<() => void>;
   __e2eAsked?: number;
   __e2eRelease?: () => void;
   __AKAN_ROUTER__: {
     isInitialized: boolean;
-    push: (href: string) => void;
+    push: (href: string, options?: { shallow?: boolean }) => void;
     addNavigationGuard: (guard: () => boolean | Promise<boolean>) => () => void;
   };
 }
@@ -30,8 +37,13 @@ describe.skipIf(!CsrE2eHarness.enabled)("the browser's Back on a server-rendered
   }, 60_000);
 
   //? Not `ssr.navigate`: the dev server's own event it sends keeps guards from being asked for a second.
-  const push = async (href: string) =>
-    await ssr.evaluate((to: string) => (globalThis as unknown as GuardedPage).__AKAN_ROUTER__.push(to), href);
+  const push = async (href: string, { shallow = false } = {}) =>
+    await ssr.evaluate(
+      (to: string, isShallow: boolean) =>
+        (globalThis as unknown as GuardedPage).__AKAN_ROUTER__.push(to, { shallow: isShallow }),
+      href,
+      shallow,
+    );
   const openOnSecondPage = async () => {
     await ssr.open("/e2e/stack/tab-a", { csr: false });
     await ssr.waitFor(() => (globalThis as unknown as GuardedPage).__AKAN_ROUTER__.isInitialized, { timeout: 30_000 });
@@ -93,4 +105,74 @@ describe.skipIf(!CsrE2eHarness.enabled)("the browser's Back on a server-rendered
     await expectOn("tab-a");
     expect(await ssr.reloaded()).toBe(false);
   }, 60_000);
+
+  const onSlowLine = async (ms: number) =>
+    await ssr.evaluate((waitMs: number) => {
+      const page = globalThis as unknown as GuardedPage;
+      const asks: PageAsk[] = [];
+      const send = globalThis.fetch.bind(globalThis);
+      page.__e2eAsks = asks;
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), location.origin);
+        if (url.pathname !== "/__rsc") return await send(input, init);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        const response = await send(input, init);
+        const { pathname, search } = new URL(url.searchParams.get("url") ?? "/", location.origin);
+        asks.push({ page: pathname + search, isPatch: response.headers.get("X-Akan-Rsc-Partial") === "patch" });
+        return response;
+      }) as typeof fetch;
+    }, ms);
+  const asks = async () => await ssr.evaluate(() => (globalThis as unknown as GuardedPage).__e2eAsks ?? []);
+  const asksFor = async (name: string) => (await asks()).filter(({ page }) => page.includes(name));
+  const drawnAfterBack = async () =>
+    await ssr.evaluate(async (selector: string) => {
+      const from = performance.now();
+      window.history.back();
+      while (!document.querySelector(selector) && performance.now() - from < 5_000)
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      return Math.round(performance.now() - from);
+    }, idOf("tab-b"));
+
+  test("draws the page under a window of another frame at once, and keeps what is typed as its fresh answer lands", async () => {
+    await openOnSecondPage();
+    await push("/lab/tokens");
+    await ssr.waitForText(idOf("tab-b"), [], { timeout: 30_000 });
+    await openOnSecondPage();
+    await ssr.evaluate(() => {
+      document.documentElement.style.minHeight = "3000px";
+      window.scrollTo(0, 400);
+    });
+    await push("/e2e/stack/tab-b?pane=files", { shallow: true });
+    await onSlowLine(700);
+    await push("/lab/tokens");
+    await ssr.waitForText(idOf("tab-b"), [], { timeout: 10_000 });
+
+    const recentMs = await drawnAfterBack();
+    await Bun.sleep(1_200);
+    globalThis.console.info(`[page below] recent: ${recentMs} ms, asks ${JSON.stringify(await asks())}`);
+    expect(await ssr.currentPath()).toBe("/en/e2e/stack/tab-b?pane=files");
+    expect(await asksFor("tab-b")).toEqual([]);
+    expect(recentMs).toBeLessThan(400);
+    expect(await ssr.evaluate(() => window.scrollY)).toBe(400);
+
+    await push("/lab/tokens");
+    await ssr.waitForText(idOf("tab-b"), [], { timeout: 10_000 });
+    await ssr.evaluate(() => {
+      for (const mark of (globalThis as unknown as GuardedPage).__AKAN_STALE_READS__ ?? []) mark();
+    });
+    const writtenMs = await drawnAfterBack();
+    const { mountId } = (await ssr.probe("tab-b")) ?? {};
+    await ssr.type(`[data-e2e-probe="tab-b"] [data-e2e="input"]`, "half a sentence");
+    await ssr.waitFor(
+      () => ((globalThis as unknown as GuardedPage).__e2eAsks ?? []).some(({ page }) => page.includes("tab-b")),
+      { timeout: 10_000 },
+    );
+    await Bun.sleep(1_000);
+    globalThis.console.info(`[page below] written: ${writtenMs} ms, asks ${JSON.stringify(await asks())}`);
+    expect(writtenMs).toBeLessThan(400);
+    expect(await asksFor("tab-b")).toHaveLength(1);
+    expect((await ssr.probe("tab-b"))?.mountId).toBe(mountId ?? "");
+    expect(await ssr.values(`[data-e2e-probe="tab-b"] [data-e2e="input"]`)).toEqual(["half a sentence"]);
+    expect(await ssr.reloaded()).toBe(false);
+  }, 90_000);
 });
