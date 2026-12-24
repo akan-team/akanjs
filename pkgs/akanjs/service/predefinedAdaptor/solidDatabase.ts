@@ -81,7 +81,8 @@ export class SolidDatabase {
     }
   }
 
-  close() {
+  async close() {
+    await LoopTurn.quiet();
     this.#db.run("PRAGMA wal_checkpoint(TRUNCATE)");
     this.#db.close();
   }

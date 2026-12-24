@@ -174,5 +174,18 @@ describe.each([{ memory: false }, { memory: true }])(
       }
       expect(waits).toEqual(Array.from({ length: 20 }, () => 0));
     });
+
+    test("answers what waits for its turn as the database closes, and what that caller asks next", async () => {
+      await LoopClock.start();
+      await store.pickById(idOf(0));
+      LoopClock.hold(60);
+      const chain = (async () => {
+        const doc = (await store.pickById(idOf(1))) as HeldDocument;
+        await store.update(doc.id, { rank: 5 });
+        return ((await store.pickById(doc.id)) as HeldDocument).rank;
+      })();
+      await driver.close();
+      expect(await chain).toBe(5);
+    });
   },
 );

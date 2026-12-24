@@ -93,7 +93,7 @@ export class SolidQueue
     process.off("message", this.#messageHandler);
     this.#unwatchWake?.();
     await Promise.all([...this.#workers.values()].map((worker) => worker.close()));
-    this.#file?.close();
+    await this.#file?.close();
   }
 
   //* When the earliest waiting job of a worker here is due: a delayed or retried job starts a stopped app again, and

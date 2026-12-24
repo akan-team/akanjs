@@ -150,6 +150,7 @@ export class SqliteDatabase
     this.scheduler.unregisterCron(OPTIMIZE_CRON_KEY);
     this.scheduler.unregisterInterval(RETRY_INTERVAL_KEY);
     await this.#stores.settle();
+    await LoopTurn.quiet();
     this.#reader?.close();
     this.#plans?.close();
     this.#db?.run("PRAGMA wal_checkpoint(TRUNCATE)");
