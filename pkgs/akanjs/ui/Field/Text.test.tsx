@@ -98,12 +98,12 @@ describe("Field text inputs", () => {
   });
 
   describe("Phone, as a person or the browser writes in it", () => {
-    const PhoneForm = ({ start }: { start: string }) => {
+    const PhoneForm = ({ start, maxlength }: { start: string; maxlength?: number }) => {
       const [phone, setPhone] = useState(start);
-      return <Field.Phone value={phone} onChange={setPhone} />;
+      return <Field.Phone value={phone} onChange={setPhone} maxlength={maxlength} />;
     };
-    const open = (start = "") => {
-      const { container, unmount } = mount(<PhoneForm start={start} />);
+    const open = (start = "", maxlength?: number) => {
+      const { container, unmount } = mount(<PhoneForm start={start} maxlength={maxlength} />);
       const input = container.querySelector("input");
       if (!input) throw new Error("no control rendered");
       input.focus();
@@ -139,7 +139,7 @@ describe("Field text inputs", () => {
     });
 
     test("takes a pasted number the browser would cut at the field's length, and leaves other pastes to the browser", () => {
-      const { input, paste, shown, unmount } = open();
+      const { input, paste, shown, unmount } = open("", 13);
       expect(paste("+82 10-1234-5678")).toBe(true);
       expect(shown()).toEqual(["010-1234-5678", ""]);
       expect(paste("+82 10-1234-5678")).toBe(false);
