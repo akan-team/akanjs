@@ -1,5 +1,6 @@
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import ts from "typescript";
+import { lineStartAt, spliceText } from "../transforms/sourceText";
 import { bilingualDescriptionForField, bilingualLabelForField, textsIn, titleize } from "./fieldLabel";
 import { insertOrderedFieldLine, locatedObject, type ObjectInsertionLocator } from "./fieldOrder";
 import {
@@ -9,7 +10,6 @@ import {
   hasParseDiagnostics,
   sourceFileFor,
 } from "./sourceAst";
-import { lineStartAt, spliceText } from "./sourceText";
 
 export interface AkanDictionaryStructure {
   parseValid: boolean;

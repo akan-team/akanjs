@@ -2,8 +2,8 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
 import { compareImportNames } from "../templates/importOrder";
+import { lineIndentAt, lineStartAt, spliceText, startsItsLine } from "../transforms/sourceText";
 import { FileSys } from "../util/fileSys";
-import { lineIndentAt, lineStartAt, spliceText, startsItsLine } from "../workflow/sourceText";
 
 //* Closed-registry scan (no type information); writes only on a real diff, or the watcher loops on its own edits.
 

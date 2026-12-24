@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { appendToList, type BracketedList, spliceText } from "../transforms/sourceText";
 import { bracketedList, insertOrderedFieldLine, locatedObject, type ObjectInsertionLocator } from "./fieldOrder";
 import {
   expressionName,
@@ -10,7 +11,6 @@ import {
   sourceFileFor,
 } from "./sourceAst";
 import { findNamedImport } from "./sourceImports";
-import { appendToList, type BracketedList, spliceText } from "./sourceText";
 
 interface ArrayInsertionLocator {
   arrayEnd: number;
