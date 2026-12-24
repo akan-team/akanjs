@@ -58,14 +58,14 @@ export class RouteRuntimePlan {
   readonly keeps = new Map<string, RouteRuntimeKeep>();
   readonly roots: string[];
   readonly #input: RouteRuntimePlanInput;
-  readonly #closures: Map<string, Set<string>>;
+  readonly #closures: Map<string, ReadonlySet<string>>;
   readonly #lazyOf: Map<string, string[]>;
 
   constructor(input: RouteRuntimePlanInput) {
     this.#input = input;
     const { graph, entries } = input;
     this.roots = [...new Set([...entries, ...graph.lazyRoots])];
-    this.#closures = new Map(this.roots.map((root) => [root, graph.closureOf([root])]));
+    this.#closures = new Map(this.roots.map((root) => [root, graph.closureOfRoot(root)]));
     this.#lazyOf = new Map(
       this.roots.map((root) => [root, [...this.closureOf(root)].flatMap((file) => graph.lazyImportsOf(file))]),
     );
@@ -82,7 +82,7 @@ export class RouteRuntimePlan {
     return this.#input.routes !== null;
   }
 
-  closureOf(root: string): Set<string> {
+  closureOf(root: string): ReadonlySet<string> {
     return this.#closures.get(root) ?? new Set();
   }
 

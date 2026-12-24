@@ -93,6 +93,7 @@ export class RouteRuntimePays {
     { requestBytes = 0 }: { requestBytes?: number } = {},
   ): Promise<Map<string, number>> {
     const sizes = new Map<string, number>();
+    const sizeByChunk = new Map<string, Promise<number>>();
     for (const [route, buildEntries] of buildEntriesByRoute) {
       const chunks = new Set<string>();
       for (const entry of buildEntries)
@@ -100,7 +101,7 @@ export class RouteRuntimePays {
       for (const chunk of chunks)
         for (const imported of bundle.graph.importsByChunk.get(chunk) ?? []) chunks.add(imported);
       let total = chunks.size * requestBytes;
-      for (const chunk of chunks) total += await this.#sizeOf(chunk);
+      for (const chunk of chunks) total += await sizeByChunk.getOrInsertComputed(chunk, () => this.#sizeOf(chunk));
       sizes.set(route, total);
     }
     return sizes;

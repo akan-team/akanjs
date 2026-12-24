@@ -11,7 +11,8 @@ import { ModelReference } from "./modelReference";
 import { hasMacroImport } from "./moduleSyntax";
 import { type ConstantRewrite, RouteConstants } from "./routeConstants";
 import { RouteRuntimeEdits, type RouteRuntimeTextEdit } from "./routeRuntimeEdits";
-import { type RouteRuntimeBundle, RouteRuntimeGraph } from "./routeRuntimeGraph";
+import type { RouteRuntimeBundle, RouteRuntimeGraph } from "./routeRuntimeGraph";
+import { type PlannedBundle, RouteRuntimeMemo, RouteRuntimeShared } from "./routeRuntimeMemo";
 import { type RouteRuntimeKeep, RouteRuntimePlan, type RouteRuntimeWhy } from "./routeRuntimePlan";
 import { RuntimeUseReader } from "./runtimeUseReader";
 import { StoreBootstrap } from "./storeBootstrap";
@@ -30,10 +31,7 @@ export interface RouteRuntimeAssumptions {
   written?: boolean;
 }
 
-interface Planned {
-  graph: RouteRuntimeGraph;
-  //? Every file a store file imports, itself included: it loads no store piece, which would import that store back.
-  storeSide: Set<string>;
+interface Planned extends PlannedBundle {
   //? The files a page loading pieces reaches. Every other file the bundle holds keeps the whole runtime as written.
   routed: Set<string>;
   //? Null where no route was told: every page then registers only the models it names.
@@ -93,24 +91,20 @@ export class RouteRuntime {
   readonly #workspaceRoot: string;
   readonly #table: RuntimeNameTable;
   readonly #pieces: ReadonlySet<string>;
-  readonly #read: (absPath: string) => string | null;
+  readonly #shared: RouteRuntimeShared;
   readonly #constants: RouteConstants;
-  readonly #storeNeeds = new Map<string, string[] | null>();
-  readonly #ownNeeds = new Map<string, string[] | null>();
-  readonly #sideNeeds = new Map<string, string[] | null>();
-  readonly #routes = new Map<string, { source: string; result: RouteRuntimeResult | null }>();
-  readonly #wholeReaders = new Map<string, RouteRuntimeWhy | null>();
-  readonly #why = {
-    whole: new Map<string, RouteRuntimeWhy>(),
-    needs: new Map<string, RouteRuntimeWhy>(),
-    side: new Map<string, RouteRuntimeWhy>(),
-    store: new Map<string, RouteRuntimeWhy>(),
-  };
+  #memo = new RouteRuntimeMemo();
+  readonly #asked = new Map<string, RouteRuntimeResult | null>();
   #planned: Planned | null = null;
   readonly #uses: RuntimeUseReader;
   #decided: RouteRuntimePlan | null = null;
 
-  static async read(workspaceRoot: string, appScope: string): Promise<RouteRuntime | null> {
+  //? `isStill`: no file changes while this runtime and those made from it are used, so a file is read once for them all.
+  static async read(
+    workspaceRoot: string,
+    appScope: string,
+    { isStill = false }: { isStill?: boolean } = {},
+  ): Promise<RouteRuntime | null> {
     const table = await RuntimeNameTable.read(workspaceRoot, appScope);
     if (!table) return null;
     const pieces = await Promise.all(
@@ -119,7 +113,8 @@ export class RouteRuntime {
         return files.filter((file) => file.endsWith(".ts")).map((file) => `${scope}/lib/__client/${file.slice(0, -3)}`);
       }),
     );
-    const runtime = new RouteRuntime(workspaceRoot, table, new Set(pieces.flat()));
+    const shared = new RouteRuntimeShared(readText, { isStill });
+    const runtime = new RouteRuntime(workspaceRoot, table, new Set(pieces.flat()), shared);
     return runtime.#wholePieces.every((piece) => runtime.#pieces.has(piece)) ? runtime : null;
   }
 
@@ -127,15 +122,22 @@ export class RouteRuntime {
     workspaceRoot: string,
     table: RuntimeNameTable,
     pieces: ReadonlySet<string>,
-    read: (absPath: string) => string | null = readText,
+    read: RouteRuntimeShared | ((absPath: string) => string | null) = readText,
+    constants?: RouteConstants,
   ) {
     this.#workspaceRoot = workspaceRoot;
     this.#table = table;
     this.#uses = new RuntimeUseReader(table);
     this.#pieces = pieces;
-    this.#read = read;
-    const graph = new RuntimeConstantGraph(table, (file) => read(path.join(workspaceRoot, file)));
-    this.#constants = new RouteConstants(graph, pieces);
+    const shared = read instanceof RouteRuntimeShared ? read : new RouteRuntimeShared(read);
+    this.#shared = shared;
+    const graph = () => new RuntimeConstantGraph(table, (file) => shared.read(path.join(workspaceRoot, file)));
+    this.#constants = constants ?? new RouteConstants(graph(), pieces);
+  }
+
+  //* The same runtime before any plan: a plan's keeps are never taken back, so another plan starts from here.
+  unplanned(): RouteRuntime {
+    return new RouteRuntime(this.#workspaceRoot, this.#table, this.#pieces, this.#shared, this.#constants);
   }
 
   static #unsynced(scope: string, module: string) {
@@ -204,16 +206,16 @@ export class RouteRuntime {
     { guess = true, written = false }: RouteRuntimeAssumptions = {},
   ): Set<string> {
     this.#uses.assumesWritten = written;
-    const graph = new RouteRuntimeGraph(importsByModule, (absPath) => runtimeFile.test(this.fileNameOf(absPath) ?? ""));
-    const stores = graph.modules.filter((module) => storeFile.test(this.fileNameOf(module) ?? ""));
-    const storeSide = graph.closureOf(stores);
-    const planned: Planned = { graph, storeSide, routed: new Set(), narrow: null };
+    const bundle = this.#shared.planned(importsByModule, written, {
+      isRuntimeFile: (absPath) => runtimeFile.test(this.fileNameOf(absPath) ?? ""),
+      isStore: (absPath) => storeFile.test(this.fileNameOf(absPath) ?? ""),
+    });
+    const planned: Planned = { ...bundle, routed: new Set(), narrow: null };
     this.#planned = planned;
-    for (const memo of [this.#storeNeeds, this.#ownNeeds, this.#sideNeeds, this.#routes, this.#wholeReaders])
-      memo.clear();
-    for (const memo of Object.values(this.#why)) memo.clear();
+    this.#memo = planned.memo;
+    this.#asked.clear();
     const decided = new RouteRuntimePlan({
-      graph,
+      graph: planned.graph,
       entries: new Set(entries),
       routes: entriesByRoute ?? null,
       readsWhole: (file) => this.#readsWhole(file, planned),
@@ -227,14 +229,15 @@ export class RouteRuntime {
     return this.#settled(planned, decided);
   }
 
-  keep(entries: Iterable<string>, why: RouteRuntimeKeep): Set<string> {
+  //? One after another: an entry another keep already brought along keeps the reason it was brought for.
+  keep(keeps: Iterable<{ entries: Iterable<string>; why: RouteRuntimeKeep }>): Set<string> {
     if (!this.#planned || !this.#decided) return new Set();
-    this.#decided.keep(entries, why);
+    for (const { entries, why } of keeps) this.#decided.keep(entries, why);
     return this.#settled(this.#planned, this.#decided);
   }
 
   keepAll(): Set<string> {
-    return this.keep(this.#decided?.roots ?? [], { rule: "reference" });
+    return this.keep([{ entries: this.#decided?.roots ?? [], why: { rule: "reference" } }]);
   }
 
   #settled(planned: Planned, decided: RouteRuntimePlan): Set<string> {
@@ -285,7 +288,7 @@ export class RouteRuntime {
 
   #pieceImportsOf(piece: string): string[] {
     const scope = piece.split("/").slice(0, 2).join("/");
-    const source = this.#read(this.#absoluteOf(piece)) ?? "";
+    const source = this.#shared.read(this.#absoluteOf(piece)) ?? "";
     return [...source.matchAll(pieceImport)].map(([, specifier = ""]) =>
       specifier.startsWith(".") ? path.posix.join(`${scope}/lib/__client`, specifier) : specifier.slice(1),
     );
@@ -309,13 +312,13 @@ export class RouteRuntime {
 
   //? The files the last plan found to need every module, which a page built to load pieces must not reach.
   get wholeReaders(): Set<string> {
-    return new Set([...this.#wholeReaders].filter(([, why]) => why).map(([file]) => file));
+    return new Set([...this.#memo.wholeReaders].filter(([, why]) => why).map(([file]) => file));
   }
 
   //? The files transformed since the last plan that keep every constant: each `akan quality runtime` names, and each
   //? registration piece no page loading pieces reaches.
   get wholeConstantReaders(): Set<string> {
-    return new Set([...this.#routes].filter(([, { result }]) => result?.wholeConstants).map(([file]) => file));
+    return new Set([...this.#asked].filter(([, result]) => result?.wholeConstants).map(([file]) => file));
   }
 
   #storeFilesOf(module: string, graph: RouteRuntimeGraph): string[] {
@@ -339,14 +342,14 @@ export class RouteRuntime {
     const names = needs?.map((need) => need.slice(need.lastIndexOf("/") + 1, -".st".length)).join(", ");
     return needs
       ? `a store file imports it and its code names the store of ${names}, which no importer can load first for an entry`
-      : `a store file imports it and the stores its code names cannot be told (${saidOf(this.#why.side.get(root))})`;
+      : `a store file imports it and the stores its code names cannot be told (${saidOf(this.#memo.why.side.get(root))})`;
   }
 
   #readsWhole(absPath: string, planned: Planned): RouteRuntimeWhy | null {
-    const known = this.#wholeReaders.get(absPath);
+    const known = this.#memo.wholeReaders.get(absPath);
     if (known !== undefined) return known;
     const reads = this.#readsWholeNow(absPath, planned);
-    this.#wholeReaders.set(absPath, reads);
+    this.#memo.wholeReaders.set(absPath, reads);
     return reads;
   }
 
@@ -358,7 +361,7 @@ export class RouteRuntime {
     if (routed)
       return routed.perModule
         ? null
-        : (this.#why.whole.get(absPath) ?? { file, message: "names a module only the whole runtime answers" });
+        : (this.#memo.why.whole.get(absPath) ?? { file, message: "names a module only the whole runtime answers" });
     //? A file left as written (a macro host, a generated barrel, one outside the scopes) loads only what it imports.
     const whole = planned.graph.importsOf(absPath).find((imported) => wholeFile.test(this.fileNameOf(imported) ?? ""));
     if (whole)
@@ -376,7 +379,7 @@ export class RouteRuntime {
   }
 
   #routeOf(absPath: string): RouteRuntimeResult | null {
-    const source = this.fileNameOf(absPath) ? this.#read(absPath) : null;
+    const source = this.fileNameOf(absPath) ? this.#shared.read(absPath) : null;
     return source === null ? null : this.#route(source, absPath);
   }
 
@@ -399,7 +402,7 @@ export class RouteRuntime {
         pieces: [],
         wholeConstants: true,
       };
-      this.#routes.set(key, { source, result });
+      this.#asked.set(key, result);
       return result;
     }
     const [, scope] = fileName.match(constantsFile) ?? [];
@@ -433,10 +436,13 @@ export class RouteRuntime {
   }
 
   #route(source: string, absPath: string): RouteRuntimeResult | null {
-    const known = this.#routes.get(absPath);
-    if (known?.source === source) return known.result;
-    const result = this.#routeNow(source, absPath);
-    this.#routes.set(absPath, { source, result });
+    const held = this.#memo.routes.get(absPath);
+    //? A store-side file is answered whether its names could be told or not, so its answer does not say which.
+    const told = () => (this.#planned?.storeSide.has(absPath) ? undefined : this.#memo.toldRoute(absPath, source));
+    const known = held?.source === source ? held : told();
+    const result = known ? known.result : this.#routeNow(source, absPath);
+    if (!known) this.#memo.routes.set(absPath, { source, result });
+    this.#asked.set(absPath, result);
     return result;
   }
 
@@ -463,7 +469,7 @@ export class RouteRuntime {
         ) ?? [])
       : this.#piecesOf(verdict, sideNeeds);
     if (!pieces) {
-      this.#why.whole.set(absPath, this.#whyWhole(fileName, verdict, sideNeeds));
+      this.#memo.why.whole.set(absPath, this.#whyWhole(fileName, verdict, sideNeeds));
       const edit = RouteRuntimeEdits.leading(sourceFile, this.wholeImports);
       return { source: RouteRuntimeEdits.apply(source, [edit]), perModule: false, pieces: [] };
     }
@@ -522,7 +528,7 @@ export class RouteRuntime {
       constants,
     } as const;
     const pieces = this.#piecesOf(verdict);
-    if (!pieces) this.#why.whole.set(absPath, this.#whyWhole(this.#nameOf(absPath), verdict, []));
+    if (!pieces) this.#memo.why.whole.set(absPath, this.#whyWhole(this.#nameOf(absPath), verdict, []));
     const loads = pieces ? this.#after(pieces, (piece) => `@${piece}`) : this.wholeImports;
     return { source: ModelReference.sourceOf(source, loads), perModule: !!pieces, pieces: pieces ?? [] };
   }
@@ -600,7 +606,7 @@ export class RouteRuntime {
       const needs = this.#needsOf(scope, module);
       if (!needs)
         return (
-          this.#why.store.get(`${scope}/${module}`) ?? {
+          this.#memo.why.store.get(`${scope}/${module}`) ?? {
             file: `${scope}/lib/${module}/${module}.store.ts`,
             message: "reads names that cannot be told",
           }
@@ -640,15 +646,15 @@ export class RouteRuntime {
   //? The store pieces a store file's own code names: null where they cannot be told.
   #needsOf(scope: string, module: string): string[] | null {
     const key = `${scope}/${module}`;
-    const known = this.#storeNeeds.get(key);
+    const known = this.#memo.storeNeeds.get(key);
     if (known !== undefined) return known;
     const [file] = [module, `_${module}`]
       .map((dir) => path.join(this.#workspaceRoot, scope, "lib", dir, `${module}.store.ts`))
-      .filter((candidate) => this.#read(candidate) !== null);
+      .filter((candidate) => this.#shared.read(candidate) !== null);
     const needs = !file ? [] : this.#planned ? this.#sideNeedsOf(file, this.#planned) : this.#ownNeedsOf(file);
-    const why = file && (this.#why.side.get(file) ?? this.#why.needs.get(file));
-    if (!needs && why) this.#why.store.set(key, why);
-    this.#storeNeeds.set(key, needs);
+    const why = file && (this.#memo.why.side.get(file) ?? this.#memo.why.needs.get(file));
+    if (!needs && why) this.#memo.why.store.set(key, why);
+    this.#memo.storeNeeds.set(key, needs);
     return needs;
   }
 
@@ -663,39 +669,39 @@ export class RouteRuntime {
 
   //? With the store-side files it imports, whose code runs inside the same import cycle.
   #sideNeedsOf(absPath: string, planned: Planned): string[] | null {
-    const known = this.#sideNeeds.get(absPath);
+    const known = this.#memo.sideNeeds.get(absPath);
     if (known !== undefined) return known;
     const needs = new Set<string>();
     let told = true;
     for (const file of planned.graph.closureOf([absPath])) {
       const own = this.#ownNeedsOf(file);
-      const why = own ? undefined : this.#why.needs.get(file);
-      if (why && !this.#why.side.has(absPath)) this.#why.side.set(absPath, why);
+      const why = own ? undefined : this.#memo.why.needs.get(file);
+      if (why && !this.#memo.why.side.has(absPath)) this.#memo.why.side.set(absPath, why);
       if (!own) told = false;
       for (const need of own ?? []) needs.add(need);
     }
     const result = told ? [...needs] : null;
-    this.#sideNeeds.set(absPath, result);
+    this.#memo.sideNeeds.set(absPath, result);
     return result;
   }
 
   #ownNeedsOf(absPath: string): string[] | null {
-    const known = this.#ownNeeds.get(absPath);
+    const known = this.#memo.ownNeeds.get(absPath);
     if (known !== undefined) return known;
-    const needs = this.#readNeeds(absPath);
-    this.#ownNeeds.set(absPath, needs);
+    const needs = this.#memo.toldNeeds(absPath) ?? this.#readNeeds(absPath);
+    this.#memo.ownNeeds.set(absPath, needs);
     return needs;
   }
 
   #readNeeds(absPath: string): string[] | null {
     const fileName = this.fileNameOf(absPath);
     if (!fileName || !RuntimeSource.isRuntimeSource(fileName)) return [];
-    const text = this.#read(absPath);
+    const text = this.#shared.read(absPath);
     if (text === null) return [];
     const [, , module] = fileName.match(storeFile) ?? [];
     if (!module && !RuntimeImports.mayUseRuntime(text, fileName)) return [];
     const untold = (message: string, line?: number) => {
-      this.#why.needs.set(absPath, { file: fileName, message, ...(line ? { line } : {}) });
+      this.#memo.why.needs.set(absPath, { file: fileName, message, ...(line ? { line } : {}) });
       return null;
     };
     const sourceFile = hasMacroImport(text) ? null : parsed(fileName, text);

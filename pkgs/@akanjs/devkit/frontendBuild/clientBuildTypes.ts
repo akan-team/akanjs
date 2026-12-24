@@ -60,6 +60,8 @@ export interface BundleClientEntriesResult {
   /** Workspace-relative client reference id per absolute source entry. */
   clientReferenceIdByAbsPath: Map<string, string>;
   graph: ClientBundleGraph;
+  /** Where the build keeps its metafiles: writes this bundle's again. */
+  writeMetafile?: () => Promise<void>;
 }
 
 /** What one bundle linked, by absolute path: no import the bundle left external. */

@@ -3,6 +3,7 @@ import path from "node:path";
 import { runtimeFixtureTables } from "../routeAnalysis/runtimeTable.fixture";
 import { RuntimeUse, type RuntimeUseReason } from "../routeAnalysis/runtimeUse";
 import { RouteRuntime } from "./routeRuntime";
+import { RouteRuntimeShared } from "./routeRuntimeMemo";
 
 const root = path.resolve("/ws");
 const abs = (file: string) => path.join(root, file);
@@ -507,7 +508,7 @@ describe("a build planned over the bundle that loads the whole runtime everywher
     const { target, kept, piecesOf } = plan({ files, entries: Object.keys(files), routes });
     expect(kept).toEqual([]);
     const measured = { rule: "not-smaller", route: "/read", whole: 900, perModule: 950 } as const;
-    expect([...target.keep([uiFile("Card")], measured)]).toEqual([uiFile("Card")]);
+    expect([...target.keep([{ entries: [uiFile("Card")], why: measured }])]).toEqual([uiFile("Card")]);
     expect(piecesOf(uiFile("Card"))).toBe("as written");
     expect(piecesOf(uiFile("Side"))).toEqual(tagPieces);
     expect(target.decided?.causes()[0]).toMatchObject({
@@ -515,9 +516,49 @@ describe("a build planned over the bundle that loads the whole runtime everywher
       message: "/read is 950 B loading per module and 900 B with the whole runtime, a file counted as 1 KB more",
       routes: ["/read"],
     });
-    expect([...target.keep([uiFile("Side")], { ...measured, route: "/side" })].sort()).toEqual(
+    expect([...target.keep([{ entries: [uiFile("Side")], why: { ...measured, route: "/side" } }])].sort()).toEqual(
       Object.keys(files).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     );
+  });
+
+  test("the plans of one build read each file once, and a plan started again answers as one that never kept anything", async () => {
+    const { demo } = await runtimeFixtureTables();
+    const files: Record<string, string> = {
+      [uiFile("Card")]: namingRead,
+      [uiFile("Side")]: namingSide,
+      [uiFile("Run")]: pickingRun,
+      [uiFile("Plain")]: "export const Plain = 1;\n",
+    };
+    const reads: string[] = [];
+    const read = (absPath: string) => {
+      reads.push(absPath);
+      return files[absPath] ?? null;
+    };
+    const entries = Object.keys(files);
+    const bundle = {
+      importsByModule: new Map(entries.map((file) => [file, []])),
+      entries,
+      entriesByRoute: new Map(entries.map((file) => [`/${path.basename(file)}`, [file]])),
+    };
+    const why = { rule: "not-smaller", route: "/read", whole: 900, perModule: 950 } as const;
+    const answersOf = (target: RouteRuntime, assumed = {}) => ({
+      kept: [...target.plan(bundle, assumed)],
+      causes: target.decided?.causes(),
+      sources: entries.map((file) => target.transform(files[file] ?? "", file)),
+      wholeReaders: [...target.wholeReaders],
+      wholeConstantReaders: [...target.wholeConstantReaders].sort(),
+    });
+    const alone = (assumed = {}) =>
+      answersOf(new RouteRuntime(root, demo, piecesOf(), (absPath) => files[absPath] ?? null), assumed);
+
+    const first = new RouteRuntime(root, demo, piecesOf(), new RouteRuntimeShared(read, { isStill: true }));
+    expect(answersOf(first)).toEqual(alone());
+    expect(first.keep([uiFile("Card"), uiFile("Side")].map((entry) => ({ entries: [entry], why }))).size).toBe(3);
+    expect(answersOf(first.unplanned())).toEqual(alone());
+    expect(answersOf(first.unplanned(), { written: true })).toEqual(alone({ written: true }));
+    expect(answersOf(first.unplanned())).toEqual(alone());
+    expect(alone({ written: true }).kept).not.toEqual(alone().kept);
+    expect(reads).toEqual([...new Set(reads)]);
   });
 
   test("a scope's whole runtime file takes from their pieces the descriptors a page loading per module reaches, and keeps its own where every page is whole", () => {

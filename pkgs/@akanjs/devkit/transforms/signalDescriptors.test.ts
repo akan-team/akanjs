@@ -180,7 +180,7 @@ describe("SignalDescriptors", () => {
     for (const file of [".env.production", ".env.production.local"])
       await writeText(path.join(root, file), "AKAN_SIGNAL_SENTINEL=from-an-env-file\n");
     const descriptors = new SignalDescriptors(root, ["apps/shop"]);
-    descriptors.plugin.setup({
+    descriptors.pluginOf().setup({
       config: { define: { "process.env.NODE_ENV": '"production"' } },
       onLoad: () => undefined,
     } as never);

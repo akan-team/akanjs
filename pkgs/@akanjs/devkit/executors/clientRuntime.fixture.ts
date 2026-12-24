@@ -383,7 +383,7 @@ const build = async (outdir) => {
     outdir: path.join(root, "bundled", outdir),
     define: { "process.env.AKAN_PUBLIC_APP_NAME": JSON.stringify(appName) },
     plugins: [
-      ...(withDescriptors ? [signalDescriptors.plugin] : []),
+      ...(withDescriptors ? [signalDescriptors.pluginOf()] : []),
       await createBarrelImportsPlugin(app, { routeRuntime, modelRuntime: routeRuntime.wholeSource }),
     ],
   });

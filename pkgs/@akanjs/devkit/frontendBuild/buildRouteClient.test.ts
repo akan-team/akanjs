@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
+import ts from "typescript";
 import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { printedInOwnProcess, tempDirs, writeText as write } from "../test/testHelpers";
 import { createTsconfigPackageResolver } from "../transforms/barrelImportsPlugin";
@@ -828,6 +829,35 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
         const { report: quiet } = await light.buildRoutes({ "/plain": [light.file("Frame")] });
         expect(quiet?.causes).toMatchObject([{ rule: "reader", file: "apps/demo/ui/Frame.tsx" }]);
         expect(quiet).not.toHaveProperty("costs");
+      }, 60_000);
+
+      test("a build that measures its pages in several bundles parses a file no more often than a build of one, and builds none again", async () => {
+        const { file, buildRoutes } = await describedFixture({ whole: 500, draft: 450, tally: 100 });
+        await write(file("Shared"), namingDraft);
+        await write(file("Draft"), '"use client";\nexport { shared } from "./Shared";\n');
+        await write(
+          file("Board"),
+          '"use client";\nimport { st } from "@apps/demo/client";\nimport { shared } from "./Shared";\nexport const Board = () => [shared, st.use.tallyCount(), "board-marker"];\n',
+        );
+        await write(file("Pick"), picking);
+        const [bundling, parsing] = [spyOn(Bun, "build"), spyOn(ts, "createSourceFile")];
+        const { report } = await buildRoutes({
+          "/draft": [file("Draft")],
+          "/board": [file("Board")],
+          "/pick": [file("Pick"), file("Draft")],
+        });
+        const bundles = bundling.mock.calls.flatMap(([{ outdir }]) => (outdir ? [path.basename(outdir)] : []));
+        const parsed = parsing.mock.calls.map(([name, text]) => `${path.basename(name)} ${Bun.hash(text)}`);
+        for (const spy of [bundling, parsing]) spy.mockRestore();
+
+        expect(report).toMatchObject({ perModule: ["/draft", "/board"], refused: ["/board"] });
+        expect(report?.costs).toHaveLength(1);
+        expect(bundles).toEqual(["client-ssr", "client", "client-whole", "client", "client-written"]);
+        const times = Map.groupBy(parsed, (key) => key);
+        //? The barrel rewrite names every file it parses alike, so two files of one text count as one there.
+        const again = [...times].filter(([key, held]) => held.length > 2 && !key.startsWith("barrel-imports.tsx "));
+        expect(parsed.length).toBeGreaterThan(0);
+        expect(again).toEqual([]);
       }, 60_000);
 
       test("a layout part most pages hold beside the whole runtime stays split where the build measures the other pages smaller for it", async () => {

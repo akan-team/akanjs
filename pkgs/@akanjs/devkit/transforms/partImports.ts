@@ -7,6 +7,8 @@ export interface PartImportsOptions {
   resolve: (specifier: string, importer: string) => Promise<string | null>;
   //? Null for a file that stays one module.
   partsOf: (file: string) => Promise<ModuleParts | null>;
+  //? What each source asks of which file, by importer and text, for the bundles of one build.
+  asks?: Map<string, Promise<AskedStatement[]>>;
 }
 
 interface Asked {
@@ -19,6 +21,13 @@ interface Statement {
   specifier: string;
   written: string;
   names: Asked[];
+}
+
+export interface AskedStatement {
+  start: number;
+  end: number;
+  asked: Statement;
+  file: string;
 }
 
 interface Edit {
@@ -34,30 +43,23 @@ const FROM = /\bfrom\s*["']/;
 export class PartImports {
   readonly #resolve: PartImportsOptions["resolve"];
   readonly #partsOf: PartImportsOptions["partsOf"];
+  readonly #asks: NonNullable<PartImportsOptions["asks"]>;
 
-  constructor({ resolve, partsOf }: PartImportsOptions) {
+  constructor({ resolve, partsOf, asks = new Map() }: PartImportsOptions) {
     this.#resolve = resolve;
     this.#partsOf = partsOf;
+    this.#asks = asks;
   }
 
   async rewrite(source: string, importer: string): Promise<string | null> {
     if (!FROM.test(source)) return null;
-    const sourceFile = ts.createSourceFile(
-      importer,
-      importsHead(source),
-      ts.ScriptTarget.Latest,
-      true,
-      ObjectModule.scriptKindOf(importer),
-    );
+    const key = `${importer}\n${Bun.hash(source).toString(36)}`;
     const edits: Edit[] = [];
-    for (const statement of sourceFile.statements) {
-      const asked = PartImports.#askedBy(statement);
-      if (!asked) continue;
-      const file = await this.#resolve(asked.specifier, importer);
-      const parts = file && file !== importer ? await this.#partsOf(file) : null;
-      if (!file || !parts) continue;
-      const lines = PartImports.#lines(asked, parts, file);
-      edits.push({ start: statement.getStart(sourceFile), end: statement.end, text: lines.join("\n") });
+    for (const { start, end, asked, file } of await this.#asks.getOrInsertComputed(key, () =>
+      this.#read(source, importer),
+    )) {
+      const parts = await this.#partsOf(file);
+      if (parts) edits.push({ start, end, text: PartImports.#lines(asked, parts, file).join("\n") });
     }
     if (edits.length === 0) return null;
     let next = "";
@@ -67,6 +69,24 @@ export class PartImports {
       cursor = end;
     }
     return `${next}${source.slice(cursor)}`;
+  }
+
+  async #read(source: string, importer: string): Promise<AskedStatement[]> {
+    const sourceFile = ts.createSourceFile(
+      importer,
+      importsHead(source),
+      ts.ScriptTarget.Latest,
+      true,
+      ObjectModule.scriptKindOf(importer),
+    );
+    const statements: AskedStatement[] = [];
+    for (const statement of sourceFile.statements) {
+      const asked = PartImports.#askedBy(statement);
+      const file = asked ? await this.#resolve(asked.specifier, importer) : null;
+      if (!asked || !file || file === importer) continue;
+      statements.push({ start: statement.getStart(sourceFile), end: statement.end, asked, file });
+    }
+    return statements;
   }
 
   static #askedBy(statement: ts.Statement): Statement | null {

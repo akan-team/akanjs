@@ -20,9 +20,10 @@ interface ScopeRead {
 export interface SignalDescriptorsOptions {
   onUnread?: (reason: string) => void;
   timeoutMs?: number;
-  //? The pieces a scope's `lib/useClient.ts` takes descriptors from, so it holds none of theirs again.
-  takenFromPieces?: (absPath: string) => string[] | null;
 }
+
+/** The pieces a scope's `lib/useClient.ts` takes descriptors from, so it holds none of theirs again. */
+type TakenFromPieces = (absPath: string) => string[] | null;
 
 //* Bun runs a macro module again on each bundler thread, so a build of many pieces reads each scope's signal once here.
 export class SignalDescriptors {
@@ -37,7 +38,6 @@ export class SignalDescriptors {
   readonly #sigFiles: string[];
   readonly #onUnread: (reason: string) => void;
   readonly #timeoutMs: number;
-  readonly #takenFromPieces: (absPath: string) => string[] | null;
   readonly #reads = new Map<string, Promise<ScopeSignals | null>>();
   #env: Record<string, string> = {};
 
@@ -87,20 +87,16 @@ process.exit(0);
   constructor(
     workspaceRoot: string,
     scopes: readonly string[],
-    {
-      onUnread = () => undefined,
-      timeoutMs = SignalDescriptors.readTimeoutMs,
-      takenFromPieces = () => null,
-    }: SignalDescriptorsOptions = {},
+    { onUnread = () => undefined, timeoutMs = SignalDescriptors.readTimeoutMs }: SignalDescriptorsOptions = {},
   ) {
-    this.#takenFromPieces = takenFromPieces;
     this.#workspaceRoot = workspaceRoot;
     this.#sigFiles = scopes.map((scope) => path.join(workspaceRoot, scope, "lib/sig.ts"));
     this.#onUnread = onUnread;
     this.#timeoutMs = timeoutMs;
   }
 
-  get plugin(): BunPlugin {
+  //? One per bundle: each has pieces of its own to take from, and all read the signals once.
+  pluginOf(takenFromPieces: TakenFromPieces = () => null): BunPlugin {
     return {
       name: "signal-descriptors",
       setup: (build) => {
@@ -110,7 +106,7 @@ process.exit(0);
           return contents === null ? undefined : { contents, loader: "ts" };
         });
         build.onLoad({ filter: SignalDescriptors.#wholeFile }, async (args) => {
-          const pieces = this.#takenFromPieces(args.path);
+          const pieces = takenFromPieces(args.path);
           const contents = pieces && (await this.withoutPieces(readModuleSource(args.path), args.path, pieces));
           return contents ? { contents, loader: "ts" } : undefined;
         });

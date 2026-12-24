@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText as write } from "../test/testHelpers";
+import { KeptFiles } from "./keptFiles";
 import { ModuleParts } from "./moduleParts";
 import { PartModules, type PartSource } from "./partModules";
 
@@ -45,7 +46,7 @@ describe("PartModules", () => {
   };
   const modules = () => {
     const reads: string[] = [];
-    const cache = new Map<string, ModuleParts | null>();
+    const files = new KeptFiles();
     const made = new PartModules({
       workspaceRoot: root,
       resolve: async (specifier, importer) => path.resolve(path.dirname(importer), `${specifier}.tsx`),
@@ -53,18 +54,18 @@ describe("PartModules", () => {
         reads.push(file);
         return sources[file] ?? null;
       },
-      cache,
+      files,
     });
-    return { made, reads, cache };
+    return { made, reads, files };
   };
 
   test("a file's path answers with re-exports of its parts, and the path with a part's id with that part", async () => {
-    const { made, reads, cache } = modules();
+    const { made, reads, files } = modules();
 
     expect(await made.load(pair)).toBe(`export { A } from ${part("p0")};\nexport { B } from ${part("p1")};\n`);
     expect(await made.load(`${pair}?akan-part=p1`)).toBe("export const B = () => 2;\n");
     expect(reads).toEqual([pair]);
-    expect(cache.size).toBe(1);
+    expect(files.parts.size).toBe(1);
     expect(PartModules.fileOf(`${pair}?akan-part=p1`)).toBe(pair);
     await expect(made.load(`${pair}?akan-part=p7`)).rejects.toThrow("was asked for a part it does not have: p7");
   });
@@ -116,7 +117,7 @@ describe("PartModules", () => {
           workspaceRoot: root,
           resolve: async (specifier, importer) => Bun.resolveSync(specifier, path.dirname(importer)),
           read: async (source) => ({ source: await Bun.file(source).text() }),
-          cache: new Map(),
+          files: new KeptFiles(),
         });
         const built = await Bun.build({
           entrypoints: [file("page/a.ts"), file("page/b.ts")],

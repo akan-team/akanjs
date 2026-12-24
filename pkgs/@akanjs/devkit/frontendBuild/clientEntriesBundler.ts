@@ -24,6 +24,7 @@ import {
 import { ClientChunkLinker, type LinkedClientChunks } from "./clientChunkLinker";
 import { type ClientBundleRoot, ClientRouteRoots } from "./clientRouteRoots";
 import { CompileHint } from "./compileHint";
+import { GeneratedEntry } from "./generatedEntry";
 import { WorkerChunks } from "./workerChunks";
 
 export class ClientEntriesBundler {
@@ -112,7 +113,10 @@ export class ClientEntriesBundler {
     const metafile = result.metafile;
     if (!metafile) throw new Error("[ClientEntriesBundler] metafile is missing");
     const metafileDir = BuildMetafile.dirOf(this.#app.workspace.workspaceRoot, this.#app.cwdPath);
-    if (metafileDir) await BuildMetafile.write(metafileDir, this.#outputSubdir, metafile);
+    const writeMetafile = metafileDir
+      ? () => BuildMetafile.write(metafileDir, this.#outputSubdir, metafile)
+      : undefined;
+    await writeMetafile?.();
 
     this.#metafileOutputsByAbs = new Map<string, MetafileOutput>(
       Object.entries(metafile.outputs).map(([k, v]) => [path.resolve(this.#builtDir, k), v as MetafileOutput]),
@@ -141,6 +145,7 @@ export class ClientEntriesBundler {
       externalsByChunkUrl: this.#collectExternalsByChunkUrl(),
       clientReferenceIdByAbsPath: this.#clientReferenceIdByAbsPath,
       graph: this.#graph(),
+      writeMetafile,
     };
   }
 
@@ -275,7 +280,7 @@ export class ClientEntriesBundler {
     const rooted = new Set(this.#roots.flatMap(({ parts }) => parts.map(({ file }) => path.resolve(file))));
     const rootAliases = this.#roots.map((root) => {
       const aliasPath = path.join(aliasDir, `root-${Bun.hash(root.key).toString(36)}.tsx`);
-      fs.writeFileSync(aliasPath, ClientRouteRoots.source(root));
+      GeneratedEntry.write(aliasPath, ClientRouteRoots.source(root));
       rootByAlias.set(path.resolve(aliasPath), root);
       return aliasPath;
     });
@@ -287,7 +292,7 @@ export class ClientEntriesBundler {
         //? `akan build` and `akan start` share this directory, so a narrowed alias never takes the whole one's file.
         const key = `${this.#app.name}\n${this.#outputSubdir}\n${absEntry}${narrowed ? "\nnarrowed" : ""}`;
         const aliasPath = path.join(aliasDir, `${Bun.hash(key).toString(36)}.tsx`);
-        fs.writeFileSync(
+        GeneratedEntry.write(
           aliasPath,
           narrowed
             ? ClientEntriesBundler.narrowedAliasSource(absEntry, narrowed)
