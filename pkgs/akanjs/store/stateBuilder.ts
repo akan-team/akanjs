@@ -236,7 +236,7 @@ export const resolveWritableState = (
         throw new StoreDeclarationError("notWritableState", `${value.kind} is not writable state`);
       const codec = createCodec(value.type, value.options);
       const defaultFactory = createTypedDefaultFactory(value.type, value.options);
-      const storageKey = createStorageKey(refName, value.options.key ?? key);
+      const storageKey = createStorageKey(value.kind, refName, value.options.key ?? key);
       shape[key] = defaultFactory();
       initializers[key] = defaultFactory;
       meta.persistSession[key] = {
@@ -445,23 +445,21 @@ const firstSearchParam = (value: string | string[] | undefined): string | undefi
 let memorySessionKey: string | undefined;
 const getSessionKey = () => {
   const key = "akanjs.sessionKey";
-  if (typeof sessionStorage !== "undefined") {
-    try {
-      const stored = sessionStorage.getItem(key);
-      if (stored) return stored;
-      const next = Math.random().toString(36).slice(2);
-      sessionStorage.setItem(key, next);
-      return next;
-    } catch {
-      // fall through
-    }
+  try {
+    const stored = sessionStorage.getItem(key);
+    if (stored) return stored;
+    const next = Math.random().toString(36).slice(2);
+    sessionStorage.setItem(key, next);
+    return next;
+  } catch {
+    // A server, or a browser that refuses storage: `typeof sessionStorage` alone throws there.
   }
   memorySessionKey ??= Math.random().toString(36).slice(2);
   return memorySessionKey;
 };
 
-const createStorageKey = (refName: string, key: string) =>
-  `${getEnv().appName}.${getEnv().environment}.${getSessionKey()}.${refName}.${key}`;
+const createStorageKey = (kind: PersistSessionMeta["kind"], refName: string, key: string) =>
+  `${getEnv().appName}.${getEnv().environment}.${kind === "persist" ? kind : getSessionKey()}.${refName}.${key}`;
 
 const warnDev = (message: string) => {
   if (getEnv().environment === "main") return;

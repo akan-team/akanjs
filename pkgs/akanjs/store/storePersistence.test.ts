@@ -1,6 +1,7 @@
 import "../test/registerDom";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Int, STATE_DERIVED_META } from "akanjs/base";
+import { until } from "../test/until";
 import { store } from "./store";
 import { setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
@@ -62,5 +63,73 @@ describe("persisted state in two tabs", () => {
     await writeInAnotherTab(storageKeyOf("sizes"), "{not json");
     await writeInAnotherTab(storageKeyOf("draft"), "4");
     expect(instance.get()).toBe(kept);
+  });
+});
+
+//* A tab is a page of its own: its stores are declared again, over its own sessionStorage and the one localStorage.
+const openTab = (mark?: string) => {
+  sessionStorage.clear();
+  if (mark) sessionStorage.setItem("akanjs.sessionKey", mark);
+  class LayoutStore extends store("layout" as const, ({ persist, session }) => ({
+    viewMode: persist(String, { default: "board" }),
+    note: session(String, { default: "" }),
+  })) {}
+  StoreRegistry.register(LayoutStore);
+  const tab = new StoreInstance(StoreRegistry.merge("layoutRoot", LayoutStore));
+  return { set: tab.set, viewMode: () => tab.get().viewMode, note: () => tab.get().note };
+};
+const keptKeys = () =>
+  Array.from({ length: localStorage.length }, (_, idx) => localStorage.key(idx) ?? "").filter((key) =>
+    key.endsWith(".layout.viewMode"),
+  );
+const keepAsBefore = (tabs: Record<string, string>) => {
+  for (const [mark, viewMode] of Object.entries(tabs))
+    localStorage.setItem(`storepersistence.testing.${mark}.layout.viewMode`, JSON.stringify(viewMode));
+};
+
+describe("persisted state from one tab to the next", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test("a value kept in one tab is there in another and at the next visit, under one key, and a session value is not", () => {
+    const first = openTab();
+    first.set({ viewMode: "table", note: "mine" });
+    const second = openTab();
+    expect([second.viewMode(), second.note()]).toEqual(["table", ""]);
+    second.set({ viewMode: "list" });
+    expect(openTab().viewMode()).toBe("list");
+    expect(keptKeys()).toHaveLength(1);
+  });
+
+  test("a tab open across the update keeps its own value, and the keys of the tabs before it go", async () => {
+    keepAsBefore({ cu1j8mvum2v: "table", "6wf58g1e6hs": "list", k3u9x0q2ab1: "table" });
+    localStorage.setItem("storepersistence.testing.cu1j8mvum2v.layout.other", '"kept"');
+    localStorage.setItem("storepersistence.main.cu1j8mvum2v.layout.viewMode", '"kept"');
+    const tab = openTab("6wf58g1e6hs");
+    await until(() => tab.viewMode() === "list");
+    expect(keptKeys().sort()).toEqual([
+      "storepersistence.main.cu1j8mvum2v.layout.viewMode",
+      "storepersistence.testing.persist.layout.viewMode",
+    ]);
+    expect(localStorage.getItem("storepersistence.testing.cu1j8mvum2v.layout.other")).toBe('"kept"');
+    expect(openTab().viewMode()).toBe("list");
+  });
+
+  test("a new tab takes the value every tab before it kept, none where they differ, and never over one set since", async () => {
+    keepAsBefore({ cu1j8mvum2v: "table", "6wf58g1e6hs": "table" });
+    const agreed = openTab();
+    await until(() => agreed.viewMode() === "table");
+
+    keepAsBefore({ cu1j8mvum2v: "list" });
+    const since = openTab();
+    await until(() => keptKeys().length === 1);
+    expect(since.viewMode()).toBe("table");
+
+    localStorage.clear();
+    keepAsBefore({ cu1j8mvum2v: "list", "6wf58g1e6hs": "table" });
+    const differing = openTab();
+    await until(() => keptKeys().length === 0);
+    expect(differing.viewMode()).toBe("board");
   });
 });
