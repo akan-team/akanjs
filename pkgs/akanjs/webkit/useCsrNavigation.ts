@@ -236,14 +236,18 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
   const { navigationIntentId, navigationLocked, pendingNavigation, waitingNavigation, pageContentRef } = refs;
   const { getLocation, getCurrentLocation, getPrevLocation, setHistoryForward, setLocationState, prevLocation } = nav;
   const { shouldPrepareFrameTransition, startFrameTransition } = useFrameTransitionStart(input);
-  const settle = (prev: LocationState["prevLocation"]) =>
+  //? A page asked for while a Back played the leave is still on its way as that Back lands: dropped from the stack here,
+  //? it would never be drawn, and would open only once the wait for it ran out.
+  const settle = (prev: LocationState["prevLocation"]) => {
+    const pending = pendingNavigation.current;
     setLocationState({
       location: getCurrentLocation(),
       prevLocation: prev,
-      pendingLocation: null,
-      navigationIntent: null,
-      phase: "idle",
+      pendingLocation: pending?.to ?? null,
+      navigationIntent: pending,
+      phase: pending ? "preparing" : "idle",
     });
+  };
   //? The router counts a navigation as made when it is asked, so a newer move takes the place of one still preparing.
   const cancelPendingNavigation = useCallback(() => {
     const pending = pendingNavigation.current;
@@ -288,7 +292,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       const commitInPlace = () => {
         CsrStack.shown(toLocation);
         setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop: options?.scrollToTop });
-        settle(kind === "replace" ? prevLocation : fromLocation);
+        settle(getPrevLocation());
         if (kind === "push") csrLocation.push({ akanEntryId: toLocation.entryId }, href);
         else csrLocation.replace({ akanEntryId: toLocation.entryId }, href);
       };

@@ -428,6 +428,26 @@ describe("a visitor sent about while a guard runs", () => {
     expect([frame.text(), frame.seen.latest?.location.pathname]).toEqual(["home", "/en/home"]);
   });
 
+  test("a link pressed while a Back plays the page's leave opens once drawn, over the page the Back leads to", async () => {
+    for (const goBack of [() => client.router.back(), () => window.history.back()]) {
+      const frame = mountFrame("/en/feed", [
+        { segment: "feed" },
+        { segment: "home", transition: "stack" },
+        { segment: "news", guard: slowly(400) },
+      ]);
+      await act(async () => void client.router.push("/home"));
+      await drawnWithin(1000);
+      await act(async () => void goBack());
+      await drawnWithin(25);
+      await act(async () => void client.router.push("/news"));
+      await drawnWithin(600);
+      expect([frame.text(), window.location.pathname]).toEqual(["news", "/en/news"]);
+      const { prevLocation } = frame.seen.latest ?? {};
+      expect([frame.stack(), prevLocation?.pathname]).toEqual([["/en/feed", "/en/news"], "/en/feed"]);
+      await closeFrame();
+    }
+  });
+
   test("a page the browser's Forward returns to before React saw it leave asks the guard given up on the way", async () => {
     const frame = mountFrame("/en/feed", [
       { segment: "feed" },
