@@ -28,14 +28,17 @@ export class GitStatus {
   static parse(status: string, prefix = ""): GitChange[] {
     const tokens = status.split("\0");
     const changes: GitChange[] = [];
+    const add = (code: string, file: string) => {
+      if (file.startsWith(prefix)) changes.push({ code, file: file.slice(prefix.length) });
+    };
     for (let idx = 0; idx < tokens.length; idx++) {
       const token = tokens[idx] ?? "";
       if (token.length < 4) continue;
       const code = token.slice(0, 2);
-      const file = token.slice(3);
-      if (code.includes("R") || code.includes("C")) idx++;
-      if (!file.startsWith(prefix)) continue;
-      changes.push({ code, file: file.slice(prefix.length) });
+      //? The path a rename or a copy came from is the next token. A rename takes the file from there.
+      const from = code.includes("R") || code.includes("C") ? tokens[++idx] : undefined;
+      if (from && code.includes("R")) add("D ", from);
+      add(code, token.slice(3));
     }
     return changes;
   }
