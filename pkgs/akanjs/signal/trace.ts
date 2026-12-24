@@ -651,12 +651,12 @@ export const getTraceSnapshot = () => traceAggregator.snapshot();
 
 // `AKAN_TRACE_FILE` flushes the snapshot (throttled) for a reader in a realm that cannot reach this aggregator.
 const traceFilePath = process.env.AKAN_TRACE_FILE;
-let lastTraceFlushAt = 0;
+let lastTraceFlushAt = Number.NEGATIVE_INFINITY;
 const TRACE_FLUSH_INTERVAL_MS = 1_000;
 
 const maybeFlushTraceFile = (): void => {
   if (!traceFilePath) return;
-  const now = Date.now();
+  const now = performance.now();
   if (now - lastTraceFlushAt < TRACE_FLUSH_INTERVAL_MS) return;
   lastTraceFlushAt = now;
   void Bun.write(traceFilePath, JSON.stringify(traceAggregator.snapshot())).catch(() => {});

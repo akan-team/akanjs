@@ -189,9 +189,11 @@ describe("devtools outside a local runtime", () => {
     expect([blocked.status, blocked.headers.get("retry-after")]).toEqual([429, "60"]);
     from("198.51.100.8");
     expect((await unlock(routes, { secret })).status).toBe(303);
-    setSystemTime(new Date(Date.now() + 61_000));
+    const clock = spyOn(performance, "now").mockReturnValue(performance.now() + 61_000);
     from("198.51.100.7");
-    expect((await unlock(routes, { secret })).status).toBe(303);
+    const again = await unlock(routes, { secret });
+    clock.mockRestore();
+    expect(again.status).toBe(303);
   });
 
   test("stays closed and names the missing setting when no secret is set", () => {

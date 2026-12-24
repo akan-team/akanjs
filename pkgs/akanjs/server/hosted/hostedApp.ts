@@ -100,7 +100,7 @@ export class HostedApp {
         filePath: path.join(runtimeDir, `akan-hosted-${this.#mountId}.wake`),
         start: async (lingerMs) => (await this.enter(lingerMs)).release,
         ask: async () => await this.#wakeTimeNow(),
-        retryInMs: () => Math.max(this.#retryAt - Date.now(), HostedApp.minRetryMs),
+        retryInMs: () => Math.max(this.#retryAt - performance.now(), HostedApp.minRetryMs),
       },
       logger,
     );
@@ -145,7 +145,7 @@ export class HostedApp {
     this.#wake.close();
     //? A start in progress would hold the stop for as long as the app takes to listen.
     if (this.#booting) ChildProcess.forceKill(this.#booting);
-    const since = Date.now();
+    const since = performance.now();
     await this.#starting?.catch(() => undefined);
     const child = this.#child;
     //? Asked on the way down, so the host that starts next knows when this app has work without having run it. An
@@ -153,7 +153,7 @@ export class HostedApp {
     const known = this.#wake.at ?? this.#wake.known;
     const said = child ? (await this.#idleStateOf(child))?.wakeAt : undefined;
     const wakeAt = said === undefined ? known : said;
-    await this.#halt(killAfterMs === undefined ? undefined : Math.max(killAfterMs - (Date.now() - since), 0));
+    await this.#halt(killAfterMs === undefined ? undefined : Math.max(killAfterMs - (performance.now() - since), 0));
     this.#wake.set(wakeAt);
     await this.#wake.saved;
   }
@@ -182,9 +182,9 @@ export class HostedApp {
         if (released) return;
         released = true;
         this.#open -= 1;
-        this.#idleDueAt = Math.max(this.#idleDueAt, Date.now() + idleAfterMs);
+        this.#idleDueAt = Math.max(this.#idleDueAt, performance.now() + idleAfterMs);
         if (this.#open) return;
-        this.#armIdle(this.#idleDueAt - Date.now());
+        this.#armIdle(this.#idleDueAt - performance.now());
         this.#wake.refreshSoon();
       },
     };
@@ -249,7 +249,7 @@ export class HostedApp {
   }
 
   async #start() {
-    const wait = this.#retryAt - Date.now();
+    const wait = this.#retryAt - performance.now();
     if (wait > 0)
       throw new HostedAppError(
         "hostedAppStartFailed",
@@ -282,7 +282,7 @@ export class HostedApp {
     } catch (error) {
       if (child) ChildProcess.forceKill(child);
       if (!this.#closed) {
-        this.#retryAt = Date.now() + this.#retry.next();
+        this.#retryAt = performance.now() + this.#retry.next();
         //? Security: the caller gets a fixed sentence, as the reason names folders and sockets of this machine.
         this.#logger.error(error instanceof Error ? error.message : String(error));
       }

@@ -50,10 +50,10 @@ export class EndpointCache {
   }
   //? A run the Timeout middleware abandoned never settles, so one older than the deadline is no longer joined.
   static #joinable(context: SignalContext, flight: EndpointFlight) {
-    return Date.now() - flight.startedAt <= (context.endpointInfo.signalOption.timeout || FLIGHT_CAP_MS);
+    return performance.now() - flight.startedAt <= (context.endpointInfo.signalOption.timeout || FLIGHT_CAP_MS);
   }
   static #lead(context: SignalContext, cache: CacheAdaptor, key: string, ttl: number, run: () => Promise<unknown>) {
-    const flight = { startedAt: Date.now() } as EndpointFlight;
+    const flight = { startedAt: performance.now() } as EndpointFlight;
     flight.run = (async () => {
       const result = await run();
       const serialized = EndpointCache.#serialize(context, result);

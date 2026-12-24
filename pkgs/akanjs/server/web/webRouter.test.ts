@@ -2619,8 +2619,8 @@ describe("WebRouter full SSR cache orchestration", () => {
       await response.text();
       return [response.headers.get("X-Akan-Cache"), response.headers.get("X-Akan-Cache-Reason")];
     };
-    const startedAt = Date.now();
-    const now = spyOn(Date, "now");
+    const startedAt = performance.now();
+    const now = spyOn(performance, "now");
     try {
       await withFullSsrCacheHarness(
         async ({ fullSsr }) => {

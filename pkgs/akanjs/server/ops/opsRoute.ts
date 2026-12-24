@@ -210,7 +210,7 @@ export class OpsRoute {
   }
 
   #admit() {
-    const now = Date.now();
+    const now = performance.now();
     this.#window = this.#window.filter((at) => now - at < 60_000);
     if (this.#window.length >= this.#rateLimit) return false;
     this.#window.push(now);
@@ -218,7 +218,7 @@ export class OpsRoute {
   }
 
   #noteRefusal(pathname: string, reason: string) {
-    const now = Date.now();
+    const now = performance.now();
     if (now - this.#refusalWindowAt >= 60_000) {
       this.#refusalWindowAt = now;
       this.#refusalCount = 0;

@@ -121,11 +121,11 @@ ${stylesheet}  </head>
   //? manifest is written before the announcement, so only a tab from an earlier session (or anyone) can ask for one.
   async #waitForApp(generation: number, signal?: AbortSignal): Promise<void> {
     if (!Number.isInteger(generation) || generation <= 0) return;
-    const deadline = Date.now() + this.#appWaitMs;
+    const deadline = performance.now() + this.#appWaitMs;
     for (;;) {
       const manifest = await this.readManifest();
       if (!manifest || manifest.generation < generation || appGenerationOf(manifest) >= generation) return;
-      if (Date.now() >= deadline || signal?.aborted) return;
+      if (performance.now() >= deadline || signal?.aborted) return;
       await Bun.sleep(this.#appPollMs);
     }
   }
@@ -135,7 +135,7 @@ ${stylesheet}  </head>
   async #serveBoot(wait: string | null, signal?: AbortSignal): Promise<Response> {
     const asked = wait === null ? Number.NaN : Number(wait);
     const waitMs = Number.isInteger(asked) ? Math.min(Math.max(asked, 0), this.#bootWaitMs) : this.#bootWaitMs;
-    const deadline = Date.now() + waitMs;
+    const deadline = performance.now() + waitMs;
     for (;;) {
       const manifest = await this.readManifest();
       if (manifest) {
@@ -146,7 +146,7 @@ ${stylesheet}  </head>
         });
         return new Response(body, { headers: CsrDevShell.#headers("application/json", "no-store") });
       }
-      if (Date.now() >= deadline || signal?.aborted) return new Response("Service Unavailable", { status: 503 });
+      if (performance.now() >= deadline || signal?.aborted) return new Response("Service Unavailable", { status: 503 });
       await Bun.sleep(this.#appPollMs * 5);
     }
   }

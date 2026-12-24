@@ -105,7 +105,7 @@ export class ErrorReporting {
     const request = source === "render" ? traceId : null;
     const renders = request ? (ErrorReporting.#renders.get(request) ?? 0) : 0;
     if (renders >= ErrorReporting.renderPerRequest) return false;
-    const now = Date.now();
+    const now = performance.now();
     const caps =
       source === "process" ? [ErrorReporting.#caps.process, ErrorReporting.#caps.all] : [ErrorReporting.#caps.all];
     if (!caps.every((cap) => ErrorReporting.#hasRoom(cap, now))) return false;

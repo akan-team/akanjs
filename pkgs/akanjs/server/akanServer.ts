@@ -529,22 +529,22 @@ export class AkanServer {
 
   //? Half the shutdown budget, and teardown keeps the rest: the layer above kills this process when the whole runs out.
   async #settleHeldWork(): Promise<number> {
-    const since = Date.now();
+    const since = performance.now();
     const budgetMs = this.shutdownTimeoutMs / 2;
     await this.#listener.drain(
       ListenerDrain.budgetOf(this.shutdownTimeoutMs),
       () => this.#logging.stream?.following ?? 0,
     );
     this.#listener.close();
-    await this.#hosted?.stop(Math.max(0, budgetMs - (Date.now() - since)));
-    if (!(await ServerHold.settled(Math.max(0, budgetMs - (Date.now() - since)))))
+    await this.#hosted?.stop(Math.max(0, budgetMs - (performance.now() - since)));
+    if (!(await ServerHold.settled(Math.max(0, budgetMs - (performance.now() - since)))))
       this.logger.warn(`Stopping with work still held: ${ServerHold.reasons.join(", ")}`);
-    return Math.min(Date.now() - since, budgetMs);
+    return Math.min(performance.now() - since, budgetMs);
   }
 
   async #teardown() {
     if (this.status === "stopped") return;
-    const now = Date.now();
+    const now = performance.now();
     try {
       this.logger.info("Shutting down gracefully...");
       this.status = "stopping";
@@ -560,7 +560,7 @@ export class AkanServer {
       await withShutdownTimeout(this.#di.destroyAll(), this.shutdownTimeoutMs, waitedMs);
       this.#prepared = null;
       this.status = "stopped";
-      this.logger.info(`Shutdown completed successfully in ${Date.now() - now}ms`);
+      this.logger.info(`Shutdown completed successfully in ${Math.round(performance.now() - now)}ms`);
     } catch (error) {
       //? The failure line that reaches the gateway: logging closes below, before a caller could log its own.
       this.logger.error(`Error during shutdown: ${error instanceof Error ? error.message : String(error)}`);

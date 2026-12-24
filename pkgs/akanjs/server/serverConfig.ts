@@ -83,7 +83,7 @@ export class ServerConfig {
   //? A gateway child is SIGKILLed when the gateway's wait runs out, and the log close after the export needs its own share.
   static exportFlushBudgetMs(stoppingSince: number, capMs: number) {
     if (!process.env.AKAN_CHILD_SOCKET) return capMs;
-    const elapsed = Date.now() - stoppingSince;
+    const elapsed = performance.now() - stoppingSince;
     const left = GatewayConfig.childShutdownWaitMs() - elapsed - LogForwarder.closeTimeoutMs - exitMarginMs;
     return Math.max(0, Math.min(capMs, left));
   }

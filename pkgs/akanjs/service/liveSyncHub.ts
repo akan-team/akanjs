@@ -148,7 +148,7 @@ export class LiveSyncHub {
   }
 
   #refuseOverCeiling(refName: string, ceiling: number): never {
-    const now = Date.now();
+    const now = performance.now();
     const warnedAt = this.#ceilingWarnedAt.get(refName);
     if (warnedAt === undefined || now - warnedAt >= LiveSyncHub.#ceilingWarnEveryMs) {
       this.#ceilingWarnedAt.set(refName, now);

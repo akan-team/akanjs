@@ -212,7 +212,7 @@ export class RscWorker {
     clientManifest: ClientManifest | undefined,
     deadlineMs: number,
   ): Promise<RscPagePromptDrawn> {
-    const deadlineAt = Date.now() + deadlineMs;
+    const deadlineAt = performance.now() + deadlineMs;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_, reject) => {
       timer = setTimeout(
@@ -226,7 +226,7 @@ export class RscWorker {
       requestId,
       input,
       clientManifest,
-      deadlineMs: Math.max(0, deadlineAt - Date.now()),
+      deadlineMs: Math.max(0, deadlineAt - performance.now()),
     }));
     try {
       return await Promise.race([drawn, expired]);
