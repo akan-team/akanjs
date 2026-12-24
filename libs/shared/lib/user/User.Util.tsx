@@ -118,6 +118,8 @@ export const SetAccountIdByAdmin = ({ className, accountId }: SetAccountIdByAdmi
     <div className={cn("flex items-center gap-2", className)}>
       <span className="w-24">{l("user.accountId")}</span>
       <Input
+        autoCapitalize="none"
+        inputMode="email"
         value={changeId}
         onChange={setChangeId}
         disabled={!editState}

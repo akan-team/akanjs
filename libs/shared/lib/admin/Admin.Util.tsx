@@ -108,6 +108,8 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
             <label className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-white/50">{l("admin.accountId")}</span>
               <Input
+                autoCapitalize="none"
+                inputMode="email"
                 className="w-full text-white/50"
                 inputClassName="h-11 border-white/10 bg-white/5 text-white focus:border-white/40"
                 value={adminForm.accountId}

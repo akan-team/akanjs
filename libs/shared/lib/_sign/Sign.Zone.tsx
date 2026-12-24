@@ -38,6 +38,8 @@ export const SignInPassword = ({
       <div className="mb-2 flex w-full items-baseline">
         <Input
           id="accountId"
+          autoCapitalize="none"
+          inputMode="email"
           inputStyleType="bordered"
           className="w-full"
           inputClassName="w-full font-sans rounded-md placeholder:text-lg"
@@ -120,6 +122,8 @@ export const ForgotPassword = () => {
       <div className="mb-6 text-center text-sm">{l("user.forgotPasswordDesc")}</div>
       <div className="mb-2 flex w-full items-baseline">
         <Input
+          autoCapitalize="none"
+          inputMode="email"
           className="w-full"
           inputClassName="w-full"
           placeholder={l("user.accountIdPlaceholder")}
