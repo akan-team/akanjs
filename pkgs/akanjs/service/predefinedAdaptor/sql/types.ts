@@ -399,6 +399,8 @@ export interface SqlDialect {
   /** The stored document with these top-level fields replaced (value as JSON text) and these removed. */
   mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag;
   affectedRows(result: unknown): number;
+  /** Waits for `key` and holds it until the transaction ends; absent where a transaction keeps every other writer out. */
+  lockInTransaction?(key: string): SqlFrag;
 }
 
 export type QueryLeafOps = Pick<

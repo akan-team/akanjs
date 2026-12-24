@@ -261,4 +261,7 @@ export class PostgresDialect implements SqlDialect {
     if (Array.isArray(row)) return (row as { count?: number }).count ?? row.length;
     return Number(row?.count ?? 0);
   }
+  lockInTransaction(key: string): SqlFrag {
+    return { sql: `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ?))`, params: [key] };
+  }
 }

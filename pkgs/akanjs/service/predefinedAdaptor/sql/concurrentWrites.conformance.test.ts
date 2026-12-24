@@ -233,6 +233,29 @@ const describeDriver = (kind: SqlDriverKind) => {
       await saved.set({ note: "seen" }).save();
       expect((await storedOf(id)).score).toBe(8);
     });
+
+    test("upserts by one filter at the same moment store one row, and each of them counts", async () => {
+      const hits: unknown[] = [];
+      schema.post("create", function (this: { title: string }) {
+        hits.push(this.title);
+      });
+      const results = await Promise.all(
+        Array.from({ length: 12 }, (_, idx) =>
+          (idx % 2 ? other : store).updateOneByQuery(
+            { title: idx % 3 ? "Visits" : "Sales" },
+            ({ inc }) => ({ score: inc(1) }),
+            { upsert: true },
+          ),
+        ),
+      );
+      const rows = (await store.find({}, { sort: { title: 1 } })) as { title: string; score: number }[];
+      expect(rows.map(({ title, score }) => [title, score])).toEqual([
+        ["Sales", 4],
+        ["Visits", 8],
+      ]);
+      expect(results.filter(({ upsertedId }) => upsertedId)).toHaveLength(2);
+      expect(new Set(hits).size).toBe(hits.length);
+    });
   });
 };
 

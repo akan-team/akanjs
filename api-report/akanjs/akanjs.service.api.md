@@ -1503,6 +1503,7 @@ export declare class PostgresDialect implements SqlDialect {
     ][], removed: string[]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
+    lockInTransaction(key: string): SqlFrag;
 }
 
 export interface ProcessWorkerOptions {
@@ -1897,6 +1898,7 @@ export interface SqlDialect {
         json: string
     ][], removed: string[]): SqlFrag;
     affectedRows(result: unknown): number;
+    lockInTransaction?(key: string): SqlFrag;
 }
 
 export declare class SqlDocumentStore {

@@ -71,18 +71,35 @@ export class QueryWriter {
     //? Postgres re-checks a row another write changed meanwhile against the outer WHERE only, never the subquery's,
     //? so the condition is repeated there or two racing writes both apply it (READ COMMITTED's EvalPlanQual).
     const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND (${where})`;
-    const changes = this.#dialect.affectedRows(
+    const isUpdated = async () => {
+      const connection = this.#owner.getConnection();
+      const written = await connection.prepare(sql).run(...params, ...newest.args, ...whereParams);
+      return this.#dialect.affectedRows(written) > 0;
+    };
+    const updated = { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
+    if (await isUpdated()) return updated;
+    if (!options.upsert) return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
+    const insert = async () => {
+      if (this.#owner.transaction) {
+        await this.#lockUpsert(query);
+        if (await isUpdated()) return updated;
+      }
+      const inserted = await this.#store.create(this.#applyInsertUpdate(this.#extractInsertBase(query), resolved), {
+        runSaveHooks: false,
+      });
+      return { acknowledged: true, matchedCount: 0, modifiedCount: 1, upsertedId: inserted.id };
+    };
+    return this.#owner.transaction ? await this.#owner.transaction(insert) : await insert();
+  }
+
+  /** Of two upserts by one filter that both found nothing, the second waits here and then finds the first's row. */
+  async #lockUpsert(query: DocumentQuery) {
+    const lock = this.#dialect.lockInTransaction?.(`akan:upsert:${this.#store.table}:${stableJson(query)}`);
+    if (lock)
       await this.#owner
         .getConnection()
-        .prepare(sql)
-        .run(...params, ...newest.args, ...whereParams),
-    );
-    if (changes > 0) return { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
-    if (!options.upsert) return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
-    const inserted = await this.#store.create(this.#applyInsertUpdate(this.#extractInsertBase(query), resolved), {
-      runSaveHooks: false,
-    });
-    return { acknowledged: true, matchedCount: 0, modifiedCount: 1, upsertedId: inserted.id };
+        .prepare(lock.sql)
+        .run(...lock.params);
   }
 
   async updateMany(
