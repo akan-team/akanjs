@@ -235,6 +235,8 @@ Reading the value is ordinary dayjs; import the type the same way:
 
 **"Now" is a function.** `default: () => dayjs()` runs for each record; `default: dayjs()` would freeze the time the module loaded.
 
+**A page writes dates in its own language, but in the server's time zone.** Set `TZ` to your visitors' zone, or show the time with `RecentTime`, which moves to theirs.
+
 enumOf
 
 `enumOf(name, values)` turns a fixed list of values into an enum class. Use the class as a field or argument type; its static helpers read the list.

@@ -5,6 +5,7 @@ import type { PageEntry } from "../artifact/implicitRootLayout";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import type { App } from "../command";
 import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
+import { DateLocales } from "../transforms/dateLocales";
 import { createExternalizeFrameworkPlugin } from "../transforms/externalizeFrameworkPlugin";
 import { transformUseClient } from "../transforms/rscUseClientTransform";
 import { ServerFetchRewrites } from "../transforms/serverFetchRewrites";
@@ -73,6 +74,7 @@ export class PagesBundleBuilder {
       plugins: [
         //? First: the use-client plugins below load every module, and an env file must be swapped before they do.
         ...(this.#serverEnv ? [this.#serverEnv] : []),
+        DateLocales.plugin(),
         PagesBundleBuilder.createPagesEntryPlugin(entrySource),
         PagesBundleBuilder.createCssStubPlugin(),
         ServerFetchRewrites.plugin(),

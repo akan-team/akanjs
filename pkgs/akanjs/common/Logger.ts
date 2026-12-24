@@ -149,7 +149,7 @@ export class Logger {
     if (level === null) return record.message;
     const replicaMsg = record.replicaIdx === null ? "" : `#${record.replicaIdx} `;
     const processMsg = colorizeMap[level](`[${record.name}] ${replicaMsg}${record.pid ?? "window"} -`);
-    const timestampMsg = dayjs(record.at).format("MM/DD/YYYY, HH:mm:ss A");
+    const timestampMsg = dayjs(record.at).locale("en").format("MM/DD/YYYY, HH:mm:ss A");
     const logLevelMsg = colorizeMap[level](level.toUpperCase().padStart(7, " "));
     const contextMsg = record.context ? clc.yellow(`[${record.context}] `) : "";
     const contentMsg = colorizeMap[level](record.message);

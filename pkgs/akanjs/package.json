@@ -18,6 +18,7 @@
     ".": "./index.ts",
     "./package.json": "./package.json",
     "./base": "./base/index.ts",
+    "./base/dateLocaleName": "./base/dateLocaleName.ts",
     "./common": "./common/index.ts",
     "./common/akanNames.ts": "./common/akanNames.ts",
     "./common/facetBarrel.ts": "./common/facetBarrel.ts",

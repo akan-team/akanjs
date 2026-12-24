@@ -91,7 +91,11 @@ export const ClientWrapper = ({
   //? there `usePage()` resolves from the request instead.
   if (typeof window !== "undefined") {
     // The server-resolved locale is the truth for `l()`: under base-path routing the URL segment is not.
-    if (serverLocale) Translator.setActiveLocale(lang);
+    if (serverLocale) {
+      Translator.setActiveLocale(lang);
+      //? In render: the page below hydrates the dates the server wrote in this locale before any effect runs.
+      dayjs.locale(lang);
+    }
     Translator.setActivePath(path);
   }
   useEffect(() => {

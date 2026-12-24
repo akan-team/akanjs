@@ -1436,6 +1436,23 @@ export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("H
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A page writes dates in its own language, but in the server's time zone.</strong> Set{" "}
+                      <code>TZ</code> to your visitors' zone, or show the time with <code>RecentTime</code>, which moves
+                      to theirs.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>페이지는 날짜를 자기 언어로 쓰지만, 시간대는 서버의 것입니다.</strong> <code>TZ</code>를
+                      방문자의 시간대로 맞추거나, 방문자의 시간대로 바꿔 보여 주는 <code>RecentTime</code>을 쓰세요.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>

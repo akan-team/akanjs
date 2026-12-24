@@ -1,9 +1,11 @@
 import "../test/registerDom";
-import { beforeAll, describe, expect, test } from "bun:test";
-import type { ReactNode } from "react";
+import { afterEach, beforeAll, describe, expect, jest, test } from "bun:test";
+import { act, type ReactNode } from "react";
+import { hydrating, renderOnServer } from "./hydration.fixture";
 import { mount, setTestEnv } from "./testHelpers.fixture";
 
 let RecentTime: typeof import("./RecentTime").RecentTime;
+let RecentTimeText: typeof import("./RecentTimeText").RecentTimeText;
 let dayjs: typeof import("akanjs/base").dayjs;
 let lang = "en";
 
@@ -15,6 +17,7 @@ beforeAll(async () => {
     fetch: { sortKeyMap: new Map() },
   } as never);
   ({ RecentTime } = await import("./RecentTime"));
+  ({ RecentTimeText } = await import("./RecentTimeText"));
   ({ dayjs } = await import("akanjs/base"));
 });
 
@@ -87,5 +90,57 @@ describe("RecentTime", () => {
     expect(unit).toBe("day");
     expect(count).toBe(-1);
     view.unmount();
+  });
+});
+
+describe("RecentTime over a server's text", () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = zone;
+  });
+
+  test("hydrates without an error, then shows the visitor's own time", async () => {
+    const at = new Date("2026-12-24T15:42:00Z");
+    const time = <RecentTime date={at} breakUnit="second" format="full" className="when" />;
+    process.env.TZ = "Etc/UTC";
+    const html = await renderOnServer(time);
+    expect(html).toContain("26-12-24 15:42");
+
+    process.env.TZ = "Asia/Seoul";
+    const { container, errors, root } = await hydrating(html, time);
+    expect(errors).toEqual([]);
+    expect(container.textContent).toBe("26-12-25 00:42");
+    expect(container.querySelectorAll(".when")).toHaveLength(1);
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  test("puts nothing into the future on a device whose clock is behind", () => {
+    const serverNow = Date.now() + 60_000;
+    const view = render(<RecentTimeText at={serverNow - 2000} drawnAt={serverNow} lang="en" relative="fromNow" />);
+    expect(view.label()).toBe("a few seconds ago");
+    view.unmount();
+  });
+});
+
+describe("RecentTime left on the screen", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test("goes on counting, by the second under a minute", () => {
+    jest.useFakeTimers();
+    const seconds = render(<RecentTime date={dayjs()} relative="always" />);
+    const minutes = render(<RecentTime date={dayjs().subtract(3, "minute")} />);
+    expect(minutes.label()).toBe("3 minutes ago");
+
+    act(() => void jest.advanceTimersByTime(5000));
+    expect(seconds.label()).toBe("5 seconds ago");
+    act(() => void jest.advanceTimersByTime(120_000));
+    expect(seconds.label()).toBe("2 minutes ago");
+    expect(minutes.label()).toBe("5 minutes ago");
+    seconds.unmount();
+    minutes.unmount();
+    expect(jest.getTimerCount()).toBe(0);
   });
 });
