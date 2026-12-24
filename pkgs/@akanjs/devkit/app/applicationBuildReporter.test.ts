@@ -48,9 +48,9 @@ describe("ApplicationBuildReporter.printSummary", () => {
 
     const lines = rawLog.mock.calls.map(([line]) => line);
     expect(lines.slice(1, 4)).toEqual([
-      "Route JS, largest first (brotli / raw):",
-      "  /:lang/r0    12.0KB    36.0KB",
-      "  /:lang/r1    11.0KB    33.0KB",
+      "Route JS, largest first (brotli / raw / files):",
+      "  /:lang/r0    12.0KB    36.0KB     3",
+      "  /:lang/r1    11.0KB    33.0KB     3",
     ]);
     expect(lines).toContain("  …and 2 more");
     expect(lines.indexOf("  …and 2 more")).toBeLessThan(

@@ -219,10 +219,10 @@ export class RouteJsBudget {
     const width = Math.max(...shown.map(({ routeId }) => routeId.length));
     const { formatBytes } = FontPruner;
     return [
-      "Route JS, largest first (brotli / raw):",
+      "Route JS, largest first (brotli / raw / files):",
       ...shown.map(
-        ({ routeId, brotliBytes, rawBytes }) =>
-          `  ${routeId.padEnd(width)}  ${formatBytes(brotliBytes).padStart(8)}  ${formatBytes(rawBytes).padStart(8)}`,
+        ({ routeId, brotliBytes, rawBytes, files }) =>
+          `  ${routeId.padEnd(width)}  ${formatBytes(brotliBytes).padStart(8)}  ${formatBytes(rawBytes).padStart(8)}  ${String(files).padStart(4)}`,
       ),
       ...(sizes.length > shown.length ? [`  …and ${sizes.length - shown.length} more`] : []),
     ];
