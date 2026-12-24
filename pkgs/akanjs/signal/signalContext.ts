@@ -240,6 +240,15 @@ export class SignalContext<
     return this.trace?.mode === "full" && (this.trace.aggregated || this.trace.debugSev !== null);
   }
   async #exec() {
+    const handler = { hasBegun: false };
+    try {
+      return await this.#answer(handler);
+    } catch (error) {
+      if (handler.hasBegun && this.endpointInfo.type === "mutation") SignalFailure.notePartlyDone(error);
+      throw error;
+    }
+  }
+  async #answer(handler: { hasBegun: boolean }) {
     if (this.endpointInfo.lacksExec) throw new Exception.Error("Exec function is not set");
     const coreExec = async (passesAnswer: boolean) => {
       const admitting = EndpointRateLimit.admit(this, "account");
@@ -260,7 +269,10 @@ export class SignalContext<
       const execArgs = [...this.args, ...this.internalArgs];
       if (defaultArgs.length > 0) execArgs.push(...(await InternalArgValues.resolve(this, defaultArgs)));
       const rowExec = passesAnswer && !this.#spanned ? RowAnswer.execOf(this) : null;
-      const handle = async () => await (rowExec ?? this.endpointInfo.execFn)?.call(this.adaptor, ...execArgs);
+      const handle = async () => {
+        handler.hasBegun = true;
+        return await (rowExec ?? this.endpointInfo.execFn)?.call(this.adaptor, ...execArgs);
+      };
       const traced = this.#spanned ? () => traceSpan("handler", handle) : handle;
       const run = ByteStreamAnswer.declares(this.endpointInfo)
         ? async () => await ByteStreamAnswer.open(this, await traced())
