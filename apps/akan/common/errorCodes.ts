@@ -86,6 +86,7 @@ export const errorCodes: ErrorCodeData = {
         "invalidSignal",
         "ipcRequired",
         "jobStalled",
+        "jobTimeout",
         "listFailed",
         "liveRoomTaken",
         "missingFilterQuery",

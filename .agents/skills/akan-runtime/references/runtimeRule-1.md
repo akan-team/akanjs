@@ -235,9 +235,10 @@ refuses a call to it — write `.info()`. `AKAN_PUBLIC_LOG_LEVEL` takes one of t
   every websocket frame is a span under its handshake's id, and a queued job is a trace of its own that links the
   enqueuing one.
 - **Errors to a tracker go through `option.setErrorReporter(fn)`**, never a `Logger` sink parsing lines. It gets each
-  server 5xx (never a 4xx), render error, uncaught exception and unhandled rejection as a real `Error`, once, after
-  the response, with `{ source, traceId, endpoint, routeId, accountId, digest }`, in the solo server or the replica
-  (a worker's render error is carried to it; the gateway reports none). Reports of one request share `traceId`. A
+  server 5xx (never a 4xx), each failed run of an internal (`endpoint` is `internal:<key>`), render error, uncaught
+  exception and unhandled rejection as a real `Error`, once, after the response, with `{ source, traceId, endpoint,
+  routeId, accountId, digest }`, in the solo server or the replica (a worker's render error is carried to it; the
+  gateway reports none). Reports of one request share `traceId`. A
   process hands it at most 600 errors a minute, 10 of them process errors, and 3 render errors a request, so `await`
   what the reporter sends: an unawaited send that fails returns as an unhandled rejection. `option.setClientReport({
   sampleRate })`, off unless set, adds what pages hit in the browser as a `BrowserError` through

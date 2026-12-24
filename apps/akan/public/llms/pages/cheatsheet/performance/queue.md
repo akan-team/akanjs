@@ -78,6 +78,8 @@ Declare the process in the signal file's Internal class:
 
 **`process(Boolean)` types the return value of `exec`,** here `true`.
 
+**Give the work a deadline.** A worker runs one job of a name at a time, so one that hangs holds up the rest. `process(Boolean, { timeout: 600_000 })` fails it after ten minutes. The handler is not stopped, so a retry can run beside it.
+
 The work itself lives in a service method:
 
 **Save at every step.** `running`, then `done` or `failed`, with `progress` in between.

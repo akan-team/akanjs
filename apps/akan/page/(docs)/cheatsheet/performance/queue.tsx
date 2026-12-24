@@ -471,6 +471,24 @@ export default page()
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Give the work a deadline.</strong> A worker runs one job of a name at a time, so one that
+                      hangs holds up the rest. <code>{"process(Boolean, { timeout: 600_000 })"}</code> fails it after
+                      ten minutes. The handler is not stopped, so a retry can run beside it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>작업에 제한 시간을 둡니다.</strong> worker는 같은 이름의 job을 한 번에 하나씩 실행하므로,
+                      멈춘 job 하나가 뒤의 job을 모두 막습니다. <code>{"process(Boolean, { timeout: 600_000 })"}</code>
+                      이면 10분 뒤 실패로 처리합니다. handler는 멈추지 않으므로 재시도와 겹쳐 돌 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <div>
               {l.trans({

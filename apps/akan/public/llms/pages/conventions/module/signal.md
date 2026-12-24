@@ -80,7 +80,7 @@ Builder
 
 - interval(ms): Runs every `ms` milliseconds. — Example: `sync: interval(1000 * 60).exec(...)`
 
-- cron(expression): Runs on a cron schedule, such as every midnight. — Example: `cleanup: cron("0 0 * * *").exec(...)`
+- cron(expression): Runs on a cron schedule, such as every midnight in the server's time zone. — Example: `cleanup: cron("0 0 * * *").exec(...)`
 
 - timeout(ms): Runs once, `ms` milliseconds after the server starts. — Example: `warmup: timeout(5000).exec(...)`
 
@@ -94,6 +94,8 @@ A computed like count and a nightly cleanup look like this:
 
 **Schedules return nothing.** Only `resolveField` and `process` handlers return a value; the others return `void`.
 
+**A deployed cron runs on Korean time unless told otherwise.** The image `akan build` writes is set to `Asia/Seoul`. Name a `timeZone`, or set `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` for the whole server.
+
 **A service enqueues a `process` job.** It injects `storySignal: signal<sig.Story>()` and calls `this.storySignal.archive(storyId)`.
 
 Schedule options
@@ -105,6 +107,10 @@ Every builder except `resolveField` takes these in its last argument:
 - operationMode (("cloud" | "edge" | "local")[], default every mode): Runs only where `AKAN_PUBLIC_OPERATION_MODE` is in the list, like `["cloud"]`.
 
 - lock (boolean, default true): `interval` and `cron` skip a run while the previous one is still running in this process.
+
+- timeout (number (ms), default none): Past it the run fails and the next one may start. The handler is not stopped, so make a second run safe.
+
+- timeZone (string, default the server's): The zone a `cron` is read in, such as `"America/New_York"`. Unset, it is the server's own.
 
 - wake (false | () => Date | null): For a `cron` in a hosted app that stops when idle: `false` runs it only while the app is up; a function names when it next has work.
 
@@ -236,7 +242,7 @@ budget spent
 
 **Nothing to pay until declared.** Logging and Timeout are always registered, but Timeout steps aside for an endpoint with no `timeout`, and the cache lookup for one with no `cache`.
 
-**A timeout answers, it does not cancel.** The caller gets `base.error.gatewayTimeout`, while the handler still runs to the end.
+**A timeout answers, it does not cancel.** The caller gets `base.error.gatewayTimeout`, while the handler still runs to the end. If it fails there, the server logs and reports it.
 
 Access and caching
 

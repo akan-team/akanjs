@@ -114,10 +114,7 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   serialized endpoint and `fetch.<endpoint>()` uses it as that call's deadline — every retry of the call and every
   wait between them included — so the browser does not abandon a call the server is still allowed to be working on.
 - **The middleware is registered by default and has no default of its own.** An endpoint that declares no
-  `timeout` is passed straight through — a default here would put a deadline on every endpoint in the app that
-  nobody asked for, which is why the middleware used to be opt-in and, being opt-in, made the declared value
-  dead. It clears its timer in a `finally`: the race's loser is a pending timer per call otherwise, and with a
-  five-minute budget that is a five-minute hold on the event loop for a call that answered in a millisecond.
+  `timeout` is passed straight through.
 - **Without a declaration the client's own default applies — 30 seconds** (`DEFAULT_TIMEOUT_MS`,
   `fetch/client/httpClient.ts`), and the server imposes nothing. Nothing else bounds a request: `Bun.serve` runs
   with `idleTimeout: 0`, so a long call is only ever ended by one of these two. An endpoint whose real work runs
@@ -132,7 +129,10 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - **The deadline answers the caller; it does not undo the call.** `Promise.race` cannot cancel `next()`, so a
   handler that timed out keeps running and keeps writing. Reach for a `timeout` to bound what a *caller* waits
   for, not to bound an effect — make a write that may land after the 504 idempotent, or check the clock inside
-  long work.
+  long work. What it throws after the 504 is logged and reported under the call's trace id.
+- **On an `internal` the same option fails the run**: a cron, interval or queue job past it lets go of its lease or
+  its worker, is logged and reported as `jobTimeout`, and spends its attempt. Without one, a call that never returns
+  stops the schedule or the queue behind it. The handler goes on here too, so the next run may find it still at work.
 - The failure is the same `base.error.gatewayTimeout` key whichever side gave up, so the user reads one sentence
   in their own language either way. What differs is the status code — 504 from the server's middleware, 408 from
   the client's own abort — and nothing downstream branches on that.

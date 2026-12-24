@@ -553,8 +553,8 @@ export default page()
       {
         name: "setErrorReporter(fn)",
         desc: l.trans({
-          en: "Gets each server 5xx, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.",
-          ko: "서버 5xx, 렌더 에러, 잡히지 않은 예외와 처리되지 않은 rejection, 브라우저 보고를 응답이 나간 뒤 한 번씩 요청 id와 함께 `Error`로 받습니다. 프로세스마다 1분에 600개까지입니다.",
+          en: "Gets each server 5xx, failed job, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.",
+          ko: "서버 5xx, 실패한 작업, 렌더 에러, 잡히지 않은 예외와 처리되지 않은 rejection, 브라우저 보고를 응답이 나간 뒤 한 번씩 요청 id와 함께 `Error`로 받습니다. 프로세스마다 1분에 600개까지입니다.",
         }),
       },
       {
