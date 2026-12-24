@@ -1,12 +1,14 @@
-import { safeRedirectPath, withRedirectQuery } from "@libs/shared/common";
+import { isDialable, safeRedirectPath, spellPhone, withRedirectQuery } from "@libs/shared/common";
 import {
   isBcryptHash,
   isPasswordMatch,
+  MemberPolicy,
   NativeSso,
   type NativeSsoIdentity,
   type NativeSsoResult,
   type NativeSsoStart,
   SignChallenge,
+  SignCode,
   SignupToken,
   type SsoCookie,
   type SsoIdentity,
@@ -37,7 +39,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   nativeSsoPolicy: use<option.NativeSsoPolicy>(),
   ssoStarts: memory(Map, { of: cnst.SsoHandoff }),
   ssoCodes: memory(Map, { of: cnst.SsoHandoff }),
-  masterPhones: env(() => process.env.MASTER_PHONES?.split(",") ?? []),
+  masterPhones: env(() => process.env.MASTER_PHONES?.split(",").map(spellPhone) ?? []),
   masterPhoneCode: env(() => process.env.MASTER_PHONECODE),
   masterEmailCode: env(() => process.env.MASTER_EMAILCODE),
 })) {
@@ -66,6 +68,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   }
   async setAccountIdInPrepareUser(userId: string, accountId: string) {
     SignService.assertSignupAccountId(accountId);
+    await MemberPolicy.assertSignup({ accountId });
     const setting = await this.settingService.getActiveSetting();
     const user = await this.userService.getPrepareUser(userId);
     await this.userModel.setAccountIdInPrepareUser(user.id, accountId, setting.resignupDays);
@@ -73,6 +76,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   // The draft and its id land together; the code is mailed after, so a mail failure still reaches the caller.
   async openSignupWithAccountId(accountId: string, requestEmailCode: boolean) {
     SignService.assertSignupAccountId(accountId);
+    await MemberPolicy.assertSignup({ accountId });
     const setting = await this.settingService.getActiveSetting();
     const ticket = await this.transaction(async () => {
       const opened = await this.userService.openSignup(null);
@@ -154,7 +158,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   }
   private async assertPhoneOfUser(userId: string, phone: string) {
     const { phone: storedPhone } = (await this.userModel.User.pickById(userId, { phone: true })) as { phone?: string };
-    if (!storedPhone || storedPhone !== phone) throw new Err("user.error.invalidPhoneNumber");
+    if (!storedPhone || spellPhone(storedPhone) !== spellPhone(phone)) throw new Err("user.error.invalidPhoneNumber");
   }
   async setPasswordWithSignToken(userId: string, password: string, signToken: string) {
     if ((await this.challenge.consumeSignToken("password", signToken)) !== userId)
@@ -198,10 +202,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
    * 인증을 통과하면 서명 토큰을 내준다. 다음 단계(비밀번호 설정)가 이 토큰을 되돌려 줘야 통과하므로,
    * 화면을 건너뛰고 엔드포인트를 직접 부르는 것으로는 메일 인증을 우회할 수 없다.
    */
-  async verifyEmailInPrepareUser(userId: string, emailCode: string) {
+  async verifyEmailInPrepareUser(userId: string, emailCode: string, ip: string | null = null) {
     const user = await this.userService.getPrepareUser(userId);
     const accountId = await this.userModel.getAccountId(user.id);
-    const isValid = await this.codes.isEmailCodeValid(user.id, accountId, emailCode);
+    const isValid = await this.codes.isEmailCodeValid(user.id, accountId, emailCode, "accountId", ip);
     if (!isValid) throw new Err("user.error.invalidEmailCode");
     await this.userModel.verifyEmailInPrepareUser(user.id, accountId);
     return await this.challenge.setSignToken(user.id, "password");
@@ -250,10 +254,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   private static noAccountSlotOf(accountId: string) {
     return `noAccount:${accountId.toLowerCase()}`;
   }
-  async verifyEmailCodeForResetPassword(accountId: string, emailCode: string) {
+  async verifyEmailCodeForResetPassword(accountId: string, emailCode: string, ip: string | null = null) {
     const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
     const slot = userId ?? SignService.noAccountSlotOf(accountId);
-    const isValid = await this.codes.isEmailCodeValid(slot, accountId, emailCode);
+    const isValid = await this.codes.isEmailCodeValid(slot, accountId, emailCode, "accountId", ip);
     if (!userId || !isValid) throw new Err("user.error.invalidEmailCode");
     return await this.challenge.setSignToken(userId, "password");
   }
@@ -301,6 +305,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     return userId;
   }
   async setPhoneInPrepareUser(userId: string, phone: string, hash: string) {
+    await MemberPolicy.assertSignup({ phone: spellPhone(phone) });
     const setting = await this.settingService.getActiveSetting();
     const user = await this.userService.getPrepareUser(userId);
     await this.userModel.setPhoneInPrepareUser(user.id, phone, setting.resignupDays);
@@ -311,6 +316,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       await this.requestPhoneCodeForSignin(phone, hash);
       return null;
     }
+    await MemberPolicy.assertSignup({ phone: spellPhone(phone) });
     const setting = await this.settingService.getActiveSetting();
     const ticket = await this.transaction(async () => {
       const opened = await this.userService.openSignup(signupToken);
@@ -320,15 +326,16 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.registerPhoneCode(ticket.userId, phone, "setPhoneInPrepareUser", hash);
     return ticket;
   }
-  async verifyPhoneInPrepareUser(userId: string, phone: string, phoneCode: string) {
+  async verifyPhoneInPrepareUser(userId: string, phone: string, phoneCode: string, ip: string | null = null) {
     const user = await this.userService.getPrepareUser(userId);
-    const isValid = await this.codes.isPhoneCodeValid(userId, phone, "setPhoneInPrepareUser", phoneCode);
+    const isValid = await this.codes.isPhoneCodeValid(userId, phone, "setPhoneInPrepareUser", phoneCode, ip);
     if (!isValid) throw new Err("user.error.invalidPhoneCode");
     return await this.userModel.verifyPhoneInPrepareUser(user.id, phone);
   }
   // The code goes to the new number, so only its holder can move the account onto it.
   async requestPhoneCodeForChangePhone(userId: string, phone: string, hash: string) {
     const user = await this.userService.getActiveUser(userId);
+    if (!isDialable(phone)) throw new Err("user.error.invalidPhoneNumber");
     if (await this.userExistsHasPhone(phone)) throw new Err("user.error.phoneAlreadyExists");
     await this.registerPhoneCode(user.id, phone, "setPhoneInActiveUser", hash);
   }
@@ -342,20 +349,21 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   async requestPhoneCodeForSignin(phone: string, hash: string) {
     await this.registerPhoneCode(await this.getUserIdByPhone(phone), phone, "signinWithSignToken", hash);
   }
-  async getSignTokenForSignin(phone: string, phoneCode: string) {
+  async getSignTokenForSignin(phone: string, phoneCode: string, ip: string | null = null) {
     const userId = await this.getUserIdByPhone(phone);
-    const isValid = await this.codes.isPhoneCodeValid(userId, phone, "signinWithSignToken", phoneCode);
+    const isValid = await this.codes.isPhoneCodeValid(userId, phone, "signinWithSignToken", phoneCode, ip);
     if (!isValid) throw new Err("user.error.invalidPhoneCode");
     return await this.challenge.setSignToken(userId, "signin");
   }
-  async signinWithPhoneCode(phone: string, phoneCode: string, account?: Account) {
-    return await this.signinWithSignToken(await this.getSignTokenForSignin(phone, phoneCode), account);
+  async signinWithPhoneCode(phone: string, phoneCode: string, account?: Account, ip: string | null = null) {
+    return await this.signinWithSignToken(await this.getSignTokenForSignin(phone, phoneCode, ip), account);
   }
 
   // A text costs money and lands on someone's phone, so a number takes a bounded number of them a day.
-  private async registerPhoneCode(userId: string, phone: string, purpose: string, hash: string) {
+  private async registerPhoneCode(userId: string, typedPhone: string, purpose: string, hash: string) {
+    const phone = spellPhone(typedPhone);
     const user = await this.userModel.getUser(userId);
-    if (!(await this.challenge.takeSendSlot("phoneCodeSends", phone, 10)))
+    if (!(await this.challenge.takeSendSlot("phoneCodeSends", phone, SignCode.limits.dailyTexts)))
       throw new Err("user.error.tooManyPhoneCodes");
     const dryrun = SignService.honoursMasterPhones() && this.masterPhones.includes(phone);
     const phoneCode = dryrun && this.masterPhoneCode ? this.masterPhoneCode : this.generateCode();
@@ -396,6 +404,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     };
   }
   async startNativeSso(ssoType: cnst.SsoType["value"], start: NativeSsoStart): Promise<string> {
+    await MemberPolicy.assertSso(ssoType);
     if (!this.nativeSsoPolicy.callbackSchemes.includes(start.callbackScheme))
       throw new Err("user.error.ssoCallbackSchemeNotAllowed", { scheme: start.callbackScheme });
     const state = createOpaqueToken();
@@ -415,8 +424,8 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       await this.moveLegacySsoAccount(identity, start.ssoType);
       const code = createOpaqueToken();
       const expiresAt = dayjs().add(NativeSso.codeSeconds, "second");
-      const { accountId, nickname } = identity;
-      const handoff = new cnst.SsoHandoff().set(start).set({ accountId, nickname, expiresAt });
+      const { accountId, nickname, appleRefreshToken } = identity;
+      const handoff = new cnst.SsoHandoff().set(start).set({ accountId, nickname, appleRefreshToken, expiresAt });
       await this.ssoCodes.set(hashToken(code), handoff, { expireAt: expiresAt });
       return { code };
     } catch (error) {
@@ -431,7 +440,11 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       !OAuthPkce.verify(codeVerifier, handoff.codeChallenge)
     )
       throw new Err("user.error.invalidSsoCode");
-    const identity = { accountId: handoff.accountId, nickname: handoff.nickname ?? "" };
+    const identity = {
+      accountId: handoff.accountId,
+      nickname: handoff.nickname ?? "",
+      appleRefreshToken: handoff.appleRefreshToken ?? undefined,
+    };
     return await this.resolveSsoUser(identity, handoff.ssoType, { account });
   }
   private async moveLegacySsoAccount(
@@ -454,18 +467,22 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     ssoType: cnst.SsoType["value"],
     { account, signupToken }: { account?: Account; signupToken?: string | null } = {},
   ): Promise<cnst.SsoSignin> {
-    const { accountId, nickname } = identity;
+    const { accountId, nickname, appleRefreshToken } = identity;
+    await MemberPolicy.assertSso(ssoType);
     await this.moveLegacySsoAccount(identity, ssoType);
     const userId = await this.userModel.findIdByAccountId(accountId, ["active", "restricted", "dormant"]);
     if (userId) {
       const user = await this.userService._assertSignable(await this.getActiveUserBySso(accountId, ssoType));
+      if (appleRefreshToken) await this.userModel.setAppleRefreshToken(user.id, appleRefreshToken);
       const { jwt, refreshToken } = await this.userService._issueUserToken(user, account);
       return new cnst.SsoSignin().set({ jwt, refreshToken });
     }
+    await MemberPolicy.assertSignup({ accountId, ssoType });
     const setting = await this.settingService.getActiveSetting();
     const { userId: prepareUserId, signupToken: nextSignupToken } = await this.userService.openSignup(signupToken);
     const user = await this.userService.getPrepareUser(prepareUserId);
     await this.userModel.setSsoInPrepareUser(user.id, accountId, ssoType, setting.resignupDays);
+    if (appleRefreshToken) await this.userModel.setAppleRefreshToken(user.id, appleRefreshToken);
     // 가입 화면에서 닉네임을 따로 받지 않는다 — SSO 프로필 이름을 그대로 쓰고, 비면 계정 아이디나 SSO 종류에서 만든다.
     if (!user.nickname)
       await user

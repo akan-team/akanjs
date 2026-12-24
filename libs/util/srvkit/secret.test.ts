@@ -45,7 +45,7 @@ describe("an env file that sets nothing", () => {
   const seeded: ModulesOptions = {};
   const local = {
     operationMode: "local",
-    appName: "sceny",
+    appName: "koyo",
     environment: "local",
     repoName: "akanjs",
     serveDomain: "localhost",
@@ -70,7 +70,7 @@ describe("an env file that sets nothing", () => {
   test("boots locally on the derived secret and localhost", () => {
     spyOn(base, "getEnv").mockReturnValue(local);
     expect(Object.fromEntries(option.getUses(seeded))).toEqual({
-      jwtSecret: generateJwtSecret("sceny", "local", "akanjs"),
+      jwtSecret: generateJwtSecret("koyo", "local", "akanjs"),
       host: "localhost",
       hosts: ["localhost"],
     });
@@ -193,9 +193,9 @@ describe("generateHosts", () => {
   const originalHostName = process.env.HOST_NAME;
   const cloud = {
     operationMode: "cloud",
-    appName: "sceny",
+    appName: "koyo",
     environment: "main",
-    serveDomain: "akamir.com",
+    serveDomain: "example.com",
   } as ReturnType<typeof base.getEnv>;
 
   afterEach(() => {
@@ -205,21 +205,24 @@ describe("generateHosts", () => {
   });
 
   test("keeps a string as one host and an array in order, with the first name canonical", () => {
-    expect(generateHost({ hostname: "sceny.ai" })).toBe("sceny.ai");
-    expect(generateHosts({ hostname: "sceny.ai" })).toEqual(["sceny.ai"]);
-    expect(generateHosts({ hostname: [" sceny.ai ", "", "www.sceny.ai"] })).toEqual(["sceny.ai", "www.sceny.ai"]);
-    expect(generateHost({ hostname: ["sceny.ai", "www.sceny.ai"] })).toBe("sceny.ai");
+    expect(generateHost({ hostname: "koyo.example" })).toBe("koyo.example");
+    expect(generateHosts({ hostname: "koyo.example" })).toEqual(["koyo.example"]);
+    expect(generateHosts({ hostname: [" koyo.example ", "", "www.koyo.example"] })).toEqual([
+      "koyo.example",
+      "www.koyo.example",
+    ]);
+    expect(generateHost({ hostname: ["koyo.example", "www.koyo.example"] })).toBe("koyo.example");
   });
 
   test("HOST_NAME replaces the declared list", () => {
     process.env.HOST_NAME = "from-env.example";
-    expect(generateHosts({ hostname: ["sceny.ai", "www.sceny.ai"] })).toEqual(["from-env.example"]);
-    expect(generateHost({ hostname: ["sceny.ai", "www.sceny.ai"] })).toBe("from-env.example");
+    expect(generateHosts({ hostname: ["koyo.example", "www.koyo.example"] })).toEqual(["from-env.example"]);
+    expect(generateHost({ hostname: ["koyo.example", "www.koyo.example"] })).toBe("from-env.example");
   });
 
   test("an empty declaration falls back to the derived host", () => {
     const getEnv = spyOn(base, "getEnv").mockReturnValue(cloud);
-    expect(generateHosts({})).toEqual(["sceny-main.akamir.com"]);
+    expect(generateHosts({})).toEqual(["koyo-main.example.com"]);
     getEnv.mockReturnValue({ ...cloud, operationMode: "local" });
     expect(generateHosts({ hostname: null })).toEqual(["localhost"]);
     expect(generateHosts({ hostname: [] })).toEqual(["localhost"]);

@@ -10,6 +10,9 @@ import {
   resolveOAuthOptions,
   resolveRemoteOptions,
   type SessionOptions,
+  SignChallenge,
+  SignCode,
+  type SignCodeLimits,
   SsoProvider,
   verifyAkanAccessToken,
   WebSession,
@@ -32,6 +35,12 @@ export interface SignupOptions {
   // accountId is no address (none, for a wallet or phone sign-up, or `github:<id>`) takes `Verify.provesIdentity`;
   // `false` takes that for all.
   requireVerifiedEmail?: boolean;
+  codeLimits?: Partial<SignCodeLimits>;
+  // How long a departure is remembered, for `setting.resignupDays` to be told by; `0` remembers none. Unset, a year.
+  leaveRecordDays?: number;
+  // Keys the hash a departed phone or email is remembered under; unset, a key drawn from the JWT secret. Changing either
+  // forgets the departures recorded under it.
+  leaveHashKey?: string;
 }
 
 export interface SignupPolicy {
@@ -48,6 +57,15 @@ export interface NativeSsoPolicy {
   callbackSchemes: string[];
 }
 
+export interface UploadOptions {
+  // An uploaded picture loses the place it was taken, since anyone who has a file's address may open it; true keeps it.
+  keepPhotoPlace?: boolean;
+}
+
+export interface UploadPolicy {
+  keepPhotoPlace: boolean;
+}
+
 export type ModulesOptions = LibOptions & {
   rootAdminInfo?: AccountInfo;
   // Boot only creates a missing root admin; set this to also put its configured password and superAdmin roles back.
@@ -59,12 +77,19 @@ export type ModulesOptions = LibOptions & {
   signup?: SignupOptions;
   nativeSso?: NativeSsoOptions;
   session?: SessionOptions;
+  upload?: UploadOptions;
 };
 
 export const option = new AkanOption<ModulesOptions>()
   .use((options) => {
     SsoProvider.configure(options.security?.sso ?? {});
     WebSession.configure(options.session);
+    SignCode.configure(options.signup?.codeLimits);
+    const { appName, environment } = getEnv();
+    SignChallenge.configureLeaveRecord({
+      hashKey: options.signup?.leaveHashKey ?? resolveJwtSecret(appName, environment, options.security?.jwtSecret),
+      days: options.signup?.leaveRecordDays ?? 365,
+    });
     return {
       rootAdminInfo: options.rootAdminInfo,
       resetRootAdmin: options.resetRootAdmin ?? false,
@@ -79,6 +104,7 @@ export const option = new AkanOption<ModulesOptions>()
       nativeSsoPolicy: {
         callbackSchemes: options.nativeSso?.callbackSchemes ?? [getEnv().appName],
       } satisfies NativeSsoPolicy,
+      uploadPolicy: { keepPhotoPlace: options.upload?.keepPhotoPlace ?? false } satisfies UploadPolicy,
     };
   })
   //? The framework keys `by: "account"` on the token's own id, so every session of one person would count apart.

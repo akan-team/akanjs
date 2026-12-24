@@ -1,9 +1,8 @@
 import { Admin, Every, Self } from "@libs/shared/srvkit";
-import { dayjs, ID, Upload } from "akanjs/base";
+import { ID, Upload } from "akanjs/base";
 import { endpoint, internal, None, Public, slice } from "akanjs/signal";
 
 import * as cnst from "../cnst";
-import type * as db from "../db";
 import * as srv from "../srv";
 
 export class FileInternal extends internal(srv.file, ({ interval }) => ({
@@ -36,12 +35,7 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
     .body("parentId", ID, { nullable: true })
     .with(Self, { nullable: true })
     .exec(async function (files, metas, type, parentId, self) {
-      // Only the two fields the upload client sends are read, so a client-sent `fileId` never names the row it writes.
-      const parsedMetas = (global.JSON.parse(metas) as Partial<db.FileMeta>[]).map((meta) => ({
-        lastModifiedAt: dayjs(meta.lastModifiedAt),
-        size: Number.isFinite(Number(meta.size)) ? Math.max(0, Math.floor(Number(meta.size))) : 0,
-      }));
-      return await this.fileService.addFiles(files, parsedMetas, type, parentId, self?.id);
+      return await this.fileService.addFiles(files, this.fileService.metasOf(metas), type, parentId, self?.id);
     }),
   requestFileUpload: mutation(cnst.FileUploadTicket, { guards: [Every] })
     .body("type", String)

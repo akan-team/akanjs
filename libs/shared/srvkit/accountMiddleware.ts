@@ -1,3 +1,4 @@
+import type { Self } from "@libs/shared/common";
 import { resolveJwt, resolveJwtSecret } from "@libs/util/srvkit";
 import { getEnv } from "akanjs/base";
 import { CookieJar, Logger, readSessionToken } from "akanjs/common";
@@ -11,6 +12,7 @@ import { isAgentToken } from "./agentCall";
 import { isOauthServerClientId } from "./oauthClientRecord";
 import type { OAuthStaticClient } from "./oauthServer";
 import { RevokedSessions } from "./revokedSessions";
+import { SelfSeen } from "./selfSeen";
 import { SigninClient } from "./signinClient";
 import { WebSession } from "./webSession";
 
@@ -28,11 +30,14 @@ export class AccountMiddleware implements Middleware {
   //? A socket re-presents the same token on every frame, and its signature verifies the same way until it expires;
   //? the revocation check below is not cached, so a revoked session still loses the next frame.
   static readonly #verifiedBySocket = new WeakMap<object, VerifiedToken>();
+  static readonly #refusalQuietMs = 10 * 60_000;
+  static readonly #refusalsKept = 1_000;
+  static readonly #refusalsLogged = new Map<string, { at: number; quiet: number }>();
 
   // `mcp: false`, `mcp: "agent"` and `setMcp({ excludeEndpoints })` (handed in as `offShelfEndpoints`) keep an endpoint
   // off the MCP shelf only, and `/mcp` never publishes a pubsub or a message; without this an MCP client's OAuth token
   // sent straight over HTTP or a socket would still reach them. A call `/mcp` dispatches runs in-process with origin `mcp`, so it is never one; a guard that refuses
-  // agents (`Person`) keeps its own refusal; a token an app mints for its own client (angelo's runner) answers to that
+  // agents (`Person`) keeps its own refusal; a token an app mints for its own client (a runner) answers to that
   // app's policy, which may grant an off-shelf endpoint.
   static #assertOnShelf(
     context: SignalContext,
@@ -48,8 +53,26 @@ export class AccountMiddleware implements Middleware {
     const ridesSocket = endpointType === "pubsub" || endpointType === "message";
     if (!ridesSocket && (signalOption?.mcp ?? true) === true && !offShelfEndpoints.has(context.key)) return;
     if ((signalOption?.guards ?? []).some((guard) => (guard as { agents?: boolean }).agents === false)) return;
-    AccountMiddleware.#logger.warn(`OAuth token of client ${clientId} refused at ${context.key}`);
+    AccountMiddleware.#logRefusal(clientId, (account as { sid?: unknown }).sid, context.key);
     throw new Err.Forbidden("shared.error.agentTokenNotAllowed");
+  }
+
+  static #logRefusal(clientId: string, sid: unknown, key: string) {
+    const id = `${clientId}\0${typeof sid === "string" ? sid : ""}\0${key}`;
+    const now = Date.now();
+    const logged = AccountMiddleware.#refusalsLogged.get(id);
+    if (logged && now - logged.at < AccountMiddleware.#refusalQuietMs) {
+      logged.quiet += 1;
+      AccountMiddleware.#logger.debug(`OAuth token of client ${clientId} refused at ${key} again`);
+      return;
+    }
+    const since = logged?.quiet ? `, ${logged.quiet} more since the last warning` : "";
+    AccountMiddleware.#logger.warn(`OAuth token of client ${clientId} refused at ${key}${since}`);
+    AccountMiddleware.#refusalsLogged.delete(id);
+    AccountMiddleware.#refusalsLogged.set(id, { at: now, quiet: 0 });
+    const [oldest] = AccountMiddleware.#refusalsLogged.keys();
+    if (AccountMiddleware.#refusalsLogged.size > AccountMiddleware.#refusalsKept && oldest !== undefined)
+      AccountMiddleware.#refusalsLogged.delete(oldest);
   }
 
   // Each identity in a token answers to its own session, so signing out of the console drops only `me`. A token
@@ -96,6 +119,8 @@ export class AccountMiddleware implements Middleware {
           : await resolve();
       const live = account.tokenType === "access" ? await AccountMiddleware.withoutRevoked(account) : null;
       if (live) AccountMiddleware.#assertOnShelf(context, live, oauthClients, offShelfEndpoints);
+      const { self } = (context.origin === "mcp" || isAgentToken(live) ? {} : (live ?? {})) as { self?: Partial<Self> };
+      if (self?.id && !self.removedAt) SelfSeen.note(self.id);
       const caller = live ?? ({ appName, environment } as Account);
       try {
         SigninClient.remember(caller, req.headers, context.getClientIp());

@@ -5,6 +5,7 @@ import { persistAuthCookie, refreshBeforeMs, SessionClock, sessionTokenOf } from
 import { getStoredAuthToken, resetAuth, router } from "akanjs/client";
 import { decodeJwtPayload, Logger } from "akanjs/common";
 import { useEffect } from "react";
+import { SocketCredential } from "./socketCredential";
 import type { AuthScope, TokenPayload } from "./tokenRefresh.type";
 import { hasScope, retryDelayOf } from "./tokenRefresh.util";
 
@@ -25,6 +26,7 @@ export const TokenRefresh = ({ scope, onRefresh }: TokenRefreshProps) => {
     let held = false;
     //* Set while a failed refresh is retried: the other scope's refresh may leave a token that no longer names this one.
     let owed: number | null = null;
+    const unmountSocketCredential = SocketCredential.mount(scope, onRefresh);
 
     const clearRefreshTimeout = () => {
       if (!timeout) return;
@@ -152,6 +154,7 @@ export const TokenRefresh = ({ scope, onRefresh }: TokenRefreshProps) => {
     window.addEventListener("online", schedule);
     return () => {
       disposed = true;
+      unmountSocketCredential();
       clearTimeout(start);
       clearRefreshTimeout();
       document.removeEventListener("visibilitychange", refreshWhenVisible);

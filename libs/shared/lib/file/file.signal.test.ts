@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as fileSpec from "@libs/shared/lib/file/file.signal.spec";
+import { photoTakenAt } from "@libs/util/srvkit/photoPlace.spec";
 import { dayjs } from "akanjs/base";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { McpDocument, type SerializedSignal } from "akanjs/signal";
@@ -141,6 +142,34 @@ describe("File Signal", () => {
     });
   });
 
+  describe("A picture that says where it was taken", () => {
+    const photo = photoTakenAt({ order: "II", latitude: [37, 30, 44], longitude: [127, 2, 5] });
+    const storedOf = async (uploadedAs: string) => {
+      const upload = new File([photo.bytes], "beach.jpg", { type: uploadedAs });
+      const [file] = await adminAgent.fetch.addFiles([upload] as never, "[{}]", "test", null);
+      const { url } = await fileSpec.waitUploadedFile(file.id, adminAgent.fetch);
+      return await getLiveService<FileService>("file").readFileBuffer({ ...file, url } as unknown as db.File);
+    };
+
+    it("is stored without the place, turned the way it was", async () => {
+      expect(photo.placeIn(photo.bytes)).toHaveLength(6);
+      const stored = await storedOf("image/jpeg");
+      expect(photo.placeIn(stored)).toEqual([]);
+      expect(photo.orientationIn(stored)).toBe(6);
+      expect(stored.length).toBe(photo.bytes.length);
+    });
+
+    it("keeps the place for an app that asks for it", async () => {
+      const { uploadPolicy } = getLiveService<FileService>("file");
+      uploadPolicy.keepPhotoPlace = true;
+      try {
+        expect(photo.placeIn(await storedOf("image/jpeg"))).toHaveLength(6);
+      } finally {
+        uploadPolicy.keepPhotoPlace = false;
+      }
+    });
+  });
+
   describe("An upload that does not end well", () => {
     let userAgent: UserAgent;
     beforeAll(async () => {
@@ -151,6 +180,16 @@ describe("File Signal", () => {
       const [file] = await userAgent.fetch.addFiles(fileList, JSON.stringify(metas), "test", null);
       return file;
     };
+
+    it("is refused as a mistake of the caller's when its description cannot be read", async () => {
+      const [fileList] = fileSpec.getFileInputSamples(1);
+      for (const metas of ["not json", "{}", "[]"])
+        await expect(userAgent.fetch.addFiles(fileList, metas, "test", null)).rejects.toThrow(
+          /fileStreamsAndMetasMismatch/,
+        );
+      const [file] = await userAgent.fetch.addFiles(fileList, '[{"lastModifiedAt":"yesterday"}]', "test", null);
+      expect(file.lastModifiedAt.isValid()).toBe(true);
+    });
 
     it("turns failed at once when storage refuses the bytes", async () => {
       const { storageApi } = getLiveService<FileService>("file");

@@ -13,6 +13,7 @@ export interface SsoIdentity {
   nickname: string;
   legacyAccountId?: string; // the id the account was stored under before, rewritten to `accountId` on sign-in
   verifiedEmails?: string[]; // addresses the provider verified for the account; the old row must hold one to move
+  appleRefreshToken?: string; // Apple wants it revoked when the account is deleted (App Store Review 5.1.1(v))
 }
 
 interface OAuthSpec {
@@ -245,19 +246,44 @@ export class SsoProvider {
       redirect_uri: SsoProvider.callbackUrl("apple", origin),
       code,
     });
-    const tokens = await SsoProvider.#api<{ id_token?: string }>("apple", "https://appleid.apple.com/auth/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-    });
+    const tokens = await SsoProvider.#api<{ id_token?: string; refresh_token?: string }>(
+      "apple",
+      "https://appleid.apple.com/auth/token",
+      { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body },
+    );
     if (!tokens.id_token) throw new Err("shared.error.noAppleIdToken");
     const subject = await SsoProvider.verifyAppleIdToken(tokens.id_token, credential.clientID);
-    return { accountId: `apple:${subject}`, nickname: "" };
+    return { accountId: `apple:${subject}`, nickname: "", appleRefreshToken: tokens.refresh_token };
+  }
+
+  static async revokeApple(refreshToken: string) {
+    const credential = SsoProvider.#credentials.get("apple") as utilOption.AppleCredential | undefined;
+    if (!credential) return false;
+    try {
+      const body = new URLSearchParams({
+        client_id: credential.clientID,
+        client_secret: await SsoProvider.#appleClientSecret(credential),
+        token: refreshToken,
+        token_type_hint: "refresh_token",
+      });
+      const response = await fetch("https://appleid.apple.com/auth/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+        signal: AbortSignal.timeout(SsoProvider.#timeoutMs),
+      });
+      return response.ok;
+    } catch {
+      //? A key that no longer signs or a network failure ends the same as a refusal: the caller logs it.
+      return false;
+    }
   }
 
   // Apple's client secret is a short-lived ES256 JWT signed with the team's private key, not a static value.
   static async #appleClientSecret(credential: utilOption.AppleCredential) {
-    const key = await importPKCS8(await Bun.file(credential.keyFilePath).text(), "ES256");
+    const pem = credential.privateKey ?? (credential.keyFilePath && (await Bun.file(credential.keyFilePath).text()));
+    if (!pem) throw new Err("shared.error.ssoNotConfigured", { type: "apple" });
+    const key = await importPKCS8(pem, "ES256");
     return await new SignJWT({})
       .setProtectedHeader({ alg: "ES256", kid: credential.keyID })
       .setIssuer(credential.teamID)

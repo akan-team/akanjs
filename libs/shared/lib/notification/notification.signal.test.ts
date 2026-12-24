@@ -1,9 +1,9 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as notificationSpec from "@libs/shared/lib/notification/notification.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
 import { dayjs } from "akanjs/base";
-import { getOrSetupSignalTestFetch } from "akanjs/test";
+import { getLiveService, getOrSetupSignalTestFetch } from "akanjs/test";
 
 import type * as cnst from "../cnst";
 import { NotificationService } from "./notification.service";
@@ -94,6 +94,64 @@ describe("Notification Signal", () => {
       await expect(anonFetch.hasNotiDeviceTokenOfSelf("dummy")).rejects.toThrow();
       await expect(anonFetch.notiSettingOfSelf()).rejects.toThrow();
       await expect(anonFetch.addNotiDeviceTokenOfSelf(dummyDevice)).rejects.toThrow();
+    });
+  });
+
+  describe("Icon Number", () => {
+    const phoneOf = (token: string, provider: "apns" | "fcm") =>
+      ({ token, provider, platform: provider === "apns" ? "ios" : "android", updatedAt: dayjs() }) as const;
+    let notificationService: NotificationService;
+    let mina: userSpec.UserAgent;
+    let june: userSpec.UserAgent;
+    beforeAll(async () => {
+      notificationService = getLiveService<NotificationService>("notification");
+      mina = await userSpec.getUserAgentWithPassword();
+      june = await userSpec.getUserAgentWithPassword();
+      await mina.fetch.addNotiDeviceTokenOfSelf(phoneOf("mina-iphone", "apns"));
+      await mina.fetch.addNotiDeviceTokenOfSelf(phoneOf("mina-android", "fcm"));
+      await june.fetch.addNotiDeviceTokenOfSelf(phoneOf("june-iphone", "apns"));
+    });
+    const sentBy = async (send: () => Promise<unknown>) => {
+      const sendEach = spyOn(notificationService.pushNotificationServer, "sendEach");
+      await send();
+      const sent = sendEach.mock.calls.flatMap(([targets, message]) =>
+        targets.map(({ token }) => ({ token, message })),
+      );
+      sendEach.mockRestore();
+      return new Map(sent.map(({ token, message }) => [token, message]));
+    };
+
+    it("puts each person's own count on their iPhone, and none on Android", async () => {
+      notificationService.useBadgeCounter(
+        async (userIds) => new Map(userIds.map((id) => [id, id === mina.user.id ? 3 : 1])),
+      );
+      const push = { title: "Design", content: "Looks good", level: "notice", sender: { name: "Ann" } } as const;
+      const sent = await sentBy(() => notificationService.push([mina.user.id, june.user.id], push));
+      expect(sent.get("mina-iphone")).toMatchObject({ badge: 3, sender: { name: "Ann" } });
+      expect(sent.get("june-iphone")?.badge).toBe(1);
+      expect(sent.get("mina-android")?.badge).toBeUndefined();
+    });
+
+    it("still sends when the count fails, and to a number the caller names", async () => {
+      notificationService.useBadgeCounter(() => Promise.reject(new Error("the count is down")));
+      const push = { title: "Design", content: "Looks good", level: "notice" } as const;
+      const uncounted = await sentBy(() => notificationService.push([mina.user.id], push));
+      expect(uncounted.get("mina-iphone")).toMatchObject({ title: "Design", badge: undefined });
+      const named = await sentBy(() => notificationService.push([mina.user.id], { ...push, badge: 9 }));
+      expect([named.get("mina-iphone")?.badge, named.get("mina-android")?.badge]).toEqual([9, 9]);
+    });
+
+    it("brings the number down once the person has read, on iPhones alone", async () => {
+      const sendBadge = spyOn(notificationService.pushNotificationServer, "sendBadge");
+      notificationService.useBadgeCounter(async () => new Map());
+      expect(await notificationService.syncBadgeOfUser(mina.user.id)).toBe(0);
+      expect(sendBadge.mock.calls[0]?.[0].map(({ token }) => token)).toEqual(["mina-iphone"]);
+      await mina.fetch.setNotiSettingOfUser(mina.user.id, "block");
+      expect(await notificationService.syncBadgeOfUser(mina.user.id)).toBeNull();
+      notificationService.useBadgeCounter(null);
+      expect(await notificationService.syncBadgeOfUser(june.user.id)).toBeNull();
+      expect(sendBadge).toHaveBeenCalledTimes(1);
+      sendBadge.mockRestore();
     });
   });
 

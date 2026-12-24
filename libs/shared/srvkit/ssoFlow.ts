@@ -6,6 +6,7 @@ import type { Account } from "akanjs/fetch";
 
 import { Err } from "../lib/dict";
 import type { SerAccount } from "./account";
+import { MemberPolicy } from "./memberPolicy";
 import { NativeSso, type NativeSsoIdentity, type NativeSsoResult, type NativeSsoStart } from "./nativeSso";
 import { SignupToken } from "./signupToken";
 import { expireCookie, makeSsoRedirectResponse, setHttpOnlyCookie, type SsoCookie } from "./ssoHelper";
@@ -42,6 +43,11 @@ export class SsoFlow {
     const native = NativeSso.parseStart(req, origin);
     if (native)
       return Response.redirect(SsoProvider.authorizeUrl(type, origin, await service.startNativeSso(type, native)), 302);
+    const { ssoFor, errorRedirect } = SsoFlow.#hintsOf(CookieJar.parse(req.headers.get("cookie")));
+    if (ssoFor === "user" && !(await MemberPolicy.admitsSso(type)))
+      return makeSsoRedirectResponse(
+        withRedirectQuery(safeRedirectPath(errorRedirect, "/"), { error: "user.error.memberSsoNotAllowed" }),
+      );
     const state = createOpaqueToken();
     const headers = new Headers({ Location: SsoProvider.authorizeUrl(type, origin, state) });
     headers.append("Set-Cookie", setHttpOnlyCookie(SsoFlow.#stateCookie(), state, SsoFlow.#stateSeconds));

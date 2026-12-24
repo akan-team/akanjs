@@ -112,6 +112,7 @@ const uploadServiceOn = ({ refuseInsert = false } = {}) => {
   let insertNum = 0;
   let committed = false;
   const service = new FileService();
+  Object.defineProperty(service, "uploadPolicy", { value: { keepPhotoPlace: false } });
   Object.defineProperty(service, "createFileMany", {
     value: async (rows: Record<string, unknown>[]) => {
       insertNum++;

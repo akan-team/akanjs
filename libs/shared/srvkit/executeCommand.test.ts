@@ -19,6 +19,22 @@ describe("executeCommandStream", () => {
     expect({ code, outcome: stdout.trim() }).toEqual({ code: 0, outcome: expect.stringContaining("timed out") });
   }, 10_000);
 
+  it("names the program that failed or ran late, and nothing it was given", async () => {
+    const wrapped = "bash -lc 'false --token s3cret'";
+    for (const [command, program] of [
+      ["false --token s3cret", "false"],
+      [wrapped, "false"],
+      ["TOKEN=s3cret false", "sh"],
+      ["cat > /dev/null <<'EOF' && false\ns3cret\nEOF", "cat"],
+    ] as const)
+      await expect(executeCommandStream(command)).rejects.toThrow(new Error(`Command failed with code 1: ${program}`));
+    const late = await executeCommandStream("sleep 5; echo s3cret", { timeoutMs: 200 }).catch(
+      (error: unknown) => error,
+    );
+    expect(String(late)).toBe("Error: Command timed out after 200ms: sleep");
+    expect((late as Error).stack).not.toContain("s3cret");
+  });
+
   it("rejects a command still running when its timeout passes", async () => {
     await expect(executeCommandStream("sleep 5", { timeoutMs: 200 })).rejects.toThrow("timed out");
   });

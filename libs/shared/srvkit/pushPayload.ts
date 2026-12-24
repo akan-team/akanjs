@@ -1,7 +1,9 @@
+import type { PushNotificationSender } from "@libs/util/srvkit";
 import type * as cnst from "../lib/cnst";
 
 export interface PushPayload {
   title: string;
+  subtitle?: string;
   content?: string;
   /**
    * A dictionary key for the body, for a caller that ships no copy of its own — a shared library cannot hold a
@@ -14,7 +16,11 @@ export interface PushPayload {
   // Collapse key — a second notification about the same conversation replaces the first instead of stacking.
   tag?: string;
   imageUrl?: string;
+  // Unset, each iPhone gets its owner's own number from the counter `useBadgeCounter` was handed, if the app has one.
   badge?: number;
+  // A device out of reach until then is told nothing.
+  expireAt?: Date;
+  sender?: PushNotificationSender;
 }
 
 export interface PushOutcome {

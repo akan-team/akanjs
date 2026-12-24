@@ -3,16 +3,20 @@ import {
   type AuthTokenMeta,
   browserRefreshGraceMs,
   emitSecuritySignal,
+  isAgentToken,
+  MemberPolicy,
   PageSession,
   type RefreshSession,
   type RefreshSessionKind,
   type RenewedSession,
   RevokedSessions,
   type RotateRefreshSessionOptions,
+  SelfSeen,
   type SessionAttemptIds,
   type SessionRefreshTokens,
   SigninClient,
   SignupToken,
+  SsoProvider,
   WebSession,
 } from "@libs/shared/srvkit";
 import { type Dayjs, dayjs } from "akanjs/base";
@@ -48,13 +52,25 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   signupPolicy: use<option.SignupPolicy>(),
 })) {
   override onInit() {
+    SelfSeen.use(async (userId) => await this.userModel.markSeen(userId));
     PageSession.use((refreshTokens, attemptIds) => this.renewPageSession(refreshTokens, attemptIds));
   }
   override async _postRemove(user: db.User) {
     await this.userModel.signChallenge.recordLeave(await this.userModel.getLeaveKeys(user.id));
     await this.userModel.revokeRefreshSessions(user.id);
     await this.summaryService.decValue(summaryCounterOf[user.status]);
+    const appleRefreshToken = await this.userModel.findAppleRefreshToken(user.id);
+    if (appleRefreshToken) await this.afterCommit(() => void this.revokeAppleSignin(user.id, appleRefreshToken));
     return user;
+  }
+  private async revokeAppleSignin(userId: string, appleRefreshToken: string) {
+    if (!(await SsoProvider.revokeApple(appleRefreshToken))) {
+      this.logger.warn(`Apple did not revoke the sign-in of removed user ${userId}; its row keeps the token`);
+      return;
+    }
+    await this.userModel
+      .forgetAppleRefreshToken(userId)
+      .catch((error: unknown) => this.logger.warn(`Dropping the Apple token of ${userId} failed: ${String(error)}`));
   }
   async getUserIdHasNickname(nickname: string) {
     return await this.userModel.findIdByNickname(nickname, "active");
@@ -72,10 +88,11 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       removedAt: user.removedAt ?? null,
     };
   }
+  //? Security: a token minted for an agent is narrower than a session, so its identity never moves into one.
   // The admin identity a browser also holds rides along only while its own session is live, with its current roles.
   async _carryAdminIdentity(account?: Account): Promise<{ me?: Me; meSid?: string }> {
     const { me, meSid } = (account ?? {}) as { me?: Me; meSid?: string };
-    if (!me || !meSid || (await RevokedSessions.has(meSid, { failClosed: true }))) return {};
+    if (!me || !meSid || isAgentToken(account) || (await RevokedSessions.has(meSid, { failClosed: true }))) return {};
     const current = await this.adminService.findMe(me.id);
     return current ? { me: current, meSid } : {};
   }
@@ -321,6 +338,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   }
   // prepare → active. Policies agreed on the activating screen land with the activation, or not at all.
   async activateUser(userId: string, account?: Account, agreePolicies: string[] = []) {
+    if (MemberPolicy.asksOnSignup) await MemberPolicy.assertSignup(await this.userModel.signupCandidateOf(userId));
     const user = await this.transaction(async () => {
       const draft = await this.getPrepareUser(userId);
       const { activateVerifies, idlessActivateVerifies } = this.signupPolicy;

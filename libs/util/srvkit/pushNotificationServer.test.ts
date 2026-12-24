@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { ApnsClient } from "./apnsClient";
 import { PushNotificationServer } from "./pushNotificationServer";
 
 const ok = { success: true };
@@ -46,5 +47,59 @@ describe("PushNotificationServer.classifyFcmBatch", () => {
       "messaging/internal-error": 2,
       "messaging/mismatched-credential": 1,
     });
+  });
+});
+
+describe("PushNotificationServer.fcmPayloadOf", () => {
+  const sender = { name: "Mina", avatarUrl: "https://example.com/mina.png" };
+
+  test("puts who a message is from before its body, and the sender's picture in place of the app's icon", () => {
+    const payload = PushNotificationServer.fcmPayloadOf(
+      { title: "Design", body: "Looks good", url: "/chat/1", tag: "chat-1", sender },
+      { webIcon: "/icon.png", webBadge: "/badge.png" },
+    );
+    expect(payload.notification).toEqual({ title: "Design", body: "Mina: Looks good", imageUrl: undefined });
+    expect(payload.webpush.notification).toMatchObject({
+      body: "Mina: Looks good",
+      icon: "https://example.com/mina.png",
+      badge: "/badge.png",
+    });
+    expect(payload.data).toEqual({
+      url: "/chat/1",
+      tag: "chat-1",
+      senderName: "Mina",
+      senderAvatarUrl: "https://example.com/mina.png",
+    });
+  });
+
+  test("leaves a message of nobody's as it was: its body, the app's icon and no data", () => {
+    const payload = PushNotificationServer.fcmPayloadOf(
+      { title: "New sign-in", body: "Mac" },
+      { webIcon: "/icon.png" },
+    );
+    expect(payload.notification.body).toBe("Mac");
+    expect(payload.webpush.notification.icon).toBe("/icon.png");
+    expect(payload).not.toHaveProperty("data");
+    expect(payload.android).not.toHaveProperty("ttl");
+    expect(payload.webpush.headers.TTL).toBe("86400");
+  });
+
+  test("lets Android and the web drop a push that is out of date", () => {
+    const payload = PushNotificationServer.fcmPayloadOf({
+      title: "Meeting",
+      body: "Starts in ten minutes",
+      expireAt: new Date(Date.now() + 600_000),
+    });
+    expect(payload.android.ttl).toBeWithin(590_000, 600_001);
+    expect(Number(payload.webpush.headers.TTL)).toBeWithin(590, 601);
+  });
+
+  test("keeps a long text within the 4 KB Apple and Google take", () => {
+    const message = PushNotificationServer.clipped({ title: "Notice", body: "가".repeat(5_000), url: "/notice/1" });
+    expect(Buffer.byteLength(JSON.stringify(ApnsClient.payloadOf(message)))).toBeLessThan(4_096);
+    expect(Buffer.byteLength(JSON.stringify(PushNotificationServer.fcmPayloadOf(message)))).toBeLessThan(4_096);
+    expect(message.body).toEndWith("가…");
+    const short = { title: "Notice", body: "🙂".repeat(500) };
+    expect(PushNotificationServer.clipped(short)).toBe(short);
   });
 });

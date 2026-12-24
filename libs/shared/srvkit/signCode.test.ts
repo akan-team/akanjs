@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import type { CacheDatabase } from "akanjs/document";
 
@@ -174,5 +174,31 @@ describe("SignCode mails sent to one mailbox", () => {
   test("lets five of the requests that arrive at once through", async () => {
     const { codes } = codesOf();
     expect(await sendAll(codes, Array<string>(40).fill("ann@client.example.com"))).toBe(5);
+  });
+});
+
+describe("SignCode limits an app sets", () => {
+  const ip = "203.0.113.9";
+  afterEach(() => SignCode.configure());
+  const missOn = async (codes: SignCode, userId: string, from: string) => {
+    await codes.registerEmailCode(userId, `${userId}@example.com`, "123456");
+    return await codes.isEmailCodeValid(userId, `${userId}@example.com`, "000000", "accountId", from);
+  };
+
+  test("stop one address that guesses at many accounts, and nobody else", async () => {
+    SignCode.configure({ dailyCallerMisses: 3 });
+    const { codes } = codesOf();
+    for (const userId of ["u1", "u2", "u3"]) expect(await missOn(codes, userId, ip)).toBe(false);
+    await expect(missOn(codes, "u4", ip)).rejects.toThrow("user.error.tooManyCodeFailures");
+    expect(await codes.isEmailCodeValid("u4", "u4@example.com", "123456", "accountId", "198.51.100.7")).toBe(true);
+  });
+
+  test("count no address unless the app asks, and take the app's number of mails and misses", async () => {
+    const { codes } = codesOf();
+    for (let num = 0; num < 200; num++) expect(await missOn(codes, `u${num}`, ip)).toBe(false);
+    SignCode.configure({ hourlyMails: 1, dailyMisses: 1 });
+    await codes.countEmailSend("ann@example.com");
+    await expect(codes.countEmailSend("ann@example.com")).rejects.toThrow("user.error.tooManyEmailCodes");
+    await expect(missOn(codes, "u1", ip)).rejects.toThrow("user.error.tooManyCodeFailures");
   });
 });

@@ -1,16 +1,19 @@
 import { adapt } from "akanjs/service";
-import type { MulticastMessage } from "firebase-admin/messaging";
 
 import type { ModulesOptions } from "../lib/option";
-import { ApnsClient, type ApnsCredentials } from "./apnsClient";
+import { ApnsClient, type ApnsCredentials, type ApnsResult } from "./apnsClient";
+import { FcmClient, type FcmSender, type FcmSendResponse } from "./fcmClient";
 import { PreviewMode } from "./previewMode";
 import type {
   MessageOptions,
   PushNotificationMessage,
+  PushNotificationSender,
   PushSendResult,
   PushTarget,
 } from "./pushNotificationServer.type";
 import { SignalTestHarness } from "./signalTestHarness";
+
+export type { PushNotificationMessage, PushNotificationSender, PushTarget };
 
 type FirebaseAdmin = typeof import("firebase-admin");
 
@@ -24,22 +27,16 @@ async function loadFirebase(): Promise<FirebaseAdmin> {
   return await firebaseLoad;
 }
 
-// sendEachForMulticast rejects a batch larger than this.
-const multicastBatchSize = 500;
+// Apple and Google refuse a payload over 4 KB, and FCM's names the body twice; no screen shows more than this of it.
+const bodyMaxChars = 500;
 
-// APNs streams share one HTTP/2 connection, which Apple caps well above this; the bound only keeps memory flat.
-const apnsConcurrency = 100;
+const webTtlSec = 86_400;
 
 // FCM answers with one of these when the device has uninstalled the app or cleared its site data.
 const goneTokenCodes = ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"];
 
 // FCM v1 sends this for a bad token and a bad payload alike: only a batch that also succeeded blames the token.
 const ambiguousTokenCode = "messaging/invalid-argument";
-
-interface FcmSendResponse {
-  success: boolean;
-  error?: { code: string };
-}
 
 export interface PushNotificationServerOptions {
   // Android and the web.
@@ -65,6 +62,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   webBadge: env((env: ModulesOptions) => env.pushNoti?.webBadge),
 })) {
   #apnsClient: ApnsClient | null = null;
+  readonly #fcmClient = new FcmClient();
 
   static classifyFcmBatch(batch: string[], responses: FcmSendResponse[]) {
     const isPayloadAccepted = responses.some(({ success }) => success);
@@ -107,52 +105,63 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     this.#apnsClient?.close();
   }
 
-  #getBaseMessage(): MessageOptions {
-    return {
-      android: {
-        notification: { sound: "default", defaultVibrateTimings: true, defaultSound: true, defaultLightSettings: true },
-      },
-    };
-  }
-
   /**
-   * The FCM payload shared by every Android and web target. `data` carries the deep link and the badge count
-   * because the browser service worker and the native click bridge both read them from there, and a `data`
+   * The FCM payload shared by every Android and web target. `data` carries the deep link, the badge count and the
+   * sender because the browser service worker and the native click bridge both read them from there, and a `data`
    * value must be a string.
    *
    * `webpush.notification` keys are passed verbatim to `showNotification`, so the image key is `image` — not the
    * `imageUrl` the other platform blocks use — and `tag` is what makes a second notification for the same
    * conversation replace the first instead of stacking.
    */
-  #buildPayload({ title, body, imageUrl, url, tag, badge, data }: PushNotificationMessage) {
-    const baseMessage = this.#getBaseMessage();
+  static fcmPayloadOf(message: PushNotificationMessage, icons: { webIcon?: string; webBadge?: string } = {}) {
+    const { title, subtitle, imageUrl, url, tag, badge, expireAt, sender, data } = message;
+    const leadIn = subtitle ?? sender?.name;
+    const body = leadIn ? [leadIn, message.body].filter(Boolean).join(": ") : message.body;
+    const leftMs = expireAt && Math.max(1_000, expireAt.getTime() - Date.now());
     const messageData = {
       ...(data ?? {}),
       ...(url ? { url } : {}),
       ...(tag ? { tag } : {}),
       ...(badge !== undefined ? { badgeCount: `${badge}` } : {}),
+      ...(sender ? { senderName: sender.name } : {}),
+      ...(sender?.avatarUrl ? { senderAvatarUrl: sender.avatarUrl } : {}),
+    };
+    const android: MessageOptions["android"] = {
+      ...(leftMs ? { ttl: leftMs } : {}),
+      notification: {
+        sound: "default",
+        defaultVibrateTimings: true,
+        defaultSound: true,
+        defaultLightSettings: true,
+        imageUrl,
+        tag,
+      },
     };
     return {
       notification: { title, body, imageUrl },
-      android: {
-        ...baseMessage.android,
-        notification: { ...baseMessage.android.notification, imageUrl, tag },
-      },
+      android,
       fcmOptions: {},
       webpush: {
         notification: {
           title,
           body,
           image: imageUrl,
-          icon: this.webIcon,
-          badge: this.webBadge,
+          icon: sender?.avatarUrl ?? icons.webIcon,
+          badge: icons.webBadge,
           tag,
           renotify: !!tag,
         },
-        headers: { TTL: "86400" },
+        headers: { TTL: String(leftMs ? Math.min(webTtlSec, Math.ceil(leftMs / 1000)) : webTtlSec) },
       },
       ...(Object.keys(messageData).length ? { data: messageData } : {}),
     };
+  }
+
+  static clipped(message: PushNotificationMessage): PushNotificationMessage {
+    const letters = [...message.body];
+    if (letters.length <= bodyMaxChars) return message;
+    return { ...message, body: `${letters.slice(0, bodyMaxChars - 1).join("")}…` };
   }
 
   /**
@@ -160,7 +169,8 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
    * effort, and the caller's own work must not fail because a push did. The returned `invalidTokens` are the
    * ones the caller has to stop storing.
    */
-  async sendEach(targets: PushTarget[], message: PushNotificationMessage): Promise<PushSendResult> {
+  async sendEach(targets: PushTarget[], fullMessage: PushNotificationMessage): Promise<PushSendResult> {
+    const message = PushNotificationServer.clipped(fullMessage);
     const result: PushSendResult = { successCount: 0, failureCount: 0, invalidTokens: [] };
     if (PreviewMode.isOn()) {
       if (targets.length) this.logger.info(`Push skipped in a preview: ${targets.length} devices.`);
@@ -172,11 +182,24 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     }
     const fcmTokens = targets.filter(({ provider }) => provider === "fcm").map(({ token }) => token);
     const apnsTokens = targets.filter(({ provider }) => provider === "apns").map(({ token }) => token);
-    await Promise.all([this.#sendFcm(fcmTokens, message, result), this.#sendApns(apnsTokens, message, result)]);
+    await Promise.all([
+      this.#sendFcm(fcmTokens, message, result),
+      this.#sendApns(apnsTokens, (client, token) => client.send(token, message), result),
+    ]);
     if (targets.length)
       this.logger.info(
         `Pushed to ${result.successCount}/${targets.length} devices, ${result.invalidTokens.length} gone.`,
       );
+    return result;
+  }
+
+  //? Only an iOS icon shows the number a push names; an Android launcher and a browser count the tray themselves.
+  async sendBadge(targets: PushTarget[], badge: number): Promise<PushSendResult> {
+    const result: PushSendResult = { successCount: 0, failureCount: 0, invalidTokens: [] };
+    const apnsTokens = targets.filter(({ provider }) => provider === "apns").map(({ token }) => token);
+    if (!apnsTokens.length || PreviewMode.isOn()) return result;
+    if (SignalTestHarness.isRunning()) return { ...result, successCount: apnsTokens.length };
+    await this.#sendApns(apnsTokens, (client, token) => client.sendBadge(token, badge), result);
     return result;
   }
 
@@ -187,27 +210,32 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
       this.logger.warn(`Skipped ${tokens.length} FCM tokens: pushNoti.firebase is not configured.`);
       return;
     }
-    const payload = this.#buildPayload(message);
+    const payload = PushNotificationServer.fcmPayloadOf(message, this);
     const admin = await loadFirebase();
-    for (let offset = 0; offset < tokens.length; offset += multicastBatchSize) {
-      const batch = tokens.slice(offset, offset + multicastBatchSize);
-      try {
-        const response = await admin
-          .messaging()
-          .sendEachForMulticast({ ...payload, tokens: batch } as MulticastMessage);
-        result.successCount += response.successCount;
-        result.failureCount += response.failureCount;
-        const { goneTokens, failureCounts } = PushNotificationServer.classifyFcmBatch(batch, response.responses);
+    const sender: FcmSender = {
+      sendEachForMulticast: async (multicast) => await admin.messaging().sendEachForMulticast(multicast),
+    };
+    const batches = Array.from({ length: Math.ceil(tokens.length / FcmClient.batchSize) }, (_, idx) =>
+      tokens.slice(idx * FcmClient.batchSize, (idx + 1) * FcmClient.batchSize),
+    );
+    await Promise.all(
+      batches.map(async (batch) => {
+        const responses = await this.#fcmClient.send(sender, batch, payload, message.tag);
+        const { goneTokens, failureCounts } = PushNotificationServer.classifyFcmBatch(batch, responses);
+        const successNum = responses.filter(({ success }) => success).length;
+        result.successCount += successNum;
+        result.failureCount += batch.length - successNum;
         result.invalidTokens.push(...goneTokens);
         this.#warnFailures("FCM", failureCounts, batch.length);
-      } catch (error) {
-        result.failureCount += batch.length;
-        this.logger.error(`Error sending multicast push notification: ${error}`);
-      }
-    }
+      }),
+    );
   }
 
-  async #sendApns(tokens: string[], message: PushNotificationMessage, result: PushSendResult) {
+  async #sendApns(
+    tokens: string[],
+    send: (client: ApnsClient, token: string) => Promise<ApnsResult>,
+    result: PushSendResult,
+  ) {
     if (!tokens.length) return;
     const client = this.#apnsClient;
     if (!client) {
@@ -215,24 +243,21 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
       this.logger.warn(`Skipped ${tokens.length} APNs tokens: pushNoti.apns is not configured.`);
       return;
     }
-    for (let offset = 0; offset < tokens.length; offset += apnsConcurrency) {
-      const batch = tokens.slice(offset, offset + apnsConcurrency);
-      const responses = await Promise.all(batch.map((token) => client.send(token, message)));
-      const failureCounts = new Map<string, number>();
-      responses.forEach((response, idx) => {
-        if (response.ok) {
-          result.successCount += 1;
-          return;
-        }
-        result.failureCount += 1;
-        const token = batch[idx];
-        if (token && ApnsClient.isGone(response)) result.invalidTokens.push(token);
-        else {
-          const key = `${response.status} ${response.reason}`;
-          failureCounts.set(key, (failureCounts.get(key) ?? 0) + 1);
-        }
-      });
-      this.#warnFailures("APNs", failureCounts, batch.length);
-    }
+    const responses = await Promise.all(tokens.map((token) => send(client, token)));
+    const failureCounts = new Map<string, number>();
+    responses.forEach((response, idx) => {
+      if (response.ok) {
+        result.successCount += 1;
+        return;
+      }
+      result.failureCount += 1;
+      const token = tokens[idx];
+      if (token && ApnsClient.isGone(response)) result.invalidTokens.push(token);
+      else {
+        const key = `${response.status} ${response.reason}`;
+        failureCounts.set(key, (failureCounts.get(key) ?? 0) + 1);
+      }
+    });
+    this.#warnFailures("APNs", failureCounts, tokens.length);
   }
 }

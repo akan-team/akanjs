@@ -4,6 +4,13 @@ import type { BackoffPolicy } from "./backoff";
 export interface RetryPolicy extends BackoffPolicy {
   /** Tries in all, the first one included; 4 unless named. */
   attempts?: number;
+  /**
+   * Milliseconds a try may go without an answer before the next one is sent, counted to the answer's head: a body on its
+   * way is never cut. A query's is 15 seconds unless named; a mutation has none unless named, and an upload never has
+   * one. An endpoint that declares a longer `timeout` gets that long. The last try gets all that is left of the call's
+   * own `timeout`, and `false` gives every try that.
+   */
+  tryTimeout?: number | false;
 }
 
 export interface FetchPolicy<_Returns = unknown> {

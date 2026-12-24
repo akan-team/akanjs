@@ -1,10 +1,12 @@
 import { afterEach, beforeAll, describe, expect, jest, mock, test } from "bun:test";
+import type { WsClientOptions } from "akanjs/fetch";
 
 const session = { token: undefined as string | undefined };
 const seen = { resets: 0, pageRefreshes: 0, cookieWrites: 0 };
 const kept = new Map<string, string>();
 const storageState = { hangs: false };
 const cleanups: Array<() => void> = [];
+const socketOptions: WsClientOptions[] = [];
 const page = {
   window: Object.assign(new EventTarget(), { location: { protocol: "https:" } }),
   document: Object.assign(new EventTarget(), { visibilityState: "visible" }),
@@ -70,6 +72,9 @@ beforeAll(async () => {
     },
   }));
   Object.assign(globalThis, page);
+  mock.module("@libs/shared/client", () => ({
+    fetch: { ws: { configure: (options: WsClientOptions) => socketOptions.push(options) } },
+  }));
   const refreshToken = await import("../../webkit/refreshToken");
   ({ SessionClock } = await import("../../webkit/sessionClock"));
   ({ refreshSession } = refreshToken);
@@ -119,6 +124,17 @@ const refreshCounting = (answer: (call: number) => void = () => undefined) => {
 };
 
 describe("TokenRefresh", () => {
+  test("a socket the server closed at its token's end is given a renewed session, as long as the page shows one", async () => {
+    session.token = tokenOf(3600, { self });
+    const { calls, onRefresh } = refreshCounting();
+    await mount("user", onRefresh);
+    await socketOptions[0]?.onCredentialExpired?.();
+    expect(calls.num).toBe(1);
+    unmount();
+    await socketOptions[0]?.onCredentialExpired?.();
+    expect(calls.num).toBe(1);
+  });
+
   test("a tab whose device slept past the token's expiry refreshes within a minute of waking, with no event at all", async () => {
     session.token = tokenOf(3600, { self });
     const { calls, onRefresh } = refreshCounting(() => {

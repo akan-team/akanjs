@@ -1,11 +1,13 @@
-import { beforeAll, describe, expect, it, setSystemTime } from "bun:test";
+import { beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
+import { SsoProvider } from "@libs/shared/srvkit";
+import { hashToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { sessionTokenContract } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { OAuthPkce } from "akanjs/server";
-import { configureSignalTest, getOrSetupSignalTestFetch, sample } from "akanjs/test";
+import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, sample, until } from "akanjs/test";
 
 import * as cnst from "../cnst";
 import type * as option from "../option";
@@ -311,6 +313,28 @@ describe("User Credentials", () => {
     expect((await fetch.user(userId)).status).toBe("active");
   });
 
+  it("tells when a member was last here, which the active-user counts read", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const { userModel } = getLiveService<srv.UserService>("user");
+    const longAgo = dayjs().subtract(40, "day");
+    await userModel.User.updateOne({ id: agent.user.id }, { lastLoginAt: longAgo });
+    const { updatedAt } = await userModel.getUser(agent.user.id);
+    const isHere = async () => await userModel.existsByLoginAt(dayjs().subtract(1, "hour"), undefined, ["active"]);
+    await userModel.User.updateMany({ id: { ne: agent.user.id } }, { lastLoginAt: longAgo });
+    expect(await isHere()).toBeFalsy();
+
+    //? The sign-up itself was a visit, and one is noted ten minutes after another at the earliest.
+    setSystemTime(dayjs().add(11, "minute").toDate());
+    try {
+      await agent.fetch.myAccountId();
+      await until(isHere);
+    } finally {
+      setSystemTime();
+    }
+    const seen = await userModel.getUser(agent.user.id);
+    expect(seen.updatedAt.valueOf()).toBe(updatedAt.valueOf());
+  });
+
   it("stops an access token at once when its session signs out", async () => {
     const agent = await userSpec.getUserAgentWithPassword();
     expect((await agent.fetch.getSelf())?.id).toBe(agent.user.id);
@@ -324,9 +348,8 @@ describe("User Credentials", () => {
   });
 
   it("sends a sign-in code only to a number already on an account, and spends the sign token once", async () => {
-    const phone = process.env.MASTER_PHONES?.split(",")[1];
-    const phoneCode = process.env.MASTER_PHONECODE;
-    if (!phone || !phoneCode) return;
+    const [, phone = ""] = userSpec.testPhones;
+    const phoneCode = userSpec.testPhoneCode;
     await userSpec.getUserAgentWithPhone(1);
     const otherPhone = "010-9999-0000";
     await expect(fetch.requestPhoneCodeForSignin(otherPhone, "signin")).rejects.toThrow();
@@ -377,6 +400,8 @@ describe("Leaving", () => {
     ]);
     expect(stored?.leaveInfo?.at.isSame(survey.at, "second")).toBe(true);
     await expect(userService.userModel.assertResignable(leaveKey ?? "", 30)).rejects.toThrow(/resignupNotAvailable/);
+    expect(leaveKey).toBeTruthy();
+    expect(await userService.userModel.userCache.get("leftAt", hashToken(leaveKey ?? ""))).toBeFalsy();
   });
 
   it("removes an account that answered no survey and writes none", async () => {
@@ -926,6 +951,7 @@ describe("SSO Sign-up", () => {
     accountId: string,
     legacyAccountId?: string,
     verifiedEmails: string[] = [],
+    appleRefreshToken?: string,
   ) => {
     const codeVerifier = `${crypto.randomUUID()}${crypto.randomUUID()}`;
     const state = await signService.startNativeSso(ssoType, {
@@ -943,6 +969,7 @@ describe("SSO Sign-up", () => {
       nickname: "",
       legacyAccountId,
       verifiedEmails,
+      appleRefreshToken,
     }));
     if (!("code" in result)) throw new Error(result.error);
     return await fetch.exchangeSsoCode(result.code, codeVerifier);
@@ -971,6 +998,39 @@ describe("SSO Sign-up", () => {
 
     await fetch.setAccountIdInPrepareUser(draft.prepareUserId, userSpec.testEmail(), draft.signupToken);
     expect(await verifiesOf(draft.prepareUserId)).toEqual([]);
+  });
+
+  it("keeps the token of the latest Apple sign-in out of every answer, and revokes it at Apple once the account is gone", async () => {
+    const revoke = spyOn(SsoProvider, "revokeApple").mockResolvedValueOnce(true);
+    try {
+      const appleId = `apple:${crypto.randomUUID()}`;
+      const draft = await ssoSignin("apple", appleId, undefined, [], "first-token");
+      if (!draft.prepareUserId || !draft.signupToken) throw new Error("the sign-in opened no draft");
+      const { userModel } = userService;
+      expect(await userModel.findAppleRefreshToken(draft.prepareUserId)).toBe("first-token");
+      const { jwt } = await fetch.activateUser(draft.prepareUserId, draft.signupToken);
+      await ssoSignin("apple", appleId, undefined, [], "latest-token");
+      const appleFetch = fetch.clone({ jwt }) as typeof sharedFetch;
+      expect(JSON.stringify(await appleFetch.getSelf())).not.toContain("latest-token");
+
+      expect(revoke).not.toHaveBeenCalled();
+      await appleFetch.leaveSelf(null);
+      expect(revoke.mock.calls).toEqual([["latest-token"]]);
+      await until(async () => !(await userModel.findAppleRefreshToken(draft.prepareUserId ?? "")));
+    } finally {
+      revoke.mockRestore();
+    }
+  });
+
+  it("lets one draft ask only so often whether an address has an account", async () => {
+    const guesser = fetch.clone() as typeof sharedFetch;
+    const { userId, signupToken } = await guesser.generatePrepareUser(null);
+    const guess = async () => await guesser.setAccountIdInPrepareUser(userId, userSpec.testEmail(), signupToken);
+    //? The budget is a minute's, so the guesses start over once if a new minute began among them.
+    const refusals: string[] = [];
+    for (let guessNum = 0; guessNum < 122 && !refusals.length; guessNum++)
+      await guess().catch((error: unknown) => refusals.push(String(error)));
+    expect(refusals.join()).toContain("base.error.tooManyRequests");
   });
 
   it("refuses a draft that types another account's SSO id, so the victim's sign-in opens their own draft", async () => {

@@ -221,6 +221,15 @@ export default page()
           ko: "그 키의 개인 키 파일 경로입니다. Akan이 이 파일로 client secret을 서명합니다.",
         }),
       },
+      {
+        key: "privateKey",
+        type: "string",
+        tags: ["apple"],
+        desc: l.trans({
+          en: "The text of that `.p8` file instead of its path, for a deployment that hands out secrets and no files.",
+          ko: "경로 대신 쓰는 그 `.p8` 파일의 내용입니다. 파일 없이 secret만 넘겨주는 배포 환경에 씁니다.",
+        }),
+      },
     ];
 
     const scopeColumns = [
@@ -437,6 +446,23 @@ export default page()
         }),
       },
     ];
+    const memberPolicyNotes = [
+      {
+        lead: l.trans({ en: "canSignup is asked twice.", ko: "canSignup은 두 번 묻습니다." }),
+        body: l.trans({
+          en: "Once before a code is sent, with the address or phone that was typed (the other is `null`), and once as the sign-up completes, with everything it holds. Signing in to an account that exists does not ask.",
+          ko: "인증번호를 보내기 전에 입력한 주소나 번호로 한 번(다른 쪽은 `null`), 가입을 마칠 때 가진 것을 모두 넘겨 다시 한 번 묻습니다. 이미 있는 계정의 로그인에는 묻지 않습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "canSso holds for sign-in too.", ko: "canSso는 로그인에도 적용됩니다." }),
+        body: l.trans({
+          en: "Closing a provider also keeps out the members who signed up with it. Admins are not asked; they follow the policy below.",
+          ko: "provider를 닫으면 그 provider로 가입한 회원도 들어오지 못합니다. 관리자에게는 묻지 않으며, 아래 정책을 따릅니다.",
+        }),
+      },
+    ];
+
     const adminPolicyNotes = [
       {
         lead: l.trans({ en: "A refused admin gets one error.", ko: "거절된 관리자는 오류 하나를 받습니다." }),
@@ -793,16 +819,16 @@ googleCallback: query(Any, { guards: [SSO.Google], path: "google/callback" })
                 {l.trans({
                   en: (
                     <>
-                      <strong>Apple is not wired yet.</strong> <code>SSO.Apple</code> and the Apple keys exist, but the
-                      shipped <code>apple</code> and <code>appleCallback</code> do nothing. Build yours on{" "}
-                      <code>verifyAppleUser</code>.
+                      <strong>A deleted account is told to Apple.</strong> App Store review asks for it. The server
+                      keeps the refresh token of the latest Sign in with Apple in a secret field and revokes it once the
+                      account is removed. A refusal is one <code>warn</code> line, and the row keeps its token.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>Apple은 아직 연결되어 있지 않습니다.</strong> <code>SSO.Apple</code>과 Apple 키 항목은
-                      있지만, 들어 있는 <code>apple</code>과 <code>appleCallback</code>은 아무 일도 하지 않습니다.{" "}
-                      <code>verifyAppleUser</code>로 직접 만듭니다.
+                      <strong>삭제된 계정은 Apple에도 알립니다.</strong> App Store 심사가 요구합니다. 서버는 마지막
+                      Apple 로그인의 갱신 토큰을 secret 필드에 두었다가, 계정이 삭제되면 철회합니다. Apple이 거절하면{" "}
+                      <code>warn</code> 로그 한 줄을 남기고 토큰은 행에 그대로 둡니다.
                     </>
                   ),
                 })}
@@ -997,6 +1023,40 @@ export default page().render(() => (
                 ),
               })}
             </Docs.Alert>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="member-policy" title={l.trans({ en: "Who May Sign Up", ko: "가입 정책" })}>
+          <Docs.Title>{l.trans({ en: "Who May Sign Up", ko: "가입 정책" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "By default anyone may sign up, with every provider you configured. To admit only some people, call `setMemberPolicy` once in `lib/option.ts`. It covers sign-up by email, phone and SSO.",
+                  ko: "기본으로는 누구나, 설정해 둔 모든 provider로 가입할 수 있습니다. 일부만 받으려면 `lib/option.ts`에서 `setMemberPolicy`를 한 번 부릅니다. 이메일, 휴대폰, SSO 가입에 모두 적용됩니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/lib/option.ts"
+            code={`import { setMemberPolicy } from "@libs/shared/srvkit";
+
+setMemberPolicy({
+  canSignup: ({ accountId }) => !accountId || accountId.endsWith("@koyo.com"),
+  canSso: (ssoType) => ssoType !== "facebook",
+});`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {memberPolicyNotes.map((note, idx) => (
+                <li key={idx}>
+                  <strong>{note.lead}</strong> <Docs.CodeText>{note.body}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

@@ -23,7 +23,7 @@ import { AdminService } from "./admin.service";
 import { AdminEndpoint } from "./admin.signal";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const admin = { id: "a1", accountId: "ops@admin.test", roles: ["admin"] } as unknown as db.Admin;
@@ -166,11 +166,8 @@ for (const kind of ConformanceEnv.cacheKinds("admin refresh token")) {
       expect(signed[0]?.expiresAt.unix()).toBe(exp);
 
       expect(await service.dropAdminIdentity(account as never, async () => null)).toEqual({ jwt: "" });
-      expect(await service.dropAdminIdentity({ ...account, self: undefined } as never, readSelf)).toEqual({ jwt: "" });
-      expect(await service.dropAdminIdentity({ ...account, selfSid: undefined } as never, readSelf)).toEqual({
-        jwt: "",
-      });
-      expect(await service.dropAdminIdentity({ ...account, exp: undefined } as never, readSelf)).toEqual({ jwt: "" });
+      for (const missing of [{ self: undefined }, { selfSid: undefined }, { exp: undefined }, { client_id: "agent" }])
+        expect(await service.dropAdminIdentity({ ...account, ...missing } as never, readSelf)).toEqual({ jwt: "" });
       expect(await service.dropAdminIdentity(undefined, readSelf)).toEqual({ jwt: "" });
       expect(signed).toHaveLength(1);
     });

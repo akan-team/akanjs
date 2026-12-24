@@ -35,11 +35,12 @@ export type LiveActivityPush = {
 interface ApnsResponse {
   status: number;
   reason: string;
-  isRefused?: boolean;
+  isUnsent?: boolean;
 }
 
 interface ApnsLink {
   session: ClientHttp2Session;
+  isOpened: boolean;
   answeredAt: number;
   probe: Promise<boolean> | null;
 }
@@ -56,12 +57,21 @@ export class ApnsClient {
   static readonly idleMs = 30_000;
   static readonly pingTimeoutMs = 3_000;
   static readonly liveActivityPayloadBytes = 4096;
+  static readonly retryDelaysMs = [250, 1_500, 5_000];
+  // Apple caps the streams of one connection well above this; the bound only keeps memory flat.
+  static readonly streamMaxNum = 100;
+  // Apple answers with these when it took nothing: too many at once for the device, or its own trouble.
+  static readonly busyStatuses = [429, 500, 503];
 
   readonly #credentials: ApnsCredentials;
   readonly #hosts: { [env in ApnsEnvironment]: string };
   readonly #requestTimeoutMs: number;
   readonly #idleMs: number;
   readonly #pingTimeoutMs: number;
+  readonly #retryDelaysMs: readonly number[];
+  readonly #newestOf = new Map<string, symbol>();
+  readonly #waiters: (() => void)[] = [];
+  #streamNum = 0;
   readonly #links = new Map<ApnsEnvironment, ApnsLink>();
   #key: KeyObject | null = null;
   #providerToken: { value: string; issuedAt: number } | null = null;
@@ -73,6 +83,7 @@ export class ApnsClient {
       requestTimeoutMs = ApnsClient.requestTimeoutMs,
       idleMs = ApnsClient.idleMs,
       pingTimeoutMs = ApnsClient.pingTimeoutMs,
+      retryDelaysMs = ApnsClient.retryDelaysMs as readonly number[],
     } = {},
   ) {
     this.#credentials = credentials;
@@ -80,6 +91,7 @@ export class ApnsClient {
     this.#requestTimeoutMs = requestTimeoutMs;
     this.#idleMs = idleMs;
     this.#pingTimeoutMs = pingTimeoutMs;
+    this.#retryDelaysMs = retryDelaysMs;
   }
 
   static #base64url(value: string | Buffer) {
@@ -102,10 +114,11 @@ export class ApnsClient {
   }
 
   //? The deep link sits at the top level beside `aps`: the native push plugin hands the app every key but `aps`.
-  static payloadOf({ title, body, url, tag, badge, data }: PushNotificationMessage) {
+  static payloadOf({ title, subtitle, body, imageUrl, url, tag, badge, sender, data }: PushNotificationMessage) {
+    const secondLine = subtitle ?? sender?.name;
     return {
       aps: {
-        alert: { title, body },
+        alert: { title, ...(secondLine ? { subtitle: secondLine } : {}), body },
         sound: "default",
         "mutable-content": 1,
         ...(badge !== undefined ? { badge } : {}),
@@ -113,6 +126,8 @@ export class ApnsClient {
       },
       ...(data ?? {}),
       ...(url ? { url } : {}),
+      ...(imageUrl ? { imageUrl } : {}),
+      ...(sender ? { sender } : {}),
     };
   }
 
@@ -136,37 +151,66 @@ export class ApnsClient {
   }
 
   async send(deviceToken: string, message: PushNotificationMessage): Promise<ApnsResult> {
-    return await this.#deliver(deviceToken, JSON.stringify(ApnsClient.payloadOf(message)), {
-      "apns-topic": this.#credentials.bundleId,
-      "apns-push-type": "alert",
+    const collapseId = message.tag?.slice(0, 64);
+    const expireAt = message.expireAt && Math.floor(message.expireAt.getTime() / 1000);
+    const headers = {
       "apns-priority": "10",
-      ...(message.tag ? { "apns-collapse-id": message.tag.slice(0, 64) } : {}),
-    });
+      ...(collapseId ? { "apns-collapse-id": collapseId } : {}),
+      ...(expireAt ? { "apns-expiration": String(expireAt) } : {}),
+    };
+    return await this.#deliver(deviceToken, ApnsClient.payloadOf(message), headers, collapseId ?? null);
+  }
+
+  //? Badge-only still goes as an alert push; priority 5 lets the device take it at its next wake-up.
+  async sendBadge(deviceToken: string, badge: number): Promise<ApnsResult> {
+    return await this.#deliver(deviceToken, { aps: { badge } }, { "apns-priority": "5" }, "badge");
   }
 
   async sendLiveActivity(token: string, push: LiveActivityPush): Promise<ApnsResult> {
-    const payload = JSON.stringify(ApnsClient.liveActivityPayloadOf(push));
-    if (Buffer.byteLength(payload) > ApnsClient.liveActivityPayloadBytes)
+    const body = ApnsClient.liveActivityPayloadOf(push);
+    if (Buffer.byteLength(JSON.stringify(body)) > ApnsClient.liveActivityPayloadBytes)
       return { ok: false, status: 413, reason: "PayloadTooLarge" };
-    return await this.#deliver(token, payload, {
+    const headers = {
       "apns-topic": `${this.#credentials.bundleId}.push-type.liveactivity`,
       "apns-push-type": "liveactivity",
       "apns-priority": String(push.priority ?? 10),
-    });
+    };
+    return await this.#deliver(token, body, headers, push.event === "start" ? null : "activity");
   }
 
-  async #deliver(deviceToken: string, payload: string, headers: Record<string, string>): Promise<ApnsResult> {
+  //? `slot` names what the phone shows one of at a time: sent again late, the older one would take the newer one's place.
+  async #deliver(
+    deviceToken: string,
+    body: object,
+    extraHeaders: Record<string, string>,
+    slot: string | null,
+  ): Promise<ApnsResult> {
+    const payload = JSON.stringify(body);
+    const headers = { "apns-topic": this.#credentials.bundleId, "apns-push-type": "alert", ...extraHeaders };
     const environments: ApnsEnvironment[] = this.#credentials.environment
       ? [this.#credentials.environment]
       : ["production", "sandbox"];
+    const place = slot && `${deviceToken}:${slot}`;
+    const mine = Symbol(place ?? "");
+    if (place) this.#newestOf.set(place, mine);
+    const isNewest = () => !place || this.#newestOf.get(place) === mine;
     let response: ApnsResponse = { status: 0, reason: "NotSent" };
-    for (const environment of environments) {
-      response = await this.#request(environment, deviceToken, payload, headers);
-      if (response.isRefused) response = await this.#request(environment, deviceToken, payload, headers);
-      if (response.status === 200) return { ok: true };
-      if (response.reason !== "BadDeviceToken") break;
+    try {
+      for (const environment of environments) {
+        response = await this.#request(environment, deviceToken, payload, headers);
+        for (const delayMs of this.#retryDelaysMs) {
+          if (!response.isUnsent && !ApnsClient.busyStatuses.includes(response.status)) break;
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          if (!isNewest()) break;
+          response = await this.#request(environment, deviceToken, payload, headers);
+        }
+        if (response.status === 200) return { ok: true };
+        if (response.reason !== "BadDeviceToken") break;
+      }
+      return { ok: false, status: response.status, reason: response.reason };
+    } finally {
+      if (place && isNewest()) this.#newestOf.delete(place);
     }
-    return { ok: false, status: response.status, reason: response.reason };
   }
 
   // The token will never be delivered to again, so its owner should stop storing it.
@@ -196,7 +240,10 @@ export class ApnsClient {
   }
 
   #connect(environment: ApnsEnvironment) {
-    const link: ApnsLink = { session: connect(this.#hosts[environment]), answeredAt: Date.now(), probe: null };
+    const session = connect(this.#hosts[environment], undefined, () => {
+      link.isOpened = true;
+    });
+    const link: ApnsLink = { session, isOpened: false, answeredAt: Date.now(), probe: null };
     const forget = () => this.#forget(environment, link);
     link.session.on("error", forget);
     link.session.on("goaway", forget);
@@ -236,6 +283,23 @@ export class ApnsClient {
   }
 
   async #request(
+    environment: ApnsEnvironment,
+    deviceToken: string,
+    payload: string,
+    headers: Record<string, string>,
+  ): Promise<ApnsResponse> {
+    if (this.#streamNum < ApnsClient.streamMaxNum) this.#streamNum += 1;
+    else await new Promise<void>((resolve) => this.#waiters.push(resolve));
+    try {
+      return await this.#ask(environment, deviceToken, payload, headers);
+    } finally {
+      const next = this.#waiters.shift();
+      if (next) next();
+      else this.#streamNum -= 1;
+    }
+  }
+
+  async #ask(
     environment: ApnsEnvironment,
     deviceToken: string,
     payload: string,
@@ -286,7 +350,11 @@ export class ApnsClient {
         }
       });
       request.on("error", (error) =>
-        settle({ status: 0, reason: error.message, isRefused: ApnsClient.#isRefused(request.rstCode, error) }),
+        settle({
+          status: 0,
+          reason: error.message,
+          isUnsent: !link.isOpened || ApnsClient.#isRefused(request.rstCode, error),
+        }),
       );
       request.end(payload);
     });

@@ -13,6 +13,7 @@
 - Write A Callback (#callback)
 - Account Id (#account-id)
 - After The Callback (#redirect)
+- Who May Sign Up (#member-policy)
 - Admin Sign-In Policy (#admin-policy)
 - Security Signals (#security-signal)
 - Tips (#tips)
@@ -81,6 +82,8 @@ Credential fields
 
 - keyFilePath (string, apple): Path to that key's private key file. Akan signs the client secret with it.
 
+- privateKey (string, apple): The text of that `.p8` file instead of its path, for a deployment that hands out secrets and no files.
+
 Redirect URI for the console
 
 A provider only sends users back to a URI you registered. Akan builds it from the origin the sign-in request arrived on:
@@ -135,7 +138,7 @@ Helper
 
 **The callback stays small.** It only turns the profile into an `accountId` and a nickname; every decision lives in `handleSsoCallback`.
 
-**Apple is not wired yet.** `SSO.Apple` and the Apple keys exist, but the shipped `apple` and `appleCallback` do nothing. Build yours on `verifyAppleUser`.
+**A deleted account is told to Apple.** App Store review asks for it. The server keeps the refresh token of the latest Sign in with Apple in a secret field and revokes it once the account is removed. A refusal is one `warn` line, and the row keeps its token.
 
 Account Id
 
@@ -200,6 +203,14 @@ SSOButtons props
 **Write paths as the app sees them.** The action adds the basePath prefix when the app has one.
 
 **Start SSO through `st.do.ssoSigninUser`.** A bare link to `/api/user/google` signs in too, but saves no destination, so every outcome lands on `/`.
+
+Who May Sign Up
+
+By default anyone may sign up, with every provider you configured. To admit only some people, call `setMemberPolicy` once in `lib/option.ts`. It covers sign-up by email, phone and SSO.
+
+- canSignup is asked twice. — Once before a code is sent, with the address or phone that was typed (the other is `null`), and once as the sign-up completes, with everything it holds. Signing in to an account that exists does not ask.
+
+- canSso holds for sign-in too. — Closing a provider also keeps out the members who signed up with it. Admins are not asked; they follow the policy below.
 
 Admin Sign-In Policy
 
@@ -324,6 +335,17 @@ export default page().render(() => (
     errorRedirect="/signin"
   />
 ));
+```
+
+### apps/koyo/lib/option.ts
+
+```ts
+import { setMemberPolicy } from "@libs/shared/srvkit";
+
+setMemberPolicy({
+  canSignup: ({ accountId }) => !accountId || accountId.endsWith("@koyo.com"),
+  canSso: (ssoType) => ssoType !== "facebook",
+});
 ```
 
 ### apps/koyo/lib/option.ts

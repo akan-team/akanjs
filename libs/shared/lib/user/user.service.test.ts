@@ -17,7 +17,7 @@ import { UserModel } from "./user.document";
 import { UserService } from "./user.service";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const cloudRotation = { graceMs: refreshRotationGraceMs, reuseRevokes: "lineage" } as const;
@@ -542,6 +542,7 @@ describe("UserService admin identity carried on a user sign-in", () => {
     expect(looked).toBe(false);
     RevokedSessions.use(async () => false);
     expect((await service._carryAdminIdentity(account)).meSid).toBe("s1");
+    expect(await service._carryAdminIdentity({ ...account, client_id: "agent" } as typeof account)).toEqual({});
   });
 });
 

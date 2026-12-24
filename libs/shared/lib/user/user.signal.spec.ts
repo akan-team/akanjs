@@ -13,6 +13,11 @@ type SharedFetch = typeof sharedFetch;
 //? address on a reserved test domain (RFC 2606), which is why the fixtures sign up on `signup.test`.
 process.env.MASTER_EMAILCODE ??= "135790";
 export const testEmailCode = process.env.MASTER_EMAILCODE;
+//? One per test that takes a number: the server holds the numbers of all files, and an account keeps the one it proved.
+process.env.MASTER_PHONES ??= Array.from({ length: 6 }, (_, idx) => `010-0000-000${idx}`).join(",");
+process.env.MASTER_PHONECODE ??= "246802";
+export const testPhones = process.env.MASTER_PHONES.split(",");
+export const testPhoneCode = process.env.MASTER_PHONECODE;
 export const testEmail = () => `${crypto.randomUUID().slice(0, 12)}@signup.test`;
 
 //? Each sign-up runs on a clone of its own, which the harness gives its own address, so the per-IP limits on the
@@ -31,8 +36,8 @@ export const getUserAgentWithPhone = async <Fetch = SharedFetch, User = cnst.Use
   phoneIdx = 0,
 ): Promise<UserAgent<Fetch, User, UserInput>> => {
   const fetch = await getFetch();
-  const phone = process.env.MASTER_PHONES?.split(",")[phoneIdx] ?? "010-0000-0000";
-  const phoneCode = process.env.MASTER_PHONECODE ?? "000000";
+  const phone = testPhones[phoneIdx] ?? "010-0000-0000";
+  const phoneCode = testPhoneCode;
   const userInput = sampleOf(cnst.UserInput);
 
   // 1. 중복된 폰번호가 있는지 확인

@@ -3,6 +3,8 @@
 
 ## Rules
 - active/dormant/restricted 계정의 accountId와 phone은 중복될 수 없다.
+- 전화번호는 어떻게 적어 보내도 한 번호다. 저장·발송 한도·탈퇴 기록은 `spellPhone` 표기(010-1234-5678, 해외는 +국가번호)를
+  쓰고, 찾을 때는 이 규칙 전에 적은 그대로 저장된 행도 찾는다(`phoneSpellingsOf`). 전화를 걸 수 없는 글은 거절한다.
 - prepare 사용자의 id만으로는 아무것도 할 수 없다. 모든 가입 단계와 활성화는 그 draft에 묶인 signup token(`typ: "signup"`,
   24시간)을 함께 내야 하고, `generatePrepareUser`는 살아 있는 draft만 토큰으로 이어 준다. 관리자 활성화
   (`activateUserByAdmin`)는 가입 정책을 건너뛰고 세션을 발급하지 않는다.
@@ -15,12 +17,16 @@
   `signup.activateVerifies: []`만이 인증 없는 가입을 허용한다. 가입자가 직접 내는 accountId는 이메일 주소여야 하고
   SSO 행의 `<provider>:<id>` 모양(`:`)일 수 없다. 활성화 화면에서 동의한 약관(`activateUserWithAgreePolicies`)은 활성화와 함께 쓰여, 거절되면 동의도
   남지 않는다.
+- 앱은 `lib/option.ts`에서 `setMemberPolicy({ canSignup, canSso })` 하나로 누가 가입하는지, 회원이 어느 SSO를 쓰는지 정한다.
+  `canSignup`은 draft가 주소·번호·SSO 계정을 받기 전(인증번호를 보내기 전)과 활성화할 때 다시 묻는다. 이미 있는 계정의
+  로그인과 관리자의 활성화(`activateUserByAdmin`)에는 묻지 않는다. `canSso`는 가입과 로그인 모두에 적용되고 관리자 로그인은
+  `setAdminSsoPolicy`를 따른다.
 - 인증된 이메일은 두 가지다. accountId가 주소이고 email·google·kakao·naver·apple·facebook verify 중 하나가 있으면 그
   accountId(`Verify.provesEmail`)이고, 가입한 뒤에 인증번호로 증명한 주소(`verifiedEmails`, 소문자)가 더해진다
   (`listVerifiedEmails`). password만으로는 주소를 증명하지 않는다.
 - 활성 계정은 `requestEmailCodeInActiveUser` → `verifyEmailInActiveUser`(`Person`)로 주소를 증명한다. 인증번호 칸은
   가입·비밀번호 재설정 칸과 따로다(계정마다 목적별로 하나, 주소를 함께 기록, 10분, 한 번). 그래서 한쪽 코드는 다른 쪽에서
-  통하지 않고, 공개 재설정 요청이 진행 중인 인증 코드를 지우지 못한다. 틀린 코드 횟수(하루 10번)도 목적별로 세서 공개 재설정
+  통하지 않고, 공개 재설정 요청이 진행 중인 인증 코드를 지우지 못한다. 틀린 코드 횟수(코드마다 5번, 하루 50번)도 목적별로 세서 공개 재설정
   확인을 틀려도 인증 경로는 막히지 않는다(반대도 같다). 주소별 시간당 5통은 가입·재설정과 함께 세고, 요청은 계정별 시간당 5번으로 묶는다. accountId와 같은 주소면 가입처럼 `email` verify를 더하고, 다른 주소(또는 그
   사이 accountId가 옮겨 간 주소)면 `verifiedEmails`에 더하며, 쓰기가 남지 않으면 `emailVerifyNotSaved`로 거절한다.
   accountId는 바뀌지 않고, accountId가 바뀌어도 `verifiedEmails`는 남는다.
@@ -42,7 +48,7 @@
   로그인 시점과 10분 주기 cron에서 풀린다. dormant는 로그인할 수 있다. 제한과 역할 회수(`subUserRole`)는 그 계정의 세션을
   끊는다.
 - 상태 전이(가입, 활성화, 제한·해제, 휴면·복귀, 삭제)는 실제로 상태가 바뀔 때만 summary 카운터를 옮긴다.
-- 휴대폰 인증번호는 계정·용도마다 하나만 살아 있고, 틀린 횟수는 하루 10회로 묶인다. 번호마다 하루 10통까지 보낸다.
+- 휴대폰 인증번호는 계정·용도마다 하나만 살아 있고, 틀린 횟수는 코드마다 5번, 하루 50번으로 묶인다. 번호마다 하루 10통까지 보낸다.
   6자리 코드는 맨 해시면 캐시 사본에서 바로 풀리므로, 서버 JWT 시크릿에서 HKDF로 뽑은 키의 HMAC(용도 칸·번호나 주소와 함께)으로만
   캐시에 둔다(`SignCode`). HMAC 이전 빌드가 남긴 값은 틀린 코드로 답하되 세지 않고, JWT 시크릿을 바꾸면 그 전에 보낸 코드는
   틀린 코드가 된다.
@@ -61,8 +67,15 @@
 - 본인이 `image`/`images`에 둘 수 있는 File은 자기 세션이 올린 것(`file.uploader`)과 이미 그 행에 있는 것뿐이다
   (`OwnImages`, `user.error.imageNotUploadedBySelf`). 관리자는 아무 File이나 둔다. 업로더가 기록되기 전에 올라간 파일은
   이미 프로필에 있을 때만 남는다.
+- Apple로 로그인하면 Apple의 갱신 토큰을 secret 필드(`appleRefreshToken`)에 마지막 것 하나만 두고, 계정이 삭제되면(본인이든
+  관리자든) 커밋 뒤에 Apple에 철회를 청한다. App Store 심사 지침 5.1.1(v)이 요구한다. 거절되면 경고만 남기고 토큰은 삭제된 행에
+  둔다. 이 필드가 없던 때 가입한 계정은 다음 Apple 로그인부터 갖는다.
 - 재가입 제한은 탈퇴 시각 기준이다. 삭제가 끝난 뒤에 accountId·phone 해시별로 탈퇴 시각을 남기고(재가입은 삭제된 행을
-  읽을 수 없으므로) `resignupDays`와 비교한다.
+  읽을 수 없으므로) `resignupDays`와 비교한다. 전화번호는 맨 해시로 두면 모든 번호를 대 보아 풀 수 있어, `signup.leaveHashKey`
+  (없으면 JWT 시크릿)로 만든 키의 HMAC으로 남긴다. 키가 없던 때의 맨 해시도 찾는다. accountId는 메일함 하나를 한 이름으로
+  접어(`foldAccountId`) `+태그`만 바꾼 재가입도 막고, 기록은 `signup.leaveRecordDays`(기본 1년)일 뒤에 지운다.
+- 인증번호의 한도(계정별 하루 오답, 메일함별 시간당 메일, 번호별 하루 문자)는 `signup.codeLimits`로 바꾼다. 호출 주소별 하루
+  오답은 앱이 정할 때만 센다. 회사나 통신사 주소 하나를 여러 사람이 함께 쓰기 때문이다.
 - 탈퇴 설문은 삭제 호출(`leaveSelf`, `Person`)과 함께 오고, 삭제가 끝난 뒤에 삭제된 행에 기록된다. 다른 lib의 pre-remove
   hook이 삭제를 거절하면 설문도 탈퇴 시각도 남지 않는다. 설문 쓰기는 best-effort라 실패해도 로그만 남기고 탈퇴는 성공으로
   답한다. `leaveAndSignoutSelf`는 그 기기의 푸시 토큰을 삭제보다 먼저 빼고(삭제된 행은 쓰기가 닿지 않는다) 세션 쿠키를 지우는

@@ -8,6 +8,7 @@ import {
   IpfsApi,
   StorageApi,
   UntrustedFetch,
+  withoutPhotoPlace,
 } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { createDocumentId } from "akanjs/document";
@@ -17,11 +18,13 @@ import { serve } from "akanjs/service";
 import * as cnst from "../cnst";
 import * as db from "../db";
 import { Err } from "../dict";
+import type * as option from "../option";
 
 export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   storageApi: plug(StorageApi),
   ipfsApi: plug(IpfsApi),
   oauthOption: use<ResolvedOAuthOptions>(),
+  uploadPolicy: use<option.UploadPolicy>(),
   uploadTicketDirs: memory(Map, { of: String }),
   uploadTicketUploaders: memory(Map, { of: String }),
 })) {
@@ -47,16 +50,17 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     uploader?: string,
   ): Promise<db.File[]> {
     if (fileStreams.length !== fileMetas.length) throw new Err("file.error.fileStreamsAndMetasMismatch");
-    const uploads = await Promise.all(
+    const sent = await Promise.all(
       fileStreams.map(async (fileStream) => await (fileStream as unknown as Promise<File>)),
     );
-    const oversized = uploads.find(({ size }) => size > FileService.maxUploadBytes);
+    const oversized = sent.find(({ size }) => size > FileService.maxUploadBytes);
     if (oversized)
       throw new Err(
         "file.error.fileTooLarge",
         { filename: oversized.name, maxSize: FileService.maxUploadBytes / 1024 / 1024 },
         { statusCode: 413 },
       );
+    const uploads = this.uploadPolicy.keepPhotoPlace ? sent : await FileService.withoutPlaces(sent);
     return await this.transaction(async () => {
       const files = await this.createFileMany(
         uploads.map((upload, idx) => ({
@@ -72,6 +76,31 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
       });
       return files;
     });
+  }
+  //? One after another, so an upload of many photos holds one spare copy at a time.
+  private static async withoutPlaces(uploads: File[]) {
+    const cleaned: File[] = [];
+    for (const upload of uploads) cleaned.push(await withoutPhotoPlace(upload));
+    return cleaned;
+  }
+  // Only the two fields the upload client sends are read, so a client-sent `fileId` never names the row it writes.
+  metasOf(metas: string): db.FileMeta[] {
+    const parsed = FileService.parsedOf(metas);
+    if (!Array.isArray(parsed)) throw new Err("file.error.fileStreamsAndMetasMismatch");
+    return parsed.map((meta: Partial<Record<"lastModifiedAt" | "size", string | number>> | null) => {
+      const [lastModifiedAt, size] = [dayjs(meta?.lastModifiedAt), Number(meta?.size)];
+      return {
+        lastModifiedAt: lastModifiedAt.isValid() ? lastModifiedAt : dayjs(),
+        size: Number.isFinite(size) ? Math.max(0, Math.floor(size)) : 0,
+      };
+    });
+  }
+  private static parsedOf(text: string): unknown {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
   }
   async requestFileUpload(purpose: string, group = "default", uploader?: string) {
     const ticket = createOpaqueToken();
