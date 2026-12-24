@@ -27,8 +27,17 @@ const ownerFilterQuery = {
   byManager: [{ type: "search", name: "managerId", refName: "ID", ref: "queryMakerTestOwner" }],
 };
 
+/** A closed list holds no options. */
+const openLists = async () => {
+  await act(async () => {
+    for (const box of document.querySelectorAll('[role="combobox"][aria-expanded="false"]'))
+      box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+};
+
 /** The options portal out of the maker, so a pick is a click on the panel React mounted on `document.body`. */
 const pickOption = async (label: string) => {
+  await openLists();
   // The option's own row carries the click handler; its `.group` wrapper does not, so dispatch on the row.
   const option = [...document.querySelectorAll("[data-akan-overlay] .group > div")].find((node) =>
     node.textContent?.startsWith(label),
@@ -102,6 +111,7 @@ describe("Data.QueryMaker", () => {
     makeStore();
     const { container, unmount } = await mountSuspense(<QueryMaker slice={slice} query={{ queryKey: "byTitle" }} />);
 
+    await openLists();
     // The options live in the select's portal, not under the maker itself.
     const options = document.querySelector("[data-akan-overlay]")?.textContent ?? "";
     expect(options).toContain("Any");

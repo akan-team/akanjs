@@ -106,6 +106,7 @@ const DefaultSelect = <
   const labeledOptions = useMemo(() => labelOptionsOf(options as Options<T>, l), [options, lang]);
   const {
     isOpen,
+    isDrawn,
     setIsOpen,
     searchText,
     searchOptions,
@@ -174,6 +175,7 @@ const DefaultSelect = <
         optionsRef={optionsRef}
         listId={listId}
         isOpen={isOpen}
+        isDrawn={isDrawn}
         multiple={multiple}
         overlayLayerProps={overlayLayerProps}
         position={position}

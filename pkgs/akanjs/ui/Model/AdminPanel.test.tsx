@@ -152,8 +152,12 @@ describe("Model.AdminPanel", () => {
       () => calls.adminTestItemList.mock.calls.length > 0,
     );
 
-    // Off the document: the sort Select portals its options to `document.body`.
     expect(container.textContent ?? "").toContain("Latest");
+    await act(async () => {
+      for (const box of container.querySelectorAll('[role="combobox"]'))
+        box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    // Off the document: the sort Select portals its options to `document.body`, once it is open.
     expect(document.body.textContent ?? "").toContain("Title Asc");
     unmount();
   });

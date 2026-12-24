@@ -4,7 +4,7 @@ import { enumOf } from "akanjs/base";
 import { act, type ReactNode, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
-import { allByRole, byRole, mountAsync, setTestEnv } from "./testHelpers.fixture";
+import { allByRole, byRole, mountAsync, setTestEnv, waitFor } from "./testHelpers.fixture";
 
 let Select: typeof import("./Select").Select;
 let Modal: typeof import("./Modal").Modal;
@@ -84,6 +84,13 @@ const clickOutside = async () => {
 const triggerOf = (container: HTMLElement) => container.querySelector("div[data-dropdown-keep-open]") as HTMLElement;
 const comboboxOf = (container: HTMLElement) => container.querySelector("[role=combobox]") as HTMLElement;
 
+/** The list with its rows in it, which a closed one does not have. */
+const hydrateOpen = async (node: ReactNode) => {
+  const view = await hydrate(node);
+  await click(triggerOf(view.container));
+  return view;
+};
+
 const press = async (container: HTMLElement, key: string) => {
   await act(async () => {
     triggerOf(container).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -117,7 +124,7 @@ describe("Select", () => {
 
 describe("Select options", () => {
   test("reads a label/value list whose first row carries a falsy value", async () => {
-    const { unmount } = await hydrate(
+    const { unmount } = await hydrateOpen(
       <Select<"wide" | null>
         value="wide"
         options={[
@@ -132,7 +139,7 @@ describe("Select options", () => {
   });
 
   test("reads a label/value list whose first row carries a falsy label", async () => {
-    const { unmount } = await hydrate(
+    const { unmount } = await hydrateOpen(
       <Select<"a" | "b">
         value="a"
         options={[
@@ -162,14 +169,14 @@ describe("Select options", () => {
   });
 
   test("still reads a bare value list", async () => {
-    const { unmount } = await hydrate(field());
+    const { unmount } = await hydrateOpen(field());
     expect(rowsOf().map((el) => el.textContent)).toEqual(["a", "b"]);
     unmount();
   });
 
   test("names an enum's values through its dictionary, and keeps a value it does not name", async () => {
     class Shade extends enumOf("selectTestShade", ["warm", "cool"] as const) {}
-    const { unmount } = await hydrate(
+    const { unmount } = await hydrateOpen(
       <Select<"warm" | "cool"> value="warm" options={Shade} onChange={() => undefined} />,
     );
     expect(rowsOf().map((el) => el.textContent)).toEqual(["Warm Tone", "cool"]);
@@ -180,7 +187,7 @@ describe("Select options", () => {
 describe("Select nullable", () => {
   test("clears the value from its own row", async () => {
     const writes: unknown[] = [];
-    const { unmount } = await hydrate(
+    const { unmount } = await hydrateOpen(
       <Select<"wide" | "tall" | null>
         nullable
         value="wide"
@@ -194,7 +201,7 @@ describe("Select nullable", () => {
   });
 
   test("offers no such row when it is not nullable", async () => {
-    const { unmount } = await hydrate(field());
+    const { unmount } = await hydrateOpen(field());
     expect(rowsOf()).toHaveLength(2);
     unmount();
   });
@@ -202,7 +209,7 @@ describe("Select nullable", () => {
 
 describe("Select value", () => {
   test("keeps the parent's value on screen when the parent refuses the change", async () => {
-    const { container, unmount } = await hydrate(
+    const { container, unmount } = await hydrateOpen(
       <Select<"a" | "b"> value="a" options={["a", "b"]} onChange={() => undefined} />,
     );
     await click(rowsOf()[1]?.firstElementChild ?? undefined);
@@ -244,7 +251,7 @@ describe("Select value", () => {
   });
 
   test("shows a spinner instead of the empty placeholder while the options load", async () => {
-    const { unmount } = await hydrate(
+    const { unmount } = await hydrateOpen(
       <Select<"a" | null> loading value={null} options={[]} onChange={() => undefined} />,
     );
     expect(panelOf()?.textContent).not.toContain("base.noOptions");
@@ -278,7 +285,7 @@ describe("Select search", () => {
   );
 
   test("keeps showing the selected value when the search filters it out", async () => {
-    const { container, unmount } = await hydrate(searchable());
+    const { container, unmount } = await hydrateOpen(searchable());
     await type(container, "bet");
     expect(rowsOf().map((el) => el.textContent)).toEqual(["beta"]);
     expect(triggerOf(container).textContent).toContain("alpha");
@@ -313,6 +320,7 @@ describe("Select search", () => {
     expect(rowsOf()).toHaveLength(1);
     await clickOutside();
     expect(container.querySelector("input")?.value).toBe("");
+    await click(triggerOf(container));
     expect(rowsOf()).toHaveLength(2);
     unmount();
   });
@@ -391,9 +399,120 @@ describe("Select keyboard", () => {
   });
 });
 
+describe("Select opened with a key", () => {
+  const many = Array.from({ length: 30 }, (_, idx) => ({ label: `Country ${idx}`, value: `c${idx}` }));
+  const activeOf = () => panelOf()?.querySelector('[data-active="true"]')?.textContent;
+  const openMany = async (value: string | null, options = many) => {
+    const writes: unknown[] = [];
+    const { container, unmount } = await hydrate(
+      <Select<string | null> nullable value={value} options={options} onChange={(next) => void writes.push(next)} />,
+    );
+    return { container, unmount, writes };
+  };
+
+  test("starts at the chosen row, so a second press leaves the value as it was", async () => {
+    for (const key of ["Enter", " ", "ArrowDown", "ArrowUp"]) {
+      const { container, writes, unmount } = await openMany("c15");
+      await press(container, key);
+      expect([key, activeOf()]).toEqual([key, "Country 15"]);
+      await press(container, key.startsWith("Arrow") ? "Enter" : key);
+      expect([writes, comboboxOf(container).getAttribute("aria-expanded")]).toEqual([[], "false"]);
+      unmount();
+    }
+  });
+
+  test("starts at the first option, past the row that clears, where the value is none of them", async () => {
+    const { container, writes, unmount } = await openMany("gone");
+    await press(container, "Enter");
+    expect(activeOf()).toBe("Country 0");
+    await press(container, "Enter");
+    expect(writes).toEqual(["c0"]);
+    unmount();
+  });
+
+  test("brings the chosen row into view, opened by a press too", async () => {
+    const seen: (string | null)[] = [];
+    const { scrollIntoView } = Element.prototype;
+    Element.prototype.scrollIntoView = function () {
+      seen.push(this.textContent);
+    };
+    try {
+      const { container, unmount } = await openMany("c15");
+      await click(triggerOf(container));
+      expect(seen).toEqual(["Country 15"]);
+      unmount();
+    } finally {
+      Element.prototype.scrollIntoView = scrollIntoView;
+    }
+  });
+
+  test("goes to the option whose name is typed, and one letter again and again walks them", async () => {
+    const { container, writes, unmount } = await openMany("c15");
+    for (const key of "country 2") await press(container, key);
+    expect(activeOf()).toBe("Country 20");
+    await press(container, "Enter");
+    expect(writes).toEqual(["c20"]);
+    unmount();
+
+    const fruits = ["Apple", "Banana", "Blueberry", "Cherry"].map((label) => ({ label, value: label }));
+    const letters = await openMany(null, fruits);
+    const walked: unknown[] = [];
+    for (const key of ["b", "b", "b"]) {
+      await press(letters.container, key);
+      walked.push(activeOf());
+    }
+    expect(walked).toEqual(["Banana", "Blueberry", "Banana"]);
+    letters.unmount();
+  });
+
+  test("takes none of several chosen values away", async () => {
+    const writes: unknown[] = [];
+    const { container, unmount } = await hydrate(
+      <Select<string, true> multiple value={["b"]} options={["a", "b"]} onChange={(next) => void writes.push(next)} />,
+    );
+    await press(container, "Enter");
+    await press(container, "Enter");
+    expect(writes).toEqual([]);
+    unmount();
+  });
+
+  test("a search of a nullable one goes to its first match, not to the row that clears", async () => {
+    const writes: unknown[] = [];
+    const { container, unmount } = await mountAsync(
+      <Select<string | null, false, true>
+        nullable
+        searchable
+        value="alpha"
+        options={["alpha", "beta"]}
+        onChange={(next) => void writes.push(next)}
+      />,
+    );
+    await type(container, "bet");
+    await press(container, "ArrowDown");
+    await press(container, "Enter");
+    expect(writes).toEqual(["beta"]);
+    unmount();
+  });
+});
+
+describe("Select closed", () => {
+  test("keeps no option in the page, before it is opened and once it has closed", async () => {
+    const { container, unmount } = await hydrate(field());
+    expect(panelOf()?.childElementCount).toBe(0);
+    await click(triggerOf(container));
+    expect(rowsOf()).toHaveLength(2);
+    await press(container, "Escape");
+    expect(rowsOf()).toHaveLength(2);
+    await waitFor(() => !rowsOf().length);
+    expect(panelOf()?.childElementCount).toBe(0);
+    expect(comboboxOf(container).getAttribute("aria-controls")).toBe(panelOf()?.id ?? null);
+    unmount();
+  });
+});
+
 describe("Select aria", () => {
   test("names the panel it controls and marks the selected option", async () => {
-    const { container, unmount } = await hydrate(field());
+    const { container, unmount } = await hydrateOpen(field());
     const trigger = triggerOf(container);
     expect(trigger.getAttribute("aria-haspopup")).toBe("listbox");
     expect(panelOf()?.getAttribute("role")).toBe("listbox");
