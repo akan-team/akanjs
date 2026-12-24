@@ -1,4 +1,4 @@
-import { safeRedirectPath, withRedirectQuery } from "@libs/shared/common";
+import { isDialable, safeRedirectPath, spellPhone, withRedirectQuery } from "@libs/shared/common";
 import {
   isBcryptHash,
   isPasswordMatch,
@@ -37,7 +37,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   nativeSsoPolicy: use<option.NativeSsoPolicy>(),
   ssoStarts: memory(Map, { of: cnst.SsoHandoff }),
   ssoCodes: memory(Map, { of: cnst.SsoHandoff }),
-  masterPhones: env(() => process.env.MASTER_PHONES?.split(",") ?? []),
+  masterPhones: env(() => process.env.MASTER_PHONES?.split(",").map(spellPhone) ?? []),
   masterPhoneCode: env(() => process.env.MASTER_PHONECODE),
   masterEmailCode: env(() => process.env.MASTER_EMAILCODE),
 })) {
@@ -154,7 +154,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   }
   private async assertPhoneOfUser(userId: string, phone: string) {
     const { phone: storedPhone } = (await this.userModel.User.pickById(userId, { phone: true })) as { phone?: string };
-    if (!storedPhone || storedPhone !== phone) throw new Err("user.error.invalidPhoneNumber");
+    if (!storedPhone || spellPhone(storedPhone) !== spellPhone(phone)) throw new Err("user.error.invalidPhoneNumber");
   }
   async setPasswordWithSignToken(userId: string, password: string, signToken: string) {
     if ((await this.challenge.consumeSignToken("password", signToken)) !== userId)
@@ -329,6 +329,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   // The code goes to the new number, so only its holder can move the account onto it.
   async requestPhoneCodeForChangePhone(userId: string, phone: string, hash: string) {
     const user = await this.userService.getActiveUser(userId);
+    if (!isDialable(phone)) throw new Err("user.error.invalidPhoneNumber");
     if (await this.userExistsHasPhone(phone)) throw new Err("user.error.phoneAlreadyExists");
     await this.registerPhoneCode(user.id, phone, "setPhoneInActiveUser", hash);
   }
@@ -353,7 +354,8 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   }
 
   // A text costs money and lands on someone's phone, so a number takes a bounded number of them a day.
-  private async registerPhoneCode(userId: string, phone: string, purpose: string, hash: string) {
+  private async registerPhoneCode(userId: string, typedPhone: string, purpose: string, hash: string) {
+    const phone = spellPhone(typedPhone);
     const user = await this.userModel.getUser(userId);
     if (!(await this.challenge.takeSendSlot("phoneCodeSends", phone, 10)))
       throw new Err("user.error.tooManyPhoneCodes");

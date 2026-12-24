@@ -324,9 +324,8 @@ describe("User Credentials", () => {
   });
 
   it("sends a sign-in code only to a number already on an account, and spends the sign token once", async () => {
-    const phone = process.env.MASTER_PHONES?.split(",")[1];
-    const phoneCode = process.env.MASTER_PHONECODE;
-    if (!phone || !phoneCode) return;
+    const [, phone = ""] = userSpec.testPhones;
+    const phoneCode = userSpec.testPhoneCode;
     await userSpec.getUserAgentWithPhone(1);
     const otherPhone = "010-9999-0000";
     await expect(fetch.requestPhoneCodeForSignin(otherPhone, "signin")).rejects.toThrow();

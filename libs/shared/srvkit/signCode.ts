@@ -1,5 +1,5 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
-import { foldAccountId } from "@libs/shared/common";
+import { foldAccountId, spellPhone } from "@libs/shared/common";
 import { dayjs } from "akanjs/base";
 import type { CacheDatabase } from "akanjs/document";
 
@@ -22,14 +22,19 @@ export class SignCode {
   // One live code per account and purpose: a new request replaces the old one instead of adding a second guess.
   async registerPhoneCode(userId: string, phone: string, purpose: string, phoneCode: string) {
     const slot = `${userId}:${purpose}`;
-    await this.#cache.set("phoneCode", slot, this.#digestOf("phoneCode", slot, phone, phoneCode), {
+    await this.#cache.set("phoneCode", slot, this.#digestOf("phoneCode", slot, spellPhone(phone), phoneCode), {
       expireAt: dayjs().add(3, "minute"),
     });
     await this.#cache.delete("codeTries", `phoneCode:${slot}`);
   }
   async isPhoneCodeValid(userId: string, phone: string, purpose: string, phoneCode: string) {
     const slot = `${userId}:${purpose}`;
-    return await this.#checkCode("phoneCode", slot, userId, this.#digestOf("phoneCode", slot, phone, phoneCode));
+    return await this.#checkCode(
+      "phoneCode",
+      slot,
+      userId,
+      this.#digestOf("phoneCode", slot, spellPhone(phone), phoneCode),
+    );
   }
   async countEmailSend(accountId: string, topic: "emailCodeSends" | "emailCodeResets" = "emailCodeSends") {
     const expireAt = dayjs().add(1, "hour");
