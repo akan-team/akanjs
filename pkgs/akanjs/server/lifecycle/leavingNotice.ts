@@ -10,14 +10,16 @@ export class LeavingNotice {
   static readonly #pollMs = 20;
   static readonly #defaultMs = 3_000;
 
-  static readonly #holdMs = 250;
-  static readonly #emptyTurns = 3;
-  static readonly #turnMs = 1;
+  /** How long nobody may have asked before the port closes; less and less of it is needed the longer that takes. */
+  static readonly #unaskedMs = 30;
+  static readonly #holdMs = 120;
+  //? A turn the machine had no time for says little about who is asking, so it counts for no more than this.
+  static readonly #turnMs = 5;
 
   readonly #forMs: number;
   #askedAt = 0;
   #asked = 0;
-  #held: PromiseWithResolvers<void> | null = null;
+  #held: Promise<void> | null = null;
 
   constructor(forMs: number) {
     this.#forMs = forMs;
@@ -34,7 +36,7 @@ export class LeavingNotice {
     return (async (...args: Parameters<H>) => {
       this.#askedAt = performance.now();
       this.#asked += 1;
-      await this.#held?.promise;
+      await this.#held;
       return LeavingNotice.#closing(await handle(...args));
     }) as unknown as H;
   }
@@ -60,25 +62,33 @@ export class LeavingNotice {
   }
 
   /**
-   * Runs `stop` with no request left unread. A port that closes resets the connections that reached it and were not
-   * accepted, and under load there always are some while the answers are worked out; so for these few milliseconds
-   * requests are only read, and answered right after.
+   * Runs `stop` once nobody has asked for a moment. A port that closes resets the connections whose request was not
+   * read yet, and under load there always are some while the answers are worked out; so for that moment requests are
+   * only read, and answered right after. A caller that takes longer than that between connecting and asking is still
+   * cut: before its first byte Linux tells this process of no connection.
    */
   async stopUnread(stop: () => void) {
-    const held = Promise.withResolvers<void>();
-    this.#held = held;
-    const until = performance.now() + LeavingNotice.#holdMs;
-    let turned = performance.now();
-    for (let empty = 0; empty < LeavingNotice.#emptyTurns && turned < until;) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.#held = promise;
+    //? Callers that know nothing of each other never pause together, and waiting for it would only hold them up.
+    const needed = (heldMs: number) => LeavingNotice.#unaskedMs * (1 - heldMs / LeavingNotice.#holdMs);
+    for (let unaskedMs = 0, heldMs = 0; unaskedMs < needed(heldMs);) {
       const asked = this.#asked;
-      await new Promise((resolve) => setImmediate(resolve));
-      const now = performance.now();
-      empty = asked === this.#asked && now - turned < LeavingNotice.#turnMs ? empty + 1 : 0;
-      turned = now;
+      const turnMs = await LeavingNotice.#turn();
+      heldMs += turnMs;
+      unaskedMs = asked === this.#asked ? unaskedMs + turnMs : 0;
     }
     stop();
     this.#held = null;
-    held.resolve();
+    resolve();
+  }
+
+  static async #turn() {
+    const since = performance.now();
+    await Bun.sleep(1);
+    //? Twice: Bun runs an immediate asked for from a timer before it looks at its sockets again.
+    for (let passes = 0; passes < 2; passes++) await new Promise((resolve) => setImmediate(resolve));
+    return Math.min(performance.now() - since, LeavingNotice.#turnMs);
   }
 
   static #closing(answer: Answer): Answer {
