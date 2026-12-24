@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { TrustedProxy } from "akanjs/common";
+import { PinnedTarget, type ResolvedAddress } from "../pinnedTarget";
 import { OAuthRedirect } from "./OAuthRedirect";
 import { OAuthRegistration } from "./OAuthRegistration";
 import type { OAuthClientRecord, OAuthRedirectPolicy } from "./oauthTypes";
@@ -34,8 +35,7 @@ export class OAuthClientIdMetadata {
     return !!url && url.protocol === "https:" && url.pathname !== "/" && !url.username && !url.password;
   }
 
-  // SSRF: fetch never shows the resolved address, so this judges the name; `resolvesPublicly` checks the addresses,
-  // and the DNS-rebinding window between that lookup and the fetch is left to the egress policy, as the draft says.
+  // SSRF: this judges the name alone; `fetch` then connects to an address it checked.
   static isFetchable(url: URL): boolean {
     const host = url.hostname.toLowerCase();
     if (url.port) return false;
@@ -46,12 +46,15 @@ export class OAuthClientIdMetadata {
 
   // Closes a public name parked on a private address, which `isFetchable` cannot see.
   static async resolvesPublicly(hostname: string, resolve: OAuthAddressLookup = OAuthClientIdMetadata.#lookup) {
-    try {
-      const addresses = await resolve(hostname);
-      return addresses.length > 0 && addresses.every(({ address }) => !TrustedProxy.isPrivateAddress(address));
-    } catch {
-      return false;
-    }
+    return (await OAuthClientIdMetadata.#publicAddressesOf(hostname, resolve)).length > 0;
+  }
+
+  static async #publicAddressesOf(
+    hostname: string,
+    resolve: OAuthAddressLookup = OAuthClientIdMetadata.#lookup,
+  ): Promise<ResolvedAddress[]> {
+    const addresses = await resolve(hostname).catch(() => []);
+    return addresses.some(({ address }) => TrustedProxy.isPrivateAddress(address)) ? [] : addresses;
   }
 
   static async fetch(
@@ -60,9 +63,12 @@ export class OAuthClientIdMetadata {
   ): Promise<OAuthClientIdMetadataResult | null> {
     const url = OAuthRedirect.parse(clientId);
     if (!url || !OAuthClientIdMetadata.isDocumentUrl(clientId) || !OAuthClientIdMetadata.isFetchable(url)) return null;
-    if (resolve !== false && !(await OAuthClientIdMetadata.resolvesPublicly(url.hostname, resolve))) return null;
-    const res = await fetchImpl(url, {
-      headers: { accept: "application/json" },
+    const addresses = resolve === false ? [] : await OAuthClientIdMetadata.#publicAddressesOf(url.hostname, resolve);
+    if (resolve !== false && !addresses.length) return null;
+    const target = PinnedTarget.of(url, addresses);
+    const res = await fetchImpl(target.url, {
+      headers: { accept: "application/json", ...target.headers },
+      ...(target.tls ? { tls: target.tls } : {}),
       // A redirect could re-point the fetch anywhere, including inward; the document lives where the id says.
       redirect: "error",
       signal: AbortSignal.timeout(OAuthClientIdMetadata.timeoutMs),

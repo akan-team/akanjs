@@ -76,6 +76,18 @@ describe("OAuthClientIdMetadata", () => {
     expect(await OAuthClientIdMetadata.fetch(clientId, { fetchImpl: fetching(badRedirect), resolve })).toBeNull();
   });
 
+  test("connects to the address it checked, under the name's own host and certificate", async () => {
+    await OAuthClientIdMetadata.fetch(clientId, { fetchImpl: fetching(document), resolve });
+    expect(fetching.last?.url).toBe("https://93.184.216.34/oauth/client.json");
+    expect(fetching.last?.options).toMatchObject({
+      headers: { accept: "application/json", host: "client.example.com" },
+      redirect: "error",
+      tls: { serverName: "client.example.com" },
+    });
+    await OAuthClientIdMetadata.fetch(clientId, { fetchImpl: fetching(document), resolve: false });
+    expect(fetching.last?.url).toBe(clientId);
+  });
+
   test("refuses a public name parked on a private address, and skips the lookup only when told to", async () => {
     const fetchImpl = fetching(document);
     for (const address of ["10.0.0.5", "127.0.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "0.0.0.0"])

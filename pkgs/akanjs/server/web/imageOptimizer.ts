@@ -349,8 +349,7 @@ export class ImageOptimizer {
     }
   }
 
-  //? Security: a pattern judges the name, not its addresses. Behind an egress proxy the proxy resolves the name and
-  //? may admit it by name alone, so there the fetch keeps it.
+  //? Security: a pattern judges the name, not its addresses.
   async #publicAddressesOf(url: URL): Promise<ResolvedAddress[]> {
     if (this.#config.dangerouslyAllowLocalIP) return [];
     const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -366,12 +365,7 @@ export class ImageOptimizer {
     }
     if (!addresses.length || addresses.some(({ address }) => TrustedProxy.isPrivateAddress(address)))
       throw new ImageOptimizerError(400, '"url" parameter is not allowed');
-    return isLiteral || ImageOptimizer.#hasEgressProxy(url) ? [] : addresses;
-  }
-
-  static #hasEgressProxy(url: URL): boolean {
-    const name = `${url.protocol.slice(0, -1)}_proxy`;
-    return !!(process.env[name] || process.env[name.toUpperCase()]);
+    return isLiteral ? [] : addresses;
   }
 
   async #getOptimizedImage(source: ImageSource, params: ParsedImageRequest): Promise<OptimizedImage> {

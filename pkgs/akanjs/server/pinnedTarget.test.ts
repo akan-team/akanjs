@@ -1,7 +1,24 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { PinnedTarget } from "./pinnedTarget";
 
+const proxyNames = ["https_proxy", "HTTPS_PROXY"] as const;
+const proxies = proxyNames.map((name) => process.env[name]);
+
 describe("PinnedTarget", () => {
+  afterEach(() => {
+    for (const [idx, name] of proxyNames.entries()) {
+      const before = proxies[idx];
+      if (before === undefined) delete process.env[name];
+      else process.env[name] = before;
+    }
+  });
+
+  test("keeps the name for an egress proxy, which resolves it itself", () => {
+    const url = new URL("https://img.example.com/a.png");
+    process.env.HTTPS_PROXY = "http://proxy.example.com:3128";
+    expect(PinnedTarget.of(url, [{ address: "93.184.216.34" }])).toEqual({ url, headers: {} });
+  });
+
   test("keeps the name for the Host header and the certificate while the url holds the address", () => {
     const { url, headers, tls } = PinnedTarget.of(new URL("https://img.example.com:8443/a.png?x=1"), [
       { address: "2606:4700::1" },
