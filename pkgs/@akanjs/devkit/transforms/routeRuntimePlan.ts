@@ -10,7 +10,6 @@ export interface RouteRuntimeWhy {
 export type RouteRuntimeKeep =
   | ({ rule: "reader"; path: string } & RouteRuntimeWhy)
   | { rule: "store-side"; file: string; message: string }
-  | { rule: "lazy"; file: string; asks: string }
   | { rule: "majority"; whole: number; others: number }
   | { rule: "asked" }
   | { rule: "unheld" }
@@ -71,7 +70,6 @@ export class RouteRuntimePlan {
       this.roots.map((root) => [root, [...this.closureOf(root)].flatMap((file) => graph.lazyImportsOf(file))]),
     );
     this.#keepReaders();
-    this.#keepAskers();
     this.#keepMajority(input.guess ?? true);
     this.#settle();
   }
@@ -118,13 +116,11 @@ export class RouteRuntimePlan {
       const said =
         keep.rule === "reader" || keep.rule === "store-side"
           ? { file: keep.file, ...("line" in keep && keep.line ? { line: keep.line } : {}), message: keep.message }
-          : keep.rule === "lazy"
-            ? { message: `asks with import() for ${keep.asks}, which keeps the whole runtime` }
-            : keep.rule === "not-smaller"
-              ? {
-                  message: `${keep.route} is ${keep.perModule} B loading per module and ${keep.whole} B with the whole runtime, a file counted as 1 KB more`,
-                }
-              : { message: ruleMessages[keep.rule] };
+          : keep.rule === "not-smaller"
+            ? {
+                message: `${keep.route} is ${keep.perModule} B loading per module and ${keep.whole} B with the whole runtime, a file counted as 1 KB more`,
+              }
+            : { message: ruleMessages[keep.rule] };
       const key = JSON.stringify([keep.rule, said]);
       const cause = causes.get(key) ?? { rule: keep.rule, ...said, entries: [], routes: [], chains: [] };
       causes.set(key, cause);
@@ -152,13 +148,14 @@ export class RouteRuntimePlan {
   #settle() {
     for (let size = -1; size !== this.keeps.size;) {
       size = this.keeps.size;
-      this.#keepAskers();
       this.#keepMajority(false);
       this.#keepAsked();
       this.#keepUnheld();
     }
   }
 
+  //? A file asked for by `import()` is a root too: kept, it stays as written and loads the whole runtime when that call
+  //? runs, so the page asking for it still loads per module.
   #keepReaders() {
     const { readsWhole, storeSide, nameOf } = this.#input;
     for (const root of this.roots) {
@@ -173,20 +170,6 @@ export class RouteRuntimePlan {
         if (!why) continue;
         this.keeps.set(root, { rule: "reader", path: file, ...why });
         break;
-      }
-    }
-  }
-
-  //? A module asked for by `import()` gets no entry of its own to load the whole runtime first, so its asker does.
-  #keepAskers() {
-    const { nameOf } = this.#input;
-    for (let more = this.roots; more.length > 0;) {
-      more = this.roots.filter(
-        (root) => !this.keeps.has(root) && this.#lazyOf.get(root)?.some((lazy) => this.keeps.has(lazy)),
-      );
-      for (const root of more) {
-        const asks = this.#lazyOf.get(root)?.find((lazy) => this.keeps.has(lazy)) ?? root;
-        this.keeps.set(root, { rule: "lazy", file: nameOf(root), asks: nameOf(asks) });
       }
     }
   }

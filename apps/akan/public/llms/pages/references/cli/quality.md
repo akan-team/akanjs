@@ -204,11 +204,9 @@ What Keeps A Page Whole
 
 Means, and what to change
 
-- [reader]: A file the entry imports reads `st`, `fetch`, `sig` or `cnst` by a name picked at run time, hands it on or re-exports it. Write the name out, assert the key as a name (`name as "memoList"`), or read the names where the object is. Pages with a `Load`, `Model`, `Data`, `Signal` or `Constant.Doc` component stay whole by design.
+- [reader]: A file the entry imports reads `st`, `fetch`, `sig` or `cnst` by a name picked at run time, hands it on or re-exports it. Write the name out, assert the key as a name (`name as "memoList"`), or read the names where the object is. Pages with a `Load`, `Model`, `Data`, `Signal` or `Constant.Doc` component stay whole by design. A file loaded with `import()` is an entry of its own: it loads the whole runtime when it is asked for, and the page asking for it still loads per module.
 
 - [store-side]: A store file imports the entry, and the stores the entry's code names cannot be told; the reason in parentheses is the read to fix, as for `[reader]`. Moving the component out of the store file's imports also clears it.
-
-- [lazy]: The entry loads another file with `import()`, and that file keeps the whole runtime. Fix the file it names, which has its own line in the report.
 
 - [asked]: Only files that keep the whole runtime load the entry with `import()`. Nothing to change in the entry: it loads per module once those files do.
 

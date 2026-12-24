@@ -132,7 +132,7 @@ export class RouteClientBuilder {
     const ssrBundle = await this.#buildSsrBundle(ssrEntries);
     const narrowed = routeRuntime
       ? await this.#buildNarrowed(entries, ssrEntries, routeRuntime, {
-          importsByModule: ssrBundle.graph.importsByModule,
+          importsByModule: ssrBundle.graph.shownByModule ?? ssrBundle.graph.importsByModule,
           entries: entries.map((entry) => path.resolve(entry)),
           entriesByRoute: this.#entriesByRoute,
         })

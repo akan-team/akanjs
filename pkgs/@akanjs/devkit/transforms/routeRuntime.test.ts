@@ -540,7 +540,7 @@ describe("a build planned over the bundle that loads the whole runtime everywher
     expect(everyWhole.target.takenFromPieces(whole)).toBeNull();
   });
 
-  test("keeps the whole runtime in an entry asking with `import()` for a file that needs every module, and in a file only such entries ask for", () => {
+  test("keeps the whole runtime in a file asked for with `import()` that needs every module, and in no entry asking for it", () => {
     const files = {
       [uiFile("Card")]: namingRead,
       [uiFile("Run")]: pickingRun,
@@ -550,11 +550,10 @@ describe("a build planned over the bundle that loads the whole runtime everywher
     const asking = { [uiFile("Card")]: [{ lazy: uiFile("Run") }, { lazy: uiFile("Side") }] };
     const entries = [uiFile("Card"), uiFile("Other")];
     const lazy = plan({ files, imports: asking, entries });
-    expect(lazy.kept).toEqual([uiFile("Card"), uiFile("Run"), uiFile("Side")]);
-    expect(lazy.piecesOf(uiFile("Other"))).toEqual(memoPieces);
-    const shared = plan({ files, imports: { ...asking, [uiFile("Other")]: [{ lazy: uiFile("Side") }] }, entries });
-    expect(shared.kept).toEqual([uiFile("Card"), uiFile("Run")]);
-    expect(shared.piecesOf(uiFile("Side"))).toEqual(tagPieces);
+    expect(lazy.kept).toEqual([uiFile("Run")]);
+    expect(lazy.piecesOf(uiFile("Run"))).toBe("as written");
+    expect(lazy.piecesOf(uiFile("Card"))).toEqual(memoPieces);
+    expect(lazy.piecesOf(uiFile("Side"))).toEqual(tagPieces);
   });
 
   test("gives a file a store file imports no store piece, and loads the stores its code names in each file outside importing it or naming that store", () => {
