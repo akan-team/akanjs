@@ -129,6 +129,29 @@ describe.skipIf(!ConformanceEnv.has("redis away", "redis"))("a Redis that is awa
     expect(await direct.llen(`${app}:mail:wait`)).toBe(2);
   });
 
+  test("a connection gone without a word is replaced as soon as a call has waited, ahead of the pulse", async () => {
+    const cache = await openCache();
+    await cache.set("t", "a", "x");
+    proxy.strand();
+    const from = performance.now();
+    expect((await codeOf(cache.get("t", "a"))).code).toBe("databaseUnreachable");
+    await until(async () => (await codeOf(cache.get("t", "a"))).code === "answered", everyMs);
+    expect(performance.now() - from).toBeLessThan(everyMs);
+  });
+
+  test("a Redis that hangs keeps its connection, which answers once it goes on", async () => {
+    const cache = await openCache();
+    const client = cache.getClient();
+    let closed = 0;
+    client.on("close", () => closed++);
+    proxy.freeze();
+    expect((await codeOf(cache.get("t", "a"))).code).toBe("databaseUnreachable");
+    await Bun.sleep(RedisLink.patienceMs * 2);
+    proxy.thaw();
+    await until(async () => (await codeOf(cache.get("t", "a"))).code === "answered");
+    expect(closed).toBe(0);
+  });
+
   describe("gone without a word", () => {
     beforeEach(() => {
       RedisPulse.everyMs = 100;
