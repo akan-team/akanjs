@@ -26,5 +26,8 @@ describe.skipIf(!enabled)("what a person does before hydration, in a browser und
     expect(run.typedLive).toBe("typed live");
     expect(run.beforeChunk.log).toEqual([]);
     expect(run.afterChunk.log).toEqual(["late"]);
+    expect(run.typedLate).toEqual({ value: "typed early", state: "typed early" });
+    expect(run.typedOn).toEqual({ value: "typed early and on", state: "typed early and on" });
+    expect(run.draft).toEqual({ value: "kept new", state: "kept new" });
   }, 60_000);
 });

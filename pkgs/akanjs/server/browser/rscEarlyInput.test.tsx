@@ -17,6 +17,7 @@ beforeAll(async () => {
 });
 
 const serve = (body?: string) => {
+  document.documentElement.removeAttribute("data-late");
   document.documentElement.innerHTML = html.slice(html.indexOf("<head>"), html.lastIndexOf("</html>"));
   if (body) document.body.innerHTML = body;
   globalThis.earlyInputLog = [];
@@ -36,9 +37,28 @@ const held = () => [...(globalThis.__AKAN_EARLY_INPUT__?.held.keys() ?? [])].map
 afterEach(async () => {
   globalThis.__AKAN_EARLY_INPUT__?.stop();
   globalThis.__AKAN_EARLY_INPUT__ = undefined;
+  globalThis.earlyInputChunk = undefined;
   await act(async () => root?.unmount());
   root = undefined;
 });
+
+const trusted = (element: Element, event: Event) => {
+  Object.defineProperty(event, "isTrusted", { value: true });
+  element.dispatchEvent(event);
+};
+const press = (id: string) =>
+  act(async () => trusted(at(id), new MouseEvent("click", { bubbles: true, cancelable: true })));
+const holdChunk = () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  globalThis.earlyInputChunk = promise;
+  return () =>
+    act(async () => {
+      resolve();
+      await promise;
+      await new Promise((settled) => setTimeout(settled, 5));
+    });
+};
+const pastRetry = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 250)));
 
 describe("the early input recorder", () => {
   test("keeps a press the browser does nothing for, and leaves the browser what it does itself", () => {
@@ -67,6 +87,14 @@ describe("the early input recorder", () => {
     at("closes").click();
     expect(sent).toContain("sends");
     expect(held()).toEqual(["button", "row", "loose", "anchor"]);
+  });
+
+  test("takes two presses on one focusable row for one, whichever part of it is hit", () => {
+    serve(
+      '<div id="row" tabindex="0"><i id="icon"></i><b id="words"></b></div><div><i id="one"></i><b id="two"></b></div>',
+    );
+    for (const id of ["icon", "words", "one", "two"]) at(id).click();
+    expect(held()).toEqual(["row", "one", "two"]);
   });
 
   test("lets a listener outside React hear a kept press only when it is replayed", async () => {
@@ -137,6 +165,39 @@ describe("RscEarlyInput", () => {
     await goLive();
     expect(log()).toEqual([]);
     at("other").click();
+    expect(log()).toEqual(["other"]);
+  });
+
+  test("replays a press on a part that comes later once it is there", async () => {
+    serve();
+    const chunkCame = holdChunk();
+    await goLive();
+    await press("late");
+    expect(log()).toEqual([]);
+    await chunkCame();
+    await pastRetry();
+    expect(log()).toEqual(["late"]);
+  });
+
+  test("counts a press once when the same control is pressed again before the first is replayed", async () => {
+    serve();
+    const chunkCame = holdChunk();
+    await goLive();
+    await press("late");
+    await chunkCame();
+    await press("late");
+    await pastRetry();
+    expect(log()).toEqual(["late"]);
+  });
+
+  test("forgets a press still waiting once another one was answered", async () => {
+    serve();
+    const chunkCame = holdChunk();
+    await goLive();
+    await press("late");
+    await press("other");
+    await chunkCame();
+    await pastRetry();
     expect(log()).toEqual(["other"]);
   });
 });
