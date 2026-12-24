@@ -1,11 +1,12 @@
 import type { Changes, Database, SQLQueryBindings, Statement } from "bun:sqlite";
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
-import type { AkanSqlClient, AkanSqlStatement } from "../types";
+import type { AkanSqlClient, AkanSqlStatement, TransactionContext } from "../types";
+import { SqliteFailure } from "./sqliteFailure";
 import { SqliteWriteLine } from "./sqliteWriteLine";
 
 /** The open transaction the calling context runs in, which holds the write line. */
-export type SqliteWriter = () => object | undefined;
+export type SqliteWriter = () => Pick<TransactionContext, "failure"> | undefined;
 
 /** The connection a read from the calling context runs on; `null` for the one the statement was prepared on. */
 export type SqliteReader = () => Database | null;
@@ -24,6 +25,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
   #onReader: { reader: Database; statement: Statement } | null = null;
   constructor(
     readonly sql: string,
+    private readonly db: Database,
     private readonly statement: Statement,
     private readonly line: SqliteWriteLine,
     private readonly writerOf: SqliteWriter = noTransaction,
@@ -57,6 +59,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
   async #execute<T>(params: unknown[], use: (statement: Statement) => T, rowsOf: (result: T) => number) {
     const askedAt = performance.now();
     const owner = this.#reads ? undefined : this.writerOf();
+    if (owner?.failure) throw owner.failure;
     let waited = false;
     for (let turn = this.#reads ? null : this.line.turn(owner); turn; turn = this.line.turn(owner)) {
       waited = true;
@@ -78,13 +81,21 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     try {
       return attempt();
     } catch (error) {
-      if (!SqliteWriteLine.isLocked(error)) throw error;
+      if (!SqliteWriteLine.isLocked(error)) throw this.#failed(error);
       waited = true;
       if (this.#reads) return await this.line.outwaitRead(attempt, askedAt);
       return await this.line.outwait(attempt, { owner, askedAt });
     } finally {
       StatementProbe.sent(this, params, ms, waited ? startedAt - askedAt : 0, rows);
     }
+  }
+
+  //? On a full or failing disk SQLite may take the whole transaction back, and each write after it would be stored alone.
+  #failed(error: unknown) {
+    const failure = SqliteFailure.of(error);
+    const writer = this.writerOf();
+    if (writer && failure !== error && !this.db.inTransaction) writer.failure ??= failure;
+    return failure;
   }
 
   #read<T>(use: (statement: Statement) => T) {
@@ -120,6 +131,7 @@ export class BunSqliteClient implements AkanSqlClient {
   prepare(sql: string): AkanSqlStatement {
     return new BunSqliteStatement(
       sql,
+      this.db,
       this.db.query(sql),
       this.line,
       this.writerOf,

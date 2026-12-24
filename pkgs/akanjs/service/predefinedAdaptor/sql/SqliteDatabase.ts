@@ -13,6 +13,7 @@ import { defaultSqliteFile } from "../sqlitePath";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentStores } from "./DocumentStores";
 import { BunSqliteClient } from "./driver/bunSqlite";
+import { SqliteFailure } from "./driver/sqliteFailure";
 import { SqliteWriteLine } from "./driver/sqliteWriteLine";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
@@ -291,6 +292,7 @@ export class SqliteDatabase
           StatementProbe.sent(SqliteDatabase.#begin, [], 0, performance.now() - askedAt, 0);
           try {
             const value = await fn();
+            if (context.failure) throw context.failure;
             const committedFrom = performance.now();
             const committed = this.#line.run(() => this.#db.run("COMMIT"), { owner: context, askedAt: committedFrom });
             if (committed) await committed;
@@ -298,7 +300,7 @@ export class SqliteDatabase
             return value;
           } catch (err) {
             if (this.#db.inTransaction) this.#db.run("ROLLBACK");
-            throw err;
+            throw SqliteFailure.of(err);
           }
         });
       } finally {
