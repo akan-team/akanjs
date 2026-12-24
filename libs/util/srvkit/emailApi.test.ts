@@ -119,6 +119,19 @@ describe("EmailApi recipient validation before a send", () => {
   });
 });
 
+describe("EmailApi password reset", () => {
+  const linksOf = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
+
+  it("links its button to the sign-in page it is told, and shows none when told no page", () => {
+    const mailed = EmailApi.getHtmlContent("a@client.test", "pw", "svc.test", 'https://svc.test/signin?a=1&b="2"');
+    expect(linksOf(mailed)).toEqual(["https://svc.test/signin?a=1&amp;b=&quot;2&quot;"]);
+    expect(mailed).toContain("Login to svc.test");
+    const linkless = EmailApi.getHtmlContent("a@client.test", "pw", "svc.test");
+    expect(linksOf(linkless)).toEqual([]);
+    expect(linkless).not.toContain("Login to");
+  });
+});
+
 describe("EmailApi sender", () => {
   const auth = { user: "smtp-login@relay.test", pass: "standin" };
   const sendWith = async (options: EmailApiOptions) => {

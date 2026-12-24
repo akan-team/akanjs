@@ -44,7 +44,12 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
       (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
     );
   }
-  static getHtmlContent(rawId: string, rawPassword: string, rawServiceName: string) {
+  static #signinButton(serviceName: string, signinUrl: string) {
+    return `<div style="text-align: center; margin: 30px 0;">
+                                <a href="${EmailApi.#escapeHtml(signinUrl)}" style="background-color: #2B6CB0; color: #ffffff; padding: 12px 25px; text-decoration: none; border-radius: 5px; display: inline-block; font-weight: bold;">Login to ${serviceName}</a>
+                            </div>`;
+  }
+  static getHtmlContent(rawId: string, rawPassword: string, rawServiceName: string, signinUrl?: string) {
     const id = EmailApi.#escapeHtml(rawId);
     const password = EmailApi.#escapeHtml(rawPassword);
     const serviceName = EmailApi.#escapeHtml(rawServiceName);
@@ -90,9 +95,7 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
 
                             <p style="margin: 0 0 20px 0; color: #dc3545; font-weight: bold;">⚠️ Please change your password immediately after logging in.</p>
 
-                            <div style="text-align: center; margin: 30px 0;">
-                                <a href="#" style="background-color: #2B6CB0; color: #ffffff; padding: 12px 25px; text-decoration: none; border-radius: 5px; display: inline-block; font-weight: bold;">Login to ${serviceName}</a>
-                            </div>
+                            ${signinUrl ? EmailApi.#signinButton(serviceName, signinUrl) : ""}
 
                             <p style="margin: 0; font-size: 14px; color: #666;">
                                 Need help? Contact our support team or visit our help center.<br>
@@ -203,8 +206,14 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
       replyTo: { name, address },
     });
   }
-  async sendPasswordResetMail(to: string, password: string, serviceName: string, from = this.sender) {
-    const html = EmailApi.getHtmlContent(to, password, serviceName);
+  async sendPasswordResetMail(
+    to: string,
+    password: string,
+    serviceName: string,
+    from = this.sender,
+    signinUrl?: string,
+  ) {
+    const html = EmailApi.getHtmlContent(to, password, serviceName, signinUrl);
     return await this.sendMail({ to, subject: "Password Reset", html, from });
   }
   static getVerificationCodeHtml(rawCode: string, rawServiceName: string) {

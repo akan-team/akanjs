@@ -217,6 +217,30 @@ describe("User Credentials", () => {
     expect((await (fetch.clone() as typeof sharedFetch).signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
   });
 
+  it("resets a dormant member's password by code and by temporary password, and a restricted member's by neither", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const { userModel } = userService;
+    const accountId = userSpec.testEmail();
+    const userId = await signupWithPassword(accountId, sample.string({ length: 12 }));
+    await userService.dormantUser(userId);
+    const mailed = sample.string({ length: 16 });
+    await userModel.signChallenge.setResetPassword(userId, mailed);
+    expect((await fetch.signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
+    await fetch.resetPassword(accountId);
+    expect(await userModel.signChallenge.isResetable(userId)).toBe(false);
+    await fetch.requestEmailCodeForResetPassword(accountId);
+    const signToken = await fetch.verifyEmailCodeForResetPassword(accountId, userSpec.testEmailCode ?? "");
+    const nextPassword = sample.string({ length: 12 });
+    expect(await fetch.resetPasswordWithSignToken(accountId, nextPassword, signToken)).toBe(true);
+    expect((await fetch.signinWithPassword(accountId, nextPassword)).jwt).toBeTruthy();
+
+    await adminAgent.fetch.restrictUser(userId, "spam", dayjs().add(1, "day"));
+    await fetch.requestEmailCodeForResetPassword(accountId);
+    await expect(fetch.verifyEmailCodeForResetPassword(accountId, userSpec.testEmailCode ?? "")).rejects.toThrow(
+      /invalidEmailCode/,
+    );
+  });
+
   it("answers a reset for an unknown account, or one asked again within three minutes, as sent", async () => {
     expect(await fetch.resetPassword(userSpec.testEmail())).toBe(true);
     const accountId = userSpec.testEmail();
