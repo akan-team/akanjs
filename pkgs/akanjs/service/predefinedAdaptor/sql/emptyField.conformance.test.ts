@@ -13,6 +13,7 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { sqliteSince } from "../../../test/sqliteSince";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { SqliteDatabase } from "./SqliteDatabase";
@@ -155,8 +156,7 @@ const describeDriver = (kind: SqlDriverKind) => {
     test("a page of rows whose field is empty comes out of the index in its order", async () => {
       const plan = await planOf(() => store.find(q.empty("note"), { sort: { createdAt: -1 }, limit: 5 }));
       if (onPostgres) expect(plan).not.toMatch(/(?<!Incremental )Sort {2}\(/);
-      else if (ConformanceEnv.sqliteSince("3.46.0"))
-        expect(plan).not.toMatch(/TEMP B-TREE FOR (?:ORDER BY|RIGHT PART)/);
+      else if (sqliteSince("3.46.0")) expect(plan).not.toMatch(/TEMP B-TREE FOR (?:ORDER BY|RIGHT PART)/);
       else expect(plan).not.toContain("TEMP B-TREE FOR ORDER BY");
       expect(plan).toContain("emptyConf_removedAt_note_createdAt");
     });
