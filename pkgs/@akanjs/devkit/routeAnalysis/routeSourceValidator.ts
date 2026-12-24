@@ -1,9 +1,10 @@
 import { GENERATED_ROOT_LAYOUT_EXPORTS, getRouteExports } from "akanjs/common";
 import ts from "typescript";
+import { DevOnlyConfig } from "./devOnlyConfig";
 
 /** What the build needs out of a route module without evaluating it. */
 export interface RouteSourceInfo {
-  /** `.config({ devOnly: true })` on the chain, read straight off the AST. */
+  /** `.config({ devOnly: true })` anywhere on the chain, read straight off the AST. */
   devOnly: boolean;
   chain: RouteSourceChain;
 }
@@ -126,7 +127,7 @@ export class RouteSourceValidator {
         );
       if (!ts.isExportAssignment(statement) || statement.isExportEquals) continue;
       const walked = RouteSourceValidator.#walkChain(RouteSourceValidator.unwrapExpression(statement.expression));
-      return walked ? RouteSourceValidator.#chainOf(walked.kind, walked.stages, filePath) : null;
+      return walked ? RouteSourceValidator.#chainOf(walked.kind, walked.stages, sourceFile, filePath) : null;
     }
     return null;
   }
@@ -180,7 +181,13 @@ export class RouteSourceValidator {
     );
   }
 
-  static #chainOf(kind: RouteSourceChain["kind"], stages: RouteChainStage[], filePath: string) {
+  static #chainOf(
+    kind: RouteSourceChain["kind"],
+    stages: RouteChainStage[],
+    sourceFile: ts.SourceFile,
+    filePath: string,
+  ) {
+    const config = new DevOnlyConfig(sourceFile, filePath);
     const params: string[] = [];
     const apps: string[] = [];
     const search: string[] = [];
@@ -203,8 +210,7 @@ export class RouteSourceValidator {
       else if (stage.name === "search") {
         const first = stage.args[0];
         if (first && ts.isStringLiteralLike(first)) search.push(first.text);
-      } else if (stage.name === "config")
-        devOnly = RouteSourceValidator.#devOnlyOf(RouteSourceValidator.unwrapExpression(stage.args[0]), filePath);
+      } else if (stage.name === "config") devOnly = config.isDevOnly(stage.args[0]) || devOnly;
     }
     return { kind, params, prompt, apps, search, guarded, devOnly };
   }
@@ -228,23 +234,6 @@ export class RouteSourceValidator {
       throw new Error(
         `[route-convention] ${filePath} sits under [${undeclared}] but declares no .param("${undeclared}") — a page reads only what it declares`,
       );
-  }
-
-  static #devOnlyOf(config: ts.Expression | undefined, filePath: string): boolean {
-    if (!config || !ts.isObjectLiteralExpression(config)) return false;
-    for (const property of config.properties) {
-      if (!ts.isPropertyAssignment(property)) continue;
-      const name = property.name;
-      const key = ts.isIdentifier(name) ? name.text : ts.isStringLiteral(name) ? name.text : null;
-      if (key !== "devOnly") continue;
-      const value = RouteSourceValidator.unwrapExpression(property.initializer);
-      if (value?.kind === ts.SyntaxKind.TrueKeyword) return true;
-      if (value?.kind === ts.SyntaxKind.FalseKeyword) return false;
-      throw new Error(
-        `[route-convention] devOnly must be a literal true or false in ${filePath} — the build reads it without evaluating the module`,
-      );
-    }
-    return false;
   }
 
   static unwrapExpression(expression?: ts.Expression): ts.Expression | undefined {
