@@ -85,7 +85,7 @@ jobs:
         run: bun test --isolate ./infra/lint
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance && bun run audit:deps
+        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/browserFloor && bun run audit:deps
       - name: Helm chart and the deploy pipeline
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/chart ./infra/test/pipeline
@@ -421,6 +421,9 @@ jobs:
         run: bun infra/test/runBuiltApp.ts dist/apps/minimal / /en/explore
       - if: ${{ !cancelled() }}
         run: bun run runAkan build akan --fast --check-budget
+      - name: Browser floor
+        if: ${{ !cancelled() }}
+        run: bun run testBrowserFloor
 
   sync:
     name: Sync is clean

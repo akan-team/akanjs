@@ -937,8 +937,9 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 그 한 줄을 고쳐 16을 지키는 대신 바닥을 올렸다. iOS 18은 iOS 17이 도는 모든 기기(XR·XS 이후)를 받으므로, 못 올라오는 것은
   iOS 16에서 끝난 아이폰 8·8 Plus·X뿐이다. 운영 세션(최근 30일, 866계정)에 18.4 미만은 0이었지만, 그 버전은 로그인이 안 되므로 그 수는 근거가 못 된다.
 - 아래 "iOS 16" 절의 `#available` 분기(16.4·17·17.4·17.5)는 이제 항상 참이다. 동작에 영향이 없어 그대로 두었다.
-- "페이지 JS는 Safari 15.4 API까지만"은 "Safari 18.4 API까지"로 읽는다.
-- 브라우저로 여는 웹 화면은 이 바닥이 막아 주지 않는다. Safari 18.4 미만에서는 같은 오류가 그대로 난다.
+- 페이지 JS의 바닥은 브라우저로 여는 웹 화면이 정한다: Safari 16.4, Chrome 111, Firefox 128(`BROWSER_FLOOR`,
+  `@akanjs/devkit/frontendBuild/browserFloor.ts`). 2026-12-25에 그 한 줄과 같은 종류의 호출을 고쳤고, 빌드한 페이지 파일이
+  바닥에 없는 내장 기능을 쓰면 `bun run testBrowserFloor`가 CI에서 실패한다. 셸의 바닥(18.4, 122)은 그대로다.
 - Android는 같은 날 `android.minWebViewVersion` 기본과 하한을 94에서 122로 올렸다(`MIN_WEBVIEW`). 이터레이터 헬퍼가 WebView 122부터라, 그 아래 기기는 깨진 로그인 화면 대신 셸의 "Android System WebView 업데이트" 화면을 본다. `MIN_SDK` 29는 그대로다.
 
 ### 최소 OS: iOS 16, Android 10 (akanjs 준비 O1-1, 2026-09-26)

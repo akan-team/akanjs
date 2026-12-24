@@ -30,6 +30,7 @@ import {
   rscRedirectRowGuard,
 } from "../shared/rscHttp";
 import { rscBodyOf, RscSilence } from "./rscBody";
+import { chunkImportOf } from "./rscChunkImport";
 import { normalizeHref, pageKeyOf, RscClientCache, withoutHash } from "./rscClientCache";
 import {
   type ChunkNavigation,
@@ -83,7 +84,7 @@ declare global {
 
 //? Under 'strict-dynamic' a chunk may be imported by a script another script added, as this module is, and not by
 //? the document's inline bootstrap, whose loader therefore imports through this.
-globalThis.__AKAN_IMPORT__ = (id) => import(id);
+globalThis.__AKAN_IMPORT__ = chunkImportOf((id) => import(id));
 
 type RscCacheNode = RscNavigationCacheNode<RscThenable>;
 type RscSegmentCacheNode = AkanSegmentCacheNode<RscThenable>;

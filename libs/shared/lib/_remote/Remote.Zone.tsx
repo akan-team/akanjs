@@ -46,7 +46,7 @@ export const Screen = ({ className, url, tool, args, href, drawn = true, height 
   const { l } = usePage();
   const card = useRef<HTMLDivElement>(null);
   const [html, setHtml] = useState<string | null>(drawn ? null : "");
-  const host = URL.parse(url)?.host ?? url;
+  const host = RemoteLink.hostOf(url);
   const link = RemoteLink.of(href, url);
   const argsKey = JSON.stringify(args);
   useEffect(() => {
@@ -108,7 +108,7 @@ export const View = ({ className, url, tool, args, uri, href, height = 360 }: Vi
   const frame = useRef<HTMLIFrameElement>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [size, setSize] = useState(height);
-  const host = URL.parse(url)?.host ?? url;
+  const host = RemoteLink.hostOf(url);
   const link = RemoteLink.of(href, url);
   const argsKey = JSON.stringify(args);
   useEffect(() => {

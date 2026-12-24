@@ -93,6 +93,8 @@ How soon the user can type, click or filter. Only hydrated islands move this, an
 
 **A replayed press is no user gesture.** The browser may refuse a file picker, a popup or a clipboard write it asks for, so keep the control on screen for a second press.
 
+A page runs in Safari 16.4, Chrome 111, Firefox 128 and later, the browsers Tailwind CSS 4 needs.
+
 Send the shell first, stream the rest
 
 A page does not have to wait for every query before it sends anything. fetch.init<Model><Suffix>, fetch.view<Model> and fetch.edit<Model> can be used in two ways, and the choice decides where the data lands:

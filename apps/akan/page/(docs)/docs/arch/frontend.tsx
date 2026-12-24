@@ -686,6 +686,12 @@ export default page()
                 })}
               </li>
             </ul>
+            <div>
+              {l.trans({
+                en: "A page runs in Safari 16.4, Chrome 111, Firefox 128 and later, the browsers Tailwind CSS 4 needs.",
+                ko: "페이지는 Tailwind CSS 4가 요구하는 Safari 16.4, Chrome 111, Firefox 128 이상에서 동작합니다.",
+              })}
+            </div>
 
             <Docs.SubSubTitle>
               {l.trans({ en: "Send the shell first, stream the rest", ko: "셸을 먼저 보내고, 나머지는 스트리밍" })}

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { enumOf, Int } from "akanjs/base";
+import { becomeOlderBrowser } from "../test/olderBrowser.fixture";
 import { ConstantRegistry } from "./constantRegistry";
 import { via } from "./via";
 
@@ -317,5 +318,15 @@ describe("RefNameClaims", () => {
       "lib",
     );
     expect(() => ConstantRegistry.assertConsistentRefNames()).not.toThrow();
+  });
+
+  test("registers without an origin in a browser that gives an object no stack", () => {
+    const putBack = becomeOlderBrowser();
+    try {
+      const Turn = via((field) => ({ text: field(String) }));
+      expect(ConstantRegistry.buildScalar("unsitedTurn", Turn, {}).model).toBe(Turn as never);
+    } finally {
+      putBack();
+    }
   });
 });

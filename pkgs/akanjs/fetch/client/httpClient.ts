@@ -448,7 +448,9 @@ export class HttpClient {
     } catch (error) {
       if (signal?.aborted) throw this.abortError(signal);
       // A caller's own abort stays an `AbortError`; `AbortSignal.timeout`'s `TimeoutError` is this client giving up.
-      if (error instanceof Error && error.name === "TimeoutError") throw this.#timeoutError();
+      //? Chrome before 124 and Safari 16.4 reject with an `AbortError` for both; the signal's reason tells them apart.
+      const isTimedOut = !!init.signal && AbortSignals.isTimeout(init.signal);
+      if (isTimedOut || (error instanceof Error && error.name === "TimeoutError")) throw this.#timeoutError();
       if (error instanceof Error && error.name === "AbortError") throw error;
       throw this.#transportFailure(url, { error: serverUnreachableKey, details: String(error) }, 503);
     }
@@ -566,7 +568,8 @@ export class HttpClient {
         });
       else searchParams.set(arg.name, String(argValue));
     });
-    const searchPath = searchParams.size > 0 ? `?${searchParams.toString()}` : "";
+    const search = searchParams.toString();
+    const searchPath = search ? `?${search}` : "";
     const paramedPath = path.replace(/:(\w+)/g, (match, p1) => {
       const value = argMap.get(p1);
       return value === null || value === undefined ? match : encodeURIComponent(String(value));
