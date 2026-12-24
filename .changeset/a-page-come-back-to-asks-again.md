@@ -11,3 +11,6 @@ Back and Forward pressed in quick succession on a busy phone no longer end on a 
 
 A link tapped while a Back still plays the page's leave opens as soon as its page is drawn, and a further Back leads to
 the page the first one led to. It used to open two seconds late, over the page that had left.
+
+A tab left and come back to in one step, as when an app replaces the page twice at once, is no longer taken for one on
+its way: what waited for that move to end waited for ever.

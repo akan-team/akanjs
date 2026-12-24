@@ -243,7 +243,8 @@ export const useCsrValues = (rootRouteGuide: RouteGuide, pathRoutes: PathRoute[]
     pageContentRef: refs.pageContentRef,
   });
   const navigation = useCsrNavigation({ viewport, slots, setTransitionPageStateSnapshot, refs, nav, frame, keyboard });
-  useLayoutEffect(() => CsrPendingNavigation.drawn(nav.location), [nav.location]);
+  //? At every render: a move off a page and back to it in one step leaves the location React holds the same.
+  useLayoutEffect(() => CsrPendingNavigation.drawn(nav.location));
   useCsrRenderTrace({ viewport, frameSlots: slots.frameSlots, refs, nav, frame, keyboard });
   const router = useCsrRouter({ refs, nav, navigation });
   useSyncNavigation({

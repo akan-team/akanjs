@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 let { client, close: closeFrame, drawnWithin, elapse, mountFrame } = {} as CsrFrame;
 beforeAll(
@@ -446,6 +447,22 @@ describe("a visitor sent about while a guard runs", () => {
       expect([frame.stack(), prevLocation?.pathname]).toEqual([["/en/feed", "/en/news"], "/en/feed"]);
       await closeFrame();
     }
+  });
+
+  test("a tab left and come back to in one step is no longer on its way", async () => {
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed", cache: true },
+      { segment: "home", cache: true },
+    ]);
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(1000);
+    await act(async () => {
+      client.router.replace("/feed");
+      client.router.replace("/home");
+    });
+    await drawnWithin(1000);
+    expect(frame.text()).toBe("home");
+    expect(CsrPendingNavigation.target()).toBeUndefined();
   });
 
   test("a page the browser's Forward returns to before React saw it leave asks the guard given up on the way", async () => {
