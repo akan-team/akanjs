@@ -1,6 +1,7 @@
 "use client";
 import { debugFrame } from "akanjs/client";
 import { appState, isAkanNativeError, isNativeApp, isNativeShell, updates } from "akanjs/client/native";
+import { LineReturn } from "akanjs/common";
 
 interface ShownPage {
   /** Rejects when a module of the page or its layouts cannot load. */
@@ -35,6 +36,8 @@ export class NativeUpdates {
   static #broken = false;
   #lastCheckAt = 0;
   #checking = false;
+  //? By no timer: a bundle that fails to install would be downloaded again and again.
+  readonly #line = new LineReturn(() => void this.check(), { timedAttempts: 0 });
 
   //? A dev build loads its pages through the dev gateway, where a downloaded bundle would only shadow the edited one.
   static get #devBuild() {
@@ -92,6 +95,7 @@ export class NativeUpdates {
     });
     return () => {
       window.clearTimeout(first);
+      this.#line.settle();
       stop();
     };
   }
@@ -104,9 +108,12 @@ export class NativeUpdates {
       const found = await updates.check();
       debugFrame("updates.check", { available: found.available, bundle: found.bundle });
       if (found.available) await updates.download();
+      this.#line.settle();
     } catch (error) {
       //? NOT_FOUND is a channel nothing was published to yet, which is not a failure worth a line.
-      if (!isAkanNativeError(error, "NOT_FOUND")) debugFrame("updates.check.failed", { error: String(error) });
+      if (isAkanNativeError(error, "NOT_FOUND")) return;
+      debugFrame("updates.check.failed", { error: String(error) });
+      this.#line.owe();
     } finally {
       this.#checking = false;
     }

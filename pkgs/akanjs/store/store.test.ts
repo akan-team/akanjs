@@ -2781,7 +2781,7 @@ describe("live sync store action", () => {
       signal.rooms[0].onResync?.();
       await new Promise((resolve) => setTimeout(resolve, 5));
       const [asked] = signal.calls.storeTestItemListByTitle.mock.calls as unknown[][];
-      expect(asked?.at(-1)).toMatchObject({ retry: { attempts: 6 } });
+      expect(asked?.at(-1)).toMatchObject({ untilAnswered: true });
       expect(warn).toHaveBeenCalledTimes(1);
       const initAt = (instance.get().storeTestItemInitAtByTitle as Date).getTime();
       expect(liveState(instance).staleAt).toBeGreaterThan(initAt);

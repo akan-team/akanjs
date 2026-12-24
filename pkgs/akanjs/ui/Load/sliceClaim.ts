@@ -128,7 +128,8 @@ export class SliceClaim {
     const { queryArgs, page, limit, sort, insight } = view;
     const storeDo = st.do as unknown as { [key: string]: (form: object) => Promise<void> };
     st.set({ [this.names.isCumulativeOfModel]: false });
-    void storeDo[this.names.refreshModel]({ invalidate: true, queryArgs, page, limit, sort, insight }).finally(() => {
+    const form = { invalidate: true, untilAnswered: true, queryArgs, page, limit, sort, insight };
+    void storeDo[this.names.refreshModel](form).finally(() => {
       if (holder.restoring === target) holder.restoring = null;
     });
   }

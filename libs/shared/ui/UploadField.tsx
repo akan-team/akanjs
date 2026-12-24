@@ -1,5 +1,6 @@
 "use client";
 import { type cnst, fetch, msg } from "@libs/shared/client";
+import { untilAnswered } from "@libs/util/common";
 import { Upload } from "@libs/util/ui";
 import { cn } from "akanjs/client";
 import type { ProtoLightFile } from "akanjs/constant";
@@ -15,7 +16,9 @@ const useUploadPoll = <T extends cnst.LightFile>(files: T[], onUpdate: (updatedF
   useInterval(async () => {
     const uploadingFiles = files.filter((file) => file.status === "uploading");
     if (!uploadingFiles.length) return;
-    onUpdate(await Promise.all(uploadingFiles.map(async (file) => (await fetch.file(file.id)) as unknown as T)));
+    onUpdate(
+      await Promise.all(uploadingFiles.map(async (file) => (await fetch.file(file.id, untilAnswered)) as unknown as T)),
+    );
   }, 1000);
 };
 

@@ -48,6 +48,7 @@ let rootIndex = 0;
 const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) => {
   const uploads: Deferred[] = [];
   const reads: string[] = [];
+  const policies: unknown[] = [];
   const fileStatus = new Map<string, string>();
   const reading: { hold: boolean; failures: number } = { hold: false, failures: 0 };
   const saving: { fails: boolean } = { fails: false };
@@ -70,8 +71,9 @@ const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) =>
       saved.push(data);
       return { id, ...(data as object) };
     },
-    upFile: (id: string) => {
+    upFile: (id: string, policy: unknown) => {
       reads.push(id);
+      policies.push(policy);
       if (reading.hold) return new Promise(() => undefined);
       if (reading.failures > 0) {
         reading.failures -= 1;
@@ -103,6 +105,7 @@ const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) =>
     sent,
     uploads,
     reads,
+    policies,
     fileStatus,
     reading,
     saving,
@@ -494,6 +497,21 @@ describe("upload status poll", () => {
     await flush();
     expect(reads).toEqual(["f1"]);
     expect(state().upPostForm.image.id).toBe("mine");
+  });
+
+  test("waits for a read that is still out, whatever its line, and asks for it until it is answered", async () => {
+    jest.useFakeTimers();
+    const { instance, uploads, reads, reading, policies } = makeInstance();
+    const done = instance.do.uploadImageOnUpPost(picked);
+    uploads[0]?.resolve([fileOf("f1", "uploading")]);
+    await done;
+    reading.hold = true;
+    for (let tick = 0; tick < 50; tick += 1) {
+      jest.advanceTimersByTime(3000);
+      await flush();
+    }
+    expect(reads).toEqual(["f1"]);
+    expect(policies).toEqual([{ untilAnswered: true }]);
   });
 
   test("keeps updating the file while the field still holds it", async () => {

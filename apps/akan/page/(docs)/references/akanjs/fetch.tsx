@@ -444,8 +444,15 @@ export default page()
       {
         name: "retry.tryTimeout",
         desc: l.trans({
-          en: "How long one try waits for its answer to begin: 15 s for a query, or its endpoint's longer `timeout`.",
-          ko: "시도 하나가 응답이 시작되기를 기다리는 시간입니다. query는 15초이고, endpoint의 `timeout`이 더 길면 그만큼입니다.",
+          en: "How long one try waits for an answer, or a query's next byte: 15 s for a query, or its endpoint's longer `timeout`.",
+          ko: "시도 하나가 응답을, query라면 본문의 다음 바이트까지 기다리는 시간입니다. query는 15초이고, endpoint의 `timeout`이 더 길면 그만큼입니다.",
+        }),
+      },
+      {
+        name: "{ untilAnswered: true }",
+        desc: l.trans({
+          en: "A call's option for what a page reads by itself: the query is sent until the app answers, sooner when the line is back.",
+          ko: "페이지가 스스로 읽는 값에 주는 호출 옵션입니다. 앱이 응답할 때까지 query를 다시 보내며, 연결이 돌아오면 바로 보냅니다.",
         }),
       },
       {

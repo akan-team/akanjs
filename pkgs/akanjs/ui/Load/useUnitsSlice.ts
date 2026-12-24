@@ -103,7 +103,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
     const staleThreshold = Math.max(modelStaleAt.getTime(), staleTime === undefined ? 0 : Date.now() - staleTime);
     if (!seededFromReplay && storeGet<Date>()[namesOfSlice.modelInitAt].getTime() >= staleThreshold) return;
     if (storeGet<boolean>()[namesOfSlice.modelListLoading]) return;
-    void storeDo[namesOfSlice.refreshModel]({ invalidate: true });
+    void storeDo[namesOfSlice.refreshModel]({ invalidate: true, untilAnswered: true });
   }, [initSignature]);
 
   return { paging, modelList, modelListLoading, isRefreshing, modelInitList };

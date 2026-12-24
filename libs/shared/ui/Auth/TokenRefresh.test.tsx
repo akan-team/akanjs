@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, describe, expect, jest, mock, test } from "bun:test";
+import { Err } from "akanjs/common";
 import type { WsClientOptions } from "akanjs/fetch";
 
-const session = { token: undefined as string | undefined };
+const session = { token: undefined as string | undefined, stored: undefined as string | undefined };
 const seen = { resets: 0, pageRefreshes: 0, cookieWrites: 0 };
 const kept = new Map<string, string>();
 const storageState = { hangs: false };
@@ -46,7 +47,7 @@ beforeAll(async () => {
   mock.module("akanjs/client", () => ({
     getAuthToken: () => session.token,
     getSessionClaims: () => undefined,
-    getStoredAuthToken: async () => undefined,
+    getStoredAuthToken: async () => session.stored,
     getCookie: () => undefined,
     setCookie: () => undefined,
     removeCookie: () => undefined,
@@ -93,6 +94,7 @@ afterEach(() => {
   kept.clear();
   storageState.hangs = false;
   session.token = undefined;
+  session.stored = undefined;
   seen.resets = 0;
   seen.pageRefreshes = 0;
   seen.cookieWrites = 0;
@@ -295,6 +297,40 @@ describe("TokenRefresh", () => {
     for (const answer of answered) answer();
     await pass(5 * 60 * 1000);
     expect({ calls: calls.num, cookieWrites: seen.cookieWrites }).toEqual({ calls: 1, cookieWrites });
+  });
+});
+
+describe("TokenRefresh of a page opened with its cookie gone", () => {
+  const lineGone = () => new Err("base.error.serverUnreachable");
+
+  test("a restore the line cut short is tried again as the line comes back, and draws the page once", async () => {
+    session.stored = tokenOf(3600, { self });
+    const { calls, onRefresh } = refreshCounting((call) => {
+      if (call < 3) throw lineGone();
+      session.token = session.stored;
+    });
+    await mount("user", onRefresh);
+    expect(calls.num).toBe(1);
+    await pass(3_000);
+    expect(calls.num).toBe(2);
+    page.window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(calls.num).toBe(3);
+    expect(seen.pageRefreshes).toBe(1);
+    await pass(60_000);
+    expect(calls.num).toBe(3);
+  });
+
+  test("a restore the server refused is not asked for again", async () => {
+    session.stored = tokenOf(3600, { self });
+    const { calls, onRefresh } = refreshCounting(() => {
+      throw new Err("user.error.noRefreshToken");
+    });
+    await mount("user", onRefresh);
+    page.window.dispatchEvent(new Event("online"));
+    await pass(60_000);
+    expect(calls.num).toBe(1);
+    expect(seen.pageRefreshes).toBe(0);
   });
 });
 

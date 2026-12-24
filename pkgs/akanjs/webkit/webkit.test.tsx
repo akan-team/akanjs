@@ -467,6 +467,30 @@ describe("promise and timer hooks", () => {
     expect(timers.intervalCount).toBe(0);
   });
 
+  test("useInterval leaves out the turns that come while its last run is still out", async () => {
+    const { useInterval } = await import("./useInterval");
+    installWindow();
+    const timers = new TimerController();
+    timers.install();
+    let runs = 0;
+    let end: () => void = () => undefined;
+    const hook = renderHook(() =>
+      useInterval(() => {
+        runs += 1;
+        return new Promise<void>((resolve) => (end = resolve));
+      }, 100),
+    );
+    timers.tickIntervals();
+    timers.tickIntervals();
+    expect(runs).toBe(1);
+    end();
+    await Promise.resolve();
+    await Promise.resolve();
+    timers.tickIntervals();
+    expect(runs).toBe(2);
+    hook.unmount();
+  });
+
   test("useDebounce keeps one timer across renders, runs the latest callback, and runs a pending call at unmount", async () => {
     const { useDebounce } = await import("./useDebounce");
     installWindow();

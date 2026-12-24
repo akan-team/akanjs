@@ -25,6 +25,7 @@ import type { FetchClientType, FetchSignalInput, MergeAllFetchTypes, SliceMeta }
 import { RenderScope } from "../renderScope";
 import { cookieJar as requestCookieJar, headers as requestHeaders, recordRequestQuery } from "../requestStorage";
 import type { GetSliceMetaObjFromDatabaseSignals } from "../types";
+import { budgetOf } from "./callBudget";
 import { ClientHandlers } from "./clientHandlers";
 import { FetchClaims } from "./fetchClaims";
 import { FetchClientError } from "./fetchClientError";
@@ -377,7 +378,7 @@ export class FetchClient {
           }
           const headers = this.#makeRequestHeaders(option);
           const baseUrl = this.#baseUrlOf(endpoint, option?.origin);
-          const timeout = option?.timeout ?? endpoint.timeout;
+          const { timeout, retry } = budgetOf({ ...option, timeout: option?.timeout ?? endpoint.timeout });
           // An origin override targets another server, so it bypasses the request-query cache keyed by this origin.
           const requestQuery = (requestSignal?: AbortSignal) =>
             this.http.get(url, {
@@ -385,12 +386,12 @@ export class FetchClient {
               baseUrl,
               timeout,
               declaredTimeout: endpoint.timeout,
-              retry: option?.retry,
+              retry,
               signal: requestSignal,
             });
           // A caller that did not start the request parses a copy: the memo hands one response to every caller in
           // the request, and a parsed model can hold references into it.
-          const budget = { timeout: timeout ?? this.http.timeout, retry: option?.retry ?? this.http.retry };
+          const budget = { timeout: timeout ?? this.http.timeout, retry: retry ?? this.http.retry };
           const claim = baseUrl
             ? { value: requestQuery(signal), owned: true }
             : this.#inflight.claimQuery(

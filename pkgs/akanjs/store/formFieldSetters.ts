@@ -18,7 +18,7 @@ import type { SerializedSignal } from "akanjs/signal";
 import { produce } from "immer";
 import { tagAction } from "./actionTag";
 import type { SetGet } from "./types";
-import { pollUploadedFiles, releasedUpload, type Uploading } from "./uploadPoll";
+import { pollUploadedFiles, releasedUpload, type Uploading, type UploadPoll } from "./uploadPoll";
 
 type Light = BaseObject;
 type StateRecord = { [key: string]: unknown };
@@ -202,7 +202,7 @@ const uploadSetterOf = (
       pollUploadedFiles({
         files,
         readName: fileReadName,
-        read: (fetch as { [key: string]: any })[fileReadName] as (id: string) => Promise<ProtoLightFile>,
+        read: (fetch as { [key: string]: any })[fileReadName] as UploadPoll["read"],
         holds: holdsFile,
         land: (currentFile) =>
           this.set(

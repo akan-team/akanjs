@@ -46,6 +46,12 @@ export interface FetchPolicy<_Returns = unknown> {
    * default off.
    */
   retry?: RetryPolicy | false;
+  /**
+   * For what a page reads by itself, with nobody waiting (a badge, a poll, a list as the tab returns): the query is sent
+   * until the app answers, sooner when the line is back or the tab is shown, so only the app's own refusal rejects it.
+   * `signal` ends it, and `retry` changes its waits. A mutation, a stream and a call outside a browser ignore it.
+   */
+  untilAnswered?: boolean;
   /** Sent as `Idempotency-Key` on a mutation: a server that already ran it with this key answers that run's result. */
   idempotencyKey?: string;
   /**

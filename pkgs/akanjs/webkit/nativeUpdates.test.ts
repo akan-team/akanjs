@@ -3,12 +3,17 @@ import { AkanNativeError } from "@akanjs/native/core";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 
 const calls = { notifyReady: 0, check: 0, download: 0 };
-let found: { available: boolean; bundle: string | null } | "nothing published" = { available: true, bundle: "b1" };
+let found: { available: boolean; bundle: string | null } | "nothing published" | "line gone" = {
+  available: true,
+  bundle: "b1",
+};
 let host: MockHost | null = null;
 
 beforeAll(() => {
   mock.module("akanjs/client", () => ({ debugFrame: () => undefined }));
-  Object.defineProperty(globalThis, "window", { value: { setTimeout, clearTimeout }, configurable: true });
+  const page = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
+  Object.defineProperty(globalThis, "window", { value: page, configurable: true });
+  Object.defineProperty(globalThis, "document", { value: new EventTarget(), configurable: true });
 });
 
 afterEach(() => {
@@ -28,6 +33,7 @@ const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" 
           },
           check: () => {
             calls.check += 1;
+            if (found === "line gone") throw new AkanNativeError("TIMEOUT", "the network is gone");
             if (found === "nothing published") throw new AkanNativeError("NOT_FOUND", "no manifest");
             return { ...found, version: "1.0.0", sequence: 1, downloadSize: 10 };
           },
@@ -223,6 +229,29 @@ describe("NativeUpdates", () => {
     shell.emit("app-state", "change", { state: "active" });
     await Bun.sleep(5);
     expect(calls.check).toBe(1);
+    stop();
+  });
+
+  test("a check the line failed is made again as the line returns, not ten minutes later", async () => {
+    const { NativeUpdates } = await import("./nativeUpdates");
+    const shell = installShell("android");
+    const stop = new NativeUpdates().listen();
+    const lineReturns = async () => {
+      window.dispatchEvent(new Event("online"));
+      await Bun.sleep(5);
+    };
+    const published = found;
+    const before = calls.check;
+    await Bun.sleep(5);
+    found = "line gone";
+    shell.emit("app-state", "change", { state: "active" });
+    await Bun.sleep(5);
+    expect(calls.check - before).toBe(1);
+    found = published;
+    await lineReturns();
+    expect(calls.check - before).toBe(2);
+    await lineReturns();
+    expect(calls.check - before).toBe(2);
     stop();
   });
 

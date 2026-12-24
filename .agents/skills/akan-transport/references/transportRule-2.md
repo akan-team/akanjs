@@ -15,9 +15,11 @@
   `idempotencyInFlight`, backing off with jitter until the call's one deadline runs out. A mutation retries under
   one `Idempotency-Key` it mints, or the `idempotencyKey` you name, and the server runs it once per key, caller and
   arguments (Repeated Mutations above); a signed-out call, one whose handler returns a `Response`, and a call
-  through MCP run every time. No other error is retried. `retry.tryTimeout` ends a try whose answer has not begun and
-  sends the next: 15 seconds for a query unless named, no limit for a mutation unless named. A query slower than that
-  declares its `timeout`, which a try then waits out.
+  through MCP run every time. No other error is retried. `retry.tryTimeout` ends a try whose answer has not begun, or a
+  query's whose body stops that long, and sends the next: 15 seconds for a query unless named, no limit for a mutation
+  unless named. A query slower than that declares its `timeout`, which a try then waits out.
+- **What a screen reads by itself** (a badge, a poll) **passes `{ untilAnswered: true }`** as its policy: the query is
+  sent until the app answers, sooner when the line is back, and only a refusal rejects. Never on what a person pressed.
 - **A failure another process reported travels as itself.** A server-to-server `fetch.<endpoint>(..., { origin })`
   restores the remote `Err` — the same class, key and `data` — so a hop that rethrows it answers its own caller
   with that error and the dictionary translates it. Never wrap the catch in a `new Error`, and never re-key it as a
