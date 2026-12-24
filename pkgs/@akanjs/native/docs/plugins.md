@@ -679,7 +679,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | 영역 | 항목 | 상태 | 내용 |
 |---|---|---|---|
 | 공통 | PL-10 전체 적용 | 구현 | 네이티브 구현이 있는 24개 플러그인이 모두 `codegen: true`. 4개 묶음을 병렬로 옮겼다. 타입 없는 메서드는 3개(filesystem `readFile`·`writeFile`, local-notifications `schedule`). 옮기면서 생성기에 넣은 것: Swift 구조체 `Equatable`, `none`→`none_`, `unknown`의 null, Kotlin enum `from(json)`과 Swift와 같은 오류 문구, `akanNativeDispatch`(메서드별로 느슨한 디코딩, `share.canShare`), `AkanNativeFileRef`, 빈 타입 정리, 교차 타입 이유 문구. 인자 타입 오류의 문구는 생성기 형식(`x is required`, `x must be one of …`)으로 바뀌었고, 전에는 조용히 받아들이던 잘못된 타입(숫자 → 문자열 등)을 이제 `INVALID_ARGS`로 거절한다 |
-| 공통 | `akan-native plugin compile` | 구현 | 셸 + 고른 플러그인 + 생성 코드만 임시 폴더에서 컴파일(iOS `-typecheck`, Android kotlinc). 병렬 작업용 |
+| 공통 | `akan-native plugin compile` | 구현 | 셸 + 고른 플러그인 + 생성 코드만 임시 폴더에서 컴파일(iOS swiftc `-emit-sil`, Android kotlinc). 병렬 작업용 |
 | 공통 | UP-2 웹 번들 업데이트 | 구현 | `@akanjs/native/plugins/updates`, 셸 `AkanNativeUpdates`(Swift·Kotlin). 샘플로 iOS 시뮬레이터·Android 에뮬레이터에서 적용·확정·5초 롤백·재다운로드 방지 확인 |
 | macOS | UP-1 앱 업데이트 | 구현 | 데스크톱 플러그인이 `.app`을 교체하고 재실행. 블록 매칭 delta(`packages/desktop/src/delta.ts`), trial과 `.previous` 롤백. 샘플로 전체 archive(26 MiB) → 확정, delta(33 KiB) → 5초 롤백 확인 |
 | 공통 | P3 플러그인 | 구현 | toast, badge, accessibility, dock, screen, autostart(모두 새로 만들고 codegen 사용). badge의 macOS는 dock 플러그인의 `dock.setBadge` op를 쓴다. autostart는 샘플 자가 테스트에서 읽기만 한다(`isEnabled`). 실제 로그인 항목 등록은 사용자 확인 후 |

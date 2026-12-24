@@ -49,6 +49,7 @@ import { validIdentities } from "../lib/signing.ts";
 import { stripSwift, symbolsFolder } from "../lib/symbols.ts";
 import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
+import { WIDGET_EXTENSION } from "../lib/widgets.ts";
 import {
   ensureSimulator,
   phoneDevice,
@@ -57,7 +58,13 @@ import {
   physicalIosDevices,
   simulatorDevice,
 } from "./ios-devices.ts";
-import { appIosEntitlements, appWidgetEntries, embedWidgetExtension, signWidgetExtension } from "./ios-widgets.ts";
+import {
+  appIosEntitlements,
+  appWidgetEntries,
+  embedWidgetExtension,
+  signWidgetExtension,
+  widgetCheckSources,
+} from "./ios-widgets.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
 export const IOS_MIN = "18.4";
@@ -652,10 +659,12 @@ export async function launchIos(
 }
 
 /**
- * `akan-native plugin compile ios`: typechecks the shell, these plugins and their generated bindings with
- * a registry of just them, in a fresh temporary folder (so several checks can run at once).
+ * `akan-native plugin compile ios`: compiles the shell, these plugins and their generated bindings with a registry of
+ * just them, and the widget extension when one of them draws there, in a fresh temporary folder (so several checks can
+ * run at once). As far as SIL, where the compiler finds a missing return and what `-typecheck` lets through; nothing is
+ * linked.
  */
-export async function typecheckIosPlugins(plugins: NativePlugin<IosManifest>[], appDir: string): Promise<ExecResult> {
+export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], appDir: string): Promise<ExecResult> {
   const dir = mkdtempSync(join(tmpdir(), "akan-native-compile-ios-"));
   try {
     writeFileSync(join(dir, "AkanNativeGeneratedPlugins.swift"), swiftRegistry(plugins));
@@ -664,31 +673,42 @@ export async function typecheckIosPlugins(plugins: NativePlugin<IosManifest>[], 
     const sdk = (
       await execOrThrow(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], { echo: false })
     ).stdout.trim();
-    return await exec(
-      [
-        "xcrun",
-        "-sdk",
-        "iphonesimulator",
-        "swiftc",
-        "-typecheck",
-        "-target",
-        `arm64-apple-ios${IOS_MIN}-simulator`,
-        "-sdk",
-        sdk,
-        "-swift-version",
-        "6",
-        "-parse-as-library",
-        "-module-name",
-        "AkanNativeCheck",
-        ...shellFeatureFlags({ dev: true, updates: true }),
-        ...[...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort(),
-        ...plugins.flatMap((p) => p.sources),
-        join(dir, "AkanNativeGeneratedPlugins.swift"),
-        join(dir, "AkanNativeVectorData.swift"),
-        ...bindings,
-      ],
-      { echo: false },
-    );
+    const compile = (module: string, args: string[]) =>
+      exec(
+        [
+          "xcrun",
+          "-sdk",
+          "iphonesimulator",
+          "swiftc",
+          "-emit-sil",
+          "-o",
+          "/dev/null",
+          "-whole-module-optimization",
+          "-target",
+          `arm64-apple-ios${IOS_MIN}-simulator`,
+          "-sdk",
+          sdk,
+          "-swift-version",
+          "6",
+          "-parse-as-library",
+          "-module-name",
+          module,
+          ...args,
+        ],
+        { echo: false },
+      );
+    const shell = await compile("AkanNativeCheck", [
+      ...shellFeatureFlags({ dev: true, updates: true }),
+      ...[...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort(),
+      ...plugins.flatMap((p) => p.sources),
+      join(dir, "AkanNativeGeneratedPlugins.swift"),
+      join(dir, "AkanNativeVectorData.swift"),
+      ...bindings,
+    ]);
+    const drawsWidgets = plugins.some(({ plugin }) => ["widget", "live-activity"].includes(plugin.manifest.id));
+    if (shell.code !== 0 || !drawsWidgets) return shell;
+    const extension = await compile(WIDGET_EXTENSION.module, ["-application-extension", ...widgetCheckSources(dir)]);
+    return { ...extension, stderr: `${shell.stderr}${extension.stderr}` };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

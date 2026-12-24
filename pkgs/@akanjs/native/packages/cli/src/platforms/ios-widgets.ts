@@ -58,6 +58,27 @@ export function appIosEntitlements(config: ResolvedConfig, appId: string): Recor
 export const appWidgetEntries = (config: ResolvedConfig, appId: string): Record<string, PlistValue> =>
   config.widgets ? appWidgetInfoPlist(config.widgets, appId) : {};
 
+const extensionSources = () => [...new Bun.Glob("*.swift").scanSync({ cwd: WIDGETS_SRC, absolute: true })].sort();
+
+/** The extension's sources with a bundle of one of each thing it can hold, for a compile that builds no app. */
+export function widgetCheckSources(dir: string): string[] {
+  const generated = join(dir, "AkanNativeGeneratedWidgets.swift");
+  const control = { name: "Control", symbol: "lightbulb" };
+  writeFileSync(
+    generated,
+    swiftWidgetBundle({
+      kinds: [{ id: "kind", name: "Kind", description: "Kind" }],
+      liveActivities: { kinds: ["activity"] },
+      controls: [
+        { ...control, id: "button" },
+        { ...control, id: "toggle", toggle: true },
+        { ...control, id: "link", url: "app://link" },
+      ],
+    }),
+  );
+  return [...extensionSources(), generated];
+}
+
 export interface WidgetExtensionInput {
   ctx: BuildContext;
   appPath: string;
@@ -99,7 +120,7 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
       ...widgetGroupEntitlements(widgetAppGroup(widgets, appId)),
     }),
   );
-  const sources = [...[...new Bun.Glob("*.swift").scanSync({ cwd: WIDGETS_SRC, absolute: true })].sort(), generated];
+  const sources = [...extensionSources(), generated];
   const protocols = join(gen, "const_extract_protocols.json");
   writeFileSync(protocols, JSON.stringify(INTENT_PROTOCOLS));
   const constValues = join(obj, `${WIDGET_EXTENSION.module}.swiftconstvalues`);

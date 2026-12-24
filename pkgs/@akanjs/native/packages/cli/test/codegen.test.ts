@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { plugin } from "../src/commands/plugin.ts";
 import { generateKotlin, kotlinStub } from "../src/lib/codegen-kotlin.ts";
 import { buildModel, untypedMembers } from "../src/lib/codegen-model.ts";
 import { generateSwift, swiftStub } from "../src/lib/codegen-swift.ts";
 import { specProblems } from "../src/lib/codegen.ts";
+import { type LogEvent, withLogSink } from "../src/lib/log.ts";
 import type { PluginManifest } from "../src/lib/project.ts";
 import { parseDeclarations, type PluginSpec, readPluginSpec } from "../src/lib/spec.ts";
 
@@ -103,6 +105,17 @@ export const p = definePlugin<Api, Events>("p", { methods: ["go"], events: ["fra
         mismatches.push(`${id}: ${problem}`);
     }
     expect(mismatches).toEqual([]);
+  });
+
+  test("the plugin commands take a folder of plugins for every plugin in it", async () => {
+    const said: LogEvent[] = [];
+    const code = await withLogSink(
+      (event) => said.push(event),
+      () => plugin(["check", PLUGINS]),
+    );
+    expect(code).toBe(0);
+    const checked = said.filter((event) => event.level === "ok").map((event) => event.message.split(" ")[0]);
+    expect(checked).toEqual(readdirSync(PLUGINS).sort());
   });
 });
 
