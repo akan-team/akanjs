@@ -212,7 +212,9 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
     private fun isNewTap(intent: Intent): Boolean {
         // getReferrer() answers with these extras before what Android itself knows.
         val named = intent.hasExtra(Intent.EXTRA_REFERRER) || intent.hasExtra(Intent.EXTRA_REFERRER_NAME)
-        return !named && context.activity.referrer?.host == app.packageName && !context.isReplay(intent)
+        val from = context.activity.referrer?.host
+        // One nobody is named for is taken: a phone whose Android does not say would follow no tap at all.
+        return !named && (from == null || from == app.packageName) && !context.isReplay(intent)
     }
 
     /** The message a notification tap carries in the activity's intent, or null. */
