@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
@@ -11,6 +11,8 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { Scheduler } from "../schedule.adaptor";
+import { RETRY_INTERVAL_KEY } from "../searchIndex";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { SqliteDatabase } from "./SqliteDatabase";
@@ -188,6 +190,29 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     await (driver.database as SqliteDatabase).analyze();
     expect((await statisticsOf()).some(({ stat }) => / assumed$/.test(stat))).toBe(false);
     expect(await planOf(() => store.find({ owner: "u7", note: "n7" }, byNote))).toContain("statRow_owner_note");
+  });
+
+  test("a table that fills after the boot is told what it holds within a minute, and one of few rows is left", async () => {
+    const registered = spyOn(Scheduler.prototype, "registerInterval");
+    driver = await ConformanceEnv.openSqlDriver("sqlite");
+    const everyMinute = registered.mock.calls.find(([key]) => key === RETRY_INTERVAL_KEY)?.[2];
+    registered.mockRestore();
+    const store = await bootOn(driver);
+    const openPage = () => store.find({ phase: "open" }, byScore);
+    for (let idx = 0; idx < 20; idx++)
+      await store.create({ title: "t", code: `x${idx}`, note: "n", owner: "u", phase: "open", score: 1, tags: [] });
+    await everyMinute?.();
+    expect((await statisticsOf()).every(({ stat }) => / assumed$/.test(stat))).toBe(true);
+
+    await fillEmpty(driver, () => false);
+    expect(await planOf(openPage)).toContain("statRow_removedAt_phase_createdAt");
+    await everyMinute?.();
+    expect(await planOf(openPage)).toContain("statRow_removedAt_score_createdAt");
+    expect(await planOf(() => store.find({ owner: "u7" }, byScore))).toContain("statRow_removedAt_owner_createdAt");
+    const gathered = await statisticsOf();
+    expect(gathered.some(({ stat }) => / assumed$/.test(stat))).toBe(false);
+    await everyMinute?.();
+    expect(await statisticsOf()).toEqual(gathered);
   });
 
   test("what was assumed of an empty table gives way to its rows at the next boot", async () => {

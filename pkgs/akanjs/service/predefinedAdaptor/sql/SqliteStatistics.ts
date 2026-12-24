@@ -34,6 +34,8 @@ export class SqliteStatistics {
   static readonly #assumedRows = 10_000;
   //? What SQLite itself expects of a value it knows nothing about.
   static readonly #assumedMatches = 10;
+  //? Sorting fewer for one page costs about two milliseconds at most, whatever index was taken.
+  static readonly #filledRows = 1000;
   readonly #liveShares = new Map<string, number>();
 
   /** The part of `table`'s rows that is live, or undefined before it was counted. */
@@ -57,6 +59,15 @@ export class SqliteStatistics {
       `SELECT "name" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ? AND EXISTS (SELECT 1 FROM ${quoteIdent(table)})`,
       table,
     ).flatMap(({ name }) => (known.has(name) ? [] : [name]));
+  }
+
+  /** The indexes of the tables told of while they were empty that hold rows by now. */
+  filledOf(db: Database): string[] {
+    const assumed = SqliteStatistics.#read(db).filter(({ stat }) => SqliteStatistics.#assumed.test(stat));
+    return [...new Set(assumed.map(({ table }) => table))].flatMap((table) => {
+      const reached = `SELECT 1 FROM ${quoteIdent(table)} LIMIT 1 OFFSET ${SqliteStatistics.#filledRows - 1}`;
+      return SqliteStatistics.#all(db, reached).length ? this.missingOf(db, table) : [];
+    });
   }
 
   gather(db: Database, indexes: string[]) {
