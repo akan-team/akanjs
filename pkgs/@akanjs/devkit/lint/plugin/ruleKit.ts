@@ -131,4 +131,21 @@ export const sourceOf = (node: { source: Literal }) => String(node.source.value)
 
 export const isValueImport = (node: ImportDeclaration) => node.importKind !== "type";
 
+//* A re-export and an `import()` load the module they name, as an import does; a re-export of types alone loads nothing.
+export const valueReexportVisitor = (check: (source: Literal) => void): RuleVisitor => ({
+  ExportAllDeclaration: (node) => {
+    if (node.exportKind !== "type") check(node.source);
+  },
+  ExportNamedDeclaration: (node) => {
+    const typeOnly = node.specifiers.length > 0 && node.specifiers.every(({ exportKind }) => exportKind === "type");
+    if (node.source && node.exportKind !== "type" && !typeOnly) check(node.source);
+  },
+});
+
+export const dynamicImportVisitor = (check: (source: Literal) => void): RuleVisitor => ({
+  ImportExpression: ({ source }) => {
+    if (source.type === "Literal") check(source);
+  },
+});
+
 export const isTestFile = (filename: string) => /\.(?:test|spec)\.tsx?$/.test(filename);
