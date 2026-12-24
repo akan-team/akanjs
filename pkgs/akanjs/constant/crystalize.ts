@@ -2,12 +2,14 @@ import {
   applyFnToArrayObjects,
   type Cls,
   dayjs,
+  getNonArrayModel,
   type GetStateObject,
   PrimitiveRegistry,
   type PrimitiveScalar,
 } from "akanjs/base";
 import { ConstantRegistry } from "./constantRegistry";
 import type { FieldProps } from "./fieldInfo";
+import { mapEntriesOf } from "./mapEntries";
 
 export type CrystalizeFunc<Model> = (self: GetStateObject<Model>, isChild?: boolean) => Model;
 export type Converter = (value: unknown) => unknown;
@@ -52,7 +54,7 @@ const modelConverterOf = (props: FieldProps): Converter => {
 };
 
 const mapConverterOf = (props: FieldProps): Converter => {
-  const of = props.of as Cls | undefined;
+  const [of] = getNonArrayModel(props.of as Cls | undefined);
   const valueConverter: Converter = of
     ? singleConverterOf({
         ...props,
@@ -64,13 +66,8 @@ const mapConverterOf = (props: FieldProps): Converter => {
         arrDepth: 0,
       })
     : (value) => value;
-  return (value) => {
-    // An already-crystalized value arrives as a Map, whose entries are not own enumerable keys.
-    const entries = value instanceof Map ? [...value.entries()] : Object.entries(value as Record<string, unknown>);
-    return new Map(
-      entries.map(([key, val]: [string, unknown]) => [key, applyFnToArrayObjects(val, valueConverter as never)]),
-    );
-  };
+  return (value) =>
+    new Map(mapEntriesOf(value).map(([key, val]) => [key, applyFnToArrayObjects(val, valueConverter as never)]));
 };
 
 const singleConverterOf = (props: FieldProps): Converter => {
