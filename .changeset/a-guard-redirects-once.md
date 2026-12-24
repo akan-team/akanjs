@@ -11,6 +11,8 @@ visitor on a white screen or going back and forth without end.
   the server. One it asks for later, and one of a page the visitor has left, is dropped with a warning.
 - A page is only taken for refused once the visitor has left it. While they stay, or are led back, its guards are asked
   again.
+- A press on a `Link` or a `Link.Back` is known not to be a guard's. A tab pressed, passed over and pressed again while
+  its guards run draws after one ask; brought back by a `router` call of the app's own, it is asked once more.
 - A redirect back to the page on screen drops the page that was on its way.
 - Twenty pages in a row that each redirect to the next end on an error page (`redirectCircle`), as a browser ends such
   a round. A tap or a key starts the count over.

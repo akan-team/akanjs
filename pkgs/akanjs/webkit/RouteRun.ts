@@ -1,6 +1,7 @@
 import type { RouteOptions, RouterInstance } from "akanjs/client";
 import { isThenable, Logger } from "akanjs/common";
 import { RedirectCircle } from "../client/redirectCircle";
+import { VisitorMove } from "../client/visitorMove";
 
 interface RouteRunOption {
   /** The stack entry whose guard or render runs. */
@@ -99,9 +100,10 @@ export class RouteRun {
     for (const { decided } of [...RouteRun.#undecided]) await decided;
   }
 
-  //? A `push`, `replace` or `back` is made whoever asked for it.
+  //? A `push`, `replace` or `back` is made whoever asked for it. Taken for a guard's, a press would have the guard of a
+  //? tab passed over and pressed again asked twice before the tab draws.
   static #moved() {
-    if (!RouteRun.#running.size) return;
+    if (!RouteRun.#running.size || (VisitorMove.isMade && !RouteRun.#calling)) return;
     RouteRun.#lay((likely, others) => {
       RouteRun.#countTurnOf([...likely, ...others]);
       for (const run of others) run.#mayHaveMoved = true;

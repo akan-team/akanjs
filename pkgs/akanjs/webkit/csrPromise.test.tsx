@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Logger } from "akanjs/common";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
 
 let { client, close: closeFrame, drawnWithin, elapse, mountFrame } = {} as CsrFrame;
@@ -99,7 +100,7 @@ interface PlannedPage {
   layout: Step[][] | null;
 }
 type Act =
-  | { does: "push" | "replace" | "redirect"; to: string }
+  | { does: "press" | "push" | "replace" | "redirect"; to: string }
   | { does: "back" | "browserBack" | "browserForward" | "refresh" | "account" };
 
 interface Plan {
@@ -125,6 +126,7 @@ const planOf = (seed: number): Plan => {
     after: pick([0, 5, 30, 100, 300, 900, 2500]),
     act: pick<() => Act>([
       ...Array.from({ length: 4 }, () => () => ({ does: "push" as const, to: `/${pick(segments)}` })),
+      ...Array.from({ length: 3 }, () => () => ({ does: "press" as const, to: `/${pick(segments)}` })),
       () => ({ does: "replace", to: `/${pick(segments)}` }),
       () => ({ does: "redirect", to: `/${pick(segments)}` }),
       () => ({ does: "back" }),
@@ -206,8 +208,9 @@ let accounts = 0;
 const tap = () => void window.dispatchEvent(new Event("pointerdown"));
 const perform = (act: Act) => {
   const { router } = client;
-  if (act.does === "push" || act.does === "back") tap();
-  if (act.does === "push" || act.does === "replace" || act.does === "redirect") router[act.does](act.to);
+  if (act.does === "press" || act.does === "push" || act.does === "back") tap();
+  if (act.does === "press") VisitorMove.make(() => router.push(act.to));
+  else if (act.does === "push" || act.does === "replace" || act.does === "redirect") router[act.does](act.to);
   else if (act.does === "back") router.back();
   else if (act.does === "browserBack") window.history.back();
   else if (act.does === "browserForward") window.history.forward();
@@ -343,6 +346,35 @@ describe("a visitor sent about while a guard runs", () => {
     }
     await drawnWithin(1000);
     expect([frame.text(), frame.stack()]).toEqual(["home", ["/en/feed", "/en/home"]]);
+  });
+
+  test("a page pressed, passed over and pressed again asks its guard once, and a move that may be the guard's twice", async () => {
+    const asksOf = async (move: (to: string) => void) => {
+      let asks = 0;
+      const frame = mountFrame("/en/feed", [
+        { segment: "feed" },
+        {
+          segment: "home",
+          cache: true,
+          guard: async () => {
+            asks += 1;
+            await wait(300);
+          },
+        },
+        { segment: "news", guard: slowly(300) },
+      ]);
+      for (const to of ["/home?tab=1", "/news", "/home?tab=1"]) {
+        await act(async () => move(to));
+        await drawnWithin(100);
+      }
+      await drawnWithin(1500);
+      expect(frame.text()).toBe("home");
+      await closeFrame();
+      return asks;
+    };
+    const { router } = client;
+    const pressed = await asksOf((to) => VisitorMove.make(() => router.replace(to)));
+    expect([pressed, await asksOf((to) => void router.replace(to))]).toEqual([1, 2]);
   });
 
   test("a redirect back to the page on screen drops the page on its way for good", async () => {
