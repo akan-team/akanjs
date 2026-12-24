@@ -1714,6 +1714,7 @@ export interface ScalarModule {
 }
 
 export declare class ScheduleResolver {
+    static holdClockJobs(isHeld: boolean): void;
     static resolve(internalCls: InternalCls, internal: Internal, serverMode: ServerMode): void;
     static jobsOf(refName: string, internalCls: InternalCls, serverMode: ServerMode): ScheduledJob[];
     static skipReason(internalInfo: InternalInfo, serverMode: ServerMode): null | {

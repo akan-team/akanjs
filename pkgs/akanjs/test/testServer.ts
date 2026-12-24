@@ -35,6 +35,8 @@ export interface TestServerOptions {
   serverMode?: "federation" | "batch" | "all";
   /** Modules to mount whatever their `enabled` or `operationMode` says; `"@edge"` names every module listing that mode. */
   enableModules?: string[];
+  /** Keep every cron, interval and timeout job from running by itself; `runInternal` runs one when the test wants it. */
+  holdJobs?: boolean;
   listen?: boolean;
   web?: boolean;
 }
@@ -117,6 +119,7 @@ export class TestServer {
   #dropSchema: (() => Promise<void>) | null = null;
   readonly #serverMode: "federation" | "batch" | "all";
   readonly #enableModules: string[];
+  readonly #holdJobs: boolean;
   readonly #listen: boolean;
   readonly #web: boolean;
   readonly #port: number;
@@ -158,6 +161,7 @@ export class TestServer {
     this.#storage = options.storage ?? "memory";
     this.#serverMode = options.serverMode ?? "all";
     this.#enableModules = options.enableModules ?? [];
+    this.#holdJobs = options.holdJobs ?? false;
     this.#listen = options.listen ?? true;
     this.#web = options.web ?? false;
   }
@@ -201,6 +205,7 @@ export class TestServer {
     };
     this.#env.onCleanup = () => this.cleanup();
     await this.#applyDatabaseMode();
+    ScheduleResolver.holdClockJobs(this.#holdJobs);
     this.#server = new AkanServer(this.#env.appName, this.#env, this.#serverMode, ...this.#libs, {
       enableModules: this.#enableModules,
     });
@@ -230,6 +235,7 @@ export class TestServer {
     const now = Date.now();
     await sleep(50);
     await this.#server?.stop();
+    ScheduleResolver.holdClockJobs(false);
     this.#server = undefined;
     runningServers.delete(this);
     await this.#dropSchema?.();

@@ -28,8 +28,11 @@ paths:
 - What all of an app's signal tests need goes in `srvkit/signalTest.spec.ts`, which runs before each file.
 - A test with no test server whose code reads `getEnv()` (an adapter's send step) calls `configureTestEnv()` from
   `akanjs/test` atop the file; build the adapter as `Object.assign(new XApi(), { <injected>: … })`.
-- Wait on a state with `until(read, timeoutMs?)` from `akanjs/test`, never a local loop: it resolves with `read`'s
-  first value other than `undefined`, `null` or `false`.
+- Never sleep for a state: `until(read, timeoutMs?)` from `akanjs/test` resolves with `read`'s first value other than
+  `undefined`, `null` or `false`, and `await joined((policy) => fetch.subscribeX(room, onData, policy))` once the server
+  has accepted the subscription, with what leaves the room. Publish after it.
+- `configureSignalTest({ holdJobs: true })` atop the file keeps cron, interval and timeout jobs from running by
+  themselves, so none writes in the middle of a test.
 - Signal tests are sandboxed (stand-in secrets, outside hosts refused): stub a provider's `fetch` with
   `stubOutbound(host, reply)`, read `outboundCalls()`; `--live` only by hand.
 - Reach a live service with `getLiveService<XService>("x")` (an `import type`) and run a job once with

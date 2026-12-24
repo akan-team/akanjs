@@ -2,11 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { AkanLib, AkanOption } from "akanjs/server";
 import { serve, ServiceModel } from "akanjs/service";
 import { endpoint, internal, serverSignal, SignalRegistry } from "akanjs/signal";
-import { liveServiceOf, runInternalOf, scheduledJobsOf, TestServer } from "./testServer";
+import { liveServiceOf, runInternalOf, scheduledJobsOf, TestServer, type TestServerOptions } from "./testServer";
+import { until } from "./until";
 
 let sweepOn = false;
 class LiveService extends serve("live" as const, () => ({})) {
   sweeps = 0;
+  ticks = 0;
   async sweep() {
     this.sweeps += 1;
     return await Promise.resolve(this.sweeps);
@@ -20,6 +22,10 @@ class LiveInternal extends internal(liveSrv, ({ cron, interval }) => ({
   }),
   pollHourly: interval(60 * 60 * 1000).exec(async function () {
     await this.liveService.sweep();
+  }),
+  tickOften: interval(5).exec(async function () {
+    this.liveService.ticks += 1;
+    await Promise.resolve();
   }),
   sweepWhenOn: cron("0 4 * * *", { enabled: () => sweepOn }).exec(async function () {
     await this.liveService.sweep();
@@ -47,8 +53,8 @@ const env = {
 
 describe("TestServer live services and internal jobs", () => {
   let server: TestServer | undefined;
-  const boot = async () => {
-    server = new TestServer(env, [lib], { listen: false });
+  const boot = async (options: TestServerOptions = {}) => {
+    server = new TestServer(env, [lib], { listen: false, ...options });
     await server.init();
     return server;
   };
@@ -72,7 +78,7 @@ describe("TestServer live services and internal jobs", () => {
   test("names the jobs an internal has when a test asks for one it lacks", async () => {
     const booted = await boot();
     await expect(runInternalOf(booted, "live", "sweep")).rejects.toThrow(
-      'Internal "live" has no job "sweep" to run; it has sweepNightly, pollHourly, sweepWhenOn.',
+      'Internal "live" has no job "sweep" to run; it has sweepNightly, pollHourly, tickOften, sweepWhenOn.',
     );
     await expect(runInternalOf(booted, "ghost", "sweepNightly")).rejects.toThrow(
       'Internal "ghostInternal" is not registered.',
@@ -86,6 +92,7 @@ describe("TestServer live services and internal jobs", () => {
     expect(scheduledJobsOf(booted).filter(({ refName }) => refName === "live")).toEqual([
       { refName: "live", key: "sweepNightly", type: "cron", scheduled: false, skipReason: offHere },
       { refName: "live", key: "pollHourly", type: "interval", scheduled: true },
+      { refName: "live", key: "tickOften", type: "interval", scheduled: true },
       { refName: "live", key: "sweepWhenOn", type: "cron", scheduled: false, skipReason: disabled },
     ]);
     sweepOn = true;
@@ -94,6 +101,23 @@ describe("TestServer live services and internal jobs", () => {
     } finally {
       sweepOn = false;
     }
+  });
+
+  test("holds the jobs on a clock when asked, and runs one only when the test does", async () => {
+    const running = liveServiceOf<LiveService>(await boot(), "live");
+    await until(() => running.ticks > 1);
+    await server?.terminate();
+
+    const booted = await boot({ holdJobs: true });
+    const held = liveServiceOf<LiveService>(booted, "live");
+    await Bun.sleep(40);
+    expect(held.ticks).toBe(0);
+    expect(scheduledJobsOf(booted).find(({ key }) => key === "tickOften")).toMatchObject({
+      scheduled: false,
+      skipReason: "the test holds the jobs on a clock (`holdJobs`)",
+    });
+    await runInternalOf(booted, "live", "tickOften");
+    expect(held.ticks).toBe(1);
   });
 
   test("refuses a service before the server is started", () => {

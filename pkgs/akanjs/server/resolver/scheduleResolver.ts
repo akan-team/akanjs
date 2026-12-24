@@ -18,6 +18,14 @@ export interface ScheduledJob {
 }
 
 export class ScheduleResolver {
+  static readonly #clockTypes = new Set<InternalInfo["type"]>(["cron", "interval", "timeout"]);
+  static #holdsClockJobs = false;
+
+  /** For a test server: a job on a clock then runs only when the test runs it. */
+  static holdClockJobs(isHeld: boolean) {
+    ScheduleResolver.#holdsClockJobs = isHeld;
+  }
+
   static resolve(internalCls: InternalCls, internal: Internal, serverMode: ServerMode) {
     const internalMeta = internalCls[INTERNAL_META] as { [key: string]: InternalInfo };
     Object.entries(internalMeta).forEach(([key, internalInfo]) => {
@@ -101,6 +109,8 @@ export class ScheduleResolver {
   // `placement`: the skip is a deliberate role split (operationMode/serverMode), not a disabled internal.
   static skipReason(internalInfo: InternalInfo, serverMode: ServerMode): { reason: string; placement: boolean } | null {
     const { operationMode, serverMode: targetServerMode } = internalInfo.signalOption;
+    if (ScheduleResolver.#holdsClockJobs && ScheduleResolver.#clockTypes.has(internalInfo.type))
+      return { reason: "the test holds the jobs on a clock (`holdJobs`)", placement: true };
     if (!InternalInfo.enabledOf(internalInfo))
       return { reason: "the internal is disabled (`enabled` is false)", placement: false };
     if (operationMode && !operationMode.includes(getEnv().operationMode))
