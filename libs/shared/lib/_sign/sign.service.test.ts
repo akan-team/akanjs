@@ -1,8 +1,9 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import type { NativeSsoResult } from "@libs/shared/srvkit";
+import { type NativeSsoResult, setMemberPolicy, type SignupCandidate } from "@libs/shared/srvkit";
 import { createOpaqueToken } from "@libs/util/srvkit";
 import * as base from "akanjs/base";
 import { OAuthPkce } from "akanjs/server";
+import { until } from "akanjs/test";
 
 import type * as cnst from "../cnst";
 import type * as db from "../db";
@@ -11,7 +12,7 @@ import { UserService } from "../user/user.service";
 import { SignService } from "./sign.service";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const user = {
@@ -85,14 +86,14 @@ describe("SignService native SSO handoff", () => {
       value: async () => ({ jwt: "jwt", refreshToken: "refresh" }),
     });
     const service = signServiceOf(userModel, userService);
-    Object.defineProperty(service, "nativeSsoPolicy", { value: { callbackSchemes: ["angelo"] } });
+    Object.defineProperty(service, "nativeSsoPolicy", { value: { callbackSchemes: ["koyo"] } });
     Object.defineProperty(service, "ssoStarts", { value: memoryMap() });
     Object.defineProperty(service, "ssoCodes", { value: memoryMap() });
     Object.defineProperty(service, "settingService", { value: { getActiveSetting: async () => ({ resignupDays }) } });
     return { service, prepared, checkedResignupDays };
   };
   const startOf = (verifier: string) => ({
-    callbackScheme: "angelo",
+    callbackScheme: "koyo",
     codeChallenge: OAuthPkce.challengeOf(verifier),
     nonce: "app-nonce",
     origin: "https://office.akanjs.com",
@@ -106,6 +107,50 @@ describe("SignService native SSO handoff", () => {
     return await service.handOffNativeSso(start, async () => ({ accountId, nickname: "Ann" }));
   };
   const codeOf = (result: NativeSsoResult) => ("code" in result ? result.code : "");
+
+  test("members a policy keeps off a provider neither sign up nor in with it, and an operator still does", async () => {
+    const { service, prepared } = nativeServiceOn({ knownAccountId: "ann@example.com" });
+    const web = async (accountId: string, ssoFor: "user" | "admin") =>
+      await service.handleSsoCallback({ accountId, nickname: "New" }, "google", {
+        ssoFor,
+        signinRedirect: "/",
+        signupRedirect: "/",
+        adminRedirect: "/admin",
+      });
+    setMemberPolicy({ canSso: (ssoType) => ssoType === "apple" });
+    try {
+      for (const accountId of ["new@example.com", "ann@example.com"])
+        await expect(web(accountId, "user")).rejects.toThrow("user.error.memberSsoNotAllowed");
+      await expect(service.startNativeSso("google", startOf(createOpaqueToken()))).rejects.toThrow(
+        "user.error.memberSsoNotAllowed",
+      );
+      expect(prepared).toEqual({});
+      expect(await service.startNativeSso("apple", startOf(createOpaqueToken()))).toBeTruthy();
+      Object.defineProperty(service, "adminService", { value: { ssoSigninAdmin: async () => ({ jwt: "jwt" }) } });
+      expect((await web("root@example.com", "admin")).redirect).toBe("/admin");
+    } finally {
+      setMemberPolicy({});
+    }
+  });
+
+  test("a sign-up policy hears of a provider's new account, and not of one that signs in", async () => {
+    const { service, prepared } = nativeServiceOn({ knownAccountId: "ann@example.com" });
+    const asked: SignupCandidate[] = [];
+    setMemberPolicy({ canSignup: (candidate) => asked.push(candidate) > 1 });
+    try {
+      const known = createOpaqueToken();
+      const signin = await service.exchangeNativeSsoCode(codeOf(await handOff(service, known)), known);
+      expect(signin.jwt).toBeTruthy();
+      expect(asked).toEqual([]);
+      const refused = createOpaqueToken();
+      const code = codeOf(await handOff(service, refused, "new@example.com"));
+      await expect(service.exchangeNativeSsoCode(code, refused)).rejects.toThrow("user.error.signupNotAllowed");
+      expect(asked).toEqual([{ accountId: "new@example.com", phone: null, ssoType: "google" }]);
+      expect(prepared).toEqual({});
+    } finally {
+      setMemberPolicy({});
+    }
+  });
 
   test("a callback scheme outside the allowed list is refused", async () => {
     const { service } = nativeServiceOn();
@@ -207,11 +252,19 @@ describe("SignService native SSO handoff", () => {
 });
 
 describe("SignService email codes", () => {
-  const serviceWith = ({ isSent = true }: { isSent?: boolean }) => {
+  const serviceWith = ({
+    isSent = true,
+    mailing = async () => isSent,
+  }: {
+    isSent?: boolean;
+    mailing?: () => Promise<boolean>;
+  }) => {
     const sentTo: string[] = [];
     const userModel = new UserModel();
     Object.defineProperty(userModel, "getAccountId", { value: async () => "ann@client.example.com" });
-    Object.defineProperty(userModel, "signCodeOf", { value: () => ({ registerEmailCode: async () => undefined }) });
+    Object.defineProperty(userModel, "signCodeOf", {
+      value: () => ({ registerEmailCode: async () => undefined, countEmailSend: async () => undefined }),
+    });
     Object.defineProperty(userModel, "findIdByAccountId", { value: async () => user.id });
     const userService = new UserService();
     Object.defineProperty(userService, "getPrepareUser", { value: async () => ({ ...user, status: "prepare" }) });
@@ -222,8 +275,9 @@ describe("SignService email codes", () => {
       value: {
         sendVerificationCodeMail: async (to: string) => {
           sentTo.push(to);
-          return isSent;
+          return await mailing();
         },
+        sendPasswordResetMail: mailing,
       },
     });
     return { service, sentTo };
@@ -241,6 +295,32 @@ describe("SignService email codes", () => {
     await expect(service.requestEmailCodeForResetPassword("ann@client.example.com")).resolves.toBeUndefined();
     expect(sentTo).toEqual(["ann@client.example.com"]);
   });
+
+  test("a password reset answers before its mail server does, and may be asked again once the mail failed", async () => {
+    let answerMail: (isSent: boolean) => void = () => undefined;
+    const { service } = serviceWith({
+      mailing: async () => await new Promise<boolean>((resolve) => (answerMail = resolve)),
+    });
+    const steps: string[] = [];
+    Object.defineProperty(service, "challenge", {
+      value: {
+        isResetable: async () => true,
+        logResetTime: async () => void steps.push("logged"),
+        clearResetTime: async () => void steps.push("cleared"),
+        setResetPassword: async () => void steps.push("password set"),
+      },
+    });
+    await service.requestEmailCodeForResetPassword("ann@client.example.com");
+    expect(await service.resetPassword("ann@client.example.com")).toBe(true);
+    expect(steps).toEqual(["logged"]);
+    answerMail(false);
+    await until(() => steps.length === 2);
+    expect(steps).toEqual(["logged", "cleared"]);
+    expect(await service.resetPassword("ann@client.example.com")).toBe(true);
+    answerMail(true);
+    await until(() => steps.length === 4);
+    expect(steps.slice(2)).toEqual(["logged", "password set"]);
+  });
 });
 
 describe("SignService password sign-in", () => {
@@ -251,8 +331,14 @@ describe("SignService password sign-in", () => {
     Object.defineProperty(userModel, "findByAccountId", { value: async () => stored });
     Object.defineProperty(userModel, "signChallenge", {
       value: {
-        isSigninLocked: async () => false,
-        failSignin: async (accountId: string) => {
+        takeSigninTry: async (accountId: string) => ({
+          accountId,
+          ip: null,
+          callerTries: 1,
+          accountTries: 1,
+          lock: null,
+        }),
+        failSignin: ({ accountId }: { accountId: string }) => {
           failed.push(accountId);
         },
       },

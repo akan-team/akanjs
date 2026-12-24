@@ -182,6 +182,7 @@ export declare class AkanServer {
     getSignal<T = ServerSignal>(refName: string): T;
     getAdaptor<T = Adaptor>(refName: string): T;
     inspectConsole(): AkanServerConsoleInfo;
+    startProblems(): Promise<StartProblem[]>;
     init(option?: {
         routes?: boolean;
         web?: AkanWebOption;
@@ -1786,6 +1787,14 @@ export declare class StageFailedError extends AkanError<"stageFailed"> {
     constructor(message: string, errors: Error[]);
 }
 
+export interface StartProblem {
+    message: string;
+    source?: {
+        refName: string;
+        layer: "constant" | "document" | "service" | "signal";
+    };
+}
+
 export interface WebProxy {
     use(request: Bun.BunRequest): PromiseOrObject<WebProxyReturn>;
 }
@@ -1845,15 +1854,19 @@ export declare class WebProxyRunner {
     run(input: Request): Promise<WebProxyRunResult>;
 }
 
-export type WebsocketRoute = (ws: Bun.ServerWebSocket<unknown>, data: unknown[], event?: "message" | "subscribe" | "unsubscribe", request?: Pick<WebsocketReqData, "reads" | "since" | "token">) => PromiseOrObject<unknown>;
+export type WebsocketRoute = (ws: Bun.ServerWebSocket<unknown>, data: unknown[], event?: "message" | "subscribe" | "unsubscribe", request?: Pick<WebsocketReqData, "reads" | "rejoin" | "since" | "token">) => PromiseOrObject<unknown>;
 
 export type WebsocketRoutes = Record<string, WebsocketRoute>;
 
 export declare class WsCredentialRevocation {
     static use(websocket: WebsocketAdaptor): void;
-    static track(ws: Bun.ServerWebSocket<unknown>): void;
+    static track(ws: Bun.ServerWebSocket<unknown>, recheck?: WsRoomRecheck): void;
     static untrack(ws: Bun.ServerWebSocket<unknown>): void;
     static revoke(claims: WsCredentialClaims): void;
+    static recheckRooms(claims: WsCredentialClaims): void;
+    static recheckSocket(ws: Bun.ServerWebSocket<unknown>, option?: {
+        failOpen?: boolean;
+    }): Promise<void>;
 }
 
 export declare const assertAkanConsoleAllowed: (env?: Partial<Pick<BaseEnv, "environment" | "operationMode">>) => void;
@@ -2006,4 +2019,8 @@ type SerializedRoutesManifest = Omit<RoutesManifest, "knownEntries"> & Partial<P
 type ServerMode = "all" | "batch" | "federation";
 
 declare const WEB_PROXY_RESULT: unique symbol;
+
+type WsRoomRecheck = (option?: {
+    failOpen?: boolean;
+}) => Promise<string[]>;
 ```

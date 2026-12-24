@@ -50,6 +50,17 @@ describe("McpSearch.find", () => {
     expect(names(await search.find(many, { query: "ticket", limit: 100 }, "a"))).toHaveLength(McpSearch.maxLimit);
   });
 
+  test("reads the first words of a query of any length, so one call cannot hold the server", async () => {
+    const search = new McpSearch({ listed: [] }, null);
+    const many = Array.from({ length: 100 }, (_, index) =>
+      tool(`ticket${index}`, "A ticket for a project. ".repeat(20)),
+    );
+    const started = performance.now();
+    const query = `ticket ${Array.from({ length: 50_000 }, (_, index) => `w${index}`).join(" ")}`;
+    expect(names(await search.find(many, { query }, "a"))).toHaveLength(McpSearch.defaultLimit);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   test("refuses an empty query", async () => {
     const search = new McpSearch({ listed: [] }, null);
     expect(await search.find(catalogue, { query: "  " }, "a")).toEqual({

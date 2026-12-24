@@ -53,13 +53,14 @@ export class DictionaryFileSource {
     lang: string,
     dictionary: object,
     parts?: Record<string, string>,
-    { table, groups, part }: { table?: string; groups?: string[]; part?: string } = {},
+    { table, groups, later, part }: { table?: string; groups?: string[]; later?: string[]; part?: string } = {},
   ): string {
     const lines = [
       `export const lang = ${JSON.stringify(lang)};\n`,
       parts ? `export const parts = ${JSON.stringify(parts)};\n` : "",
       table ? `export const table = ${JSON.stringify(table)};\n` : "",
       groups ? `export const groups = ${JSON.stringify(groups)};\n` : "",
+      later?.length ? `export const later = ${JSON.stringify(later)};\n` : "",
       part ? `export const part = ${JSON.stringify(part)};\n` : "",
     ];
     return `${lines.join("")}export default JSON.parse(${JSON.stringify(JSON.stringify(dictionary))});\n`;

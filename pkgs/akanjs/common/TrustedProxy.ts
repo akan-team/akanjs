@@ -174,15 +174,17 @@ export class TrustedProxy {
   static #isNonPublic(bytes: Uint8Array): boolean {
     if (TrustedProxy.#isLoopback(bytes) || TrustedProxy.#isPrivateRange(bytes)) return true;
     if (bytes.length === 4) {
-      const [a = 0, b = 0] = bytes;
-      return a === 0 || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+      const [a = 0, b = 0, c = 0] = bytes;
+      //? `198.18/15` is let through: fake-IP DNS proxies on developer machines answer every name from it.
+      return a === 0 || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0 && c === 0) || a >= 224;
     }
     const embedded = TrustedProxy.#embeddedIpv4(bytes);
     if (embedded) return TrustedProxy.#isNonPublic(embedded);
     const [first = 0, second = 0, third = 0, fourth = 0, fifth = 0, sixth = 0] = bytes;
     const localNat64 =
       first === 0 && second === 0x64 && third === 0xff && fourth === 0x9b && fifth === 0 && sixth === 1;
-    return localNat64 || first === 0xff;
+    const siteLocal = first === 0xfe && (second & 0xc0) === 0xc0;
+    return localNat64 || siteLocal || first === 0xff;
   }
 
   //? Mapped, compatible, SIIT, NAT64, 6to4 and Teredo addresses are delivered to the IPv4 host they carry.

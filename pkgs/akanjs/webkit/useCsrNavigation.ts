@@ -138,11 +138,7 @@ const commitWhenFrameReady = ({
         debugFrame("transition.actionEnd", { id: plan.id, phase: "idle" });
         const waiting = waitingNavigation.current;
         waitingNavigation.current = null;
-        if (waiting)
-          CsrMoves.follow(
-            waiting,
-            currentRouter(latestRouter)[waiting.kind](waiting.href, { scrollToTop: waiting.scrollToTop }),
-          );
+        if (waiting) CsrMoves.follow(waiting, currentRouter(latestRouter)[waiting.kind](waiting.href, waiting.options));
       },
       Math.max(360, plan.duration),
     );
@@ -187,7 +183,7 @@ const commitWhenDrawn = (
 //? Run once the page sliding in has settled: dropped, a redirect from that page's guard would leave it blank.
 const queueAfterSlide = (
   waitingNavigation: CsrRefs["waitingNavigation"],
-  move: { kind: "push" | "replace"; href: string; scrollToTop?: boolean },
+  move: { kind: "push" | "replace"; href: string; options?: RouteOptions },
   from: string,
 ) => {
   const waiting = waitingNavigation.current;
@@ -262,7 +258,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
   }, [clearPendingSlots]);
   const broadcastSyncNavigation = useBroadcastSyncNavigation(refs);
   const runForwardNavigation = useCallback(
-    (requested: "push" | "replace", href: string, { scrollToTop }: RouteOptions = {}) => {
+    (requested: "push" | "replace", href: string, options?: RouteOptions) => {
       const fromLocation = getCurrentLocation();
       const target = getLocation(href);
       //? A push that changes only the query or hash of the page on screen is that page in another state (a filter, a
@@ -291,7 +287,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         toLocation.pathRoute.pageState.transition !== "none";
       const commitInPlace = () => {
         CsrStack.shown(toLocation);
-        setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop });
+        setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop: options?.scrollToTop });
         settle(kind === "replace" ? prevLocation : fromLocation);
         if (kind === "push") csrLocation.push({ akanEntryId: toLocation.entryId }, href);
         else csrLocation.replace({ akanEntryId: toLocation.entryId }, href);
@@ -310,7 +306,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         return;
       }
       if (slides && navigationLocked.current)
-        return queueAfterSlide(waitingNavigation, { kind, href, scrollToTop }, fromLocation.href);
+        return queueAfterSlide(waitingNavigation, { kind, href, options }, fromLocation.href);
       if (slides) navigationLocked.current = true;
       const intent: NavigationIntent = {
         id: ++navigationIntentId.current,
@@ -318,7 +314,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         from: fromLocation,
         to: toLocation,
         scrollTop,
-        scrollToTop,
+        scrollToTop: options?.scrollToTop,
         createdAt: Date.now(),
       };
       pendingNavigation.current = intent;
@@ -352,7 +348,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         fromLocation,
         toLocation,
         scrollTop,
-        scrollToTop,
+        scrollToTop: options?.scrollToTop,
         viewport,
         slots,
         setTransitionPageStateSnapshot,

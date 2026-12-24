@@ -28,7 +28,7 @@ import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
 import { type ClientBundleRoot, type ClientEntryPart, ClientRouteRoots } from "./clientRouteRoots";
 import { CsrDevPaths } from "./csrDevPaths";
 import { RouteRuntimeCheck } from "./routeRuntimeCheck";
-import { type RoutePaysVerdict, RouteRuntimePays } from "./routeRuntimePays";
+import { type NarrowedBuild, RouteRuntimeTrials } from "./routeRuntimeTrials";
 import { VendorFileImports } from "./vendorFileImports";
 
 const SSR_CLIENT_ALIAS_EXTERNALS = [
@@ -86,19 +86,7 @@ interface WrappedPart extends ClientEntryPart {
   split: boolean;
 }
 
-interface NarrowedBuild {
-  entries: BootstrapEntries;
-  kept: ReadonlySet<string>;
-  bundle: Awaited<ReturnType<ClientEntriesBundler["bundle"]>>;
-  runtime: RouteRuntime;
-  report?: RouteRuntimeBuildReport;
-}
-
-type BundleOf = (runtime: RouteRuntime, kept: ReadonlySet<string>, outputSubdir?: string) => Promise<NarrowedBuild>;
-
-const referenceSubdir = "client-whole";
-//? Each trial bundles the whole app again, and the entries left to try shrink slowly where pages share most of them.
-const measuredTrials = 6;
+type Narrowed = NarrowedBuild<BootstrapEntries>;
 
 export class RouteClientBuilder {
   #app: App;
@@ -156,7 +144,7 @@ export class RouteClientBuilder {
     if (trusted?.report) await this.#say(trusted.report);
     if (narrowed && !trusted && browserBundle) {
       await rm(path.join(this.#app.cwdPath, RouteRuntimeReport.file), { force: true });
-      await RouteClientBuilder.#removeChunks(narrowed.bundle, browserBundle);
+      await RouteRuntimeTrials.removeChunks(narrowed.bundle, browserBundle);
     }
     const referenceBundle = browserBundle ?? ssrBundle;
     const bootstrapEntries = browserEntries ?? ssrEntries;
@@ -213,7 +201,7 @@ export class RouteClientBuilder {
       clientDepsByEntry,
       ...(registry ? { registryEntries: [...acceptedEntries].sort() } : {}),
       ...(browserBundle ? { externalsByChunkUrl: Object.fromEntries(browserBundle.externalsByChunkUrl) } : {}),
-      clientGraph: referenceBundle.graph.importsByModule,
+      clientGraph: referenceBundle.graph.shownByModule ?? referenceBundle.graph.importsByModule,
       ...(trusted?.report ? { runtimeReport: trusted.report } : {}),
     };
   }
@@ -266,36 +254,25 @@ export class RouteClientBuilder {
     whole: BootstrapEntries,
     runtime: RouteRuntime,
     planned: RouteRuntimeBundle,
-  ): Promise<NarrowedBuild> {
-    const bundleOf: BundleOf = async (routeRuntime, kept, outputSubdir) => {
+  ): Promise<Narrowed> {
+    const bundleOf = async (routeRuntime: RouteRuntime, kept: ReadonlySet<string>, outputSubdir?: string) => {
       const started = Date.now();
       const browserEntries = await this.#createBootstrapEntries(entries, "page", { kept, whole });
       const bundle = await this.#buildBrowserBundle(browserEntries, routeRuntime, outputSubdir);
       this.#app.verbose(`[client-runtime] bundled ${outputSubdir ?? "client"} (${Date.now() - started}ms)`);
       return { entries: browserEntries, kept, bundle, runtime: routeRuntime };
     };
-    const first = await bundleOf(runtime, runtime.plan(planned));
     const routes = this.#entriesByRoute;
-    if (!routes || !runtime.decided) return first;
-    const perModuleIn = ({ kept }: NarrowedBuild) =>
-      [...routes].filter(([, held]) => !held.some((entry) => kept.has(entry))).map(([route]) => route);
-    const analysed = perModuleIn(first);
-    const { built, refused } =
-      analysed.length > 0
-        ? await this.#keptWhereNotSmaller(first, routes, planned, bundleOf)
-        : { built: first, refused: [] };
-    const perModule = perModuleIn(built);
-    return {
-      ...built,
-      report: {
-        app: this.#app.name,
-        routes: routes.size,
-        perModule,
-        notSmaller: analysed.filter((route) => !perModule.includes(route)),
-        refused,
-        causes: built.runtime.decided?.causes() ?? [],
-      },
-    };
+    if (!routes) return await bundleOf(runtime, runtime.plan(planned));
+    return await new RouteRuntimeTrials<BootstrapEntries>({
+      app: this.#app,
+      artifactDir: this.#target.artifactDir,
+      planned,
+      routes,
+      bundleOf,
+      readRuntime: () => this.#readRouteRuntime(),
+      sizedEntries: (built) => this.#sizedBuildEntries(built),
+    }).run(runtime);
   }
 
   async #say(report: RouteRuntimeBuildReport) {
@@ -304,76 +281,6 @@ export class RouteClientBuilder {
     for (const route of report.refused ?? [])
       this.#app.verbose(`[client-runtime] larger with the whole runtime here: ${route}`);
     for (const route of report.perModule) this.#app.verbose(`[client-runtime] per module: ${route}`);
-  }
-
-  static async #removeChunks(replaced: NarrowedBuild["bundle"], served: NarrowedBuild["bundle"]) {
-    for (const chunk of replaced.graph.importsByChunk.keys())
-      if (!served.graph.importsByChunk.has(chunk)) await rm(chunk, { force: true });
-  }
-
-  //? A pass either keeps entries or refuses some for good, and neither set ever loses one, so the passes end.
-  async #keptWhereNotSmaller(
-    first: NarrowedBuild,
-    routes: ReadonlyMap<string, readonly string[]>,
-    planned: RouteRuntimeBundle,
-    bundleOf: BundleOf,
-  ): Promise<{ built: NarrowedBuild; refused: string[] }> {
-    const pays = new RouteRuntimePays();
-    const sizesOf = (build: NarrowedBuild) => pays.sizesOf(build.bundle, this.#sizedBuildEntries(build.entries));
-    //? A keep is never taken back, so a build that did not pay is replaced from a runtime read again.
-    const bundleWith = async (verdicts: readonly RoutePaysVerdict[], last: NarrowedBuild | null, subdir?: string) => {
-      const runtime = await this.#readRouteRuntime();
-      if (!runtime) return null;
-      let kept = runtime.plan(planned);
-      for (const { entry, ...measured } of verdicts) kept = runtime.keep([entry], { rule: "not-smaller", ...measured });
-      const build = await bundleOf(runtime, subdir ? runtime.keepAll() : kept, subdir);
-      if (last) await RouteClientBuilder.#removeChunks(last.bundle, build.bundle);
-      return build;
-    };
-    const reference = await bundleWith([], null, referenceSubdir);
-    if (!reference) return { built: first, refused: [] };
-    const wholeSizes = await sizesOf(reference);
-    await rm(path.join(this.#artifactDir, referenceSubdir), { recursive: true, force: true });
-    let current = { build: first, sizes: await sizesOf(first), verdicts: [] as RoutePaysVerdict[] };
-    let onDisk = first;
-    const refused = new Set<string>();
-    const refusedRoutes = new Set<string>();
-    for (let trial = 0; trial < measuredTrials; trial++) {
-      const verdicts = RouteRuntimePays.decide({
-        entriesByRoute: routes,
-        isKept: (entry) => current.build.kept.has(entry),
-        isRefused: (entry) => refused.has(entry),
-        whole: wholeSizes,
-        measured: current.sizes,
-      });
-      if (verdicts.length === 0) break;
-      const tried = await bundleWith([...current.verdicts, ...verdicts], onDisk);
-      if (!tried) break;
-      onDisk = tried;
-      const sizes = await sizesOf(tried);
-      const larger = RouteRuntimePays.larger({
-        entriesByRoute: routes,
-        wasKept: (entry) => current.build.kept.has(entry),
-        isKept: (entry) => tried.kept.has(entry),
-        before: current.sizes,
-        after: sizes,
-      });
-      if (larger.length === 0) {
-        current = { build: tried, sizes, verdicts: [...current.verdicts, ...verdicts] };
-        continue;
-      }
-      for (const route of larger) {
-        refusedRoutes.add(route);
-        for (const entry of routes.get(route) ?? []) refused.add(entry);
-      }
-      if (!verdicts.some(({ entry }) => refused.has(entry))) for (const { entry } of verdicts) refused.add(entry);
-    }
-    const built = onDisk === current.build ? onDisk : ((await bundleWith(current.verdicts, onDisk)) ?? onDisk);
-    return { built, refused: [...refusedRoutes] };
-  }
-
-  get #artifactDir() {
-    return this.#target.artifactDir;
   }
 
   #sizedBuildEntries(entries: BootstrapEntries): Map<string, string[]> {
@@ -400,7 +307,7 @@ export class RouteClientBuilder {
     };
   }
 
-  #check({ entries, kept, bundle, runtime: routeRuntime }: NarrowedBuild): boolean {
+  #check({ entries, kept, bundle, runtime: routeRuntime }: Narrowed): boolean {
     const { workspaceRoot } = this.#app.workspace;
     const buildEntriesOf = RouteClientBuilder.#buildEntriesOf(entries);
     const check = new RouteRuntimeCheck(workspaceRoot, bundle.graph, {

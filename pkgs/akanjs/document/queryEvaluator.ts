@@ -237,10 +237,14 @@ export class DocumentQueryEvaluator {
     }
   }
 
-  /** `EXISTS (SELECT 1 FROM json_each(<extract>) WHERE value = ?)` — an object iterates its values, a scalar itself. */
+  /**
+   * `EXISTS (SELECT 1 FROM json_each(<extract>) WHERE value = ?)` — an object iterates its values, a scalar itself. A
+   * list asks for a list that holds each of its values.
+   */
   #has(read: PathValue, operand: unknown): boolean {
     const { raw } = read;
     if (raw === null || raw === undefined) return false;
+    if (Array.isArray(operand)) return Array.isArray(raw) && operand.every((item) => this.#has(read, item));
     const items = Array.isArray(raw)
       ? raw
       : typeof raw === "object"
@@ -281,7 +285,7 @@ export class DocumentQueryEvaluator {
 
   /** A query operand as the compiler binds it — dates to epoch ms, containers to JSON text. */
   static #encode(operand: unknown): unknown {
-    const encoded = encodeDocumentValue(operand);
+    const encoded = Array.isArray(operand) ? JSON.stringify(sanitizeJson(operand)) : encodeDocumentValue(operand);
     if (typeof encoded === "boolean") return encoded ? 1 : 0;
     if (encoded === undefined) return null;
     return encoded;

@@ -15,7 +15,7 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - **A generated verb is taken off HTTP with `guards: { cru: false }`** (or `get`/`create`/`update`/`remove:
   false`), and a verb whose guards resolve to none is not mounted at all. `mcp: { cru: false }` does **not** do
   this: it keeps the verbs off the agent shelf while HTTP serves them to whoever passes their guards.
-- A pubsub room is authorized once, at subscribe. When a socket's credential changes the framework re-runs each room's guards and unsubscribes the ones that now fail (`SignalResolver.revalidateWsRooms`), so guards must stay side-effect free and safe to re-run. Each re-check runs on a fresh `SignalContext`, so a guard that memoizes per context answers anew.
+- A pubsub room is authorized once, at subscribe. When a socket's credential changes the framework re-runs each room's guards and unsubscribes the ones that now fail (`SignalResolver.revalidateWsRooms`), so guards must stay side-effect free and safe to re-run. **A right lost without a credential change (removed from a team, blocked) is said by the app**, after the write: `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })` from `akanjs/server` runs the guards again on every server and keeps the sockets open; each key is a claim of the socket's token, dotted for a nested one. Unsaid, the room is held until the token is renewed or expires, or for up to an hour where it never expires. Each re-check runs on a fresh `SignalContext`, so a guard that memoizes per context answers anew.
 - **Arguments are parsed after the `"account"` guards** (`SignalContext.init` reads the body, `exec` parses): the order is middlewares → `account` guards → parse → `resource` guards → internal arguments → handler, whatever order `guards: [...]` lists them in. A caller an account guard refuses never reaches a scalar parser, which is what keeps a slow parser from being a pre-auth denial of service. A guard or middleware that reads `context.args` / `getArg()` earlier still gets the value, parsed on first read — a mismarked account guard keeps working. One visible consequence: an unauthenticated call with a malformed argument answers 401/403 instead of 400.
 - A websocket carries its credential in the handshake snapshot on `ws.data` (`AppWsData`); clients that hold the token in memory send it with `fetch.setJwt(...)`, which forwards an auth frame over the socket.
 - **Never read the caller's IP off the socket or the request peer — take `.with(Ip)`.** Whenever a federation
@@ -287,7 +287,9 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   `idempotencyInFlight`, backing off with jitter until the call's one deadline runs out. A mutation retries under
   one `Idempotency-Key` it mints, or the `idempotencyKey` you name, and the server runs it once per key, caller and
   arguments (Repeated Mutations above); a signed-out call, one whose handler returns a `Response`, and a call
-  through MCP run every time. No other error is retried.
+  through MCP run every time. No other error is retried, nor a mutation whose handler had begun when the database went
+  away. `retry.tryTimeout` ends a try whose answer has not begun and sends the next: 15 seconds for a query unless
+  named, no limit for a mutation unless named. A query slower than that declares its `timeout`, which a try waits out.
 - **A failure another process reported travels as itself.** A server-to-server `fetch.<endpoint>(..., { origin })`
   restores the remote `Err` — the same class, key and `data` — so a hop that rethrows it answers its own caller
   with that error and the dictionary translates it. Never wrap the catch in a `new Error`, and never re-key it as a

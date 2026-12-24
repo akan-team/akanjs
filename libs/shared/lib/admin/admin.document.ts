@@ -95,7 +95,7 @@ export class AdminModel extends into(Admin, AdminFilter, cnst.admin, ({ byField 
     refreshTokenHash: string,
     nextRefreshTokenHash: string,
     nextExpiresAt: Date,
-    options: Pick<RotateRefreshSessionOptions, "graceMs"> = {},
+    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId"> = {},
   ) {
     return await rotateRefreshSession(this.adminCache, refreshTokenHash, nextRefreshTokenHash, nextExpiresAt, options);
   }

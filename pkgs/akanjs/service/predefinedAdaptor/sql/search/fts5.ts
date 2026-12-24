@@ -4,6 +4,7 @@ import { DocumentStoreError } from "../../../documentStoreError";
 import type { SqlFrag } from "../types";
 import { descriptorHash, jsonPath, quoteIdent } from "../values";
 import { type MirrorSegment, SearchMirror } from "./mirror";
+import { SearchScope } from "./scope";
 import {
   DOC_TABLE,
   FTS_TABLE,
@@ -18,6 +19,12 @@ const MIRROR_META_KEY = "search:mirror";
 // fts5 appends a segment per write and never merges on its own; `merge` does bounded work per call, so it is safe on a
 // timer, where `optimize` rewrites the whole index.
 const MERGE_PAGES = 64;
+const SCOPE_COLUMN = "scope";
+const DOC_COLUMNS = [...textFieldRoles, SCOPE_COLUMN];
+const FTS_COLUMNS = [...searchColumns, SCOPE_COLUMN];
+// bm25 looks at every phrase of the expression for every hit: 40 values still save two thirds, 400 double the time.
+const MAX_SCOPE_TOKENS = 64;
+const MAX_SCOPE_TESTS = 8;
 
 /** The SQLite index: an fts5 table with `search_doc` as its external content. */
 export class Fts5SearchEngine implements SearchEngine {
@@ -25,10 +32,15 @@ export class Fts5SearchEngine implements SearchEngine {
   readonly merges = true;
   readonly #owner: SearchIndexOwner;
   readonly #tokenizer: string;
+  // A trigram index would hold a scope as dozens of runs shared with every other scope, dearer to meet than to skip; an
+  // option naming what a token is made of may leave none of it.
+  readonly #indexesScope: boolean;
 
   constructor(owner: SearchIndexOwner, tokenizer: string) {
     this.#owner = owner;
     this.#tokenizer = tokenizer;
+    this.#indexesScope =
+      /^\s*(porter\s+)?(unicode61|ascii)\b/.test(tokenizer) && !/categories|separators/.test(tokenizer);
   }
 
   /** Quotes every term: a raw `-`, `:`, `*`, `"` or trailing `AND` is fts5 syntax that raises instead of matching. */
@@ -49,7 +61,7 @@ export class Fts5SearchEngine implements SearchEngine {
   }
 
   schemaDescriptor() {
-    return { doc: textFieldRoles, columns: searchColumns, tokenizer: this.#tokenizer };
+    return { doc: DOC_COLUMNS, columns: this.#ftsColumns(), tokenizer: this.#tokenizer };
   }
 
   async ensureSchema(current: boolean) {
@@ -59,7 +71,7 @@ export class Fts5SearchEngine implements SearchEngine {
         "fid" INTEGER PRIMARY KEY AUTOINCREMENT,
         "ref" TEXT NOT NULL,
         "refId" TEXT NOT NULL,
-        ${textFieldRoles.map((role) => `${quoteIdent(role)} TEXT NOT NULL DEFAULT ''`).join(",\n        ")},
+        ${DOC_COLUMNS.map((column) => `${quoteIdent(column)} TEXT NOT NULL DEFAULT ''`).join(",\n        ")},
         UNIQUE("ref", "refId")
       )`,
     );
@@ -76,7 +88,7 @@ export class Fts5SearchEngine implements SearchEngine {
     try {
       await conn.execute(
         `CREATE VIRTUAL TABLE ${quoteIdent(FTS_TABLE)} USING fts5(
-          ${searchColumns.map(quoteIdent).join(", ")},
+          ${this.#ftsColumns().join(", ")},
           content='${DOC_TABLE}', content_rowid='fid', tokenize='${SearchMirror.sqlString(this.#tokenizer)}')`,
       );
     } catch (error) {
@@ -93,20 +105,26 @@ export class Fts5SearchEngine implements SearchEngine {
     return added;
   }
 
-  columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD") {
-    return SearchMirror.columns(constant, database, (segments, path, role) =>
+  columns(
+    constant: ConstantModel,
+    database: DatabaseModel,
+    alias: "NEW" | "OLD",
+    scopePaths: readonly string[] = [],
+  ): SearchColumns | null {
+    const columns = SearchMirror.columns(constant, database, (segments, path, role) =>
       this.#roleExpression(segments, path, role, alias),
     );
+    return columns && { ...columns, scope: this.#scopeExpression(database.refName, scopePaths, alias) };
   }
 
   modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers {
     const table = quoteIdent(ref);
     const doc = quoteIdent(DOC_TABLE);
-    const upsert = `INSERT INTO ${doc}("ref", "refId", ${SearchMirror.docColumns})
-      VALUES ('${ref}', NEW."id", ${SearchMirror.columnList(next)}) ${SearchMirror.upsertTail}`;
+    const upsert = `INSERT INTO ${doc}("ref", "refId", ${SearchMirror.docColumns(next)})
+      VALUES ('${ref}', NEW."id", ${SearchMirror.columnList(next)}) ${SearchMirror.upsertTail(next)}`;
     const purge = `DELETE FROM ${doc} WHERE "ref" = '${ref}' AND "refId" = %ID%`;
     // Every write rewrites `_doc`, so only a changed indexed value re-indexes — or a revived row (`OLD."removedAt"`).
-    const changed = prev ? textFieldRoles.map((role) => `${next[role]} IS NOT ${prev[role]}`).join(" OR ") : "1 = 1";
+    const changed = prev ? SearchMirror.changed(next, prev) : "1 = 1";
     const triggers: ModelTriggers = [
       [`${ref}_search_ai`, `AFTER INSERT ON ${table} WHEN NEW."removedAt" IS NULL BEGIN ${upsert}; END`],
       [
@@ -144,17 +162,54 @@ export class Fts5SearchEngine implements SearchEngine {
       ]);
   }
 
-  join({ ref, text, prefix, columns, weights }: SearchQuery): SqlFrag | null {
-    const match = Fts5SearchEngine.matchExpression(text, { prefix, columns });
-    if (!match) return null;
+  join({ ref, text, prefix, columns, weights, scopes = [] }: SearchQuery): SqlFrag | null {
+    const words = Fts5SearchEngine.matchExpression(text, {
+      prefix,
+      columns: columns?.length ? columns : searchColumns,
+    });
+    if (!words) return null;
+    const lists = scopes
+      .filter(({ length }) => length <= (this.#indexesScope ? MAX_SCOPE_TOKENS : MAX_SCOPE_TESTS))
+      .map((values) => values.map((value) => Fts5SearchEngine.#scopeToken(ref, value)));
+    const scoped = lists.map(
+      (tokens) => `${SCOPE_COLUMN} : (${tokens.map((token) => `"${token.replaceAll('"', '""')}"`).join(" OR ")})`,
+    );
+    const tested = this.#indexesScope ? [] : lists;
+    const tests = tested.map(
+      (tokens) => ` AND (${tokens.map(() => `instr(' ' || d."${SCOPE_COLUMN}" || ' ', ?) > 0`).join(" OR ")})`,
+    );
     // bm25 takes no bind parameters, so the weights are interpolated; the compiler has proven them numeric.
     return {
       sql:
-        `(SELECT d."refId" AS rid, bm25(${FTS_TABLE}, ${weights.join(", ")}) AS score ` +
+        `(SELECT d."refId" AS rid, bm25(${FTS_TABLE}, ${weights.join(", ")}, 0) AS score ` +
         `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" ` +
-        `WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?)`,
-      params: [match, ref],
+        `WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?${tests.join("")})`,
+      params: [
+        this.#indexesScope ? [...scoped, words].join(" AND ") : words,
+        ref,
+        ...tested.flat().map((token) => ` ${token} `),
+      ],
     };
+  }
+
+  // Letters and digits only between the two, so an id stays one token of the index.
+  static #scopeToken(ref: string, value: string) {
+    return `${ref}x${value}`;
+  }
+
+  #scopeExpression(ref: string, paths: readonly string[], alias: "NEW" | "OLD") {
+    if (!paths.length) return `'${Fts5SearchEngine.#scopeToken(ref, "")}'`;
+    const tokens = paths.map((path) => {
+      const value = `json_extract(${alias}."_doc", '${SearchMirror.sqlString(jsonPath(path))}')`;
+      return `CASE WHEN length(${value}) <= ${SearchScope.maxLength} THEN '${Fts5SearchEngine.#scopeToken(ref, "")}' || ${value} ELSE '' END`;
+    });
+    return `(${tokens.join(" || ' ' || ")})`;
+  }
+
+  #ftsColumns() {
+    return FTS_COLUMNS.map((column) =>
+      column === SCOPE_COLUMN && !this.#indexesScope ? `${quoteIdent(column)} UNINDEXED` : quoteIdent(column),
+    );
   }
 
   /** Without it a release adding a role fails every boot on `rebuild`; a dropped role's column stays, empty. */
@@ -165,20 +220,20 @@ export class Fts5SearchEngine implements SearchEngine {
         (column) => column.name,
       ),
     );
-    const missing = textFieldRoles.filter((role) => !existing.has(role));
-    for (const role of missing) {
+    const missing = DOC_COLUMNS.filter((column) => !existing.has(column));
+    for (const column of missing) {
       await conn.execute(
-        `ALTER TABLE ${quoteIdent(DOC_TABLE)} ADD COLUMN ${quoteIdent(role)} TEXT NOT NULL DEFAULT ''`,
+        `ALTER TABLE ${quoteIdent(DOC_TABLE)} ADD COLUMN ${quoteIdent(column)} TEXT NOT NULL DEFAULT ''`,
       );
     }
     return missing;
   }
 
   #mirrorTriggers(): ModelTriggers {
-    const cols = searchColumns.map(quoteIdent).join(", ");
+    const cols = FTS_COLUMNS.map(quoteIdent).join(", ");
     const fts = quoteIdent(FTS_TABLE);
     const doc = quoteIdent(DOC_TABLE);
-    const values = (alias: "new" | "old") => searchColumns.map((col) => `${alias}.${quoteIdent(col)}`).join(", ");
+    const values = (alias: "new" | "old") => FTS_COLUMNS.map((col) => `${alias}.${quoteIdent(col)}`).join(", ");
     const remove = `INSERT INTO ${fts}(${fts}, rowid, ${cols}) VALUES('delete', old."fid", ${values("old")})`;
     const insert = `INSERT INTO ${fts}(rowid, ${cols}) VALUES(new."fid", ${values("new")})`;
     return [

@@ -124,7 +124,7 @@ For that, each transaction first copies the database, about 0.02 ms at test size
 
 - storage ("memory" | "tempFile", default "memory"): `tempFile` keeps SQLite in a temporary file instead of memory, deleted after the run.
 
-- port (number, default 38080 + worker id): The port the test server listens on.
+- port (number, default 24080 + worker id): The port the test server listens on; 1,000 higher when another process holds it.
 
 - enableModules (string[], default []): Modules to mount whatever their `serve()` says with `enabled` or `operationMode`, with the gated modules they depend on. `"@edge"` names every module that lists that mode.
 

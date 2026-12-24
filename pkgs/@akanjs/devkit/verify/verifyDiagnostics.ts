@@ -5,9 +5,10 @@ import type { LintDiagnostic } from "../lint/linter";
 import { WithheldEnvFile } from "../lint/withheldEnvFile";
 import type { MaintainabilityReport } from "../quality/maintainabilityReport";
 import type { QualityWarning } from "../quality/qualityScanner";
+import type { RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import type { TypecheckRecord } from "../typecheck/typeChecker";
 
-export type VerifyStepName = "sync" | "lint" | "typecheck" | "build" | "ssr";
+export type VerifyStepName = "sync" | "lint" | "typecheck" | "server" | "build" | "ssr";
 
 export interface VerifyDiagnostic {
   step: VerifyStepName;
@@ -150,6 +151,10 @@ export class VerifyDiagnostics {
 
   static fromRouteJsBudget({ file, message, fix }: RouteJsBudgetWarning): VerifyDiagnostic {
     return { step: "build", file, line: 0, col: 0, code: "akan.budget", severity: "warning", message, fix };
+  }
+
+  static fromRouteRuntime({ file, line, message, fix }: RouteRuntimeWarning): VerifyDiagnostic {
+    return { step: "build", file, line, col: 0, code: "akan.runtime.whole", severity: "warning", message, fix };
   }
 
   static readonly #prefix = /^\[([\w.-]+)\]\s*/;

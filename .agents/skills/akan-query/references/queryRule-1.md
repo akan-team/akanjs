@@ -91,6 +91,11 @@ this is the full contract behind them.
   live row; `day: { of: "createdAt", utcOffset: 540 }` (minutes) adds `day: "YYYY-MM-DD"`. `this.<Model>.latestPer(query,
   { by: "room", at: "createdAt" })` is the newest document of each value, one row read per value when an index holds
   `by` and then `at` after the fields the query pins. Pass a filter's own query: `this.queryInOrg(orgId)`.
+- **A filter for one element of a list field needs an index that names the list.** `schema.index({ removedAt: 1,
+  members: 1, createdAt: -1 })` serves `{ members: userId }`, `q.has`, `q.oneOf` and a `q.any` over such lists on both
+  databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or
+  sort. One list of plain values or ids per index, never `unique`, and no list of embedded documents. Each element is an
+  entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
 - **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
   key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
   or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
@@ -146,7 +151,12 @@ this is the full contract behind them.
   `this.afterCommit(fn)`, run once the commit lands, never after a rollback, at once outside one; one that throws is
   logged, never thrown, and the rest still run. On SQLite it holds the only write turn: another request's write
   waits until it ends, its read does not and sees the last commit. Keep it short, and never await inside it a write
-  started outside it.
+  started outside it. A lock another process holds is waited for without stopping the server, up to
+  `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
+  On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
+  A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
+  0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
+  Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.
 
 ## Text Search In A Filter — `q.search()`
 
@@ -172,6 +182,11 @@ this is the full contract behind them.
 - Scope a search with `columns` (`q.search(text, { columns: ["title"] })`) and re-weight with `weights`, a tuple of
   finite, non-negative numbers positional over `["title", "desc", "tag", "filter"]` — Postgres ranks by weight
   class and has no reading for a negative one.
+- A search held to a value of a field that leads one of the model's indexes (`q.all({ org: orgId }, q.search(text))`
+  with `schema.index({ org: 1, … })`; `ID`, relation or plain `String`; one value or a list of up to 64) reads only
+  that value's rows of the SQLite text index. Any other condition is tested after the match, so its cost follows every
+  tenant's matches: declare the index before paging, caching or splitting a slow search.
+- Several `q.search()` in one `q.all()` must all match, and the first gives the order.
 
 
 ## Text Search Fields — the `text` role
@@ -213,72 +228,5 @@ this is the full contract behind them.
   `unicode61 remove_diacritics 2`. Changing it rebuilds the index from the mirror on the next boot — the model
   tables are never re-read — so it is a safe knob, unlike a `text` role change, which re-reads every row. The schema
   is ensured in one write turn — a SQLite write transaction, a Postgres schema lock — so of a fleet restarted at
-  once the first rebuilds and the rest find it current. A SQLite process waits for that turn up to its
-  `busy_timeout`, so stagger the restart when the mirror is large.
-
-## Cascade Remove — the `cascade` option
-
-**The value names the direction, and getting it wrong is a data loss.** The two actions can sit on the same field
-shape, so `cascade` never means "related" — it means one of exactly these:
-
-- `removeRef` — *when I am removed, remove what this field points at.* Declared on the relation the owner holds:
-  `image: field(File, { cascade: "removeRef" })`, arrays included. Only a relation accepts it; a primitive, a bare
-  `ID`, and a scalar each fail the class build.
-- `removeWith` — *when what this field points at is removed, remove me.* Declared on the child's own reference to
-  its owner, so the owner never learns about its children and a lib model can be extended by an app's. Three forms:
-  a relation (`field(AgentSession, { cascade: "removeWith" })`), an id with `ref`, or a polymorphic id with
-  `refPath`. An array, a Map, `ref` together with `refPath`, and a field naming no owner each fail the class build.
-- **A `refPath` must name an `enumOf` field** — a free-form owner type is unknowable at build time, so every
-  model's removal would have to sweep the polymorphic table on the chance it is the owner.
-- **`cascade: "removeWithAny"` buys that sweep on purpose**, for the one shape an enum cannot express: a child
-  whose owner is any model in the app, named by a free-form `String` holding the owner's refName. It is a third
-  action rather than a flag beside `removeWith`, because the widening and the direction are one decision — the
-  option type pairs the action with the `refPath` it reads the owner off, so neither can be declared alone.
-
-  ```ts
-  parent: field(ID, { refPath: "parentType", cascade: "removeWithAny" }),
-  parentType: field(String),   // holds the owner's refName
-  ```
-
-  The lookup itself is cheap — the declaration auto-creates the same `{ removedAt, typeKey, fk }` index, so a
-  removal that owns nothing is one index probe returning zero rows, not a scan. **The price is bulk: one wildcard
-  edge anywhere turns every cascade in the app back to one document at a time**, because a query-level removal of
-  *any* model would be a removal whose wildcard children were never looked for. The boot log says so in one
-  `info` line naming the edges — that line is the answer to "why does this app remove everything per document".
-  The opt-in is what keeps an app that declared none on the fast path.
-
-  Refused at the class build: `removeWithAny` on a `refPath` that already names an `enumOf` (the enum names the
-  candidates and indexes better — use `removeWith`), a `typeKey` that is not a `String` (the sweep matches a
-  refName against that column, and a column that cannot hold one silently finds nothing), and the action with no
-  `refPath` at all — that last one is a typecheck error at the call site, and the class build keeps the same
-  refusal for the macro and bundled paths that reach it untyped. A wildcard owner is also exempt from the mount
-  check that a monomorphic owner fails at boot — it names no module to mount.
-- **A cascade goes through the target's service, never its model** — that path is what runs the target's
-  `_postRemove`, where a module puts the side effect the removal has to carry.
-- **Bulk is decided at boot, per target model, for both directions.** A target with no `remove` schema hook, no
-  `_pre`/`_postRemove`, no cascade of its own, and no children takes one `removeManyByQuery`. Adding a
-  `_postRemove` silently flips it back to one document at a time — the boot log is the only place that shows.
-- **The plan is sealed after every service is live**, so a `listenPost("remove")` registered in `onInit` counts,
-  and an unmounted `removeRef` target or `removeWith` owner fails the boot rather than the first removal. An
-  unmounted `refPath` candidate only warns, since that list spans optional modules by design.
-- **Nothing checks whether another document still references the same target.** `File` in particular is deduped
-  by `origin`, so two parents can share one row; `removeRef` claims the field owns its target exclusively. Removing
-  the first parent removes the shared row; the second parent's cascade later skips it, since a live-row lookup per
-  edge (200 ids at a time) drops a target that is already gone, and still runs the rest of its edges.
-- **A reference no cascade removes keeps pointing at the removed row, and a response reads it live-only**: a list
-  leaves the target out, an optional field reads `null`, and a required one answers 404
-  `base.error.relationNotFound` naming the model and the field path. Make a reference whose target can go first
-  `.optional()`, or let it go with the target through `removeWith`.
-- Removal is soft (`removedAt`), but the storage delete a `_postRemove` performs is not — a cascade is not
-  restorable, and reviving the owner does not revive what went with it.
-- A `removeWith` declaration **auto-creates its index** (`{ removedAt, fk }`, or `{ removedAt, typeKey, fk }` when
-  polymorphic); every non-base field lives in the `_doc` JSON column, so the lookup would otherwise scan the table.
-- **Query-level removes fire no hooks and therefore no cascade** — `removeManyByQuery` / `updateManyByQuery`, the
-  generated `remove<Filter>` / `update<Filter>`, and the facade's `removeById` / `updateById`. Remove one document
-  at a time when it cascades.
-- Cascades are **idempotent**: `removedAt IS NULL` is ANDed into every query-level write, and a remove never takes
-  `{ withRemoved: true }`, so an already-removed row keeps its original `removedAt`. Every document a cascade
-  removes one at a time joins a visited set carried down the whole chain (a bulk target never does), so a target held
-  by two `removeRef` fields (or twice in one array) is removed once and cycles are cut; the depth cap is 16.
-  `q.search()` cannot see removed rows (the mirror drops them), so search with the flag throws, as does `upsert` with
-  it.
+  once the first rebuilds and the rest find it current. A SQLite process waits up to five minutes for that turn, so
+  stagger the restart when the mirror takes longer.

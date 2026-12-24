@@ -213,10 +213,17 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "server", ko: "서버" }),
+        desc: l.trans({
+          en: "Loads each app's `server.ts` without starting it, an app that only uses a changed library included, and says what would refuse the start: two different indexes of one name, an injected service the app does not mount, a cycle of injections, a cascade to a model that is not mounted. It opens no database or port and runs no `onInit`.",
+          ko: "앱마다 `server.ts`를 켜지 않고 불러와, 시작을 막을 것을 알려 줍니다. 이름이 같은 서로 다른 인덱스 둘, 앱에 없는 서비스 주입, 돌고 도는 주입, 앱에 없는 모델로 이어지는 cascade입니다. 바뀐 라이브러리를 쓰기만 하는 앱도 확인합니다. 데이터베이스나 포트를 열지 않고 `onInit`도 실행하지 않습니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "build", ko: "빌드" }),
         desc: l.trans({
-          en: "Skipped while lint or typecheck reports an error. It writes to `dist/verify/<app>`, so a build in `dist/apps/<app>` stays as `akan build` left it.",
-          ko: "린트나 타입 검사에 오류가 있으면 건너뜁니다. 결과는 `dist/verify/<app>`에 쓰므로 `dist/apps/<app>`의 빌드는 `akan build`가 남긴 그대로입니다.",
+          en: "Skipped while lint, typecheck or the server check reports an error. It writes to `dist/verify/<app>`, so a build in `dist/apps/<app>` stays as `akan build` left it.",
+          ko: "린트, 타입 검사, 서버 확인에 오류가 있으면 건너뜁니다. 결과는 `dist/verify/<app>`에 쓰므로 `dist/apps/<app>`의 빌드는 `akan build`가 남긴 그대로입니다.",
         }),
       },
       {
@@ -446,8 +453,8 @@ akan create-workspace acme --app shop --libs true`,
         signature:
           "akan verify [targets...] [--files <paths>] [--lint-only] [--no-build] [--max <n>] [--format <format>] [--comments]",
         desc: l.trans({
-          en: "Check a change in one run: sync, lint with fixes, typecheck, a build of each changed app's server and SSR routes, and the SSR check for a `.tsx` change. It prints one line when everything passes and one line per problem otherwise, so it is the one command to run after an edit.",
-          ko: "변경을 한 번에 검사합니다. sync, 고치기까지 하는 린트, 타입 검사, 바뀐 앱의 서버와 SSR 라우트 빌드, `.tsx`를 바꿨다면 SSR 검사까지 합니다. 모두 통과하면 한 줄, 아니면 문제마다 한 줄만 출력하므로 편집 뒤에는 이 명령 하나만 실행하면 됩니다.",
+          en: "Check a change in one run: sync, lint with fixes, typecheck, whether each app's server can start, a build of each changed app's server and SSR routes, and the SSR check for a `.tsx` change. It prints one line when everything passes and one line per problem otherwise, so it is the one command to run after an edit.",
+          ko: "변경을 한 번에 검사합니다. sync, 고치기까지 하는 린트, 타입 검사, 앱마다 서버가 켜질 수 있는지 확인, 바뀐 앱의 서버와 SSR 라우트 빌드, `.tsx`를 바꿨다면 SSR 검사까지 합니다. 모두 통과하면 한 줄, 아니면 문제마다 한 줄만 출력하므로 편집 뒤에는 이 명령 하나만 실행하면 됩니다.",
         }),
         args: [
           {

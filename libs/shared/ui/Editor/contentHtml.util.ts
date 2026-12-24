@@ -107,7 +107,8 @@ export class ContentHtml {
 
   static #resolved(value: unknown, standIns: ContentStandIns, depth: number): unknown[] {
     if (!RichNode.isNode(value) || depth > RichNode.maxDepth) return [];
-    const standIn = value.type ? standIns[value.type] : undefined;
+    //? Security: a stored node may be typed `__proto__` or `valueOf`, whose inherited member throws when it is called.
+    const standIn = value.type && Object.hasOwn(standIns, value.type) ? standIns[value.type] : undefined;
     if (standIn) {
       const replaced = standIn(value);
       return replaced ? [replaced] : [];

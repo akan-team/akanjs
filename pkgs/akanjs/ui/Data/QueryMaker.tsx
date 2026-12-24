@@ -112,6 +112,7 @@ export const QueryMakerKey = ({ className, selectClassName, slice, state }: Quer
   if (queryKeys.length < 2) return null;
   return (
     <Select<string>
+      aria-label={l("base.filterBy")}
       className={className}
       selectClassName={selectClassName}
       value={setting.queryKey}

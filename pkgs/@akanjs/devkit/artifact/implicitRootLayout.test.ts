@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { resolveSsrPageEntries } from "./implicitRootLayout";
@@ -297,6 +297,32 @@ describe("resolveSsrPageEntries", () => {
     expect(generatedSource).toContain("? await UserLayout({ params, searchParams, children })");
     expect(generatedSource).toContain("RouteDefinition.carryArgs(GeneratedLayout, userLayout.default);\n");
     expect(generatedSource).toContain("  return layout;\n}");
+  });
+
+  test("leaves a generated file that reads the same alone, since another build may be bundling it, and replaces one that does not", async () => {
+    const appRoot = await makeTempRoot();
+    await write(path.join(appRoot, "env", "env.client.ts"), "export const env = {};\n");
+    await write(path.join(appRoot, "page", "_overrides.tsx"), "export default {};\n");
+    await write(path.join(appRoot, "page", "_index.tsx"), "export default () => null;\n");
+    const generated = async () => {
+      const pageKeys = ["./_index.tsx", "./_overrides.tsx"];
+      const entries = await resolveSsrPageEntries({ appCwdPath: appRoot, appName: "demo", pageKeys });
+      const files = entries.map((entry) => entry.moduleAbsPath).filter((file) => file.includes("generated"));
+      return await Promise.all(
+        files.map(async (file) => ({ file, inode: (await stat(file)).ino, source: await Bun.file(file).text() })),
+      );
+    };
+
+    const first = await generated();
+    expect(first).toHaveLength(2);
+    const old = new Date(2020, 0, 1);
+    await Promise.all(first.map(({ file }) => utimes(file, old, old)));
+    expect(await generated()).toEqual(first);
+    for (const { file } of first) expect((await stat(file)).mtime).toEqual(old);
+
+    for (const { file } of first) await Bun.write(file, "cut sho");
+    const again = await generated();
+    expect(again.map(({ source }) => source)).toEqual(first.map(({ source }) => source));
   });
 
   test("prunes generated wrappers whose route file moved away", async () => {

@@ -328,7 +328,7 @@ A barrel is an index file that re-exports many files. When code imports `X` from
 
 Already included
 
-- akanjs/webkit, akanjs/common, akanjs/ui, akanjs/server: The framework facets.
+- akanjs/webkit, akanjs/common, akanjs/ui, akanjs/server, akanjs/client/native: The framework facets.
 
 - @apps/<app>/{ui,webkit,common,client,server}: This app's own facets.
 
@@ -356,7 +356,7 @@ A server-rendered page's browser code loads per route, with no field to set: the
 
 **What a client module brings.** The descriptors and stores of only the modules it names (`st.use.memoList()`, `fetch.memo(id)`). One that picks a name at run time (`st.do[name]`), or a `Load`, `Model` or `Data` component on the page, brings the app's whole runtime.
 
-**Assert a computed key as a name.** `st.slice[sliceName as "memo"]` is read as that name. A key nothing asserts and a runtime object handed to another file keep the whole runtime; `akan quality runtime` says what to write instead.
+**Give a computed key or a patch a type that names it.** `key: "draft" | "pinned"`, `st.slice[sliceName as "memo"]` and `patch: { draft: string }` are read as those names. A `string` key keeps the whole runtime; `akan build` names the line, its pages and the KB it costs.
 
 **Only the browser code of server-rendered pages changes.** Server rendering, a CSR build and a native app still load everything.
 
@@ -368,7 +368,9 @@ A server-rendered page's browser code loads per route, with no field to set: the
 
 **Endpoint descriptions load where a page shows them.** The `.desc` and `.arg` texts of signals reach only a page that shows the API explorer or whose client components name such a key. The server and MCP keep the whole dictionary.
 
-**A page loads the dictionary texts it can show.** Write each key out, or pick it from a table or a typed union the file holds. A key the build cannot follow gets an `akan build` warning and loads the whole dictionary, as a `Signal` or `Constant` component does.
+**A page loads the dictionary texts it can show.** A module's errors and `.desc` texts come only where the page's code shows them; its other errors load two seconds after the page is live. A key the build cannot follow gets an `akan build` warning and loads every module's texts. A `Signal` or `Constant` component loads the whole dictionary.
+
+**The build follows a key the file writes.** That is a literal, a table, a typed union, or data once compared: `keys.includes(key)`, `key.startsWith("memo.error.")`. A function handed `l` is read too when its parameter is named `l`. For any module's error, test `key.includes(".error.")`; another module's text loads once shown.
 
 **A page loads only the parts of an object it names.** `Memo.Zone.View` loads that part's file when the object's file only gathers imports, as a model's generated `index.ts` does. An object passed on or spread stays whole; `akan quality runtime` counts those by reason.
 

@@ -548,14 +548,14 @@ REDIS_URI=redis://redis.internal:6379`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Behind a PgBouncer in transaction mode,</strong> add <code>prepare=false</code> to{" "}
-                      <code>POSTGRES_URL</code>; the driver reads every such setting from the query string.
+                      <strong>A PgBouncer in transaction mode needs no setting;</strong> the server notices it at boot.
+                      Pool size and SSL go in the query string of <code>POSTGRES_URL</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>transaction 모드의 PgBouncer 뒤에서는</strong> <code>POSTGRES_URL</code>에{" "}
-                      <code>prepare=false</code>를 붙입니다. 드라이버가 이런 설정을 모두 쿼리 문자열에서 읽습니다.
+                      <strong>transaction 모드의 PgBouncer는 설정이 필요 없습니다.</strong> 서버가 부팅할 때 알아챕니다.
+                      풀 크기와 SSL은 <code>POSTGRES_URL</code>의 쿼리 문자열에 적습니다.
                     </span>
                   ),
                 })}
@@ -696,8 +696,8 @@ REDIS_URI=redis://redis.internal:6379`}
             />
             <Docs.Alert type="warning">
               {l.trans({
-                en: "Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits only up to its busy timeout, so stagger the restart when the mirror is large.",
-                ko: "토크나이저를 바꾸면 다음 부팅에서 미러로부터 색인을 다시 만듭니다. 한꺼번에 재시작하면 첫 프로세스가 다시 만들고 나머지는 기다립니다. SQLite에서는 busy timeout까지만 기다리므로, 미러가 크다면 재시작을 나눠서 하세요.",
+                en: "Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits up to five minutes, so stagger the restart when a rebuild takes longer.",
+                ko: "토크나이저를 바꾸면 다음 부팅에서 미러로부터 색인을 다시 만듭니다. 한꺼번에 재시작하면 첫 프로세스가 다시 만들고 나머지는 기다립니다. SQLite에서는 5분까지 기다리므로, 다시 만드는 데 그보다 오래 걸린다면 재시작을 나눠서 하세요.",
               })}
             </Docs.Alert>
           </Docs.Description>

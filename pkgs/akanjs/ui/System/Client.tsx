@@ -52,6 +52,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { followTabAccount } from "../../client/cookie";
 import { NativeThemeColor } from "../../client/nativeThemeColor";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { readRscRoutePatch, subscribeRscRoutePatch } from "../../client/rscRoutePatch";
@@ -322,6 +323,7 @@ export const ClientBridge = ({ env, lang, theme, viewport, prefix, wsConnect }: 
       ShellState.set({ uiOperation: "idle" });
     }, 2000);
   }, []);
+  useEffect(() => followTabAccount(() => router.refresh()), []);
 
   useLayoutEffect(() => {
     dayjs.locale(language);

@@ -26,6 +26,11 @@ interface CheckedStatement {
 
 const SCAN = /^(?:SCAN (?:TABLE )?"?([^"\s]+)"?$|\s*(?:->\s+)?(?:Parallel )?Seq Scan on "?([^"\s]+)"?)/;
 const SORT = /^(?:USE TEMP B-TREE FOR ORDER BY|\s*(?:->\s+)?Sort)$/;
+//? `ListRace` reads this way only rows an index found and fewer than the walk along the sort would pass, `MemberReads`
+//? those the index of a list found.
+const FOUND_ROWS = / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT ).+ ORDER BY /;
+//? What `ListRace` asks before the page itself, which an index would end for both.
+const LOOK_AHEAD = /\) AS "walk" WHERE /;
 const SEARCH_TABLES = /"search_(?:fts|doc)"|\bsearch_(?:fts|doc)\b/;
 const AGGREGATE_OPS = new Set(["count", "insight"]);
 const MAX_WARNINGS = 500;
@@ -113,15 +118,20 @@ export class StatementPlanCheck {
       const plan = await planner.explain(sql, params);
       //? Loaded here to stay out of `server.js`: production never runs this check.
       const { FilterWalk } = await import("./filterWalk");
-      const advice = FilterWalk.walks(plan, table)
-        ? new FilterWalk(sql, (path) => planner.declaresPath?.(table, path) ?? !path.includes(".")).advice()
+      const advice = FilterWalk.walks(plan, table, await planner.partialIndexes?.(table))
+        ? new FilterWalk(
+            sql,
+            (path) => planner.declaresPath?.(table, path) ?? !path.includes("."),
+            (path) => planner.leadsIndex?.(table, path) ?? false,
+            (path) => planner.listsValues?.(table, path) ?? false,
+          ).advice()
         : null;
       //? An unfiltered count binds nothing (its filter compiles to `1 = 1`), and a count must read every row to answer.
       const answersByReading = !params.length && AGGREGATE_OPS.has(series.op);
       const large =
         !answersByReading && (await planner.rowsUpTo(table, StatementPlanCheck.minRows)) >= StatementPlanCheck.minRows;
-      const found = StatementPlanCheck.findingOf(plan, table);
-      const finding = large ? found : { scans: null, sorts: false };
+      const { scans, sorts } = StatementPlanCheck.findingOf(plan, table);
+      const finding = large ? { scans, sorts: sorts && !FOUND_ROWS.test(sql) } : { scans: null, sorts: false };
       if (advice || finding.scans || finding.sorts) this.#warn(checked, finding, advice, plan);
       if (advice || large || answersByReading) state.epoch = epoch;
       else state.dueAt = Math.max(stat.count * 2, 16);
@@ -150,8 +160,12 @@ export class StatementPlanCheck {
   ) {
     const planText = plan.map((line) => StatementFingerprint.scrub(line).trim()).join("; ");
     const { fingerprint, text, table } = stat.shape;
-    const key = `${fingerprint}\u0000${this.#summarizes ? (advice?.line ?? "") : `${variant}\u0000${planText}`}`;
-    if (this.#warned.has(key) || this.#warned.size >= MAX_WARNINGS) return;
+    const looked = `${table}\u0000${advice?.line}`;
+    const key =
+      advice && LOOK_AHEAD.test(text)
+        ? looked
+        : `${fingerprint}\u0000${this.#summarizes ? (advice?.line ?? "") : `${variant}\u0000${planText}`}`;
+    if (this.#warned.has(key) || this.#warned.has(looked) || this.#warned.size >= MAX_WARNINGS) return;
     this.#warned.add(key);
     const found = [
       advice ? `reads every live row of "${table}" to filter on ${advice.fields.join(", ")}` : null,

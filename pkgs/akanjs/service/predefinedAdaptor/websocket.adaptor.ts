@@ -2,7 +2,9 @@ import { hostname } from "node:os";
 import { getEnv } from "akanjs/base";
 import { adapt } from "../adapt";
 import { RedisCache } from "./cache.adaptor";
+import { OnceAMinute } from "./onceAMinute";
 import { RedisEnvelope } from "./redisEnvelope";
+import { RedisPulse } from "./redisPulse";
 
 export interface WsSocketData {
   socketId?: string;
@@ -34,8 +36,14 @@ export interface LiveChangeFeed {
   lost(): void;
 }
 
-/** Claim name to values: a socket whose credential carries any one of them is closed. */
+/** Claim name to values: a socket whose credential carries any one of them is meant. */
 export type WsCredentialClaims = Record<string, string[]>;
+
+export interface WsRevocationOption {
+  /** The sockets stay open and their rooms are authorized again. An adaptor that ignores it closes them instead. */
+  recheck?: boolean;
+}
+export type WsRevocationHandler = (claims: WsCredentialClaims, option?: WsRevocationOption) => void;
 
 export interface WebsocketPublishOption {
   /** Only the newest frame for the room matters, so an undelivered older one may be dropped for it. */
@@ -69,8 +77,8 @@ export interface WebsocketAdaptor {
    */
   followChanges?(models: string[], feed: LiveChangeFeed): void;
   /** To the app's other servers, each closing its own sockets whose credential carries one of the claims. */
-  publishRevocation?(claims: WsCredentialClaims): void;
-  onRevocation?(handler: (claims: WsCredentialClaims) => void): void;
+  publishRevocation?(claims: WsCredentialClaims, option?: WsRevocationOption): void;
+  onRevocation?(handler: WsRevocationHandler): void;
   /** Resolves once what another server publishes to the room reaches this one, or sooner if that link is down or stalls. */
   joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string, option?: WebsocketJoinOption): Promise<void>;
   leaveRoom(ws: Bun.ServerWebSocket<unknown>, room: string): Promise<void>;
@@ -98,7 +106,7 @@ interface RedisHandlers {
   event: WsRedisEventHandler | null;
   change: LiveChangeHandler | null;
   recovery: ((rooms: string[]) => void) | null;
-  revocation: ((claims: WsCredentialClaims) => void) | null;
+  revocation: WsRevocationHandler | null;
 }
 
 interface ChannelHold {
@@ -116,10 +124,10 @@ export class WebSocketRedisAdaptor
       return `${appName}-${environment}-${process.env.POD_NAME ?? hostname()}-${process.pid}`;
     }),
     publisher: plug(RedisCache, (cache) =>
-      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 5000) }),
+      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 1_000) }),
     ),
     subscriber: plug(RedisCache, (cache) =>
-      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 5000) }),
+      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 1_000) }),
     ),
   }))
   implements WebsocketAdaptor
@@ -149,7 +157,7 @@ export class WebSocketRedisAdaptor
   readonly #followed = new Map<string, string>();
   #feed: LiveChangeFeed | null = null;
   readonly #lossWaiters = new Set<() => void>();
-  readonly #lastLogged = new Map<string, number>();
+  readonly #logs = new OnceAMinute();
 
   get bufferedCount() {
     return this.#buffer.length;
@@ -181,17 +189,19 @@ export class WebSocketRedisAdaptor
       this.#publisherReady = false;
       this.logger.warn("Publisher disconnected, buffering messages...");
     });
-    this.publisher.on("error", (err: Error) => {
-      this.logger.warn(`Publisher error: ${err.message}`);
-    });
+    //? One more comes with every try to reach a Redis that is away.
+    for (const [link, client] of [
+      ["Publisher", this.publisher],
+      ["Subscriber", this.subscriber],
+    ] as const)
+      client.on("error", (err: Error) => {
+        if (this.#logs.allows(`${link}:${err.message}`)) this.logger.warn(`${link} error: ${err.message}`);
+      });
 
     //* Off, so the `ready` loop below alone decides what is subscribed: ioredis would also restore a channel whose
     //* UNSUBSCRIBE it dropped in an outage, and that channel would stay subscribed with no room on it.
     this.subscriber.options.autoResubscribe = false;
     // What other servers published while the subscriber was down is lost, while every socket here stays open.
-    this.subscriber.on("error", (err: Error) => {
-      this.logger.warn(`Subscriber error: ${err.message}`);
-    });
     this.subscriber.on("close", () => {
       this.#loseSubscriber();
       this.#feed?.lost();
@@ -233,8 +243,10 @@ export class WebSocketRedisAdaptor
       });
     });
 
-    await this.publisher.connect();
-    await this.subscriber.connect();
+    for (const client of [this.publisher, this.subscriber]) {
+      RedisPulse.keep(client);
+      await client.connect();
+    }
     this.subscriber.on("messageBuffer", (channel: Buffer, message: Buffer) =>
       this.#receive(message, channel.toString("utf-8")),
     );
@@ -332,18 +344,18 @@ export class WebSocketRedisAdaptor
     });
   }
 
-  publishRevocation(claims: WsCredentialClaims): void {
+  publishRevocation(claims: WsCredentialClaims, { recheck = false }: WsRevocationOption = {}): void {
     this.#send({
       channel: this.#revocationChannel,
       roomId: "",
-      message: RedisEnvelope.pack(this.serverId, "revoke", "", JSON.stringify(claims)),
+      message: RedisEnvelope.pack(this.serverId, recheck ? "recheck" : "revoke", "", JSON.stringify(claims)),
       coalesce: false,
       seq: this.#sent++,
     });
   }
 
   //? Kept out of `#channels`, whose count decides the room resync and the outage warning: neither means anything here.
-  onRevocation(handler: (claims: WsCredentialClaims) => void): void {
+  onRevocation(handler: WsRevocationHandler): void {
     this.#handlers.revocation = handler;
     if (this.#subscriberReady) this.#subscribeRevocations();
   }
@@ -496,9 +508,8 @@ export class WebSocketRedisAdaptor
   #receive(message: Buffer, channel: string) {
     try {
       const unpacked = RedisEnvelope.unpack(message, (version) => {
-        if (!this.#lastLogged.has("version"))
+        if (this.#logs.allows("version"))
           this.logger.warn(`Dropping cross-server events of envelope version ${version}; this server reads 1`);
-        this.#lastLogged.set("version", Date.now());
       });
       if (!unpacked) return;
       const own = unpacked.origin === this.serverId;
@@ -513,8 +524,9 @@ export class WebSocketRedisAdaptor
         this.#handlers.change?.(change);
         return;
       }
-      if (unpacked.kind === RedisEnvelope.kind.revoke) {
-        this.#handlers.revocation?.(JSON.parse(unpacked.payload.toString()) as WsCredentialClaims);
+      const recheck = unpacked.kind === RedisEnvelope.kind.recheck;
+      if (recheck || unpacked.kind === RedisEnvelope.kind.revoke) {
+        this.#handlers.revocation?.(JSON.parse(unpacked.payload.toString()) as WsCredentialClaims, { recheck });
         return;
       }
       // A shard carries other rooms too; a server with nobody in this one stops before reading the payload.
@@ -598,9 +610,7 @@ export class WebSocketRedisAdaptor
   #refused({ channel }: BufferedMessage, err: unknown) {
     if (!(err instanceof Error) || !err.message.startsWith("NOPERM")) return false;
     const family = channel.slice(0, channel.lastIndexOf(":"));
-    const now = Date.now();
-    if (now - (this.#lastLogged.get(family) ?? Number.NEGATIVE_INFINITY) < 60_000) return true;
-    this.#lastLogged.set(family, now);
+    if (!this.#logs.allows(family)) return true;
     this.logger.error(`Redis refused a PUBLISH to ${channel}; events on ${family} are being dropped: ${err.message}`);
     return true;
   }

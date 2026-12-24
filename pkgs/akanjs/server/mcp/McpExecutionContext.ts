@@ -1,6 +1,7 @@
 import { AkanError, type Cls, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
 import { isMcpDescribableArg } from "akanjs/common";
 import { InputParser, InvalidInputError, serialize } from "akanjs/constant";
+import { ArgItems } from "../../signal/argItems";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import { HttpExecutionContext } from "../../signal/httpExecutionContext";
 
@@ -38,6 +39,8 @@ export class McpExecutionContext extends HttpExecutionContext {
   }
 
   override parseArg(arg: McpArg, value: unknown): unknown {
+    if (ArgItems.isOver(arg, value))
+      throw new McpArgumentError(`Argument "${arg.name}" takes at most ${ArgItems.maxOf(arg)} items.`);
     try {
       return InputParser.parse(arg.argRef, arg.arrDepth, value, {
         key: arg.name,

@@ -1,11 +1,24 @@
-import { sessionCookieMaxAgeSec } from "@libs/shared/common";
+import { hostOnlyCookieKey, isFinalRefreshError, refreshAttemptKey, sessionCookieMaxAgeSec } from "@libs/shared/common";
+import { randomString } from "@libs/util/common";
 import { getEnv } from "akanjs/base";
-import { getAuthToken, getSessionClaims, secretStorage, serverKeyOf, setAuth } from "akanjs/client";
+import {
+  getAuthToken,
+  getCookie,
+  getSessionClaims,
+  removeCookie,
+  secretStorage,
+  serverKeyOf,
+  setAuth,
+  setCookie,
+} from "akanjs/client";
 import { authTokenKey, decodeJwtPayload } from "akanjs/common";
 import { SessionClock } from "./sessionClock";
 
 type RefreshScope = "user" | "admin";
-type RefreshCall = (refreshToken: string | null) => Promise<{ jwt?: string | null; refreshToken?: string | null }>;
+type RefreshCall = (
+  refreshToken: string | null,
+  attemptId: string,
+) => Promise<{ jwt?: string | null; refreshToken?: string | null }>;
 
 export const refreshBeforeMs = 2 * 60 * 1000;
 
@@ -18,10 +31,28 @@ const isCsrClient = () => {
 
 const refreshTokenKey = (scope: RefreshScope) => serverKeyOf(`${scope}RefreshToken:${getEnv().appName}`);
 
+//? Kept outside the page: a phone may end the app, or drop the tab, while the answer is still on its way.
+const openRefreshAttempt = async (scope: RefreshScope) => {
+  const [storedKey, cookieKey] = [serverKeyOf(refreshAttemptKey(scope)), hostOnlyCookieKey(refreshAttemptKey(scope))];
+  const open = isCsrClient() ? await secretStorage.getItem(storedKey) : getCookie(cookieKey);
+  if (open) return open;
+  const attemptId = randomString(32);
+  if (isCsrClient()) await secretStorage.setItem(storedKey, attemptId);
+  else setCookie(cookieKey, attemptId, { maxAge: sessionCookieMaxAgeSec });
+  return attemptId;
+};
+
+const closeRefreshAttempt = async (scope: RefreshScope) => {
+  if (isCsrClient()) await secretStorage.removeItem(serverKeyOf(refreshAttemptKey(scope)));
+  else removeCookie(hostOnlyCookieKey(refreshAttemptKey(scope)));
+};
+
 export const saveRefreshToken = async (scope: RefreshScope, refreshToken?: string | null) => {
-  if (!isCsrClient()) return;
-  if (refreshToken) await secretStorage.setItem(refreshTokenKey(scope), refreshToken);
-  else await secretStorage.removeItem(refreshTokenKey(scope));
+  if (isCsrClient()) {
+    if (refreshToken) await secretStorage.setItem(refreshTokenKey(scope), refreshToken);
+    else await secretStorage.removeItem(refreshTokenKey(scope));
+  }
+  await closeRefreshAttempt(scope);
 };
 
 export const loadRefreshToken = async (scope: RefreshScope): Promise<string | null> => {
@@ -73,8 +104,13 @@ export const refreshSession = (scope: RefreshScope, refresh: RefreshCall, { forc
     const held = sessionTokenOf();
     const refreshToken = await loadRefreshToken(scope);
     if (moved()) return;
+    const attemptId = await openRefreshAttempt(scope);
+    if (moved()) return;
     const askedAt = Date.now();
-    const accessToken = await refresh(refreshToken);
+    const accessToken = await refresh(refreshToken, attemptId).catch(async (error: unknown) => {
+      if (isFinalRefreshError(error) && !moved()) await closeRefreshAttempt(scope);
+      throw error;
+    });
     if (moved()) return;
     setAuth({ jwt: accessToken.jwt });
     const answered = sessionTokenOf();

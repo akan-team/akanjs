@@ -1126,6 +1126,7 @@ type FetchKeysOfProxySignals<Signals extends readonly FetchSignalInput[]> = Fetc
 interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
     baseUrl?: string;
     retry?: RetryPolicy | false;
+    declaredTimeout?: number;
     idempotencyKey?: string;
     signal?: AbortSignal;
 }

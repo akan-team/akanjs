@@ -1,8 +1,4 @@
-import { Database } from "bun:sqlite";
-import { mkdir } from "node:fs/promises";
-import path from "node:path";
-import { AkanError, type Dayjs } from "akanjs/base";
-import { DirectoryNotWritableError } from "./directoryNotWritableError";
+import type { Dayjs } from "akanjs/base";
 import { defaultSqliteFile } from "./sqlitePath";
 
 export interface SolidConfig {
@@ -23,8 +19,6 @@ export interface SolidEnv {
 
 export type SolidValueType = "string" | "number" | "buffer" | "json";
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export const getSolidConfig = (env: SolidEnv): Required<SolidConfig> => {
   return {
     // Where the data lives is the deployment's to say, over whatever the build bundled.
@@ -37,30 +31,6 @@ export const getSolidConfig = (env: SolidEnv): Required<SolidConfig> => {
     queueLeaseMs: env.solid?.queueLeaseMs ?? 30_000,
     queueFailedRetentionMs: env.solid?.queueFailedRetentionMs ?? 7 * 24 * 60 * 60 * 1000,
   };
-};
-
-export const openSolidDatabase = async (config: Required<SolidConfig>) => {
-  // Resolved first: Bun on Windows fails a recursive mkdir of "." (":memory:", a bare file name) with EEXIST.
-  await mkdir(path.dirname(path.resolve(config.filePath)), { recursive: true });
-  DirectoryNotWritableError.assertFileDir(config.filePath);
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    let db: Database | undefined;
-    try {
-      db = new Database(config.filePath, { strict: true, create: true });
-      db.run(`PRAGMA busy_timeout = ${config.busyTimeoutMs}`);
-      db.run(`PRAGMA journal_mode = ${config.journalMode}`);
-      db.run(`PRAGMA synchronous = ${config.synchronous}`);
-      return db;
-    } catch (error) {
-      db?.close();
-      lastError = error;
-      if (!String(error instanceof Error ? error.message : error).includes("locked")) throw error;
-      await wait(50 * (attempt + 1));
-    }
-  }
-  const message = lastError instanceof Error ? lastError.message : String(lastError);
-  throw new AkanError("databaseLocked", message, { cause: lastError });
 };
 
 export const encodeSolidValue = (value: unknown): { type: SolidValueType; value: string | Buffer } => {

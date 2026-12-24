@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 
-import type { YjsRelayTransport } from "./useYjsRelay";
-import { YjsRelayRoom } from "./yjsRelayRoom";
+import { YjsRelayRoom, type YjsRelayTransport } from "./yjsRelayRoom";
 
 const relayOf = () => {
   const calls: string[] = [];

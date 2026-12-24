@@ -17,7 +17,7 @@ import { UserModel } from "./user.document";
 import { UserService } from "./user.service";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const cloudRotation = { graceMs: refreshRotationGraceMs, reuseRevokes: "lineage" } as const;
@@ -284,17 +284,25 @@ describe("UserService push devices", () => {
     );
     const notiInfoOf = (id: string) => new cnst.NotiInfo().set(rows.get(id) as cnst.NotiInfo);
     const writes: string[] = [];
+    const scans: string[] = [];
     const userModel = new UserModel();
     Object.defineProperty(userModel, "User", {
       value: {
-        pickById: async () => ({ notiInfo: notiInfoOf(user.id) }),
-        updateOne: async (_query: unknown, update: { notiInfo: unknown }) => {
-          rows.set(user.id, JSON.parse(JSON.stringify(update.notiInfo)));
+        pickById: async (id: string) => ({ notiInfo: notiInfoOf(id) }),
+        updateOne: async (query: { id: string }, update: { notiInfo: unknown }) => {
+          rows.set(query.id, JSON.parse(JSON.stringify(update.notiInfo)));
           writes.push("updateOne");
           return { modifiedCount: 1 };
         },
-        find: async (query: { id: { oneOf: string[] } }) =>
-          query.id.oneOf.map((id) => ({ id, notiInfo: notiInfoOf(id) })),
+        find: (query: { id: { oneOf?: string[]; value?: string }; "notiInfo.deviceTokens"?: { value: string } }) => {
+          const sought = query["notiInfo.deviceTokens"]?.value;
+          if (!sought) return Promise.resolve((query.id.oneOf ?? []).map((id) => ({ id, notiInfo: notiInfoOf(id) })));
+          scans.push(sought);
+          const ids = [...rows.keys()].filter(
+            (id) => id !== query.id.value && JSON.stringify(rows.get(id)).includes(sought),
+          );
+          return { limit: async (num: number) => ids.slice(0, num).map((id) => ({ id, notiInfo: notiInfoOf(id) })) };
+        },
         bulkWrite: async (operations: { updateOne: { filter: { id: string }; update: { notiInfo: unknown } } }[]) => {
           for (const { updateOne } of operations)
             rows.set(updateOne.filter.id, JSON.parse(JSON.stringify(updateOne.update.notiInfo)));
@@ -306,6 +314,9 @@ describe("UserService push devices", () => {
     const locks = new Map<string, string>();
     Object.defineProperty(userModel, "userCache", {
       value: {
+        set: async (_topic: string, key: string, value: string) => {
+          locks.set(key, value);
+        },
         setIfAbsent: async (_topic: string, key: string, value: string) => {
           if (locks.has(key)) return false;
           locks.set(key, value);
@@ -319,17 +330,51 @@ describe("UserService push devices", () => {
     });
     const service = new UserService();
     Object.defineProperty(service, "userModel", { value: userModel });
-    Object.defineProperty(service, "getUser", { value: async () => user });
+    Object.defineProperty(service, "getUser", { value: async (id: string) => ({ ...user, id }) });
     const tokensOf = async () => ((await userModel.getNotiInfo(user.id))?.deviceTokens ?? []).map((each) => each.token);
     const tokensOfUser = (id: string) =>
       ((rows.get(id) as cnst.NotiInfo | undefined)?.deviceTokens ?? []).map((each) => each.token);
-    return { service, tokensOf, tokensOfUser, writes };
+    return { service, tokensOf, tokensOfUser, writes, scans };
   };
 
   test("a new token from the same installation replaces the one it had", async () => {
     const { service, tokensOf } = pushServiceOn([deviceOf("old", "phone"), deviceOf("tablet-token", "tablet")]);
     await service.addNotiDeviceTokenOfUser(user.id, deviceOf("new", "phone"));
     expect(await tokensOf()).toEqual(["tablet-token", "new"]);
+  });
+
+  test("a token registered by another account leaves the one that held it, and a visit that changes nothing reads no other account", async () => {
+    const { service, tokensOf, tokensOfUser, scans } = pushServiceOn(
+      [deviceOf("shared", "phone"), deviceOf("shared-2", "tablet")],
+      { u2: [deviceOf("own", "laptop")], u3: ["legacy-string", deviceOf("shared", "old-phone")] },
+    );
+    await service.addNotiDeviceTokenOfUser("u2", deviceOf("shared", "phone"));
+    expect(tokensOfUser("u2")).toEqual(["own", "shared"]);
+    expect(await tokensOf()).toEqual(["shared-2"]);
+    expect(tokensOfUser("u3")).toEqual([]);
+    await service.addNotiDeviceTokenOfUser("u2", deviceOf("shared", "phone"));
+    expect(scans).toEqual(['"shared"']);
+    await service.addNotiDeviceTokenOfUser(user.id, deviceOf("shared", "phone"));
+    expect(await tokensOf()).toEqual(["shared-2", "shared"]);
+    expect(tokensOfUser("u2")).toEqual(["own"]);
+  });
+
+  test("a word every stored token carries names nobody's token", async () => {
+    const { service, tokensOfUser } = pushServiceOn([], { u2: [deviceOf("own", "laptop")] });
+    await service.addNotiDeviceTokenOfUser(user.id, deviceOf("apns", "phone"));
+    expect(tokensOfUser("u2")).toEqual(["own"]);
+  });
+
+  test("an account keeps the twenty devices that registered last", async () => {
+    const { service, tokensOf } = pushServiceOn([]);
+    for (let idx = 0; idx < UserModel.maxDeviceTokens; idx++)
+      await service.addNotiDeviceTokenOfUser(user.id, deviceOf(`t${idx}`, `d${idx}`));
+    await service.addNotiDeviceTokenOfUser(user.id, deviceOf("t0", "d0"));
+    await service.addNotiDeviceTokenOfUser(user.id, deviceOf("newest", "newest"));
+    const tokens = await tokensOf();
+    expect(tokens).toHaveLength(UserModel.maxDeviceTokens);
+    expect(tokens).not.toContain("t1");
+    expect(tokens.slice(-2)).toEqual(["t0", "newest"]);
   });
 
   test("two devices registering at once both stay registered", async () => {
@@ -349,6 +394,15 @@ describe("UserService push devices", () => {
   test("signing out removes this installation's token and keeps the account's other devices", async () => {
     const { service, tokensOf } = pushServiceOn([deviceOf("phone-token", "phone"), deviceOf("tablet-token", "tablet")]);
     await service.signoutUser({ self: { id: user.id } } as never, "phone");
+    expect(await tokensOf()).toEqual(["tablet-token"]);
+  });
+
+  test("signing out on an installation with no device id drops the token its session registered", async () => {
+    const { service, tokensOf } = pushServiceOn([
+      deviceOf("old-phone-token", undefined, "s-phone"),
+      deviceOf("tablet-token", "tablet", "s-tablet"),
+    ]);
+    await service.signoutUser({ self: { id: user.id }, sid: "s-phone" } as never, null);
     expect(await tokensOf()).toEqual(["tablet-token"]);
   });
 
@@ -488,6 +542,7 @@ describe("UserService admin identity carried on a user sign-in", () => {
     expect(looked).toBe(false);
     RevokedSessions.use(async () => false);
     expect((await service._carryAdminIdentity(account)).meSid).toBe("s1");
+    expect(await service._carryAdminIdentity({ ...account, client_id: "agent" } as typeof account)).toEqual({});
   });
 });
 

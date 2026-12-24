@@ -129,7 +129,7 @@ An app that declares `database: { modes: ["single", "cluster"] }` ships one imag
 
 **Only local development may skip `REDIS_URI`.** A developer machine falls back to localhost, or to `REDIS_HOST` when `akan start` runs against a shared environment.
 
-**Behind a PgBouncer in transaction mode,** add `prepare=false` to `POSTGRES_URL`; the driver reads every such setting from the query string.
+**A PgBouncer in transaction mode needs no setting;** the server notices it at boot. Pool size and SSL go in the query string of `POSTGRES_URL`.
 
 **Uploads need storage every instance reads.** A deployed `multiple` or `cluster` app keeps them in object storage, or on one volume every instance mounts with `AKAN_STORAGE_SHARED=true`. Outside development, an upload to a disk only one instance reads is refused.
 
@@ -153,7 +153,7 @@ Full-text search is on unless you switch it off, and both of its variables are d
 
 - AKAN_SEARCH_TOKENIZER (string, default unicode61 remove_diacritics 2): fts5 tokenizer (Postgres: unicode61 or trigram); `database.search.tokenizer` in env.server.ts wins.
 
-Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits only up to its busy timeout, so stagger the restart when the mirror is large.
+Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits up to five minutes, so stagger the restart when a rebuild takes longer.
 
 Logging Variables
 

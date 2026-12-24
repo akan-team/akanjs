@@ -1,5 +1,13 @@
 import type { AkanWebConfig, AkanWebOption } from "akanjs";
-import { AkanError, type BackendEnv, type BaseEnv, getApiPrefix, getEnv, getWsPrefix } from "akanjs/base";
+import {
+  AkanError,
+  type BackendEnv,
+  type BaseEnv,
+  DatabaseModes,
+  getApiPrefix,
+  getEnv,
+  getWsPrefix,
+} from "akanjs/base";
 import { Logger } from "akanjs/common";
 import {
   type Adaptor,
@@ -18,6 +26,7 @@ import type { AkanLib, AkanLibProps } from "./akanLib";
 import { getWebConfigFromEnv } from "./buildArtifact";
 import { ConfiguredSingletons } from "./configuredSingletons";
 import { DiLifecycle } from "./di/diLifecycle";
+import type { StartProblem } from "./di/startCheck";
 import { HostedApps } from "./hosted/hostedApps";
 import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { ParentChannel } from "./lifecycle/parentChannel";
@@ -77,6 +86,14 @@ export interface AkanServerConsoleInfo {
   serviceStages: string[][];
   adaptorStages: string[][];
 }
+
+const apiOnlyOf = (base: ApiSurface, builtinRoutes: AkanAppPrepared["builtinRoutes"]): AkanAppPrepared => ({
+  ...base,
+  builtinRoutes,
+  renderEnvRoutes: {},
+  hmrHub: null,
+  webProxyRunner: null,
+});
 
 export class AkanServer {
   status: "stopped" | "initializing" | "initialized" | "starting" | "running" | "stopping" = "stopped";
@@ -284,6 +301,13 @@ export class AkanServer {
     };
   }
 
+  /** What `start` would refuse, found without starting: it opens no database, port or outside service. */
+  async startProblems(): Promise<StartProblem[]> {
+    const declared = process.env.AKAN_DATABASE_MODES?.trim();
+    const modes = declared ? DatabaseModes.parseList(declared, "AKAN_DATABASE_MODES") : DatabaseModes.all;
+    return await this.#di.startProblems([...modes]);
+  }
+
   async init(option: { routes?: boolean; web?: AkanWebOption } = {}) {
     return await this.#initialize(option, false);
   }
@@ -322,7 +346,7 @@ export class AkanServer {
     if (listensBeforeWeb && awaitsDevArtifact()) {
       const { WebSurfaceHold } = await import("./routing/webSurfaceHold");
       this.#webHold = { hold: new WebSurfaceHold(), web: requestedWeb };
-      this.#prepared = this.#apiOnly({ routes, wsRoutes, routeOptions }, {});
+      this.#prepared = apiOnlyOf({ routes, wsRoutes, routeOptions }, {});
       this.status = "initialized";
       return this;
     }
@@ -331,10 +355,6 @@ export class AkanServer {
     this.#prepared = prepared;
     this.status = "initialized";
     return this;
-  }
-
-  #apiOnly(base: ApiSurface, builtinRoutes: AkanAppPrepared["builtinRoutes"]): AkanAppPrepared {
-    return { ...base, builtinRoutes, renderEnvRoutes: {}, hmrHub: null, webProxyRunner: null };
   }
 
   async #mountWeb(base: ApiSurface, requestedWeb: AkanWebConfig): Promise<AkanAppPrepared | null> {
@@ -348,7 +368,7 @@ export class AkanServer {
     if (!requestedWeb.ssr) {
       const csrOnly = requestedWeb.csr ? await (await import("./web/webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
-      const apiOnly = this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      const apiOnly = apiOnlyOf(base, this.#builtinRoutes.timed(null, this.#initTimings));
       if (!csrOnly) {
         if (requestedWeb.csr)
           this.logger.warn("AKAN_CSR is on, but this build has no CSR document to serve: serving the api only");
@@ -373,7 +393,7 @@ export class AkanServer {
     if (!webRouter) {
       this.web = { ssr: false, csr: false };
       this.logger.warn("web off: no build artifact under .akan/artifact; serving api only");
-      return this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      return apiOnlyOf(base, this.#builtinRoutes.timed(null, this.#initTimings));
     }
     this.#webRouter = webRouter;
     this.web = webRouter.web;
@@ -418,7 +438,13 @@ export class AkanServer {
       this.#sendReady(bound);
     }
     if (this.#schedules && this.status === "running") await this.#di.runSchedulerInit();
-    ShutdownManager.register(this.logger, () => this.stop());
+    ShutdownManager.register(this.logger, async (signal) => {
+      if (signal && (await this.#parent.leadsStop())) return await Promise.withResolvers<void>().promise;
+      //? A replica's callers are the gateway's, which has told them before it asks the replica to stop.
+      if (signal === "SIGTERM" && !process.env.AKAN_CHILD_SOCKET) this.#listener.announceLeaving();
+      if (signal) this.#hosted?.leaving();
+      await this.stop();
+    });
     return this;
   }
 

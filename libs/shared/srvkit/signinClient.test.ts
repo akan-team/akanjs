@@ -43,4 +43,10 @@ describe("SigninClient", () => {
     expect(SigninClient.isNewAmong(device, [sessionOf({ ...device, clientId: "dcr_claude" })])).toBe(true);
     expect(SigninClient.isNewAmong(device, [sessionOf({})])).toBe(false);
   });
+
+  test("the app on a phone stays the same device on another network, and is new beside a browser", () => {
+    const app = { kind: "native", userAgent: chromeOnWindows, network: "198.51.100.0/24" } as const;
+    expect(SigninClient.isNewAmong(app, [sessionOf({ ...app, network: "203.0.113.0/24" })])).toBe(false);
+    expect(SigninClient.isNewAmong(app, [sessionOf({ ...app, kind: "browser" })])).toBe(true);
+  });
 });

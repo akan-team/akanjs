@@ -1,6 +1,8 @@
 import { AkanError, type BaseEnv, type Dayjs, getEnv } from "akanjs/base";
 import type { Redis } from "ioredis";
 import { adapt } from "../adapt";
+import { RedisLink } from "./redisLink";
+import { RedisPulse } from "./redisPulse";
 
 export interface CacheSetOptions {
   expireAt?: Dayjs;
@@ -53,9 +55,12 @@ export class RedisCache
       // `option.ts` credentials win over the URL's; none named is an unauthenticated (local, in-cluster) Redis.
       const client = new Redis(RedisCache.resolveUrl(), {
         lazyConnect: true,
+        //? A managed failover may leave this connection on the old primary, which refuses writes from then on.
+        reconnectOnError: (error) => (error.message.startsWith("READONLY") ? 2 : false),
         ...(redis.username ? { username: redis.username } : {}),
         ...(redis.password ? { password: redis.password } : {}),
       });
+      RedisPulse.keep(client);
       await client.connect();
       return client;
     }),
@@ -140,53 +145,68 @@ return 1`;
 if redis.call("GET", KEYS[1]) == ARGV[1] then redis.call("DEL", KEYS[1]) end
 return 0`;
 
+  #link: RedisLink | null = null;
+  /** What bounds a call's wait for Redis, for whoever else sends commands on this connection. */
+  get link(): RedisLink {
+    this.#link ??= new RedisLink(this.redis, this.logger);
+    return this.#link;
+  }
   #key(topic: string, key: string) {
     return `${this.keyPrefix}${topic}:${key}`;
   }
   async set(topic: string, key: string, value: CacheValue, option: CacheSetOptions = {}): Promise<void> {
     const expireTime = option.expireAt?.toDate().getTime();
-    if (expireTime) await this.redis.set(this.#key(topic, key), RedisCache.#encode(value), "PXAT", expireTime);
-    else await this.redis.set(this.#key(topic, key), RedisCache.#encode(value));
+    const args = [this.#key(topic, key), RedisCache.#encode(value)] as const;
+    await this.link.write(() => (expireTime ? this.redis.set(...args, "PXAT", expireTime) : this.redis.set(...args)));
   }
   async get<T extends CacheValue = CacheValue>(topic: string, key: string): Promise<T | undefined> {
-    return RedisCache.#decode<T>(await this.redis.getBuffer(this.#key(topic, key)));
+    return RedisCache.#decode<T>(await this.link.read(() => this.redis.getBuffer(this.#key(topic, key))));
   }
   async delete(topic: string, key: string) {
-    await this.redis.del(this.#key(topic, key));
+    await this.link.write(() => this.redis.del(this.#key(topic, key)));
   }
   async getDel<T extends CacheValue = CacheValue>(topic: string, key: string): Promise<T | undefined> {
-    return RedisCache.#decode<T>(await this.redis.getdelBuffer(this.#key(topic, key)));
+    return RedisCache.#decode<T>(await this.link.write(() => this.redis.getdelBuffer(this.#key(topic, key))));
   }
   async setIfAbsent(topic: string, key: string, value: CacheValue, option: CacheSetOptions = {}): Promise<boolean> {
     const expireTime = option.expireAt?.toDate().getTime();
-    const written = expireTime
-      ? await this.redis.set(this.#key(topic, key), RedisCache.#encode(value), "PXAT", expireTime, "NX")
-      : await this.redis.set(this.#key(topic, key), RedisCache.#encode(value), "NX");
+    const args = [this.#key(topic, key), RedisCache.#encode(value)] as const;
+    const written = await this.link.write(() =>
+      expireTime ? this.redis.set(...args, "PXAT", expireTime, "NX") : this.redis.set(...args, "NX"),
+    );
     return written === "OK";
   }
   async incr(topic: string, key: string, by = 1, option: CacheSetOptions = {}): Promise<number> {
     const expireTime = option.expireAt?.toDate().getTime();
-    const sum = await this.redis.eval(RedisCache.#incrScript, 1, this.#key(topic, key), by, expireTime ?? "");
-    return Number(sum);
+    return Number(await this.#eval(RedisCache.#incrScript, [this.#key(topic, key)], by, expireTime ?? ""));
   }
   async acquireLease(topic: string, key: string, owner: string, ttlMs: number): Promise<boolean> {
-    return Number(await this.redis.eval(RedisCache.#acquireScript, 1, this.#key(topic, key), owner, ttlMs)) === 1;
+    return Number(await this.#eval(RedisCache.#acquireScript, [this.#key(topic, key)], owner, ttlMs)) === 1;
   }
   async renewLease(topic: string, key: string, owner: string, ttlMs: number): Promise<boolean> {
-    return Number(await this.redis.eval(RedisCache.#renewScript, 1, this.#key(topic, key), owner, ttlMs)) === 1;
+    return Number(await this.#eval(RedisCache.#renewScript, [this.#key(topic, key)], owner, ttlMs)) === 1;
   }
   async releaseLease(topic: string, key: string, owner: string): Promise<void> {
-    await this.redis.eval(RedisCache.#releaseScript, 1, this.#key(topic, key), owner);
+    await this.#eval(RedisCache.#releaseScript, [this.#key(topic, key)], owner);
+  }
+  async #eval(script: string, keys: string[], ...args: (string | number | Buffer)[]) {
+    return await this.link.write(() => this.redis.eval(script, keys.length, ...keys, ...args));
   }
 
   //* A field's expiry is a sorted-set score: `PEXPIREAT` would expire the whole hash and `HPEXPIREAT` needs Redis 7.4.
   //* Expired fields are purged on every write and listing, and read as missing until then.
+  //? A hash nobody touches again would stay for good, so the keys themselves end with their last field.
+  static readonly #settleScript = `
+if redis.call("HLEN", KEYS[1]) == redis.call("ZCARD", KEYS[2]) then
+  local last = redis.call("ZREVRANGE", KEYS[2], 0, 0, "WITHSCORES")[2]
+  if last then for _, key in ipairs(KEYS) do redis.call("PEXPIREAT", key, string.format("%.0f", tonumber(last))) end end
+else for _, key in ipairs(KEYS) do redis.call("PERSIST", key) end end`;
   static readonly #purgeScript = `
 local expired = redis.call("ZRANGEBYSCORE", KEYS[2], "-inf", ARGV[1], "LIMIT", 0, 500)
 if #expired > 0 then
   redis.call("HDEL", KEYS[1], unpack(expired))
   redis.call("ZREM", KEYS[2], unpack(expired))
-end
+end${RedisCache.#settleScript}
 return #expired`;
   static readonly #hgetDelScript = `
 local value = redis.call("HGET", KEYS[1], ARGV[1])
@@ -202,7 +222,7 @@ if redis.call("HEXISTS", KEYS[1], ARGV[1]) == 1 then
   if not expireAt or tonumber(expireAt) > tonumber(ARGV[3]) then return 0 end
 end
 redis.call("HSET", KEYS[1], ARGV[1], ARGV[2])
-if ARGV[4] ~= "" then redis.call("ZADD", KEYS[2], ARGV[4], ARGV[1]) else redis.call("ZREM", KEYS[2], ARGV[1]) end
+if ARGV[4] ~= "" then redis.call("ZADD", KEYS[2], ARGV[4], ARGV[1]) else redis.call("ZREM", KEYS[2], ARGV[1]) end${RedisCache.#settleScript}
 return 1`;
   static readonly #hincrScript = `
 local raw = redis.call("HGET", KEYS[1], ARGV[1])
@@ -221,7 +241,7 @@ end
 local sum = string.format("%.17g", current + tonumber(ARGV[2]))
 redis.call("HSET", KEYS[1], ARGV[1], "\\0n" .. sum)
 if not live then
-  if ARGV[4] ~= "" then redis.call("ZADD", KEYS[2], ARGV[4], ARGV[1]) else redis.call("ZREM", KEYS[2], ARGV[1]) end
+  if ARGV[4] ~= "" then redis.call("ZADD", KEYS[2], ARGV[4], ARGV[1]) else redis.call("ZREM", KEYS[2], ARGV[1]) end${RedisCache.#settleScript}
 end
 return sum`;
   // One hash tag keeps a hash and its expiry set on one Redis Cluster slot, as the scripts touch both.
@@ -231,20 +251,23 @@ return sum`;
   }
   async #purgeExpired(topic: string, key: string) {
     const { hashKey, ttlKey } = this.#hashKeys(topic, key);
-    while (Number(await this.redis.eval(RedisCache.#purgeScript, 2, hashKey, ttlKey, Date.now())) >= 500);
+    while (Number(await this.#eval(RedisCache.#purgeScript, [hashKey, ttlKey], Date.now())) >= 500);
   }
   async hset(topic: string, key: string, subKey: string, value: CacheValue, option?: CacheSetOptions): Promise<void> {
     const expireTime = option?.expireAt?.toDate().getTime();
     const { hashKey, ttlKey } = this.#hashKeys(topic, key);
-    const write = this.redis.multi().hset(hashKey, subKey, RedisCache.#encode(value));
-    if (expireTime) write.zadd(ttlKey, expireTime, subKey);
-    else write.zrem(ttlKey, subKey);
-    await write.exec();
+    const encoded = RedisCache.#encode(value);
+    await this.link.write(() => {
+      const write = this.redis.multi().hset(hashKey, subKey, encoded);
+      return (expireTime ? write.zadd(ttlKey, expireTime, subKey) : write.zrem(ttlKey, subKey)).exec();
+    });
     await this.#purgeExpired(topic, key);
   }
   async hget<T extends CacheValue = CacheValue>(topic: string, key: string, subKey: string): Promise<T | undefined> {
     const { hashKey, ttlKey } = this.#hashKeys(topic, key);
-    const replies = await this.redis.multi().hgetBuffer(hashKey, subKey).zscore(ttlKey, subKey).exec();
+    const replies = await this.link.read(() =>
+      this.redis.multi().hgetBuffer(hashKey, subKey).zscore(ttlKey, subKey).exec(),
+    );
     const value = replies?.[0]?.[1] as Buffer | null | undefined;
     const expireAt = replies?.[1]?.[1] as string | null | undefined;
     if (expireAt !== null && expireAt !== undefined && Number(expireAt) <= Date.now()) return undefined;
@@ -252,32 +275,25 @@ return sum`;
   }
   async hdelete(topic: string, key: string, subKey: string): Promise<void> {
     const { hashKey, ttlKey } = this.#hashKeys(topic, key);
-    await this.redis.multi().hdel(hashKey, subKey).zrem(ttlKey, subKey).exec();
+    await this.link.write(() => this.redis.multi().hdel(hashKey, subKey).zrem(ttlKey, subKey).exec());
   }
   async hkeys(topic: string, key: string): Promise<string[]> {
     await this.#purgeExpired(topic, key);
-    return await this.redis.hkeys(this.#hashKeys(topic, key).hashKey);
+    return await this.link.read(() => this.redis.hkeys(this.#hashKeys(topic, key).hashKey));
   }
   async hentries<T extends CacheValue = CacheValue>(topic: string, key: string): Promise<[string, T][]> {
     await this.#purgeExpired(topic, key);
-    const values = await this.redis.hgetallBuffer(this.#hashKeys(topic, key).hashKey);
+    const values = await this.link.read(() => this.redis.hgetallBuffer(this.#hashKeys(topic, key).hashKey));
     return Object.entries(values).map(([subKey, value]) => [subKey, RedisCache.#decode<T>(value) as T]);
   }
   async hclear(topic: string, key: string): Promise<void> {
     const { hashKey, ttlKey } = this.#hashKeys(topic, key);
-    await this.redis.del(hashKey, ttlKey);
+    await this.link.write(() => this.redis.del(hashKey, ttlKey));
   }
   async hgetDel<T extends CacheValue = CacheValue>(topic: string, key: string, subKey: string): Promise<T | undefined> {
     const { hashKey, ttlKey } = this.#hashKeys(topic, key);
-    const value = await this.redis.callBuffer(
-      "EVAL",
-      RedisCache.#hgetDelScript,
-      2,
-      hashKey,
-      ttlKey,
-      subKey,
-      Date.now(),
-    );
+    const args = [RedisCache.#hgetDelScript, 2, hashKey, ttlKey, subKey, Date.now()];
+    const value = await this.link.write(() => this.redis.callBuffer("EVAL", ...args));
     return RedisCache.#decode<T>(value as Buffer | null);
   }
   async hsetIfAbsent(
@@ -290,14 +306,13 @@ return sum`;
     const { hashKey, ttlKey } = this.#hashKeys(topic, key);
     const expireTime = option.expireAt?.toDate().getTime() ?? "";
     const args = [subKey, RedisCache.#encode(value), Date.now(), expireTime];
-    const written = await this.redis.eval(RedisCache.#hsetIfAbsentScript, 2, hashKey, ttlKey, ...args);
-    return Number(written) === 1;
+    return Number(await this.#eval(RedisCache.#hsetIfAbsentScript, [hashKey, ttlKey], ...args)) === 1;
   }
   async hincr(topic: string, key: string, subKey: string, by = 1, option: CacheSetOptions = {}): Promise<number> {
     const { hashKey, ttlKey } = this.#hashKeys(topic, key);
     const expireTime = option.expireAt?.toDate().getTime() ?? "";
     const args = [subKey, by, Date.now(), expireTime];
-    return Number(await this.redis.eval(RedisCache.#hincrScript, 2, hashKey, ttlKey, ...args));
+    return Number(await this.#eval(RedisCache.#hincrScript, [hashKey, ttlKey], ...args));
   }
   getClient(): Redis {
     return this.redis;

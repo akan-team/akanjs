@@ -10,6 +10,7 @@ import type { DiLifecycle } from "../di/diLifecycle";
 import type { HmrWsData, HmrWsHub } from "../hmr/wsHub";
 import type { HostedApps } from "../hosted/hostedApps";
 import type { HostedWsData } from "../hosted/hostedAppSocket";
+import type { LeavingNotice } from "../lifecycle/leavingNotice";
 import { ListenerDrain } from "../lifecycle/listenerDrain";
 import { isPortInUseError } from "../lifecycle/portInUse";
 import type { WebProxyRunner } from "../proxy";
@@ -61,6 +62,8 @@ export class ServerListener {
   #site: ListenSite | null = null;
   #own: AppServer | null = null;
   #reopen: ((port: number | undefined) => AppServer) | null = null;
+  #announce: ((notice: LeavingNotice, bound: AppServer) => void) | null = null;
+  #announces = false;
   #attached: { main: NonNullHttpRoutes; ws: NonNullHttpRoutes | null } | null = null;
 
   constructor(owner: ListenerOwner, di: DiLifecycle, solo: boolean, hosted: HostedApps | null = null) {
@@ -147,6 +150,10 @@ export class ServerListener {
         this.#own = own;
         return own;
       };
+    this.#announce = (notice, bound) => {
+      const main = notice.routes(this.#attached?.main ?? routes);
+      bound.reload({ routes: main, websocket } as Parameters<AppServer["reload"]>[0]);
+    };
     SignalContext.setHttpPeerResolver(
       (req) =>
         server?.requestIP(req as Bun.BunRequest) ??
@@ -176,9 +183,19 @@ export class ServerListener {
     this.#publishHmr(prepared.hmrHub);
   }
 
+  /** Has the coming `drain` answer on for a moment, telling whoever asks to go elsewhere. */
+  announceLeaving() {
+    this.#announces = true;
+  }
+
   async drain(budgetMs: number, endless: () => number) {
     if (!this.#server) return;
-    const cut = await ListenerDrain.run(this.#server, { budgetMs, endless, reopen: this.#reopen ?? undefined });
+    const cut = await ListenerDrain.run(this.#server, {
+      budgetMs,
+      endless,
+      reopen: this.#reopen ?? undefined,
+      announce: this.#announces ? (this.#announce ?? undefined) : undefined,
+    });
     if (cut) this.#logger.warn(`Stopping with ${cut} request(s) unanswered after ${budgetMs}ms`);
   }
 
@@ -190,6 +207,7 @@ export class ServerListener {
     this.#site = null;
     this.#own = null;
     this.#reopen = null;
+    this.#announce = null;
     this.#attached = null;
     SignalContext.setHttpPeerResolver(null);
     HttpPeer.hangUp = null;

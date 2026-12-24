@@ -159,6 +159,38 @@ describe("Dialog stacking", () => {
   });
 });
 
+describe("Dialog as it opens", () => {
+  const openWith = async (children: ReactNode) => {
+    const { unmount } = await mountAsync(
+      <Dialog defaultOpen>
+        <Dialog.Modal>{children}</Dialog.Modal>
+      </Dialog>,
+    );
+    await settle();
+    const panel = document.querySelector('[role="dialog"]');
+    return { panel, unmount };
+  };
+
+  test("a field that asks for the focus keeps it, and a dialog without one takes it itself", async () => {
+    const form = await openWith(<input autoFocus name="title" />);
+    expect((document.activeElement as HTMLInputElement | null)?.name).toBe("title");
+    form.unmount();
+    const plain = await openWith(<p>Nothing to fill in.</p>);
+    expect(document.activeElement).toBe(plain.panel);
+    plain.unmount();
+  });
+
+  test("plain words describe the dialog, and a form does not", async () => {
+    const plain = await openWith(<p>It cannot be undone.</p>);
+    const id = plain.panel?.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(id)?.textContent).toBe("It cannot be undone.");
+    plain.unmount();
+    const form = await openWith(<input name="title" />);
+    expect(form.panel?.hasAttribute("aria-describedby")).toBe(false);
+    form.unmount();
+  });
+});
+
 describe("Dialog presentation", () => {
   const panelOf = () => {
     const panel = document.querySelector('[role="dialog"]');

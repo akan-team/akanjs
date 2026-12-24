@@ -160,6 +160,87 @@ describe("dev query-plan check", () => {
     }
   });
 
+  for (const kind of ConformanceEnv.has("list index advice", "postgres")
+    ? (["sqlite", "postgres"] as const)
+    : (["sqlite"] as const))
+    test(`the printed index of a list ends the walk over it, and is not asked for again (${kind})`, async () => {
+      const either = q.any({ tags: "t7" } as never, { ownerId: "u7" } as never);
+      const filters = [{ tags: "t7" }, { tags: "t7", ownerId: "u7" }, { tags: "all" }, either] as never[];
+      const readBy = async (schema: DocumentSchema) => {
+        const { driver, Memo } = await openStatementModel(kind, StatementPlanCheck.minRows + 200, schema);
+        try {
+          records.length = 0;
+          statementMetrics.reset();
+          statementMetrics.planCheck = new StatementPlanCheck();
+          await traced("memoByTag", async () => {
+            for (const filter of filters) {
+              await Memo.find(filter).sort({ createdAt: -1 }).limit(20);
+              await Memo.count(filter);
+            }
+          });
+          return records.map(({ message }) => message);
+        } finally {
+          await driver.close();
+        }
+      };
+      const found = await readBy(sorted());
+      const byTag = "schema.index({ removedAt: 1, tags: 1, createdAt: -1 });";
+      const byOwner = "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });";
+      expect(found.some((message) => / filter on tags(?::| and )/.test(message) && message.includes(byTag))).toBe(true);
+      expect(found.some((message) => message.includes(`${byTag} ${byOwner}`))).toBe(true);
+      const indexed = sorted()
+        .index({ removedAt: 1, tags: 1, createdAt: -1 })
+        .index({ removedAt: 1, ownerId: 1, createdAt: -1 });
+      expect(await readBy(indexed)).toEqual([]);
+    });
+
+  test("says nothing of a range whose index was tried, and names the field no index serves beside it", async () => {
+    const ranged = sorted().index({ removedAt: 1, score: 1 });
+    const { driver, Memo } = await openStatementModel("sqlite", StatementPlanCheck.minRows + 200, ranged);
+    const listed = async (query: object) =>
+      await Memo.find(query as never)
+        .sort({ createdAt: -1 })
+        .limit(20);
+    try {
+      statementMetrics.reset();
+      statementMetrics.planCheck = new StatementPlanCheck();
+      await traced("memoScored", async () => {
+        await listed({ score: q.lte(-1) });
+        await listed({ score: q.lte(30) });
+        await listed({ score: q.gte(0) });
+        await Memo.find({ score: q.gte(0) } as never).sort({ createdAt: -1 });
+      });
+      expect(records).toEqual([]);
+      await traced("memoScoredByOwner", async () => await listed({ score: q.gte(0), ownerId: "nobody" }));
+      expect(records.map(({ message }) => /schema\.index\([^;]+;/.exec(message)?.[0])).toEqual([
+        "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
+      ]);
+      expect(records[0].message).toContain("filter on ownerId");
+    } finally {
+      await driver.close();
+    }
+  });
+
+  for (const kind of ConformanceEnv.sqlDrivers("partial index plans"))
+    test(`names the ${kind} indexes that hold only some rows`, async () => {
+      const unowned = q.empty("ownerId");
+      const open = new DocumentSchema().index({ removedAt: 1, createdAt: -1 }, { name: "memo_open", where: unowned });
+      const { driver, Memo } = await openStatementModel(kind, 30, open);
+      const consider = spyOn(StatementPlanCheck.prototype, "consider");
+      try {
+        statementMetrics.planCheck = new StatementPlanCheck();
+        await traced("memoOpen", async () => {
+          await Memo.find(unowned as never).sort({ createdAt: -1 });
+        });
+        const planner = consider.mock.calls[0]?.[1].planner;
+        expect([...((await planner?.partialIndexes?.("statMemo")) ?? [])]).toEqual(["memo_open"]);
+        expect(records).toEqual([]);
+      } finally {
+        consider.mockRestore();
+        await driver.close();
+      }
+    });
+
   test("holds a test run's findings until flush, once per statement", async () => {
     const small = await openStatementModel("sqlite", 30, sorted());
     try {

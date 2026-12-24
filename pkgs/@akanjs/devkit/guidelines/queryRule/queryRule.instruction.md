@@ -89,6 +89,11 @@ this is the full contract behind them.
   live row; `day: { of: "createdAt", utcOffset: 540 }` (minutes) adds `day: "YYYY-MM-DD"`. `this.<Model>.latestPer(query,
   { by: "room", at: "createdAt" })` is the newest document of each value, one row read per value when an index holds
   `by` and then `at` after the fields the query pins. Pass a filter's own query: `this.queryInOrg(orgId)`.
+- **A filter for one element of a list field needs an index that names the list.** `schema.index({ removedAt: 1,
+  members: 1, createdAt: -1 })` serves `{ members: userId }`, `q.has`, `q.oneOf` and a `q.any` over such lists on both
+  databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or
+  sort. One list of plain values or ids per index, never `unique`, and no list of embedded documents. Each element is an
+  entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
 - **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
   key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
   or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
@@ -144,7 +149,12 @@ this is the full contract behind them.
   `this.afterCommit(fn)`, run once the commit lands, never after a rollback, at once outside one; one that throws is
   logged, never thrown, and the rest still run. On SQLite it holds the only write turn: another request's write
   waits until it ends, its read does not and sees the last commit. Keep it short, and never await inside it a write
-  started outside it.
+  started outside it. A lock another process holds is waited for without stopping the server, up to
+  `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
+  On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
+  A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
+  0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
+  Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.
 
 ## Text Search In A Filter — `q.search()`
 
@@ -170,6 +180,11 @@ this is the full contract behind them.
 - Scope a search with `columns` (`q.search(text, { columns: ["title"] })`) and re-weight with `weights`, a tuple of
   finite, non-negative numbers positional over `["title", "desc", "tag", "filter"]` — Postgres ranks by weight
   class and has no reading for a negative one.
+- A search held to a value of a field that leads one of the model's indexes (`q.all({ org: orgId }, q.search(text))`
+  with `schema.index({ org: 1, … })`; `ID`, relation or plain `String`; one value or a list of up to 64) reads only
+  that value's rows of the SQLite text index. Any other condition is tested after the match, so its cost follows every
+  tenant's matches: declare the index before paging, caching or splitting a slow search.
+- Several `q.search()` in one `q.all()` must all match, and the first gives the order.
 
 
 ## Text Search Fields — the `text` role
@@ -211,8 +226,8 @@ this is the full contract behind them.
   `unicode61 remove_diacritics 2`. Changing it rebuilds the index from the mirror on the next boot — the model
   tables are never re-read — so it is a safe knob, unlike a `text` role change, which re-reads every row. The schema
   is ensured in one write turn — a SQLite write transaction, a Postgres schema lock — so of a fleet restarted at
-  once the first rebuilds and the rest find it current. A SQLite process waits for that turn up to its
-  `busy_timeout`, so stagger the restart when the mirror is large.
+  once the first rebuilds and the rest find it current. A SQLite process waits up to five minutes for that turn, so
+  stagger the restart when the mirror takes longer.
 
 ## Cascade Remove — the `cascade` option
 

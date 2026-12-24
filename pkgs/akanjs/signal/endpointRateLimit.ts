@@ -8,7 +8,7 @@ export interface RateLimitBudget {
   calls: number;
   /** 60_000 when unset. */
   windowMs?: number;
-  /** `ip` (default) counts the caller's address; `account` counts `accountKey(account)`, else the address. */
+  /** `ip` (default) counts the caller's address, an IPv6 one by its /64; `account` counts `accountKey(account)`, else the address. */
   by?: "ip" | "account";
 }
 
@@ -163,8 +163,12 @@ export class EndpointRateLimit {
   //? Unlike an endpoint budget, an unknown address is not pooled: every anonymous socket behind a proxy that records
   //? no address would share one budget, and the socket budget still bounds each of them.
   static callerOf(context: SignalContext) {
+    return EndpointRateLimit.#accountOf(context) ?? EndpointRateLimit.#addressOf(context);
+  }
+
+  static #addressOf(context: SignalContext) {
     const ip = context.getClientIp();
-    return EndpointRateLimit.#accountOf(context) ?? (ip ? `ip:${addressBlockOf(ip)}` : null);
+    return ip ? `ip:${addressBlockOf(ip)}` : null;
   }
 
   static #socketOf(context: SignalContext) {
@@ -203,8 +207,8 @@ export class EndpointRateLimit {
 
   // Fail closed: callers whose address is unknown share one budget rather than each getting a fresh one.
   static #ipOf(context: SignalContext) {
-    const ip = context.getClientIp();
-    if (ip) return `ip:${ip}`;
+    const address = EndpointRateLimit.#addressOf(context);
+    if (address) return address;
     EndpointRateLimit.#warnOnce(
       "unknown-ip",
       `Rate limit cannot resolve the caller's address (first on "${context.key}"), so every such caller shares one budget. Check that the proxy in front records X-Real-IP or X-Forwarded-For and is trusted (AKAN_TRUSTED_PROXIES).`,

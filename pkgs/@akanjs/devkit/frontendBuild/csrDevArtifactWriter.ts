@@ -13,7 +13,7 @@ import {
 } from "akanjs/server/hmr/csrDevManifest";
 import { FileSys } from "../util/fileSys";
 import { CsrDevPaths } from "./csrDevPaths";
-import type { CsrDevCode, CsrDevCompiledModule, CsrDevGraph } from "./csrDevTypes";
+import type { CsrDevCode, CsrDevCompiledModule, CsrDevGraph, CsrDevGraphModule } from "./csrDevTypes";
 
 export interface CsrDevArtifactWriterOptions {
   /** Where the dev server serves `outDir`; a patch is announced by its URL. */
@@ -94,6 +94,27 @@ export class CsrDevArtifactWriter {
     return { modules: new Map(modules), helpers: new Map(helpers) };
   }
 
+  /** A module's factory and its helpers, or null where a file is not the one the graph recorded. */
+  async readFiles(id: string, module: CsrDevGraphModule): Promise<{ factory: string; helpers?: string } | null> {
+    const { files, helpers: hash } = module;
+    if (!files) return null;
+    const [factory, helpers] = await Promise.all([
+      CsrDevArtifactWriter.#textOf(this.#modulePath(id, ".js")),
+      hash ? CsrDevArtifactWriter.#textOf(this.#helpersPath(hash)) : null,
+    ]);
+    if (factory === null || Bun.hash(factory).toString(36) !== files.factory) return null;
+    if (files.map !== undefined && Bun.file(this.#modulePath(id, ".js.map")).size !== files.map) return null;
+    if (!hash) return { factory };
+    const whole = helpers?.startsWith(CsrDevPaths.helpersOpening(hash)) && helpers.endsWith(CsrDevPaths.helpersClosing);
+    return whole && helpers ? { factory, helpers } : null;
+  }
+
+  static async #textOf(file: string): Promise<string | null> {
+    return await Bun.file(file)
+      .text()
+      .catch(() => null);
+  }
+
   hasModule(id: string): boolean {
     return fs.existsSync(this.#modulePath(id, ".js"));
   }
@@ -107,12 +128,12 @@ export class CsrDevArtifactWriter {
     );
   }
 
-  async writeVendor(graph: CsrDevGraph): Promise<string> {
+  async writeVendor(graph: CsrDevGraph, code?: CsrDevCode): Promise<string> {
     const ids = Object.keys(graph.modules)
       .filter((id) => graph.modules[id]?.vendor)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const stubs = new Set(Object.values(graph.modules).flatMap((module) => module.deps.filter(CsrDevPaths.isStub)));
-    const lines = [await this.#helperDefinitions(graph, ids), ...(await this.#defineLines(ids))];
+    const lines = [await this.#helperDefinitions(graph, ids, code), ...(await this.#defineLines(ids, code))];
     for (const stub of [...stubs].sort()) {
       if (stub.startsWith(CsrDevPaths.emptyStubPrefix)) {
         lines.push(`__akan.define(${JSON.stringify(stub)}, function () {});\n`);
@@ -123,9 +144,9 @@ export class CsrDevArtifactWriter {
         `__akan.define(${JSON.stringify(stub)}, function () {\n  throw new Error(${JSON.stringify(message)});\n});\n`,
       );
     }
-    const code = lines.join("");
-    const vendorFile = `vendor-${Bun.hash(code).toString(36)}.js`;
-    await this.#writeAtomic(vendorFile, code);
+    const text = lines.join("");
+    const vendorFile = `vendor-${Bun.hash(text).toString(36)}.js`;
+    await this.#writeAtomic(vendorFile, text);
     return vendorFile;
   }
 

@@ -16,16 +16,28 @@ interface TableNode extends WritableNode {
   format?: unknown;
 }
 
+interface TableElement {
+  tag: string;
+  attrs: string;
+  content: string;
+}
+
 /**
  * Tables in both forms the codec speaks. A GFM pipe table says only "one header row", so a table with no header,
  * a header column, a merged cell, a fill or an indented cell paragraph is written as a line-per-row `<table>`
  * instead: `<th>` is Lexical's header-row state and `data-header` names the other two.
  */
 export class RichMarkdownTable {
+  //? Security: short rows are filled up to the header's width, and half a megabyte of `|` asks for ten billion cells.
+  static readonly #maxFilledCells = 100_000;
   static readonly #row = /^\s*\|.*\|\s*$/;
   static readonly #htmlStart = /^\s*<table(?:\s[^>]*)?>\s*$/i;
   static readonly #htmlEnd = /^\s*<\/table>\s*$/i;
-  static readonly #attr = /([\w-]+)="([^"]*)"/g;
+  static readonly #attr = /(?<![\w-])([\w-]+)="([^"]*)"/g;
+  static readonly #cellOpen = /<(t[hd])((?:\s+[\w-]+="[^"]*")*)\s*>/g;
+  static readonly #cellBody = /(?:\\[\s\S]|(?!<\/t[hd]>)[^\\])*/y;
+  static readonly #paragraphOpen = /<(p)((?:\s+[\w-]+="[^"]*")*)\s*>/g;
+  static readonly #paragraphBody = /(?:\\[\s\S]|(?!<\/p>)[^\\])*/y;
   static readonly #safeAttr = /^[^"<>]*$/;
 
   static gfmAt(lines: string[], at: number) {
@@ -47,10 +59,11 @@ export class RichMarkdownTable {
       next += 1;
     }
     const columns = rows[0].length;
+    const isFilled = columns * rows.length <= RichMarkdownTable.#maxFilledCells;
     const tableRows = rows.map((cells, rowIdx) =>
       RichNode.block(
         "tablerow",
-        Array.from({ length: columns }, (_, column) =>
+        Array.from({ length: isFilled ? columns : Math.min(columns, cells.length) }, (_, column) =>
           RichMarkdownTable.#cell([RichMarkdownTable.#paragraph(cells[column] ?? "", {})], {
             headerState: rowIdx === 0 ? 1 : 0,
           }),
@@ -68,17 +81,18 @@ export class RichMarkdownTable {
       body.push(lines[next]);
       next += 1;
     }
-    const rows = [...body.join("\n").matchAll(/<tr((?:\s+[\w-]+="[^"]*")*)\s*>([\s\S]*?)<\/tr>/g)].map(
-      ([, attrs, cells]) => {
-        const height = RichMarkdownTable.#number(RichMarkdownTable.#attrsOf(attrs)["data-height"]);
-        const tableCells = [
-          ...cells.matchAll(/<(t[hd])((?:\s+[\w-]+="[^"]*")*)\s*>((?:\\.|(?!<\/t[hd]>)[\s\S])*)<\/\1>/g),
-        ].map(([, tag, cellAttrs, content]) =>
-          RichMarkdownTable.#htmlCell(tag, RichMarkdownTable.#attrsOf(cellAttrs), content),
-        );
-        return RichNode.block("tablerow", tableCells, height === undefined ? {} : { height });
-      },
-    );
+    const markup = body.join("\n");
+    // Cut after the last closer: a `<tr>` past it would read to the end of the text only to find none.
+    const closed = markup.slice(0, markup.lastIndexOf("</tr>") + "</tr>".length);
+    const rows = [...closed.matchAll(/<tr((?:\s+[\w-]+="[^"]*")*)\s*>([\s\S]*?)<\/tr>/g)].map(([, attrs, cells]) => {
+      const height = RichMarkdownTable.#number(RichMarkdownTable.#attrsOf(attrs)["data-height"]);
+      const tableCells = RichMarkdownTable.#elements(
+        cells,
+        RichMarkdownTable.#cellOpen,
+        RichMarkdownTable.#cellBody,
+      ).map((cell) => RichMarkdownTable.#htmlCell(cell.tag, RichMarkdownTable.#attrsOf(cell.attrs), cell.content));
+      return RichNode.block("tablerow", tableCells, height === undefined ? {} : { height });
+    });
     const colWidths = open["data-col-widths"]?.split(",").map(Number);
     return { node: RichNode.block("table", rows, colWidths ? { colWidths } : {}), next: next + 1 };
   }
@@ -155,12 +169,49 @@ export class RichMarkdownTable {
     return paragraphs.some((paragraph) => paragraph === null) ? null : paragraphs.join("");
   }
 
+  /**
+   * Elements left to right. A backslash hides the next character from the closer, but a closer that is only ever
+   * hidden still closes, so `<td>C:\</td>` keeps its cell. Security: `end` is found once for every opener before it,
+   * so a run of openers that never close is read once, not once per opener.
+   */
+  static #elements(source: string, open: RegExp, body: RegExp): TableElement[] {
+    const elements: TableElement[] = [];
+    const hidden = new Map<string, number>();
+    let end = -1;
+    let from = 0;
+    for (;;) {
+      open.lastIndex = from;
+      const match = open.exec(source);
+      if (!match) return elements;
+      const [opened, tag, attrs] = match;
+      const start = match.index + opened.length;
+      const closer = `</${tag}>`;
+      if (start > end) {
+        body.lastIndex = start;
+        body.exec(source);
+        end = body.lastIndex;
+        hidden.clear();
+      }
+      if (!hidden.has(tag)) {
+        const at = source.slice(start, end).lastIndexOf(`\\${closer}`);
+        hidden.set(tag, at < 0 ? -1 : start + at + 1);
+      }
+      const stop = source.startsWith(closer, end) ? end : (hidden.get(tag) ?? -1);
+      if (stop >= start) elements.push({ tag, attrs, content: source.slice(start, stop) });
+      from = stop >= start ? stop + closer.length : match.index + 1;
+    }
+  }
+
   static #htmlCell(tag: string, attrs: Record<string, string>, content: string) {
-    const paragraphs = [...content.matchAll(/<p((?:\s+[\w-]+="[^"]*")*)\s*>((?:\\.|(?!<\/p>)[\s\S])*)<\/p>/g)];
+    const paragraphs = RichMarkdownTable.#elements(
+      content,
+      RichMarkdownTable.#paragraphOpen,
+      RichMarkdownTable.#paragraphBody,
+    );
     const children = paragraphs.length
-      ? paragraphs.map(([, pAttrs, inline]) => {
-          const attr = RichMarkdownTable.#attrsOf(pAttrs);
-          return RichMarkdownTable.#paragraph(inline, {
+      ? paragraphs.map((paragraph) => {
+          const attr = RichMarkdownTable.#attrsOf(paragraph.attrs);
+          return RichMarkdownTable.#paragraph(paragraph.content, {
             indent: RichMarkdownTable.#number(attr["data-indent"]) ?? 0,
             format: attr["data-align"] ?? "",
           });

@@ -1,6 +1,6 @@
 "use client";
 import { cnst, st, usePage } from "@libs/shared/client";
-import { usePushNotification } from "@libs/util/webkit";
+import { type PushFailure, usePushNotification } from "@libs/util/webkit";
 import { cn } from "akanjs/client";
 import { Select, Switch } from "akanjs/ui";
 import { useEffect, useState } from "react";
@@ -14,18 +14,17 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting }: Push
   const { l } = usePage();
   const self = st.use.self();
   const deviceToken = st.use.deviceToken();
-  const pushPermission = st.use.pushPermission();
   const pushRegistered = st.use.pushRegistered();
   const notiSetting = st.use.notiSetting();
   const pushNotification = usePushNotification();
-  const [isSupported, setIsSupported] = useState<boolean | null>(null);
+  const [block, setBlock] = useState<PushFailure | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
   // The one mount read this screen cannot avoid: a push token exists only in the browser, so no route can
   // fetch it. The saved setting comes down as a prop instead of a second round trip.
   useEffect(() => {
     const load = async () => {
-      setIsSupported(await pushNotification.isSupported());
+      setBlock(await pushNotification.getBlock());
       const permission = await pushNotification.getPermission();
       const pushToken = permission === "granted" ? await pushNotification.getToken() : undefined;
       await st.do.loadPushState(pushToken?.token ?? null, permission, initialNotiSetting);
@@ -34,6 +33,15 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting }: Push
   }, []);
 
   const checked = pushRegistered === true;
+  const isUnavailable = block === "unsupported" || block === "notConfigured" || block === "needsHomeScreen";
+  const blockTexts = {
+    unsupported: l("notification.pushUnsupported"),
+    needsHomeScreen: l("notification.pushNeedsHomeScreen"),
+    notConfigured: l("notification.pushNotConfigured"),
+    denied: l("notification.pushDenied"),
+    dismissed: l("notification.pushDismissed"),
+    failed: l("notification.pushFailed"),
+  };
 
   const toggle = async (on: boolean) => {
     setIsBusy(true);
@@ -42,11 +50,13 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting }: Push
         if (deviceToken) await st.do.unregisterPushToken(deviceToken);
         return;
       }
-      const pushToken = await pushNotification.register();
+      const { pushToken, failure } = await pushNotification.enable();
       if (!pushToken) {
+        setBlock(failure);
         await st.do.loadPushState(null, await pushNotification.getPermission());
         return;
       }
+      setBlock(null);
       await st.do.registerPushToken(pushToken);
     } finally {
       setIsBusy(false);
@@ -55,7 +65,7 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting }: Push
 
   st.tool("setPushOnThisDevice", {
     guard: ({ on }) =>
-      isSupported === false
+      isUnavailable
         ? "This browser cannot receive push notifications."
         : on === checked
           ? `Push is already ${on ? "on" : "off"} on this device.`
@@ -81,12 +91,12 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting }: Push
           <p className="text-lg">{l("notification.pushOnThisDevice")}</p>
           <p className="mt-1 text-sm text-muted-foreground">{l("notification.pushOnThisDeviceDesc")}</p>
         </div>
-        <Switch checked={checked} disabled={isSupported === false || isBusy} onChange={toggle} />
+        <Switch checked={checked} disabled={isUnavailable || isBusy} onChange={toggle} />
       </div>
-      {isSupported === false ? (
-        <p className="text-sm text-muted-foreground">{l("notification.pushUnsupported")}</p>
-      ) : pushPermission === "denied" ? (
-        <p className="text-sm text-destructive">{l("notification.pushDenied")}</p>
+      {block ? (
+        <p className={cn("text-sm", isUnavailable ? "text-muted-foreground" : "text-destructive")}>
+          {blockTexts[block]}
+        </p>
       ) : (
         <p className="text-sm text-muted-foreground">{l("notification.pushInstallForIos")}</p>
       )}

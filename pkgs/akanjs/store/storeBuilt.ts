@@ -11,12 +11,30 @@ export class StoreBuilt {
   readonly #actions = new Map<string, StoreAction>();
   readonly #formUses = new Set<string>();
   readonly #slices = new Map<string, BuiltSlice>();
+  readonly #overridden = new Map<string, Set<object>>();
 
-  /** False when `key` already runs this very method; true for a new action and for one a later root overrides. */
+  //? A page's piece and the whole runtime can both register a lib's store in one tab: coming again after the app store
+  //? that extends it, it must not take back what that one overrode.
+  #isOverridden(key: string, brought: object) {
+    return this.#overridden.get(key)?.has(brought) ?? false;
+  }
+
+  #override(key: string, held: object | undefined, next: object) {
+    if (!held || held === next) return;
+    this.#overridden.set(key, (this.#overridden.get(key) ?? new Set()).add(held));
+  }
+
+  /** False when `key` already runs this very method, or did until a later root overrode it. */
   takeAction(key: string, method: StoreAction) {
-    if (this.#actions.get(key) === method) return false;
+    const held = this.#actions.get(key);
+    if (held === method || this.#isOverridden(key, method)) return false;
+    this.#override(key, held, method);
     this.#actions.set(key, method);
     return true;
+  }
+
+  runs(key: string, method: StoreAction | undefined) {
+    return this.#actions.get(key) === method;
   }
 
   hasFormUse(key: string) {
@@ -35,14 +53,18 @@ export class StoreBuilt {
   ): Generator<[refName: string, suffix: string, slice: Slice]> {
     for (const [refName, sliceObj] of Object.entries(slices)) {
       for (const [suffix, serialized] of Object.entries(sliceObj)) {
-        const built = this.#slices.get(`${refName} ${suffix}`);
-        if (built?.serialized === serialized && !built.rootKeys.some((key) => rebuilt.has(key))) continue;
-        yield [refName, suffix, serialized];
+        const key = `${refName} ${suffix}`;
+        const built = this.#slices.get(key);
+        const held = built && this.#isOverridden(key, serialized) ? (built.serialized as Slice) : serialized;
+        if (built?.serialized === held && !built.rootKeys.some((rootKey) => rebuilt.has(rootKey))) continue;
+        yield [refName, suffix, held];
       }
     }
   }
 
   markSlice(refName: string, suffix: string, serialized: object, rootKeys: string[]) {
-    this.#slices.set(`${refName} ${suffix}`, { serialized, rootKeys });
+    const key = `${refName} ${suffix}`;
+    this.#override(key, this.#slices.get(key)?.serialized, serialized);
+    this.#slices.set(key, { serialized, rootKeys });
   }
 }

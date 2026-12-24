@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { DictionaryTextKind } from "akanjs/client/dictionaryTextGroup";
+import { Glob } from "bun";
 import type { App } from "../command";
 import { type DictionaryKeyRead, DictionaryKeys } from "../routeAnalysis/dictionaryKeys";
+import { DictionaryTextKinds } from "../routeAnalysis/dictionaryTextKinds";
+import type { TranslatorPass, TranslatorTakers } from "../routeAnalysis/translatorPasses";
 import { ModelReference } from "../transforms/modelReference";
 import { RouteRuntime } from "../transforms/routeRuntime";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
@@ -20,14 +24,30 @@ export interface DictionaryRouteRead {
   //? Every group the route's client modules can show, a superset: names no dictionary holds are dropped when packed.
   groups: string[];
   api: boolean;
-  //? Set when the route shows a key the build cannot follow: it loads the whole page dictionary.
+  //? Set when the route's keys could not all be read: `groups` then holds every module's labels (`everyModule`), or
+  //? nothing where any text at all can show, and the route loads the whole page dictionary.
   whole: DictionaryRouteUnread | null;
+  //? Every key that could not be read, not only the first: a route is cut once none is left.
+  unread: DictionaryRouteUnread[];
 }
 
 export interface DictionaryRouteInput {
   entries: readonly string[];
   serverModules?: readonly string[];
   references?: readonly string[];
+}
+
+interface RouteReading {
+  names: Set<string>;
+  modules: Set<string>;
+  kinds: Set<DictionaryTextKind>;
+  api: boolean;
+  whole: DictionaryRouteUnread | null;
+  isEveryModule: boolean;
+  isAnyText: boolean;
+  unread: DictionaryRouteUnread[];
+  passed: { file: string; fileName: string; pass: TranslatorPass }[];
+  takers: Map<string, TranslatorTakers>;
 }
 
 //? Development's graph links the whole runtime, so a file importing it is asked which module pieces it would load.
@@ -37,15 +57,22 @@ export interface DictionaryRoutesOptions {
   importsByModule: ReadonlyMap<string, readonly ClientModuleImport[]>;
   constants: DictionaryConstants;
   piecesOf?: DictionaryPiecesOf;
+  //? The descriptions some code of the app passes along as a key instead of translating it: what data can name.
+  descriptionsInData?: () => readonly string[];
 }
 
 const scoped = /^(?:apps|libs)\/[^/]+\//;
 const piece = /^((?:apps|libs)\/[^/]+)\/lib\/__client\/([^/_.][^/.]*)\.(st|fetch|ref)(?:\.ts)?$/;
 const wholeRuntime = /^(?:apps|libs)\/[^/]+\/lib\/(?:st|useClient)\.ts$/;
+//? Its error keys are thrown, so the browser learns of one from a failed call, not from a prop.
+const descriptionKey = /desc["'`]/;
+const srvkit = /^(?:apps|libs)\/[^/]+\/srvkit\//;
 const noTexts = /\.(?:constant|dictionary|document|service|signal)\.ts$/;
 const generated = /^(?:apps|libs)\/[^/]+\/(?:lib\/[^/]+\.ts$|client\.ts$|server\.ts$|\.akan\/)/;
 //? Every page shows the framework's own texts: buttons, empty states, confirmations, validation messages.
 const frameworkGroups = ["base"];
+const maxAliases = 8;
+const { everyModule, named } = DictionaryTextKinds;
 
 export class DictionaryRoutes {
   readonly #workspaceRoot: string;
@@ -69,8 +96,27 @@ export class DictionaryRoutes {
   ): Promise<DictionaryRoutes> {
     const table = runtime === undefined ? await RouteRuntime.read(workspaceRoot, appScope).catch(() => null) : runtime;
     const scopes = table?.table.layers.map(({ scope }) => scope) ?? [appScope];
-    const constants = await DictionaryConstants.read(workspaceRoot, [...new Set([appScope, ...scopes])]);
-    return new DictionaryRoutes(workspaceRoot, { ...options, constants });
+    const appScopes = [...new Set([appScope, ...scopes])];
+    const constants = await DictionaryConstants.read(workspaceRoot, appScopes);
+    let known: string[] | undefined;
+    const descriptionsInData = () => (known ??= DictionaryRoutes.#descriptionsInData(workspaceRoot, appScopes));
+    return new DictionaryRoutes(workspaceRoot, { descriptionsInData, ...options, constants });
+  }
+
+  static #descriptionsInData(workspaceRoot: string, scopes: readonly string[]): string[] {
+    const groups = new Set<string>();
+    for (const scope of scopes)
+      for (const rel of new Glob("{common,lib,page,srvkit,ui,webkit}/**/*.{ts,tsx}").scanSync({
+        cwd: path.join(workspaceRoot, scope),
+      })) {
+        if (rel.endsWith(".dictionary.ts") || generated.test(`${scope}/${rel}`)) continue;
+        const source = readFileSync(path.join(workspaceRoot, scope, rel), "utf8");
+        if (!descriptionKey.test(source)) continue;
+        const { propNames, propKinds } = DictionaryKeys.read(source, `${scope}/${rel}`);
+        for (const name of propNames) if (DictionaryTextKinds.isOf(name, "desc")) groups.add(name);
+        if (propKinds.includes("desc")) groups.add(named(everyModule, "desc"));
+      }
+    return [...groups];
   }
 
   //? Development reads a route as it builds, from the SSR bundle standing in for the browser's, whose graph links the
@@ -139,52 +185,73 @@ export class DictionaryRoutes {
   read({ entries, serverModules = [], references = [] }: DictionaryRouteInput): DictionaryRouteRead {
     const names = new Set<string>(frameworkGroups);
     const modules = new Set<string>(references);
-    const route = { names, modules, api: false as boolean, whole: null as DictionaryRouteUnread | null };
+    const kinds = new Set<DictionaryTextKind>();
+    const route: RouteReading = {
+      names,
+      modules,
+      kinds,
+      api: false,
+      whole: null,
+      isEveryModule: false,
+      isAnyText: false,
+      unread: [],
+      passed: [],
+      takers: new Map(),
+    };
     const queue = entries.map((entry) => path.resolve(entry));
     const visited = new Set<string>();
-    for (let file = queue.pop(); file !== undefined && !route.whole; file = queue.pop()) {
+    for (let file = queue.pop(); file !== undefined && !route.isAnyText; file = queue.pop()) {
       if (visited.has(file)) continue;
       visited.add(file);
       const fileName = this.#fileNameOf(file);
       const pieceOf = fileName.match(piece);
       if (pieceOf?.[2]) modules.add(pieceOf[2]);
       if (wholeRuntime.test(fileName)) {
-        if (!this.#options.piecesOf) route.whole = { file: fileName, why: "loads every module's client runtime" };
-        continue;
+        if (this.#options.piecesOf) continue;
+        route.whole ??= { file: fileName, why: "loads every module's client runtime" };
+        route.isEveryModule = true;
       }
       if (noTexts.test(fileName)) continue;
       if (scoped.test(fileName) && !pieceOf && !generated.test(fileName))
         this.#readClient(file, fileName, route, queue);
       for (const imported of this.#options.importsByModule.get(file) ?? []) queue.push(imported.path);
     }
+    this.#readPassed(route);
     for (const file of serverModules) {
-      if (route.whole) break;
+      if (route.isAnyText) break;
       const fileName = this.#fileNameOf(file);
       if (!scoped.test(fileName) || noTexts.test(fileName) || generated.test(fileName)) continue;
       const read = this.#readOf(file, fileName)?.read;
-      if (read?.anyModule) route.whole = { file: fileName, why: read.anyModule };
-      for (const name of read?.propNames ?? []) names.add(name);
+      if (read?.anyModule) DictionaryRoutes.#showsAnyText(route, fileName, read.anyModule);
+      const isAdapter = srvkit.test(fileName);
+      for (const name of read?.propNames ?? []) if (!isAdapter || DictionaryTextKinds.isLabels(name)) names.add(name);
+      if (!isAdapter) for (const kind of read?.propKinds ?? []) kinds.add(kind);
     }
-    if (route.whole) return { groups: [], api: route.api, whole: route.whole };
+    const { unread } = route;
+    if (route.isAnyText) return { groups: [], api: route.api, whole: route.whole, unread };
     const { constants } = this.#options;
     for (const module of modules) for (const group of constants.reachOf(module)) names.add(group);
+    if (route.isEveryModule || unread.length > 0) names.add(everyModule);
+    if (unread.length > 0) {
+      names.add(named(everyModule, "error"));
+      for (const name of this.#options.descriptionsInData?.() ?? [named(everyModule, "desc")]) names.add(name);
+    }
+    const labels = [...names].filter(DictionaryTextKinds.isLabels);
+    for (const kind of kinds) for (const name of labels) names.add(named(name, kind));
     if (route.api) names.add(DictionaryAssetBuilder.apiGroup);
-    return { groups: [...names].sort(), api: route.api, whole: null };
+    return { groups: [...names].sort(), api: route.api, whole: route.whole, unread };
   }
 
-  #readClient(
-    file: string,
-    fileName: string,
-    route: { names: Set<string>; modules: Set<string>; api: boolean; whole: DictionaryRouteUnread | null },
-    queue: string[],
-  ) {
+  #readClient(file: string, fileName: string, route: RouteReading, queue: string[]) {
     const known = this.#readOf(file, fileName);
     if (!known) return;
     const { read, source } = known;
-    const [unread] = read.unread;
-    if (unread) route.whole = { file: fileName, line: unread.line, why: unread.why };
-    else if (read.anyModule) route.whole = { file: fileName, why: read.anyModule };
+    for (const unread of read.unread) DictionaryRoutes.#showsUnreadKey(route, { file: fileName, ...unread });
+    for (const pass of read.passed) route.passed.push({ file, fileName, pass });
+    route.takers.set(file, read.takers);
+    if (read.anyModule) DictionaryRoutes.#showsAnyText(route, fileName, read.anyModule);
     for (const name of read.names) route.names.add(name);
+    for (const kind of read.anyKinds) route.kinds.add(kind);
     for (const name of read.classNames)
       for (const group of this.#options.constants.groupsOfClass(name)) route.modules.add(group);
     route.api ||= read.api;
@@ -194,7 +261,10 @@ export class DictionaryRoutes {
     );
     if (!piecesOf || !readsWhole) return;
     const routed = piecesOf(file, source);
-    if (routed && !routed.perModule) route.whole = { file: fileName, why: "needs every module's client runtime" };
+    if (routed && !routed.perModule) {
+      route.whole ??= { file: fileName, why: "needs every module's client runtime" };
+      route.isEveryModule = true;
+    }
     for (const loaded of routed?.pieces ?? []) {
       const [, scope, module, role] = loaded.match(piece) ?? [];
       if (!scope || !module) continue;
@@ -203,6 +273,48 @@ export class DictionaryRoutes {
         for (const dir of [module, `_${module}`])
           queue.push(path.join(this.#workspaceRoot, scope, "lib", dir, `${module}.store.ts`));
     }
+  }
+
+  static #showsUnreadKey(route: RouteReading, unread: DictionaryRouteUnread) {
+    if (route.unread.length === 0) route.whole = unread;
+    route.unread.push(unread);
+  }
+
+  //? A function a file hands its translator to is one of the route's own files, so the keys it shows are read there,
+  //? once it takes it under the name read as a translator.
+  #readPassed(route: RouteReading) {
+    for (const { file, fileName, pass } of route.passed) {
+      const { line, text, to, at } = pass;
+      if (this.#isTaken(route.takers, file, to, at)) continue;
+      const why = `${text}, and no file it imports exports ${to} with a parameter named \`l\` there`;
+      DictionaryRoutes.#showsUnreadKey(route, { file: fileName, line, why });
+    }
+  }
+
+  //? The nearest files exporting the name, past the barrels between: another page's function may be named the same.
+  #isTaken(takers: ReadonlyMap<string, TranslatorTakers>, from: string, to: string, at: string, depth = 0): boolean {
+    if (depth > maxAliases) return false;
+    const { importsByModule } = this.#options;
+    const seen = new Set([from]);
+    for (let level = [from]; level.length;) {
+      level = level
+        .flatMap((file) => (importsByModule.get(file) ?? []).map(({ path: imported }) => imported))
+        .filter((file) => !seen.has(file) && !!seen.add(file));
+      const found = level.flatMap((file) => {
+        const taker = Object.hasOwn(takers.get(file) ?? {}, to) ? takers.get(file)?.[to] : undefined;
+        return taker ? [{ file, taker }] : [];
+      });
+      if (found.length)
+        return found.every(({ file, taker }) =>
+          "same" in taker ? this.#isTaken(takers, file, taker.same, at, depth + 1) : taker.at.includes(at),
+        );
+    }
+    return false;
+  }
+
+  static #showsAnyText(route: RouteReading, file: string, why: string) {
+    route.whole = { file, why };
+    route.isAnyText = true;
   }
 
   #readOf(file: string, fileName: string) {

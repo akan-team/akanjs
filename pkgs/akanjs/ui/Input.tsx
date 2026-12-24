@@ -10,14 +10,17 @@ import React, {
   type RefObject,
   type TextareaHTMLAttributes,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
 import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
+import { afterOwn } from "./afterOwn";
 import { agentAttrs } from "./agentAttrs";
+import { createOverridableControl, joinIds } from "./controlName";
 import { isEnterPress } from "./enterPress";
 import { inputRecipe } from "./recipe";
-import { createOverridable, useUiRecipe } from "./UiOverride";
+import { useUiRecipe } from "./UiOverride";
 
 const statusClassOf = (status: string, firstFocus: boolean) =>
   status === "error"
@@ -67,9 +70,11 @@ interface InputStatusOptions {
 }
 const useInputStatus = ({ filled, nullable, result }: InputStatusOptions) => {
   const { l } = usePage();
+  const messageId = useId();
   const [firstFocus, setFirstFocus] = useState(true);
   const status = !nullable && !filled ? "warning" : result === true ? "success" : "error";
   return {
+    messageId,
     firstFocus,
     statusClass: statusClassOf(status, firstFocus),
     invalidMessage: invalidMessageOf(!filled || firstFocus, result, l),
@@ -79,10 +84,22 @@ const useInputStatus = ({ filled, nullable, result }: InputStatusOptions) => {
   };
 };
 
-export const InvalidMessage = ({ message }: { message: ReactNode }) => {
-  if (!message) return null;
-  return <div className="absolute -bottom-4 animate-fadeIn text-xs text-destructive">{message}</div>;
-};
+interface InvalidMessageProps {
+  id: string;
+  message: ReactNode;
+}
+// Mounted while empty: a reader announces a change in a live region it already knows, not one that arrives with its text.
+export const InvalidMessage = ({ id, message }: InvalidMessageProps) => (
+  <div id={id} aria-live="polite" className="absolute -bottom-4">
+    {message ? <div className="animate-fadeIn text-xs text-destructive">{message}</div> : null}
+  </div>
+);
+
+/** Ties the message drawn under a control to the control, for as long as it shows. */
+export const invalidAttrsOf = (describedBy: string | undefined, messageId: string, message: ReactNode) =>
+  message
+    ? { "aria-invalid": true as const, "aria-describedby": joinIds(describedBy, messageId) }
+    : { "aria-describedby": describedBy };
 
 export type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
   inputStyleType?: InputStyleType;
@@ -120,7 +137,11 @@ const DefaultInput = ({
   useFieldTool(onChange, { disabled: rest.disabled });
   const validateResult = validate ? validate(value) : undefined;
   const inputBase = (useUiRecipe("input") ?? inputRecipe)();
-  const { invalidMessage, onBlur } = useInputStatus({ filled: !!value.length, nullable, result: validateResult });
+  const { messageId, invalidMessage, onBlur } = useInputStatus({
+    filled: !!value.length,
+    nullable,
+    result: validateResult,
+  });
   const inputType = cn(inputBase, styleTypeClassOf(inputStyleType));
 
   return (
@@ -129,13 +150,14 @@ const DefaultInput = ({
       <input
         {...rest}
         {...agentAttrs(onChange)}
+        {...invalidAttrsOf(rest["aria-describedby"], messageId, invalidMessage)}
         ref={inputRef}
         value={value}
         onChange={(e) => {
           onChange?.(e.target.value, e);
         }}
-        onBlur={onBlur}
-        onKeyDown={blurOnEscape(onPressEnter, onPressEscape)}
+        onBlur={afterOwn(rest.onBlur, onBlur)}
+        onKeyDown={afterOwn(rest.onKeyDown, blurOnEscape(onPressEnter, onPressEscape))}
         className={cn(
           "text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
           inputType,
@@ -143,6 +165,8 @@ const DefaultInput = ({
         )}
       />
       <div
+        id={messageId}
+        aria-live="polite"
         data-validate={!!validateResult}
         className="absolute -bottom-4 text-xs whitespace-nowrap text-destructive duration-300"
       >
@@ -183,7 +207,7 @@ const DefaultTextArea = ({
 }: TextAreaProps) => {
   useFieldTool(onChange, { disabled: rest.disabled });
   const textareaBase = (useUiRecipe("input") ?? inputRecipe)({ kind: "area" });
-  const { statusClass, invalidMessage, onBlur } = useInputStatus({
+  const { messageId, statusClass, invalidMessage, onBlur } = useInputStatus({
     filled: !!value.length,
     nullable,
     result: validate(value),
@@ -197,13 +221,14 @@ const DefaultTextArea = ({
       <textarea
         {...rest}
         {...agentAttrs(onChange)}
+        {...invalidAttrsOf(rest["aria-describedby"], messageId, invalidMessage)}
         ref={inputRef}
         value={value}
         onChange={(e) => {
           onChange?.(e.target.value, e);
         }}
-        onKeyDown={handleKeyDown}
-        onBlur={onBlur}
+        onKeyDown={afterOwn(rest.onKeyDown, handleKeyDown)}
+        onBlur={afterOwn(rest.onBlur, onBlur)}
         className={cn(
           cn(
             textareaBase,
@@ -214,7 +239,7 @@ const DefaultTextArea = ({
           inputClassName,
         )}
       />
-      <InvalidMessage message={invalidMessage} />
+      <InvalidMessage id={messageId} message={invalidMessage} />
     </div>
   );
 };
@@ -248,10 +273,11 @@ const DefaultPassword = ({
   ...rest
 }: PasswordProps) => {
   useFieldTool(onChange, { disabled: rest.disabled });
+  const { l } = usePage();
   const inputRef = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const inputBase = (useUiRecipe("input") ?? inputRecipe)();
-  const { statusClass, onBlur, ...inputStatus } = useInputStatus({
+  const { messageId, statusClass, onBlur, ...inputStatus } = useInputStatus({
     filled: !!value.length,
     nullable,
     result: validate(value),
@@ -269,11 +295,12 @@ const DefaultPassword = ({
         <input
           {...rest}
           {...agentAttrs(onChange)}
+          {...invalidAttrsOf(rest["aria-describedby"], messageId, invalidMessage)}
           type={showPassword ? "text" : "password"}
           ref={inputRef}
           value={value}
-          onBlur={onBlur}
-          onKeyDown={handleKeyDown}
+          onBlur={afterOwn(rest.onBlur, onBlur)}
+          onKeyDown={afterOwn(rest.onKeyDown, handleKeyDown)}
           onChange={(e) => {
             onChange?.(e.target.value, e);
           }}
@@ -289,6 +316,8 @@ const DefaultPassword = ({
         <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center">
           <button
             type="button"
+            aria-label={l("base.showPassword")}
+            aria-pressed={showPassword}
             onClick={() => {
               setShowPassword(!showPassword);
             }}
@@ -298,6 +327,8 @@ const DefaultPassword = ({
         </div>
       </div>
       <div
+        id={messageId}
+        aria-live="polite"
         data-validate={!!invalidMessage.length}
         className="h-2 text-xs text-destructive duration-300 data-[validate=false]:opacity-0 data-[validate=true]:opacity-100"
       >
@@ -340,7 +371,7 @@ const DefaultEmail = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const isValidEmail = isEmail(value);
   const inputBase = (useUiRecipe("input") ?? inputRecipe)();
-  const { statusClass, invalidMessage, onBlur } = useInputStatus({
+  const { messageId, statusClass, invalidMessage, onBlur } = useInputStatus({
     filled: !!value.length,
     nullable,
     result: isValidEmail ? validate(value) : l("base.emailInvalidError"),
@@ -354,11 +385,12 @@ const DefaultEmail = ({
         <input
           {...rest}
           {...agentAttrs(onChange)}
+          {...invalidAttrsOf(rest["aria-describedby"], messageId, invalidMessage)}
           type="email"
           value={value}
           ref={inputRef}
-          onKeyDown={blurOnEscape(onPressEnter, onPressEscape)}
-          onBlur={onBlur}
+          onKeyDown={afterOwn(rest.onKeyDown, blurOnEscape(onPressEnter, onPressEscape))}
+          onBlur={afterOwn(rest.onBlur, onBlur)}
           onChange={(e) => {
             onChange?.(e.target.value, e);
           }}
@@ -371,7 +403,7 @@ const DefaultEmail = ({
           )}
         />
       </div>
-      <InvalidMessage message={invalidMessage} />
+      <InvalidMessage id={messageId} message={invalidMessage} />
     </div>
   );
 };
@@ -425,7 +457,7 @@ const DefaultNumber = ({
     return Number.isNaN(value ?? 0) ? "" : formatter ? formatter(value?.toString() ?? "") : (value?.toString() ?? "");
   };
 
-  const { firstFocus, onBlur } = useInputStatus({ filled: !!value, nullable, result: validateResult });
+  const { messageId, firstFocus, onBlur } = useInputStatus({ filled: !!value, nullable, result: validateResult });
   const [formatValue, setFormatValue] = useState<string>(generateFormat());
 
   const status: "error" | "warning" | "success" | "" =
@@ -480,10 +512,11 @@ const DefaultNumber = ({
         <input
           {...rest}
           {...agentAttrs(onChange)}
+          {...invalidAttrsOf(rest["aria-describedby"], messageId, invalidMessage)}
           ref={inputRef}
           value={formatValue}
-          onKeyDown={handleKeyDown}
-          onBlur={onBlur}
+          onKeyDown={afterOwn(rest.onKeyDown, handleKeyDown)}
+          onBlur={afterOwn(rest.onBlur, onBlur)}
           onChange={(e) => {
             const parsedValue = parser ? parser(e.target.value) : e.target.value;
             setFormatValue(formatter ? formatter(parsedValue) : e.target.value);
@@ -499,7 +532,7 @@ const DefaultNumber = ({
         />
       </div>
 
-      <InvalidMessage message={invalidMessage} />
+      <InvalidMessage id={messageId} message={invalidMessage} />
     </div>
   );
 };
@@ -526,12 +559,12 @@ const DefaultCheckbox = ({ checked, onChange, className, ...rest }: CheckboxProp
     />
   );
 };
-const InputBase = /* @__PURE__ */ createOverridable("Input", DefaultInput);
+const InputBase = /* @__PURE__ */ createOverridableControl("Input", DefaultInput);
 
 export const Input = Object.assign(InputBase, {
-  TextArea: createOverridable("InputTextArea", DefaultTextArea),
-  Password: createOverridable("InputPassword", DefaultPassword),
-  Email: createOverridable("InputEmail", DefaultEmail),
-  Number: createOverridable("InputNumber", DefaultNumber),
-  Checkbox: createOverridable("InputCheckbox", DefaultCheckbox),
+  TextArea: createOverridableControl("InputTextArea", DefaultTextArea),
+  Password: createOverridableControl("InputPassword", DefaultPassword),
+  Email: createOverridableControl("InputEmail", DefaultEmail),
+  Number: createOverridableControl("InputNumber", DefaultNumber),
+  Checkbox: createOverridableControl("InputCheckbox", DefaultCheckbox),
 });

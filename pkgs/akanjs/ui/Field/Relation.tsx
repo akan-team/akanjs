@@ -5,7 +5,7 @@ import { useFieldTool, useRelationFieldTool } from "akanjs/store";
 import type { ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { Select } from "../Select";
-import { FieldShell } from "./FieldShell";
+import { type FieldNameProps, FieldShell } from "./FieldShell";
 import { useRelationOptions } from "./useRelationOptions";
 
 interface UnresolvedProps {
@@ -23,7 +23,7 @@ const renderRow = <Light extends { id: string }>(
   return model ? render(model) : <Unresolved id={id} />;
 };
 
-interface RelationProps<Light, Sort> {
+interface RelationProps<Light, Sort> extends FieldNameProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -63,6 +63,7 @@ export const Parent = <Light extends { id: string }, Sort = unknown>({
   sortOption,
   renderOption,
   renderSelected = renderOption,
+  "aria-label": ariaLabel,
 }: ParentProps<Light, Sort>) => {
   const { models, options, optionLabel, listLoading, load, read } = useRelationOptions<Light>({
     slice,
@@ -78,12 +79,14 @@ export const Parent = <Light extends { id: string }, Sort = unknown>({
 
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
       <Select<string | null, false, true>
         nullable={nullable}
@@ -97,7 +100,8 @@ export const Parent = <Light extends { id: string }, Sort = unknown>({
         onChange={(modelId) => {
           onChange(modelId ? (models.get(modelId) ?? null) : null);
         }}
-        onOpen={disabled ? undefined : load}
+        disabled={disabled}
+        onOpen={load}
         onSearch={onSearch}
       />
     </FieldShell>
@@ -129,6 +133,7 @@ export const ParentId = <Light extends { id: string }, Sort = unknown>({
   sortOption,
   renderOption,
   renderSelected = renderOption,
+  "aria-label": ariaLabel,
 }: ParentIdProps<Light, Sort>) => {
   const { models, options, optionLabel, listLoading, load } = useRelationOptions<Light>({
     slice,
@@ -144,12 +149,14 @@ export const ParentId = <Light extends { id: string }, Sort = unknown>({
 
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
       <Select<string | null, false, true>
         nullable={nullable}
@@ -160,7 +167,8 @@ export const ParentId = <Light extends { id: string }, Sort = unknown>({
         options={options}
         renderOption={(renderId) => (renderId ? renderRow(models, renderId, renderOption ?? optionLabel) : null)}
         renderSelected={(renderId) => (renderId ? renderRow(models, renderId, renderSelected ?? optionLabel) : null)}
-        onOpen={disabled ? undefined : load}
+        disabled={disabled}
+        onOpen={load}
         onChange={(modelId) => {
           if (modelId) onChange(modelId, models.get(modelId) ?? null);
           else onChange(null, null);
@@ -196,6 +204,7 @@ export const Children = <Light extends { id: string }, Sort = unknown>({
   sortOption,
   renderOption,
   renderSelected = renderOption,
+  "aria-label": ariaLabel,
 }: ChildrenProps<Light, Sort>) => {
   const { models, options, optionLabel, listLoading, load, read } = useRelationOptions<Light>({
     slice,
@@ -211,12 +220,14 @@ export const Children = <Light extends { id: string }, Sort = unknown>({
 
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
       <Select
         nullable={nullable}
@@ -226,7 +237,8 @@ export const Children = <Light extends { id: string }, Sort = unknown>({
         value={(value ?? []).map((model) => model.id)}
         loading={listLoading}
         options={options}
-        onOpen={disabled ? undefined : load}
+        disabled={disabled}
+        onOpen={load}
         renderOption={(modelId: string) => renderRow(models, modelId, renderOption)}
         renderSelected={(modelId: string) => renderRow(models, modelId, renderSelected)}
         onChange={(modelIds: string[]) => {
@@ -259,6 +271,7 @@ export const ChildrenId = <Light extends { id: string }, Sort = unknown>({
   onSearch,
   sortOption,
   renderOption,
+  "aria-label": ariaLabel,
 }: ChildrenIdProps<Light, Sort>) => {
   const { models, options, listLoading, load } = useRelationOptions<Light>({
     slice,
@@ -274,12 +287,14 @@ export const ChildrenId = <Light extends { id: string }, Sort = unknown>({
 
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
       <Select
         nullable={nullable}
@@ -290,7 +305,8 @@ export const ChildrenId = <Light extends { id: string }, Sort = unknown>({
         options={options}
         renderOption={(renderId: string) => renderRow(models, renderId, renderOption)}
         renderSelected={(renderId: string) => renderRow(models, renderId, renderOption)}
-        onOpen={disabled ? undefined : load}
+        disabled={disabled}
+        onOpen={load}
         onChange={(modelIds) => {
           onChange(modelIds);
         }}

@@ -447,13 +447,18 @@ describe("adapt and serve factories", () => {
   test("reads SERVER_MODE when enabled is read, not when serve() runs", () => {
     delete process.env.SERVER_MODE;
     class LateBatchService extends serve("serviceTestLateBatch" as const, { serverMode: "batch" }, () => ({})) {}
-    class UnsetBatchService extends serve("serviceTestUnsetBatch" as const, { serverMode: "batch" }, () => ({})) {}
 
+    process.env.SERVER_MODE = "federation";
+    expect(LateBatchService.enabled).toBe(false);
     process.env.SERVER_MODE = "batch";
     expect(LateBatchService.enabled).toBe(true);
+  });
 
+  test("mounts every mode where SERVER_MODE is unset, as a server takes an unset mode to be all", () => {
     delete process.env.SERVER_MODE;
-    expect(UnsetBatchService.enabled).toBe(false);
+    class UnsetBatchService extends serve("serviceTestUnsetBatch" as const, { serverMode: "batch" }, () => ({})) {}
+
+    expect(UnsetBatchService.enabled).toBe(true);
   });
 
   test("answers each read with the SERVER_MODE in effect then", () => {
@@ -464,8 +469,6 @@ describe("adapt and serve factories", () => {
     ) {}
     class AnyModeService extends serve("serviceTestAnyMode" as const, {}, () => ({})) {}
 
-    delete process.env.SERVER_MODE;
-    expect(FederationService.enabled).toBe(false);
     process.env.SERVER_MODE = "federation";
     expect(FederationService.enabled).toBe(true);
     process.env.SERVER_MODE = "all";

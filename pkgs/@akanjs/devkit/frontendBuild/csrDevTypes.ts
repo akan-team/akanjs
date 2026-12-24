@@ -13,6 +13,15 @@ export interface CsrDevBarrelStamp {
   digest: string;
 }
 
+/** What a later whole build checks before it takes a module's files instead of compiling it again. */
+export interface CsrDevModuleFiles {
+  /** The hash of its factory's text, and the size of its source map: a write cut short left neither as recorded. */
+  factory: string;
+  map?: number;
+  /** The npm files its factory holds the text of, by id, each with its mtime. */
+  inlined?: Record<string, number>;
+}
+
 export interface CsrDevGraphModule {
   vendor: boolean;
   mtimeMs: number;
@@ -21,6 +30,8 @@ export interface CsrDevGraphModule {
   helpers?: string;
   narrowed?: Record<string, CsrDevNarrowedImport>;
   routed?: string;
+  /** Absent for a module every whole build compiles; see `CsrDevCompiledModule.untracked`. */
+  files?: CsrDevModuleFiles;
 }
 
 export interface CsrDevGraph {
@@ -40,6 +51,10 @@ export interface CsrDevGraph {
   barrels?: Record<string, CsrDevBarrelStamp>;
   /** The `DevRouteRuntime` digest every module's `routed` stamp was taken under. */
   routeTable?: string;
+  /** The workspace, akanjs, Bun and compiler that made every module; see `KeptRegistryModules`. */
+  toolchain?: string;
+  /** What `RegistryInputStamps` read for each folder the modules were built under. */
+  stamps?: Record<string, string>;
 }
 
 export interface CsrDevContext {
@@ -77,6 +92,12 @@ export interface CsrDevCompiledModule {
   hash: string;
   narrowed?: Record<string, CsrDevNarrowedImport>;
   routed?: string;
+  /** When the build that made it began. */
+  startedAt: number;
+  /** The npm files its factory holds the text of, by id, each with its mtime. */
+  inlined?: Record<string, number>;
+  /** Its factory holds something the graph does not follow: what a macro returned, an asset's URL, a data file. */
+  untracked?: boolean;
 }
 
 /** Module factories by id and helper definitions by hash, kept in memory so app.js is written without a pass over the disk. */

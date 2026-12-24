@@ -26,6 +26,7 @@ export const RefPickerRows = ({ rows, value, loading, onPick }: RefPickerRowsPro
             "flex items-center justify-between gap-3 px-2 py-2.5 text-left hover:bg-muted",
             row.id === value && "bg-primary/10",
           )}
+          aria-current={row.id === value || undefined}
           key={row.id}
           onClick={() => {
             onPick(row);

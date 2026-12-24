@@ -748,18 +748,14 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>
-                        Behind PgBouncer in transaction mode, also add <code>&amp;prepare=false</code>
-                      </strong>{" "}
-                      to that query string.
+                      <strong>PgBouncer in transaction mode</strong> needs nothing in that query string: the server
+                      notices it at boot.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>
-                        transaction 모드의 PgBouncer 뒤에서는 <code>&amp;prepare=false</code>
-                      </strong>
-                      도 그 쿼리 문자열에 더합니다.
+                      <strong>transaction 모드의 PgBouncer</strong>는 그 쿼리 문자열에 더할 것이 없습니다. 서버가 부팅할
+                      때 알아챕니다.
                     </span>
                   ),
                 })}

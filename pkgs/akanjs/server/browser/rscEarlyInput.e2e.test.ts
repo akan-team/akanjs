@@ -1,0 +1,30 @@
+import { describe, expect, test } from "bun:test";
+import path from "node:path";
+
+//? Drives headless Chrome through Bun.WebView: AKAN_BROWSER_E2E=1 turns it on.
+const enabled = process.env.AKAN_BROWSER_E2E === "1";
+
+describe.skipIf(!enabled)("what a person does before hydration, in a browser under the script policy", () => {
+  test("reaches the page once it is live, and once", async () => {
+    const proc = Bun.spawn([process.execPath, path.join(import.meta.dir, "rscEarlyInput.browser.fixture.tsx")], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stdout, stderr] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    expect(stderr).toBe("");
+    const run = JSON.parse(stdout || "{}");
+    expect(run.errors).toEqual([]);
+    expect(run.before.log).toEqual([]);
+    expect(run.presses.log).toEqual(["other", "press"]);
+    expect(run.pressedLive.log).toEqual(["other", "press", "press"]);
+    expect(run.fields).toMatchObject({ state: "hello true large", text: "hello" });
+    expect(run.submitted).toMatchObject({ log: ["submit sent false small"], text: "sent", documents: 1 });
+    expect(run.typedLive).toBe("typed live");
+    expect(run.beforeChunk.log).toEqual([]);
+    expect(run.afterChunk.log).toEqual(["late"]);
+  }, 60_000);
+});

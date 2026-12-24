@@ -4,9 +4,10 @@ import { usePage } from "akanjs/client";
 import { type ConstantCls, ConstantRegistry } from "akanjs/constant";
 import type { SerializedArg } from "akanjs/signal";
 import { st } from "akanjs/store";
-import type { ChangeEvent, ReactNode } from "react";
+import { type ChangeEvent, type ReactNode, useId } from "react";
 import { AiOutlineDelete, AiOutlinePlus } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
+import { FieldNamingProvider, FieldPart, useControlName } from "../controlName";
 import { DatePicker } from "../DatePicker";
 import { Input } from "../Input";
 import { dictText, docDash, docUi } from "../Reference";
@@ -17,6 +18,24 @@ import { ObjectType } from "./Object";
 import { signalUi } from "./style";
 import { useApiDescriptions } from "./useApiDescriptions";
 import "../modelRuntime";
+
+interface ArgRowProps {
+  label: string;
+  children: ReactNode;
+}
+const ArgRow = ({ label, children }: ArgRowProps) => {
+  const labelId = useId();
+  return (
+    <div className={signalUi.inputRow}>
+      <div className={signalUi.inputLabel} id={labelId}>
+        {label}
+      </div>
+      <div className="w-full">
+        <FieldNamingProvider value={{ labelledBy: labelId }}>{children}</FieldNamingProvider>
+      </div>
+    </div>
+  );
+};
 
 interface ArgProps {
   argType: DefaultPrimitiveName;
@@ -129,12 +148,9 @@ const ArgParam = ({ endpointKey, arg, value, onChange }: ArgParamProps) => {
     throw new UiError("invalidSignalArg", `Param arg - ${endpointKey}/${arg.name} must not be array`);
   const argType = PrimitiveRegistry.getName(argRef as typeof PrimitiveScalar) as DefaultPrimitiveName;
   return (
-    <div className={signalUi.inputRow}>
-      <div className={signalUi.inputLabel}>{arg.name}</div>
-      <div className="w-full">
-        <Arg argType={argType} value={value as string} onChange={onChange} />
-      </div>
-    </div>
+    <ArgRow label={arg.name}>
+      <Arg argType={argType} value={value as string} onChange={onChange} />
+    </ArgRow>
   );
 };
 Arg.Param = ArgParam;
@@ -149,6 +165,8 @@ interface ArgQueryProps {
   renderScalar?: (value: any, onChange: (value: any) => void) => ReactNode;
 }
 const ArgQuery = ({ endpointKey, arg, label, value, onChange, renderScalar }: ArgQueryProps) => {
+  const { l } = usePage();
+  const rowLabel = label ?? arg.name;
   const argRef = ConstantRegistry.getModelRef(arg.refName, arg.modelType);
   if (!PrimitiveRegistry.has(argRef))
     throw new UiError("invalidSignalArg", `Query arg - ${endpointKey}/${arg.name} must be scalar`);
@@ -165,50 +183,50 @@ const ArgQuery = ({ endpointKey, arg, label, value, onChange, renderScalar }: Ar
       <Arg argType={argType} value={leafValue as string} onChange={onLeafChange} />
     );
   return (
-    <div className={signalUi.inputRow}>
-      <div className={signalUi.inputLabel}>{label ?? arg.name}</div>
-      <div className="w-full">
-        {options.length ? (
-          <Select<string | number, boolean>
-            options={options.map((option) => ({ label: option, value: option }))}
-            multiple={multiple}
-            nullable={arg.nullable}
-            value={multiple ? ((value as (string | number)[] | null) ?? []) : (value as string | number)}
-            onChange={onChange}
-          />
-        ) : multiple && Array.isArray(value) ? (
-          <div className="flex flex-col gap-2">
-            {value.map((val, idx) => (
-              <div className="flex items-center gap-2" key={idx}>
+    <ArgRow label={rowLabel}>
+      {options.length ? (
+        <Select<string | number, boolean>
+          options={options.map((option) => ({ label: option, value: option }))}
+          multiple={multiple}
+          nullable={arg.nullable}
+          value={multiple ? ((value as (string | number)[] | null) ?? []) : (value as string | number)}
+          onChange={onChange}
+        />
+      ) : multiple && Array.isArray(value) ? (
+        <div className="flex flex-col gap-2">
+          {value.map((val, idx) => (
+            <div className="flex items-center gap-2" key={idx}>
+              <FieldPart word={String(idx + 1)}>
                 {renderLeaf(val, (val) => {
                   onChange([...(value.slice(0, idx) as string[]), val, ...(value.slice(idx + 1) as string[])]);
                 })}
-                <button
-                  className={buttonRecipe({ variant: "ghost", size: "icon" }, "size-8 shrink-0 text-foreground/50")}
-                  onClick={() => {
-                    onChange([...(value.slice(0, idx) as string[]), ...(value.slice(idx + 1) as string[])]);
-                  }}
-                  type="button"
-                >
-                  <AiOutlineDelete />
-                </button>
-              </div>
-            ))}
-            <button
-              className={buttonRecipe({ variant: "outline", size: "sm" }, "w-fit")}
-              onClick={() => {
-                onChange([...(value as string[]), arg.example]);
-              }}
-              type="button"
-            >
-              <AiOutlinePlus /> Add
-            </button>
-          </div>
-        ) : (
-          renderLeaf(value, onChange)
-        )}
-      </div>
-    </div>
+              </FieldPart>
+              <button
+                aria-label={l("base.removeItem", { name: `${rowLabel} ${idx + 1}` })}
+                className={buttonRecipe({ variant: "ghost", size: "icon" }, "size-8 shrink-0 text-foreground/50")}
+                onClick={() => {
+                  onChange([...(value.slice(0, idx) as string[]), ...(value.slice(idx + 1) as string[])]);
+                }}
+                type="button"
+              >
+                <AiOutlineDelete />
+              </button>
+            </div>
+          ))}
+          <button
+            className={buttonRecipe({ variant: "outline", size: "sm" }, "w-fit")}
+            onClick={() => {
+              onChange([...(value as string[]), arg.example]);
+            }}
+            type="button"
+          >
+            <AiOutlinePlus /> Add
+          </button>
+        </div>
+      ) : (
+        renderLeaf(value, onChange)
+      )}
+    </ArgRow>
   );
 };
 Arg.Query = ArgQuery;
@@ -226,12 +244,9 @@ const ArgFormData = ({ endpointKey, arg, value, onChange }: ArgFormDataProps) =>
   else if ((arg.arrDepth ?? 0) < 1)
     throw new UiError("invalidSignalArg", `FormData arg - ${endpointKey}/${arg.name} must be array`);
   return (
-    <div className={signalUi.inputRow}>
-      <div className={signalUi.inputLabel}>{arg.name}</div>
-      <div className="w-full">
-        <Arg argType="Upload" value={value as FileList} onChange={onChange} />
-      </div>
-    </div>
+    <ArgRow label={arg.name}>
+      <Arg argType="Upload" value={value as FileList} onChange={onChange} />
+    </ArgRow>
   );
 };
 Arg.FormData = ArgFormData;
@@ -369,8 +384,10 @@ interface ArgUploadProps {
   onChange: (value: FileList | null) => void;
 }
 const ArgUpload = ({ value, onChange }: ArgUploadProps) => {
+  const naming = useControlName({});
   return (
     <input
+      {...naming}
       type="file"
       multiple
       className="w-full max-w-xs cursor-pointer rounded-field border border-input bg-background text-sm text-foreground/70 file:mr-3 file:cursor-pointer file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm file:font-medium file:text-foreground"

@@ -4,7 +4,7 @@ import { ConstantRegistry, via } from "akanjs/constant";
 import { ConformanceEnv } from "../../test/conformance";
 import { adapt } from "../adapt";
 import { getDefaultInjectRegistry, InjectInfo } from "../injectInfo";
-import type { CacheAdaptor } from "./cache.adaptor";
+import type { CacheAdaptor, RedisCache } from "./cache.adaptor";
 import { CacheAdaptorRole } from "./role.adaptor";
 
 // Solid's answers are the contract; a Redis divergence is `test.failingIf(onRedis)` with its id from
@@ -254,6 +254,28 @@ for (const kind of kinds) {
       expect(await alpha.cache.hkeys(topic, "hash")).toEqual(["forever"]);
       await alpha.cache.hclear(topic, "hash");
       expect(await alpha.cache.hkeys(topic, "hash")).toEqual([]);
+    });
+
+    test.skipIf(kind === "solid")("a hash nobody touches again ends with its last field", async () => {
+      const redis = (alpha.cache as unknown as RedisCache).getClient();
+      const lifeOf = async (key: string) => {
+        const [hashKey = ""] = (await redis.keys(`*:${key}}`)).filter((name) => name.includes(topic));
+        return [await redis.pttl(hashKey), await redis.pttl(`${hashKey}:__ttl`)];
+      };
+      const inMinutes = (minutes: number) => ({ expireAt: dayjs().add(minutes, "minute") });
+      await alpha.cache.hset(topic, "once", "a", 1, inMinutes(3));
+      await alpha.cache.hset(topic, "once", "b", 1, inMinutes(1));
+      for (const ms of await lifeOf("once")) expect(Math.abs(ms - 180_000)).toBeLessThan(10_000);
+      expect(await alpha.cache.hsetIfAbsent(topic, "once", "c", 1, inMinutes(5))).toBe(true);
+      for (const ms of await lifeOf("once")) expect(Math.abs(ms - 300_000)).toBeLessThan(10_000);
+      await alpha.cache.hincr(topic, "counted", "a", 1, inMinutes(2));
+      for (const ms of await lifeOf("counted")) expect(Math.abs(ms - 120_000)).toBeLessThan(10_000);
+
+      await alpha.cache.hset(topic, "once", "kept", 1);
+      expect(await lifeOf("once")).toEqual([-1, -1]);
+      await alpha.cache.hdelete(topic, "once", "kept");
+      expect((await alpha.cache.hkeys(topic, "once")).length).toBe(3);
+      for (const ms of await lifeOf("once")) expect(ms).toBeGreaterThan(200_000);
     });
 
     test("[C-5] another app's cache does not see this app's keys", async () => {

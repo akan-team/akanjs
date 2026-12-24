@@ -15,7 +15,7 @@ import { PagesBundleBuilder } from "./pagesBundleBuilder";
 import { RouteClientBuilder } from "./routeClientBuilder";
 import type { RuntimeChunks } from "./routeModulePreloads";
 import { StyleAssets } from "./styleAssets";
-import { VendorNarrowing } from "./vendorNarrowing";
+import { type VendorEntry, VendorNarrowing } from "./vendorNarrowing";
 import type { VendorSpecifier } from "./vendorSpecifiers";
 
 export type BaseBuildPhase = "runtime" | "routes" | "styles" | "dictionary" | "pages" | "total";
@@ -38,10 +38,12 @@ export class SsrBaseArtifactBuilder {
   #serverEnv: BunPlugin | undefined;
   #vendorExports: Partial<Record<VendorSpecifier, readonly string[]>>;
   #dictionaryRoutes?: ReadonlyMap<string, readonly string[]>;
+  #vendorsByRoute: ReadonlyMap<string, readonly string[]>;
 
   /**
    * `serverEnv`: the build's server env plugin, so the route bundle carries the env files the backend does and no more.
    * `vendorExports`: the only names a vendor entry exports, for a build whose every client module is already bundled.
+   * `vendorsByRoute`: the vendors each route's code imports, for a build that joins the runtime files they share.
    * `dictionaryRoutes`: the dictionary groups each route can show, for a build that cuts the page dictionary by route.
    */
   constructor(
@@ -50,10 +52,12 @@ export class SsrBaseArtifactBuilder {
     {
       serverEnv,
       vendorExports = {},
+      vendorsByRoute = new Map(),
       dictionaryRoutes,
     }: {
       serverEnv?: BunPlugin;
       vendorExports?: Partial<Record<VendorSpecifier, readonly string[]>>;
+      vendorsByRoute?: ReadonlyMap<string, readonly string[]>;
       dictionaryRoutes?: ReadonlyMap<string, readonly string[]>;
     } = {},
   ) {
@@ -61,6 +65,7 @@ export class SsrBaseArtifactBuilder {
     this.#target = target;
     this.#serverEnv = serverEnv;
     this.#vendorExports = vendorExports;
+    this.#vendorsByRoute = vendorsByRoute;
     this.#dictionaryRoutes = dictionaryRoutes;
     this.#artifactDir = target.artifactDir;
     this.#absArtifactDir = path.resolve(this.#artifactDir);
@@ -188,6 +193,7 @@ export class SsrBaseArtifactBuilder {
       entries,
       buildTarget: this.#target,
       entryExports: narrowing.entryExports(vendorEntries),
+      routesByEntry: this.#routesByEntry([rscClientEntry, rscSegmentOutletEntry], vendorEntries),
       plugins: await narrowing.plugins(),
     }).bundle();
     const ssrBundle = await new ClientEntriesBundler({
@@ -224,6 +230,19 @@ export class SsrBaseArtifactBuilder {
         vendors: Object.fromEntries(vendorEntries.map(({ specifier, absPath }) => [specifier, chunksOf(absPath)])),
       },
     };
+  }
+
+  //? Every route starts the runtime entries; a vendor is loaded where a chunk of the route names it.
+  #routesByEntry(runtimeEntries: readonly string[], vendorEntries: readonly VendorEntry[]): Map<string, string[]> {
+    const routes = [...this.#vendorsByRoute.keys()];
+    if (routes.length === 0) return new Map();
+    return new Map([
+      ...runtimeEntries.map((entry): [string, string[]] => [entry, routes]),
+      ...vendorEntries.map(({ specifier, absPath }): [string, string[]] => [
+        absPath,
+        routes.filter((route) => this.#vendorsByRoute.get(route)?.includes(specifier)),
+      ]),
+    ]);
   }
 
   /** The id `akanjs/server/worker/rscSegmentOutletReference` registers the outlet module's exports under. */

@@ -22,7 +22,7 @@ import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
 import { DictionaryRoutes } from "./dictionaryRoutes";
 import { RouteClientBuilder, type RouteClientBuildResult } from "./routeClientBuilder";
 import { RouteHandoffs } from "./routeHandoffs";
-import { RouteModulePreloads, type RuntimeChunks } from "./routeModulePreloads";
+import { RouteModulePreloads, type RouteModulePreloadsInput, type RuntimeChunks } from "./routeModulePreloads";
 import { RoutesManifestArtifactSerializer } from "./routesManifestArtifactSerializer";
 
 export interface BuildAllRoutesResult {
@@ -130,21 +130,26 @@ export class AllRoutesBuilder {
     const reader = await DictionaryRoutes.forApp(workspaceRoot, `apps/${this.#app.name}`, { importsByModule });
     const groupsByRoute = new Map<string, string[]>();
     const whole = new Map<string, RouteRuntimeDictionaryFallback>();
+    const first = new Set<string>();
     for (const routeId of this.#routeIds) {
       const entries = this.#entriesByRoute.get(routeId) ?? [];
       const read = reader.read({ entries, serverModules: this.#serverModulesByRoute.get(routeId) });
-      if (!read.whole) groupsByRoute.set(routeId, read.groups);
-      else {
-        const pinned = DictionaryRoutes.pinned(read.whole);
-        const known = whole.get(pinned) ?? { ...read.whole, routes: [] };
-        whole.set(pinned, { ...known, routes: [...known.routes, routeId] });
-      }
+      if (read.groups.length) groupsByRoute.set(routeId, read.groups);
+      if (read.whole) first.add(DictionaryRoutes.pinned(read.whole));
+      const places = [...(read.whole ? [read.whole] : []), ...read.unread];
+      for (const [pinned, place] of new Map(places.map((held) => [DictionaryRoutes.pinned(held), held])))
+        whole.getOrInsertComputed(pinned, () => ({ ...place, routes: [] })).routes.push(routeId);
     }
     for (const [pinned, { routes, line: key }] of whole) {
-      const line = `[dictionary] ${routes.length} route(s) load the whole page dictionary: ${pinned}. Routes: ${routes.join(", ")}`;
+      if (!first.has(pinned)) continue;
+      const line = `[dictionary] ${routes.length} route(s) load every module's texts: ${pinned}. Routes: ${routes.join(", ")}`;
       if (key !== undefined) this.#app.logger.warn(line);
       else this.#app.verbose(line);
     }
+    if (whole.size > first.size)
+      this.#app.logger.warn(
+        `[dictionary] ${whole.size - first.size} more place(s) keep these routes there: \`akan quality runtime\` lists every one`,
+      );
     await RouteRuntimeReport.addDictionary(this.#app.cwdPath, [...whole.values()]);
     return groupsByRoute;
   }
@@ -178,15 +183,23 @@ export class AllRoutesBuilder {
     return new RouteHandoffs(workspaceRoot, runtime, await ModelReference.filesOf(workspaceRoot, scope));
   }
 
-  async writeModulePreloads(runtimeChunks: RuntimeChunks): Promise<RouteModulePreloads> {
-    const preloads = new RouteModulePreloads({
-      runtimeChunks,
+  #loadedByRoute(): Omit<RouteModulePreloadsInput, "runtimeChunks"> {
+    return {
       entriesByRoute: this.#ssrEntriesByRoute,
       askedByRoute: this.#askedByRoute,
       clientManifest: this.#merged.clientManifest,
       externalsByChunkUrl: this.#externalsByChunkUrl,
       workspaceRoot: this.#app.workspace.workspaceRoot,
-    });
+    };
+  }
+
+  /** The importmap specifiers each route's own chunks import, once `build` has run. */
+  vendorsByRoute(): Map<string, string[]> {
+    return RouteModulePreloads.vendorsByRoute(this.#loadedByRoute());
+  }
+
+  async writeModulePreloads(runtimeChunks: RuntimeChunks): Promise<RouteModulePreloads> {
+    const preloads = new RouteModulePreloads({ runtimeChunks, ...this.#loadedByRoute() });
     await this.#writeManifest({ routeIds: this.#routeIds, ...this.#merged, modulePreloads: preloads.table });
     return preloads;
   }

@@ -1,3 +1,4 @@
+import { ImageDecodes } from "./imageDecodes";
 import { UntrustedFetch } from "./untrustedFetch";
 
 const imageMaxBytes = 50 * 1024 * 1024;
@@ -19,12 +20,14 @@ const readImageBuffer = async (source: string | Buffer): Promise<Buffer> => {
 export const getImageAbstract = async (
   source: string | Buffer,
 ): Promise<{ abstractData?: string; imageSize?: [number, number] }> => {
-  const image = await readImageBuffer(source)
-    .then((buffer) => new Bun.Image(buffer))
-    .catch(() => null);
-  if (!image) return {};
-  const metadata = await image.metadata().catch(() => null);
-  const abstractData = await image.placeholder().catch(() => undefined);
+  const buffer = await readImageBuffer(source).catch(() => null);
+  if (!buffer) return {};
+  const metadata = await new Bun.Image(buffer).metadata().catch(() => null);
+  const abstractData = metadata
+    ? await ImageDecodes.run(metadata.width * metadata.height, async () =>
+        new Bun.Image(buffer, { maxPixels: ImageDecodes.maxPixels }).placeholder(),
+      ).catch(() => undefined)
+    : undefined;
   return {
     ...(metadata?.width && metadata.height ? { imageSize: [metadata.width, metadata.height] as [number, number] } : {}),
     ...(abstractData ? { abstractData } : {}),

@@ -1,10 +1,10 @@
 "use client";
 import { config, useSprings } from "@react-spring/web";
 import { useGesture } from "@use-gesture/react";
-import { cn } from "akanjs/client";
+import { cn, usePage } from "akanjs/client";
 import { clamp } from "akanjs/common";
 import { useFieldTool } from "akanjs/store";
-import { type ReactElement, type ReactNode, useContext, useRef } from "react";
+import { type KeyboardEvent, type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
 import { BiTrash } from "react-icons/bi";
 import { MdDragIndicator } from "react-icons/md";
 import { sharedContext } from "../client/sharedContext";
@@ -22,6 +22,9 @@ const swap = (arr: number[], from: number, to: number): number[] => {
 
 interface DragListContextType<V> {
   bind: (...args: any[]) => any;
+  /** What a handle or a remove button calls the item: its text, else its place in the list. */
+  name: string;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   onRemove: (value: V) => void;
 }
 const dragListContext = /* @__PURE__ */ sharedContext<DragListContextType<any>>(
@@ -29,6 +32,9 @@ const dragListContext = /* @__PURE__ */ sharedContext<DragListContextType<any>>(
   {} as unknown as DragListContextType<any>,
 );
 const useDragList = () => useContext(dragListContext);
+
+const HANDLE_ATTR = "data-akan-drag-handle";
+const stepKeys = { vertical: ["ArrowUp", "ArrowDown"], horizontal: ["ArrowLeft", "ArrowRight"] };
 
 interface DragListProps<V> {
   className?: string;
@@ -41,6 +47,8 @@ const DragList = <V,>({ className, mode = "vertical", children, onChange, onRemo
   // Publishes the setter like any form control, plus `move<Field>On<Model>`; a generated setter ignores the extra
   // drag arguments.
   useFieldTool(onChange, { sortable: true });
+  const { l } = usePage();
+  const [movedText, setMovedText] = useState("");
   const refs = useRef<(HTMLDivElement | null)[]>([]);
   const order = useRef(children.map((_, index) => index));
   const clientLengths = useRef(children.map((_, index) => 0));
@@ -60,54 +68,79 @@ const DragList = <V,>({ className, mode = "vertical", children, onChange, onRemo
       children.length,
     ) as any,
   ); // Create springs, each corresponds to an item, controlling its transform, scale, etc.
-  const bind = useGesture({
-    onDragStart: () => {
-      order.current = children.map((_, index) => index);
-      clientLengths.current = refs.current.map((ref) =>
-        mode === "vertical" ? (ref?.clientHeight ?? 0) : (ref?.clientWidth ?? 0),
-      );
-      centerLengths.current = clientLengths.current.map(
-        (length, idx) => clientLengths.current.slice(0, idx).reduce((acc, cur) => acc + cur, 0) + length / 2,
-      );
-      accLengths.current = clientLengths.current.map((length, idx) =>
-        clientLengths.current.slice(0, idx).reduce((acc, cur) => acc + cur, 0),
-      );
-    },
-    onDrag: ({ event, args: [originalIndex], active, movement: [x, y] }) => {
-      const originIdx = originalIndex as number;
-      const movement = mode === "vertical" ? y : x;
-      const dragLength = centerLengths.current[originIdx] + movement;
-      const centerIdx = accLengths.current.findIndex(
-        (length, idx) => dragLength < accLengths.current[idx + 1] || idx === centerLengths.current.length - 1,
-      );
-      const curRow = clamp(centerIdx, 0, children.length - 1);
-      const newOrder = (swap as (...args: any[]) => number[])(order.current, originIdx, curRow);
-      const newClientHeights = (swap as (...args: any[]) => number[])([...clientLengths.current], originIdx, curRow);
-      void api.start(
-        fn(newOrder, clientLengths.current, newClientHeights, children.length, active, originIdx, movement),
-      ); // Feed springs new style data, they'll animate the view without causing a single render
-      if (!active) {
-        const draggedValue = (children[originIdx].props as { value: V }).value;
+  const valueOf = (idx: number) => (children[idx].props as { value: V }).value;
+  const nameOf = (idx: number) => {
+    const value: unknown = valueOf(idx);
+    return (typeof value === "string" && value) || typeof value === "number" ? String(value) : String(idx + 1);
+  };
+  const moveByKey = (event: KeyboardEvent<HTMLElement>, from: number) => {
+    const [back, forth] = stepKeys[mode];
+    const step = event.key === back ? -1 : event.key === forth ? 1 : 0;
+    if (!step || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    const to = from + step;
+    if (to < 0 || to >= children.length) return;
+    onChange(swap([...children.keys()], from, to).map(valueOf), valueOf(from), {
+      originalIdx: from,
+      newIdx: to,
+      idxChanged: true,
+    });
+    setMovedText(l("base.itemMoved", { position: to + 1, total: children.length }));
+    // The rows trade places on the next render, and focus belongs to the row that moved.
+    requestAnimationFrame(() => refs.current[to]?.querySelector<HTMLElement>(`[${HANDLE_ATTR}]`)?.focus());
+  };
+  const bind = useGesture(
+    {
+      onDragStart: () => {
+        order.current = children.map((_, index) => index);
+        clientLengths.current = refs.current.map((ref) =>
+          mode === "vertical" ? (ref?.clientHeight ?? 0) : (ref?.clientWidth ?? 0),
+        );
+        centerLengths.current = clientLengths.current.map(
+          (length, idx) => clientLengths.current.slice(0, idx).reduce((acc, cur) => acc + cur, 0) + length / 2,
+        );
+        accLengths.current = clientLengths.current.map((length, idx) =>
+          clientLengths.current.slice(0, idx).reduce((acc, cur) => acc + cur, 0),
+        );
+      },
+      onDrag: ({ event, args: [originalIndex], active, movement: [x, y] }) => {
+        const originIdx = originalIndex as number;
+        const movement = mode === "vertical" ? y : x;
+        const dragLength = centerLengths.current[originIdx] + movement;
+        const centerIdx = accLengths.current.findIndex(
+          (length, idx) => dragLength < accLengths.current[idx + 1] || idx === centerLengths.current.length - 1,
+        );
+        const curRow = clamp(centerIdx, 0, children.length - 1);
+        const newOrder = (swap as (...args: any[]) => number[])(order.current, originIdx, curRow);
+        const newClientHeights = (swap as (...args: any[]) => number[])([...clientLengths.current], originIdx, curRow);
         void api.start(
-          fn(
-            order.current,
-            clientLengths.current,
-            newClientHeights,
-            children.length,
-            active,
-            originIdx,
-            movement,
-            true,
-          ),
-        );
-        onChange(
-          children.map((_, index) => (children[newOrder[index]].props as { value: V }).value),
-          draggedValue,
-          { originalIdx: originIdx, newIdx: curRow, idxChanged: originalIndex !== curRow },
-        );
-      }
+          fn(newOrder, clientLengths.current, newClientHeights, children.length, active, originIdx, movement),
+        ); // Feed springs new style data, they'll animate the view without causing a single render
+        if (!active) {
+          const draggedValue = valueOf(originIdx);
+          void api.start(
+            fn(
+              order.current,
+              clientLengths.current,
+              newClientHeights,
+              children.length,
+              active,
+              originIdx,
+              movement,
+              true,
+            ),
+          );
+          onChange(
+            children.map((_, index) => valueOf(newOrder[index])),
+            draggedValue,
+            { originalIdx: originIdx, newIdx: curRow, idxChanged: originalIndex !== curRow },
+          );
+        }
+      },
+      //? The library's own arrow keys drag by pixels, which never carries a row past its neighbour.
     },
-  });
+    { drag: { pointer: { keys: false } } },
+  );
 
   return (
     <div {...agentAttrs(onChange)} className={cn("isolate flex gap-0", mode === "vertical" && "flex-col", className)}>
@@ -128,8 +161,10 @@ const DragList = <V,>({ className, mode = "vertical", children, onChange, onRemo
           <dragListContext.Provider
             value={{
               bind: () => bind(i),
+              name: nameOf(i),
+              onKeyDown: (event) => moveByKey(event, i),
               onRemove: () => {
-                onRemove((children[i].props as { value: V }).value, i);
+                onRemove(valueOf(i), i);
               },
             }}
           >
@@ -137,6 +172,9 @@ const DragList = <V,>({ className, mode = "vertical", children, onChange, onRemo
           </dragListContext.Provider>
         </animated.div>
       ))}
+      <span aria-live="polite" className="sr-only">
+        {movedText}
+      </span>
     </div>
   );
 };
@@ -146,11 +184,17 @@ interface Cursor {
   children: ReactNode;
 }
 DragList.Cursor = ({ className, children }: Cursor) => {
-  const { bind } = useDragList();
+  const { l } = usePage();
+  const { bind, name, onKeyDown } = useDragList();
   return (
     <div
+      {...{ [HANDLE_ATTR]: "" }}
+      role="button"
+      tabIndex={0}
+      aria-label={l("base.moveItem", { name })}
       className={cn("cursor-grab duration-200 hover:scale-[1.01] hover:opacity-70 hover:shadow-xl", className)}
       {...bind()}
+      onKeyDown={onKeyDown}
     >
       {children}
     </div>
@@ -175,7 +219,8 @@ const Item = ({
   removable = false,
   removeClassName,
 }: ItemProps) => {
-  const { onRemove } = useDragList();
+  const { l } = usePage();
+  const { name, onRemove } = useDragList();
   const recipe = useUiRecipe("button") ?? buttonRecipe;
   return (
     <div className={cn("flex w-full items-center gap-2", className)}>
@@ -188,6 +233,7 @@ const Item = ({
       {removable && (
         <button
           type="button"
+          aria-label={l("base.removeItem", { name })}
           className={recipe({ variant: "outline", size: "xs" }, [
             "size-6 border-destructive p-0 text-destructive hover:bg-destructive hover:text-destructive-foreground",
             removeClassName,

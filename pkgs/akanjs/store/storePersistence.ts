@@ -13,10 +13,13 @@ export class StorePersistence {
   #draftByKey = new Map<string, DraftMeta>();
   #draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #draftFlushBound = false;
+  #tabsFollowed = false;
+  #isFollowing = false;
 
   constructor(
     private readonly meta: StateDerivedMeta,
     private readonly readState: () => StoreStateRecord,
+    private readonly setState: (patch: StoreStateRecord) => void,
   ) {}
 
   addDraft(draft: DraftMeta) {
@@ -35,6 +38,7 @@ export class StorePersistence {
       const meta = this.meta.persistSession[key];
       const storage = this.#getStorage(meta.kind);
       if (!storage) continue;
+      if (meta.kind === "persist") this.#followTabs();
       try {
         const raw = storage.getItem(meta.storageKey);
         if (raw === null) continue;
@@ -46,7 +50,34 @@ export class StorePersistence {
     }
   }
 
+  //? One storage key holds a whole value, so a tab that kept its old copy would write back every part another changed.
+  #followTabs() {
+    if (this.#tabsFollowed) return;
+    this.#tabsFollowed = true;
+    const hear = (event: StorageEvent | PageTransitionEvent) => {
+      //? A page in the back/forward cache is sent no storage event while it is away.
+      if ("persisted" in event) return event.persisted && this.#adopt(null);
+      if (event.storageArea === this.#getStorage("persist")) void this.#adopt(event.key);
+    };
+    window.addEventListener("storage", hear);
+    window.addEventListener("pageshow", hear);
+  }
+
+  //? Loaded when another tab first writes: most pages close without one.
+  async #adopt(storageKey: string | null) {
+    const { keptPatchOf } = await import("./persistedTabs");
+    const patch = keptPatchOf(this.meta, this.readState(), storageKey);
+    if (!patch) return;
+    this.#isFollowing = true;
+    this.setState(patch);
+  }
+
   save(next: StoreStateRecord, changedKeys: ReadonlySet<string>) {
+    //? Cleared here, not after the set: a listener it notifies may set a state of its own, which is saved.
+    if (this.#isFollowing) {
+      this.#isFollowing = false;
+      return;
+    }
     for (const key of changedKeys) {
       if (!Object.hasOwn(this.meta.persistSession, key)) continue;
       const meta = this.meta.persistSession[key];

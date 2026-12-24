@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { getOrSetupSignalTestFetch, sample } from "akanjs/test";
+import { setMemberPolicy, type SignupCandidate } from "@libs/shared/srvkit";
+import { getLiveService, getOrSetupSignalTestFetch, sample } from "akanjs/test";
 
+import type { UserService } from "../user/user.service";
 import type { fetch as sharedFetch } from "../useServer";
 
 describe("Sign Signal", () => {
@@ -24,6 +26,31 @@ describe("Sign Signal", () => {
       await expect(fetch.generatePrepareUserWithAccountId(accountId, false)).rejects.toThrow(/signupAccountIdNotEmail/);
   });
 
+  it("lets in whom the app's sign-up policy admits, asked again as the draft becomes an account", async () => {
+    const [stranger, member] = [userSpec.testEmail(), userSpec.testEmail()];
+    const isOurs = ({ accountId, phone }: SignupCandidate) => !phone && accountId === member;
+    const early = await fetch.generatePrepareUserWithAccountId(stranger, true);
+    await fetch.verifyEmailInPrepareUser(early.userId, userSpec.testEmailCode, early.signupToken);
+    setMemberPolicy({ canSignup: isOurs });
+    try {
+      await expect(fetch.activateUser(early.userId, early.signupToken)).rejects.toThrow(/signupNotAllowed/);
+      await expect(fetch.generatePrepareUserWithAccountId(stranger, true)).rejects.toThrow(/signupNotAllowed/);
+      const draft = await fetch.generatePrepareUser(null);
+      await expect(fetch.setAccountIdInPrepareUser(draft.userId, stranger, draft.signupToken)).rejects.toThrow(
+        /signupNotAllowed/,
+      );
+      const [, , , , , phone = ""] = userSpec.testPhones;
+      await expect(fetch.startPhoneSign(phone, "dummy", null)).rejects.toThrow(/signupNotAllowed/);
+
+      const { userId, signupToken } = await fetch.generatePrepareUserWithAccountId(member, true);
+      await fetch.verifyEmailInPrepareUser(userId, userSpec.testEmailCode, signupToken);
+      expect((await fetch.activateUser(userId, signupToken)).jwt).toBeTruthy();
+    } finally {
+      setMemberPolicy({});
+    }
+    expect((await fetch.activateUser(early.userId, early.signupToken)).jwt).toBeTruthy();
+  });
+
   it("opens no sign-up for an account id already in use", async () => {
     const agent = await userSpec.getUserAgentWithPassword();
     const accountId = await agent.fetch.myAccountId();
@@ -32,9 +59,8 @@ describe("Sign Signal", () => {
   });
 
   it("opens a draft for a new number, then texts a known one a sign-in code that the right code alone spends", async () => {
-    const phone = process.env.MASTER_PHONES?.split(",")[2];
-    const phoneCode = process.env.MASTER_PHONECODE;
-    if (!phone || !phoneCode) return;
+    const [, , phone = ""] = userSpec.testPhones;
+    const phoneCode = userSpec.testPhoneCode;
     const wrongCode = String((Number(phoneCode) + 1) % 1_000_000).padStart(6, "0");
     const ticket = await fetch.startPhoneSign(phone, "dummy", null);
     if (!ticket) throw new Error("a new number opened no draft");
@@ -48,6 +74,42 @@ describe("Sign Signal", () => {
     expect(await fetch.startPhoneSign(phone, "dummy", null)).toBeNull();
     await expect(fetch.signinWithPhoneCode(phone, wrongCode)).rejects.toThrow(/invalidPhoneCode/);
     expect((await fetch.signinWithPhoneCode(phone, phoneCode)).jwt).toBeTruthy();
+  });
+
+  it("takes a number for the same account however it is typed, also one stored as typed before", async () => {
+    const [, , , phone = ""] = userSpec.testPhones;
+    const digits = phone.replaceAll("-", "");
+    const spellings = [digits, phone.replaceAll("-", " "), `+82 ${digits.slice(1)}`, `0-${digits.slice(1)}`];
+    const ticket = await fetch.startPhoneSign(digits, "dummy", null);
+    if (!ticket) throw new Error("a new number opened no draft");
+    await fetch.verifyPhoneInPrepareUser(ticket.userId, phone, userSpec.testPhoneCode, ticket.signupToken);
+    await fetch.setAccountIdInPrepareUser(ticket.userId, userSpec.testEmail(), ticket.signupToken);
+    await fetch.requestEmailCodeInPrepareUser(ticket.userId, ticket.signupToken);
+    await fetch.verifyEmailInPrepareUser(ticket.userId, userSpec.testEmailCode, ticket.signupToken);
+    await fetch.activateUserWithAgreePolicies(ticket.userId, ["privacy"], ticket.signupToken);
+
+    for (const typed of spellings) expect(await fetch.userExistsHasPhone(typed)).toBe(true);
+    expect(await fetch.startPhoneSign(phone, "dummy", null)).toBeNull();
+    expect((await fetch.signinWithPhoneCode(`+82 ${digits.slice(1)}`, userSpec.testPhoneCode)).jwt).toBeTruthy();
+
+    const { userModel } = getLiveService<UserService>("user");
+    await userModel.User.updateOne({ id: ticket.userId }, { phone: digits });
+    expect(await fetch.startPhoneSign(phone, "dummy", null)).toBeNull();
+    expect((await fetch.signinWithPhoneCode(phone, userSpec.testPhoneCode)).jwt).toBeTruthy();
+  });
+
+  it("texts one phone ten codes a day, not ten for each way to type its number", async () => {
+    const [, , , , phone = ""] = userSpec.testPhones;
+    const digits = phone.replaceAll("-", "");
+    const typedAt = (idx: number) => `${digits.slice(0, idx)}-${digits.slice(idx)}`;
+    for (const idx of Array.from({ length: 10 }, (_, idx) => idx + 1))
+      await (fetch.clone() as typeof sharedFetch).startPhoneSign(typedAt(idx), "dummy", null);
+    await expect(fetch.startPhoneSign(phone, "dummy", null)).rejects.toThrow(/tooManyPhoneCodes/);
+  });
+
+  it("opens no draft for a text that is no phone number", async () => {
+    for (const phone of ["", "ann@example.com", "010-12", `010-1234-${"5".repeat(20)}`])
+      await expect(fetch.startPhoneSign(phone, "dummy", null)).rejects.toThrow(/invalidPhoneNumber/);
   });
 
   it("signs no one in on a number that is on no account", async () => {

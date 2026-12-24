@@ -162,6 +162,8 @@ Fires when
 
 - akan.layout.module-ui-file: A `.tsx` in a module folder whose name is not an allowed role, such as `OrderCard.tsx`.
 
+- akan.runtime.whole: `akan build`, `akan verify`: this line makes pages load every module; it names how many pages, the KB and the fix.
+
 - akan.runtime.whole-scope: `akan quality runtime` only, as a note: a client file reads `st`, `fetch` or `sig` by a computed key nothing asserts as a name, hands it on or re-exports it, so its pages load the scope's whole client runtime. Assert the key as a name, name the endpoint, or read the names where the object is.
 
 - akan.runtime.whole-constants: `akan quality runtime` only, as a note: a client file passes `cnst` on, spreads it, walks its keys or picks a member by a computed key, so a page loading it registers the constants of every model its scope reaches. Name the member (`cnst.Memo`) or destructure it.
@@ -210,7 +212,7 @@ Means, and what to change
 
 - [asked]: Only files that keep the whole runtime load the entry with `import()`. Nothing to change in the entry: it loads per module once those files do.
 
-- [majority]: More pages that keep the whole runtime hold the entry than pages loading per module. It is usually a shared layout part: clear the reasons of the pages that hold it and the entry follows.
+- [majority]: More pages that keep the whole runtime hold the entry than pages loading per module, and the build measured all pages smaller with it kept whole too. It is usually a shared layout part: clear the reasons of the pages that hold it and the entry follows.
 
 - [unheld]: No page loading per module holds the entry, so narrowing it would help no page. Nothing to change.
 
@@ -218,7 +220,7 @@ Means, and what to change
 
 - [reference]: The comparison build in which every entry keeps the whole runtime, which the build measures each page against. It appears only when a report is written from that build; nothing to change.
 
-- [dictionary]: The routes listed load every text of the page dictionary. With a line number, a client file reads a key the build cannot follow: write it out, or pick it from an object or a typed union in the same file. Without one, clear that file's `[reader]` reason first.
+- [dictionary]: The routes listed load the texts of every module, not only those they show. With a line number, a client file reads a key the build cannot follow: write it out, or pick it from an object or a typed union in the same file. Without one, clear that file's `[reader]` reason first.
 
 - akan.runtime.whole-scope, akan.runtime.whole-constants, akan.runtime.framework-marker: Notes read from source, without a build; `akan.runtime.framework-marker` shows only for an app no build has reported on. Where a note and the build's lines differ, the build is right.
 

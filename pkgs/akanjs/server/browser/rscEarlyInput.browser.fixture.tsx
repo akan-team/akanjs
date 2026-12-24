@@ -1,0 +1,149 @@
+import path from "node:path";
+import { renderToReadableStream } from "react-dom/server.edge";
+import { ScriptPolicy } from "../scriptPolicy";
+import { SsrInlineScripts } from "../shared/ssrInlineScripts";
+import { EarlyInputDocument } from "./rscEarlyInput.document.fixture";
+
+const built = await Bun.build({
+  entrypoints: [path.join(import.meta.dir, "rscEarlyInput.page.fixture.tsx")],
+  target: "browser",
+  format: "esm",
+  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+});
+const client = await built.outputs[0]?.text();
+
+const token = "t0";
+const holds = new Map<string, PromiseWithResolvers<void>>();
+const hold = (pathname: string) => holds.set(pathname, Promise.withResolvers<void>());
+const release = (pathname: string) => holds.get(pathname)?.resolve();
+
+const documentOf = async () => {
+  const html = await renderToReadableStream(<EarlyInputDocument />);
+  await html.allReady;
+  const withHead = SsrInlineScripts.injectIntoHead(html, {
+    bootstrap: { token, modules: ["/client.js"] },
+    modulePreloads: [],
+  });
+  return `${await new Response(withHead).text()}${SsrInlineScripts.startTags(token)}${SsrInlineScripts.endTags(token)}`;
+};
+
+const documents: string[] = [];
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  async fetch(request) {
+    const { pathname, search } = new URL(request.url);
+    if (pathname === "/") {
+      documents.push(search);
+      const policy = ScriptPolicy.headersOf(
+        { hashes: SsrInlineScripts.policyHashes() },
+        { directives: null, own: true },
+        { NODE_ENV: "production" },
+      );
+      return new Response(await documentOf(), { headers: { "content-type": "text/html", ...policy } });
+    }
+    await holds.get(pathname)?.promise;
+    if (pathname === "/client.js") return new Response(client, { headers: { "content-type": "text/javascript" } });
+    return new Response("");
+  },
+});
+
+const errors: string[] = [];
+const view = new Bun.WebView({
+  backend: "chrome",
+  width: 600,
+  height: 600,
+  console: (type: string, ...args: unknown[]) => {
+    if (type === "error") errors.push(args.map(String).join(" "));
+  },
+});
+const until = async (expression: string) => {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (await view.evaluate(expression)) return;
+    await Bun.sleep(20);
+  }
+  errors.push(`timed out waiting for ${expression}`);
+};
+const press = async (id: string) => {
+  const { x, y } = (await view.evaluate(
+    `(() => { const box = document.getElementById("${id}").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`,
+  )) as { x: number; y: number };
+  for (const type of ["mousePressed", "mouseReleased"])
+    await view.cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+};
+const type = (text: string) => view.cdp("Input.insertText", { text });
+const open = async () => {
+  hold("/client.js");
+  hold("/late-chunk");
+  documents.length = 0;
+  await view.navigate("about:blank");
+  //? Not `navigate`, which waits for the load event the held client module keeps back.
+  await view.cdp("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
+  await until("!!document.getElementById('late')");
+};
+const goLive = async () => {
+  release("/client.js");
+  await until("document.documentElement.dataset.live === '1'");
+  await Bun.sleep(150);
+};
+const result = async () => ({
+  log: await view.evaluate("(globalThis.earlyInputLog ?? []).slice()"),
+  state: await view.evaluate("document.getElementById('state').textContent"),
+  text: await view.evaluate("document.getElementById('text').value"),
+  documents: documents.length,
+});
+
+try {
+  await open();
+  await press("icon");
+  await press("other");
+  await press("icon");
+  await press("link");
+  const before = await result();
+  await goLive();
+  const presses = await result();
+  await press("press");
+  const pressedLive = await result();
+
+  await open();
+  await press("text");
+  await type("hello");
+  await press("agreed");
+  await view.evaluate(
+    "(() => { const size = document.getElementById('size'); size.value = 'large'; size.dispatchEvent(new Event('input', { bubbles: true })); })()",
+  );
+  await goLive();
+  const fields = await result();
+
+  await open();
+  await press("text");
+  await type("sent");
+  await press("send");
+  await Bun.sleep(100);
+  await goLive();
+  const submitted = await result();
+
+  await open();
+  await goLive();
+  await press("words");
+  for (const letter of "typed live") await type(letter);
+  const typedLive = await view.evaluate("document.getElementById('words').value");
+
+  await open();
+  await goLive();
+  await press("late");
+  await press("late");
+  await Bun.sleep(250);
+  const beforeChunk = await result();
+  release("/late-chunk");
+  await until("(globalThis.earlyInputLog ?? []).length > 0");
+  await Bun.sleep(250);
+  const afterChunk = await result();
+
+  process.stdout.write(
+    JSON.stringify({ before, presses, pressedLive, fields, submitted, typedLive, beforeChunk, afterChunk, errors }),
+  );
+} finally {
+  view.close();
+  await server.stop(true);
+}

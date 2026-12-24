@@ -8,7 +8,7 @@ import { adminRefreshTokenKey, userRefreshTokenKey } from "./ssoHelper";
 import { WebSession } from "./webSession";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const sessionCookieKeys = () => [authTokenKey(), userRefreshTokenKey(), adminRefreshTokenKey()];

@@ -1,3 +1,4 @@
+import { isDialable, phoneSpellingsOf, spellPhone } from "@libs/shared/common";
 import {
   CacheLock,
   createRefreshSession,
@@ -9,14 +10,17 @@ import {
   revokeRefreshSessionsBut,
   rotateRefreshSession,
   type RotateRefreshSessionOptions,
+  SelfSeen,
   SignChallenge,
   SignCode,
   type SigninDevice,
+  type SignupCandidate,
 } from "@libs/shared/srvkit";
 import { randomString } from "@libs/util/common";
+import { hashToken } from "@libs/util/srvkit";
 import { type Dayjs, dayjs } from "akanjs/base";
 import { isEmail, plainFieldsOf } from "akanjs/common";
-import { by, from, into, type SchemaOf } from "akanjs/document";
+import { by, documentQueryHelper, from, into, type SchemaOf } from "akanjs/document";
 
 import * as cnst from "../cnst";
 import type * as db from "../db";
@@ -44,7 +48,7 @@ export class UserFilter extends from(cnst.User, (filter) => ({
       .arg("phone", String)
       .opt("statuses", [cnst.UserStatus])
       .query((phone, statuses, q) => ({
-        phone,
+        phone: q.oneOf(phoneSpellingsOf(phone)),
         ...(statuses?.length ? { status: q.oneOf(statuses) } : {}),
       })),
     byLoginAt: filter()
@@ -116,10 +120,23 @@ export class User extends by(cnst.User) {
 }
 
 export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
+  static readonly maxDeviceTokens = 20;
   static override _onSchema(schema: SchemaOf<UserModel, User>) {
+    //? `createdAt` follows the field because the finders sort by it; without it SQLite walks every member instead.
+    schema.index({ removedAt: 1, phone: 1, createdAt: 1 }, { name: "user_phone" });
+    schema.index({ removedAt: 1, accountId: 1, createdAt: 1 }, { name: "user_accountId_createdAt" });
+    schema.index({ removedAt: 1, nickname: 1, status: 1, createdAt: 1 }, { name: "user_nickname_createdAt" });
+    schema.index({ removedAt: 1, status: 1, createdAt: 1 }, { name: "user_status_createdAt" });
+    schema.index({ removedAt: 1, lastLoginAt: -1 }, { name: "user_lastLoginAt" });
     schema.pre<User>("save", function (next) {
       if (this.isModified("images")) this.imageNum = this.images.length;
     });
+  }
+  // Not a change of the row: `updatedAt` stays, and another server that saw the person a moment ago has it already.
+  async markSeen(userId: string) {
+    const [now, quietSince] = [dayjs(), dayjs().subtract(SelfSeen.quietMs)];
+    const isDue = { id: userId, lastLoginAt: documentQueryHelper.lt(quietSince.toDate()) };
+    await this.User.updateOne(isDue, { lastLoginAt: now }, { touch: false });
   }
   async getActiveUser(userId: string) {
     const user = await this.User.pickById(userId);
@@ -151,6 +168,23 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   async writeLeaveInfo(userId: string, leaveInfo: db.LeaveInfo) {
     await this.User.updateById(userId, { leaveInfo: plainFieldsOf(leaveInfo) }, { withRemoved: true });
   }
+  async signupCandidateOf(userId: string): Promise<SignupCandidate> {
+    const draft = await this.User.pickById(userId, { accountId: true, phone: true, verifies: true });
+    const { accountId = null, phone = null } = draft as { accountId?: string | null; phone?: string | null };
+    return { accountId, phone, ssoType: cnst.SsoType.values.find((type) => draft.verifies.includes(type)) ?? null };
+  }
+  async setAppleRefreshToken(userId: string, appleRefreshToken: string) {
+    await this.User.updateById(userId, { appleRefreshToken });
+  }
+  async findAppleRefreshToken(userId: string) {
+    const stored = (await this.User.findById(userId, { appleRefreshToken: true }, { withRemoved: true })) as {
+      appleRefreshToken?: string;
+    } | null;
+    return stored?.appleRefreshToken ?? null;
+  }
+  async forgetAppleRefreshToken(userId: string) {
+    await this.User.updateById(userId, ({ unset }) => ({ appleRefreshToken: unset() }), { withRemoved: true });
+  }
   async getLeaveKeys(userId: string) {
     const { accountId, phone } = ((await this.User.findById(
       userId,
@@ -160,7 +194,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
       accountId?: string;
       phone?: string;
     };
-    return [accountId, phone].filter((key): key is string => !!key);
+    return [accountId, phone && spellPhone(phone)].filter((key): key is string => !!key);
   }
   async createRefreshSession(
     userId: string,
@@ -188,7 +222,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     refreshTokenHash: string,
     nextRefreshTokenHash: string,
     nextExpiresAt: Date,
-    options: Pick<RotateRefreshSessionOptions, "graceMs" | "reuseRevokes" | "device"> = {},
+    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "reuseRevokes" | "device"> = {},
   ) {
     return await rotateRefreshSession(this.userCache, refreshTokenHash, nextRefreshTokenHash, nextExpiresAt, options);
   }
@@ -240,11 +274,14 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     accountId: string,
     verifies: cnst.Verify["value"][],
     droppedVerify?: cnst.Verify["value"],
+    dropsPassword = false,
   ) {
     await this.User.updateMany({ accountId, status: "prepare" }, ({ unset, pull }) =>
       droppedVerify ? { accountId: unset(), verifies: pull(droppedVerify) } : { accountId: unset() },
     );
-    const { modifiedCount } = await this.User.updateOne({ id: userId }, { accountId, verifies });
+    const { modifiedCount } = await this.User.updateOne({ id: userId }, ({ unset }) =>
+      dropsPassword ? { accountId, verifies, password: unset() } : { accountId, verifies },
+    );
     return !!modifiedCount;
   }
   async setPasswordInPrepareUser(userId: string, accountId: string, password: string) {
@@ -292,11 +329,15 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     };
     return verifiedEmails ?? [];
   }
+  static assertDialable(phone: string) {
+    if (!isDialable(phone)) throw new Err("user.error.invalidPhoneNumber");
+  }
   async setPhoneInPrepareUser(userId: string, phone: string, resignupDays = 0) {
+    UserModel.assertDialable(phone);
     const userExists = await this.existsByPhone(phone, ["active", "dormant", "restricted"]);
     if (userExists) throw new Err("user.error.phoneAlreadyExists");
-    await this.signChallenge.assertResignable(phone, resignupDays);
-    const { modifiedCount } = await this.User.updateOne({ id: userId }, { phone });
+    await this.signChallenge.assertResignable(spellPhone(phone), resignupDays);
+    const { modifiedCount } = await this.User.updateOne({ id: userId }, { phone: spellPhone(phone) });
     return !!modifiedCount;
   }
   async verifyPhoneInPrepareUser(userId: string, phone: string) {
@@ -304,24 +345,26 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     if (userExists) throw new Err("user.error.phoneAlreadyExists");
 
     const auth = (await this.User.pickById(userId, { phone: true })) as { phone?: string };
-    if (auth.phone !== phone) throw new Err("user.error.invalidPhoneNumber");
+    if (spellPhone(auth.phone ?? "") !== spellPhone(phone)) throw new Err("user.error.invalidPhoneNumber");
     return await this.claimVerifiedPhone(userId, phone);
   }
   async setPhoneInActiveUser(userId: string, phone: string) {
+    UserModel.assertDialable(phone);
     const auth = (await this.User.pickById(userId, { phone: true })) as { phone?: string };
-    if (auth.phone === phone) throw new Err("user.error.phoneNumberUnchanged");
+    if (spellPhone(auth.phone ?? "") === spellPhone(phone)) throw new Err("user.error.phoneNumberUnchanged");
     const userExists = await this.existsByPhone(phone, ["active", "dormant", "restricted"]);
     if (userExists) throw new Err("user.error.phoneAlreadyExists");
     return await this.claimVerifiedPhone(userId, phone);
   }
   // The number leaves every draft that typed it, so only the account that proved it carries the phone verify.
   private async claimVerifiedPhone(userId: string, phone: string) {
-    await this.User.updateMany({ phone, status: "prepare" }, ({ unset, pull }) => ({
+    const drafts = { phone: documentQueryHelper.oneOf(phoneSpellingsOf(phone)), status: "prepare" } as const;
+    await this.User.updateMany(drafts, ({ unset, pull }) => ({
       phone: unset(),
       verifies: pull("phone"),
     }));
     const { modifiedCount } = await this.User.updateOne({ id: userId }, ({ addToSet }) => ({
-      phone,
+      phone: spellPhone(phone),
       verifies: addToSet("phone"),
     }));
     return !!modifiedCount;
@@ -332,11 +375,13 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     if (userExists) throw new Err("user.error.accountIdAlreadyExists");
     await this.signChallenge.assertResignable(accountId, resignupDays);
     const verifies = await this.verifiesKeptOnAccountId(userId, accountId);
+    //? Whoever opened the draft may have typed its password; the provider vouches for the person signing in, not for that.
     return await this.claimAccountId(
       userId,
       accountId,
-      [...verifies.filter((verify) => verify !== ssoType), ssoType],
+      [...verifies.filter((verify) => verify !== ssoType && verify !== "password"), ssoType],
       ssoType,
+      true,
     );
   }
   // A provider whose identifier for an account changed: the row moves onto the new id once, only if it signed up with
@@ -386,16 +431,33 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
       async () => await this.writeNotiInfo(userId, { setting: notiSetting }),
     );
   }
-  // The same token, or a new token from the same installation, replaces the entry it had.
+  // The same token, or a new token from the same installation, replaces the entry it had, and the account that held it
+  // before lets it go: a device tells one person's news to whoever holds it now.
   async addNotiDeviceToken(userId: string, { token, provider, platform, deviceId, sessionId }: db.DeviceToken) {
-    return await this.notiInfoLock.hold([userId], async () => {
+    const isWritten = await this.notiInfoLock.hold([userId], async () => {
       const notiInfo = await this.getNotiInfo(userId);
       const others = (notiInfo?.deviceTokens ?? []).filter(
         (each) => each.token !== token && !(deviceId && each.deviceId === deviceId),
       );
       const registered: db.DeviceToken = { token, provider, platform, deviceId, sessionId, updatedAt: dayjs() };
-      return await this.writeNotiInfo(userId, { deviceTokens: [...others, registered] });
+      const deviceTokens = [...others, registered].slice(-UserModel.maxDeviceTokens);
+      return await this.writeNotiInfo(userId, { deviceTokens });
     });
+    await this.takeDeviceTokenOffOthers(userId, token);
+    return isWritten;
+  }
+  //? Every visit registers again, so the last holder is remembered and the whole table read only when it was another.
+  private async takeDeviceTokenOffOthers(userId: string, token: string) {
+    const key = hashToken(token);
+    if ((await this.userCache.get<string>("deviceTokenHolder", key)) === userId) return;
+    const q = documentQueryHelper;
+    const found = (await this.User.find(
+      { id: q.ne(userId), "notiInfo.deviceTokens": q.contains(JSON.stringify(token)) },
+      { notiInfo: true },
+    ).limit(UserModel.maxDeviceTokens)) as unknown as { id: string; notiInfo?: db.NotiInfo }[];
+    const holders = found.filter(({ notiInfo }) => notiInfo?.deviceTokens?.some((each) => each?.token === token));
+    await this.subNotiDeviceTokensOfUsers(new Map(holders.map(({ id }) => [id, [token]])));
+    await this.userCache.set("deviceTokenHolder", key, userId, { expireAt: dayjs().add(90, "day") });
   }
   async keepDeviceTokens(userId: string, keep: (deviceToken: db.DeviceToken) => boolean) {
     return await this.notiInfoLock.hold([userId], async () => {

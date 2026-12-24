@@ -33,4 +33,11 @@ describe("validate.email", () => {
       expect(validate.email(email)).toBe(false);
     },
   );
+
+  test("refuses a long hostile address as fast as a short one", () => {
+    const hostile = `a@${".".repeat(32_000)}@`;
+    const startedAt = performance.now();
+    expect(validate.email(hostile)).toBe(false);
+    expect(performance.now() - startedAt).toBeLessThan(100);
+  });
 });

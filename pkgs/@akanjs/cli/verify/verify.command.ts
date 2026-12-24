@@ -9,7 +9,7 @@ const listOf = (value: string | null) =>
 
 export class VerifyCommand extends command("verify", [VerifyScript], ({ public: target }) => ({
   verify: target({
-    desc: "Sync, lint, typecheck and build what changed, in one run, and print only what failed",
+    desc: "Sync, lint, typecheck, check the server and build what changed, in one run, and print only what failed",
     stdio: true,
   })
     .arg("targets", String, {
@@ -23,7 +23,7 @@ export class VerifyCommand extends command("verify", [VerifyScript], ({ public: 
     })
     .option("lintOnly", Boolean, {
       flag: "l",
-      desc: "lint only: skip sync, typecheck, build and the SSR check",
+      desc: "lint only: skip sync, typecheck, build and the server and SSR checks",
       default: false,
     })
     .option("build", Boolean, { flag: "b", desc: "build the changed apps once lint and typecheck pass", default: true })

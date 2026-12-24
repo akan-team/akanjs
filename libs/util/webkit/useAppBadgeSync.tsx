@@ -9,8 +9,8 @@ const urlOfNotification = (notification: Notification) => {
 };
 
 const syncAppBadge = async () => {
-  // A native shell's web view has no Cache Storage, and only the worker's own notifications carry a url to match.
-  if (!("caches" in window)) return;
+  // A native shell's page has no Cache Storage, or one whose put() refuses its app:// address, and no worker either.
+  if (!("caches" in window) || !/^https?:$/.test(window.location.protocol)) return;
   const cache = await caches.open(appBadgeCache.name);
   const stored = await cache.match(appBadgeCache.path);
   const unread: { [url: string]: number } = (stored ? await stored.json() : null)?.unread ?? {};

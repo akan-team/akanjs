@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { AkanError } from "akanjs/base";
-import { DocumentStoreError, InjectError, InsightQueryError } from "akanjs/service";
+import { DatabaseUnavailableError, DocumentStoreError, InjectError, InsightQueryError } from "akanjs/service";
 import { isExceptionLike } from "./exception";
 import { PromptError } from "./mcp/promptError";
 import { SignalContractError } from "./signalContractError";
@@ -130,7 +130,7 @@ describe("SignalFailure", () => {
     });
   });
 
-  test("sends Retry-After for a 429 whose body leaves its data out", async () => {
+  test("sends Retry-After for a 429 or a 503 whose body leaves its data out", async () => {
     const refused = new AkanError("busy", "tenant-7 is over its budget", { statusCode: 429, data: { seconds: 2.2 } });
     await withEnvAsync(
       { NODE_ENV: "production", AKAN_COMMAND_TYPE: undefined, AKAN_ERROR_DETAIL: undefined },
@@ -148,7 +148,7 @@ describe("SignalFailure", () => {
       SignalFailure.response(new AkanError("down", "down", { statusCode: 503, data: { seconds: 5 } })).headers.get(
         "retry-after",
       ),
-    ).toBe(null);
+    ).toBe("5");
     for (const seconds of [Number.NaN, Number.POSITIVE_INFINITY])
       expect(
         SignalFailure.headersOf(new AkanError("busy", "busy", { statusCode: 429, data: { seconds } }), 429),
@@ -204,6 +204,10 @@ describe("SignalFailure", () => {
         },
       ],
       [(code) => new InsightQueryError(code as never, secret), { insightUnavailable: 500 }],
+      [
+        (code) => new DatabaseUnavailableError(code as never, secret),
+        { databaseLocked: 503, databaseUnreachable: 503, databaseUnanswered: 503 },
+      ],
     ];
     withEnv({ NODE_ENV: "production", AKAN_COMMAND_TYPE: undefined, AKAN_ERROR_DETAIL: undefined }, () => {
       for (const [make, statuses] of families)

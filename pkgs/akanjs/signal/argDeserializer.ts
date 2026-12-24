@@ -1,9 +1,16 @@
 import { InputParser, InvalidInputError } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
+import { ArgItems } from "./argItems";
 import type { ArgInfo } from "./endpointInfo";
 import { isExceptionLike } from "./exception";
 
+export const admitArgItems = (arg: ArgInfo, value: unknown) => {
+  if (ArgItems.isOver(arg, value))
+    throw new Err.BadRequest("base.error.tooManyItems", { name: arg.name, max: ArgItems.maxOf(arg) });
+};
+
 export const deserializeArg = (arg: ArgInfo, value: unknown) => {
+  admitArgItems(arg, value);
   try {
     return InputParser.parse(arg.argRef, arg.arrDepth, value, {
       key: arg.name,

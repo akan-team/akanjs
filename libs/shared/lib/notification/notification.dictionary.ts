@@ -58,9 +58,25 @@ export const dictionary = modelDictionary(["en", "ko"])
       "티켓, 채팅, 멘션 알림을 이 브라우저로 받습니다.",
     ],
     pushUnsupported: ["This browser cannot receive push notifications.", "이 브라우저는 푸시 알림을 받을 수 없습니다."],
+    pushNeedsHomeScreen: [
+      "On iPhone and iPad, add this site to the Home Screen from Safari's share button, then open it from there and turn this on.",
+      "아이폰과 아이패드는 사파리의 공유 버튼에서 '홈 화면에 추가'를 한 뒤, 홈 화면의 앱을 열어서 켜 주세요.",
+    ],
+    pushNotConfigured: [
+      "Browser notifications are not set up on this server yet.",
+      "이 서버에서는 아직 브라우저 알림을 쓸 수 없습니다.",
+    ],
     pushDenied: [
-      "Notifications are blocked. Allow them in the browser's site settings, then reload.",
-      "알림이 차단되어 있습니다. 브라우저의 사이트 설정에서 허용한 뒤 새로고침하세요.",
+      "Notifications are blocked. Allow them in the browser's site settings, then turn this on again.",
+      "알림이 차단되어 있습니다. 브라우저의 사이트 설정에서 허용한 뒤 다시 켜 주세요.",
+    ],
+    pushDismissed: [
+      "You did not choose Allow. Turn this on again and press Allow.",
+      "알림 허용을 선택하지 않았습니다. 다시 켜고 '허용'을 눌러 주세요.",
+    ],
+    pushFailed: [
+      "Could not turn notifications on. Try again in a moment.",
+      "알림을 켜지 못했습니다. 잠시 뒤 다시 해 주세요.",
     ],
     pushInstallForIos: [
       "On iPhone and iPad, Safari only delivers notifications to a site added to the Home Screen.",

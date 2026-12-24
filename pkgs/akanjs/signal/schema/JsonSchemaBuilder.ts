@@ -61,7 +61,9 @@ export class JsonSchemaBuilder {
       : arg.enum
         ? this.#enum(arg.enum)
         : this.#ref(arg.refName, arg.modelType);
-    return this.#nullable(JsonSchemaBuilder.#arrayed(schema, arg.arrDepth ?? 0), !!arg.nullable);
+    //? A nested list's limit counts the items of every level, which `maxItems` of one level cannot say.
+    const limit = arg.arrDepth === 1 && arg.maxItems !== undefined ? { maxItems: arg.maxItems } : {};
+    return this.#nullable(JsonSchemaBuilder.#arrayed(schema, arg.arrDepth ?? 0, limit), !!arg.nullable);
   }
 
   upload(arg: SerializedArg): JsonSchema {

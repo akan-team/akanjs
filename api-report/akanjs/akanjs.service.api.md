@@ -377,6 +377,8 @@ export type AkanIpcMessage = {
     holds?: number;
     wakeAt?: null | number;
 } | {
+    type: "leaving";
+} | {
     type: "live.change";
     change: LiveChange;
     origin?: string;
@@ -485,6 +487,7 @@ export type AkanIpcMessage = {
     type: "ws.revoke";
     claims: WsCredentialClaims;
     origin?: string;
+    recheck?: boolean;
 };
 
 export interface AkanJob<Data = unknown, Returns = unknown> {
@@ -933,6 +936,19 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
 export type DatabaseServiceForModel<Db extends DatabaseModel, LibSrvs extends Cls[] = [
 ]> = DatabaseService<DbRefName<Db>, DbInput<Db>, DbDoc<Db>, DbObj<Db>, DbModel<Db>, DbInsight<Db>, DbFilter<Db>, LibSrvs, DbQuery<Db>, DbSort<Db>>;
 
+export declare class DatabaseUnavailableError extends AkanError<DatabaseUnavailableErrorCode, {
+    seconds?: number;
+}> {
+    constructor(code: DatabaseUnavailableErrorCode, message: string, options?: DatabaseUnavailableOptions);
+}
+
+export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnanswered" | "databaseUnreachable" | "databaseUnwritable";
+
+export interface DatabaseUnavailableOptions {
+    cause?: unknown;
+    seconds?: number;
+}
+
 export type DbDoc<Db extends DatabaseModel> = Db["_Doc"];
 
 export type DbFilter<Db extends DatabaseModel> = Db["_Filter"];
@@ -1052,6 +1068,7 @@ export declare class EndpointCacheKeys {
     static readonly topic = "cache";
     static readonly generationTtlMs = 86400000;
     static entryKey(cache: Pick<CacheAdaptor, "get" | "setIfAbsent">, endpoint: string, args: unknown[]): Promise<string>;
+    static textOf(args: unknown[]): string;
     static read(cache: Pick<CacheAdaptor, "get">, key: string): Promise<{
         key: string;
         stored?: string;
@@ -1431,7 +1448,9 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
+    schemaName(): string;
     hasTable(table: string): Promise<boolean>;
+    indexesBuilt(table: string): Promise<void>;
     hasValidIndex(name: string): Promise<boolean>;
     indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     buildIndexConcurrently({ name, next, create, replace }: ConcurrentIndexBuild): Promise<void>;
@@ -1446,6 +1465,8 @@ export interface PostgresDatabaseConfig {
     user?: string;
     password?: string;
     insightUrl?: string;
+    hangTimeoutMs?: number;
+    poolerTimeoutMs?: number;
 }
 
 export declare class PostgresDialect implements SqlDialect {
@@ -1468,7 +1489,7 @@ export declare class PostgresDialect implements SqlDialect {
     notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
     exists(path: string): SqlFrag;
     missing(path: string): SqlFrag;
-    empty(path: string): SqlFrag;
+    empty(path: string, kind?: PathKind): SqlFrag;
     arrayHas(path: string, value: unknown): SqlFrag;
     contains(path: string, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
@@ -1560,6 +1581,7 @@ export interface RawFindOptions {
 
 export declare class RedisCache extends RedisCache_base implements CacheAdaptor {
     static resolveUrl(): string;
+    get link(): RedisLink;
     set(topic: string, key: string, value: CacheValue, option?: CacheSetOptions): Promise<void>;
     get<T extends CacheValue = CacheValue>(topic: string, key: string): Promise<T | undefined>;
     delete(topic: string, key: string): Promise<void>;
@@ -1662,13 +1684,13 @@ export declare class SearchIndex {
     constructor(owner: SearchIndexOwner, { enabled, tokenizer, maxTerms, maxLength, }: SearchIndexOptions, engine?: SearchEngine);
     get enabled(): boolean;
     ensureSchema(): Promise<void>;
-    ensureRef(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
+    ensureRef(constant: ConstantModel, database: DatabaseModel, scopePaths?: readonly string[]): Promise<boolean>;
     retryPending(): Promise<number>;
     reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>): Promise<boolean>;
     optimize(): Promise<boolean>;
     suspend(database: DatabaseModel): Promise<void>;
     resume(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
-    join(query: SearchQuery): import("./sql/types").SqlFrag | null;
+    join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery): import("./sql/types").SqlFrag | null;
 }
 
 export interface SearchIndexOptions {
@@ -1815,8 +1837,8 @@ export declare class SolidPubSub extends SolidPubSub_base implements WebsocketAd
     publish(roomId: string, data: unknown): void;
     publishChange(change: LiveChange): void;
     onChange(handler: LiveChangeHandler): void;
-    publishRevocation(claims: WsCredentialClaims): void;
-    onRevocation(handler: (claims: WsCredentialClaims) => void): void;
+    publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
+    onRevocation(handler: WsRevocationHandler): void;
     reportLiveModels(models: string[]): void;
     followChanges(models: string[], feed: LiveChangeFeed): void;
     setEventHandler(handler: WsRedisEventHandler): void;
@@ -1835,7 +1857,7 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     wake(name?: string): void;
-    claimJob(name: string): AkanJob | null;
+    claimJob(name: string): Promise<AkanJob | null>;
     runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): Promise<void>;
     failStalled(name: string, { onFailed }?: ProcessWorkerOptions): Promise<void>;
 }
@@ -1860,7 +1882,7 @@ export interface SqlDialect {
     notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
     exists(path: string): SqlFrag;
     missing(path: string): SqlFrag;
-    empty(path: string): SqlFrag;
+    empty(path: string, kind?: PathKind): SqlFrag;
     arrayHas(path: string, value: unknown): SqlFrag;
     contains(path: string, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
@@ -1886,6 +1908,7 @@ export declare class SqlDocumentStore {
     readonly updateCompiler: UpdateCompiler;
     constructor(owner: DocumentDatabaseOwner, constant: ConstantModel, database: DatabaseModel, schema: DocumentSchema, dialect?: SqlDialect);
     ensure(): Promise<void>;
+    close(): Promise<void>;
     onWrite(listener: DocumentWriteListener): () => void;
     undeclaredIndexes(): Promise<UndeclaredIndex[]>;
     pruneUndeclaredIndexes(): Promise<PrunedIndex[]>;
@@ -1962,8 +1985,11 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
     analyze(): Promise<void>;
+    indexesBuilt(table: string): Promise<void>;
+    liveShareOf(table: string): number | undefined;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
+    searchLayout(ref: string): string;
     openInsight(): Promise<InsightSession>;
     stores(): SqlDocumentStore[];
     getStore(constant: ConstantModel, database: DatabaseModel, schema: SchemaOf): SqlDocumentStore;
@@ -1975,12 +2001,15 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     }[]>;
     deleteMeta(key: string): Promise<void>;
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
+    lockSchema<T>(fn: () => Promise<T>): Promise<T>;
+    preparing<T>(run: () => Promise<T>): Promise<T>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
+    narrowsByIndex(sql: string): Promise<boolean>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     checkpoint(mode?: "FULL" | "PASSIVE" | "RESTART" | "TRUNCATE"): void;
-    vacuum(): void;
+    vacuum(): Promise<void>;
 }
 
 export interface SqliteDatabaseConfig {
@@ -2047,6 +2076,9 @@ export interface StatementPlanner {
     rowsUpTo(table: string, limit: number): Promise<number>;
     isModelTable(table: string): boolean;
     declaresPath?(table: string, path: string): boolean;
+    listsValues?(table: string, path: string): boolean;
+    leadsIndex?(table: string, path: string): boolean;
+    partialIndexes?(table: string): Promise<ReadonlySet<string>>;
 }
 
 export declare class StatementProbe {
@@ -2157,8 +2189,8 @@ export declare class WebSocketRedisAdaptor extends WebSocketRedisAdaptor_base im
     publishChange(change: LiveChange): void;
     onChange(handler: LiveChangeHandler): void;
     followChanges(models: string[], feed: LiveChangeFeed): void;
-    publishRevocation(claims: WsCredentialClaims): void;
-    onRevocation(handler: (claims: WsCredentialClaims) => void): void;
+    publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
+    onRevocation(handler: WsRevocationHandler): void;
     setEventHandler(handler: WsRedisEventHandler): void;
     clearEventHandler(): void;
     onRecovered(handler: (rooms: string[]) => void): void;
@@ -2178,8 +2210,8 @@ export interface WebsocketAdaptor {
     onChange?(handler: LiveChangeHandler): void;
     reportLiveModels?(models: string[]): void;
     followChanges?(models: string[], feed: LiveChangeFeed): void;
-    publishRevocation?(claims: WsCredentialClaims): void;
-    onRevocation?(handler: (claims: WsCredentialClaims) => void): void;
+    publishRevocation?(claims: WsCredentialClaims, option?: WsRevocationOption): void;
+    onRevocation?(handler: WsRevocationHandler): void;
     joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string, option?: WebsocketJoinOption): Promise<void>;
     leaveRoom(ws: Bun.ServerWebSocket<unknown>, room: string): Promise<void>;
     leaveAllRooms(ws: Bun.ServerWebSocket<unknown>): Promise<void>;
@@ -2199,6 +2231,12 @@ export interface WebsocketPublishOption {
 }
 
 export type WsCredentialClaims = Record<string, string[]>;
+
+export type WsRevocationHandler = (claims: WsCredentialClaims, option?: WsRevocationOption) => void;
+
+export interface WsRevocationOption {
+    recheck?: boolean;
+}
 
 export declare function adapt<Name extends string>(name: Name): AdaptorCls<{}>;
 export declare function adapt<Name extends string, Injection extends InjectBuilder<"env" | "memory" | "plug" | "use">>(name: Name, injectBuilder: Injection): AdaptorCls<{}, ReturnType<Injection>>;
@@ -2529,12 +2567,13 @@ type BullJob = AkanJob & {
 
 declare const BullQueue_base: import("..").AdaptorCls<{}, {
     redis: import("..").InjectInfo<"plug", Redis, never, never>;
+    link: import("..").InjectInfo<"plug", import("./redisLink").RedisLink, never, never>;
     prefix: import("..").InjectInfo<"plug", string, never, never>;
 }>;
 
 declare class BunSqliteClient implements AkanSqlClient {
     readonly db: Database;
-    constructor(db: Database, writeTurn?: SqliteWriteTurn, readerOf?: SqliteReader, readerLasts?: boolean, planner?: StatementPlanner | null);
+    constructor(db: Database, line?: SqliteWriteLine, writerOf?: SqliteWriter, readerOf?: SqliteReader, readerLasts?: boolean, planner?: StatementPlanner | null);
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<unknown>;
     prepare(sql: string): AkanSqlStatement;
     close(): Promise<void>;
@@ -2585,10 +2624,16 @@ interface DocumentDatabaseOwner {
     deleteMeta(key: string): Promise<void>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transaction?<T>(fn: () => PromiseOrObject<T>): Promise<T>;
+    transactionKey?(): object | undefined;
     readSteady?<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
+    indexesBuilt?(table: string): Promise<void>;
+    liveShareOf?(table: string): number | undefined;
+    preparing?<T>(run: () => Promise<T>): Promise<T>;
     hasTable?(table: string): Promise<boolean>;
+    schemaName?(): string;
     readsIndexOnly?(sql: string): Promise<boolean>;
+    narrowsByIndex?(sql: string): Promise<boolean>;
     hasValidIndex?(name: string): Promise<boolean>;
     indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     grantInsight?(table: string): Promise<void>;
@@ -2763,13 +2808,22 @@ interface OpenaiUsage {
 type PathKind = "json" | "text";
 
 declare class PostgresAkanClient implements AkanSqlClient {
-    readonly client: Sql | TransactionSql;
+    readonly link: PostgresLink;
     readonly planner: StatementPlanner | null;
-    constructor(client: Sql | TransactionSql, planner?: StatementPlanner | null);
+    constructor(link: PostgresLink, planner?: StatementPlanner | null);
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<import("postgres").RowList<(import("postgres").Row & Iterable<import("postgres").Row>)[]>>;
     prepare(sql: string): AkanSqlStatement;
     askFor<Row>({ sql, params }: SentQuery, text: string, bound: unknown[]): Promise<Row[]>;
     close(): Promise<void>;
+}
+
+interface PostgresAsks {
+    alone?: boolean;
+    writes?: boolean;
+}
+
+interface PostgresBackend {
+    pid: null | number;
 }
 
 declare const PostgresDatabase_base: import("../..").AdaptorCls<{}, {
@@ -2782,9 +2836,53 @@ declare const PostgresDatabase_base: import("../..").AdaptorCls<{}, {
         user: string;
         password: string;
         insightUrl: string | undefined;
+        hangTimeoutMs: number;
+        poolerTimeoutMs: number;
         search: Required<SearchConfig>;
     }, SqliteEnv, never>;
 }>;
+
+declare class PostgresLine {
+    static restMs: number;
+    get pid(): null | number;
+    get silent(): number;
+    get rested(): boolean;
+    on(backend: PostgresBackend): void;
+    sent(): void;
+    heard(): void;
+    step(): void;
+    stillAt(resting: null | string): boolean;
+}
+
+type PostgresLink = PostgresSessionLink | {
+    pool: PostgresPool;
+};
+
+declare class PostgresPool {
+    static checkMs: number;
+    constructor(props: PostgresPoolProps);
+    run<T>(work: PostgresWork<T>, asks?: PostgresAsks): Promise<T>;
+    get pooled(): boolean;
+    lone(): PostgresPool;
+    end(): Promise<void>;
+}
+
+interface PostgresPoolProps {
+    size: number;
+    open: (options?: Pick<Options<Record<string, PostgresType>>, "fetch_types" | "onclose" | "onparameter">) => Sql;
+    hangTimeoutMs?: number;
+    pooled?: boolean;
+    poolerTimeoutMs?: number;
+    onTrouble?: (text: string) => void;
+    onClose?: () => void;
+}
+
+interface PostgresSessionLink {
+    session: TransactionSql;
+    transaction: TransactionContext;
+}
+
+type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
 
 type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 
@@ -2792,17 +2890,22 @@ declare const ProtobufCompressor_base: import("..").AdaptorCls<{}, {}>;
 
 declare class QueryCompiler {
     constructor(fields: FieldObject, dialect: SqlDialect, ref: string, searchIndex: () => SearchIndex | null);
-    compile(query?: DocumentQuery): CompiledQuery;
+    compile(query?: DocumentQuery, { unindexed }?: {
+        unindexed?: ReadonlySet<string>;
+    }): CompiledQuery;
     orderBy(sort?: Record<string, -1 | 1>): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;
     declaresPath(path: string): boolean;
     isArrayPath(path: string): boolean;
+    listsValues(path: string): boolean;
     projectExpr(path: string): string;
 }
 
 interface QueueLike extends BullEmitter {
-    add(name: string, args: unknown[], options?: AkanJobOptions): Promise<unknown>;
+    add(name: string, args: unknown[], options?: AkanJobOptions & {
+        jobId: string;
+    }): Promise<unknown>;
 }
 
 declare const RateLimit_base: import("..").AdaptorCls<{}, {
@@ -2823,22 +2926,32 @@ interface RedisEnv extends BaseEnv {
     };
 }
 
+declare class RedisLink {
+    static patienceMs: number;
+    constructor(client: Redis, logger: Logger);
+    read<T>(command: () => Promise<T>): Promise<T>;
+    write<T>(command: () => Promise<T>): Promise<T>;
+}
+
 declare const Scheduler_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
 
-type SearchColumns = Record<(typeof textFieldRoles)[number], string>;
+type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
+    scope?: string;
+};
 
 interface SearchEngine {
     schemaDescriptor(): unknown;
     ensureSchema(current: boolean): Promise<string[]>;
-    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD"): SearchColumns | null;
+    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[]): SearchColumns | null;
     modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
     createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean): Promise<void>;
     dropModelTriggers(ref: string): Promise<void>;
     readonly backfillLock: string;
     readonly merges: boolean;
     merge(): Promise<void>;
+    analyze?(): Promise<void>;
     join(query: SearchQuery): SqlFrag | null;
 }
 
@@ -2848,6 +2961,7 @@ interface SearchIndexOwner {
     setMeta(key: string, value: string): Promise<void>;
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
+    searchLayout?(ref: string): string;
 }
 
 interface SearchJoin extends SqlFrag {
@@ -2860,6 +2974,7 @@ interface SearchQuery {
     prefix: boolean;
     columns: readonly SearchColumn[] | undefined;
     weights: readonly number[];
+    scopes?: readonly (readonly string[])[];
 }
 
 interface SentQuery {
@@ -2931,7 +3046,29 @@ interface SqliteEnv {
 
 type SqliteReader = () => Database | null;
 
-type SqliteWriteTurn = () => Promise<void> | null;
+interface SqliteWait {
+    askedAt: number;
+    owner?: object;
+    patienceMs?: number;
+}
+
+declare class SqliteWriteLine {
+    constructor({ patienceMs, onLongWait }: SqliteWriteLineOptions);
+    static isLocked(error: unknown): boolean;
+    turn(owner?: object): Promise<void> | null;
+    hold<T>(owner: object, run: () => Promise<T>): Promise<T>;
+    run(write: () => unknown, wait: SqliteWait): Promise<unknown> | null;
+    outwait<T>(attempt: () => T, { owner, ...waiting }: SqliteWait): Promise<T>;
+    outwaitRead<T>(attempt: () => T, askedAt?: number): Promise<T>;
+    preparing<T>(run: () => Promise<T>): Promise<T>;
+}
+
+interface SqliteWriteLineOptions {
+    patienceMs: number;
+    onLongWait?: (waitedMs: number) => void;
+}
+
+type SqliteWriter = () => Pick<TransactionContext, "failure"> | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;
@@ -2944,6 +3081,14 @@ interface ToolCallRequest {
     id: string;
     name: string;
     args: Record<string, unknown>;
+}
+
+interface TransactionContext {
+    afterCommit: (() => PromiseOrObject<void>)[];
+    first?: (() => PromiseOrObject<void>)[];
+    closed?: boolean;
+    failure?: unknown;
+    line?: PostgresLine;
 }
 
 type TurnStop = "end" | "length" | "toolUse";
@@ -2978,6 +3123,7 @@ interface WireMessage {
 }
 
 type WorkerLike = AkanWorker & BullEmitter & {
+    readonly client: Promise<Redis>;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
 

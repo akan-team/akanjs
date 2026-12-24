@@ -2,12 +2,13 @@ import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:tes
 import { accessTokenSeconds } from "@libs/util/common";
 import * as utilSrvkit from "@libs/util/srvkit";
 import { dayjs, getEnv } from "akanjs/base";
-import { authTokenKey, sessionTokenContract } from "akanjs/common";
+import { authTokenKey, Logger, sessionTokenContract } from "akanjs/common";
 import type { SignalContext } from "akanjs/signal";
 import type { ModulesOptions } from "../lib/option";
 import { AccountMiddleware } from "./accountMiddleware";
 import { Every } from "./guards";
 import { RevokedSessions } from "./revokedSessions";
+import { SelfSeen } from "./selfSeen";
 import { SigninClient } from "./signinClient";
 import { WebSession } from "./webSession";
 
@@ -60,11 +61,12 @@ const oauthCall = async (
     key = "x",
     callEnv = env,
     type = "query",
-  }: { origin?: string; key?: string; callEnv?: ModulesOptions; type?: string } = {},
+    sid = "s",
+  }: { origin?: string; key?: string; callEnv?: ModulesOptions; type?: string; sid?: string } = {},
 ) => {
   const { appName, environment } = getEnv();
   const jwt = await utilSrvkit.jwtSign(
-    { appName, environment, tokenType: "access", sid: "s", self: { id: "u" }, aud: "x/mcp", client_id: clientId },
+    { appName, environment, tokenType: "access", sid, self: { id: "u" }, aud: "x/mcp", client_id: clientId },
     jwtSecret,
     { expiresAt: dayjs().add(1, "hour") },
   );
@@ -110,6 +112,25 @@ describe("AccountMiddleware", () => {
       expect(resolve).toHaveBeenCalledTimes(3);
     } finally {
       resolve.mockRestore();
+    }
+  });
+
+  test("a member's own call notes them as here, and an agent's on their behalf does not", async () => {
+    const seen: string[] = [];
+    SelfSeen.use(async (userId) => void seen.push(userId));
+    try {
+      await oauthCall("dcr_agent", { mcp: true }, { origin: "mcp" });
+      await Bun.sleep(0);
+      expect(seen).toEqual([]);
+      const { appName, environment } = getEnv();
+      const claims = { appName, environment, tokenType: "access", sid: "s", self: { id: "u" } };
+      const jwt = await utilSrvkit.jwtSign(claims, jwtSecret, { expiresAt: dayjs().add(1, "hour") });
+      await httpCall({ authorization: `Bearer ${jwt}` });
+      await httpCall({ authorization: `Bearer ${jwt}` });
+      await Bun.sleep(0);
+      expect(seen).toEqual(["u"]);
+    } finally {
+      SelfSeen.use(null);
     }
   });
 
@@ -240,6 +261,32 @@ describe("AccountMiddleware", () => {
     });
 
     expect(minted).toEqual({ onFrame: accessTokenSeconds, overHttp: WebSession.cookielessAccessTokenSeconds });
+  });
+
+  test("warns of a refusal once per grant and endpoint in ten minutes, and counts the rest in the next warning", async () => {
+    const warned: string[] = [];
+    const removeSink = Logger.addSink(({ record }) => {
+      if (record.name === "AccountMiddleware" && record.level === "warn") warned.push(record.message);
+    });
+    const refuse = async (key: string, sid = "logged") =>
+      await expect(oauthCall("dcr_client", { mcp: false }, { key, sid })).rejects.toEqual(offShelfRefusal);
+    try {
+      for (let callNum = 0; callNum < 3; callNum++) await refuse("themeOfSelf");
+      await refuse("nameOfSelf");
+      await refuse("themeOfSelf", "another grant");
+      expect(warned).toEqual([
+        "OAuth token of client dcr_client refused at themeOfSelf",
+        "OAuth token of client dcr_client refused at nameOfSelf",
+        "OAuth token of client dcr_client refused at themeOfSelf",
+      ]);
+      setSystemTime(dayjs().add(11, "minute").toDate());
+      await refuse("themeOfSelf");
+      expect(warned.at(-1)).toBe(
+        "OAuth token of client dcr_client refused at themeOfSelf, 2 more since the last warning",
+      );
+    } finally {
+      removeSink();
+    }
   });
 
   test("a revocation check that fails drops an admin identity and keeps a user's", async () => {

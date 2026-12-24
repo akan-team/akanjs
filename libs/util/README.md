@@ -9,7 +9,7 @@ Infrastructure adaptors, security primitives and generic UI that every other lib
 | `@libs/util/server` | server barrel: `option`, the `security` and `localFile` services |
 | `@libs/util/srvkit` | adaptors: `StorageApi` (`ObjectStorageApi`, `BlobStorageApi`), `FileManager`, `UntrustedFetch` (SSRF-safe downloads), `EmailApi`, `PurpleApi` (SMS), `PushNotificationServer`, `ApnsClient`, `DiscordApi`, `GithubApp`, `IpfsApi`; tokens and secrets (`jwtSign`, `jwtVerify`, `resolveJwt`, `resolveJwtSecret`, `createOpaqueToken`, `hashToken`); image helpers |
 | `@libs/util/webkit` | browser hooks: `usePushNotification`, `useSpeech`, `useFileDrop` |
-| `@libs/util/common` | pure helpers: `formatBytes`, `matchesAccept`, `randomString`, `shuffle`, `weightedPick`, `validate`, `shortenUnit`, `HandlerSet`, shell quoting |
+| `@libs/util/common` | pure helpers: `formatBytes`, `matchesAccept`, `randomString`, `shuffle`, `weightedPick`, `validate`, `shortenUnit`, `HandlerSet`, shell quoting; `untilAnswered`, a fetch policy for a read nobody is told about when it fails (`fetch.planOffer(untilAnswered)`) |
 | `@libs/util/ui` | `Upload`, `CropImage`, `Signature`, `MapView`, `Chart`, `PdfViewer`, `QRCode`, `Print`, `CodeInput`, `TryButton`, … and the workspace recipes (`buttonRecipe`, `inputRecipe`, …) |
 | `@libs/util/plugin` | `createFirebaseMessagingServiceWorker` |
 

@@ -6,30 +6,69 @@ import {
   LiveRowScope,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import { PLANNED_PER_RUN } from "./driver/postgres";
 import type { LeadingNulls } from "./LeadingNulls";
+import { ListRace } from "./ListRace";
+import type { ListRoutes } from "./ListRoutes";
+import type { FoundMatches, FoundRows } from "./members/MemberReads";
+import { MemberRoutes } from "./members/MemberRoutes";
 import type { QueryCompiler } from "./QueryCompiler";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
+import type { WholeRead } from "./WholeRead";
 
 interface PageTime {
   column: string;
   direction: 1 | -1;
 }
 
+export interface QueryScopeOptions {
+  table: string;
+  compiler: QueryCompiler;
+  dialect: SqlDialect;
+  leadingNulls?: LeadingNulls | null;
+  listRoutes?: ListRoutes | null;
+  wholeRead?: WholeRead | null;
+}
+
+interface ReadScope extends DocumentScopeOptions {
+  /** Whether every match is read, where a page stops once it is full. */
+  isWhole?: boolean;
+  /** Where the side tables of list fields found the matches. */
+  found?: FoundMatches | null;
+}
+
 export class QueryScope {
   static readonly #deepSkip = 100;
+  //? Each value of a list is planned and read to the end of the page: past these it costs more than it can save.
+  static readonly #eachValues = 20;
+  static readonly #eachValueRows = 2000;
+  //? Measured on Postgres 16: one look along the sort costs half a millisecond, and saves a sort of every match.
+  static readonly #ledRows = 128;
+  static readonly #passedPerLed = 4;
   static readonly #liveUnindexed = '+"removedAt" IS NULL';
   static readonly #latest = { createdAt: -1 } as const;
   readonly #table: string;
   readonly #compiler: QueryCompiler;
   readonly #dialect: SqlDialect;
   readonly #leadingNulls: LeadingNulls | null;
+  readonly #listRoutes: ListRoutes | null;
+  readonly #wholeRead: WholeRead | null;
 
-  constructor(table: string, compiler: QueryCompiler, dialect: SqlDialect, leadingNulls: LeadingNulls | null = null) {
+  constructor({
+    table,
+    compiler,
+    dialect,
+    leadingNulls = null,
+    listRoutes = null,
+    wholeRead = null,
+  }: QueryScopeOptions) {
     this.#table = table;
     this.#compiler = compiler;
     this.#dialect = dialect;
     this.#leadingNulls = leadingNulls;
+    this.#listRoutes = listRoutes;
+    this.#wholeRead = wholeRead;
   }
 
   static isSteady(raws: string[]) {
@@ -37,20 +76,156 @@ export class QueryScope {
   }
 
   listQuery(query: DocumentQuery | undefined, options: FindManyOptions, operation = "find") {
-    const { where, params, joins } = this.safeQuery(query, operation, options);
+    const { where, params, joins, raws } = this.safeQuery(query, operation, options);
     const limitValue = Number(options.limit ?? 0);
     const skipValue = Number(options.skip ?? 0);
     const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#pageOrder(query, options, joins)}`;
     const page = this.#page(limitValue, skipValue);
     const time = options.sample || joins.length ? null : QueryScope.#timeOf(options.sort);
     const isDeep = limitValue > 0 && Number.isSafeInteger(skipValue) && skipValue >= QueryScope.#deepSkip;
+    const each = options.sample || joins.length ? null : this.#eachValuePage(query, options, operation);
+    if (each)
+      return {
+        race: null,
+        deep: null,
+        star: "*",
+        tail: `${each.sql} ${order}${page.sql}`,
+        args: [...each.params, ...page.params],
+      };
+    const isPlain = !joins.length && !raws.length;
     return {
+      race: isPlain ? this.raceOf(query, options) : null,
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
       // A bare `*` would drag the join subquery's `rid`/`score` into the row.
       star: joins.length ? `${quoteIdent(this.#table)}.*` : "*",
       tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(joins)} WHERE ${where} ${order}${page.sql}`,
       args: [...this.joinParams(joins), ...params, ...page.params],
     };
+  }
+
+  sortOf(sort: SortOption): Record<string, 1 | -1> {
+    return QueryScope.#keysOf(sort);
+  }
+
+  orderOf(sort: Record<string, 1 | -1>) {
+    return this.#compiler.orderBy(sort);
+  }
+
+  /** The order Postgres walks an index of the sort for, and how far to look along it for a page of `rows`. */
+  walkOf(sort: Record<string, 1 | -1>, rows: number): { order: string; looks: number } | null {
+    const lead = rows > 0 && rows <= QueryScope.#ledRows ? this.#leadingNulls?.of({}, sort) : null;
+    if (!lead?.length) return null;
+    const order = `${this.#ledBy(lead, sort)}, ${this.#compiler.orderBy(sort)}`;
+    return { order, looks: QueryScope.#ledRows * QueryScope.#passedPerLed };
+  }
+
+  page(limit: number, skip: number): SqlFrag {
+    return this.#page(limit, skip);
+  }
+
+  liveFilter(query: DocumentQuery): SqlFrag {
+    return this.#filterOf(query);
+  }
+
+  /** The rows among `ids` that match, read by their ids: SQLite expects few of any index it was told nothing of. */
+  within({ ids, tested }: FoundRows): SqlFrag {
+    const { sql, params } =
+      this.#dialect.name === "sqlite"
+        ? this.#filterOf(tested, {
+            unindexed: MemberRoutes.pathsOf(tested, (path) => this.#compiler.isArrayPath(path)),
+            live: QueryScope.#liveUnindexed,
+          })
+        : this.#filterOf(tested);
+    //? One element is in every row and the next in none, so Postgres has to plan for the one asked.
+    const planned = this.#dialect.name === "postgres" ? ` ${PLANNED_PER_RUN}` : "";
+    return { sql: `"id" IN (${ids.sql})${planned} AND ${sql}`, params: [...ids.params, ...params] };
+  }
+
+  /** How to read a sorted list whose filter an index narrows to an unknown number of rows; null for any other. */
+  raceOf(query: DocumentQuery | undefined, options: FindManyOptions): ListRace | null {
+    const [limit, skip] = [Number(options.limit ?? 0), Number(options.skip ?? 0)];
+    if (options.sample || options.withRemoved || !Number.isSafeInteger(limit + skip)) return null;
+    const keys = QueryScope.#keysOf(options.sort);
+    const routes = this.#listRoutes?.of(query, keys);
+    if (!routes) return null;
+    const race = { table: this.#table, routes, rows: limit && limit + skip };
+    const page = this.#page(limit, skip);
+    const order = this.#compiler.orderBy(keys);
+    const readBy = ({ sql, params }: SqlFrag, by = order) => ({
+      tail: `FROM ${quoteIdent(this.#table)} WHERE ${sql} ORDER BY ${by}${page.sql}`,
+      args: [...params, ...page.params],
+    });
+    if (this.#dialect.name === "postgres") {
+      //? Postgres walks along the sort only for one that names `removedAt`.
+      const others = [...routes.walks.slice(1), ...routes.narrow];
+      const isServed = !limit || limit + skip > QueryScope.#ledRows || others.some(({ isExact }) => isExact);
+      const lead = this.#leadingNulls?.of({}, keys);
+      if (isServed || !lead?.length || this.#leadingNulls?.of(query, keys).length) return null;
+      const led = `${this.#ledBy(lead, keys)}, ${order}`;
+      const filter = this.#filterOf(query);
+      return new ListRace({
+        ...race,
+        filter,
+        order: led,
+        looksOnce: QueryScope.#ledRows * QueryScope.#passedPerLed,
+        walk: () => readBy(filter, led),
+        through: () => readBy(filter),
+      });
+    }
+    const contested = new Set([...routes.walks, ...routes.narrow].flatMap(({ paths }) => [...paths]));
+    return new ListRace({
+      ...race,
+      filter: this.#filterOf(query),
+      order,
+      walk: ({ paths, known }) => {
+        const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(paths) });
+        return readBy({ sql: known ? `${known} AND ${sql}` : sql, params });
+      },
+      through: ({ held, rest }) => {
+        const { sql, params } = this.#filterOf(rest, {
+          unindexed: contested,
+          live: QueryScope.#liveUnindexed,
+        });
+        return readBy({
+          sql: `rowid IN (SELECT rowid FROM ${quoteIdent(this.#table)} WHERE ${held.sql}) AND ${sql}`,
+          params: [...held.params, ...params],
+        });
+      },
+    });
+  }
+
+  #filterOf(
+    query: DocumentQuery | undefined,
+    { unindexed, live }: { unindexed?: ReadonlySet<string>; live?: string } = {},
+  ): SqlFrag {
+    const isLive = live ? documentQueryHelper.raw(live) : documentQueryHelper.empty("removedAt");
+    const { where, params } = this.#compiler.compile(documentQueryHelper.all(isLive, query), { unindexed });
+    return { sql: where, params };
+  }
+
+  #eachValuePage(query: DocumentQuery | undefined, options: FindManyOptions, operation: string): SqlFrag | null {
+    const rows = Number(options.limit ?? 0) + Number(options.skip ?? 0);
+    if (!Number(options.limit ?? 0) || !Number.isSafeInteger(rows) || options.withRemoved) return null;
+    const keys = QueryScope.#keysOf(options.sort);
+    const each = this.#leadingNulls?.eachValueOf(query, keys);
+    if (!each || each.queries.length > QueryScope.#eachValues) return null;
+    if (each.queries.length * rows > QueryScope.#eachValueRows) return null;
+    const table = quoteIdent(this.#table);
+    const order = `ORDER BY ${this.#ledBy(each.lead, keys)}, ${this.#compiler.orderBy(keys)} LIMIT ${rows}`;
+    const pages = each.queries.map((one) => this.safeQuery(one, operation, options));
+    return {
+      sql: `FROM (${pages.map(({ where }) => `(SELECT * FROM ${table} WHERE ${where} ${order})`).join(" UNION ALL ")}) AS ${table}`,
+      params: pages.flatMap(({ params }) => params),
+    };
+  }
+
+  static #keysOf(sort: SortOption): Record<string, 1 | -1> {
+    return sort && Object.keys(sort).length ? sort : QueryScope.#latest;
+  }
+
+  #ledBy(lead: string[], keys: Record<string, 1 | -1>) {
+    const [direction] = Object.values(keys);
+    return lead.map((path) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), direction)).join(", ");
   }
 
   // One statement, so the time found and the rows read from it are of the same moment.
@@ -91,7 +266,11 @@ export class QueryScope {
     return this.#dialect.name === "postgres" ? Math.sign(skip) * Math.round(Math.abs(skip)) : skip;
   }
 
-  safeQuery(query: DocumentQuery | undefined, operation: string, { withRemoved = false }: DocumentScopeOptions) {
+  safeQuery(
+    query: DocumentQuery | undefined,
+    operation: string,
+    { withRemoved = false, isWhole = false, found }: ReadScope,
+  ) {
     if (withRemoved) {
       const compiled = this.#compiler.compile(query ?? {});
       // The search mirror drops a row when it is removed, so the join would silently leave every removed row out.
@@ -105,13 +284,20 @@ export class QueryScope {
         "invalidQuery",
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
-    return this.#compiler.compile(documentQueryHelper.all(this.#live(query), query ?? {}));
+    const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}));
+    if (!found || compiled.joins.length) return compiled;
+    const { sql: where, params } = this.within({
+      ...found,
+      tested: query === found.query ? found.tested : (query ?? {}),
+    });
+    return { ...compiled, where, params };
   }
 
   //? SQLite is given no statistics, so it expects 10 rows from `"removedAt" IS NULL` on an index leading with it and
   //? reads every live row sooner than five ids by primary key. The `+` keeps that index out of a read by a list of ids.
-  #live(query: DocumentQuery | undefined) {
-    return this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)
+  #live(query: DocumentQuery | undefined, isWhole: boolean) {
+    return (this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)) ||
+      (isWhole && this.#wholeRead?.isTableScan(query))
       ? documentQueryHelper.raw(QueryScope.#liveUnindexed)
       : documentQueryHelper.empty("removedAt");
   }
@@ -127,7 +313,7 @@ export class QueryScope {
   }
 
   // An atomic write has no join for the search; ignoring it would widen the write to every other match.
-  writeQuery(query: DocumentQuery | undefined, operation: string, options: DocumentScopeOptions) {
+  writeQuery(query: DocumentQuery | undefined, operation: string, options: ReadScope) {
     const compiled = this.safeQuery(query, operation, options);
     if (compiled.joins.length)
       throw new DocumentStoreError(
@@ -150,12 +336,9 @@ export class QueryScope {
   #pageOrder(query: DocumentQuery | undefined, { sort, limit, withRemoved }: FindManyOptions, joins: SearchJoin[]) {
     const order = this.#orderBy(sort, joins);
     if (!this.#leadingNulls || !Number(limit ?? 0) || withRemoved || joins.length) return order;
-    const keys: Record<string, 1 | -1> = sort && Object.keys(sort).length ? sort : QueryScope.#latest;
-    const [direction] = Object.values(keys);
+    const keys = QueryScope.#keysOf(sort);
     const lead = this.#leadingNulls.of(query, keys);
-    return [...lead.map((path) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), direction)), order].join(
-      ", ",
-    );
+    return lead.length ? `${this.#ledBy(lead, keys)}, ${order}` : order;
   }
 
   // Scores sort best-first ascending (bm25 is negative; Postgres negates its rank), `id` keeping paging stable on ties.

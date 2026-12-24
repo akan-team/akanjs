@@ -101,9 +101,10 @@ export class AdminEndpoint extends endpoint(srv.admin.with(srv.user), ({ query, 
     }),
   refreshAdminJwt: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
     .body("refreshToken", String, { nullable: true })
+    .body("attemptId", String, { nullable: true })
     .with(Account)
     .with(Req)
-    .exec(async function (refreshToken, account, req) {
+    .exec(async function (refreshToken, attemptId, account, req) {
       const token = refreshToken ?? readRefreshTokenCookie(req, "admin");
       if (!token) throw new Err("admin.error.noRefreshToken");
       const readSelf = async (userId: string) => {
@@ -112,7 +113,7 @@ export class AdminEndpoint extends endpoint(srv.admin.with(srv.user), ({ query, 
         return signable ? await this.userService.makeSelf(signable) : null;
       };
       try {
-        const options = { graceMs: browserRefreshGraceMs };
+        const options = { graceMs: browserRefreshGraceMs, attemptId: attemptId ?? undefined };
         return makeAccessTokenResponse(await this.adminService.refreshAdminToken(token, account, readSelf, options), {
           req,
         }) as never;

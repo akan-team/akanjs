@@ -18,8 +18,9 @@ import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery, ClientModuleImport } from "../frontendBuild/clientBuildTypes";
 import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery";
 import { DictionaryRoutes } from "../frontendBuild/dictionaryRoutes";
-import { RouteClientBuilder } from "../frontendBuild/routeClientBuilder";
+import { RouteClientBuilder, type RouteClientBuildResult } from "../frontendBuild/routeClientBuilder";
 import { DevEnv } from "../workspace/devEnv";
+import { BootRouteBuild } from "./bootRouteBuild";
 import type { BatchWork, BuildBatchRequest, BuildBatchResult, OptimizedFonts } from "./buildBatchProtocol";
 import { BuildBatchRunner } from "./buildBatchRunner";
 import { BuilderBoot, type IncrementalBuilderOptions } from "./builderBoot";
@@ -50,6 +51,7 @@ class IncrementalBuilder {
   readonly #delegations = new Map<string, number>();
   //? A route build bundles only entries no earlier route built: the dictionary walk reads every build's graph.
   readonly #dictionaryGraph = new Map<string, readonly ClientModuleImport[]>();
+  #bootRoutes: BootRouteBuild | null;
   readonly #metadata = new PendingMetadata();
   readonly #lanes: BuilderLanes;
   readonly #csr: CsrRegistry;
@@ -62,6 +64,7 @@ class IncrementalBuilder {
     this.#optimizedFonts = options.optimizedFonts;
     this.#discovery = options.discovery;
     this.#generation = options.initialGeneration ?? 0;
+    this.#bootRoutes = options.bootRoutes ?? null;
     this.#discoveredThrough = this.#generation;
     this.#target = BuildTarget.dev(options.app);
     this.#graphPayloads = new BuilderGraphPayloads(options.app, () => this.#generation);
@@ -100,8 +103,13 @@ class IncrementalBuilder {
         metadata: this.#metadata,
         baseline: options.baseline,
       },
-      { nextGeneration: () => ++this.#generation, refreshDiscovery: (job) => this.#refreshDiscovery(job) },
+      { nextGeneration: () => this.#nextGeneration(), refreshDiscovery: (job) => this.#refreshDiscovery(job) },
     );
+  }
+
+  #nextGeneration(): number {
+    this.#bootRoutes = null;
+    return ++this.#generation;
   }
 
   get #artifactDir() {
@@ -118,17 +126,7 @@ class IncrementalBuilder {
   async #handleBuildRoute(msg: BuilderReq): Promise<BuilderRes> {
     const seenGeneration = this.#discoveredThrough;
     try {
-      const delta = await new RouteClientBuilder({
-        app: this.#app,
-        routeId: msg.routeId,
-        seeds: msg.seeds,
-        graphSeeds: msg.graphSeeds,
-        artifact: this.#artifact,
-        knownEntries: new Set<string>(msg.knownEntries),
-        discovery: this.#discovery,
-        browser: "registry",
-        buildTarget: this.#target,
-      }).build();
+      const delta = (await this.#builtAtBoot(msg)) ?? (await this.#buildRoute(msg));
       await this.#ssr.ensureSsrEntries(delta.registryEntries ?? []);
       const dictionaryGroups = await this.#dictionaryGroupsOf(msg.seeds, delta);
       this.#logger.verbose(`build-route ok routeId=${msg.routeId} newEntries=${delta.newEntries.length}`);
@@ -166,10 +164,30 @@ class IncrementalBuilder {
     }
   }
 
+  async #builtAtBoot(msg: BuilderReq): Promise<RouteClientBuildResult | null> {
+    const routes = this.#bootRoutes;
+    const built = (await routes?.answer(msg)) ?? null;
+    return routes === this.#bootRoutes ? built : null;
+  }
+
+  async #buildRoute(msg: BuilderReq): Promise<RouteClientBuildResult> {
+    return await new RouteClientBuilder({
+      app: this.#app,
+      routeId: msg.routeId,
+      seeds: msg.seeds,
+      graphSeeds: msg.graphSeeds,
+      artifact: this.#artifact,
+      knownEntries: new Set<string>(msg.knownEntries),
+      discovery: this.#discovery,
+      browser: "registry",
+      buildTarget: this.#target,
+    }).build();
+  }
+
   //? A route whose groups could not be read loads the whole page file, as one with a key no build can follow does.
   async #dictionaryGroupsOf(
     seeds: string[],
-    { clientGraph, discoveredEntries, newEntries }: Awaited<ReturnType<RouteClientBuilder["build"]>>,
+    { clientGraph, discoveredEntries, newEntries }: RouteClientBuildResult,
   ): Promise<string[] | null> {
     for (const [module, imports] of clientGraph ?? []) this.#dictionaryGraph.set(module, imports);
     const entries = discoveredEntries ?? newEntries;
@@ -218,8 +236,12 @@ class IncrementalBuilder {
     return this.#watcher.installWatcher();
   }
 
-  armSsrRegistry(): Promise<void> {
-    return this.#ssr.armSsrRegistry();
+  async armSsrRegistry(): Promise<void> {
+    const routes = this.#bootRoutes;
+    await Promise.all([
+      this.#ssr.armSsrRegistry(async () => (routes && routes === this.#bootRoutes ? await routes.entries : null)),
+      routes ? this.#lanes.runBeside(routes.settled) : null,
+    ]);
   }
 
   // A reason's own detail (which import) follows its first colon, so saves of one kind count together.
@@ -290,7 +312,13 @@ class IncrementalBuilder {
     return result;
   }
 
-  async #batchRequest({ generation, needs, changedFiles, trace }: BatchWork): Promise<BuildBatchRequest> {
+  async #batchRequest({
+    generation,
+    needs,
+    changedFiles,
+    trace,
+    clientEntriesFile,
+  }: BatchWork): Promise<BuildBatchRequest> {
     const metadata = needs.includes("pages") ? this.#metadata.files : [];
     return {
       appName: this.#app.name,
@@ -304,6 +332,7 @@ class IncrementalBuilder {
       cssAssets: this.#artifact.cssAssets ?? null,
       artifactDir: path.resolve(this.#artifactDir),
       ...(trace ? { trace } : {}),
+      ...(clientEntriesFile ? { clientEntriesFile } : {}),
       ...(metadata.length > 0 ? { metadata } : {}),
     };
   }
@@ -316,7 +345,7 @@ class IncrementalBuilder {
 
   // The backend still serves the last-good bundle after a degraded boot; push fresh pages/css without another edit.
   async announceRecoveredState(changedFiles: string[]): Promise<void> {
-    const generation = ++this.#generation;
+    const generation = this.#nextGeneration();
     await this.#lanes.workQueue.enqueue("boot-recovered", async () => {
       await this.#runBatch({ generation, needs: ["pages", "css"], changedFiles });
     });
@@ -325,7 +354,7 @@ class IncrementalBuilder {
   // The backend reads base-artifact.json once, at its boot. Re-announced from disk rather than rebuilt (this process
   // was recycled to free bundler memory); the host drops it when hashes match, so a clean recycle reloads nothing.
   async announceBootState(): Promise<void> {
-    const generation = ++this.#generation;
+    const generation = this.#nextGeneration();
     const reason = "builder-recycle" as const;
     // Awaited, not emitted: the host may shut this builder down any moment, so "announced" must mean flushed.
     await BuilderChannel.send({
@@ -420,10 +449,12 @@ class IncrementalBuilder {
     const bootRunner = new BuildBatchRunner({ workspaceRoot, cwd: app.cwdPath });
     const initialGeneration = BuilderBoot.initialGeneration();
     const baseline = watch ? await BuilderBoot.baselineOf(app) : undefined;
+    //? Not in a builder that takes over from another: the backend still holds the routes that one built.
+    const bootRoutes = initialGeneration === 0 ? new BootRouteBuild(app) : null;
     try {
-      const deps = await BuilderBoot.buildBootDeps(app, bootRunner);
+      const deps = await BuilderBoot.buildBootDeps(app, bootRunner, bootRoutes);
       BuilderChannel.emit({ type: "base-built", phaseMs: deps.basePhaseMs });
-      builder = new IncrementalBuilder({ app, watch, initialGeneration, baseline, ...deps });
+      builder = new IncrementalBuilder({ app, watch, initialGeneration, baseline, bootRoutes, ...deps });
     } catch (err) {
       if (!watch) throw err;
       const recovered = await BuilderBoot.recoverBoot(

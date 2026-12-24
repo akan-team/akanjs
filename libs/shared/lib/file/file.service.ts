@@ -8,6 +8,7 @@ import {
   IpfsApi,
   StorageApi,
   UntrustedFetch,
+  withoutPhotoPlace,
 } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { createDocumentId } from "akanjs/document";
@@ -17,16 +18,19 @@ import { serve } from "akanjs/service";
 import * as cnst from "../cnst";
 import * as db from "../db";
 import { Err } from "../dict";
+import type * as option from "../option";
 
 export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   storageApi: plug(StorageApi),
   ipfsApi: plug(IpfsApi),
   oauthOption: use<ResolvedOAuthOptions>(),
+  uploadPolicy: use<option.UploadPolicy>(),
   uploadTicketDirs: memory(Map, { of: String }),
   uploadTicketUploaders: memory(Map, { of: String }),
 })) {
   private static readonly uriDownloadDir = "./data/uriDownload";
   private static readonly uploadTicketSeconds = 10 * 60;
+  private static readonly progressIntervalMs = 1000;
   private static readonly servedTypePattern = /^(?:(?:image|video|audio)\/[a-z0-9][a-z0-9.+-]*|application\/pdf)$/;
   static readonly maxUploadBytes = 100 * 1024 * 1024;
 
@@ -46,16 +50,17 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     uploader?: string,
   ): Promise<db.File[]> {
     if (fileStreams.length !== fileMetas.length) throw new Err("file.error.fileStreamsAndMetasMismatch");
-    const uploads = await Promise.all(
+    const sent = await Promise.all(
       fileStreams.map(async (fileStream) => await (fileStream as unknown as Promise<File>)),
     );
-    const oversized = uploads.find(({ size }) => size > FileService.maxUploadBytes);
+    const oversized = sent.find(({ size }) => size > FileService.maxUploadBytes);
     if (oversized)
       throw new Err(
         "file.error.fileTooLarge",
         { filename: oversized.name, maxSize: FileService.maxUploadBytes / 1024 / 1024 },
         { statusCode: 413 },
       );
+    const uploads = this.uploadPolicy.keepPhotoPlace ? sent : await FileService.withoutPlaces(sent);
     return await this.transaction(async () => {
       const files = await this.createFileMany(
         uploads.map((upload, idx) => ({
@@ -71,6 +76,31 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
       });
       return files;
     });
+  }
+  //? One after another, so an upload of many photos holds one spare copy at a time.
+  private static async withoutPlaces(uploads: File[]) {
+    const cleaned: File[] = [];
+    for (const upload of uploads) cleaned.push(await withoutPhotoPlace(upload));
+    return cleaned;
+  }
+  // Only the two fields the upload client sends are read, so a client-sent `fileId` never names the row it writes.
+  metasOf(metas: string): db.FileMeta[] {
+    const parsed = FileService.parsedOf(metas);
+    if (!Array.isArray(parsed)) throw new Err("file.error.fileStreamsAndMetasMismatch");
+    return parsed.map((meta: Partial<Record<"lastModifiedAt" | "size", string | number>> | null) => {
+      const [lastModifiedAt, size] = [dayjs(meta?.lastModifiedAt), Number(meta?.size)];
+      return {
+        lastModifiedAt: lastModifiedAt.isValid() ? lastModifiedAt : dayjs(),
+        size: Number.isFinite(size) ? Math.max(0, Math.floor(size)) : 0,
+      };
+    });
+  }
+  private static parsedOf(text: string): unknown {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
   }
   async requestFileUpload(purpose: string, group = "default", uploader?: string) {
     const ticket = createOpaqueToken();
@@ -128,7 +158,11 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
         redirect,
       });
       try {
-        return await this.addFileFromLocal(localFile, purpose, group, { origin: uri, fileId });
+        return await this.addFileFromLocal(localFile, purpose, group, {
+          //? A data URI is the file's own bytes, up to megabytes that every read of the row would carry.
+          origin: isDataUri ? undefined : uri,
+          fileId,
+        });
       } finally {
         if (cleanupLocalFile) await this.removeLocalFile(localFile);
       }
@@ -171,18 +205,29 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
 
   private _streamUpload(file: db.File, upload: File, purpose: string, group: string | null) {
     const path = `${FileService.segmentOf(purpose)}/${FileService.segmentOf(group)}/${FileService.objectNameOf(file.id)}${FileService.extensionOf(upload.name, file.mimetype)}`;
-    this.storageApi.uploadDataFromStream({
+    let reportedAt = Date.now();
+    void this.storageApi.uploadDataFromStream({
       path: path,
       body: upload.stream(),
       mimetype: file.mimetype,
       updateProgress: async (progress) => {
-        await this.fileModel.progressUpload(file.id, progress.loaded, upload.size);
+        if (Date.now() - reportedAt < FileService.progressIntervalMs) return;
+        reportedAt = Date.now();
+        await this.fileModel
+          .progressUpload(file.id, progress.loaded, upload.size)
+          .catch((error) => this.logger.warn(`Recording the progress of file ${file.id} failed: ${String(error)}`));
       },
       uploadSuccess: async (url) => {
         const abstract = file.mimetype.startsWith("image/")
           ? await getImageAbstract(await upload.arrayBuffer().then((b) => Buffer.from(b)))
           : {};
-        void this.fileModel.finishUpload(file.id, url, abstract);
+        const isKept = await this.fileModel.finishUpload(file.id, url, abstract);
+        if (!isKept) await this.storageApi.deleteData(url);
+      },
+      uploadFail: async () => {
+        await this.fileModel
+          .failUpload(file.id)
+          .catch((error) => this.logger.error(`Failing the upload of file ${file.id} failed: ${String(error)}`));
       },
     });
   }

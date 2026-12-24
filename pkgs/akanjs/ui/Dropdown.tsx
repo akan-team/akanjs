@@ -2,11 +2,13 @@
 import { cn } from "akanjs/client";
 import { capitalize } from "akanjs/common";
 import { st } from "akanjs/store";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { agentAttrs } from "./agentAttrs";
 import { buttonRecipe } from "./Button";
+import { FieldNamingProvider, noFieldNaming } from "./controlName";
+import { usePressable } from "./focusables";
 import {
   isOwnOverlayClick,
   OverlayOwnerProvider,
@@ -18,6 +20,7 @@ import {
 import { useOverlayPosition } from "./overlayPosition";
 import { triggerSlot } from "./triggerSlot";
 import { createOverridable, useUiRecipe } from "./UiOverride";
+import { useDropdownKeys } from "./useDropdownKeys";
 
 /** Put this on a menu item that runs its own interaction (a switch, a copy button) to keep the menu open. */
 export const DROPDOWN_KEEP_OPEN_ATTR = "data-dropdown-keep-open";
@@ -45,6 +48,8 @@ export interface DropdownProps {
   align?: "start" | "end";
   /** Names this dropdown for the in-page agent; without it the menu publishes nothing. */
   namespace?: string;
+  /** Names a trigger that draws an icon alone. */
+  "aria-label"?: string;
 }
 
 export const DefaultDropdown = ({
@@ -56,8 +61,10 @@ export const DefaultDropdown = ({
   dropdownClassName,
   align = "end",
   namespace,
+  "aria-label": ariaLabel,
 }: DropdownProps) => {
   const [opened, setOpened] = useState(false);
+  const menuId = useId();
   const portal = useOverlayPortal();
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
@@ -96,9 +103,12 @@ export const DefaultDropdown = ({
       document.removeEventListener("mousedown", onMouseDown);
     };
   }, [opened, scope]);
+  const keys = useDropdownKeys({ opened, rootRef: ref, menuRef, close: () => setOpened(false) });
+  const pressable = usePressable(ref);
   const menu = (
     <ul
       ref={menuRef}
+      id={menuId}
       {...overlayLayerProps}
       hidden={!opened}
       // Inline: a computed position cannot be a class, and `dropdownClassName` must not lower the stacking order.
@@ -115,6 +125,7 @@ export const DefaultDropdown = ({
         if (isOwnOverlayClick(e.target, scope)) return;
         if (e.target instanceof Element && e.target.closest(keepOpenSelector)) return;
         setOpened(false);
+        keys.onItemClick(e);
       }}
       className={cn(
         "scrollbar-thin grid max-h-52 min-w-40 gap-0.5 overflow-auto rounded-box border border-border bg-popover p-1 whitespace-nowrap text-popover-foreground shadow-lg",
@@ -123,19 +134,25 @@ export const DefaultDropdown = ({
       )}
     >
       {/* Reaches an overlay this menu opens even after it portals away, so it can claim it as its own. */}
-      <OverlayOwnerProvider value={scope}>{content}</OverlayOwnerProvider>
+      <OverlayOwnerProvider value={scope}>
+        <FieldNamingProvider value={noFieldNaming}>{content}</FieldNamingProvider>
+      </OverlayOwnerProvider>
     </ul>
   );
   const triggerAttrs = {
+    ...pressable,
+    ...(ariaLabel ? { "aria-label": ariaLabel } : null),
     "aria-haspopup": "menu" as const,
     "aria-expanded": opened,
-    onClick: () => {
+    "aria-controls": opened ? menuId : undefined,
+    onClick: (e: ReactMouseEvent) => {
+      keys.onTriggerClick(e);
       void toggle();
     },
     ...agentAttrs(toggle),
   };
   return (
-    <div ref={ref} className={cn("relative inline-block", className)}>
+    <div ref={ref} className={cn("relative inline-block", className)} onKeyDown={keys.onKeyDown}>
       {trigger ? (
         triggerSlot(trigger, { className: buttonClassName, ...triggerAttrs })
       ) : (

@@ -1,5 +1,5 @@
 import { AkanError } from "akanjs/base";
-import { addressBlockOf, hostFromRequest, Logger } from "akanjs/common";
+import { hostFromRequest, Logger } from "akanjs/common";
 import { ReportText } from "../client/reportText";
 import {
   BrowserError,
@@ -161,9 +161,8 @@ export class ClientErrorReport {
 
   static #admitAddress(req: Request): boolean {
     const address = SignalContext.clientIpOf(req);
-    const block = address ? addressBlockOf(address) : null;
-    if (ClientErrorReport.#perAddress.blocked(block)) return false;
-    ClientErrorReport.#perAddress.fail(block);
+    if (ClientErrorReport.#perAddress.blocked(address)) return false;
+    ClientErrorReport.#perAddress.fail(address);
     return true;
   }
 

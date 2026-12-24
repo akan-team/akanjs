@@ -1,0 +1,131 @@
+import { AkanError } from "akanjs/base";
+import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
+import { DocumentStoreError } from "../../../documentStoreError";
+
+//* Ours, for a Postgres that answers nothing: no connection can be made, and those open are as good as cut.
+const silent = "postgresSilent";
+//* Ours, for one connection whose other end is gone without a word.
+const lost = "postgresLost";
+//* Ours, for a Postgres that answers and saves nothing.
+const stalled = "postgresStalled";
+
+/** What an error of the driver says about Postgres being away, told as what the caller may do about it. */
+export class PostgresFailure {
+  static readonly #noConnection = new Set([
+    "ECONNREFUSED",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    "EHOSTUNREACH",
+    "ENETUNREACH",
+    "CONNECT_TIMEOUT",
+    "CONNECTION_ENDED",
+    //* cannot_connect_now: the server is starting, stopping or recovering.
+    "57P03",
+    silent,
+  ]);
+  //* too_many_connections, for the server, the database or the role.
+  static readonly #full = "53300";
+  static readonly #cut = new Set([
+    "CONNECTION_CLOSED",
+    "CONNECTION_DESTROYED",
+    "ECONNRESET",
+    "EPIPE",
+    "ETIMEDOUT",
+    //* admin_shutdown, crash_shutdown, idle_in_transaction_session_timeout, idle_session_timeout.
+    "57P01",
+    "57P02",
+    "25P03",
+    "57P05",
+    silent,
+    lost,
+    stalled,
+  ]);
+  //* disk_full, io_error, and read_only_sql_transaction, which a server answers that was demoted to a replica.
+  static readonly #unwritable = new Set(["53100", "58030", "25006"]);
+  //* lock_not_available: a `lock_timeout` the connection URL sets.
+  static readonly #lockTimeout = "55P03";
+
+  //* character_not_in_repertoire and untranslatable_character: a NUL bound as text, or written `\u0000` in jsonb.
+  static readonly #unstorableText = new Set(["22021", "22P05"]);
+
+  /** No connection could be made, so the next one asked for now would fail as well. */
+  static isAway(error: unknown) {
+    return PostgresFailure.#noConnection.has(PostgresFailure.#codeOf(error));
+  }
+
+  /** The connection that carried the statement is over, and with it any transaction open on it. */
+  static isCut(error: unknown) {
+    return PostgresFailure.#cut.has(PostgresFailure.#codeOf(error));
+  }
+
+  /** The pool threw the connection away. */
+  static isDiscarded(error: unknown) {
+    return PostgresFailure.#codeOf(error) === "CONNECTION_DESTROYED";
+  }
+
+  static silence(ms: number) {
+    const text = `Postgres has answered nothing for ${ms / 1000} s, not even a login`;
+    return new AkanError(silent, text, { statusCode: 503 });
+  }
+
+  static starvation(ms: number) {
+    const text = `The pooler has had no connection to Postgres for anything asked in ${ms / 1000} s`;
+    return new AkanError(silent, text, { statusCode: 503 });
+  }
+
+  static lost() {
+    const text = "Postgres works on nothing for this connection, whose answer is still owed: the connection is lost";
+    return new AkanError(lost, text, { statusCode: 503 });
+  }
+
+  static stall(seconds: number) {
+    const text = `Postgres has saved nothing for ${Math.round(seconds)} s: its disk or its synchronous replica does not answer`;
+    return new AkanError(stalled, text, { statusCode: 503 });
+  }
+
+  /** What a write is told while Postgres saves nothing: it was not sent. */
+  static unwritable(cause: unknown) {
+    const text = "The database saves nothing at the moment, so nothing was written";
+    return new DatabaseUnavailableError("databaseUnwritable", text, { cause, seconds: 5 });
+  }
+
+  /** It came from Postgres, not from the way there. */
+  static isAnswer(error: unknown) {
+    return (error as { name?: unknown } | null)?.name === "PostgresError";
+  }
+
+  /** Postgres gives out no more connections. Those already open are served on. */
+  static isFull(error: unknown) {
+    return PostgresFailure.#codeOf(error) === PostgresFailure.#full;
+  }
+
+  /** `error` as the refusal it stands for, or itself. `mayHaveWritten`: it was sent, outside an open transaction. */
+  static of(error: unknown, mayHaveWritten = false): unknown {
+    const code = PostgresFailure.#codeOf(error);
+    const text = error instanceof Error ? error.message : String(error);
+    if (code === PostgresFailure.#lockTimeout)
+      return new DatabaseUnavailableError("databaseLocked", `The database is locked: ${text}`, { cause: error });
+    if (PostgresFailure.#unstorableText.has(code))
+      return new DocumentStoreError("unstorableValue", `Postgres takes no such text: ${text}`, { cause: error });
+    if (PostgresFailure.#unwritable.has(code))
+      return new DatabaseUnavailableError("databaseUnwritable", `The database cannot save: ${text}`, {
+        cause: error,
+        seconds: 5,
+      });
+    if (PostgresFailure.isCut(error) && mayHaveWritten)
+      return new DatabaseUnavailableError(
+        "databaseUnanswered",
+        `The database's connection ended before it answered, so the write may or may not be stored: ${text}`,
+        { cause: error },
+      );
+    if (PostgresFailure.isCut(error) || PostgresFailure.isAway(error) || PostgresFailure.isFull(error))
+      return new DatabaseUnavailableError("databaseUnreachable", `The database cannot be reached: ${text}`, {
+        cause: error,
+      });
+    return error;
+  }
+
+  static #codeOf(error: unknown) {
+    return String((error as { code?: unknown } | null)?.code ?? "");
+  }
+}

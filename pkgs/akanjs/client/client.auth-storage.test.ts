@@ -4,6 +4,7 @@ import { legacyAuthTokenKey } from "../common/authCookie";
 import { bearerTokenOf } from "../common/bearerTokenOf";
 import { CookieJar } from "../common/cookieJar";
 import { interpolateTranslation } from "../common/interpolateTranslation";
+import { isRecord } from "../common/isRecord";
 import { decodeJwtPayload } from "../common/jwtDecode";
 import { pathGetLoose } from "../common/objectPath";
 
@@ -71,6 +72,7 @@ beforeAll(async () => {
     Logger: { log: () => undefined, verbose: () => undefined, warn: () => undefined, error: () => undefined },
     bearerTokenOf,
     decodeJwtPayload,
+    isRecord,
     legacyAuthTokenKey,
     authTokenKey: authToken.authTokenKey,
     isOwnAuthToken: authToken.isOwnAuthToken,
@@ -907,5 +909,104 @@ describe("duplicated session cookies", () => {
 
     expect(fetchJwtCalls).toEqual([]);
     expect(cookieWrites).toEqual([]);
+  });
+});
+
+describe("the account of every tab", () => {
+  type CookieModule = typeof import("./cookie");
+  const account = (id: string, issuedAt: number, named: Record<string, unknown> = {}) =>
+    makeJwt({ appName: "test-app", environment: "debug", self: { id, ...named }, iat: issuedAt });
+  const nobody = makeJwt({ appName: "test-app", environment: "debug" });
+  //* Two copies of the module over one jar and one store, as two tabs of an origin are; `fetch` is the second tab's.
+  const openTabs = async (tag: string, jwt: string, cookie = authTokenKey()) => {
+    installBrowserGlobals(`${cookie}=${jwt}`);
+    const page = new EventTarget();
+    Object.defineProperty(globalThis, "window", { value: page, configurable: true });
+    Object.defineProperty(globalThis, "localStorage", {
+      value: {
+        getItem: (key: string) => localStore.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          localStore.set(key, value);
+          page.dispatchEvent(Object.assign(new Event("storage"), { key, newValue: value, storageArea: localStorage }));
+        },
+        removeItem: (key: string) => {
+          localStore.delete(key);
+          page.dispatchEvent(Object.assign(new Event("storage"), { key, newValue: null, storageArea: localStorage }));
+        },
+      },
+      configurable: true,
+    });
+    const [acting, other] = (await Promise.all([import(`./cookie.ts?a-${tag}`), import(`./cookie.ts?b-${tag}`)])) as [
+      CookieModule,
+      CookieModule,
+    ];
+    acting.initAuth();
+    other.initAuth();
+    const moved: number[] = [];
+    const heard: boolean[] = [];
+    page.addEventListener("akan:auth", (event) => heard.push((event as WindowEventMap["akan:auth"]).detail.fromTab));
+    const leave = other.followTabAccount(() => moved.push(moved.length));
+    const act = async (run: (tab: CookieModule) => void, sent: string | null = jwt) => {
+      run(acting);
+      fetchState.jwt = sent;
+      socketState.state = "open";
+      socketState.handshakes = 0;
+      await Bun.sleep(30);
+      return { moved: moved.length, jwt: fetchState.jwt as string | null, handshakes: socketState.handshakes };
+    };
+    return { act, page, moved, heard, leave };
+  };
+  afterEach(() => {
+    Object.defineProperty(globalThis, "window", { value: undefined, configurable: true });
+  });
+
+  test("signing out in one tab signs out the others, their sockets included", async () => {
+    const dropped = await openTabs("drop", account("u1", 1));
+    expect(await dropped.act((tab) => tab.resetAuth())).toEqual({ moved: 1, jwt: null, handshakes: 1 });
+    dropped.leave();
+
+    const swapped = await openTabs("swap", account("u1", 1));
+    expect(await swapped.act((tab) => tab.setAuth({ jwt: nobody }))).toEqual({ moved: 1, jwt: nobody, handshakes: 1 });
+    swapped.leave();
+    //* The tab that acted hears of itself first, the one that followed that another tab moved it.
+    expect(swapped.heard).toEqual([false, true]);
+    expect([...localStore.keys()].filter((key) => key.startsWith("akan:account"))).toEqual([]);
+  });
+
+  test("resetAuth gives up a socket whose handshake carried a session no script holds", async () => {
+    installBrowserGlobals(`${sessionCookie.SessionCookie.claimsKey()}=${account("u1", 1)}`);
+    const { resetAuth } = await import("./cookie");
+    socketState.state = "open";
+    resetAuth();
+    expect(socketState.handshakes).toBe(1);
+  });
+
+  test("a tab whose session only the server holds follows a sign-out too", async () => {
+    const tabs = await openTabs("held", account("u1", 1), sessionCookie.SessionCookie.claimsKey());
+    fetchState.jwt = null;
+    expect(await tabs.act((tab) => tab.resetAuth(), null)).toEqual({ moved: 1, jwt: null, handshakes: 1 });
+    tabs.leave();
+  });
+
+  test("a token refresh in one tab moves no other tab", async () => {
+    const tabs = await openTabs("refresh", account("u1", 1));
+    expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u1", 2) }))).toMatchObject({ moved: 0, handshakes: 0 });
+    expect(tabs.heard).toEqual([false]);
+    const renamed = account("u1", 3, { nickname: "new name", roles: ["user", "editor"] });
+    expect(await tabs.act((tab) => tab.setAuth({ jwt: renamed }))).toMatchObject({ moved: 0, handshakes: 0 });
+    expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u2", 4) }))).toMatchObject({ moved: 1, handshakes: 1 });
+    tabs.leave();
+  });
+
+  test("a page back from the back/forward cache follows a sign-out it was not told of", async () => {
+    const tabs = await openTabs("bfcache", account("u1", 1));
+    documentCookies.clear();
+    tabs.page.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
+    await Bun.sleep(30);
+    expect(tabs.moved).toHaveLength(0);
+    tabs.page.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await Bun.sleep(30);
+    expect([tabs.moved.length, fetchState.jwt]).toEqual([1, null]);
+    tabs.leave();
   });
 });

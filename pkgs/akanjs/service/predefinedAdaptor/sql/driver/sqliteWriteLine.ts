@@ -1,0 +1,154 @@
+import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
+
+export interface SqliteWriteLineOptions {
+  /** How long a statement waits for a lock another process holds. */
+  patienceMs: number;
+  /** Told every ten seconds of a wait that long, which only preparing the tables may take. */
+  onLongWait?: (waitedMs: number) => void;
+}
+
+export interface SqliteWait {
+  askedAt: number;
+  owner?: object;
+  /** Waits this long even while the tables are prepared. */
+  patienceMs?: number;
+}
+
+/**
+ * Who writes to a SQLite file next: this process one at a time and in the order asked, and all of it behind a lock
+ * another process holds. SQLite's own `busy_timeout` stays 0, as it sleeps on the thread every request runs on.
+ */
+export class SqliteWriteLine {
+  static readonly #lookEveryMs = 1;
+  //? Between two transactions the lock is free for microseconds, which a process that looks every millisecond misses.
+  static readonly #gapMs = 2;
+  static readonly #gapAfterMs = 100;
+  //? A waiter looks every millisecond, so a longer gap means nobody waited and the lock is another one.
+  static readonly #sameLockMs = 250;
+  static readonly #longWaitMs = 10_000;
+  //? An index built over a large table holds the lock for minutes, and the replicas starting beside it need it too.
+  static readonly #preparingPatienceMs = 5 * 60_000;
+  readonly #patienceMs: number;
+  readonly #onLongWait: (waitedMs: number) => void;
+  #tail: Promise<void> = Promise.resolve();
+  #length = 0;
+  #holder: object | null = null;
+  #heldMs = 0;
+  #freeSince = 0;
+  #lockedSince: number | null = null;
+  #lockedAt = 0;
+  #preparing = 0;
+
+  constructor({ patienceMs, onLongWait = () => undefined }: SqliteWriteLineOptions) {
+    this.#patienceMs = patienceMs;
+    this.#onLongWait = onLongWait;
+  }
+
+  /** SQLite refused the statement whole, so it may run again. An open transaction it was sent in stays open. */
+  static isLocked(error: unknown): boolean {
+    return String((error as { code?: unknown } | null)?.code ?? "").startsWith("SQLITE_BUSY");
+  }
+
+  /** What `owner` waits for before it may write; `null` when it may now. */
+  turn(owner?: object): Promise<void> | null {
+    return this.#holder && this.#holder !== owner ? this.#tail : null;
+  }
+
+  /** Runs `run` once everyone who asked before is done, with every other write in this process behind it. */
+  async hold<T>(owner: object, run: () => Promise<T>): Promise<T> {
+    const previous = this.#tail;
+    const done = Promise.withResolvers<void>();
+    this.#tail = done.promise;
+    if (this.#length++) await previous;
+    this.#holder = owner;
+    const isBackToBack = performance.now() - this.#freeSince < SqliteWriteLine.#gapMs;
+    if (!isBackToBack) this.#heldMs = 0;
+    else if (this.#heldMs > SqliteWriteLine.#gapAfterMs) {
+      await Bun.sleep(SqliteWriteLine.#gapMs);
+      this.#heldMs = 0;
+    }
+    const heldSince = performance.now();
+    try {
+      return await run();
+    } finally {
+      this.#freeSince = performance.now();
+      this.#heldMs += this.#freeSince - heldSince;
+      this.#holder = null;
+      this.#length--;
+      done.resolve();
+    }
+  }
+
+  /** Runs `write`: `null` when that was now, or a promise that settles once another process's lock let it. */
+  run(write: () => unknown, wait: SqliteWait): Promise<unknown> | null {
+    try {
+      write();
+      return null;
+    } catch (error) {
+      if (!SqliteWriteLine.isLocked(error)) throw error;
+      return this.outwait(write, wait);
+    }
+  }
+
+  /** Writes as soon as no other process's lock is in the way: next in line, or in the transaction that holds it. */
+  async outwait<T>(attempt: () => T, { owner, ...waiting }: SqliteWait): Promise<T> {
+    if (owner && owner === this.#holder) return await this.#retry(attempt, waiting);
+    return await this.hold({}, async () => await this.#retry(attempt, waiting));
+  }
+
+  /** A read waits for a lock only under a rollback journal, while another process commits, and beside other reads. */
+  async outwaitRead<T>(attempt: () => T, askedAt = performance.now()): Promise<T> {
+    return await this.#repeat(attempt, () => performance.now() - askedAt);
+  }
+
+  /** Waits as long as another process may take to prepare the same tables, for all that `run` writes. */
+  async preparing<T>(run: () => Promise<T>): Promise<T> {
+    this.#preparing++;
+    try {
+      return await run();
+    } finally {
+      this.#preparing--;
+    }
+  }
+
+  async #retry<T>(attempt: () => T, { askedAt, patienceMs }: SqliteWait): Promise<T> {
+    const waitedMsOf = () => {
+      const now = performance.now();
+      if (this.#lockedSince === null || now - this.#lockedAt > SqliteWriteLine.#sameLockMs) this.#lockedSince = now;
+      this.#lockedAt = now;
+      return now - Math.max(askedAt, this.#lockedSince);
+    };
+    const result = await this.#repeat(attempt, waitedMsOf, patienceMs);
+    this.#lockedSince = null;
+    return result;
+  }
+
+  async #repeat<T>(attempt: () => T, waitedMsOf: () => number, patienceMs?: number): Promise<T> {
+    for (let told = 0; ;) {
+      try {
+        return attempt();
+      } catch (error) {
+        if (!SqliteWriteLine.isLocked(error)) throw error;
+        const waitedMs = waitedMsOf();
+        if (waitedMs >= (patienceMs ?? this.#patience)) throw SqliteWriteLine.#gaveUp(waitedMs, error);
+        if (waitedMs >= (told + 1) * SqliteWriteLine.#longWaitMs) {
+          told++;
+          this.#onLongWait(waitedMs);
+        }
+      }
+      await Bun.sleep(SqliteWriteLine.#lookEveryMs);
+    }
+  }
+
+  get #patience() {
+    return this.#preparing ? Math.max(SqliteWriteLine.#preparingPatienceMs, this.#patienceMs) : this.#patienceMs;
+  }
+
+  static #gaveUp(waitedMs: number, cause: unknown) {
+    return new DatabaseUnavailableError(
+      "databaseLocked",
+      `The database is locked: another process has held it for ${(waitedMs / 1000).toFixed(1)} s, so the statement was not run`,
+      { cause },
+    );
+  }
+}

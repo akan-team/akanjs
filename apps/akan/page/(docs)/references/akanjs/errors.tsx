@@ -109,8 +109,8 @@ export default page()
       {
         name: "503",
         desc: l.trans({
-          en: "The server cannot answer right now, as while it restarts. Retry in a moment.",
-          ko: "재시작 중일 때처럼 서버가 지금은 답하지 못합니다. 잠시 뒤 재시도합니다.",
+          en: "The server or its database is away. Retry after `Retry-After`; without it a mutation may be half done.",
+          ko: "서버나 데이터베이스가 잠시 없습니다. `Retry-After` 뒤에 재시도하고, 없으면 쓰기가 일부 남았을 수 있습니다.",
         }),
       },
       {
@@ -218,8 +218,8 @@ export default page()
           ko: "live 목록이 서버가 따라가는 live room 수를 넘겨 요청했습니다. `data`에 `limit`과 세는 단위 `per`가 있습니다.",
         }),
         does: l.trans({
-          en: "The client stops updating that list live and does not retry. Reload for the latest, or open fewer live lists.",
-          ko: "client는 그 목록의 실시간 갱신을 멈추고 재시도하지 않습니다. 새로고침하거나 live 목록을 덜 엽니다.",
+          en: "A new list is not live: reload, or open fewer live lists. One that was live before a reconnect is asked for again.",
+          ko: "새 목록은 실시간으로 갱신되지 않습니다. 새로고침하거나 live 목록을 덜 엽니다. 재연결 전에 실시간이던 목록은 다시 요청합니다.",
         }),
       },
       {

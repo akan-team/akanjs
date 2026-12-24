@@ -4,6 +4,7 @@ import type { Redis } from "ioredis";
 import { ConformanceEnv } from "../../test/conformance";
 import type { AkanJob } from "../ipcTypes";
 import { BullQueue, type QueueAdaptor } from "./queue.adaptor";
+import { RedisLink } from "./redisLink";
 import { SolidQueue } from "./solidQueue.adaptor";
 import { getSolidConfig } from "./solidSqlite";
 
@@ -47,7 +48,7 @@ const openQueue = async (kind: QueueKind, location: string, { leaseMs = 30_000 }
   const client: Redis = new Redis(ConformanceEnv.url("redis") as string, { lazyConnect: true });
   await client.connect();
   const queue = new BullQueue();
-  Object.assign(queue, { redis: client, prefix: location });
+  Object.assign(queue, { redis: client, link: new RedisLink(client, queue.logger), prefix: location });
   await queue.onInit();
   return {
     queue,
@@ -249,7 +250,7 @@ for (const kind of kinds) {
       const rescued: string[] = [];
       await dead.registerProcessQueue("mail", ["stuck"], { attempts: 2 });
       //? A claim nothing runs is what a dead process leaves: a live one renews the lease for as long as its job runs.
-      if (!(dead instanceof SolidQueue) || !dead.claimJob("mail")) throw new Error("the job was not claimed");
+      if (!(dead instanceof SolidQueue) || !(await dead.claimJob("mail"))) throw new Error("the job was not claimed");
       rescuer.registerProcessWorker("mail", async (job: AkanJob) => {
         rescued.push(job.id);
       });

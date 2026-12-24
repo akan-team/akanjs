@@ -8,12 +8,13 @@ import { CrossSiteGuard } from "./CrossSiteGuard";
 import { EndpointCache } from "./endpointCache";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { EndpointIdempotency } from "./endpointIdempotency";
-import type { EndpointInfo, EndpointType, InternalArgInfo } from "./endpointInfo";
+import type { EndpointInfo, EndpointType } from "./endpointInfo";
 import { EndpointRateLimit } from "./endpointRateLimit";
 import { Exception, isExceptionLike } from "./exception";
 import { type GuardCls, guardOf, type GuardScope } from "./guard";
 import { HttpExecutionContext } from "./httpExecutionContext";
 import { HttpPeer } from "./httpPeer";
+import { InternalArgValues } from "./internalArgValues";
 import { LiveReadCursor } from "./liveReadCursor";
 import type { MiddlewareCls } from "./middleware";
 import { MiddlewareChain } from "./middlewareChain";
@@ -33,16 +34,6 @@ export type SignalTransportType = "http" | "websocket";
 export type HttpPeerResolver = (req: Request) => { address: string; port: number } | null | undefined;
 
 const httpEndpointTypes = new Set<EndpointType>(["query", "mutation"]);
-
-const resolveInternalArgs = async (context: SignalContext, infos: InternalArgInfo<boolean>[]): Promise<unknown[]> =>
-  await Promise.all(
-    infos.map((arg) => {
-      const argValue = new arg.argRef().getArg(context) ?? null;
-      if (argValue === null && !arg.option?.nullable)
-        throw new Exception.Unauthorized(`Internal Argument ${arg.argRef.name} is required`);
-      return argValue;
-    }),
-  );
 
 interface SignalContextOption<Ctx, Env extends BackendEnv> {
   endpointInfo: EndpointInfo;
@@ -164,9 +155,10 @@ export class SignalContext<
   }
   /**
    * Re-checks the guards of a subscribed room outside a request; only global middlewares (account resolution) run. On
-   * a fresh context, so a guard that memoizes per context cannot replay the verdict it gave at subscribe.
+   * a fresh context, so a guard that memoizes per context cannot replay the verdict it gave at subscribe. `failOpen`
+   * passes a guard that failed (a 5xx, such as a database that is away) rather than refused.
    */
-  async authorize(): Promise<boolean> {
+  async authorize({ failOpen = false }: { failOpen?: boolean } = {}): Promise<boolean> {
     const fresh = new SignalContext<Ctx, Env>(this.key, this.#request, {
       ...this.#option,
       ctx: undefined,
@@ -176,8 +168,8 @@ export class SignalContext<
     try {
       await fresh.#withMiddleware(async () => await fresh.#checkGuards(), { endpointMiddlewares: false })();
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      return failOpen && SignalFailure.statusOf(error) >= 500;
     }
   }
   /**
@@ -248,6 +240,15 @@ export class SignalContext<
     return this.trace?.mode === "full" && (this.trace.aggregated || this.trace.debugSev !== null);
   }
   async #exec() {
+    const handler = { hasBegun: false };
+    try {
+      return await this.#answer(handler);
+    } catch (error) {
+      if (handler.hasBegun && this.endpointInfo.type === "mutation") SignalFailure.notePartlyDone(error);
+      throw error;
+    }
+  }
+  async #answer(handler: { hasBegun: boolean }) {
     if (this.endpointInfo.lacksExec) throw new Exception.Error("Exec function is not set");
     const coreExec = async (passesAnswer: boolean) => {
       const admitting = EndpointRateLimit.admit(this, "account");
@@ -264,11 +265,14 @@ export class SignalContext<
       if (this.#spanned) await traceSpan("resourceGuards", () => this.#checkGuards("resource"));
       else await this.#checkGuards("resource");
       const { internalArgs, defaultArgs } = this.endpointInfo;
-      if (internalArgs.length > 0) this.internalArgs = await resolveInternalArgs(this, internalArgs);
+      if (internalArgs.length > 0) this.internalArgs = await InternalArgValues.resolve(this, internalArgs);
       const execArgs = [...this.args, ...this.internalArgs];
-      if (defaultArgs.length > 0) execArgs.push(...(await resolveInternalArgs(this, defaultArgs)));
+      if (defaultArgs.length > 0) execArgs.push(...(await InternalArgValues.resolve(this, defaultArgs)));
       const rowExec = passesAnswer && !this.#spanned ? RowAnswer.execOf(this) : null;
-      const handle = async () => await (rowExec ?? this.endpointInfo.execFn)?.call(this.adaptor, ...execArgs);
+      const handle = async () => {
+        handler.hasBegun = true;
+        return await (rowExec ?? this.endpointInfo.execFn)?.call(this.adaptor, ...execArgs);
+      };
       const traced = this.#spanned ? () => traceSpan("handler", handle) : handle;
       const run = ByteStreamAnswer.declares(this.endpointInfo)
         ? async () => await ByteStreamAnswer.open(this, await traced())

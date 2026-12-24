@@ -74,6 +74,7 @@ export {
   startAkanConsole,
 } from "./console";
 export { StageFailedError } from "./di/stageFailedError";
+export type { StartProblem } from "./di/startCheck";
 export type { HostedAppSpec } from "./hosted/hostedApp";
 export { HostedAppError, type HostedAppErrorCode } from "./hosted/hostedAppError";
 export type { HostedAdmission } from "./hosted/hostedAppRelay";

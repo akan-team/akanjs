@@ -34,6 +34,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       "Email addresses the user proved after signing up, besides the account ID",
       "가입한 뒤에 유저가 인증한 이메일 주소. 아이디와 별개다",
     ]),
+    appleRefreshToken: t(["Apple Refresh Token", "Apple 갱신 토큰"]).desc([
+      "Refresh token of the latest Sign in with Apple, revoked at Apple when the account is removed",
+      "마지막 Apple 로그인의 갱신 토큰. 계정을 삭제하면 Apple에서 철회한다",
+    ]),
     roles: t(["Roles", "권한"]).desc(["Authorized roles of the user", "유저의 권한"]),
     playing: t(["Playing", "플레이 중"]).desc(["Services that the user is playing", "유저가 플레이 중인 서비스"]),
     isOnline: t(["Is Online", "온라인 상태"]).desc(["Online status of the user", "유저의 온라인 상태"]),
@@ -588,6 +592,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       .desc(["Refresh JWT", "JWT 갱신"])
       .arg((t) => ({
         refreshToken: t(["Refresh Token", "리프레시 토큰"]).desc(["Refresh Token", "리프레시 토큰"]),
+        attemptId: t(["Attempt ID", "시도 ID"]).desc([
+          "Random id repeated until this refresh is answered",
+          "이 갱신이 응답받을 때까지 되풀이해 보내는 임의의 ID",
+        ]),
       })),
   }))
   .error({
@@ -644,6 +652,8 @@ export const dictionary = modelDictionary(["en", "ko"])
     noAccountIdInUser: ["No accountId in this user", "이 유저에 아이디가 없습니다"],
     invalidAccountId: ["Invalid accountId", "유효하지 않은 아이디입니다"],
     signupAccountIdNotEmail: ["Sign up with an email address", "이메일 주소로 가입해야 합니다."],
+    signupNotAllowed: ["You cannot sign up here with this account", "이 계정으로는 가입할 수 없습니다"],
+    memberSsoNotAllowed: ["Members cannot sign in with {ssoType}", "회원은 {ssoType} 로그인을 쓸 수 없습니다"],
     noPasswordInUser: ["No password in this user", "이 유저에 비밀번호가 없습니다"],
     noSsoTypeInUser: ["No ssoType in this user", "이 유저에 해당 SSO 유형이 없습니다"],
     ssoCallbackSchemeNotAllowed: [
@@ -776,7 +786,7 @@ export const dictionary = modelDictionary(["en", "ko"])
     setNewPassword: ["Set password", "비밀번호 설정"],
     deleteLoading: ["Deleting...", "삭제중..."],
     deleteSuccess: ["Deleted", "삭제되었습니다."],
-    leaveSuccess: ["Leaved", "탈퇴되었습니다."],
+    leaveSuccess: ["Your account has been deleted.", "탈퇴되었습니다."],
     noUserWithPhoneError: [
       "No user with the phone number exists.",
       "해당 휴대폰 번호를 가진 사용자가 존재하지 않습니다.",

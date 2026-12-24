@@ -125,7 +125,7 @@ interface Column {
     responsive?: InsetBreakpoint[];
 }
 
-interface DatePickerProps {
+interface DatePickerProps extends ControlNameProps {
     className?: string;
     value?: Dayjs | null;
     onChange: (value: Dayjs | null) => void;
@@ -154,6 +154,7 @@ interface DropdownProps {
     dropdownClassName?: string;
     align?: "end" | "start";
     namespace?: string;
+    "aria-label"?: string;
 }
 
 type EmailProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "type" | "value"> & {
@@ -245,9 +246,10 @@ interface ModalProps extends ModalSurfaceProps {
     bodyClassName?: string;
     children?: ReactNode;
     confirmClose?: boolean;
+    "aria-label"?: string;
 }
 
-interface MultiProps {
+interface MultiProps extends ControlNameProps {
     className?: string;
     btnClassName?: string;
     items: number[] | string[] | {
@@ -295,6 +297,7 @@ interface PaginationProps {
         activePageNumClassName?: string;
         pageNumClassName?: string;
     };
+    "aria-label"?: string;
 }
 
 type PasswordProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "type" | "value"> & {
@@ -332,7 +335,7 @@ interface ProgressBarProps {
     max: number;
 }
 
-interface RadioProps {
+interface RadioProps extends ControlNameProps {
     value: null | number | string;
     className?: string;
     disabled?: boolean;
@@ -340,7 +343,7 @@ interface RadioProps {
     onChange: (value: null | number | string, idx: number) => void;
 }
 
-interface RangePickerProps {
+interface RangePickerProps extends ControlNameProps {
     className?: string;
     value: [
         Dayjs | null,
@@ -354,7 +357,7 @@ interface RangePickerProps {
     disabledDate?: (date: Dayjs) => boolean | null | undefined;
 }
 
-interface SelectProps<T extends boolean | null | number | string | undefined, Multiple extends boolean = false, Searchable extends boolean = false, Option extends Options<T> = Options<T>> {
+interface SelectProps<T extends boolean | null | number | string | undefined, Multiple extends boolean = false, Searchable extends boolean = false, Option extends Options<T> = Options<T>> extends ControlNameProps {
     label?: ReactNode;
     desc?: ReactNode;
     labelClassName?: string;
@@ -424,7 +427,7 @@ type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange
     onPressEscape?: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
 };
 
-interface TimePickerProps {
+interface TimePickerProps extends ControlNameProps {
     className?: string;
     value: Dayjs | null;
     onChange: (value: Dayjs) => void;
@@ -432,7 +435,7 @@ interface TimePickerProps {
     disabledDate?: (date: Dayjs) => boolean | null | undefined;
 }
 
-interface ToggleSelectProps<I extends boolean | null | number | string> {
+interface ToggleSelectProps<I extends boolean | null | number | string> extends ControlNameProps {
     className?: string;
     btnClassName?: string;
     items: number[] | string[] | {

@@ -174,6 +174,8 @@ Deploying multiple: docker compose on one host
 
 **Keep the SQLite file on the host's local disk.** The `app-data` volume must live on the host's own filesystem, not on NFS.
 
+**One process writes at a time.** A write waits for another process's transaction while the server goes on answering. Past `database.sqlite.busyTimeoutMs` (5 seconds) nothing is written and the call answers 503 `databaseLocked` with `Retry-After`.
+
 **Uploads share a volume too.** `app-files` is mounted at `/workspace/local` in every replica, which `AKAN_STORAGE_SHARED` declares.
 
 Deploying cluster: the Kubernetes chart
@@ -182,7 +184,31 @@ The chart in `infra/app` runs a branch in `cluster` when that branch's values sa
 
 **single is unchanged.** It always runs one pod on its SQLite volume, because that ReadWriteOnce volume cannot be mounted by a second pod.
 
-**Tune Postgres in its URL.** Pool size, SSL and prepared statements ride the query string: `?max=20&ssl=require`, and `prepare=false` behind a PgBouncer in transaction mode.
+**Tune Postgres in its URL.** Pool size and SSL ride the query string: `?max=20&ssl=require`.
+
+**PgBouncer in transaction mode works as it is.** The server notices a pooler at boot and sends statements unprepared; `prepare=true` in the URL prepares them where the pooler tracks them. When the pooler has no connection to give for 60 seconds, calls answer 503 (`database.postgres.poolerTimeoutMs`). `POSTGRES_INSIGHT_URL` must reach Postgres itself.
+
+**Postgres may go away and come back.** While it refuses connections, calls that need it answer 503 `databaseUnreachable` with `Retry-After` at once, and the server finds it again by itself. A write whose connection ended before the answer is `databaseUnanswered`: it may be stored, so look before you send it again.
+
+**A Postgres that hangs counts as away.** After 15 seconds without any answer, not even to a new login, waiting calls answer 503. A long statement or a lock wait is left alone while logins are answered. `database.postgres.hangTimeoutMs` sets the time; `0` waits without end. A single connection a firewall dropped silently is replaced within about 10 seconds.
+
+**A disk that is full or hangs stops writes, not reads.** Writes answer 503 `databaseUnwritable`: at once when the disk is full, after 15 seconds when Postgres answers but saves nothing. They go through again once it saves, without a restart, and the log notes both. The health check stays green, since a restart would not help: watch for `databaseUnwritable`.
+
+When Redis is away
+
+In multiple and cluster, a server lives through a Redis that is gone, restarts or hangs. A call waits up to 3 seconds for it; after that, what needs Redis is answered at once until it is back:
+
+**A cached answer is worked out again.** An endpoint with `cache` runs as if nothing were cached, and one with `idempotency` runs without its claim.
+
+**A rate limit is counted by each process.** Callers are let in up to the limit once per process, not once in all, so an outage loosens a limit and never locks people out.
+
+**A job or your own cache call is refused.** It answers 503 `databaseUnreachable` with `Retry-After` when nothing was stored, and `databaseUnanswered` when it was sent and may be.
+
+**Live subscriptions catch up.** Events between servers stop while Redis is away, and every subscribed client is told to read again once it is back.
+
+**A job can run twice.** One that is running when Redis stays away for more than about 30 seconds is handed out again afterwards, so write a job so that a second run does no harm.
+
+**Let Redis keep its data.** Waiting jobs live only there: run it with `--appendonly yes` on a volume and `--maxmemory-policy noeviction`.
 
 Uploaded files
 

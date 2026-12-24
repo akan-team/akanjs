@@ -101,6 +101,8 @@ Declare `.live()` on the slice that feeds the list:
 
 **Saving is enough for the list.** Every document create, update and remove reaches each open list, so `messageAdded` is only for other listeners.
 
+**The order holds.** A row whose sorted value changed moves to its new place, and one from a later page comes in when it belongs above the last row shown.
+
 **Query-level writes are not seen.** `update<Filter>`, `remove<Filter>`, `updateById` and `removeById` fire no hooks, so they never reach a live list.
 
 **The room uses the slice's guards.** A live room delivers the same rows the list would, so name the guards on `init()`.

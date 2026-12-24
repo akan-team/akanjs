@@ -1,4 +1,5 @@
 import { AbortSignals, hasErrKey, Logger } from "akanjs/common";
+import { markAnswered } from "../common/answeredFailure";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import type { ActionOwner } from "./actionTag";
 
@@ -16,7 +17,10 @@ export class StoreDispatch {
   run(actionKey: string, args: unknown[]): Promise<void> {
     const dispatched = new Promise<void>((resolve, reject) => {
       this.#call(actionKey, args).then(resolve, (error: unknown) => {
-        if (this.#answer(actionKey, error, args)) void dispatched.catch(() => undefined);
+        if (this.#answer(actionKey, error, args)) {
+          void dispatched.catch(() => undefined);
+          markAnswered(error);
+        }
         reject(error);
       });
     });
@@ -30,8 +34,8 @@ export class StoreDispatch {
     Logger.verbose(`=> ${actionKey} action dispatched (${Date.now() - start}ms)`);
   }
 
-  //? True once the failure is dealt with, so a caller that drops the promise leaves no unhandled rejection; an untyped
-  //? error is a bug in the action, and the page's error reports hear of it only through one.
+  //? True once the failure is dealt with, so a caller that drops the promise, or awaits it and catches nothing, leaves
+  //? no uncaught error; an untyped error is a bug in the action, and the page's error reports hear of it only through one.
   #answer(actionKey: string, error: unknown, args: unknown[]) {
     const message = error instanceof Error ? error.message : String(error);
     if (this.#owners.get(actionKey)?.silent === true || AbortSignals.isAbortOf(error, args)) {

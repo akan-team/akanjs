@@ -365,6 +365,7 @@ export interface Endpoint<DictShape extends EndpointDictArgShape = Record<never,
 export interface EndpointArgProps<Optional extends boolean = false> {
     nullable?: Optional;
     example?: Dayjs | boolean | number | string;
+    maxItems?: number;
 }
 
 export type EndpointBuilder<SrvModule extends ServiceModel = ServiceModel> = (builder: BuildEndpoint<SrvModule>) => {
@@ -1430,6 +1431,7 @@ export interface SerializedArg {
     example?: Date | boolean | number | string;
     enum?: string;
     oneOf?: (number | string)[];
+    maxItems?: number;
     ref?: string;
 }
 
@@ -1553,7 +1555,9 @@ export declare class SignalContext<Ctx extends HttpExecutionContext | WebSocketE
     isBodyReadFailure(error: unknown): boolean;
     get args(): unknown[];
     set args(args: unknown[]);
-    authorize(): Promise<boolean>;
+    authorize({ failOpen }?: {
+        failOpen?: boolean;
+    }): Promise<boolean>;
     canListForAccount(): Promise<boolean>;
     static setHttpPeerResolver(resolve: HttpPeerResolver | null): void;
     exec(): Promise<unknown>;
@@ -1583,12 +1587,13 @@ export type SignalContractErrorCode = "bytesThroughAny" | "invalidStream" | "noH
 export declare class SignalDeclarationError extends AkanError<SignalDeclarationErrorCode> {
 }
 
-export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgType" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
+export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgOption" | "invalidArgType" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
 
 export declare class SignalFailure {
     static readonly message = "Internal Server Error";
     static get detailed(): boolean;
     static reset(): void;
+    static notePartlyDone(error: unknown): void;
     static statusOf(error: unknown): number;
     static logAttrs(error: unknown): LogAttrs;
     static generalized(error: unknown): {
@@ -1916,6 +1921,7 @@ export declare class WebSocketExecutionContext<Appended = unknown> {
     makeResponse(result: unknown, endpointInfo: EndpointInfo): Response;
     on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
     off: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
+    succeed(before: WebSocketExecutionContext): void;
 }
 
 export type WebsocketAuthAck = {
@@ -1943,6 +1949,7 @@ export type WebsocketReqData = {
     since?: WebsocketRoomCursor;
     reads?: string[];
     token?: number;
+    rejoin?: boolean;
 };
 
 export type WebsocketResData = WebsocketAuthAck | WebsocketMessageData | WebsocketPublishData | WebsocketResyncData | WebsocketSubscribeAck;

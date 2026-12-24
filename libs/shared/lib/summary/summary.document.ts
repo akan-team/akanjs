@@ -9,6 +9,7 @@ import {
   from,
   getFilterInfoByKey,
   into,
+  type SchemaOf,
 } from "akanjs/document";
 import * as cnst from "../cnst";
 import type * as db from "../db";
@@ -36,6 +37,9 @@ export class SummaryFilter extends from(cnst.Summary, (filter) => ({
 export class Summary extends by(cnst.Summary) {}
 
 export class SummaryModel extends into(Summary, SummaryFilter, cnst.summary, () => ({})) {
+  static override _onSchema(schema: SchemaOf<SummaryModel, Summary>) {
+    schema.index({ removedAt: 1, status: 1, createdAt: 1 }, { name: "summary_status" });
+  }
   static countedFields(): [string, QueryMeta][] {
     return Object.entries(cnst.Summary[FIELD_META])
       .filter(([_, field]) => !!field.meta.queryKey)

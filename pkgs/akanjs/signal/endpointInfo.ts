@@ -35,6 +35,8 @@ export type EndpointType = "query" | "mutation" | "pubsub" | "message";
 export interface EndpointArgProps<Optional extends boolean = false> {
   nullable?: Optional;
   example?: string | number | boolean | Dayjs;
+  /** The most items a list argument takes, 10,000 unless named; nested lists count too, and `Infinity` lifts it. */
+  maxItems?: number;
 }
 export interface InternalArgProps<Optional extends boolean = false> {
   nullable?: Optional;
@@ -115,6 +117,12 @@ export class EndpointInfo<
   ): ArgInfo {
     const [singleArg, arrDepth] = getNonArrayModel(arg as Cls);
     ByteStreamAnswer.refuseArg(name, singleArg);
+    const maxItems = option?.maxItems;
+    if (maxItems !== undefined && (!arrDepth || !(maxItems > 0)))
+      throw new SignalDeclarationError(
+        "invalidArgOption",
+        `"${name}": maxItems is a positive number of items, for a list argument such as [ID]`,
+      );
     const isArgEnum = isEnum(singleArg);
     const argRef = isArgEnum ? (singleArg as EnumInstance).type : singleArg;
     return {

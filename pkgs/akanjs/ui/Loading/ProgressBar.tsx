@@ -1,7 +1,5 @@
-"use client";
-import { useSpring } from "@react-spring/web";
 import { cn } from "akanjs/client";
-import { animated } from "../animated";
+import type { CSSProperties } from "react";
 
 export interface ProgressBarProps {
   className?: string;
@@ -12,7 +10,6 @@ export interface ProgressBarProps {
 // A div track, not `<progress>`: `accent-color` themes only the fill, and no browser rounds the fill.
 export const ProgressBar = ({ className, value, max }: ProgressBarProps) => {
   const percent = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
-  const spring = useSpring({ from: { percent: 0 }, to: { percent } });
   return (
     <div
       aria-valuemax={max}
@@ -21,7 +18,10 @@ export const ProgressBar = ({ className, value, max }: ProgressBarProps) => {
       className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)}
       role="progressbar"
     >
-      <animated.div className="h-full rounded-full bg-primary" style={{ width: spring.percent.to((p) => `${p}%`) }} />
+      <div
+        className="h-full w-(--progress) rounded-full bg-primary transition-[width] duration-500 ease-out motion-reduce:transition-none starting:w-0"
+        style={{ "--progress": `${percent}%` } as CSSProperties}
+      />
     </div>
   );
 };

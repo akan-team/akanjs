@@ -2,7 +2,7 @@ import "../test/registerDom";
 import { beforeAll, describe, expect, mock, test } from "bun:test";
 import type { PageActivity } from "akanjs/client";
 import { act, useState } from "react";
-import { mountAsync, setTestEnv } from "./testHelpers.fixture";
+import { l, mountAsync, setTestEnv } from "./testHelpers.fixture";
 
 let BottomSheet: typeof import("./BottomSheet").BottomSheet;
 let DefaultDropdown: typeof import("./Dropdown").DefaultDropdown;
@@ -10,6 +10,8 @@ let pageActivityContext: typeof import("akanjs/client").pageActivityContext;
 
 beforeAll(async () => {
   setTestEnv("bottomsheettest");
+  const { registerClientRuntime } = await import("akanjs/client");
+  registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), fetch: {} } as never);
   ({ BottomSheet } = await import("./BottomSheet"));
   ({ DefaultDropdown } = await import("./Dropdown"));
   ({ pageActivityContext } = await import("akanjs/client"));

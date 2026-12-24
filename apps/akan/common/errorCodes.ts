@@ -72,7 +72,6 @@ export const errorCodes: ErrorCodeData = {
         "clientComponentOnServer",
         "compressorNotInitialized",
         "consoleDisabled",
-        "databaseLocked",
         "desktopAppRequired",
         "duplicateRegistration",
         "envProfileUnbuilt",
@@ -221,6 +220,7 @@ export const errorCodes: ErrorCodeData = {
       codes: [
         "baseMismatch",
         "handlerAlreadySet",
+        "invalidArgOption",
         "invalidArgType",
         "invalidErrors",
         "invalidStream",
@@ -255,7 +255,14 @@ export const errorCodes: ErrorCodeData = {
       file: "server/hmr/browserScriptError.ts",
     },
     {
-      codes: ["builderUnavailable", "fileGrantUnavailable", "secretStoreUnavailable"],
+      codes: [
+        "builderUnavailable",
+        "fileGrantUnavailable",
+        "postgresLost",
+        "postgresSilent",
+        "postgresStalled",
+        "secretStoreUnavailable",
+      ],
       byStatus: false,
       statusCode: 503,
       error: "AkanError",
@@ -315,6 +322,15 @@ export const errorCodes: ErrorCodeData = {
       forwarded: true,
       wire: false,
       file: "signal/exception.ts",
+    },
+    {
+      codes: ["databaseLocked", "databaseUnanswered", "databaseUnreachable", "databaseUnwritable"],
+      byStatus: false,
+      statusCode: 503,
+      error: "DatabaseUnavailableError",
+      forwarded: false,
+      wire: true,
+      file: "service/databaseUnavailableError.ts",
     },
     {
       codes: [
@@ -917,7 +933,7 @@ export const errorCodes: ErrorCodeData = {
       error: "RscRouteNotFound",
       forwarded: false,
       wire: true,
-      file: "server/browser/rscClient.tsx",
+      file: "server/browser/rscMoveErrors.ts",
     },
     {
       codes: ["rscFetchFailed"],
@@ -935,7 +951,7 @@ export const errorCodes: ErrorCodeData = {
       error: "RscRedirectNavigationStarted",
       forwarded: false,
       wire: true,
-      file: "server/browser/rscClient.tsx",
+      file: "server/browser/rscMoveErrors.ts",
     },
     {
       codes: ["serviceUnavailable"],
@@ -1137,6 +1153,11 @@ export const errorCodes: ErrorCodeData = {
     },
     { key: "base.error.invalidArgument", en: "{name} has an invalid value.", ko: "{name} 값이 올바르지 않습니다." },
     { key: "base.error.requiredArgument", en: "{name} is required.", ko: "{name}은(는) 필수 값입니다." },
+    {
+      key: "base.error.tooManyItems",
+      en: "{name} takes at most {max} items.",
+      ko: "{name}에는 최대 {max}개까지 보낼 수 있습니다.",
+    },
     { key: "base.error.invalidField", en: "{field} has an invalid value.", ko: "{field} 값이 올바르지 않습니다." },
     {
       key: "base.error.documentNotFound",

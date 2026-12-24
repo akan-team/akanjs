@@ -179,8 +179,8 @@ export default page()
       {
         command: "akan verify [app|lib|pkg]",
         desc: l.trans({
-          en: "Syncs, lints with fixes, typechecks and fast-builds what changed in one run, printing only what failed.",
-          ko: "바뀐 것을 한 번에 sync하고, 고치기까지 하는 린트, 타입 검사, 빠른 빌드를 거쳐 실패한 것만 출력합니다.",
+          en: "Syncs, lints with fixes, typechecks, checks that the server can start and fast-builds what changed in one run, printing only what failed.",
+          ko: "바뀐 것을 한 번에 sync하고, 고치기까지 하는 린트, 타입 검사, 서버가 켜질 수 있는지 확인, 빠른 빌드를 거쳐 실패한 것만 출력합니다.",
         }),
       },
       {

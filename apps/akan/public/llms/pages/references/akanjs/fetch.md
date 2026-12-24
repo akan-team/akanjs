@@ -262,7 +262,9 @@ Member
 
 - clone({ origin, jwt, connect, retry, ws }): A copy with the same endpoints, for another origin or user. It keeps this client's default timeout, `retry` policy and WebSocket options, and its own `retry` or `ws` overrides them. `connect` defaults to `true`, except on the server for a clone given an `origin` or a clone of one that points at another origin.
 
-- setTimeout(ms): Budget for calls whose endpoint and caller name none: 30 seconds by default, `false` for no limit. A retried call's tries and the waits between them share that one deadline, so each try gets only the time left.
+- setTimeout(ms): Budget for calls whose endpoint and caller name none: 30 seconds by default, `false` for no limit. A retried call's tries and the waits between them share that one deadline.
+
+- retry.tryTimeout: How long one try waits for its answer to begin: 15 s for a query, or its endpoint's longer `timeout`.
 
 - connect(), disconnect(): Open or close the WebSocket that `pubsub` and `message` endpoints use.
 

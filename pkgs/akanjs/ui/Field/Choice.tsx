@@ -2,12 +2,13 @@
 import { type EnumInstance, isEnum } from "akanjs/base";
 import { usePage } from "akanjs/client";
 import { useFieldTool } from "akanjs/store";
+import { useId } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { Switch as UiSwitch } from "../Switch";
 import { ToggleSelect as UtilToggleSelect } from "../ToggleSelect";
-import { FieldShell } from "./FieldShell";
+import { type FieldNameProps, FieldShell } from "./FieldShell";
 
-export interface SwitchProps {
+export interface SwitchProps extends FieldNameProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -32,10 +33,13 @@ export const Switch = ({
   onDesc,
   offDesc,
   variant = "primary",
+  "aria-label": ariaLabel,
 }: SwitchProps) => {
+  const stateId = useId();
   useFieldTool(onChange, { disabled });
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
@@ -48,17 +52,22 @@ export const Switch = ({
           disabled={disabled}
           className={inputClassName}
           checked={value ?? false}
+          aria-describedby={(onDesc ?? offDesc) ? stateId : undefined}
           onChange={(checked) => {
             onChange(checked);
           }}
         />
-        {(onDesc ?? offDesc) ? <div className="text-sm text-info">{value ? onDesc : offDesc}</div> : null}
+        {(onDesc ?? offDesc) ? (
+          <div id={stateId} className="text-sm text-info">
+            {value ? onDesc : offDesc}
+          </div>
+        ) : null}
       </div>
     </FieldShell>
   );
 };
 
-export interface ToggleSelectProps<I, Nullable extends boolean> {
+export interface ToggleSelectProps<I, Nullable extends boolean> extends FieldNameProps {
   className?: string;
   labelClassName?: string;
   label?: string;
@@ -85,6 +94,7 @@ export const ToggleSelect = <I extends string | number | boolean | null, Nullabl
   nullable,
   disabled,
   btnClassName,
+  "aria-label": ariaLabel,
 }: ToggleSelectProps<I, Nullable>) => {
   useFieldTool(onChange, { disabled });
   const { l } = usePage();
@@ -92,6 +102,7 @@ export const ToggleSelect = <I extends string | number | boolean | null, Nullabl
   const change = onChange as (value: I | null) => void;
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
@@ -127,7 +138,7 @@ export const ToggleSelect = <I extends string | number | boolean | null, Nullabl
   );
 };
 
-export interface MultiToggleSelectProps<I extends string | number | boolean> {
+export interface MultiToggleSelectProps<I extends string | number | boolean> extends FieldNameProps {
   className?: string;
   labelClassName?: string;
   label?: string;
@@ -152,12 +163,14 @@ export const MultiToggleSelect = <I extends string | number | boolean>({
   validate,
   onChange,
   disabled,
+  "aria-label": ariaLabel,
 }: MultiToggleSelectProps<I>) => {
   useFieldTool(onChange, { disabled });
   const { l } = usePage();
   const isEnumValue = isEnum(items as EnumInstance<string, I>);
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}

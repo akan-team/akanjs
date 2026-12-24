@@ -112,7 +112,7 @@ While the chunk loads
 
 - No option — The component itself. — The nearest boundary, usually the whole route, shows its fallback.
 
-- `suspense: true` — The component, sent after the shell in stream mode. — Only this spot shows `loading`.
+- `suspense: true` — The component, sent after the shell in stream mode. — Only this spot shows `loading`; HTML the server drew stays until the code is in.
 
 - `ssr: false` — Only `loading`, or nothing. — `loading` until the component mounts and its chunk arrives.
 
@@ -123,6 +123,8 @@ A globe that needs the browser, behind its lazy boundary file:
 **The loaded file exports the component as default.** A loader may also return the component itself, such as a package's default export.
 
 **Use `suspense: true` only for what opens later.** A modal body, a dropdown or an editor. On a page body it moves markup out of the shell that SEO snapshots and prerendering read.
+
+**`Globe.preload()` fetches the code ahead.** Call it on hover or once the page is idle. A piece whose code is in is drawn at once, without a frame of `loading`. A failed fetch is tried again when the piece is drawn.
 
 useDebounce
 
@@ -259,6 +261,8 @@ usePushNotification
 Push lives in `@libs/util/webkit`, not `akanjs/webkit`. In a native shell the hook calls the runtime's push plugin (APNs on iOS, FCM on Android); in a browser it calls Firebase. Either way it hands back one `PushToken` shape.
 
 - register(): Asks for permission, then returns a `PushToken`, or `undefined` when refused or unsupported.
+
+- enable(): Does the same and says why it failed: `{ pushToken }`, or `{ failure }` such as `denied` or `needsHomeScreen`.
 
 - getToken(): Returns the token without asking. Registering shows no prompt, so check the permission first.
 

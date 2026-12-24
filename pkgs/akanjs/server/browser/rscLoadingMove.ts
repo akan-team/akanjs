@@ -1,0 +1,52 @@
+import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
+import { withoutHash } from "./rscClientCache";
+
+interface MoveOptions {
+  replace?: boolean;
+  shallow?: boolean;
+  traversal?: boolean;
+}
+
+export const pathnameOf = (href: string) => new URL(href).pathname;
+
+let begun: { pending: PendingNavigationEntry; ownsEntry: boolean } | null = null;
+
+export const beginMove = (target: string, from: string, options: MoveOptions) => {
+  const pending = PendingNavigation.begin(target, { from, traversal: options.traversal });
+  begun = { pending, ownsEntry: !!options.replace };
+  return pending;
+};
+
+//? A move loading the rendered path has a query its page was never rendered with. Written over it unasked, that query
+//? would show in the address and nowhere in the page, so a shallow change made then loads its page instead.
+export const isOverLoadingMove = (options: MoveOptions, renderedHref: string): boolean => {
+  const target = options.shallow ? PendingNavigation.target() : null;
+  if (target === null || withoutHash(target) === withoutHash(renderedHref)) return false;
+  return pathnameOf(target) === pathnameOf(renderedHref);
+};
+
+export const entryWritten = () => {
+  if (begun) begun.ownsEntry = true;
+};
+
+//? A move refused as a bare 404 is still pending while the redirect of the page it was made from runs, which is that
+//? page's own.
+export const forgetMove = () => {
+  begun = null;
+};
+
+//? A push writes no entry until its page commits, so a replace asked over one is what stacks it: written as a replace, it
+//? would take the entry of the page the push was made from. One that rewrites that page's own address leaves it unmade.
+export const takeOverMove = <Options extends MoveOptions>(
+  options: Options,
+  target: string,
+  renderedHref: string,
+): Options => {
+  if (!options.replace || options.traversal || !begun || begun.ownsEntry) return options;
+  if (begun.pending !== PendingNavigation.entry()) return options;
+  const isLeaving = pathnameOf(begun.pending.href) !== pathnameOf(renderedHref);
+  const isOwnRewrite = isLeaving
+    ? pathnameOf(target) === pathnameOf(renderedHref)
+    : withoutHash(target) === withoutHash(renderedHref);
+  return isOwnRewrite ? options : { ...options, replace: false };
+};

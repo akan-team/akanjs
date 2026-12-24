@@ -124,6 +124,10 @@ export interface SqlDriver {
     dialect: SqlDialect;
     restart: () => Promise<SqlDriver>;
     sibling: (search?: SearchConfig) => Promise<SqlDriver>;
+    through: (url: string, config?: {
+        hangTimeoutMs?: number;
+        poolerTimeoutMs?: number;
+    }) => Promise<SqlDriver>;
     reconfigure: (search: SearchConfig) => Promise<SqlDriver>;
     close: () => Promise<void>;
 }
@@ -215,7 +219,7 @@ export declare const until: <T>(read: () => T, timeoutMs?: number, intervalMs?: 
 The declarations above name these, and no entry point exports them.
 
 ```ts
-type ConformanceBackend = "postgres" | "redis";
+type ConformanceBackend = "pooler" | "postgres" | "redis";
 
 type SampleOf<Model> = DocumentModel<{
     [K in keyof Model as Model[K] extends BaseObject ? never : K]: NonNullable<Model[K]>;

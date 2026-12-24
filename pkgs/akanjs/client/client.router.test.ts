@@ -5,6 +5,7 @@ import { interpolateTranslation } from "../common/interpolateTranslation";
 import { LangChoice } from "../common/langChoice";
 import { LocalePath } from "../common/localePath";
 import { pathGetLoose } from "../common/objectPath";
+import { parseSearchParams } from "../common/parseSearchParams";
 import { originFromRequest } from "../common/requestOrigin";
 import { trimSlashes } from "../common/trimSlashes";
 import type { RouteOptions, RouterInstance } from "./router";
@@ -64,6 +65,7 @@ beforeAll(() => {
     ),
     parseAkanI18nEnv: () => ({ locales: ["en", "ko"], defaultLocale: "en", localePrefix: envState.localePrefix }),
     LocalePath,
+    parseSearchParams,
     LangChoice,
     CookieJar,
     parseBasePaths: (value?: string) => (value ? value.split(",").filter(Boolean) : []),
@@ -375,6 +377,33 @@ describe("router", () => {
     });
     return router;
   };
+
+  test("the destination is a replace's address from the call, before its turn comes, and the page on screen once nothing loads", async () => {
+    const calls: unknown[] = [];
+    const restoreTimeout = queueTimeouts();
+    const router = await initOrgRouter(calls);
+    const start = router.getDestination();
+    expect([start.path, start.searchParams]).toEqual([router.getPath(), {}]);
+
+    router.replace("/org/o1?sort=new");
+    const asked = router.getDestination();
+    expect(asked).toEqual({
+      href: "/en/office/org/o1?sort=new",
+      pathname: "/en/office/org/o1",
+      path: "/org/o1",
+      searchParams: { sort: "new" },
+    });
+    router.replace(`${asked.path}?${new URLSearchParams({ sort: "new", tag: "a" })}`);
+    expect(router.getDestination().searchParams).toEqual({ sort: "new", tag: "a" });
+    router.push("/home");
+    expect(router.getDestination().path).toBe(start.path);
+    flushTimeouts();
+    restoreTimeout();
+
+    expect(router.getDestination().path).toBe(start.path);
+    envState.side = "server";
+    expect(() => router.getDestination()).toThrow("client side");
+  });
 
   test("resolves a deep link to a route with params, which a cold start used to drop", async () => {
     const router = await initOrgRouter([]);

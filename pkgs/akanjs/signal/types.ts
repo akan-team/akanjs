@@ -195,6 +195,8 @@ export interface SerializedArg {
   example?: string | number | boolean | Date;
   enum?: string;
   oneOf?: (string | number)[];
+  /** The most items a list argument takes, where its declaration names one. */
+  maxItems?: number;
   /** The model a filter's id argument points at, so a UI can offer a picker. */
   ref?: string;
 }
@@ -265,6 +267,8 @@ export type WebsocketReqData = {
   /** On a live room's subscribe: the `x-akan-live-read` cursors of the answers the subscriber shows. */
   reads?: string[];
   token?: number;
+  /** The room was accepted before, as `since` says too: it is taken past the limit a new one is refused at. */
+  rejoin?: boolean;
 };
 export type WebsocketMessageData = { type: "msg"; key: string; data: object | object[] };
 /**

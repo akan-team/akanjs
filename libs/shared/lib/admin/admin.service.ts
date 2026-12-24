@@ -6,6 +6,7 @@ import {
   adminSsoPolicy,
   type AuthTokenMeta,
   isAdminSsoTypeAllowed,
+  isAgentToken,
   isBcryptHash,
   isPasswordMatch,
   RevokedSessions,
@@ -76,7 +77,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     readSelf?: (userId: string) => Promise<Self | null>,
   ): Promise<{ self?: Self; selfSid?: string }> {
     const { self, selfSid } = (account ?? {}) as { self?: Self; selfSid?: string };
-    if (!self || !selfSid || (await RevokedSessions.has(selfSid))) return {};
+    if (!self || !selfSid || isAgentToken(account) || (await RevokedSessions.has(selfSid))) return {};
     if (!readSelf) return { self, selfSid };
     const current = await readSelf(self.id);
     return current ? { self: current, selfSid } : {};
@@ -100,7 +101,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     refreshToken: string,
     account?: Account,
     readSelf: (userId: string) => Promise<Self | null> = async () => null,
-    options: Pick<RotateRefreshSessionOptions, "graceMs"> = {},
+    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId"> = {},
   ) {
     const nextRefreshToken = this.securityService.createRefreshToken();
     const session = await this.adminModel.rotateRefreshSession(
@@ -164,14 +165,15 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     if ((await adminSsoPolicy().canPasswordSignin?.(accountId)) === false)
       throw new Err("admin.error.passwordSigninClosed");
     const challenge = this.adminModel.signChallenge;
-    if (await challenge.isSigninLocked(accountId, ip)) throw new Err("admin.error.tooManySigninAttempts");
+    const signinTry = await challenge.takeSigninTry(accountId, ip);
+    if (signinTry.lock) throw new Err("admin.error.tooManySigninAttempts");
     const adminSecret = await this.adminModel.findAdminSecret(accountId);
     const isMatched = await SignChallenge.isStoredPasswordMatch(password, adminSecret?.password);
     if (!adminSecret || !isMatched) {
-      await challenge.failSignin(accountId, ip);
+      challenge.failSignin(signinTry);
       throw new Err("admin.error.invalidCredentials");
     }
-    await challenge.clearSigninFailures(accountId, ip);
+    await challenge.clearSigninFailures(signinTry);
     const admin = await this.adminModel.getAdmin(adminSecret.id);
     if (!isBcryptHash(adminSecret.password ?? "")) await admin.set({ password }).save();
     void admin.updateAccess().save();

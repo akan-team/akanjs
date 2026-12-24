@@ -19,6 +19,12 @@ export interface StatementPlanner {
   rowsUpTo(table: string, limit: number): Promise<number>;
   isModelTable(table: string): boolean;
   declaresPath?(table: string, path: string): boolean;
+  /** Whether `path` is a declared list an index can reach inside. */
+  listsValues?(table: string, path: string): boolean;
+  /** Whether an index of `table` narrows a filter on `path` alone. */
+  leadsIndex?(table: string, path: string): boolean;
+  /** The indexes of `table` that hold only the rows meeting a condition. */
+  partialIndexes?(table: string): Promise<ReadonlySet<string>>;
 }
 
 export interface SentStatement {

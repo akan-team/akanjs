@@ -136,6 +136,8 @@ export type SliceAction<
   ) => Promise<void>;
 } & {
   [K in `setSortOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: (sort: _Sort, options?: FetchPolicy) => Promise<void>;
+} & {
+  [K in `watchLive${_CapitalizedRefName}${_CapitalizedSuffix}`]: (queryArgs: QueryArgs | null) => void;
 };
 
 type SingleOf<M> = M extends (infer V)[] ? V : never;
@@ -247,6 +249,11 @@ type DefaultSliceActionFields<
     sort: _Sort,
     options?: FetchPolicy,
   ) => Promise<void>;
+} & {
+  /** Keeps the slice's list live, for one more watcher, or with `null` for one fewer. `Load.Units` calls it itself. */
+  [Suffix in _Suffixes as `watchLive${_CapRef}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: (
+    queryArgs: StoreSliceArgs<SlceCls, Suffix> | null,
+  ) => void;
 };
 
 export type DefaultAction<

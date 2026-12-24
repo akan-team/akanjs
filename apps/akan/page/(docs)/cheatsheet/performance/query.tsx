@@ -210,7 +210,10 @@ export default page()
           en: "The key is absent from the stored JSON. Use it only for rows older than the field.",
           ko: "저장된 JSON에 key가 없습니다. field보다 먼저 쓰인 행을 찾을 때만 씁니다.",
         }),
-        example: sqlOf(`q.missing("deletedAt")`, `json_type(_doc, '$.deletedAt') IS NULL`),
+        example: sqlOf(
+          `q.missing("deletedAt")`,
+          `json_extract(_doc, '$.deletedAt') IS NULL AND json_type(_doc, '$.deletedAt') IS NULL`,
+        ),
       },
       {
         name: "q.empty",
@@ -218,10 +221,7 @@ export default page()
           en: "Has no value: the key is absent or holds `null`.",
           ko: "값이 없습니다. key가 없거나 `null`을 담고 있습니다.",
         }),
-        example: sqlOf(
-          `q.empty("assignee")`,
-          `json_type(_doc, '$.assignee') IS NULL OR json_type(_doc, '$.assignee') = 'null'`,
-        ),
+        example: sqlOf(`q.empty("assignee")`, `json_extract(_doc, '$.assignee') IS NULL`),
       },
     ];
 
@@ -1283,6 +1283,26 @@ export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
                     <span>
                       <strong>정렬 키에는 인덱스가 자동으로 걸립니다.</strong> 필터의 <code>sort</code>에 선언한
                       정렬마다 <code>removedAt</code>과 함께 인덱스가 생기지만, 조건에 쓰는 field에는 생기지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A range beside another sort needs only its own index.</strong> With{" "}
+                      <code>{"schema.index({ removedAt: 1, dueAt: 1 })"}</code>, a list of <code>dueAt</code> up to now
+                      sorted by <code>createdAt</code> is read through the shorter of the two indexes, whether no row
+                      matches or every row does.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>정렬과 다른 field의 범위 조건에는 그 field의 인덱스만 있으면 됩니다.</strong>{" "}
+                      <code>{"schema.index({ removedAt: 1, dueAt: 1 })"}</code>이 있으면 <code>dueAt</code>이 지난 것을{" "}
+                      <code>createdAt</code> 순으로 볼 때, 맞는 행이 하나도 없든 전부이든 두 인덱스 중 더 짧은 쪽으로
+                      읽습니다.
                     </span>
                   ),
                 })}

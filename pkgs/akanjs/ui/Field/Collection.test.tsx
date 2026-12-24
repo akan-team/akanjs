@@ -81,6 +81,19 @@ describe("buttons inside a form", () => {
 });
 
 describe("Tags", () => {
+  test("a tag typed and left is added", async () => {
+    const onChange = mock((_tags: string[]) => undefined);
+    const { container, unmount } = await mountAsync(<Tags value={["a"]} onChange={onChange} />);
+    act(() => [...container.querySelectorAll("button")].find((node) => node.textContent === "New Tag")?.click());
+    const input = container.querySelector("input");
+    const key = Object.keys(input ?? {}).find((name) => name.startsWith("__reactProps$"));
+    const props = (input as unknown as { [key: string]: { onChange?: (event: unknown) => void } } | null)?.[key ?? ""];
+    act(() => props?.onChange?.({ target: { value: "draft" } }));
+    act(() => input?.blur());
+    expect(onChange).toHaveBeenCalledWith(["a", "draft"]);
+    unmount();
+  });
+
   test("Escape cancels the tag being typed and leaves the modal around it open", async () => {
     const onCancel = mock(() => undefined);
     const onChange = mock((_tags: string[]) => undefined);
@@ -90,7 +103,7 @@ describe("Tags", () => {
       </Modal>,
     );
     try {
-      const newTag = [...document.querySelectorAll<HTMLElement>('[role="dialog"] div')].find(
+      const newTag = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
         (node) => node.textContent === "New Tag",
       );
       act(() => newTag?.click());

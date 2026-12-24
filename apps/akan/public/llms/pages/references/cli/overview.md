@@ -103,7 +103,7 @@ Validation Order
 
 Before you call a change done, run these two in order, as the workspace's agent guide, `AGENTS.md`, prescribes. `sync`, `lint`, `typecheck` and `build` still run alone when you need only one.
 
-- akan verify [app|lib|pkg] — Syncs, lints with fixes, typechecks and fast-builds what changed in one run, printing only what failed.
+- akan verify [app|lib|pkg] — Syncs, lints with fixes, typechecks, checks that the server can start and fast-builds what changed in one run, printing only what failed.
 
 - akan test <app|lib|pkg> — Runs the test suites.
 

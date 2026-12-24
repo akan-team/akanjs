@@ -150,6 +150,8 @@ Each builder says where one argument comes from. `exec` receives them in the ord
 
 - .body(name, Type, options?): A request-body value of a mutation. A query is sent without a body, so give it `.search()` instead. `{ nullable: true }` makes it optional. — Example: `.body("data", cnst.StoryInput)`
 
+- { maxItems }: The most items a list argument takes: 10,000 unless named, nested lists counted too; `Infinity` lifts it. — Example: `.body("points", [Int], { maxItems: 50_000 })`
+
 - .msg(name, Type, options?): A payload field of a `message` or of a `process` job. — Example: `.msg("roomId", ID)`
 
 - .room(name, Type): A key that names the pubsub room a client joins. — Example: `.room("roomId", ID)`

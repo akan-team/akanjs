@@ -9,20 +9,23 @@ export class RoomAdmission {
   //? The caller each room was counted for, so a socket whose account changed later still releases the right count.
   static readonly #callerOfRoom = new WeakMap<object, Map<string, string>>();
 
+  //? One server of n that ends leaves the others at most n/(n-1) of what they had, so twice covers any number of them.
+  static readonly #rejoinRoom = 2;
+
   static admit(
     ws: object,
     held: Map<string, SignalContext>,
     roomId: string,
     context: SignalContext,
-    live: LiveRegistry,
-    query: unknown,
+    { live, query, rejoin }: { live: LiveRegistry; query: unknown; rejoin: boolean },
   ) {
     if (!held.has(roomId)) {
       const perSocket = LiveRoomLimit.roomsPerSocket;
       if (perSocket !== null && held.size >= perSocket) throw new LiveRoomLimitError("socket", perSocket);
       const caller = EndpointRateLimit.callerOf(context);
       const perCaller = LiveRoomLimit.roomsPerCaller;
-      if (caller && perCaller !== null && (RoomAdmission.#roomsOfCaller.get(caller) ?? 0) >= perCaller)
+      const allowed = (perCaller ?? Number.POSITIVE_INFINITY) * (rejoin ? RoomAdmission.#rejoinRoom : 1);
+      if (caller && perCaller !== null && (RoomAdmission.#roomsOfCaller.get(caller) ?? 0) >= allowed)
         throw new LiveRoomLimitError("caller", perCaller);
       const liveOption = context.endpointInfo.signalOption.live;
       if (liveOption)
@@ -36,6 +39,9 @@ export class RoomAdmission {
         });
       if (caller) RoomAdmission.#count(ws, roomId, caller);
     }
+    //? Not run now: a handler that lets go by the socket's id would undo what this subscribe has just taken.
+    const before = held.get(roomId);
+    if (before && before !== context) context.getWebSocketContext().succeed(before.getWebSocketContext());
     held.set(roomId, context);
   }
 

@@ -31,6 +31,7 @@ type MergedStore = StoreCls | RootStoreCls;
 interface StoreRegistryState {
   instance: StoreInstance;
   store: Map<string, StoreCls>;
+  registered: WeakSet<StoreCls>;
 }
 
 function getStoreRegistryState(): StoreRegistryState {
@@ -38,6 +39,7 @@ function getStoreRegistryState(): StoreRegistryState {
   globalStore[STORE_REGISTRY_KEY] ??= {
     instance: new StoreInstance(),
     store: new Map<string, StoreCls>(),
+    registered: new WeakSet<StoreCls>(),
   };
   return globalStore[STORE_REGISTRY_KEY];
 }
@@ -65,7 +67,9 @@ export class StoreRegistry {
     }
     store[ACTION_META] = actions;
     store[ACTION_OWNER_META] = owners;
-    StoreRegistry.#state.store.set(store.refName, store);
+    //? A lib's store can register again after the app store extending it, which stays the model's store.
+    if (!StoreRegistry.#state.registered.has(store)) StoreRegistry.#state.store.set(store.refName, store);
+    StoreRegistry.#state.registered.add(store);
     StoreRegistry.#warnUnknownPostSetHooks(store);
     return store;
   }

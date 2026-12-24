@@ -485,6 +485,13 @@ export default page()
         }),
       },
       {
+        name: "enable()",
+        desc: l.trans({
+          en: "Does the same and says why it failed: `{ pushToken }`, or `{ failure }` such as `denied` or `needsHomeScreen`.",
+          ko: "같은 일을 하고 실패한 이유를 알려 줍니다. `{ pushToken }`이나, `denied`·`needsHomeScreen` 같은 `{ failure }`입니다.",
+        }),
+      },
+      {
         name: "getToken()",
         desc: l.trans({
           en: "Returns the token without asking. Registering shows no prompt, so check `getPermission()` first.",
@@ -799,6 +806,22 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>A busy answer is sent again.</strong> When Apple or Google is too busy to take a push, or the
+            connection never opened, it goes up to three more times within seven seconds, unless a newer push of the
+            same <code>tag</code> went out meanwhile. The call waits for that, so <code>void</code> it.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>바쁘다는 답을 받으면 다시 보냅니다.</strong> Apple이나 Google이 바빠서 받지 못했거나 연결이 열리지
+            않은 푸시는 7초 안에 세 번까지 다시 보냅니다. 그사이 같은 <code>tag</code>의 새 푸시가 나갔다면 보내지
+            않습니다. 호출이 그만큼 기다리므로 <code>void</code>로 부르세요.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>It never throws.</strong> A push is best effort: <code>push()</code> answers what it reached (
             <code>targetUserIds</code>, <code>tokenNum</code>, <code>successCount</code>, <code>prunedTokens</code>),
             and a failed send never fails the caller&apos;s own work.
@@ -881,7 +904,34 @@ export default page()
       {
         key: "badge",
         type: "number",
-        desc: l.trans({ en: "The app icon's badge count.", ko: "앱 아이콘의 배지 숫자입니다." }),
+        desc: l.trans({
+          en: "The app icon's badge count. Unset, each iPhone gets its owner's own count from `useBadgeCounter`.",
+          ko: "앱 아이콘의 배지 숫자입니다. 비우면 iPhone마다 `useBadgeCounter`가 센 주인의 숫자를 넣습니다.",
+        }),
+      },
+      {
+        key: "sender",
+        type: "{ name, avatarUrl? }",
+        desc: l.trans({
+          en: "Who a message is from: the name, and a picture's absolute URL, shown on the web in place of the app's icon.",
+          ko: "메시지를 보낸 사람입니다. 이름과, 웹에서 앱 아이콘 대신 보일 사진의 절대 URL을 씁니다.",
+        }),
+      },
+      {
+        key: "subtitle",
+        type: "string",
+        desc: l.trans({
+          en: "A second line in place of the sender's name.",
+          ko: "보낸 사람 이름 대신 쓰는 둘째 줄입니다.",
+        }),
+      },
+      {
+        key: "expireAt",
+        type: "Date",
+        desc: l.trans({
+          en: "A device out of reach until then is told nothing: for a reminder that is worthless late.",
+          ko: "그때까지 닿지 않은 기기에는 알리지 않습니다. 늦으면 쓸모없는 알림에 씁니다.",
+        }),
       },
     ];
 
@@ -1852,6 +1902,45 @@ export class OrderService extends serve(db.order, ({ service }) => ({
             </ul>
             <Docs.SubSubTitle>{l.trans({ en: "What push() takes", ko: "push()가 받는 값" })}</Docs.SubSubTitle>
             <Docs.OptionTable items={payloadRows} />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "The number on an iPhone's icon", ko: "iPhone 아이콘의 숫자" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    An iOS icon keeps the number the last push named, so the server has to bring it down too. Hand{" "}
+                    <code>notificationService.useBadgeCounter</code> a function that counts what each person has not
+                    read, in your service&apos;s <code>onInit</code>, and call <code>syncBadgeOfUser(userId)</code>{" "}
+                    after someone has read: it sends the number alone, without a notification. Android and browsers
+                    count for themselves.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    iOS 아이콘은 마지막 푸시가 적은 숫자를 그대로 둡니다. 그래서 숫자를 줄이는 일도 서버가 합니다.
+                    서비스의 <code>onInit</code>에서 <code>notificationService.useBadgeCounter</code>에 사람마다 안 읽은
+                    수를 세는 함수를 넘기고, 누가 읽고 나면 <code>syncBadgeOfUser(userId)</code>를 부르세요. 알림 없이
+                    숫자만 보냅니다. Android와 브라우저는 스스로 셉니다.
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/message/message.service.ts"
+            code={`override onInit() {
+  this.notificationService.useBadgeCounter(
+    async (userIds) => await this.messageModel.countUnreadOf(userIds), // Map<userId, number>
+  );
+}
+async readAll(userId: string) {
+  await this.messageModel.markRead(userId);
+  void this.notificationService.syncBadgeOfUser(userId);
+}`}
+          />
+          <Docs.Description>
             <div>
               {l.trans({
                 en: (

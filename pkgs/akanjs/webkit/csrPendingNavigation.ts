@@ -13,9 +13,13 @@ export class CsrPendingNavigation {
     CsrPendingNavigation.#begun = { entry, to };
   }
 
-  /** The entry the router is moving to, until its page is drawn or the move is dropped. */
+  /** The location the router is moving to, until its page is drawn or the move is dropped. */
+  static target(): Location | undefined {
+    return CsrPendingNavigation.#begun?.to;
+  }
+
   static targetId(): string | undefined {
-    return CsrPendingNavigation.#begun?.to.entryId;
+    return CsrPendingNavigation.target()?.entryId;
   }
 
   static drawn(location: Location) {

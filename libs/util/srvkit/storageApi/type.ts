@@ -31,7 +31,8 @@ export interface UploadFromStreamRequest {
   root?: string;
   access?: "public" | "private";
   updateProgress: (progress: { loaded?: number; total?: number; part?: number }) => void;
-  uploadSuccess: (url: string) => void;
+  uploadSuccess: (url: string) => void | Promise<void>;
+  uploadFail?: (error: unknown) => void | Promise<void>;
 }
 export interface UploadReadableStreamRequest {
   path: string;
@@ -65,7 +66,7 @@ export interface StorageBackend {
   getDataList(prefix?: string): Promise<string[]>;
   listObjects(prefix?: string): Promise<StoredObject[]>;
   uploadDataFromLocal(request: UploadRequest): Promise<string>;
-  uploadDataFromStream(request: UploadFromStreamRequest): void;
+  uploadDataFromStream(request: UploadFromStreamRequest): Promise<void>;
   uploadDataFromReadableStream(request: UploadReadableStreamRequest): Promise<UploadResult>;
   saveData(request: DownloadRequest): Promise<LocalFilePath>;
   copyData(request: CopyRequest): Promise<string>;

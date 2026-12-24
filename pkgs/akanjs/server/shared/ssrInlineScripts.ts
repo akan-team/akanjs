@@ -1,5 +1,6 @@
 import type { AkanTheme } from "akanjs/fetch";
 import { ScriptPolicy } from "../scriptPolicy";
+import { earlyInputSource } from "./earlyInput";
 import { HeadSplice } from "./headSplice";
 import type { SsrLateRedirect } from "./ssrTypes";
 
@@ -69,8 +70,8 @@ export function createSoftRedirectScript(redirect: SsrLateRedirect, token = ""):
 export class SsrInlineScripts {
   //* The one executable script of a document: static, so the policy names it by hash. It runs first in <head>, ahead
   //* of every module script (RSDW client.browser needs the shims at module init), and reads the response's values from
-  //* the data block written before it. `__AKAN_FLUSH__` reads the data blocks a later `flushTag` follows: Flight
-  //* chunks, a late redirect, and the end, where it adds the bootstrap modules as scripts.
+  //* the data block written before it. `__AKAN_FLUSH__` reads the data blocks a later `flushTag` follows: the start,
+  //* where it adds the bootstrap modules as scripts, Flight chunks, a late redirect, and the end.
   //? Blocks are found by the response's token, never by position: a browser extension adds elements of its own
   //? between the ones the parser is still writing.
   //? `import()` in a script the parser inserted is refused under 'strict-dynamic' unless that script carries the
@@ -104,6 +105,7 @@ export class SsrInlineScripts {
   if (d.dictionaryUrl) self.__AKAN_DICT_URL__ = d.dictionaryUrl;
   if (d.importMapKey) self.__AKAN_IMPORT_MAP_KEY__ = d.importMapKey;
   if (d.prefix) self.__AKAN_PREFIX__ = d.prefix;
+  if (d.modules.length) {${earlyInputSource}}
   if (d.themeInit) try {
     if (!document.cookie.match(/(?:^|;\\s*)theme=([^;]+)/)) {
       var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -115,14 +117,17 @@ export class SsrInlineScripts {
     for (var i = 0; i < blocks.length; i++) {
       blocks[i].removeAttribute("data-akan");
       var v = JSON.parse(blocks[i].textContent);
-      if (v[0] === "redirect") window.location[v[1]](v[2]);
-      else if (v[0] === "end") {
-        self.__RSC_CLOSE__();
+      if (v[0] === "redirect") {
+        if (self.__AKAN_LATE_REDIRECT__) self.__AKAN_LATE_REDIRECT__(v[1], v[2]);
+        else window.location[v[1]](v[2]);
+      } else if (v[0] === "end") self.__RSC_CLOSE__();
+      else if (v[0] === "start") {
         for (var j = 0; j < d.modules.length; j++) {
           var s = document.createElement("script");
           s.type = "module";
           s.async = false;
           s.src = d.modules[j];
+          s.onerror = self.__AKAN_EARLY_INPUT__.stop;
           document.head.appendChild(s);
         }
       } else self.__RSC_PUSH__(v[0], v[1]);
@@ -139,6 +144,10 @@ export class SsrInlineScripts {
     ScriptPolicy.hashOf("self.__AKAN_FLUSH__()"),
   ];
   static readonly #importmapHashes = new Map<string, string>();
+
+  static startTags(token: string): string {
+    return `${dataTag(token, '["start"]')}${SsrInlineScripts.flushTag}`;
+  }
 
   static endTags(token: string): string {
     return `${dataTag(token, '["end"]')}${SsrInlineScripts.flushTag}`;

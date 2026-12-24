@@ -169,6 +169,7 @@ export {
   NavigationRefused,
 } from "./navigationGuards";
 export { isNotFoundView } from "./notFoundView";
+export type { PendingLocation } from "./pendingLocation";
 export { isRedirectMove } from "./redirectMove";
 export { resolveServerUrl } from "./resolveServerUrl";
 export {
@@ -272,6 +273,6 @@ export {
   type RootLayoutProps,
   type UserMenuItem,
 } from "./types";
-export { type PendingLocation, usePendingNavigation } from "./usePendingNavigation";
+export { usePendingNavigation } from "./usePendingNavigation";
 export { type ThemeColorTag, ViewportMeta } from "./viewportMeta";
 export { getWebManifestBasePath, toManifestJson, webManifestHref } from "./webManifest";

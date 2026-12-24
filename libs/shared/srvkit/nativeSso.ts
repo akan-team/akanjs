@@ -15,6 +15,7 @@ export interface NativeSsoStart {
 export interface NativeSsoIdentity {
   accountId: string;
   nickname?: string;
+  appleRefreshToken?: string;
   legacyAccountId?: string;
 }
 

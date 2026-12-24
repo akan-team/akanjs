@@ -4,7 +4,6 @@ import { createFromReadableStream } from "react-server-dom-webpack/client.browse
 import { AkanError } from "../../base/akanError";
 import { csrLocation } from "../../client/csrLocation";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
-import { DictionaryGroups } from "../../client/dictionaryGroups";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
 import { writeRscShallowQuery } from "../../client/rscShallowQuery";
@@ -38,8 +37,12 @@ import {
 import { pageErrorReporter } from "./rscClientErrors";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
 import { commitRscPatch, type RscPatchedResult, validateRscPatchForGuardedCommit } from "./rscClientPatch";
+import { RscEarlyInput } from "./rscEarlyInput";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
-import { createInitialRscStream } from "./rscInlineStream";
+import { readInitialRsc } from "./rscInlineStream";
+import { loadLaterDictionaries, refreshForLateDictionary } from "./rscLateDictionary";
+import { beginMove, entryWritten, forgetMove, isOverLoadingMove, pathnameOf, takeOverMove } from "./rscLoadingMove";
+import { RscRedirectNavigationStarted, RscRouteNotFound } from "./rscMoveErrors";
 import {
   type AkanSegmentCacheNode,
   commitLatestRscNavigation,
@@ -88,22 +91,6 @@ interface ScrollRequest {
   hash?: string;
 }
 let documentNavigationFallbackInFlight = false;
-
-class RscRedirectNavigationStarted extends AkanError<"rscRedirectStarted"> {
-  constructor(readonly location: string) {
-    super("rscRedirectStarted", "[rscClient] RSC redirect navigation started", { statusCode: 303 });
-    this.name = "RscRedirectNavigationStarted";
-  }
-}
-
-// Thrown, never turned into a document navigation, which would trade a working page (and an in-page agent's session)
-// for a 404. Matched by `name`, not instanceof: the RSC client is inlined into more than one browser bundle.
-class RscRouteNotFound extends AkanError<"routeNotFound"> {
-  constructor(readonly href: string) {
-    super("routeNotFound", `[rscClient] no route at ${href}`, { statusCode: 404 });
-    this.name = "RscRouteNotFound";
-  }
-}
 
 // React's thenable status lets use() read a fulfilled payload synchronously; its suspend-and-ping path intermittently
 // lost the re-commit when store updates raced the transition, leaving the previous page's DOM on screen.
@@ -205,11 +192,11 @@ function akanHistoryState(replace: boolean, shallow = false) {
 // The href the page on screen was rendered for; a shallow entry changes the query without rendering anything.
 let renderedHref = normalizeHref(window.location.href);
 const scrollRestoration = new RscScrollRestoration();
-const pathnameOf = (href: string) => new URL(href).pathname;
 
 function commitHistory(target: string, replace: boolean | undefined) {
   if (replace) csrLocation.replace(akanHistoryState(true), target);
   else csrLocation.push(akanHistoryState(false), target);
+  entryWritten();
   renderedHref = target;
   writeRscShallowQuery(null);
 }
@@ -259,11 +246,14 @@ async function fetchRsc(
     signal: options.signal,
     prefetched: options.prefetched,
   });
-  if (responseResult.type === "not-found" && shouldApplyNavigation())
+  if (responseResult.type === "not-found" && shouldApplyNavigation()) {
+    forgetMove();
     parkedRedirect.resume(stillOnItsEntry, navigateAfterRscRedirect);
+  }
   if (responseResult.type === "redirected" || responseResult.type === "not-found") return responseResult;
   //? Awaited before the result is returned, so no caller commits a page whose locale the Translator lacks.
   const dictionaryReady = DictionaryAsset.load(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER));
+  void dictionaryReady.then(loadLaterDictionaries, () => undefined);
   if (responseResult.type === "patch") {
     const [patchResult] = await Promise.all([
       validateRscPatchForGuardedCommit({
@@ -343,12 +333,14 @@ const caches = new RscClientCache<RscThenable>({
   navId: () => navigationSeq,
   pendingTarget: () => pendingRequest?.target,
 });
-const initialThenable = createRscThenable(flightRowPassOf(createInitialRscStream()));
+const initialRsc = readInitialRsc();
+const initialThenable = createRscThenable(initialRsc.rows);
 const initialRouterState = decodeAkanRouterState(globalThis.__AKAN_RSC_INITIAL_STATE__);
 const initialNode = createRscNavigationCacheNode({
   href: normalizeHref(window.location.href),
   thenable: initialThenable,
   routerState: initialRouterState,
+  streamed: initialRsc.streamed,
 });
 caches.pages.set(initialNode.href, initialNode);
 let currentRouterState: AkanRouterStateV1 | null = initialRouterState;
@@ -370,6 +362,14 @@ const stillOnItsEntry = (node: RscCacheNode) => {
     ?.__akanRouter;
   const here = normalizeHref(window.location.href);
   return node === shownNode && pageKeyOf(node.href) === withoutHash(entry?.shallow ? entry.rendered : here);
+};
+
+globalThis.__AKAN_LATE_REDIRECT__ = (method, location) => {
+  deleteRscCacheEntryIfCurrent(caches.pages, initialNode.href, initialNode);
+  if (initialNode !== shownNode) return;
+  if (pendingRequest)
+    parkedRedirect.park({ node: initialNode, location: normalizeHref(location), replace: method === "replace" });
+  else if (stillOnItsEntry(initialNode)) window.location[method](location);
 };
 
 //? Only a request whose page has not committed is cut: a committed one may still stream the Suspense content on screen.
@@ -610,17 +610,18 @@ function installNavigate(
   setThenable: (thenable: RscThenable) => void,
   setScrollRequest: (request: ScrollRequest) => void,
 ): void {
-  globalThis.__AKAN_RSC_NAVIGATE__ = async (href, options = {}) => {
-    if (options.shallow && navigateShallow(normalizeHref(href), options.replace)) {
+  globalThis.__AKAN_RSC_NAVIGATE__ = async (href, asked = {}) => {
+    const target = normalizeHref(href);
+    if (asked.shallow && !isOverLoadingMove(asked, renderedHref) && navigateShallow(target, asked.replace)) {
       supersedeKeepingPage();
       return;
     }
+    const options = takeOverMove(asked, target, renderedHref);
     forgetPagesOfAnotherAccount();
     caches.prefetches.prune();
     const navId = supersedeForPageNavigation();
-    const target = normalizeHref(href);
     const signal = requestSignalOf(navId, target);
-    const pending = PendingNavigation.begin(target, { from: renderedHref, traversal: options.traversal });
+    const pending = beginMove(target, renderedHref, options);
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
     let endsPending = true;
     //? A redirect replaces the entry this navigation is on, which a push does not write until its page commits.
@@ -775,26 +776,13 @@ const reportPageError = pageErrorReporter(() => currentRouterState?.routeId ?? n
 const rootOptions = isBuildBundle() ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError) : undefined;
 const hydrate = () => {
   for (const tag of document.head.querySelectorAll("script[data-akan-boot]")) tag.remove();
-  hydrateRoot(document, createElement(Root), rootOptions);
-  scrollRestoration.restoreDocumentLoad();
+  RscEarlyInput.hydrating(() => hydrateRoot(document, createElement(Root), rootOptions));
+  scrollRestoration.restoreDocumentLoad(initialRsc.streamed);
 };
 //? Hydrating without the dictionary still beats a dead page: client components show their keys until a navigation
 //? loads it.
 const initialDictionary = DictionaryAsset.load(globalThis.__AKAN_DICT_URL__).catch((error: unknown) =>
   console.error(`[rscClient] the page's dictionary failed to load: ${String(error)}`),
 );
-//? A component showed a key of a group its route's files left out: once that file merges, the page renders again.
-//? A navigation still loading renders the next page with it, so the refresh waits for it to settle.
-let lateRefreshQueued = false;
-const refreshForLateDictionary = () => {
-  if (lateRefreshQueued) return;
-  lateRefreshQueued = true;
-  window.setTimeout(() => {
-    lateRefreshQueued = false;
-    if (pendingRequest) refreshForLateDictionary();
-    else void globalThis.__AKAN_RSC_REFRESH__?.();
-  }, 50);
-};
-DictionaryGroups.install();
-DictionaryGroups.onMerged(refreshForLateDictionary);
-void Promise.allSettled([initialThenable, initialDictionary]).then(hydrate);
+refreshForLateDictionary(() => !!pendingRequest);
+void Promise.allSettled([initialThenable, initialDictionary]).then(hydrate).then(loadLaterDictionaries);

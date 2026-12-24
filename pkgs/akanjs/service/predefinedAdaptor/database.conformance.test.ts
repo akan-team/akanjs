@@ -12,6 +12,7 @@ import {
   type DatabaseModel,
   DatabaseRegistry,
   DataLoader,
+  type DocumentQuery,
   DocumentSchema,
   from,
   into,
@@ -22,7 +23,7 @@ import { getDefaultInjectRegistry, InjectInfo } from "../injectInfo";
 import { serve } from "../serve";
 import { SqlDocumentStore } from "./database.adaptor";
 import { DatabaseAdaptorRole } from "./role.adaptor";
-import type { AkanSqlStatement } from "./sql/types";
+import { PreparedStatements } from "./sql/PreparedStatements";
 import { descriptorHash } from "./sql/values";
 
 // Every case states the SQLite answer, the contract live sync's in-memory evaluator is pinned to. A known divergence is
@@ -567,6 +568,78 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.find({})).toHaveLength(0);
     });
 
+    test("a list as the value of an array field is the whole list, and one value is a member of it", async () => {
+      for (const [title, tags] of [
+        ["both", ["t3", "all"]],
+        ["swapped", ["all", "t3"]],
+        ["one", ["t3"]],
+        ["none", []],
+        ["quoted", ['a"b', "é"]],
+      ] as const)
+        await store.create({ title, tags });
+      await store.create({ title: "json", tags: ["z"], meta: ["t3", { a: 1 }] });
+      const found = async (query: unknown) =>
+        titlesOf(await store.find(query as DocumentQuery, { sort: { title: 1 } })).join(" ");
+      expect(await found({ tags: ["t3", "all"] })).toBe("both");
+      expect(await found({ tags: ["t3"] })).toBe("one");
+      expect(await found({ tags: [] })).toBe("none");
+      expect(await found({ tags: ['a"b', "é"] })).toBe("quoted");
+      expect(await found({ tags: q.eq(["t3", "all"]) })).toBe("both");
+      expect(await found({ tags: q.ne(["t3", "all"]) })).toBe("json none one quoted swapped");
+      expect(await found({ tags: q.has(["t3", "all"]) })).toBe("both swapped");
+      expect(await found({ meta: ["t3", { a: 1 }] })).toBe("json");
+      expect(await found({ tags: "t3" })).toBe("both one swapped");
+      expect(await found(q.not({ tags: "t3" }))).toBe("json none quoted");
+      expect(await found({ tags: q.eq("t3") })).toBe("");
+      expect(await found({ tags: q.ne("t3") })).toBe("both json none one quoted swapped");
+      await expect(store.find({ title: ["both"] } as unknown as DocumentQuery)).rejects.toThrow("q.oneOf()");
+    });
+
+    test("[DI-9] a string holding U+0000 equals nothing stored, so a query for one answers instead of failing", async () => {
+      await store.create({ title: "nul", note: "x", tags: ["byte"], meta: { tier: "gold" } });
+      await store.create({ title: "bare" });
+      const nul = "nul\u0000";
+      const found = async (query: unknown) =>
+        titlesOf(await store.find(query as DocumentQuery, { sort: { title: 1 } })).join(" ");
+
+      for (const query of [
+        { title: nul },
+        { title: q.contains(nul) },
+        { tags: q.has(nul) },
+        { tags: nul },
+        { meta: { tier: nul } },
+        { meta: { [nul]: "gold" } },
+        { id: nul },
+      ])
+        expect(await found(query)).toBe("");
+      expect(await found({ title: q.oneOf(["nul", nul]) })).toBe("nul");
+      expect(await found({ title: q.oneOf([nul]) })).toBe("");
+      expect(await found({ note: q.ne(nul) })).toBe("nul");
+      expect(await found({ note: q.notOneOf([nul]) })).toBe("nul");
+      expect(await found({ tags: q.notOneOf([nul]) })).toBe("bare nul");
+      expect(await found({ title: q.notOneOf(["bare", nul]) })).toBe("nul");
+      await expect(store.find({ title: q.gt(nul) } as DocumentQuery)).rejects.toMatchObject({
+        code: "unstorableValue",
+        statusCode: 400,
+      });
+      expect(await found({ title: "nul\\u0000" })).toBe("");
+      await expect(store.pickById(nul)).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test.skipIf(!onPostgres)("[DI-9] raw SQL given a U+0000 is the caller's mistake", async () => {
+      await expect(store.find(q.raw(`"id" = ?`, ["nul\u0000"]))).rejects.toMatchObject({
+        code: "unstorableValue",
+        statusCode: 400,
+      });
+    });
+
+    test("[FTS] U+0000 in the searched text separates words", async () => {
+      await store.create({ title: "Quarterly revenue report" });
+      expect(titlesOf(await store.find(q.search("revenue\u0000report")))).toEqual(["Quarterly revenue report"]);
+      expect(titlesOf(await store.find(q.search("revenue\u0000")))).toEqual(["Quarterly revenue report"]);
+      expect(await store.find(q.search("\u0000"))).toHaveLength(0);
+    });
+
     test("[FTS] q.search finds a document by a word of its title", async () => {
       await store.create({ title: "Quarterly revenue report" });
       await store.create({ title: "Team offsite" });
@@ -638,10 +711,12 @@ const describeDriver = (kind: SqlDriverKind) => {
 
     test("createMany writes the rows in order, 500 to a statement, each under its own id", async () => {
       const insertedRowNums: number[] = [];
-      const prepared = store as unknown as { prepareStmt(sql: string): AkanSqlStatement };
-      const prepare = prepared.prepareStmt.bind(store);
-      const spy = spyOn(prepared, "prepareStmt").mockImplementation((sql: string) => {
-        const statement = prepare(sql);
+      const prepare = PreparedStatements.prototype.of;
+      const spy = spyOn(PreparedStatements.prototype, "of").mockImplementation(function (
+        this: PreparedStatements,
+        sql: string,
+      ) {
+        const statement = prepare.call(this, sql);
         if (!sql.startsWith("INSERT")) return statement;
         return {
           run: async (...params: unknown[]) => {
@@ -853,7 +928,9 @@ const describeDriver = (kind: SqlDriverKind) => {
           "dialectConf_title_1",
         ]);
         expect(
-          warnings.filter((message) => message.includes("dialectConf_note_0 on dialectConf is no longer declared")),
+          warnings.filter((message) =>
+            message.includes("dialectConf_note_0 on dialectConf is no longer built by a declaration"),
+          ),
         ).toHaveLength(1);
         expect(warnings.filter((message) => message.includes("dialectConf_title_1"))).toHaveLength(0);
 
@@ -866,7 +943,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         warnings.length = 0;
         await storeOf(await sibling(), confConstant, confDatabase, textIndexes());
         expect(warnings.filter((message) => message.includes("MongoDB's text index"))).toHaveLength(2);
-        expect(warnings.filter((message) => message.includes("no longer declared"))).toHaveLength(0);
+        expect(warnings.filter((message) => message.includes("no longer built by a declaration"))).toHaveLength(0);
 
         await storeOf(await sibling(), confConstant, confDatabase, new DocumentSchema().index({ note: 1 }));
         expect((await validIndexNamesOf(driver, "dialectConf")).sort()).toEqual([

@@ -6,7 +6,7 @@ export interface IndexAdvice {
   readonly line: string;
 }
 
-type TermKind = "eq" | "in" | "range";
+type TermKind = "eq" | "in" | "range" | "has";
 
 interface Term {
   path: string;
@@ -16,6 +16,10 @@ interface Term {
 const SQLITE_FIELD = /^json_extract\("_doc", '\$\.([\w.]+)'\)/;
 const POSTGRES_FIELD =
   /^(?:\(\("_doc" #>> '\{([\w,]+)\}'\) COLLATE "C"\)|NULLIF\(\("_doc" #> '\{([\w,]+)\}'\), 'null'::jsonb\))/;
+//? How each dialect asks a list for one element, `q.oneOf()` for one of several.
+const SQLITE_ELEMENT =
+  /^\(?EXISTS \(SELECT 1 FROM json_each\(json_extract\("_doc", '\$\.([\w.]+)'\)\) WHERE json_each\.value = \?\)/;
+const POSTGRES_ELEMENT = /^\(*"_doc" #> '\{([\w,]+)\}'\) @> \?::text::jsonb/;
 const COLUMN = /^"(\w+)"/;
 const OPERATORS: [TermKind, RegExp][] = [
   ["eq", /^ (?:= \?(?:::text::jsonb)?|IS NULL)$/],
@@ -24,22 +28,38 @@ const OPERATORS: [TermKind, RegExp][] = [
 ];
 const DIRECTION = /^ (ASC|DESC)(?: NULLS (?:FIRST|LAST))?$/;
 const LIVE_TERM = /^\+?"removedAt" IS NULL$/;
-const SQLITE_WALK = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX \S+ \(removedAt=\?\)$/;
+const SQLITE_WALK = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX (\S+) \(removedAt=\?\)$/;
 const POSTGRES_WALK = /^\s*(?:->\s+)?Index Cond: \("removedAt" IS NULL\)$/;
+const POSTGRES_INDEX = /\b(?:using|Index Scan on) "?([^"\s]+)"?/;
 const POSTGRES_FILTER = /^\s*Filter: /;
+//? How `ListRace` asks whether a page fills early on the walk along its sort.
+const WALK_AHEAD = /^SELECT 1 FROM \((SELECT .+) LIMIT \d+\) AS "walk" WHERE /;
 
 export class FilterWalk {
   readonly #sql: string;
   readonly #declares: (path: string) => boolean;
+  readonly #isIndexed: (path: string) => boolean;
+  readonly #isList: (path: string) => boolean;
 
-  constructor(sql: string, declares: (path: string) => boolean) {
+  constructor(
+    sql: string,
+    declares: (path: string) => boolean,
+    isIndexed: (path: string) => boolean = () => false,
+    isList = declares,
+  ) {
     this.#sql = sql;
     this.#declares = declares;
+    this.#isIndexed = isIndexed;
+    this.#isList = isList;
   }
 
-  /** True when the only thing the index narrows is `removedAt`, so every live row is read. */
-  static walks(plan: readonly string[], table: string) {
-    if (plan.some((line) => SQLITE_WALK.exec(line)?.[1] === table)) return true;
+  /** True when the only thing the index narrows is `removedAt`, so every live row is read, `partial` ones aside. */
+  static walks(plan: readonly string[], table: string, partial: ReadonlySet<string> = new Set()) {
+    for (const line of plan) {
+      const [, walked, index] = SQLITE_WALK.exec(line) ?? [];
+      if (walked === table && !partial.has(index)) return true;
+    }
+    if (plan.some((line) => partial.has(POSTGRES_INDEX.exec(line)?.[1] ?? ""))) return false;
     const onTable = new RegExp(String.raw`\bon "?${table}"?(?:\s|$)`);
     return (
       plan.some((line) => POSTGRES_WALK.test(line)) &&
@@ -51,27 +71,77 @@ export class FilterWalk {
   advice(): IndexAdvice | null {
     const where = this.#clause("WHERE", ["ORDER BY", "LIMIT", "OFFSET", "RETURNING"]);
     if (!where) return null;
-    const terms: Term[] = [];
-    for (const leaf of FilterWalk.#conjuncts(where)) {
-      const term = this.#termOf(leaf);
-      if (term?.path === "id") return null;
-      if (term) terms.push(term);
-    }
+    const leaves = FilterWalk.#conjuncts(where);
+    const terms = this.#termsOf(leaves);
+    if (terms.some(({ path }) => path === "id")) return null;
     const sort = this.#sort();
+    const element = this.#elementAdvice(terms, sort) ?? this.#eitherAdvice(leaves, terms, sort);
+    if (element) return element;
     //? SQLite reads an ordered `IN` list through the sort's index instead, so such a term earns no line there.
     const equal = terms.filter(({ kind }) => kind === "eq" || (kind === "in" && !sort.length)).map(({ path }) => path);
     const range = terms.find(({ kind }) => kind === "range")?.path;
+    //? A range its index was passed over for: most rows meet it, and the walk along the sort is the shorter one.
+    if (!equal.length && range && this.#isIndexed(range)) return null;
     const fields = [...new Set(equal)];
     if (range && !fields.includes(range) && (!fields.length || !sort.length)) fields.push(range);
     if (!fields.length) return null;
     const ordered = !equal.length && range && sort[0]?.[0] !== range ? [] : sort;
     const keys = new Map<string, 1 | -1>([["removedAt", 1], ...fields.map((path) => [path, 1] as const)]);
     for (const [path, direction] of ordered) if (!keys.has(path) || path === range) keys.set(path, direction);
+    return { fields, line: FilterWalk.#lineOf(keys) };
+  }
+
+  static #lineOf(keys: ReadonlyMap<string, 1 | -1>) {
     const body = [...keys].map(([path, direction]) => `${path.includes(".") ? `"${path}"` : path}: ${direction}`);
-    return { fields, line: `schema.index({ ${body.join(", ")} });` };
+    return `schema.index({ ${body.join(", ")} });`;
+  }
+
+  /** An index reaches inside one list, and holds its rows by what follows the list in it. */
+  #elementAdvice(terms: Term[], sort: [string, 1 | -1][]): IndexAdvice | null {
+    const list = terms.find(({ kind }) => kind === "has")?.path;
+    const equal = terms.filter(({ kind }) => kind === "eq").map(({ path }) => path);
+    //? A list whose index was passed over: so many rows hold the element that the walk along the sort is shorter.
+    if (!list || [list, ...equal].some((path) => this.#isIndexed(path))) return null;
+    const range = sort.length ? undefined : terms.find(({ kind }) => kind === "range")?.path;
+    const fields = [...new Set([list, ...equal, ...(range ? [range] : [])])];
+    const keys = new Map<string, 1 | -1>(["removedAt", ...fields].map((path) => [path, 1]));
+    for (const [path, direction] of sort) if (!keys.has(path)) keys.set(path, direction);
+    return { fields, line: FilterWalk.#lineOf(keys) };
+  }
+
+  /** What each side of a `q.any()` that asks a list for an element needs: one side without an index reads every row. */
+  #eitherAdvice(leaves: string[], terms: Term[], sort: [string, 1 | -1][]): IndexAdvice | null {
+    if (terms.some(({ kind }) => kind === "eq" || kind === "has")) return null;
+    for (const leaf of leaves) {
+      const sides = FilterWalk.#split(FilterWalk.#unwrapped(leaf), " OR ").map((side) =>
+        this.#termsOf(FilterWalk.#conjuncts(side)),
+      );
+      const isServed = (side: Term[]) => side.some(({ kind }) => kind === "eq" || kind === "has");
+      if (sides.length < 2 || !sides.every(isServed) || !sides.flat().some(({ kind }) => kind === "has")) continue;
+      const advised = sides.flatMap((side) => {
+        const element = this.#elementAdvice(side, sort);
+        if (element) return [element];
+        const path = side.find(({ kind }) => kind === "eq")?.path;
+        if (!path || side.some((term) => this.#isIndexed(term.path))) return [];
+        const keys = new Map<string, 1 | -1>([["removedAt", 1], [path, 1], ...sort.filter(([key]) => key !== path)]);
+        return [{ fields: [path], line: FilterWalk.#lineOf(keys) }];
+      });
+      if (!advised.length) return null;
+      return {
+        fields: [...new Set(advised.flatMap(({ fields }) => fields))],
+        line: [...new Set(advised.map(({ line }) => line))].join(" "),
+      };
+    }
+    return null;
+  }
+
+  #termsOf(leaves: string[]) {
+    return leaves.flatMap((leaf) => this.#termOf(leaf) ?? []);
   }
 
   #sort(): [string, 1 | -1][] {
+    const ahead = WALK_AHEAD.exec(this.#sql)?.[1];
+    if (ahead) return new FilterWalk(ahead, this.#declares).#sort();
     const clause = this.#clause("ORDER BY", ["LIMIT", "OFFSET", "RETURNING"]);
     if (!clause) return [];
     const sort: [string, 1 | -1][] = [];
@@ -86,10 +156,21 @@ export class FilterWalk {
 
   #termOf(leaf: string): Term | null {
     if (LIVE_TERM.test(leaf)) return null;
+    const element = this.#elementOf(leaf);
+    if (element) return element;
     const field = this.#fieldOf(leaf);
     if (!field) return null;
     const kind = OPERATORS.find(([, operator]) => operator.test(field.rest))?.[0];
     return kind ? { path: field.path, kind } : null;
+  }
+
+  #elementOf(leaf: string): Term | null {
+    const paths = FilterWalk.#split(FilterWalk.#unwrapped(leaf), " OR ").map((side) => {
+      const match = SQLITE_ELEMENT.exec(side) ?? POSTGRES_ELEMENT.exec(side);
+      return match?.[1]?.replaceAll(",", ".");
+    });
+    const [path] = paths;
+    return path && paths.every((other) => other === path) && this.#isList(path) ? { path, kind: "has" } : null;
   }
 
   #fieldOf(text: string) {
@@ -112,11 +193,16 @@ export class FilterWalk {
   }
 
   static #conjuncts(expr: string): string[] {
-    let text = expr.trim();
-    while (text.startsWith("(") && FilterWalk.#closes(text) === text.length - 1) text = text.slice(1, -1).trim();
-    if (FilterWalk.#topLevel(text, " OR ").length) return [];
+    const text = FilterWalk.#unwrapped(expr);
+    if (FilterWalk.#topLevel(text, " OR ").length) return [text];
     const parts = FilterWalk.#split(text, " AND ");
     return parts.length > 1 ? parts.flatMap((part) => FilterWalk.#conjuncts(part)) : [text];
+  }
+
+  static #unwrapped(expr: string) {
+    let text = expr.trim();
+    while (text.startsWith("(") && FilterWalk.#closes(text) === text.length - 1) text = text.slice(1, -1).trim();
+    return text;
   }
 
   static #split(text: string, separator: string) {

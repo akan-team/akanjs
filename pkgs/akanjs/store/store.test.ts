@@ -43,6 +43,7 @@ const installBrowser = (searchParams: Record<string, string | string[]> = {}) =>
   const sessionStorage = new MemoryStorage();
   const win = {
     localStorage,
+    addEventListener: () => undefined,
     sessionStorage,
     location: { pathname: "/store-test", protocol: "http:", hostname: "localhost", host: "localhost" },
   };
@@ -87,7 +88,9 @@ const makeSignal = () => {
     ]),
     storeTestItemInsightByTitle: mock(async () => new StoreTestInsight({ count: 2 })),
   };
-  const sortValueMap = new Map([["storeTestItem", { latest: { createdAt: -1 as const } }]]);
+  const sortValueMap = new Map([
+    ["storeTestItem", { latest: { createdAt: -1 as const }, named: { title: 1 as const } }],
+  ]);
   const rooms: {
     args: unknown[];
     handleEvent: (event: unknown) => void;
@@ -126,7 +129,7 @@ const makeSignal = () => {
     endpoint: {},
     slice: {
       "": { args: [{ type: "search", name: "query", refName: "String", nullable: true }] },
-      byTitle: { args: [{ type: "param", name: "title", refName: "String" }], live: { sort: ["latest"] } },
+      byTitle: { args: [{ type: "param", name: "title", refName: "String" }], live: { sort: ["latest", "named"] } },
       byTags: { args: [{ type: "search", name: "tags", refName: "String", arrDepth: 1, nullable: true }] },
       bySearch: {
         args: [
@@ -2066,6 +2069,44 @@ describe("StoreInstance with a root added later", () => {
     uninstallBrowser();
   });
 
+  test("keeps what an app store overrides when its lib's own piece loads again after it", async () => {
+    setupEnv();
+    const [libSignal, appSignal] = [makeSignal(), makeSignal()];
+    const seen: string[] = [];
+    class LibItemStore extends store(libSignal, () => ({})) {
+      static silent = ["sayWhose"] satisfies (keyof LibItemStore)[];
+      sayWhose() {
+        seen.push("lib");
+      }
+      async initStoreTestItemByTitle() {
+        seen.push("lib list");
+      }
+    }
+    StoreRegistry.register(LibItemStore);
+    class AppItemStore extends store(appSignal, () => ({})) {
+      sayWhose() {
+        seen.push("app");
+      }
+      async initStoreTestItemByTitle() {
+        seen.push("app list");
+      }
+    }
+    StoreRegistry.register(AppItemStore);
+    const instance = new StoreInstance(makeRoot("overriddenLibRoot", LibItemStore));
+    instance.addStore(makeRoot("overridingAppRoot", AppItemStore));
+    const { sayWhose } = instance.do;
+
+    StoreRegistry.register(LibItemStore);
+    instance.addStore(makeRoot("lateLibPiece", LibItemStore));
+    await instance.do.sayWhose();
+    await (instance.slice.storeTestItemByTitle as { do: Record<string, () => Promise<void>> }).do.initStoreTestItem();
+
+    expect(seen).toEqual(["app", "app list"]);
+    expect(instance.do.sayWhose).toBe(sayWhose);
+    expect(instance.actionOwners.get("sayWhose")?.silent).toBeUndefined();
+    expect(StoreRegistry.get("storeTestItem")).toBe(AppItemStore);
+  });
+
   test("replaces st.do.<action> when a later root brings a different method under its name", async () => {
     setupEnv();
     class ReplacedStore extends store("replacedStore" as const, () => ({ replacedValue: 1 })) {
@@ -2274,6 +2315,19 @@ describe("live sync store action", () => {
     expect(liveState(instance).titles).toEqual(["Ada Lovelace", "Ben"]);
   });
 
+  test("an update moves a row to the place its new value has, and lets one of a later page in", async () => {
+    const { instance } = await arrange();
+    await instance.do.initStoreTestItemByTitle("Ada", { sort: "named", limit: 2 });
+    const update = async (id: string, title: string) =>
+      await instance.do.applyLiveStoreTestItemByTitle({ op: "update", id, light: light(id, title, 300) });
+    await update("aaaaaaaaaaaaaaaaaaaaaaaa", "Zoe");
+    expect(liveState(instance).titles).toEqual(["Ben", "Zoe"]);
+    await update("cccccccccccccccccccccccc", "Cyd");
+    expect(liveState(instance).titles).toEqual(["Ben", "Cyd"]);
+    expect(liveState(instance).count).toBe(2);
+    expect((instance.get() as Record<string, unknown>).hasMoreOfStoreTestItemByTitle).toBe(true);
+  });
+
   test("a leave drops the row and lowers the count", async () => {
     const { instance } = await arrange();
     const before = liveState(instance).staleAt;
@@ -2354,6 +2408,40 @@ describe("live sync store action", () => {
     expect(instance.get().hasMoreOfStoreTestItemByTitle).toBe(false);
     await instance.do.applyLiveStoreTestItemByTitle(oldest);
     expect(liveState(instance).titles).toEqual(["row400", "row300", "Cyd"]);
+  });
+
+  test("a row pushed out of a page that held the whole list, and one that lands past it, can be loaded", async () => {
+    setupEnv();
+    const signal = makeSignal();
+    const rowOf = (at: number) => light(`${at}`.padStart(24, "0"), `row${at}`, at);
+    let stored = [200, 100];
+    signal.calls.storeTestItemListByTitle = mock(async (_title: string, skip: number, limit: number) =>
+      stored.slice(skip, skip + limit).map((at) => new StoreTestLight(rowOf(at) as never)),
+    );
+    class PushedStore extends store(signal, () => ({})) {}
+    StoreRegistry.register(PushedStore);
+    const instance = new StoreInstance(makeRoot("pushedRoot", PushedStore));
+    const enter = async (at: number) => {
+      stored = [...stored, at].sort((left, right) => right - left);
+      await instance.do.applyLiveStoreTestItemByTitle({ op: "enter", id: rowOf(at).id, light: rowOf(at) });
+    };
+    await instance.do.initStoreTestItemByTitle("Ada", { limit: 3 });
+    expect(instance.get().hasMoreOfStoreTestItemByTitle).toBe(false);
+    await enter(300);
+    expect(instance.get().hasMoreOfStoreTestItemByTitle).toBe(false);
+
+    await enter(400);
+    expect(liveState(instance).titles).toEqual(["row400", "row300", "row200"]);
+    expect(instance.get().hasMoreOfStoreTestItemByTitle).toBe(true);
+    await instance.do.loadMoreOfStoreTestItemByTitle();
+    expect(liveState(instance).titles).toEqual(["row400", "row300", "row200", "row100"]);
+
+    stored = [];
+    await instance.do.initStoreTestItemByTitle("Ben", { limit: 1 });
+    await enter(200);
+    await enter(100);
+    expect(liveState(instance).titles).toEqual(["row200"]);
+    expect(instance.get().hasMoreOfStoreTestItemByTitle).toBe(true);
   });
 
   test("a `limit: 0` list keeps every row an enter adds and stays on one page", async () => {

@@ -9,6 +9,8 @@ import type {
   WebsocketAdaptor,
   WsCredentialClaims,
   WsRedisEventHandler,
+  WsRevocationHandler,
+  WsRevocationOption,
   WsSocketData,
 } from "./websocket.adaptor";
 
@@ -38,7 +40,7 @@ export class SolidPubSub
   #lastAck = 0;
   #eventHandler: WsRedisEventHandler | null = null;
   #changeHandler: LiveChangeHandler | null = null;
-  #revocationHandler: ((claims: WsCredentialClaims) => void) | null = null;
+  #revocationHandler: WsRevocationHandler | null = null;
   #liveModels: string[] = [];
   #followed: string[] = [];
   #feed: LiveChangeFeed | null = null;
@@ -51,6 +53,7 @@ export class SolidPubSub
       origin?: string;
       change?: LiveChange;
       claims?: WsCredentialClaims;
+      recheck?: boolean;
       ack?: number;
       models?: string[];
       id?: string;
@@ -73,7 +76,7 @@ export class SolidPubSub
       return;
     }
     if (data.type === "ws.revoke" && data.claims && data.origin !== this.serverId) {
-      this.#revocationHandler?.(data.claims);
+      this.#revocationHandler?.(data.claims, { recheck: data.recheck === true });
       return;
     }
     if (data.type === "pubsub.snapshot.request") {
@@ -118,11 +121,11 @@ export class SolidPubSub
     this.#changeHandler = handler;
   }
 
-  publishRevocation(claims: WsCredentialClaims): void {
-    sendAkanIpc({ type: "ws.revoke", claims, origin: this.serverId });
+  publishRevocation(claims: WsCredentialClaims, { recheck = false }: WsRevocationOption = {}): void {
+    sendAkanIpc({ type: "ws.revoke", claims, origin: this.serverId, ...(recheck ? { recheck } : {}) });
   }
 
-  onRevocation(handler: (claims: WsCredentialClaims) => void): void {
+  onRevocation(handler: WsRevocationHandler): void {
     this.#revocationHandler = handler;
   }
 

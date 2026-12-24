@@ -1,5 +1,5 @@
 import type { PushOutcome, PushPayload } from "@libs/shared/srvkit";
-import { PushNotificationServer } from "@libs/util/srvkit";
+import { PushNotificationServer, type PushTarget } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
 import { parseAkanI18nEnv } from "akanjs/common";
 import { DictionaryLookup } from "akanjs/dictionary";
@@ -9,6 +9,13 @@ import type * as cnst from "../cnst";
 import * as db from "../db";
 import { Err } from "../dict";
 import type * as srv from "../srv";
+
+type BadgeCounter = (userIds: string[]) => Promise<Map<string, number>>;
+
+interface PushTokenOwner {
+  ownerId: string;
+  provider: cnst.PushProvider["value"];
+}
 
 export class NotificationService extends serve(db.notification, ({ service, plug }) => ({
   fileService: service<srv.FileService>(),
@@ -20,6 +27,12 @@ export class NotificationService extends serve(db.notification, ({ service, plug
   private static readonly megaphonePageSize = 500;
 
   private dictionaryLookup: DictionaryLookup | null = null;
+  private badgeCounter: BadgeCounter | null = null;
+
+  /** Hands over the app's count of what each person has not read, which `push` and `syncBadgeOfUser` put on iPhones. */
+  useBadgeCounter(badgeCounter: BadgeCounter | null) {
+    this.badgeCounter = badgeCounter;
+  }
 
   /**
    * Whether one person's own settings accept one notification. Static so the rule can be read and tested
@@ -54,7 +67,7 @@ export class NotificationService extends serve(db.notification, ({ service, plug
 
     const notiInfos = await this.userService.listNotiInfosOfUsers(uniqueIds);
     const now = dayjs();
-    const tokenOwners = new Map<string, { ownerId: string; provider: cnst.PushProvider["value"] }>();
+    const tokenOwners = new Map<string, PushTokenOwner>();
     for (const { id, notiInfo } of notiInfos) {
       if (!NotificationService.accepts(notiInfo, payload.level, now)) continue;
       outcome.targetUserIds.push(id);
@@ -63,16 +76,29 @@ export class NotificationService extends serve(db.notification, ({ service, plug
     outcome.tokenNum = tokenOwners.size;
     if (!tokenOwners.size) return outcome;
 
-    const targets = [...tokenOwners].map(([token, { provider }]) => ({ token, provider }));
-    const { successCount, invalidTokens } = await this.pushNotificationServer.sendEach(targets, {
+    const message = {
       title: payload.title,
+      subtitle: payload.subtitle,
       body: this.resolveContent(payload),
       url: payload.url,
       tag: payload.tag,
-      badge: payload.badge,
       imageUrl: payload.imageUrl,
-    });
-    outcome.successCount = successCount;
+      expireAt: payload.expireAt,
+      sender: payload.sender,
+    };
+    const badgeOf = payload.badge === undefined ? await this.countBadges(tokenOwners) : new Map<string, number>();
+    const targetsByBadge = new Map<number | undefined, PushTarget[]>();
+    for (const [token, { ownerId, provider }] of tokenOwners) {
+      const badge = payload.badge ?? (provider === "apns" ? badgeOf.get(ownerId) : undefined);
+      targetsByBadge.set(badge, [...(targetsByBadge.get(badge) ?? []), { token, provider }]);
+    }
+    const results = await Promise.all(
+      [...targetsByBadge].map(([badge, targets]) =>
+        this.pushNotificationServer.sendEach(targets, { ...message, badge }),
+      ),
+    );
+    const invalidTokens = results.flatMap((result) => result.invalidTokens);
+    outcome.successCount = results.reduce((sum, { successCount }) => sum + successCount, 0);
     outcome.prunedTokens = invalidTokens;
     // Grouped by owner and written in one batch: removing dead tokens one by one would race and drop each other's removals.
     const deadTokensByOwner = new Map<string, string[]>();
@@ -80,8 +106,42 @@ export class NotificationService extends serve(db.notification, ({ service, plug
       const ownerId = tokenOwners.get(token)?.ownerId;
       if (ownerId) deadTokensByOwner.set(ownerId, [...(deadTokensByOwner.get(ownerId) ?? []), token]);
     }
-    if (deadTokensByOwner.size) void this.userService.subNotiDeviceTokensOfUsers(deadTokensByOwner);
+    this.dropDeadTokens(deadTokensByOwner);
     return outcome;
+  }
+
+  private dropDeadTokens(deadTokensByOwner: Map<string, string[]>) {
+    if (!deadTokensByOwner.size) return;
+    void this.userService
+      .subNotiDeviceTokensOfUsers(deadTokensByOwner)
+      .catch((error: unknown) => this.logger.warn(`Dead push tokens were not removed: ${String(error)}`));
+  }
+
+  private async countBadges(tokenOwners: Map<string, PushTokenOwner>) {
+    const ownersOnIos = [...tokenOwners.values()].filter(({ provider }) => provider === "apns");
+    const ownerIds = [...new Set(ownersOnIos.map(({ ownerId }) => ownerId))];
+    if (!this.badgeCounter || !ownerIds.length) return new Map<string, number>();
+    return await this.badgeCounter(ownerIds).catch((error: unknown) => {
+      this.logger.warn(`Badge count failed, pushing without one: ${String(error)}`);
+      return new Map<string, number>();
+    });
+  }
+
+  /**
+   * Puts a person's current count on their iPhones' app icon without showing anything. An iOS icon keeps the number the
+   * last push named, so an app calls this once the person has read something, or the number only ever goes up.
+   */
+  async syncBadgeOfUser(userId: string) {
+    if (!this.badgeCounter) return null;
+    const [row] = await this.userService.listNotiInfosOfUsers([userId]);
+    const { setting, deviceTokens = [] } = row?.notiInfo ?? {};
+    if (setting === "block" || setting === "disagree") return null;
+    const targets = deviceTokens.filter(({ provider }) => provider === "apns");
+    if (!targets.length) return null;
+    const badge = (await this.badgeCounter([userId])).get(userId) ?? 0;
+    const { invalidTokens } = await this.pushNotificationServer.sendBadge(targets, badge);
+    if (invalidTokens.length) this.dropDeadTokens(new Map([[userId, invalidTokens]]));
+    return badge;
   }
 
   // The megaphone: every active user, a page at a time, each through the same recipient gate as `push()`.

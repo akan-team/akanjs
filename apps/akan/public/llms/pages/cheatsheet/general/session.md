@@ -180,6 +180,8 @@ Sessions it ends
 
 An app with a session model of its own closes sockets the same way: `WsCredentialRevocation.revoke({ sid: [sessionId] })` from `akanjs/server`, where each key is a claim of the socket's token.
 
+When a person loses a right but keeps the session, as when they leave a team, call `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })` after the write. The guards of the rooms they joined run again on every server, and only the refused rooms are dropped.
+
 The Device List
 
 Every session remembers the device that opened it, so a user can see where they are signed in and sign a lost phone out. Each row carries:

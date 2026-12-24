@@ -1,11 +1,13 @@
-import { beforeAll, describe, expect, it, setSystemTime } from "bun:test";
+import { beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
+import { SsoProvider } from "@libs/shared/srvkit";
+import { hashToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { sessionTokenContract } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { OAuthPkce } from "akanjs/server";
-import { configureSignalTest, getOrSetupSignalTestFetch, sample } from "akanjs/test";
+import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, sample, until } from "akanjs/test";
 
 import * as cnst from "../cnst";
 import type * as option from "../option";
@@ -80,6 +82,24 @@ describe("User Signal", () => {
       expect(sibling.refreshToken).toBeTruthy();
       expect((await userAgent.fetch.refreshJwt(refreshedToken.refreshToken)).jwt).toBeTruthy();
     });
+
+    it("answers a refresh again an hour later when it names the same attempt, and ends the account's sessions when not", async () => {
+      const agent = await userSpec.getUserAgentWithPassword();
+      const refreshIn = async (minutes: number, refreshToken: string | null, attemptId?: string) => {
+        setSystemTime(dayjs().add(minutes, "minute").toDate());
+        try {
+          return (await agent.fetch.refreshJwt(refreshToken, attemptId)).refreshToken ?? null;
+        } finally {
+          setSystemTime();
+        }
+      };
+      const held = agent.accessToken.refreshToken ?? null;
+      await refreshIn(0, held, "phone-attempt");
+      const renewed = await refreshIn(60, held, "phone-attempt");
+      const next = await refreshIn(70, renewed, "phone-attempt-2");
+      await expect(refreshIn(80, held, "phone-attempt")).rejects.toThrow("shared.error.refreshTokenReuseDetected");
+      await expect(refreshIn(80, next, "phone-attempt-3")).rejects.toThrow("shared.error.revokedRefreshToken");
+    });
   });
 });
 
@@ -119,9 +139,14 @@ describe("User Credentials", () => {
     await expect(fetch.signinWithPassword(accountId, password)).rejects.toThrow(/tooManySigninAttempts/);
   });
 
+  //? Not `expect(...).rejects`: bun:test waits for it synchronously, so the callers of a Promise.all would take turns.
   const missFrom = async (caller: typeof sharedFetch, accountId: string, missNum = 10) => {
-    for (let miss = 0; miss < missNum; miss++)
-      await expect(caller.signinWithPassword(accountId, "wrong-password")).rejects.toThrow(/invalidCredentials/);
+    for (let miss = 0; miss < missNum; miss++) {
+      const refusal = await caller
+        .signinWithPassword(accountId, "wrong-password")
+        .catch((error: Error) => error.message);
+      expect(refusal).toMatch(/invalidCredentials/);
+    }
   };
 
   it("locks password sign-in per caller address, so a stranger's misses leave the owner's address open", async () => {
@@ -146,6 +171,43 @@ describe("User Credentials", () => {
     const signToken = await userService.userModel.signChallenge.setSignToken(userId, "signin");
     expect((await owner.signinWithSignToken(signToken)).jwt).toBeTruthy();
   }, 20_000);
+
+  const lockAccount = async (accountId: string) => {
+    const strangers = Array.from({ length: 5 }, () => fetch.clone() as typeof sharedFetch);
+    await Promise.all(strangers.map((stranger) => missFrom(stranger, accountId)));
+    return strangers[0] as typeof sharedFetch;
+  };
+
+  it("opens the account cap when a mailbox reset completes, not when one is asked or its code checked", async () => {
+    const accountId = userSpec.testEmail();
+    const password = sample.string({ length: 12 });
+    await signupWithPassword(accountId, password);
+    const stranger = await lockAccount(accountId);
+    const owner = fetch.clone() as typeof sharedFetch;
+    await stranger.requestEmailCodeForResetPassword(accountId);
+    await expect(owner.signinWithPassword(accountId, password)).rejects.toThrow(/tooManySigninAttempts/);
+    const signToken = await owner.verifyEmailCodeForResetPassword(accountId, userSpec.testEmailCode ?? "");
+    await expect(owner.signinWithPassword(accountId, password)).rejects.toThrow(/tooManySigninAttempts/);
+    const nextPassword = sample.string({ length: 12 });
+    expect(await owner.resetPasswordWithSignToken(accountId, nextPassword, signToken)).toBe(true);
+    expect((await owner.signinWithPassword(accountId, nextPassword)).jwt).toBeTruthy();
+    await expect(stranger.signinWithPassword(accountId, nextPassword)).rejects.toThrow(/tooManySigninAttempts/);
+  });
+
+  it("lets the mailed temporary password through the account cap, but not from an address locked on its own", async () => {
+    const accountId = userSpec.testEmail();
+    const password = sample.string({ length: 12 });
+    const userId = await signupWithPassword(accountId, password);
+    const stranger = await lockAccount(accountId);
+    const owner = fetch.clone() as typeof sharedFetch;
+    const userService = await liveUserService(await userSpec.getUserAgentWithPassword());
+    const mailed = sample.string({ length: 16 });
+    await userService.userModel.signChallenge.setResetPassword(userId, mailed);
+    await expect(owner.signinWithPassword(accountId, password)).rejects.toThrow(/tooManySigninAttempts/);
+    await expect(stranger.signinWithPassword(accountId, mailed)).rejects.toThrow(/tooManySigninAttempts/);
+    expect((await owner.signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
+    expect((await (fetch.clone() as typeof sharedFetch).signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
+  });
 
   it("answers a reset for an unknown account, or one asked again within three minutes, as sent", async () => {
     expect(await fetch.resetPassword(userSpec.testEmail())).toBe(true);
@@ -215,6 +277,15 @@ describe("User Credentials", () => {
     await expect(fetch.signinWithPassword(accountId ?? "", newPassword)).rejects.toThrow(/invalidCredentials/);
   });
 
+  it("refuses an agent's token at removing its own user, while the person still can", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const userService = await liveUserService(agent);
+    const userAgentFetch = await agentFetchOf(userService, agent.accessToken.jwt);
+    await expect(userAgentFetch.removeUser(agent.user.id)).rejects.toThrow(/Person|noAuthenticationAccount/);
+    expect((await agent.fetch.getSelf())?.id).toBe(agent.user.id);
+    expect((await agent.fetch.removeUser(agent.user.id)).id).toBe(agent.user.id);
+  });
+
   it("refuses a sign-up that proved no identity", async () => {
     const accountId = userSpec.testEmail();
     const { userId, signupToken } = await fetch.generatePrepareUser(null);
@@ -242,6 +313,28 @@ describe("User Credentials", () => {
     expect((await fetch.user(userId)).status).toBe("active");
   });
 
+  it("tells when a member was last here, which the active-user counts read", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const { userModel } = getLiveService<srv.UserService>("user");
+    const longAgo = dayjs().subtract(40, "day");
+    await userModel.User.updateOne({ id: agent.user.id }, { lastLoginAt: longAgo });
+    const { updatedAt } = await userModel.getUser(agent.user.id);
+    const isHere = async () => await userModel.existsByLoginAt(dayjs().subtract(1, "hour"), undefined, ["active"]);
+    await userModel.User.updateMany({ id: { ne: agent.user.id } }, { lastLoginAt: longAgo });
+    expect(await isHere()).toBeFalsy();
+
+    //? The sign-up itself was a visit, and one is noted ten minutes after another at the earliest.
+    setSystemTime(dayjs().add(11, "minute").toDate());
+    try {
+      await agent.fetch.myAccountId();
+      await until(isHere);
+    } finally {
+      setSystemTime();
+    }
+    const seen = await userModel.getUser(agent.user.id);
+    expect(seen.updatedAt.valueOf()).toBe(updatedAt.valueOf());
+  });
+
   it("stops an access token at once when its session signs out", async () => {
     const agent = await userSpec.getUserAgentWithPassword();
     expect((await agent.fetch.getSelf())?.id).toBe(agent.user.id);
@@ -255,9 +348,8 @@ describe("User Credentials", () => {
   });
 
   it("sends a sign-in code only to a number already on an account, and spends the sign token once", async () => {
-    const phone = process.env.MASTER_PHONES?.split(",")[1];
-    const phoneCode = process.env.MASTER_PHONECODE;
-    if (!phone || !phoneCode) return;
+    const [, phone = ""] = userSpec.testPhones;
+    const phoneCode = userSpec.testPhoneCode;
     await userSpec.getUserAgentWithPhone(1);
     const otherPhone = "010-9999-0000";
     await expect(fetch.requestPhoneCodeForSignin(otherPhone, "signin")).rejects.toThrow();
@@ -308,6 +400,8 @@ describe("Leaving", () => {
     ]);
     expect(stored?.leaveInfo?.at.isSame(survey.at, "second")).toBe(true);
     await expect(userService.userModel.assertResignable(leaveKey ?? "", 30)).rejects.toThrow(/resignupNotAvailable/);
+    expect(leaveKey).toBeTruthy();
+    expect(await userService.userModel.userCache.get("leftAt", hashToken(leaveKey ?? ""))).toBeFalsy();
   });
 
   it("removes an account that answered no survey and writes none", async () => {
@@ -396,27 +490,64 @@ describe("Email Verification of an Active Account", () => {
     expect(typeof (await anonFetch.verifyEmailCodeForResetPassword(accountId, code))).toBe("string");
   });
 
-  it("counts wrong codes per flow, so misses on the public reset check never lock verification, nor the reverse", async () => {
+  it("counts no guess while no code is live, so guessing alone never locks a user's reset", async () => {
+    const stranger = anonFetch.clone() as typeof sharedFetch;
+    const target = await userSpec.getUserAgentWithPassword();
+    const accountId = (await target.fetch.myAccountId()) ?? "";
+    for (let missNum = 0; missNum < 12; missNum++)
+      await expect(stranger.verifyEmailCodeForResetPassword(accountId, wrongCode)).rejects.toThrow(/invalidEmailCode/);
+    await stranger.requestEmailCodeForResetPassword(accountId);
+    expect(typeof (await stranger.verifyEmailCodeForResetPassword(accountId, code))).toBe("string");
+  });
+
+  it("drops a code after five guesses, and a fresh code takes its own five", async () => {
+    const stranger = anonFetch.clone() as typeof sharedFetch;
+    const target = await userSpec.getUserAgentWithPassword();
+    const accountId = (await target.fetch.myAccountId()) ?? "";
+    await stranger.requestEmailCodeForResetPassword(accountId);
+    for (let missNum = 0; missNum < 5; missNum++)
+      await expect(stranger.verifyEmailCodeForResetPassword(accountId, wrongCode)).rejects.toThrow(/invalidEmailCode/);
+    await expect(stranger.verifyEmailCodeForResetPassword(accountId, code)).rejects.toThrow(/invalidEmailCode/);
+    await stranger.requestEmailCodeForResetPassword(accountId);
+    expect(typeof (await stranger.verifyEmailCodeForResetPassword(accountId, code))).toBe("string");
+  });
+
+  it("spends each flow's guesses on its own code, so the public reset check never drops a verify code, nor the reverse", async () => {
+    const stranger = anonFetch.clone() as typeof sharedFetch;
     const resetTarget = await userSpec.getUserAgentWithPassword();
     const resetAccountId = (await resetTarget.fetch.myAccountId()) ?? "";
     const address = userSpec.testEmail();
     await resetTarget.fetch.requestEmailCodeInActiveUser(address);
-    for (let missNum = 0; missNum < 10; missNum++)
-      await expect(anonFetch.verifyEmailCodeForResetPassword(resetAccountId, wrongCode)).rejects.toThrow(
+    await stranger.requestEmailCodeForResetPassword(resetAccountId);
+    for (let missNum = 0; missNum < 5; missNum++)
+      await expect(stranger.verifyEmailCodeForResetPassword(resetAccountId, wrongCode)).rejects.toThrow(
         /invalidEmailCode/,
       );
-    await expect(anonFetch.verifyEmailCodeForResetPassword(resetAccountId, wrongCode)).rejects.toThrow(
-      /tooManyCodeFailures/,
-    );
     expect(await resetTarget.fetch.verifyEmailInActiveUser(address, code)).toBe(true);
 
     const verifier = await userSpec.getUserAgentWithPassword();
     const verifierAccountId = (await verifier.fetch.myAccountId()) ?? "";
-    await anonFetch.requestEmailCodeForResetPassword(verifierAccountId);
-    for (let missNum = 0; missNum < 10; missNum++)
-      await expect(verifier.fetch.verifyEmailInActiveUser(address, wrongCode)).rejects.toThrow(/invalidEmailCode/);
-    await expect(verifier.fetch.verifyEmailInActiveUser(address, wrongCode)).rejects.toThrow(/tooManyCodeFailures/);
-    expect(typeof (await anonFetch.verifyEmailCodeForResetPassword(verifierAccountId, code))).toBe("string");
+    const verifierAddress = userSpec.testEmail();
+    await verifier.fetch.requestEmailCodeInActiveUser(verifierAddress);
+    await stranger.requestEmailCodeForResetPassword(verifierAccountId);
+    for (let missNum = 0; missNum < 5; missNum++)
+      await expect(verifier.fetch.verifyEmailInActiveUser(verifierAddress, wrongCode)).rejects.toThrow(
+        /invalidEmailCode/,
+      );
+    expect(typeof (await stranger.verifyEmailCodeForResetPassword(verifierAccountId, code))).toBe("string");
+  });
+
+  it("asks a reset of an address without an account to stop where one with an account does", async () => {
+    const known = (await (await userSpec.getUserAgentWithPassword()).fetch.myAccountId()) ?? "";
+    for (const accountId of [known, userSpec.testEmail()]) {
+      const caller = anonFetch.clone() as typeof sharedFetch;
+      for (let sendNum = 0; sendNum < 5; sendNum++)
+        expect(await caller.requestEmailCodeForResetPassword(accountId)).toBe(true);
+      await expect(caller.requestEmailCodeForResetPassword(accountId)).rejects.toThrow(/tooManyEmailCodes/);
+      await expect(caller.resetPasswordWithSignToken(accountId, "next-password-1", "no-such-token")).rejects.toThrow(
+        /invalidSignToken/,
+      );
+    }
   });
 
   it("keeps a pending verify code when anyone asks to reset the account's password", async () => {
@@ -820,6 +951,7 @@ describe("SSO Sign-up", () => {
     accountId: string,
     legacyAccountId?: string,
     verifiedEmails: string[] = [],
+    appleRefreshToken?: string,
   ) => {
     const codeVerifier = `${crypto.randomUUID()}${crypto.randomUUID()}`;
     const state = await signService.startNativeSso(ssoType, {
@@ -837,6 +969,7 @@ describe("SSO Sign-up", () => {
       nickname: "",
       legacyAccountId,
       verifiedEmails,
+      appleRefreshToken,
     }));
     if (!("code" in result)) throw new Error(result.error);
     return await fetch.exchangeSsoCode(result.code, codeVerifier);
@@ -865,6 +998,39 @@ describe("SSO Sign-up", () => {
 
     await fetch.setAccountIdInPrepareUser(draft.prepareUserId, userSpec.testEmail(), draft.signupToken);
     expect(await verifiesOf(draft.prepareUserId)).toEqual([]);
+  });
+
+  it("keeps the token of the latest Apple sign-in out of every answer, and revokes it at Apple once the account is gone", async () => {
+    const revoke = spyOn(SsoProvider, "revokeApple").mockResolvedValueOnce(true);
+    try {
+      const appleId = `apple:${crypto.randomUUID()}`;
+      const draft = await ssoSignin("apple", appleId, undefined, [], "first-token");
+      if (!draft.prepareUserId || !draft.signupToken) throw new Error("the sign-in opened no draft");
+      const { userModel } = userService;
+      expect(await userModel.findAppleRefreshToken(draft.prepareUserId)).toBe("first-token");
+      const { jwt } = await fetch.activateUser(draft.prepareUserId, draft.signupToken);
+      await ssoSignin("apple", appleId, undefined, [], "latest-token");
+      const appleFetch = fetch.clone({ jwt }) as typeof sharedFetch;
+      expect(JSON.stringify(await appleFetch.getSelf())).not.toContain("latest-token");
+
+      expect(revoke).not.toHaveBeenCalled();
+      await appleFetch.leaveSelf(null);
+      expect(revoke.mock.calls).toEqual([["latest-token"]]);
+      await until(async () => !(await userModel.findAppleRefreshToken(draft.prepareUserId ?? "")));
+    } finally {
+      revoke.mockRestore();
+    }
+  });
+
+  it("lets one draft ask only so often whether an address has an account", async () => {
+    const guesser = fetch.clone() as typeof sharedFetch;
+    const { userId, signupToken } = await guesser.generatePrepareUser(null);
+    const guess = async () => await guesser.setAccountIdInPrepareUser(userId, userSpec.testEmail(), signupToken);
+    //? The budget is a minute's, so the guesses start over once if a new minute began among them.
+    const refusals: string[] = [];
+    for (let guessNum = 0; guessNum < 122 && !refusals.length; guessNum++)
+      await guess().catch((error: unknown) => refusals.push(String(error)));
+    expect(refusals.join()).toContain("base.error.tooManyRequests");
   });
 
   it("refuses a draft that types another account's SSO id, so the victim's sign-in opens their own draft", async () => {
@@ -974,6 +1140,26 @@ describe("SSO Sign-up", () => {
       /signupAccountIdNotEmail/,
     );
     expect(await verifiesOf(sso.prepareUserId)).toContain("github");
+  });
+
+  it("drops a password typed into a draft when the draft takes a provider's identity, under a new id or the same one", async () => {
+    const hashOf = async (userId: string) =>
+      ((await userService.userModel.User.pickById(userId, { password: true })) as { password?: string }).password ??
+      null;
+    for (const takesSameId of [false, true]) {
+      const { userId, signupToken } = await fetch.generatePrepareUser(null);
+      const typed = userSpec.testEmail();
+      await fetch.setAccountIdInPrepareUser(userId, typed, signupToken);
+      await fetch.setPasswordInPrepareUser(userId, typed, "planted-pw-1234", signupToken);
+      expect(await hashOf(userId)).toBeTruthy();
+      const ssoAccountId = takesSameId ? typed : userSpec.testEmail();
+      await userService.userModel.setSsoInPrepareUser(userId, ssoAccountId, "google");
+      expect([takesSameId, await hashOf(userId)]).toEqual([takesSameId, null]);
+      expect(await verifiesOf(userId)).toEqual(["google"]);
+      await userService.activateUserByAdmin(userId);
+      const stranger = fetch.clone() as typeof sharedFetch;
+      await expect(stranger.signinWithPassword(ssoAccountId, "planted-pw-1234")).rejects.toThrow(/invalidCredentials/);
+    }
   });
 
   it("drops the first provider's verify when a draft signs in with a second one", async () => {

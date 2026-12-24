@@ -153,7 +153,7 @@ export class SsrRegistry {
 
   //* The boot build of the SSR registry runs beside the slow lane, holding only the SSR lock: the first page's route
   //* build bundles meanwhile instead of queueing behind it (on apps/akan it cost the first page about a second).
-  async armSsrRegistry(): Promise<void> {
+  async armSsrRegistry(entriesFound: () => Promise<string[] | null> = async () => null): Promise<void> {
     //? `AKAN_DEV_SSR_ARM_DELAY_MS` is a test hook: an E2E has a tab reconnect before the boot build has run.
     const delayMs = Number(process.env.AKAN_DEV_SSR_ARM_DELAY_MS);
     if (Number.isInteger(delayMs) && delayMs > 0) await Bun.sleep(delayMs);
@@ -162,7 +162,7 @@ export class SsrRegistry {
         const generation = this.#links.generation();
         if (this.#ssrPatcher && !(await this.#runSsrPatcher(this.#ssrPatcher, [], { batchGeneration: generation })))
           return;
-        await this.#runSsrWorker(generation);
+        await this.#runSsrWorker(generation, await entriesFound());
       }).catch((err: unknown) => {
         this.#logger.error(
           `ssr-registry boot build failed; the next save retries it: ${ApplicationBuildReporter.formatError(err, this.#app.workspace.workspaceRoot)}`,
@@ -194,10 +194,17 @@ export class SsrRegistry {
   }
 
   // Runs the worker directly, under the SSR lock its callers hold: queueing it could wait on a batch that waits on them.
-  async #runSsrWorker(generation: number): Promise<void> {
+  async #runSsrWorker(generation: number, entriesFound: string[] | null = null): Promise<void> {
     let result: BuildBatchResult;
     try {
-      result = await this.#links.runBatch({ generation, needs: ["ssr"], changedFiles: [] });
+      const clientEntriesFile = path.join(this.#ssrBundler.outDir, "clientEntries.json");
+      if (entriesFound) await Bun.write(clientEntriesFile, JSON.stringify(entriesFound));
+      result = await this.#links.runBatch({
+        generation,
+        needs: ["ssr"],
+        changedFiles: [],
+        ...(entriesFound ? { clientEntriesFile } : {}),
+      });
     } finally {
       this.#ssrPatcher?.forget();
     }

@@ -729,4 +729,16 @@ describe("BarrelAnalyzer and rewriteBarrelImports", () => {
     expect(narrowed?.get("other")).toEqual({ subpath: "akanjs/ui/Link", originalName: "other" });
     expect(whole?.get("useAgent")).toEqual({ subpath: "akanjs/ui", originalName: "useAgent" });
   });
+
+  test("leads every value of akanjs/client/native past the barrel, so a page loads the plugins it names", async () => {
+    const workspaceRoot = path.resolve(import.meta.dir, "../../../..");
+    const pkgDir = path.join(workspaceRoot, "pkgs/akanjs/client");
+    const entryFile = path.join(pkgDir, "native.ts");
+    const resolvePackage = async () => ({ pkgName: "akanjs/client", entryFile, pkgDir });
+
+    const names = await new BarrelAnalyzer({ resolvePackage, packageRoot: workspaceRoot }).analyze("native");
+
+    expect(names?.get("filePicker")?.subpath).toBe("@akanjs/native/plugins/file-picker");
+    expect([...(names ?? [])].filter(([, { subpath }]) => subpath === "akanjs/client/native")).toEqual([]);
+  });
 });

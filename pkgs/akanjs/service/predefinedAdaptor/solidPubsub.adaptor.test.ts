@@ -46,6 +46,21 @@ describe("SolidPubSub", () => {
     expect(closed).toEqual([claims]);
   });
 
+  test("tells a recheck of rooms from a revocation, both ways", () => {
+    const claims = { "self.id": ["u-1"] };
+    pubsub.publishRevocation(claims, { recheck: true });
+    expect(sent).toEqual([{ type: "ws.revoke", claims, origin: "replica-0", recheck: true }]);
+
+    const heard: unknown[] = [];
+    pubsub.onRevocation((received, option) => heard.push([received, option]));
+    process.emit("message", { type: "ws.revoke", claims, origin: "replica-1", recheck: true });
+    process.emit("message", { type: "ws.revoke", claims, origin: "replica-1" });
+    expect(heard).toEqual([
+      [claims, { recheck: true }],
+      [claims, { recheck: false }],
+    ]);
+  });
+
   test("delivers a room event another replica published once", () => {
     const delivered: unknown[] = [];
     pubsub.setEventHandler((roomId, data) => delivered.push([roomId, data]));

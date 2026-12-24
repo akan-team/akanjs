@@ -825,6 +825,90 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
     expect(messages.filter((message) => message.type === "builder-ready")).toHaveLength(1);
   }, 60_000);
 
+  test("the first page's client bundle is built while the boot build runs, and a save made since is in the answer", async () => {
+    const { root } = await tempApp();
+    const appDir = path.join(root, "apps/demo");
+    const ledger = path.join(root, "boot.log");
+    const page = path.join(appDir, "page/_index.tsx");
+    const card = path.join(appDir, "ui/Card.tsx");
+    const cardReading = (text: string) => `"use client";\nexport const Card = () => "${text}";\n`;
+    // A stand-in boot build that ends only once the resident builder has written the card's bundle beside it.
+    await writeText(
+      path.join(root, "pkgs/@akanjs/devkit/incrementalBuilder/buildBatch.proc.ts"),
+      `import fs from "node:fs";
+const { generation, needs, clientEntriesFile } = JSON.parse(process.argv[2]);
+const say = (line) => fs.appendFileSync(${JSON.stringify(ledger)}, line + "\\n");
+const bundles = ${JSON.stringify(path.join(appDir, ".akan/artifact/client-ssr"))};
+const built = () => (fs.existsSync(bundles) ? fs.readdirSync(bundles).filter((name) => name.endsWith(".js")) : []);
+if (needs.includes("base")) {
+  for (let waited = 0; waited < 15_000 && built().length === 0; waited += 50) await Bun.sleep(50);
+  say(built().length > 0 ? "base ended after the client bundle" : "base ended alone");
+}
+if (needs.includes("ssr")) say("ssr " + (clientEntriesFile ? fs.readFileSync(clientEntriesFile, "utf8") : "finds its own"));
+process.once("disconnect", () => {});
+process.send({ type: "build-batch-result", data: { generation, errors: {}, artifact: {}, optimizedFonts: { css: "", files: [] } } });
+`,
+    );
+    await writeText(page, pageRendering("<Card />", 'import { Card } from "../ui/Card";\n'));
+    await writeText(card, cardReading("first"));
+    await writeText(
+      path.join(appDir, "tsconfig.json"),
+      JSON.stringify({ compilerOptions: { target: "ESNext", paths: { "@apps/*": ["./apps/*"] } } }),
+    );
+    await writeText(path.join(appDir, "env/env.client.ts"), "export const env = {};\n");
+    const messages: BuilderMessage[] = [];
+    const proc = Bun.spawn(["bun", path.join(import.meta.dir, "incrementalBuilder.proc.ts")], {
+      cwd: appDir,
+      env: {
+        ...process.env,
+        AKAN_WORKSPACE_ROOT: root,
+        AKAN_PUBLIC_APP_NAME: "demo",
+        AKAN_PUBLIC_REPO_NAME: "repo",
+        AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+        AKAN_PUBLIC_ENV: "local",
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+      serialization: "advanced",
+      ipc: (message: BuilderMessage) => {
+        messages.push(message);
+      },
+    });
+    const seeds = [path.join(appDir, ".akan/generated/root-layouts/__root_layout.tsx"), page];
+    const answered = async (id: number) => {
+      proc.send({
+        type: "build-route",
+        id,
+        routeId: "/",
+        seeds,
+        graphSeeds: seeds,
+        knownEntries: [],
+        generation: 0,
+      } satisfies BuilderReq);
+      const answer = () => messages.find((message) => message.type === "build-route-res" && message.id === id);
+      await until(proc, `the answer to route build ${id}`, () => answer() !== undefined);
+      const res = answer();
+      if (res?.type !== "build-route-res" || !res.ok)
+        throw new Error(`route build ${id} failed: ${JSON.stringify(res)}`);
+      const rows = Object.values(res.data.ssrManifestDelta).flatMap((byName) => Object.values(byName));
+      return readFileSync(rows.find((row) => row.name === "Card")?.id ?? "", "utf8");
+    };
+    try {
+      await until(proc, "boot-armed", () => messages.some((message) => message.type === "boot-armed"));
+      const [base, ssr = "", ...others] = linesOf(ledger);
+      expect([base, others]).toEqual(["base ended after the client bundle", []]);
+      expect(ssr).toStartWith("ssr [");
+      expect((JSON.parse(ssr.slice("ssr ".length)) as string[]).map((entry) => path.normalize(entry))).toContain(card);
+      expect(await answered(1)).toContain("first");
+
+      await writeText(card, cardReading("second"));
+      await until(proc, "the save", () => messages.some((message) => message.type === "invalidate"));
+      expect(await answered(2)).toContain("second");
+    } finally {
+      proc.kill();
+      await proc.exited;
+    }
+  }, 90_000);
+
   test("a page saved while the boot build runs is built once the builder watches", async () => {
     const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");

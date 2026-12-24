@@ -1,11 +1,17 @@
 "use client";
 import { type Dayjs, dayjs } from "akanjs/base";
-import { cn, msg } from "akanjs/client";
+import { cn, msg, usePage } from "akanjs/client";
 import { type ChangeEvent, useEffect } from "react";
 import { AiOutlineSwapRight } from "react-icons/ai";
 
+import {
+  type ControlNameProps,
+  createOverridableControl,
+  FieldNamingProvider,
+  FieldPart,
+  useControlName,
+} from "./controlName";
 import { inputRecipe } from "./recipe";
-import { createOverridable } from "./UiOverride";
 
 type NativeDateType = "date" | "datetime-local" | "time";
 
@@ -23,7 +29,7 @@ const fromInputValue = (raw: string, type: NativeDateType, base: Dayjs) => {
   return picked.isValid() ? picked : null;
 };
 
-interface NativeDateInputProps {
+interface NativeDateInputProps extends ControlNameProps {
   className?: string;
   type: NativeDateType;
   value?: Dayjs | null;
@@ -42,7 +48,9 @@ const NativeDateInput = ({
   disabled,
   disabledDate,
   onChange,
+  ...own
 }: NativeDateInputProps) => {
+  const naming = useControlName(own);
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const picked = fromInputValue(event.target.value, type, value ?? dayjs());
     if (!picked || disabledDate?.(picked)) {
@@ -55,6 +63,7 @@ const NativeDateInput = ({
   };
   return (
     <input
+      {...naming}
       className={className}
       type={type}
       value={toInputValue(value, type)}
@@ -66,7 +75,7 @@ const NativeDateInput = ({
   );
 };
 
-export interface DatePickerProps {
+export interface DatePickerProps extends ControlNameProps {
   className?: string;
   value?: Dayjs | null;
   onChange: (value: Dayjs | null) => void;
@@ -87,6 +96,7 @@ const DefaultDatePicker = ({
   max,
   disabledDate,
   defaultValue,
+  ...naming
 }: DatePickerProps) => {
   useEffect(() => {
     if (defaultValue) onChange(defaultValue);
@@ -94,6 +104,7 @@ const DefaultDatePicker = ({
 
   return (
     <NativeDateInput
+      {...naming}
       className={inputRecipe({}, ["text-center", className])}
       type={showTime ? "datetime-local" : "date"}
       value={value}
@@ -105,7 +116,7 @@ const DefaultDatePicker = ({
   );
 };
 
-export interface RangePickerProps {
+export interface RangePickerProps extends ControlNameProps {
   className?: string;
   value: [Dayjs | null, Dayjs | null];
   onChange: (value: [Dayjs | null, Dayjs | null]) => void;
@@ -114,38 +125,63 @@ export interface RangePickerProps {
   disabledDate?: (date: Dayjs) => boolean | null | undefined;
 }
 
-const DefaultRangePicker = ({ className = "", value, onChange, showTime, disabledDate }: RangePickerProps) => {
+const DefaultRangePicker = ({
+  className = "",
+  value,
+  onChange,
+  showTime,
+  disabledDate,
+  "aria-required": required,
+  ...naming
+}: RangePickerProps) => {
+  const { l } = usePage();
   const type = showTime ? "datetime-local" : "date";
   // The wrapper is the field shell, so the inputs carry none: a second border would double the line.
   const inputClassName = "m-0 h-full w-full border-none bg-transparent p-3 text-center focus:outline-hidden";
   return (
-    <div className={inputRecipe({}, ["flex h-full w-fit items-center gap-2 p-0", className])}>
-      <NativeDateInput
-        className={inputClassName}
-        type={type}
-        value={value[0]}
-        max={value[1]}
-        disabledDate={disabledDate}
-        onChange={(start) => {
-          onChange([start, value[1] ?? dayjs()]);
+    <div
+      {...naming}
+      role={naming["aria-label"] || naming["aria-labelledby"] ? "group" : undefined}
+      className={inputRecipe({}, ["flex h-full w-fit items-center gap-2 p-0", className])}
+    >
+      <FieldNamingProvider
+        value={{
+          label: naming["aria-label"],
+          labelledBy: naming["aria-labelledby"],
+          required: required === true || required === "true",
         }}
-      />
-      <AiOutlineSwapRight className="text-3xl text-muted-foreground" />
-      <NativeDateInput
-        className={inputClassName}
-        type={type}
-        value={value[1]}
-        min={value[0]}
-        disabledDate={disabledDate}
-        onChange={(end) => {
-          onChange([value[0] ?? dayjs(), end]);
-        }}
-      />
+      >
+        <FieldPart word={l("base.rangeStart")}>
+          <NativeDateInput
+            className={inputClassName}
+            type={type}
+            value={value[0]}
+            max={value[1]}
+            disabledDate={disabledDate}
+            onChange={(start) => {
+              onChange([start, value[1] ?? dayjs()]);
+            }}
+          />
+        </FieldPart>
+        <AiOutlineSwapRight className="text-3xl text-muted-foreground" />
+        <FieldPart word={l("base.rangeEnd")}>
+          <NativeDateInput
+            className={inputClassName}
+            type={type}
+            value={value[1]}
+            min={value[0]}
+            disabledDate={disabledDate}
+            onChange={(end) => {
+              onChange([value[0] ?? dayjs(), end]);
+            }}
+          />
+        </FieldPart>
+      </FieldNamingProvider>
     </div>
   );
 };
 
-export interface TimePickerProps {
+export interface TimePickerProps extends ControlNameProps {
   className?: string;
   value: Dayjs | null;
   onChange: (value: Dayjs) => void;
@@ -154,9 +190,10 @@ export interface TimePickerProps {
   disabledDate?: (date: Dayjs) => boolean | null | undefined;
 }
 
-const DefaultTimePicker = ({ className, value, onChange, disabled, disabledDate }: TimePickerProps) => {
+const DefaultTimePicker = ({ className, value, onChange, disabled, disabledDate, ...naming }: TimePickerProps) => {
   return (
     <NativeDateInput
+      {...naming}
       className={cn("inline-block w-auto", className)}
       type="time"
       value={value}
@@ -167,11 +204,11 @@ const DefaultTimePicker = ({ className, value, onChange, disabled, disabledDate 
   );
 };
 
-const DatePickerBase = /* @__PURE__ */ createOverridable("DatePicker", DefaultDatePicker);
+const DatePickerBase = /* @__PURE__ */ createOverridableControl("DatePicker", DefaultDatePicker);
 
 // Native inputs: the browser's own calendar and nothing bundled, at the cost of a themed popup, a display format
 // and per-day disabling — an app needing those overrides the slot.
 export const DatePicker = Object.assign(DatePickerBase, {
-  RangePicker: createOverridable("DatePickerRangePicker", DefaultRangePicker),
-  TimePicker: createOverridable("DatePickerTimePicker", DefaultTimePicker),
+  RangePicker: createOverridableControl("DatePickerRangePicker", DefaultRangePicker),
+  TimePicker: createOverridableControl("DatePickerTimePicker", DefaultTimePicker),
 });

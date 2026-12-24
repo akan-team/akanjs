@@ -35,6 +35,8 @@ export class ClientEntriesBundler {
   #externalAliases: Partial<Record<string, string>>;
   #entryExports: Partial<Record<string, readonly string[]>>;
   #roots: readonly ClientBundleRoot[];
+  #routesByEntry: ReadonlyMap<string, readonly string[]>;
+  #isLinked: boolean;
   #buildTarget: BuildTarget;
   #target: ClientBundleTarget;
   #outputSubdir: string;
@@ -65,13 +67,15 @@ export class ClientEntriesBundler {
     this.#externalAliases = options.externalAliases ?? {};
     this.#entryExports = options.entryExports ?? {};
     this.#roots = options.roots ?? [];
+    this.#routesByEntry = options.routesByEntry ?? new Map();
+    this.#isLinked = this.#roots.length > 0 || this.#routesByEntry.size > 0;
     this.#buildTarget = options.buildTarget ?? BuildTarget.dev(options.app);
     this.#target = options.target ?? "browser";
     this.#outputSubdir = options.outputSubdir ?? "client";
     this.#reactFastRefresh = options.reactFastRefresh ?? false;
     const artifactDir = this.#buildTarget.artifactDir;
     this.#outdir = `${artifactDir}/${this.#outputSubdir}`;
-    this.#builtDir = this.#roots.length > 0 ? `${artifactDir}/.${this.#outputSubdir}-built` : this.#outdir;
+    this.#builtDir = this.#isLinked ? `${artifactDir}/.${this.#outputSubdir}-built` : this.#outdir;
     this.#servePrefix = `/_akan/${this.#outputSubdir}`;
   }
 
@@ -116,7 +120,7 @@ export class ClientEntriesBundler {
     this.#metafileInputs = metafile.inputs as Record<string, MetafileInput>;
     if (this.#target === "browser") await this.#sealWorkerChunks();
 
-    const linked = this.#roots.length > 0 ? await this.#link() : null;
+    const linked = this.#isLinked ? await this.#link() : null;
     for (const artifact of result.outputs.filter((a) => a.kind === "entry-point")) {
       const output = linked ? linked.entries.get(path.resolve(artifact.path)) : artifact.path;
       if (output) this.#addEntryArtifact(output);
@@ -159,6 +163,7 @@ export class ClientEntriesBundler {
       inputs: this.#metafileInputs,
       absOf: (input) => this.#absFromEntryPoint(input),
       roots,
+      routesByEntry: this.#routesByOutput(),
       minify: this.#buildTarget.minify,
     });
     const assets = [...new Bun.Glob("**/*").scanSync({ cwd: this.#builtDir, dot: true })].filter(
@@ -170,6 +175,16 @@ export class ClientEntriesBundler {
     await fs.promises.rm(this.#builtDir, { recursive: true, force: true });
     this.#metafileOutputsByAbs = linked.outputs;
     return linked;
+  }
+
+  #routesByOutput(): Map<string, readonly string[]> {
+    return new Map(
+      [...this.#metafileOutputsByAbs].flatMap(([output, { entryPoint }]) => {
+        const alias = entryPoint ? this.#absFromEntryPoint(entryPoint) : "";
+        const routes = this.#routesByEntry.get(this.#opaqueEntries?.originalByAlias.get(alias) ?? alias);
+        return routes ? [[output, routes] as const] : [];
+      }),
+    );
   }
 
   #addReferences({ references }: LinkedClientChunks): void {
@@ -218,6 +233,7 @@ export class ClientEntriesBundler {
   #graph(): ClientBundleGraph {
     const absOf = (input: string) => this.#absFromEntryPoint(input);
     const importsByModule = new Map<string, ClientModuleImport[]>();
+    const shownByModule = new Map<string, ClientModuleImport[]>();
     const linkedByInput = new Map<string, ClientLinkedInput>();
     for (const [input, { imports = [] }] of Object.entries(this.#metafileInputs)) {
       const module = absOf(input);
@@ -229,6 +245,8 @@ export class ClientEntriesBundler {
       const held = importsByModule.getOrInsert(module, []);
       for (const imported of own)
         if (!held.some((known) => known.path === imported.path && known.lazy === imported.lazy)) held.push(imported);
+      const late = imports.flatMap(({ entryPoint }) => (entryPoint ? [{ path: absOf(entryPoint), lazy: true }] : []));
+      shownByModule.getOrInsert(module, []).push(...own, ...late);
     }
     const chunksByModule = new Map<string, string[]>();
     const importsByChunk = new Map<string, string[]>();
@@ -246,7 +264,7 @@ export class ClientEntriesBundler {
           .map((imported) => this.#absFromOutdir(imported.path)),
       );
     }
-    return { importsByModule, chunksByModule, importsByChunk, linked: [...linkedByInput.values()] };
+    return { importsByModule, shownByModule, chunksByModule, importsByChunk, linked: [...linkedByInput.values()] };
   }
 
   async #createOpaqueEntryAliases(): Promise<OpaqueEntryAliases> {

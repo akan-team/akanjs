@@ -36,6 +36,16 @@ export interface PostgresDatabaseConfig {
   password?: string;
   /** A login role holding SELECT on base columns and nothing else — the one `InsightQuery` reads as. */
   insightUrl?: string;
+  /**
+   * How long Postgres may answer nothing at all, not even a login, before what waits for it is refused; 15 seconds by
+   * default. A statement that takes longer is not affected while Postgres answers. 0 waits without end.
+   */
+  hangTimeoutMs?: number;
+  /**
+   * Behind a pooler such as PgBouncer: how long it may have no connection to Postgres for anything this server asks,
+   * before what waits is refused; 60 seconds by default. 0 waits for as long as the pooler lets it.
+   */
+  poolerTimeoutMs?: number;
 }
 
 export interface SearchConfig {
@@ -173,12 +183,7 @@ export interface SqliteEnv {
   database?: DatabaseConfig;
 }
 
-export interface TransactionContext {
-  afterCommit: (() => PromiseOrObject<void>)[];
-  /** The callbacks queued to run ahead of `afterCommit`. */
-  first?: (() => PromiseOrObject<void>)[];
-  closed?: boolean;
-}
+export type { TransactionContext } from "./TransactionScope";
 
 export const RESERVED_RE =
   /^sqlite_|^_akan_meta$|^_akan_migration_run$|^_akan_migration_change$|^search_doc$|^search_fts$/i;
@@ -241,13 +246,28 @@ export interface DocumentDatabaseOwner {
   deleteMeta(key: string): Promise<void>;
   afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
   transaction?<T>(fn: () => PromiseOrObject<T>): Promise<T>;
+  /** The open transaction the caller runs in, as an identity. */
+  transactionKey?(): object | undefined;
   /** `read`'s result, or the one the same statement and params last gave if nothing was written since. */
   readSteady?<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
-  /** Runs `fn` as the only schema change: Postgres races two `CREATE … IF NOT EXISTS` into a duplicate-key error. */
+  /**
+   * Runs `fn` as the only schema change, each process finding what the one before it made: Postgres races two
+   * `CREATE … IF NOT EXISTS` into a duplicate-key error, and SQLite would build one replaced index in every replica.
+   */
   lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
+  /** Called once the indexes `table` declares are built. */
+  indexesBuilt?(table: string): Promise<void>;
+  /** The part of `table`'s rows that is live, between 0 and 1, or undefined while it is not known. */
+  liveShareOf?(table: string): number | undefined;
+  /** Runs what prepares a table at boot, whose writes wait far longer than a request's for another process's. */
+  preparing?<T>(run: () => Promise<T>): Promise<T>;
   hasTable?(table: string): Promise<boolean>;
+  /** The schema the tables are in, where the database has several. */
+  schemaName?(): string;
   /** Whether `sql` is answered from an index alone, in the index's own order, without reading one stored row. */
   readsIndexOnly?(sql: string): Promise<boolean>;
+  /** Whether `sql` reads one table, through an index that narrows it by more than whether a row is live. */
+  narrowsByIndex?(sql: string): Promise<boolean>;
   hasValidIndex?(name: string): Promise<boolean>;
   /** The `definition` `indexesOf` would read for each index, without building it on `table`; undefined if unknown. */
   indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
@@ -297,8 +317,12 @@ export interface CompileContext {
   memberTests: string[];
   raws: string[];
   conjunctive: boolean;
+  /** The query being compiled, whole. */
+  root: DocumentQuery;
   /** Each list value gets its own placeholder, where a query binds the whole list as one. */
   writtenLists: boolean;
+  /** The paths whose conditions SQLite must not choose an index by. */
+  unindexed?: ReadonlySet<string>;
 }
 
 /**
@@ -348,7 +372,7 @@ export interface SqlDialect {
   notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
   exists(path: string): SqlFrag;
   missing(path: string): SqlFrag;
-  empty(path: string): SqlFrag;
+  empty(path: string, kind?: PathKind): SqlFrag;
   arrayHas(path: string, value: unknown): SqlFrag;
   contains(path: string, value: unknown): SqlFrag;
   orderTerm(expr: string, direction: 1 | -1): string;

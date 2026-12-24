@@ -107,7 +107,7 @@ describe("RuntimeUse.analyze, a key asserted as a name", () => {
   });
 
   test("keeps the whole runtime for a spread written through a cast `this`, which is not the store's own typed `set`", () => {
-    const mergeOf = (write: string) => storeOf(`  merge(patch: { draft: string }) {\n    ${write};\n  }`);
+    const mergeOf = (write: string) => storeOf(`  merge(patch: object) {\n    ${write};\n  }`);
     expect([
       mergeOf("this.set({ ...patch })"),
       mergeOf("(this as any).set({ ...patch })"),

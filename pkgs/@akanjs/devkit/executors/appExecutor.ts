@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { cp as cpEntry, lstat, mkdir, readdir as readDirEntries, realpath, rm, stat, symlink } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,6 +10,7 @@ import {
   validatePageSourceFile,
   validateSubRoutePageKey,
 } from "akanjs/common";
+import { SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import { AkanAppConfig, AkanWorkers } from "../akanConfig";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
@@ -62,7 +64,12 @@ export class AppExecutor extends SysExecutor {
   }
   //* Not dev output: the downloaded `bin` sources, and caches whose entries name the akanjs and Bun that wrote them.
   //* `generated` holds what a build running beside this start compiles, `typecheck` what makes the next check short.
-  static readonly #keptOnStart = ["cache", "generated", "typecheck"].map((name) => path.join(".akan", name));
+  static readonly #keptOnStart = [
+    ...["cache", "generated", "typecheck"],
+    //* The modules the first client build takes unchanged (`KeptRegistryModules`). The manifest beside them goes: with
+    //* it a tab would load the last server's code.
+    ...["graph.json", "modules"].map((name) => path.join("artifact", SSR_DEV_DIRNAME, name)),
+  ].map((name) => path.join(".akan", name));
   //* Native builds moved to dist/native/<app>; the old folder may hold a signed release nobody uploaded yet.
   static readonly #legacyNative = path.join(".akan", "native");
   //* The server a desktop build stages, which `akan start` may take only from a build that is over.
@@ -83,11 +90,14 @@ export class AppExecutor extends SysExecutor {
           return;
         }
         if (AppExecutor.#keptOnStart.includes(entry)) return await this.#removeStaleTemps(entry);
-        if (AppExecutor.#keptOnStart.some((kept) => kept.startsWith(`${entry}${path.sep}`)))
+        if (AppExecutor.#keptOnStart.some((kept) => kept.startsWith(`${entry}${path.sep}`) && this.#has(kept)))
           return await this.#removeDevOutput(entry);
         await this.removeDir(entry);
       }),
     );
+  }
+  #has(file: string): boolean {
+    return existsSync(this.getPath(file));
   }
   //* A start killed between an atomic write and its rename leaves the `.tmp`; a younger one may be another start's.
   static readonly #staleTempMs = 60_000;

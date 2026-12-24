@@ -66,17 +66,16 @@ export class RuntimeScopeReport {
       const ms = performance.now() - started;
       summary.analysisMs += ms;
       if (!summary.slowestFile || ms > summary.slowestFile.ms) summary.slowestFile = { file, ms };
-      const [constantProblem] = verdict.constants.problems;
-      if (constantProblem) {
-        summary.wholeConstants++;
-        notes.push(RuntimeScopeReport.noteOf(file, scope, constantProblem, true));
-      }
+      //? Each line on its own keeps the file whole, so one said alone comes back as the next once it is mended.
+      if (verdict.constants.problems.length > 0) summary.wholeConstants++;
+      for (const problem of verdict.constants.problems)
+        notes.push(RuntimeScopeReport.noteOf(file, scope, problem, true));
       if (constantFile || (verdict.resolvable && !verdict.reads)) continue;
       summary.readers++;
       if (verdict.resolvable) summary.resolvable++;
       else {
         summary.wholeScope++;
-        notes.push(RuntimeScopeReport.noteOf(file, scope, verdict));
+        for (const problem of verdict.problems) notes.push(RuntimeScopeReport.noteOf(file, scope, problem));
       }
     }
     const markerPins = new RuntimeMarkerReach(workspaceRoot).pinsOf(files);

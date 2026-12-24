@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { markFailureLogged } from "../../common/loggedFailure";
+import { DatabaseUnavailableError } from "../databaseUnavailableError";
 import { ServerWake } from "../serverWake";
 import { Scheduler } from "./schedule.adaptor";
 
@@ -108,5 +109,77 @@ describe("Scheduler cron", () => {
     expect(scheduler.intervalMap.size).toBe(0);
     expect(scheduler.timeoutMap.size).toBe(0);
     expect(scheduler.lockMap.size).toBe(0);
+  });
+});
+
+describe("Scheduler while the cache is away", () => {
+  const leasesOf = () => {
+    const held = new Map<string, string>();
+    const cache = {
+      held,
+      away: false,
+      acquireLease: async (_topic: string, key: string, owner: string) => {
+        if (cache.away) throw new DatabaseUnavailableError("databaseUnreachable", "away");
+        if ((held.get(key) ?? owner) !== owner) return false;
+        held.set(key, owner);
+        return true;
+      },
+      releaseLease: async (_topic: string, key: string) => {
+        if (cache.away) throw new DatabaseUnavailableError("databaseUnreachable", "away");
+        held.delete(key);
+      },
+    };
+    return cache;
+  };
+
+  test("a cron tick that falls into the outage runs once it is over, on one instance", async () => {
+    const ticks: (() => Promise<void>)[] = [];
+    const cron = spyOn(Bun, "cron").mockImplementation(((expression: string, callback: () => Promise<void>) => {
+      ticks.push(callback);
+      return { cron: expression, stop: () => undefined };
+    }) as unknown as typeof Bun.cron);
+    const parse = spyOn(Bun.cron, "parse").mockImplementation(() => new Date(Date.now() + 3_600_000));
+    try {
+      const cache = leasesOf();
+      cache.away = true;
+      let runs = 0;
+      const opened = [createScheduler(), createScheduler()];
+      for (const { scheduler } of opened) {
+        Object.assign(scheduler, { cache });
+        scheduler.registerCron("daily", "0 3 * * *", async () => {
+          runs += 1;
+        });
+      }
+      const ticking = Promise.all(ticks.map(async (tick) => await tick()));
+      await Bun.sleep(100);
+      expect(runs).toBe(0);
+      cache.away = false;
+      await ticking;
+      expect(runs).toBe(1);
+      expect(opened.flatMap(({ errors }) => errors)).toEqual([]);
+      expect(opened[0]?.warnings).toHaveLength(1);
+      for (const { scheduler } of opened) await scheduler.onDestroy();
+    } finally {
+      cron.mockRestore();
+      parse.mockRestore();
+    }
+  });
+
+  test("a run whose lease lapsed takes it again while nobody else has it", async () => {
+    const cache = leasesOf();
+    const { scheduler, errors, warnings } = createScheduler();
+    Object.assign(scheduler, { cache });
+    const seen: boolean[] = [];
+    const ran = Promise.withResolvers<void>();
+    scheduler.registerInterval("sync", 90, async () => {
+      cache.held.clear();
+      await Bun.sleep(80);
+      seen.push(cache.held.has("interval:sync"));
+      ran.resolve();
+    });
+    await ran.promise;
+    await scheduler.onDestroy();
+    expect(seen).toEqual([true]);
+    expect([errors, warnings]).toEqual([[], []]);
   });
 });

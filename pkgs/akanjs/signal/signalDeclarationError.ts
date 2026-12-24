@@ -5,6 +5,7 @@ export type SignalDeclarationErrorCode =
   | "nullableLastArg"
   | "liveAlreadySet"
   | "invalidArgType"
+  | "invalidArgOption"
   | "invalidErrors"
   | "invalidStream"
   | "baseMismatch"

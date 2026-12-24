@@ -23,6 +23,7 @@ import {
 import { BuildMetafile } from "../frontendBuild/buildMetafile";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
+import { RouteRuntimeCosts, type RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
 import { SecretEnvFile } from "../transforms/secretEnvFile";
@@ -141,6 +142,7 @@ export class ApplicationBuildRunner {
   #secrets: SecretEnvDeclared = { variables: [], unmoved: [], moved: [] };
   #budget: RouteJsBudgetMode;
   #modulesByRoute?: Record<string, string[]>;
+  #runtimeWarnings: RouteRuntimeWarning[] = [];
   #spinner?: boolean;
   #startedAt = Date.now();
   #buildTarget: BuildTarget | null = null;
@@ -355,6 +357,7 @@ export class ApplicationBuildRunner {
       phases: this.#phases,
       ...(routeJs ? { routeJs: routeJs.sizes } : {}),
       ...(routeJs?.warnings ? { routeJsWarnings: routeJs.warnings } : {}),
+      ...(this.#runtimeWarnings.length ? { runtimeWarnings: this.#runtimeWarnings } : {}),
       durationMs: Date.now() - this.#startedAt,
       outputDir: this.#app.dist.cwdPath,
       artifactDir: this.#target.artifactDir,
@@ -685,6 +688,7 @@ void run().catch((error) => {
     //? Routes first: the vendor entries export only the names the route bundles import.
     const routes = new AllRoutesBuilder(this.#app, this.#target);
     const allRoutes = await routes.build();
+    if (allRoutes.runtimeReport) this.#runtimeWarnings = RouteRuntimeCosts.warnings(allRoutes.runtimeReport);
     const vendorExports = await VendorImportScanner.exportsUsedIn(
       path.join(this.#target.artifactDir, "client"),
       NARROWABLE_VENDOR_SPECIFIERS,
@@ -693,6 +697,7 @@ void run().catch((error) => {
     const base = await new SsrBaseArtifactBuilder(this.#app, this.#target, {
       serverEnv: this.#serverEnvPlugin(baseDevEnv.env, branches),
       vendorExports,
+      vendorsByRoute: routes.vendorsByRoute(),
       dictionaryRoutes: allRoutes.dictionaryRoutes,
     }).build();
     this.#modulesByRoute = (await routes.writeModulePreloads(base.runtimeChunks)).modulesByRoute();

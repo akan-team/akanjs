@@ -66,7 +66,7 @@ What the caller does
 
 - 502: A server this one called failed or answered badly. Retry later; the request itself is fine.
 
-- 503: The server cannot answer right now, as while it restarts. Retry in a moment.
+- 503: The server or its database is away. Retry after `Retry-After`; without it a mutation may be half done.
 
 - 504: The work took longer than its deadline. Retry later, or ask for less in one call.
 
@@ -92,7 +92,7 @@ Answered when
 
 - unstorableValue: A value to store holds a string with U+0000 (NUL), which no database mode stores. — Remove the NUL character from the text before sending it.
 
-- liveRoomLimit: A live list asked for more live rooms than the server follows. `data` holds the `limit` and what it is counted `per`. — The client stops updating that list live and does not retry. Reload for the latest, or open fewer live lists.
+- liveRoomLimit: A live list asked for more live rooms than the server follows. `data` holds the `limit` and what it is counted `per`. — A new list is not live: reload, or open fewer live lists. One that was live before a reconnect is asked for again.
 
 - livePaused: A subscription to a live slice while an argument named in `.live({ pauseOn })` carries a value. — Nothing: the list updates by refetching instead of subscribing.
 
@@ -152,6 +152,8 @@ Codes
 
 - base.error.requiredArgument: {name} is required.
 
+- base.error.tooManyItems: {name} takes at most {max} items.
+
 - base.error.invalidField: {field} has an invalid value.
 
 - base.error.documentNotFound: The requested item does not exist.
@@ -174,7 +176,7 @@ Codes
 
 - SnapshotCaptureError (500, answers code and status, server/ops/snapshotCaptureError.ts): alreadyExists, captureFailed, databaseMissing, invalidId, noUploadUrl, unsupportedDatabaseMode, uploadFailed
 
-- AkanError (500, answers code and status, base/akanError.ts): alreadyInitialized, artifactMissing, buildFailed, circularDependency, clientComponentOnServer, compressorNotInitialized, consoleDisabled, databaseLocked, desktopAppRequired, duplicateRegistration, envProfileUnbuilt, invalidArtifact, invalidCascade, invalidConfig, invalidIdentity, invalidKey, invalidMetric, invalidRoute, invalidRscResponse, invalidSignal, ipcRequired, jobStalled, listFailed, liveRoomTaken, missingFilterQuery, nonErrorThrown, notInitialized, notRegistered, redisUriMissing, routeConflict, routerNotReady, rpcDisposed, rscQueueOverflow, rscWorkerFailed, rscWorkerStopped, secretEnvInvalid, secretEnvMissing, secretRefused, shutdownTimeout, storageNotShared, transferUnsupported, unencodableValue, unguardedEndpoint, unroutableLiveQuery
+- AkanError (500, answers code and status, base/akanError.ts): alreadyInitialized, artifactMissing, buildFailed, circularDependency, clientComponentOnServer, compressorNotInitialized, consoleDisabled, desktopAppRequired, duplicateRegistration, envProfileUnbuilt, invalidArtifact, invalidCascade, invalidConfig, invalidIdentity, invalidKey, invalidMetric, invalidRoute, invalidRscResponse, invalidSignal, ipcRequired, jobStalled, listFailed, liveRoomTaken, missingFilterQuery, nonErrorThrown, notInitialized, notRegistered, redisUriMissing, routeConflict, routerNotReady, rpcDisposed, rscQueueOverflow, rscWorkerFailed, rscWorkerStopped, secretEnvInvalid, secretEnvMissing, secretRefused, shutdownTimeout, storageNotShared, transferUnsupported, unencodableValue, unguardedEndpoint, unroutableLiveQuery
 
 - WebkitError (500, answers code and status, webkit/webkitError.ts): appNotStarted, downloadUnsupported, guardNotBuilt, hostDeclined, hostFailed, hostTimeout, invalidAppModule, invalidPath, invalidRouteModule, invalidToolCall, noRootElement, noRootLayout, noRootRoute, purchaseNotConfigured, routeNotFound, toolFailed
 
@@ -190,13 +192,13 @@ Codes
 
 - MigrationScriptError (500, answers code and status, server/migration/migrationScriptError.ts): baseColumn, duplicateParam, finalDelete, invalidBatchSize, invalidParamName, noSqlDialect, notDocField, readOnly, rowNotFound, serverNotBooted
 
-- SignalDeclarationError (500, answers code and status, signal/signalDeclarationError.ts): baseMismatch, handlerAlreadySet, invalidArgType, invalidErrors, invalidStream, liveAlreadySet, missingModel, missingSlice, nullableLastArg
+- SignalDeclarationError (500, answers code and status, signal/signalDeclarationError.ts): baseMismatch, handlerAlreadySet, invalidArgOption, invalidArgType, invalidErrors, invalidStream, liveAlreadySet, missingModel, missingSlice, nullableLastArg
 
 - BrowserError (500, answers code and status, signal/browserError.ts): browserError
 
 - BrowserScriptError (500, answers code and status, server/hmr/browserScriptError.ts): browserScriptBuildFailed
 
-- AkanError (503, answers code and status, base/akanError.ts): builderUnavailable, fileGrantUnavailable, secretStoreUnavailable
+- AkanError (503, answers code and status, base/akanError.ts): builderUnavailable, fileGrantUnavailable, postgresLost, postgresSilent, postgresStalled, secretStoreUnavailable
 
 - SignalContractError (500, answers code and status, signal/signalContractError.ts): bytesThroughAny, invalidStream, noHandler, notRegistered, undefinedReturn, wrongTransport
 
@@ -205,6 +207,8 @@ Codes
 - ClientRuntimeError (500, answers code and status, client/clientRuntimeError.ts): clientOnly, deviceNotLoaded, dictionaryLate, dictionaryNotFound, nonErrorRefusal, offsiteRefused, routerNotInitialized, runtimeNotRegistered
 
 - Exception.Conflict (409, answers its own JSON without code, signal/exception.ts): conflict
+
+- DatabaseUnavailableError (503, answers code and status, service/databaseUnavailableError.ts): databaseLocked, databaseUnanswered, databaseUnreachable, databaseUnwritable
 
 - ConfigValueError (500, answers code and status, base/configValueError.ts): databaseModeNotBuilt, databaseModeUnset, invalidDatabaseMode, invalidUrl, missingPublicEnv, noDatabaseMode
 
@@ -324,11 +328,11 @@ Codes
 
 - RouteArgPending (500, answers code and status, client/route/routeArgs.ts): routeArgPending
 
-- RscRouteNotFound (404, answers code and status, server/browser/rscClient.tsx): routeNotFound
+- RscRouteNotFound (404, answers code and status, server/browser/rscMoveErrors.ts): routeNotFound
 
 - AkanError (502, answers code and status, base/akanError.ts): rscFetchFailed
 
-- RscRedirectNavigationStarted (303, answers code and status, server/browser/rscClient.tsx): rscRedirectStarted
+- RscRedirectNavigationStarted (303, answers code and status, server/browser/rscMoveErrors.ts): rscRedirectStarted
 
 - ImageOptimizerError (503, answers code and status, server/web/imageOptimizerError.ts): serviceUnavailable
 

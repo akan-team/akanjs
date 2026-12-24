@@ -143,3 +143,68 @@ describe("RichMarkdownReader inline", () => {
     });
   });
 });
+
+describe("RichMarkdownReader on hostile text", () => {
+  const row = (cells: string) => `<table>\n<tr>${cells}</tr>\n</table>`;
+
+  it("keeps a cell whose only closer follows a lone backslash, and ends it at the first closer that is not hidden", () => {
+    expect(texts(blocks(row("<td>C:\\</td>"))[0])).toEqual(["C:\\"]);
+    expect(texts(blocks(row("<td>a\\</td>b</td><td>c</td>"))[0])).toEqual(["a</td>b", "c"]);
+    expect(texts(blocks(row("<td>a</th><th>b</th>"))[0])).toEqual(["b"]);
+  });
+
+  it("reads a bracket that opens no link as text and the link after it as a link", () => {
+    const [paragraph] = blocks("[[a] @[b] [c](https://a.b) @[d](mention:user/1)");
+    expect(paragraph.children?.map((node) => node.type)).toEqual(["text", "link", "text", "akan-mention"]);
+  });
+
+  it("nests a list no deeper than a document is drawn, however far a line is indented", () => {
+    const depthOf = (node: Node): number => 1 + Math.max(0, ...(node.children ?? []).map(depthOf));
+    for (const markdown of [
+      `${" ".repeat(200_000)}- far`,
+      `${Array.from({ length: 2_000 }, (_, level) => `${" ".repeat(level)}- far`).join("\n")}`,
+    ]) {
+      const [list] = blocks(markdown);
+      expect(texts(list)).toContain("far");
+      expect(depthOf(list)).toBeLessThan(100);
+    }
+  });
+
+  it("reads an island nested past any document as the code it looks like", () => {
+    const island = `${'{"type":"quote","children":['.repeat(5_000)}${"]}".repeat(5_000)}`;
+    expect(blocks(`\`\`\`akan-node\n${island}\n\`\`\``)[0].type).toBe("code");
+  });
+
+  it("fills the short rows of an ordinary table up to its header's width", () => {
+    const [table] = blocks("| a | b | c |\n| - | - | - |\n| 1 |");
+    expect(table.children?.map((row) => row.children?.length)).toEqual([3, 3]);
+  });
+
+  // In a child, because a pattern that backtracks holds its thread and no test timeout can end it.
+  it("takes time in proportion to the text", () => {
+    const shapes: Record<string, string> = {
+      cell: row(`<td>${"\\a".repeat(20_000)}`).repeat(4),
+      paragraph: row(`<td><p>${"\\a".repeat(20_000)}</td>`),
+      openers: row("<td>".repeat(20_000)),
+      rows: `<table>\n${"<tr>".repeat(20_000)}\n</table>`,
+      escapes: "\\*".repeat(20_000),
+      emphasis: "**a\\".repeat(20_000),
+      codes: "`a` ".repeat(20_000),
+      labels: "@[a".repeat(20_000),
+      tail: `${"[".repeat(20_000)}](${"x".repeat(20_000)}`,
+      fence: `${"`".repeat(200_000)}\u2028`,
+      tildes: `${"~".repeat(200_000)}\u2028`,
+      rule: `${"* ".repeat(200_000)}a`,
+      wideTable: `${"|".repeat(40_000)}\n${"|-".repeat(40_000)}|\n${"|a|\n".repeat(40_000)}`,
+    };
+    const script = `const { RichMarkdownReader } = await import(${JSON.stringify(`${import.meta.dir}/richMarkdownReader.ts`)});
+for (const text of await Bun.stdin.json()) RichMarkdownReader.read(text);`;
+    const child = Bun.spawnSync([process.execPath, "-e", script], {
+      timeout: 10_000,
+      stdin: Buffer.from(JSON.stringify(Object.values(shapes))),
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    expect(child.exitCode).toBe(0);
+  }, 20_000);
+});

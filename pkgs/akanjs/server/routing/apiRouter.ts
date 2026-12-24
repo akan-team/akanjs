@@ -201,7 +201,7 @@ export class ApiRouter {
         }
         SignalResolver.handleWsOpen(ws, registry);
         WsCredentialExpiry.watch(ws);
-        WsCredentialRevocation.track(ws);
+        WsCredentialRevocation.track(ws, (option) => SignalResolver.revalidateWsRooms(ws, registry, live, option));
       },
       message: async (ws, message) => {
         if (HostedAppSocket.owns(ws)) return HostedAppSocket.message(ws, message);
@@ -247,7 +247,8 @@ export class ApiRouter {
           const eventType =
             typeof msg.subscribe === "boolean" ? (msg.subscribe ? "subscribe" : "unsubscribe") : "message";
           const { since, reads, token } = msg;
-          const call = () => wsRoute(ws, msg.data, eventType, { since, reads, token });
+          const rejoin = msg.rejoin === true || !!since;
+          const call = () => wsRoute(ws, msg.data, eventType, { since, reads, token, rejoin });
           const result = await (trace ? RequestTrace.run(trace, call) : call());
           ws.send(JSON.stringify(result));
         } catch (error) {

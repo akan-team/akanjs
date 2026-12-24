@@ -82,7 +82,7 @@ describe("external sends while the preview marker is set", () => {
       options: { address: "smtp.example.invalid", auth: { user: "noreply@example.invalid", pass: "p" } },
     });
     const lines = loggedBy(api);
-    const sent = await api.sendVerificationCodeMail("reviewer@client.test", "481516", "Angelo");
+    const sent = await api.sendVerificationCodeMail("reviewer@client.test", "481516", "Koyo");
 
     expect(sent).toBe(true);
     expect(sdkCalls).toEqual([]);

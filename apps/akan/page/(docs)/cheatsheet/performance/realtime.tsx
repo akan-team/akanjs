@@ -316,6 +316,20 @@ export default page()
       l.trans({
         en: (
           <span>
+            <strong>The order holds.</strong> A row whose sorted value changed moves to its new place, and one from a
+            later page comes in when it belongs above the last row shown.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>순서도 따라갑니다.</strong> 정렬에 쓰는 값이 바뀐 행은 새 자리로 옮겨 가고, 뒤쪽 페이지에 있던 행도
+            보이는 마지막 행보다 앞설 차례가 되면 들어옵니다.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
             <strong>Query-level writes are not seen.</strong> <code>{"update<Filter>"}</code>,{" "}
             <code>{"remove<Filter>"}</code>, <code>updateById</code> and <code>removeById</code> fire no hooks, so they
             never reach a live list.

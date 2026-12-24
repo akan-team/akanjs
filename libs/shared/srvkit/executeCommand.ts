@@ -14,6 +14,9 @@ interface ExecuteCommandStreamOptions {
   timeoutMs?: number;
 }
 
+//? An argument, a leading assignment or a heredoc can hold a secret, and this text reaches logs and people.
+const programOf = (command: string) => /^(?:bash -lc ')?([\w./-]+)(?=[\s']|$)/.exec(command.trim())?.[1] ?? "sh";
+
 export const executeCommand = (command: string, logger?: Logger): Promise<{ stdout: string; stderr: string }> => {
   return executeCommandStream(command, { logger });
 };
@@ -36,7 +39,8 @@ export const executeCommandStream = (
             if ((error as { code?: string }).code !== "ESRCH")
               logger?.warn(`Failed to kill the process group of a timed-out command: ${String(error)}`);
           }
-          reject(Object.assign(new Error(`Command timed out after ${timeoutMs}ms: ${command}`), { stdout, stderr }));
+          const late = new Error(`Command timed out after ${timeoutMs}ms: ${programOf(command)}`);
+          reject(Object.assign(late, { stdout, stderr }));
         }, timeoutMs)
       : null;
 
@@ -71,13 +75,16 @@ export const executeCommandStream = (
         resolve({ stdout, stderr });
       } else {
         if (stderr) logger?.error(stderr);
-        const error = new Error(`Command failed with code ${code}: ${command}`);
+        const error = new Error(`Command failed with code ${code}: ${programOf(command)}`);
         Object.assign(error, { stdout, stderr });
         reject(error);
       }
     });
 
-    proc.on("error", reject);
+    proc.on("error", (error) => {
+      if (timer) clearTimeout(timer);
+      reject(Object.assign(error, { spawnargs: undefined }));
+    });
     return { stdout, stderr };
   });
 };

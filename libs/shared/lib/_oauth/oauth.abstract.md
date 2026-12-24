@@ -35,7 +35,7 @@ metadata, authorization with PKCE and a consent page, client registration, token
   a token of a client this server registers (dynamic, metadata-document or configured) is refused 403
   `shared.error.agentTokenNotAllowed` at an `mcp: false` or `mcp: "agent"` endpoint (a slice's per-verb value included),
   at every `pubsub` and `message` (`/mcp` publishes none), or one the app names in `offShelfEndpoints` (the same list it hands `setMcp({ excludeEndpoints })`, which the server
-  keeps private), unless a `Person`-style guard already refuses it; a token an app mints for its own client (angelo's
+  keeps private), unless a `Person`-style guard already refuses it; a token an app mints for its own client (a
   runner) is left to that app's policy.
 - Approving, denying, viewing a consent request and disconnecting an app take `Person`: an agent's own token can never
   grant itself, or another client, access.

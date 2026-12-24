@@ -1,5 +1,5 @@
-import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, test } from "bun:test";
+import { Database, type Statement } from "bun:sqlite";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -75,7 +75,7 @@ const runOne = async (
   handler: (job: AkanJob) => Promise<unknown>,
   options: Parameters<SolidQueue["runJob"]>[2] = {},
 ) => {
-  const job = queue.claimJob(name);
+  const job = await queue.claimJob(name);
   if (!job) throw new Error(`no job to claim for ${name}`);
   await queue.runJob(job, handler, options);
 };
@@ -171,9 +171,9 @@ describe("SolidQueue job retention", () => {
     });
     await runOne(queue, "mail", fail);
     at += 1_999;
-    expect(queue.claimJob("mail")).toBeNull();
+    expect(await queue.claimJob("mail")).toBeNull();
     at += 1;
-    expect(queue.claimJob("mail")).toMatchObject({ attemptsMade: 2 });
+    expect(await queue.claimJob("mail")).toMatchObject({ attemptsMade: 2 });
   });
 
   test("boot cleanup drops completed rows from earlier versions and expired failures", async () => {
@@ -238,7 +238,7 @@ describe("SolidQueue under a host that stops an idle app", () => {
     const dead = await openQueue(filePath, { queueLeaseMs: 3_000 });
     await dead.registerProcessQueue("mail", ["a"], { attempts: 3 });
     const before = Date.now();
-    expect(dead.claimJob("mail")).not.toBeNull();
+    expect(await dead.claimJob("mail")).not.toBeNull();
     await closeQueue(dead);
 
     const next = await openQueue(filePath, { queueLeaseMs: 3_000 });
@@ -256,11 +256,11 @@ describe("SolidQueue leases", () => {
     let at = 1_000_000;
     queue.now = () => at;
     const { id } = await queue.registerProcessQueue("mail", ["a"], { attempts: 2 });
-    expect(queue.claimJob("mail")).toMatchObject({ id, attemptsMade: 1 });
+    expect(await queue.claimJob("mail")).toMatchObject({ id, attemptsMade: 1 });
     at += 999;
-    expect(queue.claimJob("mail")).toBeNull();
+    expect(await queue.claimJob("mail")).toBeNull();
     at += 1;
-    expect(queue.claimJob("mail")).toMatchObject({ id, attemptsMade: 2 });
+    expect(await queue.claimJob("mail")).toMatchObject({ id, attemptsMade: 2 });
   });
 
   test("fails a job whose lease ran out on its last attempt and hands it to onFailed as jobStalled, never running it again", async () => {
@@ -269,9 +269,9 @@ describe("SolidQueue leases", () => {
     let at = 1_000_000;
     queue.now = () => at;
     const { id } = await queue.registerProcessQueue("mail", ["a"]);
-    expect(queue.claimJob("mail")).toMatchObject({ id, attemptsMade: 1 });
+    expect(await queue.claimJob("mail")).toMatchObject({ id, attemptsMade: 1 });
     at += 1_000;
-    expect(queue.claimJob("mail")).toBeNull();
+    expect(await queue.claimJob("mail")).toBeNull();
 
     const ran: string[] = [];
     const failed = Promise.withResolvers<{ job: AkanJob; error: unknown }>();
@@ -328,9 +328,9 @@ describe("SolidQueue leases", () => {
     const failed: string[] = [];
     const onFailed = (job: AkanJob) => void failed.push(job.id);
     const { id } = await first.registerProcessQueue("mail", ["a"], { attempts: 2, removeOnComplete: false });
-    const stale = first.claimJob("mail");
+    const stale = await first.claimJob("mail");
     at += 1_000;
-    const current = second.claimJob("mail");
+    const current = await second.claimJob("mail");
     if (!stale || !current) throw new Error("the job was not claimed twice");
 
     await first.runJob(stale, succeed);
@@ -349,7 +349,7 @@ describe("SolidQueue leases", () => {
     queue.now = () => at;
     const failed: string[] = [];
     const { id } = await queue.registerProcessQueue("mail", ["a"]);
-    const stale = queue.claimJob("mail");
+    const stale = await queue.claimJob("mail");
     if (!stale) throw new Error("the job was not claimed");
     at += 1_000;
     await queue.failStalled("mail", { onFailed: (job) => void failed.push(job.id) });
@@ -409,7 +409,7 @@ describe("SolidQueue under faults", () => {
     db.query(`UPDATE "_akan_solid_jobs" SET "payload" = '{"args":' WHERE "id" = ?`).run(poison.id);
     db.close();
 
-    expect(queue.claimJob("mail")).toMatchObject({ id: next.id, data: ["next"] });
+    expect(await queue.claimJob("mail")).toMatchObject({ id: next.id, data: ["next"] });
     expect(claimRowOf(filePath, poison.id)).toMatchObject({
       status: "failed",
       lockedBy: null,
@@ -420,5 +420,82 @@ describe("SolidQueue under faults", () => {
     await openQueue(filePath);
     await Bun.sleep(20);
     expect(rowsOf(filePath)).toEqual([{ id: next.id, status: "running" }]);
+  });
+});
+
+describe("SolidQueue backlog", () => {
+  // Written straight into the table: a job's place in line is its priority, then when it was asked for.
+  const fill = (filePath: string, jobs: { priority: number; createdAt: number; runAt: number; lapsed?: boolean }[]) => {
+    const db = new Database(filePath);
+    const insert = db.prepare(
+      `INSERT INTO "_akan_solid_jobs" ("id", "queue", "name", "payload", "status", "priority", "runAt", "attempts", "maxAttempts", "lockedBy", "lockedUntil", "createdAt", "updatedAt")
+       VALUES (?, ?, 'mail', ?, ?, ?, ?, ?, 3, ?, ?, ?, 0)`,
+    );
+    db.transaction(() => {
+      for (const [idx, { priority, createdAt, runAt, lapsed }] of jobs.entries())
+        insert.run(
+          `job-${idx}`,
+          queueName,
+          JSON.stringify({ args: [idx] }),
+          lapsed ? "running" : "pending",
+          priority,
+          runAt,
+          lapsed ? 1 : 0,
+          lapsed ? "gone" : null,
+          lapsed ? 1 : null,
+          createdAt,
+        );
+    })();
+    insert.finalize();
+    db.close();
+  };
+  const jobsOf = (length: number) =>
+    Array.from({ length }, (_, idx) => ({
+      priority: (idx * 7) % 3,
+      createdAt: 1_000 + ((idx * 7919) % length),
+      runAt: idx % 4 === 3 ? Number.MAX_SAFE_INTEGER : 1_000 + ((idx * 31) % length),
+      lapsed: idx % 20 === 1,
+    }));
+
+  test.each([[40], [1_600]])("of %d jobs the due ones are claimed by priority, then by age", async (length) => {
+    const filePath = newFilePath();
+    const queue = await openQueue(filePath);
+    const jobs = jobsOf(length);
+    fill(filePath, jobs);
+    const expected = jobs
+      .map((job, idx) => ({ ...job, idx }))
+      .filter(({ runAt }) => runAt !== Number.MAX_SAFE_INTEGER)
+      .sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt)
+      .map(({ idx }) => `job-${idx}`);
+    const claimed: (string | undefined)[] = [];
+    for (let job = await queue.claimJob("mail"); job; job = await queue.claimJob("mail")) claimed.push(job.id);
+    expect(claimed).toEqual(expected);
+  });
+
+  test("a long backlog is not sorted for each job taken from it", async () => {
+    const filePath = newFilePath();
+    const query = spyOn(Database.prototype, "query");
+    try {
+      const queue = await openQueue(filePath);
+      fill(filePath, jobsOf(3_000));
+      const statements = query.mock.results.map(({ value }) => value as Statement);
+      const taken = statements.map((statement) => spyOn(statement, "get"));
+      await queue.claimJob("mail");
+      const sent = statements.filter((_, idx) => taken[idx].mock.calls.length);
+      const db = new Database(filePath, { readonly: true });
+      const plans = sent.flatMap((statement) =>
+        db
+          .query(`EXPLAIN QUERY PLAN ${statement.toString()}`)
+          .all()
+          .map((row) => (row as { detail: string }).detail),
+      );
+      db.close();
+      expect(plans).toContain(
+        "SEARCH _akan_solid_jobs USING INDEX _akan_solid_jobs_order_idx (queue=? AND name=? AND status=?)",
+      );
+      expect(plans.join("\n")).not.toContain("TEMP B-TREE");
+    } finally {
+      query.mockRestore();
+    }
   });
 });

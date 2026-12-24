@@ -13,6 +13,7 @@ import {
   mergeAkanImageConfig,
   type ResolvedAkanImageConfig,
 } from "../imageConfig";
+import { type PinnedFetchTarget, PinnedTarget, type ResolvedAddress } from "../pinnedTarget";
 import { Semaphore } from "../semaphore";
 import { resolveStaticPath } from "../staticPath";
 import { isAnimatedImage } from "./animatedImage";
@@ -306,15 +307,11 @@ export class ImageOptimizer {
       if (!ImageOptimizer.#hasRemoteMatch(this.#config.remotePatterns, current)) {
         throw new ImageOptimizerError(400, '"url" parameter is not allowed');
       }
-      await this.#assertPublicHost(current);
+      const targets = PinnedTarget.perFamily(current, await this.#publicAddressesOf(current));
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), this.#config.fetchTimeoutMs);
       try {
-        const res = await fetch(current, {
-          redirect: "manual",
-          signal: controller.signal,
-          headers: { accept: "image/*" },
-        });
+        const res = await ImageOptimizer.#fetchFrom(targets, controller.signal);
         if (res.status >= 300 && res.status < 400) {
           const location = res.headers.get("location");
           if (!location) throw new ImageOptimizerError(502, "Remote image redirect is missing location");
@@ -337,21 +334,38 @@ export class ImageOptimizer {
     throw new ImageOptimizerError(400, "Remote image exceeded maximum redirects");
   }
 
-  //? Security: a pattern judges the name, not its addresses; Bun's fetch cannot pin one, so rebinding is egress's job.
-  async #assertPublicHost(url: URL) {
-    if (this.#config.dangerouslyAllowLocalIP) return;
+  static async #fetchFrom([target, ...others]: PinnedFetchTarget[], signal: AbortSignal): Promise<Response> {
+    if (!target) throw new ImageOptimizerError(502, "Remote image request failed");
+    try {
+      return await fetch(target.url, {
+        redirect: "manual",
+        signal,
+        headers: { accept: "image/*", ...target.headers },
+        ...(target.tls ? { tls: target.tls } : {}),
+      });
+    } catch (error) {
+      if (!others.length || signal.aborted) throw error;
+      return await ImageOptimizer.#fetchFrom(others, signal);
+    }
+  }
+
+  //? Security: a pattern judges the name, not its addresses.
+  async #publicAddressesOf(url: URL): Promise<ResolvedAddress[]> {
+    if (this.#config.dangerouslyAllowLocalIP) return [];
     const host = url.hostname.replace(/^\[|\]$/g, "");
-    let addresses: string[];
-    if (isIP(host)) addresses = [host];
+    const isLiteral = !!isIP(host);
+    let addresses: ResolvedAddress[];
+    if (isLiteral) addresses = [{ address: host }];
     else {
       try {
-        addresses = (await this.#resolveHost(host)).map(({ address }) => address);
+        addresses = await this.#resolveHost(host);
       } catch {
         throw new ImageOptimizerError(502, "Remote image request failed");
       }
     }
-    if (!addresses.length || addresses.some((address) => TrustedProxy.isPrivateAddress(address)))
+    if (!addresses.length || addresses.some(({ address }) => TrustedProxy.isPrivateAddress(address)))
       throw new ImageOptimizerError(400, '"url" parameter is not allowed');
+    return isLiteral ? [] : addresses;
   }
 
   async #getOptimizedImage(source: ImageSource, params: ParsedImageRequest): Promise<OptimizedImage> {

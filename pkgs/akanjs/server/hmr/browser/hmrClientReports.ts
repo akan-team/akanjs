@@ -1,3 +1,4 @@
+import { isAnswered } from "../../../common/answeredFailure";
 import type { HmrClientKind, HmrClientReport } from "../../hmrProtocol";
 import { hmrHost } from "./hmrHost";
 
@@ -25,7 +26,9 @@ export class HmrClientReports {
   listen() {
     const host = hmrHost();
     host.addEventListener("error", (event) => this.report("error", event.error, event.message));
-    host.addEventListener("unhandledrejection", (event) => this.report("rejection", event.reason));
+    host.addEventListener("unhandledrejection", (event) => {
+      if (!isAnswered(event.reason)) this.report("rejection", event.reason);
+    });
   }
 
   //* Not on open: the gateway takes the socket before its upstream answers, and closes it when that fails.

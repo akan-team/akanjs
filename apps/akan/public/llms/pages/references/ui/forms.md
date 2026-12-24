@@ -126,6 +126,8 @@ Related pages
 
   - **Shared props.** Most members take `value` / `onChange`, `label` / `desc`, `nullable`, `disabled`, `placeholder`, `transform`, `validate` and `className` / `labelClassName` / `inputClassName`.
 
+  - **Names for a screen reader.** The `label` names whatever control is drawn in the field, one of your own too once it spreads `useControlName({})`. Where no label is drawn, give the field or the bare control an `aria-label`. A slot replaced in `_overrides.tsx` gets the name as `aria-*` props to put on its element.
+
   - **Minimum length.** `Text`, `TextArea`, `Email` and `Password` flag input shorter than `minlength`: 2 by default, 8 for `Password`, 0 when `nullable`. Lower it for short values such as initials.
 
   - **Relation options.** `Parent`, `ParentId`, `Children` and `ChildrenId` load their options from `slice` on open, and `initArgs` holds only that slice's filter args. A `limit` or a `sort` (a key of the slice filter's `sort`) gives the field its own window: it loads that page itself and leaves the slice's list, `limitOf<Model>` and `sortOf<Model>` as the page holds them; the one left out comes from the store. `sortOption` only reorders the rows already loaded.

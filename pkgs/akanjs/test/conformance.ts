@@ -17,7 +17,7 @@ import {
   SqliteDialect,
 } from "akanjs/service";
 
-type ConformanceBackend = "redis" | "postgres";
+type ConformanceBackend = "redis" | "postgres" | "pooler";
 
 export type ConformanceCacheKind = "solid" | "redis";
 
@@ -38,6 +38,8 @@ export interface SqlDriver {
   restart: () => Promise<SqlDriver>;
   /** A second adaptor on the same storage while this one stays open: another process, with these search settings. */
   sibling: (search?: SearchConfig) => Promise<SqlDriver>;
+  /** A second adaptor on the same Postgres schema, reached at `url`. */
+  through: (url: string, config?: { hangTimeoutMs?: number; poolerTimeoutMs?: number }) => Promise<SqlDriver>;
   /** A restart with other text search settings — a redeploy that changed `AKAN_SEARCH_*`. */
   reconfigure: (search: SearchConfig) => Promise<SqlDriver>;
   close: () => Promise<void>;
@@ -46,9 +48,10 @@ export interface SqlDriver {
 const backendEnvNames = {
   redis: "AKAN_TEST_REDIS_URL",
   postgres: "AKAN_TEST_POSTGRES_URL",
+  pooler: "AKAN_TEST_POOLER_URL",
 } as const;
 
-/** `bun run testConformance` (`infra/test/compose.yaml`) sets both backends; plain `bun test` runs SQLite. */
+/** `bun run testConformance` (`infra/test/compose.yaml`) sets every backend; plain `bun test` runs SQLite. */
 export class ConformanceEnv {
   static readonly #announced = new Set<string>();
   /** Where a deployment points an app at its data. A test that hands its storage in has these cleared first. */
@@ -290,6 +293,11 @@ export class ConformanceEnv {
       sibling: async (search: SearchConfig = {}) =>
         await ConformanceEnv.#openSqlAdaptor(kind, {
           config: ConformanceEnv.#withSearch(storage.config, search),
+          remove: async () => undefined,
+        }),
+      through: async (url: string, config: { hangTimeoutMs?: number; poolerTimeoutMs?: number } = {}) =>
+        await ConformanceEnv.#openSqlAdaptor(kind, {
+          config: { ...storage.config, ...config, url },
           remove: async () => undefined,
         }),
       reconfigure: async (search: SearchConfig) => {

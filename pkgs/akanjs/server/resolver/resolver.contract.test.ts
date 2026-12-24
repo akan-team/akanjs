@@ -1128,6 +1128,32 @@ describe("ServiceResolver cascade", () => {
     expect(child.calls).toEqual([{ method: "__remove", arg: "file-own" }]);
   });
 
+  test("goes on when another request removes a target first, and stops at any other failure", async () => {
+    const child = childTarget(true);
+    const { service } = buildCascade(
+      constantOf(parentRef, { removeRef: new Map([["gallery", cascadeChildFull]]) }),
+      child,
+      cascadeChildConstant,
+    );
+    service.__databaseModel = {
+      __remove: async (id: string) => ({ id, gallery: ["file-taken", "file-own"] }),
+    } as never;
+    const missed = (id: string) => new NoDocumentError("No Document", { lookup: { refName: "cascadeChild", id } });
+    const removed: string[] = [];
+    let refusal: Error = missed("file-taken");
+    child.service.__remove = async (id: string) => {
+      if (id === "file-taken") throw refusal;
+      removed.push(id);
+      return { id };
+    };
+    await service.__remove("parent-1");
+    expect(removed).toEqual(["file-own"]);
+
+    refusal = missed("something-else");
+    await expect(service.__remove("parent-2")).rejects.toBe(refusal);
+    expect(removed).toEqual(["file-own"]);
+  });
+
   test("looks up a long array's live ids in chunks a database can bind, and removes every one", async () => {
     const removed: string[] = [];
     const lookups: number[] = [];
@@ -1919,6 +1945,53 @@ describe("SignalResolver declaration contracts", () => {
     expect(await SignalResolver.revalidateWsRooms(member, registry)).toEqual([]);
   });
 
+  test("a guard that fails rather than refuses keeps the room on the hourly check, and loses it on one asked for", async () => {
+    const { registry } = withFakeWebsocket();
+    let isAway = false;
+    class AwayGuard {
+      static name = "AwayGuard";
+      static scope = "account" as const;
+      canPass(): boolean {
+        if (isAway) throw new Error("the database is away");
+        return true;
+      }
+    }
+    class AwayRoomEndpoint extends endpoint(serverResolverTestServiceModel, (builder) => ({
+      awayRoom: builder.pubsub(Int, { guards: [AwayGuard] }).room("roomId", ID),
+    })) {}
+    const { awayRoom } = resolveWith(AwayRoomEndpoint, new AwayRoomEndpoint(), { registry }).wsRoutes;
+    const member = makeWs();
+    await awayRoom(member, [validId], "subscribe");
+    isAway = true;
+    expect(await SignalResolver.revalidateWsRooms(member, registry, undefined, { failOpen: true })).toEqual([]);
+    expect(await SignalResolver.revalidateWsRooms(member, registry)).toEqual([`awayRoom-${validId}`]);
+  });
+
+  test("a subscribe still running when the rooms are checked again answers to what the check found changed", async () => {
+    const { registry } = withFakeWebsocket();
+    const entered = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    class SlowRoomEndpoint extends endpoint(serverResolverTestServiceModel, (builder) => ({
+      slowRoom: builder
+        .pubsub(Int, { guards: [ServerResolverTestRoomGuard] })
+        .room("roomId", ID)
+        .exec(async () => {
+          entered.resolve();
+          await held.promise;
+        }),
+    })) {}
+    const { slowRoom } = resolveWith(SlowRoomEndpoint, new SlowRoomEndpoint(), { registry }).wsRoutes;
+    const member = makeWs();
+    member.data.account = { role: "member" };
+    const subscribing = slowRoom(member, [validId], "subscribe");
+    await entered.promise;
+    member.data.account = { role: "guest" };
+    expect(await SignalResolver.revalidateWsRooms(member, registry)).toEqual([]);
+    held.resolve();
+    await expect(subscribing).rejects.toMatchObject({ statusCode: 403 });
+    expect(member.subscribed).toEqual([]);
+  });
+
   test("a pubsub with no exec runs its guards, parses its room, joins it and receives what is published", async () => {
     const { registry, websocket } = withFakeWebsocket();
     const localPublishes: { roomId: string; data: unknown }[] = [];
@@ -2279,6 +2352,41 @@ describe("SignalResolver declaration contracts", () => {
     await eagerSubscribing;
     await SignalResolver.handleWsClose(eager, registry);
     expect(cleaned).toEqual([`unsubscribe:${validId}`, `unsubscribe:${validId}`]);
+  });
+
+  test("runs the cleanup of every subscribe to a room taken twice, and of one that could not be joined", async () => {
+    const cleaned: number[] = [];
+    let taken = 0;
+    class TakenEndpoint extends endpoint(serverResolverTestServiceModel, (builder) => ({
+      takenRoom: builder
+        .pubsub(ServerResolverTestLight, { guards: [Public] })
+        .room("roomId", ID)
+        .with(Ws)
+        .exec((_roomId, ws) => {
+          const turn = ++taken;
+          const leave = () => void cleaned.push(turn);
+          ws.on("unsubscribe", leave);
+          ws.on("disconnect", leave);
+        }),
+    })) {}
+    const { registry, websocket } = withFakeWebsocket();
+    const { takenRoom } = resolveWith(TakenEndpoint, new TakenEndpoint(), { registry }).wsRoutes ?? {};
+
+    const ws = makeWs();
+    await takenRoom?.(ws, [validId], "subscribe");
+    await takenRoom?.(ws, [validId], "subscribe");
+    expect(cleaned).toEqual([]);
+    await takenRoom?.(ws, [validId], "unsubscribe");
+    expect(cleaned.toSorted()).toEqual([1, 2]);
+
+    await takenRoom?.(ws, [validId], "subscribe");
+    await takenRoom?.(ws, [validId], "subscribe");
+    await SignalResolver.handleWsClose(ws, registry);
+    expect(cleaned.toSorted()).toEqual([1, 2, 3, 4]);
+
+    websocket.instance.joinRoom = () => Promise.reject(new Error("the broker is away"));
+    await expect(Promise.resolve(takenRoom?.(makeWs(), [validId], "subscribe"))).rejects.toThrow("the broker is away");
+    expect(cleaned.toSorted()).toEqual([1, 2, 3, 4, 5]);
   });
 
   test("runs an unsubscribe cleanup once when its socket closes while the cleanup runs", async () => {
@@ -2937,6 +3045,23 @@ describe("SignalResolver declaration contracts", () => {
       await expect(route(ws, ["news"], "subscribe")).rejects.toBeInstanceOf(LiveRoomLimitError);
       await feed(ws, [second], "unsubscribe");
       expect(await route(ws, ["news"], "subscribe")).toMatchObject({ type: "sub", subscribe: true });
+    } finally {
+      LiveRoomLimit.reset();
+    }
+  });
+
+  test("takes back the rooms a caller had on a server that ended, up to twice what it may newly open", async () => {
+    LiveRoomLimit.configure({ roomsPerCaller: 2 });
+    try {
+      const { route } = resolveLiveCategoryRoute();
+      const socket = () => Object.assign(makeWs(), { remoteAddress: "192.0.2.77", data: {} });
+      const refused = { code: "liveRoomLimit", statusCode: 429, data: { limit: 2, per: "caller" } };
+      await route(socket(), ["news"], "subscribe");
+      await route(socket(), ["sports"], "subscribe");
+      await expect(route(socket(), ["music"], "subscribe")).rejects.toMatchObject(refused);
+      for (const category of ["music", "film"])
+        expect(await route(socket(), [category], "subscribe", { rejoin: true })).toMatchObject({ subscribe: true });
+      await expect(route(socket(), ["food"], "subscribe", { rejoin: true })).rejects.toMatchObject(refused);
     } finally {
       LiveRoomLimit.reset();
     }

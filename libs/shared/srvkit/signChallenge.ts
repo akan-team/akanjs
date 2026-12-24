@@ -1,5 +1,8 @@
+import { createHmac, hkdfSync } from "node:crypto";
+import { foldAccountId } from "@libs/shared/common";
 import { createOpaqueToken, hashToken } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
+import { addressBlockOf } from "akanjs/common";
 import type { CacheDatabase } from "akanjs/document";
 
 import { Err } from "../lib/dict";
@@ -7,6 +10,19 @@ import { hashPassword, isPasswordMatch } from "./bcrypt";
 import { emitSecuritySignal } from "./securitySignalHook";
 
 export type SignTokenPurpose = "signin" | "password";
+
+export interface SigninTry {
+  accountId: string;
+  ip: string | null;
+  callerTries: number;
+  accountTries: number;
+  lock: "caller" | "account" | null;
+}
+
+export interface LeaveRecordPolicy {
+  hashKey: string | null;
+  days: number;
+}
 
 export class SignChallenge {
   static readonly maxSigninFails = 10;
@@ -31,25 +47,21 @@ export class SignChallenge {
     return (await this.#cache.incr(topic, hashToken(key), 1, { expireAt: windowEnd })) <= limit;
   }
   //? Misses count per account and caller address, so a stranger who knows the accountId locks out only their own
-  //? address; the account-wide count only bounds guesses spread over many addresses, and a success never resets it.
-  async isSigninLocked(accountId: string, ip: string | null) {
-    const [callerFails, accountFails] = await Promise.all([
-      this.#cache.get<number>("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip)),
-      this.#cache.get<number>("accountSigninFails", hashToken(accountId)),
-    ]);
-    return (
-      Number(callerFails ?? 0) >= SignChallenge.maxSigninFails ||
-      Number(accountFails ?? 0) >= SignChallenge.maxAccountSigninFails
-    );
+  //? address; the account-wide count only bounds guesses spread over many addresses, and no ordinary sign-in resets it.
+  //? Security: a try is counted before its password is compared, or guesses sent together would all pass a count none
+  //? of them is in yet; `clearSigninFailures` takes a right one back out.
+  async takeSigninTry(accountId: string, ip: string | null): Promise<SigninTry> {
+    const callerTries = await this.#countSignin("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip), 1);
+    if (callerTries > SignChallenge.maxSigninFails)
+      return { accountId, ip, callerTries, accountTries: 0, lock: "caller" };
+    const accountTries = await this.#countSignin("accountSigninFails", hashToken(accountId), 1);
+    if (accountTries <= SignChallenge.maxAccountSigninFails)
+      return { accountId, ip, callerTries, accountTries, lock: null };
+    return { accountId, ip, callerTries, accountTries, lock: "account" };
   }
-  async failSignin(accountId: string, ip: string | null) {
-    const expireAt = dayjs().add(15, "minute");
-    const callerFails = await this.#cache.incr("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip), 1, {
-      expireAt,
-    });
-    const accountFails = await this.#cache.incr("accountSigninFails", hashToken(accountId), 1, { expireAt });
-    const isAccountLocked = accountFails === SignChallenge.maxAccountSigninFails;
-    if (isAccountLocked || callerFails === SignChallenge.maxSigninFails)
+  failSignin({ accountId, ip, callerTries, accountTries }: SigninTry) {
+    const isAccountLocked = accountTries === SignChallenge.maxAccountSigninFails;
+    if (isAccountLocked || callerTries === SignChallenge.maxSigninFails)
       emitSecuritySignal({
         kind: "signinLocked",
         subject: this.#subject,
@@ -58,11 +70,19 @@ export class SignChallenge {
         scope: isAccountLocked ? "account" : "caller",
       });
   }
-  async clearSigninFailures(accountId: string, ip: string | null) {
+  async clearSigninFailures({ accountId, ip }: SigninTry) {
     await this.#cache.delete("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip));
+    await this.#countSignin("accountSigninFails", hashToken(accountId), -1);
+  }
+  //? Called only once a mailed reset secret was used: an attacker without the mailbox cannot clear their own lock.
+  async clearAccountSigninFailures(accountId: string) {
+    await this.#cache.delete("accountSigninFails", hashToken(accountId));
+  }
+  async #countSignin(topic: "signinFails" | "accountSigninFails", key: string, by: number) {
+    return await this.#cache.incr(topic, key, by, { expireAt: dayjs().add(15, "minute") });
   }
   static #signinCallerKeyOf(accountId: string, ip: string | null) {
-    return hashToken(JSON.stringify([accountId, ip ?? ""]));
+    return hashToken(JSON.stringify([accountId, ip ? addressBlockOf(ip) : ""]));
   }
   static #dummyHash: Promise<string> | undefined;
   //? An account with no password, or none at all, still pays for one bcrypt verify, so the answer time does not
@@ -84,6 +104,9 @@ export class SignChallenge {
   async logResetTime(userId: string, at = dayjs()) {
     await this.#cache.set("lastResetAt", userId, at.toDate().getTime(), { expireAt: at.add(3, "minute") });
   }
+  async clearResetTime(userId: string) {
+    await this.#cache.delete("lastResetAt", userId);
+  }
   async isResetable(userId: string) {
     const lastResetTime = await this.#cache.get<number>("lastResetAt", userId);
     const lastResetAt = lastResetTime ? dayjs(lastResetTime) : undefined;
@@ -97,19 +120,42 @@ export class SignChallenge {
   async consumeResetPassword(userId: string, password: string) {
     const hashedPassword = await this.#cache.get<string>("resetPassword", userId);
     if (!hashedPassword || !(await isPasswordMatch(password, hashedPassword))) return false;
-    await this.#cache.delete("resetPassword", userId);
-    return true;
+    return (await this.#cache.getDel<string>("resetPassword", userId)) === hashedPassword;
+  }
+  static #leaveHashKey: Buffer | null = null;
+  static #leaveDays = 365;
+  static configureLeaveRecord({ hashKey, days }: LeaveRecordPolicy) {
+    SignChallenge.#leaveHashKey = hashKey
+      ? Buffer.from(hkdfSync("sha256", hashKey, "", "akan-shared-leave-v1", 32))
+      : null;
+    SignChallenge.#leaveDays = days;
+  }
+  //? A bare hash of a phone number is reversed by trying them all, so the one written is keyed. The bare ones after it
+  //? still find a departure recorded before it was.
+  static #leaveHashesOf(key: string) {
+    const secret = SignChallenge.#leaveHashKey;
+    const holder = foldAccountId(key);
+    const keyed = secret ? [createHmac("sha256", secret).update(holder).digest("hex")] : [];
+    return [...new Set([...keyed, hashToken(holder), hashToken(key)])];
   }
   // Written once a removal lands, so a removal a hook refuses records nothing; a re-signup cannot read the removed row.
   async recordLeave(keys: string[], at = dayjs()) {
+    if (!SignChallenge.#leaveDays) return;
+    const expireAt = at.add(SignChallenge.#leaveDays, "day");
     await Promise.all(
-      keys.map((key) => this.#cache.set("leftAt", hashToken(key), at.valueOf(), { expireAt: at.add(1, "year") })),
+      keys.map((key) => {
+        const [hash = ""] = SignChallenge.#leaveHashesOf(key);
+        return this.#cache.set("leftAt", hash, at.valueOf(), { expireAt });
+      }),
     );
   }
   async assertResignable(key: string, resignupDays: number) {
     if (!resignupDays) return;
-    const leftAt = await this.#cache.get<number>("leftAt", hashToken(key));
-    if (leftAt && dayjs(Number(leftAt)).add(resignupDays, "day").isAfter(dayjs()))
+    const found = await Promise.all(
+      SignChallenge.#leaveHashesOf(key).map(async (hash) => await this.#cache.get<number>("leftAt", hash)),
+    );
+    const leftAt = Math.max(...found.map((at) => Number(at ?? 0)));
+    if (leftAt && dayjs(leftAt).add(resignupDays, "day").isAfter(dayjs()))
       throw new Err("user.error.resignupNotAvailable", { days: resignupDays });
   }
 }

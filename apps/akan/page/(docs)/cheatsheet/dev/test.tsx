@@ -162,10 +162,10 @@ export default page()
       {
         key: "port",
         type: "number",
-        default: "38080 + worker id",
+        default: "24080 + worker id",
         desc: l.trans({
-          en: "The port the test server listens on.",
-          ko: "테스트 서버가 여는 포트입니다.",
+          en: "The port the test server listens on; 1,000 higher when another process holds it.",
+          ko: "테스트 서버가 여는 포트입니다. 다른 프로세스가 쓰고 있으면 1,000씩 올립니다.",
         }),
       },
       {

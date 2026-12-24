@@ -4,12 +4,13 @@ import { AppHosts } from "akanjs/common";
 import { OAuthPkce } from "akanjs/server";
 import { SignalContext } from "akanjs/signal";
 
+import { setMemberPolicy } from "./memberPolicy";
 import type { NativeSsoStart } from "./nativeSso";
 import { SsoFlow, type SsoFlowService } from "./ssoFlow";
 import { SsoProvider } from "./ssoProvider";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const origin = "https://app.example.com";
@@ -64,6 +65,21 @@ describe("SsoFlow", () => {
     expect(redirectUriOf(response)).toBe(`${origin}/api/user/google/callback`);
   });
 
+  test("a provider the app keeps members off is refused before anyone travels to it, and an operator still goes", async () => {
+    setMemberPolicy({ canSso: (ssoType) => ssoType !== "google" });
+    const startWith = async (cookie: string) =>
+      locationOf(await SsoFlow.start("google", requestOf(`${origin}/api/user/google`, cookie), serviceOf()));
+    try {
+      const refused = await startWith("errorRedirect=/signin");
+      expect(refused.pathname).toBe("/signin");
+      expect(refused.searchParams.get("error")).toBe("user.error.memberSsoNotAllowed");
+      expect((await startWith("ssoFor=admin")).hostname).toBe("accounts.google.com");
+    } finally {
+      setMemberPolicy({});
+    }
+    expect((await startWith("")).hostname).toBe("accounts.google.com");
+  });
+
   test("a start on a host the app does not declare is refused, web or native", async () => {
     const challenge = OAuthPkce.challengeOf("v".repeat(64));
     let isNativeStarted = false;
@@ -75,7 +91,7 @@ describe("SsoFlow", () => {
     });
     for (const url of [
       "https://evil.example/api/user/google",
-      `https://evil.example/api/user/google?callbackScheme=angelo&codeChallenge=${challenge}&state=abc`,
+      `https://evil.example/api/user/google?callbackScheme=koyo&codeChallenge=${challenge}&state=abc`,
     ])
       await expect(SsoFlow.start("google", requestOf(url), service)).rejects.toThrow("shared.error.invalidSsoOrigin");
     expect(isNativeStarted).toBe(false);
@@ -104,7 +120,7 @@ describe("SsoFlow", () => {
     let started: { origin: string } | undefined;
     const response = await SsoFlow.start(
       "google",
-      requestOf(`${origin}/api/user/google?callbackScheme=angelo&codeChallenge=${challenge}&state=abc`),
+      requestOf(`${origin}/api/user/google?callbackScheme=koyo&codeChallenge=${challenge}&state=abc`),
       serviceOf({
         startNativeSso: async (_type, start) => {
           started = start;
@@ -266,7 +282,7 @@ describe("SsoFlow", () => {
     await SsoFlow.start(
       "google",
       requestOf(
-        `http://akan-child/api/user/google?callbackScheme=angelo&codeChallenge=${challenge}&state=n1`,
+        `http://akan-child/api/user/google?callbackScheme=koyo&codeChallenge=${challenge}&state=n1`,
         "",
         proxied,
       ),
@@ -279,6 +295,33 @@ describe("SsoFlow", () => {
       service,
     );
     expect(identify).toHaveBeenCalledWith("google", "c", "https://office.akanjs.com");
-    expect(callback.headers.get("location")).toBe("angelo://sso/callback?code=native-code&state=n1");
+    expect(callback.headers.get("location")).toBe("koyo://sso/callback?code=native-code&state=n1");
+  });
+
+  test("a native sign-in is finished only by the provider it began with", async () => {
+    const identify = spyOn(SsoProvider, "identify").mockResolvedValue(ann);
+    const start = {
+      ssoType: "google" as const,
+      callbackScheme: "app",
+      codeChallenge: OAuthPkce.challengeOf("v".repeat(64)),
+      nonce: "n1",
+      origin,
+      lang: "en",
+      returnPage: false,
+    };
+    const response = await SsoFlow.callback(
+      "facebook",
+      requestOf(`${origin}/api/user/facebook/callback?code=c&state=native-state`),
+      serviceOf({
+        takeNativeSso: async () => start,
+        handOffNativeSso: async (_start, identifyWith) =>
+          await identifyWith().then(
+            () => ({ code: "native-code" }),
+            (error: Error) => ({ error: error.message }),
+          ),
+      }),
+    );
+    expect(identify).not.toHaveBeenCalled();
+    expect(response.headers.get("location")).toBe("app://sso/callback?error=user.error.ssoStateMismatch&state=n1");
   });
 });

@@ -50,8 +50,8 @@ export class Translator {
   }
   static translateByLocale(lang: string, key: string, param?: Record<string, string | number>): string {
     const own = Translator.#lookup(lang, key);
-    if (own === undefined) TranslatorState.get().groups?.missed(lang, key);
-    const msg = own ?? Translator.#lookupDefault(lang, key) ?? key;
+    const late = own === undefined ? TranslatorState.get().groups?.missed(lang, key) : undefined;
+    const msg = own ?? Translator.#lookupDefault(lang, key) ?? (late ? Translator.#lookup(lang, late) : late) ?? key;
     return interpolateTranslation(msg, param);
   }
   //? For text shown once, such as a toast: `null` when the key's group is in, else a promise settling once it is.

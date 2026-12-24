@@ -1,6 +1,3 @@
-import { browser } from "@akanjs/native/plugins/browser";
-import { opener } from "@akanjs/native/plugins/opener";
-
 export type { LiveValue, Plugin } from "@akanjs/native/core";
 export {
   AkanNativeError,
@@ -16,6 +13,7 @@ export { app } from "@akanjs/native/plugins/app";
 export { appState } from "@akanjs/native/plugins/app-state";
 export type { AuthSessionApi } from "@akanjs/native/plugins/auth-session";
 export { authSession } from "@akanjs/native/plugins/auth-session";
+export { browser } from "@akanjs/native/plugins/browser";
 export type { Photo } from "@akanjs/native/plugins/camera";
 export type { Contact } from "@akanjs/native/plugins/contacts";
 export type { DeviceInfo } from "@akanjs/native/plugins/device";
@@ -35,6 +33,7 @@ export type { Position } from "@akanjs/native/plugins/geolocation";
 export { haptics } from "@akanjs/native/plugins/haptics";
 export type { IapProduct, IapTransaction } from "@akanjs/native/plugins/iap";
 export { keyboard } from "@akanjs/native/plugins/keyboard";
+export { opener } from "@akanjs/native/plugins/opener";
 export { preferences } from "@akanjs/native/plugins/preferences";
 export type {
   PushAction,
@@ -50,10 +49,4 @@ export type { VolumeState } from "@akanjs/native/plugins/volume";
 export { volume } from "@akanjs/native/plugins/volume";
 export { useLiveValue, usePluginEvent } from "@akanjs/native/react";
 export { desktopPlatform, isNativeApp, isNativeShell, nativePlatform, openExternalUrl } from "./nativeHost";
-export { browser, opener };
-
-//* Kept out of the page's first chunk: a photo is re-encoded in the page on the web, and few screens ask for any.
-export const loadCamera = () => import("@akanjs/native/plugins/camera");
-export const loadContacts = () => import("@akanjs/native/plugins/contacts");
-export const loadGeolocation = () => import("@akanjs/native/plugins/geolocation");
-export const loadIap = () => import("@akanjs/native/plugins/iap");
+export { loadCamera, loadContacts, loadGeolocation, loadIap } from "./nativeLoaders";

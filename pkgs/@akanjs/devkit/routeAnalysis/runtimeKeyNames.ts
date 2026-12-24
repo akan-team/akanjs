@@ -1,14 +1,17 @@
 import ts from "typescript";
 import type { RuntimeLexicalScope } from "./runtimeLexicalScope";
-import { staticName } from "./runtimeSyntax";
+import { staticName, uncast } from "./runtimeSyntax";
+import { RuntimeTypeNames } from "./runtimeTypeNames";
 
 const maxDepth = 8;
 
 export class RuntimeKeyNames {
   readonly #lexical: RuntimeLexicalScope;
+  readonly types: RuntimeTypeNames;
 
   constructor(lexical: RuntimeLexicalScope) {
     this.#lexical = lexical;
+    this.types = new RuntimeTypeNames(lexical);
   }
 
   //? An assertion to literal names wins over the value under it: the author states the key behaves as that name.
@@ -17,9 +20,13 @@ export class RuntimeKeyNames {
     while (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value)) value = value.expression;
     if (ts.isStringLiteralLike(value) || ts.isNumericLiteral(value)) return [value.text];
     if (ts.isAsExpression(value) || ts.isTypeAssertionExpression(value) || ts.isSatisfiesExpression(value))
-      return RuntimeKeyNames.#literalsOf(value.type) ?? this.namesOf(value.expression, depth);
-    const initializer = ts.isIdentifier(value) && depth < maxDepth ? this.constantOf(value) : null;
-    return initializer ? this.namesOf(initializer, depth + 1) : null;
+      return this.types.literalsOf(value.type) ?? this.namesOf(value.expression, depth);
+    if (!ts.isIdentifier(value) || depth >= maxDepth) return null;
+    const type = this.types.typeOf(value);
+    const stated = type && this.types.literalsOf(type);
+    if (stated) return stated;
+    const initializer = this.constantOf(value);
+    return initializer ? this.namesOf(initializer, depth + 1) : this.#listedNamesOf(value);
   }
 
   ofProperty(name: ts.PropertyName | ts.BindingName): string[] | null {
@@ -36,11 +43,16 @@ export class RuntimeKeyNames {
     return constant ? (declaration.initializer ?? null) : null;
   }
 
-  static #literalsOf(type: ts.TypeNode): string[] | null {
-    if (ts.isParenthesizedTypeNode(type)) return RuntimeKeyNames.#literalsOf(type.type);
-    if (ts.isLiteralTypeNode(type)) return ts.isStringLiteralLike(type.literal) ? [type.literal.text] : null;
-    if (!ts.isUnionTypeNode(type)) return null;
-    const names = type.types.map((member) => RuntimeKeyNames.#literalsOf(member));
-    return names.every((member): member is string[] => member !== null) ? [...new Set(names.flat())] : null;
+  //? `for (const key of ["a", "b"] as const)`: each name the loop's own array writes out.
+  #listedNamesOf(identifier: ts.Identifier): string[] | null {
+    const list = this.#lexical.resolve(identifier)?.parent.parent;
+    if (!list || !ts.isVariableDeclarationList(list) || !(list.flags & ts.NodeFlags.Const)) return null;
+    if (!ts.isForOfStatement(list.parent) || list.parent.initializer !== list) return null;
+    const listed = uncast(list.parent.expression);
+    const constant = ts.isIdentifier(listed) ? this.constantOf(listed) : listed;
+    const array = constant && uncast(constant);
+    if (!array || !ts.isArrayLiteralExpression(array)) return null;
+    const names = array.elements.map((element) => (ts.isStringLiteralLike(element) ? element.text : null));
+    return names.every((name): name is string => name !== null) ? names : null;
   }
 }

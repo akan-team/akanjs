@@ -1,3 +1,5 @@
+import { ImageDecodes } from "./imageDecodes";
+
 /**
  * 레퍼런스로 보낼 그림 한 장이 넘지 말아야 할 크기. 바이트댄스 Ark 는 data URL 한 장이 256KB 를
  * 넘으면 요청을 거절한다 — 이 프로젝트에서 seedream·gpt-image 로 보낸 레퍼런스가 전부(0.46~1.15MB)
@@ -36,16 +38,17 @@ export const shrinkRefImage = async (
   const fitsDataUrl = (byteLength: number) => dataUrlBytesOf(byteLength) <= maxDataUrlBytes;
   if (fitsDataUrl(buffer.byteLength)) return original;
   try {
-    const resized = new Bun.Image(buffer, { autoOrient: true }).resize(maxEdge, maxEdge, {
-      fit: "inside",
-      withoutEnlargement: true,
+    const { width, height } = await new Bun.Image(buffer).metadata();
+    return await ImageDecodes.run(width * height, async () => {
+      const image = new Bun.Image(buffer, { autoOrient: true, maxPixels: ImageDecodes.maxPixels });
+      const resized = image.resize(maxEdge, maxEdge, { fit: "inside", withoutEnlargement: true });
+      for (const quality of [82, 70, 60, REF_MIN_QUALITY]) {
+        const out = await resized.jpeg({ quality }).buffer();
+        if (fitsDataUrl(out.byteLength) || quality === REF_MIN_QUALITY)
+          return { base64: out.toString("base64"), mimetype: "image/jpeg" };
+      }
+      return original;
     });
-    for (const quality of [82, 70, 60, REF_MIN_QUALITY]) {
-      const out = await resized.jpeg({ quality }).buffer();
-      if (fitsDataUrl(out.byteLength) || quality === REF_MIN_QUALITY)
-        return { base64: out.toString("base64"), mimetype: "image/jpeg" };
-    }
-    return original;
   } catch {
     return original;
   }

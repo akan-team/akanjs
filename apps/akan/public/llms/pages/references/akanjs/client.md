@@ -102,6 +102,8 @@ Method
 
 - getPath(): The current route without the locale and basePath. Browser only.
 
+- getDestination(): Where the app is going, or is: a `PendingLocation`. Add a query value to its `href`, never to `getPath()`.
+
 - getPrefixedPath(path): Adds the locale and basePath to a path when the app has a basePath.
 
 - navigation(): The last push, replace or back as a promise. It rejects when a navigation guard or the route refused to move.
@@ -118,7 +120,9 @@ A store action that opens the record it just created:
 
 **A page visited before shows at once.** A link or Back to it on an SSR page draws the last render from memory. If that is over 15 seconds old, or this tab has written through `fetch` since, the page is asked for again behind it and swapped in, keeping the scroll, open forms and component state.
 
-**`shallow` keeps the page.** On an SSR page, a push or replace that keeps the path writes the URL and the store's search params without asking the server, and so do back and forward between them. Client components see it at once; a server component's `.search()` at the next full navigation. A new path, or a CSR app, navigates normally.
+**Two quick moves build on each other.** `getPath()` and `window.location` keep the old address until the new page is drawn. `router.getDestination()` is the address the last `push` or `replace` is loading, so a query value added to it keeps the one before. A move a navigation guard still holds is not in it.
+
+**`shallow` keeps the page.** An SSR push or replace that keeps the path writes the URL and the store's search params without asking the server, as do back and forward between them. Client components see it at once, a server component's `.search()` at the next full navigation. A new path, one still loading and a CSR app navigate normally.
 
 **A navigation guard keeps an unsaved page.** It is asked for `push`, `replace`, `back`, a `Link`, the browser's back and forward, a native back or swipe, and the agent's `navigate`; a refused browser back is undone before the page changes.
 
@@ -637,6 +641,8 @@ These three keep `fetch`, the cookie and client storage holding the same token. 
 Refreshing the token in `libs/shared` is one call to the server and one `setAuth`:
 
 **Sign-out swaps the token too.** The `libs/shared` stores call `setAuth` after sign-in, and after sign-out with the token `fetch.signoutUser()` returns.
+
+**Every tab follows the account.** When `setAuth` or `resetAuth` changes who is signed in, the origin's other tabs take over the new credential, reconnect their socket and run `router.refresh()`, guards included; a token refresh moves none, even with a new role. Call `resetAuth` after the server ended its session. Clear your stores on the window's `akan:auth` event with `detail.fromTab`.
 
 **A foreign token is dropped.** `initAuth` ignores a token minted for another app or environment, and clears it when it came from the cookie.
 

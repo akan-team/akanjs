@@ -22,6 +22,7 @@ import {
 } from "@libs/shared/srvkit";
 import { createOpaqueToken, hashToken } from "@libs/util/srvkit";
 import { dayjs, Int } from "akanjs/base";
+import { addressBlockOf } from "akanjs/common";
 import {
   OAuthAuthorize,
   OAuthClientIdMetadata,
@@ -84,7 +85,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, memor
   async register(body: unknown, ip: string | null): Promise<Response> {
     if (!this.oauthOption.enabled || !this.oauthOption.dynamicRegistration) return this.disabled();
     const address = ip ?? "unknown";
-    const count = await this.registrations.incr(address, 1, { expireAt: dayjs().add(1, "hour") });
+    const count = await this.registrations.incr(addressBlockOf(address), 1, { expireAt: dayjs().add(1, "hour") });
     // Callers whose address could not be resolved share one bucket, so it is wider: a deployment whose proxy
     // headers are misconfigured should degrade to a looser limit, not lock every client out at once.
     const limit = ip ? this.registrationsPerHour : this.registrationsPerHour * 5;

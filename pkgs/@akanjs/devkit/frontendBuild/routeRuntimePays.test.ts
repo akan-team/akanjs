@@ -112,32 +112,37 @@ describe("which entries keep the whole runtime because per module made a page no
       chunk("shared.js", 400),
       chunk("lazy.js", 800),
     ]);
-    const sizes = await new RouteRuntimePays().sizesOf(
-      {
-        entryOutputsByAbsPath: new Map([
-          ["Board", [board]],
-          ["Memo", [memo]],
-        ]),
-        graph: {
-          importsByModule: new Map(),
-          chunksByModule: new Map(),
-          importsByChunk: new Map([
-            [board, [shared]],
-            [memo, [shared]],
-            [lazy, []],
-          ]),
-        },
-      },
-      new Map([
-        ["/both", ["Board", "Memo"]],
-        ["/memo", ["Memo"]],
+    const bundle = {
+      entryOutputsByAbsPath: new Map([
+        ["Board", [board]],
+        ["Memo", [memo]],
       ]),
-    );
+      graph: {
+        importsByModule: new Map(),
+        chunksByModule: new Map(),
+        importsByChunk: new Map([
+          [board, [shared]],
+          [memo, [shared]],
+          [lazy, []],
+        ]),
+      },
+    };
+    const entriesByRoute = new Map([
+      ["/both", ["Board", "Memo"]],
+      ["/memo", ["Memo"]],
+    ]);
+    const pays = new RouteRuntimePays();
+    const sizes = await pays.sizesOf(bundle, entriesByRoute);
     const served = (bytes: number) => chunkBrotliBytesOf(new TextEncoder().encode("x".repeat(bytes)));
     expect(served(100)).toBeLessThan(100);
     expect(Object.fromEntries(sizes)).toEqual({
       "/both": served(100) + served(200) + served(400),
       "/memo": served(200) + served(400),
+    });
+    const { requestBytes } = RouteRuntimePays;
+    expect(Object.fromEntries(await pays.sizesOf(bundle, entriesByRoute, { requestBytes }))).toEqual({
+      "/both": (sizes.get("/both") ?? 0) + 3 * requestBytes,
+      "/memo": (sizes.get("/memo") ?? 0) + 2 * requestBytes,
     });
   });
 });

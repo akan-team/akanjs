@@ -780,6 +780,26 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
+                      <strong>One process writes at a time.</strong> A write waits for another process's transaction
+                      while the server goes on answering. Past <code>database.sqlite.busyTimeoutMs</code> (5 seconds)
+                      nothing is written and the call answers 503 <code>databaseLocked</code> with{" "}
+                      <code>Retry-After</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>한 번에 한 프로세스만 씁니다.</strong> 쓰기는 다른 프로세스의 transaction이 끝나기를
+                      기다리고, 그동안에도 서버는 다른 요청에 답합니다. <code>database.sqlite.busyTimeoutMs</code>
+                      (5초)를 넘기면 아무것도 쓰지 않고 <code>Retry-After</code>와 함께 503 <code>databaseLocked</code>
+                      로 답합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Uploads share a volume too.</strong> <code>app-files</code> is mounted at{" "}
                       <code>/workspace/local</code> in every replica, which <code>AKAN_STORAGE_SHARED</code> declares.
                     </span>
@@ -853,16 +873,207 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Tune Postgres in its URL.</strong> Pool size, SSL and prepared statements ride the query
-                      string: <code>{"?max=20&ssl=require"}</code>, and <code>prepare=false</code> behind a PgBouncer in
-                      transaction mode.
+                      <strong>Tune Postgres in its URL.</strong> Pool size and SSL ride the query string:{" "}
+                      <code>{"?max=20&ssl=require"}</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>Postgres 설정은 URL에 적습니다.</strong> 풀 크기, SSL, prepared statement는 쿼리 문자열로
-                      넘깁니다. <code>{"?max=20&ssl=require"}</code>처럼 쓰고, transaction 모드의 PgBouncer 뒤에서는{" "}
-                      <code>prepare=false</code>를 붙입니다.
+                      <strong>Postgres 설정은 URL에 적습니다.</strong> 풀 크기와 SSL은 쿼리 문자열로 넘깁니다. 예:{" "}
+                      <code>{"?max=20&ssl=require"}</code>
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>PgBouncer in transaction mode works as it is.</strong> The server notices a pooler at boot
+                      and sends statements unprepared; <code>prepare=true</code> in the URL prepares them where the
+                      pooler tracks them. When the pooler has no connection to give for 60 seconds, calls answer 503 (
+                      <code>database.postgres.poolerTimeoutMs</code>). <code>POSTGRES_INSIGHT_URL</code> must reach
+                      Postgres itself.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>transaction 모드의 PgBouncer는 설정 없이 동작합니다.</strong> 서버가 부팅할 때 pooler를
+                      알아채고 쿼리를 prepare 없이 보냅니다. pooler가 prepared statement를 추적하면 URL에{" "}
+                      <code>prepare=true</code>를 붙입니다. pooler가 60초 동안 연결을 내주지 못하면 호출이 503으로
+                      답합니다(<code>database.postgres.poolerTimeoutMs</code>). <code>POSTGRES_INSIGHT_URL</code>은
+                      Postgres에 직접 연결해야 합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Postgres may go away and come back.</strong> While it refuses connections, calls that need
+                      it answer 503 <code>databaseUnreachable</code> with <code>Retry-After</code> at once, and the
+                      server finds it again by itself. A write whose connection ended before the answer is{" "}
+                      <code>databaseUnanswered</code>: it may be stored, so look before you send it again.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Postgres는 끊겼다가 돌아올 수 있습니다.</strong> 연결을 거절하는 동안 DB가 필요한 호출은
+                      곧바로 <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로 답하고, 서버가
+                      스스로 다시 연결합니다. 답이 오기 전에 연결이 끊긴 쓰기는 <code>databaseUnanswered</code>입니다.
+                      이미 저장되었을 수 있으니 다시 보내기 전에 확인합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A Postgres that hangs counts as away.</strong> After 15 seconds without any answer, not
+                      even to a new login, waiting calls answer 503. A long statement or a lock wait is left alone while
+                      logins are answered. <code>database.postgres.hangTimeoutMs</code> sets the time; <code>0</code>{" "}
+                      waits without end. A single connection a firewall dropped silently is replaced within about 10
+                      seconds.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>멈춘 Postgres도 끊긴 것으로 봅니다.</strong> 새 로그인을 포함해 15초 동안 아무 답도 없으면
+                      기다리던 호출이 503으로 답합니다. 로그인에 답하는 동안에는 오래 걸리는 쿼리나 lock 대기를 끊지
+                      않습니다. 시간은 <code>database.postgres.hangTimeoutMs</code>로 정하고, <code>0</code>이면 끝없이
+                      기다립니다. 방화벽이 말없이 끊은 연결 하나는 10초쯤 안에 찾아 새로 연결합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A disk that is full or hangs stops writes, not reads.</strong> Writes answer 503{" "}
+                      <code>databaseUnwritable</code>: at once when the disk is full, after 15 seconds when Postgres
+                      answers but saves nothing. They go through again once it saves, without a restart, and the log
+                      notes both. The health check stays green, since a restart would not help: watch for{" "}
+                      <code>databaseUnwritable</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>디스크가 가득 차거나 멈추면 쓰기만 멈추고 읽기는 계속됩니다.</strong> 쓰기는 503{" "}
+                      <code>databaseUnwritable</code>로 답합니다. 디스크가 가득 차면 곧바로, Postgres가 답은 하지만
+                      저장하지 못하면 15초 뒤에 답합니다. 다시 저장되면 재시작 없이 쓰기도 이어지고, 두 시점 모두 로그에
+                      남습니다. 재시작으로 풀리지 않으므로 health check는 계속 정상입니다.{" "}
+                      <code>databaseUnwritable</code>을 지켜봅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+
+            <Docs.SubSubTitle>{l.trans({ en: "When Redis is away", ko: "Redis가 끊겼을 때" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "In multiple and cluster, a server lives through a Redis that is gone, restarts or hangs. A call waits up to 3 seconds for it; after that, what needs Redis is answered at once until it is back:",
+                ko: "multiple과 cluster의 서버는 Redis가 없어지거나 다시 시작하거나 멈춰도 계속 동작합니다. 호출은 Redis를 최대 3초 기다리고, 그 뒤로는 돌아올 때까지 Redis가 필요한 일에 곧바로 답합니다:",
+              })}
+            </div>
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A cached answer is worked out again.</strong> An endpoint with <code>cache</code> runs as
+                      if nothing were cached, and one with <code>idempotency</code> runs without its claim.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>캐시된 답은 다시 계산합니다.</strong> <code>cache</code>를 쓴 endpoint는 캐시가 빈 것처럼
+                      실행되고, <code>idempotency</code>를 쓴 endpoint는 중복 확인 없이 실행됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A rate limit is counted by each process.</strong> Callers are let in up to the limit once
+                      per process, not once in all, so an outage loosens a limit and never locks people out.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>rate limit은 프로세스마다 따로 셉니다.</strong> 한도가 전체가 아니라 프로세스마다 하나씩
+                      적용됩니다. 끊긴 동안 한도는 느슨해지지만 사용자가 막히지는 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A job or your own cache call is refused.</strong> It answers 503{" "}
+                      <code>databaseUnreachable</code> with <code>Retry-After</code> when nothing was stored, and{" "}
+                      <code>databaseUnanswered</code> when it was sent and may be.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>job 등록과 직접 부른 캐시는 거절합니다.</strong> 아무것도 저장되지 않았으면{" "}
+                      <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로, 보냈지만 답을 받지
+                      못했으면 <code>databaseUnanswered</code>로 답합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Live subscriptions catch up.</strong> Events between servers stop while Redis is away, and
+                      every subscribed client is told to read again once it is back.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실시간 구독은 놓친 것을 따라잡습니다.</strong> 끊긴 동안 서버 사이의 이벤트는 멈추고,
+                      돌아오면 구독 중인 모든 클라이언트에 다시 읽으라고 알립니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A job can run twice.</strong> One that is running when Redis stays away for more than
+                      about 30 seconds is handed out again afterwards, so write a job so that a second run does no harm.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>job은 두 번 실행될 수 있습니다.</strong> 실행 중에 Redis가 약 30초 넘게 끊기면 그 job을
+                      나중에 다시 맡기므로, 두 번 실행되어도 괜찮게 작성합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Let Redis keep its data.</strong> Waiting jobs live only there: run it with{" "}
+                      <code>--appendonly yes</code> on a volume and <code>--maxmemory-policy noeviction</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Redis가 데이터를 지키게 합니다.</strong> 대기 중인 job은 Redis에만 있습니다. 볼륨 위에서{" "}
+                      <code>--appendonly yes</code>와 <code>--maxmemory-policy noeviction</code>으로 실행합니다.
                     </span>
                   ),
                 })}

@@ -11,7 +11,7 @@ export interface RichNodeCount {
 const tally = (value: unknown, labels: EditorNodeLabels, counts: Map<string, number>, depth: number) => {
   if (!RichNode.isNode(value) || depth > RichNode.maxDepth) return;
   const node = value as EditorNodeLike;
-  const label = node.type ? labels[node.type] : undefined;
+  const label = node.type && Object.hasOwn(labels, node.type) ? labels[node.type] : undefined;
   if (label) counts.set(label, (counts.get(label) ?? 0) + 1);
   for (const child of Array.isArray(node.children) ? node.children : []) tally(child, labels, counts, depth + 1);
 };

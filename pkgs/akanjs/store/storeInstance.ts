@@ -43,7 +43,11 @@ export class StoreInstance {
   #derivedMeta: StateDerivedMeta = { drafts: {}, persistSession: {}, search: {}, computed: {}, derivedKeys: new Set() };
   #computedByDep = new Map<string, string[]>();
   #computedOrder = new Map<string, number>();
-  readonly #persistence = new StorePersistence(this.#derivedMeta, () => this.#state);
+  readonly #persistence = new StorePersistence(
+    this.#derivedMeta,
+    () => this.#state,
+    (patch) => this.set(patch),
+  );
   readonly #built = new StoreBuilt();
 
   get = (): StoreStateRecord => this.#state;
@@ -345,9 +349,10 @@ export class StoreInstance {
     });
     const hasNewStateKey = nextState !== this.#state;
     this.#state = nextState;
-    for (const [key, owner] of Object.entries(store[ACTION_OWNER_META] ?? {})) this.#actionOwners.set(key, owner);
     const rebuilt = new Set<string>();
     this.#mergeActions(store[ACTION_META]);
+    for (const [key, owner] of Object.entries(store[ACTION_OWNER_META] ?? {}))
+      if (this.#built.runs(key, store[ACTION_META][key])) this.#actionOwners.set(key, owner);
     this.#extendAccessors([...stateKeys, ...searchKeys, ...computedKeys], store[ACTION_META], rebuilt);
     for (const [refName, suffix, slice] of this.#built.staleSlices(store.slice, rebuilt))
       this.#buildSlice(refName, suffix, slice);
@@ -427,7 +432,7 @@ export class StoreInstance {
       }
     }
     for (const k of Object.keys(actions)) {
-      if (StoreFacade.isBuiltFrom(this.do, k, actions[k])) continue;
+      if (!this.#built.runs(k, actions[k]) || StoreFacade.isBuiltFrom(this.do, k, actions[k])) continue;
       rebuilt.add(k);
       const dispatch = (...args: unknown[]) => this.#dispatch.run(k, args);
       // Carried over, not rebuilt: a generated setter's tag holds the state path this wrapper cannot know.

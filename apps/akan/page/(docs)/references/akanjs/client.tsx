@@ -231,6 +231,13 @@ export default page()
         }),
       },
       {
+        name: "getDestination()",
+        desc: l.trans({
+          en: "Where the app is going, or is: a `PendingLocation`. Add a query value to its `href`, never to `getPath()`.",
+          ko: "앱이 가고 있는, 또는 지금 있는 주소(`PendingLocation`)입니다. 쿼리 값은 `getPath()`가 아니라 이 `href`에 더하세요.",
+        }),
+      },
+      {
         name: "getPrefixedPath(path)",
         desc: l.trans({
           en: "Adds the locale and basePath to a path when the app has a basePath.",
@@ -1498,13 +1505,35 @@ export class ProjectStore extends store(sig.project, () => ({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Two quick moves build on each other.</strong> <code>getPath()</code> and{" "}
+                      <code>window.location</code> keep the old address until the new page is drawn.{" "}
+                      <code>router.getDestination()</code> is the address the last <code>push</code> or{" "}
+                      <code>replace</code> is loading, so a query value added to it keeps the one before. A move a
+                      navigation guard still holds is not in it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>연달아 한 이동은 서로 이어집니다.</strong> <code>getPath()</code>와{" "}
+                      <code>window.location</code>은 새 페이지가 그려질 때까지 이전 주소입니다.{" "}
+                      <code>router.getDestination()</code>은 마지막 <code>push</code>나 <code>replace</code>가 불러오는
+                      주소라서, 여기에 쿼리 값을 더하면 앞의 값이 남습니다. navigation guard가 아직 붙들고 있는 이동은
+                      들어 있지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         <code>shallow</code> keeps the page.
                       </strong>{" "}
-                      On an SSR page, a push or replace that keeps the path writes the URL and the store's search params
-                      without asking the server, and so do back and forward between them. Client components see it at
-                      once; a server component's <code>.search()</code> at the next full navigation. A new path, or a
-                      CSR app, navigates normally.
+                      An SSR push or replace that keeps the path writes the URL and the store's search params without
+                      asking the server, as do back and forward between them. Client components see it at once, a server
+                      component's <code>.search()</code> at the next full navigation. A new path, one still loading and
+                      a CSR app navigate normally.
                     </span>
                   ),
                   ko: (
@@ -1514,8 +1543,8 @@ export class ProjectStore extends store(sig.project, () => ({
                       </strong>{" "}
                       SSR 페이지에서 경로가 같은 push·replace는 서버에 페이지를 묻지 않고 URL과 store의 search param만
                       바꾸며, 그런 항목 사이의 뒤로·앞으로 가기도 그대로 shallow입니다. 클라이언트 컴포넌트는 바로 보고,
-                      서버 컴포넌트의 <code>.search()</code>는 다음 전체 이동 때 봅니다. 경로가 다르거나 CSR 앱이면
-                      평소처럼 이동합니다.
+                      서버 컴포넌트의 <code>.search()</code>는 다음 전체 이동 때 봅니다. 경로가 다르거나, CSR 앱이거나,
+                      같은 경로의 페이지를 아직 불러오는 중이면 평소처럼 이동합니다.
                     </span>
                   ),
                 })}
@@ -3178,6 +3207,30 @@ export const refreshToken = async () => {
                       <strong>로그아웃도 token을 바꿔 끼웁니다.</strong> <code>libs/shared</code>의 store는 로그인 뒤에{" "}
                       <code>setAuth</code>를 부르고, 로그아웃 뒤에도 <code>fetch.signoutUser()</code>가 돌려준 token으로
                       다시 부릅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Every tab follows the account.</strong> When <code>setAuth</code> or{" "}
+                      <code>resetAuth</code> changes who is signed in, the origin's other tabs take over the new
+                      credential, reconnect their socket and run <code>router.refresh()</code>, guards included; a token
+                      refresh moves none, even with a new role. Call <code>resetAuth</code> after the server ended its
+                      session. Clear your stores on the window's <code>akan:auth</code> event with{" "}
+                      <code>detail.fromTab</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>모든 탭이 계정을 따라갑니다.</strong> <code>setAuth</code>나 <code>resetAuth</code>로
+                      로그인한 계정이 바뀌면, 같은 origin의 다른 탭도 새 인증을 넘겨받고 socket을 다시 연결한 뒤 guard를
+                      포함해 <code>router.refresh()</code>를 합니다. token 갱신에는 역할이 바뀌어도 움직이지 않습니다.{" "}
+                      <code>resetAuth</code>는 서버가 세션을 끝낸 뒤에 부르세요. store에 남은 상태는 window의{" "}
+                      <code>akan:auth</code> 이벤트에서 <code>detail.fromTab</code>이 <code>true</code>일 때 직접
+                      비웁니다.
                     </span>
                   ),
                 })}

@@ -5,6 +5,7 @@ import { st } from "akanjs/store";
 import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { sharedContext } from "../../client/sharedContext";
 import { agentAttrs } from "../agentAttrs";
+import { usePressable } from "../focusables";
 
 export interface DialogContextType {
   open: boolean;
@@ -137,8 +138,10 @@ export interface TriggerProps {
 }
 export const Trigger = ({ className, children }: TriggerProps) => {
   const { openDialog } = useContext(DialogContext);
+  const ref = useRef<HTMLDivElement>(null);
+  const pressable = usePressable(ref);
   return (
-    <div className={className} onClick={openDialog} {...agentAttrs(openDialog)}>
+    <div {...pressable} ref={ref} className={className} onClick={openDialog} {...agentAttrs(openDialog)}>
       {children}
     </div>
   );

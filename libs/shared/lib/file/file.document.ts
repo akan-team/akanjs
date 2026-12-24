@@ -25,10 +25,17 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
     return await this.File.count({ id: q.oneOf(ids), uploader });
   }
   async progressUpload(id: string, loadSize: number | undefined, totalSize: number) {
-    await this.File.updateOne({ id }, { progress: Math.floor(((loadSize ?? 0) / (totalSize || 1)) * 100) });
+    const progress = Math.floor(((loadSize ?? 0) / (totalSize || 1)) * 100);
+    await this.File.updateOne({ id, status: "uploading" }, { progress });
   }
   async finishUpload(id: string, url: string, data: Partial<db.FileInput>) {
-    return this.File.updateOne({ id }, { ...data, url, progress: 100, status: "active" });
+    const { modifiedCount } = await this.File.updateOne({ id }, { ...data, url, progress: 100, status: "active" });
+    return !!modifiedCount;
+  }
+  // uploading -> failed: the storage refused the bytes or the row could not be finished.
+  async failUpload(id: string) {
+    const { modifiedCount } = await this.File.updateOne({ id, status: "uploading" }, { status: "failed" });
+    return !!modifiedCount;
   }
   // uploading -> failed: no progress since `idleSince`, so the instance streaming it is gone and nothing will finish it.
   async failStaleUploads(idleSince: Dayjs) {

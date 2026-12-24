@@ -42,6 +42,8 @@ export interface BundleClientEntriesInternalOptions extends BundleClientEntriesO
   entryExports?: Partial<Record<string, readonly string[]>>;
   /** Where given, the bundle is entered through these, and `entries` are found again in the chunks they left. */
   roots?: readonly ClientBundleRoot[];
+  /** The routes loading each entry: where given, the small files the same routes load are joined. */
+  routesByEntry?: ReadonlyMap<string, readonly string[]>;
 }
 
 export interface BundleClientEntriesResult {
@@ -63,6 +65,8 @@ export interface BundleClientEntriesResult {
 /** What one bundle linked, by absolute path: no import the bundle left external. */
 export interface ClientBundleGraph {
   importsByModule: Map<string, ClientModuleImport[]>;
+  /** With what each module loads by `import()` too: for what a page can show, not for what has to load in order. */
+  shownByModule?: Map<string, ClientModuleImport[]>;
   chunksByModule: Map<string, string[]>;
   /** Static imports only: a chunk loaded by `import()` runs after the chunk asking for it. */
   importsByChunk: Map<string, string[]>;
@@ -86,7 +90,13 @@ export interface ClientModuleImport {
 }
 
 export type AkanConfig = Awaited<ReturnType<App["getConfig"]>>;
-export type ScannedImport = { path: string; kind?: string; external?: boolean };
+export type ScannedImport = {
+  path: string;
+  kind?: string;
+  external?: boolean;
+  /** With splitting, Bun names an `import()`'s chunk as `path`, marks it external, and gives the file here. */
+  entryPoint?: string;
+};
 export type MetafileInput = { imports?: ScannedImport[] };
 export type MetafileOutput = {
   bytes?: number;
