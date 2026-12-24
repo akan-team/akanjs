@@ -18,8 +18,9 @@ export class FcmClient {
   //? FCM took nothing. The SDK sends a 503 again four times by itself, but never a 500.
   static readonly busyCode = "messaging/internal-error";
   //? The connection was never made or was closed on us; the SDK gives the whole batch up on either.
-  static readonly unsentPattern =
-    /ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|GOAWAY|REFUSED_STREAM/;
+  static readonly unsentPattern = /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|GOAWAY|REFUSED_STREAM/;
+  //? May come after FCM took the push. A second one of the same tag takes the first one's place in the tray.
+  static readonly cutPattern = /ECONNRESET/;
   readonly #retryDelaysMs: readonly number[];
   readonly #newestOf = new Map<string, symbol>();
 
@@ -42,7 +43,7 @@ export class FcmClient {
         if (!sentTokens.length) break;
         const responses = await FcmClient.#ask(sender, sentTokens, payload);
         for (const [idx, token] of sentTokens.entries()) if (responses[idx]) answerOf.set(token, responses[idx]);
-        leftTokens = sentTokens.filter((token) => FcmClient.isUnsent(answerOf.get(token)));
+        leftTokens = sentTokens.filter((token) => FcmClient.isOwed(answerOf.get(token), tag));
       }
       return tokens.map((token) => answerOf.get(token) ?? { success: false, error: { code: "unanswered" } });
     } finally {
@@ -50,9 +51,14 @@ export class FcmClient {
     }
   }
 
-  static isUnsent(response: FcmSendResponse | undefined) {
+  static isOwed(response: FcmSendResponse | undefined, tag?: string) {
     if (!response?.error) return false;
-    return response.error.code === FcmClient.busyCode || FcmClient.unsentPattern.test(response.error.message ?? "");
+    const { code, message = "" } = response.error;
+    return (
+      code === FcmClient.busyCode ||
+      FcmClient.unsentPattern.test(message) ||
+      (!!tag && FcmClient.cutPattern.test(message))
+    );
   }
 
   static async #ask(sender: FcmSender, tokens: string[], payload: FcmPayload): Promise<FcmSendResponse[]> {

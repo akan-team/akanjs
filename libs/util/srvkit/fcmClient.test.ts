@@ -47,6 +47,20 @@ describe("FcmClient", () => {
     expect(calls).toEqual([["a", "b"], ["b"]]);
   });
 
+  test("a push that may have arrived goes again only under a tag, where the second takes the first one's place", async () => {
+    const cut = () =>
+      fcmStandIn((tokens, callIdx) => {
+        if (callIdx > 0) return tokens.map(() => ok);
+        throw sessionError("Error while making requests: read ECONNRESET");
+      });
+    const plain = cut();
+    const [lost] = await new FcmClient({ retryDelaysMs: [1] }).send(plain.sender, ["a"], payload);
+    expect([lost?.success, plain.calls]).toEqual([false, [["a"]]]);
+    const tagged = cut();
+    const [sent] = await new FcmClient({ retryDelaysMs: [1] }).send(tagged.sender, ["a"], payload, "channel:x");
+    expect([sent?.success, tagged.calls]).toEqual([true, [["a"], ["a"]]]);
+  });
+
   test("gives up on what no second try changes, saying why", async () => {
     const { sender, calls } = fcmStandIn(() => {
       throw Object.assign(new Error("Failed to parse the private key"), { code: "app/invalid-credential" });
