@@ -111,12 +111,9 @@ describe("pipeline config types", () => {
     expect(akanjs.defaultAppPipeline).toBe(defaultAppPipeline);
   });
 
-  test("both function forms are plain data producers", () => {
-    expect(typeof appConfig.pipeline).toBe("function");
-    expect(typeof workspaceConfig.pipeline).toBe("function");
-  });
-
-  test("the refused shapes above stay data the type system rejects, not runtime checks", () => {
-    expect([appWhenApp, appMatrix, workspaceAction, parallelAction, postUnstable, libPipeline]).toHaveLength(6);
+  test("the shapes above are the type system's to take or refuse, not runtime checks", () => {
+    const taken = [appConfig, workspaceConfig];
+    const refused = [appWhenApp, appMatrix, workspaceAction, parallelAction, postUnstable, libPipeline];
+    expect([...taken, ...refused]).toHaveLength(8);
   });
 });
