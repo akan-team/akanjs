@@ -20,15 +20,23 @@ runs:
           pkgs/*/node_modules
           pkgs/@akanjs/*/node_modules
         key: node-modules-${{ runner.os }}-${{ runner.arch }}-bun-${{ steps.bun-version.outputs.version }}-${{ hashFiles('bun.lock', 'bunfig.toml', 'package.json', 'pkgs/*/package.json', 'pkgs/@akanjs/*/package.json') }}
-    - if: steps.node-modules.outputs.cache-hit != 'true'
+    - if: runner.os != 'Windows' && steps.node-modules.outputs.cache-hit != 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.bun/install/cache
         key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
         restore-keys: bun-${{ runner.os }}-
     # Also on a hit: next to nothing on a sound tree, and it repairs a restored one that is not.
-    - shell: bash
+    - if: runner.os != 'Windows'
+      shell: bash
       run: bun install --frozen-lockfile
+    # The home folder is on C: and the checkout on D:, and bun links a package only within one drive: from its usual cache
+    # it copied each file, after 92-173 s of unpacking that cache. So the packages are downloaded beside the checkout.
+    - if: runner.os == 'Windows'
+      shell: bash
+      run: bun install --frozen-lockfile
+      env:
+        BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-install-cache
     - if: runner.os != 'Windows' && steps.node-modules.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
