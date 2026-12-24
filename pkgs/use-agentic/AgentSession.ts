@@ -1,4 +1,5 @@
 import type { AgentProgressReport } from "./AgentProgress";
+import { LateWrite, type LeaveListener } from "./LateWrite";
 import { SessionQuestion } from "./SessionQuestion";
 import { type ToolApprovalRequest, type ToolCardAnswer, type ToolCardRequest, ToolRunner } from "./ToolRunner";
 import type {
@@ -83,11 +84,13 @@ export interface AgentSessionOptions {
   /** Assistant turns per send before the session asks whether to keep going, or stops. */
   maxTurns?: number;
   /**
-   * Restores settled messages at construction and saves after every change, debounced. Failures are silent, and
-   * saves are chained rather than issued in parallel — an async host would otherwise land them out of order and
-   * persist an older transcript last.
+   * Restores settled messages at construction and saves after every change, debounced, and at once when a turn ends
+   * or the page is left. Failures are silent, and saves are chained rather than issued in parallel — an async host
+   * would otherwise persist an older transcript last. Leaving can still cut off a save that needs the network.
    */
   history?: SessionHistory;
+  /** How this host learns that the page is hidden or left, where `pagehide` and `visibilitychange` do not say it all. */
+  onLeave?: LeaveListener;
   /**
    * Awaited after a tool that changed something and before its change report is taken. A surface is read
    * synchronously and a screen does not settle synchronously, so without this the report describes the moment
@@ -167,7 +170,7 @@ export class AgentSession {
   #active: Promise<void> | null = null;
   #version = 0;
   #listeners = new Set<() => void>();
-  #saveTimer: ReturnType<typeof setTimeout> | null = null;
+  readonly #lateSave: LateWrite;
   #saving: Promise<unknown> = Promise.resolve();
   #restoring = false;
   // Mutable rather than read off `#options`: both can be attached after construction, which is what lets a zone
@@ -209,6 +212,7 @@ export class AgentSession {
           ? await this.#questions.ask(call, signal)
           : { id: call.id, name: call.name, error: this.#unknown(call.name) },
     });
+    this.#lateSave = new LateWrite(options.onLeave);
     this.#history = options.history;
     this.#onCompact = options.onCompact;
     const restored = AgentSession.#restored(options.history);
@@ -477,7 +481,7 @@ export class AgentSession {
       const draft = this.#messages[this.#messages.length - 1];
       if (draft?.role === "assistant" && !Transcript.carries(draft)) this.#messages = this.#messages.slice(0, -1);
       this.#options.onTurn?.(false);
-      this.#notify();
+      this.#notify(0);
     }
   }
 
@@ -503,10 +507,7 @@ export class AgentSession {
     this.#tools.forgetUntrusted();
     this.#compactFloor = { transcript: 0, prompt: 0 };
     // The pending debounced save would re-create the entry clear() just removed.
-    if (this.#saveTimer) {
-      clearTimeout(this.#saveTimer);
-      this.#saveTimer = null;
-    }
+    this.#lateSave.cancel();
     const history = keepHistory ? undefined : this.#history;
     if (history) {
       // Chained behind the pending saves so a clear can never be overtaken by one queued before it, and awaited
@@ -600,7 +601,7 @@ export class AgentSession {
       this.#running = false;
       this.#controller = null;
       this.#active = null;
-      this.#notify();
+      this.#notify(0);
     }
   };
 
@@ -888,9 +889,10 @@ export class AgentSession {
     this.#notify();
   }
 
-  #notify() {
+  /** `0` once a turn is over: a task later, so a host whose `save` asks its rendered state has heard that it ended. */
+  #notify(saveInMs?: number) {
     this.#announce();
-    this.#schedulePersist();
+    this.#schedulePersist(saveInMs);
   }
 
   /**
@@ -903,16 +905,14 @@ export class AgentSession {
   }
 
   /** Debounced: streaming patches the last message on every delta, and a save per delta would thrash storage. */
-  #schedulePersist() {
+  #schedulePersist(waitMs?: number) {
     const history = this.#history;
     if (!history) return;
-    if (this.#saveTimer) clearTimeout(this.#saveTimer);
-    this.#saveTimer = setTimeout(() => {
-      this.#saveTimer = null;
+    this.#lateSave.schedule(() => {
       // Chained, not fired: an async host save issued per change would race, and the loser writing last would
       // persist the older transcript. Reading `#messages` at run time also collapses a queued pair into one save.
       this.#saving = this.#saving.then(() => history.save(this.#messages)).catch(() => undefined);
-    }, 300);
+    }, waitMs);
   }
 
   /** Sync for the storage case, a promise for a host that fetches — the constructor takes whichever it gets. */

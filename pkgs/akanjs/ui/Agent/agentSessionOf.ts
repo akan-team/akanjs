@@ -1,5 +1,5 @@
 import { getEnv } from "akanjs/base";
-import { AgentConfirm, DraftStore } from "akanjs/store";
+import { AgentConfirm, DraftStore, PageLeave } from "akanjs/store";
 import {
   AgentContext,
   AgentVisual,
@@ -71,6 +71,7 @@ export const agentSessionOf = ({
   const session = new AgentSession(shown, runner ?? fetchRunner(), {
     buildContext: (scoped) => AgentContext.of().blocks(scoped, view),
     settle: () => ScreenSettle.wait(),
+    onLeave: PageLeave.on,
     continueAsk: () => ({ question: l("base.agentContinue"), keep: l("base.agentKeepGoing") }),
     ...(AgentConfirm.policy.afterScreenRead ? {} : { askAfterUntrusted: false }),
     ...(instructions ? { instructions } : {}),

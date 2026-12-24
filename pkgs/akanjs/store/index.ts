@@ -46,6 +46,7 @@ export { type BaseSearchParamsState, BaseStore, base, RootStore, st } from "./ba
 export { type DraftRecord, DraftStore } from "./draftStore";
 export { type FormUpload, formUploadOf } from "./formUploadOf";
 export { type LivePlacementProps, type LiveSortableRow, livePlacementIndex } from "./liveInsert";
+export { PageLeave } from "./pageLeave";
 export type { RootStoreCls } from "./rootStore";
 export type { SliceActionKey, SliceActionRole, SliceStateRole } from "./sliceRole";
 export {
