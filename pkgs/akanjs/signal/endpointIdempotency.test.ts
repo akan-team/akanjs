@@ -525,6 +525,14 @@ describe("EndpointIdempotency", () => {
     expect(await waitOf(guarded)).toEqual([503, "1"]);
   });
 
+  test("a mutation that refuses a call as too many from inside its handler still names the wait", async () => {
+    const info = buildEndpoint.mutation(String, { guards: [Public] }).exec(() => {
+      throw new Err("base.error.tooManyRequests", { seconds: 5 }, { statusCode: 429 });
+    });
+    const answer = await callWith(info, new ExpiringCache(), { headers: device, live: accountLive });
+    expect([answer.status, answer.headers.get("retry-after")]).toEqual([429, "5"]);
+  });
+
   test("never deduplicates a call through MCP, whose headers belong to the JSON-RPC request", async () => {
     let runs = 0;
     const info = buildEndpoint.mutation(String, { guards: [Public] }).exec(() => `run-${++runs}`);
