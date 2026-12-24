@@ -22,6 +22,7 @@ import {
 } from "../frontendBuild";
 import { BuildMetafile } from "../frontendBuild/buildMetafile";
 import { BuildTarget } from "../frontendBuild/buildTarget";
+import { NativePackageGuard } from "../frontendBuild/nativePackageGuard";
 import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
 import { RouteRuntimeCosts, type RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
@@ -566,6 +567,7 @@ export class ApplicationBuildRunner {
     const serverEnvPlugin = this.#serverEnvPlugin(baseDevEnv.env, branches);
     const backendConfig = {
       ...sharedConfig,
+      metafile: true,
       plugins: [this.#createExternalSpecifiersPlugin(externalLibs), serverEnvPlugin],
     };
     const buildEnvResult = await this.#buildOrThrow("build-env", {
@@ -602,6 +604,10 @@ export class ApplicationBuildRunner {
     );
     await this.#writeConsoleShim();
     const workerResults = await this.#buildWorkers(backendConfig);
+    NativePackageGuard.assert(
+      [mainResult, serverResult, rscWorkerResult, ...workerResults].map((result) => result?.metafile),
+      await NativePackageGuard.optionsOf(this.#app),
+    );
     const results = [buildEnvResult, mainResult, serverResult, rscWorkerResult, consoleRuntimeResult, ...workerResults];
     return {
       entrypoints: backendEntryPoints.length + (rscWorkerResult ? 2 : 1) + workerResults.length,

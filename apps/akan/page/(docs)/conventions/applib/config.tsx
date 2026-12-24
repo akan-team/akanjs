@@ -1787,13 +1787,16 @@ export default config;`}
                   <span>
                     <code>externalLibs</code> keeps a package out of the bundle and installs it as a real dependency of
                     the production build. Native and runtime-sensitive packages need this; plain TypeScript helpers do
-                    not:
+                    not. <code>akan build</code> stops at a package whose native file the bundle cannot carry, and names
+                    the line to add:
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>externalLibs</code>는 패키지를 번들에서 빼고, 프로덕션 빌드의 실제 의존성으로 설치합니다.
-                    네이티브 패키지나 런타임에 민감한 패키지에 필요하며, 일반 TypeScript 헬퍼에는 필요 없습니다:
+                    네이티브 패키지나 런타임에 민감한 패키지에 필요하며, 일반 TypeScript 헬퍼에는 필요 없습니다. 번들이
+                    담지 못하는 네이티브 파일을 쓰는 패키지가 있으면 <code>akan build</code>가 멈추고 추가할 줄을 알려
+                    줍니다:
                   </span>
                 ),
               })}
