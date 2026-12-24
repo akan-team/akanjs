@@ -1,6 +1,7 @@
 const iteratorHelpers = "drop every filter find flatMap forEach from map reduce some take toArray".split(" ");
-const setMethods =
-  "difference intersection isDisjointFrom isSubsetOf isSupersetOf symmetricDifference union".split(" ");
+const setMethods = "difference intersection isDisjointFrom isSubsetOf isSupersetOf symmetricDifference union".split(
+  " ",
+);
 
 const newerThanTheFloor: [owner: object, names: string[]][] = [
   [Iterator, iteratorHelpers],

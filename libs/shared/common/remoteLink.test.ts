@@ -32,4 +32,16 @@ describe("RemoteLink", () => {
     expect(RemoteLink.of("http://apps.example.com/trips/1", "http://apps.example.com/mcp")).toBeNull();
     expect(RemoteLink.of("https://apps.example.com/trips/1", "not a url")).toBeNull();
   });
+
+  test("reads an address in a browser without URL.parse", () => {
+    const { parse } = URL;
+    Reflect.deleteProperty(URL, "parse");
+    try {
+      expect(RemoteLink.of("https://apps.example.com/trips/1", server)).toBe("https://apps.example.com/trips/1");
+      expect(RemoteLink.hostOf(server)).toBe("apps.example.com");
+      expect(RemoteLink.hostOf("not a url")).toBe("not a url");
+    } finally {
+      Object.assign(URL, { parse });
+    }
+  });
 });
