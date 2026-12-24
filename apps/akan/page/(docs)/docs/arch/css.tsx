@@ -347,6 +347,12 @@ export default page()
                 ko: "글자가 올라가는 색에는 그 글자를 위한 -foreground 짝이 있습니다. bg-primary에는 text-primary-foreground가 짝이므로, primary 버튼 위 글자는 어느 테마에서나 잘 읽힙니다.",
               })}
             </div>
+            <div>
+              {l.trans({
+                en: "A package's stylesheet is imported the same way: @import \"leaflet/dist/leaflet.css\". The images and fonts it names by a relative url() are served with it, and so are the app's own; a file of public/ is written url(/…).",
+                ko: '패키지의 스타일시트도 같은 방식으로 import합니다: @import "leaflet/dist/leaflet.css". 그 안에서 상대 경로 url()로 적은 이미지와 폰트는 함께 서빙되며, 앱 자신의 스타일시트도 같습니다. public/의 파일은 url(/…)로 적습니다.',
+              })}
+            </div>
             <Docs.Alert type="info">
               {l.trans({
                 en: "Because @theme inline references var(), the same class (bg-primary, text-foreground …) resolves to a different color per data-theme. One app can define light, dark, brand or admin themes without changing any component class.",

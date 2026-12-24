@@ -170,6 +170,8 @@ Fires when
 
 - akan.runtime.framework-marker: `akan quality runtime` only, as a note: a file imports a framework component that reads models by name (a relation `Field`, `Load`, `Model`, `Data`, `Signal`, `Constant.Doc`), so each page listed loads the whole client runtime.
 
+- akan.style.no-css: `akan verify`: a class in a `className` reads as Tailwind's, and the app's stylesheet makes no CSS of it.
+
 - akan.ssr.*: The seven render-balance rules, listed in the next section.
 
 What Each Module File May Declare
