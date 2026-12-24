@@ -45,6 +45,10 @@ export declare function compareRouteSpecificity(a: string, b: string): number;
 
 export declare const decodeRouteParam: (segment: string) => null | string;
 
+export declare const encodeRoutePath: (path: string) => string;
+
+export declare const encodeRouteSegment: (segment: string) => string;
+
 export declare function getPageSourceFileViolation(filePath: string): null | string;
 
 export declare function getRouteExports(kind: "layout" | "page", { rootLayout }?: {
@@ -52,6 +56,10 @@ export declare function getRouteExports(kind: "layout" | "page", { rootLayout }?
 }): ReadonlySet<string>;
 
 export declare function isRouteSourceFile(filePath: string): boolean;
+
+export declare const isSameRouteSegment: (segment: string, requested: string) => boolean;
+
+export declare const matchPageParts: (patternParts: readonly string[], pathParts: readonly string[], decode?: Parameters<typeof matchParts>[2]) => Record<string, string> | null;
 
 export declare function matchParts(patternParts: readonly string[], pathParts: readonly string[], decode?: (value: string) => null | string): Record<string, string> | null;
 

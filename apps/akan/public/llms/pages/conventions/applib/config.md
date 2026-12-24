@@ -318,9 +318,9 @@ externalLibs
 
 A library declares the packages its own runtime needs the same way:
 
-**Merged across the workspace.** The app's list comes first, then every library's, without duplicates, so `apps/media` resolves to `["shiki", "puppeteer"]`.
+**Merged with the libraries the app uses.** The app's list comes first, then theirs, without duplicates, so `apps/media`, which uses `libs/report`, installs `["shiki", "puppeteer"]`.
 
-**Every library counts.** Not only the app's dependencies are read, so a library declares its package once and no app repeats it.
+**Other libraries stay out.** An app installs nothing for a library it does not use, unless its build imports a package only that library declares.
 
 **List the package in the root `package.json` too.** The production `package.json` installs the version pinned there.
 
@@ -424,13 +424,7 @@ When the image must be fully under your control, write the whole Dockerfile as a
 
 Library Config Fields
 
-A library's `akan.config.ts` takes the same object or function shape as an app's. What it declares is added to the apps in the workspace, so no app repeats a library's needs:
-
-Dependents
-
-Other apps
-
-What a library adds
+A library's `akan.config.ts` takes the same object or function shape as an app's. What it declares is added to the apps that use the library, so none of them repeats its needs:
 
 - externalLibs: Appended after the app's own list, without duplicates.
 
@@ -441,10 +435,6 @@ What a library adds
 - assets.webOnly: Files of the library's own `public/` that no phone or desktop app carries.
 
 - plugins: Read by the CLI for runtime packages, native setup and assets.
-
-Applied
-
-Not applied
 
 **No image and no command.** A library adds steps only; the base image and `CMD` stay the app's decision.
 

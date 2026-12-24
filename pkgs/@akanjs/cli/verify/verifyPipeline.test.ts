@@ -264,6 +264,28 @@ describe("VerifyPipeline", () => {
     ]);
   }, 60_000);
 
+  test("warns of a changed component's class that the app's stylesheet makes no CSS of", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/page/styles.css"), '@import "tailwindcss";\n');
+    const changed = "apps/demo/ui/Photo.tsx";
+    const source = 'export const Photo = () => <img alt="" className="aspect-1 w-full" />;\n';
+    await writeText(path.join(root, changed), source);
+    await writeText(path.join(root, "apps/demo/ui/Untouched.tsx"), source.replace("Photo", "Untouched"));
+    const applicationRunner = {
+      typecheck: async () => undefined,
+      build: async () => ({}),
+    } as unknown as ApplicationRunner;
+    const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
+
+    const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner).run(scope);
+
+    expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
+      'apps/demo/ui/Photo.tsx:1:50 warning akan.style.no-css "aspect-1" reads as a Tailwind class, but apps/demo makes no CSS of it fix: correct the name, declare its token in page/styles.css, or drop it',
+    ]);
+  }, 60_000);
+
   test("names a changed signal file no build can read the names of once, whether or not a build says it too", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();

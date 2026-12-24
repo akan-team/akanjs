@@ -168,7 +168,7 @@ Business pages assemble the design system instead of redefining colors and spaci
 
 Imported modules feel consistent too, because they use the same Tailwind and semantic design tokens.
 
-[Cut here. 28 more lines and 6 code samples at /llms/pages/docs/arch/css.md]
+[Cut here. 29 more lines and 6 code samples at /llms/pages/docs/arch/css.md]
 
 ## UI Architecture
 
@@ -244,7 +244,7 @@ the user can now type and click
 
 Reading and interacting do not have to start at the same moment, so it helps to think of them as two separate clocks:
 
-[Cut here. 88 more lines and 6 code samples at /llms/pages/docs/arch/frontend.md]
+[Cut here. 89 more lines and 6 code samples at /llms/pages/docs/arch/frontend.md]
 
 ## Runtime And Infra
 
@@ -3115,7 +3115,7 @@ Each warning says where, which rule, what is wrong and how to fix it. After the 
 
 **Only need the render balance?** `akan quality ssr` prints it first and keeps only the `ssr` warnings.
 
-[Cut here. 104 more lines and 4 code samples at /llms/pages/references/cli/quality.md]
+[Cut here. 105 more lines and 4 code samples at /llms/pages/references/cli/quality.md]
 
 ## Scalar
 
@@ -3533,7 +3533,7 @@ Library
 
   - web: Which web surfaces the build produces: SSR pages, the CSR shell, or API only.
 
-[Cut here. 199 more lines and 19 code samples at /llms/pages/conventions/applib/config.md]
+[Cut here. 194 more lines and 19 code samples at /llms/pages/conventions/applib/config.md]
 
 ## Server Utils (srvkit/)
 

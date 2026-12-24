@@ -90,7 +90,7 @@ export const SelectListbox = <T,>({
         visibility: position ? undefined : "hidden",
       }}
       className={cn(
-        "scrollbar-track scrollbar-thin scrollbar-thumb-foreground/20 scrollbar-track-foreground/40 overflow-y-auto rounded-box border border-border bg-popover text-popover-foreground shadow-lg",
+        "scrollbar-thin scrollbar-thumb-foreground/20 scrollbar-track-foreground/40 overflow-y-auto rounded-box border border-border bg-popover text-popover-foreground shadow-lg",
         // max-height because height cannot ease to `auto`; easing anything else would lag the fixed
         // top/left behind the field on scroll.
         "origin-center transition-[max-height] duration-200 data-[open=false]:max-h-0 data-[open=false]:border-none data-[open=true]:max-h-[270px] data-[open=true]:border",

@@ -1851,14 +1851,16 @@ export default config;`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Merged across the workspace.</strong> The app's list comes first, then every library's,
-                      without duplicates, so <code>apps/media</code> resolves to <code>["shiki", "puppeteer"]</code>.
+                      <strong>Merged with the libraries the app uses.</strong> The app's list comes first, then theirs,
+                      without duplicates, so <code>apps/media</code>, which uses <code>libs/report</code>, installs{" "}
+                      <code>["shiki", "puppeteer"]</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>워크스페이스 전체가 합쳐집니다.</strong> 앱 목록이 먼저 오고 모든 라이브러리 목록이 중복
-                      없이 뒤에 붙으므로, <code>apps/media</code>는 <code>["shiki", "puppeteer"]</code>가 됩니다.
+                      <strong>앱이 쓰는 라이브러리와 합쳐집니다.</strong> 앱 목록이 먼저 오고 라이브러리 목록이 중복
+                      없이 뒤에 붙으므로, <code>libs/report</code>를 쓰는 <code>apps/media</code>는{" "}
+                      <code>["shiki", "puppeteer"]</code>를 설치합니다.
                     </span>
                   ),
                 })}
@@ -1867,14 +1869,14 @@ export default config;`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Every library counts.</strong> Not only the app's dependencies are read, so a library
-                      declares its package once and no app repeats it.
+                      <strong>Other libraries stay out.</strong> An app installs nothing for a library it does not use,
+                      unless its build imports a package only that library declares.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>모든 라이브러리가 포함됩니다.</strong> 앱의 의존 라이브러리만 읽는 것이 아니므로,
-                      라이브러리가 한 번 선언하면 어느 앱도 다시 적을 필요가 없습니다.
+                      <strong>쓰지 않는 라이브러리는 빠집니다.</strong> 앱이 쓰지 않는 라이브러리의 패키지는 설치하지
+                      않습니다. 그 라이브러리만 선언한 패키지를 빌드가 import할 때만 예외입니다.
                     </span>
                   ),
                 })}
@@ -2687,13 +2689,13 @@ export default config;`}
                 en: (
                   <span>
                     A library's <code>akan.config.ts</code> takes the same object or function shape as an app's. What it
-                    declares is added to the apps in the workspace, so no app repeats a library's needs:
+                    declares is added to the apps that use the library, so none of them repeats its needs:
                   </span>
                 ),
                 ko: (
                   <span>
                     라이브러리의 <code>akan.config.ts</code>도 앱과 같은 객체 또는 함수 형태입니다. 여기에 선언한 값은
-                    워크스페이스의 앱에 더해지므로, 라이브러리가 필요로 하는 것을 앱마다 다시 적지 않아도 됩니다:
+                    그 라이브러리를 쓰는 앱에 더해지므로, 라이브러리가 필요로 하는 것을 앱마다 다시 적지 않아도 됩니다:
                   </span>
                 ),
               })}
@@ -2714,61 +2716,45 @@ const config: LibConfig = {
 
 export default config;`}
             />
-            <Docs.Matrix
+            <Docs.IntroTable
               type={l.trans({ en: "Key", ko: "키" })}
-              columns={[
-                { key: "deps", label: l.trans({ en: "Dependents", ko: "의존하는 앱" }) },
-                { key: "others", label: l.trans({ en: "Other apps", ko: "나머지 앱" }) },
-              ]}
-              groups={[
+              items={[
                 {
-                  label: l.trans({ en: "What a library adds", ko: "라이브러리가 더하는 값" }),
-                  rows: [
-                    {
-                      name: "externalLibs",
-                      desc: l.trans({
-                        en: "Appended after the app's own list, without duplicates.",
-                        ko: "앱 자신의 목록 뒤에 중복 없이 붙습니다.",
-                      }),
-                      marks: { deps: true, others: true },
-                    },
-                    {
-                      name: "docker.{preRuns,postRuns}",
-                      desc: l.trans({
-                        en: "Runs before the app's own steps, unless the app writes `docker` as a string.",
-                        ko: "앱이 `docker`를 문자열로 쓰지 않았다면 앱 자신의 단계보다 먼저 실행됩니다.",
-                      }),
-                      marks: { deps: true, others: true },
-                    },
-                    {
-                      name: "assets.keepFonts",
-                      desc: l.trans({
-                        en: "Globs against the library's own `public/` whose fonts survive pruning.",
-                        ko: "정리 대상에서 빼 둘 폰트를 라이브러리 자신의 `public/` 기준 glob으로 적습니다.",
-                      }),
-                      marks: { deps: true, others: false },
-                    },
-                    {
-                      name: "assets.webOnly",
-                      desc: l.trans({
-                        en: "Files of the library's own `public/` that no phone or desktop app carries.",
-                        ko: "라이브러리 자신의 `public/`에서 폰·데스크톱 앱에 넣지 않을 파일입니다.",
-                      }),
-                      marks: { deps: true, others: false },
-                    },
-                    {
-                      name: "plugins",
-                      desc: l.trans({
-                        en: "Read by the CLI for runtime packages, native setup and assets.",
-                        ko: "CLI가 런타임 패키지, 네이티브 설정, 에셋 생성에 씁니다.",
-                      }),
-                      marks: { deps: true, others: false },
-                    },
-                  ],
+                  name: "externalLibs",
+                  desc: l.trans({
+                    en: "Appended after the app's own list, without duplicates.",
+                    ko: "앱 자신의 목록 뒤에 중복 없이 붙습니다.",
+                  }),
+                },
+                {
+                  name: "docker.{preRuns,postRuns}",
+                  desc: l.trans({
+                    en: "Runs before the app's own steps, unless the app writes `docker` as a string.",
+                    ko: "앱이 `docker`를 문자열로 쓰지 않았다면 앱 자신의 단계보다 먼저 실행됩니다.",
+                  }),
+                },
+                {
+                  name: "assets.keepFonts",
+                  desc: l.trans({
+                    en: "Globs against the library's own `public/` whose fonts survive pruning.",
+                    ko: "정리 대상에서 빼 둘 폰트를 라이브러리 자신의 `public/` 기준 glob으로 적습니다.",
+                  }),
+                },
+                {
+                  name: "assets.webOnly",
+                  desc: l.trans({
+                    en: "Files of the library's own `public/` that no phone or desktop app carries.",
+                    ko: "라이브러리 자신의 `public/`에서 폰·데스크톱 앱에 넣지 않을 파일입니다.",
+                  }),
+                },
+                {
+                  name: "plugins",
+                  desc: l.trans({
+                    en: "Read by the CLI for runtime packages, native setup and assets.",
+                    ko: "CLI가 런타임 패키지, 네이티브 설정, 에셋 생성에 씁니다.",
+                  }),
                 },
               ]}
-              markLabel={l.trans({ en: "Applied", ko: "적용됨" })}
-              emptyLabel={l.trans({ en: "Not applied", ko: "적용 안 됨" })}
             />
             <ul className={bullets}>
               <li>

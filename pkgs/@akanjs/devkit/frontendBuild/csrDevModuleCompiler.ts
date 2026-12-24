@@ -273,17 +273,19 @@ export class CsrDevModuleCompiler {
     file: string,
     inputs: string[],
     macroOutputs: Map<string, string>,
-  ): Pick<CsrDevCompiledModule, "inlined" | "untracked"> {
+  ): Pick<CsrDevCompiledModule, "inlined" | "data" | "untracked"> {
     const others = [...new Set(inputs)].filter((input) => input !== file && !input.endsWith(".css"));
     const fromPackages = others.every(
       (input) => CsrDevPaths.isVendorFile(input) && (CsrDevPaths.isScript(input) || input.endsWith(".json")),
     );
     const redirected = (this.#context.routeRuntime?.redirectOf(file) ?? null) !== null;
-    if (!fromPackages || redirected || macroOutputs.has(file)) return { untracked: true };
-    if (others.length === 0) return {};
-    return {
-      inlined: Object.fromEntries(others.map((input) => [this.#paths.idOf(input), CsrDevPaths.mtimeOf(input)])),
-    };
+    const stampsOf = (files: string[]) =>
+      Object.fromEntries(files.map((input) => [this.#paths.idOf(input), CsrDevPaths.mtimeOf(input)]));
+    if (!fromPackages || redirected || macroOutputs.has(file)) {
+      const data = others.filter((input) => input.endsWith(".json") && !CsrDevPaths.isVendorFile(input));
+      return { untracked: true, ...(data.length ? { data: stampsOf(data) } : {}) };
+    }
+    return others.length === 0 ? {} : { inlined: stampsOf(others) };
   }
 
   //? A package file that cannot be a CommonJS factory would fail every module built beside it, and no save fixes a

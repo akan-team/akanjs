@@ -109,6 +109,7 @@ export class NativeApp {
         publicDir,
         webOnly,
         fontsDir: path.join(dist, ".akan", "artifact", "fonts"),
+        stylesDir: path.join(dist, ".akan", "artifact", "styles"),
       },
       NativeServerUrl.allowedOrigins({ ...this.target.config, name: this.target.name }, env ?? "debug"),
     );

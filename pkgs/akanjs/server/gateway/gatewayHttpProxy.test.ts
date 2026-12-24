@@ -64,7 +64,7 @@ const proxyToReplicas = async (listens: (Listen | null)[], realLogger?: Logger) 
   } as unknown as ChildSupervisor;
   const status = { recordProxyHop: () => undefined } as unknown as GatewayStatus;
   const proxy = new GatewayHttpProxy({ config, children, supervisor, status, limits: new ServerLimits(), logger });
-  return { proxy, warnings, restarts };
+  return { proxy, warnings, restarts, artifactDir: config.artifactDir };
 };
 
 describe("GatewayHttpProxy", () => {
@@ -88,6 +88,20 @@ describe("GatewayHttpProxy", () => {
       "Child 0/all closed the connection mid-request (GET /orders)",
       "Child 0/all closed the connection mid-request (GET /api/orders)",
     ]);
+  });
+
+  test("serves the files beside a stylesheet as what they are, and a font to any origin", async () => {
+    const { proxy, artifactDir } = await proxyToReplicas([]);
+    for (const name of ["root-abc.css", "layers-abc.png", "icons-abc.woff2"])
+      await Bun.write(path.join(artifactDir, "styles", name), name);
+    const headersOf = async (name: string) => {
+      const url = new URL(`http://localhost/_akan/styles/${name}`);
+      const res = await proxy.serveImmutableArtifact(new Request(url), url);
+      return [res?.headers.get("Content-Type"), res?.headers.get("Access-Control-Allow-Origin")];
+    };
+    expect(await headersOf("root-abc.css")).toEqual(["text/css;charset=utf-8", null]);
+    expect(await headersOf("layers-abc.png")).toEqual(["image/png", null]);
+    expect(await headersOf("icons-abc.woff2")).toEqual(["font/woff2", "*"]);
   });
 
   describe("with a second replica", () => {

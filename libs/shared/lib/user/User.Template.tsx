@@ -265,7 +265,7 @@ export const SubmitNicknameOfPrepareUser = ({ redirect, userId, className }: Sub
   return (
     <button
       type="button"
-      className={cn(buttonRecipe({ variant: "default" }, "border-primary-light bg-primary-light"), className)}
+      className={cn(buttonRecipe({ variant: "default" }), className)}
       disabled={!userForm.nickname || userForm.nickname.length < 2 || userForm.nickname.length > 20}
       onClick={() => {
         void st.do.setNicknameOfPrepareUser(userId, { redirect });
@@ -286,7 +286,7 @@ export const SubmitNickname = ({ redirect, className }: SubmitNicknameProps) => 
   return (
     <button
       type="button"
-      className={cn(buttonRecipe({ variant: "default" }, "border-primary-light bg-primary-light"), className)}
+      className={cn(buttonRecipe({ variant: "default" }), className)}
       disabled={!userForm.nickname || userForm.nickname.length < 2 || userForm.nickname.length > 20}
       onClick={() => {
         void st.do.setNicknameOfSelf({ redirect });

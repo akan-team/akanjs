@@ -44,6 +44,7 @@ import {
   type ApplicationBuildResult,
 } from "./applicationBuildReporter";
 import { ClientServerBoundary } from "./clientServerBoundary";
+import { ImageLibs } from "./imageLibs";
 import { RouteFilesReport } from "./routeFilesReport";
 import { RouteJsBudget, type RouteJsBudgetMode, type RouteJsBudgetStatus, type RouteJsSize } from "./routeJsBudget";
 
@@ -433,7 +434,9 @@ export class ApplicationBuildRunner {
   async buildAppMeta() {
     const akanConfig = await this.#app.getConfig();
     const environment = this.#environment ?? akanConfig.baseDevEnv.env;
-    const packageJson = akanConfig.getProductionPackageJson();
+    const image = await ImageLibs.of(this.#app, akanConfig);
+    for (const notice of image.notices(this.#app.name)) this.#app.logger.info(notice);
+    const packageJson = akanConfig.getProductionPackageJson({}, image.parts);
     const lockfile = await this.#pruneLockfile(packageJson);
     const env = { ...akanConfig.getProductionEnv(environment), ...this.#secretEnvList() };
     const carried = await new AppBin(this.#app, akanConfig).stageImage(this.#app.dist.cwdPath);
@@ -444,6 +447,7 @@ export class ApplicationBuildRunner {
           : `The image carries ${carried.join(", ")} from bin, first on its PATH.`,
       );
     const imageParts = {
+      parts: image.parts,
       lockfile: lockfile !== null,
       env: { ...(carried.length ? { PATH: AkanBin.imagePath(AppBin.dir) } : {}), ...env },
     };

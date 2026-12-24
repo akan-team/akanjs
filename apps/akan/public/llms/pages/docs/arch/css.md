@@ -94,6 +94,8 @@ Switch themes by changing the data-theme attribute. Nothing else changes.
 
 A color that text sits on comes with a -foreground partner for that text: bg-primary pairs with text-primary-foreground, so a label on a primary button stays readable in every theme.
 
+A package's stylesheet is imported the same way: @import "leaflet/dist/leaflet.css". The images and fonts it names by a relative url() are served with it, and so are the app's own; a file of public/ is written url(/…).
+
 Because @theme inline references var(), the same class (bg-primary, text-foreground …) resolves to a different color per data-theme. One app can define light, dark, brand or admin themes without changing any component class.
 
 The browser's theme-color follows --akan-theme-color once the root defines it, and so do a native app's status bar icons when the app names the appearance plugin. Set it per theme beside the tokens, for example --akan-theme-color: var(--background). It outranks the root layout's .viewport({ themeColor }), and a change of data-theme or of the root's inline style applies at once.
