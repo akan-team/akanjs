@@ -2,7 +2,7 @@
 import { cn, usePage } from "akanjs/client";
 import { formatPhone, isPhoneNumber } from "akanjs/common";
 import { useFieldTool } from "akanjs/store";
-import { memo, type ReactNode } from "react";
+import { type ChangeEvent, type ClipboardEvent, memo, type ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { Input, type InputStyleType } from "../Input";
 import { type FieldNameProps, FieldShell } from "./FieldShell";
@@ -47,6 +47,8 @@ interface TextLikeProps extends TextFieldProps {
   nativeMaxLength?: number;
   maxlength: number;
   refuse?: (text: string) => string | null;
+  onRewrite?: (control: HTMLInputElement | HTMLTextAreaElement, text: string) => void;
+  onPaste?: (event: ClipboardEvent<HTMLInputElement>) => void;
   after?: ReactNode;
 }
 const noTransform = (value: string) => value;
@@ -56,6 +58,8 @@ const TextLike = ({
   rows,
   nativeMaxLength,
   refuse,
+  onRewrite,
+  onPaste,
   after,
   label,
   desc,
@@ -83,8 +87,10 @@ const TextLike = ({
     value: value ?? "",
     nullable,
     placeholder,
-    onChange: (value: string) => {
-      onChange(transform(value));
+    onChange: (value: string, event?: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const text = transform(value);
+      if (event && text !== value) onRewrite?.(event.target, text);
+      onChange(text);
     },
     disabled,
     className: controlClassName,
@@ -100,7 +106,7 @@ const TextLike = ({
     ) : kind === "password" ? (
       <Input.Password {...controlProps} />
     ) : (
-      <Input {...controlProps} maxLength={nativeMaxLength} />
+      <Input {...controlProps} maxLength={nativeMaxLength} onPaste={onPaste} />
     );
   return (
     <FieldShell
@@ -146,9 +152,29 @@ export const Email = ({ placeholder = "example@email.com", maxlength = 80, ...pr
 export type PhoneProps = TextFieldProps;
 export const Phone = ({ minlength = 0, maxlength = 13, transform = formatPhone, ...props }: PhoneProps) => {
   const { l } = usePage();
+  //? React moves the caret to the end when it writes a text the control does not hold, so the control gets it first.
+  const keepCaret: TextLikeProps["onRewrite"] = (control, text) => {
+    if (document.activeElement !== control) return;
+    const digits = transform(control.value.slice(0, control.selectionStart ?? undefined)).replace(/\D/g, "").length;
+    const caret = new RegExp(`^(?:\\D*\\d){${digits}}`).exec(text)?.[0].length ?? text.length;
+    control.value = text;
+    control.setSelectionRange(caret, caret);
+  };
+  //? The browser cuts a paste at `maxlength`, which a number written with its country code is longer than.
+  const pasteWhole: TextLikeProps["onPaste"] = (event) => {
+    const { value, selectionStart, selectionEnd } = event.currentTarget;
+    const kept = [value.slice(0, selectionStart ?? undefined), value.slice(selectionEnd ?? value.length)];
+    const pasted = kept.join(event.clipboardData.getData("text"));
+    const text = transform(pasted);
+    if (pasted.length <= maxlength || text.length > maxlength) return;
+    event.preventDefault();
+    props.onChange(text);
+  };
   return (
     <TextLike
       {...props}
+      onRewrite={keepCaret}
+      onPaste={pasteWhole}
       kind="text"
       controlClassName="w-full"
       nativeMaxLength={maxlength}

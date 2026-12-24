@@ -34,6 +34,41 @@ describe("format and validation helpers", () => {
     expect(formatPhone("")).toBe("");
   });
 
+  test("writes a Korean number that arrives whole with dashes, however its card spells it", () => {
+    const spellings = [
+      "01012345678",
+      "010 1234 5678",
+      "010.1234.5678",
+      "(010) 1234-5678",
+      "+821012345678",
+      "+82 10-1234-5678",
+      "+82-10-1234-5678",
+      "+82 (0)10 1234 5678",
+      "+8201012345678",
+      "\u202a+82 10-1234-5678\u202c",
+      "010\u00a01234\u00a05678",
+    ];
+    for (const spelling of spellings) expect([spelling, formatPhone(spelling)]).toEqual([spelling, "010-1234-5678"]);
+    expect(formatPhone("011 234 5678")).toBe("011-234-5678");
+    expect(formatPhone("+82 31-123-4567")).toBe("031-123-4567");
+  });
+
+  test("leaves a number of another country, and one that is not whole, as it is", () => {
+    const kept = ["+12125551234", "+1-2125551234", "+1 (415) 555-2671", "12125551234", "+447911123456", "+82", "+82 0"];
+    for (const text of [...kept, "010-1234-567", "010-12", "0504-1234-5678", "call 01012345678"])
+      expect([text, formatPhone(text)]).toEqual([text, text]);
+  });
+
+  test("grows dashes as a number is typed, and lets one be deleted", () => {
+    const typed = (keys: string) => [...keys].reduce((text, key) => formatPhone(`${text}${key}`), "");
+    expect(typed("0101234567")).toBe("010-123-4567");
+    expect(typed("01012345678")).toBe("010-1234-5678");
+    expect(typed("+821012345678")).toBe("010-1234-5678");
+    expect(typed("+82 10-1234-5678")).toBe("010-1234-5678");
+    for (const oneDashDeleted of ["0101234-5678", "010-12345678", "010123-4567", "010-1234567"])
+      expect(formatPhone(oneDashDeleted)).toBe(oneDashDeleted);
+  });
+
   test("validates email and phone strings", () => {
     expect(isEmail("user@example.com")).toBe(true);
     expect(isEmail("user.name@example.co.kr")).toBe(true);

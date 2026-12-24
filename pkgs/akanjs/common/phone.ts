@@ -8,7 +8,12 @@ export const isPhoneNumber = (phone?: string | null) => {
 
 export const formatPhone = (value: string) => {
   if (!value) return "";
-  if (value.length === 10) return value.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3");
-  else if (value.length === 13) return value.replace(/-/g, "").replace(/(\d{3})(\d{4})(\d{4})/, "$1-$2-$3");
-  else return value;
+  //? A contact card writes Korea's code in place of the first zero, and may wrap the number in invisible direction marks.
+  const national = value.replace(/\p{Cf}/gu, "").replace(/^\s*\+82[\s().\-0]*(?=[1-9])/, "0");
+  const digits = national.replace(/[\s().-]/g, "");
+  //? A lone dash is what a person deleting them has left: writing the other one back would undo each press.
+  if (/^\d+-\d+$/.test(national)) return national;
+  if (/^0\d{10}$/.test(digits)) return digits.replace(/^(\d{3})(\d{4})(\d{4})$/, "$1-$2-$3");
+  if (/^\d{10}$/.test(digits) && !national.includes("-")) return digits.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1-$2-$3");
+  return national;
 };
