@@ -156,6 +156,7 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
         displayName: nativeAppName(ctx, "ios"),
         version: config.app.version,
         build: String(config.app.build),
+        locales: config.app.locales,
         minimumOs: String(input.appInfo.MinimumOSVersion),
         device,
         buildEnvironment,

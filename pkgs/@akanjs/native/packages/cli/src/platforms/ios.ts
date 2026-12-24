@@ -37,6 +37,7 @@ import {
   swiftRegistry,
   writePluginBindings,
 } from "../lib/native-plugins.ts";
+import { languagePlist } from "../lib/nativeconfig.ts";
 import { writeAppPayload } from "../lib/payload.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
@@ -278,7 +279,7 @@ async function compileShell(
   return { exe, sdk, target };
 }
 
-async function iosAppInfo(
+export async function iosAppInfo(
   ctx: BuildContext,
   module: string,
   device: boolean,
@@ -291,7 +292,7 @@ async function iosAppInfo(
   // The launch screen names assets in Assets.car; the shell covers the WebView with the same
   // picture until the first page load (AkanNativeViewController splash).
   return {
-    CFBundleDevelopmentRegion: "en",
+    ...languagePlist(config.app.locales),
     CFBundleExecutable: module,
     CFBundleIdentifier: iosAppId(ctx),
     CFBundleName: module,

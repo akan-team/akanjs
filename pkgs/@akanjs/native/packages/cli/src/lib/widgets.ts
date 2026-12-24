@@ -1,4 +1,5 @@
 import type { LiveActivitiesConfig, WidgetControlConfig, WidgetKindConfig, WidgetsConfig } from "../config.ts";
+import { languagePlist } from "./nativeconfig.ts";
 import type { PlistValue } from "./plist.ts";
 
 export const WIDGET_FAMILIES = ["small", "medium", "large", "circular", "rectangular", "inline"] as const;
@@ -153,6 +154,7 @@ export interface WidgetExtensionPlistInput {
   displayName: string;
   version: string;
   build: string;
+  locales: string[];
   minimumOs: string;
   device: boolean;
   buildEnvironment: Record<string, string>;
@@ -162,7 +164,7 @@ export interface WidgetExtensionPlistInput {
 //? App Store Connect refuses an extension whose versions differ from the app's.
 export function widgetExtensionInfoPlist(input: WidgetExtensionPlistInput): Record<string, PlistValue> {
   return {
-    CFBundleDevelopmentRegion: "en",
+    ...languagePlist(input.locales),
     CFBundleExecutable: WIDGET_EXTENSION.module,
     CFBundleIdentifier: widgetExtensionId(input.appId),
     CFBundleName: WIDGET_EXTENSION.module,

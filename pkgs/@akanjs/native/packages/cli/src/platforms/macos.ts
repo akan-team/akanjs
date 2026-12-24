@@ -40,7 +40,7 @@ import {
   writeEntitlements,
   zipForNotary,
 } from "../lib/macossigning.ts";
-import { mergePlist } from "../lib/nativeconfig.ts";
+import { languagePlist, mergePlist } from "../lib/nativeconfig.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import type { BuildContext } from "../lib/prepare.ts";
@@ -105,25 +105,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       if (art) writeFileSync(join(resources, "AppIcon.icns"), icns(macosIconImage(art)));
       writeFileSync(
         join(contents, "Info.plist"),
-        toPlist({
-          CFBundleDevelopmentRegion: "en",
-          CFBundleExecutable: exe,
-          CFBundleIdentifier: config.app.id,
-          CFBundleName: config.app.name,
-          CFBundleDisplayName: config.app.name,
-          CFBundlePackageType: "APPL",
-          CFBundleShortVersionString: config.app.version,
-          CFBundleVersion: String(config.app.build),
-          CFBundleInfoDictionaryVersion: "6.0",
-          LSMinimumSystemVersion: MACOS_MIN,
-          NSHighResolutionCapable: true,
-          NSSupportsAutomaticGraphicsSwitching: true,
-          ...(art ? { CFBundleIconFile: "AppIcon" } : {}),
-          ...(config.deepLinks.schemes.length
-            ? { CFBundleURLTypes: [{ CFBundleURLName: config.app.id, CFBundleURLSchemes: config.deepLinks.schemes }] }
-            : {}),
-          ...entries,
-        }),
+        toPlist(macosAppInfo(project, !!art)),
       );
 
       log.step(`sign: ${identity.name}`);
@@ -188,6 +170,29 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       return dev ? { sign: dev.hash, name: dev.name, kind: "identity" } : { sign: "-", name: "ad-hoc", kind: "adhoc" };
     },
   );
+}
+
+export function macosAppInfo(project: Pick<Project, "config" | "plugins">, icon: boolean): Record<string, PlistValue> {
+  const { app, deepLinks } = project.config;
+  return {
+    ...languagePlist(app.locales),
+    CFBundleExecutable: app.fileName,
+    CFBundleIdentifier: app.id,
+    CFBundleName: app.name,
+    CFBundleDisplayName: app.name,
+    CFBundlePackageType: "APPL",
+    CFBundleShortVersionString: app.version,
+    CFBundleVersion: String(app.build),
+    CFBundleInfoDictionaryVersion: "6.0",
+    LSMinimumSystemVersion: MACOS_MIN,
+    NSHighResolutionCapable: true,
+    NSSupportsAutomaticGraphicsSwitching: true,
+    ...(icon ? { CFBundleIconFile: "AppIcon" } : {}),
+    ...(deepLinks.schemes.length
+      ? { CFBundleURLTypes: [{ CFBundleURLName: app.id, CFBundleURLSchemes: deepLinks.schemes }] }
+      : {}),
+    ...macosInfoPlistEntries(project),
+  };
 }
 
 /** shell.json `signing`: secure-storage keeps its items in-process only under a team's signature. */
