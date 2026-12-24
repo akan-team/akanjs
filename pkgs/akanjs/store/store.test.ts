@@ -88,7 +88,9 @@ const makeSignal = () => {
     ]),
     storeTestItemInsightByTitle: mock(async () => new StoreTestInsight({ count: 2 })),
   };
-  const sortValueMap = new Map([["storeTestItem", { latest: { createdAt: -1 as const } }]]);
+  const sortValueMap = new Map([
+    ["storeTestItem", { latest: { createdAt: -1 as const }, named: { title: 1 as const } }],
+  ]);
   const rooms: {
     args: unknown[];
     handleEvent: (event: unknown) => void;
@@ -127,7 +129,7 @@ const makeSignal = () => {
     endpoint: {},
     slice: {
       "": { args: [{ type: "search", name: "query", refName: "String", nullable: true }] },
-      byTitle: { args: [{ type: "param", name: "title", refName: "String" }], live: { sort: ["latest"] } },
+      byTitle: { args: [{ type: "param", name: "title", refName: "String" }], live: { sort: ["latest", "named"] } },
       byTags: { args: [{ type: "search", name: "tags", refName: "String", arrDepth: 1, nullable: true }] },
       bySearch: {
         args: [
@@ -2311,6 +2313,19 @@ describe("live sync store action", () => {
       light: light("cccccccccccccccccccccccc", "Cyd", 400),
     });
     expect(liveState(instance).titles).toEqual(["Ada Lovelace", "Ben"]);
+  });
+
+  test("an update moves a row to the place its new value has, and lets one of a later page in", async () => {
+    const { instance } = await arrange();
+    await instance.do.initStoreTestItemByTitle("Ada", { sort: "named", limit: 2 });
+    const update = async (id: string, title: string) =>
+      await instance.do.applyLiveStoreTestItemByTitle({ op: "update", id, light: light(id, title, 300) });
+    await update("aaaaaaaaaaaaaaaaaaaaaaaa", "Zoe");
+    expect(liveState(instance).titles).toEqual(["Ben", "Zoe"]);
+    await update("cccccccccccccccccccccccc", "Cyd");
+    expect(liveState(instance).titles).toEqual(["Ben", "Cyd"]);
+    expect(liveState(instance).count).toBe(2);
+    expect((instance.get() as Record<string, unknown>).hasMoreOfStoreTestItemByTitle).toBe(true);
   });
 
   test("a leave drops the row and lowers the count", async () => {
