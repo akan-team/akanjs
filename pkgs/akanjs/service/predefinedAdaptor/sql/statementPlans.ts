@@ -79,6 +79,14 @@ export class SqlitePlans implements StatementPlanner {
     return leadsIndex(this.#models, table, path);
   }
 
+  async partialIndexes(table: string): Promise<ReadonlySet<string>> {
+    const indexes = SqlitePlans.#all<{ name: string; partial: number }>(
+      this.#planned(),
+      `PRAGMA index_list(${quoteIdent(table)})`,
+    );
+    return new Set(indexes.flatMap(({ name, partial }) => (partial ? [name] : [])));
+  }
+
   /** Called once statistics are gathered anew as well, which every plan read before them may differ from. */
   close() {
     this.#judged.clear();
@@ -156,5 +164,17 @@ export class PostgresPlans implements StatementPlanner {
 
   leadsIndex(table: string, path: string) {
     return leadsIndex(this.#models, table, path);
+  }
+
+  async partialIndexes(table: string): Promise<ReadonlySet<string>> {
+    const rows = await this.#pool().run(
+      async (client) =>
+        await client.unsafe(
+          `SELECT "indexrelid"::regclass::text AS "name" FROM "pg_index" WHERE "indpred" IS NOT NULL AND "indrelid" = to_regclass($1)`,
+          [quoteIdent(table)],
+          { prepare: false },
+        ),
+    );
+    return new Set(rows.map((row) => String(row.name).replaceAll('"', "")));
   }
 }

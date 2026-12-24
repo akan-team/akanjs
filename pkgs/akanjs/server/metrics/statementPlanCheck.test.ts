@@ -187,6 +187,26 @@ describe("dev query-plan check", () => {
     }
   });
 
+  for (const kind of ConformanceEnv.sqlDrivers("partial index plans"))
+    test(`names the ${kind} indexes that hold only some rows`, async () => {
+      const unowned = q.empty("ownerId");
+      const open = new DocumentSchema().index({ removedAt: 1, createdAt: -1 }, { name: "memo_open", where: unowned });
+      const { driver, Memo } = await openStatementModel(kind, 30, open);
+      const consider = spyOn(StatementPlanCheck.prototype, "consider");
+      try {
+        statementMetrics.planCheck = new StatementPlanCheck();
+        await traced("memoOpen", async () => {
+          await Memo.find(unowned as never).sort({ createdAt: -1 });
+        });
+        const planner = consider.mock.calls[0]?.[1].planner;
+        expect([...((await planner?.partialIndexes?.("statMemo")) ?? [])]).toEqual(["memo_open"]);
+        expect(records).toEqual([]);
+      } finally {
+        consider.mockRestore();
+        await driver.close();
+      }
+    });
+
   test("holds a test run's findings until flush, once per statement", async () => {
     const small = await openStatementModel("sqlite", 30, sorted());
     try {

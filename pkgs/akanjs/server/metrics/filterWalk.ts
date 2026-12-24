@@ -24,8 +24,9 @@ const OPERATORS: [TermKind, RegExp][] = [
 ];
 const DIRECTION = /^ (ASC|DESC)(?: NULLS (?:FIRST|LAST))?$/;
 const LIVE_TERM = /^\+?"removedAt" IS NULL$/;
-const SQLITE_WALK = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX \S+ \(removedAt=\?\)$/;
+const SQLITE_WALK = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX (\S+) \(removedAt=\?\)$/;
 const POSTGRES_WALK = /^\s*(?:->\s+)?Index Cond: \("removedAt" IS NULL\)$/;
+const POSTGRES_INDEX = /\b(?:using|Index Scan on) "?([^"\s]+)"?/;
 const POSTGRES_FILTER = /^\s*Filter: /;
 //? How `ListRace` asks whether a page fills early on the walk along its sort.
 const WALK_AHEAD = /^SELECT 1 FROM \((SELECT .+) LIMIT \d+\) AS "walk" WHERE /;
@@ -41,9 +42,13 @@ export class FilterWalk {
     this.#isIndexed = isIndexed;
   }
 
-  /** True when the only thing the index narrows is `removedAt`, so every live row is read. */
-  static walks(plan: readonly string[], table: string) {
-    if (plan.some((line) => SQLITE_WALK.exec(line)?.[1] === table)) return true;
+  /** True when the only thing the index narrows is `removedAt`, so every live row is read, `partial` ones aside. */
+  static walks(plan: readonly string[], table: string, partial: ReadonlySet<string> = new Set()) {
+    for (const line of plan) {
+      const [, walked, index] = SQLITE_WALK.exec(line) ?? [];
+      if (walked === table && !partial.has(index)) return true;
+    }
+    if (plan.some((line) => partial.has(POSTGRES_INDEX.exec(line)?.[1] ?? ""))) return false;
     const onTable = new RegExp(String.raw`\bon "?${table}"?(?:\s|$)`);
     return (
       plan.some((line) => POSTGRES_WALK.test(line)) &&

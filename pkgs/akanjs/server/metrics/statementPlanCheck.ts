@@ -117,7 +117,7 @@ export class StatementPlanCheck {
       const plan = await planner.explain(sql, params);
       //? Loaded here to stay out of `server.js`: production never runs this check.
       const { FilterWalk } = await import("./filterWalk");
-      const advice = FilterWalk.walks(plan, table)
+      const advice = FilterWalk.walks(plan, table, await planner.partialIndexes?.(table))
         ? new FilterWalk(
             sql,
             (path) => planner.declaresPath?.(table, path) ?? !path.includes("."),

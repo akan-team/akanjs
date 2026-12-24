@@ -89,6 +89,11 @@ describe("filter walk advice", () => {
     expect(FilterWalk.walks(["SEARCH memo USING COVERING INDEX memo_a (removedAt=?)"], "memo")).toBe(true);
     expect(FilterWalk.walks(["SEARCH memo USING INDEX memo_a (removedAt=? AND <expr>=?)"], "memo")).toBe(false);
     expect(FilterWalk.walks(["SEARCH other USING INDEX other_a (removedAt=?)"], "memo")).toBe(false);
+    const open = ["SEARCH memo USING INDEX memo_open (removedAt=?)"];
+    expect([FilterWalk.walks(open, "memo", new Set(["memo_open"])), FilterWalk.walks(open, "memo")]).toEqual([
+      false,
+      true,
+    ]);
   });
 
   //? Plan text written after Postgres's EXPLAIN (COSTS OFF) output; no server produced it here.
