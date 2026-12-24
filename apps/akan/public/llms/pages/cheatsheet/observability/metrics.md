@@ -292,7 +292,7 @@ Each sample then prints one line per process. Pick those lines out of the runnin
 
 **`rss` and `rscWorkerRss` are two processes.** Add them to see what the replica really costs.
 
-**`elLag` is mean/p99/max.** It is event-loop lag in milliseconds since the previous sample.
+**`elLag` is mean/p99/max.** It is event-loop lag in milliseconds since the previous sample. Database statements let other requests in by themselves; a long loop that only computes does it with `await new Promise((go) => setImmediate(() => setImmediate(go)))`, since one immediate may run before the sockets are read.
 
 **`rscFirstRenderMemory` names the routes that grew the RSC worker most.** `/_akan/app/metrics` lists, for at most 20 routes, what the first render added to memory and the modules it loaded. Concurrent renders share one delta, so read a quiet replica.
 

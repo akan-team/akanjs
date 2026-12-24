@@ -142,9 +142,14 @@ export interface AkanSqlStatement {
   all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]>;
 }
 
+export interface PrepareOptions {
+  /** A read that is a part of a write: it keeps close to what the caller read before, as the write does. */
+  isForWrite?: boolean;
+}
+
 export interface AkanSqlClient {
   execute(sql: string, params?: unknown[] | Record<string, unknown>): Promise<unknown>;
-  prepare(sql: string): AkanSqlStatement;
+  prepare(sql: string, options?: PrepareOptions): AkanSqlStatement;
   close(): Promise<void>;
 }
 
@@ -394,6 +399,8 @@ export interface SqlDialect {
   /** The stored document with these top-level fields replaced (value as JSON text) and these removed. */
   mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag;
   affectedRows(result: unknown): number;
+  /** Waits for `key` and holds it until the transaction ends; absent where a transaction keeps every other writer out. */
+  lockInTransaction?(key: string): SqlFrag;
 }
 
 export type QueryLeafOps = Pick<

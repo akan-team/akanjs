@@ -16,6 +16,7 @@ import {
   NoDocumentError,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import { LoopTurn } from "../../loopTurn";
 import { type AccumulatedField, AggregateQuery } from "./AggregateQuery";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
@@ -23,6 +24,7 @@ import { DocumentRowCodec } from "./DocumentRowCodec";
 import { DocumentWriter } from "./DocumentWriter";
 import { GroupedQuery } from "./GroupedQuery";
 import { LeadingNulls } from "./LeadingNulls";
+import type { ListReferee } from "./ListRace";
 import { ListReader } from "./ListReader";
 import { ListRoutes } from "./ListRoutes";
 import { MemberReads } from "./members/MemberReads";
@@ -136,30 +138,31 @@ export class SqlDocumentStore {
       codec: this.#codec,
       rows: this.#rows,
       scope: this.#scope,
-      prepare: (sql) => this.#statements.of(sql),
+      prepare: (sql) => this.#statements.of(sql, { isForWrite: true }),
       written: (doc, previous) => this.#writes.tell({ doc, previous }),
     });
     this.#lists = new ListReader({ owner, prepare: (sql) => this.#statements.of(sql) });
     const { engine, tables } = this.#tableSchema.members;
-    this.#members = new MemberReads({
-      table: this.table,
-      dialect,
-      scope: this.#scope,
-      routes: new MemberRoutes({
-        engine,
-        lists: listRoutes,
-        isList: (path) => this.compiler.isArrayPath(path),
-        ready: () => tables.ready(),
-      }),
-      referee: this.#lists,
+    const memberRoutes = new MemberRoutes({
+      engine,
+      lists: listRoutes,
+      isList: (path) => this.compiler.isArrayPath(path),
+      ready: () => tables.ready(),
+    });
+    const membersBy = (referee: ListReferee) =>
+      new MemberReads({ table: this.table, dialect, scope: this.#scope, routes: memberRoutes, referee });
+    this.#members = membersBy(this.#lists);
+    const writeReferee = new ListReader({
+      owner,
+      prepare: (sql) => this.#statements.of(sql, { isForWrite: true }),
     });
     this.#queryWriter = new QueryWriter({
       owner,
       store: this,
       dialect,
       scope: this.#scope,
-      referee: this.#lists,
-      members: this.#members,
+      referee: writeReferee,
+      members: membersBy(writeReferee),
     });
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
     this.#groups = new GroupedQuery({
@@ -325,7 +328,7 @@ export class SqlDocumentStore {
     const projection = this.#codec.resolveProjection(options.select);
     if (projection) {
       const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
-      return rows.map((row) =>
+      return this.#mapRows(rows, (row) =>
         this.#rows.readAs(
           this.#rows.withStoredRow(
             this.hydrate(this.#codec.fromProjectedRow(row, projection), undefined, { track: false }),
@@ -344,8 +347,12 @@ export class SqlDocumentStore {
     return found ? { ...list, ...found, race: null, deep: null } : list;
   }
 
+  #mapRows<Row, Mapped>(rows: Row[], each: (row: Row) => Mapped) {
+    return LoopTurn.map(rows, each, () => !!this.owner.transactionKey?.());
+  }
+
   #documentsOf(rows: SqliteDocumentRow[]) {
-    return rows.map((row) =>
+    return this.#mapRows(rows, (row) =>
       this.#rows.readAs(
         this.#rows.withStoredRow(this.hydrate(this.#codec.fromRow(row), undefined, { track: false }), row),
         row,

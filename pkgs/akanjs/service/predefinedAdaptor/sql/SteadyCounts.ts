@@ -18,7 +18,10 @@ export class SteadyCounts {
     );
   }
 
-  /** `read` runs its statement before it first waits, so no write falls between the version and the count. */
+  /**
+   * `read` runs its statement before it first waits, so no write falls between the version and the count. One held up by
+   * the event loop may be passed by a write, and what it counts is then kept under a version nobody asks for again.
+   */
   async read<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T> {
     if (!this.#costly.has(sql)) return await this.#timed(sql, read);
     const key = SteadyCounts.keyOf(sql, params);

@@ -145,9 +145,11 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     return await this.adminModel.hasAnotherAdmin(this.rootAdminInfo?.accountId ?? "");
   }
   async createAdminWithInitialize(data: db.AdminInput) {
-    if (await this.isAdminSystemInitialized()) throw new Err("admin.error.adminSystemAlreadyInitialized");
-    const admin = await this.adminModel.createAdmin(data);
-    return await admin.set({ roles: ["admin", "superAdmin"] }).save();
+    return await this.adminModel.holdSignup(async () => {
+      if (await this.isAdminSystemInitialized()) throw new Err("admin.error.adminSystemAlreadyInitialized");
+      const admin = await this.adminModel.createAdmin(data);
+      return await admin.set({ roles: ["admin", "superAdmin"] }).save();
+    });
   }
   async setPassword(adminId: string, password: string) {
     const admin = await this.adminModel.getAdmin(adminId);
@@ -216,9 +218,13 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
   private async _signupSsoAdmin(accountId: string, ssoType: cnst.SsoType["value"]) {
     const policy = adminSsoPolicy();
     if (!(await policy.canSignup(accountId, ssoType))) throw new Err("admin.error.adminSsoNotAllowed");
-    const admin = await this.adminModel.createAdmin({ accountId } as db.AdminInput);
-    const roles = policy.roles ?? [];
-    return roles.length ? await admin.set({ roles: roles as cnst.AdminRole["value"][] }).save() : admin;
+    return await this.adminModel.holdSignup(async () => {
+      const made = await this.adminModel.findByAccountId(accountId);
+      if (made) return made;
+      const admin = await this.adminModel.createAdmin({ accountId } as db.AdminInput);
+      const roles = policy.roles ?? [];
+      return roles.length ? await admin.set({ roles: roles as cnst.AdminRole["value"][] }).save() : admin;
+    });
   }
   async runInsight(sql: string, limit?: number | null, me?: Me, ip: string | null = null) {
     if (me) await adminAccessHook().onSql?.({ adminId: me.id, accountId: me.accountId, sql, limit: limit ?? null, ip });

@@ -659,7 +659,7 @@ export type AkanRscWorkerStatus = "ready" | "restarting" | "starting" | "stopped
 
 export interface AkanSqlClient {
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<unknown>;
-    prepare(sql: string): AkanSqlStatement;
+    prepare(sql: string, options?: PrepareOptions): AkanSqlStatement;
     close(): Promise<void>;
 }
 
@@ -1503,6 +1503,7 @@ export declare class PostgresDialect implements SqlDialect {
     ][], removed: string[]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
+    lockInTransaction(key: string): SqlFrag;
 }
 
 export interface ProcessWorkerOptions {
@@ -1897,6 +1898,7 @@ export interface SqlDialect {
         json: string
     ][], removed: string[]): SqlFrag;
     affectedRows(result: unknown): number;
+    lockInTransaction?(key: string): SqlFrag;
 }
 
 export declare class SqlDocumentStore {
@@ -2575,7 +2577,7 @@ declare class BunSqliteClient implements AkanSqlClient {
     readonly db: Database;
     constructor(db: Database, line?: SqliteWriteLine, writerOf?: SqliteWriter, readerOf?: SqliteReader, readerLasts?: boolean, planner?: StatementPlanner | null);
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<unknown>;
-    prepare(sql: string): AkanSqlStatement;
+    prepare(sql: string, { isForWrite }?: PrepareOptions): AkanSqlStatement;
     close(): Promise<void>;
 }
 
@@ -2884,6 +2886,10 @@ interface PostgresSessionLink {
 
 type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
 
+interface PrepareOptions {
+    isForWrite?: boolean;
+}
+
 type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 
 declare const ProtobufCompressor_base: import("..").AdaptorCls<{}, {}>;
@@ -3068,7 +3074,7 @@ interface SqliteWriteLineOptions {
     onLongWait?: (waitedMs: number) => void;
 }
 
-type SqliteWriter = () => Pick<TransactionContext, "failure"> | undefined;
+type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>) | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;

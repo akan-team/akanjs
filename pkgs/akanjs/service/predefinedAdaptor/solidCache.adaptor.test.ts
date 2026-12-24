@@ -47,6 +47,15 @@ describe("SolidCache adaptor (sqlite)", () => {
     expect(await cache.get<string>("remoteAuthToken", "remote-1")).toBe("second");
   });
 
+  test("lets timers fire during 10,000 reads in a row", async () => {
+    await cache.set("topic", "key", "value");
+    let fired = 0;
+    const timer = setInterval(() => fired++, 1);
+    for (let read = 0; read < 10_000; read++) await cache.get("topic", "key");
+    clearInterval(timer);
+    expect(fired).toBeGreaterThan(0);
+  });
+
   test("round-trips and removes hash values", async () => {
     await cache.hset("session", "user-1", "field-a", "value-a");
     await cache.hset("session", "user-1", "field-b", "value-b");
