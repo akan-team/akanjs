@@ -1518,13 +1518,15 @@ describe("a build of a three-scope workspace", () => {
   test("passes its own check where an entry no route holds names a model whose constant file reads another lib's constants from that lib's barrel, and loads every constant there and none of that lib's in a route's page", async () => {
     const [app, base, upper] = ["ferry", "winch", "barge"];
     const orgConstant = kitModuleNamed("org", "Org")["lib/org/org.constant.ts"] ?? "";
+    //* Enough for a page to pay for the files a split adds: under that, every page keeps the whole runtime.
+    const ledger = Array.from({ length: 400 }, (_, index) => Bun.hash(`${index}`).toString(36)).join("");
     const temp = await writeHarborWorkspace(
       app,
       base,
       upper,
       {},
       {
-        "lib/org/org.constant.ts": `import { cnst as ${base} } from "@libs/${base}";\n${orgConstant}\nexport const orgKinds = [${base}.Item.name];\n`,
+        "lib/org/org.constant.ts": `import { cnst as ${base} } from "@libs/${base}";\n${orgConstant}\nexport const orgKinds = [${base}.Item.name, "${ledger}"];\n`,
         "lib/org/org.store.ts": orgStoreOf(base)
           .replace('import { st } from "../st";', 'import * as cnst from "../cnst";\nimport { st } from "../st";')
           .replace("orgLabel: kitLabel", "orgLabel: kitLabel + cnst.Org.name"),

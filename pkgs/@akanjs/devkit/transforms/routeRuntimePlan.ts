@@ -122,7 +122,7 @@ export class RouteRuntimePlan {
             ? { message: `asks with import() for ${keep.asks}, which keeps the whole runtime` }
             : keep.rule === "not-smaller"
               ? {
-                  message: `${keep.route} is ${keep.perModule} B loading per module and ${keep.whole} B with the whole runtime`,
+                  message: `${keep.route} is ${keep.perModule} B loading per module and ${keep.whole} B with the whole runtime, a file counted as 1 KB more`,
                 }
               : { message: ruleMessages[keep.rule] };
       const key = JSON.stringify([keep.rule, said]);

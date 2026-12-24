@@ -642,7 +642,7 @@ Refreshing the token in `libs/shared` is one call to the server and one `setAuth
 
 **Sign-out swaps the token too.** The `libs/shared` stores call `setAuth` after sign-in, and after sign-out with the token `fetch.signoutUser()` returns.
 
-**Every tab follows the account.** When `setAuth` or `resetAuth` changes who is signed in, the origin's other tabs take over the new credential, reconnect their socket and run `router.refresh()`, guards included; a token refresh moves none. Call `resetAuth` after the server ended its session. State your stores hold is yours to clear, on the window's `akan:auth` event.
+**Every tab follows the account.** When `setAuth` or `resetAuth` changes who is signed in, the origin's other tabs take over the new credential, reconnect their socket and run `router.refresh()`, guards included; a token refresh moves none. Call `resetAuth` after the server ended its session. Clear your own stores on the window's `akan:auth` event with `detail.fromTab`.
 
 **A foreign token is dropped.** `initAuth` ignores a token minted for another app or environment, and clears it when it came from the cookie.
 

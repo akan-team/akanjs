@@ -3,6 +3,7 @@ import type { ConstantModel } from "akanjs/constant";
 import {
   type CRUDEventType,
   type DatabaseModel,
+  type DocumentIndexDescriptor,
   DocumentSchema,
   getFilterMeta,
   type SaveEventType,
@@ -18,17 +19,30 @@ const indexedSortOf = (sortFields: [string, 1 | -1][]): [string, 1 | -1][] => {
     : [...sortFields, ["id", direction]];
 };
 
+// SQLite reads the index that gives the whole order sooner than a declared one short of the id, however few rows that one
+// leaves: a list of one status walked the rows of every status.
+const completeForSort = (index: DocumentIndexDescriptor, sortFields: [string, 1 | -1][]) => {
+  const columns = Object.keys(index.fields);
+  const [lead, tail] = [columns.slice(0, -sortFields.length), columns.slice(-sortFields.length)];
+  const [direction, ...others] = new Set(sortFields.map(([, order]) => order));
+  if (index.unique || !lead.length || lead.includes("id") || others.length) return;
+  if (sortFields.every(([key], idx) => tail[idx] === key)) index.fields = { ...index.fields, id: direction };
+};
+
 export const modelSchemaOf = (constant: ConstantModel, database: DatabaseModel): DocumentSchema => {
   const schema = new DocumentSchema();
   database.model._onSchema(schema as any);
   database.model._libsOnSchema(schema as any);
   const filterMeta = getFilterMeta(database.filter);
+  const declared = [...schema.indexes];
   const indexedSortFieldKeys = new Set<string>();
   for (const sort of Object.values(filterMeta.sort)) {
     if (!sort || typeof sort !== "object") continue;
     const sortFields = Object.entries(sort as Record<string, 1 | -1>);
     if (!sortFields.length) continue;
-    const fields = Object.fromEntries([["removedAt", 1] as const, ...indexedSortOf(sortFields)]);
+    const indexed = indexedSortOf(sortFields);
+    if (indexed.length > sortFields.length) for (const index of declared) completeForSort(index, sortFields);
+    const fields = Object.fromEntries([["removedAt", 1] as const, ...indexed]);
     const key = Object.keys(fields).join(",");
     if (indexedSortFieldKeys.has(key)) continue;
     indexedSortFieldKeys.add(key);

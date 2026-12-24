@@ -111,11 +111,9 @@ interface BuildsReport {
   runtimeHoldsDevice: boolean;
   shared: string[];
 }
-const nativeBridge =
-  "the native bridge the barrel leaves out: the vendor's device.ts and storage.ts import it lazily, the page by path, and only the CSR shell loads either";
-const underNativeBridge = "imported by the native bridge, so written with each of its two copies";
+const underNativeBridge =
+  "behind `akanjs/client/native`, which the barrel leaves out: the vendor's device.ts and storage.ts import it lazily, the page by path, and only the CSR shell loads either";
 const allowedInBoth: Record<string, string> = {
-  "akanjs/client/native.ts": nativeBridge,
   "@akanjs/native/packages/core/src/acl.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/args.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/boot.ts": underNativeBridge,
@@ -251,7 +249,7 @@ console.log(JSON.stringify({
     )) as BuildsReport;
 
     expect(builds).toEqual({ builds: 2, runtimeHoldsDevice: true });
-    expect(shared).toContain("akanjs/client/native.ts");
+    expect(shared).toContain("@akanjs/native/packages/core/src/plugin.ts");
     expect(shared.filter((file) => !Object.hasOwn(allowedInBoth, file))).toEqual([]);
   }, 120_000);
 });

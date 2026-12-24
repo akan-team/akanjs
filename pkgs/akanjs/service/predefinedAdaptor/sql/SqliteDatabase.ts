@@ -112,6 +112,7 @@ export class SqliteDatabase
     );
     this.scheduler.registerInterval(RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, async () => {
       await this.#searchIndex.retryPending();
+      await this.#gather(await this.#line.outwaitRead(() => this.#statistics.filledOf(this.#db)));
     });
   }
 
@@ -171,14 +172,18 @@ export class SqliteDatabase
         await this.#line.outwait(() => this.#statistics.assume(this.#db, untold), { askedAt: performance.now() });
         this.#isReaderBehind = !this.#inMemory;
       }
-      if (!missing.length) return;
-      await this.transaction(() => {
-        this.#statistics.gather(this.#db, missing);
-      });
-      await this.#reloadStatistics();
+      await this.#gather(missing);
     } catch (error) {
       this.#warnUngathered(error);
     }
+  }
+
+  async #gather(indexes: string[]) {
+    if (!indexes.length) return;
+    await this.transaction(() => {
+      this.#statistics.gather(this.#db, indexes);
+    });
+    await this.#reloadStatistics();
   }
 
   liveShareOf(table: string) {

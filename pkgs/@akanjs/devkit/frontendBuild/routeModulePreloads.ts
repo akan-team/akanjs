@@ -52,6 +52,16 @@ export class RouteModulePreloads {
     );
   }
 
+  /** The importmap specifiers the chunks of each route import, whatever the runtime itself loads. */
+  static vendorsByRoute(input: Omit<RouteModulePreloadsInput, "runtimeChunks">): Map<string, string[]> {
+    const specifiers = [...new Set(Object.values(input.externalsByChunkUrl).flat())];
+    const vendors = Object.fromEntries(specifiers.map((specifier) => [specifier, [specifier]]));
+    const plan = new RouteModulePreloads({ ...input, runtimeChunks: { runtime: [], vendors } });
+    return new Map(
+      Object.entries(plan.modulesByRoute()).map(([route, urls]) => [route, urls.filter((url) => url in vendors)]),
+    );
+  }
+
   #chunksOf(entry: string, names?: readonly string[] | null): string[] {
     const chunksByName = this.#chunksByReferenceId.get(toClientReferencePath(entry, this.#input.workspaceRoot));
     if (!chunksByName) return [];

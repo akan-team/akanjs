@@ -113,7 +113,7 @@ export declare const createSitemapPage: (clientHttpUri: string, paths: string[])
 
 export declare const isPageKeyboardAvoidance: () => boolean;
 
-export declare const lazy: <Loaded>(loader: () => Promise<Loaded>, option?: LazyOption) => LoadedOf<Loaded>;
+export declare const lazy: <Loaded>(loader: () => Promise<Loaded>, option?: LazyOption) => LoadedOf<Loaded> & LazyPreload;
 
 export declare const mergeRefs: <T>(...refs: (Ref<T> | undefined)[]) => RefCallback<T>;
 
@@ -240,6 +240,10 @@ type LazyOption = {
     suspense?: boolean;
     loading?: () => ReactNode;
 };
+
+interface LazyPreload {
+    preload: () => Promise<void>;
+}
 
 type LoadedOf<Loaded> = Loaded extends {
     default: infer T;

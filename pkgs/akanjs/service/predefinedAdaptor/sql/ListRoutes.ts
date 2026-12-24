@@ -21,10 +21,12 @@ interface Held {
 }
 
 export interface IndexRoute {
-  /** The filtered fields the index narrows by. */
+  /** The filtered fields the index narrows by, and what an index of part of the rows leaves out beside them. */
   paths: ReadonlySet<string>;
   /** The conditions it answers by itself. */
   held: SqlFrag;
+  /** The condition of an index of part of the rows, as its definition has it. */
+  known: string | null;
   /** The rest of the filter. */
   rest: DocumentQuery;
   /** Whether it reads the rows of one value of each field. */
@@ -32,8 +34,8 @@ export interface IndexRoute {
 }
 
 export interface Routes {
-  /** The index in the order of the sort. */
-  walk: IndexRoute;
+  /** The indexes in the order of the sort that the filter leads to, none of them narrower than another in every field. */
+  walks: IndexRoute[];
   /** The others that narrow the filter, whose rows are sorted. */
   narrow: IndexRoute[];
 }
@@ -56,64 +58,57 @@ export class ListRoutes {
     const conjuncts = FilterParts.of(query ?? {});
     const held = this.#heldOf(conjuncts);
     if (!held || ![...held.values()].some(({ hold }) => hold !== "one")) return null;
-    const walk = this.#walkOf(conjuncts, held, sort);
-    if (!walk) return null;
-    const narrow = this.#narrowOf(conjuncts, held, walk);
+    const walks = this.#walksOf(conjuncts, held, sort);
+    if (!walks.length) return null;
+    const narrow = this.#narrowOf(conjuncts, held, walks);
+    const walked = new Set(walks.flatMap(({ paths }) => [...paths]));
     const isUncertain = narrow.some(({ paths }) =>
-      [...paths].some((path) => !walk.paths.has(path) && held.get(path)?.hold !== "one"),
+      [...paths].some((path) => !walked.has(path) && held.get(path)?.hold !== "one"),
     );
-    return isUncertain && !this.#isSingle(held) ? { walk, narrow } : null;
+    return isUncertain && !this.#isSingle(held) ? { walks, narrow } : null;
   }
 
-  /** The indexes that narrow a filter by a condition on none of `paths`, and the walk along its sort if one gives it. */
-  besides(query: DocumentQuery, paths: ReadonlySet<string>, sort: Record<string, 1 | -1>) {
+  /** The indexes that narrow a filter by a condition on none of `paths`, and those in the order of its sort. */
+  besides(query: DocumentQuery, paths: ReadonlySet<string>, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query);
     const held = this.#heldOf(conjuncts);
     if (!held) return null;
-    return { narrow: this.#narrowOf(conjuncts, held, { paths }), walk: this.#walkOf(conjuncts, held, sort) };
+    return { narrow: this.#narrowOf(conjuncts, held, [{ paths }]), walks: this.#walksOf(conjuncts, held, sort) };
   }
 
-  #walkOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute | null {
+  #walksOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute[] {
     const keys = Object.keys(sort);
     //? `SqliteDialect.createIndex` writes no direction, so an index is in the order of a sort in one direction alone.
-    if (!keys.length || new Set(Object.values(sort)).size > 1) return null;
+    if (!keys.length || new Set(Object.values(sort)).size > 1) return [];
     const ordered = ListRoutes.#untied.has(keys[keys.length - 1]) ? keys : [...keys, "id"];
-    let longest: string[] | null = null;
-    for (const { fields, where } of this.#indexes) {
+    const walks = this.#indexes.flatMap(({ fields, where }) => {
       const columns = Object.keys(fields);
       const at = columns.indexOf(keys[0]);
-      if (where || at < 0 || ordered.some((key, idx) => columns[at + idx] !== key)) continue;
+      if (at < 0 || ordered.some((key, idx) => columns[at + idx] !== key)) return [];
       const lead = columns.slice(0, at);
-      if (!lead.every((column) => column === "removedAt" || held.get(column)?.hold === "one")) continue;
-      if (!longest || lead.length > longest.length) longest = lead;
-    }
-    return longest && this.#routeOf(held.has(keys[0]) ? [...longest, keys[0]] : longest, conjuncts, held);
+      if (!lead.every((column) => column === "removedAt" || held.get(column)?.hold === "one")) return [];
+      return this.#routeOf(held.has(keys[0]) ? [...lead, keys[0]] : lead, conjuncts, held, where) ?? [];
+    });
+    return ListRoutes.#widest(walks);
   }
 
-  #narrowOf(conjuncts: Conjunct[], held: Map<string, Held>, walk: Pick<IndexRoute, "paths">): IndexRoute[] {
-    const facts = FilterParts.factsOf(conjuncts);
-    const whole: string[][] = [];
-    const partial: IndexRoute[] = [];
-    for (const { fields, where } of this.#indexes) {
+  #narrowOf(conjuncts: Conjunct[], held: Map<string, Held>, walks: Pick<IndexRoute, "paths">[]): IndexRoute[] {
+    const narrow = this.#indexes.flatMap(({ fields, where }) => {
       const columns = ListRoutes.#narrowed(Object.keys(fields), held);
-      const paths = columns.filter((column) => column !== "removedAt");
-      if (!paths.length) continue;
-      if (where) {
-        const known = FilterParts.of(where);
-        const isKnown = known.every((part) => "path" in part) && FilterParts.factsOf(known).isSubsetOf(facts);
-        if (isKnown) partial.push(this.#routeOf(columns, conjuncts, held, where));
-      } else if (!paths.every((path) => walk.paths.has(path))) whole.push(columns);
-    }
-    const widest = whole.filter(
-      (columns, idx) =>
-        !whole.some(
-          (other, at) =>
-            at !== idx &&
-            columns.every((column) => other.includes(column)) &&
-            (other.length > columns.length || at < idx),
+      const isNarrowed = columns.some((column) => column !== "removedAt");
+      return (isNarrowed && this.#routeOf(columns, conjuncts, held, where)) || [];
+    });
+    return ListRoutes.#widest(narrow).filter(({ paths }) => !walks.some((walk) => paths.isSubsetOf(walk.paths)));
+  }
+
+  static #widest(routes: IndexRoute[]): IndexRoute[] {
+    return routes
+      .filter(({ paths }, idx) =>
+        routes.every(
+          (other, at) => at === idx || !paths.isSubsetOf(other.paths) || (other.paths.size === paths.size && idx < at),
         ),
-    );
-    return [...partial, ...widest.map((columns) => this.#routeOf(columns, conjuncts, held))];
+      )
+      .sort((a, b) => b.paths.size - a.paths.size);
   }
 
   static #narrowed(columns: string[], held: Map<string, Held>): string[] {
@@ -127,7 +122,15 @@ export class ListRoutes {
     return reached;
   }
 
-  #routeOf(columns: string[], conjuncts: Conjunct[], held: Map<string, Held>, where?: DocumentQuery): IndexRoute {
+  /** Null for an index of part of the rows that the filter may match others of. */
+  #routeOf(
+    columns: string[],
+    conjuncts: Conjunct[],
+    held: Map<string, Held>,
+    where?: DocumentQuery,
+  ): IndexRoute | null {
+    const left = where ? ListRoutes.#leftBy(where, columns, conjuncts) : [];
+    if (!left) return null;
     const conditions: Written[] = columns.flatMap((column) => held.get(column)?.conditions ?? []);
     const { where: sql, params } = this.#compiler.compile(
       documentQueryHelper.all(
@@ -137,14 +140,29 @@ export class ListRoutes {
     );
     //? SQLite reads a partial index only for a filter that names its condition with the same literals.
     const predicate = where && compileIndexPredicate(this.#compiler, where);
+    const known = predicate ? inlineParams(predicate.where, predicate.params) : null;
     return {
-      paths: new Set(columns.filter((column) => column !== "removedAt")),
+      paths: new Set([...columns.filter((column) => column !== "removedAt"), ...left]),
+      known,
       isExact: columns.every((column) => column === "removedAt" || held.get(column)?.hold === "one"),
       rest: documentQueryHelper.all(
         ...conjuncts.filter((part) => !conditions.includes(part)).map(({ query: written }) => written),
       ),
-      held: { sql: predicate ? `${sql} AND ${inlineParams(predicate.where, predicate.params)}` : sql, params },
+      held: { sql: known ? `${sql} AND ${known}` : sql, params },
     };
+  }
+
+  /** What an index of the rows that meet `where` narrows by beside its columns; null unless every match meets it. */
+  static #leftBy(where: DocumentQuery, columns: string[], conjuncts: Conjunct[]): string[] | null {
+    const left: string[] = [];
+    for (const part of FilterParts.of(where)) {
+      if (!("path" in part) || !FilterParts.isMet(part, conjuncts)) return null;
+      if (part.path === "removedAt" || columns.includes(part.path)) continue;
+      const [asked, ...others] = conjuncts.filter((other) => "path" in other && other.path === part.path);
+      const fact = FilterParts.factOf(part);
+      left.push(!others.length && "path" in asked && FilterParts.factOf(asked) === fact ? part.path : fact);
+    }
+    return left;
   }
 
   #isSingle(held: Map<string, Held>): boolean {

@@ -177,7 +177,7 @@ export class MemberReads {
   //? SQLite would not know which of two indexes finds fewer rows, so each is followed a little further in turn until one
   //? ends or fills the page. Postgres knows how often a value comes up, and chooses in the one statement.
   async #isShorter(plan: MemberPlan, query: DocumentQuery, sort: Record<string, 1 | -1>, rows: number) {
-    const { branches, narrow, walk } = plan;
+    const { branches, narrow, walks } = plan;
     const { referee, dialect, table, scope } = this.#options;
     const isOrdered = rows > 0 && MemberReads.#isOrdered(plan);
     if (dialect.name === "postgres" || (isOrdered && branches.every(({ rest }) => !rest))) return true;
@@ -187,7 +187,7 @@ export class MemberReads {
       const beyond = `SELECT 1 FROM ${quoteIdent(table)} WHERE ${held.sql} LIMIT 1 OFFSET ?`;
       if (await referee.narrows(beyond)) rivals.push({ sql: beyond, params: held.params, times: 1 });
     }
-    const sorted = rows && !isOrdered ? walk : null;
+    const sorted = rows && !isOrdered ? walks : [];
     const goesBeyond = async ({ sql, params }: SqlFrag, reach: number) =>
       !!(await referee.first(sql, [...params, reach]));
     const own = this.#matchesOf(plan);
@@ -197,11 +197,12 @@ export class MemberReads {
       for (const rival of rivals) if (!(await goesBeyond(rival, reach * rival.times))) return false;
       if (!rows || reach < rows) continue;
       if (isOrdered && branches.length === 1 && (await this.#fillsWithin(branches[0], reach, rows))) return true;
-      if (!sorted) continue;
-      const passed = `SELECT * FROM ${quoteIdent(table)} WHERE ${sorted.held.sql} ORDER BY ${scope.orderOf(sort)} LIMIT ${reach}`;
-      const filter = scope.liveFilter(query);
-      const filled = `SELECT 1 FROM (${passed}) AS "walk" WHERE ${filter.sql} LIMIT 1 OFFSET ?`;
-      if (await referee.first(filled, [...sorted.held.params, ...filter.params, rows - 1])) return false;
+      for (const { held } of sorted) {
+        const filter = scope.liveFilter(query);
+        const passed = `SELECT * FROM ${quoteIdent(table)} WHERE ${held.sql} ORDER BY ${scope.orderOf(sort)} LIMIT ${reach}`;
+        const filled = `SELECT 1 FROM (${passed}) AS "walk" WHERE ${filter.sql} LIMIT 1 OFFSET ?`;
+        if (await referee.first(filled, [...held.params, ...filter.params, rows - 1])) return false;
+      }
     }
   }
 

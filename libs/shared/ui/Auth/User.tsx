@@ -1,4 +1,5 @@
 import { fetch, User as UserModule } from "@libs/shared/client";
+import { signedInOf } from "@libs/shared/common";
 import { getAccount } from "akanjs/client";
 import { Load } from "akanjs/ui";
 
@@ -10,13 +11,7 @@ export const User = () => {
     <Load.Page
       of={() => null}
       loader={() => {
-        const selfPromise = (async () => {
-          try {
-            return account.self ? await fetch.getSelf({ crystalize: false }) : null;
-          } catch (_e) {
-            return null;
-          }
-        })();
+        const selfPromise = signedInOf(async () => (account.self ? await fetch.getSelf({ crystalize: false }) : null));
         return Promise.resolve({ selfPromise });
       }}
       render={({ selfPromise }) => (

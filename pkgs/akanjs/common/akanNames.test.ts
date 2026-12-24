@@ -228,6 +228,7 @@ const probes: { type: string; derived: (name: string) => boolean; names: string[
         action.setLimitOfModel,
         action.setQueryArgsOfModel,
         action.setSortOfModel,
+        action.watchLiveModel,
       ]),
       ...[...scalarSetters, ...arraySetters].map(({ setFieldOnModel }) => setFieldOnModel),
       ...arraySetters.flatMap((names) => [names.addFieldOnModel, names.subFieldOnModel, names.addOrSubFieldOnModel]),
@@ -298,7 +299,7 @@ const probes: { type: string; derived: (name: string) => boolean; names: string[
 const typeOnly: { [type: string]: string[] } = { GizmoPartModel: ["GizmoPart"] };
 const runtimeOnly: { type: string; names: string[] }[] = [
   { type: "Fetch", names: [publicSlice.endpoint.live, publicSlice.endpoint.subscribeLive] },
-  { type: "StoreAction", names: slices.flatMap(({ action }) => [action.applyLiveModel, action.watchLiveModel]) },
+  { type: "StoreAction", names: slices.map(({ action }) => action.applyLiveModel) },
 ];
 const untypedRoles: { [role: string]: string } = {
   "sliceNames.slice": "a SliceMeta value, never a property key",

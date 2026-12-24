@@ -76,7 +76,7 @@ describe("DictionaryRoutes", () => {
     const { root, abs } = await workspace({ "apps/demo/page/Plain.tsx": `export const Plain = () => <div />;` });
     const read = reader(root, {}).read({ entries: [abs("apps/demo/page/Plain.tsx")] });
 
-    expect(read).toEqual({ groups: ["base"], api: false, whole: null });
+    expect(read).toEqual({ groups: ["base"], api: false, whole: null, unread: [] });
   });
 
   test("a route loading a module's client runtime shows its model, enums, scalars and the models it refers to", async () => {
@@ -127,6 +127,72 @@ describe("DictionaryRoutes", () => {
     expect(read.whole && DictionaryRoutes.pinned(read.whole)).toBe(
       "apps/demo/ui/Label.tsx:3 name is a parameter or prop whose type names no key",
     );
+  });
+
+  test("names every key of the route the build cannot follow, so all are mended before the next build", async () => {
+    const { root, abs } = await workspace({
+      "apps/demo/ui/Label.tsx": [
+        `export const Label = ({ name, hint }: { name: string; hint: string }) => {`,
+        `  const { l } = usePage();`,
+        `  return <>{l(name)}{l(hint)}</>;`,
+        `};`,
+      ].join("\n"),
+      "apps/demo/ui/Note.tsx": `export const Note = ({ text }: { text: string }) => <>{usePage().l(text)}</>;`,
+    });
+    const read = reader(root, { "apps/demo/ui/Label.tsx": ["apps/demo/ui/Note.tsx"] }).read({
+      entries: [abs("apps/demo/ui/Label.tsx")],
+    });
+
+    const because = (name: string) => `${name} is a parameter or prop whose type names no key`;
+    expect(read.unread.map(DictionaryRoutes.pinned)).toEqual([
+      `apps/demo/ui/Label.tsx:3 ${because("name")}`,
+      `apps/demo/ui/Label.tsx:3 ${because("hint")}`,
+      `apps/demo/ui/Note.tsx:1 ${because("text")}`,
+    ]);
+    expect(read.whole).toEqual(read.unread[0] ?? null);
+  });
+
+  test("a route whose file hands `l` to another file's function shows the keys read there", async () => {
+    const { root, abs } = await workspace({
+      "apps/demo/page/Bill.tsx": `import { Live, titleOf } from "../ui";
+export const Page = ({ app }: PageProps) => { const { l } = usePage(); return <>{titleOf(l, app)}{Live.hintOf(l)}</>; };`,
+      "apps/demo/ui/index.ts": `export * from "./title";\nexport { Live } from "./Live";`,
+      "apps/demo/ui/Live.tsx": `import { hintOf } from "./title";\nexport const Live = { hintOf };`,
+      "apps/demo/ui/title.ts": `export const titleOf = (l: Translate, app: App) => l(\`bill.\${app.kind}\`);
+export const hintOf = (l: Translate) => l("refund.hint");`,
+      "apps/demo/ui/other.ts": `export const titleOf = (t: Translate) => t(data.key);`,
+    });
+    const barrel = ["apps/demo/ui/Live.tsx", "apps/demo/ui/title.ts"];
+    const imports = {
+      "apps/demo/page/Bill.tsx": ["apps/demo/ui/index.ts"],
+      "apps/demo/ui/index.ts": barrel,
+      "apps/demo/ui/Live.tsx": ["apps/demo/ui/title.ts"],
+      "apps/demo/ui/title.ts": ["apps/demo/ui/other.ts"],
+    };
+    const entries = [abs("apps/demo/page/Bill.tsx")];
+    const read = reader(root, imports).read({ entries });
+
+    expect(read.whole).toBeNull();
+    expect(read.groups).toEqual(["base", "bill", "refund"]);
+
+    const shadowed = { ...imports, "apps/demo/ui/index.ts": ["apps/demo/ui/Live.tsx", "apps/demo/ui/other.ts"] };
+    expect(reader(root, shadowed).read({ entries }).whole).toEqual({
+      file: "apps/demo/page/Bill.tsx",
+      line: 2,
+      why: "l is handed to titleOf, and no file it imports exports titleOf with a parameter named `l` there",
+    });
+  });
+
+  test("a route showing an error of any module loads the errors of its own modules, not every text", async () => {
+    const { root, abs } = await workspace({
+      "apps/demo/page/Any.tsx": `export const Page = ({ error }: { error: \`\${string}.error.\${string}\` }) => {
+  const { l } = usePage();
+  return <>{l("memo.title")}{l._(error)}</>;
+};`,
+    });
+    const read = reader(root, {}).read({ entries: [abs("apps/demo/page/Any.tsx")] });
+
+    expect(read).toEqual({ groups: ["base", "base#error", "memo", "memo#error"], api: false, whole: null, unread: [] });
   });
 
   test("a route loading every module's client runtime loads every module's labels, unless the build tells it which", async () => {
