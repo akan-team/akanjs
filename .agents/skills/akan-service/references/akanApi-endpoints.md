@@ -43,6 +43,8 @@ message<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullabl
 ```ts
 nullable?: Optional;
 example?: string | number | boolean | Dayjs;
+/** The most items a list argument takes, 10,000 unless named; nested lists count too, and `Infinity` lifts it. */
+maxItems?: number;
 ```
 
 ### `SignalOption`

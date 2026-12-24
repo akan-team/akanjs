@@ -942,7 +942,7 @@ export declare class DatabaseUnavailableError extends AkanError<DatabaseUnavaila
     constructor(code: DatabaseUnavailableErrorCode, message: string, options?: DatabaseUnavailableOptions);
 }
 
-export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnanswered" | "databaseUnreachable";
+export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnanswered" | "databaseUnreachable" | "databaseUnwritable";
 
 export interface DatabaseUnavailableOptions {
     cause?: unknown;
@@ -2812,6 +2812,11 @@ declare class PostgresAkanClient implements AkanSqlClient {
     close(): Promise<void>;
 }
 
+interface PostgresAsks {
+    alone?: boolean;
+    writes?: boolean;
+}
+
 interface PostgresBackend {
     pid: null | number;
 }
@@ -2851,9 +2856,7 @@ type PostgresLink = PostgresSessionLink | {
 declare class PostgresPool {
     static checkMs: number;
     constructor(props: PostgresPoolProps);
-    run<T>(work: PostgresWork<T>, { alone }?: {
-        alone?: boolean | undefined;
-    }): Promise<T>;
+    run<T>(work: PostgresWork<T>, asks?: PostgresAsks): Promise<T>;
     get pooled(): boolean;
     lone(): PostgresPool;
     end(): Promise<void>;
@@ -2865,6 +2868,7 @@ interface PostgresPoolProps {
     hangTimeoutMs?: number;
     pooled?: boolean;
     poolerTimeoutMs?: number;
+    onTrouble?: (text: string) => void;
     onClose?: () => void;
 }
 
@@ -3058,7 +3062,7 @@ interface SqliteWriteLineOptions {
     onLongWait?: (waitedMs: number) => void;
 }
 
-type SqliteWriter = () => object | undefined;
+type SqliteWriter = () => Pick<TransactionContext, "failure"> | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;

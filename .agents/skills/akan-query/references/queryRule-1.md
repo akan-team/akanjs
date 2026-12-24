@@ -151,6 +151,7 @@ this is the full contract behind them.
   On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
   A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
   0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
+  Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.
 
 ## Text Search In A Filter — `q.search()`
 

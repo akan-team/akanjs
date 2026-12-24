@@ -184,11 +184,15 @@ The chart in `infra/app` runs a branch in `cluster` when that branch's values sa
 
 **single is unchanged.** It always runs one pod on its SQLite volume, because that ReadWriteOnce volume cannot be mounted by a second pod.
 
-**Tune Postgres in its URL.** Pool size, SSL and prepared statements ride the query string: `?max=20&ssl=require`, and `prepare=false` behind a PgBouncer in transaction mode.
+**Tune Postgres in its URL.** Pool size and SSL ride the query string: `?max=20&ssl=require`.
+
+**PgBouncer in transaction mode works as it is.** The server notices a pooler at boot and sends statements unprepared; `prepare=true` in the URL prepares them where the pooler tracks them. When the pooler has no connection to give for 60 seconds, calls answer 503 (`database.postgres.poolerTimeoutMs`). `POSTGRES_INSIGHT_URL` must reach Postgres itself.
 
 **Postgres may go away and come back.** While it refuses connections, calls that need it answer 503 `databaseUnreachable` with `Retry-After` at once, and the server finds it again by itself. A write whose connection ended before the answer is `databaseUnanswered`: it may be stored, so look before you send it again.
 
-**A Postgres that hangs counts as away.** When it has answered nothing for 15 seconds, not even a new login, what waits for it answers 503. A long statement or a wait for a lock is left alone while logins are answered. `database.postgres.hangTimeoutMs` sets the time, and `0` waits without end.
+**A Postgres that hangs counts as away.** When it has answered nothing for 15 seconds, not even a new login, what waits for it answers 503. A long statement or a wait for a lock is left alone while logins are answered. `database.postgres.hangTimeoutMs` sets the time, and `0` waits without end. A single connection that a firewall dropped without a word is found and replaced within about 10 seconds.
+
+**A disk that is full or hangs stops writes, not reads.** Writes answer 503 `databaseUnwritable`: at once when the disk is full, after 15 seconds when Postgres answers but saves nothing. They go through again once it saves, without a restart, and the log says when both happen. The health check stays green, since a restart would not help: watch for `databaseUnwritable`.
 
 When Redis is away
 
