@@ -156,6 +156,13 @@ export const DocSetting = ({ fetch = runtimeFetch, search, onSearch }: DocSettin
     </Toolbar>
   );
 };
+const accountIn = (jwt: string) => {
+  try {
+    return decodeJwtPayload<Account>(jwt);
+  } catch {
+    return null;
+  }
+};
 export interface DocAuthModalProps {
   children: ReactNode;
 }
@@ -164,7 +171,7 @@ export const DocAuthModal = ({ children }: DocAuthModalProps) => {
   const tryJwt = st.use.tryJwt({ agent: false });
   const [jwt, setJwt] = useState(tryJwt);
   const [modalOpen, setModalOpen] = useState(false);
-  const decodedAccount = jwt ? decodeJwtPayload<Account>(jwt) : null;
+  const decodedAccount = jwt ? accountIn(jwt) : null;
   const accountStr = JSON.stringify(decodedAccount ?? getDefaultAccount(), null, 2);
   return (
     <>
