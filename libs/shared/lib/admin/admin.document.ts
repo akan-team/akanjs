@@ -11,6 +11,7 @@ import {
 import { dayjs } from "akanjs/base";
 import { by, documentQueryHelper, from, into, type SchemaOf } from "akanjs/document";
 import * as cnst from "../cnst";
+import { Err } from "../dict";
 
 export class AdminFilter extends from(cnst.Admin, (filter) => ({
   query: {
@@ -65,6 +66,15 @@ export class AdminModel extends into(Admin, AdminFilter, cnst.admin, ({ byField 
   /** Runs `create` alone, so that of two that found no admin yet one makes it. */
   async holdSignup<T>(create: () => Promise<T>) {
     return await new CacheLock(this.adminCache, "adminSignupLock").hold(["admin"], create);
+  }
+  //? The claim is not given back: it outlives the write that follows, so of two made at the same moment one is refused.
+  async claimAccountId(accountId: string) {
+    const isFree =
+      !(await this.existsByAccountId(accountId)) &&
+      (await this.adminCache.setIfAbsent("adminAccountIdClaim", accountId, "claimed", {
+        expireAt: dayjs().add(3, "second"),
+      }));
+    if (!isFree) throw new Err("admin.error.accountIdAlreadyExists");
   }
   async hasAnotherAdmin(accountId: string) {
     const q = documentQueryHelper;

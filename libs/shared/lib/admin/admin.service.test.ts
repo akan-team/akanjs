@@ -321,6 +321,9 @@ const fakeAdmin = (accountId: string, roles: string[], password?: string): FakeA
 const withAdminRows = (adminModel: AdminModel, rows: FakeAdmin[]) => {
   const byAccountId = (accountId: string) => rows.find((row) => row.accountId === accountId) ?? null;
   Object.defineProperty(adminModel, "findByAccountId", { value: async (accountId: string) => byAccountId(accountId) });
+  Object.defineProperty(adminModel, "existsByAccountId", {
+    value: async (accountId: string) => byAccountId(accountId)?.id ?? null,
+  });
   Object.defineProperty(adminModel, "findAdminSecret", { value: async (accountId: string) => byAccountId(accountId) });
   Object.defineProperty(adminModel, "getAdmin", {
     value: async (id: string) => rows.find((row) => row.id === id),
