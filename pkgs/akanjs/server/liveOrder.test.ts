@@ -9,9 +9,11 @@ import { type DatabaseService, serve, ServiceModel } from "akanjs/service";
 import { endpoint } from "../signal/endpoint";
 import { Public } from "../signal/guards";
 import { internal } from "../signal/internal";
+import { Ws } from "../signal/internalArg";
 import { serverSignal } from "../signal/serverSignal";
 import { DatabaseSignal } from "../signal/signalRegistry";
 import { slice } from "../signal/slice";
+import { WsCleanups } from "../signal/wsCleanups";
 import { setTestEnv } from "../store/store.fixture";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
@@ -63,8 +65,44 @@ class JobInternal extends internal(jobServiceModel, (builder) => ({
   }),
 })) {}
 
+let ran: string[] = [];
+const kept: WeakRef<object>[] = [];
 class JobEndpoint extends endpoint(jobServiceModel, (builder) => ({
   jobSaid: builder.pubsub(JobLight, { guards: [Public] }).room("roomId", String),
+  jobWatched: builder
+    .pubsub(JobLight, { guards: [Public] })
+    .room("roomId", String)
+    .with(Ws)
+    .exec((roomId, ws) => {
+      for (const event of ["unsubscribe", "disconnect"] as const) ws.on(event, () => void ran.push(roomId), "watched");
+    }),
+  jobTyping: builder
+    .message(Boolean, { guards: [Public] })
+    .msg("name", String)
+    .msg("key", String, { nullable: true })
+    .with(Ws)
+    .exec((name, key, ws) => {
+      kept.push(new WeakRef(ws.on));
+      ws.on("disconnect", () => void ran.push(name), key ?? undefined);
+      return true;
+    }),
+  jobExporting: builder
+    .message(Boolean, { guards: [Public] })
+    .with(Ws)
+    .exec((ws) => {
+      const abort = () => void ran.push("aborted");
+      ws.on("disconnect", abort);
+      setTimeout(() => ws.off("disconnect", abort), 20);
+      return true;
+    }),
+  jobHoarding: builder
+    .message(Int, { guards: [Public] })
+    .msg("count", Int)
+    .with(Ws)
+    .exec((count, ws) => {
+      for (let at = 0; at < count; at += 1) ws.on("disconnect", () => void ran.push(`hoarded ${at}`));
+      return count;
+    }),
 })) {}
 class JobSlice extends slice(jobServiceModel, { guards: { root: Public, get: Public, cru: Public } }, (init) => ({
   inPublic: init({ guards: [Public] })
@@ -131,11 +169,15 @@ afterAll(async () => {
 });
 beforeEach(() => {
   resolving = async () => undefined;
+  ran = [];
 });
 
 const openSocket = async () => {
   const frames: Frame[] = [];
   const socket = new WebSocket(`ws://localhost:${port}/api/ws`);
+  const closed = new Promise<number>((resolve) => {
+    socket.addEventListener("close", (event) => resolve(event.code));
+  });
   socket.addEventListener("message", (event) => frames.push(JSON.parse(String(event.data)) as Frame));
   await new Promise((resolve) => socket.addEventListener("open", resolve));
   const say = async (key: string, data: unknown[], subscribe?: boolean) => {
@@ -143,7 +185,7 @@ const openSocket = async () => {
     socket.send(JSON.stringify({ key, data, ...(subscribe === undefined ? {} : { subscribe }) }));
     await settled(() => frames.filter(({ type }) => type !== "pub").length > answers);
   };
-  return { socket, say, told: () => frames.filter(({ type }) => type === "pub").map(({ data }) => data ?? {}) };
+  return { socket, closed, say, told: () => frames.filter(({ type }) => type === "pub").map(({ data }) => data ?? {}) };
 };
 
 describe("the events of a live list", () => {
@@ -277,5 +319,69 @@ describe("what a pubsub publishes to one room", () => {
     await settled(() => page.told().length === 2);
     expect(page.told().map(({ progress }) => progress)).toEqual([1, 2]);
     page.socket.close();
+  });
+});
+
+describe("the cleanups a socket's messages register", () => {
+  test("run once when it closes, the last one of each key and every one without", async () => {
+    const page = await openSocket();
+    for (const [name, key] of [
+      ["one", null],
+      ["two", "typing"],
+      ["three", null],
+      ["four", "typing"],
+      ["five", "reading"],
+    ])
+      await page.say("jobTyping", [name, key]);
+    expect(ran).toEqual([]);
+    page.socket.close();
+    await settled(() => ran.length >= 4);
+    await Bun.sleep(20);
+    expect(ran.toSorted()).toEqual(["five", "four", "one", "three"]);
+  });
+
+  test("hold nothing else of the message that registered them", async () => {
+    const page = await openSocket();
+    kept.length = 0;
+    for (let at = 0; at < 100; at += 1) await page.say("jobTyping", [`${at}`]);
+    await Bun.sleep(20);
+    Bun.gc(true);
+    await Bun.sleep(20);
+    Bun.gc(true);
+    expect(kept.filter((ref) => ref.deref()).length).toBeLessThan(30);
+    page.socket.close();
+    await settled(() => ran.length === 100);
+    expect(ran).toHaveLength(100);
+  });
+
+  test("can still be taken back by the call that registered them, after it answered", async () => {
+    const page = await openSocket();
+    await page.say("jobTyping", ["one"]);
+    await page.say("jobExporting", []);
+    await Bun.sleep(40);
+    page.socket.close();
+    await settled(() => ran.length >= 1);
+    await Bun.sleep(20);
+    expect(ran).toEqual(["one"]);
+  });
+
+  test("a room taken again keeps one of each key", async () => {
+    const page = await openSocket();
+    for (let at = 0; at < 3; at += 1) await page.say("jobWatched", ["one"], true);
+    await page.say("jobWatched", ["one"], false);
+    expect(ran).toEqual(["one"]);
+    page.socket.close();
+  });
+
+  test("a socket that holds too many is closed, and every one of them runs", async () => {
+    const page = await openSocket();
+    await page.say("jobHoarding", [WsCleanups.max]);
+    await Bun.sleep(20);
+    expect(ran).toEqual([]);
+    page.socket.send(JSON.stringify({ key: "jobTyping", data: ["last straw"] }));
+    expect(await page.closed).toBe(1013);
+    await settled(() => ran.length > WsCleanups.max);
+    expect(ran).toHaveLength(WsCleanups.max + 1);
+    expect(new Set(ran).size).toBe(WsCleanups.max + 1);
   });
 });

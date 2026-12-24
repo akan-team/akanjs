@@ -1,4 +1,4 @@
-import { AkanError, Any, type BackendEnv, Binary, INTERNAL_META, type PromiseOrObject, SLICE_META } from "akanjs/base";
+import { AkanError, Any, type BackendEnv, Binary, INTERNAL_META, SLICE_META } from "akanjs/base";
 import { sliceNames } from "akanjs/common";
 import { serialize } from "akanjs/constant";
 import { DictionaryRegistry } from "akanjs/dictionary";
@@ -27,6 +27,7 @@ import type { SliceCls } from "../../signal/slice";
 import type { SliceInfo } from "../../signal/sliceInfo";
 import type { LiveEventPayload, WebsocketMessageData, WebsocketSubscribeAck } from "../../signal/types";
 import type { WebSocketExecutionContext } from "../../signal/webSocketExecutionContext";
+import { type WsCleanup, type WsCleanupEvent, WsCleanups } from "../../signal/wsCleanups";
 import { MachineToken } from "../machine/machineToken";
 import { endpointRequests } from "../metrics/requestMetrics";
 import type { HttpRoutes, LocalPublish, SignalRoutes, WebsocketRoutes } from "../routeTypes";
@@ -272,29 +273,39 @@ export class SignalResolver {
     Bun.ServerWebSocket<unknown>,
     Map<string, SignalContext<WebSocketExecutionContext>>
   >();
-  // A message context is dropped once it answers, so one that registered `ws.on(...)` is kept here or never runs it.
-  static #liveWsMessageCtx = new WeakMap<Bun.ServerWebSocket<unknown>, Set<SignalContext<WebSocketExecutionContext>>>();
-  static async #retainWsContext(ws: Bun.ServerWebSocket<unknown>, context: SignalContext<WebSocketExecutionContext>) {
+  //? The handlers alone, as the rest of a message's context would wait for the close with them.
+  static #messageCleanups = new WeakMap<Bun.ServerWebSocket<unknown>, WsCleanups>();
+  static async #keepCleanups(ws: Bun.ServerWebSocket<unknown>, context: SignalContext<WebSocketExecutionContext>) {
     const wsCtx = context.getWebSocketContext();
-    if (!wsCtx.onDisconnect.size && !wsCtx.onUnsubscribe.size) return;
+    if (!wsCtx.cleanups.size) return;
     if (SignalResolver.#closedWs.has(ws))
       return await SignalResolver.#runLifecycleHandlers([context], ["unsubscribe", "disconnect"]);
-    const contexts = SignalResolver.#liveWsMessageCtx.get(ws) ?? new Set<SignalContext<WebSocketExecutionContext>>();
-    contexts.add(context);
-    SignalResolver.#liveWsMessageCtx.set(ws, contexts);
+    const kept = SignalResolver.#messageCleanups.get(ws) ?? new WsCleanups();
+    wsCtx.cleanups = kept.adopt(wsCtx.cleanups);
+    SignalResolver.#messageCleanups.set(ws, kept);
+    SignalResolver.#limitCleanups(ws, context);
+  }
+  //? Closed rather than refused: every cleanup held runs, and the client comes back on a socket that holds none.
+  static #limitCleanups(ws: Bun.ServerWebSocket<unknown>, context: SignalContext<WebSocketExecutionContext>) {
+    if (context.getWebSocketContext().cleanups.size <= WsCleanups.max) return;
+    SignalResolver.logger.warn(
+      `"${context.key}" left more than ${WsCleanups.max} cleanups on one socket, so it was closed and they run now. Name a key, ws.on(event, handler, key), for one that replaces the one before it.`,
+    );
+    ws.close(1013, "too many cleanups");
   }
   // allSettled: a throwing app handler must not skip `unregisterSocket`, which would leak Redis room membership.
   // A Set, so a handler registered for both unsubscribe and disconnect runs once on close.
   static async #runLifecycleHandlers(
-    contexts: Iterable<SignalContext<WebSocketExecutionContext>>,
-    events: ("unsubscribe" | "disconnect")[],
+    contexts: SignalContext<WebSocketExecutionContext>[],
+    events: WsCleanupEvent[],
+    kept?: WsCleanups,
   ) {
-    const handlers = new Set<() => PromiseOrObject<void>>();
-    for (const event of events)
-      for (const context of contexts) {
-        const wsCtx = context.getWebSocketContext();
-        for (const handler of event === "disconnect" ? wsCtx.onDisconnect : wsCtx.onUnsubscribe) handlers.add(handler);
-      }
+    const handlers = new Set<WsCleanup>();
+    for (const event of events) {
+      for (const context of contexts)
+        for (const handler of context.getWebSocketContext().cleanups[event]) handlers.add(handler);
+      for (const handler of kept?.[event] ?? []) handlers.add(handler);
+    }
     if (!handlers.size) return;
     const results = await Promise.allSettled([...handlers].map(async (handler) => await handler()));
     for (const result of results)
@@ -404,6 +415,7 @@ export class SignalResolver {
                   const roomCtxMap = SignalResolver.#liveWsPubsubRoomCtx.get(ws) ?? new Map();
                   RoomAdmission.admit(ws, roomCtxMap, roomId, context, { live, query, rejoin: !!request?.rejoin });
                   SignalResolver.#liveWsPubsubRoomCtx.set(ws, roomCtxMap);
+                  SignalResolver.#limitCleanups(ws, context as SignalContext<WebSocketExecutionContext>);
                   //? A binary frame goes out unnumbered, so a binary room acks no cursor and its resubscribe resyncs.
                   const isBinaryRoom = endpointInfo.returns.returnRef === Binary && !endpointInfo.returns.arrDepth;
                   const replay = isBinaryRoom ? null : SignalResolver.#roomReplay;
@@ -447,7 +459,7 @@ export class SignalResolver {
                   { endpointInfo, adaptor: endpoint, registry, env, live, middleware },
                 ).init();
                 const result = (await context.exec()) as object | object[];
-                await SignalResolver.#retainWsContext(ws, context as SignalContext<WebSocketExecutionContext>);
+                await SignalResolver.#keepCleanups(ws, context as SignalContext<WebSocketExecutionContext>);
                 const messageData: WebsocketMessageData = { type: "msg", key, data: result };
                 return messageData;
               }),
@@ -627,12 +639,13 @@ export class SignalResolver {
   static async handleWsClose(ws: Bun.ServerWebSocket<any>, registry: InjectRegistry, live?: LiveRegistry) {
     SignalResolver.#closedWs.add(ws);
     const roomCtxMap = SignalResolver.#liveWsPubsubRoomCtx.get(ws);
-    const contexts = [...(roomCtxMap?.values() ?? []), ...(SignalResolver.#liveWsMessageCtx.get(ws) ?? [])];
+    const rooms = [...(roomCtxMap?.values() ?? [])];
+    const kept = SignalResolver.#messageCleanups.get(ws);
     //? Before the cleanup is awaited, so an unsubscribe or an auth recheck still running finds no room left to leave.
     SignalResolver.#liveWsPubsubRoomCtx.delete(ws);
     RoomAdmission.release(ws, roomCtxMap?.keys() ?? []);
-    SignalResolver.#liveWsMessageCtx.delete(ws);
-    await SignalResolver.#runLifecycleHandlers(contexts, ["unsubscribe", "disconnect"]);
+    SignalResolver.#messageCleanups.delete(ws);
+    await SignalResolver.#runLifecycleHandlers(rooms, ["unsubscribe", "disconnect"], kept);
     // The routing table must hear about a close too: a room nobody is in still costs an evaluation on every write.
     for (const roomId of roomCtxMap?.keys() ?? []) SignalResolver.#leaveRoom(roomId, live);
 
