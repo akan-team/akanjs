@@ -98,6 +98,15 @@ export class HttpClient {
   abort(reason?: unknown) {
     this.#sent.abort(reason);
   }
+  //? A call aimed at another server by name has nothing to do with the one the app leaves: a sign-in there goes on.
+  #leftSignal({ baseUrl }: FetchOptions): AbortSignal | null {
+    if (!baseUrl) return this.#sent.signal;
+    try {
+      return new URL(baseUrl).origin === new URL(this.baseUrl).origin ? this.#sent.signal : null;
+    } catch {
+      return this.#sent.signal;
+    }
+  }
   /** The budget every call that names none takes. `false` waits as long as the runtime will. */
   setTimeout(timeout?: number | false) {
     this.#timeout = timeout;
@@ -207,7 +216,7 @@ export class HttpClient {
       ...(sent ? { method: sent.method, body } : {}),
       headers: this.#makeHeaders({ ...headers, Accept: "application/json, */*" }, options),
     };
-    const joined = AbortSignals.join([options.signal, this.#sent.signal]);
+    const joined = AbortSignals.join([options.signal, this.#leftSignal(options)]);
     if (sent) EarlyReadsSlot.get()?.drop();
     const deadline = this.#deadlineOf(init, options);
     const retry = sent ? null : (options.retry ?? this.#retry) || null;
@@ -298,7 +307,7 @@ export class HttpClient {
         : undefined;
     //? The budget is the call's, not each try's: every try and every wait between them share one deadline.
     const deadline = this.#deadlineOf(init, options);
-    const joined = AbortSignals.join([options.signal, this.#sent.signal]);
+    const joined = AbortSignals.join([options.signal, this.#leftSignal(options)]);
     const { signal } = joined;
     const early = EarlyReadsSlot.get();
     if (mutation) early?.drop();

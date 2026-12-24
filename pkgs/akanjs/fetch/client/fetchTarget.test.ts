@@ -75,6 +75,21 @@ describe("HttpClient.abort", () => {
     expect(requests.map(({ url }) => url)).toEqual(["https://hub.example/api/me", "https://hub.example/api/feed"]);
     expect(AbortSignals.isAbort(reason)).toBe(true);
   });
+
+  test("leaves a call that names another server alone", async () => {
+    hangingRequests();
+    const client = new HttpClient("https://hub.example/api");
+    const caller = new AbortController();
+    const ended: string[] = [];
+    const calls = ["https://acme.hub.example/api", "https://hub.example/other"].map((baseUrl) =>
+      client.get("/me", { baseUrl, signal: caller.signal }).catch(() => ended.push(baseUrl)),
+    );
+    client.abort();
+    await calls[1];
+    expect(ended).toEqual(["https://hub.example/other"]);
+    caller.abort();
+    await calls[0];
+  });
 });
 
 describe("WsClient.retarget", () => {
