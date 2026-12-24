@@ -940,6 +940,8 @@ describe("the account of every tab", () => {
       CookieModule,
       CookieModule,
     ];
+    //? Tabs load it when one first tells: on a busy machine that alone outlasts the wait below.
+    await import("./tabAccount");
     acting.initAuth();
     other.initAuth();
     const moved: number[] = [];

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createDocumentQueryHelper, type DocumentQuery, DocumentSchema } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../../test/conformance";
+import { sqliteSince } from "../../../../test/sqliteSince";
 import { InsightQuery } from "../../insightQuery";
 import { queryPlanOf, sentQueries } from "../sentStatements.fixture";
 import { SqlDocumentStore } from "../SqlDocumentStore";
@@ -246,7 +247,9 @@ for (const kind of kinds)
       expect(await sideTables(driver)).toEqual([]);
       if (kind === "sqlite") {
         const sent = await sentQueries(driver, async () => await store.count({ org: "o", tags: "all" }));
-        expect(await queryPlanOf(driver, sent.at(-1) ?? { sql: "", params: [] })).toContain("COVERING INDEX riding");
+        expect(await queryPlanOf(driver, sent.at(-1) ?? { sql: "", params: [] })).toContain(
+          sqliteSince("3.46.0") ? "COVERING INDEX riding" : "INDEX riding",
+        );
       }
     });
 

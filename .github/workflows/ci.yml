@@ -83,9 +83,9 @@ jobs:
       - name: Dependency audit
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance && bun run audit:deps
-      - name: Helm chart
+      - name: Helm chart and the deploy pipeline
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/chart
+        run: bun test --isolate ./infra/test/chart ./infra/test/pipeline
       - if: ${{ !cancelled() }}
         run: bun run buildAkan
       - name: Generated agent files match their sources
