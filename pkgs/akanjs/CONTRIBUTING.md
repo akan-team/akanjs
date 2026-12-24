@@ -145,6 +145,10 @@ other, since entering it is what lets a run publish, and each package's trusted 
 - Under `server/`, `service/` and `signal/`, fail with an `AkanError` subclass carrying a code a caller can branch on,
   never a bare `Error`. `akan lint` fails when the package's total of bare `Error`s, held in `akan.baseline.json`,
   grows, and `bun run error:codes` regenerates the error-code reference a code change touches.
+- A test waits for what it checks, with `until` of `akanjs/test` or a promise the code settles, not for a fixed moment:
+  a busy runner is slower, and a timer on Windows ticks every 15.6 ms. `bun lint` reports a wait of up to 50 ms before
+  something is expected. The places from before the rule are recorded per file in `infra/lint/fixedWaits.json`;
+  `bun infra/lint/recordFixedWaits.ts` lowers them.
 
 ## Reporting Issues
 

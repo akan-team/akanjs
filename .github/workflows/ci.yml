@@ -80,6 +80,9 @@ jobs:
       - name: Lint, with the rules that need types
         if: ${{ !cancelled() }}
         run: bun lint --no-script --type-aware --quiet -f github .
+      - name: Fixed waits in tests only shrink
+        if: ${{ !cancelled() }}
+        run: bun test --isolate ./infra/lint
       - name: Dependency audit
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance && bun run audit:deps
