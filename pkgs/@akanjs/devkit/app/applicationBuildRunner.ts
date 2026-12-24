@@ -23,6 +23,7 @@ import {
 import { BuildMetafile } from "../frontendBuild/buildMetafile";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
+import { DateLocales } from "../transforms/dateLocales";
 import { RouteRuntimeCosts, type RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
@@ -547,7 +548,7 @@ export class ApplicationBuildRunner {
   }
 
   async #buildBackend() {
-    const { externalLibs, web, baseDevEnv, branches } = await this.#app.getConfig();
+    const { externalLibs, web, baseDevEnv, branches, i18n } = await this.#app.getConfig();
     const backendEntryPoints = [`${this.#app.cwdPath}/main.ts`, `${this.#app.cwdPath}/server.ts`];
     for (const entrypoint of backendEntryPoints) {
       if (!(await Bun.file(entrypoint).exists())) throw new Error(`Backend entrypoint not found: ${entrypoint}`);
@@ -562,11 +563,12 @@ export class ApplicationBuildRunner {
         "process.env.NODE_ENV": JSON.stringify("production"),
         [`process.env.${EnvProfile.carriedKey}`]: JSON.stringify(EnvProfile.format(this.#envProfiles)),
       },
+      plugins: [DateLocales.plugin(i18n.locales)],
     } satisfies Omit<Bun.BuildConfig, "entrypoints">;
     const serverEnvPlugin = this.#serverEnvPlugin(baseDevEnv.env, branches);
     const backendConfig = {
       ...sharedConfig,
-      plugins: [this.#createExternalSpecifiersPlugin(externalLibs), serverEnvPlugin],
+      plugins: [...sharedConfig.plugins, this.#createExternalSpecifiersPlugin(externalLibs), serverEnvPlugin],
     };
     const buildEnvResult = await this.#buildOrThrow("build-env", {
       ...sharedConfig,

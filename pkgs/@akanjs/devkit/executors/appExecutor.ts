@@ -15,6 +15,7 @@ import { AkanAppConfig, AkanWorkers } from "../akanConfig";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import type { RouteSourceInfo } from "../routeAnalysis/routeSourceValidator";
+import { DateLocales } from "../transforms/dateLocales";
 import { FileSys } from "../util/fileSys";
 import { BuildLock } from "../workspace/buildLock";
 import { DevEnv } from "../workspace/devEnv";
@@ -198,6 +199,8 @@ export class AppExecutor extends SysExecutor {
     const akanConfig = await this.getConfig();
     const { env } = published ?? (await this.publishCommandEnv(type));
     if (this.hasScanInfo()) AkanWorkers.publish(await this.selectWorkers());
+    const dateNotice = DateLocales.notice(akanConfig.i18n.locales);
+    if (dateNotice) this.logger.warn(dateNotice);
     if (type === "build") {
       //* `scanSync` read the route set unfiltered; drop the cache so build phases re-read it without dev-only routes.
       this.#excludeDevOnlyPages = true;
