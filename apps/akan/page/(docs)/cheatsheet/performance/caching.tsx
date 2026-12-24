@@ -356,6 +356,13 @@ keys() · entries() · forEach(fn)`,
           ko: "캐시 상한입니다. 항목 1,000개이며, HTML은 64 MB, RSC payload는 32 MB입니다.",
         }),
       },
+      {
+        name: "…_MAX_BODY_BYTES",
+        desc: l.trans({
+          en: "The largest page a cache stores: 2 MB of HTML. RSC payload has no limit of its own unless this is set.",
+          ko: "캐시가 저장하는 페이지 하나의 최대 크기입니다. HTML은 2 MB이고, RSC payload는 이 값을 정하지 않으면 따로 제한하지 않습니다.",
+        }),
+      },
     ];
 
     const queryFormColumns = [

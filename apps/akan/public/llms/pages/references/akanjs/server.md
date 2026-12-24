@@ -11,6 +11,7 @@
 - akanjs/server (#akanjs-server)
 - AkanApp (#AkanApp)
 - AkanAppOptions (#AkanAppOptions)
+- Operator Variables (#operator-variables)
 - AkanServer Web Surfaces (#AkanServer-web-surfaces)
 - AkanOption (#AkanOption)
 - AkanResponse (#AkanResponse)
@@ -21,6 +22,8 @@
 akanjs/server
 
 AkanServer Web Surfaces
+
+Operator Variables
 
 `akanjs/server` is the server half of Akan: it starts the app, holds the server settings, and sees page loads before the router. Import it only from server files — `main.ts`, `lib/option.ts`, `srvkit/` and `script/`.
 
@@ -195,6 +198,86 @@ Selective Module Boot
 `modules`, `disableModules` and `disableLibs` in depth.
 
 What `openapi: true` serves at `/openapi.json`.
+
+What an operator turns when a server is under load or in trouble. Each is read when the process starts, so a change needs a restart.
+
+Connections And Limits
+
+- AKAN_IDLE_TIMEOUT (0–255 seconds, default 120): Closes a connection on which nothing was sent this long, an open stream too. `0` never closes one.
+
+- AKAN_WS_IDLE_TIMEOUT (0–255 seconds, default 120): Closes a WebSocket whose other end has not even answered a ping this long.
+
+- AKAN_MAX_WEBSOCKETS (number): Most WebSockets a gateway holds at once. The next one gets 503.
+
+- AKAN_MAX_WEBSOCKETS_PER_IP (number): The same for one address. The next one gets 429.
+
+- AKAN_LIVE_ROOMS_PER_SOCKET (number | off, default 256): Most rooms one WebSocket may join. The next subscribe is refused with 429, as for the two below.
+
+- AKAN_LIVE_ROOMS_PER_CALLER (number | off, default 2000): Most rooms one account, or one address without an account, may join on a server.
+
+- AKAN_LIVE_ROOMS_PER_MODEL (number | off, default 50000): Most live rooms of one model that every write has to be tested against, on a server.
+
+- AKAN_RATE_LIMIT (on | off | calls/seconds, default on, off in local): `off` lifts every endpoint budget. `300/60` is the budget of endpoints that declare none.
+
+- AKAN_HTTP_COMPRESS (true | false, default true): `false` leaves compression to the proxy in front.
+
+- AKAN_HSTS (string | off, default max-age=31536000): The `Strict-Transport-Security` header. `off` leaves it out.
+
+Gateway And Shutdown
+
+- AKAN_HEALTH_TIMEOUT_MS (number, default 5000): Restarts a replica that has not answered the gateway this long.
+
+- AKAN_UPSTREAM_WAIT_MS (number, default 5000): How long a request waits for a replica to be ready before it gets 503.
+
+- AKAN_CHILD_SHUTDOWN_WAIT_MS (number, default 30000): How long the gateway waits for its replicas to stop before it kills them.
+
+- AKAN_FATAL_UNHANDLED_REJECTION (0 | 1, default 0): `1` ends the process on an unhandled rejection. Otherwise it is only logged and reported.
+
+Page Worker
+
+The RSC worker of a replica. A replaced one finishes its renders first, unless it no longer answers.
+
+- AKAN_RSC_WORKER_HUNG_SECONDS (number, default 60): Replaces a page worker that has answered nothing this long, such as one stuck in a loop. `0` never does.
+
+- AKAN_RSC_WORKER_MAX_RSS_MB (number, default 55% of the container, AKAN_RSC_WORKER_MAX_RSS=512mb): Replaces a page worker at this memory. The default is shared by the workers of all replicas, 256 MB each at least.
+
+- AKAN_RSC_WORKER_MAX_RENDER_COUNT (number): Replaces a page worker after this many renders.
+
+- AKAN_RSC_WORKER_MAX_ROUTE_MODULES (number): Replaces a page worker once it has loaded this many route files.
+
+- AKAN_RSC_WORKER_RECYCLE_GRACE_MS (number, default 5000): How long a busy worker over a limit goes on before its replacement starts.
+
+- AKAN_SSR_WAIT_FOR_ALL_READY (0 | 1, default 0): `1` sends a page once all of it is rendered instead of streaming it.
+
+Snapshots And The Ops Channel
+
+- AKAN_OPS_PUBLIC_KEY (Ed25519 public key): Opens `/_akan/ops/*` for snapshots and migrations to calls signed with its private key. Unset, it is closed.
+
+- AKAN_OPS_INSTANCE (string): Names this instance, so a token made for it works on no other instance of the app.
+
+- AKAN_OPS_SNAPSHOT_DIR (string, default snapshots/ beside the database): Where snapshots are written.
+
+- AKAN_OPS_SNAPSHOT_KEEP (number, default 2): How many snapshots stay in that folder.
+
+- AKAN_OPS_SNAPSHOT_FILE_MODE (octal, default 600): The file mode of a snapshot.
+
+- AKAN_BACKUP_RECIPIENT (age recipient): Encrypts each snapshot for this key. Without it a snapshot is refused outside `local`.
+
+- AKAN_BACKUP_PLAINTEXT (0 | 1, default 0): `1` allows a snapshot that is not encrypted.
+
+- AKAN_BACKUP_IDENTITY_FILE (string): The age identity file `bun main.js ops restore` decrypts with.
+
+Logging Variables
+
+Levels, formats, files and the log stream.
+
+Page Cache
+
+How long pages are kept, which ones, and how much memory they take.
+
+Memory And Replicas
+
+How much memory a container needs.
 
 Besides its API, an app serves up to two web surfaces: SSR pages, and the CSR bundle the mobile app ships. The build decides which exist; at runtime you can only turn them off.
 

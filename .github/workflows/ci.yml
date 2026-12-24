@@ -455,6 +455,8 @@ jobs:
         run: |
           bun apps/akan/script/checkDocsWords.ts
           bun apps/akan/script/checkDocsTables.ts
+      - name: Hold every variable the server reads to a docs page or the list of internal ones
+        run: bun apps/akan/script/checkDocsEnv.ts
       - name: Report release names no docs page mentions
         run: bun apps/akan/script/checkDocsNames.ts
       - name: Keep native core off a page drawing the synced shared lib

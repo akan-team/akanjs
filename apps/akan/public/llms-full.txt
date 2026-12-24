@@ -1836,6 +1836,7 @@ Headings:
 - akanjs/server
 - AkanApp
 - AkanAppOptions
+- Operator Variables
 - AkanServer Web Surfaces
 - AkanOption
 - AkanResponse
@@ -1844,6 +1845,8 @@ Headings:
 akanjs/server
 
 AkanServer Web Surfaces
+
+Operator Variables
 
 `akanjs/server` is the server half of Akan: it starts the app, holds the server settings, and sees page loads before the router. Import it only from server files — `main.ts`, `lib/option.ts`, `srvkit/` and `script/`.
 
@@ -1898,8 +1901,6 @@ File
 - script/migration/*.ts: One data migration per file. — Example: `import { migration } from "akanjs/server";`
 
 AkanApp
-
-`AkanApp` is what `main.ts` starts. It decides how many server processes run, and keeps them running until the container stops.
 
 ## akanjs/signal
 

@@ -175,6 +175,8 @@ The level ladder is trace, verbose, debug, info, warn, error, and three destinat
 
 - AKAN_LOG_MAX_FILES (number, default 100): Keep this many rotated files per process key, such as gateway or child-0.
 
+- AKAN_LOG_FILE_MODE (octal, default 600): The file mode of each log file; 640 lets a log collector's group read it.
+
 - AKAN_LOG_CONTEXT (0 | 1, default 1): Tags each call's records with traceId, endpoint and origin; independent of AKAN_TRACE.
 
 - AKAN_LOG_STREAM (0 | 1, default 0): 1 forwards child records to the gateway always, not only while akan logs or .tail listens.
@@ -310,6 +312,8 @@ Two replicas and the gateway
 Give one replica a limit of 1 GB, and more when many pages render at once: each one in progress adds 4 to 7 MB.
 
 The replica count decides most of the memory: each further replica adds about 400 MB. Add one when the CPU is busy, not to be safe.
+
+A page worker is replaced before the container runs out of memory. The workers of all replicas share 55% of it; `AKAN_RSC_WORKER_MAX_RSS_MB` sets a limit for each instead.
 
 Memory that stays high right after a burst is not a leak. It falls once requests stop; watch the level it returns to.
 
