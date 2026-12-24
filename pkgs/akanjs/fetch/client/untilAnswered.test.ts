@@ -83,7 +83,7 @@ describe("a read a page makes by itself, sent until it is answered", () => {
     drawing(0);
     answersAt(Number.POSITIVE_INFINITY, () => Response.json("never"));
     const { times, ended } = await sentAt(250_000);
-    expect(times).toEqual([0, 1, 3, 7, 15, 31, 63, 123, 183, 243]);
+    expect(times).toEqual([0, 1, 3, 7, 15, 31, 63, 103, 143, 183, 223]);
     expect(ended).toBe("still asking");
   });
 
@@ -198,18 +198,9 @@ describe("a read a page makes by itself, sent until it is answered", () => {
     expect(network).not.toHaveBeenCalled();
   });
 
-  test("is no policy of a write, nor of a server that renders", async () => {
+  test("is no policy of a write", async () => {
     answersAt(Number.POSITIVE_INFINITY, () => Response.json("never"));
     await expect(calls.ack(quiet)).rejects.toMatchObject({ error: "base.error.serverUnreachable" });
     expect(network).toHaveBeenCalledTimes(1);
-
-    const { window: page } = globalThis;
-    Reflect.deleteProperty(globalThis, "window");
-    try {
-      await expect(calls.badge(quiet)).rejects.toMatchObject({ error: "base.error.serverUnreachable" });
-    } finally {
-      Object.assign(globalThis, { window: page });
-    }
-    expect(network).toHaveBeenCalledTimes(2);
   });
 });

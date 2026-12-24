@@ -9,11 +9,13 @@ never reaches the caller, and a refusal such as a 403 still does.
 
 A server that is reached but too slow is not asked without end, since it goes on with every read it was sent. The second
 try waits 30 seconds for its answer and the third 60, or as long as the endpoint's `timeout` if that is longer, with ten
-and twenty seconds at the most between them. After the third the caller gets `base.error.gatewayTimeout`, also when the
-app itself answered it. Every wait is partly drawn at random, so tabs dropped together do not come back in step.
+to thirty seconds between them. After the third the caller gets `base.error.gatewayTimeout`, also when the app itself
+answered it. Every wait is partly drawn at random, so tabs dropped together do not come back in step.
 
-A mutation, a stream and a call outside a browser ignore the policy. `untilAnswered` in `@libs/util/common` is the same
-one, ready to spread.
+Only a page asks without end. Without a `window`, as in a worker, a script or a store test, the read has six tries within
+the call's own `timeout`, or those of the `retry` its caller or client names; while a page renders on the server it is
+sent once, since a visitor waits for it. A mutation and a stream ignore the policy. `untilAnswered` in
+`@libs/util/common` is the same one, ready to spread.
 
 The framework's own background reads use it: a live list catching up after its socket dropped, a list read again on
 mount because it had gone stale, and the poll of a file still uploading. A live list whose catch-up was given up is read
@@ -23,4 +25,4 @@ app look again for a new web bundle it could not ask for; one that fails to down
 `useInterval` leaves out a turn while the promise its callback returned last is still pending, so a poll on a slow line
 does not pile up. A callback that returns nothing runs every turn, as before.
 
-API-compatible: `FetchPolicy` and the options of `HttpClient`'s calls gain the optional `untilAnswered`.
+API-compatible: `FetchPolicy` gains the optional `untilAnswered`.

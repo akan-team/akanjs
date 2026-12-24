@@ -51,8 +51,9 @@ export interface FetchPolicy<_Returns = unknown> {
    * reach is asked until it answers, a minute apart at the most and sooner when the line is back or the tab is shown. One
    * that is too slow gets 15, 30, then 60 seconds, or its declared `timeout` if that is longer, and the third late answer
    * rejects with `base.error.gatewayTimeout`; a refusal rejects at once. `signal` ends it. `retry` changes the first
-   * limit and the waits for a server out of reach, and its `attempts` count every try. A mutation, a stream and a call
-   * outside a browser ignore it.
+   * limit and the waits for a server out of reach, and its `attempts` count every try. Outside a page it is six tries
+   * within the call's own `timeout` unless `retry` says otherwise, and one while a page renders, whose visitor waits. A
+   * mutation and a stream ignore it.
    */
   untilAnswered?: boolean;
   /** Sent as `Idempotency-Key` on a mutation: a server that already ran it with this key answers that run's result. */
