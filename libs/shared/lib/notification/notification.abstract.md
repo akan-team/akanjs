@@ -14,6 +14,10 @@
 - `push()` 는 Notification 문서를 만들지 않는다. 채팅 한 건마다 수신자 수만큼 행을 쓰는 일을 피하고,
   안 읽은 것은 이미 `channelMember.unreadNum` 이 들고 있다. 문서 생성은 관리자 작성분
   (`sendPushNotification`)에만 남는다.
+- APNs 와 FCM 이 "바쁘다"고 답하거나 연결이 열리지 않은 푸시만 7초 안에 세 번까지 다시 보낸다(`ApnsClient`, `FcmClient`).
+  닿았을 수도 있는 APNs 푸시는 다시 보내지 않고, 그사이 같은 `tag` 의 새 알림이 나간 기기에도 보내지 않는다.
+- iOS 앱 아이콘 숫자는 서버가 정한다. 아이콘은 마지막 푸시가 적은 숫자를 그대로 둔다. 앱이 `useBadgeCounter` 로 사용자별
+  숫자를 세는 함수를 넘기면 `push()` 는 iPhone 마다 주인의 숫자를 싣고, `syncBadgeOfUser` 는 알림 없이 숫자만 보낸다.
 - 공용 라이브러리는 한국어 문구를 들 수 없으므로 `contentKey` 로 자기 모듈 딕셔너리를 가리킨다.
   해석 로케일은 앱의 `defaultLocale` 이다 — 사용자별 로케일 필드는 아직 없다.
 - 알림 기록은 받는 사람(`userId`)을 담고 그 필드는 secret 이 아니다. 그래서 슬라이스 `get` 은 `Admin` 이다.
