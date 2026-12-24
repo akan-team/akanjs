@@ -38,7 +38,7 @@ The Rust crates linked into the desktop library, with the license each declares:
 | [field-offset](https://github.com/Diggsey/rust-field-offset) | 0.3.6 | MIT OR Apache-2.0 |  |  | ✓ |
 | [foreign-types](https://github.com/sfackler/foreign-types) | 0.5.0 | MIT/Apache-2.0 | ✓ |  |  |
 | [foreign-types-shared](https://github.com/sfackler/foreign-types) | 0.3.1 | MIT/Apache-2.0 | ✓ |  |  |
-| [form_urlencoded](https://github.com/servo/rust-url) | 1.2.2 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
+| [form_urlencoded](https://github.com/servo/rust-url) | 1.2.3 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [futures-channel](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |  |  | ✓ |
 | [futures-core](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |  |  | ✓ |
 | [futures-executor](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |  |  | ✓ |
@@ -110,7 +110,7 @@ The Rust crates linked into the desktop library, with the license each declares:
 | [time-core](https://github.com/time-rs/time) | 0.1.9 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [tinystr](https://github.com/unicode-org/icu4x) | 0.8.4 | Unicode-3.0 | ✓ | ✓ | ✓ |
 | [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) | 1.13.3 | MIT OR Apache-2.0 |  | ✓ |  |
-| [url](https://github.com/servo/rust-url) | 2.5.8 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
+| [url](https://github.com/servo/rust-url) | 2.5.9 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [utf8_iter](https://github.com/hsivonen/utf8_iter) | 1.0.4 | Apache-2.0 OR MIT | ✓ | ✓ | ✓ |
 | [webkit2gtk](https://github.com/tauri-apps/webkit2gtk-rs) | 2.0.2 | MIT |  |  | ✓ |
 | [webkit2gtk-sys](https://github.com/tauri-apps/webkit2gtk-rs) | 2.0.2 | MIT |  |  | ✓ |
