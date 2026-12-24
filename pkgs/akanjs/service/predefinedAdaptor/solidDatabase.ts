@@ -14,6 +14,7 @@ export type SolidAttempt<T> = (db: Database, now: number) => T;
 export class SolidDatabase {
   //? In `busyTimeoutMs`: replicas that start together prepare the file one after another.
   static readonly #openPatience = 8;
+  static readonly #closeWaitMs = 1000;
   readonly #db: Database;
   readonly #line: SqliteWriteLine;
 
@@ -82,7 +83,7 @@ export class SolidDatabase {
   }
 
   async close() {
-    await LoopTurn.quiet();
+    await LoopTurn.quiet(SolidDatabase.#closeWaitMs);
     this.#db.run("PRAGMA wal_checkpoint(TRUNCATE)");
     this.#db.close();
   }

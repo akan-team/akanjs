@@ -187,5 +187,19 @@ describe.each([{ memory: false }, { memory: true }])(
       await driver.close();
       expect(await chain).toBe(5);
     });
+
+    test("closes the database once the open transaction is done, though that waits for something else", async () => {
+      const begun = Promise.withResolvers<void>();
+      const saved = driver.database.transaction(async () => {
+        await store.update(idOf(0), { rank: 1 });
+        begun.resolve();
+        await Bun.sleep(30);
+        await store.update(idOf(1), { rank: 2 });
+        return ((await store.pickById(idOf(1))) as HeldDocument).rank;
+      });
+      await begun.promise;
+      await driver.close();
+      expect(await saved).toBe(2);
+    });
   },
 );

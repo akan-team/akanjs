@@ -64,6 +64,8 @@ export class SqliteDatabase
   readonly dialect = new SqliteDialect();
   static readonly #begin = StatementProbe.fixed("BEGIN IMMEDIATE");
   static readonly #commit = StatementProbe.fixed("COMMIT");
+  //? What a long run still writes is lost past it, and a run without end takes this much of the 30 s a stop may last.
+  static readonly #closeWaitMs = 10_000;
   #db!: Database;
   #reader: Database | null = null;
   #isReaderBehind = false;
@@ -150,7 +152,7 @@ export class SqliteDatabase
     this.scheduler.unregisterCron(OPTIMIZE_CRON_KEY);
     this.scheduler.unregisterInterval(RETRY_INTERVAL_KEY);
     await this.#stores.settle();
-    await LoopTurn.quiet();
+    await LoopTurn.quiet(SqliteDatabase.#closeWaitMs, () => !!this.#line?.turn());
     this.#reader?.close();
     this.#plans?.close();
     this.#db?.run("PRAGMA wal_checkpoint(TRUNCATE)");

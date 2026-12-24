@@ -52,7 +52,6 @@ export class LoopTurn {
   static readonly #isInterleaved = process.env.NODE_ENV === "test" && process.env.AKAN_TEST_INTERLEAVE === "1";
   static readonly #callsAtMost = 1000;
   static readonly #pieceOf = 64;
-  static readonly #closeWaitMs = 1000;
 
   /** What `work` waits for before it runs, or `null` when it may run now. `isInTransaction` is asked only when it is late. */
   static before(work: LoopWork, isInTransaction?: () => boolean): Promise<void> | null {
@@ -76,12 +75,14 @@ export class LoopTurn {
   }
 
   /**
-   * Resolves once nobody waits any more, for whoever closes the database they asked. A caller that goes on for longer
-   * than a second is left behind.
+   * Resolves once nobody waits any more and `isBusy` is over, for whoever closes the database they asked. A caller that
+   * goes on for longer than `withinMs` is left behind.
    */
-  static async quiet() {
-    for (const end = performance.now() + LoopTurn.#closeWaitMs; loop.held > 0 && performance.now() < end;)
-      await new Promise<void>((resolve) => setImmediate(resolve));
+  static async quiet(withinMs: number, isBusy: () => boolean = () => false) {
+    for (const end = performance.now() + withinMs; performance.now() < end;)
+      if (loop.held > 0) await new Promise<void>((resolve) => setImmediate(resolve));
+      else if (isBusy()) await Bun.sleep(1);
+      else return;
   }
 
   static #held(wait: (goOn: () => void) => void) {
