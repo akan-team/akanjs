@@ -11,6 +11,8 @@ interface LoopState {
   ahead: number;
   /** Calls to `#resumeNext` on their way. */
   calls: number;
+  /** Callers told to wait who have not gone on yet. */
+  held: number;
 }
 
 // Pinned to `process`, as the statement probe is: the app bundle and the framework runtime may each load this file.
@@ -23,6 +25,7 @@ pinned.__akanLoopTurn ??= {
   transactions: [],
   ahead: 0,
   calls: 0,
+  held: 0,
 };
 const loop = pinned.__akanLoopTurn;
 
@@ -49,10 +52,11 @@ export class LoopTurn {
   static readonly #isInterleaved = process.env.NODE_ENV === "test" && process.env.AKAN_TEST_INTERLEAVE === "1";
   static readonly #callsAtMost = 1000;
   static readonly #pieceOf = 64;
+  static readonly #closeWaitMs = 1000;
 
   /** What `work` waits for before it runs, or `null` when it may run now. `isInTransaction` is asked only when it is late. */
   static before(work: LoopWork, isInTransaction?: () => boolean): Promise<void> | null {
-    if (LoopTurn.#isInterleaved) return new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+    if (LoopTurn.#isInterleaved) return LoopTurn.#held((goOn) => setImmediate(() => setImmediate(goOn)));
     const now = performance.now();
     if (!loop.isMarked) {
       if (Math.abs(now - loop.since) >= LoopTurn.#markEveryMs) LoopTurn.#mark(now);
@@ -62,13 +66,32 @@ export class LoopTurn {
     if (!isShared && now - loop.since < LoopTurn.#limitMs[work]) return null;
     const isOpen = isInTransaction?.() ?? false;
     if (isOpen && now - loop.since < LoopTurn.#limitMs.transaction) return null;
-    return new Promise<void>((resolve) => {
-      (isOpen ? loop.transactions : loop.waiting).push(resolve);
+    return LoopTurn.#held((goOn) => {
+      (isOpen ? loop.transactions : loop.waiting).push(goOn);
       if (loop.calls >= LoopTurn.#callsAtMost) return;
       loop.calls++;
       //? Twice: Bun runs an immediate asked for from a timer or a file read before it looks at its sockets again.
       setImmediate(() => setImmediate(LoopTurn.#resumeNext));
     });
+  }
+
+  /**
+   * Resolves once nobody waits any more, for whoever closes the database they asked. A caller that goes on for longer
+   * than a second is left behind.
+   */
+  static async quiet() {
+    for (const end = performance.now() + LoopTurn.#closeWaitMs; loop.held > 0 && performance.now() < end;)
+      await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+
+  static #held(wait: (goOn: () => void) => void) {
+    loop.held++;
+    return new Promise<void>((resolve) =>
+      wait(() => {
+        loop.held--;
+        resolve();
+      }),
+    );
   }
 
   /** `items.map(each)`, where a long list that was read already is waited for in between. */
