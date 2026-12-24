@@ -1,5 +1,6 @@
 import { type CacheAdaptor, CacheAdaptorRole, DatabaseUnavailableError, EndpointCacheKeys } from "akanjs/service";
 import dayjs from "dayjs";
+import { EndpointCacheBudget } from "./endpointCacheBudget";
 import type { EndpointInfo } from "./endpointInfo";
 import type { SignalContext } from "./signalContext";
 import { TaggedJson } from "./TaggedJson";
@@ -134,6 +135,8 @@ export class EndpointCache {
     try {
       // Capped at the generation's life: an entry outliving its token is stored but no read can reach it.
       const lifeMs = Math.min(ttl, EndpointCacheKeys.generationTtlMs);
+      const answer = { endpoint: context.key, key, serialized, lifeMs };
+      if (!(await EndpointCacheBudget.admits(cache, answer, context.adaptor.logger))) return;
       await cache.setIfAbsent(EndpointCacheKeys.topic, key, serialized, {
         expireAt: dayjs().add(lifeMs, "millisecond"),
       });
