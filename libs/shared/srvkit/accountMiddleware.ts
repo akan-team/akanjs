@@ -1,3 +1,4 @@
+import type { Self } from "@libs/shared/common";
 import { resolveJwt, resolveJwtSecret } from "@libs/util/srvkit";
 import { getEnv } from "akanjs/base";
 import { CookieJar, Logger, readSessionToken } from "akanjs/common";
@@ -11,6 +12,7 @@ import { isAgentToken } from "./agentCall";
 import { isOauthServerClientId } from "./oauthClientRecord";
 import type { OAuthStaticClient } from "./oauthServer";
 import { RevokedSessions } from "./revokedSessions";
+import { SelfSeen } from "./selfSeen";
 import { SigninClient } from "./signinClient";
 import { WebSession } from "./webSession";
 
@@ -96,6 +98,8 @@ export class AccountMiddleware implements Middleware {
           : await resolve();
       const live = account.tokenType === "access" ? await AccountMiddleware.withoutRevoked(account) : null;
       if (live) AccountMiddleware.#assertOnShelf(context, live, oauthClients, offShelfEndpoints);
+      const { self } = (context.origin === "mcp" || isAgentToken(live) ? {} : (live ?? {})) as { self?: Partial<Self> };
+      if (self?.id && !self.removedAt) SelfSeen.note(self.id);
       const caller = live ?? ({ appName, environment } as Account);
       try {
         SigninClient.remember(caller, req.headers, context.getClientIp());

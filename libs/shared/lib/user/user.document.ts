@@ -10,6 +10,7 @@ import {
   revokeRefreshSessionsBut,
   rotateRefreshSession,
   type RotateRefreshSessionOptions,
+  SelfSeen,
   SignChallenge,
   SignCode,
   type SigninDevice,
@@ -124,9 +125,17 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     schema.index({ removedAt: 1, phone: 1, createdAt: 1 }, { name: "user_phone" });
     schema.index({ removedAt: 1, accountId: 1, createdAt: 1 }, { name: "user_accountId_createdAt" });
     schema.index({ removedAt: 1, nickname: 1, status: 1, createdAt: 1 }, { name: "user_nickname_createdAt" });
+    schema.index({ removedAt: 1, status: 1, createdAt: 1 }, { name: "user_status_createdAt" });
+    schema.index({ removedAt: 1, lastLoginAt: -1 }, { name: "user_lastLoginAt" });
     schema.pre<User>("save", function (next) {
       if (this.isModified("images")) this.imageNum = this.images.length;
     });
+  }
+  // Not a change of the row: `updatedAt` stays, and another server that saw the person a moment ago has it already.
+  async markSeen(userId: string) {
+    const [now, quietSince] = [dayjs(), dayjs().subtract(SelfSeen.quietMs)];
+    const isDue = { id: userId, lastLoginAt: documentQueryHelper.lt(quietSince.toDate()) };
+    await this.User.updateOne(isDue, { lastLoginAt: now }, { touch: false });
   }
   async getActiveUser(userId: string) {
     const user = await this.User.pickById(userId);

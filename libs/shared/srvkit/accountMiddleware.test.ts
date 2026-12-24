@@ -8,6 +8,7 @@ import type { ModulesOptions } from "../lib/option";
 import { AccountMiddleware } from "./accountMiddleware";
 import { Every } from "./guards";
 import { RevokedSessions } from "./revokedSessions";
+import { SelfSeen } from "./selfSeen";
 import { SigninClient } from "./signinClient";
 import { WebSession } from "./webSession";
 
@@ -110,6 +111,25 @@ describe("AccountMiddleware", () => {
       expect(resolve).toHaveBeenCalledTimes(3);
     } finally {
       resolve.mockRestore();
+    }
+  });
+
+  test("a member's own call notes them as here, and an agent's on their behalf does not", async () => {
+    const seen: string[] = [];
+    SelfSeen.use(async (userId) => void seen.push(userId));
+    try {
+      await oauthCall("dcr_agent", { mcp: true }, { origin: "mcp" });
+      await Bun.sleep(0);
+      expect(seen).toEqual([]);
+      const { appName, environment } = getEnv();
+      const claims = { appName, environment, tokenType: "access", sid: "s", self: { id: "u" } };
+      const jwt = await utilSrvkit.jwtSign(claims, jwtSecret, { expiresAt: dayjs().add(1, "hour") });
+      await httpCall({ authorization: `Bearer ${jwt}` });
+      await httpCall({ authorization: `Bearer ${jwt}` });
+      await Bun.sleep(0);
+      expect(seen).toEqual(["u"]);
+    } finally {
+      SelfSeen.use(null);
     }
   });
 

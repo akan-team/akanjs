@@ -9,6 +9,7 @@ import {
   type RenewedSession,
   RevokedSessions,
   type RotateRefreshSessionOptions,
+  SelfSeen,
   type SessionAttemptIds,
   type SessionRefreshTokens,
   SigninClient,
@@ -49,6 +50,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   signupPolicy: use<option.SignupPolicy>(),
 })) {
   override onInit() {
+    SelfSeen.use(async (userId) => await this.userModel.markSeen(userId));
     PageSession.use((refreshTokens, attemptIds) => this.renewPageSession(refreshTokens, attemptIds));
   }
   override async _postRemove(user: db.User) {

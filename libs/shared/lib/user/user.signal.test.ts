@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { SsoProvider } from "@libs/shared/srvkit";
+import { SelfSeen, SsoProvider } from "@libs/shared/srvkit";
 import { hashToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { sessionTokenContract } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { OAuthPkce } from "akanjs/server";
-import { configureSignalTest, getOrSetupSignalTestFetch, sample, until } from "akanjs/test";
+import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, sample, until } from "akanjs/test";
 
 import * as cnst from "../cnst";
 import type * as option from "../option";
@@ -311,6 +311,24 @@ describe("User Credentials", () => {
     await adminAgent.fetch.restrictUser(userId, "spam", dayjs().subtract(1, "minute"));
     expect((await fetch.signinWithPassword(accountId, password)).jwt).toBeTruthy();
     expect((await fetch.user(userId)).status).toBe("active");
+  });
+
+  it("tells when a member was last here, which the active-user counts read", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const { userModel } = getLiveService<srv.UserService>("user");
+    const longAgo = dayjs().subtract(40, "day");
+    await userModel.User.updateOne({ id: agent.user.id }, { lastLoginAt: longAgo });
+    const { updatedAt } = await userModel.getUser(agent.user.id);
+    const isHere = async () => await userModel.existsByLoginAt(dayjs().subtract(1, "hour"), undefined, ["active"]);
+    await userModel.User.updateMany({ id: { ne: agent.user.id } }, { lastLoginAt: longAgo });
+    expect(await isHere()).toBeFalsy();
+
+    SelfSeen.use(async (userId) => await userModel.markSeen(userId));
+    await agent.fetch.myAccountId();
+    await until(isHere);
+    const seen = await userModel.getUser(agent.user.id);
+    expect(dayjs().diff(seen.lastLoginAt, "minute")).toBe(0);
+    expect(seen.updatedAt.valueOf()).toBe(updatedAt.valueOf());
   });
 
   it("stops an access token at once when its session signs out", async () => {
