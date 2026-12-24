@@ -1,6 +1,7 @@
 import { createElement, type ReactNode, startTransition, type Usable, use, useLayoutEffect, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { createFromReadableStream } from "react-server-dom-webpack/client.browser";
+import { AkanError } from "../../base/akanError";
 import { csrLocation } from "../../client/csrLocation";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
