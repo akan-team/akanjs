@@ -5,8 +5,7 @@ import {
   type MergeAllKeyOfTypes,
   type MergeAllTypes,
   STATE_DERIVED_META,
-  STATE_INIT_META,
-  STATE_META,
+  type STATE_META,
 } from "akanjs/base";
 import { attachAgentic } from "./agentic/attachAgentic";
 import { isPostSetHook, ownPostSetHook } from "./postSetHook";
@@ -14,6 +13,7 @@ import type { RootStoreCls } from "./rootStore";
 import type { StoreCls } from "./store";
 import { StoreDeclarationError } from "./storeDeclarationError";
 import { StoreInstance } from "./storeInstance";
+import { type MergedStore, StoreLayers } from "./storeLayers";
 import { StoreNameClash } from "./storeNameClash";
 import { UnknownPostSetHook } from "./unknownPostSetHook";
 
@@ -25,8 +25,6 @@ import type { SetGet } from "./types";
 import type { WithSelectors } from "./withSelector";
 
 const STORE_REGISTRY_KEY = Symbol.for("akanjs.store.registry");
-const STORE_PARTS = Symbol.for("akanjs.store.parts");
-type MergedStore = StoreCls | RootStoreCls;
 
 interface StoreRegistryState {
   instance: StoreInstance;
@@ -50,10 +48,12 @@ export class StoreRegistry {
     return StoreRegistry.#state.instance;
   }
   static register<StrCls extends StoreCls>(store: StrCls): StrCls {
-    const parentStore = Object.getPrototypeOf(store) as StoreCls | null;
-    const actions = { ...(parentStore?.[ACTION_META] ?? {}) };
+    const silentKeys = StoreRegistry.#silentKeysOf(store);
+    const declared = StoreLayers.of(Object.getPrototypeOf(store) as StoreCls | null);
+    const layers = silentKeys.length ? declared.settled() : declared;
+    const actions = { ...layers.own[ACTION_META] };
     // Own methods are stamped here; `store()` stamped the generated ones before this class existed.
-    const owners = { ...(parentStore?.[ACTION_OWNER_META] ?? {}) };
+    const owners = { ...layers.own[ACTION_OWNER_META] };
     Object.entries(Object.getOwnPropertyDescriptors(store.prototype)).forEach(([key, descriptor]) => {
       if (key === "constructor") return;
       if (!descriptor.value || typeof descriptor.value !== "function") return;
@@ -62,13 +62,13 @@ export class StoreRegistry {
         owners[name] = { refName: store.refName };
       }
     });
-    for (const key of StoreRegistry.#silentKeysOf(store)) {
+    for (const key of silentKeys) {
       const owner = owners[key];
       if (owner && key in actions) owners[key] = { ...owner, silent: true };
       else console.warn(`[${store.refName}Store] static silent names ${key}, which is not an action of the store.`);
     }
-    store[ACTION_META] = actions;
-    store[ACTION_OWNER_META] = owners;
+    const own = { ...layers.own, [ACTION_META]: actions, [ACTION_OWNER_META]: owners };
+    new StoreLayers(own, layers.generated).on(store);
     //? A lib's store can register again after the app store extending it, which stays the model's store.
     if (!StoreRegistry.#state.registered.has(store)) StoreRegistry.#state.store.set(store.refName, store);
     StoreRegistry.#state.registered.add(store);
@@ -108,14 +108,10 @@ export class StoreRegistry {
     class RootStore {
       static type = "root";
       static refName = refName;
-      static [STORE_PARTS] = parts;
-      static [STATE_META] = Object.assign({}, ...parts.map((store) => store[STATE_META]));
-      static [STATE_INIT_META] = Object.assign({}, ...parts.map((store) => store[STATE_INIT_META]));
       static [STATE_DERIVED_META] = mergeDerivedMeta(...parts.map((store) => store[STATE_DERIVED_META]));
-      static [ACTION_META] = Object.assign({}, ...parts.map((store) => store[ACTION_META]));
-      static [ACTION_OWNER_META] = Object.assign({}, ...parts.map((store) => store[ACTION_OWNER_META] ?? {}));
       static slice: { [key: string]: { [key: string]: SerializedSlice } } = {};
     }
+    StoreLayers.keepParts(RootStore, parts);
     parts.forEach((store) => {
       if (store.type === "root") Object.assign(RootStore.slice, store.slice);
       else RootStore.slice[store.refName] = store.slice;
@@ -129,9 +125,7 @@ export class StoreRegistry {
   //? 197 stores merged 808. Each is taken once, where it appears last: merged again there, it overwrote everything its
   //? earlier turns had written, so the root that comes out is the same.
   static #partsOf(stores: readonly MergedStore[]): MergedStore[] {
-    const flat = stores.flatMap(
-      (store) => (store as { [STORE_PARTS]?: readonly MergedStore[] })[STORE_PARTS] ?? [store],
-    );
+    const flat = stores.flatMap((store) => StoreLayers.partsOf(store));
     const lastAt = new Map(flat.map((store, idx) => [store, idx]));
     return flat.filter((store, idx) => lastAt.get(store) === idx);
   }
