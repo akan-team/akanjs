@@ -33,8 +33,10 @@ describe.skipIf(process.platform === "win32")("OrphanGroup", () => {
   let leftovers: number[] = [];
 
   afterEach(() => {
-    for (const pid of leftovers) if (alive(pid)) process.kill(pid, "SIGKILL");
-    leftovers = [];
+    for (const pid of leftovers.splice(0))
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {}
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = "";
   });

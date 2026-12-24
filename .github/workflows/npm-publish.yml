@@ -29,6 +29,10 @@ jobs:
     name: Decide what this run publishes
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Reads how the commit's own CI run ended: the one this file calls leaves out three of its jobs.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       channel: ${{ steps.channel.outputs.channel }}
       dry_run: ${{ steps.channel.outputs.dry_run }}
@@ -53,6 +57,8 @@ jobs:
       - name: Refuse a commit that is not a release, before CI runs
         if: steps.channel.outputs.channel == 'stable'
         run: bun run akan check-release
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   ci:
     name: CI

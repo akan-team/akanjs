@@ -1,4 +1,4 @@
-import { afterEach, beforeEach } from "bun:test";
+import { afterEach, beforeEach, spyOn } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -75,6 +75,28 @@ export const createFakeExecutor = <Extra extends object = object>(
     scan: (...args: unknown[]) => Promise<{ name: string }>;
     scanSync: (...args: unknown[]) => Promise<{ name: string }>;
   };
+
+//? Windows can show a child's exit before the last message it sent and before its channel closes.
+export const withExitSeenFirst = async <T>(run: () => Promise<T>): Promise<T> => {
+  type Callback = (...args: never[]) => unknown;
+  const spawn = Bun.spawn;
+  const after = (callback?: Callback) =>
+    callback && ((...args: never[]) => void setTimeout(() => callback(...args), 50));
+  const late = spyOn(Bun, "spawn").mockImplementation(((
+    command: string[],
+    options: { ipc?: Callback; onDisconnect?: Callback },
+  ) =>
+    spawn(command, {
+      ...options,
+      ipc: after(options.ipc),
+      onDisconnect: after(options.onDisconnect),
+    } as Parameters<typeof Bun.spawn>[1])) as typeof Bun.spawn);
+  try {
+    return await run();
+  } finally {
+    late.mockRestore();
+  }
+};
 
 const killedRunMs = 60 * 60_000;
 

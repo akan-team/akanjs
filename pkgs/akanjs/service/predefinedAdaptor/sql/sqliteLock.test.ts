@@ -38,6 +38,9 @@ const longestStall = async (run: () => Promise<unknown>) => {
   return longest;
 };
 
+//? The lock is let go by this same process, so a wait that blocked it would last its whole `busyTimeoutMs`.
+const blockedMs = 1_000;
+
 const journals = ["WAL", "DELETE"] as const;
 
 describe.each(journals)("a SQLite file (%s) another process has locked", (journalMode) => {
@@ -79,21 +82,21 @@ describe.each(journals)("a SQLite file (%s) another process has locked", (journa
       await Promise.all([insert("first"), insertPair("second"), insert("third"), database.setMeta("fourth", "kept")]);
     });
     await held;
-    expect(stall).toBeLessThan(150);
+    expect(stall).toBeLessThan(blockedMs);
     expect(await titles()).toEqual(["first", "second-1", "second-2", "third"]);
     expect(await database.getMeta("fourth")).toBe("kept");
   });
 
   test("refuses what waited past the limit as a 503 that says when to ask again, and writes none of it", async () => {
     await open({ busyTimeoutMs: 100 });
-    const held = other.hold(400);
+    const held = other.hold(1_500);
     const askedAt = performance.now();
     const refused = await Promise.all(
       [insert("one"), insertPair("two"), ...Array.from({ length: 20 }, () => insert("more"))].map(
         async (write) => await write.catch((error: unknown) => error),
       ),
     );
-    expect(performance.now() - askedAt).toBeLessThan(300);
+    expect(performance.now() - askedAt).toBeLessThan(1_000);
     for (const error of refused) {
       expect(DatabaseUnavailableError.is(error, "databaseLocked")).toBe(true);
       expect(error).toMatchObject({ statusCode: 503, data: { seconds: 1 }, cause: { code: "SQLITE_BUSY" } });
@@ -113,7 +116,7 @@ describe.each(journals)("a SQLite file (%s) another process has locked", (journa
       await second.close();
     });
     await held;
-    expect(stall).toBeLessThan(150);
+    expect(stall).toBeLessThan(blockedMs);
   });
 });
 

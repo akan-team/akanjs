@@ -7,6 +7,7 @@ import { confirm, input } from "@inquirer/prompts";
 import { Logger } from "akanjs/common";
 import { getNpmRegistryUrl, getPublishedVersions, npmRegistryArgs, npmRegistryEnv } from "../npmRegistry";
 import { PackageRunner } from "../package/package.runner";
+import type { ReleaseRuns } from "./releaseRuns";
 import { StableRelease, type StableReleasePlan } from "./stableRelease";
 
 interface SettlePlatformTestsOptions {
@@ -145,8 +146,13 @@ export class AkanReleaseRunner extends runner("akanRelease") {
       problems.push("HEAD is on no remote branch");
     return problems;
   }
-  async checkStableRelease(workspace: Workspace, akanPkgs: string[]): Promise<StableReleasePlan> {
+  async checkStableRelease(
+    workspace: Workspace,
+    akanPkgs: string[],
+    { runs }: { runs?: ReleaseRuns } = {},
+  ): Promise<StableReleasePlan> {
     const problems = await this.#treeProblems(workspace);
+    const sha = (await workspace.spawn("git", ["rev-parse", "HEAD"])).trim();
     const versions = await Promise.all(
       akanPkgs.map(
         async (name) => ((await workspace.readJson(`pkgs/${name}/package.json`)) as { version: string }).version,
@@ -178,11 +184,16 @@ export class AkanReleaseRunner extends runner("akanRelease") {
       problems.push(
         `the changelog entry of ${version} is ${notes.length} characters, and a GitHub release takes ${StableRelease.notesLimit}`,
       );
+    if (runs) {
+      const tree = (await workspace.spawn("git", ["rev-parse", "HEAD^{tree}"])).trim();
+      const problem = await runs.ciProblemOf({ sha, tree });
+      if (problem) problems.push(problem);
+    }
     if (problems.length || !notes)
       throw new Error(
         `akanjs ${version} cannot be released from this commit:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`,
       );
-    return { version, sha: (await workspace.spawn("git", ["rev-parse", "HEAD"])).trim(), notes };
+    return { version, sha, notes };
   }
   async checkRelease(
     workspace: Workspace,

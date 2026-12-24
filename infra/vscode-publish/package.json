@@ -1,0 +1,9 @@
+{
+  "name": "akan-vscode-publish",
+  "private": true,
+  "description": "What the publish job of vscode-publish.yml runs, locked: the job can mint a token of the marketplaces.",
+  "dependencies": {
+    "@vscode/vsce": "4.1.0",
+    "ovsx": "1.4.0"
+  }
+}

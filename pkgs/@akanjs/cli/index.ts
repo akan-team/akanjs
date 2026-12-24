@@ -11,6 +11,8 @@ if (bunRefusal) {
   console.error(bunRefusal);
   process.exit(1);
 }
+const bunUntested = BunVersionGuard.untested(Bun.version);
+if (bunUntested) console.warn(bunUntested);
 
 //? Only `build.ts` reads it; a nested `bun run akan` that inherited it would rebuild the `dist/` this process runs from.
 delete process.env.AKAN_CLI_FORCE_BUILD;

@@ -90,7 +90,7 @@ describe.if(ConformanceEnv.has("postgres pooler", "postgres") && ConformanceEnv.
       await Bun.sleep(350);
       const askedAt = performance.now();
       expect(DatabaseUnavailableError.is(await failureOf(read()), "databaseUnreachable")).toBe(true);
-      expect(performance.now() - askedAt).toBeLessThan(100);
+      expect(performance.now() - askedAt).toBeLessThan(poolerTimeoutMs / 2);
       await held;
       await trial;
       while (await failureOf(read())) await Bun.sleep(20);

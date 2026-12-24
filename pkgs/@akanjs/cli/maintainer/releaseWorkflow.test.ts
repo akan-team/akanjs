@@ -10,6 +10,7 @@ interface WorkflowStep {
   if?: string;
   uses?: string;
   run?: string;
+  with?: Record<string, string>;
   env?: Record<string, string>;
 }
 interface WorkflowJob {
@@ -33,6 +34,7 @@ const readYaml = async <Shape>(file: string) => Bun.YAML.parse(await Bun.file(fi
 const publishWorkflow = await readYaml<Workflow>(path.join(workflowsDir, "npm-publish.yml"));
 const jobs = publishWorkflow.jobs;
 const nightlyJobs = (await readYaml<Workflow>(path.join(workflowsDir, "nightly-e2e.yml"))).jobs;
+const canaryJobs = (await readYaml<Workflow>(path.join(workflowsDir, "bun-canary.yml"))).jobs;
 const expression = (body: string) => `$\{{ ${body} }}`;
 const needsOf = (job: string) => [jobs[job]?.needs ?? []].flat();
 const stepRun = (job: string, pick: (step: WorkflowStep) => boolean) => {
@@ -82,6 +84,7 @@ describe("npm-publish workflow", () => {
       Object.entries(jobs).flatMap(([name, job]) => (job.permissions ? [[name, job.permissions]] : [])),
     );
     expect(granted).toEqual({
+      plan: { contents: "read", actions: "read" },
       ci: { contents: "read", actions: "read" },
       publish: { "id-token": "write" },
       tag: { contents: "write" },
@@ -108,7 +111,7 @@ describe("npm-publish workflow", () => {
     expect(source).not.toContain("secrets.");
     expect(
       [...source.matchAll(/\$\{\{\s*([^}]*token[^}]*)\}\}/gi)].map(([, expression]) => expression?.trim()),
-    ).toEqual(["github.token", "github.token", "github.token"]);
+    ).toEqual(["github.token", "github.token", "github.token", "github.token"]);
     expect(source).not.toMatch(/echo[^\n]*(?:GH_TOKEN|NODE_AUTH_TOKEN|NPM_TOKEN)/);
   });
 
@@ -147,6 +150,7 @@ describe("npm-publish workflow", () => {
     expect(planSteps.at(-1)).toMatchObject({
       if: "steps.channel.outputs.channel == 'stable'",
       run: "bun run akan check-release",
+      env: { GH_TOKEN: expression("github.token") },
     });
     expect(planSteps.slice(1).every((step) => step.if === "steps.channel.outputs.channel == 'stable'")).toBe(true);
     const pack = jobs.pack?.steps?.find((step) => step.id === "pack");
@@ -301,4 +305,66 @@ describe("nightly-e2e workflow", () => {
       stdout: `::error::No suite is named gate. The suites: ${suites.join(" ")}\n`,
     });
   });
+});
+
+describe("the failure issue of a scheduled workflow", () => {
+  const reports = {
+    "nightly-e2e.yml": nightlyJobs.report?.steps?.at(-1),
+    "bun-canary.yml": canaryJobs.report?.steps?.at(-1),
+  };
+
+  test("each workflow keeps an issue of its own, told of all its jobs", () => {
+    const kept = Object.entries(reports).map(([file, report]) => {
+      expect(report?.uses).toBe("./.github/actions/failure-issue");
+      expect(report?.with).toMatchObject({ workflow: file, results: expression("toJSON(needs)") });
+      return report?.with?.title;
+    });
+    expect(new Set(kept).size).toBe(kept.length);
+    expect(canaryJobs.report?.needs).toEqual(Object.keys(canaryJobs).filter((job) => job !== "report"));
+    expect(canaryJobs.report?.if).toBe(nightlyJobs.report?.if);
+  });
+
+  test.skipIf(!hasShellTools)(
+    "opens once, comments after that, closes on green, and says nothing of a cancelled run",
+    async () => {
+      const action = await readYaml<{ runs: { steps: WorkflowStep[] } }>(
+        path.join(repoRoot, ".github/actions/failure-issue/action.yml"),
+      );
+      const told = async (results: Record<string, string>, open: { number: number; title: string }[]) => {
+        const dir = await tempDir();
+        const gh = [
+          "#!/bin/bash",
+          `if [ "$1" = api ]; then cat "$ISSUES"; else echo "$1 $2 $([ "$2" = create ] || echo "$3")"; fi`,
+        ];
+        await writeFile(path.join(dir, "gh"), gh.join("\n"));
+        await chmod(path.join(dir, "gh"), 0o755);
+        await writeFile(path.join(dir, "issues.json"), JSON.stringify(open));
+        const { stdout, exitCode } = await runStep(action.runs.steps[0]?.run ?? "", dir, {
+          PATH: `${dir}:${process.env.PATH}`,
+          ISSUES: path.join(dir, "issues.json"),
+          RESULTS: JSON.stringify(
+            Object.fromEntries(Object.entries(results).map(([job, result]) => [job, { result }])),
+          ),
+          TITLE: "Suites are failing",
+          WORKFLOW: "nightly-e2e.yml",
+          RUN_URL: "https://github.test/runs/1",
+          GITHUB_REPOSITORY: "akan-team/akanjs",
+          GITHUB_REF_NAME: "main",
+          GITHUB_SHA: "abc",
+        });
+        expect(exitCode).toBe(0);
+        return stdout.trim();
+      };
+      const mine = [
+        { number: 3, title: "Another issue" },
+        { number: 8, title: "Suites are failing" },
+      ];
+
+      expect(await told({ gates: "failure", images: "success" }, [])).toBe("issue create");
+      expect(await told({ gates: "failure", images: "cancelled" }, mine)).toBe("issue comment 8");
+      expect(await told({ gates: "success", images: "success" }, mine)).toBe("issue close 8");
+      expect(await told({ gates: "success", images: "success" }, [])).toBe("");
+      expect(await told({ gates: "success", images: "cancelled" }, mine)).toBe("");
+    },
+  );
 });

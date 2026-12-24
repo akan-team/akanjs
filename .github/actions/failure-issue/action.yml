@@ -1,0 +1,41 @@
+name: Failure issue
+description: >-
+  Keep one issue for a scheduled workflow. A run with a failed job opens it, or adds a comment, and the first run with
+  every job green closes it. It is found by its title among the open issues the workflows' token created. A run with a
+  cancelled job and no failed one says nothing either way.
+inputs:
+  title:
+    description: The issue's title, which no other workflow uses
+    required: true
+  workflow:
+    description: The workflow's file name, for whoever reads the issue
+    required: true
+  results:
+    description: "`toJSON(needs)` of the calling job"
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RESULTS: ${{ inputs.results }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        TITLE: ${{ inputs.title }}
+        WORKFLOW: ${{ inputs.workflow }}
+      run: |
+        failed=$(jq -r 'to_entries | map(select(.value.result == "failure") | "- `\(.key)`") | join("\n")' <<<"$RESULTS")
+        green=$(jq -r 'all(.[]; .result == "success")' <<<"$RESULTS")
+        issue=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" |
+          jq -rs --arg title "$TITLE" '[.[][] | select(.pull_request == null and .title == $title) | .number] | first // empty')
+        where="[this run]($RUN_URL) of \`$GITHUB_REF_NAME\` at $GITHUB_SHA"
+        if [ -n "$failed" ]; then
+          body=$(printf 'Failed in %s:\n\n%s\n\nEach is a job of `.github/workflows/%s`, which names the command to run it locally. This issue closes itself on the first scheduled run where every job passes.' "$where" "$failed" "$WORKFLOW")
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+        elif [ "$green" = true ] && [ -n "$issue" ]; then
+          gh issue close "$issue" --repo "$GITHUB_REPOSITORY" --comment "Every job passed in $where."
+        fi

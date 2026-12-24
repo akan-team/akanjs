@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { makeCliTempWorkspace, tempRoots, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { AkanReleaseRunner } from "./akanRelease.runner";
+import type { ReleaseRuns } from "./releaseRuns";
 import { StableRelease } from "./stableRelease";
 
 const track = tempRoots();
@@ -135,6 +136,26 @@ describe("AkanReleaseRunner stable release", () => {
         "  - pkgs/akanjs/CHANGELOG.md has no entry under `## 4.1.0`",
       ].join("\n"),
     );
+  });
+
+  test("asked for the runs, refuses a commit CI did not pass, by the commit and its tree", async () => {
+    const { root, workspace, sha } = await releaseCommit();
+    registryWith({ akanjs: ["3.5.0"], "@akanjs/cli": ["3.5.0"] });
+    const asked: unknown[] = [];
+    const runsAnswering = (problem: string | null) =>
+      ({
+        ciProblemOf: async (commit: unknown) => {
+          asked.push(commit);
+          return problem;
+        },
+      }) as unknown as ReleaseRuns;
+    const runner = new AkanReleaseRunner();
+
+    expect(await runner.checkStableRelease(workspace, packages, { runs: runsAnswering(null) })).toMatchObject({ sha });
+    expect(asked).toEqual([{ sha, tree: git(root, "rev-parse", "HEAD^{tree}") }]);
+    await expect(
+      runner.checkStableRelease(workspace, packages, { runs: runsAnswering("CI of this commit ended as failure") }),
+    ).rejects.toThrow("cannot be released from this commit:\n  - CI of this commit ended as failure");
   });
 
   test("refuses a prerelease version and a changelog entry a GitHub release cannot hold", async () => {

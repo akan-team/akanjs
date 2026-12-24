@@ -43,12 +43,12 @@ const rootPackageJson = JSON.parse(
 ) as { engines: { bun: string } };
 const writeDirsStep =
   "RUN mkdir -p /workspace/sqlite /workspace/local /workspace/runtime /workspace/data /workspace/.akan/artifact/image-cache && chown 1000:1000 /workspace/sqlite /workspace/local /workspace/runtime /workspace/data /workspace/.akan/artifact/image-cache";
-const setupActionBunVersion = /bun-version:\s*(\S+)/.exec(
+const setupAction = Bun.YAML.parse(
   fs.readFileSync(
     path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../../.github/actions/setup/action.yml"),
     "utf8",
   ),
-)?.[1];
+) as { inputs: { bun: { default: string } }; runs: { steps: { with?: { "bun-version"?: string } }[] } };
 
 const packageJson: PackageJson = {
   name: "repo",
@@ -361,7 +361,8 @@ describe("AkanAppConfig", () => {
 
   test("pins the default image to the Bun release the repo runs, by the digest kept beside that version", () => {
     expect(rootPackageJson.engines.bun).toBe(BUN_IMAGE_PIN.version);
-    expect(setupActionBunVersion).toBe(rootPackageJson.engines.bun);
+    expect(setupAction.inputs.bun.default).toBe(rootPackageJson.engines.bun);
+    expect(setupAction.runs.steps[0]?.with?.["bun-version"]).toBe(`$\{{ inputs.bun }}`);
     expect(BUN_IMAGE_PIN.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(DEFAULT_DOCKER_IMAGE).toBe(`oven/bun:${BUN_IMAGE_PIN.version}-slim@${BUN_IMAGE_PIN.digest}`);
   });

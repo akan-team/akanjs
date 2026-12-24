@@ -15,7 +15,8 @@ describe("code agent boundary", () => {
     const offenders: string[] = [];
     for (const pkg of ["cli", "devkit"])
       for await (const file of new Bun.Glob("**/*.{ts,tsx}").scan({ cwd: path.join(pkgsDir, pkg) })) {
-        if (file.includes("node_modules/") || /\.(test|spec)\.tsx?$/.test(file)) continue;
+        //? `local/` holds the temp workspaces other test files create and delete while this one reads.
+        if (/^(node_modules|local)[\\/]/.test(file) || /\.(test|spec)\.tsx?$/.test(file)) continue;
         const source = await Bun.file(path.join(pkgsDir, pkg, file)).text();
         const engine = valueImports(source).filter(
           (specifier) => specifier.startsWith("@earendil-works/") || specifier.startsWith("@akanjs/code"),

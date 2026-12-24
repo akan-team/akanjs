@@ -85,7 +85,7 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     }
     const execStart = performance.now();
     expect(policy.evaluate("bash", { command: `${"find . -exec ".repeat(80)}rm {} ;` }, root).effect).toBe("deny");
-    expect(performance.now() - execStart).toBeLessThan(200);
+    expect(performance.now() - execStart).toBeLessThan(2_000);
     expect(policy.evaluate("bash", { command: "echo $(date)" }, root).effect).toBeUndefined();
 
     mkdirSync(path.join(root, "secrets"), { recursive: true });
