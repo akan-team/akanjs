@@ -270,6 +270,24 @@ describe("via and ConstantField", () => {
     expect(UserFull.text.filter.has("role")).toBe(true);
   });
 
+  test("takes the page's `Date` for the registered one after a fake clock replaced it", () => {
+    const own = globalThis.Date;
+    const Clock = class extends own {} as DateConstructor;
+    globalThis.Date = Clock;
+    try {
+      const Visit = via((f) => ({
+        at: f(Date),
+        all: f([[Date]]),
+        by: f(Map, { of: Date }),
+      }));
+      const { at, all, by } = Visit[FIELD_META];
+      expect([at.modelRef, all.modelRef, by.of]).toEqual([own, own, own]);
+      expect([at.isClass, all.arrDepth, Visit.children.size]).toEqual([false, 2, 0]);
+      expect(dayjs.isDayjs(new Visit({ at: dayjs("2026-01-02") }).at)).toBe(true);
+    } finally {
+      globalThis.Date = own;
+    }
+  });
   test("defers a default thunk to the first getDefault call and memoizes it", () => {
     let calls = 0;
     const LazyInput = via((f) => ({
