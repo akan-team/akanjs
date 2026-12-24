@@ -6,7 +6,8 @@ import type { CRUDEventType, SaveEventType } from "./into";
 export interface DocumentIndexDescriptor {
   name?: string;
   // Only 1 and -1 build a key. `"text"` (MongoDB's text index) builds nothing and warns, and the B-tree an earlier
-  // version built from it waits for `prune-indexes`: full-text search is a field's `text` role.
+  // version built from it waits for `prune-indexes`: full-text search is a field's `text` role. One list of plain values
+  // or ids among the fields is indexed by each element, for the filters that ask it for one; `unique` compares it whole.
   fields: Record<string, 1 | -1 | "text" | boolean>;
   unique?: boolean;
   where?: DocumentQuery;

@@ -926,7 +926,9 @@ const describeDriver = (kind: SqlDriverKind) => {
           "dialectConf_title_1",
         ]);
         expect(
-          warnings.filter((message) => message.includes("dialectConf_note_0 on dialectConf is no longer declared")),
+          warnings.filter((message) =>
+            message.includes("dialectConf_note_0 on dialectConf is no longer built by a declaration"),
+          ),
         ).toHaveLength(1);
         expect(warnings.filter((message) => message.includes("dialectConf_title_1"))).toHaveLength(0);
 
@@ -939,7 +941,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         warnings.length = 0;
         await storeOf(await sibling(), confConstant, confDatabase, textIndexes());
         expect(warnings.filter((message) => message.includes("MongoDB's text index"))).toHaveLength(2);
-        expect(warnings.filter((message) => message.includes("no longer declared"))).toHaveLength(0);
+        expect(warnings.filter((message) => message.includes("no longer built by a declaration"))).toHaveLength(0);
 
         await storeOf(await sibling(), confConstant, confDatabase, new DocumentSchema().index({ note: 1 }));
         expect((await validIndexNamesOf(driver, "dialectConf")).sort()).toEqual([

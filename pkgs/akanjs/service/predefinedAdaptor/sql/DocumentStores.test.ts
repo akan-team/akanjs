@@ -13,7 +13,8 @@ afterEach(() => {
   process.off("unhandledRejection", collect);
 });
 
-const storeOf = (ensured: Promise<void>) => ({ ensure: () => ensured }) as SqlDocumentStore;
+const storeOf = (ensured: Promise<void>) =>
+  ({ ensure: () => ensured, close: async () => undefined }) as SqlDocumentStore;
 const refused = async () => {
   await Bun.sleep(5);
   throw new Error("UNIQUE constraint failed: index 'user_email_unique'");
