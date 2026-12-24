@@ -1,12 +1,22 @@
 "use client";
 import { config, useSpring } from "@react-spring/web";
-import { cn } from "akanjs/client";
+import { cn, usePage } from "akanjs/client";
 import { useBodyScrollLock, useEscapeKey, usePageActivity } from "akanjs/webkit";
-import { forwardRef, type ReactNode, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  forwardRef,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { BiX } from "react-icons/bi";
 import { animated } from "./animated";
 import { buttonRecipe } from "./Button";
+import { FieldNamingProvider, noFieldNaming } from "./controlName";
+import { keepTabInside, useFocusInside } from "./focusables";
 import { OverlayPortalProvider, overlayZ, useOverlayLayerProps, useOverlayPortal } from "./overlayLayer";
 import { SheetHandle } from "./SheetHandle";
 import { useDismissDrag } from "./useDismissDrag";
@@ -27,12 +37,27 @@ interface BottomSheetProps {
   close?: ReactNode;
   children: ReactNode;
   type: "full" | "half";
+  /** Names the sheet for a screen reader, which hears no title of its own in it. */
+  "aria-label"?: string;
 }
 
 export interface BottomSheetRef {
   open: () => void;
   close: () => void;
 }
+
+const CloseButton = () => {
+  const { l } = usePage();
+  return (
+    <button
+      aria-label={l("base.close")}
+      className={buttonRecipe({ variant: "ghost", size: "icon" }, "rounded-full text-foreground/50")}
+      type="button"
+    >
+      <BiX className="text-2xl" />
+    </button>
+  );
+};
 
 // A share of the sheet's own height, not pixels: no height is known on the server, and 100% clears any viewport.
 const PARKED = 100;
@@ -50,6 +75,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
       close,
       type = "half",
       children,
+      "aria-label": ariaLabel,
     }: BottomSheetProps,
     bottomSheetRef,
   ) => {
@@ -104,6 +130,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
 
     useEscapeKey(isActive, dismiss);
     useBodyScrollLock(isActive);
+    useFocusInside(isActive, ref);
 
     //? `dismissals` re-runs this when a controlled parent keeps `open` through a drag-dismiss, snapping the sheet back.
     useEffect(() => {
@@ -139,8 +166,13 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
                     translateY: y.to((value) => `${value}%`),
                     visibility: y.to((value) => (value < PARKED ? "inherit" : "hidden")),
                   }}
+                  role={isOpen ? "dialog" : undefined}
+                  aria-modal={isOpen || undefined}
+                  aria-label={isOpen ? ariaLabel : undefined}
+                  tabIndex={-1}
+                  onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => keepTabInside(event, ref.current)}
                   className={cn(
-                    "fixed bottom-0 left-0 flex w-full flex-col bg-card text-card-foreground",
+                    "fixed bottom-0 left-0 flex w-full flex-col bg-card text-card-foreground outline-none",
                     type === "half" && "h-[90dvh] rounded-t-box border-t border-border shadow-2xl",
                     type === "full" &&
                       "h-[100dvh] pt-[max(var(--akan-top-safe-area,0px),env(safe-area-inset-top,0px))]",
@@ -156,18 +188,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
                       ) : (
                         <div className="flex shrink-0 justify-end p-2">
                           <div className="contents" onClick={dismiss}>
-                            {close ?? (
-                              <button
-                                aria-label="Close"
-                                className={buttonRecipe(
-                                  { variant: "ghost", size: "icon" },
-                                  "rounded-full text-foreground/50",
-                                )}
-                                type="button"
-                              >
-                                <BiX className="text-2xl" />
-                              </button>
-                            )}
+                            {close ?? <CloseButton />}
                           </div>
                         </div>
                       ))}
@@ -177,7 +198,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
                         bodyClassName,
                       )}
                     >
-                      {children}
+                      <FieldNamingProvider value={noFieldNaming}>{children}</FieldNamingProvider>
                     </div>
                   </OverlayPortalProvider>
                 </animated.div>

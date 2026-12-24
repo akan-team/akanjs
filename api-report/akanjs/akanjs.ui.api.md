@@ -402,6 +402,13 @@ export interface ContextBlock {
     [key: string]: unknown;
 }
 
+export interface ControlNameProps {
+    "aria-label"?: string;
+    "aria-labelledby"?: string;
+    "aria-describedby"?: string;
+    "aria-required"?: "false" | "true" | boolean;
+}
+
 export declare const Copy: ({ text, copyMessage, children }: CopyProps) => import("react").JSX.Element;
 
 export declare const CsrImage: ({ src, alt, file, className, abstractData, ...props }: CsrImageProps) => import("react").JSX.Element;
@@ -465,7 +472,7 @@ export declare const DevModeToggle: () => import("react").JSX.Element;
 
 export declare const Dialog: {
     ({ children, ...props }: ProviderProps): import("react").JSX.Element;
-    Modal: ({ className, bodyClassName, confirmClose, closeButton, children, onCancel, presentation, placement, }: import("./Modal").ModalProps) => import("react").ReactPortal | null;
+    Modal: ({ className, bodyClassName, confirmClose, closeButton, children, onCancel, presentation, placement, "aria-label": ariaLabel, }: import("./Modal").ModalProps) => import("react").ReactPortal | null;
     Title: ({ children }: import("./Provider").TitleProps) => null;
     Action: ({ children }: import("./Provider").ActionProps) => null;
     Trigger: ({ className, children }: import("./Provider").TriggerProps) => import("react").JSX.Element;
@@ -499,35 +506,35 @@ export interface EnumSchema {
     usedBy: EnumUsage[];
 }
 
-export declare const Field: (({ className, containerClassName, labelClassName, label, desc, nullable, children, }: FieldProps) => import("react").JSX.Element) & {
-    Label: ({ className, label, desc, unit, nullable, mode }: import("./Label").LabelProps) => import("react").JSX.Element;
-    List: <Item>({ className, labelClassName, label, desc, value, onChange, onAdd, nullable, renderItem, }: import("./Collection").ListProps<Item>) => import("react").JSX.Element;
+export declare const Field: (({ className, containerClassName, labelClassName, label, desc, nullable, children, "aria-label": ariaLabel, }: FieldProps) => import("react").JSX.Element) & {
+    Label: ({ className, id, label, desc, unit, nullable, mode }: import("./Label").LabelProps) => import("react").JSX.Element;
+    List: <Item>({ className, labelClassName, label, desc, value, onChange, onAdd, nullable, renderItem, "aria-label": ariaLabel, }: import("./Collection").ListProps<Item>) => import("react").JSX.Element;
     Text: import("react").MemoExoticComponent<({ maxlength, ...props }: import("./Text").TextProps) => import("react").JSX.Element>;
     TextArea: import("react").MemoExoticComponent<({ rows, maxlength, ...props }: import("./Text").TextAreaProps) => import("react").JSX.Element>;
-    Switch: ({ label, desc, labelClassName, className, value, onChange, disabled, inputClassName, onDesc, offDesc, variant, }: import("./Choice").SwitchProps) => import("react").JSX.Element;
-    ToggleSelect: <I extends boolean | null | number | string, Nullable extends boolean = false>({ className, labelClassName, label, desc, items, value, validate, onChange, nullable, disabled, btnClassName, }: import("./Choice").ToggleSelectProps<I, Nullable>) => import("react").JSX.Element;
-    MultiToggleSelect: <I extends boolean | number | string>({ className, labelClassName, label, desc, items, value, minlength, maxlength, validate, onChange, disabled, }: import("./Choice").MultiToggleSelectProps<I>) => import("react").JSX.Element;
-    TextList: ({ label, desc, labelClassName, className, value, onChange, placeholder, disabled, transform, minlength, maxlength, minTextlength, maxTextlength, validate, inputClassName, }: import("./Collection").TextListProps) => import("react").JSX.Element;
-    Tags: ({ label, desc, labelClassName, className, value, onChange, placeholder, disabled, transform, minlength, maxlength, minTextlength, maxTextlength, validate, inputClassName, }: import("./Collection").TagsProps) => import("react").JSX.Element;
-    Date: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, value, min, max, onChange, showTime, dateClassName, }: import("./DateField").DateProps<Nullable>) => import("react").JSX.Element;
-    DateRange: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, from, to, min, max, onChangeFrom, onChangeTo, onChange, showTime, }: import("./DateField").DateRangeProps<Nullable>) => import("react").JSX.Element;
-    Number: ({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, min, max, transform, validate, onPressEnter, inputClassName, unit, formatter, parser, }: import("./NumberField").NumberProps) => import("react").JSX.Element;
-    DoubleNumber: ({ label, desc, labelClassName, className, value, placeholder, nullable, disabled, min, max, inputClassName, separator, onChange, transform, validate, onPressEnter, }: import("./NumberField").DoubleNumberProps) => import("react").JSX.Element;
+    Switch: ({ label, desc, labelClassName, className, value, onChange, disabled, inputClassName, onDesc, offDesc, variant, "aria-label": ariaLabel, }: import("./Choice").SwitchProps) => import("react").JSX.Element;
+    ToggleSelect: <I extends boolean | null | number | string, Nullable extends boolean = false>({ className, labelClassName, label, desc, items, value, validate, onChange, nullable, disabled, btnClassName, "aria-label": ariaLabel, }: import("./Choice").ToggleSelectProps<I, Nullable>) => import("react").JSX.Element;
+    MultiToggleSelect: <I extends boolean | number | string>({ className, labelClassName, label, desc, items, value, minlength, maxlength, validate, onChange, disabled, "aria-label": ariaLabel, }: import("./Choice").MultiToggleSelectProps<I>) => import("react").JSX.Element;
+    TextList: ({ label, desc, labelClassName, className, value, onChange, placeholder, disabled, transform, minlength, maxlength, minTextlength, maxTextlength, validate, inputClassName, "aria-label": ariaLabel, }: import("./Collection").TextListProps) => import("react").JSX.Element;
+    Tags: ({ label, desc, labelClassName, className, value, onChange, placeholder, disabled, transform, minlength, maxlength, minTextlength, maxTextlength, validate, inputClassName, "aria-label": ariaLabel, }: import("./Collection").TagsProps) => import("react").JSX.Element;
+    Date: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, value, min, max, onChange, showTime, dateClassName, "aria-label": ariaLabel, }: import("./DateField").DateProps<Nullable>) => import("react").JSX.Element;
+    DateRange: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, from, to, min, max, onChangeFrom, onChangeTo, onChange, showTime, "aria-label": ariaLabel, }: import("./DateField").DateRangeProps<Nullable>) => import("react").JSX.Element;
+    Number: ({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, min, max, transform, validate, onPressEnter, inputClassName, unit, formatter, parser, "aria-label": ariaLabel, }: import("./NumberField").NumberProps) => import("react").JSX.Element;
+    DoubleNumber: ({ label, desc, labelClassName, className, value, placeholder, nullable, disabled, min, max, inputClassName, separator, onChange, transform, validate, onPressEnter, "aria-label": ariaLabel, }: import("./NumberField").DoubleNumberProps) => import("react").JSX.Element;
     Email: ({ placeholder, maxlength, ...props }: import("./Text").EmailProps) => import("react").JSX.Element;
     Phone: ({ minlength, maxlength, transform, ...props }: import("./Text").PhoneProps) => import("react").JSX.Element;
     Password: ({ confirmValue, onChangeConfirm, showConfirm, placeholder, maxlength, ...props }: import("./Text").PasswordProps) => import("react").JSX.Element;
     Parent: <Light extends {
         id: string;
-    }, Sort = unknown>({ label, desc, labelClassName, selectClassName, className, nullable, disabled, initArgs, limit, sort, slice, value, onChange, onSearch, sortOption, renderOption, renderSelected, }: import("./Relation").ParentProps<Light, Sort>) => import("react").JSX.Element;
+    }, Sort = unknown>({ label, desc, labelClassName, selectClassName, className, nullable, disabled, initArgs, limit, sort, slice, value, onChange, onSearch, sortOption, renderOption, renderSelected, "aria-label": ariaLabel, }: import("./Relation").ParentProps<Light, Sort>) => import("react").JSX.Element;
     ParentId: <Light extends {
         id: string;
-    }, Sort = unknown>({ label, desc, className, selectClassName, labelClassName, nullable, disabled, initArgs, limit, sort, slice, value, onChange, onSearch, sortOption, renderOption, renderSelected, }: import("./Relation").ParentIdProps<Light, Sort>) => import("react").JSX.Element;
+    }, Sort = unknown>({ label, desc, className, selectClassName, labelClassName, nullable, disabled, initArgs, limit, sort, slice, value, onChange, onSearch, sortOption, renderOption, renderSelected, "aria-label": ariaLabel, }: import("./Relation").ParentIdProps<Light, Sort>) => import("react").JSX.Element;
     Children: <Light extends {
         id: string;
-    }, Sort = unknown>({ label, desc, labelClassName, selectClassName, className, nullable, disabled, initArgs, limit, sort, slice, value, onChange, onSearch, sortOption, renderOption, renderSelected, }: import("./Relation").ChildrenProps<Light, Sort>) => import("react").JSX.Element;
+    }, Sort = unknown>({ label, desc, labelClassName, selectClassName, className, nullable, disabled, initArgs, limit, sort, slice, value, onChange, onSearch, sortOption, renderOption, renderSelected, "aria-label": ariaLabel, }: import("./Relation").ChildrenProps<Light, Sort>) => import("react").JSX.Element;
     ChildrenId: <Light extends {
         id: string;
-    }, Sort = unknown>({ label, desc, labelClassName, className, nullable, disabled, initArgs, limit, sort, slice, value, onChange, onSearch, sortOption, renderOption, }: import("./Relation").ChildrenIdProps<Light, Sort>) => import("react").JSX.Element;
+    }, Sort = unknown>({ label, desc, labelClassName, className, nullable, disabled, initArgs, limit, sort, slice, value, onChange, onSearch, sortOption, renderOption, "aria-label": ariaLabel, }: import("./Relation").ChildrenIdProps<Light, Sort>) => import("react").JSX.Element;
 };
 
 export declare const FontFace: ({ font }: FontFaceProps) => null;
@@ -912,9 +919,9 @@ export interface SurfaceView {
     subscribe(listener: () => void): () => void;
 }
 
-export declare const Switch: ({ checked, defaultChecked, disabled, onChange, className, variant, }: SwitchProps) => import("react").JSX.Element;
+export declare const Switch: ({ checked, defaultChecked, disabled, onChange, className, variant, ...own }: SwitchProps) => import("react").JSX.Element;
 
-export interface SwitchProps {
+export interface SwitchProps extends ControlNameProps {
     checked?: boolean;
     defaultChecked?: boolean;
     disabled?: boolean;
@@ -935,7 +942,7 @@ export declare const System: {
 export declare const Tab: {
     (props: ProviderProps): import("react").JSX.Element;
     Menu: ({ className, activeClassName, disabledClassName, disabled, menu, children, scrollToTop, tooltip, }: import("./Provider").MenuProps) => import("react").JSX.Element;
-    Menus: ({ className, children }: import("./Provider").MenusProps) => import("react").JSX.Element;
+    Menus: ({ className, "aria-label": ariaLabel, children }: import("./Provider").MenusProps) => import("react").JSX.Element;
     Panel: ({ className, menu, children, loading }: import("./Provider").PanelProps) => import("react").JSX.Element | null;
 };
 
@@ -1162,6 +1169,8 @@ export declare const tv: typeof joinTv;
 export declare const useAgent: () => AgentSession;
 
 export declare const useAgentReference: () => <T extends AgentFieldType>({ type, value, ...pointer }: AgentReferenceInput<T>) => void;
+
+export declare const useControlName: (own: ControlNameProps) => ControlNameProps;
 
 export declare const useOverlayLayerProps: (scrim?: boolean) => {
     "data-akan-scrim"?: string | undefined;
@@ -1430,6 +1439,7 @@ interface BottomSheetProps {
     close?: ReactNode;
     children: ReactNode;
     type: "full" | "half";
+    "aria-label"?: string;
 }
 
 interface BottomTabProps {
@@ -1613,7 +1623,7 @@ type DataItemProps<T extends string, _M extends {
 
 type DatabaseModelVariant = (typeof databaseModelVariants)[number];
 
-interface DatePickerProps {
+interface DatePickerProps extends ControlNameProps {
     className?: string;
     value?: Dayjs | null;
     onChange: (value: Dayjs | null) => void;
@@ -1624,7 +1634,7 @@ interface DatePickerProps {
     defaultValue?: Dayjs;
 }
 
-interface DateProps<Nullable extends boolean> {
+interface DateProps<Nullable extends boolean> extends FieldNameProps {
     label?: string;
     desc?: string;
     labelClassName?: string;
@@ -1638,7 +1648,7 @@ interface DateProps<Nullable extends boolean> {
     dateClassName?: string;
 }
 
-interface DateRangeProps<Nullable extends boolean> {
+interface DateRangeProps<Nullable extends boolean> extends FieldNameProps {
     label?: string;
     desc?: string;
     labelClassName?: string;
@@ -1733,7 +1743,7 @@ interface DockProps {
     open?: boolean;
 }
 
-interface DoubleNumberProps {
+interface DoubleNumberProps extends FieldNameProps {
     label?: string;
     desc?: string;
     labelClassName?: string;
@@ -1804,6 +1814,7 @@ interface DropdownProps {
     dropdownClassName?: string;
     align?: "end" | "start";
     namespace?: string;
+    "aria-label"?: string;
 }
 
 // ui/Load/Edit
@@ -1927,7 +1938,11 @@ interface ExplorerProps extends SignalScope {
     groupBy?: "lib";
 }
 
-interface FieldProps {
+interface FieldNameProps {
+    "aria-label"?: string;
+}
+
+interface FieldProps extends FieldNameProps {
     className?: string;
     containerClassName?: string;
     labelClassName?: string;
@@ -2101,6 +2116,7 @@ interface LabelOption<T> {
 
 interface LabelProps {
     className?: string;
+    id?: string;
     label: ReactNode;
     desc?: ReactNode;
     unit?: ReactNode;
@@ -2171,7 +2187,7 @@ interface ListContainerProps<_T extends string, _State, Input, Full extends {
     renderLoading?: () => ReactNode;
 }
 
-interface ListProps<Item> {
+interface ListProps<Item> extends FieldNameProps {
     className?: string;
     labelClassName?: string;
     label?: string;
@@ -2249,6 +2265,7 @@ interface MenuProps {
 
 interface MenusProps {
     className?: string;
+    "aria-label"?: string;
     children: ReactNode;
 }
 
@@ -2265,6 +2282,7 @@ interface ModalProps extends ModalSurfaceProps {
     closeButton?: ReactNode | false;
     children?: ReactNode;
     onCancel?: () => void;
+    "aria-label"?: string;
 }
 
 // ui/Modal
@@ -2279,6 +2297,7 @@ interface ModalProps extends ModalSurfaceProps {
     bodyClassName?: string;
     children?: ReactNode;
     confirmClose?: boolean;
+    "aria-label"?: string;
 }
 
 interface ModelProps {
@@ -2309,7 +2328,7 @@ interface MoreProps {
     reverse?: boolean;
 }
 
-interface MultiProps {
+interface MultiProps extends ControlNameProps {
     className?: string;
     btnClassName?: string;
     items: number[] | string[] | {
@@ -2324,7 +2343,7 @@ interface MultiProps {
     disabled?: boolean;
 }
 
-interface MultiToggleSelectProps<I extends boolean | number | string> {
+interface MultiToggleSelectProps<I extends boolean | number | string> extends FieldNameProps {
     className?: string;
     labelClassName?: string;
     label?: string;
@@ -2389,7 +2408,7 @@ interface NewWrapperProps<Full = any> {
 }
 
 // ui/Field/NumberField
-interface NumberProps {
+interface NumberProps extends FieldNameProps {
     label?: string;
     desc?: string;
     className?: string;
@@ -2494,6 +2513,7 @@ interface PaginationProps {
         activePageNumClassName?: string;
         pageNumClassName?: string;
     };
+    "aria-label"?: string;
 }
 
 interface PanelProps {
@@ -2654,7 +2674,7 @@ interface QueryMakerProps {
     onApply?: (setting: ResolvedQuerySetting) => void;
 }
 
-interface RadioProps {
+interface RadioProps extends ControlNameProps {
     value: null | number | string;
     className?: string;
     disabled?: boolean;
@@ -2662,7 +2682,7 @@ interface RadioProps {
     onChange: (value: null | number | string, idx: number) => void;
 }
 
-interface RangePickerProps {
+interface RangePickerProps extends ControlNameProps {
     className?: string;
     value: [
         Dayjs | null,
@@ -2690,7 +2710,7 @@ interface RefreshProps {
     onRefresh: () => Promise<void>;
 }
 
-interface RelationProps<Light, Sort> {
+interface RelationProps<Light, Sort> extends FieldNameProps {
     label?: string;
     desc?: string;
     labelClassName?: string;
@@ -2862,7 +2882,7 @@ interface SelectLanguageProps {
     languages?: string[];
 }
 
-interface SelectProps<T extends boolean | null | number | string | undefined, Multiple extends boolean = false, Searchable extends boolean = false, Option extends Options<T> = Options<T>> {
+interface SelectProps<T extends boolean | null | number | string | undefined, Multiple extends boolean = false, Searchable extends boolean = false, Option extends Options<T> = Options<T>> extends ControlNameProps {
     label?: ReactNode;
     desc?: ReactNode;
     labelClassName?: string;
@@ -2961,7 +2981,7 @@ interface SurfaceSource {
     subscribe?: (listener: () => void) => () => void;
 }
 
-interface SwitchProps {
+interface SwitchProps extends FieldNameProps {
     label?: string;
     desc?: string;
     labelClassName?: string;
@@ -3057,7 +3077,7 @@ type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange
     onPressEscape?: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
 };
 
-interface TextFieldProps {
+interface TextFieldProps extends FieldNameProps {
     label?: string;
     desc?: string;
     labelClassName?: string;
@@ -3076,7 +3096,7 @@ interface TextFieldProps {
     onPressEnter?: () => void;
 }
 
-interface TextListProps {
+interface TextListProps extends FieldNameProps {
     label?: string;
     desc?: string;
     labelClassName?: string;
@@ -3100,7 +3120,7 @@ interface ThemeToggleProps {
     themes?: string[];
 }
 
-interface TimePickerProps {
+interface TimePickerProps extends ControlNameProps {
     className?: string;
     value: Dayjs | null;
     onChange: (value: Dayjs) => void;
@@ -3113,7 +3133,7 @@ interface TitleProps {
 }
 
 // ui/Field/Choice
-interface ToggleSelectProps<I, Nullable extends boolean> {
+interface ToggleSelectProps<I, Nullable extends boolean> extends FieldNameProps {
     className?: string;
     labelClassName?: string;
     label?: string;
@@ -3134,7 +3154,7 @@ interface ToggleSelectProps<I, Nullable extends boolean> {
 }
 
 // ui/ToggleSelect
-interface ToggleSelectProps<I extends boolean | null | number | string> {
+interface ToggleSelectProps<I extends boolean | null | number | string> extends ControlNameProps {
     className?: string;
     btnClassName?: string;
     items: number[] | string[] | {

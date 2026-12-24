@@ -2,6 +2,7 @@
 import { cn, type InsetBreakpoint } from "akanjs/client";
 import { st } from "akanjs/store";
 import type React from "react";
+import type { KeyboardEvent } from "react";
 import { type ReactNode, useMemo } from "react";
 import { AiOutlineLoading3Quarters } from "react-icons/ai";
 
@@ -41,6 +42,13 @@ export interface TableProps {
   loadingIndicator?: ReactNode;
 }
 
+const rowKeyProps = {
+  tabIndex: 0,
+  onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
+    if (event.key === "Enter" && event.target === event.currentTarget) event.currentTarget.click();
+  },
+};
+
 export const DefaultTable = ({
   columns,
   dataSource,
@@ -76,6 +84,7 @@ export const DefaultTable = ({
           )}
         >
           <table
+            aria-busy={loading || undefined}
             className={cn("w-full border-collapse text-left text-sm", size === "small" && "[&_td]:py-1 [&_th]:py-1")}
           >
             {withHeader ? (
@@ -102,6 +111,7 @@ export const DefaultTable = ({
                       onRow && "cursor-pointer",
                       typeof rowClassName === "string" ? rowClassName : rowClassName?.(rowData, rowIndex),
                     )}
+                    {...(onRow ? rowKeyProps : null)}
                     {...onRow?.(rowData, rowIndex)}
                   >
                     {visible.map((column, idx) => (

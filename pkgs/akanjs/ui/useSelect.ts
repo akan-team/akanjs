@@ -134,6 +134,10 @@ export const useSelect = <T>({
     resetSearch();
   };
 
+  const focusField = () => {
+    (fieldRef.current?.querySelector("input") ?? fieldRef.current)?.focus();
+  };
+
   const handleClickOutside = (event: Event) => {
     const target = event.target as Node;
     // The options portal out of this subtree.
@@ -162,6 +166,8 @@ export const useSelect = <T>({
     else onSelect(row.value);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // A chip's remove button sits in the box: the key that presses it must not open the list instead.
+    if ((e.key === "Enter" || e.key === " ") && (e.target as Element).closest("button")) return;
     handleSelectKey(e, {
       disabled,
       searchable,
@@ -215,6 +221,7 @@ export const useSelect = <T>({
     hasSelection,
     rows,
     close,
+    focusField,
     onSelect,
     onClear,
     commit,

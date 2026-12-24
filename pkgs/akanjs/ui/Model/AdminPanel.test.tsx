@@ -475,7 +475,7 @@ describe("Model.AdminPanel view modal", () => {
     expect(calls.adminTestItem).toHaveBeenCalledWith(offPageId);
     expect(dialog()?.getAttribute("aria-labelledby")).toBeNull();
     expect(dialog()?.querySelector(".border-t")).toBeNull();
-    expect(dialog()?.querySelector('[aria-label="Close"]')).not.toBeNull();
+    expect(dialog()?.querySelector('[aria-label="base.close"]')).not.toBeNull();
     expect(replaces).toEqual([]);
 
     setState({ searchParams: { topMenu: "account", action: "view", modelId: otherId } });
@@ -600,7 +600,7 @@ describe("Model.AdminPanel view modal", () => {
     await click(buttonOf("base.edit"));
     await waitFor(() => !!buttonOf("base.updateModel"));
     expect(document.body.textContent).not.toContain("view of Grace");
-    await click(dialog()?.querySelector<HTMLElement>('[aria-label="Close"]'));
+    await click(dialog()?.querySelector<HTMLElement>('[aria-label="base.close"]'));
     await waitFor(viewing("Grace"));
 
     await click(buttonOf("base.edit"));
@@ -637,7 +637,7 @@ describe("Model.AdminPanel view modal", () => {
     await waitFor(() => !!buttonOf("base.updateModel") && !buttonOf("base.updateModel")?.disabled);
     await click(buttonOf("base.updateModel"));
     await waitFor(() => calls.updateAdminTestItem?.mock.calls.length === 1);
-    await click(dialog()?.querySelector<HTMLElement>('[aria-label="Close"]'));
+    await click(dialog()?.querySelector<HTMLElement>('[aria-label="base.close"]'));
     expect(dialog()).not.toBeNull();
     expect(buttonOf("base.updateModel")).toBeUndefined();
 
@@ -716,7 +716,7 @@ describe("Model.AdminPanel view modal", () => {
       ));
       await click(buttonOf("base.edit"));
       await waitFor(() => !!buttonOf("base.updateModel"));
-      await click(dialog()?.querySelector<HTMLElement>('[aria-label="Close"]'));
+      await click(dialog()?.querySelector<HTMLElement>('[aria-label="base.close"]'));
       await waitFor(viewing("Grace"));
 
       await failEditDuringWrite();

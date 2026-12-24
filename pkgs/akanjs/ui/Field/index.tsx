@@ -1,15 +1,17 @@
 "use client";
 import { cn } from "akanjs/client";
 import type { ReactNode } from "react";
+import { FieldNamingProvider } from "../controlName";
 import { MultiToggleSelect, Switch, ToggleSelect } from "./Choice";
 import { List, Tags, TextList } from "./Collection";
 import { Date, DateRange } from "./DateField";
+import { type FieldNameProps, useFieldLabel } from "./FieldShell";
 import { Label } from "./Label";
 import { DoubleNumber, Number } from "./NumberField";
 import { Children, ChildrenId, Parent, ParentId } from "./Relation";
 import { Email, Password, Phone, Text, TextArea } from "./Text";
 
-export interface FieldProps {
+export interface FieldProps extends FieldNameProps {
   className?: string;
   containerClassName?: string;
   labelClassName?: string;
@@ -27,11 +29,16 @@ const FieldSection = ({
   desc,
   nullable,
   children,
+  "aria-label": ariaLabel,
 }: FieldProps) => {
+  const { labelId, naming, description, groupProps } = useFieldLabel({ label, desc, "aria-label": ariaLabel });
   return (
-    <div className={cn("w-full", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
-      <div className={cn("mt-2 flex w-full flex-col gap-4 px-4", containerClassName)}>{children}</div>
+    <div {...groupProps} className={cn("w-full", className)}>
+      {label ? <Label id={labelId} className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+      {description}
+      <div className={cn("mt-2 flex w-full flex-col gap-4 px-4", containerClassName)}>
+        <FieldNamingProvider value={naming}>{children}</FieldNamingProvider>
+      </div>
     </div>
   );
 };

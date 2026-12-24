@@ -1,9 +1,11 @@
 "use client";
+import { usePage } from "akanjs/client";
 import { capitalize, modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import type { ReactNode } from "react";
 
+import { dictLabel } from "../Data/dataText";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Modal } from "../Modal";
 import View from "./View";
@@ -47,6 +49,7 @@ export default function ViewModal({
 }: ViewModalProps) {
   const storeUse = st.use as unknown as { [key: string]: () => unknown };
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => void };
+  const { l } = usePage();
   const { refName } = slice;
   const names = modelNames(refName);
   const model = storeUse[names.model]() as { id: string; [key: string]: any } | null;
@@ -77,6 +80,7 @@ export default function ViewModal({
         presentation={presentation}
         placement={placement}
         title={renderTitle ? <Title /> : null}
+        aria-label={renderTitle ? undefined : dictLabel(l._, `${refName}.modelName`, refName)}
         action={action}
       >
         <View className={viewClassName} model={model} modelLoading={modelLoading} render={renderView} />

@@ -3,12 +3,24 @@ import { Any } from "akanjs/base";
 import { cn } from "akanjs/client";
 import { capitalize } from "akanjs/common";
 import { st } from "akanjs/store";
-import { type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { sharedContext } from "../../client/sharedContext";
 import { agentAttrs } from "../agentAttrs";
+import { focusablesIn } from "../focusables";
 import { Tooltip } from "../Tooltip";
 
 interface TabContextType {
+  /** What the ids tying a tab to its panel start with. */
+  id: string;
   defaultMenu: string | null;
   menu: string | null;
   setMenu: (value: string | null) => void;
@@ -18,12 +30,18 @@ interface TabContextType {
 }
 
 const TabContext = /* @__PURE__ */ sharedContext<TabContextType>("tab", {
+  id: "",
   defaultMenu: null,
   menu: null,
   setMenu: (value: string | null) => null,
   menus: null as unknown as RefObject<Map<string, boolean>>,
   switchTab: (menu: string) => null,
 });
+
+const idsOf = (id: string, menu: string) => {
+  const key = menu.replace(/\s/g, "-");
+  return { tabId: `${id}-tab-${key}`, panelId: `${id}-panel-${key}` };
+};
 
 export interface ProviderProps {
   className?: string;
@@ -33,6 +51,7 @@ export interface ProviderProps {
   children?: ReactNode;
 }
 export const Provider = ({ className, defaultMenu = null, namespace, children }: ProviderProps) => {
+  const id = useId();
   const menus = useRef(new Map<string, boolean>());
   const [menu, setMenu] = useState<string | null>(defaultMenu);
   const suffix = namespace ? capitalize(namespace) : "";
@@ -60,7 +79,7 @@ export const Provider = ({ className, defaultMenu = null, namespace, children }:
       setMenu(next);
     });
   return (
-    <TabContext.Provider value={{ defaultMenu, menu, setMenu, menus, switchTab }}>
+    <TabContext.Provider value={{ id, defaultMenu, menu, setMenu, menus, switchTab }}>
       <div data-menu={menu} className={cn(className, "group/tab")}>
         {children}
       </div>
@@ -88,7 +107,8 @@ export const Menu = ({
   scrollToTop,
   tooltip,
 }: MenuProps) => {
-  const { menu: currentMenu, setMenu, menus, switchTab } = useContext(TabContext);
+  const { id, menu: currentMenu, setMenu, menus, switchTab } = useContext(TabContext);
+  const { tabId, panelId } = idsOf(id, menu);
   useEffect(() => {
     if (!menus.current) return;
     menus.current.set(menu, disabled);
@@ -105,7 +125,9 @@ export const Menu = ({
   return (
     <Tooltip content={tooltip}>
       <button
+        id={tabId}
         aria-selected={active}
+        aria-controls={active ? panelId : undefined}
         className={cn(
           "rounded-field px-3 py-1.5 text-sm font-medium transition-colors",
           !active && !disabled && "cursor-pointer text-foreground/55 hover:bg-muted/60 hover:text-foreground/80",
@@ -133,10 +155,26 @@ export const Menu = ({
 
 export interface MenusProps {
   className?: string;
+  "aria-label"?: string;
   children: ReactNode;
 }
-export const Menus = ({ className, children }: MenusProps) => (
-  <div className={cn("inline-flex items-center gap-1", className)} role="tablist">
+const walkTabs = (event: KeyboardEvent<HTMLElement>) => {
+  const tabs = focusablesIn(event.currentTarget).filter((el) => el.getAttribute("role") === "tab");
+  const at = tabs.indexOf(event.target as HTMLElement);
+  if (at < 0) return;
+  const next = { ArrowRight: (at + 1) % tabs.length, ArrowLeft: at - 1, Home: 0, End: -1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  tabs.at(next)?.focus();
+};
+
+export const Menus = ({ className, "aria-label": ariaLabel, children }: MenusProps) => (
+  <div
+    className={cn("inline-flex items-center gap-1", className)}
+    role="tablist"
+    aria-label={ariaLabel}
+    onKeyDown={walkTabs}
+  >
     {children}
   </div>
 );
@@ -148,7 +186,8 @@ export interface PanelProps {
   loading?: "eager" | "lazy" | "every";
 }
 export const Panel = ({ className, menu, children, loading = "eager" }: PanelProps) => {
-  const { menu: currentMenu } = useContext(TabContext);
+  const { id, menu: currentMenu } = useContext(TabContext);
+  const { tabId, panelId } = idsOf(id, menu);
   const isShown = currentMenu === menu;
   const [loaded, setLoaded] = useState(isShown);
   const isMounted = loading === "eager" || isShown || (loading === "lazy" && loaded);
@@ -156,5 +195,9 @@ export const Panel = ({ className, menu, children, loading = "eager" }: PanelPro
     setLoaded(isMounted);
   }, [isMounted]);
 
-  return isMounted ? <div className={cn(className, !isShown && "hidden")}>{children}</div> : null;
+  return isMounted ? (
+    <div role="tabpanel" id={panelId} aria-labelledby={tabId} className={cn(className, !isShown && "hidden")}>
+      {children}
+    </div>
+  ) : null;
 };

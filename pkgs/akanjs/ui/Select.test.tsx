@@ -4,7 +4,7 @@ import { enumOf } from "akanjs/base";
 import { act, type ReactNode, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
-import { mountAsync, setTestEnv } from "./testHelpers.fixture";
+import { allByRole, byRole, mountAsync, setTestEnv } from "./testHelpers.fixture";
 
 let Select: typeof import("./Select").Select;
 let Modal: typeof import("./Modal").Modal;
@@ -253,12 +253,12 @@ describe("Select value", () => {
 
   test("offers the clear button only when it is nullable", async () => {
     const plain = await hydrate(field());
-    expect(triggerOf(plain.container).querySelectorAll("svg")).toHaveLength(1);
+    expect(allByRole("button", plain.container)).toHaveLength(0);
     plain.unmount();
     const clearable = await hydrate(
       <Select<"a" | "b"> nullable value="a" options={["a", "b"]} onChange={() => undefined} />,
     );
-    expect(triggerOf(clearable.container).querySelectorAll("svg")).toHaveLength(2);
+    byRole("button", "base.clear", clearable.container);
     clearable.unmount();
   });
 });

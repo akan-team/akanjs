@@ -99,7 +99,7 @@ const modalButton = (text: string) => modalButtons().find((node) => node.textCon
 const rowButton = (label: string) => modalButtons().find((node) => node.textContent?.startsWith(label));
 const trigger = (container: HTMLElement) => container.querySelector("button");
 const close = async () => {
-  await click(document.querySelector("[aria-label=Close]"));
+  await click(document.querySelector('[aria-label="base.close"]'));
   await waitFor(() => !dialog());
 };
 

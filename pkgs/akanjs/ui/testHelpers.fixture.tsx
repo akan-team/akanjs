@@ -108,3 +108,56 @@ export const itemFixtureOf = async <RefName extends string>(refName: RefName) =>
   };
   return { Light, Full, Insight, storeMaker };
 };
+
+const nativeRoles: Record<string, string> = {
+  BUTTON: "button",
+  TEXTAREA: "textbox",
+  SELECT: "combobox",
+  NAV: "navigation",
+  TR: "row",
+};
+const inputRoles: Record<string, string> = {
+  checkbox: "checkbox",
+  date: "date",
+  "datetime-local": "date",
+  time: "time",
+};
+const roleOf = (el: Element) =>
+  el.getAttribute("role") ??
+  (el instanceof HTMLInputElement ? (inputRoles[el.type] ?? "textbox") : nativeRoles[el.tagName]);
+
+const textOfIds = (ids: string | null) =>
+  (ids ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? `missing #${id}`)
+    .join(" ");
+
+/** The parts of the accessible name computation the framework's controls use, in its order. */
+export const nameOf = (el: Element) =>
+  textOfIds(el.getAttribute("aria-labelledby")) ||
+  el.getAttribute("aria-label") ||
+  el.getAttribute("placeholder") ||
+  (el instanceof HTMLInputElement ? "" : (el.textContent?.trim() ?? ""));
+
+export const descriptionOf = (el: Element) => textOfIds(el.getAttribute("aria-describedby"));
+
+export const allByRole = (role: string, root: ParentNode = document) =>
+  [...root.querySelectorAll("*")].filter((el): el is HTMLElement => el instanceof HTMLElement && roleOf(el) === role);
+
+export const byRole = (role: string, name: string, root: ParentNode = document) => {
+  const found = allByRole(role, root).filter((el) => nameOf(el) === name);
+  if (found.length === 1) return found[0];
+  const seen = allByRole(role, root).map(nameOf);
+  throw new Error(`${found.length} ${role} named "${name}", among ${JSON.stringify(seen)}`);
+};
+
+/** A press as the keyboard makes it: the element's own click is `detail: 0`, after a keydown nothing refused. */
+export const pressKey = (el: Element, key: string) => {
+  act(() => {
+    if (el instanceof HTMLElement) el.focus();
+    const allowed = el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    if (allowed && (key === "Enter" || key === " ") && el.tagName === "BUTTON")
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+  });
+};

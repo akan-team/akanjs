@@ -90,7 +90,7 @@ describe("Tags", () => {
       </Modal>,
     );
     try {
-      const newTag = [...document.querySelectorAll<HTMLElement>('[role="dialog"] div')].find(
+      const newTag = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
         (node) => node.textContent === "New Tag",
       );
       act(() => newTag?.click());

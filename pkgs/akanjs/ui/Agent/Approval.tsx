@@ -12,7 +12,11 @@ export interface ApprovalProps {
 export const DefaultApproval = ({ className, approval }: ApprovalProps) => {
   const { l } = usePage();
   return (
-    <div className={cn("flex flex-col gap-2 border-t border-warning/30 bg-warning/10 px-4 py-3", className)}>
+    <div
+      aria-label={approval.message}
+      className={cn("flex flex-col gap-2 border-t border-warning/30 bg-warning/10 px-4 py-3", className)}
+      role="group"
+    >
       <p className="text-sm">{approval.message}</p>
       <pre className="scrollbar-thin max-h-24 overflow-auto rounded-field bg-background/60 p-2 font-mono text-[10px]">
         {JSON.stringify(approval.args, null, 2)}

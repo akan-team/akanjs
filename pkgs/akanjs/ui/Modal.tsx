@@ -18,6 +18,8 @@ export interface ModalProps extends ModalSurfaceProps {
   bodyClassName?: string;
   children?: ReactNode;
   confirmClose?: boolean;
+  /** Names a modal that draws no title. */
+  "aria-label"?: string;
 }
 
 export const DefaultModal = ({
@@ -33,6 +35,7 @@ export const DefaultModal = ({
   confirmClose = false,
   presentation,
   placement,
+  "aria-label": ariaLabel,
 }: ModalProps) => {
   return (
     <Dialog open={open}>
@@ -43,6 +46,7 @@ export const DefaultModal = ({
         bodyClassName={bodyClassName}
         confirmClose={confirmClose}
         closeButton={closeButton}
+        aria-label={ariaLabel}
         presentation={presentation}
         placement={placement}
       >

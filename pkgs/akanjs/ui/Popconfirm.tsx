@@ -1,10 +1,12 @@
 "use client";
 import { cn, usePage } from "akanjs/client";
 import { useEscapeKey } from "akanjs/webkit";
-import { type ButtonHTMLAttributes, type ReactNode, useRef, useState } from "react";
+import { type ButtonHTMLAttributes, type ReactNode, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BiMessageRoundedError } from "react-icons/bi";
 import { buttonRecipe } from "./Button";
+import { FieldNamingProvider, noFieldNaming } from "./controlName";
+import { keepTabInside, useFocusInside, usePressable } from "./focusables";
 import { overlayZ, useOverlayLayerProps, useOverlayPortal } from "./overlayLayer";
 import { useOverlayPosition } from "./overlayPosition";
 import { createOverridable, useUiRecipe } from "./UiOverride";
@@ -54,6 +56,10 @@ export const DefaultPopconfirm = ({
   const [isConfirming, setIsConfirming] = useState(false);
   const portal = useOverlayPortal();
   const triggerRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const pressable = usePressable(wrapperRef);
+  const titleId = useId();
+  const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const overlayLayerProps = useOverlayLayerProps(true);
   const position = useOverlayPosition({
@@ -72,9 +78,10 @@ export const DefaultPopconfirm = ({
     setIsConfirming(false);
   };
   useEscapeKey(isConfirming, handleCancel);
+  useFocusInside(isConfirming, panelRef);
 
   const panel = (
-    <>
+    <FieldNamingProvider value={noFieldNaming}>
       <div
         {...overlayLayerProps}
         className="fixed inset-0"
@@ -83,7 +90,7 @@ export const DefaultPopconfirm = ({
       />
       <div
         {...overlayLayerProps}
-        className="w-64 animate-fadeIn rounded-box border border-border bg-popover p-4 text-popover-foreground shadow-xl"
+        className="w-64 animate-fadeIn rounded-box border border-border bg-popover p-4 text-popover-foreground shadow-xl outline-none"
         // Inline, because a computed position cannot be a class.
         style={{
           position: "fixed",
@@ -94,6 +101,10 @@ export const DefaultPopconfirm = ({
         }}
         ref={panelRef}
         role="dialog"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
+        tabIndex={-1}
+        onKeyDown={(e) => keepTabInside(e, panelRef.current)}
       >
         <div
           className={cn(
@@ -107,8 +118,14 @@ export const DefaultPopconfirm = ({
         <div className="flex gap-2">
           {icon === false ? null : (icon ?? <BiMessageRoundedError className="mt-0.5 shrink-0 text-lg text-warning" />)}
           <div className="min-w-0">
-            <p className="text-sm leading-snug font-semibold">{title}</p>
-            {description ? <div className="mt-1 text-sm leading-snug text-foreground/70">{description}</div> : null}
+            <p id={titleId} className="text-sm leading-snug font-semibold">
+              {title}
+            </p>
+            {description ? (
+              <div id={descriptionId} className="mt-1 text-sm leading-snug text-foreground/70">
+                {description}
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="mt-3 flex justify-end gap-2">
@@ -134,12 +151,14 @@ export const DefaultPopconfirm = ({
           )}
         </div>
       </div>
-    </>
+    </FieldNamingProvider>
   );
   return (
     <div className="relative inline-block" ref={triggerRef}>
       {/* Keeps an enclosing dropdown open: the panel is anchored to this row, which a closed menu hides. */}
       <div
+        {...pressable}
+        ref={wrapperRef}
         className={cn("trigger", triggerClassName)}
         data-dropdown-keep-open
         onClick={(e) => {

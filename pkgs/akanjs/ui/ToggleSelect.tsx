@@ -1,14 +1,15 @@
 "use client";
 import { cn, usePage } from "akanjs/client";
-import { type ComponentType, createElement, Fragment, type ReactNode } from "react";
+import { type ComponentType, createElement, Fragment, type ReactNode, useId } from "react";
 
 import { buttonRecipe } from "./Button";
+import { type ControlNameProps, createOverridableControl, joinIds, useControlName } from "./controlName";
 import { InvalidMessage, invalidMessageOf } from "./Input";
-import { createOverridable, useUiOverride, useUiRecipe } from "./UiOverride";
+import { useUiOverride, useUiRecipe } from "./UiOverride";
 
 const selectedCls = "border-transparent bg-primary text-primary-foreground hover:bg-primary/90";
 
-export interface ToggleSelectProps<I extends string | number | boolean | null> {
+export interface ToggleSelectProps<I extends string | number | boolean | null> extends ControlNameProps {
   className?: string;
   btnClassName?: string;
   items: string[] | number[] | { label: string; value: I; disabled?: boolean }[];
@@ -18,7 +19,8 @@ export interface ToggleSelectProps<I extends string | number | boolean | null> {
   onChange: (value: I, idx: number) => void;
   onClear?: () => void;
   disabled?: boolean;
-  /** Draws one cell. `onToggle` is the cell's own action — put it on whatever the cell renders. */
+  /** Draws one cell. `onToggle` is the cell's own action — put it on the button the cell renders, with
+   *  `aria-pressed={selected}` so a screen reader hears the choice. */
   renderItem?: (
     item: { label: string; value: I; disabled?: boolean },
     state: { selected: boolean; disabled: boolean; onToggle: () => void },
@@ -35,8 +37,12 @@ const DefaultToggleSelect = <I extends string | number | boolean | null>({
   onClear,
   disabled,
   renderItem,
+  "aria-label": ariaLabel,
+  "aria-labelledby": labelledBy,
+  "aria-describedby": describedBy,
 }: ToggleSelectProps<I>) => {
   const { l } = usePage();
+  const messageId = useId();
   const toggleBtn = (useUiRecipe("button") ?? buttonRecipe)({ variant: "outline", size: "sm" });
   const validateResult = value !== null ? validate(value) : false;
   const invalidMessage = invalidMessageOf(
@@ -54,6 +60,10 @@ const DefaultToggleSelect = <I extends string | number | boolean | null>({
   );
   return (
     <div
+      role="group"
+      aria-label={ariaLabel}
+      aria-labelledby={labelledBy}
+      aria-describedby={joinIds(describedBy, invalidMessage && messageId)}
       className={cn(
         "relative flex w-full flex-wrap items-center gap-1 rounded-box border border-border p-2",
         className,
@@ -72,6 +82,7 @@ const DefaultToggleSelect = <I extends string | number | boolean | null>({
           <button
             type="button"
             key={idx}
+            aria-pressed={isSelected}
             disabled={isDisabled}
             className={cn(toggleBtn, isSelected && selectedCls, isDisabled && "cursor-not-allowed", btnClassName)}
             onClick={onToggle}
@@ -80,12 +91,12 @@ const DefaultToggleSelect = <I extends string | number | boolean | null>({
           </button>
         );
       })}
-      <InvalidMessage message={invalidMessage} />
+      <InvalidMessage id={messageId} message={invalidMessage} />
     </div>
   );
 };
 
-export interface MultiProps {
+export interface MultiProps extends ControlNameProps {
   className?: string;
   btnClassName?: string;
   items: string[] | number[] | { label: string; value: string | number; disabled?: boolean }[];
@@ -104,8 +115,12 @@ const DefaultMulti = ({
   value,
   onChange,
   disabled,
+  "aria-label": ariaLabel,
+  "aria-labelledby": labelledBy,
+  "aria-describedby": describedBy,
 }: MultiProps) => {
   const { l } = usePage();
+  const messageId = useId();
   const toggleBtn = (useUiRecipe("button") ?? buttonRecipe)({ variant: "outline", size: "sm" });
   const validateResult = validate(value);
   const invalidMessage = invalidMessageOf(!value.length, validateResult, l);
@@ -119,6 +134,10 @@ const DefaultMulti = ({
   );
   return (
     <div
+      role="group"
+      aria-label={ariaLabel}
+      aria-labelledby={labelledBy}
+      aria-describedby={joinIds(describedBy, invalidMessage && messageId)}
       className={cn(
         "relative flex w-full flex-wrap items-center gap-1 rounded-box border border-border p-2",
         className,
@@ -131,6 +150,7 @@ const DefaultMulti = ({
           <button
             type="button"
             key={idx}
+            aria-pressed={isSelected}
             disabled={isDisabled}
             className={cn(toggleBtn, isSelected && selectedCls, isDisabled && "cursor-not-allowed", btnClassName)}
             onClick={() => {
@@ -149,7 +169,7 @@ const DefaultMulti = ({
           </button>
         );
       })}
-      <InvalidMessage message={invalidMessage} />
+      <InvalidMessage id={messageId} message={invalidMessage} />
     </div>
   );
 };
@@ -157,9 +177,9 @@ const DefaultMulti = ({
 const ToggleSelectBase = <I extends string | number | boolean | null>(props: ToggleSelectProps<I>) => {
   const Override = useUiOverride("ToggleSelect");
   const Impl = (Override ?? DefaultToggleSelect) as unknown as ComponentType<ToggleSelectProps<I>>;
-  return createElement(Impl, props);
+  return createElement(Impl, { ...props, ...useControlName(props) });
 };
 
 export const ToggleSelect = Object.assign(ToggleSelectBase, {
-  Multi: createOverridable("ToggleSelectMulti", DefaultMulti),
+  Multi: createOverridableControl("ToggleSelectMulti", DefaultMulti),
 });

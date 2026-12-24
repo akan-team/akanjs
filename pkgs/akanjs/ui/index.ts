@@ -78,6 +78,7 @@ export {
   type RelationSchema,
   type ScalarSchema,
 } from "./Constant";
+export { type ControlNameProps, useControlName } from "./controlName";
 export { Copy } from "./Copy";
 export { CsrImage } from "./CsrImage";
 export { Data } from "./Data";
