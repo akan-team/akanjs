@@ -451,8 +451,8 @@ export default page()
       {
         name: "{ untilAnswered: true }",
         desc: l.trans({
-          en: "For what a page reads by itself: sent until the server is reached, given up after three tries with no answer in time.",
-          ko: "페이지가 스스로 읽는 값에 주는 호출 옵션입니다. 서버에 닿을 때까지 다시 보내고, 제때 답이 없는 시도가 세 번이면 멈춥니다.",
+          en: "For what a page reads by itself: sent until the server is reached, given up after three late answers.",
+          ko: "페이지가 스스로 읽는 값에 주는 호출 옵션입니다. 서버에 닿을 때까지 다시 보내고, 응답이 세 번 늦으면 멈춥니다.",
         }),
       },
       {

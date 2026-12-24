@@ -1,5 +1,6 @@
 import "../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
+import type { FetchPolicy } from "akanjs/common";
 import { restoreRemoteError } from "akanjs/fetch";
 import { quietAnswered } from "../common/answeredFailure";
 import { store } from "./store";
@@ -22,6 +23,9 @@ class AnsweredStore extends store("answered" as const, () => ({ toasts: [] as st
   }
   async breakDown() {
     throw new TypeError("a bug in the action");
+  }
+  async readCount(_policy?: FetchPolicy) {
+    throw restoreRemoteError({ error: "base.error.gatewayTimeout" }, 504);
   }
 }
 StoreRegistry.register(AnsweredStore);
@@ -58,6 +62,17 @@ describe("answered failures", () => {
     expect(rejectUnhandled(silent).defaultPrevented).toBe(true);
     expect(reported).toEqual([]);
     expect(instance.get().toasts).toEqual(["signin"]);
+  });
+
+  test("a read the page made by itself fails with no message, and is no uncaught error either", async () => {
+    quietAnswered();
+    window.addEventListener("unhandledrejection", report);
+    instance.set({ toasts: [] });
+    const quiet = await failureOf(() => instance.do.readCount({ untilAnswered: true }));
+    expect(rejectUnhandled(quiet).defaultPrevented).toBe(true);
+    expect(instance.get().toasts).toEqual([]);
+    await failureOf(() => instance.do.readCount());
+    expect(instance.get().toasts).toEqual(["readCount"]);
   });
 
   test("a bug in an action, and a failure no action answered, are still reported", async () => {

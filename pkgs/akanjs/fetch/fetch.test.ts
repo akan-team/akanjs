@@ -986,6 +986,21 @@ describe("HttpClient", () => {
     expect(HttpClient.retryWait(refused, 1, { min: 10, jitter: 0 })).toBeNull();
   });
 
+  test("keeps the wait a proxy's own 503 page names, and guesses none where it names none", async () => {
+    setMockFetch();
+    const client = new HttpClient("https://api.example");
+    const failed = async (headers: Record<string, string>) => {
+      rawResponses.push(new Response("<html>Restarting</html>", { status: 503, headers }));
+      return (await client.get("/items").catch((error: unknown) => error)) as RestoredError;
+    };
+    const named = await failed({ "retry-after": "5" });
+    expect(named).toMatchObject({ error: "base.error.serverUnavailable", data: { status: 503, seconds: 5 } });
+    expect(HttpClient.retryWait(named, 1, { min: 10, jitter: 0 })).toBe(5_000);
+    const unnamed = await failed({});
+    expect(unnamed.data).toEqual({ status: 503 });
+    expect(HttpClient.retryWait(unnamed, 1, { min: 10, jitter: 0 })).toBe(10);
+  });
+
   test("keeps a generalized 429 that names no wait a refusal, and does not send it again", async () => {
     setMockFetch();
     rawResponses.push(

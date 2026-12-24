@@ -1,4 +1,4 @@
-import { AbortSignals, hasErrKey, Logger } from "akanjs/common";
+import { AbortSignals, hasErrKey, isRecord, Logger } from "akanjs/common";
 import { markAnswered } from "../common/answeredFailure";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import type { ActionOwner } from "./actionTag";
@@ -42,7 +42,8 @@ export class StoreDispatch {
       Logger.verbose(`${actionKey} action failed silently: ${message}`);
       return true;
     }
-    this.#showErrorMessage(actionKey, error);
+    //? Nobody waits for what a page reads by itself, so nobody is told that it failed.
+    if (!args.some((arg) => isRecord(arg) && arg.untilAnswered === true)) this.#showErrorMessage(actionKey, error);
     Logger.error(`${actionKey} action error return: ${message}`);
     return hasErrKey(error, []);
   }
