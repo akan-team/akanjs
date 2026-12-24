@@ -37,6 +37,7 @@ Each module's invariants are in its abstract next to the code.
 | `signup.leaveHashKey` | the key of the hash they are remembered under; unset, one drawn from the JWT secret, whose change then lets the departed back in early |
 | `nativeSso.callbackSchemes` | deep-link schemes a native app may take an SSO code back on; unset admits the app's own name |
 | `session.cookieOnly` | unset or `true` answers a server-rendered page's sign-in, SSO completion and refresh with HttpOnly cookies alone (`jwt: ""`, no `refreshToken` in the body); a native or client-rendered app on another origin still gets body tokens. `false` hands every caller its tokens in the body too. Either way a browser's access token lives one hour and a caller that keeps its tokens itself and holds no session cookie keeps seven days |
+| `upload.keepPhotoPlace` | `true` stores an uploaded picture with the place it was taken; unset, `addFiles` blanks it (EXIF and XMP), because anyone who has a file's address may open it. A video keeps what it carries, and so does everything in `privFile` |
 | `oauth` | `enabled`, `issuer`, `resource`, `consentPath`, `signinPath`, `clients`, `dynamicRegistration`, `allowedRedirectSchemes`, `accessTokenSeconds`, `clientIdMetadata` |
 | `security.sso` | SSO provider credentials (`google`, `github`, `kakao`, `naver`, `facebook`, `apple`), declared in `@libs/util` |
 

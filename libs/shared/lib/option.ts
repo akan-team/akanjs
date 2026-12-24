@@ -57,6 +57,15 @@ export interface NativeSsoPolicy {
   callbackSchemes: string[];
 }
 
+export interface UploadOptions {
+  // An uploaded picture loses the place it was taken, since anyone who has a file's address may open it; true keeps it.
+  keepPhotoPlace?: boolean;
+}
+
+export interface UploadPolicy {
+  keepPhotoPlace: boolean;
+}
+
 export type ModulesOptions = LibOptions & {
   rootAdminInfo?: AccountInfo;
   // Boot only creates a missing root admin; set this to also put its configured password and superAdmin roles back.
@@ -68,6 +77,7 @@ export type ModulesOptions = LibOptions & {
   signup?: SignupOptions;
   nativeSso?: NativeSsoOptions;
   session?: SessionOptions;
+  upload?: UploadOptions;
 };
 
 export const option = new AkanOption<ModulesOptions>()
@@ -94,6 +104,7 @@ export const option = new AkanOption<ModulesOptions>()
       nativeSsoPolicy: {
         callbackSchemes: options.nativeSso?.callbackSchemes ?? [getEnv().appName],
       } satisfies NativeSsoPolicy,
+      uploadPolicy: { keepPhotoPlace: options.upload?.keepPhotoPlace ?? false } satisfies UploadPolicy,
     };
   })
   //? The framework keys `by: "account"` on the token's own id, so every session of one person would count apart.
