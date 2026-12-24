@@ -195,12 +195,18 @@ return 0`;
 
   //* A field's expiry is a sorted-set score: `PEXPIREAT` would expire the whole hash and `HPEXPIREAT` needs Redis 7.4.
   //* Expired fields are purged on every write and listing, and read as missing until then.
+  //? A hash nobody touches again would stay for good, so the keys themselves end with their last field.
+  static readonly #settleScript = `
+if redis.call("HLEN", KEYS[1]) == redis.call("ZCARD", KEYS[2]) then
+  local last = redis.call("ZREVRANGE", KEYS[2], 0, 0, "WITHSCORES")[2]
+  if last then for _, key in ipairs(KEYS) do redis.call("PEXPIREAT", key, string.format("%.0f", tonumber(last))) end end
+else for _, key in ipairs(KEYS) do redis.call("PERSIST", key) end end`;
   static readonly #purgeScript = `
 local expired = redis.call("ZRANGEBYSCORE", KEYS[2], "-inf", ARGV[1], "LIMIT", 0, 500)
 if #expired > 0 then
   redis.call("HDEL", KEYS[1], unpack(expired))
   redis.call("ZREM", KEYS[2], unpack(expired))
-end
+end${RedisCache.#settleScript}
 return #expired`;
   static readonly #hgetDelScript = `
 local value = redis.call("HGET", KEYS[1], ARGV[1])
@@ -216,7 +222,7 @@ if redis.call("HEXISTS", KEYS[1], ARGV[1]) == 1 then
   if not expireAt or tonumber(expireAt) > tonumber(ARGV[3]) then return 0 end
 end
 redis.call("HSET", KEYS[1], ARGV[1], ARGV[2])
-if ARGV[4] ~= "" then redis.call("ZADD", KEYS[2], ARGV[4], ARGV[1]) else redis.call("ZREM", KEYS[2], ARGV[1]) end
+if ARGV[4] ~= "" then redis.call("ZADD", KEYS[2], ARGV[4], ARGV[1]) else redis.call("ZREM", KEYS[2], ARGV[1]) end${RedisCache.#settleScript}
 return 1`;
   static readonly #hincrScript = `
 local raw = redis.call("HGET", KEYS[1], ARGV[1])
@@ -235,7 +241,7 @@ end
 local sum = string.format("%.17g", current + tonumber(ARGV[2]))
 redis.call("HSET", KEYS[1], ARGV[1], "\\0n" .. sum)
 if not live then
-  if ARGV[4] ~= "" then redis.call("ZADD", KEYS[2], ARGV[4], ARGV[1]) else redis.call("ZREM", KEYS[2], ARGV[1]) end
+  if ARGV[4] ~= "" then redis.call("ZADD", KEYS[2], ARGV[4], ARGV[1]) else redis.call("ZREM", KEYS[2], ARGV[1]) end${RedisCache.#settleScript}
 end
 return sum`;
   // One hash tag keeps a hash and its expiry set on one Redis Cluster slot, as the scripts touch both.
