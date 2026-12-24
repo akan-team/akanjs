@@ -1129,6 +1129,19 @@ describe("AgentSession history", () => {
     ]);
   });
 
+  test("a turn stopped from inside its own first change can be retried", async () => {
+    const { runner } = scripted([
+      { type: "text", delta: "hi" },
+      { type: "done", stop: "end" },
+    ]);
+    const session = new AgentSession(new AgenticSurface(), runner);
+    const stopListening = session.subscribe(() => session.abort());
+    await session.send("hello");
+    stopListening();
+    expect(await session.retry()).toBe(true);
+    expect(session.messages.map((message) => message.text)).toEqual(["hello", "hi"]);
+  });
+
   test("attachments ride the turn, and a message carrying only files is still retryable", async () => {
     const { runner, requests } = scripted([
       { type: "text", delta: "a chart" },
