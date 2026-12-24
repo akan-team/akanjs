@@ -1,3 +1,4 @@
+import { AbortSignals } from "./abortSignals";
 import { RestRequestError } from "./restRequestError";
 import { trimTrailingSlashes } from "./trimSlashes";
 
@@ -46,16 +47,24 @@ export class RestClient {
     data?: unknown,
     options: RestRequestOptions = {},
   ): Promise<Returns> {
-    const { body, headers } = this.#makeBody(data);
+    const { headers, ...body } = this.#makeBody(data);
     const timeout = options.timeout ?? this.timeout;
-    const response = await fetch(this.#makeUrl(url), {
-      ...options,
-      method,
-      body,
-      headers: this.#makeHeaders(headers, options.headers),
-      signal: timeout ? AbortSignal.timeout(timeout) : undefined,
-    });
+    const { signal, dispose } = AbortSignals.join([options.signal, timeout ? AbortSignal.timeout(timeout) : undefined]);
+    try {
+      const response = await fetch(this.#makeUrl(url), {
+        ...options,
+        method,
+        ...body,
+        headers: this.#makeHeaders(headers, options.headers),
+        signal,
+      });
+      return await RestClient.#answerOf<Returns>(response);
+    } finally {
+      dispose();
+    }
+  }
 
+  static async #answerOf<Returns>(response: Response): Promise<Returns> {
     if (!response.ok) {
       throw new RestRequestError("requestFailed", await response.text(), { statusCode: response.status });
     }
@@ -88,16 +97,19 @@ export class RestClient {
     return headers;
   }
 
-  #makeBody(data: unknown): { body?: BodyInit; headers?: HeadersInit } {
+  #makeBody(data: unknown): { body?: BodyInit; headers?: HeadersInit; duplex?: "half" } {
     if (data === undefined) return {};
+    //? Browsers refuse a stream as a body without `duplex`.
+    if (data instanceof ReadableStream) return { body: data, duplex: "half" };
     if (
       typeof data === "string" ||
       data instanceof FormData ||
       data instanceof URLSearchParams ||
       data instanceof Blob ||
-      data instanceof ArrayBuffer
+      data instanceof ArrayBuffer ||
+      ArrayBuffer.isView(data)
     )
-      return { body: data };
+      return { body: data as BodyInit };
     return {
       body: JSON.stringify(data),
       headers: { "Content-Type": "application/json" },

@@ -89,6 +89,70 @@ describe("RestClient", () => {
     expect(new Headers(calls[0]?.init?.headers).get("content-type")).toBeNull();
   });
 
+  test("ends a request at the caller's signal or at the timeout, whichever comes first", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const { pathname } = new URL(req.url);
+        if (pathname === "/slow") await Bun.sleep(2_000);
+        if (pathname !== "/slow-body") return Response.json({ ok: true });
+        return new Response(
+          new ReadableStream({
+            start: (controller) => controller.enqueue(new TextEncoder().encode("{")),
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        );
+      },
+    });
+    try {
+      const nameOf = async (run: (signal: AbortSignal) => Promise<unknown>) => {
+        const caller = new AbortController();
+        setTimeout(() => caller.abort(), 40);
+        const started = performance.now();
+        const error = await run(caller.signal).catch((reason: unknown) => reason);
+        expect(performance.now() - started).toBeLessThan(1_500);
+        return (error as Error | undefined)?.name;
+      };
+      const client = new RestClient(server.url.origin);
+      const limited = new RestClient({ baseUrl: server.url.origin, timeout: 60_000 });
+      const hasty = new RestClient({ baseUrl: server.url.origin, timeout: 10 });
+      expect(await nameOf((signal) => client.get("/slow", { signal }))).toBe("AbortError");
+      expect(await nameOf((signal) => limited.post("/slow", { a: 1 }, { signal }))).toBe("AbortError");
+      expect(await nameOf((signal) => limited.get("/slow-body", { signal }))).toBe("AbortError");
+      expect(await nameOf((signal) => hasty.get("/slow", { signal }))).toBe("TimeoutError");
+      expect(await limited.get("/quick", { signal: new AbortController().signal })).toEqual({ ok: true });
+    } finally {
+      await server.stop(true);
+    }
+  });
+
+  test("sends bytes and streams as they are", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => Response.json({ bytes: [...(await req.bytes())], type: req.headers.get("content-type") }),
+    });
+    try {
+      const client = new RestClient(server.url.origin);
+      const bytes = [1, 2, 255];
+      const whole = new Uint8Array([9, ...bytes, 9]);
+      const bodies = {
+        Uint8Array: new Uint8Array(bytes),
+        Buffer: Buffer.from(bytes),
+        "a part of a buffer": whole.subarray(1, 4),
+        DataView: new DataView(whole.buffer, 1, 3),
+        ArrayBuffer: new Uint8Array(bytes).buffer,
+        ReadableStream: new Response(new Uint8Array(bytes)).body,
+      };
+      for (const [name, body] of Object.entries(bodies))
+        expect([name, await client.post<unknown>("/", body)]).toEqual([name, { bytes, type: null }]);
+      expect(
+        await client.put<unknown>("/", new Uint8Array(bytes), { headers: { "Content-Type": "image/png" } }),
+      ).toEqual({ bytes, type: "image/png" });
+    } finally {
+      await server.stop(true);
+    }
+  });
+
   test("answers a failed request with a coded error carrying the response status and body", async () => {
     const client = new RestClient({ baseUrl: "https://api.example.com" });
     const { result } = await withMockFetch(
