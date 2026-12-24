@@ -1,5 +1,6 @@
 import { AkanError } from "akanjs/base";
 import { FailureCode, isGuardRefusal, type LogAttrs, readLogContext } from "akanjs/common";
+import type { DatabaseUnavailableErrorCode } from "akanjs/service";
 import { isExceptionLike } from "./exception";
 
 // Anything but an `Exception` is generalized: a stack names server paths and a driver message quotes the statement.
@@ -7,6 +8,13 @@ export class SignalFailure {
   static readonly message = "Internal Server Error";
   static #detailed: boolean | null = null;
   static readonly #partlyDone = new WeakSet<object>();
+  //? By code, not by class: a server bundle and main.js each carry a copy of `DatabaseUnavailableError`.
+  static readonly #storageAway: Record<DatabaseUnavailableErrorCode, true> = {
+    databaseLocked: true,
+    databaseUnreachable: true,
+    databaseUnanswered: true,
+    databaseUnwritable: true,
+  };
 
   /** On only under `akan start`, a development or test NODE_ENV, or `AKAN_ERROR_DETAIL=1`; off when NODE_ENV is unset. */
   static get detailed(): boolean {
@@ -121,8 +129,10 @@ export class SignalFailure {
   //? A 429 or a 503 names its wait in `data.seconds`, as `EndpointRateLimit` and `DatabaseUnavailableError` throw it. A
   //? generalized body leaves `data` out, so the header is the only place a caller reads it.
   static headersOf(error: unknown, statusCode: number): Record<string, string> {
-    const isPartlyDone = AkanError.is(error) && SignalFailure.#partlyDone.has(error);
-    const seconds = isPartlyDone ? null : (error as { data?: { seconds?: unknown } } | null)?.data?.seconds;
+    //? Only a storage that went away cuts a handler short: one that throws its own 429 or 503 chose to refuse the call.
+    const isAway = AkanError.is(error) && Object.hasOwn(SignalFailure.#storageAway, error.code);
+    const isCutShort = isAway && SignalFailure.#partlyDone.has(error);
+    const seconds = isCutShort ? null : (error as { data?: { seconds?: unknown } } | null)?.data?.seconds;
     if ((statusCode !== 429 && statusCode !== 503) || typeof seconds !== "number" || !Number.isFinite(seconds))
       return { "Content-Type": "application/json" };
     return { "Content-Type": "application/json", "Retry-After": String(Math.max(1, Math.ceil(seconds))) };
