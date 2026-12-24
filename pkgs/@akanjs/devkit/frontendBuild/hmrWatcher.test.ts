@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdir, open, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, open, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import { tempDirs } from "../test/testHelpers";
@@ -130,7 +130,9 @@ describe("HmrWatcher", () => {
       await mkdir(artifactDir, { recursive: true });
       for (let i = 0; i < 60; i++) await writeFile(path.join(artifactDir, `chunk-${i}.js`), "x".repeat(8192));
       await writeFile(path.join(artifactDir, "pages.js"), "y".repeat(4 * 1024 * 1024));
-      await writeFile(source, "export const x = 999;\n");
+      //? In one step: a slow disk can show a file emptied and then written as two saves.
+      await writeFile(path.join(artifactDir, "a.ts"), "export const x = 999;\n");
+      await rename(path.join(artifactDir, "a.ts"), source);
       await sleep(SETTLE_MS);
 
       expect([...seen()]).toContain(source);
