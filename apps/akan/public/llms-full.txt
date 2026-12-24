@@ -1095,7 +1095,7 @@ In practice you move two of them together. Build a feature with ENV=local and OP
 
 Two more narrow who reaches the server, for one only its own computer calls, such as the server a desktop app carries:
 
-[Cut here. 147 more lines and 21 code samples at /llms/pages/docs/core/runtime.md]
+[Cut here. 149 more lines and 21 code samples at /llms/pages/docs/core/runtime.md]
 
 ## Fundamentals
 
@@ -1472,7 +1472,7 @@ Signal return — query() mutation()
 
   - String: Plain text.
 
-[Cut here. 135 more lines and 15 code samples at /llms/pages/references/akanjs/base.md]
+[Cut here. 136 more lines and 15 code samples at /llms/pages/references/akanjs/base.md]
 
 ## akanjs/client
 
@@ -1638,7 +1638,7 @@ The same import also carries route-convention helpers and wire contracts that th
 
 Logger
 
-[Cut here. 90 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
+[Cut here. 92 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
 
 ## akanjs/constant
 
@@ -1884,6 +1884,7 @@ Headings:
 - akanjs/server
 - AkanApp
 - AkanAppOptions
+- Operator Variables
 - AkanServer Web Surfaces
 - AkanOption
 - AkanResponse
@@ -1892,6 +1893,8 @@ Headings:
 akanjs/server
 
 AkanServer Web Surfaces
+
+Operator Variables
 
 `akanjs/server` is the server half of Akan: it starts the app, holds the server settings, and sees page loads before the router. Import it only from server files — `main.ts`, `lib/option.ts`, `srvkit/` and `script/`.
 
@@ -1947,9 +1950,7 @@ File
 
 AkanApp
 
-`AkanApp` is what `main.ts` starts. It decides how many server processes run, and keeps them running until the container stops.
-
-[Cut here. 168 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
+[Cut here. 209 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
 
 ## akanjs/signal
 
@@ -2250,7 +2251,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - release-ios, release-android: Build the app for an App Store or Play Store release.
 
-[Cut here. 354 more lines and 33 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 356 more lines and 33 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -2680,7 +2681,7 @@ Rules All Six Share
 
 **Name the target, or pick it from a list.** `create-module` and `create-service` take the app or library as their second argument; the other four take `<sys>:<module>`. Leave it out and the CLI asks.
 
-[Cut here. 61 more lines and 6 code samples at /llms/pages/references/cli/module.md]
+[Cut here. 62 more lines and 6 code samples at /llms/pages/references/cli/module.md]
 
 ## Commands
 
@@ -3532,7 +3533,7 @@ Library
 
   - web: Which web surfaces the build produces: SSR pages, the CSR shell, or API only.
 
-[Cut here. 198 more lines and 19 code samples at /llms/pages/conventions/applib/config.md]
+[Cut here. 199 more lines and 19 code samples at /llms/pages/conventions/applib/config.md]
 
 ## Server Utils (srvkit/)
 
@@ -3943,7 +3944,7 @@ Term
 
 - refName: The model's camelCase name, like `story`. Routes and fetch method names are built from it.
 
-[Cut here. 220 more lines and 12 code samples at /llms/pages/conventions/module/signal.md]
+[Cut here. 223 more lines and 12 code samples at /llms/pages/conventions/module/signal.md]
 
 ## model.store.ts
 
@@ -4656,7 +4657,7 @@ A model module's signal declares three classes. A service module's declares two,
 
 Class
 
-[Cut here. 88 more lines and 8 code samples at /llms/pages/conventions/service/signal.md]
+[Cut here. 91 more lines and 8 code samples at /llms/pages/conventions/service/signal.md]
 
 ## service.store.ts
 
@@ -5320,7 +5321,7 @@ Component
 
 Words used on this page
 
-[Cut here. 193 more lines and 7 code samples at /llms/pages/references/ui/display.md]
+[Cut here. 194 more lines and 7 code samples at /llms/pages/references/ui/display.md]
 
 ## Forms
 
@@ -5355,7 +5356,7 @@ Pick a control
 
 Work down the groups: `Field.*` for a model field, a bare control when there is no label row, and `Button` for the action at the end.
 
-[Cut here. 124 more lines and 8 code samples at /llms/pages/references/ui/forms.md]
+[Cut here. 126 more lines and 8 code samples at /llms/pages/references/ui/forms.md]
 
 ## Overlays
 
@@ -5662,7 +5663,7 @@ You never write the branch as a value. The chart reads it from the release names
 
 You deploy into `<appName>-<branch>`, for example `myapp-main`.
 
-[Cut here. 99 more lines and 6 code samples at /llms/pages/cheatsheet/dev/k8s.md]
+[Cut here. 113 more lines and 6 code samples at /llms/pages/cheatsheet/dev/k8s.md]
 
 ## Migration
 
@@ -6684,7 +6685,7 @@ Term
 
 Four steps
 
-[Cut here. 190 more lines and 20 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 199 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 
@@ -6845,7 +6846,7 @@ Start in the module's dictionary. The keys you declare in `.error({})` are the o
 
 The snippet leaves out the other stages of the chain:
 
-[Cut here. 111 more lines and 9 code samples at /llms/pages/cheatsheet/observability/error.md]
+[Cut here. 112 more lines and 9 code samples at /llms/pages/cheatsheet/observability/error.md]
 
 ## Logging
 
@@ -6973,7 +6974,7 @@ Four ways to cache
 
 - Service Memory — A value or map a service keeps between calls, shared by every replica on the same cache. — `memory(String) · memory(Map, { of })`
 
-[Cut here. 95 more lines and 4 code samples at /llms/pages/cheatsheet/performance/caching.md]
+[Cut here. 97 more lines and 4 code samples at /llms/pages/cheatsheet/performance/caching.md]
 
 ## Image Optimization
 
@@ -7175,7 +7176,7 @@ The three steps
 
 **The queue holds the job** until a replica that runs this process takes it.
 
-[Cut here. 64 more lines and 5 code samples at /llms/pages/cheatsheet/performance/queue.md]
+[Cut here. 65 more lines and 5 code samples at /llms/pages/cheatsheet/performance/queue.md]
 
 ## Realtime
 
@@ -7215,7 +7216,7 @@ Send With message
 
 Use `message` for small actions the browser sends to the server: a read receipt, a cursor move, typing status, or game input. A read receipt declares its arguments with `.msg()`:
 
-[Cut here. 51 more lines and 6 code samples at /llms/pages/cheatsheet/performance/realtime.md]
+[Cut here. 52 more lines and 6 code samples at /llms/pages/cheatsheet/performance/realtime.md]
 
 ## Additional P2 Mirrors
 

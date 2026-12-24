@@ -66,7 +66,7 @@ Here is the whole file for a receipt module with one endpoint:
 
 Common mistake: an endpoint with no guards
 
-This `libs/util` file used to have the shape to avoid. The red line is how it read; the green line is the fix it carries now:
+The slice of a model module names guards for its CRUD, so it is easy to forget them here. The red line is the shape to avoid and the green line its fix:
 
 **An endpoint that names no guards answers every call with 403**, and outside local operation the server does not boot with one. A library that cannot reach `libs/shared`'s `Admin` closes the endpoint with `[None]` and keeps it off MCP with `mcp: false`.
 
@@ -118,7 +118,7 @@ Most endpoints are reached through the path Akan builds, and nobody types it. A 
 
 `libs/shared` puts its OAuth endpoints exactly where the RFCs say:
 
-Four options place a route. One shared `protocolRoute` const keeps the five protocol endpoints from disagreeing about them:
+Four options place a route and keep it off MCP, and every protocol endpoint names them:
 
 - path (string, default endpoint name): A literal route, in place of the one built from the endpoint name and its `.param()`s.
 
@@ -144,7 +144,7 @@ Internal argument
 
 - .with(Account): The verified account of the caller, imported from `@libs/shared/srvkit`.
 
-**Missing means refused, unless nullable.** A `null` value without `{ nullable: true }` rejects the call as `Unauthorized`. `authorizeOAuth` and `registerOAuthClient` opt in because they answer strangers.
+**Missing means refused, unless nullable.** A `null` value without `{ nullable: true }` rejects the call as `Unauthorized`. `registerOAuthClient` opts in because it answers strangers.
 
 **Never read the IP off the socket.** Behind the gateway every peer is `127.0.0.1`, which is why `Ip` reads what a proxy recorded.
 
@@ -186,7 +186,7 @@ Every builder except `resolveField` takes these options as its last argument:
 
 - operationMode (("cloud" | "edge" | "local")[], default every mode): Runs only where `AKAN_PUBLIC_OPERATION_MODE` is in the list, like `["cloud"]`.
 
-- lock (boolean, default true): For `cron` and `interval`, skips a run while the previous one still runs in the same process.
+- lock (boolean, default true): An `interval` skips a run while its last one still runs; `false` lets them overlap. A `cron` never overlaps.
 
 - timeout (number (ms), default none): Past it the run fails and the next one may start. The handler is not stopped, so make a second run safe.
 
@@ -200,9 +200,9 @@ Every builder except `resolveField` takes these options as its last argument:
 
 **A deployed cron runs on Korean time unless told otherwise.** The image `akan build` writes is set to `Asia/Seoul`. Name a `timeZone`, or set `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` for the whole server.
 
-**Empty is normal.** All eight service modules in this workspace still have an empty Internal class; that is its shape until the first scheduled job arrives.
+**Empty is normal.** Every service module of the shared libraries has an empty Internal class; that is its shape until the first scheduled job arrives.
 
-**`lock` does not coordinate servers.** It only skips an overlapping run inside one process. Every server whose role matches runs its own copy, so give run-once work `serverMode: "batch"` and run a single batch worker.
+**Servers that share a cache take turns.** One of them runs each `cron` tick and each `interval` period, and the others skip it. Servers without a cache in common each run their own copy: give run-once work `serverMode: "batch"` and run a single batch worker.
 
 Realtime Without A Model
 
@@ -244,21 +244,15 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
 })) {}
 ```
 
-### libs/util/lib/_security/security.signal.ts
+### apps/koyo/lib/_receipt/receipt.signal.ts
 
 ```ts
-import { endpoint, internal, None } from "akanjs/signal";
-
-import * as srv from "../srv";
-
-export class SecurityInternal extends internal(srv.security, () => ({})) {}
-
-export class SecurityEndpoint extends endpoint(srv.security, ({ mutation }) => ({
-  encrypt: mutation(String) // [!code --]
-  encrypt: mutation(String, { guards: [None], mcp: false }) // [!code ++]
-    .body("data", String)
-    .exec(async function (data) {
-      return await this.securityService.encrypt(data);
+export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
+  printReceipt: mutation(Boolean) // [!code --]
+  printReceipt: mutation(Boolean, { guards: [Every] }) // [!code ++]
+    .param("icecreamOrderId", ID)
+    .exec(async function (icecreamOrderId) {
+      return await this.receiptService.print(icecreamOrderId);
     }),
 })) {}
 ```
@@ -311,35 +305,35 @@ export class DocEndpoint extends endpoint(srv.doc, ({ query }) => ({
 ### libs/shared/lib/_oauth/oauth.signal.ts
 
 ```ts
-import { Account } from "@libs/shared/srvkit";
 import { Any } from "akanjs/base";
 import { endpoint, Ip, Public, Req } from "akanjs/signal";
 
 import * as srv from "../srv";
 
-// The protocol endpoints live at the origin's root, where RFC 8414 and the clients look for them, and are `mcp: false`
-// because they are the way onto the shelf rather than anything on it. `[Public]` is the decision: a client holds no
-// credential yet, which is what it is here to obtain.
-const protocolRoute = { guards: [Public], prefix: false as const, globalPrefix: false as const, mcp: false as const };
-
 export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => ({
+  // The protocol endpoints live at the origin's root, where RFC 8414 and the clients look for them, and are `mcp: false`
+  // because they are the way onto the shelf rather than anything on it. `[Public]` is the decision: a client holds no
+  // credential yet, which is what it is here to obtain.
   oauthAuthorizationServerMetadata: query(Any, {
-    ...protocolRoute,
+    guards: [Public],
+    prefix: false,
+    globalPrefix: false,
+    mcp: false,
     path: ".well-known/oauth-authorization-server",
   }).exec(function () {
     return this.oauthService.metadata();
   }),
 
-  authorizeOAuth: query(Any, { ...protocolRoute, path: "oauth/authorize" })
-    .with(Req)
-    .with(Account, { nullable: true })
-    .exec(async function (req, account) {
-      return await this.oauthService.authorize(req, account);
-    }),
-
   // Nullable: a child reached over a unix socket learns the caller only from the gateway's headers, and a
   // deployment that lost them should register under a shared, wider bucket rather than refuse every client.
-  registerOAuthClient: mutation(Any, { ...protocolRoute, path: "oauth/register" })
+  registerOAuthClient: mutation(Any, {
+    guards: [Public],
+    prefix: false,
+    globalPrefix: false,
+    mcp: false,
+    path: "oauth/register",
+    rateLimit: { calls: 10 },
+  })
     .with(Req)
     .with(Ip, { nullable: true })
     .exec(async function (req, ip) {
@@ -355,7 +349,7 @@ export class LocalFileEndpoint extends endpoint(srv.localFile, ({ query }) => ({
   getBlob: query(Any, { guards: [Public], path: "localFile/getBlob/*", mcp: false }) // [!code highlight]
     .with(Req)
     .exec(async function (req) {
-      const path = req.url.split("/localFile/getBlob/").slice(1).join("/localFile/getBlob/");
+      const path = new URL(req.url).pathname.split("/localFile/getBlob/").slice(1).join("/localFile/getBlob/");
       return await this.localFileService.serveLocalFile(path);
     }),
 })) {}
