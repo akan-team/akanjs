@@ -48,6 +48,7 @@
     "testCsrE2e": "cd pkgs/@akanjs/devkit && AKAN_CSR_E2E=1 bun test --isolate \"$PWD/csrE2e\"",
     "testDevRegistryE2e": "bun infra/test/runDevRegistryE2e.ts",
     "testDesktopE2e": "bun infra/test/runDesktopE2e.ts",
+    "testChanged": "bun infra/test/runChanged.ts",
     "testConformance": "bun infra/test/runConformance.ts",
     "testNative": "bun infra/test/runNativeChecks.ts",
     "testGates": "bun infra/test/runGates.ts",

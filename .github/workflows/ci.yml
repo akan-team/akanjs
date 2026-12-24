@@ -82,7 +82,7 @@ jobs:
         run: bun lint --no-script --type-aware --quiet -f github .
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/audit && bun run audit:deps
+        run: bun test --isolate ./infra/test/audit ./infra/test/affected && bun run audit:deps
       - name: Helm chart
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/chart
