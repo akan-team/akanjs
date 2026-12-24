@@ -255,7 +255,14 @@ export const errorCodes: ErrorCodeData = {
       file: "server/hmr/browserScriptError.ts",
     },
     {
-      codes: ["builderUnavailable", "fileGrantUnavailable", "postgresSilent", "secretStoreUnavailable"],
+      codes: [
+        "builderUnavailable",
+        "fileGrantUnavailable",
+        "postgresLost",
+        "postgresSilent",
+        "postgresStalled",
+        "secretStoreUnavailable",
+      ],
       byStatus: false,
       statusCode: 503,
       error: "AkanError",
@@ -317,7 +324,7 @@ export const errorCodes: ErrorCodeData = {
       file: "signal/exception.ts",
     },
     {
-      codes: ["databaseLocked", "databaseUnanswered", "databaseUnreachable"],
+      codes: ["databaseLocked", "databaseUnanswered", "databaseUnreachable", "databaseUnwritable"],
       byStatus: false,
       statusCode: 503,
       error: "DatabaseUnavailableError",

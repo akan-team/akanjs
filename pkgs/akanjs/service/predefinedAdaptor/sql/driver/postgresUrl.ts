@@ -4,4 +4,9 @@ export class PostgresUrl {
     const max = Number(/[?&]max=(\d+)(?:&|$)/.exec(url)?.[1]);
     return max > 0 ? { max } : {};
   }
+
+  /** Whether the URL says itself how statements are prepared. */
+  static namesPrepare(url: string) {
+    return /[?&]prepare=/.test(url);
+  }
 }

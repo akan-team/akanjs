@@ -198,7 +198,7 @@ Codes
 
 - BrowserScriptError (500, answers code and status, server/hmr/browserScriptError.ts): browserScriptBuildFailed
 
-- AkanError (503, answers code and status, base/akanError.ts): builderUnavailable, fileGrantUnavailable, postgresSilent, secretStoreUnavailable
+- AkanError (503, answers code and status, base/akanError.ts): builderUnavailable, fileGrantUnavailable, postgresLost, postgresSilent, postgresStalled, secretStoreUnavailable
 
 - SignalContractError (500, answers code and status, signal/signalContractError.ts): bytesThroughAny, invalidStream, noHandler, notRegistered, undefinedReturn, wrongTransport
 
@@ -208,7 +208,7 @@ Codes
 
 - Exception.Conflict (409, answers its own JSON without code, signal/exception.ts): conflict
 
-- DatabaseUnavailableError (503, answers code and status, service/databaseUnavailableError.ts): databaseLocked, databaseUnanswered, databaseUnreachable
+- DatabaseUnavailableError (503, answers code and status, service/databaseUnavailableError.ts): databaseLocked, databaseUnanswered, databaseUnreachable, databaseUnwritable
 
 - ConfigValueError (500, answers code and status, base/configValueError.ts): databaseModeNotBuilt, databaseModeUnset, invalidDatabaseMode, invalidUrl, missingPublicEnv, noDatabaseMode
 

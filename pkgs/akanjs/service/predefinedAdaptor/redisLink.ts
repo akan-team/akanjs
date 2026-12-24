@@ -81,6 +81,23 @@ export class RedisLink {
     this.#logger.warn("Redis does not answer; what needs it is refused at once until it does");
     for (const { refuse } of this.#waits) refuse();
     this.#waits.clear();
+    if (this.#client.status === "ready") void this.#replaceLost();
+  }
+
+  //? Redis answers one command after the other, so one that answers a new connection answers nothing on this one.
+  async #replaceLost() {
+    const probe = this.#client.duplicate({ lazyConnect: true, retryStrategy: () => null });
+    probe.on("error", () => undefined);
+    const late = Bun.sleep(RedisLink.patienceMs).then(() => false);
+    const answers = await Promise.race([
+      probe.connect().then(
+        async () => (await probe.ping()) === "PONG",
+        () => false,
+      ),
+      late,
+    ]).catch(() => false);
+    probe.disconnect();
+    if (answers && this.#awaySince !== null && this.#client.status === "ready") this.#client.disconnect(true);
   }
 
   #answered() {

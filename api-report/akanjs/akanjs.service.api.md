@@ -942,7 +942,7 @@ export declare class DatabaseUnavailableError extends AkanError<DatabaseUnavaila
     constructor(code: DatabaseUnavailableErrorCode, message: string, options?: DatabaseUnavailableOptions);
 }
 
-export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnanswered" | "databaseUnreachable";
+export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnanswered" | "databaseUnreachable" | "databaseUnwritable";
 
 export interface DatabaseUnavailableOptions {
     cause?: unknown;
@@ -1465,6 +1465,7 @@ export interface PostgresDatabaseConfig {
     password?: string;
     insightUrl?: string;
     hangTimeoutMs?: number;
+    poolerTimeoutMs?: number;
 }
 
 export declare class PostgresDialect implements SqlDialect {
@@ -2811,6 +2812,15 @@ declare class PostgresAkanClient implements AkanSqlClient {
     close(): Promise<void>;
 }
 
+interface PostgresAsks {
+    alone?: boolean;
+    writes?: boolean;
+}
+
+interface PostgresBackend {
+    pid: null | number;
+}
+
 declare const PostgresDatabase_base: import("../..").AdaptorCls<{}, {
     scheduler: import("../..").InjectInfo<"plug", import("..").ScheduleAdaptor, never, never>;
     config: import("../..").InjectInfo<"env", {
@@ -2822,19 +2832,33 @@ declare const PostgresDatabase_base: import("../..").AdaptorCls<{}, {
         password: string;
         insightUrl: string | undefined;
         hangTimeoutMs: number;
+        poolerTimeoutMs: number;
         search: Required<SearchConfig>;
     }, SqliteEnv, never>;
 }>;
+
+declare class PostgresLine {
+    static restMs: number;
+    get pid(): null | number;
+    get silent(): number;
+    get rested(): boolean;
+    on(backend: PostgresBackend): void;
+    sent(): void;
+    heard(): void;
+    step(): void;
+    stillAt(resting: null | string): boolean;
+}
 
 type PostgresLink = PostgresSessionLink | {
     pool: PostgresPool;
 };
 
 declare class PostgresPool {
+    static checkMs: number;
     constructor(props: PostgresPoolProps);
-    run<T>(work: PostgresWork<T>, { alone }?: {
-        alone?: boolean | undefined;
-    }): Promise<T>;
+    run<T>(work: PostgresWork<T>, asks?: PostgresAsks): Promise<T>;
+    get pooled(): boolean;
+    lone(): PostgresPool;
     end(): Promise<void>;
 }
 
@@ -2842,6 +2866,9 @@ interface PostgresPoolProps {
     size: number;
     open: (options?: Pick<Options<Record<string, PostgresType>>, "fetch_types" | "onclose" | "onparameter">) => Sql;
     hangTimeoutMs?: number;
+    pooled?: boolean;
+    poolerTimeoutMs?: number;
+    onTrouble?: (text: string) => void;
     onClose?: () => void;
 }
 
@@ -2850,7 +2877,7 @@ interface PostgresSessionLink {
     transaction: TransactionContext;
 }
 
-type PostgresWork<T> = (sql: Sql, taken: () => void) => Promise<T>;
+type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
 
 type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 
@@ -3035,7 +3062,7 @@ interface SqliteWriteLineOptions {
     onLongWait?: (waitedMs: number) => void;
 }
 
-type SqliteWriter = () => object | undefined;
+type SqliteWriter = () => Pick<TransactionContext, "failure"> | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;
@@ -3055,6 +3082,7 @@ interface TransactionContext {
     first?: (() => PromiseOrObject<void>)[];
     closed?: boolean;
     failure?: unknown;
+    line?: PostgresLine;
 }
 
 type TurnStop = "end" | "length" | "toolUse";

@@ -32,7 +32,7 @@ export class PostgresGate {
 
   /** A statement failed before any connection took it. */
   missed(error: unknown) {
-    if (PostgresFailure.isDiscarded(error)) return this.#release();
+    if (PostgresFailure.isDiscarded(error)) return this.release();
     this.#tryAt = performance.now() + PostgresGate.#tryEveryMs;
     this.#settle(PostgresFailure.isAway(error) ? error : null);
   }
@@ -45,10 +45,11 @@ export class PostgresGate {
   #settle(away: unknown) {
     this.#away = away;
     this.#doubted = false;
-    this.#release();
+    this.release();
   }
 
-  #release() {
+  /** What was let through to find out will not. */
+  release() {
     this.#trial?.resolve();
     this.#trial = null;
   }

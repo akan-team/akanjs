@@ -104,7 +104,7 @@ These say where the data and the uploads live. Set on the container, each wins o
 
 - AKAN_STORAGE_SHARED (true, multiple · cluster): Says `/workspace/local`, where uploads land, is one volume every instance mounts.
 
-**Behind PgBouncer in transaction mode, also add `&prepare=false`** to that query string.
+**PgBouncer in transaction mode** needs nothing in that query string: the server notices it at boot.
 
 **Postgres also takes separate parts.** Without a URL it reads `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DATABASE` (or `POSTGRES_DB`), `POSTGRES_USER` and `POSTGRES_PASSWORD`.
 

@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { DirectoryNotWritableError } from "./directoryNotWritableError";
 import type { SolidConfig } from "./solidSqlite";
+import { SqliteFailure } from "./sql/driver/sqliteFailure";
 import { SqliteWriteLine } from "./sql/driver/sqliteWriteLine";
 
 /** Runs on the file's connection; `now` is when this try of it began. */
@@ -49,7 +50,7 @@ export class SolidDatabase {
     try {
       return write();
     } catch (error) {
-      if (!SqliteWriteLine.isLocked(error)) throw error;
+      if (!SqliteWriteLine.isLocked(error)) throw SqliteFailure.of(error);
       return await this.#line.outwait(write, { askedAt, patienceMs });
     }
   }

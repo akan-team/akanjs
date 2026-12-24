@@ -15,7 +15,7 @@ export type OutboundReply = (request: Request) => Response | Promise<Response>;
 
 type SocketConnect = (...args: unknown[]) => net.Socket;
 
-const backendUrlNames = ["AKAN_TEST_REDIS_URL", "AKAN_TEST_POSTGRES_URL"] as const;
+const backendUrlNames = ["AKAN_TEST_REDIS_URL", "AKAN_TEST_POSTGRES_URL", "AKAN_TEST_POOLER_URL"] as const;
 const pemKeyPattern = /^-----BEGIN ((?:RSA |EC )?)PRIVATE KEY-----/;
 const standInLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 

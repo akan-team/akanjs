@@ -568,6 +568,33 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.find({})).toHaveLength(0);
     });
 
+    test("a list as the value of an array field is the whole list, and one value is a member of it", async () => {
+      for (const [title, tags] of [
+        ["both", ["t3", "all"]],
+        ["swapped", ["all", "t3"]],
+        ["one", ["t3"]],
+        ["none", []],
+        ["quoted", ['a"b', "é"]],
+      ] as const)
+        await store.create({ title, tags });
+      await store.create({ title: "json", tags: ["z"], meta: ["t3", { a: 1 }] });
+      const found = async (query: unknown) =>
+        titlesOf(await store.find(query as DocumentQuery, { sort: { title: 1 } })).join(" ");
+      expect(await found({ tags: ["t3", "all"] })).toBe("both");
+      expect(await found({ tags: ["t3"] })).toBe("one");
+      expect(await found({ tags: [] })).toBe("none");
+      expect(await found({ tags: ['a"b', "é"] })).toBe("quoted");
+      expect(await found({ tags: q.eq(["t3", "all"]) })).toBe("both");
+      expect(await found({ tags: q.ne(["t3", "all"]) })).toBe("json none one quoted swapped");
+      expect(await found({ tags: q.has(["t3", "all"]) })).toBe("both swapped");
+      expect(await found({ meta: ["t3", { a: 1 }] })).toBe("json");
+      expect(await found({ tags: "t3" })).toBe("both one swapped");
+      expect(await found(q.not({ tags: "t3" }))).toBe("json none quoted");
+      expect(await found({ tags: q.eq("t3") })).toBe("");
+      expect(await found({ tags: q.ne("t3") })).toBe("both json none one quoted swapped");
+      await expect(store.find({ title: ["both"] } as unknown as DocumentQuery)).rejects.toThrow("q.oneOf()");
+    });
+
     test("[DI-9] a string holding U+0000 equals nothing stored, so a query for one answers instead of failing", async () => {
       await store.create({ title: "nul", note: "x", tags: ["byte"], meta: { tier: "gold" } });
       await store.create({ title: "bare" });

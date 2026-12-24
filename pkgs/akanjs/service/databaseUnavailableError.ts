@@ -1,6 +1,10 @@
 import { AkanError } from "akanjs/base";
 
-export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnreachable" | "databaseUnanswered";
+export type DatabaseUnavailableErrorCode =
+  | "databaseLocked"
+  | "databaseUnreachable"
+  | "databaseUnanswered"
+  | "databaseUnwritable";
 
 export interface DatabaseUnavailableOptions {
   cause?: unknown;
@@ -11,6 +15,7 @@ export interface DatabaseUnavailableOptions {
 /**
  * The database cannot take the statement now and may in a moment: a 503, whatever was asked. Nothing was written, save
  * for `databaseUnanswered`: the connection ended after a write was sent, which may be stored, so it names no wait.
+ * `databaseUnwritable` is a disk that is full or saves nothing: reads go on, and writes do once it is seen to.
  */
 export class DatabaseUnavailableError extends AkanError<DatabaseUnavailableErrorCode, { seconds?: number }> {
   constructor(code: DatabaseUnavailableErrorCode, message: string, options: DatabaseUnavailableOptions = {}) {

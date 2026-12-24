@@ -129,7 +129,7 @@ An app that declares `database: { modes: ["single", "cluster"] }` ships one imag
 
 **Only local development may skip `REDIS_URI`.** A developer machine falls back to localhost, or to `REDIS_HOST` when `akan start` runs against a shared environment.
 
-**Behind a PgBouncer in transaction mode,** add `prepare=false` to `POSTGRES_URL`; the driver reads every such setting from the query string.
+**A PgBouncer in transaction mode needs no setting;** the server notices it at boot. Pool size and SSL go in the query string of `POSTGRES_URL`.
 
 **Uploads need storage every instance reads.** A deployed `multiple` or `cluster` app keeps them in object storage, or on one volume every instance mounts with `AKAN_STORAGE_SHARED=true`. Outside development, an upload to a disk only one instance reads is refused.
 
