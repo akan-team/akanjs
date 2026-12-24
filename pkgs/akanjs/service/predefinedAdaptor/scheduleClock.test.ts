@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import { Scheduler } from "./schedule.adaptor";
 
@@ -19,10 +19,12 @@ const createScheduler = () => {
     },
     releaseLease: async () => undefined,
   };
+  const warnings: string[] = [];
+  const logger = { warn: (line: string) => warnings.push(line), debug: () => undefined, error: () => undefined };
   const scheduler = new Scheduler();
-  Object.assign(scheduler, { cache });
+  Object.assign(scheduler, { cache, logger });
   opened.push(scheduler);
-  return { scheduler, leases };
+  return { scheduler, leases, warnings };
 };
 
 afterEach(async () => {
@@ -73,5 +75,55 @@ describe("Scheduler past the 24.8 days a timer holds", () => {
     expect(leases).toEqual(Array.from({ length: 2 }, () => ({ key: "interval:close", ttlMs: 90 * day })));
     running.resolve();
     await pass(0);
+  });
+});
+
+describe("a run that lasts past its next tick", () => {
+  const minute = 60_000;
+
+  test("is told of once for a cron, whose later ticks Bun plans only once it ends", async () => {
+    const ticks: (() => Promise<void>)[] = [];
+    const cron = spyOn(Bun, "cron").mockImplementation(((expression: string, tick: () => Promise<void>) => {
+      ticks.push(tick);
+      return { cron: expression, stop: () => undefined };
+    }) as unknown as typeof Bun.cron);
+    try {
+      const { scheduler, warnings } = createScheduler();
+      let running = Promise.withResolvers<void>();
+      scheduler.registerCron("settle", "*/5 * * * *", async () => await running.promise);
+      await pass(5 * minute - (Date.now() % (5 * minute)));
+
+      const quick = ticks[0]?.();
+      await pass(4 * minute);
+      running.resolve();
+      await quick;
+      await pass(6 * minute);
+      expect(warnings).toEqual([]);
+
+      running = Promise.withResolvers<void>();
+      const hung = ticks[0]?.();
+      await pass(4 * minute + 59_000);
+      expect(warnings).toEqual([]);
+      await pass(30 * minute);
+      expect(warnings).toEqual([expect.stringContaining("Schedule settle is still running past its next tick")]);
+      running.resolve();
+      await hung;
+    } finally {
+      cron.mockRestore();
+    }
+  });
+
+  test("is told of once for an interval, and again for the next run that does", async () => {
+    const { scheduler, warnings } = createScheduler();
+    let running = Promise.withResolvers<void>();
+    scheduler.registerInterval("poll", 1_000, async () => await running.promise);
+    await pass(10_000);
+    expect(warnings).toEqual([expect.stringContaining("Schedule interval poll is still running past its next tick")]);
+    const first = running;
+    running = Promise.withResolvers<void>();
+    first.resolve();
+    await pass(5_000);
+    expect(warnings).toHaveLength(2);
+    running.resolve();
   });
 });

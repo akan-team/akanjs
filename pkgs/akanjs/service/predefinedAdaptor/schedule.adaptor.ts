@@ -69,6 +69,7 @@ export class Scheduler
   static readonly #retryMs = 1_000;
   readonly #owner = `${hostname()}-${process.pid}-${Bun.randomUUIDv7()}`;
   readonly lockMap = new Map<string, boolean>();
+  readonly #overdue = new Set<string>();
   readonly cronMap = new Map<string, AkanCronJob>();
   readonly #wakes = new Map<string, { cron: string; wake?: CronWake }>();
   #unwatchWake: (() => void) | null = null;
@@ -98,15 +99,16 @@ export class Scheduler
         // Bun.cron fires on minute boundaries, so rounding names the same tick on instances whose clocks disagree.
         const tick = Math.round(Date.now() / Scheduler.#minuteMs) * Scheduler.#minuteMs;
         const expiresAt = tick + 10 * Scheduler.#minuteMs;
-        const nextTick = Bun.cron.parse(cronStr, new Date(tick))?.getTime() ?? expiresAt;
-        const until = Math.min(expiresAt, nextTick) - Scheduler.#retryMs;
+        const nextTick = Bun.cron.parse(cronStr, new Date(tick))?.getTime() ?? null;
+        const until = Math.min(expiresAt, nextTick ?? expiresAt) - Scheduler.#retryMs;
         //? An owner of its own: this process is refused a tick it already ran, as a clock set back asks for twice.
         const owner = `${this.#owner}-${Bun.randomUUIDv7()}`;
         if (!(await this.#acquire(`cron:${key}@${tick}`, () => expiresAt - Date.now(), { until, owner }))) return;
         const now = Date.now();
         this.logger.debug(`Schedule ${key} started`);
         const hold = { release: true, until };
-        const ran = await this.#holding(`cron:${key}`, Scheduler.#runningLeaseMs, hold, callback);
+        const run = async () => await this.#watched(key, nextTick, callback);
+        const ran = await this.#holding(`cron:${key}`, Scheduler.#runningLeaseMs, hold, run);
         if (!ran) this.logger.warn(`Schedule ${key} is still running on another instance, skipped`);
         else this.logger.debug(`Schedule ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
@@ -158,7 +160,8 @@ export class Scheduler
   ) {
     const interval = LongTimer.every(scheduleTime, async () => {
       if (this.lockMap.get(key) && lock) {
-        this.logger.warn(`Schedule interval ${key} is locked, skipped`);
+        if (!this.#overdue.has(key)) this.#warnOverdue(`interval ${key}`);
+        this.#overdue.add(key);
         return;
       }
       try {
@@ -172,6 +175,7 @@ export class Scheduler
         this.logger.error(`Schedule interval ${key} error: ${Scheduler.#described(e)}`);
       } finally {
         this.lockMap.delete(key);
+        this.#overdue.delete(key);
       }
     });
     this.intervalMap.set(key, interval);
@@ -248,6 +252,21 @@ export class Scheduler
   }
   async _runDestroy() {
     await Promise.all([...this.destroyMap.values()].map((callback) => callback()));
+  }
+  //? `Bun.cron` plans the next tick only once a run ends, so one that hangs would stop its job without a word.
+  async #watched(key: string, nextTick: number | null, run: () => Promise<void>) {
+    if (nextTick === null) return await run();
+    const overdue = LongTimer.after(nextTick - Date.now(), () => this.#warnOverdue(key)).unref();
+    try {
+      await run();
+    } finally {
+      clearInterval(overdue);
+    }
+  }
+  #warnOverdue(job: string) {
+    this.logger.warn(
+      `Schedule ${job} is still running past its next tick, and runs again only once it ends or its \`timeout\` is up`,
+    );
   }
   async #holding(
     lease: string,
