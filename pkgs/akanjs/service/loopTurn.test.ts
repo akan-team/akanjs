@@ -108,6 +108,19 @@ describe("LoopTurn", () => {
     expect(seen.indexOf("transaction")).toBeLessThan(6);
   });
 
+  test("makes every statement of a test wait when asked to, and no statement of a server", async () => {
+    const waitsUnder = async (env: Record<string, string>) => {
+      const code = `import { LoopTurn } from ${JSON.stringify(import.meta.resolve("./loopTurn"))};
+        const waits = [LoopTurn.before("read"), LoopTurn.before("write", () => true)].map((wait) => wait !== null);
+        console.log(JSON.stringify(waits));`;
+      const child = Bun.spawn([process.execPath, "-e", code], { env: { ...process.env, ...env }, stdout: "pipe" });
+      return JSON.parse(await new Response(child.stdout).text());
+    };
+    expect(await waitsUnder({ NODE_ENV: "test", AKAN_TEST_INTERLEAVE: "1" })).toEqual([true, true]);
+    expect(await waitsUnder({ NODE_ENV: "test", AKAN_TEST_INTERLEAVE: "" })).toEqual([false, false]);
+    expect(await waitsUnder({ NODE_ENV: "production", AKAN_TEST_INTERLEAVE: "1" })).toEqual([false, false]);
+  });
+
   test("maps a long list in pieces, and a short one at once", async () => {
     const items = Array.from({ length: 1000 }, (_, idx) => idx);
     const slowly = (item: number) => {
