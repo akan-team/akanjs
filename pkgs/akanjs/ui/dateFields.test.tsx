@@ -178,3 +178,25 @@ describe("a required Field.Date", () => {
     unmount();
   });
 });
+
+describe("DatePicker's defaultValue", () => {
+  test("is sent once, however often the parent renders, and gives way to a pick and to a value", () => {
+    let renders = 0;
+    const draw = (held: Held) => {
+      renders += 1;
+      if (renders > 50) throw new Error("renders without end");
+      return <DatePicker {...held} defaultValue={dayjs("2026-01-01").add(renders, "second")} />;
+    };
+    const empty = open(draw, null);
+    expect([empty.held(), empty.writes]).toEqual(["2026-01-01", ["2026-01-01"]]);
+    empty.type("2026-02-02");
+    expect(empty.held()).toBe("2026-02-02");
+    empty.type("");
+    expect(empty.held()).toBeNull();
+    empty.unmount();
+
+    const filled = open(draw);
+    expect([filled.held(), filled.writes]).toEqual(["2026-03-15", []]);
+    filled.unmount();
+  });
+});

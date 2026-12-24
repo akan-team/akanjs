@@ -1,7 +1,7 @@
 "use client";
 import { type Dayjs, dayjs } from "akanjs/base";
 import { cn, usePage } from "akanjs/client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AiOutlineSwapRight } from "react-icons/ai";
 
 import { type ControlNameProps, createOverridableControl, FieldNamingProvider, FieldPart } from "./controlName";
@@ -17,6 +17,7 @@ export interface DatePickerProps extends ControlNameProps {
   max?: Dayjs | null;
   /** Rejected on selection rather than greyed out — a native field constrains only through `min` / `max`. */
   disabledDate?: (date: Dayjs) => boolean | null | undefined;
+  /** Sent through `onChange` once, when the picker first has it and holds no date. */
   defaultValue?: Dayjs;
 }
 
@@ -31,9 +32,12 @@ const DefaultDatePicker = ({
   defaultValue,
   ...naming
 }: DatePickerProps) => {
+  const isDefaulted = useRef(false);
   useEffect(() => {
-    if (defaultValue) onChange(defaultValue);
-  }, [defaultValue]);
+    if (!defaultValue || isDefaulted.current) return;
+    isDefaulted.current = true;
+    if (!value) onChange(defaultValue);
+  });
 
   return (
     <NativeDateInput
