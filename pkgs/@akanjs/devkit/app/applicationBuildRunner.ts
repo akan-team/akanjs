@@ -604,9 +604,9 @@ export class ApplicationBuildRunner {
     );
     await this.#writeConsoleShim();
     const workerResults = await this.#buildWorkers(backendConfig);
-    NativePackageGuard.assert(
+    await NativePackageGuard.assert(
       [mainResult, serverResult, rscWorkerResult, ...workerResults].map((result) => result?.metafile),
-      await NativePackageGuard.optionsOf(this.#app),
+      this.#app,
     );
     const results = [buildEnvResult, mainResult, serverResult, rscWorkerResult, consoleRuntimeResult, ...workerResults];
     return {

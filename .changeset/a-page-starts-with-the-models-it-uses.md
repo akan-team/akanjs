@@ -14,5 +14,5 @@ A page starts with the models it uses, not with every model of the app:
   names, of `text` and `cascade` fields and of types that cannot be stored, are no longer part of a page's bundle.
 - An app that keeps a library's model store under its own (`store(sig.user, …, SharedUserStore)`) generates that one at
   the start, as before.
-- `Object.keys` of `st.do`, `st.use` and `st.slice` lists the names in use so far. `Object.keys(st.get())`, or a spread of
-  it, lists all of them, and generates every store to do so.
+- `Object.keys` of `st.do`, `st.use` and `st.slice` lists the names in use so far, a store's own before its generated
+  ones. `Object.keys(st.get())`, or a spread of it, lists all of them, and generates every store to do so.

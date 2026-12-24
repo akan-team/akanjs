@@ -53,17 +53,16 @@ const metafileOf = async (entry: string, external: string[] = []) => {
   return result.metafile;
 };
 
-const messageOf = (metafiles: (Bun.BuildMetafile | undefined)[]) => {
-  try {
-    NativePackageGuard.assert(metafiles, {
-      workspaceRoot: root,
-      app: "apps/portal",
-      declared: new Set(["found-addon", "report", "static-addon", "converter"]),
-    });
-    return null;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
+const messageOf = async (metafiles: (Bun.BuildMetafile | undefined)[]) => {
+  const dependencies = Object.fromEntries(["found-addon", "report", "static-addon"].map((name) => [name, "1.0.0"]));
+  const getPackageJson = async () => ({ name: "repo", version: "1.0.0", dependencies }) as never;
+  return await NativePackageGuard.assert(metafiles, {
+    name: "portal",
+    workspace: { workspaceRoot: root, getPackageJson },
+  }).then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
 };
 
 beforeAll(async () => {
@@ -81,7 +80,7 @@ afterAll(async () => {
 describe("NativePackageGuard", () => {
   test("names each package whose native file stayed behind, who imports it, and the line that keeps it out", async () => {
     const main = await metafileOf("main.ts");
-    expect(messageOf([main, undefined, main])).toBe(
+    expect(await messageOf([main, undefined, main])).toBe(
       [
         "The server bundle holds packages without their native files, so they fail where the build runs:",
         "  found-addon (build/found.node), imported by libs/media/srvkit/image.ts",
@@ -94,13 +93,13 @@ describe("NativePackageGuard", () => {
   });
 
   test("names a package that brings a program without an extension", async () => {
-    expect(messageOf([await metafileOf("tool.ts")])).toContain(
+    expect(await messageOf([await metafileOf("tool.ts")])).toContain(
       "converter (vendor/convert), imported by apps/portal/tool.ts",
     );
   });
 
   test("passes a native file the bundler took along, a package left outside, and one that no code uses", async () => {
-    expect(messageOf([await metafileOf("green.ts")])).toBeNull();
-    expect(messageOf([await metafileOf("main.ts", ["found-addon", "report"])])).toBeNull();
+    expect(await messageOf([await metafileOf("green.ts")])).toBeNull();
+    expect(await messageOf([await metafileOf("main.ts", ["found-addon", "report"])])).toBeNull();
   });
 });

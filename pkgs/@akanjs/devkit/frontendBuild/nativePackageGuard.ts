@@ -10,19 +10,13 @@ interface PackageManifest {
 }
 
 interface MissingNative {
-  /** The package to keep out of the bundle: the native one, or the declared one that brings it. */
-  keepOut: string;
+  /** The packages from the first one the workspace's own code imports to the native one. */
+  packages: string[];
   config: string;
   line: string;
 }
 
-interface NativeGuardOptions {
-  workspaceRoot: string;
-  /** The app's folder from the workspace root, `apps/<app>`. */
-  app: string;
-  /** The names the workspace's root package.json declares, the ones an image can install. */
-  declared: ReadonlySet<string>;
-}
+type GuardedApp = Pick<App, "name"> & { workspace: Pick<App["workspace"], "workspaceRoot" | "getPackageJson"> };
 
 const PACKAGE_DIR_RE = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
 const NATIVE_FILE_RE = /\.(node|dll|dylib|exe|so(\.\d+)*)$/;
@@ -34,21 +28,14 @@ const PROGRAM_MAGIC = new Set(["7f454c46", "cffaedfe", "cefaedfe", "cafebabe"]);
  * works the path out as it runs finds nothing beside the bundle, and says so at the first call in the image.
  */
 export class NativePackageGuard {
-  static async optionsOf(app: App): Promise<NativeGuardOptions> {
-    const { dependencies, devDependencies } = await app.workspace.getPackageJson();
-    return {
-      workspaceRoot: app.workspace.workspaceRoot,
-      app: `apps/${app.name}`,
-      declared: new Set(Object.keys({ ...dependencies, ...devDependencies })),
-    };
-  }
-
-  static assert(metafiles: readonly (Bun.BuildMetafile | undefined)[], options: NativeGuardOptions) {
+  static async assert(metafiles: readonly (Bun.BuildMetafile | undefined)[], app: GuardedApp) {
     const missing = new Map<string, MissingNative>();
     for (const metafile of metafiles)
-      if (metafile)
-        for (const found of NativePackageGuard.#missingIn(metafile, options)) missing.set(found.line, found);
+      if (metafile) for (const found of NativePackageGuard.#missingIn(metafile, app)) missing.set(found.line, found);
     if (!missing.size) return;
+    //? An image installs what the root declares: a native package it does not is kept out with the one that brings it.
+    const { dependencies, devDependencies } = await app.workspace.getPackageJson();
+    const declared = new Set(Object.keys({ ...dependencies, ...devDependencies }));
     const namesByConfig = Map.groupBy(missing.values(), ({ config }) => config);
     throw new Error(
       [
@@ -56,14 +43,16 @@ export class NativePackageGuard {
         ...[...missing.keys()].map((line) => `  ${line}`),
         "Keep them out of the bundle, and the image installs them whole. Beside the names already there:",
         ...[...namesByConfig].map(([config, found]) => {
-          const names = [...new Set(found.map(({ keepOut }) => JSON.stringify(keepOut)))];
-          return `  ${config}: externalLibs: [${names.join(", ")}],`;
+          const names = new Set(
+            found.map(({ packages }) => packages.findLast((name) => declared.has(name)) ?? packages.at(-1)),
+          );
+          return `  ${config}: externalLibs: [${[...names].map((name) => JSON.stringify(name)).join(", ")}],`;
         }),
       ].join("\n"),
     );
   }
 
-  static #missingIn(metafile: Bun.BuildMetafile, { workspaceRoot, app, declared }: NativeGuardOptions) {
+  static #missingIn(metafile: Bun.BuildMetafile, { name: app, workspace: { workspaceRoot } }: GuardedApp) {
     const inputsByPackage = new Map<string, string[]>();
     for (const output of Object.values(metafile.outputs))
       for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
@@ -84,10 +73,10 @@ export class NativePackageGuard {
       ];
       const name = NativePackageGuard.#nameOf(dir);
       const via = packages.slice(0, -1).length ? ` through ${packages.slice(0, -1).join(" → ")}` : "";
-      const owner = /^(?:apps|libs)[\\/][^\\/]+/.exec(importer)?.[0].replaceAll("\\", "/") ?? app;
+      const owner = /^(?:apps|libs)[\\/][^\\/]+/.exec(importer)?.[0].replaceAll("\\", "/") ?? `apps/${app}`;
       return [
         {
-          keepOut: packages.findLast((candidate) => declared.has(candidate)) ?? name,
+          packages,
           config: `${owner}/akan.config.ts`,
           line: `${name} (${native}), imported by ${importer.replaceAll("\\", "/")}${via}`,
         },

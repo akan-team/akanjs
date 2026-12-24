@@ -93,7 +93,7 @@ export class PagesBundleBuilder {
 
     if (!result.success) throw new AggregateError(result.logs, "[PagesBundleBuilder] Bun.build failed");
     RscServerRendererGuard.assert(result.metafile, workspaceRoot);
-    if (!dev) NativePackageGuard.assert([result.metafile], await NativePackageGuard.optionsOf(this.#app));
+    if (!dev) await NativePackageGuard.assert([result.metafile], this.#app);
 
     const entryArtifact = result.outputs.find((a) => a.kind === "entry-point");
     if (!entryArtifact) throw new Error("[PagesBundleBuilder] Bun.build emitted no entry-point artifact");
