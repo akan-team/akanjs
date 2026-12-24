@@ -2246,6 +2246,26 @@ export class StoryModel extends into(
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A list field is indexed by what it holds.</strong>{" "}
+                      <code>{"schema.index({ removedAt: 1, members: 1, createdAt: -1 })"}</code> finds the rows whose{" "}
+                      <code>members</code> hold a person, newest first, without reading the others. Name one list of
+                      plain values or ids per index, and put before it only fields the filter always names.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>리스트 필드는 담긴 값으로 찾습니다.</strong>{" "}
+                      <code>{"schema.index({ removedAt: 1, members: 1, createdAt: -1 })"}</code>은 <code>members</code>
+                      에 어떤 사람이 든 행을 다른 행은 읽지 않고 최신순으로 찾습니다. 인덱스 하나에는 일반 값이나 id의
+                      리스트를 하나만 넣고, 그 앞에는 필터가 항상 지정하는 필드만 둡니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>A builder form exists too.</strong> <code>schema.createIndex(name)</code> chains{" "}
                       <code>.path(field, order)</code>, <code>.unique()</code>, <code>.where(query)</code> and ends with{" "}
                       <code>.done()</code>.

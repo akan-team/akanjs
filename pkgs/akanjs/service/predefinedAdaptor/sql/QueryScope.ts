@@ -6,9 +6,12 @@ import {
   LiveRowScope,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import { PLANNED_PER_RUN } from "./driver/postgres";
 import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
 import type { ListRoutes } from "./ListRoutes";
+import type { FoundMatches, FoundRows } from "./members/MemberReads";
+import { MemberRoutes } from "./members/MemberRoutes";
 import type { QueryCompiler } from "./QueryCompiler";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
@@ -31,6 +34,8 @@ export interface QueryScopeOptions {
 interface ReadScope extends DocumentScopeOptions {
   /** Whether every match is read, where a page stops once it is full. */
   isWhole?: boolean;
+  /** Where the side tables of list fields found the matches. */
+  found?: FoundMatches | null;
 }
 
 export class QueryScope {
@@ -96,6 +101,44 @@ export class QueryScope {
       tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(joins)} WHERE ${where} ${order}${page.sql}`,
       args: [...this.joinParams(joins), ...params, ...page.params],
     };
+  }
+
+  sortOf(sort: SortOption): Record<string, 1 | -1> {
+    return QueryScope.#keysOf(sort);
+  }
+
+  orderOf(sort: Record<string, 1 | -1>) {
+    return this.#compiler.orderBy(sort);
+  }
+
+  /** The order Postgres walks an index of the sort for, and how far to look along it for a page of `rows`. */
+  walkOf(sort: Record<string, 1 | -1>, rows: number): { order: string; looks: number } | null {
+    const lead = rows > 0 && rows <= QueryScope.#ledRows ? this.#leadingNulls?.of({}, sort) : null;
+    if (!lead?.length) return null;
+    const order = `${this.#ledBy(lead, sort)}, ${this.#compiler.orderBy(sort)}`;
+    return { order, looks: QueryScope.#ledRows * QueryScope.#passedPerLed };
+  }
+
+  page(limit: number, skip: number): SqlFrag {
+    return this.#page(limit, skip);
+  }
+
+  liveFilter(query: DocumentQuery): SqlFrag {
+    return this.#filterOf(query);
+  }
+
+  /** The rows among `ids` that match, read by their ids: SQLite expects few of any index it was told nothing of. */
+  within({ ids, tested }: FoundRows): SqlFrag {
+    const { sql, params } =
+      this.#dialect.name === "sqlite"
+        ? this.#filterOf(tested, {
+            unindexed: MemberRoutes.pathsOf(tested, (path) => this.#compiler.isArrayPath(path)),
+            live: QueryScope.#liveUnindexed,
+          })
+        : this.#filterOf(tested);
+    //? One element is in every row and the next in none, so Postgres has to plan for the one asked.
+    const planned = this.#dialect.name === "postgres" ? ` ${PLANNED_PER_RUN}` : "";
+    return { sql: `"id" IN (${ids.sql})${planned} AND ${sql}`, params: [...ids.params, ...params] };
   }
 
   /** How to read a sorted list whose filter an index narrows to an unknown number of rows; null for any other. */
@@ -223,7 +266,11 @@ export class QueryScope {
     return this.#dialect.name === "postgres" ? Math.sign(skip) * Math.round(Math.abs(skip)) : skip;
   }
 
-  safeQuery(query: DocumentQuery | undefined, operation: string, { withRemoved = false, isWhole = false }: ReadScope) {
+  safeQuery(
+    query: DocumentQuery | undefined,
+    operation: string,
+    { withRemoved = false, isWhole = false, found }: ReadScope,
+  ) {
     if (withRemoved) {
       const compiled = this.#compiler.compile(query ?? {});
       // The search mirror drops a row when it is removed, so the join would silently leave every removed row out.
@@ -237,7 +284,13 @@ export class QueryScope {
         "invalidQuery",
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
-    return this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}));
+    const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}));
+    if (!found || compiled.joins.length) return compiled;
+    const { sql: where, params } = this.within({
+      ...found,
+      tested: query === found.query ? found.tested : (query ?? {}),
+    });
+    return { ...compiled, where, params };
   }
 
   //? SQLite is given no statistics, so it expects 10 rows from `"removedAt" IS NULL` on an index leading with it and

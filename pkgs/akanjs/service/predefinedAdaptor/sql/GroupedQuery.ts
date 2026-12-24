@@ -10,6 +10,7 @@ import {
   operatorShorthandOf,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import type { FoundMatches } from "./members/MemberReads";
 import type { QueryCompiler } from "./QueryCompiler";
 import type { QueryScope } from "./QueryScope";
 import type { DocumentRecord, SqlDialect, SqlFrag } from "./types";
@@ -59,7 +60,11 @@ export class GroupedQuery {
     this.#fields = fields;
   }
 
-  group(query: DocumentQuery | undefined, { by = [], day, sum = [], min = [], max = [] }: GroupOptions): GroupedSql {
+  group(
+    query: DocumentQuery | undefined,
+    { by = [], day, sum = [], min = [], max = [] }: GroupOptions,
+    found: FoundMatches | null = null,
+  ): GroupedSql {
     if (!by.length && !day) throw this.#refused("group needs a field in `by`, or a `day`");
     const groups: GroupColumn[] = [
       ...(day ? [this.#day(day.of, day.utcOffset ?? 0)] : []),
@@ -72,7 +77,7 @@ export class GroupedQuery {
       ...max.map((path) => this.#bound("max", path)),
     ];
     const columns = [...groups, ...totals];
-    const { where, params, joins } = this.#scope.safeQuery(query, "group", {});
+    const { where, params, joins } = this.#scope.safeQuery(query, "group", { found });
     const expressions = groups.map(({ sql }) => sql);
     return {
       sql: `SELECT ${columns.map(({ sql }, idx) => `${sql} AS "g${idx}"`).join(", ")} FROM ${quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where} GROUP BY ${expressions.join(", ")} ORDER BY ${expressions.map((sql) => this.#dialect.orderTerm(sql, 1)).join(", ")}`,

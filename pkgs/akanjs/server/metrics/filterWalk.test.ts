@@ -66,10 +66,47 @@ describe("filter walk advice", () => {
     expect(adviceOf(count(`${extract("ownerId")} = ? OR ${extract("title")} = ?`))).toBeNull();
     expect(adviceOf(count(`NOT (${extract("ownerId")} = ?)`))).toBeNull();
     expect(adviceOf(count(`${extract("title")} LIKE ? ESCAPE '\\'`))).toBeNull();
-    expect(
-      adviceOf(count(`EXISTS (SELECT 1 FROM json_each(${extract("tags")}) WHERE json_each.value = ?)`)),
-    ).toBeNull();
     expect(adviceOf(count(`"id" = ? AND ${extract("ownerId")} = ?`))).toBeNull();
+  });
+
+  const sqliteHas = (path: string) => `EXISTS (SELECT 1 FROM json_each(${extract(path)}) WHERE json_each.value = ?)`;
+  const postgresHas = (path: string) =>
+    `(("_doc" #> '{${path}}') @> ?::text::jsonb AND ("_doc" #> '{${path}}') IS NOT NULL)`;
+  for (const [dialect, has] of [
+    ["SQLite", sqliteHas],
+    ["Postgres", postgresHas],
+  ] as const)
+    test(`names the index that reaches inside a list (${dialect})`, () => {
+      const byTags = "schema.index({ removedAt: 1, tags: 1, createdAt: -1 });";
+      expect(adviceOf(list(has("tags")))).toBe(byTags);
+      expect(adviceOf(list(`(${has("tags")} OR ${has("tags")})`))).toBe(byTags);
+      expect(adviceOf(count(has("tags")))).toBe("schema.index({ removedAt: 1, tags: 1 });");
+      expect(adviceOf(list(`${extract("ownerId")} = ? AND ${has("tags")} AND ${has("users")}`))).toBe(
+        "schema.index({ removedAt: 1, tags: 1, ownerId: 1, createdAt: -1 });",
+      );
+      expect(adviceOf(list(`(${has("tags")}) OR (${extract("ownerId")} = ?)`))).toBe(
+        `${byTags} schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });`,
+      );
+      expect(adviceOf(list(`(${has("tags")}) OR (${extract("title")} LIKE ?)`))).toBeNull();
+      expect(adviceOf(list(`NOT (${has("tags")})`))).toBeNull();
+      const undeclared = (path: string) => path !== "tags";
+      expect(new FilterWalk(list(has("tags")), undeclared).advice()).toBeNull();
+    });
+
+  test("says nothing of a list whose index was passed over, but still names the other field", () => {
+    const indexed = (sql: string) =>
+      new FilterWalk(
+        sql,
+        () => true,
+        (path) => path === "tags",
+      ).advice()?.line ?? null;
+    expect(indexed(list(sqliteHas("tags")))).toBeNull();
+    expect(indexed(list(`${sqliteHas("tags")} AND ${extract("ownerId")} = ?`))).toBe(
+      "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
+    );
+    expect(indexed(list(`(${sqliteHas("tags")}) OR (${extract("ownerId")} = ?)`))).toBe(
+      "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
+    );
   });
 
   test("never names an undeclared path, which may hold a Map key", () => {

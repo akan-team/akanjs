@@ -5,26 +5,15 @@ import {
   type DocumentQuery,
   documentQueryHelper,
   type DocumentSchema,
-  isDocumentQueryNode,
-  operatorShorthandOf,
 } from "akanjs/document";
 import { DeclaredIndexes } from "./DeclaredIndexes";
+import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import type { SqlFrag } from "./types";
-import { encodeSqlValue, inlineParams, stableJson } from "./values";
+import { encodeSqlValue, inlineParams } from "./values";
 
 /** What a condition leaves of an index on its field: the rows of one value, of each of several, or a stretch. */
 type Hold = "one" | "several" | "stretch";
-
-interface Written {
-  query: DocumentQuery;
-}
-interface Condition extends Written {
-  path: string;
-  node: DocumentOperatorNode;
-}
-/** A part of a filter every match meets: a condition on a path, or anything else. */
-type Conjunct = Condition | Written;
 
 interface Held {
   hold: Hold;
@@ -66,7 +55,7 @@ export class ListRoutes {
 
   /** Null where one index is known to be the shorter: no range and no list in the filter, or a value one row has. */
   of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
-    const conjuncts = ListRoutes.#conjunctsOf(query ?? {});
+    const conjuncts = FilterParts.of(query ?? {});
     const held = this.#heldOf(conjuncts);
     if (!held || ![...held.values()].some(({ hold }) => hold !== "one")) return null;
     const walks = this.#walksOf(conjuncts, held, sort);
@@ -77,6 +66,14 @@ export class ListRoutes {
       [...paths].some((path) => !walked.has(path) && held.get(path)?.hold !== "one"),
     );
     return isUncertain && !this.#isSingle(held) ? { walks, narrow } : null;
+  }
+
+  /** The indexes that narrow a filter by a condition on none of `paths`, and those in the order of its sort. */
+  besides(query: DocumentQuery, paths: ReadonlySet<string>, sort: Record<string, 1 | -1>): Routes | null {
+    const conjuncts = FilterParts.of(query);
+    const held = this.#heldOf(conjuncts);
+    if (!held) return null;
+    return { narrow: this.#narrowOf(conjuncts, held, [{ paths }]), walks: this.#walksOf(conjuncts, held, sort) };
   }
 
   #walksOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute[] {
@@ -132,7 +129,7 @@ export class ListRoutes {
     held: Map<string, Held>,
     where?: DocumentQuery,
   ): IndexRoute | null {
-    const left = where ? ListRoutes.#leftBy(where, columns, conjuncts, held) : [];
+    const left = where ? ListRoutes.#leftBy(where, columns, conjuncts) : [];
     if (!left) return null;
     const conditions: Written[] = columns.flatMap((column) => held.get(column)?.conditions ?? []);
     const { where: sql, params } = this.#compiler.compile(
@@ -156,32 +153,16 @@ export class ListRoutes {
   }
 
   /** What an index of the rows that meet `where` narrows by beside its columns; null unless every match meets it. */
-  static #leftBy(
-    where: DocumentQuery,
-    columns: string[],
-    conjuncts: Conjunct[],
-    held: Map<string, Held>,
-  ): string[] | null {
+  static #leftBy(where: DocumentQuery, columns: string[], conjuncts: Conjunct[]): string[] | null {
     const left: string[] = [];
-    for (const part of ListRoutes.#conjunctsOf(where)) {
-      if (!("path" in part)) return null;
-      const { path, node } = part;
-      if (conjuncts.some((asked) => "path" in asked && ListRoutes.#isSame(asked, part))) left.push(path);
-      //? Both databases take a comparison with a value as proof that the field is not empty.
-      else if (node.op !== "ne" || node.value !== null || !ListRoutes.#asksValue(held.get(path))) return null;
-      else if (!columns.includes(path)) left.push(`${path} not empty`);
+    for (const part of FilterParts.of(where)) {
+      if (!("path" in part) || !FilterParts.isMet(part, conjuncts)) return null;
+      if (columns.includes(part.path)) continue;
+      const [asked, ...others] = conjuncts.filter((other) => "path" in other && other.path === part.path);
+      const fact = FilterParts.factOf(part);
+      left.push(!others.length && "path" in asked && FilterParts.factOf(asked) === fact ? part.path : fact);
     }
     return left;
-  }
-
-  static #asksValue(held: Held | undefined) {
-    return !!held?.conditions.some(({ node: { op, value } }) => op !== "empty" && value !== null);
-  }
-
-  static #isSame({ path, node }: Condition, other: Condition) {
-    if (path !== other.path || node.op !== other.node.op) return false;
-    const [asked, known] = [node, other.node].map(({ value }) => stableJson(encodeSqlValue(value) ?? null));
-    return asked === known;
   }
 
   #isSingle(held: Map<string, Held>): boolean {
@@ -221,16 +202,5 @@ export class ListRoutes {
     if (op === "eq") return "one";
     if (op === "oneOf") return operands.length > 1 ? "several" : "one";
     return ListRoutes.#stretches.has(op) ? "stretch" : null;
-  }
-
-  //? A plain value stays one in `query`: it asks an array field for an element, which `eq` does not.
-  static #conjunctsOf(query: DocumentQuery): Conjunct[] {
-    if (isDocumentQueryNode(query))
-      return query.kind === "all" ? query.queries.flatMap((part) => ListRoutes.#conjunctsOf(part)) : [{ query }];
-    return Object.entries(query).flatMap(([path, value]): Conjunct[] => {
-      const nodes = isDocumentQueryNode(value) ? [value] : operatorShorthandOf(value);
-      if (!nodes) return [{ path, node: { kind: "op", op: "eq", value }, query: { [path]: value } as DocumentQuery }];
-      return nodes.map((node) => ({ ...(node.kind === "op" && { path, node }), query: { [path]: node } }));
-    });
   }
 }

@@ -13,7 +13,7 @@ export class WholeRead {
       const [first, second] = Object.keys(fields);
       return first === "removedAt" && second ? [second] : [first];
     });
-    //? SQLite tests an array's items in a subquery, which no index on the array serves.
+    //? What reaches this read of an array's items is not worth its side table, and no other index holds them.
     this.#indexed = new Set(leading.filter((path) => !compiler.isArrayPath(path)));
     this.#liveShare = liveShare;
   }

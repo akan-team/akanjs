@@ -50,8 +50,8 @@ delegates to lives in `akanjs/server` (`OAuthAuthorize`, `OAuthToken`, `OAuthReg
   redirect URI must be registered and match exactly, loopback ports excepted (RFC 8252 §7.3); a refresh token is
   bound to the client it was issued to. A `client_id` that is an HTTPS URL with a path is fetched as a metadata
   document: the name is judged first (no address literal, no reserved suffix, no port), then resolved, and refused
-  when any address is private, loopback, link-local, CGNAT or multicast — the rebinding window between lookup and
-  fetch is what the deployment's egress policy still owns.
+  when any address is private, loopback, link-local, CGNAT or multicast; the fetch then connects to the address that was
+  checked, or by name through `HTTPS_PROXY`, which has to refuse private addresses itself.
 - **Per-app configuration** goes in `env.server.*` under `oauth`: `consentPath` and `signinPath` (with the basePath
   when the app has one — `/office/oauth/consent`), `clients` (pre-registered, with an optional `clientSecret`),
   `dynamicRegistration` (on by default: Claude Code and claude.ai register themselves), `allowedRedirectSchemes`

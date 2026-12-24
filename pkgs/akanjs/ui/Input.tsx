@@ -15,6 +15,7 @@ import React, {
   useState,
 } from "react";
 import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
+import { afterOwn } from "./afterOwn";
 import { agentAttrs } from "./agentAttrs";
 import { createOverridableControl, joinIds } from "./controlName";
 import { isEnterPress } from "./enterPress";
@@ -155,8 +156,8 @@ const DefaultInput = ({
         onChange={(e) => {
           onChange?.(e.target.value, e);
         }}
-        onBlur={onBlur}
-        onKeyDown={blurOnEscape(onPressEnter, onPressEscape)}
+        onBlur={afterOwn(rest.onBlur, onBlur)}
+        onKeyDown={afterOwn(rest.onKeyDown, blurOnEscape(onPressEnter, onPressEscape))}
         className={cn(
           "text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
           inputType,
@@ -226,8 +227,8 @@ const DefaultTextArea = ({
         onChange={(e) => {
           onChange?.(e.target.value, e);
         }}
-        onKeyDown={handleKeyDown}
-        onBlur={onBlur}
+        onKeyDown={afterOwn(rest.onKeyDown, handleKeyDown)}
+        onBlur={afterOwn(rest.onBlur, onBlur)}
         className={cn(
           cn(
             textareaBase,
@@ -298,8 +299,8 @@ const DefaultPassword = ({
           type={showPassword ? "text" : "password"}
           ref={inputRef}
           value={value}
-          onBlur={onBlur}
-          onKeyDown={handleKeyDown}
+          onBlur={afterOwn(rest.onBlur, onBlur)}
+          onKeyDown={afterOwn(rest.onKeyDown, handleKeyDown)}
           onChange={(e) => {
             onChange?.(e.target.value, e);
           }}
@@ -388,8 +389,8 @@ const DefaultEmail = ({
           type="email"
           value={value}
           ref={inputRef}
-          onKeyDown={blurOnEscape(onPressEnter, onPressEscape)}
-          onBlur={onBlur}
+          onKeyDown={afterOwn(rest.onKeyDown, blurOnEscape(onPressEnter, onPressEscape))}
+          onBlur={afterOwn(rest.onBlur, onBlur)}
           onChange={(e) => {
             onChange?.(e.target.value, e);
           }}
@@ -514,8 +515,8 @@ const DefaultNumber = ({
           {...invalidAttrsOf(rest["aria-describedby"], messageId, invalidMessage)}
           ref={inputRef}
           value={formatValue}
-          onKeyDown={handleKeyDown}
-          onBlur={onBlur}
+          onKeyDown={afterOwn(rest.onKeyDown, handleKeyDown)}
+          onBlur={afterOwn(rest.onBlur, onBlur)}
           onChange={(e) => {
             const parsedValue = parser ? parser(e.target.value) : e.target.value;
             setFormatValue(formatter ? formatter(parsedValue) : e.target.value);

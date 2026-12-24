@@ -26,8 +26,9 @@ interface CheckedStatement {
 
 const SCAN = /^(?:SCAN (?:TABLE )?"?([^"\s]+)"?$|\s*(?:->\s+)?(?:Parallel )?Seq Scan on "?([^"\s]+)"?)/;
 const SORT = /^(?:USE TEMP B-TREE FOR ORDER BY|\s*(?:->\s+)?Sort)$/;
-//? `ListRace` reads this way only rows an index found and fewer than the walk along the sort would pass.
-const FOUND_ROWS = / WHERE rowid IN \(SELECT rowid FROM /;
+//? `ListRace` reads this way only rows an index found and fewer than the walk along the sort would pass, `MemberReads`
+//? those the index of a list found.
+const FOUND_ROWS = / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT ).+ ORDER BY /;
 //? What `ListRace` asks before the page itself, which an index would end for both.
 const LOOK_AHEAD = /\) AS "walk" WHERE /;
 const SEARCH_TABLES = /"search_(?:fts|doc)"|\bsearch_(?:fts|doc)\b/;
@@ -122,6 +123,7 @@ export class StatementPlanCheck {
             sql,
             (path) => planner.declaresPath?.(table, path) ?? !path.includes("."),
             (path) => planner.leadsIndex?.(table, path) ?? false,
+            (path) => planner.listsValues?.(table, path) ?? false,
           ).advice()
         : null;
       //? An unfiltered count binds nothing (its filter compiles to `1 = 1`), and a count must read every row to answer.

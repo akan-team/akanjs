@@ -1,5 +1,6 @@
 import type { DocumentIndexDescriptor, DocumentQuery, DocumentSchema } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import { DeclaredMembers } from "./members/DeclaredMembers";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import { type CreateIndexProps, REF_NAME_RE, RESERVED_RE, type SqlDialect, toSafeRefName } from "./types";
 import { descriptorHash, inlineParams } from "./values";
@@ -46,7 +47,7 @@ export class DeclaredIndexes {
   async read(): Promise<DeclaredIndex[]> {
     this.#assertValidRefName(this.#table);
     const candidates = await Promise.all(
-      this.#schema.indexes.filter(DeclaredIndexes.builds).map(async (descriptor) => {
+      this.#built().map(async (descriptor) => {
         const paths = Object.keys(descriptor.fields);
         const base =
           descriptor.name ??
@@ -106,6 +107,31 @@ export class DeclaredIndexes {
       });
     }
     return [...indexes.values()];
+  }
+
+  // The elements of a list are found through a table beside this one, so what is left to a B-tree are the fields before
+  // the list: over the list itself it answers for the whole list only, and Postgres refuses a row whose entry in it is
+  // over 2704 bytes, some hundred ids. Postgres's index on a list alone is a GIN one, which finds elements.
+  #built(): DocumentIndexDescriptor[] {
+    const indexes = this.#schema.indexes.filter(DeclaredIndexes.builds);
+    const isWhole = (index: DocumentIndexDescriptor) =>
+      !DeclaredMembers.listOf(index, this.#compiler) ||
+      (this.#dialect.name === "postgres" && Object.keys(index.fields).length === 1);
+    const whole = indexes.filter(isWhole);
+    return indexes.flatMap((index) => {
+      if (isWhole(index)) return [index];
+      const paths = Object.keys(index.fields);
+      const lead = paths.slice(0, paths.indexOf(DeclaredMembers.listOf(index, this.#compiler) ?? ""));
+      const isLed = whole.some(
+        ({ fields, where }) => !where && lead.every((path, idx) => Object.keys(fields)[idx] === path),
+      );
+      if (isLed || !lead.some((path) => path !== "removedAt")) return [];
+      return [{ ...index, fields: Object.fromEntries(lead.map((path) => [path, index.fields[path]])) }];
+    });
+  }
+
+  predicateOf({ where, name, fields }: DocumentIndexDescriptor) {
+    return where && this.#indexPredicate(where, name ?? Object.keys(fields).join("_"));
   }
 
   static #keyOf({ columns, unique, where }: DeclaredIndex["props"]) {

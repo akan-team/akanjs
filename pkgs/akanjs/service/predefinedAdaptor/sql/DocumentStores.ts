@@ -22,5 +22,6 @@ export class DocumentStores {
   async settle() {
     //? Every `ensure()` statement is `IF NOT EXISTS`, so one cut short by the close reruns on the next boot.
     await Promise.allSettled(this.all().map((store) => store.ensure()));
+    await Promise.allSettled(this.all().map((store) => store.close()));
   }
 }
