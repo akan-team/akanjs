@@ -1,12 +1,13 @@
-import { beforeAll, describe, expect, it, setSystemTime } from "bun:test";
+import { beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
 import { RevokedSessions } from "@libs/shared/srvkit";
 import { createOpaqueToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { OAuthPkce } from "akanjs/server";
-import { getOrSetupSignalTestFetch } from "akanjs/test";
+import { getLiveService, getOrSetupSignalTestFetch } from "akanjs/test";
 
+import type * as srv from "../srv";
 import type { fetch as sharedFetch } from "../useServer";
 import { OauthService } from "./oauth.service";
 
@@ -412,6 +413,95 @@ describe("Oauth Signal", () => {
     const unknown = await token({ grant_type: "refresh_token", refresh_token: "r", client_id: "dcr_nobody" });
     expect(unknown.status).toBe(401);
     expect((await json(unknown)).error).toBe("invalid_client");
+  });
+
+  it("answers 503 while the account cannot be read, and the same refresh token or code works once it can", async () => {
+    const fresh = await grant();
+    const { userModel } = getLiveService<srv.UserService>("user");
+    const code = await approvedCode();
+    const requests: Record<string, string>[] = [
+      { grant_type: "refresh_token", refresh_token: fresh.refresh_token, client_id: clientId },
+      {
+        grant_type: "authorization_code",
+        code,
+        code_verifier: verifier,
+        redirect_uri: redirectUri,
+        client_id: clientId,
+      },
+    ];
+    const reads = spyOn(userModel.User, "pickById").mockImplementation(async () => {
+      throw new Error("Connection terminated unexpectedly");
+    });
+    try {
+      for (const request of requests) {
+        const away = await token(request);
+        expect([away.status, (await json(away)).error]).toEqual([503, "temporarily_unavailable"]);
+        expect(Number(away.headers.get("retry-after"))).toBeGreaterThan(0);
+      }
+    } finally {
+      reads.mockRestore();
+    }
+    setSystemTime(dayjs().add(40, "second").toDate());
+    try {
+      for (const request of requests) expect((await token(request)).status).toBe(200);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  it("answers 503 while the token's session cannot be rotated, and tells no client to drop its tokens", async () => {
+    const fresh = await grant();
+    const { userModel } = getLiveService<srv.UserService>("user");
+    const writes = spyOn(userModel.userCache, "set").mockImplementation(async () => {
+      throw new Error("Connection is closed");
+    });
+    const request = { grant_type: "refresh_token", refresh_token: fresh.refresh_token, client_id: clientId };
+    try {
+      expect((await token(request)).status).toBe(503);
+    } finally {
+      writes.mockRestore();
+    }
+    expect((await token(request)).status).toBe(200);
+  });
+
+  it("answers a member who left or was restricted with invalid_grant", async () => {
+    const leaving = await userSpec.getUserAgentWithPassword();
+    const fresh = await grant(clientId, leaving.accessToken.jwt);
+    const code = await approvedCode(clientId, leaving.accessToken.jwt);
+    const { userModel } = getLiveService<srv.UserService>("user");
+    await userModel.User.updateById(leaving.user.id, { status: "restricted" });
+    const request = { grant_type: "refresh_token", refresh_token: fresh.refresh_token, client_id: clientId };
+    const refused = await token(request);
+    expect([refused.status, (await json(refused)).error]).toEqual([400, "invalid_grant"]);
+    await userModel.User.removeById(leaving.user.id);
+    expect((await json(await token(request))).error).toBe("invalid_grant");
+    const exchanged = await token({
+      grant_type: "authorization_code",
+      code,
+      code_verifier: verifier,
+      redirect_uri: redirectUri,
+      client_id: clientId,
+    });
+    expect((await json(exchanged)).error).toBe("invalid_grant");
+  });
+
+  it("keeps a registration for as long as its tokens are refreshed, and drops one nobody uses after ninety days", async () => {
+    const used = (await json(await register({ redirect_uris: [redirectUri] }))).client_id;
+    const unused = (await json(await register({ redirect_uris: [redirectUri] }))).client_id;
+    const start = dayjs();
+    let live = (await grant(used)).refresh_token;
+    try {
+      for (let day = 15; day <= 180; day += 15) {
+        setSystemTime(start.add(day, "day").toDate());
+        const refreshed = await token({ grant_type: "refresh_token", refresh_token: live, client_id: used });
+        expect([day, refreshed.status]).toEqual([day, 200]);
+        live = (await json<TokenResponse>(refreshed)).refresh_token;
+      }
+      const forgotten = await token({ grant_type: "refresh_token", refresh_token: "r", client_id: unused });
+      expect([forgotten.status, (await json(forgotten)).error]).toEqual([401, "invalid_client"]);
+    } finally {
+      setSystemTime();
+    }
   });
 
   it("answers its refresh token at refreshJwt as an unknown one, and the client keeps refreshing with it", async () => {

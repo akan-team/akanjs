@@ -16,6 +16,11 @@
   쓰이는 동안 계속 사는 것을 막는다. `canPasswordSignin`을 정하지 않은 앱은 그대로다.
 - SSO는 있는 관리자면 `canSignin(accountId, ssoType)`, 없으면 `canSignup(accountId, ssoType)`이 허락해야 하며, 정책이 없으면 아무도 못
   들어온다. 이메일 검증을 보장하지 않는 naver·facebook은 정책과 무관하게 관리자 경로에서 거부한다.
+- 살아 있는 관리자 둘이 같은 accountId를 가질 수 없다. 콘솔의 생성과 수정, 최초 관리자 생성은 이미 쓰는 아이디를
+  `admin.error.accountIdAlreadyExists`로 거절하고, 동시에 온 둘 중 하나도 거절한다(캐시에 3초 동안 아이디를 잡아 둔다). 이
+  규칙 전에 생긴 중복 행은 그대로 있고, 아이디를 바꾸지 않는 수정은 막지 않는다.
+- 비밀번호 로그인도 SSO처럼 이미 로그인한 회원의 `self`를 함께 싣는다. `signoutAdmin`은 `signoutUser`처럼 `Public`이고 토큰의
+  `me`로 답하므로 역할이 없는 관리자도 로그아웃한다.
 - 본인 비밀번호를 바꿀 때는 현재 비밀번호를 요구한다. 자격 증명·역할·SQL 엔드포인트는 `Person`으로 에이전트 호출을 막는다.
 - 비밀번호 변경, 관리자 삭제, 역할 회수 시 연결된 refresh session을 폐기하고, 그 세션에서 나온 access token도 거부한다.
 - 역할 부여/회수는 요청자의 권한 레벨을 넘지 않아야 한다. `setAdminRoles`는 역할 목록 전체를 한 번에 바꾸며, 더하거나

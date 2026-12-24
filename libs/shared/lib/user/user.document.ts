@@ -154,6 +154,19 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   async createPrepareUser() {
     return await this.createUser({ nickname: "", images: [] });
   }
+  async keepSignupUntil(userId: string, signupEndsAt: Dayjs) {
+    await this.User.updateOne({ id: userId, status: "prepare" }, { signupEndsAt });
+  }
+  async clearSignupEnd(userId: string) {
+    await this.User.updateOne({ id: userId }, ({ unset }) => ({ signupEndsAt: unset() }));
+  }
+  //? Only a draft that was handed a signup token has the field: one an operator or the app made waits for its activation.
+  async purgeSignupsEndedBefore(at: Dayjs) {
+    const ended = { status: "prepare", signupEndsAt: documentQueryHelper.lt(at.toDate()) } as const;
+    const liveNum = await this.User.count(ended);
+    await this.User.purgeMany(ended);
+    return liveNum;
+  }
   get signChallenge() {
     return new SignChallenge(this.userCache);
   }
@@ -543,6 +556,13 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
       restrictInfo?: db.RestrictInfo;
     };
     return restrictInfo;
+  }
+  async listRestrictInfos(userIds: string[]) {
+    if (!userIds.length) return [];
+    return (await this.User.find({ id: { oneOf: userIds } }, { restrictInfo: true })) as unknown as {
+      id: string;
+      restrictInfo?: db.RestrictInfo;
+    }[];
   }
   async clearRestrictInfo(userId: string) {
     const { modifiedCount } = await this.User.updateOne({ id: userId }, ({ unset }) => ({ restrictInfo: unset() }));

@@ -217,6 +217,30 @@ describe("User Credentials", () => {
     expect((await (fetch.clone() as typeof sharedFetch).signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
   });
 
+  it("resets a dormant member's password by code and by temporary password, and a restricted member's by neither", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const { userModel } = userService;
+    const accountId = userSpec.testEmail();
+    const userId = await signupWithPassword(accountId, sample.string({ length: 12 }));
+    await userService.dormantUser(userId);
+    const mailed = sample.string({ length: 16 });
+    await userModel.signChallenge.setResetPassword(userId, mailed);
+    expect((await fetch.signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
+    await fetch.resetPassword(accountId);
+    expect(await userModel.signChallenge.isResetable(userId)).toBe(false);
+    await fetch.requestEmailCodeForResetPassword(accountId);
+    const signToken = await fetch.verifyEmailCodeForResetPassword(accountId, userSpec.testEmailCode ?? "");
+    const nextPassword = sample.string({ length: 12 });
+    expect(await fetch.resetPasswordWithSignToken(accountId, nextPassword, signToken)).toBe(true);
+    expect((await fetch.signinWithPassword(accountId, nextPassword)).jwt).toBeTruthy();
+
+    await adminAgent.fetch.restrictUser(userId, "spam", dayjs().add(1, "day"));
+    await fetch.requestEmailCodeForResetPassword(accountId);
+    await expect(fetch.verifyEmailCodeForResetPassword(accountId, userSpec.testEmailCode ?? "")).rejects.toThrow(
+      /invalidEmailCode/,
+    );
+  });
+
   it("answers a reset for an unknown account, or one asked again within three minutes, as sent", async () => {
     expect(await fetch.resetPassword(userSpec.testEmail())).toBe(true);
     const accountId = userSpec.testEmail();
@@ -330,6 +354,42 @@ describe("User Credentials", () => {
     await runInternal("user", "releaseExpiredRestrictions");
     expect((await fetch.user(endedId)).status).toBe("active");
     expect((await fetch.user(runningId)).status).toBe("restricted");
+  });
+
+  it("releases the restrictions after one that cannot be saved", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const brokenId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    const nextId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    for (const userId of [brokenId, nextId])
+      await adminAgent.fetch.restrictUser(userId, "spam", dayjs().subtract(1, "minute"));
+    const unlisten = userService.listenPre("save", (user) => {
+      if (user.id === brokenId) throw new Error("this row does not save");
+    });
+    try {
+      await runInternal("user", "releaseExpiredRestrictions");
+    } finally {
+      unlisten();
+    }
+    expect((await fetch.user(brokenId)).status).toBe("restricted");
+    expect((await fetch.user(nextId)).status).toBe("active");
+    await runInternal("user", "releaseExpiredRestrictions");
+    expect((await fetch.user(brokenId)).status).toBe("active");
+  });
+
+  it("refuses a blank nickname in the general update, and saves the profile of a member who never had one", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const update = async (nickname: string) =>
+      await agent.fetch.updateUser(agent.user.id, { nickname, image: null, images: [] });
+    expect((await update("")).nickname).toBe("");
+    expect((await update("kang")).nickname).toBe("kang");
+    await expect(update("   ")).rejects.toThrow(/invalidNicknameLength/);
+    expect((await agent.fetch.getSelf())?.nickname).toBe("kang");
+  });
+
+  it("asks a console session that names no member to sign in as one before it changes 'its' member password", async () => {
+    await expect(adminAgent.fetch.changePassword(sample.string({ length: 12 }), "password")).rejects.toThrow(
+      /noAuthenticationWithRoles/,
+    );
   });
 
   it("tells when a member was last here, which the active-user counts read", async () => {
@@ -904,6 +964,45 @@ describe("Signup Token", () => {
   });
 
   //? An SSR page can read neither cookie, so it sends the token argument empty and the browser's cookie carries the draft.
+  it("purges a draft a day after its last token ended, and no other row an operator or a member has", async () => {
+    const { userModel } = getLiveService<srv.UserService>("user");
+    const summaryService = getLiveService<srv.SummaryService>("summary");
+    const adminAgent = await adminAgentOnce();
+    const abandoned = await fetch.generatePrepareUser(null);
+    const resumed = await fetch.generatePrepareUser(null);
+    const removed = await fetch.generatePrepareUser(null);
+    await adminAgent.fetch.removeUser(removed.userId);
+    const made = await adminAgent.fetch.createUser({ nickname: "invited", images: [] });
+    const member = await userSpec.getUserAgentWithPassword();
+    const isStored = async (id: string) => !!(await userModel.User.findById(id, { id: true }, { withRemoved: true }));
+    const draftNumOf = async () => [
+      await userModel.countByStatuses(["prepare"]),
+      (await summaryService.getActiveSummary()).prepareUser,
+    ];
+    const start = dayjs();
+    try {
+      setSystemTime(start.add(23, "hour").toDate());
+      expect((await fetch.generatePrepareUser(resumed.signupToken)).userId).toBe(resumed.userId);
+      setSystemTime(start.add(47, "hour").toDate());
+      await runInternal("user", "purgeEndedSignups");
+      expect(await isStored(abandoned.userId)).toBe(true);
+      const [drafts, counted] = await draftNumOf();
+      setSystemTime(start.add(49, "hour").toDate());
+      await runInternal("user", "purgeEndedSignups");
+      for (const id of [abandoned.userId, removed.userId]) expect(await isStored(id)).toBe(false);
+      for (const id of [resumed.userId, made.id, member.user.id]) expect(await isStored(id)).toBe(true);
+      const { signupEndsAt } = (await userModel.User.pickById(member.user.id, { signupEndsAt: true })) as {
+        signupEndsAt?: unknown;
+      };
+      expect(signupEndsAt).toBeFalsy();
+      const [draftsLeft, countedLeft] = await draftNumOf();
+      expect(drafts - draftsLeft).toBeGreaterThan(0);
+      expect(counted - countedLeft).toBe(drafts - draftsLeft);
+    } finally {
+      setSystemTime();
+    }
+  });
+
   it("hands the token over as an HttpOnly cookie, takes it in place of an empty argument and expires it at activation", async () => {
     const post = (path: string, body: object, cookie?: string) =>
       globalThis.fetch(`http://localhost:${process.env.PORT}${getApiPrefix()}/user/${path}`, {

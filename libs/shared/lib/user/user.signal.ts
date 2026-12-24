@@ -2,7 +2,6 @@ import {
   Account,
   Admin,
   browserRefreshGraceMs,
-  Every,
   makeAccessTokenResponse,
   makeSignoutResponse,
   makeSignupTicketResponse,
@@ -32,6 +31,9 @@ export class UserInternal extends internal(srv.user, ({ cron }) => ({
   // Every mode, unlike the summary cron: an expired restriction has to end wherever the app runs.
   releaseExpiredRestrictions: cron("*/10 * * * *", { serverMode: "batch" }).exec(async function () {
     await this.userService.releaseExpiredRestrictions();
+  }),
+  purgeEndedSignups: cron("20 * * * *", { serverMode: "batch" }).exec(async function () {
+    await this.userService.purgeEndedSignups();
   }),
 })) {}
 
@@ -197,7 +199,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
         req,
       }) as never;
     }),
-  changePassword: mutation(Boolean, { guards: [Every, Person], rateLimit: { calls: 10, by: "account" } })
+  changePassword: mutation(Boolean, { guards: [User, Person], rateLimit: { calls: 10, by: "account" } })
     .body("password", String)
     .body("prevPassword", String)
     .with(Self)

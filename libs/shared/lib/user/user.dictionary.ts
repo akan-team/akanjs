@@ -29,6 +29,10 @@ export const dictionary = modelDictionary(["en", "ko"])
     encourageInfo: t(["Encourage Info", "격려 정보"]).desc(["Encourage information of the user", "유저의 격려 정보"]),
     restrictInfo: t(["Restrict Info", "제한 정보"]).desc(["Restrict information of the user", "유저의 제한 정보"]),
     leaveInfo: t(["Leave Info", "탈퇴 정보"]).desc(["Leave information of the user", "유저의 탈퇴 정보"]),
+    signupEndsAt: t(["Sign-up Ends At", "가입 마감"]).desc([
+      "Until when the unfinished sign-up can be resumed",
+      "끝나지 않은 가입을 이어서 할 수 있는 시각",
+    ]),
     verifies: t(["Verifies", "인증정보"]).desc(["Verification information of the user", "유저의 인증정보"]),
     verifiedEmails: t(["Verified Emails", "인증한 이메일"]).desc([
       "Email addresses the user proved after signing up, besides the account ID",

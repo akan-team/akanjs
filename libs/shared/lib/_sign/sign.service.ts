@@ -7,6 +7,7 @@ import {
   type NativeSsoIdentity,
   type NativeSsoResult,
   type NativeSsoStart,
+  type ResolvedOAuthOptions,
   SignChallenge,
   SignCode,
   SignupToken,
@@ -34,6 +35,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   host: use<string>(),
   jwtSecret: use<string>(),
   hosts: use<string[]>(),
+  oauthOption: use<ResolvedOAuthOptions>(),
   emailApi: plug(EmailApi),
   purpleApi: plug(PurpleApi),
   nativeSsoPolicy: use<option.NativeSsoPolicy>(),
@@ -53,6 +55,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     if (!SignService.honoursMasterPhones() && (this.masterPhones.some(Boolean) || this.masterPhoneCode))
       this.logger.warn("MASTER_PHONES and MASTER_PHONECODE are set but ignored outside a local or testing run");
   }
+  private static readonly resettableStatuses: cnst.UserStatus["value"][] = ["active", "dormant"];
   private get userModel() {
     return this.userService.userModel;
   }
@@ -109,7 +112,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     return await this.userService._issueUserToken(await this.userService._assertSignable(user), account);
   }
   private async signinWithResetPassword(accountId: string, password: string) {
-    const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
+    const userId = await this.userModel.findIdByAccountId(accountId, SignService.resettableStatuses);
     if (!userId || !(await this.challenge.consumeResetPassword(userId, password))) return null;
     await this.userModel.setPasswordInActiveUser(userId, password);
     await this.userModel.revokeRefreshSessions(userId);
@@ -169,7 +172,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   //? An unknown account, a reset asked again within three minutes and a mail that failed all answer like a sent mail,
   //? so none tells the caller whether the account exists; the earlier mail's password still works.
   async resetPassword(accountId: string): Promise<boolean> {
-    const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
+    const userId = await this.userModel.findIdByAccountId(accountId, SignService.resettableStatuses);
     if (!userId || !(await this.challenge.isResetable(userId))) return true;
     await this.challenge.logResetTime(userId);
     this.sendUnheard("A password reset mail", async () => await this.mailResetPassword(userId, accountId));
@@ -177,7 +180,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   }
   private async mailResetPassword(userId: string, accountId: string) {
     const password = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
-    const isSent = await this.emailApi.sendPasswordResetMail(accountId, password, this.host).catch(() => false);
+    const { issuer, signinPath } = this.oauthOption;
+    const isSent = await this.emailApi
+      .sendPasswordResetMail(accountId, password, this.host, undefined, `${issuer}${signinPath}`)
+      .catch(() => false);
     if (isSent) await this.challenge.setResetPassword(userId, password);
     else await this.challenge.clearResetTime(userId);
     return isSent;
@@ -242,7 +248,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     if (!isEmail(accountId)) throw new Err("user.error.invalidAccountId");
     //? Counted before the lookup and apart from sign-up's codes: a limit only an account can reach would tell which has one.
     await this.codes.countEmailSend(accountId, "emailCodeResets");
-    const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
+    const userId = await this.userModel.findIdByAccountId(accountId, SignService.resettableStatuses);
     //? An address without an account holds a code nobody is sent, so wrong guesses run out for it as for one with an account.
     if (!userId) {
       await this.codes.registerEmailCode(SignService.noAccountSlotOf(accountId), accountId, this.generateCode());
@@ -255,14 +261,14 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     return `noAccount:${accountId.toLowerCase()}`;
   }
   async verifyEmailCodeForResetPassword(accountId: string, emailCode: string, ip: string | null = null) {
-    const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
+    const userId = await this.userModel.findIdByAccountId(accountId, SignService.resettableStatuses);
     const slot = userId ?? SignService.noAccountSlotOf(accountId);
     const isValid = await this.codes.isEmailCodeValid(slot, accountId, emailCode, "accountId", ip);
     if (!userId || !isValid) throw new Err("user.error.invalidEmailCode");
     return await this.challenge.setSignToken(userId, "password");
   }
   async resetPasswordWithSignToken(accountId: string, password: string, signToken: string) {
-    const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
+    const userId = await this.userModel.findIdByAccountId(accountId, SignService.resettableStatuses);
     if (!userId || (await this.challenge.consumeSignToken("password", signToken)) !== userId)
       throw new Err("user.error.invalidSignToken");
     await this.userModel.setPasswordInActiveUser(userId, password);

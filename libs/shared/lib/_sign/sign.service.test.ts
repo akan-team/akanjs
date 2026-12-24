@@ -257,7 +257,7 @@ describe("SignService email codes", () => {
     mailing = async () => isSent,
   }: {
     isSent?: boolean;
-    mailing?: () => Promise<boolean>;
+    mailing?: (...mail: unknown[]) => Promise<boolean>;
   }) => {
     const sentTo: string[] = [];
     const userModel = new UserModel();
@@ -271,6 +271,7 @@ describe("SignService email codes", () => {
     const service = signServiceOf(userModel, userService);
     Object.defineProperty(service, "masterEmailCode", { value: undefined });
     Object.defineProperty(service, "host", { value: "svc.test" });
+    Object.defineProperty(service, "oauthOption", { value: { issuer: "https://svc.test", signinPath: "/login" } });
     Object.defineProperty(service, "emailApi", {
       value: {
         sendVerificationCodeMail: async (to: string) => {
@@ -298,8 +299,12 @@ describe("SignService email codes", () => {
 
   test("a password reset answers before its mail server does, and may be asked again once the mail failed", async () => {
     let answerMail: (isSent: boolean) => void = () => undefined;
+    let signinUrl: unknown;
     const { service } = serviceWith({
-      mailing: async () => await new Promise<boolean>((resolve) => (answerMail = resolve)),
+      mailing: async (...mail) => {
+        signinUrl = mail[4];
+        return await new Promise<boolean>((resolve) => (answerMail = resolve));
+      },
     });
     const steps: string[] = [];
     Object.defineProperty(service, "challenge", {
@@ -313,6 +318,7 @@ describe("SignService email codes", () => {
     await service.requestEmailCodeForResetPassword("ann@client.example.com");
     expect(await service.resetPassword("ann@client.example.com")).toBe(true);
     expect(steps).toEqual(["logged"]);
+    expect(signinUrl).toBe("https://svc.test/login");
     answerMail(false);
     await until(() => steps.length === 2);
     expect(steps).toEqual(["logged", "cleared"]);

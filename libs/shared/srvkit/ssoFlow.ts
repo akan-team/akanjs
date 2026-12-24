@@ -1,7 +1,7 @@
 import { hostOnlyCookieKey, safeRedirectPath, withRedirectQuery } from "@libs/shared/common";
 import type { option as utilOption } from "@libs/util/server";
 import { createOpaqueToken } from "@libs/util/srvkit";
-import { CookieJar } from "akanjs/common";
+import { CookieJar, Logger } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 
 import { Err } from "../lib/dict";
@@ -33,6 +33,7 @@ export interface SsoFlowService {
 }
 
 export class SsoFlow {
+  static readonly #logger = new Logger("SsoFlow");
   static readonly #stateSeconds = 600;
   static readonly #errorKeyPattern = /^[a-z][A-Za-z]*\.error\.[A-Za-z]+$/;
 
@@ -88,8 +89,10 @@ export class SsoFlow {
       return makeSsoRedirectResponse(redirect, sessionCookie, clearState);
     } catch (error) {
       //? The error travels in the URL, so it is a dictionary key the page translates, never the raw message.
-      const key = error instanceof Error ? error.message : "";
-      return fail(SsoFlow.#errorKeyPattern.test(key) ? key : "user.error.ssoProviderFailed");
+      const key = error instanceof Error ? error.message : String(error);
+      if (SsoFlow.#errorKeyPattern.test(key)) return fail(key);
+      SsoFlow.#logger.error(`${type} sign-in failed on this server, not at the provider: ${key}`);
+      return fail("user.error.ssoProviderFailed");
     }
   }
 

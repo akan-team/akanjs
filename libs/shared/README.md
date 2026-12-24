@@ -30,6 +30,7 @@ Each module's invariants are in its abstract next to the code.
 | Key | Meaning |
 |---|---|
 | `rootAdminInfo` | the root admin's account id and password, created at boot when missing; unset creates none, so nobody can sign in to create the first admin |
+| `resetRootAdmin` | `true` puts the root admin's configured password and its `admin` and `superAdmin` roles back at every boot; unset, boot leaves an existing root admin as the console last set it. Turn it on for one boot to get back in |
 | `signup.activateVerifies` | verifies a prepare user must hold one of before activation, and `[]` admits every sign-up; unset follows `signup.requireVerifiedEmail` |
 | `signup.requireVerifiedEmail` | unset or `true` asks a sign-up by email address for a proven address (`email` or an email-based SSO), `false` for any verify but `password` |
 | `signup.codeLimits` | how often a sign-in code may be missed and sent: `dailyMisses` for one account (50), `hourlyMails` to one mailbox (5), `dailyTexts` to one phone (10), and `dailyCallerMisses` from one address, whichever accounts it tries. The last is not counted unless set, because people behind one office or carrier address share it |
@@ -38,7 +39,10 @@ Each module's invariants are in its abstract next to the code.
 | `nativeSso.callbackSchemes` | deep-link schemes a native app may take an SSO code back on; unset admits the app's own name |
 | `session.cookieOnly` | unset or `true` answers a server-rendered page's sign-in, SSO completion and refresh with HttpOnly cookies alone (`jwt: ""`, no `refreshToken` in the body); a native or client-rendered app on another origin still gets body tokens. `false` hands every caller its tokens in the body too. Either way a browser's access token lives one hour and a caller that keeps its tokens itself and holds no session cookie keeps seven days |
 | `upload.keepPhotoPlace` | `true` stores an uploaded picture with the place it was taken; unset, `addFiles` blanks it (EXIF and XMP), because anyone who has a file's address may open it. A video keeps what it carries, and so does everything in `privFile` |
-| `oauth` | `enabled`, `issuer`, `resource`, `consentPath`, `signinPath`, `clients`, `dynamicRegistration`, `allowedRedirectSchemes`, `accessTokenSeconds`, `clientIdMetadata` |
+| `oauth` | `enabled`, `issuer`, `resource`, `consentPath`, `signinPath`, `clients`, `dynamicRegistration`, `allowedRedirectSchemes`, `accessTokenSeconds`, `clientIdMetadata`. `signinPath` (`/signin` unless set) is also where the password-reset mail's button leads |
+| `oauth.allowAdminSubject` | `true` lets a session that holds only the admin console identity connect an MCP client, which then acts as that admin; unset, only a member may. Turning it off ends such grants at their next refresh |
+| `offShelfEndpoints` | the endpoint names an OAuth client's token is refused at over HTTP, beside every `mcp: false` one. Repeat the list of `option.setMcp({ excludeEndpoints })` here: that one hides them from `/mcp` alone, and the same client could still call them directly |
+| `remote` | sign-in to other servers' MCP endpoints on a member's behalf (the `_remote` module), off until `enabled: true`, because it makes this server call an address a member names. Also `callbackPath`, `clientName`, `allowPrivate` (private and loopback addresses, unset only in a local run) and `allowUrl` (a function that narrows the addresses) |
 | `security.sso` | SSO provider credentials (`google`, `github`, `kakao`, `naver`, `facebook`, `apple`), declared in `@libs/util` |
 
 Who may sign up, and with which providers, is a function rather than an option: `setMemberPolicy({ canSignup, canSso })`

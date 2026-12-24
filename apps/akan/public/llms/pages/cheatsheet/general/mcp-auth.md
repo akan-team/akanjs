@@ -186,7 +186,7 @@ Source, in the order tried
 
 **Secrets are hashed.** A static `clientSecret` is plaintext in configuration and hashed before the server holds it. Omit it for a public client.
 
-**Registration is open, but bounded.** Anyone may register, 20 times an hour per address, and a registration is kept for 90 days.
+**Registration is open, but bounded.** Anyone may register, 20 times an hour per address, and a registration ends 90 days after its last token.
 
 **The server cannot be aimed inward.** A metadata document's host is resolved before the fetch, and one pointing into a private range is refused.
 

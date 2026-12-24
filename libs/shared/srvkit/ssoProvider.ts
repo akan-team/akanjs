@@ -1,5 +1,6 @@
 import type { option as utilOption } from "@libs/util/server";
 import { getApiPrefix } from "akanjs/base";
+import { Logger } from "akanjs/common";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, type JWTVerifyGetKey, SignJWT } from "jose";
 
 import { Err } from "../lib/dict";
@@ -57,6 +58,7 @@ interface FacebookProfile {
 }
 
 export class SsoProvider {
+  static readonly #logger = new Logger("SsoProvider");
   static readonly #timeoutMs = 20_000;
   static readonly #credentials = new Map<SsoType, SsoCredential>();
   static #appleKeys: JWTVerifyGetKey | null = null;
@@ -182,9 +184,15 @@ export class SsoProvider {
   }
 
   static async identify(type: SsoType, code: string, origin: string): Promise<SsoIdentity> {
-    if (type === "apple") return await SsoProvider.#identifyApple(code, origin);
-    const spec = SsoProvider.#specs[type];
-    return await spec.identify(await SsoProvider.#exchange(type, spec.token, code, origin));
+    try {
+      if (type === "apple") return await SsoProvider.#identifyApple(code, origin);
+      const spec = SsoProvider.#specs[type];
+      return await spec.identify(await SsoProvider.#exchange(type, spec.token, code, origin));
+    } catch (error) {
+      const why = String(error instanceof Error ? (error.cause ?? error.message) : error);
+      SsoProvider.#logger.warn(`${type} sign-in failed: ${why}`);
+      throw error instanceof Err ? error : SsoProvider.#failed(type, why);
+    }
   }
 
   //* Apple signs the id_token with a key from its published set; the subject counts only once that signature, the
@@ -201,10 +209,10 @@ export class SsoProvider {
         algorithms: ["RS256"],
       });
       if (typeof payload.sub === "string" && payload.sub) return payload.sub;
-    } catch {
-      //? Any verification failure ends in the same refusal below.
+    } catch (error) {
+      throw SsoProvider.#failed("apple", `the id_token was refused (${String(error)})`);
     }
-    throw new Err("user.error.ssoProviderFailed", { type: "apple" });
+    throw SsoProvider.#failed("apple", "the id_token names no subject");
   }
 
   static #credentialOf(type: SsoType) {
@@ -214,7 +222,7 @@ export class SsoProvider {
   }
 
   static #emailIdentity(type: SsoType, email: string | undefined, isVerified: boolean, nickname?: string | null) {
-    if (!email) throw new Err("user.error.ssoProviderFailed", { type });
+    if (!email) throw SsoProvider.#failed(type, "the profile holds no email address");
     if (!isVerified) throw new Err("user.error.ssoEmailNotVerified", { type });
     return { accountId: email, nickname: nickname ?? "" };
   }
@@ -233,7 +241,10 @@ export class SsoProvider {
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body,
     });
-    if (!data.access_token) throw new Err("shared.error.failedToGetAccessToken", { type });
+    if (!data.access_token)
+      throw Object.assign(new Err("shared.error.failedToGetAccessToken", { type }), {
+        cause: `${tokenUrl} answered 200${SsoProvider.#wordsOf(data, body)}`,
+      });
     return data.access_token;
   }
 
@@ -300,8 +311,38 @@ export class SsoProvider {
   }
 
   static async #api<T>(type: SsoType, url: string, init: RequestInit = {}): Promise<T> {
-    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(SsoProvider.#timeoutMs) });
-    if (!response.ok) throw new Err("user.error.ssoProviderFailed", { type });
-    return (await response.json()) as T;
+    const [step = url] = url.split("?");
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(SsoProvider.#timeoutMs) }).catch(
+      (error: unknown) => {
+        const why = error instanceof Error ? error.message : String(error);
+        throw SsoProvider.#failed(type, `${step} did not answer (${why})`);
+      },
+    );
+    const body = (await response.json().catch(() => null)) as T | null;
+    if (response.ok && body) return body;
+    const words = SsoProvider.#wordsOf(body, init.body, new Headers(init.headers).get("authorization"));
+    throw SsoProvider.#failed(type, `${step} answered ${response.status}${words}`);
+  }
+
+  static #failed(type: SsoType, cause: string) {
+    return Object.assign(new Err("user.error.ssoProviderFailed", { type }), { cause });
+  }
+
+  //? Security: Kakao repeats the code it refuses and Facebook the token, and whoever reads the log could still use them.
+  static #wordsOf(answer: unknown, sent: RequestInit["body"], authorization: string | null = null) {
+    const { error, error_description: description } = (answer ?? {}) as {
+      error?: unknown;
+      error_description?: unknown;
+    };
+    const { message } = (error ?? {}) as { message?: unknown };
+    const words = [error, message, description].filter((word) => typeof word === "string").join(": ");
+    if (!words) return "";
+    const body = sent instanceof URLSearchParams ? sent : new URLSearchParams();
+    const secrets = [body.get("code"), body.get("client_secret"), authorization?.replace(/^Bearer /, "")];
+    const kept = secrets
+      .filter((secret): secret is string => !!secret)
+      .flatMap((secret) => [secret, encodeURIComponent(secret)])
+      .reduce((text, secret) => text.replaceAll(secret, "***"), words);
+    return ` (${kept.replace(/[\s\p{Cc}]+/gu, " ").slice(0, 300)})`;
   }
 }

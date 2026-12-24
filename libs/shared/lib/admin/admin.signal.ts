@@ -89,12 +89,15 @@ export class AdminEndpoint extends endpoint(srv.admin.with(srv.user), ({ query, 
   })
     .body("accountId", String)
     .body("password", String)
+    .with(Account)
     .with(Ip, { nullable: true })
     .with(Req)
-    .exec(async function (accountId, password, ip, req) {
-      return makeAccessTokenResponse(await this.adminService.signinAdmin(accountId, password, ip), { req }) as never;
+    .exec(async function (accountId, password, account, ip, req) {
+      return makeAccessTokenResponse(await this.adminService.signinAdmin(accountId, password, ip, account), {
+        req,
+      }) as never;
     }),
-  signoutAdmin: mutation(cnst.util.AccessToken, { guards: [Staff], mcp: false })
+  signoutAdmin: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
     .with(Account)
     .exec(async function (account) {
       return makeSignoutResponse(await this.adminService.signoutAdmin(account)) as never;

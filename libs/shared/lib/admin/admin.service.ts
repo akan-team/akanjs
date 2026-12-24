@@ -29,6 +29,16 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
   securityService: service<srv.util.SecurityService>(),
   database: plug(DatabaseAdaptorRole),
 })) {
+  override async _preCreate(data: db.AdminInput) {
+    await this.adminModel.claimAccountId(data.accountId);
+    return data;
+  }
+  override async _preUpdate(adminId: string, data: Partial<db.Admin>) {
+    const { accountId } = data;
+    if (accountId !== undefined && (await this.adminModel.getAdmin(adminId)).accountId !== accountId)
+      await this.adminModel.claimAccountId(accountId);
+    return data;
+  }
   override async _postRemove(admin: db.Admin) {
     await this.adminModel.revokeRefreshSessions(admin.id);
     return admin;
@@ -147,6 +157,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
   async createAdminWithInitialize(data: db.AdminInput) {
     return await this.adminModel.holdSignup(async () => {
       if (await this.isAdminSystemInitialized()) throw new Err("admin.error.adminSystemAlreadyInitialized");
+      await this.adminModel.claimAccountId(data.accountId);
       const admin = await this.adminModel.createAdmin(data);
       return await admin.set({ roles: ["admin", "superAdmin"] }).save();
     });
@@ -183,7 +194,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     return await this._issueAdminToken(admin, account);
   }
   async signoutAdmin(account: Account<{ me?: Me } & AuthTokenMeta>) {
-    if (!account.me) throw new Err("admin.error.noAdminAccount");
+    if (!account.me) return { jwt: "" };
     const admin = await this.adminModel.getAdmin(account.me.id);
     void admin.updateAccess().save();
     await this.adminModel.revokeRefreshSession(admin.id, account.meSid ?? account.sid);

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "bun:test";
+import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
 import type { Account } from "akanjs/fetch";
 import { sample } from "akanjs/test";
 import * as adminSpec from "./admin.signal.spec";
@@ -126,6 +127,41 @@ describe("Admin Signal", () => {
       expect(await refreshedFetch.me()).toBeNull();
       await expect(refreshedFetch.refreshAdminJwt(refreshedToken.refreshToken)).rejects.toThrow();
       await expect(adminAgent.fetch.refreshAdminJwt(adminAgent.accessToken.refreshToken)).rejects.toThrow();
+    });
+
+    it("signs out an admin with no role, whose session then ends, and answers a caller already signed out", async () => {
+      const plain = await adminSpec.getPlainAdminAgent(rootAdminAgent);
+      expect((await plain.fetch.signoutAdmin()).jwt).toBe("");
+      expect(await plain.fetch.me()).toBeNull();
+      await expect(plain.fetch.refreshAdminJwt(plain.accessToken.refreshToken)).rejects.toThrow();
+      expect((await plain.fetch.signoutAdmin()).jwt).toBe("");
+    });
+
+    it("keeps the member signed in when the console is entered by password beside it", async () => {
+      const member = await userSpec.getUserAgentWithPassword();
+      const plain = await adminSpec.getPlainAdminAgent(rootAdminAgent);
+      const { jwt } = await member.fetch.signinAdmin(plain.adminInput.accountId, plain.password);
+      const { me, self } = decodeJwtPayload<{ me?: { id: string }; self?: { id: string } }>(jwt);
+      expect([me?.id, self?.id]).toEqual([plain.admin.id, member.user.id]);
+    });
+
+    it("gives an address to one admin: made twice, taken in an update or asked for twice at the same moment", async () => {
+      const { fetch } = rootAdminAgent;
+      const taken = /accountIdAlreadyExists/;
+      const holder = await fetch.createAdmin({ accountId: sample.email() });
+      const other = await fetch.createAdmin({ accountId: sample.email() });
+      const { accountId } = holder;
+      await expect(fetch.createAdmin({ accountId })).rejects.toThrow(taken);
+      await expect(fetch.updateAdmin(other.id, { accountId })).rejects.toThrow(taken);
+      expect((await fetch.admin(other.id)).accountId).toBe(other.accountId);
+      for (let time = 0; time < 2; time++)
+        expect((await fetch.updateAdmin(holder.id, { accountId })).id).toBe(holder.id);
+
+      const contested = sample.email();
+      const answers = await Promise.allSettled(
+        [1, 2].map(async () => await fetch.createAdmin({ accountId: contested })),
+      );
+      expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
     });
 
     it("runs a read-only statement for a superAdmin, and refuses anyone else", async () => {

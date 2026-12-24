@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as base from "akanjs/base";
-import { AppHosts } from "akanjs/common";
+import { AppHosts, Logger } from "akanjs/common";
 import { OAuthPkce } from "akanjs/server";
 import { SignalContext } from "akanjs/signal";
 
@@ -236,6 +236,24 @@ describe("SsoFlow", () => {
     );
     expect(locationOf(response).origin).toBe(origin);
     expect(locationOf(response).searchParams.get("error")).toBe("user.error.ssoProviderFailed");
+  });
+
+  test("a failure of this server's own is in its log, while the page is still told only a key", async () => {
+    spyOn(SsoProvider, "identify").mockResolvedValue(ann);
+    const logged = spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    const response = await SsoFlow.callback(
+      "google",
+      requestOf(`${origin}/api/user/google/callback?code=c&state=mine`, `${stateCookie}=mine`),
+      serviceOf({
+        handleSsoCallback: async () => {
+          throw new Error("Connection terminated unexpectedly");
+        },
+      }),
+    );
+    expect(locationOf(response).searchParams.get("error")).toBe("user.error.ssoProviderFailed");
+    expect(logged.mock.calls.map(([line]) => String(line))).toEqual([
+      "google sign-in failed on this server, not at the provider: Connection terminated unexpectedly",
+    ]);
   });
 
   test("behind a trusted proxy the callback redeems the code with the redirect_uri its start sent", async () => {

@@ -8,6 +8,9 @@
 - prepare 사용자의 id만으로는 아무것도 할 수 없다. 모든 가입 단계와 활성화는 그 draft에 묶인 signup token(`typ: "signup"`,
   24시간)을 함께 내야 하고, `generatePrepareUser`는 살아 있는 draft만 토큰으로 이어 준다. 관리자 활성화
   (`activateUserByAdmin`)는 가입 정책을 건너뛰고 세션을 발급하지 않는다.
+- signup token을 발급할 때마다 그 토큰의 끝을 draft의 `signupEndsAt`에 적고, 활성화되면 지운다. 끝나고 하루가 지난 draft는
+  매시 cron(`purgeEndedSignups`)이 행째 지우고 `prepareUser` 카운터를 줄인다. hook과 cascade는 돌지 않는다. 관리자나 앱이 직접
+  만든 prepare 행, 이 필드가 생기기 전의 draft에는 값이 없어 지우지 않는다.
 - signup token을 발급하는 응답은 같은 토큰을 HttpOnly 쿠키로도 내리고, 인자가 비어 있으면 서버가 그 쿠키를 읽는다.
   SSR 페이지는 쿠키만 쓰고 CSR·네이티브는 인자로 낸다. 활성화 응답은 그 쿠키를 만료시킨다.
 - 활성화에는 정책의 verify가 하나 이상 있어야 한다. 기본은 accountId가 이메일 주소인 draft에 이메일을 증명한 verify
@@ -45,7 +48,8 @@
   phone·wallet·password·github는 남는다. 공급자가 id를 바꾼 SSO(`renameSsoAccountId`)는 그 공급자 verify만 남기고 다른 이메일
   증명을 지운다. 새 주소는 스스로 증명해야 인증된 이메일이 된다.
 - 모든 로그인 경로(비밀번호, 휴대폰, SSO, refresh)는 같은 관문을 지난다. restricted는 제한이 끝날 때까지 막히고, 끝난 제한은
-  로그인 시점과 10분 주기 cron에서 풀린다. dormant는 로그인할 수 있다. 제한과 역할 회수(`subUserRole`)는 그 계정의 세션을
+  로그인 시점과 10분 주기 cron에서 풀린다. 풀지 못한 한 계정은 로그를 남기고 다음 계정으로 넘어간다. dormant는 로그인할 수
+  있고 비밀번호도 재설정할 수 있다. restricted의 재설정 요청은 없는 계정처럼 답한다. 제한과 역할 회수(`subUserRole`)는 그 계정의 세션을
   끊는다.
 - 상태 전이(가입, 활성화, 제한·해제, 휴면·복귀, 삭제)는 실제로 상태가 바뀔 때만 summary 카운터를 옮긴다.
 - 휴대폰 인증번호는 계정·용도마다 하나만 살아 있고, 틀린 횟수는 코드마다 5번, 하루 50번으로 묶인다. 번호마다 하루 10통까지 보낸다.
@@ -58,6 +62,7 @@
   횟수가 계정 상한 아래면 주인의 주소는 막히지 않고, 잠겨도 인증번호·서명 토큰·SSO 로그인은 열려 있다. 없는 계정과 비밀번호
   없는 계정도 bcrypt 비교를 한 번 해서 틀린 비밀번호와 같은 오류로 답한다. 해시 없이 저장된 옛 비밀번호는 맞힌 로그인에서
   길이 규칙 없이 해시로 다시 저장되고 password verify가 더해지며, 세션은 끊지 않는다.
+- 닉네임은 공백만으로 둘 수 없다. `setNicknameOfSelf`와 일반 수정(`updateUser`) 모두 `User.assertNickname`을 지난다.
 - 비밀번호 변경(`changePassword`, `setPasswordWithSignToken`)과 관리자가 남의 자격 증명을 바꾸거나 대신 토큰을 받는 일
   (`setPasswordByAdmin`, `setPhoneByAdmin`, `setAccountIdByAdmin`, `getAccessTokenByAdmin`)은 `Person`이 필요하다. 에이전트
   토큰으로는 어느 전송으로도 부를 수 없고 MCP 카탈로그에도 없다.
@@ -70,6 +75,8 @@
 - Apple로 로그인하면 Apple의 갱신 토큰을 secret 필드(`appleRefreshToken`)에 마지막 것 하나만 두고, 계정이 삭제되면(본인이든
   관리자든) 커밋 뒤에 Apple에 철회를 청한다. App Store 심사 지침 5.1.1(v)이 요구한다. 거절되면 경고만 남기고 토큰은 삭제된 행에
   둔다. 이 필드가 없던 때 가입한 계정은 다음 Apple 로그인부터 갖는다.
+- SSO 공급자에서 실패한 로그인은 서버 로그에 한 줄(`warn`)로 남는다: 공급자, 호출한 주소, HTTP 상태, 공급자의 `error`와
+  `error_description`. 인증 코드·토큰·client secret은 공급자가 되돌려 적어 보내도 지운다. 화면에는 사전 키만 간다.
 - 재가입 제한은 탈퇴 시각 기준이다. 삭제가 끝난 뒤에 accountId·phone 해시별로 탈퇴 시각을 남기고(재가입은 삭제된 행을
   읽을 수 없으므로) `resignupDays`와 비교한다. 전화번호는 맨 해시로 두면 모든 번호를 대 보아 풀 수 있어, `signup.leaveHashKey`
   (없으면 JWT 시크릿)로 만든 키의 HMAC으로 남긴다. 키가 없던 때의 맨 해시도 찾는다. accountId는 메일함 하나를 한 이름으로

@@ -117,6 +117,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       "여기서는 비밀번호 로그인을 받지 않습니다 — SSO로 로그인하세요.",
     ],
     noAdminAccount: ["No admin account", "관리자 계정이 없습니다"],
+    accountIdAlreadyExists: [
+      "Another administrator already uses this account ID",
+      "다른 관리자가 이미 쓰고 있는 아이디입니다.",
+    ],
     adminSsoNotAllowed: [
       "This account cannot sign in — ask an administrator to register it.",
       "이 계정은 로그인할 수 없습니다 — 관리자에게 등록을 요청하세요.",
