@@ -435,10 +435,13 @@ export class SignalContext<
     this.#assertPubsub();
     return RoomKey.idOf(key, this.endpointInfo.args, this.args);
   }
-  /** The label the client built from its own arguments, which the subscribe ack echoes back as `requestRoomId`. */
+  /**
+   * The label the client built from its own arguments, which the subscribe ack echoes back as `requestRoomId`. From the
+   * arguments as they arrived: a parsed one can print differently, or be one the client's version does not send.
+   */
   getRequestRoomId(key: string) {
     this.#assertPubsub();
-    return websocketRoomContract.idOf(key, this.args);
+    return websocketRoomContract.idOf(key, this.getWebSocketContext().data);
   }
   /**
    * Digests the caller's internal arguments and the resolved query into the id, so subscribers of an `inSelf` slice or

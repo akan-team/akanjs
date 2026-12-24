@@ -21,6 +21,7 @@ import type { LiveRoomReads } from "./liveReads";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
 import { WsHeartbeat } from "./wsHeartbeat";
 import { WsReconnect } from "./wsReconnect";
+import { WsRooms } from "./wsRooms";
 
 export interface WsClientReconnectOptions extends BackoffPolicy {
   /** Attempts in a row before the client gives up; unset, it never does. */
@@ -54,6 +55,8 @@ export interface WsClientOptions {
 }
 
 interface SubscribeOption {
+  roomId: string;
+  joinedAs: string | null;
   key: string;
   data: unknown[];
   listener: Set<(data: unknown) => void>;
@@ -81,6 +84,8 @@ interface Listener {
 interface RoomSubscription {
   key: string;
   data: unknown[];
+  /** Named by a generated call, which knows an `Any` argument from a text. */
+  roomId?: string;
   handleEvent: (data: unknown) => void;
   handleResync?: () => void;
   handleRefused?: (error: unknown) => void;
@@ -91,13 +96,13 @@ interface SubscribeRefusal {
   code?: string;
   statusCode?: number;
   data?: unknown;
-  requestRoomId?: string;
   token?: number;
 }
 
 type WsRequestPayload = unknown | unknown[];
 
 export class WsClient {
+  /** What a room is called to a person or a hook. Two rooms can share it, so nothing is looked up by it. */
   static makeRoomId(key: string, args: unknown[]) {
     return websocketRoomContract.idOf(key, args);
   }
@@ -111,12 +116,7 @@ export class WsClient {
   #opening = false;
   readonly #reconnect = new WsReconnect(this.logger, () => this.#connect());
   readonly #heartbeat = new WsHeartbeat(this.logger, (ws) => this.#abandon(ws));
-  #roomSubscribeMap = new Map<string, SubscribeOption>();
-  /**
-   * Server room id → the id subscribed under: a live room's id carries internal args the client cannot know, so the
-   * subscribe ack names it, and the subscription map stays keyed by the client's own id.
-   */
-  #roomAliasMap = new Map<string, string>();
+  readonly #rooms = new WsRooms<SubscribeOption>();
   #listenerMap = new Map<string, Set<Listener>>();
   #destroyed = false;
   #connectRequested = false;
@@ -172,7 +172,7 @@ export class WsClient {
   /** Opens the socket at the first emit or subscribe, so a page that never uses it never opens one. */
   connectOnUse() {
     this.#connectOnUse = true;
-    if (this.#outbox.length > 0 || this.#roomSubscribeMap.size > 0) this.connect();
+    if (this.#outbox.length > 0 || this.#rooms.size > 0) this.connect();
   }
 
   connect({ fresh = false }: { fresh?: boolean } = {}) {
@@ -212,7 +212,7 @@ export class WsClient {
       if (this.#jwt) this.#sendAuth();
       const reconnected = this.#hadConnection;
       this.#hadConnection = true;
-      this.#roomSubscribeMap.forEach((option) => {
+      this.#rooms.all().forEach((option) => {
         const { epoch, seq } = option.cursor;
         const since = reconnected && epoch !== null && seq !== null ? { epoch, seq } : undefined;
         this.#sendSubscribe(option, true, { since, rejoin: option.joined });
@@ -249,7 +249,7 @@ export class WsClient {
         if (parsed.error) {
           const error = restoreRemoteError(parsed, 500, this.ErrorCls);
           this.#options.onError?.(error, parsed.key);
-          refuseSubscribe(this.#roomSubscribeMap, parsed, error, (option) => {
+          refuseSubscribe(this.#rooms, parsed, error, (option) => {
             if (this.#ws?.readyState === WebSocket.OPEN) this.#sendSubscribe(option, true, { rejoin: option.joined });
           });
           throw error;
@@ -263,12 +263,9 @@ export class WsClient {
           }
           case "sub": {
             const sub = parsed as unknown as WebsocketSubscribeAck;
-            if (sub.requestRoomId && sub.requestRoomId !== sub.roomId) {
-              if (sub.subscribe) this.#roomAliasMap.set(sub.roomId, sub.requestRoomId);
-              else this.#roomAliasMap.delete(sub.roomId);
-            }
             this.logger.verbose(`Websocket ${sub.subscribe ? "subscribe" : "unsubscribe"} accepted: ${sub.roomId}`);
             if (sub.subscribe) this.#acknowledge(sub);
+            else this.#askAgain(sub.token);
             break;
           }
           case "pub": {
@@ -281,21 +278,22 @@ export class WsClient {
           case "auth": {
             const ack = parsed as WebsocketAuthAck;
             for (const roomId of ack.revokedRooms) {
-              const requestRoomId = this.#roomAliasMap.get(roomId) ?? roomId;
-              this.#roomSubscribeMap.delete(requestRoomId);
-              this.#roomAliasMap.delete(roomId);
+              const rooms = this.#rooms.takenBackAs(roomId);
+              for (const room of rooms) this.#rooms.delete(room);
               this.logger.warn(`Websocket room ${roomId} is no longer authorized`);
-              this.#options.onRevoked?.(requestRoomId);
+              const labels = rooms.map(({ key, data }) => WsClient.makeRoomId(key, data));
+              for (const label of labels.length ? labels : [roomId]) this.#options.onRevoked?.(label);
             }
             break;
           }
           case "resync": {
             const { roomId, seq } = parsed as WebsocketResyncData;
-            const roomSubscribe = this.#roomSubscribeMap.get(this.#roomAliasMap.get(roomId) ?? roomId);
-            const last = roomSubscribe?.cursor.seq ?? null;
-            if (!roomSubscribe || (seq !== undefined && last !== null && seq <= last)) break;
-            if (seq !== undefined) roomSubscribe.cursor.seq = seq;
-            this.#tellEach(roomSubscribe.resync);
+            for (const room of this.#rooms.in(roomId)) {
+              const last = room.cursor.seq;
+              if (seq !== undefined && last !== null && seq <= last) continue;
+              if (seq !== undefined) room.cursor.seq = seq;
+              this.#tellEach(room.resync);
+            }
             break;
           }
           default:
@@ -394,9 +392,11 @@ export class WsClient {
   }
 
   #acknowledge(ack: WebsocketSubscribeAck) {
-    const option = this.#roomSubscribeMap.get(ack.requestRoomId);
+    const option = this.#rooms.answeredBy(ack);
+    if (!option) return;
+    option.joinedAs = ack.roomId;
     //? An ack naming another frame answers a subscribe the room has since been left and joined again over.
-    if (!option || (ack.token !== undefined && ack.token !== option.token)) return;
+    if (ack.token !== undefined && ack.token !== option.token) return;
     option.retries = 0;
     option.joined = true;
     if (ack.cursor) {
@@ -412,6 +412,14 @@ export class WsClient {
     for (const reads of [...option.reads]) reads.subscribed(ack.current);
     if (missed) this.#tellEach(option.resync);
   }
+  //? A subscribe that still stands and joined nothing: another of this socket's took its place in the room, was left
+  //? over it, or the room was withdrawn meanwhile, which the guard answers this time with a refusal.
+  #askAgain(token: number | undefined) {
+    const option = this.#rooms.sentAs(token);
+    if (!option || option.retries >= subscribeRetryLimit) return;
+    option.retries += 1;
+    this.#sendSubscribe(option, true, { rejoin: option.joined });
+  }
   #handleMessage(key: string, data: unknown) {
     const listenerSet = this.#listenerMap.get(key);
     if (!listenerSet?.size) return;
@@ -424,15 +432,15 @@ export class WsClient {
     }
   }
   #handlePubsub(roomId: string, data: unknown, seq?: number) {
-    const roomSubscribe = this.#roomSubscribeMap.get(this.#roomAliasMap.get(roomId) ?? roomId);
-    if (!roomSubscribe) return;
-    const last = roomSubscribe.cursor.seq;
-    //? A frame numbered at or below the last one taken arrived twice, once replayed and once live.
-    if (seq !== undefined && last !== null && seq <= last) return;
-    if (seq !== undefined) roomSubscribe.cursor.seq = seq;
-    this.#tellEach(roomSubscribe.listener, data);
-    //? A hole in the numbering is a frame the server dropped for this socket, under backpressure.
-    if (seq !== undefined && last !== null && seq > last + 1) this.#tellEach(roomSubscribe.resync);
+    for (const room of this.#rooms.in(roomId)) {
+      const last = room.cursor.seq;
+      //? A frame numbered at or below the last one taken arrived twice, once replayed and once live.
+      if (seq !== undefined && last !== null && seq <= last) continue;
+      if (seq !== undefined) room.cursor.seq = seq;
+      this.#tellEach(room.listener, data);
+      //? A hole in the numbering is a frame the server dropped for this socket, under backpressure.
+      if (seq !== undefined && last !== null && seq > last + 1) this.#tellEach(room.resync);
+    }
   }
 
   //? The room's cursor has moved past the frame, so one that a throwing listener kept from the others is gone for good.
@@ -456,7 +464,6 @@ export class WsClient {
     this.#unconnectedWarnTimers.clear();
     this.#outbox = [];
     this.#outboxDrops.count = 0;
-    this.#roomAliasMap.clear();
     this.#ws?.close();
     this.#ws = null;
     this.connected = false;
@@ -472,7 +479,7 @@ export class WsClient {
     const [requested, onUse, destroyed] = [this.#connectRequested, this.#connectOnUse, this.#destroyed];
     if (this.#ws) Object.assign(this.#ws, { onopen: null, onmessage: null });
     this.destroy();
-    this.#roomSubscribeMap.clear();
+    this.#rooms.clear();
     this.#jwt = null;
     this.#renewing = null;
     this.#hadConnection = false;
@@ -511,7 +518,8 @@ export class WsClient {
     return this;
   }
   hasListeners(key: string) {
-    return (this.#listenerMap.get(key)?.size ?? 0) > 0 || (this.#roomSubscribeMap.get(key)?.listener.size ?? 0) > 0;
+    if (this.#listenerMap.get(key)?.size) return true;
+    return this.#rooms.all().some((room) => room.listener.size > 0 && WsClient.makeRoomId(room.key, room.data) === key);
   }
   #requireConnection(action: "emit" | "subscribe", key: string) {
     if (this.#connectRequested) return;
@@ -550,10 +558,12 @@ export class WsClient {
     this.#outboxDrops.count += overflow;
   }
   subscribe(option: RoomSubscription) {
-    const roomId = WsClient.makeRoomId(option.key, option.data);
-    let roomSubscribe = this.#roomSubscribeMap.get(roomId);
+    const roomId = roomIdOf(option);
+    let roomSubscribe = this.#rooms.get(roomId);
     if (!roomSubscribe) {
       roomSubscribe = {
+        roomId,
+        joinedAs: null,
         key: option.key,
         data: option.data,
         listener: new Set(),
@@ -567,7 +577,7 @@ export class WsClient {
         retries: 0,
         token: 0,
       };
-      this.#roomSubscribeMap.set(roomId, roomSubscribe);
+      this.#rooms.add(roomSubscribe);
       this.logger.verbose(`Websocket subscribe pubsub for ${roomId}`);
     }
     const joined = roomSubscribe.listener.size > 0;
@@ -582,8 +592,8 @@ export class WsClient {
     return this;
   }
   unsubscribe(option: RoomSubscription) {
-    const roomId = WsClient.makeRoomId(option.key, option.data);
-    const roomSusbscribe = this.#roomSubscribeMap.get(roomId);
+    const roomId = roomIdOf(option);
+    const roomSusbscribe = this.#rooms.get(roomId);
     if (!roomSusbscribe) return;
     roomSusbscribe.listener.delete(option.handleEvent);
     if (option.handleResync) roomSusbscribe.resync.delete(option.handleResync);
@@ -591,10 +601,10 @@ export class WsClient {
     if (option.reads) roomSusbscribe.reads.delete(option.reads);
     this.logger.verbose(`Unsubscribe pubsub for ${roomId} - ${roomSusbscribe.listener.size} listeners remaining`);
     if (roomSusbscribe.listener.size === 0) {
-      if (this.#ws?.readyState === WebSocket.OPEN) {
-        this.#sendSubscribe(roomSusbscribe, false);
-      }
-      this.#roomSubscribeMap.delete(roomId);
+      this.#rooms.delete(roomSusbscribe);
+      //? Another argument list the server parsed into the same room still listens there.
+      const isShared = this.#rooms.all().some(({ joinedAs }) => joinedAs && joinedAs === roomSusbscribe.joinedAs);
+      if (!isShared && this.#ws?.readyState === WebSocket.OPEN) this.#sendSubscribe(roomSusbscribe, false);
       this.logger.verbose(`Websocket unsubscribe for ${roomId}`);
     }
   }
@@ -620,6 +630,9 @@ export class WsClient {
   }
 }
 
+const roomIdOf = ({ key, data, roomId }: RoomSubscription) =>
+  roomId ?? websocketRoomContract.roomOf(key, data.map(websocketRoomContract.tokenOf));
+
 const subscribeRetryLimit = 5;
 let lastSubscribeToken = 0;
 const nextSubscribeToken = () => ++lastSubscribeToken;
@@ -640,24 +653,23 @@ const subscribeRetryDelayOf = (refusal: SubscribeRefusal, option: SubscribeOptio
 };
 
 const refuseSubscribe = (
-  rooms: Map<string, SubscribeOption>,
+  rooms: WsRooms<SubscribeOption>,
   refusal: SubscribeRefusal,
   error: unknown,
   resend: (option: SubscribeOption) => void,
 ) => {
-  const roomId = refusal.statusCode === 429 ? refusal.requestRoomId : undefined;
-  const held = roomId ? rooms.get(roomId) : undefined;
-  if (!roomId || !held || refusal.token !== held.token) return;
+  const held = refusal.statusCode === 429 ? rooms.sentAs(refusal.token) : undefined;
+  if (!held) return;
   const retryInMs = subscribeRetryDelayOf(refusal, held);
   if (retryInMs !== null) {
     setTimeout(() => {
-      if (rooms.get(roomId) !== held || held.token !== refusal.token) return;
+      if (rooms.get(held.roomId) !== held || held.token !== refusal.token) return;
       held.recovering = true;
       resend(held);
     }, retryInMs).unref?.();
     return;
   }
-  rooms.delete(roomId);
+  rooms.delete(held);
   for (const handler of held.refused) handler(error);
 };
 

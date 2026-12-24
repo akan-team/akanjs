@@ -374,6 +374,7 @@ export class SignalResolver {
                     roomId: requestRoomId,
                     requestRoomId,
                     subscribe: false,
+                    ...(request?.token === undefined ? {} : { token: request.token }),
                   };
                   //? The close or the unsubscribe already left what it found, so a room joined now would stay joined.
                   if (isClosed || SignalResolver.#pendingSubscribes.isLeft(ws, baseRoomId, arrival)) {

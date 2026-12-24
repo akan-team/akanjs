@@ -282,8 +282,8 @@ export interface LiveEventPayload {
 }
 
 /**
- * `roomId` is the room the server joined, `requestRoomId` the one the client built; they differ only for a live room,
- * whose id also carries the caller's internal arguments. The client re-keys on the pair.
+ * `roomId` is the room the server joined, and every frame of the room carries it. `requestRoomId` is the joined label of
+ * the arguments the client sent, which two rooms can share, so a client matches an ack by its `token`.
  */
 export type WebsocketSubscribeAck = {
   type: "sub";
