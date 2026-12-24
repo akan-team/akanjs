@@ -344,7 +344,7 @@ Typecheck an app or a library with TypeScript, its own `*.test.ts` and `*.spec.t
 
 - AKAN_CHECK_LIMIT_MINUTES: How long the type check, `bun lint` or `bun fmt` may run before the command fails. 15 minutes unless set.
 
-`akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>]`
+`akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>] [--timeout <ms>]`
 
 Prepare an app, library or package, then run its tests with `bun test --isolate` in that folder.
 
@@ -357,6 +357,8 @@ Prepare an app, library or package, then run its tests with `bun test --isolate`
 - --parallel (Number, default 1): Bun processes to spread the test files over, balanced by the timings of the last parallel run.
 
 - --junit (String): Also write a JUnit XML report to this path.
+
+- --timeout (Number): Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.
 
 `akan build <app> [--write <boolean>] [--fast <boolean>] [--quiet <boolean>] [--profile <profile>] [--env <env>] [--check-budget <boolean>] [--update-budget <boolean>] [--raise-budget <boolean>]`
 

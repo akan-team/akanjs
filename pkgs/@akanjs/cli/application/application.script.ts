@@ -223,6 +223,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       coverage = false,
       parallel = 1,
       junit,
+      timeout,
       live = false,
     }: {
       write?: boolean;
@@ -230,16 +231,20 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       coverage?: boolean;
       parallel?: number;
       junit?: string | null;
+      timeout?: number | null;
       live?: boolean;
     } = {},
   ) {
     if (!Number.isInteger(parallel) || parallel < 1)
       throw new CliError("usage", `--parallel takes a whole number of bun processes, 1 or more; got ${parallel}`);
+    if (typeof timeout === "number" && (!Number.isInteger(timeout) || timeout < 1))
+      throw new CliError("usage", `--timeout takes a whole number of milliseconds, 1 or more; got ${timeout}`);
     const testPaths = this.applicationRunner.resolveTestPaths(exec, files);
     const flags = [
       ...(coverage ? ApplicationScript.#coverageFlagsOf(exec) : []),
       ...(parallel > 1 ? await ApplicationScript.#parallelFlagsOf(exec, parallel) : []),
       ...(junit ? await ApplicationScript.#junitFlagsOf(junit) : []),
+      ...(timeout ? [`--timeout=${timeout}`] : []),
     ];
     if (exec instanceof LibExecutor) {
       if (write) await this.libraryScript.syncLibrary(exec);

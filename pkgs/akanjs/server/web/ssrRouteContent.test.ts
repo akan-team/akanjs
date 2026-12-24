@@ -403,10 +403,11 @@ describe("A route level that fails after the first byte", () => {
       await withRouteContentWorker(async (render) => {
         const late = await render("late/broken");
         expect(late.status).toBe(200);
-        expect(late.html).toContain(
-          '<section>late:<!--$?--><template id="B:3"></template><!--/$--><aside id="beside">',
-        );
-        expect(late.html).toContain('$RX("B:3"');
+        //? React numbers a boundary by the chunk it leaves in, so a slow machine gives it another number.
+        const boundary = /<section>late:<!--\$\?--><template id="(B:\d+)"><\/template><!--\/\$--><aside id="beside">/;
+        const [, boundaryId] = boundary.exec(late.html) ?? [];
+        expect(boundaryId).toBeDefined();
+        expect(late.html).toContain(`$RX("${boundaryId}"`);
         const nested = await render("failing/nested");
         expect(nested.status).toBe(200);
         expect(nested.html).toContain("<section>failing:<!--$!-->");

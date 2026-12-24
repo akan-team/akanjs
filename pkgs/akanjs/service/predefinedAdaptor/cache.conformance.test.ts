@@ -214,26 +214,29 @@ for (const kind of kinds) {
       const results = await Promise.all(
         ["a", "b"].map(
           async (value) =>
-            await alpha.cache.hsetIfAbsent(topic, "claims", "field", value, { expireAt: dayjs().add(150, "ms") }),
+            await alpha.cache.hsetIfAbsent(topic, "claims", "field", value, { expireAt: dayjs().add(1, "minute") }),
         ),
       );
       expect(results.filter(Boolean)).toHaveLength(1);
+      const brief = { expireAt: dayjs().add(150, "ms") };
+      expect(await alpha.cache.hsetIfAbsent(topic, "claims", "brief", "before", brief)).toBe(true);
       await Bun.sleep(200);
-      expect(await alpha.cache.hsetIfAbsent(topic, "claims", "field", "after")).toBe(true);
-      expect(await alpha.cache.hget(topic, "claims", "field")).toBe("after");
+      expect(await alpha.cache.hsetIfAbsent(topic, "claims", "brief", "after")).toBe(true);
+      expect(await alpha.cache.hget(topic, "claims", "brief")).toBe("after");
     });
 
     test("hincr counts every concurrent call, and a field it creates takes the expiry", async () => {
       const sums = await Promise.all(
         Array.from(
           { length: 20 },
-          async () => await alpha.cache.hincr(topic, "counters", "ip-1", 1, { expireAt: dayjs().add(1, "second") }),
+          async () => await alpha.cache.hincr(topic, "counters", "ip-1", 1, { expireAt: dayjs().add(1, "minute") }),
         ),
       );
       expect([...sums].sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, idx) => idx + 1));
       expect(await alpha.cache.hget(topic, "counters", "ip-1")).toBe(20);
-      await Bun.sleep(1_100);
-      expect(await alpha.cache.hincr(topic, "counters", "ip-1")).toBe(1);
+      expect(await alpha.cache.hincr(topic, "counters", "ip-2", 5, { expireAt: dayjs().add(150, "ms") })).toBe(5);
+      await Bun.sleep(200);
+      expect(await alpha.cache.hincr(topic, "counters", "ip-2")).toBe(1);
     });
 
     test("hash fields keep their own expiry and list without the expired ones", async () => {

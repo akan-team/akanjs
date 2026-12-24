@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { exchangeFolders, moveFolders } from "../src/moves.ts";
@@ -93,12 +102,31 @@ describe.skipIf(process.platform === "win32")("moving app folders", () => {
     }
   });
 
-  test("an app folder this user may not write in is still replaced", () => {
+  //? macOS 15 refuses to rename a folder its user may not write in, and macOS 26 and Linux rename it.
+  const renamesReadOnlyFolders = () => {
+    const { app, old } = folders();
+    chmodSync(app, 0o555);
+    try {
+      renameSync(app, old);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      chmodSync(existsSync(old) ? old : app, 0o755);
+    }
+  };
+
+  test("an app folder this user may not write in is replaced, or keeps running where the system refuses", () => {
     const { app, old, names, replace } = folders();
     chmodSync(app, 0o555);
     try {
-      moveFolders(replace);
-      expect(names()).toEqual(["next", null, "running"]);
+      if (renamesReadOnlyFolders()) {
+        moveFolders(replace);
+        expect(names()).toEqual(["next", null, "running"]);
+      } else {
+        expect(() => moveFolders(replace)).toThrow("EACCES");
+        expect(names()).toEqual(["running", "next", null]);
+      }
     } finally {
       chmodSync(existsSync(old) ? old : app, 0o755);
     }
