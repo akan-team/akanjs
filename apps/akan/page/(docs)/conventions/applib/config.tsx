@@ -2459,6 +2459,15 @@ export default config;`}
                   default: '["bun", "main.js"]',
                   desc: l.trans({ en: "The container's `CMD`.", ko: "컨테이너의 `CMD`입니다." }),
                 },
+                {
+                  key: "libs",
+                  type: '"all" | "used"',
+                  default: '"all"',
+                  desc: l.trans({
+                    en: "`used` drops the packages and steps of libraries the app does not use. First check it runs none of their programs.",
+                    ko: "`used`는 앱이 쓰지 않는 라이브러리의 패키지와 단계를 뺍니다. 그 프로그램을 앱이 실행하지 않는지 먼저 확인합니다.",
+                  }),
+                },
               ]}
             />
             <Docs.SubSubTitle>

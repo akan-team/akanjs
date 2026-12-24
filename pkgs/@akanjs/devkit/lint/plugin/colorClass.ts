@@ -10,7 +10,6 @@ const utilities = [
   "scrollbar-(?:thumb|track)",
 ].join("|");
 
-/** A class that gives one of Tailwind's color utilities a color matching `color`, inside a longer text. */
 export const colorClass = (color: string) =>
   new RegExp(String.raw`(?:^|[\s"'\`{([:!])(?:${utilities})-(?:${color})(?:[\s"'\`})\]:/!,]|$)`);
 

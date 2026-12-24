@@ -396,6 +396,8 @@ The generated image installs `ca-certificates`, `tzdata` and its init, `tini`, a
 
 - command (string[], default ["bun", "main.js"]): The container's `CMD`.
 
+- libs ("all" | "used", default "all"): `used` drops the packages and steps of libraries the app does not use. First check it runs none of their programs.
+
 Order of the generated Dockerfile
 
 `FROM` the image, then `ca-certificates`, `tzdata`, `tini` and the Asia/Seoul timezone.

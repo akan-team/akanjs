@@ -14,7 +14,7 @@ import { AkanPreview } from "./akanPreview";
 import { AkanWorkers, type LibWorkers } from "./akanWorkers";
 import { DesktopServerConfig } from "./desktopServerConfig";
 import { dockerfileOf } from "./dockerImage";
-import { type ImageParts, imagePartsOf, type LibImageParts, mergeLibImageParts } from "./imageParts";
+import { AppImageParts, type ImageParts, imagePartsOf, type LibImageParts, mergeLibImageParts } from "./imageParts";
 import { NativeFileSettings } from "./nativeFileSettings";
 import { nativeKeys } from "./nativeKeys";
 import type {
@@ -197,8 +197,8 @@ export class AkanAppConfig implements AppConfigResult {
   domains = new Set<string>();
   subRoutes = new Map<string, Set<string>>();
   basePaths = new Set<string>();
-  readonly #ownImageParts: Parameters<typeof imagePartsOf>[0];
-  readonly #libImageParts: LibImageParts[];
+  /** Live-only: `ImageLibs` takes the image's parts from it. */
+  imageParts: AppImageParts;
   branches = new Set<string>(["debug", "develop", "main"]);
   constructor(
     app: App,
@@ -218,16 +218,13 @@ export class AkanAppConfig implements AppConfigResult {
     this.#applyRoutes(this.routes);
     this.database = AkanAppConfig.#database(app, config);
     const owner = `apps/${app.name}/akan.config.ts`;
-    this.#ownImageParts = {
+    const own = {
       externalLibs: config?.externalLibs ?? [],
       trustedDependencies: normalizePackageNames(config?.trustedDependencies, owner),
       docker: config?.docker,
     };
-    this.#libImageParts = libContributions.byLib ?? [];
-    const { externalLibs, trustedDependencies, docker, dockerVariants } = imagePartsOf(
-      this.#ownImageParts,
-      libContributions,
-    );
+    this.imageParts = new AppImageParts(own, libContributions.byLib ?? []);
+    const { externalLibs, trustedDependencies, docker, dockerVariants } = imagePartsOf(own, libContributions);
     this.externalLibs = externalLibs;
     this.trustedDependencies = trustedDependencies;
     this.docker = docker;
@@ -628,7 +625,13 @@ export class AkanAppConfig implements AppConfigResult {
     return [...DatabaseModes.drivers[databaseMode]];
   }
   getMissingDatabaseModeDependencySpecs(databaseMode: DatabaseMode) {
-    return this.#getMissingDependencySpecs(this.getDatabaseModeRuntimePackages(databaseMode));
+    const rootDependencies = {
+      ...this.rootPackageJson.dependencies,
+      ...this.rootPackageJson.devDependencies,
+    };
+    return this.getDatabaseModeRuntimePackages(databaseMode)
+      .filter((lib) => !rootDependencies[lib])
+      .map((lib) => `${lib}@${this.#resolveProductionDependencyVersion(lib)}`);
   }
   /** The mode a CLI command runs this app in: the shell's `AKAN_DATABASE_MODE` if the app declares it, else the first. */
   resolveDatabaseMode() {
@@ -642,15 +645,6 @@ export class AkanAppConfig implements AppConfigResult {
     const declared = config?.database?.modes?.filter((mode): mode is DatabaseMode => !!mode);
     const modes = declared?.length ? declared : ["single"];
     return { modes: DatabaseModes.parseList(modes.join(","), `database.modes in apps/${app.name}/akan.config.ts`) };
-  }
-  #getMissingDependencySpecs(libs: readonly string[]) {
-    const rootDependencies = {
-      ...this.rootPackageJson.dependencies,
-      ...this.rootPackageJson.devDependencies,
-    };
-    return libs
-      .filter((lib) => !rootDependencies[lib])
-      .map((lib) => `${lib}@${this.#resolveProductionDependencyVersion(lib)}`);
   }
   get akanVersion() {
     return AkanAppConfig.akanVersion;

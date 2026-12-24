@@ -20,8 +20,8 @@ Classes and files that a build dropped without a word:
   and `border-be-*`. Those classes had no CSS already; they are errors now.
 - `akan start` picks up a saved `.json` file that the code imports.
 
-An app's image installs the packages and runs the docker steps of the libraries the app uses, no longer those of every
-library in the workspace. The build names what it leaves out. An app that counted on a step of a library it does not use
-declares it in its own `akan.config.ts`.
+`docker: { libs: "used" }` in an app's `akan.config.ts` keeps the packages and docker steps of libraries the app does not
+use out of its image. The default is `"all"`, what every release did: a lib may install a program the app spawns, `ffmpeg`
+say, which no scan of the code can see. With the default, `akan build` names in one line what could go.
 
-API-compatible: no public declaration changes.
+API-compatible: `DockerOption` gains an optional `libs`, `"all"` unless set.

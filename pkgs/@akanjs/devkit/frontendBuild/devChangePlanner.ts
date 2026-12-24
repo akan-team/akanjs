@@ -35,7 +35,6 @@ export class DevChangePlanner {
     return SOURCE_EXTS.has(path.extname(file).toLowerCase());
   }
 
-  /** A `.json` a module may import. */
   static isDataFile(file: string): boolean {
     return DATA_FILE_RE.test(file) && !DevChangePlanner.isConfigFile(file);
   }

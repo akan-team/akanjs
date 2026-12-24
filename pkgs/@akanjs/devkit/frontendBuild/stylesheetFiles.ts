@@ -41,7 +41,6 @@ export class StylesheetFiles {
     return cursor === 0 ? css : parts.join("") + css.slice(cursor);
   }
 
-  /** Copies the files the finished sheets still name, and tells of each address they name that nothing answers. */
   async write(stylesDir: string, cssTexts: string[], warn: (message: string) => void): Promise<void> {
     const named = (text: string) => cssTexts.some((css) => css.includes(text));
     await Promise.all(

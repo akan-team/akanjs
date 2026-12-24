@@ -4,40 +4,65 @@ import type { AkanAppConfig } from "../akanConfig/akanConfig";
 import type { ImageParts, LibImageParts } from "../akanConfig/imageParts";
 import type { App } from "../command";
 
-//* A lib declares packages and docker steps for the apps that use it. The bundles leave every lib's packages external,
-//* so one the app does not use still counts while a bundle imports a package that lib alone declares.
+interface SpareParts {
+  lib: string;
+  packages: string[];
+  steps: number;
+}
+
+const counted = (count: number, noun: string) => (count ? [`${count} ${noun}${count === 1 ? "" : "s"}`] : []);
+
+//* The bundles leave every lib's packages external, so a lib the app does not use still counts while a bundle imports a
+//* package that lib alone declares.
 export class ImageLibs {
   private constructor(
     readonly parts: ImageParts,
-    readonly leftOut: readonly LibImageParts[],
+    readonly spare: readonly SpareParts[],
   ) {}
 
-  //? Without a scan nothing says which libs the app uses, and an image short of a package does not start.
   static async of(app: App, config: AkanAppConfig): Promise<ImageLibs> {
+    const { imageParts } = config;
+    //? Without a scan nothing says which libs the app uses, and an image short of a package does not start.
     const used = app.getScanInfo({ allowEmpty: true })?.getLibs();
-    const unused = used ? config.libImageParts.filter(({ lib }) => !used.includes(lib)) : [];
-    const own = config.imageWithout(unused.map(({ lib }) => lib));
+    const unused = used ? imageParts.libs.filter(({ lib }) => !used.includes(lib)) : [];
+    //? A Dockerfile string has no room for the setting.
+    if (!unused.length || typeof config.docker === "string") return new ImageLibs(config, []);
+    const own = imageParts.without(unused.map(({ lib }) => lib));
     const asked = unused.flatMap(({ externalLibs }) => externalLibs).filter((name) => !own.externalLibs.includes(name));
     const imported = await ImageLibs.#importedIn(app.dist.cwdPath, [...new Set(asked)]);
-    const leftOut = unused.filter(({ externalLibs }) => !externalLibs.some((name) => imported.has(name)));
-    return new ImageLibs(config.imageWithout(leftOut.map(({ lib }) => lib)), leftOut);
+    const spare = unused.filter(({ externalLibs }) => !externalLibs.some((name) => imported.has(name)));
+    const narrowed = imageParts.without(spare.map(({ lib }) => lib));
+    return new ImageLibs(
+      imageParts.usedLibsOnly ? narrowed : config,
+      spare.flatMap((lib) => ImageLibs.#sparePartsOf(lib, narrowed)),
+    );
   }
 
-  /** One line for each lib whose parts are left out, for whoever counted on them. */
-  notices(appName: string): string[] {
-    const { docker, externalLibs: installed } = this.parts;
-    return this.leftOut.flatMap(({ lib, externalLibs, docker: { preRuns, installRuns, postRuns } }) => {
-      const steps = typeof docker === "string" ? 0 : preRuns.length + installRuns.length + postRuns.length;
-      const left = [
-        ...externalLibs.filter((name) => !installed.includes(name)),
-        ...(steps ? [`${steps} docker step${steps === 1 ? "" : "s"}`] : []),
-      ];
-      return left.length
-        ? [
-            `The image leaves out what libs/${lib} declares for one (${left.join(", ")}), as apps/${appName} does not use the lib; what it needs all the same goes in apps/${appName}/akan.config.ts.`,
-          ]
-        : [];
-    });
+  notices(appName: string, { usedLibsOnly }: { usedLibsOnly: boolean }): string[] {
+    if (usedLibsOnly)
+      return this.spare.map(
+        ({ lib, packages, steps }) =>
+          `The image leaves out what libs/${lib} declares for one (${[...packages, ...counted(steps, "docker step")].join(", ")}), as apps/${appName} does not use the lib; what it needs all the same goes in apps/${appName}/akan.config.ts.`,
+      );
+    if (!this.spare.length) return [];
+    const declared = this.spare.map(
+      ({ lib, packages, steps }) =>
+        `libs/${lib} declares ${[...counted(packages.length, "package"), ...counted(steps, "docker step")].join(" and ")}`,
+    );
+    return [
+      `${declared.join(", ")} that apps/${appName} does not use; \`docker: { libs: "used" }\` leaves them out of the image. Check first that the app runs none of the programs they install.`,
+    ];
+  }
+
+  static #sparePartsOf({ lib, externalLibs, docker }: LibImageParts, narrowed: ImageParts): SpareParts[] {
+    const packages = externalLibs.filter((name) => !narrowed.externalLibs.includes(name));
+    const images = [narrowed.docker, ...Object.values(narrowed.dockerVariants)].filter(
+      (image) => typeof image !== "string",
+    );
+    const steps = (["preRuns", "installRuns", "postRuns"] as const).flatMap((stage) =>
+      docker[stage].filter((run) => images.some((image) => !image[stage].some((kept) => Bun.deepEquals(kept, run)))),
+    ).length;
+    return packages.length || steps ? [{ lib, packages, steps }] : [];
   }
 
   static async #importedIn(dist: string, names: string[]): Promise<Set<string>> {

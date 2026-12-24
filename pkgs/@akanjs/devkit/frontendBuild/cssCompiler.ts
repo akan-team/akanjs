@@ -288,7 +288,6 @@ export class CssCompiler {
     return { cssPath, compiler, plainCss: "", imported };
   }
 
-  /** What each of the app's stylesheets that uses Tailwind makes of a class. */
   async designs(): Promise<Awaited<ReturnType<typeof __unstable__loadDesignSystem>>[]> {
     //? Tailwind promises nothing of this export, and a static import of a missing name would take every build down.
     const { __unstable__loadDesignSystem: load } = await import("tailwindcss");

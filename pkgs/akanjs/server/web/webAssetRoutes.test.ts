@@ -20,7 +20,8 @@ const stylesRoute = (prodMode: boolean) => {
     stats: { staticAsset: 0, image: 0 },
     renderState: { cssBytesByUrl: { "/_akan/styles/root-now.css": new TextEncoder().encode("a{}") } },
   } as unknown as WebRouteContext;
-  const route = WebAssetRoutes.build(context, { artifactDir, imageOptimizer: {} as ImageOptimizer })["/_akan/styles/*"];
+  const routes = WebAssetRoutes.build(context, { artifactDir, imageOptimizer: {} as ImageOptimizer });
+  const { "/_akan/styles/*": route } = routes as unknown as Record<string, (req: Request) => Promise<Response>>;
   return async (name: string) => {
     const res = await route?.(new Request(`https://example.test/_akan/styles/${name}`));
     return [res?.status, res?.headers.get("Content-Type"), res?.headers.get("Access-Control-Allow-Origin")];

@@ -284,13 +284,7 @@ export class VerifyPipeline {
 
   async #build(target: VerifyTarget, scope: VerifyScope): Promise<StepOutcome> {
     const app = AppExecutor.from(this.#workspace, target.name);
-    const {
-      routeJsWarnings = [],
-      runtimeWarnings = [],
-      artifactDir,
-    } = await this.#applicationRunner.build(app, {
-      verify: true,
-    });
+    const { routeJsWarnings = [], runtimeWarnings = [] } = await this.#applicationRunner.build(app, { verify: true });
     const libs = app.getScanInfo({ allowEmpty: true })?.getLibs() ?? [];
     const dirs = [target.dir, ...libs.map((lib) => `libs/${lib}`)];
     //? None of its own files changed: the whole app is asked for.
