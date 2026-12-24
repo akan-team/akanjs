@@ -171,6 +171,22 @@ describe("route convention", () => {
     expect(matchParts([], [])).toEqual({});
   });
 
+  test("a segment whose escapes are no text matches no param, and a pattern that stops short of it still matches", () => {
+    for (const broken of ["%E0%A4%A", "%ED%99", "%C3%28", "%FF"]) {
+      expect(matchParts([":name"], [broken])).toBeNull();
+      expect(matchRoutePattern("/:lang/user/:id", `/ko/user/${broken}`)).toBeNull();
+      expect(matchRoutePrefix("/:lang/user/:id", `/ko/user/${broken}/posts`)).toBeNull();
+      expect(matchRoutePrefix("/:lang/user", `/ko/user/${broken}`)).toEqual({ lang: "ko" });
+    }
+  });
+
+  test("a percent sign that starts no escape is itself, as a query reads it", () => {
+    for (const [written, name] of Object.entries({ "%": "%", "50%": "50%", "50%%20off": "50% off", "%zz": "%zz" })) {
+      expect(matchRoutePattern("/:lang/tag/:name", `/ko/tag/${written}`)).toEqual({ lang: "ko", name });
+      expect(new URLSearchParams(`name=${written}`).get("name")).toBe(name);
+    }
+  });
+
   test("an exact match needs as many parts as the pattern, a prefix match at least as many", () => {
     expect(matchRoutePattern("/:lang/blog", "/ko/blog/post")).toBeNull();
     expect(matchRoutePrefix("/:lang/blog", "/ko/blog/post")).toEqual({ lang: "ko" });

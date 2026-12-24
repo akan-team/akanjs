@@ -184,6 +184,13 @@ describe("WebCsrRouter", () => {
       expect([probe, (await get(probe)).status]).toEqual([probe, 404]);
   });
 
+  test("answers an address whose escapes are no text as any other no route matches", async () => {
+    for (const address of ["/en/user/%E0%A4%A", "/en/user/%", "/%E0%A4%A"])
+      expect([address, (await get(address, { "sec-fetch-dest": "document" })).status]).toEqual([address, 200]);
+    expect((await get("/en/user/%E0%A4%A.png")).status).toBe(404);
+    expect((await get("/_akan/csr/%E0%A4%A.js")).status).toBe(404);
+  });
+
   test("tells the locale proxy that every page here is a CSR page", async () => {
     CsrOnlyPages.on = false;
     expect(await WebCsrRouter.create({ ...site(), devBuild: true })).toBeNull();

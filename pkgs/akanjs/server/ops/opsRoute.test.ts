@@ -161,6 +161,12 @@ describe("OpsRoute", () => {
     expect((await call(route, "/_akan/ops/snapshot", { method: "POST", body: snapshotBody("../c") })).status).toBe(400);
   });
 
+  test("answers a job address with a broken escape as a job it does not know", async () => {
+    const { route } = setup();
+    for (const kind of ["snapshot", "migrate"])
+      expect((await call(route, `/_akan/ops/${kind}/%E0%A4%A`)).status).toBe(404);
+  });
+
   test("states the leading-character rule when it refuses an id", async () => {
     const { route } = setup();
     const res = await call(route, "/_akan/ops/snapshot", { method: "POST", body: snapshotBody(".c1") });

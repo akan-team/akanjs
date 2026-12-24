@@ -179,10 +179,7 @@ export const getAccount = <AddData = unknown>(): Account<AddData> => {
   if (embedded)
     return embedded.account ? ({ ...defaultAccount, ...embedded.account } as Account<AddData>) : defaultAccount;
   const jwt = getAuthToken() ?? bearerTokenOf(getHeader("authorization")) ?? getSessionClaims();
-  if (!jwt) return defaultAccount;
-  const account = decodeJwtPayload<Account<AddData>>(jwt);
-  if (account.appName !== getEnv().appName || account.environment !== getEnv().environment) return defaultAccount;
-  return account;
+  return jwt && isOwnAuthToken(jwt) ? decodeJwtPayload<Account<AddData>>(jwt) : defaultAccount;
 };
 export interface GetOption {
   unauthorize: string;

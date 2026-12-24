@@ -285,7 +285,9 @@ export default page()
     const phoneRows = [
       { call: 'formatPhone("0101234567")', result: '"010-123-4567"' },
       { call: 'formatPhone("010-123-45678")', result: '"010-1234-5678"' },
-      { call: 'formatPhone("01012345678")', result: '"01012345678"' },
+      { call: 'formatPhone("01012345678")', result: '"010-1234-5678"' },
+      { call: 'formatPhone("+82 10-1234-5678")', result: '"010-1234-5678"' },
+      { call: 'formatPhone("+1 212-555-1234")', result: '"+1 212-555-1234"' },
       { call: 'isPhoneNumber("010-1234-5678")', result: "true" },
       { call: 'isPhoneNumber("031-123-4567")', result: "true" },
       { call: 'isPhoneNumber("01012345678")', result: "false" },
@@ -725,15 +727,17 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>It counts characters, not area codes.</strong> At 10 characters it splits 3-3-4; at 13 it
-                      drops the dashes and splits 3-4-4. Any other length, 11 bare digits included, comes back
+                      <strong>It counts digits, not area codes.</strong> 10 digits split 3-3-4, and 11 that start with{" "}
+                      <code>0</code> split 3-4-4, whatever spaces, dots or dashes stood between them. <code>+82</code>{" "}
+                      becomes the first <code>0</code>. Anything else, another country's number included, comes back
                       unchanged.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>지역번호가 아니라 글자 수를 봅니다.</strong> 10자면 3-3-4로, 13자면 대시를 지우고 3-4-4로
-                      나눕니다. 대시 없는 11자리를 포함해 다른 길이는 그대로 돌려줍니다.
+                      <strong>지역번호가 아니라 숫자 개수를 봅니다.</strong> 숫자가 10개면 3-3-4로, <code>0</code>으로
+                      시작하는 11개면 3-4-4로 나누며, 사이에 있던 공백, 점, 대시는 따지지 않습니다. <code>+82</code>는
+                      맨 앞 <code>0</code>이 됩니다. 다른 나라 번호를 포함한 나머지는 그대로 돌려줍니다.
                     </span>
                   ),
                 })}
@@ -742,14 +746,14 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Why 10 and 13.</strong> One more digit typed after <code>010-123-4567</code> makes 13
-                      characters, which re-splits it as <code>010-1234-5678</code>.
+                      <strong>A dash can be deleted.</strong> A number left with one dash, as <code>010-12345678</code>,
+                      comes back unchanged, so a person can delete past it.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>10과 13인 이유.</strong> <code>010-123-4567</code> 뒤에 숫자를 하나 더 치면 13자가 되고,
-                      이때 <code>010-1234-5678</code>로 다시 나뉩니다.
+                      <strong>대시는 지울 수 있습니다.</strong> <code>010-12345678</code>처럼 대시가 하나만 남은 번호는
+                      그대로 돌려주므로, 입력하던 사람이 대시를 지나 지울 수 있습니다.
                     </span>
                   ),
                 })}
@@ -1005,14 +1009,16 @@ await api.post(
                     <span>
                       <strong>Request body.</strong> A plain object is sent as JSON with{" "}
                       <code>Content-Type: application/json</code>. A string, <code>FormData</code>,{" "}
-                      <code>URLSearchParams</code>, <code>Blob</code> or <code>ArrayBuffer</code> goes as is.
+                      <code>URLSearchParams</code>, <code>Blob</code>, bytes (<code>ArrayBuffer</code>,{" "}
+                      <code>Uint8Array</code>, <code>Buffer</code>) or a <code>ReadableStream</code> goes as is.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>요청 본문.</strong> 평범한 객체는 <code>Content-Type: application/json</code>과 함께
-                      JSON으로 보냅니다. 문자열, <code>FormData</code>, <code>URLSearchParams</code>, <code>Blob</code>,{" "}
-                      <code>ArrayBuffer</code>는 그대로 보냅니다.
+                      JSON으로 보냅니다. 문자열, <code>FormData</code>, <code>URLSearchParams</code>, <code>Blob</code>,
+                      바이트(<code>ArrayBuffer</code>, <code>Uint8Array</code>, <code>Buffer</code>),{" "}
+                      <code>ReadableStream</code>은 그대로 보냅니다.
                     </span>
                   ),
                 })}
@@ -1056,13 +1062,15 @@ await api.post(
                   en: (
                     <span>
                       <strong>Four verbs only.</strong> There is no <code>patch</code>. <code>options</code> also takes
-                      other <code>fetch</code> settings such as <code>credentials</code> or <code>cache</code>.
+                      other <code>fetch</code> settings such as <code>credentials</code>, <code>cache</code> or{" "}
+                      <code>signal</code>, which ends the request beside <code>timeout</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>메서드는 네 가지뿐입니다.</strong> <code>patch</code>는 없습니다. <code>options</code>에는{" "}
-                      <code>credentials</code>, <code>cache</code> 같은 다른 <code>fetch</code> 설정도 넣을 수 있습니다.
+                      <code>credentials</code>, <code>cache</code>, <code>signal</code> 같은 다른 <code>fetch</code>{" "}
+                      설정도 넣을 수 있습니다. <code>signal</code>은 <code>timeout</code>과 함께 요청을 끝냅니다.
                     </span>
                   ),
                 })}

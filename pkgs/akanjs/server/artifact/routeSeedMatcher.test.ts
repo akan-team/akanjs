@@ -67,6 +67,16 @@ describe("RouteSeedMatcher", () => {
     expect(matcher.match("/en/explore/a%20b")?.params).toEqual({ lang: "en", id: "a b" });
   });
 
+  test("a segment whose escapes are no text names no page, and the layouts above it are still found", () => {
+    const matcher = RouteSeedMatcher.of(["/:lang", "/:lang/explore", "/:lang/explore/:id"].map(entryOf));
+    expect(matcher.match("/en/explore/%E0%A4%A")).toBeNull();
+    expect(matcher.matchPrefix("/en/explore/%E0%A4%A")).toEqual({
+      entry: entryOf("/:lang/explore"),
+      params: { lang: "en" },
+    });
+    expect(matcher.matchPrefix("/%E0%A4%A")).toBeNull();
+  });
+
   test("compiles once per entries array, and again for a new array or one that grew", () => {
     const own = entries.slice(0, 3);
     const first = RouteSeedMatcher.of(own);

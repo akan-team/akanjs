@@ -616,7 +616,7 @@ Read cookies and the signed-in account from any component, server or browser. Th
 
 - authTokenKey(): The session cookie name: `__Host-jwt:<appName>`, or `jwt:<appName>` on a local server.
 
-- getAccount<T>(): Decodes the JWT into the account. Another app's or environment's token reads as signed out.
+- getAccount<T>(): Decodes the JWT into the account. Another app's or environment's token, or one it cannot read, reads as signed out.
 
 `libs/shared` builds `getSelf()` on top of `getAccount()`. Trimmed, it reads:
 

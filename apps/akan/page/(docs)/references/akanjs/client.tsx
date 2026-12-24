@@ -1254,8 +1254,8 @@ export default page()
       {
         name: "getAccount<T>()",
         desc: l.trans({
-          en: "Decodes the JWT into the account. Another app's or environment's token reads as signed out.",
-          ko: "JWT를 계정으로 풀어 줍니다. 다른 앱·환경의 token이면 로그아웃 상태로 봅니다.",
+          en: "Decodes the JWT into the account. Another app's or environment's token, or one it cannot read, reads as signed out.",
+          ko: "JWT를 계정으로 풀어 줍니다. 다른 앱·환경의 token이거나 읽을 수 없는 token이면 로그아웃 상태로 봅니다.",
         }),
       },
     ];
