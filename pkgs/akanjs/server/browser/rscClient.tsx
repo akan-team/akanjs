@@ -41,7 +41,7 @@ import { RscEarlyInput } from "./rscEarlyInput";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { readInitialRsc } from "./rscInlineStream";
 import { loadLaterDictionaries, refreshForLateDictionary } from "./rscLateDictionary";
-import { beginMove, isOverLoadingMove, pathnameOf, takeOverMove } from "./rscLoadingMove";
+import { beginMove, entryWritten, forgetMove, isOverLoadingMove, pathnameOf, takeOverMove } from "./rscLoadingMove";
 import {
   type AkanSegmentCacheNode,
   commitLatestRscNavigation,
@@ -211,6 +211,7 @@ const scrollRestoration = new RscScrollRestoration();
 function commitHistory(target: string, replace: boolean | undefined) {
   if (replace) csrLocation.replace(akanHistoryState(true), target);
   else csrLocation.push(akanHistoryState(false), target);
+  entryWritten();
   renderedHref = target;
   writeRscShallowQuery(null);
 }
@@ -260,8 +261,10 @@ async function fetchRsc(
     signal: options.signal,
     prefetched: options.prefetched,
   });
-  if (responseResult.type === "not-found" && shouldApplyNavigation())
+  if (responseResult.type === "not-found" && shouldApplyNavigation()) {
+    forgetMove();
     parkedRedirect.resume(stillOnItsEntry, navigateAfterRscRedirect);
+  }
   if (responseResult.type === "redirected" || responseResult.type === "not-found") return responseResult;
   //? Awaited before the result is returned, so no caller commits a page whose locale the Translator lacks.
   const dictionaryReady = DictionaryAsset.load(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER));
@@ -623,16 +626,15 @@ function installNavigate(
   setScrollRequest: (request: ScrollRequest) => void,
 ): void {
   globalThis.__AKAN_RSC_NAVIGATE__ = async (href, asked = {}) => {
-    const isOverLoad = isOverLoadingMove(asked, renderedHref);
-    if (asked.shallow && !isOverLoad && navigateShallow(normalizeHref(href), asked.replace)) {
+    const target = normalizeHref(href);
+    if (asked.shallow && !isOverLoadingMove(asked, renderedHref) && navigateShallow(target, asked.replace)) {
       supersedeKeepingPage();
       return;
     }
-    const options = isOverLoad ? takeOverMove(asked) : asked;
+    const options = takeOverMove(asked, target, renderedHref);
     forgetPagesOfAnotherAccount();
     caches.prefetches.prune();
     const navId = supersedeForPageNavigation();
-    const target = normalizeHref(href);
     const signal = requestSignalOf(navId, target);
     const pending = beginMove(target, renderedHref, options);
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.

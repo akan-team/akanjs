@@ -370,6 +370,48 @@ describe("rscClient overtaken navigation", () => {
     expect(`${window.location.pathname}${window.location.search}`).toBe("/catalog?peek=1");
     expect(shown()).toBe("/catalog");
   });
+
+  const replacedWhileLoading = async (pushed: string, replacement: string) => {
+    const { held, respond } = heldUntilReleased(pushed);
+    served.set(new URL(pushed, origin).pathname, respond);
+    let pending: Promise<void> | undefined;
+    await act(async () => {
+      pending = globalThis.__AKAN_RSC_NAVIGATE__?.(pushed);
+      await sleep(10);
+    });
+    served.delete(new URL(pushed, origin).pathname);
+    await navigate(replacement, { replace: true });
+    await act(async () => {
+      held.release();
+      await pending;
+    });
+  };
+
+  test("a replace over a push still loading takes that push's entry, not the page's it was made from", async () => {
+    await navigate("/folder");
+    await navigate("/folder/list");
+    await replacedWhileLoading("/folder/one", "/folder/two");
+    expect(window.location.pathname).toBe("/folder/two");
+    await back("/folder/list");
+    expect(window.location.pathname).toBe("/folder/list");
+
+    await replacedWhileLoading("/folder/list?open=1", "/folder/list?open=2");
+    expect(window.location.search).toBe("?open=2");
+    await navigate("/folder/three", { replace: true });
+    await act(async () => window.history.back());
+    await waitFor(() => window.location.pathname === "/folder/list" && !window.location.search);
+    expect(shown()).toBe("/folder/list");
+  });
+
+  test("a replace that rewrites the address of the page on screen stacks nothing over it", async () => {
+    await navigate("/cabinet");
+    await navigate("/cabinet/list");
+    await replacedWhileLoading("/cabinet/one", "/cabinet/list?sort=name");
+    await replacedWhileLoading("/cabinet/list?open=1", "/cabinet/list?sort=name");
+    expect(`${window.location.pathname}${window.location.search}`).toBe("/cabinet/list?sort=name");
+    await back("/cabinet");
+    expect(window.location.pathname).toBe("/cabinet");
+  });
 });
 
 describe("rscClient scroll restoration", () => {
