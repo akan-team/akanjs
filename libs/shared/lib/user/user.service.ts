@@ -3,6 +3,7 @@ import {
   type AuthTokenMeta,
   browserRefreshGraceMs,
   emitSecuritySignal,
+  isAgentToken,
   PageSession,
   type RefreshSession,
   type RefreshSessionKind,
@@ -86,10 +87,11 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       removedAt: user.removedAt ?? null,
     };
   }
+  //? Security: a token minted for an agent is narrower than a session, so its identity never moves into one.
   // The admin identity a browser also holds rides along only while its own session is live, with its current roles.
   async _carryAdminIdentity(account?: Account): Promise<{ me?: Me; meSid?: string }> {
     const { me, meSid } = (account ?? {}) as { me?: Me; meSid?: string };
-    if (!me || !meSid || (await RevokedSessions.has(meSid, { failClosed: true }))) return {};
+    if (!me || !meSid || isAgentToken(account) || (await RevokedSessions.has(meSid, { failClosed: true }))) return {};
     const current = await this.adminService.findMe(me.id);
     return current ? { me: current, meSid } : {};
   }

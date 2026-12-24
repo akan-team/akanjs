@@ -6,6 +6,7 @@ import {
   adminSsoPolicy,
   type AuthTokenMeta,
   isAdminSsoTypeAllowed,
+  isAgentToken,
   isBcryptHash,
   isPasswordMatch,
   RevokedSessions,
@@ -76,7 +77,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     readSelf?: (userId: string) => Promise<Self | null>,
   ): Promise<{ self?: Self; selfSid?: string }> {
     const { self, selfSid } = (account ?? {}) as { self?: Self; selfSid?: string };
-    if (!self || !selfSid || (await RevokedSessions.has(selfSid))) return {};
+    if (!self || !selfSid || isAgentToken(account) || (await RevokedSessions.has(selfSid))) return {};
     if (!readSelf) return { self, selfSid };
     const current = await readSelf(self.id);
     return current ? { self: current, selfSid } : {};

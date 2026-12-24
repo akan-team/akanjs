@@ -542,6 +542,7 @@ describe("UserService admin identity carried on a user sign-in", () => {
     expect(looked).toBe(false);
     RevokedSessions.use(async () => false);
     expect((await service._carryAdminIdentity(account)).meSid).toBe("s1");
+    expect(await service._carryAdminIdentity({ ...account, client_id: "agent" } as typeof account)).toEqual({});
   });
 });
 
