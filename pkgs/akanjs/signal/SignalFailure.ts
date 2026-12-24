@@ -6,6 +6,7 @@ import { isExceptionLike } from "./exception";
 export class SignalFailure {
   static readonly message = "Internal Server Error";
   static #detailed: boolean | null = null;
+  static readonly #partlyDone = new WeakSet<object>();
 
   /** On only under `akan start`, a development or test NODE_ENV, or `AKAN_ERROR_DETAIL=1`; off when NODE_ENV is unset. */
   static get detailed(): boolean {
@@ -20,6 +21,11 @@ export class SignalFailure {
 
   static reset() {
     SignalFailure.#detailed = null;
+  }
+
+  /** Of a mutation whose handler began: what it wrote before this may be stored, so nothing sends the call again. */
+  static notePartlyDone(error: unknown) {
+    if (typeof error === "object" && error !== null) SignalFailure.#partlyDone.add(error);
   }
 
   static statusOf(error: unknown): number {
@@ -115,7 +121,8 @@ export class SignalFailure {
   //? A 429 or a 503 names its wait in `data.seconds`, as `EndpointRateLimit` and `DatabaseUnavailableError` throw it. A
   //? generalized body leaves `data` out, so the header is the only place a caller reads it.
   static headersOf(error: unknown, statusCode: number): Record<string, string> {
-    const seconds = (error as { data?: { seconds?: unknown } } | null)?.data?.seconds;
+    const isPartlyDone = AkanError.is(error) && SignalFailure.#partlyDone.has(error);
+    const seconds = isPartlyDone ? null : (error as { data?: { seconds?: unknown } } | null)?.data?.seconds;
     if ((statusCode !== 429 && statusCode !== 503) || typeof seconds !== "number" || !Number.isFinite(seconds))
       return { "Content-Type": "application/json" };
     return { "Content-Type": "application/json", "Retry-After": String(Math.max(1, Math.ceil(seconds))) };

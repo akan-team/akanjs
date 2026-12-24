@@ -192,6 +192,20 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     expect(await planOf(() => store.find({ owner: "u7", note: "n7" }, byNote))).toContain("statRow_owner_note");
   });
 
+  test("a table first made in a transaction is told of there, and outside once it is stored", async () => {
+    driver = await ConformanceEnv.openSqlDriver("sqlite");
+    const database = driver.database as SqliteDatabase;
+    const made = database.transaction(async () => await bootOn(driver));
+    const store = await Promise.race([made, Bun.sleep(3000)]);
+    if (!store) throw new Error("the transaction waits for itself");
+    expect((await statisticsOf()).length).toBeGreaterThan(0);
+    await fillEmpty(driver, () => false);
+    await database.transaction(async () => await database.analyze());
+    expect(await planOf(() => store.find({ owner: "u7" }, byScore))).toContain("statRow_removedAt_owner_createdAt");
+    const vacuumed = database.transaction(async () => await database.vacuum()).catch(String);
+    expect(await Promise.race([vacuumed, Bun.sleep(3000)])).toContain("cannot VACUUM from within a transaction");
+  });
+
   test("a table that fills after the boot is told what it holds within a minute, and one of few rows is left", async () => {
     const registered = spyOn(Scheduler.prototype, "registerInterval");
     driver = await ConformanceEnv.openSqlDriver("sqlite");

@@ -80,6 +80,9 @@ for (const kind of kinds) {
           });
         await Promise.all(ticks.map(async (tick) => await tick()));
         expect(runs).toBe(1);
+        //* A clock set back a little has the same process asked for one minute twice.
+        for (const tick of ticks) await tick();
+        expect(runs).toBe(1);
       } finally {
         cron.mockRestore();
       }

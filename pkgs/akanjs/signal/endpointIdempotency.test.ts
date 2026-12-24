@@ -6,11 +6,13 @@ import { NoDocumentError } from "akanjs/document";
 import {
   adapt,
   CacheAdaptorRole,
+  DatabaseUnavailableError,
   getDefaultInjectRegistry,
   getDefaultLiveRegistry,
   type LiveRegistry,
 } from "akanjs/service";
 import { buildEndpoint, type EndpointInfo } from "./endpointInfo";
+import { guard } from "./guard";
 import { Public } from "./guards";
 import type { Internal } from "./internal";
 import { buildInternal } from "./internalInfo";
@@ -501,6 +503,26 @@ describe("EndpointIdempotency", () => {
     expect(await repeat.json()).toMatchObject({ error: "Service Unavailable", code: "queueFull", statusCode: 503 });
     expect(runs).toBe(1);
     expect(cache.values.join("\n")).not.toContain("tenant-7");
+  });
+
+  test("a mutation the database fails halfway names no wait, so nothing sends it again; one refused before does", async () => {
+    const away = () => new DatabaseUnavailableError("databaseUnreachable", "the database is away");
+    const waitOf = async (info: EndpointInfo) => {
+      const answer = await callWith(info, new ExpiringCache(), { headers: device, live: accountLive });
+      return [answer.status, answer.headers.get("retry-after")];
+    };
+    const failing = () => {
+      throw away();
+    };
+    class AwayGuard extends guard("AwayGuard") {
+      override canPass(): boolean {
+        throw away();
+      }
+    }
+    expect(await waitOf(buildEndpoint.mutation(String, { guards: [Public] }).exec(failing))).toEqual([503, null]);
+    expect(await waitOf(buildEndpoint.query(String, { guards: [Public] }).exec(failing))).toEqual([503, "1"]);
+    const guarded = buildEndpoint.mutation(String, { guards: [AwayGuard as never] }).exec(() => "never");
+    expect(await waitOf(guarded)).toEqual([503, "1"]);
   });
 
   test("never deduplicates a call through MCP, whose headers belong to the JSON-RPC request", async () => {

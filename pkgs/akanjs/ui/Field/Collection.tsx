@@ -252,17 +252,18 @@ export const Tags = ({
   const [tag, setTag] = useState("");
   const addRef = useRef<HTMLButtonElement>(null);
   const returnsFocus = useRef(false);
-  const closeInput = () => {
-    returnsFocus.current = true;
+  const closeInput = ({ isLeft = false } = {}) => {
+    returnsFocus.current = !isLeft;
     setInputVisible(false);
     setTag("");
   };
-  const addTag = () => {
+  const addTag = (left?: { isLeft: boolean }) => {
     if (!tag.length) return;
     onChange([...tagList, tag]);
-    closeInput();
+    closeInput(left);
   };
-  // The input holding focus goes away with the tag it added, and the button that opened it is back.
+  // The input holding focus goes away with the tag it added, and the button that opened it is back. One that was left
+  // has no focus to hand on: it is where the person took it.
   useEffect(() => {
     if (inputVisible || !returnsFocus.current) return;
     returnsFocus.current = false;
@@ -311,8 +312,12 @@ export const Tags = ({
               if (value.length > maxTextlength) return;
               setTag(transform(value));
             }}
-            onBlur={addTag}
-            onPressEnter={addTag}
+            onBlur={() => {
+              addTag({ isLeft: true });
+            }}
+            onPressEnter={() => {
+              addTag();
+            }}
             onKeyDown={(e) => {
               if (e.key !== "Escape") return;
               // Left to the input, Escape blurs it, and leaving it adds the tag.

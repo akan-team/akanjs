@@ -109,8 +109,8 @@ export default page()
       {
         name: "503",
         desc: l.trans({
-          en: "The server is restarting or its database is busy. Retry after `Retry-After`, or in a moment.",
-          ko: "서버가 재시작 중이거나 데이터베이스가 바쁩니다. `Retry-After`만큼, 없으면 잠시 뒤 재시도합니다.",
+          en: "The server or its database is away. Retry after `Retry-After`; without it a mutation may be half done.",
+          ko: "서버나 데이터베이스가 잠시 없습니다. `Retry-After` 뒤에 재시도하고, 없으면 쓰기가 일부 남았을 수 있습니다.",
         }),
       },
       {

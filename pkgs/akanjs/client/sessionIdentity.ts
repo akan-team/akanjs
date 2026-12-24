@@ -1,4 +1,4 @@
-import { decodeJwtPayload } from "akanjs/common";
+import { decodeJwtPayload, isRecord } from "akanjs/common";
 import { hash8, stableStringify } from "../common/stableHash";
 import { getAuthToken, getSessionClaims } from "./cookie";
 
@@ -12,12 +12,25 @@ const volatileClaims = ["iat", "exp", "nbf", "jti"] as const;
 export const sessionIdentity = (): string =>
   typeof window === "undefined" ? "anon" : identityOf(getAuthToken() ?? getSessionClaims());
 
-export const identityOf = (jwt: string | undefined): string => {
+export const identityOf = (jwt: string | undefined): string => markOf(jwt, (payload) => payload);
+
+/** Who a token names: a claim that carries an `id` counts by it alone, as a new nickname or role leaves the person. */
+export const accountOf = (jwt: string | undefined): string =>
+  markOf(jwt, (payload) =>
+    Object.fromEntries(
+      Object.entries(payload).map(([claim, value]) => [claim, isRecord(value) && "id" in value ? value.id : value]),
+    ),
+  );
+
+const markOf = (
+  jwt: string | undefined,
+  read: (payload: Record<string, unknown>) => Record<string, unknown>,
+): string => {
   if (!jwt) return "anon";
   try {
     const payload = decodeJwtPayload<Record<string, unknown>>(jwt);
     for (const claim of volatileClaims) delete payload[claim];
-    return hash8(stableStringify(payload));
+    return hash8(stableStringify(read(payload)));
   } catch {
     return "anon";
   }
