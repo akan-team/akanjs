@@ -11,6 +11,7 @@ import { CssBlockParser } from "./cssBlockParser";
 import { CssCandidateCache } from "./cssCandidateCache";
 import { CssImportResolver } from "./cssImportResolver";
 import { PlainStylesheet } from "./plainStylesheet";
+import { StylesheetFiles } from "./stylesheetFiles";
 
 const NON_SOURCE_EXT_RE = /\.(json|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav)$/i;
 
@@ -53,6 +54,7 @@ export class CssCompiler {
   #resolvedSpecifierCache = new Map<string, Promise<string | null>>();
   #discoveredCssPaths = new Set<string>();
   importedStylesheetsByBasePath: Record<string, ImportedStylesheet[]> = {};
+  readonly stylesheetFiles = new StylesheetFiles();
 
   #fileExists(absPath: string): Promise<boolean> {
     let cached = this.#fileExistsCache.get(absPath);
@@ -268,7 +270,7 @@ export class CssCompiler {
 
   // `compile()` stamps its banner on any stylesheet with an `@import`, so one that needs no Tailwind never reaches it.
   async #compileStylesheet(cssPath: string): Promise<CompiledStylesheet> {
-    const css = await Bun.file(cssPath).text();
+    const css = await this.stylesheetFiles.rewrite(await Bun.file(cssPath).text(), cssPath);
     const base = path.dirname(cssPath);
     const imported = new Map<string, string>();
     const loadStylesheet = (id: string, fromBase: string) => this.#loadStylesheet(id, fromBase, imported);
@@ -289,7 +291,7 @@ export class CssCompiler {
   async #loadStylesheet(id: string, fromBase: string, imported?: Map<string, string>) {
     const p = await this.#resolveCssImport(id, fromBase);
     this.#discoveredCssPaths.add(p);
-    const content = await Bun.file(p).text();
+    const content = await this.stylesheetFiles.rewrite(await Bun.file(p).text(), p);
     imported?.set(p, content);
     this.#logger.verbose(`css import "${id}" from ${fromBase} -> ${p} (${content.length} bytes)`);
     return { path: p, base: path.dirname(p), content };

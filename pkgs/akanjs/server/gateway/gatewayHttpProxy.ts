@@ -71,10 +71,11 @@ export class GatewayHttpProxy {
     if (!filePath) return missingAssetResponse();
     const file = Bun.file(filePath);
     if (!(await file.exists())) return missingAssetResponse();
+    const contentType = file.type || artifact.type;
     return this.#fileResponse(req, filePath, {
-      contentType: file.type || artifact.type,
+      contentType,
       cacheControl: "public, max-age=31536000, immutable",
-      anyOrigin: "anyOrigin" in artifact,
+      anyOrigin: "anyOrigin" in artifact || contentType.startsWith("font/"),
     });
   }
 
