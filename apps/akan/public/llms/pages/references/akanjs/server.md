@@ -272,7 +272,7 @@ Method
 
 - setErrorReporter(fn): Gets each server 5xx, failed job, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.
 
-- setClientReport(setting?): Opens `/_akan/client-report` and has pages send the errors their browser hit to `setErrorReporter`, each with the signed id the server gave its page view; a native app's page asks the route for its id. Off unless set.
+- setClientReport(setting?): Opens `/_akan/client-report` and has pages send the errors their browser hit to `setErrorReporter`, each with a signed id the server gave that page. A native app's page asks the route for its first, and a page whose id is too old is answered with the next. Off unless set.
 
 A typical app option:
 

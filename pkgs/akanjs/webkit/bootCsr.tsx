@@ -9,6 +9,7 @@ import { followTabAccount } from "../client/cookie";
 import { quietAnswered } from "../common/answeredFailure";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { CsrDictionary } from "./CsrDictionary";
+import { CsrPageErrors } from "./CsrPageErrors";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { CsrStack } from "./CsrStack";
 import { RenderLayer } from "./RenderLayer";
@@ -33,6 +34,7 @@ export interface BootCsrOptions {
 
 export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootReads }: BootCsrOptions = {}) => {
   quietAnswered();
+  CsrPageErrors.listen();
   const i18n = parseAkanI18nEnv();
   window.document.body.style.overflow = "hidden";
   initializeMobileTargetFromSearch();
@@ -86,6 +88,7 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
     const lang = location.params.lang;
     //? In render, not an effect: the pages below format their dates as they draw, before any effect runs.
     if (lang && dayjs.locale() !== lang) dayjs.locale(lang);
+    CsrPageErrors.routeId = location.pathRoute.path;
     //? A layout effect, so a page's own effect that reads it already sees the page's locale.
     useLayoutEffect(() => {
       if (lang) document.documentElement.lang = lang;
@@ -118,7 +121,9 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
   st.set({ searchParams: parseSearchParams(csrLocation.search) });
   const el = document.getElementById("root");
   if (!el) throw new WebkitError("noRootElement", "No root element");
-  ReactDOM.createRoot(el).render(<RouterProvider />);
+  //? It drops React's own log, so `akan start` keeps that one, which names the component.
+  const isBuilt = process.env.AKAN_BUNDLE_COMMAND === "build";
+  ReactDOM.createRoot(el, isBuilt ? { onCaughtError: CsrPageErrors.caught } : undefined).render(<RouterProvider />);
 };
 
 /**

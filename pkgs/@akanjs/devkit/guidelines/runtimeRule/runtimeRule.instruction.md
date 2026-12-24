@@ -21,8 +21,8 @@ const config: AppConfig = { web: false }; // api only
   `dist/native/<app>/<target>/web`.
 - **`akan build` writes the CSR bundle as `csr/<basePath>.html` plus script chunks under `csr/_akan/csr/`.** A
   route's chunk is read at its first visit, or ahead of it by `<Link prefetch>` / `router.prefetch`, and a locale's
-  dictionary file when a page is first shown in it; deploy the folder whole. A start resends the last one's GETs
-  early, so a query must be repeatable.
+  dictionary file when a page is first shown in it; deploy the folder whole. A web tab open over a deploy
+  reloads for a chunk that is gone. A start resends the last one's GETs early, so a query must be repeatable.
 - **`web: false`** is an API-only build: no base artifact, no pages or client bundles, no RSC worker
   entrypoint, and no `public/` in the image (the web router's catch-all is its only reader). Nothing under
   `page/` is served, including routes a lib contributed through `syncPageLibs`.
@@ -240,11 +240,12 @@ refuses a call to it — write `.info()`. `AKAN_PUBLIC_LOG_LEVEL` takes one of t
   process hands it at most 600 errors a minute, 10 of them process errors, and 3 render errors a request, so `await`
   what the reporter sends: an unawaited send that fails returns as an unhandled rejection. `option.setClientReport({
   sampleRate })`, off unless set, adds what pages hit in the browser as a `BrowserError` through
-  `/_akan/client-report`: a report is taken only with the signed id the page's `Server-Timing` gave that page view,
-  for 30 to 60 minutes and five times, and its text is cleaned of query strings, email addresses and credentials. A
-  native app's bundled page, from another origin, gets its id by a `GET` from a shell origin (`app://localhost`,
-  `https://app.localhost`), counted per address and sampled like a page view, and its reports carry `shell`. With
-  more than one gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a secret, 32+ characters, the same on each) so each takes the others' ids.
+  `/_akan/client-report`, five different ones a page each half hour. A report is taken only with a signed id, good for
+  30 to 60 minutes, which the page's `Server-Timing` gives, and one with an older id is answered with the next. Its text
+  is cleaned of query strings, email addresses and credentials. A native app's bundled page, from another origin, gets
+  its id by a `GET` from a shell origin (`app://localhost`, `https://app.localhost`), counted per address and sampled
+  like a page view, and its reports carry `shell`. With more than one gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a
+  secret, 32+ characters, the same on each) so each takes the others' ids.
 - **Not everything carries context, by design.** The primitive query fast path (an unauthenticated GET of a
   primitive with no args, guards or middlewares) skips it; the schedule adaptor's own `started/finished/error`
   lines wrap the traced handler from outside; gateway lines written outside a request have none. `akan logs
