@@ -1,7 +1,6 @@
 import {
   ACTION_META,
   ACTION_OWNER_META,
-  FIELD_META,
   type MergeAllKeyOfObjects,
   type MergeAllKeyOfTypes,
   type MergeAllTypes,
@@ -9,8 +8,6 @@ import {
   STATE_INIT_META,
   STATE_META,
 } from "akanjs/base";
-import { formSetterNames } from "akanjs/common";
-import { ConstantRegistry } from "akanjs/constant";
 import { attachAgentic } from "./agentic/attachAgentic";
 import { isPostSetHook, ownPostSetHook } from "./postSetHook";
 import type { RootStoreCls } from "./rootStore";
@@ -18,6 +15,7 @@ import type { StoreCls } from "./store";
 import { StoreDeclarationError } from "./storeDeclarationError";
 import { StoreInstance } from "./storeInstance";
 import { StoreNameClash } from "./storeNameClash";
+import { UnknownPostSetHook } from "./unknownPostSetHook";
 
 export type { ReactAPI } from "./storeInstance";
 
@@ -74,7 +72,7 @@ export class StoreRegistry {
     //? A lib's store can register again after the app store extending it, which stays the model's store.
     if (!StoreRegistry.#state.registered.has(store)) StoreRegistry.#state.store.set(store.refName, store);
     StoreRegistry.#state.registered.add(store);
-    StoreRegistry.#warnUnknownPostSetHooks(store);
+    if (process.env.NODE_ENV !== "production") UnknownPostSetHook.warn(store);
     return store;
   }
 
@@ -89,18 +87,6 @@ export class StoreRegistry {
     return silent;
   }
 
-  // A `_postSet<Field>` hook cannot be typed (TS2425), so a misspelled one would silently never run.
-  static #warnUnknownPostSetHooks(store: StoreCls) {
-    const hooks = Object.getOwnPropertyNames(store.prototype).filter(isPostSetHook);
-    if (!hooks.length) return;
-    const model = ConstantRegistry.getDatabase(store.refName, { allowEmpty: true });
-    if (!model) return;
-    const known = new Set(
-      Object.keys(model.full[FIELD_META] as object).map((key) => formSetterNames("", key).postSetField),
-    );
-    for (const hook of hooks.filter((key) => !known.has(key)))
-      console.warn(`[${store.refName}Store] ${hook} matches no field of ${store.refName}, so it will never run.`);
-  }
   static get(refName: string) {
     return StoreRegistry.#state.store.get(refName);
   }
