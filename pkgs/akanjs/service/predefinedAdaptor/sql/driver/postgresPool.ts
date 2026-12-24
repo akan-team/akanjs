@@ -2,6 +2,8 @@ import type { Options, PostgresType, Sql } from "postgres";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { PostgresFailure } from "./postgresFailure";
 import { PostgresGate } from "./postgresGate";
+import { PostgresLine } from "./postgresLine";
+import { PostgresStrays } from "./postgresStrays";
 import { PostgresWatch } from "./postgresWatch";
 
 export interface PostgresPoolProps {
@@ -10,14 +12,21 @@ export interface PostgresPoolProps {
   open: (options?: Pick<Options<Record<string, PostgresType>>, "onclose" | "onparameter" | "fetch_types">) => Sql;
   /** See `PostgresWatch`. */
   hangTimeoutMs?: number;
+  /** Behind a pooler such as PgBouncer, which shares its connections to Postgres among those made to it. */
+  pooled?: boolean;
+  /** How long a pooler may have no connection to Postgres for anything asked of it. 0 waits without end. */
+  poolerTimeoutMs?: number;
   onClose?: () => void;
 }
 
-/** Calls `taken` once a connection has taken what it sent. */
-export type PostgresWork<T> = (sql: Sql, taken: () => void) => Promise<T>;
+/** Calls `taken` once a connection has taken what it sent, and tells `line` what else it asks of the connection. */
+export type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
 
 interface Slot {
   readonly sql: Sql;
+  readonly line: PostgresLine;
+  /** Asks a connection that has rested whether it is still there, before anything is sent on it. */
+  check: Promise<boolean> | null;
   /** What fails each work on it that has not ended. */
   readonly running: Set<(error: unknown) => void>;
   /** Held by a transaction or a session, whose statements are the only ones it takes. */
@@ -42,21 +51,43 @@ export class PostgresPool {
   static readonly #pipelined = 100;
   static readonly #endWithinSeconds = 5;
   static readonly #growAgainAfterMs = 1000;
+  static checkMs = 3_000;
   readonly #props: PostgresPoolProps;
   readonly #gate = new PostgresGate();
   readonly #slots: Slot[] = [];
   readonly #waiting: Waiting[] = [];
   readonly #watch: PostgresWatch;
+  readonly #starved: PostgresWatch;
+  readonly #strays: PostgresStrays;
   #growAt = 0;
   #ended = false;
+  //? A pooler with nothing to give still takes a statement, so one that is taken does not say that it is over.
+  #starving = false;
 
   constructor(props: PostgresPoolProps) {
     this.#props = props;
+    const waiting = () => this.#slots.some(({ running }) => running.size);
+    this.#strays = new PostgresStrays({
+      lines: () => this.#slots.map(({ line }) => line),
+      resting: async (pids) => await this.#resting(pids),
+      onLost: (line) => this.#strayed(line),
+    });
     this.#watch = new PostgresWatch({
       timeoutMs: props.hangTimeoutMs ?? 0,
       login: async () => await this.#login(),
-      waiting: () => this.#slots.some(({ running }) => running.size),
-      onHang: () => this.#hung(),
+      waiting,
+      onHang: () => this.#hung(PostgresFailure.silence(props.hangTimeoutMs ?? 0)),
+      //? A pooler names no server process of its connections, and there is nobody else to ask about them.
+      onStep: props.pooled ? undefined : () => this.#strays.step(),
+    });
+    this.#starved = new PostgresWatch({
+      timeoutMs: (props.pooled && props.poolerTimeoutMs) || 0,
+      login: async () => (await this.#asked("SELECT 1", props.poolerTimeoutMs ?? 0)) !== null,
+      waiting,
+      onHang: () => {
+        this.#starving = true;
+        this.#hung(PostgresFailure.starvation(props.poolerTimeoutMs ?? 0));
+      },
     });
   }
 
@@ -67,14 +98,22 @@ export class PostgresPool {
       if (entering) await entering;
       const { promise: failed, reject: fail } = Promise.withResolvers<never>();
       const slot = this.#take(alone, fail) ?? (await this.#queue(alone, fail));
+      if ((slot.line.rested || slot.check) && !(await this.#stillThere(slot))) {
+        this.#release(slot, fail);
+        this.#gate.release();
+        continue;
+      }
       this.#watch.start();
+      this.#starved.start();
+      slot.line.sent();
       let reached = false;
       const taken = () => {
         reached = true;
         this.#gate.reached();
       };
       try {
-        const result = await Promise.race([work(slot.sql, taken), failed]);
+        if (this.#starving) await Promise.race([this.#served(slot), failed]);
+        const result = await Promise.race([work(slot.sql, taken, slot.line), failed]);
         if (!reached) taken();
         return result;
       } catch (error) {
@@ -82,20 +121,42 @@ export class PostgresPool {
         if (PostgresFailure.isCut(error) || PostgresFailure.isAway(error)) this.#lost(slot);
         if (reached || !this.#servedElsewhere(slot, error)) throw error;
       } finally {
-        slot.running.delete(fail);
-        if (alone) slot.alone = false;
+        slot.line.heard();
         this.#watch.heard();
-        this.#serve();
+        this.#starved.heard();
+        this.#release(slot, fail);
       }
     }
+  }
+
+  get pooled() {
+    return !!this.#props.pooled;
+  }
+
+  async #served(slot: Slot) {
+    await slot.sql.unsafe("SELECT 1");
+    this.#starving = false;
+    this.#gate.reached();
+  }
+
+  /** A pool of one connection beside this one, for what is held while this one works. */
+  lone() {
+    return new PostgresPool({ ...this.#props, size: 1, onClose: undefined });
   }
 
   async end() {
     this.#ended = true;
     this.#watch.stop();
+    this.#starved.stop();
     this.#missed(PostgresPool.#endedError());
     for (const { reject } of this.#waiting.splice(0)) reject(PostgresPool.#endedError());
     await Promise.all(this.#slots.map(async ({ sql }) => await sql.end({ timeout: PostgresPool.#endWithinSeconds })));
+  }
+
+  #release(slot: Slot, fail: Waiting["fail"]) {
+    slot.running.delete(fail);
+    if (!slot.running.size) slot.alone = false;
+    this.#serve();
   }
 
   #take(alone: boolean, fail: Waiting["fail"]): Slot | null {
@@ -125,7 +186,13 @@ export class PostgresPool {
     const onclose = () => {
       if (this.#slots.includes(slot)) this.#closed();
     };
-    const slot: Slot = { sql: this.#props.open({ onclose }), running: new Set(), alone: false };
+    const slot: Slot = {
+      sql: this.#props.open({ onclose }),
+      line: new PostgresLine(),
+      check: null,
+      running: new Set(),
+      alone: false,
+    };
     this.#slots.push(slot);
     return slot;
   }
@@ -165,8 +232,61 @@ export class PostgresPool {
     return answer;
   }
 
-  #hung() {
-    const error = PostgresFailure.silence(this.#props.hangTimeoutMs ?? 0);
+  /** The rows of one statement on a connection of its own, or `null` when it is refused or unanswered for `withinMs`. */
+  async #asked(statement: string, withinMs: number, pids: number[] = []) {
+    const sql = this.#props.open({ fetch_types: false });
+    const asked = sql.unsafe(statement, pids.length ? [`{${pids.join(",")}}`] : []).then(
+      (rows) => [...rows],
+      () => null,
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), withinMs);
+    });
+    const rows = await Promise.race([asked, late]);
+    clearTimeout(timer);
+    void sql.end({ timeout: 0 }).catch(() => undefined);
+    return rows;
+  }
+
+  async #resting(pids: number[]) {
+    const rows = await this.#asked(PostgresPool.#restingSql, this.#props.hangTimeoutMs ?? 0, pids);
+    return rows && new Map(rows.map(({ pid, resting }) => [Number(pid), String(resting)]));
+  }
+
+  #strayed(line: PostgresLine) {
+    const slot = this.#slots.find((one) => one.line === line);
+    if (!slot) return;
+    this.#lost(slot);
+    const error = PostgresFailure.lost();
+    for (const fail of slot.running) fail(error);
+  }
+
+  async #stillThere(slot: Slot) {
+    slot.check ??= this.#check(slot).finally(() => {
+      slot.check = null;
+    });
+    return await slot.check;
+  }
+
+  //? What dropped one connection for its rest dropped the others that rested as long, so none of them is asked in turn.
+  async #check(slot: Slot) {
+    const asked = slot.sql.unsafe("SELECT 1").then(
+      () => true,
+      (error: unknown) => !PostgresFailure.isCut(error),
+    );
+    const there = await Promise.race([asked, Bun.sleep(PostgresPool.checkMs).then(() => false)]);
+    if (there) {
+      slot.line.heard();
+      return true;
+    }
+    for (const other of [...this.#slots])
+      if (other === slot || (other.line.rested && !other.running.size)) this.#discard(other);
+    this.#closed();
+    return false;
+  }
+
+  #hung(error: Error) {
     const slots = [...this.#slots];
     for (const slot of slots) this.#discard(slot);
     this.#closed();
@@ -199,6 +319,10 @@ export class PostgresPool {
     void slot.sql.end({ timeout: 0 }).catch(() => undefined);
     return true;
   }
+
+  static readonly #restingSql = `SELECT p."pid", coalesce(a."state" || a."state_change", 'gone') AS "resting"
+    FROM unnest($1::int[]) AS p("pid") LEFT JOIN pg_stat_activity a ON a."pid" = p."pid"
+    WHERE a."pid" IS NULL OR a."state" LIKE 'idle%'`;
 
   static #endedError() {
     return new DatabaseUnavailableError("databaseUnreachable", "The database's connections are closed");

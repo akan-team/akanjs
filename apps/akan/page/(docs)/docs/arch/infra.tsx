@@ -873,16 +873,36 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Tune Postgres in its URL.</strong> Pool size, SSL and prepared statements ride the query
-                      string: <code>{"?max=20&ssl=require"}</code>, and <code>prepare=false</code> behind a PgBouncer in
-                      transaction mode.
+                      <strong>Tune Postgres in its URL.</strong> Pool size and SSL ride the query string:{" "}
+                      <code>{"?max=20&ssl=require"}</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>Postgres 설정은 URL에 적습니다.</strong> 풀 크기, SSL, prepared statement는 쿼리 문자열로
-                      넘깁니다. <code>{"?max=20&ssl=require"}</code>처럼 쓰고, transaction 모드의 PgBouncer 뒤에서는{" "}
-                      <code>prepare=false</code>를 붙입니다.
+                      <strong>Postgres 설정은 URL에 적습니다.</strong> 풀 크기와 SSL은 쿼리 문자열로 넘깁니다. 예:{" "}
+                      <code>{"?max=20&ssl=require"}</code>
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>PgBouncer in transaction mode works as it is.</strong> The server notices a pooler at boot
+                      and sends statements unprepared; <code>prepare=true</code> in the URL prepares them where the
+                      pooler tracks them. When the pooler has no connection to give for 60 seconds, calls answer 503 (
+                      <code>database.postgres.poolerTimeoutMs</code>). <code>POSTGRES_INSIGHT_URL</code> must reach
+                      Postgres itself.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>transaction 모드의 PgBouncer는 설정 없이 동작합니다.</strong> 서버가 부팅할 때 pooler를
+                      알아채고 쿼리를 prepare 없이 보냅니다. pooler가 prepared statement를 추적하면 URL에{" "}
+                      <code>prepare=true</code>를 붙입니다. pooler가 60초 동안 연결을 내주지 못하면 호출이 503으로
+                      답합니다(<code>database.postgres.poolerTimeoutMs</code>). <code>POSTGRES_INSIGHT_URL</code>은
+                      Postgres에 직접 연결해야 합니다.
                     </span>
                   ),
                 })}
@@ -914,7 +934,8 @@ volumes:
                       <strong>A Postgres that hangs counts as away.</strong> When it has answered nothing for 15
                       seconds, not even a new login, what waits for it answers 503. A long statement or a wait for a
                       lock is left alone while logins are answered. <code>database.postgres.hangTimeoutMs</code> sets
-                      the time, and <code>0</code> waits without end.
+                      the time, and <code>0</code> waits without end. A single connection that a firewall dropped
+                      without a word is found and replaced within about 10 seconds.
                     </span>
                   ),
                   ko: (
@@ -922,7 +943,7 @@ volumes:
                       <strong>멈춘 Postgres도 끊긴 것으로 봅니다.</strong> 새 로그인을 포함해 15초 동안 아무 답도 없으면
                       기다리던 호출이 503으로 답합니다. 로그인에 답하는 동안에는 오래 걸리는 쿼리나 lock 대기를 끊지
                       않습니다. 시간은 <code>database.postgres.hangTimeoutMs</code>로 정하고, <code>0</code>이면 끝없이
-                      기다립니다.
+                      기다립니다. 방화벽이 말없이 끊은 연결 하나는 10초쯤 안에 찾아 새로 연결합니다.
                     </span>
                   ),
                 })}

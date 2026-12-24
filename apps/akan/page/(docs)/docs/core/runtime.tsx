@@ -548,14 +548,14 @@ REDIS_URI=redis://redis.internal:6379`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Behind a PgBouncer in transaction mode,</strong> add <code>prepare=false</code> to{" "}
-                      <code>POSTGRES_URL</code>; the driver reads every such setting from the query string.
+                      <strong>A PgBouncer in transaction mode needs no setting;</strong> the server notices it at boot.
+                      Pool size and SSL go in the query string of <code>POSTGRES_URL</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>transaction 모드의 PgBouncer 뒤에서는</strong> <code>POSTGRES_URL</code>에{" "}
-                      <code>prepare=false</code>를 붙입니다. 드라이버가 이런 설정을 모두 쿼리 문자열에서 읽습니다.
+                      <strong>transaction 모드의 PgBouncer는 설정이 필요 없습니다.</strong> 서버가 부팅할 때 알아챕니다.
+                      풀 크기와 SSL은 <code>POSTGRES_URL</code>의 쿼리 문자열에 적습니다.
                     </span>
                   ),
                 })}

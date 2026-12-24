@@ -420,8 +420,27 @@ jobs:
           --health-interval 1s
           --health-timeout 3s
           --health-retries 30
+      pooler:
+        image: edoburu/pgbouncer:v1.24.1-p1
+        env:
+          DB_HOST: postgres
+          DB_NAME: akan
+          DB_USER: akan
+          DB_PASSWORD: akan
+          AUTH_TYPE: scram-sha-256
+          POOL_MODE: transaction
+          DEFAULT_POOL_SIZE: "3"
+          MAX_PREPARED_STATEMENTS: "0"
+        ports:
+          - 6432:5432
+        options: >-
+          --health-cmd "pg_isready -h localhost"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 60
     env:
       AKAN_TEST_POSTGRES_URL: postgres://akan:akan@localhost:5432/akan
+      AKAN_TEST_POOLER_URL: postgres://akan:akan@localhost:6432/akan
       AKAN_TEST_REDIS_URL: redis://localhost:6379
       AKAN_TEST_REQUIRE_BACKENDS: "1"
     steps:

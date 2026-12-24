@@ -6,6 +6,7 @@ export interface PostgresWatchProps {
   /** Whether anything sent is still unanswered. */
   waiting: () => boolean;
   onHang: () => void;
+  onStep?: () => void;
 }
 
 /**
@@ -45,6 +46,7 @@ export class PostgresWatch {
 
   #step() {
     if (!this.#props.waiting()) return this.stop();
+    this.#props.onStep?.();
     this.#silent++;
     if (this.#silent >= PostgresWatch.#steps) {
       this.stop();

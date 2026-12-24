@@ -50,3 +50,30 @@ services:
       interval: 1s
       timeout: 3s
       retries: 60
+  # Transaction pooling with three connections and no tracking of prepared statements: what a pooler may do to a client.
+  pooler-min: &pooler
+    image: edoburu/pgbouncer:v1.24.1-p1
+    environment: &pooler-env
+      DB_HOST: postgres-min
+      DB_NAME: akan
+      DB_USER: akan
+      DB_PASSWORD: akan
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      DEFAULT_POOL_SIZE: "3"
+      MAX_PREPARED_STATEMENTS: "0"
+    ports: ["5432"]
+    depends_on:
+      postgres-min: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  pooler:
+    <<: *pooler
+    environment:
+      <<: *pooler-env
+      DB_HOST: postgres
+    depends_on:
+      postgres: { condition: service_healthy }

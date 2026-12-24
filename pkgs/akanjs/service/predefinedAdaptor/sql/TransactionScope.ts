@@ -1,5 +1,6 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
 import type { PromiseOrObject } from "akanjs/base";
+import type { PostgresLine } from "./driver/postgresLine";
 import type { AfterCommitOptions } from "./types";
 
 export interface TransactionContext {
@@ -9,6 +10,8 @@ export interface TransactionContext {
   closed?: boolean;
   /** Why it ended with its connection, before the work in it was done. */
   failure?: unknown;
+  /** Of Postgres: the connection it runs on. */
+  line?: PostgresLine;
 }
 
 export class TransactionScope {

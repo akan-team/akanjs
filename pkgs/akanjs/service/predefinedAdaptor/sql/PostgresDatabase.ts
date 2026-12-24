@@ -12,6 +12,7 @@ import { PostgresDialect } from "./dialect/postgres";
 import { DocumentStores } from "./DocumentStores";
 import { PostgresAkanClient, type PostgresSessionLink } from "./driver/postgres";
 import { PostgresPool } from "./driver/postgresPool";
+import { PostgresReach } from "./driver/postgresReach";
 import { PostgresUrl } from "./driver/postgresUrl";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
@@ -52,6 +53,7 @@ export class PostgresDatabase
         password: process.env.POSTGRES_PASSWORD ?? env.database?.postgres?.password ?? "akan",
         insightUrl: process.env.POSTGRES_INSIGHT_URL ?? env.database?.postgres?.insightUrl,
         hangTimeoutMs: env.database?.postgres?.hangTimeoutMs ?? 15_000,
+        poolerTimeoutMs: env.database?.postgres?.poolerTimeoutMs ?? 60_000,
         search: searchConfigOf(env),
       } satisfies PostgresDatabaseConfig & { search: Required<SearchConfig> };
     }),
@@ -75,14 +77,16 @@ export class PostgresDatabase
   #schemaTurn: Promise<void> = Promise.resolve();
   #schema = "public";
   #insightRole: string | null = null;
+  #arrays: Awaited<ReturnType<typeof PostgresReach.of>>["arrays"] = {};
   #searchIndex!: SearchIndex;
 
   override async onInit() {
     this.#pool = await this.#openPool();
+    const { schema, pooled, arrays } = await PostgresReach.of(this.#pool);
+    this.#arrays = arrays;
+    this.#schema = schema ?? this.#schema;
+    if (pooled) await this.#reopenPooled();
     this.#client = new PostgresAkanClient({ pool: this.#pool }, this.#plans);
-    this.#schema =
-      (await this.#client.prepare(`SELECT current_schema() AS "schema"`).get<{ schema: string | null }>())?.schema ??
-      this.#schema;
     this.#insightRole = await this.#resolveInsightRole();
     await this.lockSchema(async () => {
       await this.getConnection().execute(
@@ -103,17 +107,31 @@ export class PostgresDatabase
     });
   }
 
-  async #openPool() {
+  async #reopenPooled() {
+    const { url = "" } = this.config;
+    const prepares = PostgresUrl.namesPrepare(url);
+    await this.#pool.end();
+    this.#pool = await this.#openPool({ pooled: true, ...(prepares ? {} : { prepare: false }) });
+    this.logger.info(
+      `Postgres is reached through a pooler${prepares ? "" : "; statements are sent unprepared (`prepare=true` in the URL prepares them, for a pooler that keeps track of them)"}`,
+    );
+  }
+
+  async #openPool({ pooled = false, ...session }: { pooled?: boolean; prepare?: false } = {}) {
     const { default: postgres } = await import("postgres");
     const { url, host, port, database, user: username, password } = this.config;
     const open = (options: object): Sql => {
-      const all = { ...this.#clientOptions(), ...options };
+      const { types, ...client } = this.#clientOptions();
+      const told = Object.keys(this.#arrays).length ? { fetch_types: false } : {};
+      const all = { ...client, types: { ...types, ...this.#arrays }, ...told, ...session, ...options };
       return url ? postgres(url, all) : postgres({ host, port, database, username, password, ...all });
     };
     return new PostgresPool({
       size: Number(open(PostgresUrl.poolSizeOf(url ?? "")).options.max),
       open: (options) => open({ ...options, max: 1 }),
       hangTimeoutMs: this.config.hangTimeoutMs,
+      pooled,
+      poolerTimeoutMs: this.config.poolerTimeoutMs,
       onClose: () => this.#steadyCounts.forget(),
     });
   }

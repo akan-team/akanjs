@@ -19,8 +19,8 @@ class ConformanceRun {
   static readonly #root = path.resolve(import.meta.dir, "../..");
   static readonly #composeFile = path.join(import.meta.dir, "compose.yaml");
   static readonly rows = {
-    min: { redis: "redis-min", postgres: "postgres-min" },
-    latest: { redis: "redis", postgres: "postgres" },
+    min: { redis: "redis-min", postgres: "postgres-min", pooler: "pooler-min" },
+    latest: { redis: "redis", postgres: "postgres", pooler: "pooler" },
   } as const;
   static readonly #frameworkSuites = [
     "conformance",
@@ -123,6 +123,7 @@ class ConformanceRun {
     return {
       AKAN_TEST_REDIS_URL: `redis://localhost:${await this.#port(row.redis, 6379)}`,
       AKAN_TEST_POSTGRES_URL: `postgres://akan:akan@localhost:${await this.#port(row.postgres, 5432)}/akan`,
+      AKAN_TEST_POOLER_URL: `postgres://akan:akan@localhost:${await this.#port(row.pooler, 5432)}/akan`,
     };
   }
 

@@ -41,6 +41,11 @@ export interface PostgresDatabaseConfig {
    * default. A statement that takes longer is not affected while Postgres answers. 0 waits without end.
    */
   hangTimeoutMs?: number;
+  /**
+   * Behind a pooler such as PgBouncer: how long it may have no connection to Postgres for anything this server asks,
+   * before what waits is refused; 60 seconds by default. 0 waits for as long as the pooler lets it.
+   */
+  poolerTimeoutMs?: number;
 }
 
 export interface SearchConfig {

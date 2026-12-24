@@ -11,6 +11,7 @@ import { type SentStatement, type StatementPlanner, StatementProbe } from "../st
 import type { AkanSqlClient, AkanSqlStatement, TransactionContext } from "../types";
 import { toPostgresSql } from "../values";
 import { PostgresFailure } from "./postgresFailure";
+import type { PostgresBackend, PostgresLine } from "./postgresLine";
 import type { PostgresPool } from "./postgresPool";
 
 // Unprepared, a parameterized `unsafe` costs two round trips; the URL's `?prepare=false` (PgBouncer) still wins.
@@ -42,23 +43,32 @@ const timed = async <T extends readonly MaybeRow[]>(
   const sentAt = performance.now();
   let takenAt = 0;
   let rows = 0;
-  const answered = async (sql: Sql | TransactionSql, taken?: () => void) => {
+  const answered = async (sql: Sql | TransactionSql, taken?: () => void, line?: PostgresLine) => {
     const query = send(sql);
-    let state: unknown = null;
+    let state: PostgresBackend | null = null;
     Object.defineProperty(query, "state", {
       configurable: true,
       enumerable: true,
       get: () => state,
-      set: (backend: unknown) => {
+      set: (backend: PostgresBackend) => {
         state = backend;
+        line?.on(backend);
         takenAt = performance.now();
         taken?.();
       },
     });
     return await query;
   };
+  const inSession = async ({ session, transaction: { line } }: PostgresSessionLink) => {
+    line?.sent();
+    try {
+      return await answered(session, undefined, line);
+    } finally {
+      line?.heard();
+    }
+  };
   try {
-    const result = await ("pool" in link ? link.pool.run(answered) : answered(link.session));
+    const result = await ("pool" in link ? link.pool.run(answered) : inSession(link));
     rows = result.count ?? result.length;
     return result;
   } catch (error) {
