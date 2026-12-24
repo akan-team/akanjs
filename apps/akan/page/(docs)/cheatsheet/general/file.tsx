@@ -581,6 +581,25 @@ export default page()
       }),
     ];
 
+    const placeNote = l.trans({
+      en: (
+        <>
+          <strong>A stored picture tells no place.</strong> <code>addFiles</code> of <code>libs/shared</code> blanks
+          where it was taken, since anyone with the address may open it. The option{" "}
+          <code>{"upload: { keepPhotoPlace: true }"}</code> keeps it, and <code>blankPhotoPlace(buffer)</code> cleans
+          one stored before.
+        </>
+      ),
+      ko: (
+        <>
+          <strong>저장된 사진은 장소를 알리지 않습니다.</strong> 주소를 아는 사람은 누구나 열 수 있으므로,{" "}
+          <code>libs/shared</code>의 <code>addFiles</code>는 찍은 장소를 지웁니다. 옵션{" "}
+          <code>{"upload: { keepPhotoPlace: true }"}</code>면 그대로 두고, 전에 저장한 사진은{" "}
+          <code>blankPhotoPlace(buffer)</code>로 지웁니다.
+        </>
+      ),
+    });
+
     const cascadeNotes = [
       l.trans({
         en: (
@@ -1198,7 +1217,7 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
             <Docs.SubSubTitle>{l.trans({ en: "The four fields", ko: "네 가지 필드" })}</Docs.SubSubTitle>
             <Docs.OptionTable items={multipartRows} />
             <ul className={bulletList}>
-              {autoNotes.map((note, idx) => (
+              {[...autoNotes, placeNote].map((note, idx) => (
                 <li key={idx}>{note}</li>
               ))}
             </ul>
