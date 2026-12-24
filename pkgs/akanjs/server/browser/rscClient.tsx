@@ -4,6 +4,7 @@ import { createFromReadableStream } from "react-server-dom-webpack/client.browse
 import { AkanError } from "../../base/akanError";
 import { csrLocation } from "../../client/csrLocation";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { pageErrorReporter } from "../../client/pageErrorReporter";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
 import { writeRscShallowQuery } from "../../client/rscShallowQuery";
@@ -41,7 +42,6 @@ import {
   noteChunkLoadFailure,
   reportingRootErrors,
 } from "./rscClientChunks";
-import { pageErrorReporter } from "./rscClientErrors";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
 import { commitRscPatch, type RscPatchedResult, validateRscPatchForGuardedCommit } from "./rscClientPatch";
 import { RscDocumentLoad } from "./rscDocumentLoad";

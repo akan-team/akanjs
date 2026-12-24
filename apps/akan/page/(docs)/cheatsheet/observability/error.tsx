@@ -1199,19 +1199,23 @@ export const option = new AkanOption<ModulesOptions>()
                   <span>
                     With <code>setClientReport</code>, each sampled page view sends its React root's uncaught, caught
                     and recoverable errors, <code>window.onerror</code> and unhandled rejections to{" "}
-                    <code>/_akan/client-report</code>, at most five each. Without the option the route does not exist.
-                    The server takes a report only with the signed id it gave that page view, for 30 to 60 minutes after
-                    serving the page.
+                    <code>/_akan/client-report</code>, at most five each half hour. Without the option the route does
+                    not exist.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>setClientReport</code>를 켜면, 표본으로 뽑힌 페이지 뷰가 React root의 uncaught·caught·
-                    recoverable 에러와 <code>window.onerror</code>, 처리되지 않은 rejection을 페이지 뷰마다 다섯 개까지{" "}
-                    <code>/_akan/client-report</code>로 보냅니다. 옵션이 없으면 그 route가 없습니다. 서버는 그 페이지
-                    뷰에 준 서명된 id가 있는 보고만, 페이지를 내보낸 뒤 30~60분 동안 받습니다.
+                    recoverable 에러와 <code>window.onerror</code>, 처리되지 않은 rejection을 30분마다 다섯 개까지{" "}
+                    <code>/_akan/client-report</code>로 보냅니다. 옵션이 없으면 그 route가 없습니다.
                   </span>
                 ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "The server takes a report only with a signed id it gave that page, good for 30 to 60 minutes. A page that sends an older one is given the next, and sends the report again with it.",
+                ko: "서버는 그 페이지에 준 서명된 id가 있는 보고만 받고, id는 30~60분 동안 통합니다. 더 오래된 id를 보낸 페이지는 새 id를 받아 그 보고를 다시 보냅니다.",
               })}
             </div>
             <div>
@@ -1261,15 +1265,15 @@ export const option = new AkanOption<ModulesOptions>()
                   en: (
                     <span>
                       <strong>Reports it did not ask for.</strong> It keeps only a <code>text/plain</code> POST of 8 KB
-                      or less, from the app's own origin or a native app's shell origin, carrying that page view's id.
-                      Every request gets the same empty 204.
+                      or less, from the app's own origin or a native app's shell origin, carrying an id it gave. One of
+                      these with no such id is answered with a new one, everything else with the same empty 204.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>요청하지 않은 보고.</strong> 앱 자신의 origin이나 네이티브 앱의 shell origin에서 온 8 KB
-                      이하의 <code>text/plain</code> POST로, 그 페이지 뷰의 id를 실은 것만 받습니다. 모든 요청에 같은 빈
-                      204로 답합니다.
+                      이하의 <code>text/plain</code> POST로, 서버가 준 id를 실은 것만 받습니다. 그런 id가 없는 보고에는
+                      새 id로, 나머지 요청에는 모두 같은 빈 204로 답합니다.
                     </span>
                   ),
                 })}
@@ -1313,15 +1317,17 @@ export const option = new AkanOption<ModulesOptions>()
                   en: (
                     <span>
                       <strong>An id another deployment signed.</strong> By default an id is good only within one
-                      gateway's replicas, or one solo process until restart. With several gateways or pods, set the
-                      secret <code>AKAN_CLIENT_REPORT_KEY</code>, 32 characters or more, the same on each.
+                      gateway's replicas, or one solo process until restart, and a page that sends another is given a
+                      new one. With several gateways or pods, set the secret <code>AKAN_CLIENT_REPORT_KEY</code>, 32
+                      characters or more, the same on each.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>다른 배포가 서명한 id.</strong> 기본으로 id는 한 gateway의 replica들 안에서만, 혼자 도는
-                      서버라면 재시작 전까지 그 프로세스에서만 통합니다. gateway나 pod가 둘 이상이면 비밀값{" "}
-                      <code>AKAN_CLIENT_REPORT_KEY</code>를 32자 이상으로, 모두에 같은 값으로 설정하세요.
+                      서버라면 재시작 전까지 그 프로세스에서만 통하고, 다른 id를 보낸 페이지는 새 id를 받습니다.
+                      gateway나 pod가 둘 이상이면 비밀값 <code>AKAN_CLIENT_REPORT_KEY</code>를 32자 이상으로, 모두에
+                      같은 값으로 설정하세요.
                     </span>
                   ),
                 })}
@@ -1373,8 +1379,7 @@ export const option = new AkanOption<ModulesOptions>()
                     <strong>Pages that send nothing.</strong> The id comes in the page's <code>Server-Timing</code>{" "}
                     header, which a script sees only on <code>localhost</code> and over HTTPS. A page a shared cache may
                     reuse (<code>AKAN_HTML_CACHE_CONTROL</code> set to <code>public, max-age=…</code> or{" "}
-                    <code>off</code>) carries no id. A tab open past those 30 to 60 minutes has its reports dropped
-                    until the next document load.
+                    <code>off</code>) carries no id, and a page that came without one never asks.
                   </span>
                 ),
                 ko: (
@@ -1382,8 +1387,7 @@ export const option = new AkanOption<ModulesOptions>()
                     <strong>아무것도 보내지 않는 페이지.</strong> id는 페이지의 <code>Server-Timing</code> 헤더에 실려
                     오는데, 이 헤더는 <code>localhost</code>와 HTTPS에서만 script에 보입니다. 공유 캐시가 다시 쓸 수
                     있는 페이지(<code>AKAN_HTML_CACHE_CONTROL</code>을 <code>public, max-age=…</code>나 <code>off</code>
-                    로 둔 경우)는 id를 싣지 않습니다. 그 30~60분보다 오래 열어 둔 탭의 보고는 문서를 다시 불러올 때까지
-                    버려집니다.
+                    로 둔 경우)는 id를 싣지 않고, id 없이 온 페이지는 요청하지도 않습니다.
                   </span>
                 ),
               })}

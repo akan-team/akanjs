@@ -4,6 +4,7 @@ import path from "node:path";
 import { resetEnvCache } from "akanjs/base";
 import { markAnswered } from "../common/answeredFailure";
 import { until } from "../test/until";
+import { ClientErrorSession } from "./clientErrorSession";
 import { NativeErrorReport } from "./nativeErrorReport";
 
 const server = "https://api.shop.test";
@@ -122,7 +123,7 @@ describe("NativeErrorReport", () => {
     expect([asks().length, posts().length]).toEqual([1, 0]);
 
     answer = () => new Response(requestId, { status: 200 });
-    clock.mockReturnValue(now + NativeErrorReport.answerLifetimeMs);
+    clock.mockReturnValue(now + ClientErrorSession.windowMs);
     window.dispatchEvent(new ErrorEvent("error", { error: new Error("later") }));
     await until(() => posts().length > 0);
     expect([asks().length, bodies().map(({ message, shell }) => [message, shell])]).toEqual([2, [["later", "macos"]]]);
@@ -143,7 +144,7 @@ describe("NativeErrorReport", () => {
     expect([asks().length, posts().length]).toEqual([1, 0]);
 
     answer = () => new Response(requestId, { status: 200 });
-    clock.mockReturnValue(now + NativeErrorReport.retryMs);
+    clock.mockReturnValue(now + ClientErrorSession.retryMs);
     reject(new Error("back online"));
     await until(() => posts().length > 0);
     expect([asks().length, bodies().map(({ message, shell }) => [message, shell])]).toEqual([
@@ -211,10 +212,11 @@ console.info(JSON.stringify(seen.filter((type) => type === "error" || type === "
     };
     for (const [outputPath, output] of Object.entries(outputs))
       if (output.entryPoint?.endsWith("client/index.ts")) load(outputPath);
-    const isReporting = (input: string) => /(nativeErrorReport|rscClientErrorSender|reportText)\.ts$/.test(input);
+    const isReporting = (input: string) =>
+      /(nativeErrorReport|clientErrorSession|rscClientErrorSender|reportText)\.ts$/.test(input);
     expect(
       [...eager].flatMap((outputPath) => Object.keys(outputs[outputPath]?.inputs ?? {})).filter(isReporting),
     ).toEqual([]);
-    expect(Object.keys(result.metafile?.inputs ?? {}).filter(isReporting).length).toBe(3);
+    expect(Object.keys(result.metafile?.inputs ?? {}).filter(isReporting).length).toBe(4);
   });
 });

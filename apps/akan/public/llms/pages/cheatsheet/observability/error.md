@@ -206,7 +206,9 @@ The first argument is a real `Error` with its `cause` chain; a thrown value that
 
 Errors from the browser
 
-With `setClientReport`, each sampled page view sends its React root's uncaught, caught and recoverable errors, `window.onerror` and unhandled rejections to `/_akan/client-report`, at most five each. Without the option the route does not exist. The server takes a report only with the signed id it gave that page view, for 30 to 60 minutes after serving the page.
+With `setClientReport`, each sampled page view sends its React root's uncaught, caught and recoverable errors, `window.onerror` and unhandled rejections to `/_akan/client-report`, at most five each half hour. Without the option the route does not exist.
+
+The server takes a report only with a signed id it gave that page, good for 30 to 60 minutes. A page that sends an older one is given the next, and sends the report again with it.
 
 A native app's page loads from `app://localhost` (iOS, macOS, Linux) or `https://app.localhost` (Android, Windows), so it starts without an id. At its first `window.onerror` or unhandled rejection, which covers React's uncaught and recoverable errors and a failed native plugin call, it asks `GET /_akan/client-report` for one. The ask counts against `perAddress` and is drawn against `sampleRate`.
 
@@ -230,19 +232,19 @@ The reporter gets a `BrowserError`, with `source: "client"`, whose `data` holds:
 
 What the server drops
 
-**Reports it did not ask for.** It keeps only a `text/plain` POST of 8 KB or less, from the app's own origin or a native app's shell origin, carrying that page view's id. Every request gets the same empty 204.
+**Reports it did not ask for.** It keeps only a `text/plain` POST of 8 KB or less, from the app's own origin or a native app's shell origin, carrying an id it gave. One of these with no such id is answered with a new one, everything else with the same empty 204.
 
 **Terminal escapes and control characters.** They are removed, and a line break in `name` or `message` is written as `\n`.
 
 **Query strings, addresses and credentials.** A URL or path loses its query string and fragment, an email address becomes `[email]`, and a `Bearer …` value or JWT becomes `[redacted]`: once in the page, again on the server.
 
-**An id another deployment signed.** By default an id is good only within one gateway's replicas, or one solo process until restart. With several gateways or pods, set the secret `AKAN_CLIENT_REPORT_KEY`, 32 characters or more, the same on each.
+**An id another deployment signed.** By default an id is good only within one gateway's replicas, or one solo process until restart, and a page that sends another is given a new one. With several gateways or pods, set the secret `AKAN_CLIENT_REPORT_KEY`, 32 characters or more, the same on each.
 
 **What the limits leave.** Each server process counts alone, so N replicas take up to N times `perServer`. Visitors behind one address share its `perAddress`, and all visitors one `perServer`: past it, that minute's reports are dropped.
 
 **What leaves the browser.** The page view's id, the route pattern, and the error's name, message, stack and digest, cleaned as above. No cookies, no referrer and no account. The cleaning knows shapes, not meanings, so keep personal data out of error messages, and name the service in your privacy notice when your reporter forwards to one.
 
-**Pages that send nothing.** The id comes in the page's `Server-Timing` header, which a script sees only on `localhost` and over HTTPS. A page a shared cache may reuse (`AKAN_HTML_CACHE_CONTROL` set to `public, max-age=…` or `off`) carries no id. A tab open past those 30 to 60 minutes has its reports dropped until the next document load.
+**Pages that send nothing.** The id comes in the page's `Server-Timing` header, which a script sees only on `localhost` and over HTTPS. A page a shared cache may reuse (`AKAN_HTML_CACHE_CONTROL` set to `public, max-age=…` or `off`) carries no id, and a page that came without one never asks.
 
 Tips
 

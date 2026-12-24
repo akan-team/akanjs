@@ -1,6 +1,10 @@
+import type { PageErrorReport } from "../../client/pageErrorReporter";
+import { quietAnswered } from "../../common/answeredFailure";
 import type { FlightLineRowHandler } from "../shared/flightRowReader";
-import type { PageErrorReport } from "./rscClientErrors";
 import { isDocumentCutShort } from "./rscInlineStream";
+
+//? As the page's first script loads, so it is added before any reporter of the app.
+quietAnswered();
 
 export interface ChunkNavigation {
   navId: number;
