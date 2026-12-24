@@ -14,6 +14,7 @@ import {
   SignChallenge,
   SignCode,
   type SigninDevice,
+  type SignupCandidate,
 } from "@libs/shared/srvkit";
 import { randomString } from "@libs/util/common";
 import { hashToken } from "@libs/util/srvkit";
@@ -166,6 +167,11 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   }
   async writeLeaveInfo(userId: string, leaveInfo: db.LeaveInfo) {
     await this.User.updateById(userId, { leaveInfo: plainFieldsOf(leaveInfo) }, { withRemoved: true });
+  }
+  async signupCandidateOf(userId: string): Promise<SignupCandidate> {
+    const draft = await this.User.pickById(userId, { accountId: true, phone: true, verifies: true });
+    const { accountId = null, phone = null } = draft as { accountId?: string | null; phone?: string | null };
+    return { accountId, phone, ssoType: cnst.SsoType.values.find((type) => draft.verifies.includes(type)) ?? null };
   }
   async setAppleRefreshToken(userId: string, appleRefreshToken: string) {
     await this.User.updateById(userId, { appleRefreshToken });

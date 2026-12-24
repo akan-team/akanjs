@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import type { NativeSsoResult } from "@libs/shared/srvkit";
+import { type NativeSsoResult, setMemberPolicy, type SignupCandidate } from "@libs/shared/srvkit";
 import { createOpaqueToken } from "@libs/util/srvkit";
 import * as base from "akanjs/base";
 import { OAuthPkce } from "akanjs/server";
@@ -107,6 +107,50 @@ describe("SignService native SSO handoff", () => {
     return await service.handOffNativeSso(start, async () => ({ accountId, nickname: "Ann" }));
   };
   const codeOf = (result: NativeSsoResult) => ("code" in result ? result.code : "");
+
+  test("members a policy keeps off a provider neither sign up nor in with it, and an operator still does", async () => {
+    const { service, prepared } = nativeServiceOn({ knownAccountId: "ann@example.com" });
+    const web = async (accountId: string, ssoFor: "user" | "admin") =>
+      await service.handleSsoCallback({ accountId, nickname: "New" }, "google", {
+        ssoFor,
+        signinRedirect: "/",
+        signupRedirect: "/",
+        adminRedirect: "/admin",
+      });
+    setMemberPolicy({ canSso: (ssoType) => ssoType === "apple" });
+    try {
+      for (const accountId of ["new@example.com", "ann@example.com"])
+        await expect(web(accountId, "user")).rejects.toThrow("user.error.memberSsoNotAllowed");
+      await expect(service.startNativeSso("google", startOf(createOpaqueToken()))).rejects.toThrow(
+        "user.error.memberSsoNotAllowed",
+      );
+      expect(prepared).toEqual({});
+      expect(await service.startNativeSso("apple", startOf(createOpaqueToken()))).toBeTruthy();
+      Object.defineProperty(service, "adminService", { value: { ssoSigninAdmin: async () => ({ jwt: "jwt" }) } });
+      expect((await web("root@example.com", "admin")).redirect).toBe("/admin");
+    } finally {
+      setMemberPolicy({});
+    }
+  });
+
+  test("a sign-up policy hears of a provider's new account, and not of one that signs in", async () => {
+    const { service, prepared } = nativeServiceOn({ knownAccountId: "ann@example.com" });
+    const asked: SignupCandidate[] = [];
+    setMemberPolicy({ canSignup: (candidate) => asked.push(candidate) > 1 });
+    try {
+      const known = createOpaqueToken();
+      const signin = await service.exchangeNativeSsoCode(codeOf(await handOff(service, known)), known);
+      expect(signin.jwt).toBeTruthy();
+      expect(asked).toEqual([]);
+      const refused = createOpaqueToken();
+      const code = codeOf(await handOff(service, refused, "new@example.com"));
+      await expect(service.exchangeNativeSsoCode(code, refused)).rejects.toThrow("user.error.signupNotAllowed");
+      expect(asked).toEqual([{ accountId: "new@example.com", phone: null, ssoType: "google" }]);
+      expect(prepared).toEqual({});
+    } finally {
+      setMemberPolicy({});
+    }
+  });
 
   test("a callback scheme outside the allowed list is refused", async () => {
     const { service } = nativeServiceOn();

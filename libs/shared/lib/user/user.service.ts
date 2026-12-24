@@ -4,6 +4,7 @@ import {
   browserRefreshGraceMs,
   emitSecuritySignal,
   isAgentToken,
+  MemberPolicy,
   PageSession,
   type RefreshSession,
   type RefreshSessionKind,
@@ -337,6 +338,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   }
   // prepare → active. Policies agreed on the activating screen land with the activation, or not at all.
   async activateUser(userId: string, account?: Account, agreePolicies: string[] = []) {
+    if (MemberPolicy.asksOnSignup) await MemberPolicy.assertSignup(await this.userModel.signupCandidateOf(userId));
     const user = await this.transaction(async () => {
       const draft = await this.getPrepareUser(userId);
       const { activateVerifies, idlessActivateVerifies } = this.signupPolicy;

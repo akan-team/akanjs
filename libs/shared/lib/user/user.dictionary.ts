@@ -652,6 +652,8 @@ export const dictionary = modelDictionary(["en", "ko"])
     noAccountIdInUser: ["No accountId in this user", "이 유저에 아이디가 없습니다"],
     invalidAccountId: ["Invalid accountId", "유효하지 않은 아이디입니다"],
     signupAccountIdNotEmail: ["Sign up with an email address", "이메일 주소로 가입해야 합니다."],
+    signupNotAllowed: ["You cannot sign up here with this account", "이 계정으로는 가입할 수 없습니다"],
+    memberSsoNotAllowed: ["Members cannot sign in with {ssoType}", "회원은 {ssoType} 로그인을 쓸 수 없습니다"],
     noPasswordInUser: ["No password in this user", "이 유저에 비밀번호가 없습니다"],
     noSsoTypeInUser: ["No ssoType in this user", "이 유저에 해당 SSO 유형이 없습니다"],
     ssoCallbackSchemeNotAllowed: [

@@ -4,6 +4,7 @@ import { AppHosts } from "akanjs/common";
 import { OAuthPkce } from "akanjs/server";
 import { SignalContext } from "akanjs/signal";
 
+import { setMemberPolicy } from "./memberPolicy";
 import type { NativeSsoStart } from "./nativeSso";
 import { SsoFlow, type SsoFlowService } from "./ssoFlow";
 import { SsoProvider } from "./ssoProvider";
@@ -62,6 +63,21 @@ describe("SsoFlow", () => {
       serviceOf(),
     );
     expect(redirectUriOf(response)).toBe(`${origin}/api/user/google/callback`);
+  });
+
+  test("a provider the app keeps members off is refused before anyone travels to it, and an operator still goes", async () => {
+    setMemberPolicy({ canSso: (ssoType) => ssoType !== "google" });
+    const startWith = async (cookie: string) =>
+      locationOf(await SsoFlow.start("google", requestOf(`${origin}/api/user/google`, cookie), serviceOf()));
+    try {
+      const refused = await startWith("errorRedirect=/signin");
+      expect(refused.pathname).toBe("/signin");
+      expect(refused.searchParams.get("error")).toBe("user.error.memberSsoNotAllowed");
+      expect((await startWith("ssoFor=admin")).hostname).toBe("accounts.google.com");
+    } finally {
+      setMemberPolicy({});
+    }
+    expect((await startWith("")).hostname).toBe("accounts.google.com");
   });
 
   test("a start on a host the app does not declare is refused, web or native", async () => {

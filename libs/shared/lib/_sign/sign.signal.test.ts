@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
+import { setMemberPolicy, type SignupCandidate } from "@libs/shared/srvkit";
 import { getLiveService, getOrSetupSignalTestFetch, sample } from "akanjs/test";
 
 import type { UserService } from "../user/user.service";
@@ -23,6 +24,31 @@ describe("Sign Signal", () => {
   it("opens no sign-up for an id that is not an email address, or that is shaped like an SSO id", async () => {
     for (const accountId of ["plain-name", `github:${Date.now()}`])
       await expect(fetch.generatePrepareUserWithAccountId(accountId, false)).rejects.toThrow(/signupAccountIdNotEmail/);
+  });
+
+  it("lets in whom the app's sign-up policy admits, asked again as the draft becomes an account", async () => {
+    const [stranger, member] = [userSpec.testEmail(), userSpec.testEmail()];
+    const isOurs = ({ accountId, phone }: SignupCandidate) => !phone && accountId === member;
+    const early = await fetch.generatePrepareUserWithAccountId(stranger, true);
+    await fetch.verifyEmailInPrepareUser(early.userId, userSpec.testEmailCode, early.signupToken);
+    setMemberPolicy({ canSignup: isOurs });
+    try {
+      await expect(fetch.activateUser(early.userId, early.signupToken)).rejects.toThrow(/signupNotAllowed/);
+      await expect(fetch.generatePrepareUserWithAccountId(stranger, true)).rejects.toThrow(/signupNotAllowed/);
+      const draft = await fetch.generatePrepareUser(null);
+      await expect(fetch.setAccountIdInPrepareUser(draft.userId, stranger, draft.signupToken)).rejects.toThrow(
+        /signupNotAllowed/,
+      );
+      const [, , , , , phone = ""] = userSpec.testPhones;
+      await expect(fetch.startPhoneSign(phone, "dummy", null)).rejects.toThrow(/signupNotAllowed/);
+
+      const { userId, signupToken } = await fetch.generatePrepareUserWithAccountId(member, true);
+      await fetch.verifyEmailInPrepareUser(userId, userSpec.testEmailCode, signupToken);
+      expect((await fetch.activateUser(userId, signupToken)).jwt).toBeTruthy();
+    } finally {
+      setMemberPolicy({});
+    }
+    expect((await fetch.activateUser(early.userId, early.signupToken)).jwt).toBeTruthy();
   });
 
   it("opens no sign-up for an account id already in use", async () => {

@@ -446,6 +446,23 @@ export default page()
         }),
       },
     ];
+    const memberPolicyNotes = [
+      {
+        lead: l.trans({ en: "canSignup is asked twice.", ko: "canSignup은 두 번 묻습니다." }),
+        body: l.trans({
+          en: "Once before a code is sent, with the address or phone that was typed (the other is `null`), and once as the sign-up completes, with everything it holds. Signing in to an account that exists does not ask.",
+          ko: "인증번호를 보내기 전에 입력한 주소나 번호로 한 번(다른 쪽은 `null`), 가입을 마칠 때 가진 것을 모두 넘겨 다시 한 번 묻습니다. 이미 있는 계정의 로그인에는 묻지 않습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "canSso holds for sign-in too.", ko: "canSso는 로그인에도 적용됩니다." }),
+        body: l.trans({
+          en: "Closing a provider also keeps out the members who signed up with it. Admins are not asked; they follow the policy below.",
+          ko: "provider를 닫으면 그 provider로 가입한 회원도 들어오지 못합니다. 관리자에게는 묻지 않으며, 아래 정책을 따릅니다.",
+        }),
+      },
+    ];
+
     const adminPolicyNotes = [
       {
         lead: l.trans({ en: "A refused admin gets one error.", ko: "거절된 관리자는 오류 하나를 받습니다." }),
@@ -1006,6 +1023,40 @@ export default page().render(() => (
                 ),
               })}
             </Docs.Alert>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="member-policy" title={l.trans({ en: "Who May Sign Up", ko: "가입 정책" })}>
+          <Docs.Title>{l.trans({ en: "Who May Sign Up", ko: "가입 정책" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "By default anyone may sign up, with every provider you configured. To admit only some people, call `setMemberPolicy` once in `lib/option.ts`. It covers sign-up by email, phone and SSO.",
+                  ko: "기본으로는 누구나, 설정해 둔 모든 provider로 가입할 수 있습니다. 일부만 받으려면 `lib/option.ts`에서 `setMemberPolicy`를 한 번 부릅니다. 이메일, 휴대폰, SSO 가입에 모두 적용됩니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/lib/option.ts"
+            code={`import { setMemberPolicy } from "@libs/shared/srvkit";
+
+setMemberPolicy({
+  canSignup: ({ accountId }) => !accountId || accountId.endsWith("@koyo.com"),
+  canSso: (ssoType) => ssoType !== "facebook",
+});`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {memberPolicyNotes.map((note, idx) => (
+                <li key={idx}>
+                  <strong>{note.lead}</strong> <Docs.CodeText>{note.body}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

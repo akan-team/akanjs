@@ -2,6 +2,7 @@ import { isDialable, safeRedirectPath, spellPhone, withRedirectQuery } from "@li
 import {
   isBcryptHash,
   isPasswordMatch,
+  MemberPolicy,
   NativeSso,
   type NativeSsoIdentity,
   type NativeSsoResult,
@@ -67,6 +68,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   }
   async setAccountIdInPrepareUser(userId: string, accountId: string) {
     SignService.assertSignupAccountId(accountId);
+    await MemberPolicy.assertSignup({ accountId });
     const setting = await this.settingService.getActiveSetting();
     const user = await this.userService.getPrepareUser(userId);
     await this.userModel.setAccountIdInPrepareUser(user.id, accountId, setting.resignupDays);
@@ -74,6 +76,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   // The draft and its id land together; the code is mailed after, so a mail failure still reaches the caller.
   async openSignupWithAccountId(accountId: string, requestEmailCode: boolean) {
     SignService.assertSignupAccountId(accountId);
+    await MemberPolicy.assertSignup({ accountId });
     const setting = await this.settingService.getActiveSetting();
     const ticket = await this.transaction(async () => {
       const opened = await this.userService.openSignup(null);
@@ -302,6 +305,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     return userId;
   }
   async setPhoneInPrepareUser(userId: string, phone: string, hash: string) {
+    await MemberPolicy.assertSignup({ phone: spellPhone(phone) });
     const setting = await this.settingService.getActiveSetting();
     const user = await this.userService.getPrepareUser(userId);
     await this.userModel.setPhoneInPrepareUser(user.id, phone, setting.resignupDays);
@@ -312,6 +316,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       await this.requestPhoneCodeForSignin(phone, hash);
       return null;
     }
+    await MemberPolicy.assertSignup({ phone: spellPhone(phone) });
     const setting = await this.settingService.getActiveSetting();
     const ticket = await this.transaction(async () => {
       const opened = await this.userService.openSignup(signupToken);
@@ -399,6 +404,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     };
   }
   async startNativeSso(ssoType: cnst.SsoType["value"], start: NativeSsoStart): Promise<string> {
+    await MemberPolicy.assertSso(ssoType);
     if (!this.nativeSsoPolicy.callbackSchemes.includes(start.callbackScheme))
       throw new Err("user.error.ssoCallbackSchemeNotAllowed", { scheme: start.callbackScheme });
     const state = createOpaqueToken();
@@ -462,6 +468,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     { account, signupToken }: { account?: Account; signupToken?: string | null } = {},
   ): Promise<cnst.SsoSignin> {
     const { accountId, nickname, appleRefreshToken } = identity;
+    await MemberPolicy.assertSso(ssoType);
     await this.moveLegacySsoAccount(identity, ssoType);
     const userId = await this.userModel.findIdByAccountId(accountId, ["active", "restricted", "dormant"]);
     if (userId) {
@@ -470,6 +477,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       const { jwt, refreshToken } = await this.userService._issueUserToken(user, account);
       return new cnst.SsoSignin().set({ jwt, refreshToken });
     }
+    await MemberPolicy.assertSignup({ accountId, ssoType });
     const setting = await this.settingService.getActiveSetting();
     const { userId: prepareUserId, signupToken: nextSignupToken } = await this.userService.openSignup(signupToken);
     const user = await this.userService.getPrepareUser(prepareUserId);

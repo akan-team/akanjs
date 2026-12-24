@@ -17,6 +17,10 @@
   `signup.activateVerifies: []`만이 인증 없는 가입을 허용한다. 가입자가 직접 내는 accountId는 이메일 주소여야 하고
   SSO 행의 `<provider>:<id>` 모양(`:`)일 수 없다. 활성화 화면에서 동의한 약관(`activateUserWithAgreePolicies`)은 활성화와 함께 쓰여, 거절되면 동의도
   남지 않는다.
+- 앱은 `lib/option.ts`에서 `setMemberPolicy({ canSignup, canSso })` 하나로 누가 가입하는지, 회원이 어느 SSO를 쓰는지 정한다.
+  `canSignup`은 draft가 주소·번호·SSO 계정을 받기 전(인증번호를 보내기 전)과 활성화할 때 다시 묻는다. 이미 있는 계정의
+  로그인과 관리자의 활성화(`activateUserByAdmin`)에는 묻지 않는다. `canSso`는 가입과 로그인 모두에 적용되고 관리자 로그인은
+  `setAdminSsoPolicy`를 따른다.
 - 인증된 이메일은 두 가지다. accountId가 주소이고 email·google·kakao·naver·apple·facebook verify 중 하나가 있으면 그
   accountId(`Verify.provesEmail`)이고, 가입한 뒤에 인증번호로 증명한 주소(`verifiedEmails`, 소문자)가 더해진다
   (`listVerifiedEmails`). password만으로는 주소를 증명하지 않는다.
