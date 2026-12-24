@@ -15,6 +15,7 @@ import {
 } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
+import { readPageCookies, writePageCookie } from "../common/pageStorage";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { serverKeyOf } from "./serverOrigin";
 import { secretStorage } from "./storage";
@@ -78,7 +79,7 @@ export const cookieJar = (): CookieJar => {
         .map(([name, value]) => `${name}=${value}`)
         .join("; "),
     );
-  return CookieJar.parse(document.cookie);
+  return CookieJar.parse(readPageCookies());
 };
 
 /** Names held exactly once; a duplicated name is left out. */
@@ -101,8 +102,7 @@ export const setCookie = (
   const pathAttr = path ? `; path=${path}` : "";
   const maxAgeAttr = seconds !== undefined ? `; Max-Age=${seconds}` : "";
   const secureAttr = secure ? "; Secure" : "";
-  // eslint-disable-next-line unicorn/no-document-cookie -- Akan auth helpers intentionally manage browser cookies.
-  document.cookie = `${key}=${cookieValue}${pathAttr}${maxAgeAttr}; SameSite=${sameSite}${secureAttr}`;
+  writePageCookie(`${key}=${cookieValue}${pathAttr}${maxAgeAttr}; SameSite=${sameSite}${secureAttr}`);
 };
 
 /** `undefined` for a name held more than once, as for one never set. */
@@ -118,8 +118,7 @@ export const removeCookie = (key: string, options: { path: string } = { path: "/
   }
   //? A browser drops a `__Host-` / `__Secure-` write without Secure, the deletion included.
   const secureAttr = /^__(Host|Secure)-/.test(key) ? " Secure;" : "";
-  // eslint-disable-next-line unicorn/no-document-cookie -- Akan auth helpers intentionally manage browser cookies.
-  document.cookie = `${key}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${options.path};${secureAttr}`;
+  writePageCookie(`${key}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${options.path};${secureAttr}`);
 };
 export const headers = (): Map<string, string> => {
   if (getEnv().side !== "server") return new Map();
@@ -244,8 +243,8 @@ interface InitAuthOption {
 
 const sweepDocumentCookies = (duplicates: SessionCookieDuplicate[]) => {
   const { hostname = "", pathname = "/" } = pageLocation() ?? {};
-  // eslint-disable-next-line unicorn/no-document-cookie -- only a Set-Cookie naming the parent Domain deletes its copy.
-  for (const entry of SessionCookies.sweepOf(duplicates, hostname, pathname)) document.cookie = entry;
+  //? Only a Set-Cookie naming the parent Domain deletes its copy.
+  for (const entry of SessionCookies.sweepOf(duplicates, hostname, pathname)) writePageCookie(entry);
 };
 
 // `null` when copies of the session cookie outlive the sweep: a host-only copy cannot be told from a planted one.

@@ -1,6 +1,7 @@
 import { breakpointAt, type InsetBreakpoint, ShellState } from "akanjs/client";
 import { type Account, getDefaultAccount } from "akanjs/fetch";
 import type { SignalType } from "akanjs/signal";
+import { pageStorage } from "../common/pageStorage";
 import { ShellMirror } from "./shellMirror";
 import { store } from "./store";
 import { StoreRegistry } from "./storeRegistry";
@@ -29,7 +30,7 @@ export class BaseStore extends store("base" as const, () => ({
 })) {
   setDevMode(value: boolean) {
     this.set({ devMode: value });
-    localStorage.setItem("devMode", value.toString());
+    pageStorage("localStorage")?.setItem("devMode", value.toString());
   }
   setWindowSize() {
     if (typeof window === "undefined") return;
