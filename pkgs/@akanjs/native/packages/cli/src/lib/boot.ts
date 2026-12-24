@@ -10,7 +10,7 @@ import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
 import { VERSION } from "../../../core/src/version.ts";
 import { resolveAcl } from "./acl.ts";
 import { nativeApi, nativeApiHash, writeBundleInfo } from "./compat.ts";
-import { type NativePlatform, pluginDecls } from "./native-plugins.ts";
+import { type NativePlatform, pageDecls, pluginDecls } from "./native-plugins.ts";
 import type { BuildContext } from "./prepare.ts";
 import type { Project, ResolvedConfig } from "./project.ts";
 
@@ -46,7 +46,7 @@ export function makeBoot(
     runtimeVersion: runtimeVersion(),
     dev,
     app: { id: config.app.id, name: config.app.name, version: config.app.version, build: config.app.build },
-    plugins,
+    plugins: project ? pageDecls(plugins, project.plugins, platform) : plugins,
     ...(acl ? { acl } : {}),
     ...(project && platform !== "web"
       ? { nativeApi: nativeApiHash(nativeApi(project, platform, plugins, acl, runtimeVersion())) }

@@ -137,7 +137,7 @@ export declare const useCamera: ({ promptLabels }?: {
     }) => Promise<undefined | {
         dataUrl: string;
     }[]>;
-    checkPermission: () => Promise<"denied" | "granted" | "prompt">;
+    checkPermission: () => Promise<"denied" | "granted" | "prompt" | "prompt-with-rationale">;
 };
 
 export declare const useDebounce: <Args extends unknown[], Return>(callback: (...args: Args) => Return, wait?: number) => (...args: Args) => void;
@@ -262,7 +262,7 @@ interface PageToolOptions {
     onSelect: (page: number) => void;
 }
 
-type PermissionState = "denied" | "granted" | "prompt";
+type PermissionState = "denied" | "granted" | "prompt" | "prompt-with-rationale";
 
 interface ScreenScopeOptions {
     id: string;

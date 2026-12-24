@@ -147,9 +147,9 @@ By name — native.plugins
 
   - keyboard: Reports the keyboard height so the screen can move with it.
 
-  - preferences: On-device storage, where the sign-in token is kept.
+  - preferences: On-device storage for settings, not for secrets.
 
-  - secure-storage: The keychain or keystore, for secrets.
+  - secure-storage: The keychain or keystore, for secrets. The sign-in token is kept here.
 
   - browser · opener: Opens a page in an in-app browser, or a link in the system.
 

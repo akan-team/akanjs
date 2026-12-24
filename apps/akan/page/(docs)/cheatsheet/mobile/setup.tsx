@@ -379,16 +379,16 @@ export default page()
           {
             name: "preferences",
             desc: l.trans({
-              en: "On-device storage, where the sign-in token is kept.",
-              ko: "기기 저장소이며, 로그인 토큰을 여기에 둡니다.",
+              en: "On-device storage for settings, not for secrets.",
+              ko: "설정값을 두는 기기 저장소입니다. 비밀 값은 두지 않습니다.",
             }),
             marks: base,
           },
           {
             name: "secure-storage",
             desc: l.trans({
-              en: "The keychain or keystore, for secrets.",
-              ko: "비밀 값을 두는 키체인·키스토어입니다.",
+              en: "The keychain or keystore, for secrets. The sign-in token is kept here.",
+              ko: "비밀 값을 두는 키체인·키스토어입니다. 로그인 토큰을 여기에 둡니다.",
             }),
             marks: base,
           },

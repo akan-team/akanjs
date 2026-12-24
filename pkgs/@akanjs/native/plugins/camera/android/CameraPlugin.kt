@@ -24,7 +24,6 @@ import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeVoidReply
 import java.io.File
-import org.json.JSONObject
 
 /**
  * Photo capture without androidx FileProvider (docs/research/android.md §2.8):
@@ -48,23 +47,16 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
     }
 
     override fun checkPermission(reply: AkanNativeReply<CameraCheckPermissionResult>) =
-        resolvePermission(reply, if (declaresCamera) context.permissionState(Manifest.permission.CAMERA) else "granted") {
-            CameraCheckPermissionResult(camera = it)
-        }
+        reply.resolve(CameraCheckPermissionResult(camera = if (declaresCamera) permission() else CameraPermissionState.GRANTED))
 
     override fun requestPermission(reply: AkanNativeReply<CameraRequestPermissionResult>) = withCameraPermission { granted ->
-        resolvePermission(reply, if (granted) "granted" else context.permissionState(Manifest.permission.CAMERA)) {
-            CameraRequestPermissionResult(camera = it)
-        }
+        reply.resolve(CameraRequestPermissionResult(camera = if (granted) CameraPermissionState.GRANTED else permission()))
     }
 
-    /**
-     * permissionState may also answer "prompt-with-rationale" (plugins.md C1), which the spec's
-     * PermissionState does not list: that one still goes out as the plain string.
-     */
-    private fun <T> resolvePermission(reply: AkanNativeReply<T>, state: String, result: (CameraPermissionState) -> T) {
-        val known = CameraPermissionState.entries.firstOrNull { it.json == state }
-        if (known != null) reply.resolve(result(known)) else reply.call.resolve(JSONObject().put("camera", state))
+    /** context.permissionState answers with one of the four AkanNativePermission strings. */
+    private fun permission(): CameraPermissionState {
+        val state = context.permissionState(Manifest.permission.CAMERA)
+        return CameraPermissionState.entries.first { it.json == state }
     }
 
     /**
@@ -128,7 +120,7 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
                     try {
                         val result = photo(normalized(file, "image/jpeg", out), "image/jpeg")
                         context.runOnMain { done { resolve(result) } }
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) { // OutOfMemoryError too, here and below: it would end the app
                         Log.e("AkanNative", "encoding the photo failed", e)
                         context.runOnMain { done { reject(AkanNativeErrorCode.INTERNAL, e.toString()) } }
                     }
@@ -195,7 +187,7 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
                     val jpeg = normalized(file, mime, out)
                     val result = photo(jpeg, if (jpeg == file) mime else "image/jpeg")
                     context.runOnMain { done { resolve(result) } }
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     Log.e("AkanNative", "copying the picked photo failed", e)
                     context.runOnMain { done { reject(AkanNativeErrorCode.INTERNAL, e.toString()) } }
                 }
@@ -225,7 +217,7 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
                     try {
                         for ((i, uri) in uris.take(limit).withIndex()) photos.add(copyToCache(uri, "PICK_${System.currentTimeMillis()}_$i", out))
                         context.runOnMain { busy = false; reply.resolve(CameraPickImagesResult(photos = photos)) }
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
                         Log.e("AkanNative", "copying the picked photos failed", e)
                         context.runOnMain { busy = false; reply.reject(AkanNativeErrorCode.INTERNAL, e.toString()) }
                     }

@@ -10,7 +10,7 @@ import com.google.firebase.messaging.RemoteMessage
  */
 class AkanNativeMessagingService : FirebaseMessagingService() {
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun onNewToken(token: String) = PushPlugin.Router.token(token)
+    override fun onNewToken(token: String) = PushPlugin.Router.token(this, token)
 
     /** Data messages always; notification messages only while the app is in front (Firebase shows them otherwise). */
     override fun onMessageReceived(message: RemoteMessage) = PushPlugin.Router.message(this, message)

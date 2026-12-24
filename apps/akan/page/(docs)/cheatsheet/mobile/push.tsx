@@ -580,14 +580,15 @@ export default page()
           <>
             <strong>Click routing.</strong> Send a <code>url</code> and a tap opens it through the CSR router. In a
             native shell the framework routes it from boot, the tap that launched the app included; in a browser the
-            service worker hands it to the open tab. Only a path inside the app is followed.
+            service worker hands it to the open tab. Only a path inside the app is followed, once, and the page checks
+            it like a link&apos;s.
           </>
         ),
         ko: (
           <>
             <strong>클릭 라우팅.</strong> <code>url</code>을 보내면 탭했을 때 CSR router로 그 경로를 엽니다. 네이티브
             셸에서는 앱을 띄운 탭까지 포함해 프레임워크가 부팅 때부터 라우팅하고, 브라우저에서는 서비스 워커가 열린 탭에
-            넘깁니다. 앱 안의 경로만 따라갑니다.
+            넘깁니다. 앱 안의 경로만 한 번 따라가며, 페이지는 이 경로를 링크로 들어온 경로처럼 확인해야 합니다.
           </>
         ),
       }),

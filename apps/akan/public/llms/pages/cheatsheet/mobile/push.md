@@ -248,7 +248,7 @@ Method
 
 **Built-in storage.** With `libs/shared`, `st.do.registerPushToken(pushToken)` stores it on the signed-in user. The next section shows where.
 
-**Click routing.** Send a `url` and a tap opens it through the CSR router. In a native shell the framework routes it from boot, the tap that launched the app included; in a browser the service worker hands it to the open tab. Only a path inside the app is followed.
+**Click routing.** Send a `url` and a tap opens it through the CSR router. In a native shell the framework routes it from boot, the tap that launched the app included; in a browser the service worker hands it to the open tab. Only a path inside the app is followed, once, and the page checks it like a link's.
 
 Where Tokens Live
 

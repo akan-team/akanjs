@@ -10,6 +10,7 @@
     "sources": ["ios/*.swift"],
     "class": "AppPlugin",
     "methods": ["getInfo", "getLaunchUrl", "exit", "minimize"],
+    "unsupported": ["exit", "minimize"],
     "events": ["urlOpen", "backButton"]
   },
   "android": {

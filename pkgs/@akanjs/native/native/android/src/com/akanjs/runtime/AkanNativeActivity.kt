@@ -68,6 +68,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
     private val restoredResults = HashMap<Int, Pair<String, String>>()
     private val permissionResults = HashMap<Int, (Map<String, Boolean>) -> Unit>()
     private var nextRequest = 1000
+    /** The intent a restored activity came with; onNewIntent brings the others. */
+    private var restoredIntent: Intent? = null
 
     /** Read by init.js requests on the WebView's IO thread (initScript). */
     @Volatile private var currentInsets = AkanNativeInsets(0f, 0f, 0f, 0f, false, 0f)
@@ -99,6 +101,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         imeResize = shell.optString("keyboardResize", "resize") != "none" // O6-1: before the page runs
         AkanNativeExternal.extra = shell.optJSONArray("externalSchemes")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
         restorePending(savedInstanceState)
+        if (savedInstanceState != null) restoredIntent = intent
 
         // A WebView too old to parse the page shows a white screen; say what to do instead.
         val chromium = webViewMajor()
@@ -340,6 +343,13 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
     private val bootJson by lazy { readAsset("akan-native/boot.json").trim() }
 
+    /** boot.json for the page: without the plugins that need a newer Android, so `isSupported()` is false for them. */
+    private val pageBoot by lazy {
+        val missing = AkanNativeGeneratedPlugins.all.map { it.first }.filter { bridge.plugin(it) is AkanNativeUnsupportedPlugin }
+        if (missing.isEmpty()) bootJson
+        else JSONObject(bootJson).apply { for (id in missing) optJSONObject("plugins")?.remove(id) }.toString()
+    }
+
     /** INIT_PREFIX + boot.json + "," + env + ");" (architecture §3.1). Dev builds accept env overrides. */
     private fun initScript(): String {
         // A downloaded bundle brings the env it was published with (UP-2).
@@ -361,7 +371,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         val engine = "window.__AKAN_NATIVE__.origin=\"${AkanNativeAssetServer.ORIGIN}\";window.__AKAN_NATIVE__.engine=\"android-webview\";window.__AKAN_NATIVE__.engineVersion=$version;\n"
         val keyboard = if (imeResize) "" else "window.__AKAN_NATIVE__.keyboardAvoidance=\"page\";\n"
         // A new document starts with the current safe area (N14); later changes are pushed.
-        return INIT_PREFIX + AkanNativeBridge.jsSafe(bootJson) + "," + AkanNativeBridge.jsSafe(env) + INIT_SUFFIX + engine + keyboard + cssInsets(currentInsets)
+        return INIT_PREFIX + AkanNativeBridge.jsSafe(pageBoot) + "," + AkanNativeBridge.jsSafe(env) + INIT_SUFFIX + engine + keyboard + cssInsets(currentInsets)
     }
 
     private fun readAsset(path: String): String = assets.open(path).bufferedReader().use { it.readText() }
@@ -804,6 +814,9 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
     override fun registerFile(file: File, mime: String): JSONObject = bridge.registerFile(file, mime)
 
     override fun file(id: String): Pair<File, String>? = bridge.file(id)
+
+    override fun isReplay(intent: Intent): Boolean =
+        intent === restoredIntent || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
 
     override fun captureTarget(name: String): Pair<File, Uri> = AkanNativeFileProvider.target(this, name)
 

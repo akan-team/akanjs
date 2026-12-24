@@ -9,6 +9,7 @@
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "WidgetPlugin",
+    "unsupported": ["requestPin"],
     "frameworks": ["WidgetKit"],
     "privacyApis": {
       "UserDefaults": ["1C8F.1"]
@@ -17,6 +18,7 @@
   "android": {
     "sources": ["android/*.kt"],
     "class": "com.akanjs.plugins.widget.WidgetPlugin",
+    "unsupported": ["setControl"],
     "res": "android/res"
   }
 }

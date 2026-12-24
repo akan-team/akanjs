@@ -39,6 +39,24 @@ export function pluginDecls(plugins: ResolvedPlugin[], platform: NativePlatform)
   return decls;
 }
 
+/** What the page is told: the declarations without the methods a phone only refuses (`unsupported` in its entry). */
+export function pageDecls(
+  decls: Record<string, PluginDecl>,
+  plugins: ResolvedPlugin[],
+  platform: Platform,
+): Record<string, PluginDecl> {
+  if (platform !== "ios" && platform !== "android") return decls;
+  const told = { ...decls };
+  for (const { manifest } of plugins) {
+    const entry = manifest[platform];
+    const decl = decls[manifest.id];
+    if (!decl || decl === "web" || typeof entry !== "object" || !entry?.unsupported) continue;
+    const { unsupported } = entry;
+    told[manifest.id] = { ...decl, methods: decl.methods.filter((m) => !unsupported.includes(m)) };
+  }
+  return told;
+}
+
 /**
  * A desktop module against its manifest: the page is told the methods and events of the manifest
  * (or its `desktop` subset), and the host answers NOT_FOUND for any the module lacks: a `$listen`
