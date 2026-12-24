@@ -42,6 +42,29 @@ describe("GraphClientEntryDiscovery", () => {
     return (name: string) => path.join(dir, name);
   };
 
+  test("what only a branch for the phone app draws is no entry of a page, and what stands beside it stays one", async () => {
+    const file = await tempDir();
+    await Bun.write(
+      file("S.tsx"),
+      [
+        'import "./Aside";',
+        'import { Phone } from "./Phone";',
+        'import { Web } from "./Web";',
+        'import { Both } from "./Both";',
+        "export const S = () => {",
+        '  if (process.env.AKAN_PUBLIC_RENDER_ENV !== "ssr") return <Phone><Both /></Phone>;',
+        "  return <Web><Both /></Web>;",
+        "};",
+      ].join("\n"),
+    );
+    for (const name of ["Aside", "Phone", "Web", "Both"])
+      await Bun.write(file(`${name}.tsx`), `"use client";\nexport const ${name} = () => null;\n`);
+    const discovery = new GraphClientEntryDiscovery({ barrelImports: [] }, (async () => null) as never);
+    expect(await discovery.discover([file("S.tsx")])).toEqual(
+      ["Aside", "Both", "Web"].map((name) => file(`${name}.tsx`)),
+    );
+  });
+
   test("an entry moved into a folder, or to another extension, is found once the move is invalidated", async () => {
     const file = await tempDir();
     await Bun.write(file("S.tsx"), 'import "./ui/Chart";\nimport "./ui/Card";\n');

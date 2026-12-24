@@ -1,4 +1,5 @@
 import { AkanError } from "../../base/akanError";
+import { RedirectCircle } from "../../client/redirectCircle";
 import {
   AKAN_RSC_IMPORT_MAP_HEADER,
   AKAN_RSC_NOT_FOUND_HEADER,
@@ -9,7 +10,7 @@ import {
   readAkanRscPatchMetadataResponseHeaders,
 } from "../shared/routeState";
 import type { RscSilence } from "./rscBody";
-import { RscFetchFailed } from "./rscMoveErrors";
+import { redirectCircleAt, RscFetchFailed } from "./rscMoveErrors";
 
 export type RscClientFetchResponseResult =
   | { type: "response"; response: Response; notFound?: boolean }
@@ -111,7 +112,11 @@ export async function fetchRscNavigationResponse(
     const statusHeader = response.headers.get("X-Akan-Redirect-Status");
     const status = statusHeader ? Number(statusHeader) : undefined;
     const replace = method !== "push" && (options.replaceOnRedirect?.() ?? true);
-    if (shouldApplyNavigation()) await options.navigate?.(redirect, { replace, scrollToTop: true });
+    if (shouldApplyNavigation()) {
+      RedirectCircle.sentOn();
+      if (RedirectCircle.ends()) throw redirectCircleAt(href);
+      await options.navigate?.(redirect, { replace, scrollToTop: true });
+    }
     return { type: "redirected", status };
   }
   if (response.status === 404) {

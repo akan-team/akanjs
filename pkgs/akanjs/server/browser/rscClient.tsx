@@ -106,12 +106,12 @@ function createRscThenable(rows: FlightRowPass, ...onLineRows: FlightLineRowHand
 RscDocumentLoad.watchRestore();
 
 function navigateAfterRscRedirect(target: string, replace = true): void {
-  const error = new RscRedirectNavigationStarted(target);
   const navigate = globalThis.__AKAN_RSC_NAVIGATE__;
   if (!navigate) {
-    RscDocumentLoad.start(target, replace, error);
+    RscDocumentLoad.start(target, replace, new RscRedirectNavigationStarted(target));
     return;
   }
+  if (RscEmptiedPage.endsCircle(target, replace)) return;
   void navigate(target, { replace, scrollToTop: true }).catch((navError) => {
     if (RscFetchFailed.isUnanswered(navError)) refreshRetry.failed();
     else RscDocumentLoad.start(target, replace, navError);
@@ -614,14 +614,13 @@ function installNavigate(
     caches.prefetches.prune();
     const navId = supersedeForPageNavigation();
     const signal = requestSignalOf(navId, target);
-    const pending = beginMove(target, renderedHref, options);
+    const pending = beginMove(target, renderedHref, options, supersedeKeepingPage);
     const line = moveLineOf(pending, navId);
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
     let endsPending = true;
     //? A redirect replaces the entry this navigation is on, which a push does not write until its page commits.
-    let ownsEntry = !!options.replace;
     let replay: RscThenable | undefined;
-    const replaceOnRedirect = () => ownsEntry;
+    const replaceOnRedirect = () => !pending.drop;
     const scrollY = options.scrollY ?? ((options.scrollToTop ?? true) ? 0 : undefined);
     const hash = options.scrollY === undefined ? new URL(target).hash : "";
     const requestScroll = scrollY === undefined ? undefined : () => setScrollRequest({ scrollY, hash });
@@ -717,10 +716,7 @@ function installNavigate(
           endsPending = false;
           line.drawnWith(node.thenable);
         },
-        updateHistory: () => {
-          commitHistory(target, options.replace);
-          ownsEntry = true;
-        },
+        updateHistory: () => commitHistory(target, options.replace),
         requestScroll,
         navId,
         getCurrentNavId: () => navigationSeq,
@@ -782,7 +778,7 @@ window.addEventListener("popstate", (event) => {
 window.addEventListener("unhandledrejection", (event) => loadDocumentForLazyChunkFailure(event.reason));
 const reportPageError = pageErrorReporter(() => currentRouterState?.routeId ?? null);
 const rootOptions = isBuildBundle()
-  ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError, RscEmptiedPage.recover)
+  ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError, RscEmptiedPage.onEmptied)
   : undefined;
 const hydrate = () => {
   for (const tag of document.head.querySelectorAll("script[data-akan-boot]")) tag.remove();

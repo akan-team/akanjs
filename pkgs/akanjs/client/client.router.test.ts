@@ -1762,6 +1762,44 @@ describe("router navigation guards", () => {
     expect(asked).toHaveLength(2);
   });
 
+  test("a browser back from a page that has not come gives that page up, and asks no guard about it", async () => {
+    envState.side = "client";
+    const session = installSessionHistory("/en/admin/list");
+    const router = await ssrRouter([]);
+    const { PendingNavigation } = await import("./pendingNavigation");
+    router.push("/doc/1");
+    let asks = 0;
+    router.addNavigationGuard(() => {
+      asks += 1;
+      return false;
+    });
+    const pending = PendingNavigation.begin("https://example.test/en/admin/doc/2");
+    pending.drop = () => PendingNavigation.end(pending);
+
+    session.browserBack();
+    await session.settle();
+    expect(PendingNavigation.target()).toBeNull();
+    expect([session.at(), session.shown, asks]).toEqual(["/en/admin/doc/1", [], 0]);
+  });
+
+  test("a move the app makes to an entry of its own, back to the page on screen, asks no guard", async () => {
+    envState.side = "client";
+    const session = installSessionHistory("/en/admin/list");
+    const router = await ssrRouter([]);
+    const { csrLocation } = await import("./csrLocation");
+    router.push("/doc/1");
+    session.browserBack();
+    let asks = 0;
+    router.addNavigationGuard(() => {
+      asks += 1;
+      return false;
+    });
+
+    csrLocation.go(1);
+    await session.settle();
+    expect([session.at(), session.shown, asks]).toEqual(["/en/admin/doc/1", ["/en/admin/list", "/en/admin/doc/1"], 0]);
+  });
+
   test("a guard is told a browser back from a browser forward", async () => {
     envState.side = "client";
     const session = installSessionHistory("/en/admin/list");

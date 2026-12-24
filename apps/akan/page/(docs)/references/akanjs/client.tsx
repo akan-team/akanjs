@@ -191,8 +191,8 @@ export default page()
       {
         name: "redirect(href, { method, status, external })",
         desc: l.trans({
-          en: "On the server, answers with a redirect (307 by default). In the browser, navigates. A URL on another origin goes to the index path instead unless `external: true`.",
-          ko: "서버에서는 redirect로 응답하고(기본 307), 브라우저에서는 그냥 이동합니다. 다른 origin의 URL은 `external: true`가 없으면 대신 index 경로로 갑니다.",
+          en: "On the server, answers with a redirect (307 by default). In the browser, navigates: a guard's or a render's first one counts, and 20 in a row that end nowhere show an error page. A URL on another origin goes to the index path instead unless `external: true`.",
+          ko: "서버에서는 redirect로 응답하고(기본 307), 브라우저에서는 이동합니다. 이때 guard나 render가 처음 부른 것만 유효하며, 20번을 이어 가도 끝나지 않으면 오류 화면을 보여 줍니다. 다른 origin의 URL은 `external: true`가 없으면 대신 index 경로로 갑니다.",
         }),
       },
       {

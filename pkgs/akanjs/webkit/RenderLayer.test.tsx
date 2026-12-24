@@ -18,6 +18,7 @@ import { sessionIdentity } from "../client/sessionIdentity";
 import { CsrGuards } from "./CsrGuards";
 import { CsrRefresh } from "./csrRefresh";
 import { RenderLayer } from "./RenderLayer";
+import { RouteRun } from "./RouteRun";
 
 class UnreachableErr extends Error {
   readonly error = "base.error.serverUnreachable";
@@ -69,6 +70,7 @@ const routerOf = () => {
     type: "csr",
     lang: "en",
     router: {
+      ...RouteRun.routerHooks,
       push: () => undefined,
       replace: (href) => void replaced.push(href),
       back: () => undefined,
@@ -295,6 +297,7 @@ describe("RenderLayer", () => {
       type: "csr",
       lang: "en",
       router: {
+        ...RouteRun.routerHooks,
         push: () => undefined,
         replace: (href) => void replaced.push(href),
         back: () => undefined,
@@ -359,6 +362,7 @@ describe("RenderLayer", () => {
       type: "csr",
       lang: "en",
       router: {
+        ...RouteRun.routerHooks,
         push: () => undefined,
         replace: (href) => void replaced.push(href),
         back: () => undefined,
@@ -413,6 +417,7 @@ describe("RenderLayer", () => {
       type: "csr",
       lang: "en",
       router: {
+        ...RouteRun.routerHooks,
         push: () => undefined,
         replace: (href) => void replaced.push(href),
         back: () => undefined,
@@ -466,6 +471,7 @@ describe("RenderLayer", () => {
       type: "csr",
       lang: "en",
       router: {
+        ...RouteRun.routerHooks,
         push: () => undefined,
         replace: (href) => void replaced.push(href),
         back: () => undefined,
@@ -1032,6 +1038,34 @@ describe("RenderLayer", () => {
 
     await refreshAt({ path: "/anywhere", renderRootLayouts: [shell], renderLayouts: [], renderPage: null } as never);
     expect(container.textContent).toBe("shell 2");
+  });
+
+  test("a root layout that redirects on a refresh leaves the app standing, and draws again at the next", async () => {
+    const replaced = routerOf();
+    let isSignedIn = true;
+    let runs = 0;
+    const shell = layoutOf(({ children }) => {
+      runs += 1;
+      if (!isSignedIn) return router.redirect("/signin");
+      return (
+        <div>
+          shell {runs}
+          {children}
+        </div>
+      );
+    }, true);
+    const pathRoute = { path: "/anywhere", renderRootLayouts: [shell], renderLayouts: [], renderPage: null } as never;
+    const container = await mount([shell]);
+    await settle();
+
+    isSignedIn = false;
+    await refreshAt(pathRoute);
+    await settle();
+    expect([container.textContent, runs]).toEqual(["shell 1", 2]);
+    isSignedIn = true;
+    await refreshAt(pathRoute);
+    expect(container.textContent).toBe("shell 3");
+    expect(replaced).toHaveLength(1);
   });
 
   test("a page-only refresh reruns the page under the layouts it leaves as drawn, and a whole one reruns both", async () => {

@@ -1,4 +1,5 @@
 import { AkanError } from "../../base/akanError";
+import { RedirectCircle } from "../../client/redirectCircle";
 
 export class RscRedirectNavigationStarted extends AkanError<"rscRedirectStarted"> {
   constructor(readonly location: string) {
@@ -58,3 +59,9 @@ export class RscRouteNotFound extends AkanError<"routeNotFound"> {
     this.name = "RscRouteNotFound";
   }
 }
+
+export const redirectCircleAt = (href: string) =>
+  new AkanError(
+    "redirectCircle",
+    `[rscClient] ${href} was not opened: ${RedirectCircle.limit} pages in a row redirected, each to the next`,
+  );

@@ -27,12 +27,13 @@ interface Recorder {
   reads: Map<string, BootRead>;
   pendingNum: number;
   quietTimer?: ReturnType<typeof setTimeout>;
-  capTimer: ReturnType<typeof setTimeout>;
+  capTimer?: ReturnType<typeof setTimeout>;
   close: () => void;
 }
 
 interface BootReadsState {
   early: Map<string, EarlyRead>;
+  dropTimer?: ReturnType<typeof setTimeout>;
   //? Set when the app's own boot reaches its requests: a replay that had not left by then has no head start to give.
   isLate: boolean;
   recorder: Recorder | null;
@@ -53,8 +54,10 @@ export class BootReads {
   static readonly #quietTicks = 6;
   static readonly #tickMs = 100;
   static readonly #recordCapMs = 10_000;
-  //? Past this an early response is older than a request made now could explain, and its connection is let go.
+  //? Past this after the app has started, a response no request took is one no page will ask for.
   static readonly #heldMs = 10_000;
+  //? For a start that never ends: its early responses may hold every connection the page has to its server.
+  static readonly #heldAtMostMs = 60_000;
   static readonly #timeClaims = new Set(["iat", "exp", "nbf", "jti"]);
 
   static #state(): BootReadsState {
@@ -69,8 +72,8 @@ export class BootReads {
 
   /** Puts it where `HttpClient` and `bootCsr` find it; the page's first script calls this, and nothing else holds it. */
   static install() {
-    const { take, sent, drop, forget, record } = BootReads;
-    EarlyReadsSlot.set({ take, sent, drop, forget, record });
+    const { take, sent, drop, forget, record, booted } = BootReads;
+    EarlyReadsSlot.set({ take, sent, drop, forget, record, booted });
   }
 
   //? The claims without the ones a refreshed token changes, hashed: the record names an account and holds none of it.
@@ -111,7 +114,22 @@ export class BootReads {
       response.catch(() => undefined);
       state.early.set(BootReads.#keyOf(url, sent), { response, controller });
     }
-    if (state.early.size) setTimeout(BootReads.drop, BootReads.#heldMs);
+    if (state.early.size) BootReads.#dropAfter(BootReads.#heldAtMostMs);
+  }
+
+  //? Counted from here, not from when the reads were sent: a slow phone needs longer than that to run the bundle, and
+  //? it is the one that can least afford to ask for everything twice.
+  /** The app's start is over, and its pages ask from now on. */
+  static booted() {
+    const { early, recorder } = BootReads.#state();
+    if (early.size) BootReads.#dropAfter(BootReads.#heldMs);
+    if (recorder) recorder.capTimer ??= setTimeout(recorder.close, BootReads.#recordCapMs);
+  }
+
+  static #dropAfter(ms: number) {
+    const state = BootReads.#state();
+    clearTimeout(state.dropTimer);
+    state.dropTimer = setTimeout(BootReads.drop, ms);
   }
 
   /** The response already on its way for this GET, once: `null` when none was sent early for it. */
@@ -165,7 +183,6 @@ export class BootReads {
       authorization: jwt ? `Bearer ${jwt}` : null,
       reads: new Map(),
       pendingNum: 0,
-      capTimer: setTimeout(close, BootReads.#recordCapMs),
       close,
     };
     state.recorder = recorder;

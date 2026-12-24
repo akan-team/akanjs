@@ -1,13 +1,16 @@
 import "../../test/registerDom";
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { NavigationGuards } from "../../client/navigationGuards";
 import { PendingNavigation } from "../../client/pendingNavigation";
+import { RedirectCircle } from "../../client/redirectCircle";
 import { router } from "../../client/router";
+import { RouterHistory } from "../../client/routerHistory";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { Translator } from "../../client/translator";
 import { StaleReads } from "../../fetch/staleReads";
@@ -182,7 +185,17 @@ beforeAll(async () => {
     await import("./rscClient");
   });
   await waitFor(() => !!globalThis.__AKAN_RSC_NAVIGATE__);
+  const guards = new NavigationGuards();
+  new RouterHistory({
+    guards,
+    asks: () => false,
+    routeShown: (href) => href,
+    landedBack: () => undefined,
+  }).ensureState();
 });
+
+//? The visitor's own press, which ends any round of redirects counted so far.
+beforeEach(() => void window.dispatchEvent(new Event("pointerdown")));
 
 describe("rscClient history", () => {
   test("a shallow entry whose render a same-path push replaced renders again when history returns to it", async () => {
@@ -243,6 +256,53 @@ describe("rscClient overtaken navigation", () => {
 
     expect(window.location.pathname).toBe("/thread/2");
     expect(shown()).toBe("/thread/2");
+  });
+
+  test("Back before a pushed page has come drops the push and leaves the page it was pressed on where it stands", async () => {
+    await navigate("/quay/1");
+    await navigate("/quay/2");
+    const entries = window.history.length;
+    const { held, respond } = heldUntilReleased("/quay/3");
+    served.set("/quay/3", respond);
+    await act(async () => {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/quay/3");
+      await sleep(10);
+    });
+    const fetchedBefore = fetched.length;
+
+    await act(async () => {
+      window.history.back();
+      await sleep(30);
+    });
+    expect(window.location.pathname).toBe("/quay/2");
+    expect(PendingNavigation.target()).toBeNull();
+    await act(async () => {
+      held.release();
+      await sleep(30);
+    });
+    expect(signalOf("/quay/3")?.aborted).toBe(true);
+
+    expect([window.location.pathname, shown()]).toEqual(["/quay/2", "/quay/2"]);
+    expect(window.history.length).toBe(entries);
+    expect(fetched).toHaveLength(fetchedBefore);
+    await back("/quay/1");
+    expect(window.location.pathname).toBe("/quay/1");
+  });
+
+  test("Back while a replace or another Back loads still goes back", async () => {
+    await navigate("/lane/1");
+    await navigate("/lane/2");
+    await navigate("/lane/3");
+    const { held, respond } = heldUntilReleased("/lane/other");
+    served.set("/lane/other", respond);
+    await act(async () => {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/lane/other", { replace: true });
+      await sleep(10);
+    });
+
+    await back("/lane/2");
+    held.release();
+    expect([window.location.pathname, shown()]).toEqual(["/lane/2", "/lane/2"]);
   });
 
   test("a navigation overtaken before its page commits has its request cut once its headers are in", async () => {
@@ -541,6 +601,35 @@ describe("rscClient redirect", () => {
     expect(window.history.length).toBe(entries + 1);
     await back("/porch");
     expect(window.location.pathname).toBe("/porch");
+  });
+
+  test("pages that redirect to each other for ever end in one document load, and inside their streams in a notice", async () => {
+    const loads: string[] = [];
+    const spies = [
+      spyOn(window.location, "replace").mockImplementation((href) => void loads.push(String(href))),
+      spyOn(window.location, "assign").mockImplementation((href) => void loads.push(String(href))),
+      spyOn(console, "warn").mockImplementation(() => undefined),
+    ];
+    const restored = () => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await navigate("/terrace");
+    served.set("/round-a", preStreamRedirectTo("/round-b"));
+    served.set("/round-b", preStreamRedirectTo("/round-a"));
+    await navigate("/round-a");
+    await waitFor(() => loads.length > 0);
+    expect(loads).toHaveLength(1);
+    expect(fetchCountOf("/round-a") + fetchCountOf("/round-b")).toBe(RedirectCircle.limit);
+    restored();
+    expect(shown()).toBe("/terrace");
+
+    window.dispatchEvent(new Event("pointerdown"));
+    served.set("/ring-a", redirectInFirstChunkTo("/ring-b"));
+    served.set("/ring-b", redirectInFirstChunkTo("/ring-a"));
+    await navigate("/ring-a");
+    await waitFor(() => loads.length > 1);
+    expect(loads).toHaveLength(2);
+    expect(fetchCountOf("/ring-a") + fetchCountOf("/ring-b")).toBe(RedirectCircle.limit);
+    restored();
+    for (const spy of spies) spy.mockRestore();
   });
 
   test("a push redirected in its stream before its page commits keeps the page it left one step back", async () => {

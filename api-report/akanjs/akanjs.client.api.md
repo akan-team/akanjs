@@ -70,6 +70,7 @@ export interface ContainerTransition {
 export type CsrContextType = RouteState & UseCsrTransition;
 
 export declare class CsrLocation {
+    constructor();
     view(href: string): void;
     get href(): string;
     get pathname(): string;
@@ -92,6 +93,8 @@ export declare class CsrLocation {
     replace(state: unknown, href?: string): void;
     static idxOf(state: unknown): number | undefined;
     onBack(listener: (idx: number) => void): void;
+    onPop(listener: (event: PopStateEvent) => void): void;
+    go(steps: number): void;
     leaving(moving: unknown): void;
     isLeaving(): boolean;
     back(): Promise<void>;
@@ -1055,6 +1058,8 @@ export interface RouterInstance {
     refresh: (options?: RefreshOptions) => void;
     canGoBack?: () => boolean;
     prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
+    noteMove?: () => void;
+    makeRedirect?: (href: string, options: RouteOptions, make: () => void) => void;
 }
 
 export interface RouterProps {

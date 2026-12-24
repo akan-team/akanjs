@@ -2,8 +2,11 @@ import "../../test/registerDom";
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { TransformStream } from "node:stream/web";
 import { act, type ComponentType } from "react";
+import { RedirectCircle } from "../../client/redirectCircle";
+import { TranslatorState } from "../../client/translatorState";
 import { lazy } from "../../webkit/lazy";
 import { chunkServedAgain, claimEmptiedPageReload } from "./rscClientChunks";
+import { RscEmptiedPage } from "./rscEmptiedPage";
 
 const origin = "http://localhost";
 const htmlOf = (main: unknown) =>
@@ -92,10 +95,52 @@ describe("rscClient page an uncaught error emptied because a script did not arri
     expect(reloadedAt).toEqual([]);
     await until(() => !!reloadedAt.length, 9_000);
 
-    expect(document.body?.textContent ?? "").toBe("");
+    expect(document.querySelector('body > [role="alert"] > p')?.textContent).toBe("This page could not be loaded.");
     expect(new Set(probes)).toEqual(new Set([late]));
     expect(reloadedAt).toEqual([`${origin}/blank`]);
   }, 20_000);
+});
+
+describe("RscEmptiedPage", () => {
+  test("a page emptied by an error of its own says so, in the page's language, and loads itself again when asked", async () => {
+    document.body.replaceChildren();
+    TranslatorState.get().activeLocale = "ko";
+    TranslatorState.get().langDictionaryMap.set("ko", {
+      base: { pageLoadFailed: "못 불러왔어요", retry: "다시 시도" },
+    });
+    RscEmptiedPage.onEmptied(new Error("render bug"));
+    await sleep(20);
+
+    const notice = document.querySelector<HTMLElement>('body > [role="alert"]');
+    expect(notice?.textContent).toBe("못 불러왔어요다시 시도");
+    expect(reloadedAt).toEqual([]);
+    notice?.querySelector("button")?.click();
+    expect(reloadedAt).toHaveLength(1);
+    window.dispatchEvent(new Event("popstate"));
+    expect(reloadedAt.length).toBeGreaterThan(1);
+  });
+});
+
+describe("RscEmptiedPage.endsCircle", () => {
+  test("loads the page as a document once in a tab, and says so when that goes round again", () => {
+    const loads: string[] = [];
+    const replace = spyOn(window.location, "replace").mockImplementation((href) => void loads.push(String(href)));
+    const goRound = () => {
+      window.dispatchEvent(new Event("pointerdown"));
+      for (let turn = 1; turn < RedirectCircle.limit; turn++)
+        expect(RscEmptiedPage.endsCircle("/round", true)).toBe(false);
+      expect(RscEmptiedPage.endsCircle("/round", true)).toBe(true);
+    };
+    document.body.replaceChildren();
+    goRound();
+    expect(loads).toEqual(["/round"]);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    goRound();
+    expect(loads).toEqual(["/round"]);
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    replace.mockRestore();
+  });
 });
 
 describe("chunkServedAgain", () => {

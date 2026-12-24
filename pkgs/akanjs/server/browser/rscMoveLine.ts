@@ -1,4 +1,5 @@
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
+import { RedirectCircle } from "../../client/redirectCircle";
 import { RscSilence } from "./rscBody";
 import { isBuildBundle } from "./rscClientChunks";
 import type { RscRefreshRetry } from "./rscRefreshRetry";
@@ -54,6 +55,7 @@ export class RscMoveLine {
 
   drawn() {
     this.#isDrawn = true;
+    RedirectCircle.drawn();
     if (this.#entryIdx !== null) this.#options.scroll.shownAt(this.#entryIdx);
     PendingNavigation.end(this.#pending);
   }

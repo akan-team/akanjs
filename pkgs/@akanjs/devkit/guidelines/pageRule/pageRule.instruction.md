@@ -8,8 +8,8 @@ What neither the `page` rule nor the `akan-page` skill says.
   page in front asks: a parked one, or the one under it during a swipe back, is drawn on its last verdict and asks
   again once in front. A guard that moves the router ends the chain and the page draws nothing; a refused or failed
   check runs again when its layer is retried.
-- In a CSR app `redirect` and `notFound` return; the server's throw. A guard's first one is made once it has ended or
-  after 3 s, no other: `return router.redirect(href)`.
+- In a CSR app `redirect` and `notFound` return; the server's throw. A guard's first one is made at once, no later
+  one: `return router.redirect(href)`.
 - Root layouts are drawn once for every page and are not gated themselves; their guards still run in each page's
   chain. `guard` is a stage only.
 - **Not found.** On the server a refusal's not-found keeps only the layouts above the refusing guard, and a path no page matches

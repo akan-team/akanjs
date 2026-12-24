@@ -24,6 +24,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { PendingNavigation } from "../client/pendingNavigation";
+import { RedirectCircle } from "../client/redirectCircle";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
@@ -51,6 +53,8 @@ interface RenderedRoute {
   record: ReturnType<typeof CsrFrameDump.track> | null;
   /** A redirect was issued while the render ran, or it failed as the visitor left, so what it drew is not the page. */
   redirected: boolean;
+  /** It draws nothing because the visitor left the page as it ran: in front again, the page is asked again. */
+  isEmptied: boolean;
   /** Settles with the run, or as it is passed over. */
   decided: Promise<void>;
   /** The location (entry and href) whose guards refused, so the layer drew nothing for it. */
@@ -135,6 +139,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
           result: null,
           record: null,
           redirected: true,
+          isEmptied: true,
           refusedAt: locationId,
           admittedKey: null,
         };
@@ -206,14 +211,24 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const isLoading =
     !!routeRender && !isSyncDrawn && !failure && !isRefusedHere && !drawn && (!value || !isAsyncRender || isRefused);
   useLayerReadiness(location?.entryId, isLoading);
+  const { isUnanswered, askAgain } = useUnanswered(isLoading && activity === "current", path);
+  const isEmptied = !!renderedRef.current?.isEmptied && (!renderedRef.current.refusedAt || isRefusedHere);
+  useEmptiedInFront(isEmptied && (activity === "current" || activity === "pending"), location?.entryId, () => {
+    if (renderedRef.current) renderedRef.current = { ...renderedRef.current, passedOver: true };
+    redraw();
+  });
+  const isDrawnInFront = activity === "current" && routeRender?.kind === "page" && !isLoading && !isRefusedHere;
+  useEffect(() => (isDrawnInFront ? RedirectCircle.drawn() : undefined), [isDrawnInFront, locationId]);
   if (!routeRender) return null;
   if (isSyncDrawn) return createElement(routeRender.render as never, { children, params, searchParams } as never);
-  if (failure)
+  if (failure || isUnanswered)
     return (
       <RenderFailure
-        error={failure.error}
+        error={failure?.error}
         onRetry={() => {
+          if (guarded && isUnanswered) CsrGuards.expire(guarded);
           renderedRef.current = null;
+          askAgain();
           redraw();
         }}
       />
@@ -331,22 +346,29 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       () => routeRender.render({ children: layerOutlet, params, searchParams } as never) ?? null,
     );
   const drawInStack = ({ entryId }: { entryId?: string }) => {
+    if (RedirectCircle.ends()) return Promise.reject(CsrGuards.circleAt(input.path));
     const layout = routeRender.kind === "page" ? undefined : routeRender.render;
     const departure = new CsrDeparture({ entryId, layout, isOnScreen: input.isOnScreen });
-    const drawn = drawAsync();
+    const drawn = departure.call(drawAsync);
     if (!isThenable(drawn)) return drawn;
+    //? A page that may have sent the visitor on and answered with nothing has nothing to draw where they stay: it is
+    //? asked again.
+    const endOf = async (hasDrawn: boolean) => {
+      const end = await departure.end();
+      return end === "here" && departure.mayHaveMoved && !hasDrawn ? "again" : end;
+    };
     return (drawn as Promise<ReactNode>).then(
       async (node) => {
-        if (!layout || !departure.hasMoved) return node;
-        const end = await departure.end();
+        if (!layout && isDrawing(node)) return node;
+        const end = await endOf(isDrawing(node));
         if (end === "again") return await passOver();
-        hasLeft = end === "left" && departure.hasRedirected;
+        hasLeft = end === "left" && departure.hasSentOn;
         return hasLeft ? null : node;
       },
       async (error: unknown) => {
         if (!run.owned && input.isOnScreen()) throw error;
         await input.above();
-        const end = await departure.end();
+        const end = await endOf(false);
         if (end === "here") throw error;
         if (end === "again") return await passOver();
         hasLeft = true;
@@ -354,9 +376,20 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       },
     );
   };
+  //? The router is drawn inside the root layout, so one that answers a refresh with nothing, having redirected, would
+  //? take away the app the visitor is sent about in. What it last drew stays until it is asked again.
+  const drawRoot = () => {
+    const drawn = drawAsync();
+    if (!isThenable(drawn)) return drawn;
+    return (drawn as Promise<ReactNode>).then((node) => {
+      if (isDrawing(node) || router.redirectCount() === redirectsBefore) return node;
+      settleDecided();
+      return new Promise<ReactNode>(() => {});
+    });
+  };
   const draw = () => {
     if (!isAsyncRender) return true;
-    return input.location ? drawInStack(input.location) : drawAsync();
+    return input.location ? drawInStack(input.location) : drawRoot();
   };
   const result = traceRender(
     guarded
@@ -379,6 +412,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     decided,
     record: isThenable(result) ? CsrFrameDump.track(layer, result as Promise<ReactNode>) : null,
     redirected: false,
+    isEmptied: false,
     refusedAt: null,
     admittedKey: null,
     failure: null,
@@ -401,7 +435,8 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
         run.isDrawn = true;
         run.refusedAt = refusedAt;
         run.admittedKey = admittedKey;
-        run.redirected = !!refusedAt || hasLeft || router.redirectCount() !== redirectsBefore;
+        run.isEmptied = !!refusedAt || hasLeft;
+        run.redirected = run.isEmptied || router.redirectCount() !== redirectsBefore;
         settleDecided();
       },
       (error: unknown) => {
@@ -534,6 +569,42 @@ const useDecided = (renderedRef: RefObject<RenderedRoute | null>) => {
     await renderedRef.current?.decided;
   }, [above]);
   return { above, decided };
+};
+
+//? The router may lead the visitor back to a page before React has seen them leave it, and then nothing else tells its
+//? layers that they came back.
+const useEmptiedInFront = (isEmptied: boolean, entryId: string | undefined, askAgain: () => void) => {
+  useEffect(() => {
+    if (!isEmptied || !entryId) return;
+    const check = () => {
+      if (CsrDeparture.isInFront(entryId)) askAgain();
+    };
+    check();
+    return PendingNavigation.subscribe(check);
+  }, [isEmptied, entryId]);
+};
+
+//? `return router.redirect()` answers `undefined` on the client.
+const isDrawing = (node: ReactNode) => node !== null && node !== undefined;
+
+//? Twice what a request may take. The run goes on, and its answer still takes the notice's place.
+const unansweredMs = 60_000;
+/** Whether a layer has waited for its guards or its render for so long that it says so, and the call that asks again. */
+const useUnanswered = (isLoading: boolean, path: string) => {
+  const [isUnanswered, setIsUnanswered] = useState(false);
+  const [asks, setAsks] = useState(0);
+  useEffect(() => {
+    if (!isLoading) return;
+    const timer = setTimeout(() => {
+      Logger.error(`${path} has not answered for ${unansweredMs / 1000} s: a guard or a render of it is still waiting`);
+      setIsUnanswered(true);
+    }, unansweredMs);
+    return () => {
+      clearTimeout(timer);
+      setIsUnanswered(false);
+    };
+  }, [isLoading, path, asks]);
+  return { isUnanswered: isLoading && isUnanswered, askAgain: () => setAsks((count) => count + 1) };
 };
 
 const useLayerReadiness = (entryId: string | undefined, isLoading: boolean) => {

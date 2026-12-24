@@ -1,6 +1,7 @@
 import { getEnv } from "akanjs/base";
 import { CsrLocation, csrLocation } from "./csrLocation";
 import type { NavigationAttempt, NavigationGuards } from "./navigationGuards";
+import type {} from "./pendingNavigation";
 
 interface RouterHistoryOwner {
   guards: NavigationGuards;
@@ -48,8 +49,7 @@ export class RouterHistory {
     csrLocation.onBack((idx) => {
       this.#expectedPops.push({ idx, isAllowed: true });
     });
-    //? Capturing, so a refused move is undone before a shell's own listener draws the page it landed on.
-    globalThis.window.addEventListener("popstate", (event) => this.#onPopstate(event), true);
+    csrLocation.onPop((event) => this.#onPopstate(event));
     globalThis.window.addEventListener("hashchange", () => csrLocation.observe());
   }
 
@@ -78,11 +78,24 @@ export class RouterHistory {
       return;
     }
     if (expected) for (const dropped of [expected, ...this.#expectedPops.splice(0)]) dropped.onLand?.();
-    if (left.idx === undefined || landed === undefined || landed === left.idx || !this.owner.asks()) {
+    if (left.idx === undefined || landed === undefined || landed === left.idx) {
       this.#landOn(landed);
       return;
     }
     const leftIdx = left.idx;
+    //? Not through `PendingNavigation`: the server's render worker loads this file, and that one's hook is no server's.
+    const drop = globalThis.__AKAN_PENDING_NAVIGATION__?.entry?.drop;
+    //? The visitor goes back from a page that has not come, whose entry is unwritten: the pop left the one on screen.
+    if (drop && landed < leftIdx) {
+      event.stopImmediatePropagation();
+      void this.#traverse(landed, leftIdx, false);
+      drop();
+      return;
+    }
+    if (!this.owner.asks()) {
+      this.#landOn(landed);
+      return;
+    }
     const navigation: NavigationAttempt = {
       kind: "pop",
       isBack: landed < leftIdx,

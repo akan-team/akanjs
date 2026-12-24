@@ -23,10 +23,6 @@ import LoadPage from "../Load/Page";
 import { ClientBridge, ClientInner, ClientPathWrapper, ClientSsrBridge, ClientWrapper } from "./Client";
 import { getFrameCssVars, isResponsiveFrame, type ProviderProps } from "./Common";
 
-export const SSR = () => {
-  return null;
-};
-
 export type SSRProviderProps = ProviderProps & {
   fonts?: ReactFont[];
 };
@@ -101,8 +97,6 @@ const SSRProvider = ({
     />
   );
 };
-
-SSR.Provider = SSRProvider;
 
 const ServerFontFace = ({ fonts }: { fonts: ReactFont[] }) => {
   const css = FontCss.getRuntimeCss(fonts);
@@ -272,6 +266,8 @@ const SSRWrapper = ({
     </>
   );
 };
-SSR.Wrapper = SSRWrapper;
+
+//? In one expression a bundler may drop: a property set afterwards would keep all of it in a phone app's bundle.
+export const SSR = /* @__PURE__ */ Object.assign(() => null, { Provider: SSRProvider, Wrapper: SSRWrapper });
 
 export default SSRProvider;

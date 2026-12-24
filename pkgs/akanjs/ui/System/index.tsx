@@ -1,4 +1,3 @@
-import { getEnv } from "akanjs/base";
 import { AppProvider } from "./App";
 import { type CSRProviderProps, default as CSR } from "./CSR";
 import { Reconnect } from "./Reconnect";
@@ -9,7 +8,8 @@ import { DevModeToggle, ThemeToggle } from "./ThemeToggle";
 export type { WebAppManifest } from "akanjs/client";
 
 export const Provider = (props: CSRProviderProps | SSRProviderProps) => {
-  if (getEnv().renderMode === "csr") return <CSR {...(props as CSRProviderProps)} />;
+  //? Read as the build inlines it, not through `getEnv()`: a web page then leaves the phone app's page stack out.
+  if (process.env.AKAN_PUBLIC_RENDER_ENV !== "ssr") return <CSR {...(props as CSRProviderProps)} />;
   else return <SSR {...(props as SSRProviderProps)} />;
 };
 export const System = {

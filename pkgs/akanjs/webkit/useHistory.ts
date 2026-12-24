@@ -49,7 +49,9 @@ export const useHistory = (
   }, []);
   const setHistoryBack = useCallback(({ location, scrollTop = 0, scrollToTop = false }: setBackOptions) => {
     const prevLocation = history.current.locations[history.current.idx - 1] as Location | undefined;
-    if (prevLocation && scrollToTop) history.current.scrollMap.set(prevLocation.href, 0);
+    //? Two backs in one leave may both arrive here, and a frame with no page under it to draw is a blank app.
+    if (!prevLocation) return;
+    if (scrollToTop) history.current.scrollMap.set(prevLocation.href, 0);
     history.current.type = "back";
     history.current.scrollMap.set(location.href, scrollTop);
     history.current.idxMap.set(location.href, history.current.idx);
