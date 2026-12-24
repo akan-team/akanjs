@@ -78,7 +78,7 @@ export interface LinuxBuild {
 export interface IosSigning {
   /** A certificate name ("Apple Development: …") or its SHA-1. Default: found (docs/api.md §3). */
   identity?: string;
-  /** A .mobileprovision file. Default: the fitting local profile (docs/api.md §3). */
+  /** A .mobileprovision file, from the app folder. Default: the fitting local profile (docs/api.md §3). */
   provisioningProfile?: string;
   /** The widget extension's own .mobileprovision ("<bundle id>.widgets"). */
   widgetsProvisioningProfile?: string;

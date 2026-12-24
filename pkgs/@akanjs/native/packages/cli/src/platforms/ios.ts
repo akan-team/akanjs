@@ -378,7 +378,8 @@ async function signForDevice(
   const signing = ctx.ios?.signing;
   const distribution = signing?.distribution ?? "app-store";
   const kinds: ProfileKind[] = release ? [distribution] : ["development"];
-  const profilePath = signing?.provisioningProfile;
+  const fromApp = (file: string | undefined) => (file ? resolve(ctx.project.appDir, file) : undefined);
+  const profilePath = fromApp(signing?.provisioningProfile);
   if (profilePath && !existsSync(profilePath)) throw new SigningError(`provisioning profile ${profilePath} not found`);
   const entitlementsFor = (profile: ProvisioningProfile): Record<string, PlistValue> => {
     const requested: Record<string, PlistValue> = {
@@ -415,7 +416,7 @@ async function signForDevice(
   const entitlements = join(gen, "Entitlements.device.plist");
   writeFileSync(entitlements, toPlist(requested));
   copyFileSync(profile.path, join(appPath, "embedded.mobileprovision"));
-  const widgetsProfile = signing?.widgetsProvisioningProfile;
+  const widgetsProfile = fromApp(signing?.widgetsProvisioningProfile);
   if (appex)
     await signWidgetExtension({
       ctx,

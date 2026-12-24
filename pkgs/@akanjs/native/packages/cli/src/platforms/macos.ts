@@ -103,10 +103,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
 
       const art = iconArt(config);
       if (art) writeFileSync(join(resources, "AppIcon.icns"), icns(macosIconImage(art)));
-      writeFileSync(
-        join(contents, "Info.plist"),
-        toPlist(macosAppInfo(project, !!art)),
-      );
+      writeFileSync(join(contents, "Info.plist"), toPlist(macosAppInfo(project, !!art)));
 
       log.step(`sign: ${identity.name}`);
       // Extended attributes break signing (Tauri clears them too, QA1940). Inner code first, then the bundle (no --deep).
