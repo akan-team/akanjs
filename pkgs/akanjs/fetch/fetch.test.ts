@@ -488,6 +488,29 @@ describe("HttpClient", () => {
     expect(await upload).toBe(reason);
   });
 
+  test("sends a record as a form where the caller's header says one, and as JSON elsewhere", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => Response.json({ type: req.headers.get("content-type"), body: await req.text() }),
+    });
+    try {
+      const client = new HttpClient(server.url.origin);
+      const data = { grant_type: "client_credentials", scope: ["a b", "c"], state: null, count: 2 };
+      const form = { headers: { "content-type": "application/x-www-form-urlencoded" } };
+
+      expect(await client.post<unknown>("/token", data, form)).toEqual({
+        type: "application/x-www-form-urlencoded",
+        body: "grant_type=client_credentials&scope=a+b&scope=c&count=2",
+      });
+      expect(await client.post<unknown>("/json", { count: 2 })).toEqual({
+        type: "application/json",
+        body: '{"count":2}',
+      });
+    } finally {
+      await server.stop(true);
+    }
+  });
+
   test("builds paths, urls, and bodies", () => {
     const argMap = new Map<string, unknown>([
       ["id", "id-1"],
