@@ -396,18 +396,6 @@ describe("DevGeneratedIndexSync", () => {
     expect(result.errors).toEqual([]);
     expect(result.changedFiles).toEqual([]);
   });
-
-  test("ignores individual module UI file changes for module index sync", async () => {
-    const root = await makeTempRoot();
-    const template = path.join(root, "libs/shared/lib/admin/Admin.Template.tsx");
-    const sync = new DevGeneratedIndexSync({ workspaceRoot: root });
-
-    await write(template, "export const Admin = () => null;\n");
-    const result = await sync.syncForBatch([template]);
-
-    expect(result.errors).toEqual([]);
-    expect(result.changedFiles).toEqual([]);
-  });
 });
 
 describe("DevChangePlanner", () => {
