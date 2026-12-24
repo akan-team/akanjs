@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { renameSync } from "node:fs";
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, isAbsolute, parse, relative, resolve, sep } from "node:path";
 import { AkanError, getApiPrefix, getEnv } from "akanjs/base";
 import { adapt } from "../adapt";
@@ -129,7 +129,10 @@ export class BlobStorage
       //? A folder of the root may be a mount of its own, which no rename reaches: the file is copied over there first.
       const isBeside = dirname(dirname(partPath)) === dirname(filePath);
       if (isBeside || (error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
-      await BlobStorage.writeWhole(dirname(filePath), filePath, (copyPath) => Bun.write(copyPath, Bun.file(partPath)));
+      await BlobStorage.writeWhole(dirname(filePath), filePath, async (copyPath) => {
+        await mkdir(dirname(copyPath), { recursive: true });
+        await copyFile(partPath, copyPath);
+      });
       await BlobStorage.#discard(partPath);
     }
   }
