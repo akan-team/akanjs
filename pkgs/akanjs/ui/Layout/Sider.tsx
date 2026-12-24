@@ -3,13 +3,15 @@ import { useSpring } from "@react-spring/web";
 import { cn, usePage } from "akanjs/client";
 import { st } from "akanjs/store";
 import { useEscapeKey } from "akanjs/webkit";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { AiOutlineClose, AiOutlineMenu } from "react-icons/ai";
 import { BiX } from "react-icons/bi";
+import { prefersReducedMotion } from "../../webkit/prefersReducedMotion";
 import { agentAttrs } from "../agentAttrs";
 import { animated } from "../animated";
 import { buttonRecipe } from "../Button";
-import { useFocusInside, usePressable } from "../focusables";
+import { keepTabInside, useFocusInside, usePressable } from "../focusables";
+import { PressSlot } from "../PressSlot";
 
 export interface SiderProps {
   className?: string;
@@ -45,18 +47,13 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
   }, [path]);
   useEscapeKey(isOpen, () => setIsOpen(false));
   useFocusInside(isOpen, drawerRef);
-  const siderAnimation = useSpring({
-    translateX: isOpen ? "0%" : "-100%",
-    config: { tension: 300, friction: 30 },
-  });
-  const overlayAnimation = useSpring({
-    opacity: isOpen ? 1 : 0,
-    config: { tension: 300, friction: 30 },
-  });
+  const motion = { immediate: prefersReducedMotion(), config: { tension: 300, friction: 30 } };
+  const siderAnimation = useSpring({ translateX: isOpen ? "0%" : "-100%", ...motion });
+  const overlayAnimation = useSpring({ opacity: isOpen ? 1 : 0, ...motion });
 
   return (
     <>
-      <div className="contents" onClick={() => void openMenu()} {...agentAttrs(openMenu)}>
+      <PressSlot label={l("base.openMenu")} onClick={() => void openMenu()} {...agentAttrs(openMenu)}>
         {trigger ?? (
           <button
             aria-label={l("base.openMenu")}
@@ -66,7 +63,7 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
             <AiOutlineMenu />
           </button>
         )}
-      </div>
+      </PressSlot>
 
       {isOpen ? (
         <animated.div
@@ -82,7 +79,11 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
         ref={drawerRef}
         // Off-screen but still mounted, so it stays out of the tab order until it is actually reachable.
         inert={!isOpen}
+        role={isOpen ? "dialog" : undefined}
+        aria-modal={isOpen || undefined}
+        aria-label={isOpen ? l("base.menu") : undefined}
         tabIndex={-1}
+        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => keepTabInside(event, drawerRef.current)}
         className={cn(
           "fixed top-0 left-0 z-50 flex h-full w-3/4 flex-col border-r border-border bg-card text-card-foreground shadow-2xl outline-none md:w-80",
           !isOpen && "pointer-events-none",
@@ -92,7 +93,7 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
       >
         {header ?? (
           <div className="flex shrink-0 items-center justify-end p-2">
-            <div className="contents" onClick={() => void closeMenu()} {...agentAttrs(closeMenu)}>
+            <PressSlot label={l("base.closeMenu")} onClick={() => void closeMenu()} {...agentAttrs(closeMenu)}>
               {close ?? (
                 <button
                   aria-label={l("base.closeMenu")}
@@ -102,7 +103,7 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
                   <BiX className="text-2xl" />
                 </button>
               )}
-            </div>
+            </PressSlot>
           </div>
         )}
         <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
@@ -126,7 +127,7 @@ export const LeftSider = ({ className, children, open, width, close, onCancel }:
     <div
       inert={!open}
       className={cn(
-        "absolute top-0 border-r border-muted bg-background transition-all duration-150",
+        "absolute top-0 border-r border-muted bg-background transition-all duration-150 motion-reduce:transition-none",
         open ? "translate-x-0" : "translate-x-[-100%]",
         className,
       )}
@@ -134,7 +135,8 @@ export const LeftSider = ({ className, children, open, width, close, onCancel }:
     >
       {children}
       {close === false ? null : (
-        <div
+        <PressSlot
+          label={l("base.close")}
           className="absolute top-0 right-0"
           onClick={() => {
             onCancel();
@@ -149,7 +151,7 @@ export const LeftSider = ({ className, children, open, width, close, onCancel }:
               <BiX />
             </button>
           )}
-        </div>
+        </PressSlot>
       )}
     </div>
   );
@@ -173,7 +175,7 @@ export const RightSider = ({ className, children, open, title, width, close, onC
     <div
       inert={!open}
       className={cn(
-        "group absolute top-0 right-0 overflow-y-auto border-l border-muted bg-background pt-14 transition-all duration-150",
+        "group absolute top-0 right-0 overflow-y-auto border-l border-muted bg-background pt-14 transition-all duration-150 motion-reduce:transition-none",
         open && "translate-x-0",
         !open && "translate-x-[100%]",
         className,

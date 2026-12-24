@@ -118,7 +118,7 @@ A store action wraps the call in a loading toast and a success toast:
 
 **`msg.error` also takes an `.error()` key.** For a check that stops before calling the server, write `msg.error("ticket.error.cannotOpen")` and return early.
 
-**Two more options:** `duration` in seconds (3 by default) and `data` for placeholders.
+**Two more options:** `duration` in seconds (by default as long as the text takes to read) and `data` for placeholders.
 
 Extending A Library Model
 

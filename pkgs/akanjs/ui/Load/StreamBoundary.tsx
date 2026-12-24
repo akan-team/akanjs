@@ -1,7 +1,7 @@
 "use client";
-import { isMcpView, isRouteControl, router, Translator } from "akanjs/client";
+import { isMcpView, isRouteControl, router } from "akanjs/client";
 import { Component, type ReactNode } from "react";
-import { pageLocale } from "../../client/makePageProto";
+import { LoadFailed } from "./LoadFailed";
 
 export type StreamError = ReactNode | ((error: unknown, retry: () => void) => ReactNode);
 
@@ -36,31 +36,9 @@ export class StreamBoundary extends Component<StreamBoundaryProps, StreamBoundar
     if (isRouteControl(failure.error)) return null;
     const { error } = this.props;
     if (typeof error === "function") return error(failure.error, retry);
-    return error === undefined ? <LoadFailed error={failure.error} /> : error;
+    if (error !== undefined) return error;
+    return <LoadFailed error={failure.error} onRetry={isMcpView() ? undefined : retry} />;
   }
 }
 
 const retry = () => router.refresh();
-
-const LoadFailed = ({ error }: { error: unknown }) => {
-  const lang = pageLocale();
-  return (
-    <div role="alert" className="flex w-full flex-col items-center justify-center gap-3 px-6 py-8 text-center text-sm">
-      <p className="text-foreground/55">{Translator.translateByLocale(lang, "base.loadFailed")}</p>
-      {process.env.NODE_ENV === "production" ? null : (
-        <p className="max-w-md font-mono text-xs break-words text-foreground/40">
-          {error instanceof Error ? error.message : String(error)}
-        </p>
-      )}
-      {isMcpView() ? null : (
-        <button
-          type="button"
-          onClick={retry}
-          className="rounded-field border border-border px-3 py-1.5 text-xs font-medium text-foreground/70"
-        >
-          {Translator.translateByLocale(lang, "base.retry")}
-        </button>
-      )}
-    </div>
-  );
-};

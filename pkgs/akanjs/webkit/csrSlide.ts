@@ -1,5 +1,6 @@
 "use client";
 import type { Location, PathRoute } from "akanjs/client";
+import { prefersReducedMotion } from "./prefersReducedMotion";
 
 type FramePageState = PathRoute["pageState"];
 type Keyframe = Record<string, string>;
@@ -44,7 +45,7 @@ export class CsrSlide {
   }
 
   static get isCalm() {
-    return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    return prefersReducedMotion();
   }
 
   static #stillEntryId: string | null = null;

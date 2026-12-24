@@ -1,12 +1,6 @@
 "use client";
 import { cn, usePage } from "akanjs/client";
-import {
-  isPageKeyboardAvoidance,
-  useBodyScrollLock,
-  useEscapeKey,
-  usePageActivity,
-  useVisualViewportFrame,
-} from "akanjs/webkit";
+import { useBodyScrollLock, useEscapeKey, usePageActivity } from "akanjs/webkit";
 import { type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BiX } from "react-icons/bi";
@@ -15,6 +9,7 @@ import { FieldNamingProvider, noFieldNaming } from "../controlName";
 import { keepTabInside, useOpenedFrom } from "../focusables";
 import { OverlayPortalProvider, overlayZ, useOverlayLayerProps, useOverlayPortal } from "../overlayLayer";
 import { SheetHandle } from "../SheetHandle";
+import { useKeyboardInset } from "../useKeyboardInset";
 import { useLeave } from "../useLeave";
 
 import { modalSurfaceOf, type ModalSurfaceProps } from "./modalSurface";
@@ -71,7 +66,7 @@ export const Modal = ({
   placement = "center",
   "aria-label": ariaLabel,
 }: ModalProps) => {
-  const { open, setOpen, registerDismiss, title, action } = useContext(DialogContext);
+  const { open, isHeld, setOpen, registerDismiss, title, action } = useContext(DialogContext);
   const { l } = usePage();
   const ref = useRef<HTMLDivElement>(null);
   const openedFrom = useOpenedFrom(open);
@@ -87,21 +82,16 @@ export const Modal = ({
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const { drawn, leaving } = useLeave(open, ref);
   const surface = modalSurfaceOf(presentation, placement);
-  //? Where the iOS shell no longer pans to a focused field, the dialog itself ends at the keys.
-  const { keyboardHeight } = useVisualViewportFrame();
-  const keyboardInset = isPageKeyboardAvoidance()
-    ? {
-        paddingBottom: keyboardHeight,
-        transition: "padding-bottom var(--akan-keyboard-duration, 0ms) var(--akan-keyboard-easing, ease)",
-      }
-    : null;
+  const keyboardInset = useKeyboardInset(ref);
+  const isPressFromInside = useRef(false);
 
   const requestClose = useCallback(() => {
     if (confirmClose && !window.confirm(l("base.confirmClose"))) return false;
-    setOpen(false);
+    //? A parent that holds the dialog open and hears of the dismissal decides: closed here as well, it could not refuse.
+    if (!isHeld || !onCancel) setOpen(false);
     onCancel?.();
     return true;
-  }, [confirmClose, l, onCancel, setOpen]);
+  }, [confirmClose, isHeld, l, onCancel, setOpen]);
 
   const { dragY, driver, dragProps } = useSheetDrag({ presentation, placement, leaving, requestClose });
 
@@ -141,8 +131,12 @@ export const Modal = ({
         surface.root,
       )}
       style={{ zIndex: overlayZ.modal, visibility: isCurrentPage ? undefined : "hidden", ...keyboardInset }}
+      onPointerDown={(event) => {
+        isPressFromInside.current = event.target !== event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
+        //? A press that began in the panel and ended out here, as selecting text does, is a click on their common parent.
+        if (event.target !== event.currentTarget || isPressFromInside.current) return;
         requestClose();
       }}
     >
@@ -155,7 +149,7 @@ export const Modal = ({
           className={cn(
             "relative flex w-full flex-col overflow-hidden bg-card text-card-foreground shadow-lg outline-none",
             surface.panel,
-            dragY === 0 && "transition-transform",
+            dragY === 0 && "transition-transform motion-reduce:transition-none",
             className,
           )}
           style={dragY ? { transform: `translateY(${dragY}px)` } : undefined}

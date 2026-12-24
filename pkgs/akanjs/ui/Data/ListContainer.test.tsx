@@ -1,7 +1,16 @@
 import "../../test/registerDom";
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { act } from "react";
-import { itemFixtureOf, l, mountSuspense, rootSliceArgs, setTestEnv, waitFor } from "../testHelpers.fixture";
+import { act, useState } from "react";
+import {
+  allByRole,
+  itemFixtureOf,
+  l,
+  mountSuspense,
+  nameOf,
+  rootSliceArgs,
+  setTestEnv,
+  waitFor,
+} from "../testHelpers.fixture";
 
 let ListContainer: typeof import("./ListContainer").default;
 let makeStore: (state?: Record<string, unknown>) => void;
@@ -88,6 +97,37 @@ describe("Data.ListContainer", () => {
     await setLoading(true);
     expect(container.querySelector("tbody")?.textContent).toContain("Ada");
     expect(container.innerHTML).not.toBe(drawnWhileOthersLoad);
+    calls.listContainerTestItemList?.mockImplementation(async () => []);
+    unmount();
+  });
+
+  test("the table's rows are no Tab stops of their own, and its actions follow the page's state as the cards' do", async () => {
+    const row = { id: "aaaaaaaaaaaaaaaaaaaaaaaa", title: "Ada" };
+    calls.listContainerTestItemList?.mockImplementation(async () => [row]);
+    let setMode: (mode: string) => void = () => undefined;
+    const Page = () => {
+      const [mode, change] = useState("first");
+      setMode = change;
+      return (
+        <ListContainer
+          slice={slice}
+          type="list"
+          columns={["title"]}
+          actions={() => ["edit", "view", "remove", <b key="mode">{mode}</b>]}
+        />
+      );
+    };
+    const { container, unmount } = await mountSuspense(<Page />);
+    await waitFor(() => container.querySelector("tbody b") !== null);
+    const tableRow = container.querySelector<HTMLElement>("tbody tr");
+    expect([tableRow?.hasAttribute("tabindex"), tableRow?.className.includes("cursor-pointer")]).toEqual([
+      false,
+      false,
+    ]);
+    expect(allByRole("button", tableRow ?? undefined).map(nameOf)).toEqual(["base.edit", "base.view", "base.remove"]);
+    expect(container.querySelector("tbody b")?.textContent).toBe("first");
+    await act(async () => setMode("second"));
+    expect(container.querySelector("tbody b")?.textContent).toBe("second");
     calls.listContainerTestItemList?.mockImplementation(async () => []);
     unmount();
   });

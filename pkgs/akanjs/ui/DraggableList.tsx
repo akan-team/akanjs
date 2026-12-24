@@ -8,6 +8,7 @@ import { type KeyboardEvent, type ReactElement, type ReactNode, useContext, useR
 import { BiTrash } from "react-icons/bi";
 import { MdDragIndicator } from "react-icons/md";
 import { sharedContext } from "../client/sharedContext";
+import { prefersReducedMotion } from "../webkit/prefersReducedMotion";
 import { agentAttrs } from "./agentAttrs";
 import { animated } from "./animated";
 import { buttonRecipe } from "./Button";
@@ -22,6 +23,8 @@ const swap = (arr: number[], from: number, to: number): number[] => {
 
 interface DragListContextType<V> {
   bind: (...args: any[]) => any;
+  /** Leaves the browser a scroll across the way the list is dragged, and nothing else. */
+  touchClass: string;
   /** What a handle or a remove button calls the item: its text, else its place in the list. */
   name: string;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
@@ -105,6 +108,11 @@ const DragList = <V,>({ className, mode = "vertical", children, onChange, onRemo
       },
       onDrag: ({ event, args: [originalIndex], active, movement: [x, y] }) => {
         const originIdx = originalIndex as number;
+        //? The browser took the finger away, for a scroll or a gesture of the system's: nobody let go of the row there.
+        if (event.type === "pointercancel") {
+          void api.start(fn(order.current, clientLengths.current, clientLengths.current, children.length));
+          return;
+        }
         const movement = mode === "vertical" ? y : x;
         const dragLength = centerLengths.current[originIdx] + movement;
         const centerIdx = accLengths.current.findIndex(
@@ -161,6 +169,7 @@ const DragList = <V,>({ className, mode = "vertical", children, onChange, onRemo
           <dragListContext.Provider
             value={{
               bind: () => bind(i),
+              touchClass: mode === "vertical" ? "touch-none" : "touch-pan-y",
               name: nameOf(i),
               onKeyDown: (event) => moveByKey(event, i),
               onRemove: () => {
@@ -185,14 +194,18 @@ interface Cursor {
 }
 DragList.Cursor = ({ className, children }: Cursor) => {
   const { l } = usePage();
-  const { bind, name, onKeyDown } = useDragList();
+  const { bind, touchClass, name, onKeyDown } = useDragList();
   return (
     <div
       {...{ [HANDLE_ATTR]: "" }}
       role="button"
       tabIndex={0}
       aria-label={l("base.moveItem", { name })}
-      className={cn("cursor-grab duration-200 hover:scale-[1.01] hover:opacity-70 hover:shadow-xl", className)}
+      className={cn(
+        "cursor-grab duration-200 hover:scale-[1.01] hover:opacity-70 hover:shadow-xl",
+        touchClass,
+        className,
+      )}
       {...bind()}
       onKeyDown={onKeyDown}
     >
@@ -283,7 +296,7 @@ const fn =
           scale: 1,
           zIndex: total - index,
           shadow: 0,
-          immediate: finished,
+          immediate: finished || prefersReducedMotion(),
         };
   };
 export const DraggableList = DragList;

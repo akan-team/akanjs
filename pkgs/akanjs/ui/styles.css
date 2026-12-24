@@ -257,6 +257,39 @@ body.akan-mobile-document {
   .akan-mobile-frame .akan-page-content {
     transition-duration: 1ms !important;
   }
+
+  /* What slides, grows or floats is at its end at once. `animate-spin`, `-pulse` and `-ping` say something is busy, and
+     1ms rather than `none` still fires the `animationend` a leaving overlay waits for. */
+  :is(
+    [class*="animate-fadeInUp"],
+    [class*="animate-fadeInDown"],
+    [class*="animate-fadeInLeft"],
+    [class*="animate-fadeInRight"],
+    [class*="animate-slideDown"],
+    [class*="animate-slideUp"],
+    [class*="animate-translateUp"],
+    [class*="animate-translateLeft"],
+    [class*="animate-translateRight"],
+    [class*="animate-floatUpDown"],
+    [class*="animate-floatDownUp"],
+    [class*="animate-menuOpen"],
+    [class*="animate-menuClose"],
+    [class*="animate-bigger"],
+    [class*="animate-bottomUp"],
+    [class*="animate-checkIn"],
+    [class*="animate-drop"],
+    [class*="animate-flyOut"],
+    [class*="animate-pop"],
+    [class*="animate-scanDown"],
+    [class*="animate-shrink"],
+    [class*="animate-smaller"],
+    [class*="animate-wave"],
+    [class*="animate-zoomIn"]
+  ) {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 @property --percentage {

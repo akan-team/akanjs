@@ -2074,13 +2074,8 @@ declare function Item<T extends string, Full extends {
     id: string;
 }>({ className, model, slice, onClick, title, actions, columns, children, }: ItemProps<T, Full, Light>): import("react").JSX.Element;
 declare namespace Item {
-    var StatusTag: ({ status, className }: {
-        status: string;
-        className?: string;
-    }) => import("react").JSX.Element;
-    var RoleTags: ({ role }: {
-        role: string | string[];
-    }) => import("react").JSX.Element | import("react").JSX.Element[];
+    var StatusTag: ({ status, className, children }: StatusTagProps) => import("react").JSX.Element;
+    var RoleTags: ({ role, renderRole }: RoleTagsProps) => import("react").JSX.Element | import("react").JSX.Element[];
 }
 
 // ui/Data/Item
@@ -2848,6 +2843,11 @@ interface RightSiderProps {
     onCancel: () => void;
 }
 
+interface RoleTagsProps {
+    role: string | string[];
+    renderRole?: (role: string) => ReactNode;
+}
+
 interface ScalarProps {
     refName?: string;
     scalar?: ScalarSchema;
@@ -2973,6 +2973,12 @@ interface StateKeyProps {
     name: string;
     entry: SerializedStoreState;
     live?: boolean;
+}
+
+interface StatusTagProps {
+    status: string;
+    className?: string;
+    children?: ReactNode;
 }
 
 declare function Stream<Value>({ of, fallback: shown, error, children }: StreamProps<Value>): Iterable<ReactNode> | Promise<Iterable<ReactNode> | bigint | boolean | import("react").ReactElement<unknown, import("react").JSXElementConstructor<any> | string> | import("react").ReactPortal | null | number | string | undefined> | bigint | boolean | import("react").JSX.Element | null | number | string | undefined;

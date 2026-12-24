@@ -766,14 +766,14 @@ export class TicketStore extends store(sig.ticket, () => ({})) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two more options:</strong> <code>duration</code> in seconds (3 by default) and{" "}
-                      <code>data</code> for placeholders.
+                      <strong>Two more options:</strong> <code>duration</code> in seconds (by default as long as the
+                      text takes to read) and <code>data</code> for placeholders.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>옵션이 두 개 더 있습니다.</strong> 초 단위 <code>duration</code>(기본값 3)과 자리 표시자를
-                      채우는 <code>data</code>입니다.
+                      <strong>옵션이 두 개 더 있습니다.</strong> 초 단위 <code>duration</code>(기본값은 문구를 읽을 만한
+                      시간)과 자리 표시자를 채우는 <code>data</code>입니다.
                     </span>
                   ),
                 })}

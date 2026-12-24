@@ -149,4 +149,33 @@ describe("Messages", () => {
     expect(stateOf("base.saved")).toBe("in");
     unmount();
   });
+
+  test("holds a toast that is hovered or focused until a second after the person leaves it", async () => {
+    const unmount = await mount();
+    await act(async () => st.do.showMessage({ key: "read", content: "READ ME", duration: 0.05 }));
+    const close = document.querySelector<HTMLElement>("#toast button");
+    act(() => close?.focus());
+    await wait(3000);
+    expect(stateOf("READ ME")).toBe("in");
+    act(() => close?.blur());
+    await wait(1100);
+    expect(stateOf("READ ME")).toBe("out");
+    await act(async () => st.do.hideMessage("read"));
+    unmount();
+  });
+
+  test("gives a message no sender timed a time to be read in, and an error more of it", async () => {
+    const { ShellState } = await import("akanjs/client");
+    const secondsOf = (type: "success" | "error", content: string) => {
+      const [message] = ShellState.messagesWith([], { type, content, key: "k" });
+      return message?.duration;
+    };
+    expect(secondsOf("success", "Saved")).toBe(3);
+    expect(secondsOf("error", "Failed")).toBe(5);
+    expect(
+      secondsOf("error", "The card was refused. Check its number and its expiry date, or pay with another one."),
+    ).toBe(9);
+    expect(secondsOf("error", "x".repeat(900))).toBe(20);
+    expect(ShellState.messagesWith([], { type: "error", content: "x", key: "k", duration: 1 })[0]?.duration).toBe(1);
+  });
 });

@@ -2,7 +2,7 @@
 import { type DataAction, type DataColumn, usePage } from "akanjs/client";
 import type { FilterInstance } from "akanjs/document";
 import type { FetchInitForm, SliceMeta } from "akanjs/fetch";
-import { type ReactNode, useEffect, useMemo } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { Loading } from "../Loading";
 import { Model } from "../Model";
@@ -56,61 +56,59 @@ export default function TableList<
   useEffect(() => {
     if (queryArgs.length) void initModel(...(queryArgs as object[]), init);
   }, []);
-  const cols = useMemo(() => {
-    const firstCol = {
-      ...convToAntdColumn(columns[0]),
+  const firstCol = {
+    ...convToAntdColumn(columns[0]),
+    title:
+      typeof columns[0] !== "string" && columns[0].title
+        ? columns[0].title
+        : dictLabel(l._, `${sliceName}.${columnKey(columns[0])}`, columnKey(columns[0])),
+  };
+  const cols = [
+    {
+      ...firstCol,
+      render: (value, model: Light, idx: number) => (
+        <div key={`${model.id}-${idx}`} className="flex items-center">
+          <div className="mr-2">{firstCol.render ? firstCol.render(value, model) : value}</div>
+          {actions &&
+            (typeof actions === "function" ? actions(model, idx) : actions)
+              .filter((action) => typeof action === "string")
+              .map((action, idx) => (
+                <Action
+                  key={`${model.id}-${action as unknown as string}`}
+                  model={model}
+                  action={action}
+                  slice={slice}
+                />
+              ))}
+        </div>
+      ),
+    },
+    ...columns.slice(1).map((col) => ({
+      ...convToAntdColumn(col),
       title:
-        typeof columns[0] !== "string" && columns[0].title
-          ? columns[0].title
-          : dictLabel(l._, `${sliceName}.${columnKey(columns[0])}`, columnKey(columns[0])),
-    };
-    return [
-      {
-        ...firstCol,
-        render: (value, model: Light, idx: number) => (
-          <div key={`${model.id}-${idx}`} className="flex items-center">
-            <div className="mr-2">{firstCol.render ? firstCol.render(value, model) : value}</div>
-            {actions &&
-              (typeof actions === "function" ? actions(model, idx) : actions)
-                .filter((action) => typeof action === "string")
-                .map((action, idx) => (
-                  <Action
-                    key={`${model.id}-${action as unknown as string}`}
-                    model={model}
-                    action={action}
-                    slice={slice}
-                  />
-                ))}
-          </div>
-        ),
-      },
-      ...columns.slice(1).map((col) => ({
-        ...convToAntdColumn(col),
-        title:
-          typeof col !== "string" && col.title
-            ? col.title
-            : dictLabel(l._, `${sliceName}.${columnKey(col)}`, columnKey(col)),
-      })),
-      ...(actions
-        ? [
-            {
-              key: "actions",
-              dataIndex: "id",
-              title: l("base.actions"),
-              render: (_: any, model: Light, idx: number) => (
-                <div className="flex gap-1">
-                  {(typeof actions === "function" ? actions(model, idx) : actions)
-                    .filter((action) => typeof action !== "string")
-                    .map((action, idx) => (
-                      <Action key={`${model.id}-${idx}`} model={model} action={action} slice={slice} />
-                    ))}
-                </div>
-              ),
-            },
-          ]
-        : []),
-    ] as { key: string; dataIndex: string; title: string; render: (...args: any[]) => ReactNode }[];
-  }, []);
+        typeof col !== "string" && col.title
+          ? col.title
+          : dictLabel(l._, `${sliceName}.${columnKey(col)}`, columnKey(col)),
+    })),
+    ...(actions
+      ? [
+          {
+            key: "actions",
+            dataIndex: "id",
+            title: l("base.actions"),
+            render: (_: any, model: Light, idx: number) => (
+              <div className="flex gap-1">
+                {(typeof actions === "function" ? actions(model, idx) : actions)
+                  .filter((action) => typeof action !== "string")
+                  .map((action, idx) => (
+                    <Action key={`${model.id}-${idx}`} model={model} action={action} slice={slice} />
+                  ))}
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ] as { key: string; dataIndex: string; title: string; render: (...args: any[]) => ReactNode }[];
   return (
     <div className={className}>
       {/* Blanking the rows while loading would drop the table to its own empty state on every refresh. */}
@@ -125,9 +123,7 @@ export default function TableList<
           size="small"
           rowKey={(model: Light) => model.id}
           pagination={false}
-          onRow={(model: Light, idx: number) => ({
-            onClick: () => onItemClick?.(model, idx),
-          })}
+          onRow={onItemClick ? (model: Light, idx: number) => ({ onClick: () => onItemClick(model, idx) }) : undefined}
         />
       )}
       <DataPagination slice={slice} />

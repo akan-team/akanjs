@@ -1186,8 +1186,8 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
             name: "onSuccess",
             type: "(result) => void",
             desc: l.trans({
-              en: "Called with the result after the success check has shown for 0.7 s.",
-              ko: "성공 체크 표시가 0.7초 동안 보인 뒤 결과와 함께 호출됩니다.",
+              en: "Called with the result after a 0.7 s success check, unless the person has moved to another page.",
+              ko: "성공 체크 표시가 0.7초 보인 뒤 결과와 함께 호출됩니다. 그사이 다른 페이지로 옮겨 갔으면 호출되지 않습니다.",
             }),
           },
           {

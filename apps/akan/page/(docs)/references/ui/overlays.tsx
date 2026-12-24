@@ -230,16 +230,16 @@ export default page()
             name: "open",
             type: "boolean",
             desc: l.trans({
-              en: "Controlled open state. May be left out when `trigger` is given.",
-              ko: "controlled 열림 상태입니다. `trigger`를 넘기면 빼도 됩니다.",
+              en: "Controlled open state: once `true`, the modal stays until you pass `false`. Optional with `trigger`.",
+              ko: "controlled 열림 상태입니다. `true`로 열면 `false`를 넘길 때까지 열려 있습니다. `trigger`가 있으면 빼도 됩니다.",
             }),
           },
           {
             name: "onCancel",
             type: "() => void",
             desc: l.trans({
-              en: "Called when the modal closes itself: the close button, a backdrop click or Escape.",
-              ko: "모달이 스스로 닫힐 때 호출됩니다. 닫기 버튼, 배경 클릭, Escape가 여기에 해당합니다.",
+              en: "Called on the close button, a backdrop click or Escape. Leave `open` as it is to refuse, as while saving.",
+              ko: "닫기 버튼, 배경 클릭, Escape에 호출됩니다. 저장 중처럼 닫지 않으려면 `open`을 그대로 두세요.",
             }),
           },
           {
@@ -1248,14 +1248,14 @@ export const OrderToolbar = ({ children }: OrderToolbarProps) => {
           l.trans({
             en: (
               <span>
-                <strong>Works without the Clipboard API.</strong> Where <code>navigator.clipboard</code> is missing it
-                falls back to a hidden text area. The toast goes through the store's <code>showMessage</code>.
+                <strong>Works on a plain-http address.</strong> The browser offers no Clipboard API there, so it copies
+                from a hidden text area. A copy that fails shows an error toast instead.
               </span>
             ),
             ko: (
               <span>
-                <strong>Clipboard API가 없어도 동작합니다.</strong> <code>navigator.clipboard</code>가 없으면 숨긴{" "}
-                <code>textarea</code>로 복사합니다. 토스트는 store의 <code>showMessage</code>로 띄웁니다.
+                <strong>http 주소에서도 동작합니다.</strong> 그런 주소에는 브라우저의 Clipboard API가 없어서 숨긴{" "}
+                <code>textarea</code>로 복사합니다. 복사하지 못하면 오류 토스트를 띄웁니다.
               </span>
             ),
           }),

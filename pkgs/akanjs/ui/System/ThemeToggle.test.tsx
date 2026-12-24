@@ -1,7 +1,7 @@
 import "../../test/registerDom";
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { act } from "react";
-import { mount, setTestEnv } from "../testHelpers.fixture";
+import { byRole, l, mount, setTestEnv } from "../testHelpers.fixture";
 
 let ThemeToggle: typeof import("./ThemeToggle").ThemeToggle;
 let ClientBridge: typeof import("./Client").ClientBridge;
@@ -11,6 +11,8 @@ let StoreRegistry: typeof import("akanjs/store").StoreRegistry;
 
 beforeAll(async () => {
   setTestEnv("themetest");
+  const { registerClientRuntime } = await import("akanjs/client");
+  registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), fetch: {} } as never);
   ({ ThemeToggle } = await import("./ThemeToggle"));
   ({ ClientBridge } = await import("./Client"));
   ({ StoreRegistry } = await import("akanjs/store"));
@@ -70,5 +72,15 @@ describe("ThemeToggle agent surface", () => {
     expect(bridge.read("theme")).toBe("light");
     expect(container.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
     unmount();
+  });
+
+  test("names its switch by the theme it turns on, and leaves no room under the menu of three", () => {
+    const two = mount(<ThemeToggle themes={["light", "dark"]} />);
+    byRole("switch", "base.theme: dark");
+    two.unmount();
+    const three = mount(<ThemeToggle themes={["light", "dark", "sepia"]} />);
+    byRole("button", "base.theme");
+    expect(three.container.firstElementChild?.className).not.toContain("mb-");
+    three.unmount();
   });
 });

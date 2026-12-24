@@ -90,6 +90,10 @@ export const pressableProps = {
   },
 } as const;
 
+/** A box of `display: contents` draws no focus ring and takes no focus in some browsers, so one that is a button is laid out. */
+export const classOfPressable = (className: string | undefined, isPressable: boolean) =>
+  isPressable && className === "contents" ? "inline" : className;
+
 /** For a wrapper whose click opens something: with nothing in it that a key can reach, the wrapper is the button. */
 export const usePressable = (ref: RefObject<HTMLElement | null>) => {
   const [isBare, setIsBare] = useState(false);
