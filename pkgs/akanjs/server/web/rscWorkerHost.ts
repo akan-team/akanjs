@@ -11,9 +11,11 @@ import type {
 } from "../../signal/mcp/pagePrompt";
 import type { ClientManifest } from "../artifact";
 import type { BaseBuildArtifact, CssAsset } from "../buildArtifact";
+import type { ContentEncoding } from "../contentEncoding";
 import { MetricAggregate } from "../metrics/metricAggregate";
 import type { RouteCacheInvalidation, RouteCacheRenderState } from "../shared/cachePolicy";
 import { ForwardedError, type SerializedError } from "../shared/forwardedError";
+import { PackedChunk } from "../shared/packedChunk";
 import type { RscRenderOptions, RscTraceMetadata } from "../shared/ssrTypes";
 import type { RscPagePromptDrawn } from "../worker/rscStaticApp";
 import { type RscAdoptedBundle, RscHostReloads, type RscWorkerReloadInput } from "./rscHostReloads";
@@ -113,10 +115,17 @@ type RscInMsg =
   | { type: "hello" }
   | { type: "ready" }
   | { type: "reloaded"; buildId: number; reloadId?: number; pagesBundlePath?: string }
-  | { type: "meta"; requestId: string; theme?: AkanTheme; status?: number; trace?: RscTraceMetadata }
+  | {
+      type: "meta";
+      requestId: string;
+      theme?: AkanTheme;
+      status?: number;
+      trace?: RscTraceMetadata;
+      encoding?: ContentEncoding;
+    }
   | { type: "theme"; requestId: string; theme?: AkanTheme }
   | { type: "cache-state"; requestId: string; state: RouteCacheRenderState }
-  | { type: "chunk"; requestId: string; data: Uint8Array }
+  | { type: "chunk"; requestId: string; data: Uint8Array; packed?: boolean }
   | { type: "end"; requestId: string }
   | { type: "redirect"; requestId: string; location: string; method?: RscRedirectMethod; status?: RscRedirectStatus }
   | {
@@ -357,12 +366,15 @@ export class RscWorker {
         this.#reloads.onReloaded(message, proc);
         return;
       case "chunk":
-        this.#requests.pending.get(message.requestId)?.onChunk(message.data);
+        this.#requests.pending.get(message.requestId)?.onChunk(PackedChunk.bytesOf(message));
         return;
       case "meta":
-        this.#requests.pending
-          .get(message.requestId)
-          ?.onMeta?.({ theme: message.theme, status: message.status, trace: message.trace });
+        this.#requests.pending.get(message.requestId)?.onMeta?.({
+          theme: message.theme,
+          status: message.status,
+          trace: message.trace,
+          encoding: message.encoding,
+        });
         return;
       case "theme":
         this.#requests.pending.get(message.requestId)?.onTheme?.(message.theme);

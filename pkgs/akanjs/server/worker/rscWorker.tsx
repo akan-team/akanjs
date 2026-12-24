@@ -8,6 +8,7 @@ import type { TraceParentRef } from "../../signal/requestTrace";
 import { runTraced, SignalTrace } from "../../signal/trace";
 import type { ClientManifest } from "../artifact";
 import type { CssAsset } from "../buildArtifact";
+import type { ContentEncoding } from "../contentEncoding";
 import { LogForwarder } from "../logging/logForwarder";
 import { metricRegistry } from "../metrics/metricRegistry";
 import { OtlpExporter } from "../otlp/otlpExporter";
@@ -20,6 +21,8 @@ import { type PagesContext, RouteTreeBuilder } from "./routeTreeBuilder";
 import { RscDocumentHead } from "./rscDocumentHead";
 import { RscFlightRenderer } from "./rscFlightRenderer";
 import { RscPatchPlanner } from "./rscPatchPlanner";
+import { RscRenderChannel } from "./rscRenderChannel";
+import type { RscRenderRequest } from "./rscRenderControl";
 import { RscRenderFallbacks } from "./rscRenderFallbacks";
 import { RscRenderHandler } from "./rscRenderHandler";
 import { RscRenderManifest } from "./rscRenderManifest";
@@ -49,6 +52,7 @@ interface RenderMsg extends RscRenderTrace {
   manifestRevision?: number;
   clientManifest?: ClientManifest;
   prefetch?: boolean;
+  encoding?: ContentEncoding;
 }
 interface CancelMsg {
   type: "cancel";
@@ -139,6 +143,7 @@ export class RscRenderer {
   readonly #renderManifest = new RscRenderManifest();
   readonly #flights = new RscFlightRenderer(this.#logger, (message) => this.#send(message));
   readonly #staticApps = new RscStaticApp(this.#logger, this.#flights);
+  readonly #channel: RscRenderChannel;
   readonly #send: (message: unknown) => void;
   readonly #pagePrompts = new RscPagePrompts({
     routes: () => this.#pathRoutes,
@@ -196,7 +201,8 @@ export class RscRenderer {
       options?: undefined,
       onSent?: () => void,
     ) => void;
-    this.#send = send;
+    this.#channel = new RscRenderChannel(send);
+    this.#send = this.#channel.send;
     Logger.role = "rsc-worker";
     if (Logger.isNdjson) Logger.consoleOutput = false;
     this.#logForwarder = new LogForwarder((message, onSent) => send(message, undefined, undefined, onSent));
@@ -234,7 +240,7 @@ export class RscRenderer {
       case "render": {
         this.#logger.verbose(`received render requestId=${msg.requestId} url=${msg.url} method=${msg.method ?? "GET"}`);
         const render = this.#renderManifest.admit(msg);
-        if (render) void this.#renders.handleRender(render);
+        if (render) void this.#render(render, msg.encoding);
         else
           this.#send({
             type: "error",
@@ -282,6 +288,15 @@ export class RscRenderer {
       case "web-manifest":
         void this.#answer(msg.requestId, "web-manifest.result", () => this.#webManifest(msg.basePath));
         return;
+    }
+  }
+
+  async #render(render: RscRenderRequest, encoding?: ContentEncoding): Promise<void> {
+    if (encoding) this.#channel.encode(render.requestId, encoding);
+    try {
+      await this.#renders.handleRender(render);
+    } finally {
+      this.#channel.close(render.requestId);
     }
   }
 
