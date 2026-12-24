@@ -69,7 +69,7 @@ export const Discord = ({ className, imageUrl, joinUrl, user }: DiscordProps) =>
       <div className="rounded-2xl border border-border p-4 text-center">
         <div className="mb-1 flex flex-col">
           <p className="mb-2 text-2xl font-light text-muted-foreground">Not Connected</p>
-          <p className="text-x mb-4 font-light whitespace-pre text-muted-foreground">
+          <p className="mb-4 font-light whitespace-pre text-muted-foreground">
             Join our Discord and
             <br />
             link your Discord account!
