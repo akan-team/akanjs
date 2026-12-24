@@ -33,9 +33,13 @@ export class NavigationRefused extends AkanError<"navigationRefused"> {
   }
 }
 
+const isSameMove = (a: NavigationAttempt, b: NavigationAttempt) =>
+  a.kind === b.kind && a.isBack === b.isBack && a.from === b.from && a.to === b.to;
+
 export class NavigationGuards {
   #guards = new Set<NavigationGuard>();
-  #isDeciding: boolean = false;
+  #asking: { navigation: NavigationAttempt; verdict: Promise<boolean> } | null = null;
+  #newest: NavigationAttempt | null = null;
 
   get size() {
     return this.#guards.size;
@@ -48,20 +52,37 @@ export class NavigationGuards {
     };
   }
 
+  /** `null` for a move let through once a newer one has been asked for: the newer is made in its place. */
+  decide(navigation: NavigationAttempt): boolean | Promise<boolean | null> {
+    this.#newest = navigation;
+    const verdict = this.#asking ? this.#decideAfter(this.#asking, navigation) : this.#decide(navigation);
+    if (typeof verdict === "boolean") return verdict;
+    return verdict.then((isAllowed) => (isAllowed && this.#newest !== navigation ? null : isAllowed));
+  }
+
   //? One at a time, in the order added: a guard that opens a dialog must not meet a second one, or a second ask.
-  decide(navigation: NavigationAttempt): boolean | Promise<boolean> {
-    if (this.#isDeciding) return false;
+  #decide(navigation: NavigationAttempt): boolean | Promise<boolean> {
     const guards = [...this.#guards];
     for (const [idx, guard] of guards.entries()) {
       const answer = NavigationGuards.#ask(guard, navigation);
       if (answer === false) return false;
       if (answer === true) continue;
-      this.#isDeciding = true;
-      return NavigationGuards.#decideRest(answer, guards.slice(idx + 1), navigation).finally(() => {
-        this.#isDeciding = false;
+      const verdict = NavigationGuards.#decideRest(answer, guards.slice(idx + 1), navigation).finally(() => {
+        this.#asking = null;
       });
+      this.#asking = { navigation, verdict };
+      return verdict;
     }
     return true;
+  }
+
+  async #decideAfter(
+    { navigation, verdict }: { navigation: NavigationAttempt; verdict: Promise<boolean> },
+    newer: NavigationAttempt,
+  ) {
+    const isAllowed = await verdict;
+    if (this.#newest !== newer) return null;
+    return isSameMove(navigation, newer) ? isAllowed : this.#decide(newer);
   }
 
   static async #decideRest(first: Promise<boolean>, rest: NavigationGuard[], navigation: NavigationAttempt) {

@@ -1,4 +1,5 @@
 import { csrLocation, router, type RouteRender } from "akanjs/client";
+import { RouteGuardRuns } from "../client/routeGuardRuns";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -48,8 +49,9 @@ export class CsrDeparture {
     return isLeaving || isElsewhere ? "again" : "here";
   }
 
-  /** `router.replace` and `router.redirect` begin their move a task after they are called. */
+  /** `router.replace` and `router.redirect` begin their move a task after they are called, a guard's once it has ended. */
   static async moveBegun(): Promise<void> {
+    await RouteGuardRuns.redirected();
     await wait(0);
   }
 

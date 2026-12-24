@@ -10,6 +10,8 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
   page in front asks: a parked one, or the one under it during a swipe back, is drawn on its last verdict and asks
   again in the background once it is in front. A guard that moves the router ends the chain and the page draws
   nothing; a refused or failed check runs again when its layer is retried.
+- In a CSR app `redirect` and `notFound` return where the server throws. The guard's first one counts: it is made once
+  the guard has ended, or after 3 s, and one asked for after it is dropped. End with `return router.redirect(href)`.
 - Root layouts are drawn once for every page and are not gated themselves; their guards still run in each page's
   chain. `guard` is a stage only.
 - **Not found.** On the server a refusal's not-found keeps only the layouts above the refusing guard, and a path no page matches
@@ -25,7 +27,8 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
   back or swipe, the agent's `navigate` and `goBack` — with routes free of locale and basePath and `to: null` for a
   `back`. `isBack` also marks the `replace` a back becomes with no page under. `false`, a throw or a rejection keeps the
   page, `router.navigation()` rejects with `NavigationRefused`, and a refused browser back is undone before the page
-  redraws. Guards answer one at a time; a move started while one decides is refused.
+  redraws. Guards answer one at a time. A move asked for while one decides takes the place of the move decided on and
+  is asked about next; the same move asked for again is not. So a guard never waits for a move of its own.
 - `useNavigationGuard` holds its guard only while its page is current: a page kept under the next for a swipe back
   stays mounted, and a guard it kept would hold that page too. Redirects, `notFound()`, `setLang` and moves off the
   origin are not asked; a closing tab is `beforeunload`'s.
