@@ -4,7 +4,7 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 
 ```ts
 export declare const Agent: {
-    Chat: import("react").ComponentType<import("./Chat").ChatProps>;
+    Chat: import("react").ComponentType<import("./Chat").ChatProps> & import("../../webkit/lazy").LazyPreload;
     Context: typeof Context;
     Dock: ({ className, bridge, surface, open }: import("./Dock").DockProps) => import("react").JSX.Element | null;
     Guide: ({ instructions }: import("./Guide").GuideProps) => null;
@@ -416,15 +416,15 @@ export declare const CsrImage: ({ src, alt, file, className, abstractData, ...pr
 export declare const DROPDOWN_KEEP_OPEN_ATTR = "data-dropdown-keep-open";
 
 export declare const Data: {
-    CardList: typeof import("./CardList").default;
-    Dashboard: typeof import("./Dashboard").default;
-    Insight: typeof import("./Insight").default;
-    Item: typeof import("./Item").default;
-    ListContainer: typeof import("./ListContainer").default;
-    Pagination: typeof import("./Pagination").default;
-    QueryMaker: typeof import("./QueryMaker").default;
-    RefPicker: typeof import("./RefPicker").default;
-    TableList: typeof import("./TableList").default;
+    CardList: typeof import("./CardList").default & import("../../webkit/lazy").LazyPreload;
+    Dashboard: typeof import("./Dashboard").default & import("../../webkit/lazy").LazyPreload;
+    Insight: typeof import("./Insight").default & import("../../webkit/lazy").LazyPreload;
+    Item: typeof import("./Item").default & import("../../webkit/lazy").LazyPreload;
+    ListContainer: typeof import("./ListContainer").default & import("../../webkit/lazy").LazyPreload;
+    Pagination: typeof import("./Pagination").default & import("../../webkit/lazy").LazyPreload;
+    QueryMaker: typeof import("./QueryMaker").default & import("../../webkit/lazy").LazyPreload;
+    RefPicker: typeof import("./RefPicker").default & import("../../webkit/lazy").LazyPreload;
+    TableList: typeof import("./TableList").default & import("../../webkit/lazy").LazyPreload;
 };
 
 export interface DatabaseSchema {
@@ -610,9 +610,9 @@ export declare const Link: {
 
 export declare const Load: {
     Edit: typeof Edit;
-    Pagination: typeof import("./Pagination").default;
-    Units: typeof import("./Units").default;
-    View: typeof import("./View").default;
+    Pagination: typeof import("./Pagination").default & import("../../webkit/lazy").LazyPreload;
+    Units: typeof import("./Units").default & import("../../webkit/lazy").LazyPreload;
+    View: typeof import("./View").default & import("../../webkit/lazy").LazyPreload;
     Page: <Return>(props: import("./Page").PageProps<Return>) => import("react").ReactNode;
     Stream: typeof Stream;
 };
@@ -671,21 +671,21 @@ export interface ModalSurfaceProps {
 }
 
 export declare const Model: {
-    ViewModal: typeof import("./ViewModal").default;
-    View: typeof import("./View").default;
-    EditModal: typeof import("./EditModal").default;
-    EditWrapper: typeof import("./EditWrapper").default;
-    NewWrapper: typeof import("./NewWrapper").default;
-    SureToRemove: typeof import("./SureToRemove").default;
-    Remove: typeof import("./Remove").default;
-    RemoveWrapper: typeof import("./RemoveWrapper").default;
-    LoadInit: typeof import("./LoadStore").LoadInit;
-    LoadView: typeof import("./LoadStore").LoadView;
-    ViewWrapper: typeof import("./ViewWrapper").default;
-    ViewEditModal: typeof import("./ViewEditModal").default;
-    Edit: typeof import("./Edit").default;
-    New: typeof import("./New").default;
-    AdminPanel: typeof import("./AdminPanel").default;
+    ViewModal: typeof import("./ViewModal").default & import("../../webkit/lazy").LazyPreload;
+    View: typeof import("./View").default & import("../../webkit/lazy").LazyPreload;
+    EditModal: typeof import("./EditModal").default & import("../../webkit/lazy").LazyPreload;
+    EditWrapper: typeof import("./EditWrapper").default & import("../../webkit/lazy").LazyPreload;
+    NewWrapper: typeof import("./NewWrapper").default & import("../../webkit/lazy").LazyPreload;
+    SureToRemove: typeof import("./SureToRemove").default & import("../../webkit/lazy").LazyPreload;
+    Remove: typeof import("./Remove").default & import("../../webkit/lazy").LazyPreload;
+    RemoveWrapper: typeof import("./RemoveWrapper").default & import("../../webkit/lazy").LazyPreload;
+    LoadInit: typeof import("./LoadStore").LoadInit & import("../../webkit/lazy").LazyPreload;
+    LoadView: typeof import("./LoadStore").LoadView & import("../../webkit/lazy").LazyPreload;
+    ViewWrapper: typeof import("./ViewWrapper").default & import("../../webkit/lazy").LazyPreload;
+    ViewEditModal: typeof import("./ViewEditModal").default & import("../../webkit/lazy").LazyPreload;
+    Edit: typeof import("./Edit").default & import("../../webkit/lazy").LazyPreload;
+    New: typeof import("./New").default & import("../../webkit/lazy").LazyPreload;
+    AdminPanel: typeof import("./AdminPanel").default & import("../../webkit/lazy").LazyPreload;
 };
 
 export declare const More: ({ total, itemsPerPage, currentPage, hasMore, onLoadMore, onPageSelect, children, className, reverse, }: MoreProps) => import("react").JSX.Element;
@@ -2126,6 +2126,10 @@ interface LabelProps {
 
 interface LangProps extends ActionProps {
     lang: "en" | "ko" | (string & {});
+}
+
+interface LazyPreload {
+    preload: () => Promise<void>;
 }
 
 interface LeftProps {

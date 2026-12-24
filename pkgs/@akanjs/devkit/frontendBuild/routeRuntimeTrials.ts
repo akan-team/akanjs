@@ -32,7 +32,7 @@ export interface RouteRuntimeTrialsInput<Entries> {
 
 interface Measured<Entries> {
   build: NarrowedBuild<Entries>;
-  sizes: ReadonlyMap<string, number>;
+  weights: ReadonlyMap<string, number>;
   verdicts: RoutePaysVerdict[];
 }
 
@@ -41,7 +41,7 @@ const writtenSubdir = "client-written";
 //? Each trial bundles the whole app again, and the entries left to try shrink slowly where pages share most of them.
 const measuredTrials = 6;
 
-//* The build a plan names, judged by the bytes each page loads first against the builds the same pages could have had.
+//* The build a plan names, judged by the bytes and files each page loads first against the builds the same pages could have had.
 export class RouteRuntimeTrials<Entries> {
   readonly #input: RouteRuntimeTrialsInput<Entries>;
   readonly #pays = new RouteRuntimePays();
@@ -87,6 +87,11 @@ export class RouteRuntimeTrials<Entries> {
     return this.#pays.sizesOf(bundle, this.#input.sizedEntries(entries));
   }
 
+  #weightsOf({ bundle, entries }: NarrowedBuild<Entries>) {
+    const { requestBytes } = RouteRuntimePays;
+    return this.#pays.sizesOf(bundle, this.#input.sizedEntries(entries), { requestBytes });
+  }
+
   //? One entry shared by many pages, a layout's say, follows the pages keeping the whole runtime once they outnumber
   //? the rest, and the rest lose their split by it. Where that happens both builds are measured, and the smaller stays.
   async #sharedApart(guessed: NarrowedBuild<Entries>): Promise<NarrowedBuild<Entries>> {
@@ -97,7 +102,7 @@ export class RouteRuntimeTrials<Entries> {
     const apart = await bundleOf(runtime, runtime.plan(planned, { guess: false }));
     const totals = await Promise.all(
       [guessed, apart].map(async (build) =>
-        [...(await this.#sizesOf(build)).values()].reduce((sum, size) => sum + size, 0),
+        [...(await this.#weightsOf(build)).values()].reduce((sum, size) => sum + size, 0),
       ),
     );
     const [guessedTotal = 0, apartTotal = 0] = totals;
@@ -155,9 +160,9 @@ export class RouteRuntimeTrials<Entries> {
     };
     const reference = await bundleWith([], null, referenceSubdir);
     if (!reference) return { built: first, refused: [] };
-    const wholeSizes = await this.#sizesOf(reference);
+    const whole = await this.#weightsOf(reference);
     await rm(path.join(artifactDir, referenceSubdir), { recursive: true, force: true });
-    let current: Measured<Entries> = { build: first, sizes: await this.#sizesOf(first), verdicts: [] };
+    let current: Measured<Entries> = { build: first, weights: await this.#weightsOf(first), verdicts: [] };
     let onDisk = first;
     const refused = new Set<string>();
     const refusedRoutes = new Set<string>();
@@ -166,23 +171,23 @@ export class RouteRuntimeTrials<Entries> {
         entriesByRoute: routes,
         isKept: (entry) => current.build.kept.has(entry),
         isRefused: (entry) => refused.has(entry),
-        whole: wholeSizes,
-        measured: current.sizes,
+        whole,
+        measured: current.weights,
       });
       if (verdicts.length === 0) break;
       const tried = await bundleWith([...current.verdicts, ...verdicts], onDisk);
       if (!tried) break;
       onDisk = tried;
-      const sizes = await this.#sizesOf(tried);
+      const weights = await this.#weightsOf(tried);
       const larger = RouteRuntimePays.larger({
         entriesByRoute: routes,
         wasKept: (entry) => current.build.kept.has(entry),
         isKept: (entry) => tried.kept.has(entry),
-        before: current.sizes,
-        after: sizes,
+        before: current.weights,
+        after: weights,
       });
       if (larger.length === 0) {
-        current = { build: tried, sizes, verdicts: [...current.verdicts, ...verdicts] };
+        current = { build: tried, weights, verdicts: [...current.verdicts, ...verdicts] };
         continue;
       }
       for (const route of larger) {

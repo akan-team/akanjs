@@ -19,6 +19,8 @@ export interface ClientBundleRoot {
   parts: readonly Pick<ClientEntryPart, "file" | "names">[];
   /** Holds what no route loads first: a page fetches it only once it renders one of these. */
   isLate: boolean;
+  /** The routes loading it first or, of a late one, those that may render it. */
+  routes: readonly string[];
 }
 
 export interface ClientRouteEntries {
@@ -45,12 +47,13 @@ export class ClientRouteRoots {
       [false, partsByRoute],
       [true, partsByLateRoutes],
     ] as const)
-      for (const held of groups.values()) {
+      for (const [route, held] of groups) {
         const key = held
           .map(({ file, names }) => `${file}#${names.join(",")}`)
           .toSorted()
           .join("\n");
-        roots.set(key, { key, parts: held, isLate });
+        const own = isLate ? (lateRoutes.get(held[0] as ClientEntryPart) ?? []) : [route];
+        roots.set(key, { key, parts: held, isLate, routes: [...(roots.get(key)?.routes ?? []), ...own] });
       }
     return [...roots.values()];
   }

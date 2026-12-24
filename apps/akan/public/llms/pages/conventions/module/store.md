@@ -326,6 +326,8 @@ Slice actions
 
 - setSortOf<Model><Suffix>(sort, options?): Changes the sort and reloads.
 
+- watchLive<Model><Suffix>(args | null): Keeps a `.live()` slice's list current while your own component shows it; `null` lets go.
+
 `init<Model><Suffix>` and `refresh<Model><Suffix>` take an optional `initForm` last:
 
 - page (number, default current, 1 at first): Page to load.

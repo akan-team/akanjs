@@ -72,7 +72,9 @@ describe("DictionaryKeys", () => {
         return <>{format(t, "memo.title")}</>;
       };
     `);
-    expect(keys.unread.map(({ why }) => why)).toEqual(["t passes the translator on"]);
+    expect(keys.unread.map(({ why }) => why)).toEqual([
+      "t passes the translator on to a function not seen to take it as `l`",
+    ]);
   });
 
   test("counts the property names of an object the file holds when a key is built from them", () => {
@@ -198,7 +200,9 @@ describe("DictionaryKeys", () => {
         `};`,
       ].join("\n"),
     );
-    expect(handedOn.unread).toEqual([{ line: 4, why: "t passes the translator on" }]);
+    expect(handedOn.unread).toEqual([
+      { line: 4, why: "t passes the translator on to a function not seen to take it as `l`" },
+    ]);
   });
 
   test("still takes a parameter or a local for the translator when it may be one", () => {

@@ -16,7 +16,7 @@ export const adoptTabAccount = async (appName: string, actingToken: string | und
   }
   if (identityOf(heldToken()) === before) return false;
   EarlyReadsSlot.forget(appName);
-  announceAuth();
+  announceAuth({ fromTab: true });
   reopenSocket();
   return true;
 };

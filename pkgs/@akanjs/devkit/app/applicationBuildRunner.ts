@@ -697,6 +697,7 @@ void run().catch((error) => {
     const base = await new SsrBaseArtifactBuilder(this.#app, this.#target, {
       serverEnv: this.#serverEnvPlugin(baseDevEnv.env, branches),
       vendorExports,
+      vendorsByRoute: routes.vendorsByRoute(),
       dictionaryRoutes: allRoutes.dictionaryRoutes,
     }).build();
     this.#modulesByRoute = (await routes.writeModulePreloads(base.runtimeChunks)).modulesByRoute();

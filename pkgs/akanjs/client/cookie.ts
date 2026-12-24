@@ -190,13 +190,22 @@ export interface GetOption {
 interface SetAuthOption {
   jwt?: string | null;
 }
+export interface AuthEventDetail {
+  /** Another tab moved this one to another account, or signed it out: its stores still hold the records of the one before. */
+  fromTab: boolean;
+}
+declare global {
+  interface WindowEventMap {
+    "akan:auth": CustomEvent<AuthEventDetail>;
+  }
+}
 //? Kept, not read back when needed: another tab's sign-out has already changed the cookies this tab would read.
 let actingToken: string | undefined;
 export const heldToken = () => getAuthToken() ?? getSessionClaims();
-export const announceAuth = () => {
+export const announceAuth = (detail: AuthEventDetail = { fromTab: false }) => {
   if (typeof window === "undefined") return;
   actingToken = heldToken();
-  window.dispatchEvent(new Event("akan:auth"));
+  window.dispatchEvent(new CustomEvent("akan:auth", { detail }));
 };
 //? A socket authenticates at its handshake, so one opened before the server set the session cookies stays signed out.
 export const reopenSocket = () => {

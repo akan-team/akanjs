@@ -23,6 +23,7 @@ describe("ClientRouteRoots", () => {
       ["first", ["Shell.Shell", "Nav.Nav"]],
       ["first", ["Shell.Shell", "Board.Board"]],
     ]);
+    expect(roots.map((root) => root.routes)).toEqual([["/a", "/b"], ["/c"]]);
   });
 
   test("keeps what no route loads first in late roots, one per set of routes that may render it", () => {
@@ -39,6 +40,7 @@ describe("ClientRouteRoots", () => {
       ["late", ["Chart.Chart", "Map.Map"]],
       ["late", ["Editor.Editor"]],
     ]);
+    expect(roots.map((root) => root.routes)).toEqual([["/a", "/b"], ["/a"], ["/b"]]);
   });
 
   test("a route loads the part of an entry holding a name it asks for, and every part where it asks for none", () => {

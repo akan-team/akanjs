@@ -941,6 +941,8 @@ describe("the account of every tab", () => {
     acting.initAuth();
     other.initAuth();
     const moved: number[] = [];
+    const heard: boolean[] = [];
+    page.addEventListener("akan:auth", (event) => heard.push((event as WindowEventMap["akan:auth"]).detail.fromTab));
     const leave = other.followTabAccount(() => moved.push(moved.length));
     const act = async (run: (tab: CookieModule) => void, sent: string | null = jwt) => {
       run(acting);
@@ -950,7 +952,7 @@ describe("the account of every tab", () => {
       await Bun.sleep(30);
       return { moved: moved.length, jwt: fetchState.jwt as string | null, handshakes: socketState.handshakes };
     };
-    return { act, page, moved, leave };
+    return { act, page, moved, heard, leave };
   };
   afterEach(() => {
     Object.defineProperty(globalThis, "window", { value: undefined, configurable: true });
@@ -964,6 +966,8 @@ describe("the account of every tab", () => {
     const swapped = await openTabs("swap", account("u1", 1));
     expect(await swapped.act((tab) => tab.setAuth({ jwt: nobody }))).toEqual({ moved: 1, jwt: nobody, handshakes: 1 });
     swapped.leave();
+    //* The tab that acted hears of itself first, the one that followed that another tab moved it.
+    expect(swapped.heard).toEqual([false, true]);
     expect([...localStore.keys()].filter((key) => key.startsWith("akan:account"))).toEqual([]);
   });
 
@@ -985,6 +989,7 @@ describe("the account of every tab", () => {
   test("a token refresh in one tab moves no other tab", async () => {
     const tabs = await openTabs("refresh", account("u1", 1));
     expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u1", 2) }))).toMatchObject({ moved: 0, handshakes: 0 });
+    expect(tabs.heard).toEqual([false]);
     tabs.leave();
   });
 

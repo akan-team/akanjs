@@ -422,6 +422,8 @@ export type SliceAction<RefName extends string, Suffix extends string, Input, Li
     ]) => Promise<void>;
 } & {
     [K in `setSortOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: (sort: _Sort, options?: FetchPolicy) => Promise<void>;
+} & {
+    [K in `watchLive${_CapitalizedRefName}${_CapitalizedSuffix}`]: (queryArgs: QueryArgs | null) => void;
 };
 
 export type SliceActionKey = "applyLiveModel" | "initModel" | "loadMoreOfModel" | "refreshModel" | "selectModel" | "setLimitOfModel" | "setPageOfModel" | "setQueryArgsOfModel" | "setSortOfModel" | "watchLiveModel";
@@ -963,6 +965,8 @@ type DefaultSliceActionFields<SlceCls extends SliceCls, _CapRef extends string, 
     ]) => Promise<void>;
 } & {
     [Suffix in _Suffixes as `setSortOf${_CapRef}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: (sort: _Sort, options?: FetchPolicy) => Promise<void>;
+} & {
+    [Suffix in _Suffixes as `watchLive${_CapRef}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: (queryArgs: StoreSliceArgs<SlceCls, Suffix> | null) => void;
 };
 
 type DefaultSliceStateFields<SlceCls extends SliceCls, _RefName extends string, _CapRefName extends string, _Full, _Light extends {
@@ -1107,6 +1111,8 @@ declare const RootStore_base: import("./rootStore").RootStoreCls<"root", import(
         ] | any[]) => Promise<void>;
     } & {
         [x: `setSortOf${any}`]: (sort: any, options?: import("../common").FetchPolicy) => Promise<void>;
+    } & {
+        [x: `watchLive${any}`]: (queryArgs: any[] | null) => void;
     } & {
         refName: "base";
         suffix: string;

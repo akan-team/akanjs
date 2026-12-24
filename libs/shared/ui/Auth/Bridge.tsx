@@ -5,8 +5,8 @@ import { useFetch } from "akanjs/webkit";
 import { useEffect } from "react";
 
 interface BridgeProps {
-  mePromise?: Promise<{ id: string } | null>;
-  selfPromise?: Promise<{ id: string } | null>;
+  mePromise?: Promise<{ id: string } | null | undefined>;
+  selfPromise?: Promise<{ id: string } | null | undefined>;
 }
 
 export const Bridge = ({ mePromise, selfPromise }: BridgeProps) => {

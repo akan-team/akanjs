@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { mkdir, symlink } from "node:fs/promises";
+import path from "node:path";
+import { tempDirs, writeText } from "../test/testHelpers";
 import { RuntimeScopeReport } from "./runtimeScopeReport";
+
+const makeTempRoot = tempDirs("akan-devkit-runtime-scope-report-");
 
 describe("RuntimeScopeReport", () => {
   test("prints a note per file that loads its scope's whole runtime, then one line per scope", () => {
@@ -94,5 +99,35 @@ describe("RuntimeScopeReport", () => {
     expect(RuntimeScopeReport.format({ scopes: [], notes: [note], markerPins: [] }).split("\n")[0]).toContain(
       "note akan.runtime.whole-scope:",
     );
+  });
+
+  test("notes every line of a file that keeps it whole, not the first alone, and counts the file once", async () => {
+    const root = await makeTempRoot();
+    await mkdir(path.join(root, "node_modules"));
+    await symlink(path.resolve(import.meta.dir, "../../../akanjs"), path.join(root, "node_modules/akanjs"), "dir");
+    await writeText(path.join(root, "apps/demo/akan.config.ts"), "export default {};\n");
+    await writeText(path.join(root, "apps/demo/lib/st.ts"), "export const st = {};\n");
+    await writeText(
+      path.join(root, "apps/demo/ui/Pick.tsx"),
+      [
+        '"use client";',
+        'import { cnst, fetch, st } from "@apps/demo/client";',
+        "export const Pick = ({ name }: { name: string }) => {",
+        "  const picked = st.use[name]();",
+        "  hand(fetch);",
+        "  return <>{cnst[name].title}{cnst[picked].title}</>;",
+        "};",
+      ].join("\n"),
+    );
+
+    const { scopes, notes } = await RuntimeScopeReport.scan(root);
+
+    expect(notes.map(({ line, constants = false }) => [line, constants])).toEqual([
+      [6, true],
+      [6, true],
+      [4, false],
+      [5, false],
+    ]);
+    expect(scopes).toMatchObject([{ scope: "apps/demo", readers: 1, wholeScope: 1, wholeConstants: 1 }]);
   });
 });

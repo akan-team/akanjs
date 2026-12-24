@@ -512,7 +512,7 @@ describe("a build planned over the bundle that loads the whole runtime everywher
     expect(piecesOf(uiFile("Side"))).toEqual(tagPieces);
     expect(target.decided?.causes()[0]).toMatchObject({
       rule: "not-smaller",
-      message: "/read is 950 B loading per module and 900 B with the whole runtime",
+      message: "/read is 950 B loading per module and 900 B with the whole runtime, a file counted as 1 KB more",
       routes: ["/read"],
     });
     expect([...target.keep([uiFile("Side")], { ...measured, route: "/side" })].sort()).toEqual(

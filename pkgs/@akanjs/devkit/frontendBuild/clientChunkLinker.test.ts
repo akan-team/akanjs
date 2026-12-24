@@ -339,4 +339,65 @@ describe("ClientChunkLinker", () => {
     expect(texts.join("")).not.toContain("late-marker");
     expect(await run(["late.js#Late"], "log.push(m0());")).toEqual(["late-marker"]);
   });
+
+  test("small files two entries of the same routes share are joined, and one fewer routes load stays apart", async () => {
+    const base = await realpath(await mkdtemp(path.join(tmpdir(), "akan-link-")));
+    roots.push(base);
+    const source = (name: string) => path.join(base, "src", name);
+    const files = {
+      "one.js": "globalThis.log.push('one');\nexport const one = 1;\n",
+      "two.js": 'import { one } from "./one.js";\nglobalThis.log.push("two");\nexport const two = one + 1;\n',
+      "rare.js": 'globalThis.log.push("rare");\nexport const rare = 1;\n',
+      "runtime.js": 'import { two } from "./two.js";\nexport const runtime = () => two;\n',
+      "client.js":
+        'import { one } from "./one.js";\nimport { two } from "./two.js";\nexport const client = () => one + two;\n',
+      "client2.js": 'import { one } from "./one.js";\nexport const client2 = () => one;\n',
+      "store.js": 'import { rare } from "./rare.js";\nexport const store = () => rare;\n',
+      "agent.js": 'import { rare } from "./rare.js";\nexport const agent = () => rare;\n',
+    };
+    await Promise.all(Object.entries(files).map(([name, text]) => Bun.write(source(name), text)));
+    const everywhere = ["/a", "/b"];
+    const routes = { runtime: everywhere, client: everywhere, client2: everywhere, store: ["/b"], agent: ["/b"] };
+    const builtDir = path.join(base, "built");
+    const result = await Bun.build({
+      entrypoints: Object.keys(routes).map((name) => source(`${name}.js`)),
+      outdir: builtDir,
+      target: "browser",
+      splitting: true,
+      metafile: true,
+      naming: { entry: "[name].[ext]", chunk: "chunks/[hash].[ext]" },
+    });
+    const outputs = new Map(
+      Object.entries(result.metafile?.outputs ?? {}).map(([file, info]) => [
+        path.resolve(builtDir, file),
+        info as MetafileOutput,
+      ]),
+    );
+    const entryOf = (name: string) => path.join(builtDir, `${name}.js`);
+    const linked = await ClientChunkLinker.link({
+      builtDir,
+      outdir: path.join(base, "out"),
+      outputs,
+      inputs: result.metafile?.inputs ?? {},
+      absOf: (input) => path.resolve(process.cwd(), input),
+      roots: new Map(),
+      routesByEntry: new Map(Object.entries(routes).map(([name, held]) => [entryOf(name), held])),
+      minify: true,
+    });
+    const loadedBy = (name: string) =>
+      linked.outputs.get(linked.entries.get(entryOf(name)) ?? "")?.imports.map(({ path: file }) => file) ?? [];
+
+    expect(outputs.size).toBe(8);
+    expect(linked.outputs.size).toBe(7);
+    expect(new Set([...loadedBy("runtime"), ...loadedBy("client"), ...loadedBy("client2")]).size).toBe(1);
+    expect(loadedBy("store")).toEqual(loadedBy("agent"));
+    expect(loadedBy("store")).not.toEqual(loadedBy("client"));
+    const page = path.join(base, "page.js");
+    const loads = Object.keys(routes).map(
+      (name) => `log.push((await import(${JSON.stringify(linked.entries.get(entryOf(name)))})).${name}());`,
+    );
+    await Bun.write(page, `globalThis.log = [];\n${loads.join("\n")}\nconsole.info(JSON.stringify(log));\n`);
+    const child = Bun.spawnSync([process.execPath, "--no-env-file", page]);
+    expect(JSON.parse(child.stdout.toString())).toEqual(["one", "two", 2, 3, 1, "rare", 1, 1]);
+  });
 });
