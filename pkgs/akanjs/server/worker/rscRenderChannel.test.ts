@@ -9,6 +9,7 @@ interface Posted {
   data?: Uint8Array;
   packed?: boolean;
   encoding?: string;
+  status?: number;
 }
 
 const flight = new TextEncoder().encode(`1:["$","p",null,{"className":"text-sm","children":"a row"}]\n`.repeat(800));
