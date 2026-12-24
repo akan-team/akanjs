@@ -73,6 +73,8 @@ describe("akan agent", () => {
 describe("akan verify", () => {
   const failing = [
     `import { VerifyPipeline } from ${JSON.stringify(path.join(import.meta.dir, "verify/verifyPipeline.ts"))};`,
+    `import { GitStatus } from ${JSON.stringify(Bun.resolveSync("@akanjs/devkit/workspace/gitStatus", import.meta.dir))};`,
+    "GitStatus.changesIn = async () => [];",
     "VerifyPipeline.prototype.run = async () => ({",
     '  ok: false, targets: ["demo"], ms: 0, steps: [{ name: "lint", status: "fail", ms: 0, fixed: 0 }], diagnostics: [],',
     "});",
