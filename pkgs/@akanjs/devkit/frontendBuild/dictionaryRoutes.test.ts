@@ -150,6 +150,25 @@ describe("DictionaryRoutes", () => {
     expect(reader(root, imports, everyModule).read({ entries }).whole?.why).toBe("needs every module's client runtime");
   });
 
+  test("a constant class's static method gives the keys it returns only when every return is one", () => {
+    const constants = new DictionaryConstants();
+    const methods = `
+  static refusalKeyOf(error: string) { if (error.includes("full")) return "invite.full"; return error ? "team.gone" : null; }
+  static nestedKeyOf(list: string[]) { list.map((one) => { return one; }); return "invite.full"; }
+  static builtKeyOf(error: string) { return error || "invite.full"; }
+  static async waitedKeyOf() { return "invite.full"; }`;
+    constants.add("apps/demo/lib/invite/invite.constant.ts", `export class Invite extends via(Base) {${methods}\n}`);
+    expect(constants.staticKeysOf("Invite", "refusalKeyOf()")).toEqual(["invite.full", "team.gone"]);
+    expect(constants.staticKeysOf("Invite", "nestedKeyOf()")).toEqual(["invite.full"]);
+    for (const member of ["builtKeyOf()", "waitedKeyOf()", "refusalKeyOf", "missing()"])
+      expect(constants.staticKeysOf("Invite", member), member).toBeNull();
+
+    constants.add("libs/shared/lib/invite/invite.constant.ts", `export class Invite extends via(Input) {}`);
+    expect(constants.staticKeysOf("Invite", "refusalKeyOf()")).toEqual(["invite.full", "team.gone"]);
+    constants.add("libs/shared/lib/other/other.constant.ts", `export class Other { static refusalKeyOf() {} }`);
+    expect(constants.staticKeysOf("Invite", "refusalKeyOf()")).toBeNull();
+  });
+
   test("a server module handing a client component a model's name adds that group, and a framework surface showing any module loads the whole dictionary", async () => {
     const { root, abs } = await workspace({
       "apps/demo/page/Client.tsx": `export const Client = () => null;`,

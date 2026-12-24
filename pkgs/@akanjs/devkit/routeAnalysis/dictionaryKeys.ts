@@ -20,6 +20,7 @@ export interface DictionaryKeyRead {
   anyModule: string | null;
 }
 
+//? The keys a constant class's static holds, or for `member()` those a static method can return.
 export type DictionaryStaticKeys = (className: string, member: string) => readonly string[] | null;
 
 const leadName = /^([A-Za-z_$][\w$]*)(?:\.|$)/;
@@ -262,7 +263,13 @@ export class DictionaryKeys {
     if (ts.isIdentifier(node)) return this.#bindingFollows(node, depth + 1, false);
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node))
       return this.#isTable(node.expression, depth + 1);
-    return false;
+    return ts.isCallExpression(node) && this.#isConstantMethod(node);
+  }
+
+  #isConstantMethod(call: ts.CallExpression): boolean {
+    const callee = strip(call.expression);
+    if (!ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.name)) return false;
+    return this.#addStaticKeys(callee, `${callee.name.text}()`);
   }
 
   static #isNoKey(node: ts.Expression): boolean {
@@ -304,9 +311,13 @@ export class DictionaryKeys {
   }
 
   #isConstantTable(node: ts.PropertyAccessExpression | ts.ElementAccessExpression): boolean {
-    if (!this.#staticKeys || !ts.isPropertyAccessExpression(node) || !ts.isIdentifier(node.name)) return false;
-    const owner = this.#constantClass(strip(node.expression));
-    const keys = owner ? this.#staticKeys(owner, node.name.text) : null;
+    if (!ts.isPropertyAccessExpression(node) || !ts.isIdentifier(node.name)) return false;
+    return this.#addStaticKeys(node, node.name.text);
+  }
+
+  #addStaticKeys(node: ts.PropertyAccessExpression, member: string): boolean {
+    const owner = this.#staticKeys ? this.#constantClass(strip(node.expression)) : null;
+    const keys = owner ? this.#staticKeys?.(owner, member) : null;
     for (const key of keys ?? []) this.#addText(key, key);
     return !!keys;
   }

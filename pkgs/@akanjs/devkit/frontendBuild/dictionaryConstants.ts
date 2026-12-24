@@ -18,6 +18,8 @@ export class DictionaryConstants {
   readonly #reach = new Map<string, string[]>();
   readonly #statics = new Map<string, (string[] | null)[]>();
   readonly #classCount = new Map<string, number>();
+  readonly #classesOfStatic = new Map<string, Set<string>>();
+  readonly #inheriting = new Set<string>();
 
   static async read(workspaceRoot: string, scopes: string[]): Promise<DictionaryConstants> {
     const constants = new DictionaryConstants();
@@ -52,12 +54,21 @@ export class DictionaryConstants {
     for (const statement of sourceFile.statements) {
       if (!ts.isClassDeclaration(statement) || !statement.name) continue;
       this.#classCount.set(statement.name.text, (this.#classCount.get(statement.name.text) ?? 0) + 1);
+      const parent = statement.heritageClauses?.find(({ token }) => token === ts.SyntaxKind.ExtendsKeyword)?.types[0];
+      if (parent && !DictionaryConstants.#isDeclared(parent.expression)) this.#inheriting.add(statement.name.text);
       for (const member of statement.members) {
         const name =
           member.name && (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)) && member.name.text;
         if (!name || !(ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static)) continue;
-        const key = `${statement.name.text}.${name}`;
-        const table = ts.isPropertyDeclaration(member) ? DictionaryConstants.#tableOf(member) : null;
+        const isMethod = ts.isMethodDeclaration(member);
+        const classes = this.#classesOfStatic.get(name) ?? new Set();
+        this.#classesOfStatic.set(name, classes.add(statement.name.text));
+        const key = `${statement.name.text}.${name}${isMethod ? "()" : ""}`;
+        const table = isMethod
+          ? DictionaryConstants.#returnedBy(member)
+          : ts.isPropertyDeclaration(member)
+            ? DictionaryConstants.#tableOf(member)
+            : null;
         this.#statics.set(key, [...(this.#statics.get(key) ?? []), table]);
       }
     }
@@ -87,10 +98,40 @@ export class DictionaryConstants {
     return keys;
   }
 
-  //? An app and a lib may each declare a class of the name, and one that leaves the static out may inherit another.
+  static #isDeclared(parent: ts.Expression): boolean {
+    return (
+      ts.isCallExpression(parent) &&
+      ts.isIdentifier(parent.expression) &&
+      ["via", "enumOf"].includes(parent.expression.text)
+    );
+  }
+
+  static #returnedBy(method: ts.MethodDeclaration): string[] | null {
+    if (!method.body || method.asteriskToken || ts.getCombinedModifierFlags(method) & ts.ModifierFlags.Async)
+      return null;
+    const keys: string[] = [];
+    const reads = (value: ts.Expression): boolean => {
+      if (ts.isStringLiteralLike(value)) return keys.push(value.text) > 0;
+      if (ts.isParenthesizedExpression(value) || ts.isAsExpression(value) || ts.isSatisfiesExpression(value))
+        return reads(value.expression);
+      if (ts.isConditionalExpression(value)) return reads(value.whenTrue) && reads(value.whenFalse);
+      return value.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(value) && value.text === "undefined");
+    };
+    const visit = (node: ts.Node): boolean => {
+      if (ts.isFunctionLike(node) || ts.isClassLike(node)) return true;
+      if (ts.isReturnStatement(node)) return !node.expression || reads(node.expression);
+      return !ts.forEachChild(node, (child) => !visit(child));
+    };
+    return visit(method.body) ? keys : null;
+  }
+
+  //? An app and a lib may each declare a class of the name, and one that leaves the static out may inherit another: not
+  //? one made by `via` where no class of another name has the static.
   staticKeysOf(className: string, member: string): string[] | null {
     const tables = this.#statics.get(`${className}.${member}`);
-    if (!tables || tables.length !== this.#classCount.get(className)) return null;
+    if (!tables) return null;
+    const others = this.#classesOfStatic.get(member.replace("()", ""))?.size !== 1 || this.#inheriting.has(className);
+    if (tables.length !== this.#classCount.get(className) && others) return null;
     const keys = new Set<string>();
     for (const table of tables) {
       if (!table) return null;
