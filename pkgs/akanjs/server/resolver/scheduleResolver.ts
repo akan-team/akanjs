@@ -44,23 +44,35 @@ export class ScheduleResolver {
             key,
             ScheduleResolver.#traced(
               key,
-              async (job) => await execFn(...ScheduleResolver.#getJobArgs(key, internalInfo, job), job),
+              internalInfo,
+              async (job: AkanJob) => await execFn(...ScheduleResolver.#getJobArgs(key, internalInfo, job), job),
             ),
-            onFailed ? { onFailed: async (job, error) => await onFailed.call(internal, job, error) } : {},
+            onFailed
+              ? {
+                  onFailed: async (job, error) => {
+                    try {
+                      await onFailed.call(internal, job, error);
+                    } catch (failure) {
+                      JobTrace.report(key, job, failure);
+                      throw failure;
+                    }
+                  },
+                }
+              : {},
           );
           break;
         }
         case "init":
           internal.schedule.registerInit(
             key,
-            ScheduleResolver.#traced(key, () => internalInfo.execFn?.bind(internal)()),
+            ScheduleResolver.#traced(key, internalInfo, () => internalInfo.execFn?.bind(internal)()),
             { once: internalInfo.signalOption.once },
           );
           break;
         case "destroy":
           internal.schedule.registerDestroy(
             key,
-            ScheduleResolver.#traced(key, () => internalInfo.execFn?.bind(internal)()),
+            ScheduleResolver.#traced(key, internalInfo, () => internalInfo.execFn?.bind(internal)()),
           );
           break;
         case "interval":
@@ -69,7 +81,7 @@ export class ScheduleResolver {
           internal.schedule.registerInterval(
             key,
             internalInfo.signalOption.scheduleTime,
-            ScheduleResolver.#traced(key, internalInfo.execFn.bind(internal)),
+            ScheduleResolver.#traced(key, internalInfo, internalInfo.execFn.bind(internal)),
             { lock: internalInfo.signalOption.lock },
           );
           break;
@@ -79,7 +91,7 @@ export class ScheduleResolver {
           internal.schedule.registerTimeout(
             key,
             internalInfo.signalOption.scheduleTime,
-            ScheduleResolver.#traced(key, internalInfo.execFn.bind(internal)),
+            ScheduleResolver.#traced(key, internalInfo, internalInfo.execFn.bind(internal)),
           );
           break;
         case "cron":
@@ -88,15 +100,15 @@ export class ScheduleResolver {
           internal.schedule.registerCron(
             key,
             internalInfo.signalOption.scheduleCron,
-            ScheduleResolver.#traced(key, internalInfo.execFn.bind(internal)),
+            ScheduleResolver.#traced(key, internalInfo, internalInfo.execFn.bind(internal)),
             { lock: internalInfo.signalOption.lock, wake: InternalInfo.wakeFor(internalInfo, internal) },
           );
           break;
       }
     });
   }
-  static #traced<A extends unknown[], R>(key: string, fn: (...args: A) => R) {
-    return async (...args: A) => await JobTrace.run(key, args[0], async () => await fn(...args));
+  static #traced<A extends unknown[], R>(key: string, { signalOption }: InternalInfo, fn: (...args: A) => R) {
+    return async (...args: A) => await JobTrace.run(key, args[0], async () => await fn(...args), signalOption.timeout);
   }
   static jobsOf(refName: string, internalCls: InternalCls, serverMode: ServerMode): ScheduledJob[] {
     const internalMeta = internalCls[INTERNAL_META] as { [key: string]: InternalInfo };

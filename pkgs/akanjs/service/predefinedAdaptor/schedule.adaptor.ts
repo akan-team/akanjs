@@ -110,7 +110,7 @@ export class Scheduler
         if (!ran) this.logger.warn(`Schedule ${key} is still running on another instance, skipped`);
         else this.logger.debug(`Schedule ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule ${key} error: ${e}`);
+        this.logger.error(`Schedule ${key} error: ${Scheduler.#described(e)}`);
       } finally {
         this.lockMap.delete(key);
       }
@@ -169,7 +169,7 @@ export class Scheduler
         const ran = await this.#holding(`interval:${key}`, scheduleTime, hold, callback);
         if (ran) this.logger.debug(`Schedule interval ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule interval ${key} error: ${e}`);
+        this.logger.error(`Schedule interval ${key} error: ${Scheduler.#described(e)}`);
       } finally {
         this.lockMap.delete(key);
       }
@@ -194,7 +194,7 @@ export class Scheduler
         await callback();
         this.logger.debug(`Schedule timeout ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule timeout ${key} error: ${e}`);
+        this.logger.error(`Schedule timeout ${key} error: ${Scheduler.#described(e)}`);
       }
     });
     this.timeoutMap.set(key, timeout);
@@ -218,7 +218,7 @@ export class Scheduler
         else await callback();
         this.logger.debug(`Schedule init ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule init ${key} error: ${e}`);
+        this.logger.error(`Schedule init ${key} error: ${Scheduler.#described(e)}`);
       }
     });
   }
@@ -239,7 +239,7 @@ export class Scheduler
         await callback();
         this.logger.debug(`Schedule destroy ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule destroy ${key} error: ${e}`);
+        this.logger.error(`Schedule destroy ${key} error: ${Scheduler.#described(e)}`);
       }
     });
   }
@@ -314,6 +314,9 @@ export class Scheduler
       stopRenewing();
       await this.#release(lease);
     }
+  }
+  static #described(error: unknown): string {
+    return error instanceof Error ? (error.stack ?? String(error)) : String(error);
   }
   override async onDestroy() {
     this.#destroyed = true;

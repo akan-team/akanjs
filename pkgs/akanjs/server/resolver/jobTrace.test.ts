@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Logger, type LogRecord } from "akanjs/common";
 import type { AkanJob } from "akanjs/service";
+import { ErrorReporting } from "../../signal/errorReporting";
 import { RequestTrace } from "../../signal/requestTrace";
-import { getCurrentTrace, runTraced, setCanonicalLineMode, SignalTrace } from "../../signal/trace";
+import {
+  getCurrentTrace,
+  runTraced,
+  setCanonicalLineMode,
+  setLogContextEnabled,
+  SignalTrace,
+} from "../../signal/trace";
 import { JobTrace } from "./jobTrace";
 
 const hex32 = /^[0-9a-f]{32}$/;
@@ -59,5 +66,29 @@ describe("JobTrace", () => {
       ["ok internal:sendMail", seen[2] ?? "", undefined],
       ["ok internal:sendMail", seen[3] ?? "", undefined],
     ]);
+  });
+
+  test("reports a failed run under its own trace id, or under the request that queued it where jobs keep none", async () => {
+    const reported: (string | null)[] = [];
+    ErrorReporting.use((_error, { traceId }) => void reported.push(traceId));
+    const enqueuer = "0af7651916cd43dd8448eb211c80319c";
+    const seen: (string | undefined)[] = [];
+    const fail = (job: unknown) =>
+      JobTrace.run("sendMail", job, async () => {
+        seen.push(getCurrentTrace()?.traceId);
+        throw new TypeError("mail refused");
+      }).catch(() => undefined);
+    try {
+      await fail(jobWith(enqueuer));
+      setLogContextEnabled(false);
+      await RequestTrace.run(RequestTrace.fresh(), () => fail(jobWith(enqueuer)));
+      await fail(undefined);
+      await ErrorReporting.flush();
+    } finally {
+      setLogContextEnabled(true);
+      ErrorReporting.use(null);
+    }
+    expect(seen).toEqual([expect.stringMatching(hex32), undefined, undefined]);
+    expect(reported).toEqual([seen[0] ?? "", enqueuer, null]);
   });
 });
