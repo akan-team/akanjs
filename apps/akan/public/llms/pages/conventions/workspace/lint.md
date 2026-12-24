@@ -11,6 +11,7 @@
 - Lint Is Not About Style (#silent-failures)
 - Six You Will Meet First (#fix-errors)
 - Every Rule That Breaks The Build (#every-rule)
+- What akan verify Refuses (#verify-gates)
 - Suppressing A Rule (#suppression)
 - Commands And Configuration (#commands)
 
@@ -255,6 +256,38 @@ These apply to every file. The two that are off are off on purpose.
 - react/no-array-index-key — `off` — Off on purpose: `key={idx}` for an embedded scalar with no id of its own is intended.
 
 - react-hooks/exhaustive-deps — `off` — Off on purpose: the short dependency arrays in this workspace are deliberate.
+
+What akan verify Refuses
+
+Beside the lint rules, a scan reads the code of each app and library for how long a file is and where its writes start. These fail `akan verify`, most of them `akan lint` too, and no comment turns them off. Each message names the `akan workflow plan` that makes the split, where there is one.
+
+Code
+
+What it refuses
+
+Write instead
+
+- `akan.write.placement` — `onClick={() => fetch.approveTask(id)}`, or a writing `st.do.*` in `ui/` or `webkit/`. — `st.do.approveTask(id)` in a module component. `ui/` takes the write as an `onX` prop.
+
+- `akan.store.multi-write` — `await fetch.saveTask(…); await fetch.notifyTeam(…)` in one action, or a write for each item. — One endpoint. Its service method does both in `this.transaction(fn)`, or takes the list.
+
+- `akan.store.root-write-chain` — An action whose second write is another store's, called through `RootStore`. — The same: one endpoint that does the whole of it.
+
+- `akan.component.write-chain` — `await st.do.saveTask(); await st.do.notifyTeam();` in one handler. — One action, which calls one endpoint.
+
+- `akan.component.store-access` — A component or hook that reaches `st` more than 16 times, form setters aside. — A component for each part of the screen, reading only its own keys.
+
+- `akan.service.call-in-loop` — `for (const id of ids) await this.loadTask(id)` in a method an endpoint or slice reaches. — `await this.loadTaskMany(ids)`, one filter query, or `createTaskMany(…)`.
+
+- `akan.size.file` — Over 400 lines: a component file, a store, a file of `ui/` or `webkit/`. Over 2,000: a service or document. — A file or a module of its own for each part.
+
+- `akan.size.component` — A component or hook over 250 lines. — Smaller components; what only draws goes to the server side.
+
+- `akan.size.function · akan.size.class` — In a package of `pkgs/`: a function over 150 lines, a class over 60 members, a file over 800 lines. — Parts named after what each does.
+
+- `akan.baseline.growth` — A new or raised entry in `akan.baseline.json`, the list of what was over a limit when the limit came. — Fix what the entry would excuse. The file only shrinks.
+
+- `akan.server.start` — A server that would not start: two indexes of one name, a cycle of services, a module no one mounts. — The change its message asks for, in the file it names.
 
 Suppressing A Rule
 

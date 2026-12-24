@@ -302,7 +302,7 @@ Only the libraries listed.
 
 To serve only the routes of `libs/shared`:
 
-**Routes keep their own path.** `libs/shared/page/login/_index.tsx` serves `/login` in the app.
+**Routes keep their own path.** `libs/shared/page/oauth/consent/_index.tsx` serves `/oauth/consent` in the app.
 
 **Edit the library, not the link.** The app sees these routes through a generated, git-ignored folder, so changes go in `libs/<lib>/page`.
 

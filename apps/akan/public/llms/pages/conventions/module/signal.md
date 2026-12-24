@@ -13,6 +13,7 @@
 - Defining Internal Tasks (#internal-signal)
 - Defining APIs With endpoint() (#endpoint-signal)
 - The Options Object (#endpoint-options)
+- Rate Limits (#rate-limits)
 - What An Argument May Be (#argument-types)
 - Generated Model APIs (#standard-signal)
 - Slices: Lists For Pages (#slice-signal)
@@ -104,13 +105,13 @@ Every builder except `resolveField` takes these in its last argument:
 
 - operationMode (("cloud" | "edge" | "local")[], default every mode): Runs only where `AKAN_PUBLIC_OPERATION_MODE` is in the list, like `["cloud"]`.
 
-- lock (boolean, default true): `interval` and `cron` skip a run while the previous one is still running in this process.
+- lock (boolean, default true): An `interval` skips a run while its last one still runs; `false` lets them overlap. A `cron` never overlaps.
 
 - wake (false | () => Date | null): For a `cron` in a hosted app that stops when idle: `false` runs it only while the app is up; a function names when it next has work.
 
 - enabled (boolean | () => boolean, default true): `false` turns the job off and keeps its code; a function is asked when a server registers its jobs.
 
-**`lock` does not coordinate servers.** It only skips an overlapping run inside one process. Every server whose role matches runs its own copy, so give a job that must run once `serverMode: "batch"` and run only one server that takes batch work.
+**Servers that share a cache take turns.** One of them runs each `cron` tick and each `interval` period, and the others skip it. Servers without a cache in common each run their own copy, and `initialize` and `timeout` run on every one: for work that must run once, set `serverMode: "batch"` and run a single batch server.
 
 Defining APIs With endpoint()
 
@@ -174,7 +175,7 @@ A websocket message, and the room that tells everyone in it about a new chat:
 
 **The service publishes.** It injects `chatRoomSignal: signal<sig.ChatRoom>()` and calls `this.chatRoomSignal.chatAdded(roomId, chat)`. A pubsub's own `exec` is optional: it runs when a client subscribes.
 
-**Guards go on the endpoint itself.** A slice's guards map never reaches a message or a pubsub, so without its own `guards` anyone can send or subscribe.
+**Guards go on the endpoint itself.** A slice's guards map never reaches a message or a pubsub. Without `guards` of its own every send and subscribe answers 403, and a deployed server does not boot.
 
 **Rooms are re-checked.** A message runs its guards on every send. A subscribed room runs them again when the socket's credential changes, and drops the subscription if they fail.
 
@@ -240,9 +241,13 @@ budget spent
 
 Access and caching
 
-- guards (GuardCls[], default none): Run in order after every middleware; the first refusal answers 403. Without it, nothing is checked.
+- guards (GuardCls[], default none): Run in order after every middleware; the first refusal answers 403. Without it, every call answers 403.
 
-- mcp (boolean, default true): `false` keeps it away from AI agents. Guards and HTTP stay exactly the same.
+- rateLimit ({ calls, windowMs?, by? } | false, default the app's budget): How often one caller may call it; past that, 429. `false` exempts it from the app's budget.
+
+- mcp (boolean | "agent", default true): `false` keeps it away from AI agents, `"agent"` only off `/mcp`. Guards and HTTP stay exactly the same.
+
+- destructive (boolean, default from the name, mutation): Tells an agent the call loses something, where its name does not say so: `archiveOrder` needs `true`.
 
 - timeout (number (ms), default client's 30 s): Past it the caller gets `base.error.gatewayTimeout`. The client waits the same budget.
 
@@ -267,6 +272,38 @@ Routing and transport
 - fileUpload (boolean, default false, mutation): Marks the mutation the generated upload action calls. The shared `file` module already has one.
 
 - backpressure ("coalesce" | "queue", default "coalesce", pubsub(Binary)): When a subscriber falls behind: keep only the newest frame, or queue every frame until `AKAN_WS_BACKPRESSURE_LIMIT` (1 MiB) disconnects it.
+
+Rate Limits
+
+`rateLimit` counts the calls of each caller in a window. Past it the caller gets 429 `base.error.tooManyRequests` with `data: { seconds }` and a `Retry-After` header:
+
+**Who is counted.** The caller's address, before the body is read. With `by: "account"` it is the signed-in account, and the address of a caller without one.
+
+**Where it applies.** Everywhere but a `local` environment, tests included. Servers that share a cache share one count.
+
+**Some come with the library.** The sign-in, sign-up and upload endpoints of `libs/shared` each name a budget. Change one by its key, as below.
+
+For the whole app
+
+In `option.setRateLimit`, `budget` covers every endpoint that names none and `endpoints` changes one by key, a library's included:
+
+A deployment can decide too: `AKAN_RATE_LIMIT=off` lifts every budget, `on` turns them on in `local`, and `600/60` is a budget of 600 calls in 60 seconds where the code names none. These are on from the start:
+
+Change it with
+
+Limit
+
+- setRateLimit({ subscribe }): Subscribes: 1,000 a minute per socket (`perSocket`) and 10,000 per caller (`perCaller`).
+
+- setLiveRoomLimit({ roomsPerSocket }), AKAN_LIVE_ROOMS_PER_SOCKET: Rooms one socket holds: 256. The next subscribe answers 429 `base.error.liveRoomLimit`.
+
+- setLiveRoomLimit({ roomsPerCaller }), AKAN_LIVE_ROOMS_PER_CALLER: Rooms one caller holds over all its sockets: 2,000 on each server.
+
+- setLiveRoomLimit({ roomsPerModel }), AKAN_LIVE_ROOMS_PER_MODEL: Live rooms of one model that no index narrows, so every write checks them: 50,000 on each server.
+
+Counting your own key
+
+To limit something other than a caller, such as texts to one phone number, plug `RateLimit` into the service. No setting turns this one off:
 
 What An Argument May Be
 
@@ -563,6 +600,57 @@ export class StoryEndpoint extends endpoint(srv.story, ({ query }) => ({
     return new Response(xml, { headers: { "Content-Type": "application/xml" } });
   }),
 })) {}
+```
+
+### apps/blog/lib/story/story.signal.ts
+
+```ts
+export class StoryEndpoint extends endpoint(srv.story, ({ mutation }) => ({
+  reportStory: mutation(Boolean, {
+    guards: [Every],
+    rateLimit: { calls: 10, windowMs: 60_000, by: "account" }, // [!code highlight]
+  })
+    .param("storyId", ID)
+    .with(Self)
+    .exec(async function (storyId, self) {
+      return await this.storyService.reportStory(storyId, self.id);
+    }),
+})) {}
+```
+
+### apps/blog/lib/option.ts
+
+```ts
+import { AkanOption } from "akanjs/server";
+
+import type { LibOptions } from "./srv";
+
+export type ModulesOptions = LibOptions & {};
+
+export const option = new AkanOption<ModulesOptions>()
+  .setRateLimit({
+    budget: { calls: 600 },
+    endpoints: { signinWithPassword: { calls: 30 }, sitemapXml: false },
+  })
+  .setLiveRoomLimit({ roomsPerSocket: 512 });
+```
+
+### apps/blog/lib/_invite/invite.service.ts
+
+```ts
+import { RateLimit, serve } from "akanjs/service";
+
+import { Err } from "../dict";
+
+export class InviteService extends serve("invite" as const, ({ plug }) => ({
+  rateLimit: plug(RateLimit),
+})) {
+  async sendInvite(phone: string) {
+    const { ok } = await this.rateLimit.consume(`invite:${phone}`, { calls: 5, windowMs: 3_600_000 });
+    if (!ok) throw new Err("invite.error.tooManyInvites");
+    // …send the text
+  }
+}
 ```
 
 ### apps/blog/page/story/[storyId]/_index.tsx

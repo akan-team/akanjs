@@ -115,13 +115,21 @@ superAdmin
 
   - User: The `user` role only. An admin who is not also a user is refused.
 
+  - Staff: Any admin role, `viewer` and `manager` included. For what the console only reads.
+
   - Admin: `admin` or `superAdmin`. The admin-console guard, and every slice's `root:`.
 
   - SuperAdmin: `superAdmin` only.
 
-  - Owner: The roles of `Every`, but `resource` scope: judged at call time, never in a listing.
+  - PlatformAdmin: An admin whose id `AKAN_PLATFORM_ADMIN_IDS` lists. An empty list refuses everyone.
 
   - SelfOrAdmin: `resource` scope. The user the `userId` argument names, or an admin; no `userId` refuses all.
+
+  - SelfOrStaff: `resource` scope. `SelfOrAdmin` with any admin role, for reads only.
+
+  - OwnImages: `resource` scope. The images in `data` were uploaded by the user `userId` names. Rides beside `SelfOrAdmin`.
+
+  - SignupHolder: `resource` scope. The caller holds the signup token of the unfinished account `userId` names.
 
   - Person: Passes any person and refuses an agent. Pair it with a role guard: `guards: [Every, Person]`.
 
@@ -157,7 +165,7 @@ A guard that reads only the caller is `"account"`:
 
 - scope = "account" — `SignedIn · Every · Admin · Person` — The verdict reads the caller and nothing about the call, so it runs with no arguments. An agent listing uses it to hide what this caller certainly cannot use.
 
-- scope = "resource" — `Can<Verb><Model> · Owner · SelfOrAdmin` — It reads the call's arguments through `context.getArg()` and refuses without them, so a listing never evaluates it. The entry stays visible and is stopped at call time.
+- scope = "resource" — `Can<Verb><Model> · SelfOrAdmin · SignupHolder` — It reads the call's arguments through `context.getArg()` and refuses without them, so a listing never evaluates it. The entry stays visible and is stopped at call time.
 
 Marking it wrong
 
@@ -175,7 +183,7 @@ An account guard marked `"resource"`
 
 It filters nothing: the entry is listed to every caller, even one it will refuse at call time.
 
-**Rule of thumb:** `SignedIn`, `Admin` and every role check are `"account"`; every `Can<Verb><Model>` is `"resource"`. Among the shipped guards, only `Owner` and `SelfOrAdmin` are `"resource"`.
+**Rule of thumb:** `SignedIn`, `Admin` and every role check are `"account"`; every `Can<Verb><Model>` is `"resource"`. Among the shipped guards, `SelfOrAdmin`, `SelfOrStaff`, `OwnImages` and `SignupHolder` are `"resource"`.
 
 Resource Guards Fail Closed
 

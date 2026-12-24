@@ -215,7 +215,9 @@ const jsxTextOf = (node: ts.JsxText) => {
           })
           .filter((line) => line.length > 0)
           .join(" ");
-  return text.replace(/&(lt|gt|amp|quot|apos|nbsp);/g, (_, name: string) => htmlEntities[name] ?? "");
+  return text
+    .replace(/&#(x[\da-f]+|\d+);/gi, (_, code: string) => String.fromCodePoint(Number(code.replace(/^x/i, "0x"))))
+    .replace(/&(lt|gt|amp|quot|apos|nbsp);/g, (_, name: string) => htmlEntities[name] ?? "");
 };
 
 const jsxToText = (node: ts.Node, sourceFile?: ts.SourceFile): string => {
@@ -961,7 +963,7 @@ const renderLlmsTxt = (pages: LlmsPage[]) => {
     "",
     "## Start Here",
     "",
-    "- [Full LLM context](/llms-full.txt)",
+    "- [Summary of every page](/llms-full.txt): first lines only and no code; each page names its full mirror",
     "- [Quick start](/llms/pages/docs/intro/quickstart.md)",
     "- [Fundamentals](/llms/pages/docs/intro/fundamentals.md)",
     "- [Agent workspace rules](/llms/pages/docs/core/folder-rule.md)",
@@ -986,6 +988,10 @@ const renderLlmsTxt = (pages: LlmsPage[]) => {
 
 const renderFullPageSummary = (page: LlmsPage) => {
   const body = page.body.slice(0, page.priority === "P0" ? 30 : 12);
+  const left = [
+    [page.body.length - body.length, "more lines"],
+    [page.codeBlocks.length, "code samples"],
+  ].flatMap(([count, noun]) => (Number(count) > 0 ? [`${count} ${noun}`] : []));
   return [
     `## ${page.title}`,
     "",
@@ -995,6 +1001,7 @@ const renderFullPageSummary = (page: LlmsPage) => {
     "",
     ...(page.headings.length ? ["Headings:", ...page.headings.map((heading) => `- ${heading.title}`), ""] : []),
     ...body.map((paragraph) => `${paragraph}\n`),
+    ...(left.length ? [`[Cut here. ${left.join(" and ")} at ${page.mirrorHref}]\n`] : []),
   ].join("\n");
 };
 
@@ -1003,14 +1010,14 @@ const renderLlmsFull = (pages: LlmsPage[]) => {
   const p2Pages = pages.filter((page) => page.priority === "P2");
 
   return [
-    "# Akan.js LLM Context",
+    "# Akan.js Docs Summary",
     "",
     "Akan.js is a convention-driven, Bun-first full-stack TypeScript framework. The important authoring unit is business intent: pages, domain modules, signals, services, stores, and UI live in predictable places so humans and coding agents can extend projects without re-deriving architecture.",
     "",
     "## How To Use This File",
     "",
-    "- Use this file for broad context.",
-    "- Use `/llms/pages/**/*.md` mirrors for page-specific context.",
+    "- It is a summary: the first lines of each page and none of its code. A page that is cut ends with the address of its full mirror.",
+    "- Read that mirror, `/llms/pages/**/*.md`, before writing code from a page.",
     "- Use source docs under `/docs`, `/references`, `/conventions`, and `/cheatsheet` for the rendered website.",
     "- Generated files and generated indexes should not be hand-edited unless the docs say so.",
     "",

@@ -11,6 +11,7 @@
 - CRUD With Less Code (#overview)
 - Start With A Slice (#slice)
 - List And Open (#list)
+- Filter And Page The List (#filter-list)
 - Create And Edit (#create-edit)
 - Remove In Util (#remove)
 - Tips (#tips)
@@ -104,6 +105,22 @@ Each card opens its post, and one modal shows whichever post is open:
 **Edit is built in.** The modal's Edit button swaps in `renderTemplate`, and Save returns to the view. The ⋮ menu holds Remove; `menu={false}` hides it.
 
 **No empty or paging code.** `Load.Units` shows `<Empty />` when there are no rows and paginates by default.
+
+Filter And Page The List
+
+A filter is one argument carried from the document to a control. Declare it in the filter, let the slice take it, and set it from the screen:
+
+1. The filter and the slice take the argument
+
+2. A control sets it
+
+3. The page puts them together
+
+**The setter reads the list again.** It goes back to page 1, and the numbers of the list follow the same argument.
+
+**Paging comes with** `Load.Units`. A control of your own calls `st.do.setPageOfPostInAdmin(2)`, `st.do.setSortOfPostInAdmin("latest")`, or `st.do.loadMoreOfPostInAdmin()` for a list that grows.
+
+**More arguments, more** `.search()`. They reach `exec` and the setter in the order you declare them; text search has a page of its own.
 
 Create And Edit
 
@@ -272,6 +289,74 @@ export const Card = ({ className, init }: CardProps) => {
     </>
   );
 };
+```
+
+### apps/blog/lib/post/post.document.ts
+
+```ts
+export class PostFilter extends from(cnst.Post, (filter) => ({
+  query: {
+    byStatuses: filter()
+      .opt("statuses", [cnst.PostStatus])
+      .query((statuses, q) => (statuses?.length ? { status: q.oneOf(statuses) } : {})),
+  },
+  sort: {
+    byTitle: { title: 1 },
+  },
+})) {}
+```
+
+### apps/blog/lib/post/post.signal.ts
+
+```ts
+inAdmin: init({ guards: [Admin] })
+  .search("statuses", [cnst.PostStatus])
+  .exec(function (statuses) {
+    return this.postService.queryByStatuses(statuses);
+  }),
+```
+
+### apps/blog/lib/post/Post.Util.tsx
+
+```tsx
+"use client";
+import { cnst, st } from "@apps/blog/client";
+import { Select } from "akanjs/ui";
+
+interface StatusFilterProps {
+  className?: string;
+}
+export const StatusFilter = ({ className }: StatusFilterProps) => {
+  const [statuses] = st.use.queryArgsOfPostInAdmin();
+  return (
+    <Select
+      className={className}
+      multiple
+      value={statuses ?? []}
+      options={cnst.PostStatus}
+      onChange={(statuses) => {
+        void st.do.setQueryArgsOfPostInAdmin(statuses);
+      }}
+    />
+  );
+};
+```
+
+### apps/blog/page/admin/post/_index.tsx
+
+```tsx
+import { fetch, Post } from "@apps/blog/client";
+import { page } from "akanjs/client";
+
+export default page().render(() => {
+  const { postInitInAdmin } = fetch.initPostInAdmin([], { limit: 20, sort: "byTitle" });
+  return (
+    <>
+      <Post.Util.StatusFilter />
+      <Post.Zone.Card init={postInitInAdmin} />
+    </>
+  );
+});
 ```
 
 ### apps/blog/page/admin/post/new.tsx

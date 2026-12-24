@@ -38,7 +38,7 @@ Term
 
 - "use client": The first line that makes a file a client component. Without it, a component renders on the server.
 
-- namespace component: Several components exported as one object, used as `Only.Web` or `Chart.Bar`.
+- namespace component: Several components exported as one object, used as `Only.User` or `Chart.Bar`.
 
 - sidecar: A camelCase helper or type file that serves one component, like `swipeCard.util.ts`.
 
@@ -58,7 +58,7 @@ webkit/
 
   - landing hero · admin header: Belongs to one app, so it lives in `apps/<app>/ui`.
 
-  - Only.Admin · Only.Web: An auth gate or responsive wrapper several apps share, so it lives in `libs/<lib>/ui`.
+  - Only.Admin · Only.Show: An auth gate or responsive wrapper several apps share, so it lives in `libs/<lib>/ui`.
 
   - Chart · MapView · Editor: Wraps a third-party package that pages and module files may not import directly.
 
@@ -126,7 +126,7 @@ How to use it
 
 - ui/AutoClose.tsx — `import { AutoClose } from "@apps/myapp/ui"`
 
-- ui/Only/index.tsx — `import { Only } from "@libs/shared/ui"`, then `<Only.Web>`.
+- ui/Only/index.tsx — `import { Only } from "@libs/shared/ui"`, then `<Only.User>`.
 
 - ui/Recipe/panel.ts — `import { panelRecipe } from "@apps/myapp/ui"`, through `Recipe/index.ts`.
 
@@ -140,19 +140,19 @@ How to use it
 
 Composite Components
 
-Some components read better as one grouped name, such as `Only.Admin` or `Only.Web`. Give them a folder whose `index.tsx` exports that one name.
+Some components read better as one grouped name, such as `Only.Admin` or `Only.User`. Give them a folder whose `index.tsx` exports that one name.
 
-Each member is an ordinary component file. `Web` reads the store, so it is a client file:
+Each member is an ordinary component file. `Dev` reads the store, so it is a client file:
 
 The folder's `index.tsx` gathers the members into one object, with no `"use client"`:
 
 A page imports the one name and picks a member:
 
-**`{ agent: false }` keeps the width private.** The component still subscribes to `innerWidth`, but the in-page agent cannot read it.
+**A gate on screen protects nothing.** What `Only.Admin` hides can still be called, so the endpoint's guards are what protect the data.
 
 **This `index.tsx` is yours.** Unlike the generated `ui/index.ts`, a folder's namespace file is ordinary source you write and edit.
 
-**Never build the namespace in a `"use client"` file.** A server component receives each export of a client file as one opaque stub, so the whole `Only` object arrives as a single stub and `Only.Web` reads `undefined`. Keep the directive on the members and build the object in a directive-free `index.tsx`.
+**Never build the namespace in a `"use client"` file.** A server component receives each export of a client file as one opaque stub, so the whole `Only` object arrives as a single stub and `Only.User` reads `undefined`. Keep the directive on the members and build the object in a directive-free `index.tsx`.
 
 Heavy components: the index_.tsx pair
 
@@ -281,19 +281,21 @@ import { page } from "akanjs/client";
 export default page().render(() => <AutoClose timeout={1000} />);
 ```
 
-### libs/shared/ui/Only/Web.tsx
+### libs/shared/ui/Only/Dev.tsx
 
 ```ts
 "use client";
 import { st } from "@libs/shared/client";
 import type { ReactNode } from "react";
 
-interface WebProps {
+interface DevProps {
   children: ReactNode;
+  type?: "unmount" | "hidden";
 }
-export const Web = ({ children }: WebProps) => {
-  const innerWidth = st.use.innerWidth({ agent: false });
-  return innerWidth > 768 ? children : null;
+
+export const Dev = ({ children, type = "unmount" }: DevProps) => {
+  const devMode = st.use.devMode();
+  return devMode ? children : type === "hidden" ? <div className="hidden">{children}</div> : null;
 };
 ```
 
@@ -302,17 +304,13 @@ export const Web = ({ children }: WebProps) => {
 ```ts
 import { Admin } from "./Admin";
 import { Dev } from "./Dev";
-import { Mobile } from "./Mobile";
 import { Show } from "./Show";
 import { User } from "./User";
-import { Web } from "./Web";
 
 export const Only = {
   Admin,
-  Mobile,
   Show,
   User,
-  Web,
   Dev,
 };
 ```
@@ -328,9 +326,9 @@ import { page } from "akanjs/client";
 export default page().render(() => {
   const { l } = usePage();
   return (
-    <Only.Web>
-      <HomeHeader title={l.trans({ en: "Welcome", ko: "환영합니다" })} />
-    </Only.Web>
+    <Only.User>
+      <HomeHeader title={l.trans({ en: "Welcome back", ko: "다시 오셨네요" })} />
+    </Only.User>
   );
 });
 ```
@@ -342,22 +340,23 @@ export default page().render(() => {
 import { Loading } from "akanjs/ui";
 import { lazy } from "akanjs/webkit";
 
-export const Bar = lazy(() => import("./Bar"), {
-  ssr: false,
-  loading: () => <Loading.Skeleton />,
-});
-export const Line = lazy(() => import("./Line"), {
-  ssr: false,
-  loading: () => <Loading.Skeleton />,
-});
+export const Bar = lazy(() => import("./Bar"), { ssr: false, loading: () => <Loading.Skeleton /> });
+export const Line = lazy(() => import("./Line"), { ssr: false, loading: () => <Loading.Skeleton /> });
+export const Doughnut = lazy(() => import("./Doughnut"), { ssr: false, loading: () => <Loading.Skeleton /> });
+export const Pie = lazy(() => import("./Pie"), { ssr: false, loading: () => <Loading.Skeleton /> });
 ```
 
 ### libs/util/ui/Chart/index.tsx
 
 ```ts
-import { Bar, Line } from "./index_";
+import { Bar, Doughnut, Line, Pie } from "./index_";
 
-export const Chart = { Bar, Line };
+export const Chart = {
+  Bar,
+  Line,
+  Doughnut,
+  Pie,
+};
 ```
 
 ## Agent Notes

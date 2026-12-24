@@ -4,7 +4,7 @@
 
 ## Start Here
 
-- [Full LLM context](/llms-full.txt)
+- [Summary of every page](/llms-full.txt): first lines only and no code; each page names its full mirror
 - [Quick start](/llms/pages/docs/intro/quickstart.md)
 - [Fundamentals](/llms/pages/docs/intro/fundamentals.md)
 - [Agent workspace rules](/llms/pages/docs/core/folder-rule.md)

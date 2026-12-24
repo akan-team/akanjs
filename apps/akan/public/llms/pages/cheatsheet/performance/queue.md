@@ -174,7 +174,7 @@ The three slots of `AKAN_REPLICA` and how a container runs them.
 
 ```ts
 export class ReportEndpoint extends endpoint(srv.report, ({ mutation }) => ({
-  queueGenerateReport: mutation(cnst.Report, { guards: [Owner] })
+  queueGenerateReport: mutation(cnst.Report, { guards: [Every] })
     .param("reportId", ID)
     .exec(async function (reportId) {
       return await this.reportService.queueGenerateReport(reportId);

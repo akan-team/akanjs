@@ -54,13 +54,13 @@ Kind
 
 - Validator: A validation or predicate that must give the same answer on the server and in the browser.
 
-- Random and string utility: A small generic helper: random codes, padding, shuffling or a short string transform.
+- Random and string utility: A small generic helper: random strings, padding, shuffling or a short string transform.
 
 - Metadata builder: A small object or builder that describes a query, filter or display without running it.
 
-- Content transform: A pure transform of stored content, such as rich-editor JSON into plain text.
+- Content transform: A pure transform of stored content, such as plain text into rich-editor JSON.
 
-**Two are hypothetical, three are real.** `formatBytes` and `isWebUrl` sit in a sample app; the other three are files in this workspace.
+**Some come with a library.** `formatBytes` and `isWebUrl` sit in a sample app; the other three are files of `libs/util` and `libs/shared`.
 
 **A constant file may import `common/`, never `ui/`, `webkit/` or `srvkit/`.** `summary.constant.ts` is loaded on both sides, so the `getQueryMeta` builder it calls has to live in `common/`.
 
@@ -70,11 +70,11 @@ Like `ui/`, `webkit/` and `srvkit/`, `common/` is a barrel folder: its `index.ts
 
 So a caller imports the folder, never a single file — `@libs/<lib>/common` or `@apps/<app>/common`:
 
-**One file, one export.** `randomCode.ts` exports `randomCode`, so a helper is found by its name.
+**One file, one export.** `randomString.ts` exports `randomString`, so a helper is found by its name.
 
 **Only camelCase file names reach the barrel.** A dotted name such as `queryMeta.helper.ts`, and every test file, stays private to the folder.
 
-**Siblings import each other by relative path.** `randomCode.ts` imports `./pad`, not its own barrel.
+**Siblings import each other by relative path.** `getQueryMeta.ts` imports `./queryMeta`, not its own barrel.
 
 **`index.ts` is generated.** Add, rename or delete a helper file; never edit the index by hand.
 
@@ -120,7 +120,7 @@ One helper, both sides
 
 `withRedirectQuery` adds query params to a redirect URL that may already carry some. It needs only `URLSearchParams` and string methods:
 
-The user module in `libs/shared/lib/user/` calls it on both sides, along with two `@libs/util/common` helpers:
+The `user` and `_sign` modules of `libs/shared` call it on both sides, along with two `@libs/util/common` helpers:
 
 File
 
@@ -128,13 +128,13 @@ Runs on
 
 Call
 
-- user.service.ts — Server — `withRedirectQuery(signupRedirect, { userId: user.id })`
+- sign.service.ts — Server — `withRedirectQuery(…, { userId: signin.prepareUserId })`
 
-- user.service.ts — Server — `randomCode(6)`
+- user.document.ts — Server — `randomString(6)`
 
 - user.store.ts — Browser — `router.push(withRedirectQuery(redirect, { userId }))`
 
-- User.Util.tsx — Browser — `pad(phoneCodeRemain.minute, 2)`
+- Sign.Zone.tsx — Browser — `pad(remainSec % 60, 2)`
 
 **One import for both.** The service and the store import the same name from `@libs/shared/common`; nothing changes per side.
 
@@ -167,7 +167,7 @@ Inside a common file
 ### common/
 
 ```ts
-libs/util/common/isHttpUri.ts
+libs/util/common/formatBytes.ts
 // camelCase file, filename equals the single export
 ```
 
@@ -181,7 +181,7 @@ libs/util/webkit/useSpeech.tsx
 ### srvkit/
 
 ```ts
-libs/util/srvkit/cloudflareApi.ts
+libs/util/srvkit/discordApi.ts
 // camelCase file, PascalCase class
 ```
 
@@ -228,11 +228,10 @@ export const isWebUrl = (value: string) => {
 ### Random and string utility
 
 ```ts
-// libs/util/common/randomCode.ts
-import { pad } from "./pad";
-
-export const randomCode = (length = 6) =>
-  pad(Math.floor(Math.random() * 10 ** length), length);
+// libs/util/common/pad.ts
+export const pad = (data: string | number, totalLength: number, padChar = "0") => {
+  return String(data).padStart(totalLength, padChar);
+};
 ```
 
 ### Metadata builder
@@ -242,7 +241,9 @@ export const randomCode = (length = 6) =>
 import { getQueryMeta } from "@libs/shared/common";
 
 activeUser: field(Int, { default: 0 }).meta(
-  getQueryMeta<UserFilter>("user").query("byStatuses").args([["active"]]),
+  getQueryMeta<UserFilter>("user")
+    .query("byStatuses")
+    .args([["active"]]),
 ),
 ```
 
@@ -251,15 +252,14 @@ activeUser: field(Int, { default: 0 }).meta(
 ```ts
 // libs/shared/common/richEditor.ts
 export class RichEditor {
-  static richTextToPlain(content: unknown): string {
-    const walk = (node: unknown): string => {
-      if (!node || typeof node !== "object") return "";
-      const { type, text, children } = node as ContentNode;
-      if (typeof text === "string") return text;
-      const inner = Array.isArray(children) ? children.map(walk).join("") : "";
-      return type === "paragraph" ? `${inner}\n` : inner;
-    };
-    return walk((content as { root?: unknown } | null)?.root).trim();
+  static contentFromText(text: string) {
+    return RichNode.root(
+      text
+        .split("\n")
+        .map((line) =>
+          RichNode.block("paragraph", line ? [RichNode.text(line)] : [], { textFormat: 0, textStyle: "" }),
+        ),
+    );
   }
 }
 ```
@@ -267,35 +267,32 @@ export class RichEditor {
 ### libs/util/common/index.ts
 
 ```ts
-export * from "./isHttpUri";
+export * from "./formatBytes";
 export * from "./pad";
-export * from "./randomCode";
+export * from "./randomString";
 export * from "./shortenUnit";
 export * from "./validate";
 ```
 
-### libs/shared/lib/user/user.service.ts
+### libs/shared/lib/user/user.document.ts
 
 ```ts
-import { withRedirectQuery } from "@libs/shared/common";
-import { randomCode, randomString } from "@libs/util/common";
+import { randomString } from "@libs/util/common";
 ```
 
 ### libs/shared/common/redirectQuery.ts
 
 ```ts
-export const withRedirectQuery = (
-  redirect: string,
-  params: Record<string, string>,
-) => {
-  const queryIndex = redirect.indexOf("?");
-  const path = queryIndex === -1 ? redirect : redirect.slice(0, queryIndex);
-  const query = new URLSearchParams(
-    queryIndex === -1 ? "" : redirect.slice(queryIndex + 1),
-  );
+export const withRedirectQuery = (redirect: string, params: Record<string, string>) => {
+  const hashIndex = redirect.indexOf("#");
+  const hash = hashIndex === -1 ? "" : redirect.slice(hashIndex);
+  const target = hashIndex === -1 ? redirect : redirect.slice(0, hashIndex);
+  const queryIndex = target.indexOf("?");
+  const path = queryIndex === -1 ? target : target.slice(0, queryIndex);
+  const query = new URLSearchParams(queryIndex === -1 ? "" : target.slice(queryIndex + 1));
   for (const [key, value] of Object.entries(params)) query.set(key, value);
   const search = query.toString();
-  return search ? `${path}?${search}` : path;
+  return `${search ? `${path}?${search}` : path}${hash}`;
 };
 ```
 

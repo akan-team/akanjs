@@ -22,7 +22,7 @@
 
 Single Sign-On
 
-SSO lets users sign in with GitHub, Google, Facebook, Kakao or Naver instead of a password. With `libs/shared` mounted, the routes and the sign-in logic already exist: you add keys, a button and the pages the user lands on.
+SSO lets users sign in with GitHub, Google, Facebook, Kakao, Naver or Apple instead of a password. With `libs/shared` mounted, the routes and the sign-in logic already exist: you add keys, a button and the pages the user lands on.
 
 Words used on this page
 
@@ -32,7 +32,7 @@ Term
 
 - callback: The route the provider sends the user back to, carrying a one-time `code`.
 
-- accountId: The one value that identifies the user on every sign-in: an email or a GitHub username.
+- accountId: The one value that identifies the user on every sign-in: a verified email, or GitHub's or Apple's own id.
 
 - prepare user: A user in `prepare` status, created for a newcomer. The signup page finishes it.
 
@@ -56,7 +56,7 @@ The provider returns the browser to `/api/user/<provider>/callback` with a `code
 
 The callback trades the `code` for a profile and picks the `accountId`.
 
-`userService.handleSsoCallback` signs the user in, continues signup, or sends them to the error page.
+`signService.handleSsoCallback` signs the user in, continues signup, or sends them to the error page.
 
 Register Providers
 
@@ -122,7 +122,7 @@ What it does
 
 The Google pair, as shipped. Every other provider has the same shape:
 
-The pieces it uses. All but `handleSsoCallback`, a user service method, come from `@libs/shared/srvkit`:
+The pieces it uses. All but `handleSsoCallback`, a method of `_sign`, come from `@libs/shared/srvkit`:
 
 Helper
 
@@ -132,7 +132,7 @@ Helper
 
 - SsoFlow.callback: Checks `state` against the cookie, trades the `code` for the provider's identity, then calls `handleSsoCallback`.
 
-- handleSsoCallback: The user service's decision: sign in, continue signup or error. Returns `{ cookie, redirect }`.
+- handleSsoCallback: The `_sign` service's decision: sign in, continue signup or error. Returns `{ cookie, redirect }`.
 
 - makeSsoRedirectResponse: The final 302 to `redirect`, setting the session cookies when there are any.
 
@@ -142,7 +142,7 @@ Helper
 
 Account Id
 
-Each provider names the user differently. The callback turns every profile into one `accountId` before it calls the service, and that value identifies the user from then on.
+Each provider names the user differently. `SsoProvider` turns every profile into one `accountId`, and that value identifies the user from then on.
 
 provider
 
@@ -150,23 +150,25 @@ accountId
 
 Nickname seed
 
-- github — username — displayName
+- github — github:<numeric id> — name, login
 
-- google — emails[0].value — displayName
+- apple — apple:<sub> — apple
 
-- facebook — emails[0].value — givenName familyName
+- google — email — name
 
-- kakao — email — name
+- facebook — email — first_name last_name
+
+- kakao — email — profile.nickname
 
 - naver — email — name
 
-Writing your own callbacks? Keep the difference in one lookup:
+It has to stay with one person, so it is the provider's own id where there is one, and elsewhere an address the provider has verified. An unverified one ends in `user.error.ssoEmailNotVerified`. Choose the same way for a provider you add.
 
 **One provider per account.** An existing `accountId` arriving from a provider it never signed in with goes to the error page with `noVerifiesInUser`.
 
-**GitHub and Google make two users.** A username and an email never match, even for the same person.
+**GitHub and Google make two users.** A numeric id and an email never match, even for the same person.
 
-**The nickname is a first draft.** A newcomer gets the profile name, or the `accountId` before `@` when it is empty, cut to 12 characters and made unique.
+**The nickname is a first draft.** A newcomer gets the profile name or, when it is empty, the email before `@` or the provider's name, cut to 20 characters and made unique.
 
 After The Callback
 
@@ -297,27 +299,13 @@ export const env: ModulesOptions = {
 google: query(Any, { guards: [SSO.Google] })
   .with(Req)
   .exec(async function (req) {
-    return await SsoFlow.start("google", req as Bun.BunRequest, this.userService);
+    return await SsoFlow.start("google", req as Bun.BunRequest, this.signService);
   }),
 googleCallback: query(Any, { guards: [SSO.Google], path: "google/callback" })
   .with(Req)
   .exec(async function (req) {
-    return await SsoFlow.callback("google", req as Bun.BunRequest & { account?: SerAccount }, this.userService);
+    return await SsoFlow.callback("google", req as Bun.BunRequest & { account?: SerAccount }, this.signService);
   }),
-```
-
-### apps/koyo/srvkit/accountIdOf.ts
-
-```ts
-import type { FacebookResponse, GithubResponse, GoogleResponse, KakaoResponse, NaverResponse } from "@libs/shared/srvkit";
-
-export const accountIdOf = {
-  github: (profile: GithubResponse) => profile.username,
-  google: (profile: GoogleResponse) => profile.emails[0].value,
-  facebook: (profile: FacebookResponse) => profile.emails[0].value,
-  kakao: (profile: KakaoResponse) => profile.email,
-  naver: (profile: NaverResponse) => profile.email,
-} as const;
 ```
 
 ### apps/koyo/page/signin.tsx

@@ -94,6 +94,8 @@ Thrown on the caller
 
 - A proxy in front answered 502, 503 or 504 with its own page — `base.error.serverUnavailable` · `base.error.gatewayTimeout`
 
+`isUnreachable(error)` from `akanjs/common` is true for a call that failed on its way, not by an answer. `new LineReturn(run)` tries again for you: after `owe()` it calls `run` with a growing wait, and at once when a browser's line is back. `settle()` ends it.
+
 **Never wrap the catch in `new Error`, or re-key it as a `new Err` of your own.** Both discard the key the remote chose, and a plain `Error` is generalized to `Internal Server Error` on the way out.
 
 Listen To Status

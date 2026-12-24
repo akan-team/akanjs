@@ -322,7 +322,7 @@ async addItem(orderId: string, productId: string, quantity: number) {
 ### apps/myapp/lib/order/order.document.ts
 
 ```ts
-addItem(product: cnst.Product, quantity: number) {
+addItem(product: db.Product, quantity: number) {
   if (product.stock < quantity) {
     throw new Err("order.error.stockNotEnough", {
       productName: product.name,
@@ -372,7 +372,6 @@ export const AddItem = ({ className, orderId, productId }: AddItemProps) => {
       type="button"
       className={buttonRecipe({ variant: "primary" }, className)}
       onClick={() => st.do.addItemToOrder(orderId, productId, 3)}
-      type="button"
     >
       {l("order.signal.addItemToOrder")}
     </button>

@@ -215,12 +215,12 @@ Product.Zone.tsx
 // ui/ProductCard.tsx
 export const ProductCard = () => {
   return <div>Product</div>;
-}
+};
 
 // webkit/usePaymentStatus.tsx
-export const usePaymentStatus() {
+export const usePaymentStatus = () => {
   return { status: "ready" };
-}
+};
 ```
 
 ### Code

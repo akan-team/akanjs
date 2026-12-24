@@ -284,6 +284,10 @@ Set these in the environment the server starts with: the workspace `.env` locall
 
 - AKAN_RSC_WORKER_IDLE_SECONDS (number (s), default off): Production: stops the RSC worker after this long without a render. The next page starts it and waits.
 
+- AKAN_RSC_WORKER_MAX_RSS_MB (number (MB), default 55% of the memory limit): Replaces the RSC worker past this size: a new one takes the new renders while the old one finishes its own.
+
+- AKAN_RSC_WORKER_RECYCLE_GRACE_MS (number (ms), default 5000): How long that replacement waits for a moment with nothing rendering.
+
 - AKAN_EVENT_LOOP_LAG_WARN_MS (number (ms), default 1000): Warns once per sample when the event loop stalled this long since the last one; `0` turns the warning off.
 
 - AKAN_MEMORY_GC_ON_REPORT ("1", default off): Forces a full GC before each sample so heap numbers show live memory, and adds `gcDurationMs`.

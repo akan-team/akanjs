@@ -83,7 +83,7 @@ Embedding looks like any other field. Import the scalar class and pass it to `fi
 
 **Lists and empty values work as usual.** `field([Price])` holds several, and `field(Price).optional()` starts as `null`.
 
-**A scalar can hold another scalar.** `AccessLog` in `libs/util` embeds a `Coordinate` as its `location`.
+**A scalar can hold another scalar.** `NotiInfo` in `libs/shared` embeds a list of `DeviceToken` as its `deviceTokens`.
 
 Scalar Files
 

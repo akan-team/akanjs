@@ -412,14 +412,14 @@ export const option = new AkanOption<ModulesOptions>()
   .setAgentAccess(SignedIn);
 ```
 
-### apps/akan/ui/DocsAgentChat.tsx
+### apps/myapp/ui/VoiceChat.tsx
 
 ```ts
 "use client";
 import { useSpeech } from "@libs/util/webkit";
 import { Agent } from "akanjs/ui";
 
-export const DocsAgentChat = () => {
+export const VoiceChat = () => {
   const voice = useSpeech();
   return <Agent.Chat persist voice={voice} />;
 };
@@ -442,8 +442,12 @@ st.expose("selectedWaypointId", ID)
   .desc("The waypoint the map is centered on.")
   .value(selected?.id ?? null);
 
-<Button onClick={publish}>{l("plan.publishPlan")}</Button>
-<Agent.Guide instructions="This screen edits the weekly flight plan. Focus a waypoint before editing it." />
+return (
+  <>
+    <Button onClick={publish}>{l("plan.publishPlan")}</Button>
+    <Agent.Guide instructions="This screen edits the weekly flight plan. Focus a waypoint before editing it." />
+  </>
+);
 ```
 
 ### apps/<app>/ui/AgentDefaults.tsx

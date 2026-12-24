@@ -144,15 +144,15 @@ Split Components
 
 A Template can export several small components. Split a large form by business step or by UI job, instead of putting everything into `General`.
 
-The `user` module in `libs/shared` splits phone sign-up into an input and the button that sends the code. Here it is, trimmed:
+A `member` module can split phone verification into an input and the button that sends the code:
 
-**One export per piece.** A page places `<User.Template.Phone />` and `<User.Template.SubmitPhone />` wherever its layout needs them.
+**One export per piece.** A page places `<Member.Template.Phone />` and `<Member.Template.SubmitPhone />` wherever its layout needs them.
 
 **The pieces share state through the store.** Both read `st.use.phone()`, so no props pass between them.
 
-**The setter still goes by reference.** The store's `setPhone` formats the number itself, so the input needs no wrapper.
+**The setter still goes by reference.** `phone` is a key of the store, so `setPhone` already exists and the input needs no wrapper.
 
-**A call with arguments goes in an arrow.** `onPressEnter` and `onClick` hand `userId` and `phone` to a store action, called with `void`.
+**A call with arguments goes in an arrow.** `onPressEnter` and `onClick` hand `memberId` and `phone` to a store action, called with `void`.
 
 Opening A Template
 
@@ -339,19 +339,18 @@ export const General = ({ className }: GeneralProps) => {
 };
 ```
 
-### libs/shared/lib/user/User.Template.tsx
+### apps/koyo/lib/member/Member.Template.tsx
 
 ```ts
 "use client";
-import { st, usePage } from "@libs/shared/client";
+import { st, usePage } from "@apps/koyo/client";
 import { isPhoneNumber } from "akanjs/common";
 import { buttonRecipe, Input } from "akanjs/ui";
 
 interface PhoneProps {
-  userId?: string;
-  redirect?: string;
+  memberId: string;
 }
-export const Phone = ({ userId, redirect }: PhoneProps) => {
+export const Phone = ({ memberId }: PhoneProps) => {
   const phone = st.use.phone();
   return (
     <Input
@@ -359,18 +358,16 @@ export const Phone = ({ userId, redirect }: PhoneProps) => {
       value={phone}
       onChange={st.do.setPhone}
       onPressEnter={() => {
-        if (!userId || !isPhoneNumber(phone)) return;
-        void st.do.setPhoneInPrepareUser(userId, phone, { redirect });
+        if (isPhoneNumber(phone)) void st.do.sendPhoneCode(memberId, phone);
       }}
     />
   );
 };
 
 interface SubmitPhoneProps {
-  userId: string;
-  redirect: string;
+  memberId: string;
 }
-export const SubmitPhone = ({ userId, redirect }: SubmitPhoneProps) => {
+export const SubmitPhone = ({ memberId }: SubmitPhoneProps) => {
   const { l } = usePage();
   const phone = st.use.phone();
   return (
@@ -379,10 +376,10 @@ export const SubmitPhone = ({ userId, redirect }: SubmitPhoneProps) => {
       className={buttonRecipe({ variant: "primary" })}
       disabled={!isPhoneNumber(phone)}
       onClick={() => {
-        void st.do.setPhoneInPrepareUser(userId, phone, { redirect });
+        void st.do.sendPhoneCode(memberId, phone);
       }}
     >
-      {l("user.sendPhoneCode")}
+      {l("member.sendPhoneCode")}
     </button>
   );
 };

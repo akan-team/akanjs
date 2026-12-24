@@ -122,6 +122,8 @@ A globe that needs the browser, behind its lazy boundary file:
 
 **The loaded file exports the component as default.** A loader may also return the component itself, such as a package's default export.
 
+**Fetch it before it is drawn.** `Globe.preload()` loads the code, on hover for example. It never rejects: a failed load is tried again when the piece is drawn.
+
 **Use `suspense: true` only for what opens later.** A modal body, a dropdown or an editor. On a page body it moves markup out of the shell that SEO snapshots and prerendering read.
 
 **`Globe.preload()` fetches the code ahead.** Call it on hover or once the page is idle. A piece whose code is in is drawn at once, without a frame of `loading`. A failed fetch is tried again when the piece is drawn.
@@ -492,7 +494,6 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
           const photo = await getPhoto("camera");
           setPreview(photo?.dataUrl ?? null);
         }}
-        type="button"
       >
         {l("base.cameraPromptPicture")}
       </button>
@@ -542,7 +543,6 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
         const pushToken: PushToken | undefined = await push.register();
         if (pushToken) await st.do.registerPushToken(pushToken);
       }}
-      type="button"
     >
       {children}
     </button>
@@ -577,7 +577,6 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
       type="button"
       className={buttonRecipe({ variant: "primary" }, className)}
       onClick={() => void purchaseProduct(coins)}
-      type="button"
     >
       {coins.title} · {coins.displayPrice}
     </button>
