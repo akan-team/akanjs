@@ -14,6 +14,6 @@ const load = (name: string): ILocale | null | undefined => {
 };
 
 for (const locale of (process.env.AKAN_PUBLIC_LOCALES ?? "en,ko").split(",").map((name) => name.trim())) {
-  const written = dateLocaleNames(locale).values().map(load).find(Boolean);
+  const written = dateLocaleNames(locale).map(load).find(Boolean);
   if (locale !== "en") dayjs.locale(locale, written ?? dayjs.Ls.en, true);
 }
