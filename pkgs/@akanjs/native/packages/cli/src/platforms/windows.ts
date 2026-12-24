@@ -6,12 +6,13 @@
 //     akan_native_desktop.dll   native/desktop (Rust cdylib, C runtime linked in)
 //     resources/         platforms/desktop.ts, plus icon.rgba (the window icon)
 
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ico, iconArt, windowIcon } from "../lib/icons.ts";
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
 import { CliError, log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
+import { shipShell } from "../lib/symbols.ts";
 import { peFiles, signWindowsFiles } from "../lib/windowssigning.ts";
 import {
   buildNativeLibrary,
@@ -103,7 +104,7 @@ export async function buildWindows(ctx: BuildContext): Promise<string> {
     flags.push(`--windows-icon=${icon}`);
   }
   await compileExecutable(ctx, exePath(ctx, dir), flags);
-  cpSync(lib, join(dir, NATIVE_LIB.windows));
+  await shipShell(ctx, "windows", lib, join(dir, NATIVE_LIB.windows));
 
   const resources = resourcesOf("windows", dir);
   writeDesktopResources(ctx, resources, "windows");

@@ -49,5 +49,8 @@ javascriptcore-rs = "=1.1.2"
 opt-level = "s"
 lto = true
 codegen-units = 1
+# Function names, files and lines for a crash report. They never ship: the build keeps them beside its output
+# (packages/cli/src/lib/symbols.ts).
+debug = "line-tables-only"
 strip = true
 panic = "abort"

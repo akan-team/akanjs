@@ -1,6 +1,6 @@
 // The widget extension is signed before the app: the app's signature seals the nested bundle as it is then.
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha } from "../lib/fingerprint.ts";
@@ -19,6 +19,7 @@ import { privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest, ResolvedConfig } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import type { SigningIdentity } from "../lib/signing.ts";
+import { stripSwift } from "../lib/symbols.ts";
 import {
   appWidgetInfoPlist,
   swiftWidgetBundle,
@@ -69,6 +70,8 @@ export interface WidgetExtensionInput {
   plugins: NativePlugin<IosManifest>[];
   /** The app's Info.plist base: the extension takes its build environment keys (DT*) from it. */
   appInfo: Record<string, PlistValue>;
+  /** Where a release keeps its debug symbols. */
+  symbols: string | null;
 }
 
 export async function embedWidgetExtension(input: WidgetExtensionInput): Promise<string | null> {
@@ -111,7 +114,8 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
     "-application-extension",
     "-module-name",
     WIDGET_EXTENSION.module,
-    ...(ctx.dev ? ["-Onone", "-g"] : ["-Osize"]),
+    "-g",
+    ctx.dev ? "-Onone" : "-Osize",
     "-whole-module-optimization",
     "-emit-const-values-path",
     constValues,
@@ -137,7 +141,9 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
     );
     await execOrThrow(["xcrun", "-sdk", input.platformName, "swiftc", ...flags, ...sources, "-o", exe], {
       echo: false,
+      cwd: obj,
     });
+    if (!ctx.dev) await stripSwift(exe);
     writeFileSync(stamp, fingerprint);
   } else log.info(dim("widget extension: unchanged, reusing the executable"));
 
@@ -145,6 +151,8 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
   rmSync(appex, { recursive: true, force: true });
   mkdirSync(appex, { recursive: true });
   copyFileSync(exe, join(appex, WIDGET_EXTENSION.module));
+  if (input.symbols)
+    cpSync(`${exe}.dSYM`, join(input.symbols, `${WIDGET_EXTENSION.name}.appex.dSYM`), { recursive: true });
   const buildEnvironment = Object.fromEntries(
     Object.entries(input.appInfo).filter(([k, v]) => /^(DT|BuildMachineOSBuild)/.test(k) && typeof v === "string"),
   ) as Record<string, string>;

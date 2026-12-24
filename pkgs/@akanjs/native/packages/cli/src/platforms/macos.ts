@@ -13,7 +13,6 @@
 
 import {
   closeSync,
-  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -47,6 +46,7 @@ import type { BuildContext } from "../lib/prepare.ts";
 import { SigningError } from "../lib/prepare.ts";
 import type { Project } from "../lib/project.ts";
 import { devIdentity } from "../lib/signing.ts";
+import { shipShell } from "../lib/symbols.ts";
 import { hostArch } from "../lib/updates.ts";
 import {
   buildNativeLibrary,
@@ -86,7 +86,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
   for (const dir of ["MacOS", "Frameworks", "Resources"]) mkdirSync(join(contents, dir), { recursive: true });
 
   await compileExecutable(ctx, join(contents, "MacOS", exe));
-  cpSync(lib, join(contents, "Frameworks", NATIVE_LIB.macos));
+  await shipShell(ctx, "macos", lib, join(contents, "Frameworks", NATIVE_LIB.macos));
 
   const resources = join(contents, "Resources");
   const entries = macosInfoPlistEntries(project);

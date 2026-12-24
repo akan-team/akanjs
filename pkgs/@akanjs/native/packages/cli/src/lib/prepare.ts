@@ -166,6 +166,8 @@ export interface BuildContext {
   signedAs?: "adhoc" | "debug" | "development" | "distribution";
   /** Android builds with pinned libraries: the license notices file written next to the app (BuildResult.licenses). */
   licenses?: string;
+  /** Release builds: the folder of the native code's debug symbols (BuildResult.symbols). */
+  symbols?: string;
   /** iPhone builds: the identity and profile they were signed with. */
   iosSigning?: IosSigningResult;
 }

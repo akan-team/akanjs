@@ -46,6 +46,7 @@ import { privacyApiProblems, privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { validIdentities } from "../lib/signing.ts";
+import { stripSwift, symbolsFolder } from "../lib/symbols.ts";
 import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
 import {
@@ -164,6 +165,8 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   rmSync(appPath, { recursive: true, force: true });
   mkdirSync(appPath, { recursive: true });
   copyFileSync(exe, join(appPath, module));
+  const symbols = release ? symbolsFolder(ctx, targetDir) : null;
+  if (symbols) cpSync(`${exe}.dSYM`, join(symbols, `${module}.app.dSYM`), { recursive: true });
   for (const name of readdirSync(assets.dir))
     if (name !== "partial.plist") copyFileSync(join(assets.dir, name), join(appPath, name));
   writeAppPayload(ctx, "ios", { root: appPath, data: appPath });
@@ -195,7 +198,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const privacyProblems = privacySources.flatMap(privacyApiProblems);
   if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
   writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
-  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base };
+  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base, symbols };
   const appex = await embedWidgetExtension(embed);
   if (!device) {
     await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
@@ -255,7 +258,8 @@ async function compileShell(
     "-parse-as-library",
     "-module-name",
     module,
-    ...(release ? ["-Osize", "-whole-module-optimization"] : ["-Onone", "-g"]),
+    "-g",
+    ...(release ? ["-Osize", "-whole-module-optimization"] : ["-Onone"]),
     // Optional parts of the shell, compiled only when used (architecture review stage 6).
     ...shellFeatureFlags({
       dev: ctx.dev,
@@ -271,7 +275,10 @@ async function compileShell(
   const stamp = join(obj, "swift.sha256");
   if (!existsSync(exe) || !existsSync(stamp) || readFileSync(stamp, "utf8") !== fingerprint) {
     log.step(`swiftc: ${sources.length} files`);
-    await execOrThrow(["xcrun", "-sdk", platformName, "swiftc", ...flags, ...sources, "-o", exe], { echo: false });
+    //? With `-g` a whole-module compile leaves the module's own files in the folder it runs in.
+    const command = ["xcrun", "-sdk", platformName, "swiftc", ...flags, ...sources, "-o", exe];
+    await execOrThrow(command, { echo: false, cwd: obj });
+    if (release) await stripSwift(exe);
     writeFileSync(stamp, fingerprint);
   } else {
     log.info(dim("swift: unchanged, reusing the executable"));
