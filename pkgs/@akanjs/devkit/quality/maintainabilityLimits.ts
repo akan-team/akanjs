@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { AbstractDoc } from "./abstractDoc";
 
 export type FileKind =
@@ -73,9 +73,9 @@ export class MaintainabilityLimits {
 
   static isReexportBarrel(file: string, content: string) {
     if (path.posix.basename(file) !== "index.ts") return false;
-    return ts
-      .createSourceFile(file, content, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS)
-      .statements.every((statement) => ts.isExportDeclaration(statement));
+    return parseSourceWithoutParents(file, content, ts.ScriptKind.TS).statements.every((statement) =>
+      ts.isExportDeclaration(statement),
+    );
   }
 
   static lineCountOf(content: string) {

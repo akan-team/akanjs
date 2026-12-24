@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { ComponentSizeScanner } from "./componentSizeScanner";
 import { StoreAccessScanner } from "./storeAccessScanner";
 import { WritePath } from "./writePath";
@@ -70,7 +70,7 @@ export class ComponentWriteChainScanner {
         !ComponentWriteChainScanner.#isInlineCallback(node)
       )
         bodies.push(node.body);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(component);
     return bodies;

@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { getModifiers, parseSourceWithoutParents, ts } from "../util/typescript";
 import { isUseClient } from "./moduleSyntax";
 
 export type ObjectModuleClause =
@@ -81,13 +81,7 @@ export class ObjectModule {
   }
 
   static read(source: string, file: string): ObjectModuleFacts {
-    const sourceFile = ts.createSourceFile(
-      file,
-      source,
-      ts.ScriptTarget.Latest,
-      false,
-      ObjectModule.scriptKindOf(file),
-    );
+    const sourceFile = parseSourceWithoutParents(file, source, ObjectModule.scriptKindOf(file));
     const reader = new ObjectModule(sourceFile);
     return reader.#facts(isUseClient(source));
   }
@@ -447,7 +441,7 @@ export class ObjectModule {
   }
 
   static #hasModifier(node: ts.Node, kind: ts.SyntaxKind) {
-    return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
+    return ts.canHaveModifiers(node) && (getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
   }
 
   static #bindsObject(sourceFile: ts.SourceFile) {

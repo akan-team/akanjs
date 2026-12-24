@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import ts from "typescript";
+import { parseSource, ts } from "../util/typescript";
 import { PureLazyMarker } from "./pureLazyMarker";
 
 type ChainStage = ts.CallExpression & { expression: ts.PropertyAccessExpression };
@@ -17,7 +17,7 @@ export class McpAppPageTrimmer {
   }
 
   static trim(source: string, filePath: string): string {
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(filePath, source, ts.ScriptKind.TSX);
     const spans = McpAppPageTrimmer.#stagesOf(sourceFile)
       .flatMap((stage) => {
         const [first] = stage.arguments;

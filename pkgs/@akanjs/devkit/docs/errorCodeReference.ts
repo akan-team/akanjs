@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
 import { devkitAssetDir } from "../util/devkitAssets";
+import { forEachChild, parseSource, ts } from "../util/typescript";
 import { type ErrorCodeRow, ErrorCodeScan } from "./errorCodeScan";
 
 export interface ErrorCodeGroup {
@@ -105,7 +105,7 @@ export class ErrorCodeReference {
 
   static #dictionaryKeys(akanjsDir: string) {
     const file = path.join(akanjsDir, ErrorCodeReference.dictionaryFile);
-    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+    const source = parseSource(file, readFileSync(file, "utf8"));
     const keys: ErrorCodeData["keys"] = [];
     const visit = (node: ts.Node) => {
       const [sentences] = ts.isCallExpression(node) ? node.arguments : [];
@@ -122,7 +122,7 @@ export class ErrorCodeReference {
           if (en && ko && ts.isStringLiteralLike(en) && ts.isStringLiteralLike(ko))
             keys.push({ key: `base.error.${entry.name.getText(source)}`, en: en.text, ko: ko.text });
         }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(source);
     return keys;

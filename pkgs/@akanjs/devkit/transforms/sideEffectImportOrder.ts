@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import ts from "typescript";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { readModuleSource } from "./moduleSource";
 
 //* Without splitting, Bun (1.4.4 included) wraps a module that only an `import()` reaches, and the wrapper runs its ESM
@@ -48,7 +48,7 @@ export class SideEffectImportOrder {
     esModules = new Map<string, Promise<boolean>>(),
   ): Promise<string> {
     if (!/\bimport\s*["']/.test(source)) return source;
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+    const sourceFile = parseSourceWithoutParents(filePath, source, ts.ScriptKind.JS);
     const literals = sourceFile.statements.flatMap((statement) =>
       ts.isImportDeclaration(statement) &&
       !statement.importClause &&
@@ -87,13 +87,7 @@ export class SideEffectImportOrder {
   static async #isEsModule(filePath: string) {
     const file = Bun.file(filePath);
     if (!/\.m?js$/.test(filePath) || !(await file.exists())) return false;
-    const sourceFile = ts.createSourceFile(
-      filePath,
-      readModuleSource(filePath),
-      ts.ScriptTarget.Latest,
-      false,
-      ts.ScriptKind.JS,
-    );
+    const sourceFile = parseSourceWithoutParents(filePath, readModuleSource(filePath), ts.ScriptKind.JS);
     return ts.isExternalModule(sourceFile);
   }
 

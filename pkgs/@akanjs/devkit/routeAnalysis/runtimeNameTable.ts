@@ -10,7 +10,7 @@ import {
   sliceNames,
   stateSetterName,
 } from "akanjs/common";
-import ts from "typescript";
+import { parseSource, ts } from "../util/typescript";
 import { type RuntimeConstantEntry, type RuntimeConstantFact, RuntimeConstantFacts } from "./runtimeConstantFacts";
 import {
   type RuntimeFieldFact,
@@ -488,6 +488,6 @@ export class RuntimeNameTable {
 
   static async #parse(file: string, absolute: string): Promise<RuntimeSourceFile> {
     const text = readFileSync(absolute, "utf8");
-    return { file, sourceFile: ts.createSourceFile(absolute, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS) };
+    return { file, sourceFile: parseSource(absolute, text, ts.ScriptKind.TS) };
   }
 }

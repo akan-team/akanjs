@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 
 export interface ComponentSize {
   name: string;

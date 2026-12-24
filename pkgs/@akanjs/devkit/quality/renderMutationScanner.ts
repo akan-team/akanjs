@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import type { SignalMutationIndex } from "./signalMutationIndex";
 
@@ -32,7 +32,7 @@ export class RenderMutationScanner {
       if (this.#isRenderMutation(file, node, fetchNames)) calls.add(node);
       const helper = follow ? RenderMutationScanner.#helperOf(node, functions) : undefined;
       if (helper) helpers.add(helper);
-      ts.forEachChild(node, (child) => visit(child, follow));
+      forEachChild(node, (child) => visit(child, follow));
     };
     for (const body of RenderMutationScanner.#renderBodiesOf(sourceFile, functions)) visit(body, true);
     for (const helper of helpers) visit(helper, false);
@@ -176,7 +176,7 @@ export class RenderMutationScanner {
           const body = bodyOf(argument);
           if (body) bodies.push(body);
         }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
     return bodies;

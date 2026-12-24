@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import { findClassDeclaration, nodeName, sourceFileFor } from "./sourceAst";
 import { spliceText } from "./sourceText";
 

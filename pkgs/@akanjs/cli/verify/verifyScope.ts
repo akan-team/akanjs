@@ -1,7 +1,7 @@
 import path from "node:path";
 import { CliError } from "@akanjs/devkit/command";
+import { importedFilesOf } from "@akanjs/devkit/util/typescript";
 import type { GitChange } from "@akanjs/devkit/workspace/gitStatus";
-import ts from "typescript";
 
 export type VerifyTargetType = "app" | "lib" | "pkg";
 
@@ -73,7 +73,7 @@ export class VerifyScope {
       if (/(^|[\\/])(node_modules|dist)[\\/]/.test(file)) continue;
       const text = await Bun.file(path.join(cwd, file)).text();
       if (!text.includes("@libs/")) continue;
-      for (const { fileName } of ts.preProcessFile(text, true, true).importedFiles) {
+      for (const fileName of importedFilesOf(text)) {
         const lib = fileName.startsWith("@libs/") ? fileName.split("/")[1] : undefined;
         if (lib && `libs/${lib}` !== dir) libs.add(lib);
       }

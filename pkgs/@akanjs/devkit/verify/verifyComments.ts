@@ -37,8 +37,8 @@ export class VerifyComments {
       const lines = changed.get(file);
       if (lines?.size === 0) continue;
       const text = await Bun.file(path.join(root, file)).text();
-      const kind = file.endsWith("x") ? typescript.ScriptKind.TSX : typescript.ScriptKind.TS;
-      const source = typescript.createSourceFile(file, text, typescript.ScriptTarget.Latest, true, kind);
+      const { TS, TSX } = typescript.ts.ScriptKind;
+      const source = typescript.parseSource(file, text, file.endsWith("x") ? TSX : TS);
       for (const comment of SourceComments.of(typescript, source)) {
         if (SourceComments.isDirective(comment)) continue;
         if (VerifyComments.#trackedTodo.test(comment.raw)) continue;

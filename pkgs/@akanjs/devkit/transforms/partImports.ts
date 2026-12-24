@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { parseSource, ts } from "../util/typescript";
 import { ModuleParts } from "./moduleParts";
 import { importsHead } from "./moduleSyntax";
 import { ObjectModule } from "./objectModule";
@@ -72,13 +72,7 @@ export class PartImports {
   }
 
   async #read(source: string, importer: string): Promise<AskedStatement[]> {
-    const sourceFile = ts.createSourceFile(
-      importer,
-      importsHead(source),
-      ts.ScriptTarget.Latest,
-      true,
-      ObjectModule.scriptKindOf(importer),
-    );
+    const sourceFile = parseSource(importer, importsHead(source), ObjectModule.scriptKindOf(importer));
     const statements: AskedStatement[] = [];
     for (const statement of sourceFile.statements) {
       const asked = PartImports.#askedBy(statement);

@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import { insertOrderedFieldLine, locatedObject } from "./fieldOrder";
 import {
   factoryArrowOf,

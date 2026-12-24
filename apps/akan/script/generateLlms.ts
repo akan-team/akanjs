@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import ts from "typescript";
+import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 
 type Lang = "en" | "ko";
 type LocalizedText = Record<Lang, string>;
@@ -601,7 +601,7 @@ const extractMenuMeta = async () => {
 
   for (const filePath of layoutFiles) {
     const sourceText = await readFile(filePath, "utf8");
-    const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(filePath, sourceText, ts.ScriptKind.TSX);
 
     walk(sourceFile, (node) => {
       if (!ts.isObjectLiteralExpression(node)) return;
@@ -709,7 +709,7 @@ const isInMirror = (source: SourceText, markdown: string) => {
 const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): Promise<LlmsPage> => {
   const href = hrefFromFile(filePath);
   const sourceText = await readFile(filePath, "utf8");
-  const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const sourceFile = parseSource(filePath, sourceText, ts.ScriptKind.TSX);
   const lines: Line[] = [];
   const headings: Heading[] = [];
   const codeBlocks: CodeBlock[] = [];

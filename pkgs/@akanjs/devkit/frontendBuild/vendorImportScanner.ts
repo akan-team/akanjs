@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 
 export class VendorImportScanner {
   readonly #specifiers: Set<string>;
@@ -37,12 +37,12 @@ export class VendorImportScanner {
   scan(source: string, fileName = "chunk.js"): this {
     if (![...this.#specifiers].some((specifier) => source.includes(specifier))) return this;
     //? A stack, not recursion: minified code folds a long body into one comma chain, deeper than the call stack.
-    const stack: ts.Node[] = [ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)];
+    const stack: ts.Node[] = [parseSourceWithoutParents(fileName, source, ts.ScriptKind.JS)];
     for (let node = stack.pop(); node; node = stack.pop()) {
       if (ts.isImportDeclaration(node)) this.#readImport(node);
       else if (ts.isExportDeclaration(node)) this.#readExport(node);
       else if (ts.isCallExpression(node)) this.#readCall(node);
-      ts.forEachChild(node, (child) => {
+      forEachChild(node, (child) => {
         stack.push(child);
       });
     }

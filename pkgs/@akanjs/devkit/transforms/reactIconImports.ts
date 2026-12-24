@@ -2,8 +2,8 @@ import fs from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import ts from "typescript";
 import type { App } from "../command";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { importsHead, type NamedItem } from "./moduleSyntax";
 
 type Pipe = (source: string, args: { path: string }) => string | Promise<string | null> | null;
@@ -210,7 +210,7 @@ export class ReactIconImports {
         ? ts.ScriptKind.TS
         : ts.ScriptKind.JSX;
     const head = importsHead(source, ["react-icons/"]);
-    const sourceFile = ts.createSourceFile(importer, head, ts.ScriptTarget.Latest, false, kind);
+    const sourceFile = parseSourceWithoutParents(importer, head, kind);
     const found: SetImport[] = [];
     for (const statement of sourceFile.statements) {
       if (!ts.isImportDeclaration(statement) || statement.attributes) continue;

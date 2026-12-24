@@ -1,5 +1,5 @@
-import ts from "typescript";
 import { compareImportNames, compareImportPaths } from "../templates/importOrder";
+import { ts } from "../util/typescript";
 import { sourceFileFor } from "./sourceAst";
 import { lineEndAt, lineStartAt, spliceText } from "./sourceText";
 

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import ts from "typescript";
 import { listIgnoredFiles } from "../util/ignoredFiles";
+import { parseSource, ts } from "../util/typescript";
 import { AbstractDoc } from "./abstractDoc";
 import type { SourceFileInfo } from "./qualityScanner";
 
@@ -93,7 +93,7 @@ export class WorkspaceSourceFiles {
       file,
       absolutePath: path.join(this.#workspaceRoot, file),
       content,
-      sourceFile: ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, scriptKind),
+      sourceFile: parseSource(file, content, scriptKind),
     };
   }
 }

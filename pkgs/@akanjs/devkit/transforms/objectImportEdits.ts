@@ -1,4 +1,4 @@
-import type ts from "typescript";
+import type { ts } from "../util/typescript";
 import type { ObjectKeepReason } from "./objectMemberImports";
 
 export interface ObjectImportCandidate {

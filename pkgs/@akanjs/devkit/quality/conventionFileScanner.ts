@@ -1,6 +1,6 @@
 import path from "node:path";
 import { capitalize, type ModuleRole, moduleRoleOf } from "akanjs/common";
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import { getTopLevelDeclarations, isEnumClassStatement, type TopLevelDeclaration } from "./sourceDeclarations";
 import { fileWarning } from "./ssrScanner";

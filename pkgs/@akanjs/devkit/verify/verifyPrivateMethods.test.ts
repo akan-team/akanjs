@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { writeText } from "@akanjs/devkit/test/testHelpers";
-import ts from "typescript";
+import * as typescript from "../util/typescript";
 import { VerifyPrivateMethods } from "./verifyPrivateMethods";
 
 const roots: string[] = [];
@@ -12,7 +12,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-const rewrite = (text: string) => VerifyPrivateMethods.rewrite(ts, "post.service.ts", text);
+const rewrite = (text: string) => VerifyPrivateMethods.rewrite(typescript, "post.service.ts", text);
 
 describe("VerifyPrivateMethods", () => {
   test("turns each #private method into a TypeScript private one and renames every reference to it", () => {

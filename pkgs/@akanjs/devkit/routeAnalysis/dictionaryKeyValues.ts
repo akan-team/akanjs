@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import { DictionaryConstantKeys, type DictionaryStaticKeys } from "./dictionaryConstantKeys";
 import { DictionaryKeyNarrowing } from "./dictionaryKeyNarrowing";
 import { DictionaryKeyTypes } from "./dictionaryKeyTypes";

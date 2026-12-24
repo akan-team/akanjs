@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import { propertyName } from "./sourceAst";
 import { lineEndAt, lineIndentAt, lineStartAt, spliceText } from "./sourceText";
 

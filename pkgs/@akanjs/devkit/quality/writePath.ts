@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 
 interface Flow {
   through: ts.CallExpression[] | null;
@@ -69,7 +69,7 @@ export class WritePath {
 
   #children(node: ts.Node) {
     const children: ts.Node[] = [];
-    ts.forEachChild(node, (child) => {
+    forEachChild(node, (child) => {
       children.push(child);
     });
     return children.flatMap((child) => this.along(child));
@@ -212,7 +212,7 @@ export class WritePath {
     if (!node) return false;
     if (ts.isCallExpression(node)) return true;
     if (ts.isPropertyAccessExpression(node) && ["length", "size"].includes(node.name.text)) return true;
-    return !!ts.forEachChild(node, (child) => WritePath.#walksItems(child) || undefined);
+    return !!forEachChild(node, (child) => WritePath.#walksItems(child) || undefined);
   }
 
   #busier = (a: ts.CallExpression[], b: ts.CallExpression[]) => (this.countOf(b) > this.countOf(a) ? b : a);

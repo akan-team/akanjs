@@ -1,5 +1,5 @@
-import type ts from "typescript";
 import type { TypeScript } from "../util/loadTypescript";
+import type { ts } from "../util/typescript";
 
 export interface SourceComment {
   raw: string;
@@ -19,32 +19,28 @@ export class SourceComments {
     return SourceComments.#directive.test(body.find((text) => text !== "") ?? "");
   }
 
-  static of(typescript: TypeScript, sourceFile: ts.SourceFile): SourceComment[] {
+  static of({ ts, createScanner, forEachChild }: TypeScript, sourceFile: ts.SourceFile): SourceComment[] {
     const comments: SourceComment[] = [];
-    SourceComments.#scanner ??= typescript.createScanner(typescript.ScriptTarget.Latest, false);
+    SourceComments.#scanner ??= createScanner(false);
     const scanner = SourceComments.#scanner;
     const scanGap = (start: number, end: number) => {
       if (end <= start) return;
       scanner.setText(sourceFile.text, start, end - start);
-      for (let kind = scanner.scan(); kind !== typescript.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
-        if (
-          kind !== typescript.SyntaxKind.SingleLineCommentTrivia &&
-          kind !== typescript.SyntaxKind.MultiLineCommentTrivia
-        )
-          continue;
+      for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
+        if (kind !== ts.SyntaxKind.SingleLineCommentTrivia && kind !== ts.SyntaxKind.MultiLineCommentTrivia) continue;
         comments.push(SourceComments.#commentOf(sourceFile, scanner.getTokenStart(), scanner.getTokenText()));
       }
       scanner.setText(undefined);
     };
     //? Only the trivia between AST children is scanned: string, template, regex and JSX text tokens can hold `//`.
     const visit = (node: ts.Node) => {
-      if (node.kind === typescript.SyntaxKind.JsxText) return;
-      if (typescript.isToken(node)) {
+      if (node.kind === ts.SyntaxKind.JsxText) return;
+      if (ts.isToken(node)) {
         scanGap(node.pos, node.getStart(sourceFile));
         return;
       }
       const children: ts.Node[] = [];
-      typescript.forEachChild(
+      forEachChild(
         node,
         (child) => {
           children.push(child);

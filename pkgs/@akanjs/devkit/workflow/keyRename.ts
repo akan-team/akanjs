@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { AkanIndex, type AkanRenameEdit } from "@akanjs/language";
-import ts from "typescript";
 import type { Workspace } from "../command";
+import { ts } from "../util/typescript";
 import { getSysRoot, moduleSourcePaths } from "./modulePaths";
 import { resolveWorkflowSys } from "./stepRun";
 import type { RenameKeyInput, ScaffoldFile, WorkflowDiagnostic } from "./types";

@@ -1,5 +1,5 @@
 import { createAst } from "@akanjs/language";
-import ts from "typescript";
+import { forEachChild, syntaxErrorsOf, ts } from "../util/typescript";
 
 export const {
   sourceFileFor,
@@ -11,8 +11,7 @@ export const {
   heritageCall,
 } = createAst(ts);
 
-export const hasParseDiagnostics = (source: ts.SourceFile) =>
-  ((source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics ?? []).length > 0;
+export const hasParseDiagnostics = (source: ts.SourceFile) => syntaxErrorsOf(source).length > 0;
 
 export const hasSourceParseErrors = (content: string, fileName = "source.ts") =>
   hasParseDiagnostics(sourceFileFor(fileName, content));
@@ -25,9 +24,9 @@ export const findClassDeclaration = (source: ts.SourceFile, className: string): 
       found = node;
       return;
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
   return found;
 };
 

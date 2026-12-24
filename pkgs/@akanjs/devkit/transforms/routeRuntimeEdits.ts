@@ -1,5 +1,5 @@
-import ts from "typescript";
 import { RuntimeImports } from "../routeAnalysis/runtimeImports";
+import { ts } from "../util/typescript";
 import { type ConstantRewrite, RouteConstants } from "./routeConstants";
 
 export interface RouteRuntimeTextEdit {

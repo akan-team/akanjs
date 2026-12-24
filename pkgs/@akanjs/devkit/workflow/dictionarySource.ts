@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { bilingualDescriptionForField, bilingualLabelForField, titleize } from "./fieldLabel";
 import { insertOrderedFieldLine, locatedObject, type ObjectInsertionLocator } from "./fieldOrder";
 import {
@@ -71,12 +71,12 @@ const findDictionaryStageObject = (
   const visit = (node: ts.Node) => {
     if (locator) return;
     if (!ts.isCallExpression(node) || callExpressionName(node) !== stage) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const typeArgument = node.typeArguments?.[0];
     if (!typeArgument || typeArgument.getText(source) !== typeName) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const callback = node.arguments.find((arg) => ts.isArrowFunction(arg) || ts.isFunctionExpression(arg));
@@ -88,7 +88,7 @@ const findDictionaryStageObject = (
       };
     }
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
   return locator;
 };
 
@@ -156,7 +156,7 @@ const dictionaryChainOf = (node: ts.Node): ts.CallExpression | undefined => {
     protectedDictionaryChainOrder.some((method) => chainMethodsForCall(node).includes(method))
   )
     return node;
-  return ts.forEachChild(node, dictionaryChainOf);
+  return forEachChild(node, dictionaryChainOf);
 };
 
 const chainMethodNames = (call: ts.Expression): ts.Identifier[] => {

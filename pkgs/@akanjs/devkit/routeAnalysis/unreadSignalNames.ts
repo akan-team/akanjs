@@ -1,6 +1,6 @@
 import path from "node:path";
 import { createAst, createFactReader } from "@akanjs/language";
-import ts from "typescript";
+import { parseSource, ts } from "../util/typescript";
 import type { RuntimeSourceFile } from "./runtimeModuleFacts";
 
 type SignalCallee = "slice" | "endpoint";
@@ -45,7 +45,7 @@ export class UnreadSignalNames {
   }
 
   static inText({ file, text }: { file: string; text: string }): UnreadSignalName[] {
-    const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    const sourceFile = parseSource(file, text);
     return UnreadSignalNames.of({ file, sourceFile }, path.basename(file, ".signal.ts"));
   }
 
