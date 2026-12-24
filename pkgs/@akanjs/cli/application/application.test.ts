@@ -239,6 +239,7 @@ describe("ApplicationCommand", () => {
       [4, "Option"],
       [5, "Option"],
       [6, "Option"],
+      [7, "Option"],
     ]);
     expect(getArgMetas(ApplicationCommand, "test")[0][1]).toMatchObject({
       name: "files",
@@ -259,9 +260,10 @@ describe("ApplicationCommand", () => {
       false,
       1,
       null,
+      null,
       false,
     );
-    await handler?.call(command, { name: "demo" }, [], true, true, 2, "local/junit/demo.xml", true);
+    await handler?.call(command, { name: "demo" }, [], true, true, 2, "local/junit/demo.xml", 20_000, true);
     expect(calls).toEqual([
       [
         { name: "demo" },
@@ -271,12 +273,21 @@ describe("ApplicationCommand", () => {
           coverage: false,
           parallel: 1,
           junit: null,
+          timeout: null,
           live: false,
         },
       ],
       [
         { name: "demo" },
-        { write: true, files: [], coverage: true, parallel: 2, junit: "local/junit/demo.xml", live: true },
+        {
+          write: true,
+          files: [],
+          coverage: true,
+          parallel: 2,
+          junit: "local/junit/demo.xml",
+          timeout: 20_000,
+          live: true,
+        },
       ],
     ]);
   });
@@ -766,6 +777,23 @@ describe("ApplicationScript", () => {
 
     expect(flagsOf).toEqual([["--reporter=junit", `--reporter-outfile=${outfile}`]]);
     expect(existsSync(path.dirname(outfile))).toBe(true);
+  });
+
+  test("with --timeout, hands bun the limit, and refuses one that is no whole number of milliseconds", async () => {
+    const script = CommandContainer.get(ApplicationScript);
+    const { pkg } = track(await createTempPackage());
+    pkg.scan = (async () => undefined) as never;
+    script.applicationRunner.resolveTestPaths = () => [];
+    const flagsOf: string[][] = [];
+    script.applicationRunner.test = async (_target: unknown, _paths?: string[], flags?: string[]) => {
+      flagsOf.push(flags ?? []);
+    };
+
+    await script.test(pkg, { write: false, timeout: 20_000 });
+    for (const timeout of [0, 1.5, Number.NaN])
+      await expect(script.test(pkg, { write: false, timeout })).rejects.toThrow("--timeout takes a whole number");
+
+    expect(flagsOf).toEqual([["--timeout=20000"]]);
   });
 
   test("tests a library with --write false by scanning it, not syncing it", async () => {
