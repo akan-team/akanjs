@@ -140,6 +140,7 @@ export interface AgentSessionOptions {
     buildContext?: (surface: SurfaceView) => ContextBlock[];
     maxTurns?: number;
     history?: SessionHistory;
+    onLeave?: LeaveListener;
     settle?: () => Promise<void> | void;
     continueAsk?: () => {
         question: string;
@@ -2148,6 +2149,8 @@ interface LangProps extends ActionProps {
 interface LazyPreload {
     preload: () => Promise<void>;
 }
+
+type LeaveListener = (write: () => void) => () => void;
 
 interface LeftProps {
     children: ReactNode;

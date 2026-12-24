@@ -1,6 +1,6 @@
-import { isNativeApp } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { DraftStore } from "./draftStore";
+import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
 import type { DraftMeta, StateDerivedMeta } from "./stateBuilder";
 
@@ -12,7 +12,6 @@ const DRAFT_DEBOUNCE_MS = 400;
 export class StorePersistence {
   #draftByKey = new Map<string, DraftMeta>();
   #draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  #draftFlushBound = false;
   #tabsFollowed = false;
   #isFollowing = false;
 
@@ -113,7 +112,7 @@ export class StorePersistence {
       if (Object.is(prev[meta.formKey], next[meta.formKey])) continue;
       // A `set` that also moves the draft slot (open, apply, restore, discard) is not typing, so it schedules nothing.
       if (!Object.is(prev[meta.draftKey], next[meta.draftKey])) continue;
-      this.#armDraftFlush();
+      PageLeave.on(this.flush);
       this.#cancelDraftTimer(meta.formKey);
       this.#draftTimers.set(
         meta.formKey,
@@ -167,24 +166,6 @@ export class StorePersistence {
     }
     this.#draftTimers.clear();
   };
-
-  #armDraftFlush() {
-    if (this.#draftFlushBound || typeof window === "undefined") return;
-    this.#draftFlushBound = true;
-    const onHide = () => {
-      if (document.visibilityState === "hidden") this.flush();
-    };
-    // `pagehide` is the one a bfcache navigation and an iOS tab teardown both fire; `beforeunload` is not.
-    window.addEventListener("pagehide", this.flush);
-    document.addEventListener("visibilitychange", onHide);
-    // iOS can suspend a webview without ever firing a page event, so the native lifecycle is the only warning.
-    if (isNativeApp())
-      void import("akanjs/client/native/app-state").then(({ appState }) =>
-        appState.listen("change", ({ state }) => {
-          if (state === "background") this.flush();
-        }),
-      );
-  }
 
   #getStorage(kind: "persist" | "session") {
     if (typeof window === "undefined") return null;

@@ -297,6 +297,10 @@ export interface NewOption {
     draftScope?: string;
 }
 
+export declare class PageLeave {
+    static readonly on: (write: () => void) => (() => void);
+}
+
 export interface PersistSessionMeta {
     kind: "persist" | "session";
     key: string;

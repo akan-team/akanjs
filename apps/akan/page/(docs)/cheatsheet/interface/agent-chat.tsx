@@ -1167,8 +1167,8 @@ export default page()
               <span className="font-sans">{l.trans({ en: "Saves after every change", ko: "바뀔 때마다 저장" })}</span>
             ),
             desc: l.trans({
-              en: "Debounced and one save at a time; a failed save is silent.",
-              ko: "디바운스되고 한 번에 하나씩 저장하며, 실패한 저장은 조용히 넘어갑니다.",
+              en: "Debounced, one save at a time, and at once when a turn ends or the page is left; a failed save is silent.",
+              ko: "디바운스되고 한 번에 하나씩 저장합니다. 턴이 끝나거나 페이지를 떠날 때는 바로 저장하며, 실패한 저장은 조용히 넘어갑니다.",
             }),
             marks: { web: true, history: true },
           },
