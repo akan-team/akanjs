@@ -558,4 +558,3 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
   }, [lang, prefix]);
   return null;
 };
-Client.SsrBridge = ClientSsrBridge;

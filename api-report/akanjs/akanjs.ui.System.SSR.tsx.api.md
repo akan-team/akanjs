@@ -3,8 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const SSR: {
-    (): null;
+export declare const SSR: (() => null) & {
     Provider: ({ className, appName, params, head, env, children, theme, viewport, prefix, fonts, layoutStyle, reconnect, wsConnect, allDictionary, of, }: SSRProviderProps) => import("react").JSX.Element;
     Wrapper: ({ children, head, fonts, className, lang, path, prefix, layoutStyle, pageState, }: SSRWrapperProps) => import("react").JSX.Element;
 };
