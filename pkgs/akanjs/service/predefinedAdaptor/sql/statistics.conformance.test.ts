@@ -25,6 +25,7 @@ class StatInput extends via((f) => ({
   phase: f(String),
   score: f(Int),
   tags: f([String]),
+  marks: f([String]),
 })) {}
 class StatObject extends via(StatInput, () => ({})) {}
 class StatLight extends via(StatObject, ["title"] as const, () => ({})) {}
@@ -84,6 +85,7 @@ const fillEmpty = async (driver: SqlDriver, removedOf: (idx: number) => boolean)
       phase: idx % 3 ? "open" : "done",
       score: (idx * 7919) % 1000,
       tags: [`g${idx % 50}`],
+      marks: [`g${idx % 50}`],
     }),
   ];
   const batch = 500;
@@ -145,8 +147,8 @@ describe("statistics of a table with removed rows (sqlite)", () => {
   test("a count or a write no index narrows reads the table where most rows are live, and the live ones where few are", async () => {
     const counted = (store: SqlDocumentStore) => [
       () => store.count({ note: q.contains("99") }),
-      () => store.count({ tags: q.has("g3") }),
-      () => store.updateManyByQuery({ tags: q.has("g3") }, { title: "t" }, { touch: false }),
+      () => store.count({ marks: q.has("g3") }),
+      () => store.updateManyByQuery({ marks: q.has("g3") }, { title: "t" }, { touch: false }),
     ];
     const live = await openStore((idx) => idx % 5 === 0);
     const plansOf = async (store: SqlDocumentStore) => {
@@ -155,7 +157,7 @@ describe("statistics of a table with removed rows (sqlite)", () => {
       return plans;
     };
     for (const plan of await plansOf(live)) expect(plan).toMatch(/^SCAN statRow$/m);
-    expect(await live.count({ tags: q.has("g3") })).toBe(80);
+    expect(await live.count({ marks: q.has("g3") })).toBe(80);
     expect(await planOf(() => live.count({}))).toContain("COVERING INDEX");
     expect(await planOf(() => live.count({ owner: "u7" }))).toContain("statRow_removedAt_owner_createdAt");
     await driver.close();
@@ -210,7 +212,6 @@ describe("statistics of a table with removed rows (sqlite)", () => {
       statRow_removedAt_owner_createdAt: "4000 520 20 1 live=50",
       statRow_removedAt_phase_createdAt: "4000 520 520 1 live=50",
       statRow_removedAt_score_createdAt: "4000 520 4 1 live=50",
-      statRow_tags: "4000 80",
     });
     const kept = "4000 500 1 live=50";
     await driver.database

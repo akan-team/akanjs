@@ -112,6 +112,12 @@ export class QueryCompiler {
     return !path.includes(".") && !!this.fields[path]?.getProps().isArray;
   }
 
+  /** Whether a list field holds plain values or ids, and not embedded documents or further lists. */
+  listsValues(path: string) {
+    const props = this.isArrayPath(path) ? this.fields[path]?.getProps() : undefined;
+    return props?.arrDepth === 1 && !props.isMap && (singleValueRefs.has(props.modelRef) || !props.isScalar);
+  }
+
   projectExpr(path: string) {
     this.assertPath(path);
     return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.projectExpr(path);

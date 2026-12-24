@@ -931,11 +931,11 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A Postgres that hangs counts as away.</strong> When it has answered nothing for 15
-                      seconds, not even a new login, what waits for it answers 503. A long statement or a wait for a
-                      lock is left alone while logins are answered. <code>database.postgres.hangTimeoutMs</code> sets
-                      the time, and <code>0</code> waits without end. A single connection that a firewall dropped
-                      without a word is found and replaced within about 10 seconds.
+                      <strong>A Postgres that hangs counts as away.</strong> After 15 seconds without any answer, not
+                      even to a new login, waiting calls answer 503. A long statement or a lock wait is left alone while
+                      logins are answered. <code>database.postgres.hangTimeoutMs</code> sets the time; <code>0</code>{" "}
+                      waits without end. A single connection a firewall dropped silently is replaced within about 10
+                      seconds.
                     </span>
                   ),
                   ko: (
@@ -955,7 +955,7 @@ volumes:
                       <strong>A disk that is full or hangs stops writes, not reads.</strong> Writes answer 503{" "}
                       <code>databaseUnwritable</code>: at once when the disk is full, after 15 seconds when Postgres
                       answers but saves nothing. They go through again once it saves, without a restart, and the log
-                      says when both happen. The health check stays green, since a restart would not help: watch for{" "}
+                      notes both. The health check stays green, since a restart would not help: watch for{" "}
                       <code>databaseUnwritable</code>.
                     </span>
                   ),

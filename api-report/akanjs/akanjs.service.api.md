@@ -1448,6 +1448,7 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
+    schemaName(): string;
     hasTable(table: string): Promise<boolean>;
     indexesBuilt(table: string): Promise<void>;
     hasValidIndex(name: string): Promise<boolean>;
@@ -1907,6 +1908,7 @@ export declare class SqlDocumentStore {
     readonly updateCompiler: UpdateCompiler;
     constructor(owner: DocumentDatabaseOwner, constant: ConstantModel, database: DatabaseModel, schema: DocumentSchema, dialect?: SqlDialect);
     ensure(): Promise<void>;
+    close(): Promise<void>;
     onWrite(listener: DocumentWriteListener): () => void;
     undeclaredIndexes(): Promise<UndeclaredIndex[]>;
     pruneUndeclaredIndexes(): Promise<PrunedIndex[]>;
@@ -2074,7 +2076,9 @@ export interface StatementPlanner {
     rowsUpTo(table: string, limit: number): Promise<number>;
     isModelTable(table: string): boolean;
     declaresPath?(table: string, path: string): boolean;
+    listsValues?(table: string, path: string): boolean;
     leadsIndex?(table: string, path: string): boolean;
+    partialIndexes?(table: string): Promise<ReadonlySet<string>>;
 }
 
 export declare class StatementProbe {
@@ -2627,6 +2631,7 @@ interface DocumentDatabaseOwner {
     liveShareOf?(table: string): number | undefined;
     preparing?<T>(run: () => Promise<T>): Promise<T>;
     hasTable?(table: string): Promise<boolean>;
+    schemaName?(): string;
     readsIndexOnly?(sql: string): Promise<boolean>;
     narrowsByIndex?(sql: string): Promise<boolean>;
     hasValidIndex?(name: string): Promise<boolean>;
@@ -2893,6 +2898,7 @@ declare class QueryCompiler {
     pathKind(path: string): PathKind;
     declaresPath(path: string): boolean;
     isArrayPath(path: string): boolean;
+    listsValues(path: string): boolean;
     projectExpr(path: string): string;
 }
 

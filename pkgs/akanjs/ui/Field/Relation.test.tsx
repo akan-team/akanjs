@@ -140,6 +140,30 @@ describe("Field.Parent", () => {
   });
 });
 
+describe("A disabled relation", () => {
+  test("neither opens nor lets go of what it holds", async () => {
+    const changes: unknown[] = [];
+    const held = { id: "item-1", name: "Acme" };
+    const shared = { slice, nullable: true, disabled: true, onChange: (next: unknown) => void changes.push(next) };
+    const { container, unmount } = await mountAsync(
+      <>
+        <Field.Parent<Row> {...shared} value={held} renderOption={(model) => model.name} />
+        <Field.ParentId<Row> {...shared} value="item-1" />
+        <Field.Children<Row> {...shared} value={[held]} renderOption={(model) => model.name} />
+        <Field.ChildrenId<Row> {...shared} value={["item-1"]} renderOption={(model) => model.name} />
+      </>,
+    );
+    await settle();
+    const triggers = [...container.querySelectorAll("[role=combobox]")];
+    expect(triggers.map((trigger) => trigger.getAttribute("aria-disabled"))).toEqual(["true", "true", "true", "true"]);
+    for (const trigger of triggers) await click(trigger);
+    for (const button of container.querySelectorAll("button")) await click(button);
+    expect(refreshes).toEqual([]);
+    expect(changes).toEqual([]);
+    unmount();
+  });
+});
+
 describe("Field.ParentId", () => {
   test("reads the row by id and renders what it reads", async () => {
     lightRows.set("item-1", { id: "item-1", name: "Acme" });

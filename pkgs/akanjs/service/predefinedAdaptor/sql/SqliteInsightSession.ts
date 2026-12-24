@@ -4,14 +4,15 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InsightQueryError } from "../../insightQueryError";
+import { MEMBER_TABLE_PREFIX } from "./members/types";
 import { MigrationTables } from "./MigrationTables";
 import type { InsightSession } from "./types";
 import { quoteIdent } from "./values";
 
 /**
  * Attached to a fresh in-memory connection under a random schema, every `_doc` table shadowed by a TEMP view omitting
- * it: bun:sqlite has no authorizer, and no text check can hold since SQLite reads `'admin'.'_doc'` as the column.
- * `query_only` refuses every write, whatever the text.
+ * it, and a table of a list field's elements by one that shows none: bun:sqlite has no authorizer, and no text check
+ * can hold since SQLite reads `'admin'.'_doc'` as the column. `query_only` refuses every write, whatever the text.
  */
 export class SqliteInsightSession implements InsightSession {
   // Refused by name, as a schema argument can be computed: raw pages and ANALYZE's STAT4 index samples.
@@ -60,7 +61,9 @@ export class SqliteInsightSession implements InsightSession {
         const columns = (
           db.query(`SELECT "name" FROM pragma_table_info(?, ?)`).all(name, source) as { name: string }[]
         ).map((column) => column.name);
-        const kept = columns.filter((column) => column.toLowerCase() !== SqliteInsightSession.#documentColumn);
+        const kept = name.startsWith(MEMBER_TABLE_PREFIX)
+          ? []
+          : columns.filter((column) => column.toLowerCase() !== SqliteInsightSession.#documentColumn);
         if (kept.length === columns.length) continue;
         const projection = kept.length ? kept.map(quoteIdent).join(", ") : `NULL AS "hidden"`;
         db.run(
