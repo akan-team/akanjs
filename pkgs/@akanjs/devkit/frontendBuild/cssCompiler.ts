@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import { compile } from "tailwindcss";
+import { type __unstable__loadDesignSystem, compile } from "tailwindcss";
 import type { App } from "../command";
 import { BarrelAnalyzer } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
@@ -286,6 +286,26 @@ export class CssCompiler {
       loadModule: (id, fromBase) => this.#loadModule(id, fromBase),
     });
     return { cssPath, compiler, plainCss: "", imported };
+  }
+
+  /** What each of the app's stylesheets that uses Tailwind makes of a class. */
+  async designs(): Promise<Awaited<ReturnType<typeof __unstable__loadDesignSystem>>[]> {
+    //? Tailwind promises nothing of this export, and a static import of a missing name would take every build down.
+    const { __unstable__loadDesignSystem: load } = await import("tailwindcss");
+    if (typeof load !== "function") return [];
+    const pageDir = path.join(this.#app.cwdPath, "page");
+    const cssPaths = await Array.fromAsync(new Bun.Glob("**/*.css").scan({ cwd: pageDir, absolute: true }));
+    const designs = await Promise.all(cssPaths.map(async (cssPath) => await this.#designOf(cssPath, load)));
+    return designs.filter((design) => design !== null);
+  }
+
+  async #designOf(cssPath: string, load: typeof __unstable__loadDesignSystem) {
+    const css = await Bun.file(cssPath).text();
+    const base = path.dirname(cssPath);
+    const loadStylesheet = (id: string, fromBase: string) => this.#loadStylesheet(id, fromBase);
+    if ((await PlainStylesheet.bundle(css, base, loadStylesheet)) !== null) return null;
+    const loadModule = (id: string, fromBase: string) => this.#loadModule(id, fromBase);
+    return await load(css, { base, loadStylesheet, loadModule });
   }
 
   async #loadStylesheet(id: string, fromBase: string, imported?: Map<string, string>) {
