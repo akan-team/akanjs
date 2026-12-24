@@ -8,8 +8,8 @@ and timer for more than half a second, and 20,000 creates held them for several.
 now waits until the server has gone round: after 20 ms of reads, 50 ms of writes, or 100 ms inside a transaction.
 Reading a list of thousands of rows waits in between as well. A request of a few statements does not wait on a server
 that keeps up, and nothing has to be set. A server that stops lets such a caller come to its end first, for up to ten
-seconds, and a transaction that is still open as well, also one that waits for something else: closing under it failed
-with "database table is locked", and what it wrote was lost.
+seconds (one under `akan start`), and a transaction that is still open as well, also one that waits for something else:
+closing under it failed with "database table is locked", and what it wrote was lost.
 
 What another caller wrote may now lie between two reads of a long run, as it always did on Postgres. Code that reads a
 row and then writes by what it read needs a transaction, a conditional update or a unique index. A loop that only
