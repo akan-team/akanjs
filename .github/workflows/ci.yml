@@ -14,10 +14,44 @@ permissions:
   contents: read
 
 jobs:
+  # Merging a pull request that is up to date with main pushes the very tree its green run tested, as four pushes in ten
+  # do. Every job below asks this one first, and runs when it names no such run or was skipped itself.
+  tested:
+    name: Look for a green run of the same tree
+    # Not for a pull request, which would wait on a runner for it, nor for a release, which rests on a run of its own.
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The marker says that a run took the tree, and that run says whether it passed. A fork can leave a marker under
+        # any name, so only a run of this repository's own branch, by this file, counts.
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) || exit 0
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-tree-$tree&per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id') || exit 0
+          for run in $runs; do
+            verdict=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.path) \(.conclusion)"') || continue
+            if [ "$verdict" = ".github/workflows/ci.yml success" ]; then
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              echo "::notice::Run $run was green on this tree, so its jobs are not run again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+              break
+            fi
+          done
+
   # A job spends about 28 s on setup, and waits for a runner before it: the checks that take seconds share one. Each step
   # runs whatever the one before it did, so a red one hides no other.
   lint:
     name: Lint
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -25,6 +59,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Name the tree this run tests
+        id: tree
+        run: |
+          git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/tested-tree"
+          echo "sha=$(cat "$RUNNER_TEMP/tested-tree")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-tree-${{ steps.tree.outputs.sha }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
       - uses: ./.github/actions/setup
       - name: Format, import order and class order
         # bun fmt has no GitHub reporter: each file it lists becomes an annotation. Naming the shell turns pipefail
@@ -52,6 +97,8 @@ jobs:
 
   typecheck:
     name: Typecheck
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -78,6 +125,8 @@ jobs:
 
   packages:
     name: Packed packages
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -113,6 +162,8 @@ jobs:
 
   test:
     name: Test (${{ matrix.package }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -150,6 +201,8 @@ jobs:
 
   test-small-packages:
     name: Test the small packages
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -184,7 +237,8 @@ jobs:
   test-libs-apps:
     name: Test libs and apps
     # Skips the run npm-publish.yml calls, as route-js-budget does: no lib or app is among the packages an rc publishes.
-    if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -211,7 +265,8 @@ jobs:
   test-terminal:
     name: Test under a terminal (@akanjs/devkit)
     # Skips the run npm-publish.yml calls: it is the suite of Test (@akanjs/devkit) a second time, and a release waits on that one.
-    if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -247,6 +302,8 @@ jobs:
 
   test-windows:
     name: Test on Windows (${{ matrix.package }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
@@ -288,6 +345,9 @@ jobs:
 
   native-desktop:
     name: Native desktop shell and notices
+    needs: tested
+    # On main always: a cache a pull request saves reaches no other, so main's runs fill the ones every branch starts from.
+    if: ${{ !cancelled() && (needs.tested.outputs.run == '' || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -323,7 +383,8 @@ jobs:
   route-js-budget:
     name: Route JS budget and bundle size
     # A called workflow sees its caller's `github` context, so this skips the run npm-publish.yml calls: an app's budget never holds a release.
-    if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -343,6 +404,8 @@ jobs:
 
   sync:
     name: Sync is clean
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -401,6 +464,8 @@ jobs:
 
   conformance:
     name: Conformance (Postgres ${{ matrix.postgres }}, Redis ${{ matrix.redis }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
