@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { type BootReadRecord, BootReads } from "./bootReads";
 import { HttpClient } from "./httpClient";
 
@@ -49,6 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   BootReads.forget(storageKey);
   globalThis.fetch = originals.fetch;
   Object.defineProperty(globalThis, "window", { value: originals.window, configurable: true });
@@ -59,14 +60,15 @@ const recordOf = () => BootReads.stored(storageKey);
 
 describe("BootReads, recording a start", () => {
   test("keeps the GETs sent until none is out for a moment, without the token", async () => {
+    jest.useFakeTimers();
     BootReads.record({ storageKey, jwt });
     const self = BootReads.sent(`${origin}/api/self`, signed);
     const orgs = BootReads.sent(`${origin}/api/orgs`, { ...signed, traceparent: "00-a-b-01" });
     self?.();
-    await Bun.sleep(700);
+    await jest.advanceTimersByTimeAsync(700);
     expect(recordOf()).toBeNull();
     orgs?.();
-    await Bun.sleep(700);
+    await jest.advanceTimersByTimeAsync(700);
 
     expect(recordOf()).toEqual({
       v: 1,

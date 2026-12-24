@@ -3,9 +3,12 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { Translator } from "akanjs/client/translator";
 import { AgenticSurface } from "use-agentic";
 import { PendingNavigation } from "../../client/pendingNavigation";
+import { pass, passUntil, useFakeClock } from "../../test/fakeClock.fixture";
 import { AgentNavigate } from "../agentic/AgentNavigate";
 import { setTestEnv } from "../store.fixture";
 import { StoreSurfaceSource } from "./StoreSurfaceSource";
+
+useFakeClock();
 
 beforeAll(() => {
   setTestEnv("surfacesettle");
@@ -43,7 +46,7 @@ describe("StoreSurfaceSource on a page that streams in", () => {
     const surface = new AgenticSurface();
     surface.addSource(new StoreSurfaceSource());
     try {
-      await expect(surface.call("navigate", { path: "/no/such" })).rejects.toThrow(
+      await expect(passUntil(surface.call("navigate", { path: "/no/such" }))).rejects.toThrow(
         "Paths this screen links to: /tickets, /org/o1.",
       );
     } finally {
@@ -75,7 +78,7 @@ describe("StoreSurfaceSource on a page that streams in", () => {
     }, 1200);
     const started = performance.now();
 
-    expect(await surface.call("navigate", { path: "/docs/intro" })).toContain("Now on /docs/intro.");
+    expect(await passUntil(surface.call("navigate", { path: "/docs/intro" }))).toContain("Now on /docs/intro.");
     expect(performance.now() - started).toBeGreaterThanOrEqual(1200);
     section.remove();
   });
@@ -118,18 +121,18 @@ describe("StoreSurfaceSource on a page that streams in", () => {
     AgentNavigate.set({ settle: async () => undefined });
     try {
       setURL("/en/home");
-      expect(await surface.call("navigate", { path: "/org" })).toStartWith(
+      expect(await passUntil(surface.call("navigate", { path: "/org" }))).toStartWith(
         "Asked for /org, but the app sent the page back to /home, the page it was on.",
       );
       setURL("/en/home");
-      expect(await surface.call("navigate", { path: "/tickets" })).toStartWith(
+      expect(await passUntil(surface.call("navigate", { path: "/tickets" }))).toStartWith(
         "Asked for /tickets, but the app sent the page to /signin instead.",
       );
       setURL("/en/home");
-      const stuck = await surface.call("navigate", { path: "/stuck" });
+      const stuck = await passUntil(surface.call("navigate", { path: "/stuck" }));
       expect(stuck).toStartWith("Asked for /stuck, but the page stayed on /home: the move did not land.");
       expect(stuck).not.toContain("still loading");
-      expect(await surface.call("navigate", { path: "/board" })).toStartWith(
+      expect(await passUntil(surface.call("navigate", { path: "/board" }))).toStartWith(
         "Now on /board. Part of this page is still loading",
       );
     } finally {
@@ -169,11 +172,15 @@ describe("StoreSurfaceSource on a page that streams in", () => {
     try {
       expect(describedOf()).toBe("Open a board at /boards/<id>.");
       const moved = surface.call("navigate", { path: "/boards/b1" });
-      while (!waits.length) await new Promise((resolve) => setTimeout(resolve, 20));
-      const held = await Promise.race([moved, new Promise((resolve) => setTimeout(() => resolve("held"), 100))]);
-      expect(held).toBe("held");
+      while (!waits.length) await pass(20);
+      let isBack = false;
+      void moved.then(() => {
+        isBack = true;
+      });
+      await pass(100);
+      expect(isBack).toBe(false);
       release();
-      expect(await moved).toContain("Now on /boards/b1.");
+      expect(await passUntil(moved)).toContain("Now on /boards/b1.");
       expect(waits).toEqual(["runtime", "app"]);
     } finally {
       AgentNavigate.set({ description: undefined, settle: undefined });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { until } from "akanjs/test";
 import * as Y from "yjs";
 
@@ -61,6 +61,7 @@ const providers: YjsRelayProvider[] = [];
 describe("YjsRelayProvider", () => {
   afterEach(() => {
     for (const provider of providers.splice(0)) provider.disconnect();
+    jest.useRealTimers();
   });
 
   test("gains what was typed while its socket was away, and hands over what it typed meanwhile", async () => {
@@ -118,17 +119,22 @@ describe("YjsRelayProvider", () => {
   });
 
   test("a join that finds no server is asked again on a later heartbeat", async () => {
+    jest.useFakeTimers();
+    const passUntil = async (done: () => boolean) => {
+      for (let waited = 0; !done() && waited < 12_000; waited += 100) await jest.advanceTimersByTimeAsync(100);
+      expect(done()).toBe(true);
+    };
     const server = openServer();
     const [away, author] = [server.editorOf(), server.editorOf()];
     await Promise.all([away.open(), author.open()]);
     away.seat.isUp = false;
     author.doc.getText("root").insert(0, "alpha");
-    await until(() => server.text() === "alpha");
+    await passUntil(() => server.text() === "alpha");
     server.refuse(true);
     away.seat.isUp = true;
     away.seat.events.onResync();
-    await until(() => server.joinNum() === 3);
+    await passUntil(() => server.joinNum() === 3);
     server.refuse(false);
-    await until(() => away.text() === "alpha", 12_000);
-  }, 15_000);
+    await passUntil(() => away.text() === "alpha");
+  });
 });
