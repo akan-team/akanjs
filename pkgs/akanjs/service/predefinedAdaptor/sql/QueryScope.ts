@@ -114,7 +114,8 @@ export class QueryScope {
     });
     if (this.#dialect.name === "postgres") {
       //? Postgres walks along the sort only for one that names `removedAt`.
-      const isServed = !limit || limit + skip > QueryScope.#ledRows || routes.narrow.some(({ isExact }) => isExact);
+      const others = [...routes.walks.slice(1), ...routes.narrow];
+      const isServed = !limit || limit + skip > QueryScope.#ledRows || others.some(({ isExact }) => isExact);
       const lead = this.#leadingNulls?.of({}, keys);
       if (isServed || !lead?.length || this.#leadingNulls?.of(query, keys).length) return null;
       const led = `${this.#ledBy(lead, keys)}, ${order}`;
@@ -128,17 +129,18 @@ export class QueryScope {
         through: () => readBy(filter),
       });
     }
-    const contested = [routes.walk, ...routes.narrow].flatMap(({ paths }) => [...paths]);
-    const unwalked = new Set(contested.filter((path) => !routes.walk.paths.has(path)));
-    const walked = this.#filterOf(query, { unindexed: unwalked });
+    const contested = new Set([...routes.walks, ...routes.narrow].flatMap(({ paths }) => [...paths]));
     return new ListRace({
       ...race,
-      filter: walked,
+      filter: this.#filterOf(query),
       order,
-      walk: () => readBy(walked),
+      walk: ({ paths, known }) => {
+        const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(paths) });
+        return readBy({ sql: known ? `${known} AND ${sql}` : sql, params });
+      },
       through: ({ held, rest }) => {
         const { sql, params } = this.#filterOf(rest, {
-          unindexed: new Set(contested),
+          unindexed: contested,
           live: QueryScope.#liveUnindexed,
         });
         return readBy({
