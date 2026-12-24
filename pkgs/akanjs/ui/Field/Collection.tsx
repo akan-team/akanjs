@@ -313,7 +313,9 @@ export const Tags = ({
             }}
             onBlur={addTag}
             onPressEnter={addTag}
-            onPressEscape={(e) => {
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              // Left to the input, Escape blurs it, and leaving it adds the tag.
               e.preventDefault();
               closeInput();
             }}

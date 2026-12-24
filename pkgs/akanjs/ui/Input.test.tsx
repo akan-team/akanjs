@@ -67,6 +67,45 @@ describe("Enter while an input method composes", () => {
   });
 });
 
+describe("An app's own handlers", () => {
+  test("run beside the ones every kind of input has, and can hold the key back", () => {
+    const log: string[] = [];
+    const own = (name: string) => ({
+      onBlur: () => void log.push(`${name} left`),
+      onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+        log.push(`${name} ${event.key}`);
+        if (name === "holds") event.preventDefault();
+      },
+      onPressEnter: () => void log.push(`${name} entered`),
+      onChange: () => undefined,
+      validate: () => true,
+    });
+    const { container, unmount } = mount(
+      <>
+        <Input value="a" {...own("text")} />
+        <Input.TextArea value="a" {...own("area")} />
+        <Input.Password value="a" {...own("password")} />
+        <Input.Email value="a@example.com" {...own("email")} />
+        <Input.Number value={1} {...own("number")} />
+        <Input value="a" {...own("holds")} />
+      </>,
+    );
+    for (const field of container.querySelectorAll<HTMLElement>("input, textarea"))
+      act(() => {
+        field.focus();
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        field.blur();
+      });
+    const whole = ["text", "area", "password", "email", "number"];
+    expect(log).toEqual([
+      ...whole.flatMap((name) => [`${name} Enter`, `${name} entered`, `${name} left`]),
+      "holds Enter",
+      "holds left",
+    ]);
+    unmount();
+  });
+});
+
 describe("Input.Password", () => {
   test("toggles visibility without submitting the form it sits in", () => {
     let submits = 0;

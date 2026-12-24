@@ -24,8 +24,8 @@ const control = (node: ReactNode) => {
 
 const blurThroughFiber = (el: Element) => {
   const key = Object.keys(el).find((name) => name.startsWith("__reactProps$"));
-  const props = (el as unknown as { [key: string]: { onBlur?: () => void } })[key ?? ""];
-  act(() => props.onBlur?.());
+  const props = (el as unknown as { [key: string]: { onBlur?: (event: object) => void } })[key ?? ""];
+  act(() => props.onBlur?.({}));
 };
 
 const noop = () => undefined;

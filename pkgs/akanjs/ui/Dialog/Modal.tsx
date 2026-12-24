@@ -23,6 +23,8 @@ import { DialogContext } from "./Provider";
 
 //? A distance, not a share of the panel as a bottom sheet takes: a share of a full-screen sheet is most of the screen.
 const DISMISS_DRAG_PX = 120;
+//? A screen reader reads a description out whole as the dialog opens, which only suits a few plain words.
+const WORKED_IN = "a, button, input, select, textarea, table, ul, ol, h1, h2, h3, h4, [contenteditable], [role]";
 
 interface CloseSlotProps {
   className: string;
@@ -77,6 +79,8 @@ export const Modal = ({
   const openedFrom = useOpenedFrom(open);
   const titleId = useId();
   const contentId = useId();
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [isPlain, setIsPlain] = useState(true);
   const overlayLayerProps = useOverlayLayerProps(true);
   const portalElement = useOverlayPortal();
   //? It portals out of its page, so the `inert` on a page the CSR stack keeps drawn underneath never reaches it.
@@ -120,7 +124,8 @@ export const Modal = ({
 
   useEffect(() => {
     if (!open || !portalElement) return;
-    ref.current?.focus();
+    setIsPlain(!contentRef.current?.querySelector(WORKED_IN));
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
     return () => {
       const from = openedFrom.current;
       if (from instanceof HTMLElement && document.contains(from)) from.focus();
@@ -176,7 +181,7 @@ export const Modal = ({
           aria-modal="true"
           aria-label={ariaLabel}
           aria-labelledby={title && !ariaLabel ? titleId : undefined}
-          aria-describedby={contentId}
+          aria-describedby={isPlain ? contentId : undefined}
           tabIndex={-1}
           onKeyDown={(event) => keepTabInside(event, ref.current)}
         >
@@ -196,7 +201,11 @@ export const Modal = ({
               {title}
             </div>
           ) : null}
-          <div className={cn("min-h-0 flex-1 overflow-y-auto px-5 py-4", bodyClassName)} id={contentId}>
+          <div
+            ref={contentRef}
+            className={cn("min-h-0 flex-1 overflow-y-auto px-5 py-4", bodyClassName)}
+            id={contentId}
+          >
             <FieldNamingProvider value={noFieldNaming}>{children}</FieldNamingProvider>
           </div>
           {action ? (
