@@ -240,6 +240,7 @@ describe("ApplicationCommand", () => {
       [5, "Option"],
       [6, "Option"],
       [7, "Option"],
+      [8, "Option"],
     ]);
     expect(getArgMetas(ApplicationCommand, "test")[0][1]).toMatchObject({
       name: "files",
@@ -261,9 +262,10 @@ describe("ApplicationCommand", () => {
       1,
       null,
       null,
+      null,
       false,
     );
-    await handler?.call(command, { name: "demo" }, [], true, true, 2, "local/junit/demo.xml", 20_000, true);
+    await handler?.call(command, { name: "demo" }, [], true, true, 2, "1/3", "local/junit/demo.xml", 20_000, true);
     expect(calls).toEqual([
       [
         { name: "demo" },
@@ -272,6 +274,7 @@ describe("ApplicationCommand", () => {
           files: ["lib/a/a.test.ts", "lib/b/b.test.ts"],
           coverage: false,
           parallel: 1,
+          shard: null,
           junit: null,
           timeout: null,
           live: false,
@@ -284,6 +287,7 @@ describe("ApplicationCommand", () => {
           files: [],
           coverage: true,
           parallel: 2,
+          shard: "1/3",
           junit: "local/junit/demo.xml",
           timeout: 20_000,
           live: true,
@@ -730,6 +734,28 @@ describe("ApplicationScript", () => {
       ],
       [],
     ]);
+  });
+
+  test("with --shard, runs that part of the files, cut the same on a machine with other timings", async () => {
+    const script = CommandContainer.get(ApplicationScript);
+    const { pkg } = track(await createTempPackage());
+    pkg.scan = (async () => undefined) as never;
+    script.applicationRunner.resolveTestPaths = () => [];
+    const flagsOf: string[][] = [];
+    script.applicationRunner.test = async (_target: unknown, _paths?: string[], flags?: string[]) => {
+      flagsOf.push(flags ?? []);
+    };
+
+    await script.test(pkg, { write: false, shard: "2/3" });
+    await script.test(pkg, { write: false, shard: "3/3", parallel: 2 });
+    for (const shard of ["4/3", "0/3", "3", "1/0", "a/b"])
+      await expect(script.test(pkg, { write: false, shard })).rejects.toMatchObject({
+        code: "usage",
+        exitCode: 2,
+        message: expect.stringContaining("--shard takes a part and the number of parts"),
+      });
+
+    expect(flagsOf).toEqual([["--shard=2/3"], ["--shard=3/3", "--parallel=2"]]);
   });
 
   test("with --parallel, drops a timings file bun would refuse, so the run records it again instead of failing", async () => {

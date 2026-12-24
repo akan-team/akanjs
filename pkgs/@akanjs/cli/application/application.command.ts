@@ -339,6 +339,10 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
       desc: "bun processes to spread the test files over, balanced by the timings under local/test-timings/<target>",
       default: 1,
     })
+    .option("shard", String, {
+      desc: "run one part of the test files, `1/3` the first of three, so that machines share a suite",
+      nullable: true,
+    })
     .option("junit", String, { desc: "also write a JUnit XML report to this path", nullable: true })
     .option("timeout", Number, {
       desc: "milliseconds one test may take unless it names its own limit (default: bun's 5000)",
@@ -348,8 +352,8 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
       desc: "boot signal tests on the real testing env and let them reach outside hosts, with no sandbox",
       default: false,
     })
-    .exec(async function (exec, files, write, coverage, parallel, junit, timeout, live) {
-      await this.applicationScript.test(exec, { write, files, coverage, parallel, junit, timeout, live });
+    .exec(async function (exec, files, write, coverage, parallel, shard, junit, timeout, live) {
+      await this.applicationScript.test(exec, { write, files, coverage, parallel, shard, junit, timeout, live });
     }),
 });
 
