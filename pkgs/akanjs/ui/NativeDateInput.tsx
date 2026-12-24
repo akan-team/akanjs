@@ -30,6 +30,9 @@ const fromInputValue = (raw: string, type: NativeDateType, base: Dayjs) => {
 const isEmptied = (input: HTMLInputElement) => !input.value && !input.validity.badInput;
 
 interface NativeDateInputProps extends ControlNameProps {
+  id?: string;
+  name?: string;
+  autoComplete?: string;
   className?: string;
   type: NativeDateType;
   value?: Dayjs | null;
@@ -46,6 +49,9 @@ interface NativeDateInputProps extends ControlNameProps {
 /** The browser's own field. Its text is the browser's while keys are pressed: the parts of a date are typed one by one,
  *  and writing a value back between two of them would undo the first. */
 export const NativeDateInput = ({
+  id,
+  name,
+  autoComplete,
   className,
   type,
   value,
@@ -111,6 +117,9 @@ export const NativeDateInput = ({
   return (
     <input
       {...naming}
+      id={id}
+      name={name}
+      autoComplete={autoComplete}
       className={className}
       type={type}
       value={typed ?? held}

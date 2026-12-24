@@ -1,5 +1,8 @@
 export type DecimalMark = "." | ",";
 
+/** The keypad a phone opens for a number. An iPhone's has no minus, so only a field that takes none asks for it. */
+export const keypadOf = (min?: string | number) => (parseFloat(String(min)) >= 0 ? "decimal" : undefined);
+
 export const isNumber = (number: number | null): number is number => number !== null && !Number.isNaN(number);
 
 export const decimalMarkOf = (locale: string): DecimalMark => {

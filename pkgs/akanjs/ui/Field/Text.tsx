@@ -2,10 +2,10 @@
 import { cn, usePage } from "akanjs/client";
 import { formatPhone, isPhoneNumber } from "akanjs/common";
 import { useFieldTool } from "akanjs/store";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useId } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { Input, type InputStyleType } from "../Input";
-import { type FieldNameProps, FieldShell } from "./FieldShell";
+import { type FieldInputProps, type FieldNameProps, FieldShell } from "./FieldShell";
 
 export const lengthValidator =
   (
@@ -21,7 +21,7 @@ export const lengthValidator =
         ? l("base.textTooLongError", { maxlength })
         : (validate?.(text) ?? true);
 
-interface TextFieldProps extends FieldNameProps {
+interface TextFieldProps extends FieldNameProps, FieldInputProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -41,7 +41,7 @@ interface TextFieldProps extends FieldNameProps {
 }
 
 interface TextLikeProps extends TextFieldProps {
-  kind: "text" | "area" | "email" | "password";
+  kind: "text" | "tel" | "area" | "email" | "password";
   controlClassName: string;
   rows?: number;
   nativeMaxLength?: number;
@@ -73,12 +73,22 @@ const TextLike = ({
   onPressEnter,
   inputClassName,
   inputStyleType,
+  autoComplete = kind === "email" || kind === "tel" ? kind : undefined,
+  name,
+  inputMode,
+  enterKeyHint,
   "aria-label": ariaLabel,
 }: TextLikeProps) => {
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
+  const controlId = useId();
   const controlProps = {
     ...agentAttrs(onChange),
+    id: controlId,
+    autoComplete,
+    name,
+    inputMode,
+    enterKeyHint,
     inputStyleType,
     value: value ?? "",
     nullable,
@@ -100,11 +110,12 @@ const TextLike = ({
     ) : kind === "password" ? (
       <Input.Password {...controlProps} />
     ) : (
-      <Input {...controlProps} maxLength={nativeMaxLength} />
+      <Input {...controlProps} type={kind === "tel" ? kind : undefined} maxLength={nativeMaxLength} />
     );
   return (
     <FieldShell
       aria-label={ariaLabel}
+      htmlFor={controlId}
       className={className}
       labelClassName={labelClassName}
       label={label}
@@ -149,7 +160,7 @@ export const Phone = ({ minlength = 0, maxlength = 24, transform = formatPhone, 
   return (
     <TextLike
       {...props}
-      kind="text"
+      kind="tel"
       controlClassName="w-full"
       nativeMaxLength={maxlength}
       minlength={minlength}
@@ -190,6 +201,7 @@ export const Password = ({
             nullable={nullable}
             placeholder={l("base.passwordConfirm")}
             aria-label={l("base.passwordConfirm")}
+            autoComplete={props.autoComplete}
             onChange={(value) => onChangeConfirm?.(transform(value))}
             disabled={disabled}
             className="w-full"

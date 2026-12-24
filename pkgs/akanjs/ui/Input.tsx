@@ -19,7 +19,7 @@ import { agentAttrs } from "./agentAttrs";
 import { createOverridableControl, joinIds } from "./controlName";
 import { isEnterPress } from "./enterPress";
 import { inputRecipe } from "./recipe";
-import { decimalMarkOf, isNumber, readNumber, stripFormat } from "./typedNumber";
+import { decimalMarkOf, isNumber, keypadOf, readNumber, stripFormat } from "./typedNumber";
 import { useUiRecipe } from "./UiOverride";
 import { useTypedText } from "./useTypedText";
 
@@ -507,6 +507,7 @@ const DefaultNumber = ({
           {...rest}
           {...agentAttrs(onChange)}
           {...invalidAttrsOf(rest["aria-describedby"], messageId, invalidMessage)}
+          inputMode={rest.inputMode ?? keypadOf(rest.min)}
           ref={inputRef}
           value={typed ?? textOf(value)}
           onKeyDown={afterOwn(rest.onKeyDown, handleKeyDown)}

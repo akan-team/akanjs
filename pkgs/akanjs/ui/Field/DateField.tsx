@@ -7,9 +7,10 @@ import { agentAttrs } from "../agentAttrs";
 import { FieldPart } from "../controlName";
 import { NativeDateInput } from "../NativeDateInput";
 import { inputRecipe } from "../recipe";
-import { type FieldNameProps, FieldShell } from "./FieldShell";
+import { type FieldInputProps, type FieldNameProps, FieldShell } from "./FieldShell";
 
-export interface DateProps<Nullable extends boolean> extends FieldNameProps {
+export interface DateProps<Nullable extends boolean>
+  extends FieldNameProps, Pick<FieldInputProps, "autoComplete" | "name"> {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -35,12 +36,16 @@ export const Date = <Nullable extends boolean>({
   onChange,
   showTime,
   dateClassName,
+  autoComplete,
+  name,
   "aria-label": ariaLabel,
 }: DateProps<Nullable>) => {
   useFieldTool(onChange);
+  const controlId = useId();
   return (
     <FieldShell
       aria-label={ariaLabel}
+      htmlFor={controlId}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
@@ -50,6 +55,9 @@ export const Date = <Nullable extends boolean>({
       required={!nullable}
     >
       <NativeDateInput
+        id={controlId}
+        name={name}
+        autoComplete={autoComplete}
         type={showTime ? "datetime-local" : "date"}
         className={inputRecipe({}, [
           // The native date input reports its own min/max violations through `user-invalid`.
