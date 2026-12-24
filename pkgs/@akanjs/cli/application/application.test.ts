@@ -328,7 +328,7 @@ describe("ApplicationScript", () => {
   test("createApplication refuses an app name that is not one plain path segment before writing", async () => {
     const script = CommandContainer.get(ApplicationScript);
     const recorder = createCallRecorder();
-    const workspace = createFakeExecutor("workspace", {}, recorder);
+    const workspace = createFakeExecutor("workspace", { getLibs: async () => ["util"] }, recorder);
     script.applicationRunner.createApplication = async (...args) => {
       recorder.record("createApplication", ...args);
       return createFakeExecutor("app", { scanSync: async () => undefined }, recorder) as never;
@@ -336,10 +336,28 @@ describe("ApplicationScript", () => {
 
     for (const name of ["..", "../x", "a/b", "/tmp/x", ""])
       await expect(script.createApplication(name, workspace as never)).rejects.toThrow(
-        `${JSON.stringify(name)} is no app name; use letters, digits, - and _, starting with a lowercase letter or digit`,
+        `${JSON.stringify(name)} is no app name: it becomes a folder and part of a host name`,
       );
+    for (const [name, reason] of [
+      ["my_app", "Use my-app"],
+      ["2048", "starting with a letter"],
+      ["class", "reserved word"],
+      ["base", "the generated files already use"],
+      ["util", "is the name of libs/util"],
+    ] as const)
+      await expect(script.createApplication(name, workspace as never)).rejects.toThrow(reason);
 
     expect(recorder.names()).toEqual([]);
+  });
+
+  test("createApplication gives an app with a hyphen a module of its own that syncs", async () => {
+    const { root, workspace } = track(await createTempApp("demo"));
+    await CommandContainer.get(ApplicationScript).createApplication("my-app", workspace);
+
+    const read = async (file: string) => await Bun.file(path.join(root, "apps/my-app", file)).text();
+    expect(await read("lib/_myApp/myApp.service.ts")).toContain("class MyAppService extends serve(");
+    expect(await read("lib/srv.ts")).toContain("export const myApp = ServiceModel.from(MyAppService);");
+    expect(await read("server.ts")).toContain('new AkanServer("my-app", env');
   });
 
   test("studio prints the URL of the view asked for on the app's running dev server", async () => {

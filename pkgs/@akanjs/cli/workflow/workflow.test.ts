@@ -1005,6 +1005,46 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     });
   });
 
+  test("a new module's or scalar's name that could not be synced is refused at plan time and by an apply", async () => {
+    const { root, workspace, module } = track(await createTempModule("task"));
+    await new ModuleRunner().createModuleTemplate(module);
+    await writeText(`${root}/apps/demo/lib/_demo/demo.service.ts`, "");
+    const runner = new WorkflowRunner();
+    const planOf = async (workflow: string, inputs: WorkflowPlanInputs, out?: string) =>
+      JSON.parse(
+        await runner.plan(workflow, { app: "demo", ...inputs }, { format: "json", workspace, out }),
+      ) as WorkflowPlan;
+
+    for (const [name, reason] of [
+      ["user-profile", "Use userProfile"],
+      ["UserProfile", "Use userProfile"],
+      ["class", "reserved word"],
+      ["base", "the generated files already use"],
+      ["demo", "is the name of apps/demo/lib/_demo"],
+      ["task", "is the name of apps/demo/lib/task"],
+    ] as const)
+      for (const [workflow, input] of [
+        ["create-module", "module"],
+        ["create-scalar", "scalar"],
+      ] as const) {
+        const plan = await planOf(workflow, { [input]: name });
+        expect(plan.diagnostics).toEqual([
+          { severity: "error", code: "workflow-input-invalid", input, message: expect.stringContaining(reason) },
+        ]);
+        expect(plan.predictedChanges).toEqual([]);
+      }
+
+    const planPath = path.join(root, "plan.json");
+    const plan = await planOf("create-module", { module: "userProfile" }, planPath);
+    expect(plan.diagnostics).toEqual([]);
+    await writeFile(planPath, JSON.stringify({ ...plan, inputs: { ...plan.inputs, module: "user-profile" } }));
+    const applied = JSON.parse(
+      await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
+    ) as WorkflowApplyReport;
+    expect(applied).toMatchObject({ status: "failed", changedFiles: [] });
+    expect(await Bun.file(`${root}/apps/demo/lib/user-profile/user-profile.constant.ts`).exists()).toBe(false);
+  });
+
   test("imports a scalar field type it writes, and refuses at plan time a type it cannot find", async () => {
     const { root, workspace, module, planPath, runner } = await planTaskWorkflow({
       field: "location",

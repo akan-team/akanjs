@@ -7,6 +7,7 @@ import { InteractionScaffold } from "./interactionScaffold";
 import { KeyRename } from "./keyRename";
 import { getSysRoot, moduleSourcePaths } from "./modulePaths";
 import { MutationScaffold } from "./mutationScaffold";
+import { NewName } from "./newName";
 import { identifierPattern, sysNamePattern } from "./plainName";
 import { resolveWorkflowSys } from "./stepRun";
 import type {
@@ -573,6 +574,12 @@ export const workflowTargetDiagnostics = async (
         message: `No app or library named ${app}. Apps: ${apps.join(", ") || "none"}. Libraries: ${libs.join(", ") || "none"}.`,
       },
     ];
+  }
+  const created = spec.name === "create-module" ? "module" : spec.name === "create-scalar" ? "scalar" : null;
+  const newName = created && planString(inputs, created);
+  if (created && newName) {
+    const message = NewName.moduleProblem(created, newName, await NewName.takenIn(sys, created));
+    return message ? [{ severity: "error", code: "workflow-input-invalid", input: created, message }] : [];
   }
   const module = planString(inputs, "module");
   const moduleSpec: WorkflowInputSpec | undefined = spec.inputs.module;

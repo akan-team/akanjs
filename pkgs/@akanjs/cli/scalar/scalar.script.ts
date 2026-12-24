@@ -3,6 +3,7 @@ import {
   assertPlainName,
   createPassedPrimitiveReport,
   generatedFilesForSync,
+  NewName,
   type PrimitiveWriteReport,
   scalarChangedFiles,
 } from "@akanjs/devkit/workflow";
@@ -10,7 +11,7 @@ import { ScalarRunner } from "./scalar.runner";
 
 export class ScalarScript extends script("scalar", [ScalarRunner]) {
   async createScalar(sys: Sys, scalarName: string): Promise<PrimitiveWriteReport> {
-    assertPlainName("scalar", scalarName);
+    NewName.assert(NewName.moduleProblem("scalar", scalarName, await NewName.takenIn(sys, "scalar", scalarName)));
     const files = await this.scalarRunner.applyScalarTemplate(sys, scalarName);
     return createPassedPrimitiveReport({
       command: "create-scalar",

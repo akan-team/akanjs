@@ -6,7 +6,7 @@ export class LibraryCommand extends command("library", [LibraryScript], ({ publi
     .arg("libName", String, { desc: "name of library" })
     .with(Workspace)
     .exec(async function (libName, workspace) {
-      await this.libraryScript.createLibrary(libName.toLowerCase().replace(/ /g, "-"), workspace);
+      await this.libraryScript.createLibrary(libName.toLowerCase().replace(/ /g, ""), workspace);
     }),
   removeLibrary: target({ desc: "Remove a library from the workspace", destructive: true })
     .with(Lib)

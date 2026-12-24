@@ -18,7 +18,7 @@ import {
 } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
-import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
+import { NewName } from "@akanjs/devkit/workflow/newName";
 import { formatSlicePlan } from "@akanjs/devkit/workspace/slicePlanner";
 import { Logger, toError } from "akanjs/common";
 import { DbScript } from "../db/db.script";
@@ -56,7 +56,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     workspace: Workspace,
     { start = false, libs = [] }: { start?: boolean; libs?: string[] } = {},
   ) {
-    assertPlainName("app", appName);
+    NewName.assert(NewName.appProblem(appName, NewName.sysNames("lib", await workspace.getLibs())));
     const spinner = workspace.spinning("Creating application...");
     const app = await this.applicationRunner.createApplication(appName, workspace, libs);
     spinner.succeed(`Application created in apps/${app.name}`);

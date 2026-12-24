@@ -250,6 +250,11 @@ describe("WorkspaceScript", () => {
     };
 
     await expect(script.createWorkspace("repo", "../x", { init: false })).rejects.toThrow('"../x" is no app name');
+    await expect(script.createWorkspace("repo", "task", { init: false })).rejects.toThrow("the sample's lib/task");
+    await expect(script.createWorkspace("repo", "task", { init: false, sample: false })).rejects.toThrow("stopped");
+    expect(recorder.names()).toEqual(["version", "createWorkspace"]);
+    recorder.calls.length = 0;
+    await expect(script.createWorkspace("repo", "shared", { installLibs: true })).rejects.toThrow("libs/shared");
     expect(recorder.names()).toEqual([]);
   });
 

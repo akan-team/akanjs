@@ -48,7 +48,7 @@ describe("LibraryScript", () => {
     const script = CommandContainer.get(LibraryScript);
     const recorder = createCallRecorder();
     const lib = createFakeExecutor("shared", {}, recorder);
-    const workspace = createFakeExecutor("workspace", {}, recorder);
+    const workspace = createFakeExecutor("workspace", { getApps: async () => [] }, recorder);
     script.libraryRunner.createLibrary = async (...args) => {
       recorder.record("createLibrary", ...args);
       return lib as never;
@@ -72,7 +72,7 @@ describe("LibraryScript", () => {
   test("refuses a library name that is not one plain path segment before writing", async () => {
     const script = CommandContainer.get(LibraryScript);
     const recorder = createCallRecorder();
-    const workspace = createFakeExecutor("workspace", {}, recorder);
+    const workspace = createFakeExecutor("workspace", { getApps: async () => ["demo"] }, recorder);
     script.libraryRunner.createLibrary = async (...args) => {
       recorder.record("createLibrary", ...args);
       return createFakeExecutor("lib", {}, recorder) as never;
@@ -84,12 +84,29 @@ describe("LibraryScript", () => {
 
     for (const name of ["..", "../x", "a/b", "/tmp/x", ""]) {
       await expect(script.createLibrary(name, workspace as never)).rejects.toThrow(
-        `${JSON.stringify(name)} is no lib name; use letters, digits, - and _, starting with a lowercase letter or digit`,
+        `${JSON.stringify(name)} is no lib name: each app that uses it declares a variable of that name`,
       );
       await expect(script.installLibrary(workspace as never, name)).rejects.toThrow("is no lib name");
     }
+    for (const [name, reason] of [
+      ["my-lib", "Use mylib"],
+      ["class", "reserved word"],
+      ["option", "the generated files already use"],
+      ["demo", "is the name of apps/demo"],
+    ] as const)
+      await expect(script.createLibrary(name, workspace as never)).rejects.toThrow(reason);
 
     expect(recorder.names()).toEqual([]);
+  });
+});
+
+describe("LibraryScript.createLibrary", () => {
+  test("writes a library that syncs", async () => {
+    const { root, workspace } = track(await createTempLib("shared"));
+    await CommandContainer.get(LibraryScript).createLibrary("payment", workspace);
+    expect(await Bun.file(path.join(root, "libs/payment/lib/srv.ts")).text()).toContain(
+      "export const payment = ServiceModel.from(PaymentService);",
+    );
   });
 });
 

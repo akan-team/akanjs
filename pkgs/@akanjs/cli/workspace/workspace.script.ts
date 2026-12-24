@@ -1,6 +1,6 @@
 import { type Exec, script, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
-import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
+import { NewName } from "@akanjs/devkit/workflow/newName";
 import { Logger } from "akanjs/common";
 import { keepsModeBits } from "akanjs/server/lifecycle/hostPlatform";
 
@@ -53,9 +53,10 @@ export class WorkspaceScript extends script("workspace", [
       bunDependency?: string;
     },
   ) {
-    assertPlainName("app", appName);
-    const akanVersion = await this.packageScript.version(null, { log: false });
     const libs = installLibs ? ["util", "shared"] : [];
+    const taken = new Map([...NewName.sysNames("lib", libs), ...(sample ? await NewName.sampleModules() : [])]);
+    NewName.assert(NewName.appProblem(appName, taken));
+    const akanVersion = await this.packageScript.version(null, { log: false });
     const workspace = await this.workspaceRunner.createWorkspace(repoName, appName, {
       dirname,
       inPlace,

@@ -7,6 +7,7 @@ import type { MaintainabilityReport } from "../quality/maintainabilityReport";
 import type { QualityWarning } from "../quality/qualityScanner";
 import type { RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import type { TypecheckRecord } from "../typecheck/typeChecker";
+import { NewName } from "../workflow/newName";
 
 export type VerifyStepName = "sync" | "lint" | "typecheck" | "server" | "build" | "ssr";
 
@@ -115,9 +116,10 @@ export class VerifyDiagnostics {
     const [, root, name] = file?.match(VerifyDiagnostics.#srvkitFile) ?? [];
     if (!file || !verb || !root || !name) return null;
     const dict = path.posix.relative(path.posix.dirname(file), `${root}/lib/dict`);
+    const module = NewName.ownModuleOf(name);
     return {
-      message: `Do not ${verb} a raw \`Error\`: an srvkit adapter uses \`Err\` with a key of the ${name} dictionary`,
-      fix: `import { Err } from "${dict}"; add <key>: [en, ko] to .error({}) in ${root}/lib/_${name}/${name}.dictionary.ts; ${verb === "throw" ? "throw " : ""}new Err("${name}.error.<key>")`,
+      message: `Do not ${verb} a raw \`Error\`: an srvkit adapter uses \`Err\` with a key of the ${module} dictionary`,
+      fix: `import { Err } from "${dict}"; add <key>: [en, ko] to .error({}) in ${root}/lib/_${module}/${module}.dictionary.ts; ${verb === "throw" ? "throw " : ""}new Err("${module}.error.<key>")`,
     };
   }
 

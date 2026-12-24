@@ -30,10 +30,11 @@ describe("ScalarScript", () => {
 
     for (const name of ["..", "../..", "money/..", "a/b", `${root}/apps/demo`, ""]) {
       await expect(script.removeScalar(app, name)).rejects.toThrow(`${JSON.stringify(name)} is no scalar name`);
-      await expect(script.createScalar(app, name)).rejects.toThrow(
-        "use letters, digits, - and _, starting with a letter",
-      );
+      await expect(script.createScalar(app, name)).rejects.toThrow("starting with a lowercase letter");
     }
+
+    await expect(script.createScalar(app, "geo-point")).rejects.toThrow("Use geoPoint");
+    await expect(script.createScalar(app, "string")).rejects.toThrow("the generated files already use");
 
     expect(await filesOf()).toEqual(before);
     await script.removeScalar(app, "money");

@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
+import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
-import { createCallRecorder, createTempModule, tempRoots } from "@akanjs/devkit/test/testHelpers";
+import {
+  createCallRecorder,
+  createTempApp,
+  createTempModule,
+  tempRoots,
+  writeText,
+} from "@akanjs/devkit/test/testHelpers";
 import { ModuleRunner } from "./module.runner";
 import { ModuleScript } from "./module.script";
 
@@ -116,15 +123,19 @@ describe("ModuleRunner", () => {
 });
 
 describe("ModuleScript", () => {
+  const fakeSys = (recorder: ReturnType<typeof createCallRecorder>) => ({
+    type: "app",
+    name: "demo",
+    cwdPath: "/nowhere/apps/demo",
+    workspace: {},
+    exists: async () => false,
+    scan: async () => recorder.record("scan"),
+  });
+
   test("creates module template, optionally creates crud page, and scans system", async () => {
     const script = CommandContainer.get(ModuleScript);
     const recorder = createCallRecorder();
-    const sys = {
-      type: "app",
-      name: "demo",
-      workspace: {},
-      scan: async () => recorder.record("scan"),
-    };
+    const sys = fakeSys(recorder);
     script.moduleRunner.createModuleTemplate = async (module) => {
       recorder.record("createModuleTemplate", module.name);
       return {} as never;
@@ -147,12 +158,7 @@ describe("ModuleScript", () => {
   test("creates service module and scans system", async () => {
     const script = CommandContainer.get(ModuleScript);
     const recorder = createCallRecorder();
-    const sys = {
-      type: "app",
-      name: "demo",
-      workspace: {},
-      scan: async () => recorder.record("scan"),
-    };
+    const sys = fakeSys(recorder);
     script.moduleRunner.createService = async (module, options) => {
       recorder.record("createService", module.name, options);
       return {} as never;
@@ -169,7 +175,7 @@ describe("ModuleScript", () => {
   test("refuses a module or service name that is not one plain path segment before writing", async () => {
     const script = CommandContainer.get(ModuleScript);
     const recorder = createCallRecorder();
-    const sys = { type: "app", name: "demo", workspace: {}, scan: async () => recorder.record("scan") };
+    const sys = fakeSys(recorder);
     script.moduleRunner.createModuleTemplate = async (module) => {
       recorder.record("createModuleTemplate", module.name);
       return {} as never;
@@ -181,7 +187,7 @@ describe("ModuleScript", () => {
 
     for (const name of ["..", "../x", "a/b", "/tmp/x", ""]) {
       await expect(script.createModuleTemplate(sys as never, name)).rejects.toThrow(
-        `${JSON.stringify(name)} is no module name; use letters, digits, - and _, starting with a letter`,
+        `${JSON.stringify(name)} is no module name: it becomes part of file, class and variable names`,
       );
       await expect(script.createService(sys as never, name)).rejects.toThrow(
         `${JSON.stringify(name)} is no service name`,
@@ -189,5 +195,30 @@ describe("ModuleScript", () => {
     }
 
     expect(recorder.names()).toEqual([]);
+  });
+
+  test("refuses a name that is no camelCase identifier or is taken, and writes nothing", async () => {
+    const { root, app } = track(await createTempApp("demo"));
+    const script = CommandContainer.get(ModuleScript);
+    await script.createModuleTemplate(app, "memo");
+    await script.createService(app, "mail");
+    await writeText(path.join(root, "apps/demo/lib/memo/memo.service.ts"), "// mine\n");
+    const filesOf = async () => (await Array.fromAsync(new Bun.Glob("**").scan({ cwd: root, dot: true }))).sort();
+    const before = await filesOf();
+
+    for (const [name, reason] of [
+      ["user-profile", "Use userProfile"],
+      ["user_profile", "Use userProfile"],
+      ["class", "reserved word"],
+      ["base", "the generated files already use"],
+      ["memo", "is the name of apps/demo/lib/memo"],
+      ["mail", "is the name of apps/demo/lib/_mail"],
+    ] as const) {
+      await expect(script.createModuleTemplate(app, name)).rejects.toThrow(reason);
+      await expect(script.createService(app, name)).rejects.toThrow(reason);
+    }
+
+    expect(await filesOf()).toEqual(before);
+    expect(await Bun.file(path.join(root, "apps/demo/lib/memo/memo.service.ts")).text()).toBe("// mine\n");
   });
 });
