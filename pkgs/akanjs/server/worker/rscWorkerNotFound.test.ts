@@ -57,6 +57,10 @@ describe("RscWorker not-found raised by a route", () => {
       expect(refused.body).toContain("root missing");
       expect(refused.body).not.toMatch(notFoundErrorRow);
 
+      const broken = await render("http://localhost/en/drawing/%E0%A4%A");
+      expect(broken.status).toBe(404);
+      expect(broken.body).toContain("root missing /en/drawing/%E0%A4%A");
+
       const accepted = await render("http://localhost/en/drawing/1234567890abcdef12345678");
       expect(accepted.status).toBe(200);
       expect(accepted.body).toContain("drawing 1234567890abcdef12345678");

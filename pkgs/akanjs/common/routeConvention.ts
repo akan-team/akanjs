@@ -210,18 +210,32 @@ export function compareRouteSpecificity(a: string, b: string): number {
 
 export const routeParts = (pathOrPattern: string): string[] => pathOrPattern.split("/").filter(Boolean);
 
+//? Read alike by the server and a CSR app: a stray `%` is itself, as in a query, and `%E0%A4%A` is no text (`null`).
+export const decodeRouteParam = (segment: string): string | null => {
+  try {
+    return decodeURIComponent(segment.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"));
+  } catch {
+    return null;
+  }
+};
+
 export function matchParts(
   patternParts: readonly string[],
   pathParts: readonly string[],
-  decode: (value: string) => string = decodeURIComponent,
+  decode: (value: string) => string | null = decodeRouteParam,
 ): Record<string, string> | null {
   if (patternParts.length > pathParts.length) return null;
   const params: Record<string, string> = {};
   for (let i = 0; i < patternParts.length; i++) {
     const pat = patternParts[i] ?? "";
     const val = pathParts[i] ?? "";
-    if (pat.startsWith(":")) params[pat.slice(1)] = decode(val);
-    else if (pat !== val) return null;
+    if (!pat.startsWith(":")) {
+      if (pat !== val) return null;
+      continue;
+    }
+    const param = decode(val);
+    if (param === null) return null;
+    params[pat.slice(1)] = param;
   }
   return params;
 }
