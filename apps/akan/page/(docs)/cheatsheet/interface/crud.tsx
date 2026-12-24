@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -547,6 +548,163 @@ export const Card = ({ className, init }: CardProps) => {
                     <span>
                       <strong>빈 목록과 페이지 처리는 필요 없습니다.</strong> <code>Load.Units</code>가 행이 없으면{" "}
                       <code>{"<Empty />"}</code>를 보여 주고, 기본으로 페이지를 나눕니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="filter-list" title={l.trans({ en: "Filter And Page The List", ko: "목록 거르고 넘기기" })}>
+          <Docs.Title>{l.trans({ en: "Filter And Page The List", ko: "목록 거르고 넘기기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A filter is one argument carried from the document to a control. Declare it in the filter, let the slice take it, and set it from the screen:",
+                ko: "필터는 document에서 화면의 컨트롤까지 이어지는 인자 하나입니다. filter에 선언하고, slice가 받게 하고, 화면에서 값을 정합니다:",
+              })}
+            </div>
+            <Docs.SubSubTitle>
+              {l.trans({
+                en: "1. The filter and the slice take the argument",
+                ko: "1. filter와 slice가 인자를 받습니다",
+              })}
+            </Docs.SubSubTitle>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.document.ts"
+            code={`export class PostFilter extends from(cnst.Post, (filter) => ({
+  query: {
+    byStatuses: filter()
+      .opt("statuses", [cnst.PostStatus])
+      .query((statuses, q) => (statuses?.length ? { status: q.oneOf(statuses) } : {})),
+  },
+  sort: {
+    byTitle: { title: 1 },
+  },
+})) {}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.signal.ts"
+            code={`inAdmin: init({ guards: [Admin] })
+  .search("statuses", [cnst.PostStatus])
+  .exec(function (statuses) {
+    return this.postService.queryByStatuses(statuses);
+  }),`}
+          />
+          <Docs.Description>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "2. A control sets it", ko: "2. 컨트롤이 값을 정합니다" })}
+            </Docs.SubSubTitle>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            language="tsx"
+            title="apps/blog/lib/post/Post.Util.tsx"
+            code={`"use client";
+import { cnst, st } from "@apps/blog/client";
+import { Select } from "akanjs/ui";
+
+interface StatusFilterProps {
+  className?: string;
+}
+export const StatusFilter = ({ className }: StatusFilterProps) => {
+  const [statuses] = st.use.queryArgsOfPostInAdmin();
+  return (
+    <Select
+      className={className}
+      multiple
+      value={statuses ?? []}
+      options={cnst.PostStatus}
+      onChange={(statuses) => {
+        void st.do.setQueryArgsOfPostInAdmin(statuses);
+      }}
+    />
+  );
+};`}
+          />
+          <Docs.Description>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "3. The page puts them together", ko: "3. page가 둘을 함께 놓습니다" })}
+            </Docs.SubSubTitle>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            language="tsx"
+            title="apps/blog/page/admin/post/_index.tsx"
+            code={`import { fetch, Post } from "@apps/blog/client";
+import { page } from "akanjs/client";
+
+export default page().render(() => {
+  const { postInitInAdmin } = fetch.initPostInAdmin([], { limit: 20, sort: "byTitle" });
+  return (
+    <>
+      <Post.Util.StatusFilter />
+      <Post.Zone.Card init={postInitInAdmin} />
+    </>
+  );
+});`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The setter reads the list again.</strong> It goes back to page 1, and the numbers of the
+                      list follow the same argument.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>setter가 목록을 다시 읽습니다.</strong> 1페이지로 돌아가고, 목록의 집계도 같은 인자를
+                      따릅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Paging comes with</strong> <code>Load.Units</code>. A control of your own calls{" "}
+                      <code>st.do.setPageOfPostInAdmin(2)</code>, <code>st.do.setSortOfPostInAdmin("latest")</code>, or{" "}
+                      <code>st.do.loadMoreOfPostInAdmin()</code> for a list that grows.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>페이지 넘기기는</strong> <code>Load.Units</code>에 들어 있습니다. 직접 만든 컨트롤은{" "}
+                      <code>st.do.setPageOfPostInAdmin(2)</code>, <code>st.do.setSortOfPostInAdmin("latest")</code>를
+                      부르고, 아래로 이어지는 목록이면 <code>st.do.loadMoreOfPostInAdmin()</code>을 부릅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>More arguments, more</strong> <code>.search()</code>. They reach <code>exec</code> and the
+                      setter in the order you declare them; text search has{" "}
+                      <Link href="/cheatsheet/general/search" className="text-primary">
+                        a page of its own
+                      </Link>
+                      .
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>인자가 더 필요하면</strong> <code>.search()</code>를 더합니다. 선언한 순서대로{" "}
+                      <code>exec</code>과 setter에 전달됩니다. 텍스트 검색은{" "}
+                      <Link href="/cheatsheet/general/search" className="text-primary">
+                        별도 문서
+                      </Link>
+                      에 있습니다.
                     </span>
                   ),
                 })}

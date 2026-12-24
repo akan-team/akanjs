@@ -655,6 +655,135 @@ async refreshStock() {
       },
     ];
 
+    const gateColumns = [
+      { key: "code", label: l.trans({ en: "Code", ko: "코드" }), code: true },
+      { key: "refuses", label: l.trans({ en: "What it refuses", ko: "거절하는 것" }) },
+      { key: "write", label: l.trans({ en: "Write instead", ko: "대신 쓸 것" }) },
+    ];
+    const gateRows = [
+      {
+        code: "akan.write.placement",
+        refuses: l.trans({
+          en: "`onClick={() => fetch.approveTask(id)}`, or a writing `st.do.*` in `ui/` or `webkit/`.",
+          ko: "`onClick={() => fetch.approveTask(id)}`나, `ui/`·`webkit/`에서 쓰기를 하는 `st.do.*`.",
+        }),
+        write: l.trans({
+          en: "`st.do.approveTask(id)` in a module component. `ui/` takes the write as an `onX` prop.",
+          ko: "module 컴포넌트에서 `st.do.approveTask(id)`. `ui/`는 쓰기를 `onX` prop으로 받습니다.",
+        }),
+      },
+      {
+        code: "akan.store.multi-write",
+        refuses: l.trans({
+          en: "`await fetch.saveTask(…); await fetch.notifyTeam(…)` in one action, or a write for each item.",
+          ko: "액션 하나에서 `await fetch.saveTask(…); await fetch.notifyTeam(…)`, 또는 항목마다 쓰기 한 번.",
+        }),
+        write: l.trans({
+          en: "One endpoint. Its service method does both in `this.transaction(fn)`, or takes the list.",
+          ko: "endpoint 하나. service method가 `this.transaction(fn)` 안에서 모두 하거나 목록을 받습니다.",
+        }),
+      },
+      {
+        code: "akan.store.root-write-chain",
+        refuses: l.trans({
+          en: "An action whose second write is another store's, called through `RootStore`.",
+          ko: "두 번째 쓰기를 `RootStore`로 다른 store에 시키는 액션.",
+        }),
+        write: l.trans({
+          en: "The same: one endpoint that does the whole of it.",
+          ko: "마찬가지로, 전부를 하는 endpoint 하나.",
+        }),
+      },
+      {
+        code: "akan.component.write-chain",
+        refuses: l.trans({
+          en: "`await st.do.saveTask(); await st.do.notifyTeam();` in one handler.",
+          ko: "핸들러 하나에서 `await st.do.saveTask(); await st.do.notifyTeam();`.",
+        }),
+        write: l.trans({
+          en: "One action, which calls one endpoint.",
+          ko: "endpoint 하나를 부르는 액션 하나.",
+        }),
+      },
+      {
+        code: "akan.component.store-access",
+        refuses: l.trans({
+          en: "A component or hook that reaches `st` more than 16 times, form setters aside.",
+          ko: "폼 setter를 빼고 `st`에 16번 넘게 닿는 컴포넌트나 hook.",
+        }),
+        write: l.trans({
+          en: "A component for each part of the screen, reading only its own keys.",
+          ko: "화면의 부분마다 컴포넌트를 두고, 각자 자기 key만 읽습니다.",
+        }),
+      },
+      {
+        code: "akan.service.call-in-loop",
+        refuses: l.trans({
+          en: "`for (const id of ids) await this.loadTask(id)` in a method an endpoint or slice reaches.",
+          ko: "endpoint나 slice가 닿는 method의 `for (const id of ids) await this.loadTask(id)`.",
+        }),
+        write: l.trans({
+          en: "`await this.loadTaskMany(ids)`, one filter query, or `createTaskMany(…)`.",
+          ko: "`await this.loadTaskMany(ids)`, filter 쿼리 하나, 또는 `createTaskMany(…)`.",
+        }),
+      },
+      {
+        code: "akan.size.file",
+        refuses: l.trans({
+          en: "Over 400 lines: a component file, a store, a file of `ui/` or `webkit/`. Over 2,000: a service or document.",
+          ko: "400줄이 넘는 컴포넌트 파일, store, `ui/`·`webkit/` 파일. 2,000줄이 넘는 service, document.",
+        }),
+        write: l.trans({
+          en: "A file or a module of its own for each part.",
+          ko: "부분마다 자기 파일이나 module.",
+        }),
+      },
+      {
+        code: "akan.size.component",
+        refuses: l.trans({
+          en: "A component or hook over 250 lines.",
+          ko: "250줄이 넘는 컴포넌트나 hook.",
+        }),
+        write: l.trans({
+          en: "Smaller components; what only draws goes to the server side.",
+          ko: "더 작은 컴포넌트들. 그리기만 하는 부분은 서버 쪽으로 옮깁니다.",
+        }),
+      },
+      {
+        code: "akan.size.function · akan.size.class",
+        refuses: l.trans({
+          en: "In a package of `pkgs/`: a function over 150 lines, a class over 60 members, a file over 800 lines.",
+          ko: "`pkgs/` 패키지에서 150줄이 넘는 함수, 멤버가 60개를 넘는 class, 800줄이 넘는 파일.",
+        }),
+        write: l.trans({
+          en: "Parts named after what each does.",
+          ko: "하는 일로 이름 붙인 부분들.",
+        }),
+      },
+      {
+        code: "akan.baseline.growth",
+        refuses: l.trans({
+          en: "A new or raised entry in `akan.baseline.json`, the list of what was over a limit when the limit came.",
+          ko: "제한이 생길 때 이미 넘어 있던 것을 적은 `akan.baseline.json`에 항목을 더하거나 올림.",
+        }),
+        write: l.trans({
+          en: "Fix what the entry would excuse. The file only shrinks.",
+          ko: "그 항목이 봐줄 코드를 고칩니다. 이 파일은 줄어들기만 합니다.",
+        }),
+      },
+      {
+        code: "akan.server.start",
+        refuses: l.trans({
+          en: "A server that would not start: two indexes of one name, a cycle of services, a module no one mounts.",
+          ko: "시작하지 못할 서버: 이름이 같은 index 둘, 서로를 부르는 service, 마운트되지 않은 module.",
+        }),
+        write: l.trans({
+          en: "The change its message asks for, in the file it names.",
+          ko: "메시지가 가리키는 파일에서, 메시지가 말하는 변경.",
+        }),
+      },
+    ];
+
     const builtinRows = [
       {
         rule: "sortTailwindcss",
@@ -1210,6 +1339,36 @@ async refreshStock() {
                 desc: withNote(desc, levelLabel, level),
               }))}
             />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide
+          id="verify-gates"
+          title={l.trans({ en: "What akan verify Refuses", ko: "akan verify가 거절하는 것" })}
+        >
+          <Docs.Title>{l.trans({ en: "What akan verify Refuses", ko: "akan verify가 거절하는 것" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Beside the lint rules, a scan reads the code of each app and library for how long a file is and
+                    where its writes start. These fail <code>akan verify</code>, most of them <code>akan lint</code>{" "}
+                    too, and no comment turns them off. Each message names the <code>akan workflow plan</code> that
+                    makes the split, where there is one.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    lint 규칙과 별도로, 스캔이 앱과 라이브러리의 파일 길이와 쓰기가 시작되는 곳을 읽습니다. 아래 코드는{" "}
+                    <code>akan verify</code>를, 대부분은 <code>akan lint</code>도 실패시키고, 주석으로 끌 수 없습니다.
+                    나눠 주는 workflow가 있으면 메시지가 그 <code>akan workflow plan</code>을 알려 줍니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.Table columns={gateColumns} rows={gateRows} stacked />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
