@@ -199,7 +199,7 @@ describe("CsrStack across the app's end", () => {
   });
   const locate = (href: string) =>
     ({ href, pathRoute: href.startsWith("/en/tab") ? tab : item, entryId: "fresh" }) as unknown as Location;
-  const signIn = (account: string) => spyOn(identity, "sessionIdentity").mockReturnValue(account);
+  const signIn = (account: string) => spyOn(identity, "sessionAccount").mockReturnValue(account);
   const page = (path: string, entryId: string) =>
     ({ ...at(item, entryId), href: `/en/${path}` }) as unknown as Location;
   const opened = historyOf([page("tab", "t1"), page("item?at=i1", "i1"), page("item?at=i2", "i2")], 1);

@@ -20,6 +20,8 @@ import {
   type SurfaceView,
   Transcript,
 } from "use-agentic";
+import { sessionIdentity } from "../../client/sessionIdentity";
+import { pageStorage } from "../../common/pageStorage";
 import { UiError } from "../uiError";
 import { fetchRunner } from "./fetchRunner";
 
@@ -166,7 +168,10 @@ const namesNoOwner = (raw: string | null) => {
 export const forgetOtherAccounts = (owner: string) => {
   if (typeof window === "undefined") return;
   const prefix = transcriptPrefix();
-  for (const storage of [window.localStorage, window.sessionStorage]) {
+  //? The owner a release before 4.0.1 named this account by: its transcripts are this account's still.
+  const former = sessionIdentity();
+  for (const storage of [pageStorage("localStorage"), pageStorage("sessionStorage")]) {
+    if (!storage) continue;
     const isStale = (key: string | null): key is string => {
       if (!key || (key !== prefix && !key.startsWith(`${prefix}.`))) return false;
       const segment = key.slice(prefix.length + 1).split(".")[0] ?? "";
@@ -174,7 +179,11 @@ export const forgetOtherAccounts = (owner: string) => {
       return namesNoOwner(storage.getItem(key));
     };
     const stale = Array.from({ length: storage.length }, (_, idx) => storage.key(idx)).filter(isStale);
-    for (const key of stale) storage.removeItem(key);
+    for (const key of stale) {
+      const own = key.startsWith(`${prefix}.${former}`) ? storage.getItem(key) : null;
+      storage.removeItem(key);
+      if (own) storage.setItem(key.replace(former, owner), own.replace(former, owner));
+    }
   }
 };
 
@@ -188,7 +197,8 @@ export const sessionHistoryOf = (
     return persist as SessionHistory;
   if (typeof window === "undefined") return undefined;
   const option = persist === true ? {} : (persist as Exclude<PersistOption, boolean>);
-  const storage = option.storage === "local" ? window.localStorage : window.sessionStorage;
+  const storage = pageStorage(option.storage === "local" ? "localStorage" : "sessionStorage");
+  if (!storage) return undefined;
   const keyOf = (owner: string) => option.key ?? `${transcriptPrefix()}.${owner}${pathKey ? `.${pathKey}` : ""}`;
   let owner: string | null = null;
   const version = 1;
@@ -201,7 +211,7 @@ export const sessionHistoryOf = (
       const raw = storage.getItem(key);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as { v?: number; owner?: string; messages?: ChatMessage[] };
-      if (parsed.owner !== owner) {
+      if (parsed.owner !== owner && parsed.owner !== sessionIdentity()) {
         storage.removeItem(key);
         return null;
       }

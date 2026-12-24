@@ -35,10 +35,10 @@ Generate client state coordination for a module. Store connects generated fetch 
   label, and restored over server data.
 - `<model>FormDraft`, `restore<Model>FormDraft`, `discard<Model>FormDraft` and `load<Model>FormDraft` are
   generated. Do not hand-write a draft action, and do not write `<model>Form` to browser storage yourself.
-- The draft key carries the signed-in user, derived by hashing the auth token's payload with `iat`, `exp`, `nbf`
-  and `jti` removed. **Do not put a claim that changes on every issue into the JWT.** One would rotate the key on
-  every silent token refresh, and the symptom is a form that never recovers anything: the draft was written under
-  a key nothing looks for again, and it lingers until the seven-day sweep.
+- The draft key carries the signed-in user: a hash of the auth token's payload without `iat`, `exp`, `nbf` and `jti`,
+  where a claim with an `id` (`self`, `me`) counts by it alone. **Do not put another claim that changes on every issue
+  into the JWT.** Each silent token refresh would rotate the key, and a form would never recover anything: its draft
+  lingers under a key nothing looks for again until the seven-day sweep.
 - `field.secret` and `field.hidden` values are never written to a draft, so they come back empty. That is the
   intended trade — a user retypes a password — and is not something to work around.
 - A model whose form holds a large `field.visual` body can pass the 256KB per-draft cap, and a draft over it is
