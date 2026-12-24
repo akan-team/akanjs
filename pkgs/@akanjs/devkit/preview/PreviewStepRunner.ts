@@ -133,7 +133,7 @@ export class PreviewStepRunner {
   el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   const rect = el.getBoundingClientRect();
   if (!rect.width || !rect.height || getComputedStyle(el).visibility === "hidden") return "hidden";
-  if (el.matches(":disabled")) return "disabled";
+  if (el.matches(':disabled, [aria-disabled="true"]')) return "disabled";
   let node = el;
   while (node && !Object.keys(node).some((key) => key.startsWith("__reactFiber$"))) node = node.parentElement;
   if (self.__RSC_CHUNKS__ && !node) return "unhydrated";

@@ -8,7 +8,7 @@ import { StoreRegistry } from "./storeRegistry";
 const defaultMessage = {
   type: "info" as "info" | "success" | "error" | "warning" | "loading",
   content: "",
-  duration: 3, // seconds
+  duration: undefined as number | undefined, // seconds
   key: Math.random().toString(36).slice(2, 15),
 };
 

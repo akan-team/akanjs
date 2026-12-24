@@ -358,7 +358,7 @@ describe("StoreInstance runtime", () => {
 
     await expect(instance.do.failWithTranslatedError()).rejects.toThrow("actionTest.error.blocked");
     expect(instance.get().messages).toEqual([
-      { content: "Blocked Ada", type: "error", key: "failWithTranslatedError", duration: 3 },
+      { content: "Blocked Ada", type: "error", key: "failWithTranslatedError" },
     ]);
   });
 
