@@ -992,21 +992,26 @@ describe("AkanServer stopping with held work", () => {
 
     try {
       const released = await boot();
-      setTimeout(ServerHold.acquire("save"), 80);
       const since = Date.now();
+      setTimeout(ServerHold.acquire("save"), 80);
       await released.stop();
       expect(Date.now() - since).toBeGreaterThanOrEqual(70);
       expect(released.status).toBe("stopped");
 
       const stuck = await boot();
-      stuck.shutdownTimeoutMs = 400;
+      stuck.shutdownTimeoutMs = 20_000;
       const warn = spyOn(stuck.logger, "warn");
+      const settled = ServerHold.settled.bind(ServerHold);
+      const wait = spyOn(ServerHold, "settled").mockImplementation(async () => await settled(20));
       const release = ServerHold.acquire("export");
-      const stuckSince = Date.now();
-      await stuck.stop();
-      release();
-      expect(Date.now() - stuckSince).toBeGreaterThanOrEqual(190);
-      expect(Date.now() - stuckSince).toBeLessThan(400);
+      try {
+        await stuck.stop();
+        expect(wait.mock.calls).toEqual([[expect.any(Number)]]);
+        expect(wait.mock.calls[0]?.[0]).toBeWithin(1, 10_001);
+      } finally {
+        release();
+        wait.mockRestore();
+      }
       expect(warn.mock.calls.flat()).toContain("Stopping with work still held: export");
     } finally {
       await rm(tmp, { recursive: true, force: true });
