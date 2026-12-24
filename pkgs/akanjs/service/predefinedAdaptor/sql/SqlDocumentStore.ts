@@ -16,7 +16,6 @@ import {
   NoDocumentError,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
-import { LoopTurn } from "../../loopTurn";
 import { type AccumulatedField, AggregateQuery } from "./AggregateQuery";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
@@ -328,7 +327,7 @@ export class SqlDocumentStore {
     const projection = this.#codec.resolveProjection(options.select);
     if (projection) {
       const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
-      return this.#mapRows(rows, (row) =>
+      return this.#lists.map(rows, (row) =>
         this.#rows.readAs(
           this.#rows.withStoredRow(
             this.hydrate(this.#codec.fromProjectedRow(row, projection), undefined, { track: false }),
@@ -347,12 +346,8 @@ export class SqlDocumentStore {
     return found ? { ...list, ...found, race: null, deep: null } : list;
   }
 
-  #mapRows<Row, Mapped>(rows: Row[], each: (row: Row) => Mapped) {
-    return LoopTurn.map(rows, each, () => !!this.owner.transactionKey?.());
-  }
-
   #documentsOf(rows: SqliteDocumentRow[]) {
-    return this.#mapRows(rows, (row) =>
+    return this.#lists.map(rows, (row) =>
       this.#rows.readAs(
         this.#rows.withStoredRow(this.hydrate(this.#codec.fromRow(row), undefined, { track: false }), row),
         row,

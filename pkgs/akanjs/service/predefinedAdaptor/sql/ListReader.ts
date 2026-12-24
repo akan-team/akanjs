@@ -1,3 +1,4 @@
+import { LoopTurn } from "../../loopTurn";
 import type { ListReferee } from "./ListRace";
 import type { QueryScope } from "./QueryScope";
 import type { AkanSqlStatement, DocumentDatabaseOwner } from "./types";
@@ -30,5 +31,10 @@ export class ListReader implements ListReferee {
       return await this.#prepare(`${deep.head} SELECT ${columns} ${deep.tail}`).all<Row>(...deep.args);
     const { tail, args } = settled ?? plain;
     return await this.#prepare(`SELECT ${columns} ${tail}`).all<Row>(...args);
+  }
+
+  /** A long list lets the event loop go round on the way. */
+  map<Row, Mapped>(rows: Row[], each: (row: Row) => Mapped) {
+    return LoopTurn.map(rows, each, () => !!this.#owner.transactionKey?.());
   }
 }
