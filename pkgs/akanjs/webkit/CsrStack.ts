@@ -7,7 +7,8 @@ import {
   type Location,
 } from "akanjs/client";
 import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
-import { sessionIdentity } from "../client/sessionIdentity";
+import { sessionAccount } from "../client/sessionIdentity";
+import { pageStorage } from "../common/pageStorage";
 import { CsrGuards } from "./CsrGuards";
 
 interface CsrStackState {
@@ -49,7 +50,7 @@ export class CsrStack {
   /** Kept per tab, so a reload — or a WebView whose content process died and reloaded — gets its stack back. */
   static save(history: History) {
     const stack = CsrStack.#storable(history);
-    if (stack) CsrStack.#write(sessionStorage, CsrStack.#storageKey, stack);
+    if (stack) CsrStack.#write("sessionStorage", CsrStack.#storageKey, stack);
   }
 
   /**
@@ -61,8 +62,8 @@ export class CsrStack {
     const stack = CsrStack.#storable(history);
     const target = window.__AKAN_MOBILE_TARGET__?.name;
     if (!stack || !target) return;
-    const kept: KeptStack = { ...stack, savedAt: Date.now(), account: sessionIdentity(), target };
-    CsrStack.#write(localStorage, CsrStack.#keptKey, kept);
+    const kept: KeptStack = { ...stack, savedAt: Date.now(), account: sessionAccount(), target };
+    CsrStack.#write("localStorage", CsrStack.#keptKey, kept);
   }
 
   static #storable(history: History): StoredStack | null {
@@ -73,9 +74,9 @@ export class CsrStack {
     return entries.length === history.locations.length ? { idx: history.idx, entries } : null;
   }
 
-  static #write(storage: Storage, key: string, stack: StoredStack) {
+  static #write(kind: "localStorage" | "sessionStorage", key: string, stack: StoredStack) {
     try {
-      storage.setItem(key, JSON.stringify(stack));
+      pageStorage(kind)?.setItem(key, JSON.stringify(stack));
     } catch {
       // Storage refused (quota, a locked-down WebView): the stack simply starts over after a reload.
     }
@@ -100,7 +101,7 @@ export class CsrStack {
     } catch {
       return false;
     }
-    CsrStack.#write(sessionStorage, CsrStack.#storageKey, { idx: entries.length - 1, entries });
+    CsrStack.#write("sessionStorage", CsrStack.#storageKey, { idx: entries.length - 1, entries });
     return true;
   }
 
@@ -116,7 +117,7 @@ export class CsrStack {
     try {
       const kept = JSON.parse(localStorage.getItem(CsrStack.#keptKey) ?? "null") as KeptStack | null;
       if (!kept || !Array.isArray(kept.entries) || !Number.isInteger(kept.idx) || !kept.entries[kept.idx]) return null;
-      const account = sessionIdentity();
+      const account = sessionAccount();
       const isFresh = Date.now() - kept.savedAt < CsrStack.resumeLimitMs;
       const isSame = account !== "anon" && kept.account === account;
       return isFresh && isSame && kept.target === window.__AKAN_MOBILE_TARGET__?.name ? kept : null;
