@@ -406,7 +406,10 @@ describe("Load.Units", () => {
       makeStore();
       sliceState.set({ loadTestItemStaleAt: new Date(0) });
       globalThis.__AKAN_RSC_IS_FROM_CACHE__ = () => replayed;
-      const init = { ...serverInit(), liveReads: ["list-1", "insight-1"] };
+      const init = {
+        ...serverInit({ initAt: new Date(Date.now() + Number(replayed)) }),
+        liveReads: ["list-1", "insight-1"],
+      };
       const { flush, unmount } = mount(
         <Units<"loadTestItem", Item> init={init} renderItem={(item: Item) => <span>{item.title}</span>} />,
       );
