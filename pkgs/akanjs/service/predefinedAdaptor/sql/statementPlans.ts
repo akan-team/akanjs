@@ -6,7 +6,7 @@ import type { StatementPlanner } from "./statementProbe";
 import { quoteIdent, toPostgresSql } from "./values";
 
 interface PlannedModel {
-  compiler?: { declaresPath(path: string): boolean };
+  compiler?: { declaresPath(path: string): boolean; listsValues(path: string): boolean };
   schema?: DocumentSchema;
 }
 type PlannedModels = ReadonlyMap<string, PlannedModel>;
@@ -73,6 +73,10 @@ export class SqlitePlans implements StatementPlanner {
 
   declaresPath(table: string, path: string) {
     return !!this.#models.get(table)?.compiler?.declaresPath(path);
+  }
+
+  listsValues(table: string, path: string) {
+    return !!this.#models.get(table)?.compiler?.listsValues(path);
   }
 
   leadsIndex(table: string, path: string) {
@@ -160,6 +164,10 @@ export class PostgresPlans implements StatementPlanner {
 
   declaresPath(table: string, path: string) {
     return !!this.#models.get(table)?.compiler?.declaresPath(path);
+  }
+
+  listsValues(table: string, path: string) {
+    return !!this.#models.get(table)?.compiler?.listsValues(path);
   }
 
   leadsIndex(table: string, path: string) {
