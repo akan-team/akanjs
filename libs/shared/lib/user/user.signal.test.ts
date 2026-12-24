@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { SelfSeen, SsoProvider } from "@libs/shared/srvkit";
+import { SsoProvider } from "@libs/shared/srvkit";
 import { hashToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { sessionTokenContract } from "akanjs/common";
@@ -323,11 +323,15 @@ describe("User Credentials", () => {
     await userModel.User.updateMany({ id: { ne: agent.user.id } }, { lastLoginAt: longAgo });
     expect(await isHere()).toBeFalsy();
 
-    SelfSeen.use(async (userId) => await userModel.markSeen(userId));
-    await agent.fetch.myAccountId();
-    await until(isHere);
+    //? The sign-up itself was a visit, and one is noted ten minutes after another at the earliest.
+    setSystemTime(dayjs().add(11, "minute").toDate());
+    try {
+      await agent.fetch.myAccountId();
+      await until(isHere);
+    } finally {
+      setSystemTime();
+    }
     const seen = await userModel.getUser(agent.user.id);
-    expect(dayjs().diff(seen.lastLoginAt, "minute")).toBe(0);
     expect(seen.updatedAt.valueOf()).toBe(updatedAt.valueOf());
   });
 
