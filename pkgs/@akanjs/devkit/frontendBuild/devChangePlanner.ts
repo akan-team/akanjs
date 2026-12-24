@@ -3,6 +3,10 @@ import type { ChangeKind, DevChangeAction, DevChangePlan, DevChangeRole } from "
 import { MODULE_EXTS } from "../transforms/moduleResolution";
 
 const SOURCE_EXTS = new Set<string>(MODULE_EXTS);
+//? Only where an app or a lib keeps code: a running server may write a `.json` of its own elsewhere in the app, and
+//? each write would restart it.
+const DATA_FILE_RE =
+  /[/\\](?:apps|libs)[/\\][^/\\]+[/\\](?:common|env|lib|page|plugin|srvkit|ui|webkit)[/\\](?:.*[/\\])?[^/\\]+\.json$/i;
 const CONFIG_BASENAMES = new Set(["akan.config.ts", "bunfig.toml", "tsconfig.json", "package.json"]);
 const BARREL_FACETS = new Set(["common", "srvkit", "ui", "webkit", "plugin"]);
 const CLIENT_SUFFIXES = [".Template.tsx", ".Unit.tsx", ".Util.tsx", ".View.tsx", ".Zone.tsx", ".store.ts"];
@@ -29,6 +33,10 @@ export class DevChangePlanner {
 
   static isSourceFile(file: string): boolean {
     return SOURCE_EXTS.has(path.extname(file).toLowerCase());
+  }
+
+  static isDataFile(file: string): boolean {
+    return DATA_FILE_RE.test(file) && !DevChangePlanner.isConfigFile(file);
   }
 
   readonly #workspaceRoot: string;
@@ -91,6 +99,7 @@ export class DevChangePlanner {
     const base = path.basename(abs);
     const ext = path.extname(abs).toLowerCase();
     const isSource = DevChangePlanner.isSourceFile(abs);
+    const isCode = isSource || DevChangePlanner.isDataFile(abs);
     const rel = path.relative(this.#workspaceRoot, abs);
     const parts = rel.split(path.sep).filter(Boolean);
 
@@ -106,15 +115,15 @@ export class DevChangePlanner {
       roles.add("barrel");
       reasons.add(isGenerated ? "generated-index" : "barrel-facet-child");
     }
-    if (isSource && this.#isServerBiased(base, parts)) {
+    if (isCode && this.#isServerBiased(base, parts)) {
       roles.add("server");
       reasons.add("server-path");
     }
-    if (isSource && this.#isClientBiased(base, parts)) {
+    if (isCode && this.#isClientBiased(base, parts)) {
       roles.add("client");
       reasons.add("client-path");
     }
-    if (isSource && this.#isSharedBiased(base, parts)) {
+    if (isCode && this.#isSharedBiased(base, parts)) {
       roles.add("shared");
       reasons.add("shared-path");
     }
@@ -124,7 +133,7 @@ export class DevChangePlanner {
       roles.add("shared");
       reasons.add("server-client-overlap");
     }
-    if (roles.size === 0 && isSource && this.#isWorkspaceSource(rel)) {
+    if (roles.size === 0 && isCode && this.#isWorkspaceSource(rel)) {
       roles.add("shared");
       reasons.add("workspace-source-fallback");
     }

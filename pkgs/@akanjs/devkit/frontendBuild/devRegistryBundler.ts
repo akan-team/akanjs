@@ -236,6 +236,7 @@ export abstract class DevRegistryBundler {
         ...(module.helpers ? { helpers: module.helpers.hash } : {}),
         ...(module.narrowed ? { narrowed: module.narrowed } : {}),
         ...(module.routed ? { routed: module.routed } : {}),
+        ...(module.data ? { data: module.data } : {}),
         ...(module.untracked ? {} : { files: DevRegistryBundler.#filesOf(module) }),
       };
     }
