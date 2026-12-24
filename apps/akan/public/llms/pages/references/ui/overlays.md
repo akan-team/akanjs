@@ -86,9 +86,9 @@ Related pages
 
 - Modal: A centred window with title, body and footer slots, built on the headless `Dialog`. Reach for it first; compose `Dialog` only when you need a layout of your own.
 
-  - open (boolean): Controlled open state. May be left out when `trigger` is given.
+  - open (boolean): Controlled open state: once `true`, the modal stays until you pass `false`. Optional with `trigger`.
 
-  - onCancel (() => void): Called when the modal closes itself: the close button, a backdrop click or Escape.
+  - onCancel (() => void): Called on the close button, a backdrop click or Escape. Leave `open` as it is to refuse, as while saving.
 
   - trigger (ReactNode): Element that opens the modal. With it, the modal keeps its own open state.
 
@@ -256,7 +256,7 @@ Related pages
 
   - children (ReactNode): The trigger. An element keeps its own `onClick`, which runs before the copy.
 
-  - **Works without the Clipboard API.** Where `navigator.clipboard` is missing it falls back to a hidden text area. The toast goes through the store's `showMessage`.
+  - **Works on a plain-http address.** The browser offers no Clipboard API there, so it copies from a hidden text area. A copy that fails shows an error toast instead.
 
 ## Code Examples
 
