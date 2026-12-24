@@ -1,5 +1,7 @@
-import { type AkanI18nConfig, LocalePath, trimSlashes, trimTrailingSlashes } from "akanjs/common";
+import { type AkanI18nConfig, trimSlashes, trimTrailingSlashes } from "akanjs/common";
 import type { RouteSeedEntry } from "../artifact";
+import { localeAlternatePaths } from "../shared/localeAlternates";
+import { isClosedToCrawlers } from "./robots";
 
 export interface DefaultSitemapOptions {
   origin: string;
@@ -8,26 +10,51 @@ export interface DefaultSitemapOptions {
   i18n: AkanI18nConfig;
 }
 
-export function createSitemapXml(urls: string[]): string {
-  const uniqueUrls = [...new Set(urls)].sort();
+export interface SitemapUrl {
+  url: string;
+  /** The page's address in each language, by `hreflang`. */
+  alternates?: Record<string, string>;
+}
+
+export function createSitemapXml(urls: (string | SitemapUrl)[]): string {
+  const byUrl = new Map(urls.map((entry) => (typeof entry === "string" ? [entry, {}] : [entry.url, entry.alternates])));
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...uniqueUrls.flatMap((url) => ["  <url>", `    <loc>${escapeXml(url)}</loc>`, "  </url>"]),
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...[...byUrl]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .flatMap(([url, alternates = {}]) => [
+        "  <url>",
+        `    <loc>${escapeXml(url)}</loc>`,
+        ...Object.entries(alternates).map(
+          ([lang, href]) => `    <xhtml:link rel="alternate" hreflang="${escapeXml(lang)}" href="${escapeXml(href)}"/>`,
+        ),
+        "  </url>",
+      ]),
     "</urlset>",
   ];
   return `${lines.join("\n")}\n`;
 }
 
-export function createDefaultSitemapXml({ origin, basePath, entries, i18n }: DefaultSitemapOptions): string {
-  return createSitemapXml(createDefaultSitemapUrls({ origin, basePath, entries, i18n }));
+export function createDefaultSitemapXml(options: DefaultSitemapOptions): string {
+  return createSitemapXml(defaultSitemapOf(options));
 }
 
-export function createDefaultSitemapUrls({ origin, basePath, entries, i18n }: DefaultSitemapOptions): string[] {
+export function createDefaultSitemapUrls(options: DefaultSitemapOptions): string[] {
+  return defaultSitemapOf(options).map(({ url }) => url);
+}
+
+function defaultSitemapOf({ origin, basePath, entries, i18n }: DefaultSitemapOptions): SitemapUrl[] {
   const normalizedOrigin = trimTrailingSlashes(origin);
   const normalizedBasePath = normalizeSegment(basePath ?? "");
-  const paths = entries.flatMap((entry) => expandStaticRoute(entry.pattern, normalizedBasePath, i18n));
-  return paths.map((pathname) => `${normalizedOrigin}${pathname}`);
+  return entries.flatMap((entry) => {
+    const path = staticPathOf(entry.pattern, normalizedBasePath);
+    if (path === null || isClosedToCrawlers(path)) return [];
+    const alternates = Object.fromEntries(
+      Object.entries(localeAlternatePaths(path, i18n)).map(([lang, href]) => [lang, `${normalizedOrigin}${href}`]),
+    );
+    return i18n.locales.map((locale) => ({ url: alternates[locale] as string, alternates }));
+  });
 }
 
 export function getSitemapBasePath(
@@ -42,21 +69,11 @@ export function getSitemapBasePath(
   return basePaths.map(normalizeSegment).includes(normalizedHeaderBasePath) ? normalizedHeaderBasePath : undefined;
 }
 
-function expandStaticRoute(pattern: string, basePath: string, i18n: AkanI18nConfig): string[] {
-  const segments = pattern.split("/").filter(Boolean);
-  const langIndex = segments.indexOf(":lang");
-  if (langIndex < 0) return [];
-  const hasUnsupportedParam = segments.some((segment, index) => index !== langIndex && segment.startsWith(":"));
-  if (hasUnsupportedParam) return [];
-
-  let staticSegments = segments.filter((_, index) => index !== langIndex);
-  if (basePath) {
-    if (staticSegments[0] !== basePath) return [];
-    staticSegments = staticSegments.slice(1);
-  }
-
-  const path = `/${staticSegments.filter(Boolean).map(encodePathSegment).join("/")}`;
-  return i18n.locales.map((locale) => LocalePath.join(locale, path, i18n));
+function staticPathOf(pattern: string, basePath: string): string | null {
+  const [lang, ...segments] = pattern.split("/").filter(Boolean);
+  if (lang !== ":lang" || segments.some((segment) => segment.startsWith(":"))) return null;
+  if (basePath && segments[0] !== basePath) return null;
+  return `/${(basePath ? segments.slice(1) : segments).map(encodePathSegment).join("/")}`;
 }
 
 function normalizePathname(pathname: string): string {

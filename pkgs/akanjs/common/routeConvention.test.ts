@@ -171,6 +171,11 @@ describe("route convention", () => {
     expect(matchParts([], [])).toEqual({});
   });
 
+  test("matchParts has no match for a param that does not decode, and does not throw", () => {
+    expect(matchParts([":lang", "user", ":name"], ["en", "user", "%E0%A4%A"])).toBeNull();
+    expect(matchParts([":lang"], ["en", "%E0%A4%A"])).toEqual({ lang: "en" });
+  });
+
   test("an exact match needs as many parts as the pattern, a prefix match at least as many", () => {
     expect(matchRoutePattern("/:lang/blog", "/ko/blog/post")).toBeNull();
     expect(matchRoutePrefix("/:lang/blog", "/ko/blog/post")).toEqual({ lang: "ko" });

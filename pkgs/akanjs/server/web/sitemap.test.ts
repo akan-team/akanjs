@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createDefaultSitemapUrls, createSitemapXml, getSitemapBasePath } from "./sitemap";
+import { createDefaultSitemapUrls, createDefaultSitemapXml, createSitemapXml, getSitemapBasePath } from "./sitemap";
 
 const seedEntries = (...patterns: string[]) => patterns.map((pattern) => ({ routeId: pattern, pattern, seeds: [] }));
 
@@ -58,6 +58,27 @@ describe("sitemap fallback helpers", () => {
       "https://example.com/about",
       "https://example.com/ko/about",
     ]);
+  });
+
+  test("gives each page its address in every language, and leaves out what robots.txt closes", () => {
+    const xml = createDefaultSitemapXml({
+      origin: "https://example.com",
+      entries: seedEntries("/:lang/about", "/:lang/admin", "/:lang/admin/users", "/:lang/managers"),
+      i18n,
+    });
+
+    const alternates = [
+      '    <xhtml:link rel="alternate" hreflang="en" href="https://example.com/en/about"/>',
+      '    <xhtml:link rel="alternate" hreflang="ko" href="https://example.com/ko/about"/>',
+      '    <xhtml:link rel="alternate" hreflang="x-default" href="https://example.com/about"/>',
+    ];
+    for (const lang of ["en", "ko"])
+      expect(xml).toContain(
+        ["  <url>", `    <loc>https://example.com/${lang}/about</loc>`, ...alternates, "  </url>"].join("\n"),
+      );
+    expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+    expect(xml).not.toContain("/admin");
+    expect(xml).toContain("<loc>https://example.com/en/managers</loc>");
   });
 
   test("recognizes root and subroute sitemap paths", () => {

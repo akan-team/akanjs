@@ -1,6 +1,7 @@
 import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import { HMR_WS_PATH } from "../hmrProtocol";
+import { hasFileExtension } from "../shared/fileExtension";
 import { ProxiedAnswer } from "./proxiedAnswer";
 import {
   WEB_PROXY_RESULT,
@@ -78,8 +79,7 @@ export class WebProxyRunner {
     const { pathname } = new URL(request.url);
     if (pathname === "/__csr" || pathname === HMR_WS_PATH) return false;
     if (pathname.startsWith("/_akan/client/") || pathname.startsWith("/_akan/styles/")) return false;
-    if (pathname === "/favicon.ico" || /\.[a-z0-9]+$/i.test(pathname)) return false;
-    return true;
+    return !hasFileExtension(pathname);
   }
 
   static #isResult(value: WebProxyReturn): value is WebProxyResult {
