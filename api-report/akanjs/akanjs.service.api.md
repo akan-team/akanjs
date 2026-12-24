@@ -763,13 +763,14 @@ export declare class BaseService extends BaseService_base {
 
 export declare class BlobStorage extends BlobStorage_base implements StorageAdaptor {
     static assertShared(storage: string): void;
+    static writeWhole<T>(root: string, filePath: string, write: (partPath: string) => Promise<T>): Promise<T>;
     onInit(): void;
     resolveLocalPath(path: string, access?: "private" | "public"): null | string;
     readData(path: string): Promise<ReadableStream>;
     readDataAsJson<T>(path: string): Promise<T>;
     getDataList(prefix?: string): Promise<string[]>;
     uploadDataFromLocal({ path, localPath, meta, access }: UploadRequest): Promise<string>;
-    uploadDataFromStream({ path, body, mimetype, updateProgress, uploadSuccess, access, }: UploadFromStreamRequest): Promise<void>;
+    uploadDataFromStream({ path, body, mimetype, updateProgress, uploadSuccess, uploadFail, access, }: UploadFromStreamRequest): Promise<void>;
     saveData({ path, localPath, renamePath }: DownloadRequest): Promise<LocalFilePath>;
     copyData({ copyPath, pastePath, host }: CopyRequest): Promise<string>;
     deleteDataByPath(path: string): Promise<boolean>;
@@ -2159,6 +2160,7 @@ export interface UploadFromStreamRequest {
         part?: number;
     }) => void;
     uploadSuccess: (url: string) => void;
+    uploadFail?: (error: unknown) => void;
 }
 
 export interface UploadProgress {

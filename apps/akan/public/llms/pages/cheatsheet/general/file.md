@@ -58,7 +58,7 @@ Field
 
 - size: The file size in bytes.
 
-- status: `uploading` while the bytes move, `active` once storage answers with a URL.
+- status: `uploading` while the bytes move, `active` once storage answers with a URL, `failed` when they never arrive.
 
 - progress: Upload progress from 0 to 100.
 
@@ -66,7 +66,7 @@ Field
 
 The constant file declares them, with the five classes every model has:
 
-The service needs two writes on the model, one per progress tick and one when storage answers:
+The service needs three writes on the model: one per progress tick, one when storage answers and one when the upload fails:
 
 **`updateById` is one direct write.** It fires no hooks, which is fine for a progress tick.
 
@@ -94,7 +94,7 @@ Use the record id in the storage path, so filenames never collide.
 
 When the upload finishes, save the returned URL and set the status to `active`.
 
-**The upload is not awaited.** `uploadFile` returns the `uploading` record at once, and the two callbacks fill in progress and the URL later.
+**The upload is not awaited.** `uploadFile` returns the `uploading` record at once, and the callbacks fill in progress and the URL, or the failure, later.
 
 **The path is `<purpose>/<record id>`.** Two users can upload `photo.png` without a collision, and the filename the client sent never reaches a disk path.
 
@@ -206,7 +206,7 @@ Tips
 import { enumOf, Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
-export class FileStatus extends enumOf("fileStatus", ["uploading", "active"] as const) {}
+export class FileStatus extends enumOf("fileStatus", ["uploading", "active", "failed"] as const) {}
 
 export class FilePurpose extends enumOf("filePurpose", ["profile", "attachment"] as const) {}
 
@@ -253,6 +253,9 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
   }
   async finishUpload(id: string, url: string) {
     await this.File.updateById(id, { url, progress: 100, status: "active" });
+  }
+  async failUpload(id: string) {
+    await this.File.updateById(id, { status: "failed" });
   }
 }
 ```
@@ -318,6 +321,9 @@ export class FileService extends serve(db.file, ({ plug }) => ({
       },
       uploadSuccess: async (url) => {
         await this.fileModel.finishUpload(record.id, url);
+      },
+      uploadFail: async () => {
+        await this.fileModel.failUpload(record.id);
       },
     });
 

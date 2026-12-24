@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
-import { rename, rm } from "node:fs/promises";
-import { isAbsolute, resolve, sep } from "node:path";
+import { rename } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { getEnv } from "akanjs/base";
-import { adapt } from "akanjs/service";
+import { adapt, BlobStorage } from "akanjs/service";
 import { Err } from "../../lib/dict";
 import type { ModulesOptions } from "../../lib/option";
 import { SignalTestHarness } from "../signalTestHarness";
@@ -38,9 +38,12 @@ export class BlobStorageApi
   #localPathToUrl(path: string) {
     return `${this.urlPrefix}/${path}`;
   }
-  #resolveFilePath(path: string, access?: "public" | "private") {
+  #rootOf(path: string, access?: "public" | "private") {
     const isPrivate = access ? access === "private" : path.startsWith("private/");
-    return BlobStorageApi.#within(isPrivate ? this.privateRoot : this.root, path);
+    return resolve(isPrivate ? this.privateRoot : this.root);
+  }
+  #resolveFilePath(path: string, access?: "public" | "private") {
+    return BlobStorageApi.#within(this.#rootOf(path, access), path);
   }
   //? A key is joined under a root on the server's own disk, so `../` or an absolute key would reach any file it can write.
   static #within(root: string, path: string, { allowRoot = false } = {}) {
@@ -50,13 +53,16 @@ export class BlobStorageApi
     if (path.includes("\0") || isAbsolute(path) || !isInside) throw new Err("security.error.storagePathOutsideRoot");
     return target;
   }
-  static async #write(filePath: string, body: ReadableStream, onChunk?: (loaded: number) => void) {
-    try {
-      await writeReadableStreamToFile(filePath, body, { onChunk });
-    } catch (error) {
-      await rm(filePath, { force: true });
-      throw error;
-    }
+  async #write(
+    { path, body, access }: Pick<UploadReadableStreamRequest, "path" | "body" | "access">,
+    onChunk?: (loaded: number) => void,
+  ) {
+    const filePath = this.#resolveFilePath(path, access);
+    return await BlobStorage.writeWhole(
+      this.#rootOf(path, access),
+      filePath,
+      async (partPath) => await writeReadableStreamToFile(partPath, body, { onChunk }),
+    );
   }
   async readData(path: string): Promise<ReadableStream> {
     const filePath = this.#resolveFilePath(path);
@@ -71,12 +77,11 @@ export class BlobStorageApi
     return Bun.file(filePath).json() as T;
   }
   async getDataList(prefix?: string) {
-    const dir = BlobStorageApi.#within(prefix?.startsWith("private/") ? this.privateRoot : this.root, prefix ?? "", {
-      allowRoot: true,
-    });
+    const base = this.#rootOf(prefix ?? "");
+    const dir = BlobStorageApi.#within(base, prefix ?? "", { allowRoot: true });
     if (!existsSync(dir)) return [];
-    const paths = Array.from(new Bun.Glob("*").scanSync({ cwd: dir, onlyFiles: false }));
-    return paths.map((path) => this.#localPathToUrl(path));
+    const names = Array.from(new Bun.Glob("*").scanSync({ cwd: dir, followSymlinks: true }));
+    return names.map((name) => this.#localPathToUrl(relative(base, resolve(dir, name)).replaceAll(sep, "/")));
   }
   async listObjects(prefix = "") {
     const base = resolve(prefix.startsWith("private/") ? this.privateRoot : this.root);
@@ -109,11 +114,7 @@ export class BlobStorageApi
     access = "public",
   }: UploadFromStreamRequest) {
     try {
-      await BlobStorageApi.#write(
-        this.#resolveFilePath(path, access),
-        body,
-        (loaded) => void updateProgress({ loaded }),
-      );
+      await this.#write({ path, body, access }, (loaded) => void updateProgress({ loaded }));
       await uploadSuccess(this.#localPathToUrl(path));
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : String(error));
@@ -125,17 +126,7 @@ export class BlobStorageApi
     body,
     access = "public",
   }: UploadReadableStreamRequest): Promise<UploadResult> {
-    const filePath = this.#resolveFilePath(path, access);
-    let size = 0;
-    const countedBody = body.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          size += chunk.length;
-          controller.enqueue(chunk);
-        },
-      }),
-    );
-    await BlobStorageApi.#write(filePath, countedBody);
+    const size = await this.#write({ path, body, access });
     return { url: this.#localPathToUrl(path), size };
   }
   async saveData({ path, localPath, renamePath }: DownloadRequest): Promise<LocalFilePath> {

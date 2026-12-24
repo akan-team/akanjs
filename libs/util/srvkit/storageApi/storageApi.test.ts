@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { getEnv } from "akanjs/base";
 import { BlobStorageApi } from "./blobStorageApi";
 import { ObjectStorageApi } from "./objectStorageApi";
@@ -167,10 +168,15 @@ describe("BlobStorageApi keeps every key under its root", () => {
     expect(await new Response(await blob.readData("test/copy.txt")).text()).toBe("source");
     expect(await new Response(await blob.readData("private/c.txt")).text()).toBe("source");
     expect((await blob.getDataList("test/default")).sort()).toEqual([
-      "/api/localFile/getBlob/a.txt",
-      "/api/localFile/getBlob/b.txt",
+      "/api/localFile/getBlob/test/default/a.txt",
+      "/api/localFile/getBlob/test/default/b.txt",
     ]);
-    expect(await blob.getDataList()).toEqual(["/api/localFile/getBlob/test"]);
+    expect(await blob.getDataList("private/")).toEqual(["/api/localFile/getBlob/private/c.txt"]);
+    expect(await blob.getDataList()).toEqual([]);
+    for (const url of [...(await blob.getDataList("test/default")), ...(await blob.getDataList("private/"))])
+      expect(await blob.deleteData(url)).toBe(true);
+    expect(await blob.getDataList("test/default")).toEqual([]);
+    expect(await new Response(await blob.readData("test/copy.txt")).text()).toBe("source");
   });
 });
 
@@ -275,12 +281,38 @@ describe("StorageApi streams a body to object storage", () => {
     expect(source.isCanceled).toBe(true);
   });
 
-  test("removes the part of a local file whose source died, and reports it", async () => {
-    const blob = Object.assign(new BlobStorageApi(), {
+  const halfBlob = () =>
+    Object.assign(new BlobStorageApi(), {
       root: `${workspace}/half/backend`,
       privateRoot: `${workspace}/half/server-private`,
       urlPrefix: "/api/localFile/getBlob",
     });
+
+  test("keeps the local file a key holds until the next one arrived whole, and lists no part of it", async () => {
+    const blob = halfBlob();
+    await blob.uploadDataFromReadableStream({ path: "test/kept.bin", body: new Blob(["good"]).stream() });
+    const listed: string[][] = [];
+    const broken = sourceOf(4, { diesAt: 2 }).body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform: async (chunk, controller) => {
+          listed.push((await blob.listObjects()).map(({ path }) => path));
+          controller.enqueue(chunk);
+        },
+      }),
+    );
+    await expect(blob.uploadDataFromReadableStream({ path: "test/kept.bin", body: broken })).rejects.toThrow(
+      "the source died",
+    );
+    expect(listed).toEqual([["test/kept.bin"], ["test/kept.bin"]]);
+    expect(await new Response(await blob.readData("test/kept.bin")).text()).toBe("good");
+    expect(await readdir(`${workspace}/half/backend/.uploading`)).toEqual([]);
+
+    await blob.uploadDataFromReadableStream({ path: "test/kept.bin", body: new Blob(["better"]).stream() });
+    expect(await new Response(await blob.readData("test/kept.bin")).text()).toBe("better");
+  });
+
+  test("removes the part of a local file whose source died, and reports it", async () => {
+    const blob = halfBlob();
     const outcomes: string[] = [];
     await blob.uploadDataFromStream({
       path: "test/default/1.bin",
