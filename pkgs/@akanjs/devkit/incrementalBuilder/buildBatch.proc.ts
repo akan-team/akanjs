@@ -272,6 +272,7 @@ class BuildBatch {
         fontCss: optimizedFonts.css,
         splitFontSrcs: optimizedFonts.splitSrcs,
         importedByBasePath: cssCompiler.importedStylesheetsByBasePath,
+        files: cssCompiler.stylesheetFiles,
         warn: (message) => this.#logger.warn(message),
       });
       const cssBase64ByUrl = Object.fromEntries(

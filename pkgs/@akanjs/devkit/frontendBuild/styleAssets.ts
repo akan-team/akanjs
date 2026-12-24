@@ -2,6 +2,7 @@ import path from "node:path";
 import { optimize } from "@tailwindcss/node";
 import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import type { ImportedStylesheet } from "./cssCompiler";
+import type { StylesheetFiles } from "./stylesheetFiles";
 
 export interface StyleAssetsInput {
   artifactDir: string;
@@ -10,6 +11,7 @@ export interface StyleAssetsInput {
   fontCss: string;
   splitFontSrcs?: Record<string, string>;
   importedByBasePath: Record<string, ImportedStylesheet[]>;
+  files?: StylesheetFiles;
   warn: (message: string) => void;
 }
 
@@ -29,6 +31,11 @@ export class StyleAssets {
         const cssText = [baseCssText, input.fontCss].filter(Boolean).join("\n");
         return cssText ? [StyleAssets.#writeOne(input, basePath, cssText)] : [];
       }),
+    );
+    await input.files?.write(
+      path.join(input.artifactDir, "styles"),
+      written.map(({ cssText }) => cssText),
+      input.warn,
     );
     const splitFonts = Object.keys(input.splitFontSrcs ?? {}).length ? { splitFontSrcs: input.splitFontSrcs } : {};
     return {

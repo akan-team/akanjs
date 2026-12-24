@@ -61,6 +61,21 @@ describe("NativeWebDir", () => {
     expect(await Bun.file(path.join(root, "web/index.html")).text()).toContain("window.__AKAN_MOBILE_TARGET__");
   });
 
+  test("takes the files the page's inlined stylesheet names, and no stylesheet", async () => {
+    const root = await makeTempRoot();
+    const html = '<html><head><style>.a{background:url(/_akan/styles/layers-abc.png)}</style></head></html>';
+    await write(path.join(root, "index.html"), html);
+    for (const file of ["layers-abc.png", "other-abc.png", "root-abc.css"])
+      await write(path.join(root, "styles", file), file);
+
+    const files = await new NativeWebDir(path.join(root, "web")).assemble(target, {
+      html: path.join(root, "index.html"),
+      stylesDir: path.join(root, "styles"),
+    });
+
+    expect(files).toEqual(["_akan/styles/layers-abc.png", "index.html"]);
+  });
+
   test("leaves out the public files and folders kept to the web, and nothing whose name only begins like one", async () => {
     const root = await makeTempRoot();
     const publicDir = path.join(root, "dist/public");
