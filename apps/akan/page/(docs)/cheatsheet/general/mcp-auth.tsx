@@ -492,13 +492,13 @@ export default page()
         en: (
           <>
             <strong>Registration is open, but bounded.</strong> Anyone may register, 20 times an hour per address, and a
-            registration is kept for 90 days.
+            registration ends 90 days after its last token.
           </>
         ),
         ko: (
           <>
             <strong>등록은 열려 있지만 제한이 있습니다.</strong> 누구나 등록할 수 있지만 주소당 시간당 20회까지이고,
-            등록 정보는 90일간 유지됩니다.
+            등록 정보는 마지막으로 토큰을 받은 날부터 90일간 유지됩니다.
           </>
         ),
       }),

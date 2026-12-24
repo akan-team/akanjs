@@ -1,3 +1,4 @@
+import { isFinalRefreshError, type Me, type Self } from "@libs/shared/common";
 import {
   type AuthTokenMeta,
   getRefreshSession,
@@ -23,6 +24,7 @@ import {
 import { createOpaqueToken, hashToken } from "@libs/util/srvkit";
 import { dayjs, Int } from "akanjs/base";
 import { addressBlockOf } from "akanjs/common";
+import { NoDocumentError } from "akanjs/document";
 import {
   OAuthAuthorize,
   OAuthClientIdMetadata,
@@ -40,6 +42,8 @@ import { RateLimit, serve } from "akanjs/service";
 import * as cnst from "../cnst";
 import { Err } from "../dict";
 import type * as srv from "../srv";
+
+type OauthIdentity = { self: Self } | { me: Me };
 
 export class OauthService extends serve("oauth" as const, ({ use, service, plug, memory }) => ({
   securityService: service<srv.util.SecurityService>(),
@@ -244,9 +248,17 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     // 401 `invalid_client` is also the signal claude.ai reads to re-register a client this server has forgotten.
     if (!client || !OAuthToken.authenticate(client, params.client, hashToken))
       return OAuthErrors.token("invalid_client", "Unknown client or wrong client credential.", params.client);
-    return params.grantType === "authorization_code"
-      ? await this.exchangeCode(client, params)
-      : await this.refresh(client, params);
+    try {
+      const answer =
+        params.grantType === "authorization_code"
+          ? await this.exchangeCode(client, params)
+          : await this.refresh(client, params);
+      if (answer.ok && client.source === "dynamic") await this.keepRegistration(client);
+      return answer;
+    } catch (error) {
+      this.logger.error(`OAuth token request of client ${client.clientId} not answered: ${OauthService.reason(error)}`);
+      return OauthService.unavailable();
+    }
   }
 
   /**
@@ -392,6 +404,8 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
 
   private async exchangeCode(client: OAuthClientRecord, params: OauthCodeGrantParams): Promise<Response> {
     const codeHash = hashToken(params.code);
+    const waiting = await this.grants.get(codeHash);
+    const identity = waiting && (await this.identityOf({ type: waiting.subjectType, id: waiting.subjectId }));
     // Consumed before it is judged: a code that fails any check below is spent, so a second attempt cannot fish for
     // the one thing it lacked — and of two exchanges racing on one code, only one receives it.
     const grant = await this.grants.getDel(codeHash);
@@ -410,16 +424,9 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
         `This server issues tokens for ${grant.resource} only.`,
         params.client,
       );
-    try {
-      return await this.issue(client, { type: grant.subjectType, id: grant.subjectId }, grant.userAgent || undefined);
-    } catch (error) {
-      // A client retries a failed exchange at once and shows its user the second answer, which is "code already
-      // used" — so the first refusal's reason survives only here.
-      this.logger.warn(
-        `OAuth code exchange for ${grant.subjectType}:${grant.subjectId} failed: ${OauthService.reason(error)}`,
-      );
-      return invalid("The account this code was issued for is no longer available.");
-    }
+    if (!identity) return invalid("The account this code was issued for is no longer available.");
+    const subject = { type: grant.subjectType, id: grant.subjectId };
+    return await this.issue(client, subject, identity, grant.userAgent || undefined);
   }
 
   private async refresh(client: OAuthClientRecord, params: OauthRefreshParams): Promise<Response> {
@@ -435,17 +442,13 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     const stored = await getRefreshSession(cache, presented);
     if (!stored) return invalid("The refresh token is unknown, expired, revoked or already used.");
     if (stored.clientId !== client.clientId) return invalid("The refresh token belongs to another client.");
+    const subject = { type: stored.subject, id: stored.subjectId };
+    const identity = await this.identityOf(subject);
+    if (!identity) return invalid("The account this token was issued for is no longer available.");
     const next = this.securityService.createRefreshToken();
     const session = await this.rotate(cache, presented, next, client);
     if (!session) return invalid("The refresh token is unknown, expired, revoked or already used.");
-    try {
-      return await this.mint(client, { type: session.subject, id: session.subjectId }, session.id, next.refreshToken);
-    } catch (error) {
-      this.logger.warn(
-        `OAuth refresh for ${session.subject}:${session.subjectId} failed: ${OauthService.reason(error)}`,
-      );
-      return invalid("The account this token was issued for is no longer available.");
-    }
+    return await this.mint(client, subject, identity, session.id, next.refreshToken);
   }
 
   /**
@@ -465,6 +468,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
         clientId: client.clientId,
       });
     } catch (error) {
+      if (!isFinalRefreshError(error)) throw error;
       const reason = OauthService.reason(error);
       // An unknown hash is the normal miss on the first of the two caches; anything else is worth a line.
       if (reason !== "shared.error.invalidRefreshToken")
@@ -473,7 +477,33 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     }
   }
 
-  private async issue(client: OAuthClientRecord, subject: OauthSubject, userAgent?: string): Promise<Response> {
+  /**
+   * The claims a browser session carries, read from the live account so a role change reaches the next token; null once
+   * the account may hold no grant. Asked before a code is spent or a token rotated: a client told `invalid_grant` throws
+   * its tokens away, so a database away for a moment has to leave it one that works on the next try.
+   */
+  private async identityOf(subject: OauthSubject): Promise<OauthIdentity | null> {
+    try {
+      this.assertSubjectAllowed(subject);
+      if (subject.type === "admin") return { me: await this.adminService.getMe(subject.id) };
+      return { self: await this.userService.makeSelf(await this.userService.getActiveUser(subject.id)) };
+    } catch (error) {
+      const isRefusal =
+        error instanceof NoDocumentError ||
+        Err.is(error, "user.error.userNotActive") ||
+        Err.is(error, "oauth.error.adminSubjectNotAllowed");
+      if (!isRefusal) throw error;
+      this.logger.warn(`OAuth token for ${subject.type}:${subject.id} refused: ${OauthService.reason(error)}`);
+      return null;
+    }
+  }
+
+  private async issue(
+    client: OAuthClientRecord,
+    subject: OauthSubject,
+    identity: OauthIdentity,
+    userAgent?: string,
+  ): Promise<Response> {
     const refresh = this.securityService.createRefreshToken();
     const session =
       subject.type === "user"
@@ -491,25 +521,31 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
             userAgent,
             client.clientId,
           );
-    return await this.mint(client, subject, session.id, refresh.refreshToken);
+    return await this.mint(client, subject, identity, session.id, refresh.refreshToken);
   }
 
-  /**
-   * The same claims a browser session carries, plus the OAuth ones: `AccountMiddleware` reads `self`/`me` as before,
-   * `McpAuth` reads `aud`. Minted from the live account, not from a snapshot, so a role change reaches the next token.
-   */
-  private async mint(client: OAuthClientRecord, subject: OauthSubject, sid: string, refreshToken: string) {
-    this.assertSubjectAllowed(subject);
-    const identity =
-      subject.type === "user"
-        ? { self: await this.userService.makeSelf(await this.userService.getActiveUser(subject.id)) }
-        : { me: await this.adminService.getMe(subject.id) };
+  /** The identity plus the OAuth claims: `AccountMiddleware` reads `self`/`me` as before, `McpAuth` reads `aud`. */
+  private async mint(
+    client: OAuthClientRecord,
+    subject: OauthSubject,
+    identity: OauthIdentity,
+    sid: string,
+    refreshToken: string,
+  ) {
     const { issuer, resource } = this.oauthOption;
     const { jwt } = await this.securityService.signAccessToken(
       { ...identity, iss: issuer, aud: resource, client_id: client.clientId, sub: `${subject.type}:${subject.id}` },
       { sid, jti: crypto.randomUUID(), expiresAt: dayjs().add(this.oauthOption.accessTokenSeconds, "second") },
     );
     return OAuthToken.success({ accessToken: jwt, expiresIn: this.oauthOption.accessTokenSeconds, refreshToken });
+  }
+
+  // Counted from the last token, not from the registration: a hosted client may register once for all its people.
+  private async keepRegistration(client: OAuthClientRecord) {
+    const expireAt = dayjs().add(this.clientDays, "day");
+    await this.clients.set(client.clientId, OauthService.constant(client), { expireAt }).catch((error: unknown) => {
+      this.logger.warn(`OAuth client ${client.clientId} keeps its former expiry: ${OauthService.reason(error)}`);
+    });
   }
 
   private requestExpiry(request: cnst.OauthRequest) {
@@ -520,6 +556,13 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     return Response.json(
       { error: "not_found", error_description: "OAuth is disabled on this server." },
       { status: 404 },
+    );
+  }
+
+  private static unavailable() {
+    return Response.json(
+      { error: "temporarily_unavailable", error_description: "The server cannot answer right now. Try again shortly." },
+      { status: 503, headers: { ...OAuthErrors.noStore, "retry-after": "5" } },
     );
   }
 

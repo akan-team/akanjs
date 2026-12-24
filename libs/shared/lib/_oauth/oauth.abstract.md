@@ -23,7 +23,11 @@ metadata, authorization with PKCE and a consent page, client registration, token
   rotation, so it cannot spend the legitimate client's token. The first-party refresh endpoints (`refreshJwt`,
   `refreshAdminJwt`, a CLI's `refreshAuthToken`) answer a token this server issued as an unknown one, spending and
   revoking nothing: traded there it would come back without `aud` / `client_id`, and `Person` would admit the model.
-- Registration is open (RFC 7591) and rate-limited per address (10 a minute, 20 an hour); a client may register as public or with a secret. A `client_id` that is an HTTPS URL is
+- `invalid_grant` tells a client to throw its tokens away, so `/oauth/token` answers it only when the account may hold no
+  grant or the token itself is refused. Anything else that fails (a database or cache away) is 503
+  `temporarily_unavailable`; the account is read before a code is spent or a token rotated, so the same one works again.
+- Registration is open (RFC 7591) and rate-limited per address (10 a minute, 20 an hour); a client may register as public or with a secret.
+  A registration is kept for 90 days after the last token issued or refreshed under it, so one in use never ends. A `client_id` that is an HTTPS URL is
   read as a Client ID Metadata Document — resolved first and refused when it points into a private range, never fetched
   from the server's own network — unless configuration turns the feature off.
 - `/oauth/token` and `/oauth/revoke` count no address for a token its client holds: a hosted client refreshes for all its
