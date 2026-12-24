@@ -159,7 +159,7 @@ export class SqliteDatabase
     await this.transaction(() => {
       this.#statistics.refresh(this.#db);
     });
-    await this.#reloadStatistics();
+    await this.afterCommit(() => this.#reloadStatistics());
   }
 
   async indexesBuilt(table: string) {
@@ -169,8 +169,10 @@ export class SqliteDatabase
     }));
     try {
       if (untold.length) {
-        await this.#line.outwait(() => this.#statistics.assume(this.#db, untold), { askedAt: performance.now() });
-        this.#isReaderBehind = !this.#inMemory;
+        await this.#line.outwait(() => this.#statistics.assume(this.#db, untold), this.#wait());
+        await this.afterCommit(() => {
+          this.#isReaderBehind = !this.#inMemory;
+        });
       }
       await this.#gather(missing);
     } catch (error) {
@@ -183,7 +185,7 @@ export class SqliteDatabase
     await this.transaction(() => {
       this.#statistics.gather(this.#db, indexes);
     });
-    await this.#reloadStatistics();
+    await this.afterCommit(() => this.#reloadStatistics());
   }
 
   liveShareOf(table: string) {
@@ -390,6 +392,11 @@ export class SqliteDatabase
   }
 
   async vacuum() {
-    await this.#line.outwait(() => this.#db.run("VACUUM"), { askedAt: performance.now() });
+    await this.#line.outwait(() => this.#db.run("VACUUM"), this.#wait());
+  }
+
+  //? Named by the transaction it is asked in: queued behind that one, it would wait for what waits for it.
+  #wait() {
+    return { owner: TransactionScope.live(this.#transaction), askedAt: performance.now() };
   }
 }
