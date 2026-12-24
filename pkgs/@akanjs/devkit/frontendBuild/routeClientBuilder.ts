@@ -201,7 +201,7 @@ export class RouteClientBuilder {
       clientDepsByEntry,
       ...(registry ? { registryEntries: [...acceptedEntries].sort() } : {}),
       ...(browserBundle ? { externalsByChunkUrl: Object.fromEntries(browserBundle.externalsByChunkUrl) } : {}),
-      clientGraph: referenceBundle.graph.importsByModule,
+      clientGraph: referenceBundle.graph.shownByModule ?? referenceBundle.graph.importsByModule,
       ...(trusted?.report ? { runtimeReport: trusted.report } : {}),
     };
   }
