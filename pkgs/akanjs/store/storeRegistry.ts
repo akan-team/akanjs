@@ -17,6 +17,7 @@ import type { RootStoreCls } from "./rootStore";
 import type { StoreCls } from "./store";
 import { StoreDeclarationError } from "./storeDeclarationError";
 import { StoreInstance } from "./storeInstance";
+import { StoreNameClash } from "./storeNameClash";
 
 export type { ReactAPI } from "./storeInstance";
 
@@ -117,6 +118,7 @@ export class StoreRegistry {
     MergeAllKeyOfObjects<StoreClses, "_slice">
   > {
     const parts = StoreRegistry.#partsOf(stores);
+    if (process.env.NODE_ENV !== "production") StoreNameClash.warn(parts);
     class RootStore {
       static type = "root";
       static refName = refName;
