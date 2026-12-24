@@ -1,17 +1,17 @@
 {
   "type-perf": {
-    "instantiations": 893972,
-    "types": 288154,
+    "instantiations": 898551,
+    "types": 292231,
     "checkMs": 12920
   },
   "bundle-size": {
     "main.js": 58,
-    "main.bundle.js": 328044,
-    "server.js": 624388,
-    "rscWorker.js": 314975,
+    "main.bundle.js": 328146,
+    "server.js": 632344,
+    "rscWorker.js": 315077,
     "console-runtime.js": 48378,
-    "chunk-*.js": 6677080,
+    "chunk-*.js": 6729964,
     "public/": 2471309,
-    "csr/": 1555276
+    "csr/": 1561388
   }
 }

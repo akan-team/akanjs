@@ -350,7 +350,7 @@ What push() takes
 
 - badge (number): The app icon's badge count. Unset, each iPhone gets its owner's own count from `useBadgeCounter`.
 
-- sender ({ name, avatarUrl? }): Who a message is from. The name goes under the title on iOS and before the body elsewhere; the picture, an absolute URL, replaces the app's icon on the web.
+- sender ({ name, avatarUrl? }): Who a message is from: the name, and a picture's absolute URL, shown on the web in place of the app's icon.
 
 - subtitle (string): A second line in place of the sender's name.
 

@@ -913,8 +913,8 @@ export default page()
         key: "sender",
         type: "{ name, avatarUrl? }",
         desc: l.trans({
-          en: "Who a message is from. The name goes under the title on iOS and before the body elsewhere; the picture, an absolute URL, replaces the app's icon on the web.",
-          ko: "메시지를 보낸 사람입니다. 이름은 iOS에서 제목 아래, 다른 곳에서는 본문 앞에 붙습니다. 절대 URL인 사진은 웹에서 앱 아이콘을 대신합니다.",
+          en: "Who a message is from: the name, and a picture's absolute URL, shown on the web in place of the app's icon.",
+          ko: "메시지를 보낸 사람입니다. 이름과, 웹에서 앱 아이콘 대신 보일 사진의 절대 URL을 씁니다.",
         }),
       },
       {
