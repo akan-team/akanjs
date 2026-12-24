@@ -45,8 +45,8 @@ export default page()
       {
         name: "accountId",
         desc: l.trans({
-          en: "The one value that identifies the user on every sign-in: an email or a GitHub username.",
-          ko: "로그인할 때마다 사용자를 가려내는 값 하나입니다. email이나 GitHub username입니다.",
+          en: "The one value that identifies the user on every sign-in: a verified email, or GitHub's or Apple's own id.",
+          ko: "로그인할 때마다 사용자를 가려내는 값 하나입니다. 확인된 email이나 GitHub, Apple이 준 고유 id입니다.",
         }),
       },
       {
@@ -164,13 +164,13 @@ export default page()
       l.trans({
         en: (
           <>
-            <code>userService.handleSsoCallback</code> signs the user in, continues signup, or sends them to the error
+            <code>signService.handleSsoCallback</code> signs the user in, continues signup, or sends them to the error
             page.
           </>
         ),
         ko: (
           <>
-            <code>userService.handleSsoCallback</code>이 로그인시키거나, 가입을 이어가게 하거나, 오류 화면으로 보냅니다.
+            <code>signService.handleSsoCallback</code>이 로그인시키거나, 가입을 이어가게 하거나, 오류 화면으로 보냅니다.
           </>
         ),
       }),
@@ -293,8 +293,8 @@ export default page()
       {
         name: "handleSsoCallback",
         desc: l.trans({
-          en: "The user service's decision: sign in, continue signup or error. Returns `{ cookie, redirect }`.",
-          ko: "user service가 로그인, 가입 계속, 오류 중 하나를 정합니다. `{ cookie, redirect }`를 돌려줍니다.",
+          en: "The `_sign` service's decision: sign in, continue signup or error. Returns `{ cookie, redirect }`.",
+          ko: "`_sign` service가 로그인, 가입 계속, 오류 중 하나를 정합니다. `{ cookie, redirect }`를 돌려줍니다.",
         }),
       },
       {
@@ -312,10 +312,11 @@ export default page()
       { key: "nickname", label: l.trans({ en: "Nickname seed", ko: "닉네임 재료" }), code: true },
     ];
     const accountRows = [
-      { provider: "github", accountId: "username", nickname: "displayName" },
-      { provider: "google", accountId: "emails[0].value", nickname: "displayName" },
-      { provider: "facebook", accountId: "emails[0].value", nickname: "givenName familyName" },
-      { provider: "kakao", accountId: "email", nickname: "name" },
+      { provider: "github", accountId: "github:<numeric id>", nickname: "name, login" },
+      { provider: "apple", accountId: "apple:<sub>", nickname: "apple" },
+      { provider: "google", accountId: "email", nickname: "name" },
+      { provider: "facebook", accountId: "email", nickname: "first_name last_name" },
+      { provider: "kakao", accountId: "email", nickname: "profile.nickname" },
       { provider: "naver", accountId: "email", nickname: "name" },
     ];
 
@@ -551,14 +552,14 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    SSO lets users sign in with GitHub, Google, Facebook, Kakao or Naver instead of a password. With{" "}
-                    <code>libs/shared</code> mounted, the routes and the sign-in logic already exist: you add keys, a
-                    button and the pages the user lands on.
+                    SSO lets users sign in with GitHub, Google, Facebook, Kakao, Naver or Apple instead of a password.
+                    With <code>libs/shared</code> mounted, the routes and the sign-in logic already exist: you add keys,
+                    a button and the pages the user lands on.
                   </span>
                 ),
                 ko: (
                   <span>
-                    SSO는 비밀번호 대신 GitHub, Google, Facebook, Kakao, Naver 계정으로 로그인하게 해 줍니다.{" "}
+                    SSO는 비밀번호 대신 GitHub, Google, Facebook, Kakao, Naver, Apple 계정으로 로그인하게 해 줍니다.{" "}
                     <code>libs/shared</code>를 쓰는 앱이라면 route와 로그인 로직은 이미 있습니다. 키와 버튼, 그리고
                     사용자가 도착할 화면만 준비하면 됩니다.
                   </span>
@@ -772,12 +773,12 @@ export const env: ModulesOptions = {
             code={`google: query(Any, { guards: [SSO.Google] })
   .with(Req)
   .exec(async function (req) {
-    return await SsoFlow.start("google", req as Bun.BunRequest, this.userService);
+    return await SsoFlow.start("google", req as Bun.BunRequest, this.signService);
   }),
 googleCallback: query(Any, { guards: [SSO.Google], path: "google/callback" })
   .with(Req)
   .exec(async function (req) {
-    return await SsoFlow.callback("google", req as Bun.BunRequest & { account?: SerAccount }, this.userService);
+    return await SsoFlow.callback("google", req as Bun.BunRequest & { account?: SerAccount }, this.signService);
   }),`}
           />
           <Docs.Description>
@@ -785,13 +786,13 @@ googleCallback: query(Any, { guards: [SSO.Google], path: "google/callback" })
               {l.trans({
                 en: (
                   <span>
-                    The pieces it uses. All but <code>handleSsoCallback</code>, a user service method, come from{" "}
-                    <code>@libs/shared/srvkit</code>:
+                    The pieces it uses. All but <code>handleSsoCallback</code>, a method of <code>_sign</code>, come
+                    from <code>@libs/shared/srvkit</code>:
                   </span>
                 ),
                 ko: (
                   <span>
-                    여기 쓰인 조각들입니다. user service의 method인 <code>handleSsoCallback</code>을 빼면 모두{" "}
+                    여기 쓰인 조각들입니다. <code>_sign</code>의 method인 <code>handleSsoCallback</code>을 빼면 모두{" "}
                     <code>@libs/shared/srvkit</code>에서 가져옵니다:
                   </span>
                 ),
@@ -845,13 +846,13 @@ googleCallback: query(Any, { guards: [SSO.Google], path: "google/callback" })
               {l.trans({
                 en: (
                   <span>
-                    Each provider names the user differently. The callback turns every profile into one{" "}
-                    <code>accountId</code> before it calls the service, and that value identifies the user from then on.
+                    Each provider names the user differently. <code>SsoProvider</code> turns every profile into one{" "}
+                    <code>accountId</code>, and that value identifies the user from then on.
                   </span>
                 ),
                 ko: (
                   <span>
-                    provider마다 사용자를 부르는 이름이 다릅니다. callback은 service를 부르기 전에 profile을{" "}
+                    provider마다 사용자를 부르는 이름이 다릅니다. <code>SsoProvider</code>가 어떤 profile이든{" "}
                     <code>accountId</code> 하나로 맞추고, 그 뒤로는 이 값이 사용자를 가려냅니다.
                   </span>
                 ),
@@ -860,25 +861,22 @@ googleCallback: query(Any, { guards: [SSO.Google], path: "google/callback" })
             <Docs.Table columns={accountColumns} rows={accountRows} />
             <div>
               {l.trans({
-                en: "Writing your own callbacks? Keep the difference in one lookup:",
-                ko: "callback을 직접 쓴다면, 차이를 한곳에 모아 둡니다:",
+                en: (
+                  <span>
+                    It has to stay with one person, so it is the provider's own id where there is one, and elsewhere an
+                    address the provider has verified. An unverified one ends in{" "}
+                    <code>user.error.ssoEmailNotVerified</code>. Choose the same way for a provider you add.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    한 사람에게 계속 남는 값이어야 하므로, provider의 고유 id가 있으면 그것을, 없으면 provider가 확인한
+                    주소를 씁니다. 확인되지 않은 주소는 <code>user.error.ssoEmailNotVerified</code>로 끝납니다.
+                    provider를 직접 추가할 때도 같은 기준으로 고릅니다.
+                  </span>
+                ),
               })}
             </div>
-          </Docs.Description>
-          <Code.Snippet
-            className="w-full"
-            title="apps/koyo/srvkit/accountIdOf.ts"
-            code={`import type { FacebookResponse, GithubResponse, GoogleResponse, KakaoResponse, NaverResponse } from "@libs/shared/srvkit";
-
-export const accountIdOf = {
-  github: (profile: GithubResponse) => profile.username,
-  google: (profile: GoogleResponse) => profile.emails[0].value,
-  facebook: (profile: FacebookResponse) => profile.emails[0].value,
-  kakao: (profile: KakaoResponse) => profile.email,
-  naver: (profile: NaverResponse) => profile.email,
-} as const;`}
-          />
-          <Docs.Description>
             <ul className={bulletList}>
               <li>
                 {l.trans({
@@ -900,13 +898,13 @@ export const accountIdOf = {
                 {l.trans({
                   en: (
                     <>
-                      <strong>GitHub and Google make two users.</strong> A username and an email never match, even for
+                      <strong>GitHub and Google make two users.</strong> A numeric id and an email never match, even for
                       the same person.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>GitHub와 Google은 서로 다른 사용자가 됩니다.</strong> 같은 사람이라도 username과 email은
+                      <strong>GitHub와 Google은 서로 다른 사용자가 됩니다.</strong> 같은 사람이라도 숫자 id와 email은
                       일치하지 않기 때문입니다.
                     </>
                   ),
@@ -916,15 +914,15 @@ export const accountIdOf = {
                 {l.trans({
                   en: (
                     <>
-                      <strong>The nickname is a first draft.</strong> A newcomer gets the profile name, or the{" "}
-                      <code>accountId</code> before <code>@</code> when it is empty, cut to 12 characters and made
+                      <strong>The nickname is a first draft.</strong> A newcomer gets the profile name or, when it is
+                      empty, the email before <code>@</code> or the provider's name, cut to 20 characters and made
                       unique.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>닉네임은 초안입니다.</strong> 처음 온 사용자는 profile 이름을, 비어 있으면{" "}
-                      <code>accountId</code>의 <code>@</code> 앞부분을 받습니다. 12자로 자르고 겹치지 않게 만듭니다.
+                      <strong>닉네임은 초안입니다.</strong> 처음 온 사용자는 profile 이름을, 비어 있으면 email의{" "}
+                      <code>@</code> 앞부분이나 provider 이름을 받습니다. 20자로 자르고 겹치지 않게 만듭니다.
                     </>
                   ),
                 })}
