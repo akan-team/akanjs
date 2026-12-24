@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { tempDirs, writeText } from "@akanjs/devkit/test/testHelpers";
+import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 import { VerifyScope } from "./verifyScope";
 
 const makeTempRoot = tempDirs("akan-verify-scope-");
@@ -49,6 +50,27 @@ describe("VerifyScope", () => {
       ["akan", [], true],
       ["shared", [], true],
     ]);
+  });
+
+  test("a root file every app reads selects them all, typechecked only, when nothing else changed", () => {
+    const at = (file: string) => ({ code: " M", file });
+    const readersOf = (...files: string[]) =>
+      VerifyScope.resolve(files.map(at), names)
+        .orReadersOf(files.map(at), names)
+        .targets.map((target) => [target.name, target.files, target.dependent ?? false]);
+    for (const file of ["package.json", "tsconfig.json", "bunfig.toml", "bun.lock"])
+      expect(readersOf(file)).toEqual([
+        ["minimal", [], true],
+        ["shared", [], true],
+      ]);
+    expect(readersOf("README.md", "infra/tsconfig.json")).toEqual([]);
+    expect(readersOf("package.json", "apps/minimal/main.ts")).toEqual([["minimal", ["apps/minimal/main.ts"], false]]);
+  });
+
+  test("a staged move between libs selects both, so what lost the file is checked", () => {
+    const changes = GitStatus.parse("R  libs/util/common/x.ts\0libs/shared/common/x.ts\0");
+    const scope = VerifyScope.resolve(changes, { apps: [], libs: ["shared", "util"], pkgs: [] });
+    expect(scope.targets.map((target) => target.name)).toEqual(["shared", "util"]);
   });
 
   test("a changed app or an unchanged requested lib pulls in no dependent", () => {

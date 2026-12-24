@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { matchRoutePattern } from "../../common/routeConvention";
 import { createDefaultSitemapUrls, createSitemapXml, getSitemapBasePath } from "./sitemap";
 
 const seedEntries = (...patterns: string[]) => patterns.map((pattern) => ({ routeId: pattern, pattern, seeds: [] }));
@@ -27,6 +28,22 @@ describe("sitemap fallback helpers", () => {
       "https://example.com/en/about",
       "https://example.com/ko/about",
     ]);
+  });
+
+  test("writes a page's own name as the address that opens it", () => {
+    const urls = createDefaultSitemapUrls({
+      origin: "https://example.com",
+      entries: seedEntries("/:lang/소개", "/:lang/about us", "/:lang/c++"),
+      i18n: { defaultLocale: "en", locales: ["en"] },
+    });
+
+    expect(urls).toEqual([
+      "https://example.com/en/%EC%86%8C%EA%B0%9C",
+      "https://example.com/en/about%20us",
+      "https://example.com/en/c++",
+    ]);
+    for (const [idx, pattern] of ["/:lang/소개", "/:lang/about us", "/:lang/c++"].entries())
+      expect(matchRoutePattern(pattern, new URL(urls[idx] ?? "").pathname)).toEqual({ lang: "en" });
   });
 
   test("uses base path only for filtering subroute sitemap entries", () => {

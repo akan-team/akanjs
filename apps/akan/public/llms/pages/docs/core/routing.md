@@ -57,7 +57,7 @@ File
 
 - folder/_overrides.tsx: A logic-free manifest of UI overrides for the subtree: one export default override({ … }).
 
-- path.tsx: A segment as one file: project.tsx serves /:lang/project. Never an uppercase first letter.
+- path.tsx: A segment as one file: project.tsx serves /:lang/project, 소개.tsx serves /:lang/소개. Never an uppercase first letter.
 
 - [param].tsx: A dynamic segment as one file: [projectId].tsx serves /:lang/:projectId.
 
@@ -205,7 +205,7 @@ Dev Only Routes
 
 .config({ devOnly: true }) keeps a route out of akan build. It still serves under akan start and is still typechecked, but nothing about it reaches production: no bundle, no route manifest entry, no URL.
 
-On a _layout file, devOnly removes every route under that directory too, so a whole dev-only section can be marked once. Write it as a literal true or false.
+On a _layout file, devOnly removes every route under that directory too, so a whole dev-only section can be marked once. Write it as a literal true or false, in place or in a const of the same file. After settings from another file, end with it: { ...shared, devOnly: false }. The build stops on one it cannot read.
 
 ## Code Examples
 

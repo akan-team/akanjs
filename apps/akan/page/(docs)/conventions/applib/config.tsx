@@ -409,8 +409,8 @@ export default page()
             </div>
             <div>
               {l.trans({
-                en: "Start from an empty object. Every key you leave out takes a framework default, so add a key only when the default stops fitting:",
-                ko: "빈 객체로 시작하면 됩니다. 적지 않은 키는 모두 프레임워크 기본값을 쓰므로, 기본값이 맞지 않을 때만 키를 추가합니다:",
+                en: "Start from an empty object. Every key you leave out takes a framework default, so add a key only when the default stops fitting. A key the framework does not know stops every command that reads the file, which names the closest one:",
+                ko: "빈 객체로 시작하면 됩니다. 적지 않은 키는 모두 프레임워크 기본값을 쓰므로, 기본값이 맞지 않을 때만 키를 추가합니다. 프레임워크가 모르는 키가 있으면 이 파일을 읽는 명령이 가장 비슷한 키를 알려 주며 멈춥니다:",
               })}
             </div>
             <Code.Snippet

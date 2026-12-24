@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { RscImportGraph } from "./rscImportGraph";
 import { RscServerRendererGuard } from "./rscServerRendererGuard";
 
 let root = "";
@@ -55,6 +56,8 @@ describe("RscServerRendererGuard", () => {
 
   test("passes a page whose renderer import waits inside a function, and one that reaches no renderer", async () => {
     for (const entry of ["lazyPage.ts", "plainPage.ts"])
-      expect(RscServerRendererGuard.offenders((await metafileOf(entry)) as Bun.BuildMetafile)).toEqual([]);
+      expect(
+        RscServerRendererGuard.offenders(new RscImportGraph((await metafileOf(entry)) as Bun.BuildMetafile, root)),
+      ).toEqual([]);
   });
 });

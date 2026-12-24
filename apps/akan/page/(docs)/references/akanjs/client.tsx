@@ -2137,14 +2137,16 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>devOnly is a literal.</strong> Write <code>true</code> or <code>false</code> directly. On
-                      a <code>_layout.tsx</code> it drops every route under that folder.
+                      <strong>devOnly is a literal.</strong> Write <code>true</code> or <code>false</code> in place or
+                      in a <code>const</code> of the same file; after settings from another file, end with it. On a{" "}
+                      <code>_layout.tsx</code> it drops every route under that folder.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>devOnly는 리터럴로 씁니다.</strong> <code>true</code>나 <code>false</code>를 그대로
-                      적습니다. <code>_layout.tsx</code>에 두면 그 폴더 아래 route가 모두 빠집니다.
+                      <strong>devOnly는 리터럴로 씁니다.</strong> 그 자리나 같은 파일의 <code>const</code>에{" "}
+                      <code>true</code>나 <code>false</code>로 적고, 다른 파일의 설정을 합칠 때는 끝에 적습니다.{" "}
+                      <code>_layout.tsx</code>에 두면 그 폴더 아래 route가 모두 빠집니다.
                     </span>
                   ),
                 })}

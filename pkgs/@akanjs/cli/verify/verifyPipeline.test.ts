@@ -237,6 +237,7 @@ describe("VerifyPipeline", () => {
       build: async (_app: unknown, options: unknown) => {
         builds.push(options);
         return {
+          artifactDir: root,
           routeJsWarnings: warnings,
           runtimeWarnings: [
             {
@@ -278,7 +279,7 @@ describe("VerifyPipeline", () => {
     });
     const applicationRunner = {
       typecheck: async () => undefined,
-      build: async () => ({ runtimeWarnings: [warning] }),
+      build: async () => ({ artifactDir: root, runtimeWarnings: [warning] }),
     } as unknown as ApplicationRunner;
     const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
 

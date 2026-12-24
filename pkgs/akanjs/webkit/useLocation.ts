@@ -1,6 +1,6 @@
 "use client";
 import { csrLocation, Href, type Location, type PathRoute, type RouteGuide } from "akanjs/client";
-import { parseSearchParams } from "akanjs/common";
+import { isSameRouteSegment, parseSearchParams } from "akanjs/common";
 import { useCallback, useRef } from "react";
 import { decodeRouteParam } from "../common/routeConvention";
 import { CsrStack } from "./CsrStack";
@@ -21,9 +21,11 @@ const pathnameOf = (href: string) => Href.split(csrLocation.strip(href)).pathnam
 const reach = (root: RouteGuide, pathname: string) => {
   let target: RouteGuide | null = root;
   let notFoundRouteOf = root.notFoundRouteOf;
-  for (const pathSegment of getPathSegments(pathname)) {
+  for (const requested of getPathSegments(pathname)) {
     const parent: RouteGuide = target;
     const childrenSegments = Object.keys(parent.children);
+    const pathSegment =
+      childrenSegments.find((segment) => isSameRouteSegment(segment.slice(1), requested.slice(1))) ?? requested;
     const matchingPathSegment = childrenSegments.find((segment) => segment === pathSegment);
     const paramSegment = childrenSegments.find((segment) => segment.startsWith("/:"));
     const child = matchingPathSegment

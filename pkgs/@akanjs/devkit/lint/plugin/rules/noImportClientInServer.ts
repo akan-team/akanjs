@@ -1,4 +1,5 @@
-import { defineRule, isValueImport, sourceOf } from "../ruleKit";
+import type { Literal } from "../estree";
+import { defineRule, isValueImport, valueReexportVisitor } from "../ruleKit";
 
 const clientImports = [
   { messageId: "module", pattern: /\.(?:store|Template|Unit|Util|View|Zone)$/ },
@@ -16,13 +17,17 @@ export const noImportClientInServer = defineRule(
     barrel:
       "Client barrel. A server or shared file must not import st, store, or useClient — server code holds no client state, and Err comes from dict on the server.",
   },
-  (context) => ({
-    ImportDeclaration: (node) => {
-      // `import type` is erased before bundling; a mixed value-and-type import emits a real edge and is not exempt.
-      if (!isValueImport(node)) return;
-      const source = sourceOf(node);
-      const found = clientImports.find(({ pattern }) => pattern.test(source));
-      if (found) context.report({ node: node.source, messageId: found.messageId });
-    },
-  }),
+  (context) => {
+    const check = (source: Literal) => {
+      const found = clientImports.find(({ pattern }) => pattern.test(String(source.value)));
+      if (found) context.report({ node: source, messageId: found.messageId });
+    };
+    return {
+      ImportDeclaration: (node) => {
+        // `import type` is erased before bundling; a mixed value-and-type import emits a real edge and is not exempt.
+        if (isValueImport(node)) check(node.source);
+      },
+      ...valueReexportVisitor(check),
+    };
+  },
 );

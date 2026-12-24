@@ -20,6 +20,7 @@ import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
+import { VerifyPagesLoad } from "./verifyPagesLoad";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
 import { VerifyScope, type VerifyTarget } from "./verifyScope";
 import { VerifyServerStart } from "./verifyServerStart";
@@ -281,16 +282,21 @@ export class VerifyPipeline {
   }
 
   async #build(target: VerifyTarget): Promise<StepOutcome> {
-    const { routeJsWarnings = [], runtimeWarnings = [] } = await this.#applicationRunner.build(
-      AppExecutor.from(this.#workspace, target.name),
-      { verify: true },
-    );
+    const app = AppExecutor.from(this.#workspace, target.name);
+    const {
+      routeJsWarnings = [],
+      runtimeWarnings = [],
+      artifactDir,
+    } = await this.#applicationRunner.build(app, {
+      verify: true,
+    });
     const isSaid = ({ file, line }: RouteRuntimeWarning) =>
       this.#diagnostics.some(
         (said) => said.code === VerifyDiagnostics.wholeRuntime && said.file === file && said.line === line,
       );
     return {
       diagnostics: [
+        ...(await VerifyPagesLoad.check(app, artifactDir)),
         ...routeJsWarnings.map((warning) => VerifyDiagnostics.fromRouteJsBudget(warning)),
         ...runtimeWarnings
           .filter((warning) => !isSaid(warning))

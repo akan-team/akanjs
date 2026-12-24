@@ -1,4 +1,5 @@
 import { type AkanI18nConfig, LocalePath, trimSlashes, trimTrailingSlashes } from "akanjs/common";
+import { encodeRouteSegment } from "../../common/routeConvention";
 import type { RouteSeedEntry } from "../artifact";
 
 export interface DefaultSitemapOptions {
@@ -55,7 +56,7 @@ function expandStaticRoute(pattern: string, basePath: string, i18n: AkanI18nConf
     staticSegments = staticSegments.slice(1);
   }
 
-  const path = `/${staticSegments.filter(Boolean).map(encodePathSegment).join("/")}`;
+  const path = `/${staticSegments.filter(Boolean).map(encodeRouteSegment).join("/")}`;
   return i18n.locales.map((locale) => LocalePath.join(locale, path, i18n));
 }
 
@@ -66,10 +67,6 @@ function normalizePathname(pathname: string): string {
 
 function normalizeSegment(value: string): string {
   return trimSlashes(value.trim());
-}
-
-function encodePathSegment(value: string): string {
-  return encodeURIComponent(value).replace(/%2F/gi, "/");
 }
 
 function escapeXml(value: string): string {

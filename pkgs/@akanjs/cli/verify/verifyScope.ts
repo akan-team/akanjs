@@ -99,6 +99,16 @@ export class VerifyScope {
     return new VerifyScope(targets);
   }
 
+  //? What the typecheck of every app and lib reads from the workspace root.
+  static readonly #rootInputs = new Set(["package.json", "bun.lock", "tsconfig.json", "bunfig.toml"]);
+
+  /** Of a change to such a root file alone, which is in no target: every app and lib, typechecked as a dependent is. */
+  orReadersOf(changes: GitChange[], names: VerifyNames): VerifyScope {
+    if (this.targets.length || !changes.some(({ file }) => VerifyScope.#rootInputs.has(file))) return this;
+    const readers = VerifyScope.#knownTargets(names).filter((target) => target.type !== "pkg");
+    return new VerifyScope(readers.map((target) => ({ ...target, dependent: true })));
+  }
+
   static #knownTargets({ apps, libs, pkgs }: VerifyNames): VerifyTarget[] {
     return [
       ...apps.map((name) => ({ type: "app" as const, name, dir: `apps/${name}`, files: [] })),

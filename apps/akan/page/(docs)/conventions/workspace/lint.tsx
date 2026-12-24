@@ -641,16 +641,16 @@ async refreshStock() {
           ko: "`ui/` `webkit/` `page/` `common/`, `*.store.ts` `*.constant.ts`, 모든 `.tsx`",
         }),
         desc: l.trans({
-          en: "Imports a `*.document`/`*.dictionary`/`*.service`/`*.signal` file, `srvkit/` or a server entry.",
-          ko: "`*.document`·`*.dictionary`·`*.service`·`*.signal` 파일, `srvkit/`, server 엔트리를 import합니다.",
+          en: "A `*.document`/`*.dictionary`/`*.service`/`*.signal` file, `srvkit/` or a server entry, re-exports included.",
+          ko: "`*.document`·`*.dictionary`·`*.service`·`*.signal` 파일, `srvkit/`, server 엔트리의 import와 재-export입니다.",
         }),
       },
       {
         rule: "no-import-client-in-server",
         scope: "`*.document` `*.dictionary` `*.service` `*.signal` `srvkit/` `common/` `*.constant`",
         desc: l.trans({
-          en: "Imports a `*.store`, a module component, `ui/`, `webkit/`, a client entry or a client barrel.",
-          ko: "`*.store`, 모듈 컴포넌트, `ui/`, `webkit/`, client 엔트리, client barrel을 import합니다.",
+          en: "Imports or re-exports a `*.store`, a module component, `ui/`, `webkit/`, a client entry or a client barrel.",
+          ko: "`*.store`, 모듈 컴포넌트, `ui/`, `webkit/`, client 엔트리, client barrel을 import하거나 재-export합니다.",
         }),
       },
     ];

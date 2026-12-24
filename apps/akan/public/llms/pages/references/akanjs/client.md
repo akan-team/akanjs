@@ -358,7 +358,7 @@ A playground page that slides up, pads for the notch, and never ships to product
 
 **Configs merge down the tree.** A layout's config applies to every route under it, and the page's own value wins.
 
-**devOnly is a literal.** Write `true` or `false` directly. On a `_layout.tsx` it drops every route under that folder.
+**devOnly is a literal.** Write `true` or `false` in place or in a `const` of the same file; after settings from another file, end with it. On a `_layout.tsx` it drops every route under that folder.
 
 **block trades speed for a clean error page.** With `ssr: "block"` the Loading fallback never reaches the browser. Use it only where SEO and first paint do not matter.
 

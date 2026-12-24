@@ -103,9 +103,9 @@ A value import of `Err` from `akanjs/common`, whose keys are unchecked. Import i
 
 `ui/` `webkit/` `page/` `common/`, `*.store.ts` `*.constant.ts`, every `.tsx`
 
-Imports a `*.document`/`*.dictionary`/`*.service`/`*.signal` file, `srvkit/` or a server entry.
+A `*.document`/`*.dictionary`/`*.service`/`*.signal` file, `srvkit/` or a server entry, re-exports included.
 
-Imports a `*.store`, a module component, `ui/`, `webkit/`, a client entry or a client barrel.
+Imports or re-exports a `*.store`, a module component, `ui/`, `webkit/`, a client entry or a client barrel.
 
 Lint Is Not About Style
 
