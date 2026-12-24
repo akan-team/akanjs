@@ -301,7 +301,7 @@ jobs:
           if-no-files-found: warn
 
   test-windows:
-    name: Test on Windows (${{ matrix.package }})
+    name: Test on Windows (${{ matrix.package }}${{ matrix.shard && format(', {0}', matrix.shard) }})
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: windows-latest
@@ -309,8 +309,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Setup is most of a short job here, so the suite of @akanjs/code follows that of @akanjs/cli.
-        package: [akanjs, "@akanjs/devkit", "@akanjs/cli"]
+        # The devkit suite computes on all four processors, so only a second runner makes it shorter. Setup is most of a
+        # short job here, so the suite of @akanjs/code follows that of @akanjs/cli.
+        include:
+          - package: akanjs
+          - package: "@akanjs/devkit"
+            shard: 1/2
+          - package: "@akanjs/devkit"
+            shard: 2/2
+          - package: "@akanjs/cli"
     defaults:
       run:
         shell: bash
@@ -323,19 +330,21 @@ jobs:
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - run: bun run buildAkan
-      - run: bun run runAkan test "$PACKAGE" --parallel=4 --junit local/junit/report.xml
+      - run: bun run runAkan test "$PACKAGE" --parallel=4 ${SHARD:+"--shard=$SHARD"} --junit local/junit/report.xml
         env:
           PACKAGE: ${{ matrix.package }}
+          SHARD: ${{ matrix.shard }}
       - if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
         run: bun run runAkan test @akanjs/code --parallel=4 --junit local/junit/code.xml
       - name: Name the junit artifact
         id: junit
         if: ${{ !cancelled() }}
         run: |
-          name="${PACKAGE#@}"
+          name="${PACKAGE#@}${SHARD:+-$SHARD}"
           echo "name=junit-windows-${name//\//-}" >> "$GITHUB_OUTPUT"
         env:
           PACKAGE: ${{ matrix.package }}
+          SHARD: ${{ matrix.shard }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
