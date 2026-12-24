@@ -60,7 +60,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR tab turns under a kept, guarded lay
           if (!shown) throw new Error(`no tab ${name} on screen`);
           shown.click();
         };
-        names.forEach((name, idx) => setTimeout(() => tap(name), idx * gap));
+        names.forEach((name, idx) => void setTimeout(() => tap(name), idx * gap));
       },
       tabs,
       gapMs,
