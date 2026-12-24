@@ -309,6 +309,45 @@ describe("Remote Signal", () => {
     );
   });
 
+  it("does not bring back a connection its user ended while its token was being renewed", async () => {
+    const callback = await signInAt(await owner.fetch.connectRemote(base), owner.accessToken.jwt);
+    await owner.fetch.completeRemoteConnection(
+      callback.searchParams.get("state") ?? "",
+      callback.searchParams.get("code") ?? "",
+      callback.searchParams.get("iss"),
+    );
+    const { fetcher } = service.remoteOption;
+    const answered = Promise.withResolvers<{ status: number; body: unknown }>();
+    const asked = Promise.withResolvers<void>();
+    const revoked: (string | null)[] = [];
+    const stub = {
+      parse: (url: string) => fetcher.parse(url),
+      json: async () => {
+        asked.resolve();
+        return await answered.promise;
+      },
+      send: async (_url: string, { body }: { body: string }) =>
+        void revoked.push(new URLSearchParams(body).get("token")),
+    };
+    const rotate = (service as unknown as { rotate: (key: string) => Promise<string | null> }).rotate.bind(service);
+    Object.assign(service.remoteOption, { fetcher: stub });
+    try {
+      const renewal = rotate(keyOf());
+      await asked.promise;
+      expect(await owner.fetch.disconnectRemote(base)).toBe(true);
+      answered.resolve({
+        status: 200,
+        body: { access_token: "late", refresh_token: "late-refresh", expires_in: 3600 },
+      });
+      expect(await renewal).toBeNull();
+    } finally {
+      Object.assign(service.remoteOption, { fetcher });
+    }
+    expect(await owner.fetch.listRemoteConnections()).toEqual([]);
+    expect(revoked).toHaveLength(2);
+    expect(revoked.at(-1)).toBe("late-refresh");
+  });
+
   it("limits how often one account completes, disconnects or lists connections", async () => {
     const caller = await userSpec.getUserAgentWithPassword();
     for (let idx = 0; idx < 10; idx++)

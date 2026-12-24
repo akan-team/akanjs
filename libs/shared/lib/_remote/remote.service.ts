@@ -26,6 +26,7 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
   grants: memory(Map, { of: cnst.RemoteGrant }),
   authorizations: memory(Map, { of: cnst.RemoteAuthorization }),
   clients: memory(Map, { of: String }),
+  disconnected: memory(Map, { of: Boolean }),
 })) {
   readonly authorizationMinutes = 10;
   readonly grantDays = 90;
@@ -124,22 +125,15 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
   }
 
   async disconnect(account: SerAccount | null, input: string): Promise<boolean> {
-    const subjectId = this.subjectOf(account);
-    const key = RemoteService.keyOf(subjectId, this.endpointOf(input));
+    const key = RemoteService.keyOf(this.subjectOf(account), this.endpointOf(input));
+    const connected = await this.grants.get(key);
+    if (!connected) return false;
+    //? Noted before the grant is taken out: a renewal on its way that stores after that looks for this next.
+    const endedId = `${key} ${connected.connectedAt.valueOf()}`;
+    await this.disconnected.set(endedId, true, { expireAt: dayjs().add(1, "hour") });
     const grant = await this.grants.getDel(key);
-    if (!grant) return false;
-    const { fetcher, vault } = this.remoteOption;
-    const token =
-      vault.open(grant.refresh, RemoteService.sealedAt(grant, "refresh")) ||
-      vault.open(grant.access, RemoteService.sealedAt(grant, "access"));
-    if (grant.revocationEndpoint && token)
-      await RemoteOAuth.revoke(
-        fetcher,
-        grant.revocationEndpoint,
-        token,
-        this.client(grant, RemoteService.sealedAt(grant, "clientSecret")),
-      );
-    return true;
+    if (grant) await this.revoke(grant);
+    return !!grant;
   }
 
   async listConnections(account: SerAccount | null): Promise<cnst.RemoteConnection[]> {
@@ -238,8 +232,14 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
       const client = this.client(grant, RemoteService.sealedAt(grant, "clientSecret"));
       const tokens = await RemoteOAuth.refresh(fetcher, grant, { refreshToken, client });
       Object.assign(grant, this.sealed(grant, tokens, grant.refresh));
-      await this.store(grant);
-      return tokens.accessToken;
+      const isDisconnected = async () => !!(await this.disconnected.get(`${key} ${grant.connectedAt.valueOf()}`));
+      if (!(await isDisconnected())) {
+        await this.store(grant);
+        if (!(await isDisconnected())) return tokens.accessToken;
+        await this.grants.delete(key);
+      }
+      await this.revoke(grant);
+      return null;
     } catch (error) {
       //? Only a refusal ends the connection: a remote that is down for a minute keeps its grant.
       if (!(error instanceof RemoteError) || error.code !== "remoteOAuth") throw error;
@@ -251,6 +251,16 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
       if (renewedAccess) return renewedAccess;
       return await this.drop(key, grant, error.message);
     }
+  }
+
+  private async revoke(grant: cnst.RemoteGrant) {
+    const { fetcher, vault } = this.remoteOption;
+    const token =
+      vault.open(grant.refresh, RemoteService.sealedAt(grant, "refresh")) ||
+      vault.open(grant.access, RemoteService.sealedAt(grant, "access"));
+    if (!grant.revocationEndpoint || !token) return;
+    const client = this.client(grant, RemoteService.sealedAt(grant, "clientSecret"));
+    await RemoteOAuth.revoke(fetcher, grant.revocationEndpoint, token, client);
   }
 
   private async drop(key: string, grant: cnst.RemoteGrant, reason: string): Promise<string | null> {
