@@ -1,6 +1,7 @@
 import { type BaseEnv, type Cls, INJECT_META, LIBS_REMOVE_HOOK, type PromiseOrObject } from "akanjs/base";
 import { applyMixins, Logger, lowerlize, modelNames, moduleNames } from "akanjs/common";
 import type { DatabaseModel } from "akanjs/document";
+import { ComposedFields } from "./composedFields";
 import { InjectError } from "./injectError";
 import {
   type ExtractInjectInfoObject,
@@ -152,6 +153,10 @@ export function serve(
     static [INJECT_META] = {};
     readonly logger = new Logger(this.constructor.name);
     declare readonly __database?: DatabaseAdaptor;
+    constructor() {
+      // eslint-disable-next-line no-constructor-return -- a library's class writes its fields on what this returns
+      return ComposedFields.compose(this, new.target, Service, extSrvs) as Service;
+    }
     onInit(): Promise<void> | void {
       //
     }

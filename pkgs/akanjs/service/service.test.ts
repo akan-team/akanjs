@@ -500,6 +500,89 @@ describe("adapt and serve factories", () => {
   });
 });
 
+describe("fields of a composed library service", () => {
+  class BaseLibService extends serve("serviceTestBaseLib" as const, () => ({})) {
+    #opened = 0;
+    readonly opened = new Map<string, number>();
+    label = () => "base";
+    open(id: string) {
+      this.#opened += 1;
+      this.opened.set(id, this.#opened);
+      return this.#opened;
+    }
+  }
+  class SendingService extends serve("serviceTestSending" as const, () => ({})) {
+    send() {
+      return "sent";
+    }
+  }
+  class MiddleLibService extends serve("serviceTestMiddleLib" as const, () => ({}), BaseLibService) {
+    limit = 10;
+    name = "middle";
+  }
+
+  test("reach the app's service, private ones included, and each instance has its own", () => {
+    class AppService extends serve("serviceTestFields" as const, () => ({}), MiddleLibService) {
+      name = "app";
+    }
+    const first = new AppService() as unknown as MiddleLibService & BaseLibService;
+    const second = new AppService() as unknown as MiddleLibService & BaseLibService;
+
+    expect(first).toBeInstanceOf(AppService);
+    expect([first.limit, first.name, first.label()]).toEqual([10, "app", "base"]);
+    expect([first.open("a"), first.open("b"), second.open("a")]).toEqual([1, 2, 1]);
+    expect([...first.opened]).toEqual([
+      ["a", 1],
+      ["b", 2],
+    ]);
+    expect(first.logger).toBeDefined();
+  });
+
+  test("a library reached by two others is set up once", () => {
+    class OtherLibService extends serve("serviceTestOtherLib" as const, () => ({}), BaseLibService) {}
+    class AppService extends serve("serviceTestTwoWays" as const, () => ({}), MiddleLibService, OtherLibService) {}
+
+    expect((new AppService() as unknown as BaseLibService).open("a")).toBe(1);
+  });
+
+  test("a method that overrides a library's field is the one called", () => {
+    class AppService extends serve("serviceTestOverride" as const, () => ({}), BaseLibService) {
+      label() {
+        return "app";
+      }
+    }
+
+    expect(new AppService().label()).toBe("app");
+  });
+
+  test("a member a library only declares hides neither another library's method nor the app's", () => {
+    class DeclaringService extends serve("serviceTestDeclaring" as const, () => ({})) {
+      label!: () => string;
+      send!: () => string;
+    }
+    class AppService extends serve("serviceTestDeclared" as const, () => ({}), SendingService, DeclaringService) {
+      label() {
+        return "app";
+      }
+    }
+    const app = new AppService() as unknown as DeclaringService;
+
+    expect([app.label(), app.send()]).toEqual(["app", "sent"]);
+  });
+
+  test("a service that a library's field constructs is one of its own", () => {
+    class HelperService extends serve("serviceTestHelper" as const, () => ({}), BaseLibService) {}
+    class HoldingService extends serve("serviceTestHolding" as const, () => ({})) {
+      helper = new HelperService();
+    }
+    class AppService extends serve("serviceTestHolder" as const, () => ({}), HoldingService) {}
+    const app = new AppService() as unknown as HoldingService;
+
+    expect(app.helper).toBeInstanceOf(HelperService);
+    expect(Object.is(app.helper, app)).toBe(false);
+  });
+});
+
 describe("service extension contracts", () => {
   class ParentService extends serve(testItemDatabase, ({ use }) => ({ parentUse: use<string>() })) {
     parentCallsChildMethod() {
