@@ -191,7 +191,7 @@ A mutation that reads the raw request body and the caller's IP, and a message ha
 
 **A returned `Response` is sent as is.** Serialization is skipped, which is how an endpoint declared `Any` streams a file back.
 
-**Cleanup belongs to the call that registered it.** `on("disconnect" | "unsubscribe", fn)` is scoped to the room for a `pubsub` and to the socket for a `message`. Register both when it must run either way.
+**Cleanup belongs to the call that registered it.** `on("disconnect" | "unsubscribe", fn)` is scoped to the room for a `pubsub` and to the socket for a `message`. Register both when it must run either way, and pass a key third, `on("disconnect", fn, wallpadId)`, when a later call should replace it.
 
 **`socketId` names a connection, not a caller.** Key per-user state on the account, and never mint an id of your own.
 

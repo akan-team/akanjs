@@ -1912,15 +1912,16 @@ export declare class WebSocketExecutionContext<Appended = unknown> {
     data: unknown[];
     roomId: string;
     eventType: WebSocketEventType;
-    onDisconnect: Set<() => PromiseOrObject<void>>;
-    onUnsubscribe: Set<() => PromiseOrObject<void>>;
-    constructor(wsReq: WebSocketRequest);
+    cleanups: WsCleanups;
+    constructor(wsReq: WebSocketRequest, endpointKey?: string);
     getArgs(endpointInfo: EndpointInfo): Promise<unknown[]>;
     readArgs(endpointInfo: EndpointInfo): Promise<unknown[]>;
     parseArg(arg: ArgInfo, raw: unknown): unknown;
     makeResponse(result: unknown, endpointInfo: EndpointInfo): Response;
-    on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
+    on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>, key?: string) => void;
     off: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
+    get onDisconnect(): Set<() => PromiseOrObject<void>>;
+    get onUnsubscribe(): Set<() => PromiseOrObject<void>>;
     succeed(before: WebSocketExecutionContext): void;
 }
 
@@ -1983,7 +1984,7 @@ export declare class Ws implements InternalArg {
         }>;
         socketId: string;
         subscribe: boolean;
-        on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
+        on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>, key?: string) => void;
         off: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
     };
 }
@@ -3042,4 +3043,18 @@ interface WebSocketRequest {
 type WindowBudget = Omit<ResolvedBudget, "by">;
 
 type WsArg = ReturnType<Ws["getArg"]>;
+
+type WsCleanup = () => PromiseOrObject<void>;
+
+type WsCleanupEvent = "disconnect" | "unsubscribe";
+
+declare class WsCleanups {
+    static readonly max = 10000;
+    readonly disconnect: Set<WsCleanup>;
+    readonly unsubscribe: Set<WsCleanup>;
+    get size(): number;
+    add(event: WsCleanupEvent, handler: WsCleanup, key?: string): void;
+    delete(event: WsCleanupEvent, handler: WsCleanup): void;
+    adopt(later: WsCleanups): this;
+}
 ```

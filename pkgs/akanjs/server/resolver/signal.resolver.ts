@@ -1,4 +1,4 @@
-import { AkanError, Any, type BackendEnv, Binary, INTERNAL_META, type PromiseOrObject, SLICE_META } from "akanjs/base";
+import { AkanError, Any, type BackendEnv, Binary, INTERNAL_META, SLICE_META } from "akanjs/base";
 import { sliceNames } from "akanjs/common";
 import { serialize } from "akanjs/constant";
 import { DictionaryRegistry } from "akanjs/dictionary";
@@ -8,6 +8,7 @@ import type {
   InjectRegistry,
   LiveChange,
   LiveRegistry,
+  LiveRoomTarget,
   WebsocketAdaptor,
 } from "akanjs/service";
 import type { Endpoint, EndpointCls } from "../../signal/endpoint";
@@ -26,6 +27,7 @@ import type { SliceCls } from "../../signal/slice";
 import type { SliceInfo } from "../../signal/sliceInfo";
 import type { LiveEventPayload, WebsocketMessageData, WebsocketSubscribeAck } from "../../signal/types";
 import type { WebSocketExecutionContext } from "../../signal/webSocketExecutionContext";
+import { type WsCleanup, type WsCleanupEvent, WsCleanups } from "../../signal/wsCleanups";
 import { MachineToken } from "../machine/machineToken";
 import { endpointRequests } from "../metrics/requestMetrics";
 import type { HttpRoutes, LocalPublish, SignalRoutes, WebsocketRoutes } from "../routeTypes";
@@ -37,16 +39,17 @@ import { LiveReads } from "./liveReads";
 import { PendingSubscribes } from "./PendingSubscribes";
 import { RoomAdmission } from "./roomAdmission";
 import { ScheduleResolver, type ServerMode } from "./scheduleResolver";
+import { SendOrder } from "./sendOrder";
 import { signalResolverLogger } from "./signalResolverLogger";
 import { SliceResolver } from "./sliceResolver";
 import { websocketOf } from "./websocketOf";
 
 type LiveChangeListener = (doc: unknown, type: unknown, previous?: unknown) => void;
-type LiveRoute = (next: Record<string, unknown>, previous?: Record<string, unknown>) => Promise<LiveDelivery[]>;
-interface LiveDelivery {
-  roomId: string;
-  payload: LiveEventPayload;
-}
+type LiveRoute = (
+  next: Record<string, unknown>,
+  previous?: Record<string, unknown>,
+  tellOthers?: (roomId: string, payload: LiveEventPayload) => void,
+) => Promise<void>;
 type HttpMethodRoutes = Record<string, (req: Bun.BunRequest) => Response | Promise<Response | undefined> | undefined>;
 
 export class SignalResolver {
@@ -107,6 +110,7 @@ export class SignalResolver {
     const endpointMeta = EndpointInfo.metaOf(serverSignalCls);
     const internalMeta = serverSignalCls[INTERNAL_META] as { [key: string]: InternalInfo };
     const websocket = websocketOf(registry);
+    const order = new SendOrder();
     Object.entries(endpointMeta).forEach(([key, endpointInfo]) => {
       if (endpointInfo.type !== "pubsub") throw invalid(`Endpoint ${key} is not a pubsub endpoint`);
       const isBinaryFrame = endpointInfo.returns.returnRef === Binary && !endpointInfo.returns.arrDepth;
@@ -119,40 +123,41 @@ export class SignalResolver {
       Object.assign(serverSignalCls.prototype, {
         [key]: async function (this: ServerSignal, ...args: any) {
           const roomArgs = args.slice(0, -1);
-          const data = args.at(-1);
-          const resolvedData = await ReturnResolver.resolveReturn(data, {
+          const roomId = RoomKey.idOfPublished(key, endpointInfo.args, roomArgs);
+          const resolving = ReturnResolver.resolveReturn(args.at(-1), {
             returnRef: endpointInfo.returns.returnRef,
             arrDepth: endpointInfo.returns.arrDepth,
             registry,
             live,
           });
-          const roomId = RoomKey.idOfPublished(key, endpointInfo.args, roomArgs);
-          if (isBinaryFrame) {
-            const bytes = Binary._parse(resolvedData as Uint8Array) as Uint8Array;
-            websocket.publish(roomId, bytes, { coalesce: SignalResolver.coalescesRoom(roomId) });
-            SignalResolver.#localPublish(roomId, bytes);
-            return;
-          }
-          if (resolvedData === null || resolvedData === undefined) {
-            if (!endpointInfo.returns.nullable && endpointInfo.returns.returnRef !== Any)
-              throw invalid(
-                `pubsub ${key} published ${resolvedData}, but its return is not nullable: publish a value, or declare { nullable: true } and publish null`,
-              );
-            websocket.publish(roomId, null);
-            SignalResolver.#localPublish(roomId, null);
-            return;
-          }
-          const serializedData = serializeFn(resolvedData) as object | object[] | null;
-          if (serializedData === null || serializedData === undefined) {
-            this.logger.warn(`Failed to serialize data for ${key}`);
-            return;
-          }
-          if (!warnedRawBytes && ArrayBuffer.isView(serializedData)) {
-            warnedRawBytes = true;
-            this.logger.warn(`${key} publishes bytes but does not return Binary; declare pubsub(Binary) instead.`);
-          }
-          websocket.publish(roomId, serializedData);
-          SignalResolver.#localPublish(roomId, serializedData);
+          await order.send(roomId, resolving, (resolvedData) => {
+            if (isBinaryFrame) {
+              const bytes = Binary._parse(resolvedData as Uint8Array) as Uint8Array;
+              websocket.publish(roomId, bytes, { coalesce: SignalResolver.coalescesRoom(roomId) });
+              SignalResolver.#localPublish(roomId, bytes);
+              return;
+            }
+            if (resolvedData === null || resolvedData === undefined) {
+              if (!endpointInfo.returns.nullable && endpointInfo.returns.returnRef !== Any)
+                throw invalid(
+                  `pubsub ${key} published ${resolvedData}, but its return is not nullable: publish a value, or declare { nullable: true } and publish null`,
+                );
+              websocket.publish(roomId, null);
+              SignalResolver.#localPublish(roomId, null);
+              return;
+            }
+            const serializedData = serializeFn(resolvedData) as object | object[] | null;
+            if (serializedData === null || serializedData === undefined) {
+              this.logger.warn(`Failed to serialize data for ${key}`);
+              return;
+            }
+            if (!warnedRawBytes && ArrayBuffer.isView(serializedData)) {
+              warnedRawBytes = true;
+              this.logger.warn(`${key} publishes bytes but does not return Binary; declare pubsub(Binary) instead.`);
+            }
+            websocket.publish(roomId, serializedData);
+            SignalResolver.#localPublish(roomId, serializedData);
+          });
         },
       });
     });
@@ -193,28 +198,39 @@ export class SignalResolver {
     const store = service.__databaseModel.__store;
     LiveReads.track(live, refName, service, store);
     const websocket = websocketOf(registry);
-    const route: LiveRoute = async (next, previous) => {
+    const order = new SendOrder();
+    const route: LiveRoute = async (next, previous, tellOthers) => {
       const targets = live.syncHub.route(refName, next, previous);
-      if (!targets.length) return [];
+      if (!targets.length) return;
       const id = String(next.id);
       const needsLight = targets.some((target) => !target.invalidate && target.payload === "light");
       // `resolveReturn`, not `mask`: a page renders this, and `mask` would also drop `visual` fields.
-      const light = needsLight
-        ? ((await ReturnResolver.resolveReturn(next, {
-            returnRef: cnst.light,
-            arrDepth: 0,
-            registry,
-            live,
-          })) as object)
-        : null;
-      const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
-      return targets.map((target) => {
-        const payload: LiveEventPayload = target.invalidate
-          ? { op: "invalidate", id }
-          : { op: target.op, id, light: target.payload === "light" ? lightData : null };
-        SignalResolver.#localPublish(target.roomId, payload);
-        return { roomId: target.roomId, payload };
-      });
+      const resolving = needsLight
+        ? ReturnResolver.resolveReturn(next, { returnRef: cnst.light, arrDepth: 0, registry, live })
+        : Promise.resolve(null);
+      const tell = (payloadOf: (target: LiveRoomTarget) => LiveEventPayload) => {
+        for (const target of targets) {
+          const payload = payloadOf(target);
+          SignalResolver.#localPublish(target.roomId, payload);
+          tellOthers?.(target.roomId, payload);
+        }
+      };
+      await order.send(
+        id,
+        resolving,
+        (light) => {
+          const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
+          tell(({ invalidate, op, payload }) =>
+            invalidate ? { op: "invalidate", id } : { op, id, light: payload === "light" ? lightData : null },
+          );
+        },
+        () => {
+          SignalResolver.logger.warn(
+            `The light ${refName} ${id} has been resolving for ten seconds with later writes of it waiting, so the lists that show it are read again instead.`,
+          );
+          tell(() => ({ op: "invalidate", id }));
+        },
+      );
     };
     SignalResolver.#liveRoutes.set(refName, { store, route });
     const publish = async (next: Record<string, unknown>, previous?: Record<string, unknown>) => {
@@ -223,9 +239,11 @@ export class SignalResolver {
         next: store.serialize(next),
         previous: previous ? store.serialize(previous) : undefined,
       });
-      const delivered = await route(next, previous);
       // Without publishChange, per-room events reach another server only for rooms this server also holds.
-      if (!websocket.publishChange) for (const { roomId, payload } of delivered) websocket.publish(roomId, payload);
+      const tellOthers = websocket.publishChange
+        ? undefined
+        : (roomId: string, payload: LiveEventPayload) => websocket.publish(roomId, payload);
+      await route(next, previous, tellOthers);
     };
     // Fire and forget: the write has already committed, and an unreachable subscriber must not fail it.
     const listener: LiveChangeListener = (doc, _type, previous) => {
@@ -255,29 +273,39 @@ export class SignalResolver {
     Bun.ServerWebSocket<unknown>,
     Map<string, SignalContext<WebSocketExecutionContext>>
   >();
-  // A message context is dropped once it answers, so one that registered `ws.on(...)` is kept here or never runs it.
-  static #liveWsMessageCtx = new WeakMap<Bun.ServerWebSocket<unknown>, Set<SignalContext<WebSocketExecutionContext>>>();
-  static async #retainWsContext(ws: Bun.ServerWebSocket<unknown>, context: SignalContext<WebSocketExecutionContext>) {
+  //? The handlers alone, as the rest of a message's context would wait for the close with them.
+  static #messageCleanups = new WeakMap<Bun.ServerWebSocket<unknown>, WsCleanups>();
+  static async #keepCleanups(ws: Bun.ServerWebSocket<unknown>, context: SignalContext<WebSocketExecutionContext>) {
     const wsCtx = context.getWebSocketContext();
-    if (!wsCtx.onDisconnect.size && !wsCtx.onUnsubscribe.size) return;
+    if (!wsCtx.cleanups.size) return;
     if (SignalResolver.#closedWs.has(ws))
       return await SignalResolver.#runLifecycleHandlers([context], ["unsubscribe", "disconnect"]);
-    const contexts = SignalResolver.#liveWsMessageCtx.get(ws) ?? new Set<SignalContext<WebSocketExecutionContext>>();
-    contexts.add(context);
-    SignalResolver.#liveWsMessageCtx.set(ws, contexts);
+    const kept = SignalResolver.#messageCleanups.get(ws) ?? new WsCleanups();
+    wsCtx.cleanups = kept.adopt(wsCtx.cleanups);
+    SignalResolver.#messageCleanups.set(ws, kept);
+    SignalResolver.#limitCleanups(ws, context);
+  }
+  //? Closed rather than refused: every cleanup held runs, and the client comes back on a socket that holds none.
+  static #limitCleanups(ws: Bun.ServerWebSocket<unknown>, context: SignalContext<WebSocketExecutionContext>) {
+    if (context.getWebSocketContext().cleanups.size <= WsCleanups.max) return;
+    SignalResolver.logger.warn(
+      `"${context.key}" left more than ${WsCleanups.max} cleanups on one socket, so it was closed and they run now. Name a key, ws.on(event, handler, key), for one that replaces the one before it.`,
+    );
+    ws.close(1013, "too many cleanups");
   }
   // allSettled: a throwing app handler must not skip `unregisterSocket`, which would leak Redis room membership.
   // A Set, so a handler registered for both unsubscribe and disconnect runs once on close.
   static async #runLifecycleHandlers(
-    contexts: Iterable<SignalContext<WebSocketExecutionContext>>,
-    events: ("unsubscribe" | "disconnect")[],
+    contexts: SignalContext<WebSocketExecutionContext>[],
+    events: WsCleanupEvent[],
+    kept?: WsCleanups,
   ) {
-    const handlers = new Set<() => PromiseOrObject<void>>();
-    for (const event of events)
-      for (const context of contexts) {
-        const wsCtx = context.getWebSocketContext();
-        for (const handler of event === "disconnect" ? wsCtx.onDisconnect : wsCtx.onUnsubscribe) handlers.add(handler);
-      }
+    const handlers = new Set<WsCleanup>();
+    for (const event of events) {
+      for (const context of contexts)
+        for (const handler of context.getWebSocketContext().cleanups[event]) handlers.add(handler);
+      for (const handler of kept?.[event] ?? []) handlers.add(handler);
+    }
     if (!handlers.size) return;
     const results = await Promise.allSettled([...handlers].map(async (handler) => await handler()));
     for (const result of results)
@@ -388,6 +416,7 @@ export class SignalResolver {
                   const roomCtxMap = SignalResolver.#liveWsPubsubRoomCtx.get(ws) ?? new Map();
                   RoomAdmission.admit(ws, roomCtxMap, roomId, context, { live, query, rejoin: !!request?.rejoin });
                   SignalResolver.#liveWsPubsubRoomCtx.set(ws, roomCtxMap);
+                  SignalResolver.#limitCleanups(ws, context as SignalContext<WebSocketExecutionContext>);
                   //? A binary frame goes out unnumbered, so a binary room acks no cursor and its resubscribe resyncs.
                   const isBinaryRoom = endpointInfo.returns.returnRef === Binary && !endpointInfo.returns.arrDepth;
                   const replay = isBinaryRoom ? null : SignalResolver.#roomReplay;
@@ -431,7 +460,7 @@ export class SignalResolver {
                   { endpointInfo, adaptor: endpoint, registry, env, live, middleware },
                 ).init();
                 const result = (await context.exec()) as object | object[];
-                await SignalResolver.#retainWsContext(ws, context as SignalContext<WebSocketExecutionContext>);
+                await SignalResolver.#keepCleanups(ws, context as SignalContext<WebSocketExecutionContext>);
                 const messageData: WebsocketMessageData = { type: "msg", key, data: result };
                 return messageData;
               }),
@@ -611,12 +640,13 @@ export class SignalResolver {
   static async handleWsClose(ws: Bun.ServerWebSocket<any>, registry: InjectRegistry, live?: LiveRegistry) {
     SignalResolver.#closedWs.add(ws);
     const roomCtxMap = SignalResolver.#liveWsPubsubRoomCtx.get(ws);
-    const contexts = [...(roomCtxMap?.values() ?? []), ...(SignalResolver.#liveWsMessageCtx.get(ws) ?? [])];
+    const rooms = [...(roomCtxMap?.values() ?? [])];
+    const kept = SignalResolver.#messageCleanups.get(ws);
     //? Before the cleanup is awaited, so an unsubscribe or an auth recheck still running finds no room left to leave.
     SignalResolver.#liveWsPubsubRoomCtx.delete(ws);
     RoomAdmission.release(ws, roomCtxMap?.keys() ?? []);
-    SignalResolver.#liveWsMessageCtx.delete(ws);
-    await SignalResolver.#runLifecycleHandlers(contexts, ["unsubscribe", "disconnect"]);
+    SignalResolver.#messageCleanups.delete(ws);
+    await SignalResolver.#runLifecycleHandlers(rooms, ["unsubscribe", "disconnect"], kept);
     // The routing table must hear about a close too: a room nobody is in still costs an evaluation on every write.
     for (const roomId of roomCtxMap?.keys() ?? []) SignalResolver.#leaveRoom(roomId, live);
 

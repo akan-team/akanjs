@@ -211,6 +211,8 @@ Use
 
 **Endpoint cache is for shared answers only.** It works on a `query` with no internal argument such as `.with(Self)`. The lookup runs after the guards, so a hit reaches only a caller they admitted.
 
+**Give a cached public query with free arguments a `rateLimit`.** Each set of arguments is stored on its own. One endpoint stores up to 1 GiB within its `cache` time and 16 MiB an answer; past that it answers uncached and logs it. `AKAN_ENDPOINT_CACHE_MAX_BYTES` and `AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES` change both.
+
 Tips
 
 **Start with a short TTL.** Lengthen it once the behavior is stable.

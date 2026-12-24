@@ -103,6 +103,8 @@ Declare `.live()` on the slice that feeds the list:
 
 **The order holds.** A row whose sorted value changed moves to its new place, and one from a later page comes in when it belongs above the last row shown.
 
+**The last write shows.** Changes to one document arrive in the order its writes finished on a server. When two servers write it at almost the same time, either may show until its next write or read.
+
 **Query-level writes are not seen.** `update<Filter>`, `remove<Filter>`, `updateById` and `removeById` fire no hooks, so they never reach a live list.
 
 **The room uses the slice's guards.** A live room delivers the same rows the list would, so name the guards on `init()`.

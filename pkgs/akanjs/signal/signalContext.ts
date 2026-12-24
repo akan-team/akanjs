@@ -81,7 +81,7 @@ export class SignalContext<
     this.endpointInfo = endpointInfo;
     if (ctx) this.ctx = ctx;
     else if (this.transport === "http") this.ctx = new HttpExecutionContext(reqOrWsReq as Bun.BunRequest) as Ctx;
-    else this.ctx = new WebSocketExecutionContext(reqOrWsReq as WebSocketRequest) as Ctx;
+    else this.ctx = new WebSocketExecutionContext(reqOrWsReq as WebSocketRequest, key) as Ctx;
     this.adaptor = adaptor;
     this.#registry = registry;
     this.#env = env;

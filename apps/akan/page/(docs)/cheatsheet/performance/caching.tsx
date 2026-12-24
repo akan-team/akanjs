@@ -838,6 +838,32 @@ keys() · entries() · forEach(fn)`,
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Give a cached public query with free arguments a <code>rateLimit</code>.
+                      </strong>{" "}
+                      Each set of arguments is stored on its own. One endpoint stores up to 1 GiB within its{" "}
+                      <code>cache</code> time and 16 MiB an answer; past that it answers uncached and logs it.{" "}
+                      <code>AKAN_ENDPOINT_CACHE_MAX_BYTES</code> and <code>AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES</code>{" "}
+                      change both.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        인자를 자유롭게 받는 공개 query를 캐시한다면 <code>rateLimit</code>도 선언하세요.
+                      </strong>{" "}
+                      인자 조합마다 답이 따로 저장됩니다. endpoint 하나는 <code>cache</code> 시간 동안 1 GiB까지, 답
+                      하나는 16 MiB까지 저장하며, 넘으면 캐시 없이 답하고 로그를 남깁니다.{" "}
+                      <code>AKAN_ENDPOINT_CACHE_MAX_BYTES</code>와 <code>AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES</code>로
+                      바꿉니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>

@@ -49,7 +49,8 @@ export class Ip implements InternalArg<string | null> {
 
 /**
  * `socketId` is the one minted at the handshake — never mint your own, it would not match the room bookkeeping.
- * `on`/`off` register cleanup for unsubscribe or socket close.
+ * `on`/`off` register cleanup for unsubscribe or socket close. A `key` as the third argument of `on` replaces what this
+ * endpoint registered under it before, on the same room or, for a `message`, on the same socket.
  */
 export class Ws implements InternalArg {
   getArg(context: SignalContext) {

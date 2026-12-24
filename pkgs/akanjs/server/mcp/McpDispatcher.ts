@@ -92,7 +92,7 @@ export class McpDispatcher {
       // the server does not forward (a denied file grant), or a vendor SDK's 403 that HTTP answers 500, is a tool error.
       const refusal = (status === 401 || status === 403) && isGuardRefusal(error);
       if (refusal && !req.headers.get("authorization")) throw new McpAuthRequiredError();
-      const failure = McpDispatcher.#failure(this.#message(error, status, exposed.refName), {
+      const failure = McpDispatcher.#failure(this.#message(error, status, exposed), {
         code: SignalFailure.codeOf(error, status),
         statusCode: status || 500,
       });
@@ -115,7 +115,7 @@ export class McpDispatcher {
       return images ? { images } : { error: "The server failed to complete this request.", code: crashed };
     } catch (error) {
       const status = McpDispatcher.#statusOf(error);
-      return { error: this.#message(error, status, exposed.refName), code: SignalFailure.codeOf(error, status) };
+      return { error: this.#message(error, status, exposed), code: SignalFailure.codeOf(error, status) };
     }
   }
 
@@ -208,7 +208,7 @@ export class McpDispatcher {
     return endpoints;
   }
 
-  #message(error: unknown, status: number | undefined, refName: string): string {
+  #message(error: unknown, status: number | undefined, { refName, endpoint }: McpExposedEndpoint): string {
     // Restated here, not at the throw site: internal callers match on its `No Document (x): <id>` wording.
     if (error instanceof NoDocumentError) return `No ${refName} found for the arguments given.`;
     if (status && status < 500) {
@@ -227,7 +227,10 @@ export class McpDispatcher {
     // Security: logged in full, answered flat — what an agent quotes back is what an attacker would read.
     if (!SignalContext.wasReported(error))
       McpDispatcher.logger.error(`MCP call failed: ${error instanceof Error ? (error.stack ?? error.message) : error}`);
-    return "The server failed to complete this request.";
+    if (status !== 504) return "The server failed to complete this request.";
+    //? The deadline ends the wait, not the handler: told that a write failed, a model makes it twice.
+    const unfinished = " It may still finish on the server, so read what it changes before you call it again.";
+    return `This request ran out of time before it was answered.${endpoint.type === "mutation" ? unfinished : ""}`;
   }
 
   // No status reads as a crash. Security: the status HTTP answers with, so a vendor client's own 4xx error, which is

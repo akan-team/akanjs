@@ -898,14 +898,17 @@ export class WallpadEndpoint extends endpoint(srv.wallpad, ({ mutation, message 
                     <span>
                       <strong>Cleanup belongs to the call that registered it.</strong>{" "}
                       <code>on("disconnect" | "unsubscribe", fn)</code> is scoped to the room for a <code>pubsub</code>{" "}
-                      and to the socket for a <code>message</code>. Register both when it must run either way.
+                      and to the socket for a <code>message</code>. Register both when it must run either way, and pass
+                      a key third, <code>on("disconnect", fn, wallpadId)</code>, when a later call should replace it.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>정리 함수는 등록한 호출의 범위를 따릅니다.</strong>{" "}
                       <code>on("disconnect" | "unsubscribe", fn)</code>은 <code>pubsub</code>에서는 room에,{" "}
-                      <code>message</code>에서는 소켓에 묶입니다. 어느 쪽이든 실행돼야 하면 둘 다 등록하세요.
+                      <code>message</code>에서는 소켓에 묶입니다. 어느 쪽이든 실행돼야 하면 둘 다 등록하고, 나중 호출이
+                      앞의 것을 대신해야 하면 <code>on("disconnect", fn, wallpadId)</code>처럼 세 번째 인자로 key를
+                      주세요.
                     </span>
                   ),
                 })}
