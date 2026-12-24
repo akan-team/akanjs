@@ -115,6 +115,12 @@ describe.if(ConformanceEnv.has("postgres away", "postgres"))("a Postgres that go
     expect(DatabaseUnavailableError.is(await failure, "databaseUnreachable")).toBe(true);
     await Bun.sleep(50);
     expect(await stored()).toEqual([]);
+    //? Postgres sees the cut only once the sleep is over, and an index build waits for the transaction until then.
+    await direct.database
+      .getConnection()
+      .execute(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND query LIKE '%pg_sleep(5)%'`,
+      );
   });
 
   test("tells a write whose answer never came apart from one that was never sent", async () => {
