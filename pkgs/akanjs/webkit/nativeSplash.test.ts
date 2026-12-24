@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import type { Location, RouteRender } from "akanjs/client";
+import { until } from "../test/until";
 import { CsrPageReadiness } from "./csrPageReadiness";
 
 let hides = 0;
@@ -76,8 +77,7 @@ describe("NativeSplash", () => {
     expect(hides).toBe(0);
 
     CsrPageReadiness.report("first-1", "layout", false);
-    await Bun.sleep(20);
-    expect(hides).toBe(1);
+    await until(() => hides === 1);
 
     CsrPageReadiness.report("next-1", "page", false);
     NativeSplash.hideOnceDrawn(asyncPage("next-1"));

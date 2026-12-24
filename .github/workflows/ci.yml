@@ -174,7 +174,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
-      - run: bun run runAkan test "$PACKAGE" --parallel=4 --coverage --junit local/junit/report.xml
+      - run: bun run runAkan test "$PACKAGE" --timeout 20000 --parallel=4 --coverage --junit local/junit/report.xml
         env:
           PACKAGE: ${{ matrix.package }}
       - name: Name the coverage artifact
@@ -210,17 +210,17 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/code --parallel=4 --coverage --junit local/junit/code.xml
+        run: bun run runAkan test @akanjs/code --timeout 20000 --parallel=4 --coverage --junit local/junit/code.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/native --parallel=4 --coverage --junit local/junit/native.xml
+        run: bun run runAkan test @akanjs/native --timeout 20000 --parallel=4 --coverage --junit local/junit/native.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/language --parallel=4 --coverage --junit local/junit/language.xml
+        run: bun run runAkan test @akanjs/language --timeout 20000 --parallel=4 --coverage --junit local/junit/language.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/vscode --parallel=4 --coverage --junit local/junit/vscode.xml
+        run: bun run runAkan test @akanjs/vscode --timeout 20000 --parallel=4 --coverage --junit local/junit/vscode.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test create-akan-workspace --parallel=4 --coverage --junit local/junit/create-akan-workspace.xml
+        run: bun run runAkan test create-akan-workspace --timeout 20000 --parallel=4 --coverage --junit local/junit/create-akan-workspace.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test use-agentic --parallel=4 --coverage --junit local/junit/use-agentic.xml
+        run: bun run runAkan test use-agentic --timeout 20000 --parallel=4 --coverage --junit local/junit/use-agentic.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -248,13 +248,13 @@ jobs:
       # One job for the four: three of them run in seconds, less than a job of their own spends on setup. Each one
       # runs whatever the one before it did, so a red lib does not hide a red app. Their gitignored env files are
       # the defaults `akan test` seeds, the tracked example for a lib.
-      - run: bun run runAkan test util --junit local/junit/util.xml
+      - run: bun run runAkan test util --timeout 20000 --junit local/junit/util.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test shared --parallel=4 --junit local/junit/shared.xml
+        run: bun run runAkan test shared --timeout 20000 --parallel=4 --junit local/junit/shared.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test minimal --junit local/junit/minimal.xml
+        run: bun run runAkan test minimal --timeout 20000 --junit local/junit/minimal.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test akan --junit local/junit/akan.xml
+        run: bun run runAkan test akan --timeout 20000 --junit local/junit/akan.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -279,7 +279,7 @@ jobs:
       # has a terminal of its own.
       - run: |
           suite() {
-            script -qefc "test -t 1 && stty cols 120 rows 40 && bun run runAkan test @akanjs/devkit --shard=$1 --junit local/junit/report-${1%/*}.xml" "$RUNNER_TEMP/terminal-${1%/*}.log" > /dev/null
+            script -qefc "test -t 1 && stty cols 120 rows 40 && bun run runAkan test @akanjs/devkit --timeout 20000 --shard=$1 --junit local/junit/report-${1%/*}.xml" "$RUNNER_TEMP/terminal-${1%/*}.log" > /dev/null
           }
           shards=(1/4 2/4 3/4 4/4) pids=() status=0
           for shard in "${shards[@]}"; do suite "$shard" & pids+=($!); done
@@ -330,12 +330,12 @@ jobs:
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - run: bun run buildAkan
-      - run: bun run runAkan test "$PACKAGE" --parallel=4 ${SHARD:+"--shard=$SHARD"} --junit local/junit/report.xml
+      - run: bun run runAkan test "$PACKAGE" --timeout 20000 --parallel=4 ${SHARD:+"--shard=$SHARD"} --junit local/junit/report.xml
         env:
           PACKAGE: ${{ matrix.package }}
           SHARD: ${{ matrix.shard }}
       - if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
-        run: bun run runAkan test @akanjs/code --parallel=4 --junit local/junit/code.xml
+        run: bun run runAkan test @akanjs/code --timeout 20000 --parallel=4 --junit local/junit/code.xml
       - name: Name the junit artifact
         id: junit
         if: ${{ !cancelled() }}

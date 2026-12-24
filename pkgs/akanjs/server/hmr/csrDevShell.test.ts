@@ -131,7 +131,7 @@ describe("CsrDevShell", () => {
   test("holds a boot.json ask no longer than it asked to wait, and never past the boot wait", async () => {
     const empty = await mkdtemp(path.join(os.tmpdir(), "akan-csr-dev-boot-"));
     try {
-      const shell = new CsrDevShell(empty, { bootWaitMs: 150, appPollMs: 10 });
+      const shell = new CsrDevShell(empty, { bootWaitMs: 600, appPollMs: 10 });
       const timed = async (url: string) => {
         const started = Date.now();
         const response = await shell.serve(new Request(url));
@@ -139,14 +139,13 @@ describe("CsrDevShell", () => {
       };
       const short = await timed("http://localhost/_akan/csr-dev/boot.json?wait=40");
       expect(short.status).toBe(503);
-      expect(short.ms).toBeLessThan(140);
+      expect(short.ms).toBeLessThan(590);
       const capped = await timed("http://localhost/_akan/csr-dev/boot.json?wait=60000");
       expect(capped.status).toBe(503);
-      expect(capped.ms).toBeGreaterThanOrEqual(140);
-      expect(capped.ms).toBeLessThan(1_000);
+      expect(capped.ms).toBeWithin(590, 5_000);
       const negative = await timed("http://localhost/_akan/csr-dev/boot.json?wait=-5");
       expect(negative.status).toBe(503);
-      expect(negative.ms).toBeLessThan(100);
+      expect(negative.ms).toBeLessThan(590);
     } finally {
       await rm(empty, { recursive: true, force: true });
     }

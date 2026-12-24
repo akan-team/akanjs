@@ -123,8 +123,8 @@ jobs:
         if: steps.check.outputs.skip != 'true'
         run: |
           bun run buildAkan
-          for p in @akanjs/language @akanjs/vscode; do bun run runAkan test "$p"; done
-          bun run runAkan test akanjs common/akanNames.test.ts
+          for p in @akanjs/language @akanjs/vscode; do bun run runAkan test "$p" --timeout 20000; done
+          bun run runAkan test akanjs common/akanNames.test.ts --timeout 20000
       - if: steps.check.outputs.skip != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

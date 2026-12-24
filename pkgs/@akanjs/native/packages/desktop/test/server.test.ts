@@ -743,7 +743,9 @@ if (process.env.MODE === "crash") setInterval(() => existsSync(${JSON.stringify(
     };
     const tool = () => (existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0);
     const cleanup = async () => {
-      if (tool() && alive(tool())) process.kill(tool(), "SIGKILL");
+      try {
+        if (tool()) process.kill(tool(), "SIGKILL");
+      } catch {}
       await Bun.sleep(200);
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     };

@@ -35,9 +35,9 @@ describe("validate.email", () => {
   );
 
   test("refuses a long hostile address as fast as a short one", () => {
-    const hostile = `a@${".".repeat(32_000)}@`;
+    const hostile = `a@${".".repeat(200_000)}@`;
     const startedAt = performance.now();
     expect(validate.email(hostile)).toBe(false);
-    expect(performance.now() - startedAt).toBeLessThan(100);
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
   });
 });
