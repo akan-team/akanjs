@@ -111,7 +111,7 @@ export class BlobStorage
     const partPath = resolve(partDir, randomUUID());
     try {
       const written = await write(partPath);
-      await BlobStorage.#move(partPath, filePath);
+      await BlobStorage.#move(partPath, resolve(filePath));
       return written;
     } catch (error) {
       await BlobStorage.#discard(partPath);

@@ -7,7 +7,7 @@ const real = { ...fs };
 mock.module("node:fs/promises", () => ({
   ...real,
   rename: async (from: string, to: string) => {
-    if (dirname(dirname(from)) !== dirname(to)) throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
+    if (dirname(dirname(from)) !== resolve(dirname(to))) throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
     await real.rename(from, to);
   },
 }));
