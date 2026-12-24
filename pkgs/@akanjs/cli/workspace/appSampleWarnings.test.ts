@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { symlink } from "node:fs/promises";
+import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { AppExecutor } from "@akanjs/devkit/executors";
 import { Linter } from "@akanjs/devkit/lint/linter";
@@ -16,10 +16,15 @@ test("a fresh sample draws no warning, the render rules and one that reads the a
   for (const template of ["app", "appSample"])
     await workspace.applyTemplate({ basePath: "apps/myapp", template, dict, options: { libs: [] } });
   await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"), "junction");
+  //? Windows resolves the repo's relative `node_modules/@akanjs/devkit` link against the junction it is met through.
+  if (process.platform === "win32") {
+    await mkdir(path.join(root, "pkgs", "@akanjs"), { recursive: true });
+    await symlink(path.join(repoRoot, "pkgs/@akanjs/devkit"), path.join(root, "pkgs/@akanjs/devkit"), "junction");
+  }
   const { compilerOptions } = await Bun.file(path.join(repoRoot, "tsconfig.json")).json();
   const paths = Object.entries(compilerOptions.paths as Record<string, string[]>).map(([name, files]) => [
     name,
-    name.startsWith("akanjs") ? files.map((file) => path.join(repoRoot, file)) : files,
+    name.startsWith("akanjs") ? files.map((file) => path.join(repoRoot, file).replaceAll("\\", "/")) : files,
   ]);
   await writeJson(path.join(root, "tsconfig.json"), {
     compilerOptions: { ...compilerOptions, paths: Object.fromEntries(paths) },

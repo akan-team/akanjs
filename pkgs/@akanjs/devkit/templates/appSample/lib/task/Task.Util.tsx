@@ -95,7 +95,7 @@ export const Toolbox = ({ taskId, status }: ToolboxProps) => {
 };
 
 // ---- Expandable additional fields: ----
-// Both open the form in a modal; import Task from "@apps/${dict.appName}/client" for its Template.
+// Both open the form in a modal. Add Task to the client import above, for its Template.
 // Edit button:
 // interface EditProps {
 //   taskId: string;
