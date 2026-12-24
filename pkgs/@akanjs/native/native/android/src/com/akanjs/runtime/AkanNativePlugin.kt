@@ -281,6 +281,7 @@ class AkanNativePluginContext internal constructor(
         fun emit(plugin: String, event: String, data: Any?)
         fun registerFile(file: File, mime: String): JSONObject
         fun file(id: String): Pair<File, String>?
+        fun isReplay(intent: Intent): Boolean
         fun captureTarget(name: String): Pair<File, Uri>
         fun startActivityForResult(plugin: String, key: String, intent: Intent, callback: (resultCode: Int, data: Intent?) -> Unit)
         fun requestPermissions(permissions: Array<String>, callback: (granted: Map<String, Boolean>) -> Unit)
@@ -323,6 +324,12 @@ class AkanNativePluginContext internal constructor(
         if (!path.startsWith("/__akan_native/file/")) return null
         return host.file(path.removePrefix("/__akan_native/file/"))
     }
+
+    /**
+     * Whether the system hands over [intent] a second time: with an activity made again (its process ended in the
+     * background), or from Recents after the activity ended. What such an intent asks for was done before.
+     */
+    fun isReplay(intent: Intent): Boolean = host.isReplay(intent)
 
     /** A cache file plus a content:// URI other apps may write to (camera EXTRA_OUTPUT), plugins.md C4. */
     fun captureTarget(name: String): Pair<File, Uri> = host.captureTarget(name)

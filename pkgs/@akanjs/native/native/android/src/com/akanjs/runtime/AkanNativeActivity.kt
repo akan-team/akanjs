@@ -68,6 +68,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
     private val restoredResults = HashMap<Int, Pair<String, String>>()
     private val permissionResults = HashMap<Int, (Map<String, Boolean>) -> Unit>()
     private var nextRequest = 1000
+    /** The intent a restored activity came with; onNewIntent brings the others. */
+    private var restoredIntent: Intent? = null
 
     /** Read by init.js requests on the WebView's IO thread (initScript). */
     @Volatile private var currentInsets = AkanNativeInsets(0f, 0f, 0f, 0f, false, 0f)
@@ -99,6 +101,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         imeResize = shell.optString("keyboardResize", "resize") != "none" // O6-1: before the page runs
         AkanNativeExternal.extra = shell.optJSONArray("externalSchemes")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
         restorePending(savedInstanceState)
+        if (savedInstanceState != null) restoredIntent = intent
 
         // A WebView too old to parse the page shows a white screen; say what to do instead.
         val chromium = webViewMajor()
@@ -804,6 +807,9 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
     override fun registerFile(file: File, mime: String): JSONObject = bridge.registerFile(file, mime)
 
     override fun file(id: String): Pair<File, String>? = bridge.file(id)
+
+    override fun isReplay(intent: Intent): Boolean =
+        intent === restoredIntent || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
 
     override fun captureTarget(name: String): Pair<File, Uri> = AkanNativeFileProvider.target(this, name)
 
