@@ -160,6 +160,40 @@ describe("dev query-plan check", () => {
     }
   });
 
+  for (const kind of ConformanceEnv.has("list index advice", "postgres")
+    ? (["sqlite", "postgres"] as const)
+    : (["sqlite"] as const))
+    test(`the printed index of a list ends the walk over it, and is not asked for again (${kind})`, async () => {
+      const either = q.any({ tags: "t7" } as never, { ownerId: "u7" } as never);
+      const filters = [{ tags: "t7" }, { tags: "t7", ownerId: "u7" }, { tags: "all" }, either] as never[];
+      const readBy = async (schema: DocumentSchema) => {
+        const { driver, Memo } = await openStatementModel(kind, StatementPlanCheck.minRows + 200, schema);
+        try {
+          records.length = 0;
+          statementMetrics.reset();
+          statementMetrics.planCheck = new StatementPlanCheck();
+          await traced("memoByTag", async () => {
+            for (const filter of filters) {
+              await Memo.find(filter).sort({ createdAt: -1 }).limit(20);
+              await Memo.count(filter);
+            }
+          });
+          return records.map(({ message }) => message);
+        } finally {
+          await driver.close();
+        }
+      };
+      const found = await readBy(sorted());
+      const byTag = "schema.index({ removedAt: 1, tags: 1, createdAt: -1 });";
+      const byOwner = "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });";
+      expect(found.some((message) => / filter on tags(?::| and )/.test(message) && message.includes(byTag))).toBe(true);
+      expect(found.some((message) => message.includes(`${byTag} ${byOwner}`))).toBe(true);
+      const indexed = sorted()
+        .index({ removedAt: 1, tags: 1, createdAt: -1 })
+        .index({ removedAt: 1, ownerId: 1, createdAt: -1 });
+      expect(await readBy(indexed)).toEqual([]);
+    });
+
   test("says nothing of a range whose index was tried, and names the field no index serves beside it", async () => {
     const ranged = sorted().index({ removedAt: 1, score: 1 });
     const { driver, Memo } = await openStatementModel("sqlite", StatementPlanCheck.minRows + 200, ranged);

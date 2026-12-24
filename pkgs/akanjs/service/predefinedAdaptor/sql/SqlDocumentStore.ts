@@ -25,6 +25,8 @@ import { GroupedQuery } from "./GroupedQuery";
 import { LeadingNulls } from "./LeadingNulls";
 import { ListReader } from "./ListReader";
 import { ListRoutes } from "./ListRoutes";
+import { MemberReads } from "./members/MemberReads";
+import { MemberRoutes } from "./members/MemberRoutes";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";
@@ -80,6 +82,7 @@ export class SqlDocumentStore {
   readonly #groups: GroupedQuery;
   readonly #writeListeners = new Set<DocumentWriteListener>();
   readonly #lists: ListReader;
+  readonly #members: MemberReads;
   #ensured: Promise<void> | null = null;
   static readonly #logger = new Logger("SqlDocumentStore");
 
@@ -107,6 +110,7 @@ export class SqlDocumentStore {
       compiler: this.compiler,
       logger,
     });
+    const listRoutes = new ListRoutes(schema, this.compiler);
     this.#codec = new DocumentRowCodec(database, this.table, dialect, this.compiler);
     const leadingNulls = dialect.name === "postgres" ? new LeadingNulls(schema, this.compiler) : null;
     const wholeRead =
@@ -118,7 +122,7 @@ export class SqlDocumentStore {
       compiler: this.compiler,
       dialect,
       leadingNulls,
-      listRoutes: new ListRoutes(schema, this.compiler),
+      listRoutes,
       wholeRead,
     });
     this.#rows = new StoredRows(owner, this, this.#codec, logger);
@@ -135,7 +139,27 @@ export class SqlDocumentStore {
       written: (doc, previous) => this.#written({ doc, previous }),
     });
     this.#lists = new ListReader({ owner, prepare: (sql) => this.prepareStmt(sql) });
-    this.#queryWriter = new QueryWriter({ owner, store: this, dialect, scope: this.#scope, referee: this.#lists });
+    const { engine, tables } = this.#tableSchema.members;
+    this.#members = new MemberReads({
+      table: this.table,
+      dialect,
+      scope: this.#scope,
+      routes: new MemberRoutes({
+        engine,
+        lists: listRoutes,
+        isList: (path) => this.compiler.isArrayPath(path),
+        ready: () => tables.ready(),
+      }),
+      referee: this.#lists,
+    });
+    this.#queryWriter = new QueryWriter({
+      owner,
+      store: this,
+      dialect,
+      scope: this.#scope,
+      referee: this.#lists,
+      members: this.#members,
+    });
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
     this.#groups = new GroupedQuery({
       table: this.table,
@@ -154,6 +178,11 @@ export class SqlDocumentStore {
     };
     this.#ensured ??= this.owner.preparing?.(prepare) ?? prepare();
     return this.#ensured;
+  }
+
+  /** Stops what `ensure()` left running in the background; the next start goes on with it. */
+  async close() {
+    await this.#tableSchema.members.tables.close();
   }
 
   onWrite(listener: DocumentWriteListener) {
@@ -315,7 +344,7 @@ export class SqlDocumentStore {
   }
 
   async find(query?: DocumentQuery, options: FindManyOptions = {}) {
-    const list = this.#scope.listQuery(query, options);
+    const list = await this.#listOf(query, options);
     const projection = this.#codec.resolveProjection(options.select);
     if (projection) {
       const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
@@ -330,6 +359,12 @@ export class SqlDocumentStore {
       );
     }
     return this.#documentsOf(await this.#lists.read<SqliteDocumentRow>(list.star, list));
+  }
+
+  async #listOf(query: DocumentQuery | undefined, options: FindManyOptions, operation?: string) {
+    const list = this.#scope.listQuery(query, options, operation);
+    const found = await this.#members.list(query, options);
+    return found ? { ...list, ...found, race: null, deep: null } : list;
   }
 
   #documentsOf(rows: SqliteDocumentRow[]) {
@@ -348,7 +383,7 @@ export class SqlDocumentStore {
     const wire = this.#wires.take(light);
     if (!wire) return null;
     return async (query, options = {}) => {
-      const list = this.#scope.listQuery(query, options);
+      const list = await this.#listOf(query, options);
       const text = wire.textOf(await this.#lists.read<ProjectedSqliteDocumentRow>(wire.columns, list));
       if (text === null) this.#wires.rest(light);
       return text;
@@ -356,7 +391,7 @@ export class SqlDocumentStore {
   }
 
   async findIds(query?: DocumentQuery, options: Omit<FindManyOptions, "select"> = {}) {
-    const list = this.#scope.listQuery(query, options, "findIds");
+    const list = await this.#listOf(query, options, "findIds");
     const rows = await this.#lists.read<{ id: string }>(`${quoteIdent(this.table)}."id"`, list);
     return rows.map((row) => row.id);
   }
@@ -386,13 +421,15 @@ export class SqlDocumentStore {
   }
 
   async count(query?: DocumentQuery, options: DocumentScopeOptions = {}) {
-    const row = await this.#aggregate<{ count: number }>(this.#aggregates.count(query, options));
+    const found = await this.#members.matches(query, { ...options, isCount: true });
+    const row = await this.#aggregate<{ count: number }>(this.#aggregates.count(query, { ...options, found }));
     return row?.count ?? 0;
   }
 
   /** The stored numbers at `path` added up over the live rows the query matches; 0 when none. */
   async sum(path: string, query?: DocumentQuery) {
-    const row = await this.#aggregate<{ total: number | string | null }>(this.#aggregates.sum(path, query));
+    const found = await this.#members.matches(query);
+    const row = await this.#aggregate<{ total: number | string | null }>(this.#aggregates.sum(path, query, { found }));
     return Number(row?.total ?? 0);
   }
 
@@ -414,7 +451,9 @@ export class SqlDocumentStore {
     }
     if (!accumulated.length) return result;
     const row = await this.#aggregate<Record<string, number | string | null>>(
-      this.#aggregates.insight(accumulated, query),
+      this.#aggregates.insight(accumulated, query, {
+        found: await this.#members.matches(query, { isCount: AggregateQuery.onlyCounts(accumulated) }),
+      }),
     );
     accumulated.forEach(({ key }, idx) => {
       result[key] = Number(row?.[`f${idx}`] ?? 0);
@@ -423,7 +462,7 @@ export class SqlDocumentStore {
   }
 
   async group(query: DocumentQuery | undefined, options: GroupOptions): Promise<any[]> {
-    const { sql, params, rowOf } = this.#groups.group(query, options);
+    const { sql, params, rowOf } = this.#groups.group(query, options, await this.#members.matches(query));
     return (await this.prepareStmt(sql).all(...params)).map(rowOf);
   }
 

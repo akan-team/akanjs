@@ -3,6 +3,11 @@ import type { Logger } from "akanjs/common";
 import type { ConstantModel, FieldObject } from "akanjs/constant";
 import type { DatabaseModel, DocumentIndexDescriptor, DocumentSchema } from "akanjs/document";
 import { type DeclaredIndex, DeclaredIndexes } from "./DeclaredIndexes";
+import { DeclaredMembers } from "./members/DeclaredMembers";
+import { MemberTables } from "./members/MemberTables";
+import { PostgresMembers } from "./members/postgresMembers";
+import { SqliteMembers } from "./members/sqliteMembers";
+import type { MemberEngine } from "./members/types";
 import type { QueryCompiler } from "./QueryCompiler";
 import { SearchScope } from "./search/scope";
 import type { DocumentDatabaseOwner, PrunedIndex, SqlDialect, UndeclaredIndex } from "./types";
@@ -27,6 +32,8 @@ export interface SqlTableSchemaOptions {
 }
 
 export class SqlTableSchema {
+  /** The side tables that find the rows whose list holds an element. */
+  readonly members: { engine: MemberEngine; tables: MemberTables };
   readonly #owner: DocumentDatabaseOwner;
   readonly #table: string;
   readonly #schema: DocumentSchema;
@@ -46,6 +53,20 @@ export class SqlTableSchema {
     this.#dialect = dialect;
     this.#declared = new DeclaredIndexes({ table, schema, dialect, compiler });
     this.#logger = logger;
+    const engine =
+      dialect.name === "postgres" ? new PostgresMembers(() => owner.schemaName?.() ?? "public") : new SqliteMembers();
+    const members = new DeclaredMembers({
+      table,
+      schema,
+      dialect,
+      compiler,
+      engine,
+      predicateOf: (index) => this.#declared.predicateOf(index),
+    });
+    this.members = {
+      engine,
+      tables: new MemberTables({ owner, table, dialect, engine, declared: members, logger }),
+    };
   }
 
   // One shared run: two concurrent `CREATE TABLE IF NOT EXISTS` on one name are a duplicate-key error in Postgres.
@@ -56,6 +77,7 @@ export class SqlTableSchema {
 
   async #ensure() {
     const declared = await this.#declared.read();
+    await this.members.tables.read();
     for (const index of this.#schema.indexes) if (!DeclaredIndexes.builds(index)) this.#warnUnbuilt(index);
     const createSchema = async () => {
       const db = this.#owner.getConnection();
@@ -102,6 +124,7 @@ export class SqlTableSchema {
       for (const index of stale)
         if (index.exists) kept.push(index);
         else await this.#owner.deleteMeta(index.metaKey);
+      await this.members.tables.make();
       return { concurrent, kept };
     };
     const { concurrent, kept } = this.#owner.lockSchema
@@ -111,14 +134,17 @@ export class SqlTableSchema {
       await this.#owner.buildIndexConcurrently?.({ name, next, create: (target) => create(target, true), replace });
       await this.#owner.setMeta(metaKey, hash);
     }
-    for (const index of kept) this.#warnUndeclared(index);
+    await this.members.tables.fill();
+    for (const index of [...kept, ...(await this.members.tables.undeclared())]) this.#warnUndeclared(index);
     await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
   }
 
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {
     await this.ensure();
     const { stale } = await this.#reconcileIndexes(await this.#declared.read());
-    return stale.filter(({ exists }) => exists).map(({ name, unique }) => ({ table: this.#table, name, unique }));
+    return [...stale.filter(({ exists }) => exists), ...(await this.members.tables.undeclared())].map(
+      ({ name, unique }) => ({ table: this.#table, name, unique }),
+    );
   }
 
   async pruneUndeclaredIndexes(): Promise<PrunedIndex[]> {
@@ -130,7 +156,7 @@ export class SqlTableSchema {
     for (const index of stale)
       if (index.exists) pruned.push(await this.#dropStaleIndex(index));
       else await this.#owner.deleteMeta(index.metaKey);
-    return pruned;
+    return [...pruned, ...(await this.members.tables.prune())];
   }
 
   #searchScope() {
@@ -214,17 +240,19 @@ export class SqlTableSchema {
       return index;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.#logger.warn(`Index ${name} on ${this.#table} is no longer declared, and dropping it failed: ${message}`);
+      this.#logger.warn(
+        `Index ${name} on ${this.#table} is no longer built by a declaration, and dropping it failed: ${message}`,
+      );
       return { ...index, error: message };
     }
   }
 
-  #warnUndeclared({ name, unique }: StaleIndex) {
+  #warnUndeclared({ name, unique }: Pick<StaleIndex, "name" | "unique">) {
     const prune = "`akan migrate <app> prune-indexes` (`bun main.js ops migrate prune-indexes` in a built image)";
     this.#logger.warn(
       unique
         ? `Unique index ${name} on ${this.#table} is no longer declared but still refuses a duplicate of its key, so a write this release allows can fail; once no instance runs an earlier release, drop it with ${prune}`
-        : `Index ${name} on ${this.#table} is no longer declared and is kept for any instance still running an earlier release; once none does, drop it with ${prune}`,
+        : `Index ${name} on ${this.#table} is no longer built by a declaration and is kept for any instance still running an earlier release; once none does, drop it with ${prune}`,
     );
   }
 

@@ -262,6 +262,8 @@ export interface DocumentDatabaseOwner {
   /** Runs what prepares a table at boot, whose writes wait far longer than a request's for another process's. */
   preparing?<T>(run: () => Promise<T>): Promise<T>;
   hasTable?(table: string): Promise<boolean>;
+  /** The schema the tables are in, where the database has several. */
+  schemaName?(): string;
   /** Whether `sql` is answered from an index alone, in the index's own order, without reading one stored row. */
   readsIndexOnly?(sql: string): Promise<boolean>;
   /** Whether `sql` reads one table, through an index that narrows it by more than whether a row is live. */

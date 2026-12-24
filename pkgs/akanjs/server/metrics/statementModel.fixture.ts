@@ -10,6 +10,7 @@ class StatInput extends via((f) => ({
   title: f(String, { default: "" }),
   ownerId: f(String, { default: "" }),
   score: f(Int, { default: 0 }),
+  tags: f([String]),
 })) {}
 class StatObject extends via(StatInput, () => ({})) {}
 class StatLight extends via(StatObject, ["title"] as const, () => ({})) {}
@@ -55,7 +56,12 @@ export const openStatementModel = async (
   await store.ensure();
   const created = rows
     ? await store.createMany(
-        Array.from({ length: rows }, (_, idx) => ({ title: `memo ${idx}`, ownerId: `u${idx % 40}`, score: idx })),
+        Array.from({ length: rows }, (_, idx) => ({
+          title: `memo ${idx}`,
+          ownerId: `u${idx % 40}`,
+          score: idx,
+          tags: [`t${idx % 60}`, "all"],
+        })),
       )
     : [];
   const noHook = (() => () => undefined) as never;

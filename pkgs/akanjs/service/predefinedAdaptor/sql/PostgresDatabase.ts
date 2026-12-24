@@ -315,6 +315,10 @@ export class PostgresDatabase
     return await turn;
   }
 
+  schemaName() {
+    return this.#schema;
+  }
+
   async hasTable(table: string) {
     const row = await this.getConnection()
       .prepare(`SELECT to_regclass($1) IS NOT NULL AS "exists"`)
