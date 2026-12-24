@@ -131,7 +131,7 @@ jobs:
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -162,6 +162,11 @@ jobs:
       - run: bun run release:typecheck-consumer
       - name: Build the editor extension
         run: DIST_DIR="$RUNNER_TEMP/akan-vscode" bun pkgs/@akanjs/vscode/build.ts
+      # Last, for it writes the versions it publishes into the manifests. The suites it can run first are jobs of their own.
+      - name: Install the packages from a registry, create a workspace and build its app
+        run: bun run akan smoke-registry --test=false --tag=rc --registry=http://127.0.0.1:4873
+      - name: Start that app and ask it for its first page
+        run: bun infra/test/runBuiltApp.ts .akan/e2e/akan-local-smoke/dist/apps/demo /
 
   test:
     name: Test (${{ matrix.package }})
@@ -411,6 +416,9 @@ jobs:
       - name: Bundle size
         if: ${{ !cancelled() }}
         run: bun run testGates --only=bundle
+      - name: Start the build and ask it for two pages
+        if: ${{ !cancelled() }}
+        run: bun infra/test/runBuiltApp.ts dist/apps/minimal / /en/explore
       - if: ${{ !cancelled() }}
         run: bun run runAkan build akan --fast --check-budget
 
