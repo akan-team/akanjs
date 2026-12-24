@@ -70,7 +70,7 @@ const JOINED = "akan-joined:";
 const OTHER = "akan-chunk:";
 
 /**
- * Turns a bundle entered through one entry per route into the files a page loads: small chunks the same routes load are
+ * Turns a bundle entered through one entry per route into the files a page loads: chunks nearly the same routes load are
  * joined, each client reference is found in the chunk holding it, and each chunk loads by itself what must run before it.
  */
 export class ClientChunkLinker {
@@ -238,6 +238,7 @@ export class ClientChunkLinker {
     const groups = ChunkMergePlan.of(
       [...this.#built.values()].map(({ file, source, info }) => ({
         chunk: file,
+        key: this.#graph.firstIn(file) ?? path.basename(file),
         bytes: info.bytes ?? source.length,
         ...(routes.get(file) ?? { first: new Set<string>(), all: new Set<string>() }),
         joins: !info.entryPoint && !source.includes("import.meta"),

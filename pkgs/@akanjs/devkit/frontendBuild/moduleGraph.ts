@@ -41,6 +41,11 @@ export class ModuleGraph {
     return this.#codeByChunk.get(chunk) ?? [];
   }
 
+  /** The first by name of the modules with code in the chunk: no other chunk of the bundle has it. */
+  firstIn(chunk: string): string | undefined {
+    return this.codeIn(chunk).toSorted()[0];
+  }
+
   /** The chunks holding what the inputs import, in the order they run: a module left without code leads to its own. */
   neededBy(inputs: readonly string[], own: string): string[] {
     const seen = new Set(inputs);
