@@ -182,7 +182,10 @@ const installSessionHistory = (pathname: string) => {
     back: () => setTimeout(() => traverse(-1), 0),
   };
   Object.assign(window, { history });
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  //? Turns, not one wait: on a stalled machine a 5 ms timer fires before the traversal queued after it.
+  const settle = async () => {
+    for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
   return {
     shown,
     settle,
