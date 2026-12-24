@@ -2,7 +2,11 @@ import { getQueryMeta } from "@libs/shared/common";
 import { dayjs, enumOf, Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
+import type { UserStatus } from "../user/user.constant";
 import type { UserFilter } from "../user/user.document";
+
+//? A sign-up draft is stamped with a last sign-in as it is made, so without this every opened form is an active user.
+const memberStatuses: UserStatus["value"][] = ["active", "dormant", "restricted"];
 
 export class SummaryStatus extends enumOf("summaryStatus", ["active", "archived"] as const) {}
 
@@ -45,22 +49,22 @@ export class SummaryObject extends via(SummaryInput, (field) => ({
   hau: field(Int, { default: 0 }).meta(
     getQueryMeta<UserFilter>("user")
       .query("byLoginAt")
-      .args(() => [dayjs().subtract(1, "hour")]),
+      .args(() => [dayjs().subtract(1, "hour"), undefined, memberStatuses]),
   ),
   dau: field(Int, { default: 0 }).meta(
     getQueryMeta<UserFilter>("user")
       .query("byLoginAt")
-      .args(() => [dayjs().subtract(1, "day")]),
+      .args(() => [dayjs().subtract(1, "day"), undefined, memberStatuses]),
   ),
   wau: field(Int, { default: 0 }).meta(
     getQueryMeta<UserFilter>("user")
       .query("byLoginAt")
-      .args(() => [dayjs().subtract(1, "week")]),
+      .args(() => [dayjs().subtract(1, "week"), undefined, memberStatuses]),
   ),
   mau: field(Int, { default: 0 }).meta(
     getQueryMeta<UserFilter>("user")
       .query("byLoginAt")
-      .args(() => [dayjs().subtract(1, "month")]),
+      .args(() => [dayjs().subtract(1, "month"), undefined, memberStatuses]),
   ),
 })) {}
 
