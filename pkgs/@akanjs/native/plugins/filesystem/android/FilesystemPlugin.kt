@@ -35,7 +35,7 @@ import org.json.JSONObject
 
 /**
  * Files in four base folders (plugins/filesystem/src/index.ts has the table):
- *   data      Context.filesDir                                   (Auto Backup)
+ *   data      Context.filesDir                                   (the app is out of Auto Backup: allowBackup="false")
  *   cache     cacheDir/files                                     (cleared under storage pressure)
  *   documents getExternalFilesDir(DIRECTORY_DOCUMENTS)           (no permission, removed with the app;
  *             tauri/crates/tauri/mobile/android/…/PathPlugin.kt getDocumentDir uses the same folder)
