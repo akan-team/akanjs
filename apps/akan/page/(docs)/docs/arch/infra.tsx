@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { badgeRecipe, cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade", rscPatchHeadSafe: true })
@@ -1000,14 +1001,27 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A rate limit is counted by each process.</strong> Callers are let in up to the limit once
-                      per process, not once in all, so an outage loosens a limit and never locks people out.
+                      <strong>
+                        A{" "}
+                        <Link href="/conventions/module/signal#rate-limits" className="text-primary">
+                          rate limit
+                        </Link>{" "}
+                        is counted by each process.
+                      </strong>{" "}
+                      Callers are let in up to the limit once per process, not once in all, so an outage loosens a limit
+                      and never locks people out.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>rate limit은 프로세스마다 따로 셉니다.</strong> 한도가 전체가 아니라 프로세스마다 하나씩
-                      적용됩니다. 끊긴 동안 한도는 느슨해지지만 사용자가 막히지는 않습니다.
+                      <strong>
+                        <Link href="/conventions/module/signal#rate-limits" className="text-primary">
+                          rate limit
+                        </Link>
+                        은 프로세스마다 따로 셉니다.
+                      </strong>{" "}
+                      한도가 전체가 아니라 프로세스마다 하나씩 적용됩니다. 끊긴 동안 한도는 느슨해지지만 사용자가
+                      막히지는 않습니다.
                     </span>
                   ),
                 })}

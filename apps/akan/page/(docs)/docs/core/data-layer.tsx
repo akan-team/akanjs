@@ -472,7 +472,7 @@ export class ProductSlice extends slice(
   srv.product,
   { guards: { root: Admin, get: Public, cru: Admin } },
   (init) => ({
-    inPublic: init().exec(function () {
+    inPublic: init({ guards: [Public] }).exec(function () {
       return this.productService.queryAny();
     }),
   }),
