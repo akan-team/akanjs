@@ -703,6 +703,13 @@ this.set((state) => { state.ticketForm.title = ""; });`,
         name: "setSortOf<Model><Suffix>(sort, options?)",
         desc: l.trans({ en: "Changes the sort and reloads.", ko: "정렬을 바꾸고 다시 불러옵니다." }),
       },
+      {
+        name: "watchLive<Model><Suffix>(args | null)",
+        desc: l.trans({
+          en: "Keeps a `.live()` slice's list current while your own component shows it; `null` lets go.",
+          ko: "직접 그린 컴포넌트가 보이는 동안 `.live()` slice의 목록을 최신으로 유지합니다. `null`은 구독을 놓습니다.",
+        }),
+      },
     ];
 
     const initFormOptions: OptionItem[] = [
