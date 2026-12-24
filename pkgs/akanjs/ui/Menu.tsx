@@ -1,9 +1,9 @@
 "use client";
 import { cn, usePage } from "akanjs/client";
-import { type MouseEvent, type ReactNode, useState } from "react";
+import { type FocusEvent, type MouseEvent, type ReactNode, useState } from "react";
 import { AiFillCaretDown, AiOutlineEllipsis } from "react-icons/ai";
 import { buttonRecipe } from "./Button";
-import { hoverByFocus, pressableProps } from "./focusables";
+import { pressableProps } from "./focusables";
 import { createOverridable, useUiRecipe } from "./UiOverride";
 import { useMenuOverflow } from "./useMenuOverflow";
 
@@ -33,6 +33,16 @@ export interface MenuProps {
   /** Draws one item's body. The row, its click, and any submenu stay the framework's. */
   renderItem?: (item: MenuItem, active: boolean) => ReactNode;
 }
+
+/** `onFocus`/`onBlur` for an element that opens on hover: a key's focus opens it, and leaving it for good closes it. */
+const hoverByFocus = (open: () => void, close: () => void) => ({
+  onFocus: (event: FocusEvent<HTMLElement>) => {
+    if (event.target.matches(":focus-visible")) open();
+  },
+  onBlur: (event: FocusEvent<HTMLElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) close();
+  },
+});
 
 //? The item picked goes away with its submenu, so a key's focus is put on the row that opened it.
 const focusRowOnKeyPress = (event: MouseEvent, row: string) => {

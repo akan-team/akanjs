@@ -1,5 +1,5 @@
 "use client";
-import { type FocusEvent, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 
 const controlSelector =
   "a[href], button, input:not([type='hidden']), select, textarea, summary, [contenteditable]:not([contenteditable='false']), [tabindex]";
@@ -88,16 +88,6 @@ export const pressableProps = {
     event.currentTarget.click();
   },
 } as const;
-
-/** `onFocus`/`onBlur` for an element that opens on hover: a key's focus opens it, and leaving it for good closes it. */
-export const hoverByFocus = (open: () => void, close: () => void) => ({
-  onFocus: (event: FocusEvent<HTMLElement>) => {
-    if (event.target.matches(":focus-visible")) open();
-  },
-  onBlur: (event: FocusEvent<HTMLElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) close();
-  },
-});
 
 /** For a wrapper whose click opens something: with nothing in it that a key can reach, the wrapper is the button. */
 export const usePressable = (ref: RefObject<HTMLElement | null>) => {
