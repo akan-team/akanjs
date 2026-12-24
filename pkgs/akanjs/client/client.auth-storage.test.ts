@@ -4,6 +4,7 @@ import { legacyAuthTokenKey } from "../common/authCookie";
 import { bearerTokenOf } from "../common/bearerTokenOf";
 import { CookieJar } from "../common/cookieJar";
 import { interpolateTranslation } from "../common/interpolateTranslation";
+import { isRecord } from "../common/isRecord";
 import { decodeJwtPayload } from "../common/jwtDecode";
 import { pathGetLoose } from "../common/objectPath";
 
@@ -71,6 +72,7 @@ beforeAll(async () => {
     Logger: { log: () => undefined, verbose: () => undefined, warn: () => undefined, error: () => undefined },
     bearerTokenOf,
     decodeJwtPayload,
+    isRecord,
     legacyAuthTokenKey,
     authTokenKey: authToken.authTokenKey,
     isOwnAuthToken: authToken.isOwnAuthToken,
@@ -912,8 +914,8 @@ describe("duplicated session cookies", () => {
 
 describe("the account of every tab", () => {
   type CookieModule = typeof import("./cookie");
-  const account = (id: string, issuedAt: number) =>
-    makeJwt({ appName: "test-app", environment: "debug", self: { id }, iat: issuedAt });
+  const account = (id: string, issuedAt: number, named: Record<string, unknown> = {}) =>
+    makeJwt({ appName: "test-app", environment: "debug", self: { id, ...named }, iat: issuedAt });
   const nobody = makeJwt({ appName: "test-app", environment: "debug" });
   //* Two copies of the module over one jar and one store, as two tabs of an origin are; `fetch` is the second tab's.
   const openTabs = async (tag: string, jwt: string, cookie = authTokenKey()) => {
@@ -990,6 +992,9 @@ describe("the account of every tab", () => {
     const tabs = await openTabs("refresh", account("u1", 1));
     expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u1", 2) }))).toMatchObject({ moved: 0, handshakes: 0 });
     expect(tabs.heard).toEqual([false]);
+    const renamed = account("u1", 3, { nickname: "new name", roles: ["user", "editor"] });
+    expect(await tabs.act((tab) => tab.setAuth({ jwt: renamed }))).toMatchObject({ moved: 0, handshakes: 0 });
+    expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u2", 4) }))).toMatchObject({ moved: 1, handshakes: 1 });
     tabs.leave();
   });
 

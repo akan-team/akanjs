@@ -1739,7 +1739,7 @@ What the caller does
 
 - 502: A server this one called failed or answered badly. Retry later; the request itself is fine.
 
-- 503: The server is restarting or its database is busy. Retry after `Retry-After`, or in a moment.
+- 503: The server or its database is away. Retry after `Retry-After`; without it a mutation may be half done.
 
 - 504: The work took longer than its deadline. Retry later, or ask for less in one call.
 
