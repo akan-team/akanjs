@@ -26,7 +26,7 @@ interface SocketData {
   refused?: boolean;
 }
 
-// Stands in for the akasys gateway: a change here that makes these pass is a change to the wire contract.
+// Stands in for the Akan Cloud gateway: a change here that makes these pass is a change to the wire contract.
 class GatewayStub {
   readonly server: Bun.Server<SocketData>;
   readonly sessionId = "session-1";

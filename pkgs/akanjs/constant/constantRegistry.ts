@@ -22,7 +22,7 @@ export class ConstantRegistry {
   static enum = new Map<string, EnumInstance>();
   static value = new Map<string, unknown>();
   static modelRefNameMap = new Map<Cls, string>();
-  //? The app or lib that registered each entry, first registrant first: an app extending a lib model reads `["shared", "sceny"]`.
+  //? The app or lib that registered each entry, first registrant first: an app extending a lib model reads `["shared", "shop"]`.
   static origin = new Map<`${ConstantOriginKind}:${string}`, string[]>();
   static readonly #claims = new RefNameClaims((ref) =>
     PrimitiveRegistry.has(ref) || ConstantRegistry.has(ref) ? ConstantRegistry.getModelName(ref) : undefined,

@@ -18,7 +18,7 @@ export interface MigrationArgs {
   json: boolean;
 }
 
-/** The last line `ops migrate --json` prints: what akasys records, keyed by `ok` and `code`. */
+/** The last line `ops migrate --json` prints: what Akan Cloud records, keyed by `ok` and `code`. */
 export interface MigrationCommandResult {
   ok: boolean;
   action: MigrationAction | null;

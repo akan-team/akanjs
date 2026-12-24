@@ -172,7 +172,7 @@ describe("NativeApp", () => {
   });
 
   describe("the public env a build inlined, recorded in its bundle.json", () => {
-    const publicEnv = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "akamir.com" };
+    const publicEnv = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "acme.example" };
     const building = async (
       inlined: Record<string, string>,
       updates: AkanNativeTarget["updates"],
@@ -230,7 +230,7 @@ describe("NativeApp", () => {
         files: 1,
         publicEnv,
         publicEnvHash: NativePublicEnv.hash(publicEnv),
-        serverUrl: "https://portal-main.akamir.com",
+        serverUrl: "https://portal-main.acme.example",
       });
       expect(pack.publicEnvHash).toBe(NativePublicEnv.hash(publicEnv));
       await nativeApp.releaseIos();
@@ -494,7 +494,7 @@ describe("NativeApp", () => {
     await CsrArtifactBuilder.writePublicEnv(portal as unknown as App, {
       "process.env.AKAN_PUBLIC_APP_NAME": '"portal"',
       "process.env.AKAN_PUBLIC_ENV": '"main"',
-      "process.env.AKAN_PUBLIC_SERVE_DOMAIN": '"akamir.com"',
+      "process.env.AKAN_PUBLIC_SERVE_DOMAIN": '"acme.example"',
       "process.env.AKAN_PUBLIC_SERVER_URL": '"http://192.168.0.5:8080/api"',
     });
     const app = new NativeApp(portal as unknown as App, target({ basePath: undefined, permissions: ["push"] }));

@@ -409,7 +409,7 @@ describe("router", () => {
     const router = await initOrgRouter([]);
 
     expect(router.resolveDeepLinkStack("/org/o1/chat/c1")).toEqual(["/org/o1", "/org/o1/chat", "/org/o1/chat/c1"]);
-    expect(router.resolveDeepLinkStack("angelo://org/o1/chat/c1?threadId=t1")).toEqual([
+    expect(router.resolveDeepLinkStack("suite://org/o1/chat/c1?threadId=t1")).toEqual([
       "/org/o1",
       "/org/o1/chat",
       "/org/o1/chat/c1?threadId=t1",
@@ -469,7 +469,7 @@ describe("router", () => {
       return (calls as [string, string][]).map(([kind, to]) => `${kind} ${to}`);
     };
 
-    expect(router.enterDeepLink("angelo://ko/org/o1/chat/c1")).toBe(true);
+    expect(router.enterDeepLink("suite://ko/org/o1/chat/c1")).toBe(true);
     flushTimeouts();
     expect(calls).toEqual([]);
     texts.resolve(true);
@@ -480,7 +480,7 @@ describe("router", () => {
     ]);
     expect(router.getPrefixedPath("/home")).toBe("/ko/office/home");
 
-    expect(await enter("angelo://en/org/o1", true)).toEqual(["replace /en/office/home", "push /en/office/org/o1"]);
+    expect(await enter("suite://en/org/o1", true)).toEqual(["replace /en/office/home", "push /en/office/org/o1"]);
     expect(await enter("/org/o1", false)).toEqual(["push /en/office/org/o1"]);
     expect((document as Document & { cookie?: string }).cookie).toBeUndefined();
     delete TranslatorState.get().locales;

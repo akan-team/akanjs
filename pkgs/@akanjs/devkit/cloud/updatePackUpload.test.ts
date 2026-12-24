@@ -103,7 +103,7 @@ const api = new CloudApi({} as Workspace, {
   host: cloudHost.host,
   auth: { accessToken: { jwt: "jwt-1", refreshToken: null, expiresAt: null } },
 });
-const fields = { appName: "lu", target: "default", platform: "android" as const, channel: "develop", notes: null };
+const fields = { appName: "shop", target: "default", platform: "android" as const, channel: "develop", notes: null };
 const quick = { putRetryMs: 1, commitRetryMs: 1, cutOffWindowMs: 1_000, commitLimitMs: 1_000 };
 
 const archiveOf = async (bytes: string) => {
@@ -257,7 +257,7 @@ describe("UpdatePackUpload", () => {
     const binary = await upload.stage(archive, fields).then((packUploadId) =>
       upload.settle(() =>
         api.registerAppBinary("project-1", {
-          appName: "lu",
+          appName: "shop",
           target: "default",
           distribution: "playTesting",
           bundle: new Blob(["{}"]),
@@ -271,7 +271,7 @@ describe("UpdatePackUpload", () => {
     expect(cloudHost.commits).toEqual([]);
     expect(cloudHost.registrations).toHaveLength(3);
     expect(cloudHost.registrations[2]).toEqual({
-      appName: "lu",
+      appName: "shop",
       target: "default",
       distribution: "playTesting",
       channel: "develop",

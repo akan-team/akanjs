@@ -21,7 +21,7 @@ const dictionaryCtx = { role: "dictionary", scope: "libs", project: "shared" } a
 const srvkitCtx = { role: "srvkit", scope: "libs", project: "shared" } as const;
 const storeCtx = { role: "store", scope: "libs", project: "shared" } as const;
 const clientLibCtx = { role: "client", scope: "libs", project: "shared" } as const;
-const clientAppCtx = { role: "client", scope: "apps", project: "akasys" } as const;
+const clientAppCtx = { role: "client", scope: "apps", project: "portal" } as const;
 
 describe("transformSource — base scalars (akanjs/base)", () => {
   test("adds a missing scalar as a new import after the last import", () => {
@@ -154,7 +154,7 @@ describe("transformSource — client role (package client entry)", () => {
     const source = `import { Load } from "akanjs/ui";\n\nexport const C = () => st.foo;\n`;
     const out = transformSource(source, "C.Zone.tsx", clientAppCtx);
     expect(out).toBe(
-      `import { Load } from "akanjs/ui";\nimport { st } from "@apps/akasys/client";\n\nexport const C = () => st.foo;\n`,
+      `import { Load } from "akanjs/ui";\nimport { st } from "@apps/portal/client";\n\nexport const C = () => st.foo;\n`,
     );
   });
 

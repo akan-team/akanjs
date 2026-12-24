@@ -428,18 +428,18 @@ describe("ConstantRegistry", () => {
       ConstantRegistry.buildModel("constantOriginItem", Model, Model, Model, Model, Model, exports, origin);
 
     build(OriginLibModel, "shared", { OriginLibStatus });
-    build(OriginAppModel as unknown as typeof OriginLibModel, "sceny", { OriginLibStatus });
+    build(OriginAppModel as unknown as typeof OriginLibModel, "shop", { OriginLibStatus });
     ConstantRegistry.buildScalar("constantOriginGeo", OriginScalar, {}, "shared");
     ConstantRegistry.buildScalar(
       "constantOriginGeo",
       via((field) => ({ lat: field(Int) })),
       {},
-      "sceny",
+      "shop",
     );
 
-    expect(ConstantRegistry.getOrigin("database", "constantOriginItem")).toEqual(["shared", "sceny"]);
+    expect(ConstantRegistry.getOrigin("database", "constantOriginItem")).toEqual(["shared", "shop"]);
     expect(ConstantRegistry.getOrigin("enum", "originLibStatus")).toEqual(["shared"]);
-    expect(ConstantRegistry.getOrigin("scalar", "constantOriginGeo")).toEqual(["shared", "sceny"]);
+    expect(ConstantRegistry.getOrigin("scalar", "constantOriginGeo")).toEqual(["shared", "shop"]);
     expect(ConstantRegistry.getOrigin("database", "constantTestUser")).toEqual([]);
     expect(() => ConstantRegistry.assertConsistentRefNames()).not.toThrow();
   });

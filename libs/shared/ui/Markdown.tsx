@@ -8,9 +8,9 @@ import remarkGfm from "remark-gfm";
 // the repo convention (see `libs/util/ui/HtmlContent`). `prose-sm` for chat density, `max-w-none` so it
 // fills the bubble.
 //
-// XXX: the class only resolves where the host app loads `@plugin "@tailwindcss/typography"`, which today
-// is akasys alone; akasys also re-maps `--tw-prose-*` onto the semantic tokens, since the plugin's own
-// palette is a fixed gray. Rendering this component from another app produces unstyled markdown.
+// XXX: the class only resolves where the host app loads `@plugin "@tailwindcss/typography"` and re-maps
+// `--tw-prose-*` onto the semantic tokens, since the plugin's own palette is a fixed gray. Any other app draws
+// unstyled markdown.
 const markdownClass = "prose prose-sm max-w-none break-words";
 
 const components: Components = {

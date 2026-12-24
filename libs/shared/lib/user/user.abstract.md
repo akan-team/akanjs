@@ -1,5 +1,5 @@
 # user Abstract
-사용자 가입, 인증, 상태 전이를 관리한다. 프로필 사진 심사(`appliedImages`)는 lu가 따로 한다.
+사용자 가입, 인증, 상태 전이를 관리한다. 프로필 사진 심사(`appliedImages`)는 앱이 따로 한다.
 
 ## Rules
 - active/dormant/restricted 계정의 accountId와 phone은 중복될 수 없다.

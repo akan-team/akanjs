@@ -1317,12 +1317,12 @@ describe("OTA uploads", () => {
     for (const name of ["bundle.json", "pack.json"]) writeFileSync(path.join(out, name), "{}");
     const pack = {
       schema: 1 as const,
-      app: "lu",
+      app: "shop",
       target: "default",
       platform: "android" as const,
       env: "main" as const,
       channel: "main",
-      appId: "com.lu",
+      appId: "com.shop",
       appVersion: "1.0.0",
       nativeApi: "0123456789abcdef",
       webHash: "f".repeat(64),
@@ -1367,7 +1367,7 @@ describe("OTA uploads", () => {
       expect(release).toEqual(published);
       expect(announced[0]).toMatchObject({
         devProjectId: "project-1",
-        appName: "lu",
+        appName: "shop",
         target: "default",
         platform: "android",
         channel: "main",
@@ -1393,7 +1393,7 @@ describe("OTA uploads", () => {
       expect(refusal).toMatchObject({
         exitCode: 2,
         message:
-          "The project rejected lu default android on channel pilot: release release-2:\n  - deepLinks differ from the app's",
+          "The project rejected shop default android on channel pilot: release release-2:\n  - deepLinks differ from the app's",
       });
       expect(announced[1]).toMatchObject({ channel: "pilot", notes: null });
 
@@ -1443,12 +1443,12 @@ const packFixture = async (out: string, fields: Partial<NativeUpdatePack> = {}):
   await writeJson(path.join(out, "bundle.json"), { schema: 1, web: { hash: "f".repeat(64) } });
   const pack: NativeUpdatePack = {
     schema: 1,
-    app: "lu",
+    app: "shop",
     target: "default",
     platform: "android",
     env: "main",
     channel: "main",
-    appId: "com.lu",
+    appId: "com.shop",
     appVersion: "1.0.0",
     nativeApi: "0123456789abcdef",
     webHash: "f".repeat(64),
@@ -1464,7 +1464,7 @@ const packFixture = async (out: string, fields: Partial<NativeUpdatePack> = {}):
 const appOf = (
   root: string,
   {
-    name = "lu",
+    name = "shop",
     targets = { default: {} },
     basePaths = [],
   }: { name?: string; targets?: object; basePaths?: string[] } = {},
@@ -1499,7 +1499,7 @@ describe("push-update --pack", () => {
       }),
     ).toMatchObject({ target: "default" });
     await expect(runner.readPack(app, out, { ...none, platform: "ios" })).rejects.toThrow(
-      `The pack in ${out} is lu default android --env main, not ios.`,
+      `The pack in ${out} is shop default android --env main, not ios.`,
     );
     await expect(runner.readPack(app, out, { ...none, env: "debug" })).rejects.toThrow("not --env debug.");
     await expect(runner.readPack(app, out, { ...none, target: "kiosk" })).rejects.toThrow(
@@ -1584,7 +1584,7 @@ describe("push-update", () => {
     });
 
     expect(recorder.names()).toEqual(["projectOf", "packUpdate", "pushUpdate"]);
-    expect(recorder.calls[0]?.args.slice(1)).toEqual([null, "lu"]);
+    expect(recorder.calls[0]?.args.slice(1)).toEqual([null, "shop"]);
     expect(recorder.calls[1]?.args.slice(1)).toEqual([
       "android",
       { target: "admin", env: "main", write: false, allowLocalRelease: false },
@@ -1600,7 +1600,7 @@ describe("push-update", () => {
     await script.pushUpdate(createFakeExecutor("workspace") as never, appOf(root), { ...options, pack: pack.out });
 
     expect(recorder.names()).toEqual(["projectOf", "pushUpdate"]);
-    expect(recorder.calls[1]?.args[2]).toMatchObject({ app: "lu", target: "default", platform: "android" });
+    expect(recorder.calls[1]?.args[2]).toMatchObject({ app: "shop", target: "default", platform: "android" });
   });
 
   test("a --pack folder its --against check refused exits 2 without uploading", async () => {
@@ -1640,7 +1640,7 @@ const desktopFixture = async (updatesDir: string) => {
   const manifest = {
     schema: 2,
     kind: "app",
-    app: "com.lu",
+    app: "com.shop",
     platform: "macos",
     channel: "main",
     sequence: 1_761_700_000,
@@ -1649,7 +1649,7 @@ const desktopFixture = async (updatesDir: string) => {
     version: "1.0.0",
     build: 1_761_699_000,
     arch: "arm64",
-    files: [{ path: "Lu.app", sha256: tarSha, size: 3 }],
+    files: [{ path: "Shop.app", sha256: tarSha, size: 3 }],
     archive: { sha256: tarSha, url: `app/${tarSha}.tar.gz`, size: 8, gzSha256: sha256("gzip tar") },
     patches: [],
     server: false,
@@ -1669,7 +1669,7 @@ const desktopFixture = async (updatesDir: string) => {
     platform: "macos",
     arch: "arm64",
     channel: "main",
-    appId: "com.lu",
+    appId: "com.shop",
     target: "default",
     publicKeys: [raw],
     api: nativeApi,
@@ -1697,7 +1697,7 @@ describe("push-update of a desktop release", () => {
     };
     script.cloudRunner.readRelease = async (...args) => {
       recorder.record("readRelease", ...args);
-      return { release: {} as DesktopRelease, url: "https://updates.test/lu", signer: null, target: "default" };
+      return { release: {} as DesktopRelease, url: "https://updates.test/shop", signer: null, target: "default" };
     };
     script.cloudRunner.login = async () => true;
     script.cloudRunner.pushRelease = async (...args) => {
@@ -1721,7 +1721,7 @@ describe("push-update of a desktop release", () => {
     ]);
     expect(recorder.calls[2]?.args.slice(1, 2)).toEqual(["project-1"]);
     expect(recorder.calls[2]?.args[3]).toMatchObject({
-      url: "https://updates.test/lu",
+      url: "https://updates.test/shop",
       target: "default",
       notes: "fix",
     });
@@ -1769,14 +1769,14 @@ describe("push-update of a desktop release", () => {
     };
     const lookup = spyOn(NativeApp.prototype, "publishedRelease").mockResolvedValue({
       release: release as unknown as DesktopRelease,
-      url: "https://updates.test/lu",
-      exeName: "lu",
+      url: "https://updates.test/shop",
+      exeName: "shop",
     });
     const given = { platform: "macos" as const, arch: "arm64" as const, env: "main" as const, channel: null };
 
     expect(await new CloudRunner().readRelease(app, { ...given, target: null })).toEqual({
       release: release as unknown as DesktopRelease,
-      url: "https://updates.test/lu",
+      url: "https://updates.test/shop",
       signer: null,
       target: "default",
     });
@@ -1823,14 +1823,14 @@ describe("push-update of a desktop release", () => {
     const push = (answer: Record<string, unknown>) =>
       new CloudRunner().pushRelease(apiAnswering(answer), "project-1", appOf(root), {
         release,
-        url: "https://updates.test/lu",
+        url: "https://updates.test/shop",
         signer: { teamId: "ABCDE12345" },
         target: "default",
         notes: "fix",
       });
 
     try {
-      const manifestUrl = "https://cdn.akanjs.com/p/lu/macos-arm64/main/app.json";
+      const manifestUrl = "https://cdn.akanjs.com/p/shop/macos-arm64/main/app.json";
       await push({ id: "release-1", status: "published", problems: [], manifestUrl });
       await push({ id: "release-2", status: "staged", problems: ["unsigned build"] });
       const refusal = await push({ id: "release-3", status: "rejected", problems: ["another team's key"] }).catch(
@@ -1838,7 +1838,7 @@ describe("push-update of a desktop release", () => {
       );
 
       expect(announced[0]).toMatchObject({
-        appName: "lu",
+        appName: "shop",
         target: "default",
         platform: "macos",
         kind: "app",
@@ -1855,10 +1855,10 @@ describe("push-update of a desktop release", () => {
         "./main/app.json",
         `./${release.manifest.archive.url}`,
       ]);
-      const label = "lu default macos-arm64 on channel main";
+      const label = "shop default macos-arm64 on channel main";
       expect(printed).toEqual([
         `Published ${label}: release release-1 (1.0.0-1761700000, 3 files). Installed apps read ${manifestUrl}.`,
-        `Staged ${label}: release release-2 (1.0.0-1761700000, 3 files). Publish it from the project's release screen; installed apps read https://updates.test/lu/macos-arm64/main/app.json.`,
+        `Staged ${label}: release release-2 (1.0.0-1761700000, 3 files). Publish it from the project's release screen; installed apps read https://updates.test/shop/macos-arm64/main/app.json.`,
         "The project noted:\n  - unsigned build",
       ]);
       expect(refusal).toBeInstanceOf(ExitCodeError);
@@ -1900,7 +1900,7 @@ describe("push-update refused by the project", () => {
       new CloudRunner()
         .pushRelease(apiRefusing(server.port, step, error), "project-1", appOf(root), {
           release,
-          url: "https://updates.test/lu",
+          url: "https://updates.test/shop",
           signer: null,
           target: "default",
           notes: null,
@@ -1955,7 +1955,7 @@ describe("push-update refused by the project", () => {
 
 describe("register-binary", () => {
   const storeBuild = async (root: string, bundle: Record<string, unknown> = {}) => {
-    const bundlePath = path.join(root, "dist", "native", "lu", "default", "build", "android", "bundle.json");
+    const bundlePath = path.join(root, "dist", "native", "shop", "default", "build", "android", "bundle.json");
     await writeJson(bundlePath, { schema: 1, web: { hash: "f".repeat(64) }, updates: { channel: "main" }, ...bundle });
     return bundlePath;
   };
@@ -1964,7 +1964,7 @@ describe("register-binary", () => {
       throw new Error("nothing is uploaded for a refused store build");
     },
   } as unknown as CloudApi;
-  const rebuild = "Run `akan release-android lu --target default --env main`, then register that build.";
+  const rebuild = "Run `akan release-android shop --target default --env main`, then register that build.";
 
   //? Every native build rewrites build/<platform>/bundle.json: a debug build after the release took its place.
   test("refuses a store build whose web bundle or channel is not the pack's", async () => {
@@ -1995,7 +1995,7 @@ describe("register-binary", () => {
     const bundlePath = await storeBuild(root);
     const compare = spyOn(NativeApp, "compareBundles").mockResolvedValue({
       compatible: false,
-      problems: ["deep link schemes [lu] vs [] in the app"],
+      problems: ["deep link schemes [shop] vs [] in the app"],
     });
 
     const refusal = await new CloudRunner()
@@ -2005,10 +2005,14 @@ describe("register-binary", () => {
     expect(refusal).toBeInstanceOf(ExitCodeError);
     expect(refusal).toMatchObject({
       exitCode: 2,
-      message: `The pack in ${pack.out} needs a new store build; it differs from the one ${bundlePath} came from:\n- deep link schemes [lu] vs [] in the app\n${rebuild}`,
+      message: `The pack in ${pack.out} needs a new store build; it differs from the one ${bundlePath} came from:\n- deep link schemes [shop] vs [] in the app\n${rebuild}`,
     });
     expect(String(refusal)).not.toContain("provides native API");
-    expect(compare).toHaveBeenCalledWith(path.join(root, "apps", "lu"), bundlePath, path.join(pack.out, "bundle.json"));
+    expect(compare).toHaveBeenCalledWith(
+      path.join(root, "apps", "shop"),
+      bundlePath,
+      path.join(pack.out, "bundle.json"),
+    );
   });
 
   test("registers a matching store build on the pack's channel, and leaves no archive behind", async () => {
@@ -2042,7 +2046,7 @@ describe("register-binary", () => {
       });
       expect(binary).toEqual({ id: "binary-1" });
       expect(registered).toMatchObject([
-        { appName: "lu", target: "default", distribution: "playStore", packUploadId: "upload-1", channel: "main" },
+        { appName: "shop", target: "default", distribution: "playStore", packUploadId: "upload-1", channel: "main" },
       ]);
       expect(readdirSync(scratch)).toEqual([]);
     } finally {

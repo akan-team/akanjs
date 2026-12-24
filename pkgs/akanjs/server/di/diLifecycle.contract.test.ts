@@ -550,18 +550,18 @@ describe("DiLifecycle duplicate registrations", () => {
       "social",
       via((f) => ({ orgId: f(String), orgName: f(String) })),
     );
-    const akanci = scalarLibOf(
-      "akanci",
+    const team = scalarLibOf(
+      "team",
       via((f) => ({ devProjectId: f(String) })),
     );
 
     try {
-      expect(() => new DiLifecycle({ env: {} }, social, akanci)).toThrow(
-        'scalar "diDuplicateInvite": "social" (lib/__scalar/diDuplicateInvite) has orgId: String, orgName: String; "akanci" (lib/__scalar/diDuplicateInvite) has devProjectId: String',
+      expect(() => new DiLifecycle({ env: {} }, social, team)).toThrow(
+        'scalar "diDuplicateInvite": "social" (lib/__scalar/diDuplicateInvite) has orgId: String, orgName: String; "team" (lib/__scalar/diDuplicateInvite) has devProjectId: String',
       );
     } finally {
       scalarLibOf(
-        "akanci",
+        "team",
         via((f) => ({ orgId: f(String), orgName: f(String) })),
       );
     }
