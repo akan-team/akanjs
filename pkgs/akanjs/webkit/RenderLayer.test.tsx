@@ -1238,23 +1238,97 @@ describe("RenderLayer", () => {
     expect(replaced).toEqual(["/en/signin"]);
   });
 
-  test("a page never drawn shows the notice when the line fails it", async () => {
+  test("a page never drawn shows the notice when the line fails it, and draws itself once the line is back", async () => {
+    routerOf();
+    const logged = spyOn(Logger, "error").mockImplementation(() => undefined);
+    const answers: ((error?: Error) => void)[] = [];
+    const feed: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      Loading: (() => <i>loading</i>) as unknown as RouteRender["Loading"],
+      render: (async () => {
+        const run = answers.length + 1;
+        await new Promise<void>((resolve, reject) => answers.push((error) => (error ? reject(error) : resolve())));
+        return <p>feed {run}</p>;
+      }) as RouteRender["render"],
+    };
+    const answer = async (error?: Error) => {
+      await act(async () => answers.at(-1)?.(error));
+      await settle();
+    };
+    const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
+    const { container, show } = stackOf([feed], pathRoute);
+    try {
+      await show({});
+      expect(container.textContent).toBe("loading");
+      await answer(new UnreachableErr());
+      const notice = container.querySelector("[role=alert]");
+      expect(notice?.textContent).toContain("base.error.serverUnreachable");
+
+      for (const run of [2, 3]) {
+        await lineReturns();
+        expect(answers).toHaveLength(run);
+        expect(container.querySelector("[role=alert]")).toBe(notice);
+        expect(container.textContent).not.toContain("loading");
+        if (run === 2) await answer(new UnreachableErr());
+      }
+      expect(logged).toHaveBeenCalledTimes(1);
+
+      await answer();
+      expect(container.innerHTML).toBe("<p>feed 3</p>");
+      await lineReturns();
+      expect(answers).toHaveLength(3);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  test("the notice's button asks at once, though a try of its own is on the way", async () => {
     routerOf();
     let runs = 0;
     const feed: RouteRender = {
       kind: "page",
       isAsync: true,
+      Loading: (() => <i>loading</i>) as unknown as RouteRender["Loading"],
       render: (async () => {
         runs += 1;
         if (runs === 1) throw new UnreachableErr();
+        if (runs === 2) await new Promise<void>(() => {});
         return <p>feed {runs}</p>;
       }) as RouteRender["render"],
     };
     const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
     const { container, show } = stackOf([feed], pathRoute);
     await show({});
-    expect(container.querySelector("[role=alert]")?.textContent).toContain("base.error.serverUnreachable");
-    expect(runs).toBe(1);
+    await lineReturns();
+    expect(runs).toBe(2);
+    await act(async () => container.querySelector("button")?.click());
+    await settle();
+    expect(container.innerHTML).toBe("<p>feed 3</p>");
+  });
+
+  test("a page whose render is wrong shows the notice and is not asked again by itself", async () => {
+    routerOf();
+    const logged = spyOn(Logger, "error").mockImplementation(() => undefined);
+    let runs = 0;
+    const feed: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      render: (async () => {
+        runs += 1;
+        throw new Error("feed.error.closed");
+      }) as RouteRender["render"],
+    };
+    const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
+    const { container, show } = stackOf([feed], pathRoute);
+    try {
+      await show({});
+      await lineReturns();
+      expect(runs).toBe(1);
+      expect(container.querySelector("[role=alert]")).not.toBeNull();
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   test("starts the async layers under a loading one at once, and each runs once as it mounts", async () => {

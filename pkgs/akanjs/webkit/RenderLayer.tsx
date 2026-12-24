@@ -63,6 +63,8 @@ interface RenderedRoute {
   admittedKey: string | null;
   /** The render rejected while its page stayed: what the layer draws instead, with a retry. */
   failure: { error: unknown } | null;
+  /** What the run before it failed with, the line gone: the notice stays up while this one tries by itself. */
+  retried: RenderedRoute["failure"];
   /** It draws again what the layer already shows, so a line that fails it leaves that on screen. */
   isRedraw: boolean;
   isDrawn: boolean;
@@ -153,6 +155,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       };
       const next = takePrestart(inherited, input) ?? startRun(input, true);
       next.afterRefusal = !!rendered?.refusedAt;
+      next.retried = rendered?.passedOver ? (rendered.failure ?? rendered.retried) : null;
       next.standing = isAsyncRender ? standingRunOf(rendered, next) : null;
       next.isRedraw = isAsyncRender ? !!next.standing : drawnPropsRef.current?.guardKey === guardKey;
       followRun(next, renderedRef, line, redraw);
@@ -172,7 +175,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
     };
   }, [record]);
   const isSyncDrawn = !isAsyncRender && (!guarded || isSyncAdmitted);
-  const failure = renderedRef.current?.failure;
+  const failure = renderedRef.current?.failure ?? (fulfilled ? null : renderedRef.current?.retried);
   const isRefused = isRefusedAt(renderedRef.current, locationId, fulfilled);
   const drawn = isAsyncRender || isRefused ? null : drawnPropsRef.current?.props;
   //? Run again after a refusal, it waits for its own answer like any first run, so a page drawn ahead is not taken
@@ -197,6 +200,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
         error={failure?.error}
         onRetry={() => {
           if (guarded && isUnanswered) CsrGuards.expire(guarded);
+          line.hold();
           renderedRef.current = null;
           askAgain();
           redraw();
@@ -386,6 +390,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     refusedAt: null,
     admittedKey: null,
     failure: null,
+    retried: null,
     isRedraw: false,
     standing: null,
     isDrawn: !isThenable(result),
@@ -414,6 +419,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
         //? useFetch drops a rejection, so a render that throws would leave its layer blank with nothing in the console.
         const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
         if (run.isRedraw && isUnreachable(error)) Logger.warn(`${layer} stays as it was last drawn: ${String(error)}`);
+        else if (run.retried && isUnreachable(error)) Logger.warn(`${layer} is still out of reach: ${String(error)}`);
         else if (run.owned) Logger.error(`render of ${layer} failed: ${reason}`);
         if (!input.location && router.redirectCount() !== redirectsBefore) return;
         run.failure = { error };
@@ -560,7 +566,8 @@ const useOwedRun = (renderedRef: RefObject<RenderedRoute | null>, redraw: () => 
   return line;
 };
 
-//? A run that draws again what the layer shows leaves it on screen when the line fails it, and is owed.
+//? A run the line fails is owed. One that draws again what the layer shows leaves that on screen; a first one shows the
+//? notice, whose button need not be pressed once the line is back.
 function followRun(
   next: RenderedRoute,
   renderedRef: RefObject<RenderedRoute | null>,
@@ -569,9 +576,10 @@ function followRun(
 ) {
   next.onFailure = () => {
     if (renderedRef.current !== next) return;
-    if (next.isRedraw && isUnreachable(next.failure?.error)) {
+    if (isUnreachable(next.failure?.error)) {
       const { refreshEpoch } = next;
-      renderedRef.current = { ...(next.standing ?? next), failure: null, passedOver: false, refreshEpoch };
+      if (next.isRedraw)
+        renderedRef.current = { ...(next.standing ?? next), failure: null, passedOver: false, refreshEpoch };
       line.owe();
     }
     redraw();
