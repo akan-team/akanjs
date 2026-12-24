@@ -491,7 +491,7 @@ for (const kind of ConformanceEnv.cacheKinds("admin sign-in")) {
       Object.defineProperty(service, "isAdminSystemInitialized", { value: async () => rows.length > 0 });
       const answers = await Promise.allSettled(
         ["first", "second"].map(
-          async (name) => await service.createAdminWithInitialize({ accountId: `${name}@admin.test`, password }),
+          async (name) => await service.createAdminWithInitialize({ accountId: `${name}@admin.test` }),
         ),
       );
       expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
