@@ -13,5 +13,8 @@ In a large app (91 routes) the page used most went from 179 files to 85 and from
 heaviest one from 231 to 120 and from 1,090 KB to 1,061 KB, the median one from 42 to 29. On this site (203 routes) the
 median page went from 35 files to 25 and from 257 KB to 253 KB.
 
+On a phone-sized page (9 Mbps, 100 ms round trip, a processor slowed 2x) two heavy pages of that app answered a tap
+after 2.6 s instead of 3.5 s and after 2.8 s instead of 3.4 s; a light one after 1.04 s instead of 1.10 s.
+
 A small change to one module leaves the files of the others as they were: the plan follows which routes load a module
 and its rough size, never a name that changes with its content.
