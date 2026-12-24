@@ -162,6 +162,8 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       renderedRef.current = next;
     }
   }
+  //? The notice stays up for a visitor who watched it, not for one who comes back to a page asked again meanwhile.
+  if (returned && renderedRef.current) renderedRef.current.retried = null;
   const children = layersUnder(props, renderedRef.current?.prestartedBelow ?? inherited, decided);
   const { value, fulfilled } = useFetch(renderedRef.current?.result ?? null, { keepPrevious: true });
   const record = renderedRef.current?.record ?? null;
@@ -660,8 +662,8 @@ function mustRerun(rendered: RenderedRoute | null, run: LayerRun): boolean {
   if (!rendered || rendered.render !== run.render || rendered.argsKey !== run.argsKey || rendered.passedOver)
     return true;
   //? A cached page back on screen reruns a render that redirected: signed out, a layout redirects to the sign-in
-  //? page, and kept, it would stay blank after the sign-in brings the person back.
-  if (run.returned && rendered.redirected) return true;
+  //? page, and kept, it would stay blank after the sign-in brings the person back. One that failed may answer by now.
+  if (run.returned && (rendered.redirected || rendered.failure)) return true;
   //? A guard may move the router within its own route (a merged id, a defaulted query), which keeps this layer
   //? mounted, perhaps with args no guard reads: the location it refused is gone, so it asks the new one.
   if (rendered.refusedAt && rendered.refusedAt !== run.locationId) return true;

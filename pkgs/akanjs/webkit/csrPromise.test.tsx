@@ -469,7 +469,11 @@ describe("a visitor sent about while a guard runs", () => {
       if (isBroken) throw new Error("this page broke");
       return <main>home</main>;
     };
-    const frame = mountFrame("/en/feed", [{ segment: "feed" }, { segment: "home", draw: async () => <Crash /> }]);
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      { segment: "home", draw: async () => <Crash /> },
+      { segment: "news" },
+    ]);
     await act(async () => void client.router.push("/home"));
     await drawnWithin(200);
     expect(frame.isErrorShown()).toBe(true);
@@ -482,6 +486,16 @@ describe("a visitor sent about while a guard runs", () => {
     await act(async () => void client.router.push("/feed"));
     await drawnWithin(200);
     expect([frame.isErrorShown(), frame.text()]).toEqual([false, "feed"]);
+
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(200);
+    expect(frame.isErrorShown()).toBe(true);
+    await act(async () => void client.router.push("/news"));
+    await drawnWithin(200);
+    isBroken = false;
+    await act(async () => void client.router.back());
+    await drawnWithin(1000);
+    expect([frame.isErrorShown(), frame.text()]).toEqual([false, "home"]);
     quiet.mockRestore();
   });
 });
