@@ -1,6 +1,13 @@
 import ts from "typescript";
+import {
+  appendToList,
+  type BracketedList,
+  lineIndentAt,
+  lineStartAt,
+  spliceText,
+  startsItsLine,
+} from "../transforms/sourceText";
 import { propertyName } from "./sourceAst";
-import { appendToList, type BracketedList, lineIndentAt, lineStartAt, spliceText, startsItsLine } from "./sourceText";
 
 export const fieldOrderingPriority = [
   "id",
