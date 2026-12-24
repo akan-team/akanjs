@@ -50,17 +50,15 @@ export const Card = ({ task, className, href }: CardProps) => {
 
 // ---- Expandable additional fields: ----
 // Mini: smaller inline display (tag, chip style)
-// export const Mini = ({ task }: MiniProps) => (
-//   <span className="inline-flex items-center gap-1 text-sm">
-//     <span className={cn("badge badge-xs", statusBadge)}>{task.status}</span>
-//     {task.title}
-//   </span>
-// );
-//
-// Abstract: abstracted summary display (search results, previews)
-// export const Abstract = ({ task }: AbstractProps) => (
-//   <div className="text-sm">{task.title} — {l("taskStatus", task.status)}</div>
-// );
+// export const Mini = ({ task, className }: CardProps) => {
+//   const { l } = usePage();
+//   return (
+//     <span className={cn("inline-flex items-center gap-1 text-sm", className)}>
+//       <span className={badgeRecipe({ size: "xs" })}>{l(\`taskStatus.\${task.status}\`)}</span>
+//       {task.title}
+//     </span>
+//   );
+// };
 `,
   };
 }

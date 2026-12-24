@@ -5,6 +5,7 @@ import path from "node:path";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
 import type { SysExecutor } from "@akanjs/devkit/executors";
 import { ThemeValidator } from "@akanjs/devkit/frontendBuild/themeValidator";
+import validatorsTemplate from "@akanjs/devkit/templates/appSample/common/validators";
 import taskSignalTemplate from "@akanjs/devkit/templates/appSample/lib/task/task.signal";
 import guardsTemplate from "@akanjs/devkit/templates/appSample/srvkit/guards";
 import facetIndex from "@akanjs/devkit/templates/facetIndex/index";
@@ -36,6 +37,20 @@ describe("appSample", () => {
       for (const filename of filenames)
         expect(barrel?.content ?? "").toContain(`export * from "./${filename.replace(/\.tsx?$/, "")}";`);
     }
+  });
+
+  describe("validators", () => {
+    const track = tempRoots();
+
+    test("take an address with an s in it, and no text with a space or without a dot", async () => {
+      const { root } = track(await makeCliTempWorkspace());
+      const file = path.join(root, "validators.ts");
+      await writeText(file, validatorsTemplate(null, { appName: "myapp" }).content);
+      const { isValidEmail } = (await import(file)) as { isValidEmail: (email: string) => boolean };
+
+      expect(["sales@shop.test", "a.b@c.test"].map(isValidEmail)).toEqual([true, true]);
+      expect(["sales @shop.test", "sales@shop", "shop.test"].map(isValidEmail)).toEqual([false, false, false]);
+    });
   });
 
   describe("task writes", () => {

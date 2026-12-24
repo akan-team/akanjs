@@ -4,39 +4,30 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { a
   return {
     filename: "Task.Zone.tsx",
     content: `"use client";
-import { type cnst, Task, usePage } from "@apps/${dict.appName}/client";
-import { jellyButtonRecipe } from "@apps/${dict.appName}/ui";
+import { type cnst, Task } from "@apps/${dict.appName}/client";
 import type { ClientInit, ClientView } from "akanjs/fetch";
-import { Link, Load } from "akanjs/ui";
+import { Load } from "akanjs/ui";
+import type { ReactNode } from "react";
 
 // ===== Task.Zone.tsx =====
 // Convention: lib/<module>/ — PascalCase .tsx, Zone suffix = composition layer between pages and UI.
 // Zone components use Load.Units / Load.View from akanjs/ui — the framework convention for data-bound zones.
 // Takes ClientInit / ClientView props from page loader — data is fetched server-side.
-// Uses usePage().l() for i18n — the framework convention for dictionary-based translations.
+// Markup that needs no function comes in as a ReactNode, such as \`empty\`: the page draws it on the server.
 // Invoked directly from page components: <Task.Zone.Card init={...} />, <Task.Zone.View view={...} />.
 
 interface CardProps {
   className?: string;
   init: ClientInit<"task", cnst.LightTask>;
+  empty?: ReactNode;
 }
 
-export const Card = ({ className, init }: CardProps) => {
-  const { l } = usePage();
+export const Card = ({ className, init, empty }: CardProps) => {
   return (
     <Load.Units
       className={className}
       init={init}
-      renderEmpty={() => (
-        <div className="flex flex-col items-center gap-4 py-16 text-center">
-          <div className="text-lg text-foreground/40">{l("task.taskNoTasks")}</div>
-          <Link href="/task/new">
-            <button type="button" className={jellyButtonRecipe({ variant: "primary", size: "sm" })}>
-              {l("task.taskCreateFirst")}
-            </button>
-          </Link>
-        </div>
-      )}
+      empty={empty}
       renderItem={(task) => <Task.Unit.Card key={task.id} task={task} href={\`/task/\${task.id}\`} />}
     />
   );

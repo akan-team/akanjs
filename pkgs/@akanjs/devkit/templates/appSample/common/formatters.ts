@@ -22,11 +22,12 @@ export function formatKebabToPascal(str: string) {
 }
 
 // ---- Expandable additional fields: ----
-// File size formatter: 1024 → "1 KB"
-// export function formatBytes(bytes: number, decimals = 2) { ... }
-//
-// Relative date time: "3 hours ago", "just now"
-// export function formatRelativeTime(date: Date) { ... }
+// File size formatter: 1536 → "1.5 KB"
+// export const formatBytes = (bytes: number) => {
+//   const units = ["B", "KB", "MB", "GB"];
+//   const idx = bytes < 1 ? 0 : Math.min(Math.floor(Math.log2(bytes) / 10), units.length - 1);
+//   return \`\${Number((bytes / 1024 ** idx).toFixed(1))} \${units[idx]}\`;
+// };
 `,
   };
 }

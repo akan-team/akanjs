@@ -95,18 +95,22 @@ export const Toolbox = ({ taskId, status }: ToolboxProps) => {
 };
 
 // ---- Expandable additional fields: ----
-// Edit Button: Model.Edit wrapper — triggers modal edit form
+// Both open the form in a modal; import Task from "@apps/${dict.appName}/client" for its Template.
+// Edit button:
+// interface EditProps {
+//   taskId: string;
+// }
 // export const Edit = ({ taskId }: EditProps) => (
-//   <Model.Edit renderTitle="title" modelId={taskId}>
+//   <Model.Edit slice={fetch.slice.task} modelId={taskId} renderTitle="title">
 //     <Task.Template.General />
 //   </Model.Edit>
 // );
 //
-// New Task Button: Model.NewWrapper — triggers new Task creation form
-// export const NewTask = () => (
-//   <Model.NewWrapper partial={{}}>
-//     <button type="button" className={jellyButtonRecipe({ variant: "primary", size: "sm" })}>+ New Task</button>
-//   </Model.NewWrapper>
+// New task button:
+// export const New = () => (
+//   <Model.New slice={fetch.slice.task} partial={{ title: "" }}>
+//     <Task.Template.General />
+//   </Model.New>
 // );
 `,
   };
