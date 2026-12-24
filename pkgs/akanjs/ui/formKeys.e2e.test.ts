@@ -25,8 +25,8 @@ describe.skipIf(!enabled)("a form in a browser, with the keyboard alone", () => 
     expect(run.clear).toBe("button base.clear");
     expect(run.cleared).toMatchObject({ flavor: null, at: "combobox Flavor" });
     expect(run.chip).toBe("button base.removeItem nuts");
-    expect(run.unchipped).toMatchObject({ toppings: [], at: "textbox Toppings" });
-    expect(run.searched).toMatchObject({ toppings: ["mango"], at: "textbox Toppings" });
+    expect(run.unchipped).toMatchObject({ toppings: [], at: "combobox Toppings" });
+    expect(run.searched).toMatchObject({ toppings: ["mango"], at: "combobox Toppings" });
     expect([run.day, run.from, run.to]).toEqual(["Date Day", "Date Period From", "Date Period To"]);
     // An arrow steps the part the browser's language writes first: the month in English, the year in Korean.
     expect(["2026-02-02", "2027-01-02"]).toContain(run.dated.day);
