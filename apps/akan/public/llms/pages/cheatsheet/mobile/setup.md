@@ -14,6 +14,7 @@
 - Android Setup (#android-setup)
 - iOS Setup (#ios-setup)
 - Desktop (#desktop)
+- Crash Reports (#crash-reports)
 - Verify Setup (#verify)
 
 ## Content
@@ -286,7 +287,7 @@ With `akan start myapp` running, launch the app on a simulator, or name a paired
 
 **`--device` picks the device.** It takes a simulator's name or UDID, or a paired iPhone's name. Left out, a booted iPhone simulator is used, else the newest one is started.
 
-**The signing is found, not made.** A phone run and a release pick the certificate and profile that fit, and print the one they used. `--team` chooses when several teams fit.
+**The signing is found, not made.** A phone run and a release pick the certificate and profile that fit, and print the one they used. `--team` chooses when several teams fit, `AKAN_NATIVE_IOS_IDENTITY` when one team has several certificates.
 
 **When nothing fits.** The error lists every profile for the bundle ID and why it does not fit: expired, another team, a missing capability such as push, or the phone not in it.
 
@@ -307,6 +308,8 @@ Run on a simulator first, then move to a phone for device-only features.
 - release-ios — main — An iPhone app and its `.ipa`, signed for the App Store.
 
 Check that the app builds, then make the App Store build against the `main` backend, which `release-ios` uses by default:
+
+A build machine names its certificate and profiles in the environment, and the signing is found without them otherwise. A path is relative to the app folder; `_WIDGETS_PROFILE` is for an app with widgets:
 
 Desktop
 
@@ -371,6 +374,22 @@ An installed app updates from releases you sign. `akan update-keygen` prints the
 **If an update key leaks, revoke it.** A key revokes only those listed before it in `updates.publicKeys`, so keep spares after the signing key. Point `AKAN_NATIVE_UPDATE_KEY` at a spare's file and publish every platform on every channel with `--revoke <keyId>` (`akan update-keygen` prints a key's keyId). Then add the keyId to `updates.revokedKeys`, so every later release, signed with the spare, keeps revoking it, and keep it there after a new binary drops the key: older binaries still need it. A build already trusts none of the keys it lists. An older desktop app trusts only the first key and sees no release a spare signs: only a new install ends its trust.
 
 Signing, notarization, the dmg, Windows setup and AppImage people download, and a CI recipe are on Desktop Release.
+
+Crash Reports
+
+A crash of the app's native code is reported as addresses. A release build keeps what turns them into files and lines in a `symbols` folder beside its output, and prints the path. The next build replaces it, and nothing uploads it: keep the folder with every release you ship.
+
+Platform
+
+In symbols/
+
+Read a report with it
+
+- iOS — <name>.app.dSYM, Widgets.appex.dSYM — Xcode's Organizer finds a dSYM on the Mac by itself; `atos -o` reads one address.
+
+- Android — mapping.txt — Upload it to the release in Play Console, or run the SDK's `retrace mapping.txt`.
+
+- macOS, Windows, Linux — .dylib.dSYM, .pdb, .so.debug — `atos` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.
 
 Verify Setup
 
@@ -552,6 +571,14 @@ akan start-ios myapp --device "Jane's iPhone" --team ABCDE12345
 ```bash
 akan build-ios myapp --target default
 akan release-ios myapp --target default --env main
+```
+
+### Terminal
+
+```bash
+export AKAN_NATIVE_IOS_IDENTITY="Apple Distribution: Acme Inc. (ABCDE12345)"
+export AKAN_NATIVE_IOS_PROFILE=secrets/shop.mobileprovision
+export AKAN_NATIVE_IOS_WIDGETS_PROFILE=secrets/shop-widgets.mobileprovision
 ```
 
 ### Terminal

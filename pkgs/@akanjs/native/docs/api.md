@@ -11,7 +11,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.17.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
+| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.18.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`; 0.18.0: 앱의 언어 `app.locales`, 디버그 심볼 폴더 `BuildResult.symbols`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
 | 로그 싱크 | 구현. 호출마다 AsyncLocalStorage로 분리한다. 동시 호출의 로그가 섞이지 않고, 이벤트에는 터미널 색이 없다. 자식 프로세스 출력(웹 빌드 등)은 `tool` 줄이다 |
 | `signal` | 구현. 실행 중인 도구를 죽이고 `CANCELLED`로 거절한다 |
 | `outDir`, `env`, `envFiles`, `resolveFrom`, `skipWebBuild` | 구현. 같은 `outDir`의 두 작업은 차례로 돈다(프로세스 안 잠금) |
@@ -62,7 +62,7 @@ interface TaskOptions {
 ```
 
 - `validateConfig(config, { appDir, resolveFrom })`는 빌드하지 않고 설정 문제 목록(`string[]`)만 돌려준다. 모르는 키도 문제다(§7). akanjs가 akan.config를 변환한 직후 부른다.
-- 서명은 옵션으로만 받는다. API는 `AKAN_NATIVE_ANDROID_*`·`AKAN_NATIVE_IOS_*` 환경변수를 읽지 않는다(그 변수들은 개발 CLI용이다). 툴체인 위치 같은 기계 설정(`AKAN_NATIVE_HOME`, `AKAN_NATIVE_NO_AUTO_INSTALL`)은 API에도 적용된다.
+- 서명은 옵션으로만 받는다. API는 `AKAN_NATIVE_ANDROID_*`·`AKAN_NATIVE_IOS_*` 환경변수를 읽지 않는다(개발 CLI와, iOS는 akan의 `release-ios`·`start-ios`가 `iosSigningFromEnv()`로 읽어 넘긴다). 툴체인 위치 같은 기계 설정(`AKAN_NATIVE_HOME`, `AKAN_NATIVE_NO_AUTO_INSTALL`)은 API에도 적용된다.
 - API는 앱 폴더에 env 타입 파일(`akan-native-env.d.ts`)을 쓰지 않는다(W5). 그 파일은 개발 CLI만 쓴다(`dev({ envTypes: true })`). `outDir`를 넘기면 산출물은 거기에, 툴체인·키·캐시는 `~/.akan/native`에 간다. 앱 폴더에 쓰는 예외는 하나다: `upstream` 없이 Bun dev 서버를 띄우는 `dev()`는 `<appDir>/.akan/native/dev/`에 서버 스크립트를 둔다.
 
 ## 3. 함수
@@ -86,6 +86,11 @@ interface BuildResult {
    * 같은 내용이 앱의 /akan-native-licenses.json에 있어 오픈소스 라이선스 화면에 쓴다(V15).
    */
   licenses?: string;
+  /**
+   * release 빌드: 네이티브 코드의 디버그 심볼 폴더(iOS·macOS의 dSYM, Windows의 PDB, Linux의 .debug, R8의
+   * mapping.txt). 그 빌드에만 맞고, 어디에도 올리지 않는다. 크래시 리포트를 읽으려면 릴리스마다 보관한다.
+   */
+  symbols?: string;
 }
 
 interface IosSigningResult {
@@ -277,7 +282,7 @@ function release(o: TaskOptions & (
 interface IosSigning {
   /** 인증서의 키체인 이름("Apple Development: …") 또는 SHA-1 */
   identity?: string;
-  /** .mobileprovision 파일. 주면 이 파일만 후보다. */
+  /** .mobileprovision 파일. 주면 이 파일만 후보다. appDir 기준 상대 경로도 된다 */
   provisioningProfile?: string;
   /** 이 팀의 프로파일만 */
   teamId?: string;
@@ -443,6 +448,7 @@ API는 설정을 그대로 받으므로, 새 기능은 설정 필드로 들어�
 
 | 필드 | 작업 | 내용 |
 |---|---|---|
+| `app.locales` | – | 앱의 언어, 기본 언어가 먼저. iOS·macOS의 `CFBundleDevelopmentRegion`·`CFBundleLocalizations`(위젯 확장도)가 되어 앱 안의 시스템 컨트롤(알림창 버튼, Mac의 파일 창)이 그 언어로 나온다. 기본 `["en"]`. akan은 `i18n.locales`를 넘긴다 |
 | `native.macos.entitlements` | CLI-9 | 팀 서명한 macOS 실행 파일의 entitlements. hardened runtime의 것과 사용 설명이 요구하는 것 위에 합친다(§3 "macOS 배포 서명") |
 | `native.ios.infoPlist`, `native.ios.entitlements` | O5-1 | 앱 수준 병합. 배열은 합치고 dict는 깊게 병합하며, 플러그인이 넣은 스칼라와 다르면 빌드 오류. 셸이 가진 키(번들 id, 실행 파일, 버전, 최소 OS)는 바꿀 수 없다 |
 | `native.android.manifest`, `native.android.application`, `native.android.activity` | O5-1 | XML 조각 목록. 차례로 `<manifest>`, `<application>`, 앱 activity 안에 들어간다. `${applicationId}`는 바뀐다 |

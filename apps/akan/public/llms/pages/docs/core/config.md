@@ -558,7 +558,7 @@ Remote images are blocked unless remotePatterns allow them. WebP and quality 75 
 
 i18n
 
-Locales default to en and ko with en first, and defaultLocale must be one of locales. localePrefix: "as-needed" serves the default locale without its locale segment; the default, "always", keeps it on every URL.
+Locales default to en and ko with en first, and defaultLocale must be one of locales. localePrefix: "as-needed" serves the default locale without its locale segment; the default, "always", keeps it on every URL. An iOS or macOS app draws the system's own controls, such as an alert's buttons, in these languages too.
 
 Recommended order: start with an empty config, fill env/ values as the app needs them, add routes when domains are needed, add native when native apps are needed, and add advanced build options only after the default build is not enough.
 

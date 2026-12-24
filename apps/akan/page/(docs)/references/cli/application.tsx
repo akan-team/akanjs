@@ -221,8 +221,8 @@ export default page()
     const outputNote = (platform: string): ReferenceRow => ({
       name: l.trans({ en: "output", ko: "결과물" }),
       desc: l.trans({
-        en: `Written under \`dist/native/<app>/<target>/build/${platform}\`; the command prints each file's path.`,
-        ko: `\`dist/native/<app>/<target>/build/${platform}\` 아래에 만들어지며, 명령이 파일마다 경로를 출력합니다.`,
+        en: `Written under \`dist/native/<app>/<target>/build/${platform}\`; the command prints each file's path. A release build adds a \`symbols\` folder to keep for reading its crash reports.`,
+        ko: `\`dist/native/<app>/<target>/build/${platform}\` 아래에 만들어지며, 명령이 파일마다 경로를 출력합니다. 릴리스 빌드는 크래시 리포트를 읽을 때 쓸 \`symbols\` 폴더도 만듭니다.`,
       }),
     });
     const devOutputNote = (platform: string): ReferenceRow => ({
@@ -1964,6 +1964,13 @@ akan build-desktop myapp --installer true --env main --sign true --notarize true
             desc: l.trans({
               en: "The certificate and profile are found among the ones Xcode keeps on this Mac: the profile must cover the app id and every capability the app asks for. The command prints the one it used.",
               ko: "이 Mac에 Xcode가 둔 인증서와 프로필 중에서 찾습니다. 프로필은 app id와 앱이 요청하는 모든 capability를 덮어야 합니다. 명령이 쓴 서명을 출력합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "naming the signing", ko: "서명 지정" }),
+            desc: l.trans({
+              en: "When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (`.mobileprovision` files, relative to the app folder), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.",
+              ko: "여럿이 맞으면 환경 변수로 정합니다. `AKAN_NATIVE_IOS_IDENTITY`(인증서 이름이나 SHA-1), `AKAN_NATIVE_IOS_PROFILE`과 `AKAN_NATIVE_IOS_WIDGETS_PROFILE`(앱 폴더 기준 `.mobileprovision` 파일), `AKAN_NATIVE_IOS_TEAM`(`--team`이 우선)입니다. iPhone에서 돌리는 `start-ios`도 읽습니다.",
             }),
           },
           outputNote("ios"),
