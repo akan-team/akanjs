@@ -231,7 +231,7 @@ export class LogHub {
     const key = `${record.name}\0${record.level}\0${record.message}`;
     const now = this.#now();
     const state = this.#suppress.get(key);
-    if (!state || now - state.windowStart >= LogHub.suppressWindowMs) {
+    if (!state || LogHub.#isOver(state, now)) {
       if (state?.suppressed) this.#emitSuppressed(state, now);
       this.#suppress.set(key, { windowStart: now, count: 1, suppressed: 0, sample: record });
       this.#ensureSuppressTimer();
@@ -241,6 +241,11 @@ export class LogHub {
     if (state.count <= this.#suppressPerSecond) return true;
     state.suppressed += 1;
     return false;
+  }
+
+  //? A machine's clock set back would otherwise fold every repeat until it caught up with the window's start.
+  static #isOver({ windowStart }: SuppressState, now: number) {
+    return now < windowStart || now - windowStart >= LogHub.suppressWindowMs;
   }
 
   #emitSuppressed(state: SuppressState, now: number) {
@@ -261,8 +266,7 @@ export class LogHub {
   #flushSuppressed(all: boolean) {
     const now = this.#now();
     for (const [key, state] of this.#suppress) {
-      const expired = now - state.windowStart >= LogHub.suppressWindowMs;
-      if (!all && !expired) continue;
+      if (!all && !LogHub.#isOver(state, now)) continue;
       if (state.suppressed) this.#emitSuppressed(state, now);
       this.#suppress.delete(key);
     }

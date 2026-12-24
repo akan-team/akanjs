@@ -1,4 +1,4 @@
-import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { dayjs, FIELD_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { via } from "akanjs/constant";
@@ -35,8 +35,9 @@ describe("LiveSyncHub room ceiling", () => {
   test("refuses a room every write evaluates past a model's ceiling with 429 liveRoomLimit, warning once a minute, and never counts an indexed one", () => {
     LiveRoomLimit.configure({ roomsPerModel: 2 });
     const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const clock = spyOn(performance, "now");
     try {
-      setSystemTime(new Date(1_000_000));
+      clock.mockReturnValue(1_000_000);
       const hub = hubWith([
         { roomId: "inOrg-o1", query: { org: "o1" } },
         { roomId: "inOrg-o2", query: { org: "o2" } },
@@ -61,7 +62,7 @@ describe("LiveSyncHub room ceiling", () => {
         data: { limit: 2, per: "model" },
       });
       expect(warn).toHaveBeenCalledTimes(1);
-      setSystemTime(new Date(1_060_000));
+      clock.mockReturnValue(1_060_000);
       expect(() => scan("all-3")).toThrow(LiveRoomLimitError);
       expect(warn).toHaveBeenCalledTimes(2);
 
@@ -77,7 +78,7 @@ describe("LiveSyncHub room ceiling", () => {
       scan("all-4");
       expect(hub.roomCountOf("task")).toBe(6);
     } finally {
-      setSystemTime();
+      clock.mockRestore();
       warn.mockRestore();
       LiveRoomLimit.reset();
     }

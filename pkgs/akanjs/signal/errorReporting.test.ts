@@ -88,7 +88,7 @@ describe("ErrorReporting", () => {
   test("hands over at most its caps a minute, process errors the fewest, and says once when it starts skipping", async () => {
     const calls = collect();
     const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
-    const clock = spyOn(Date, "now").mockReturnValue(1_000_000);
+    const clock = spyOn(performance, "now").mockReturnValue(1_000_000);
     const sources = () => calls.map(([, context]) => context.source);
     try {
       for (let i = 0; i < ErrorReporting.processPerMinute + 5; i += 1)

@@ -23,7 +23,9 @@ export type LogControlResponse =
 
 interface ClientState {
   inbox: string;
-  pending: string;
+  decoder: TextDecoder;
+  pending: Buffer[];
+  pendingBytes: number;
   droppedWhilePending: number;
   subscriptions: Map<string, () => void>;
 }
@@ -113,7 +115,14 @@ export class LogControlSocket {
         unix: this.path,
         socket: {
           open: (socket) => {
-            socket.data = { inbox: "", pending: "", droppedWhilePending: 0, subscriptions: new Map() };
+            socket.data = {
+              inbox: "",
+              decoder: new TextDecoder(),
+              pending: [],
+              pendingBytes: 0,
+              droppedWhilePending: 0,
+              subscriptions: new Map(),
+            };
           },
           data: (socket, chunk) => this.#onData(socket, chunk),
           drain: (socket) => this.#drain(socket),
@@ -147,7 +156,7 @@ export class LogControlSocket {
 
   #onData(socket: Bun.Socket<ClientState>, chunk: Buffer) {
     const state = socket.data;
-    state.inbox += chunk.toString("utf8");
+    state.inbox += state.decoder.decode(chunk, { stream: true });
     if (state.inbox.length > LogControlSocket.maxInboxBytes) {
       this.#write(socket, { type: "error", message: "request line too long" });
       socket.end();
@@ -204,30 +213,40 @@ export class LogControlSocket {
     }
   }
 
+  //? Only a record may be left out: the client matches every other line to its requests in order, and waits for each.
   #write(socket: Bun.Socket<ClientState>, response: LogControlResponse) {
     const state = socket.data;
-    const line = `${JSON.stringify(response)}\n`;
-    if (state.pending) {
-      if (state.pending.length + line.length > LogControlSocket.maxPendingBytes) {
-        state.droppedWhilePending += 1;
-        return;
-      }
-      state.pending += line;
+    const line = Buffer.from(`${JSON.stringify(response)}\n`);
+    const full = state.pendingBytes > 0 && state.pendingBytes + line.byteLength > LogControlSocket.maxPendingBytes;
+    if (full && response.type === "record") {
+      state.droppedWhilePending += 1;
       return;
     }
-    const written = socket.write(line);
-    if (written < line.length) state.pending = line.slice(Math.max(0, written));
+    state.pending.push(line);
+    state.pendingBytes += line.byteLength;
+    if (state.pending.length === 1) this.#send(socket);
   }
 
   #drain(socket: Bun.Socket<ClientState>) {
     const state = socket.data;
-    if (!state.pending) return;
-    const written = socket.write(state.pending);
-    state.pending = state.pending.slice(Math.max(0, written));
-    if (state.pending || !state.droppedWhilePending) return;
+    this.#send(socket);
+    if (state.pending.length || !state.droppedWhilePending) return;
     const count = state.droppedWhilePending;
     state.droppedWhilePending = 0;
     this.#write(socket, { type: "dropped", count });
+  }
+
+  #send(socket: Bun.Socket<ClientState>) {
+    const state = socket.data;
+    for (let line = state.pending[0]; line; line = state.pending[0]) {
+      const written = Math.max(0, socket.write(line));
+      state.pendingBytes -= written;
+      if (written < line.byteLength) {
+        state.pending[0] = line.subarray(written);
+        return;
+      }
+      state.pending.shift();
+    }
   }
 
   #release(socket: Bun.Socket<ClientState>) {

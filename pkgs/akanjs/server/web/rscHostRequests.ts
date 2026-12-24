@@ -21,6 +21,8 @@ export class RscHostRequests {
   readonly calls = new Map<string, RscCall>();
   /** Told each time a worker is done with a request it was sent. */
   onReleased: ((proc: RscProcess) => void) | null = null;
+  /** Told each request a worker was sent: a page by its path, any other by its message type. */
+  onSent: ((requestId: string, name: string) => void) | null = null;
   readonly #holders = new Map<string, RscProcess>();
   #queuedSends: RscQueuedSend[] = [];
   #hostPendingChunkOverflowCount = 0;
@@ -56,6 +58,11 @@ export class RscHostRequests {
     return false;
   }
 
+  #hold(requestId: string, proc: RscProcess, name: string): void {
+    this.#holders.set(requestId, proc);
+    this.onSent?.(requestId, name);
+  }
+
   #release(requestId: string): void {
     const holder = this.#holders.get(requestId);
     this.#holders.delete(requestId);
@@ -87,7 +94,7 @@ export class RscHostRequests {
     });
   }
 
-  call<T>(message: (requestId: string) => object): Promise<T> {
+  call<T>(message: (requestId: string) => { type: string }): Promise<T> {
     const requestId = crypto.randomUUID();
     return new Promise<T>((resolve, reject) => {
       this.calls.set(requestId, { resolve: resolve as (value: unknown) => void, reject });
@@ -95,8 +102,9 @@ export class RscHostRequests {
         if (!this.calls.has(requestId)) return;
         const { proc } = this.#worker;
         try {
-          proc.send(message(requestId));
-          this.#holders.set(requestId, proc);
+          const sent = message(requestId);
+          proc.send(sent);
+          this.#hold(requestId, proc, sent.type);
         } catch (err) {
           this.settleCall(requestId, (call) =>
             call.reject(
@@ -173,7 +181,7 @@ export class RscHostRequests {
           prefetch,
           ...trace,
         });
-        this.#holders.set(requestId, proc);
+        this.#hold(requestId, proc, new URL(url).pathname);
         if (clientManifest && named && !named.held)
           this.#sentManifest = { proc, manifest: clientManifest, revision: named.revision };
       } catch (err) {

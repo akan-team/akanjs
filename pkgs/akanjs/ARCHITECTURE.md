@@ -186,6 +186,7 @@ Declared in [server/worker/rscWorker.tsx](server/worker/rscWorker.tsx).
 | `page-prompt.draw` | `RscWorker` | `RscRenderer` |
 | `page-prompts.visible` | `RscWorker` | `RscRenderer` |
 | `web-manifest` | `RscWorker` | `RscRenderer` |
+| `liveness` | `RscWorkerWatch` | `RscRenderer` |
 | `stop` | `RscWorkerProcess` | `RscRenderer` |
 
 ### `RscInMsg`: RSC worker → server
@@ -196,6 +197,7 @@ Declared in [server/web/rscWorkerHost.ts](server/web/rscWorkerHost.ts).
 | --- | --- | --- |
 | `hello` | `RscRenderer` | `RscWorker` |
 | `ready` | `RscRenderer` | `RscWorker` |
+| `alive` | `RscRenderer` | `RscWorker` |
 | `reloaded` | `RscRenderer` | `RscWorker` |
 | `meta` | `RscFlightStream`, `RscRenderHandler` | `RscWorker` |
 | `theme` | `RscFlightStream` | `RscWorker` |

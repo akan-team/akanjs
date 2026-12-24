@@ -796,6 +796,15 @@ REDIS_URI=redis://redis.internal:6379`}
                   }),
                 },
                 {
+                  key: "AKAN_LOG_FILE_MODE",
+                  type: "octal",
+                  default: "600",
+                  desc: l.trans({
+                    en: "The file mode of each log file; 640 lets a log collector's group read it.",
+                    ko: "로그 파일의 권한입니다. 640이면 로그 수집기가 속한 그룹도 읽을 수 있습니다.",
+                  }),
+                },
+                {
                   key: "AKAN_LOG_CONTEXT",
                   type: "0 | 1",
                   default: "1",
@@ -1286,6 +1295,12 @@ AKAN_LOG_MAX_FILES=100`}
                 {l.trans({
                   en: "The replica count decides most of the memory: each further replica adds about 400 MB. Add one when the CPU is busy, not to be safe.",
                   ko: "메모리는 대부분 replica 수가 결정합니다. 하나 늘릴 때마다 약 400MB가 더 듭니다. 여유분이 아니라 CPU가 바쁠 때 늘립니다.",
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: "A page worker is replaced before the container runs out of memory. The workers of all replicas share 55% of it; `AKAN_RSC_WORKER_MAX_RSS_MB` sets a limit for each instead.",
+                  ko: "컨테이너의 메모리가 바닥나기 전에 page worker를 교체합니다. 모든 replica의 worker가 컨테이너 메모리의 55%를 나눠 쓰며, `AKAN_RSC_WORKER_MAX_RSS_MB`로 worker마다 한도를 직접 정할 수 있습니다.",
                 })}
               </li>
               <li>

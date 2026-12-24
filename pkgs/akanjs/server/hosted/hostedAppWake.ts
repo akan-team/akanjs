@@ -87,7 +87,7 @@ export class HostedAppWake {
   //? books one. It is asked again shortly after its requests end, and now and then while a socket holds it open, so
   //? the record is current when the app or the host dies without a stop.
   refreshSoon(ms = HostedAppWake.refreshMs) {
-    const dueAt = Date.now() + ms;
+    const dueAt = performance.now() + ms;
     if (this.#closed || (this.#refresh && this.#refresh.dueAt <= dueAt)) return;
     if (this.#refresh) clearTimeout(this.#refresh.timer);
     const timer = setTimeout(async () => {

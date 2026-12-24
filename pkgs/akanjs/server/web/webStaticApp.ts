@@ -25,14 +25,14 @@ export class WebStaticApp {
       new URL(RscPagePrompts.urlOf(entry.pattern, { ...input.arguments, lang }, {})),
     );
     //? Counted from here: a dev server compiles the route above on its first request, which is not the page's time.
-    const deadlineAt = Date.now() + SsrStaticApp.deadlineMs;
+    const deadlineAt = performance.now() + SsrStaticApp.deadlineMs;
     const { run, drawn } = await rsc.drawPagePrompt(
       { ...input, language: lang },
       manifest.clientManifest,
-      deadlineAt - Date.now(),
+      Math.round(deadlineAt - performance.now()),
     );
     if (!run.ok || !drawn) return { run, html: null };
-    if (deadlineAt <= Date.now()) {
+    if (deadlineAt <= performance.now()) {
       this.#context.logger.warn(`static app "${input.name}" sent no HTML: its draw used up the deadline`);
       return { run, html: null };
     }
@@ -49,7 +49,7 @@ export class WebStaticApp {
           origin,
           stylesheetHref: this.#context.stylesheetHref(request, new URL(run.url).pathname),
         },
-        deadlineAt - Date.now(),
+        Math.round(deadlineAt - performance.now()),
       );
       return { run, html };
     } catch (error) {

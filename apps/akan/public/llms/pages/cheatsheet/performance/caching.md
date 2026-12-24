@@ -161,6 +161,8 @@ Effect
 
 - …_MAX_ENTRIES, …_MAX_BYTES: The most a cache holds: 1,000 entries, and 64 MB of HTML or 32 MB of RSC payload.
 
+- …_MAX_BODY_BYTES: The largest page a cache stores: 2 MB of HTML. RSC payload has no limit of its own unless this is set.
+
 What the key holds
 
 The origin, base path, the URL's locale, path, query and theme cookie, plus a crawler flag for HTML, not `Accept-Language`. A page whose render calls `headers()`, `cookies()` or `fetch.*` is never stored and, after one `MISS`, answers `BYPASS` with `X-Akan-Cache-Reason: dynamic-request-api`. Pass `{ forwardVisitor: false }` to a call whose endpoint answers every caller alike and the page is stored.

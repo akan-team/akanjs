@@ -1678,10 +1678,10 @@ describe("SignalContext execution", () => {
 
     test("stops joining a run older than the fixed cap when the endpoint declares no timeout", async () => {
       const { held, call, started, release } = heldQuery(0);
-      const realNow = Date.now;
+      const realNow = performance.now.bind(performance);
       const first = call("news");
       await started(1);
-      Date.now = () => realNow() + 61_000;
+      const clock = spyOn(performance, "now").mockImplementation(() => realNow() + 61_000);
       try {
         const second = call("news");
         await started(2);
@@ -1689,7 +1689,7 @@ describe("SignalContext execution", () => {
         release(1);
         expect(await (await second).json()).toBe("news-2");
       } finally {
-        Date.now = realNow;
+        clock.mockRestore();
       }
       release(0);
       expect(await (await first).json()).toBe("news-1");

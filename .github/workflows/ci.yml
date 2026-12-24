@@ -471,6 +471,8 @@ jobs:
         run: |
           bun apps/akan/script/checkDocsQuotes.ts
           bun apps/akan/script/checkDocsSamples.ts
+      - name: Hold every variable the server reads to a docs page or the list of internal ones
+        run: bun apps/akan/script/checkDocsEnv.ts
       - name: Report release names no docs page mentions
         run: bun apps/akan/script/checkDocsNames.ts
       # Another branch's names are its own to explain, so only what this one's changesets add fails it.

@@ -56,7 +56,7 @@ export class ServerLogging {
     const forwarder = this.#logForwarder;
     if (!forwarder) return;
     if (this.#minSev !== undefined) webRouter.setLogLevel(this.#minSev);
-    webRouter.onLogRecords((records) => forwarder.pushMany(records));
+    webRouter.onLogRecords((records, dropped) => forwarder.pushMany(records, dropped));
   }
 
   startFileLogging(role: string) {

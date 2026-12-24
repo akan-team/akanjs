@@ -68,15 +68,21 @@ export class RateLimiter {
 
   #windowOf(key: string, windowMs: number, now: number) {
     const found = this.#windows.get(key);
-    if (found && now - found.start < windowMs) return found;
+    if (found && RateLimiter.#isWithin(now - found.start, windowMs)) return found;
     const bucket: RateWindow = { start: now, count: 0, windowMs };
     this.#windows.set(key, bucket);
     return bucket;
   }
 
   #sweep(now: number) {
-    if (now - this.#sweptAt < RateLimiter.#sweepEveryMs) return;
+    if (RateLimiter.#isWithin(now - this.#sweptAt, RateLimiter.#sweepEveryMs)) return;
     this.#sweptAt = now;
-    for (const [key, bucket] of this.#windows) if (now - bucket.start >= bucket.windowMs) this.#windows.delete(key);
+    for (const [key, bucket] of this.#windows)
+      if (!RateLimiter.#isWithin(now - bucket.start, bucket.windowMs)) this.#windows.delete(key);
+  }
+
+  //? The shared windows need the machine's clock, which may be set back: a window from the time after it is over.
+  static #isWithin(ms: number, windowMs: number) {
+    return ms >= 0 && ms < windowMs;
   }
 }

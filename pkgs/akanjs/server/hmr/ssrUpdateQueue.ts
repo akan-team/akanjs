@@ -42,7 +42,7 @@ export class SsrUpdateQueue {
       message,
       hold: !!update.hold,
       batchGeneration: update.batchGeneration,
-      heldAt: Date.now(),
+      heldAt: performance.now(),
     };
     //? A reload supersedes every patch ahead of it and inherits their holds: the reloaded page renders from the pages
     //? bundle, which must hold the newest save that changed server output, not only the reload's own.
@@ -102,10 +102,10 @@ export class SsrUpdateQueue {
     this.#stopTimer();
     const head = this.#held[0];
     if (!head) return;
-    const delay = Math.max(0, head.heldAt + this.#maxHoldMs - Date.now());
+    const delay = Math.max(0, head.heldAt + this.#maxHoldMs - performance.now());
     this.#timer = setTimeout(() => {
       this.#timer = null;
-      const now = Date.now();
+      const now = performance.now();
       this.#shift((held) => !held.hold || now - held.heldAt >= this.#maxHoldMs, true);
     }, delay);
   }

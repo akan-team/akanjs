@@ -102,6 +102,64 @@ describe("LogForwarder", () => {
     forwarder.close();
   });
 
+  test("holds what is queued while the gateway takes nothing, and counts what no longer fits", () => {
+    const sent: LogBatch[] = [];
+    const taken: (() => void)[] = [];
+    const forwarder = new LogForwarder(
+      (message, onSent) => {
+        if (message.type === "log.records") sent.push(message);
+        if (onSent) taken.push(onSent);
+      },
+      { maxRecords: 2, maxQueue: 5, maxUnsent: 3 },
+    );
+    forwarder.setMinSev(0);
+    for (let index = 0; index < 20; index += 1) forwarder.push(record(`${index}`));
+    expect(sent).toHaveLength(3);
+
+    while (taken.length) taken.shift()?.();
+    const received = sent.flatMap((batch) => batch.records.map((entry) => entry.message));
+    expect(received).toEqual([..."012345", "15", "16", "17", "18", "19"]);
+    expect(sent.reduce((sum, batch) => sum + (batch.dropped ?? 0), 0)).toBe(9);
+    forwarder.close();
+  });
+
+  test("flush() sends what is queued even while the gateway takes nothing, as the sender may be about to end", () => {
+    const { sent, send } = collect();
+    const forwarder = new LogForwarder(send, { maxRecords: 1, maxUnsent: 1 });
+    forwarder.setMinSev(0);
+    forwarder.push(record("a"));
+    forwarder.push(record("b"));
+    expect(sent).toHaveLength(1);
+    forwarder.flush();
+    expect(sent.flatMap((batch) => batch.records.map((entry) => entry.message))).toEqual(["a", "b"]);
+    forwarder.close();
+  });
+
+  test("close() resolves once the gateway has taken every batch, not only the last of them", async () => {
+    const taken: (() => void)[] = [];
+    const forwarder = new LogForwarder((_message, onSent) => void (onSent && taken.push(onSent)), { maxRecords: 1 });
+    forwarder.setMinSev(0);
+    forwarder.push(record("a"));
+    let closed = false;
+    const closing = forwarder.close().then(() => {
+      closed = true;
+    });
+    await Bun.sleep(20);
+    expect(closed).toBe(false);
+    taken.shift()?.();
+    await closing;
+  });
+
+  test("records dropped before they reached this process are told with the next batch", () => {
+    const { sent, send } = collect();
+    const forwarder = new LogForwarder(send);
+    forwarder.setMinSev(0);
+    forwarder.pushMany([record("a")], 7);
+    forwarder.flush();
+    expect(sent[0]).toMatchObject({ dropped: 7 });
+    forwarder.close();
+  });
+
   test("below the floor is dropped, raw lines pass", () => {
     const { sent, send } = collect();
     const forwarder = new LogForwarder(send);

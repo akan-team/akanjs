@@ -18,6 +18,7 @@ import { type PinnedFetchTarget, PinnedTarget, type ResolvedAddress } from "../p
 import { Semaphore } from "../semaphore";
 import { resolveStaticPath } from "../staticPath";
 import { isAnimatedImage } from "./animatedImage";
+import { FileMemo } from "./fileMemo";
 import { ImageDiskCache } from "./imageDiskCache";
 import { ImageOptimizerError } from "./imageOptimizerError";
 
@@ -37,11 +38,15 @@ interface ParsedImageRequest {
   isRemote: boolean;
 }
 
-interface ImageSource {
-  buffer: Buffer;
+interface ImageFacts {
   contentType: string;
-  cacheControl?: string | null;
+  animated: boolean;
   upstreamTag: string;
+}
+
+interface ImageSource extends ImageFacts {
+  cacheControl?: string | null;
+  read: () => Promise<Buffer>;
 }
 
 interface OptimizedImage {
@@ -77,6 +82,7 @@ export class ImageOptimizer {
 
   #publicDir: string;
   readonly #cache: ImageDiskCache;
+  readonly #localFacts = new FileMemo<ImageFacts>();
   #prodMode: boolean;
   #config: ResolvedAkanImageConfig;
   #semaphore: Semaphore;
@@ -191,15 +197,9 @@ export class ImageOptimizer {
     }
     if (!pointer.file || pointer.expireAt <= Date.now()) return null;
     const file = this.#cache.pathOf(pointer.file);
-    const buffer = await this.#cache.read(file);
-    if (!buffer) return null;
-    return {
-      buffer,
-      contentType: pointer.contentType,
-      etag: ImageOptimizer.#hashBuffer(buffer),
-      maxAge: pointer.maxAge,
-      cacheFile: file,
-    };
+    const cached = await this.#cache.read(file);
+    if (!cached) return null;
+    return { ...cached, contentType: pointer.contentType, maxAge: pointer.maxAge, cacheFile: file };
   }
 
   async #writeRemotePointer(parsed: ParsedImageRequest, optimized: OptimizedImage) {
@@ -293,13 +293,23 @@ export class ImageOptimizer {
     if (!filePath) throw new ImageOptimizerError(400, '"url" parameter is not allowed');
     const file = Bun.file(filePath);
     if (!(await file.exists())) throw new ImageOptimizerError(404, "Image not found");
-    const buffer = Buffer.from(await file.arrayBuffer());
-    return {
-      buffer,
-      contentType: file.type || ImageOptimizer.#detectContentType(buffer) || "application/octet-stream",
-      // By content, not mtime: a rebuilt image ships the same file under a new mtime.
-      upstreamTag: ImageOptimizer.#hashBuffer(buffer),
-    };
+    let bytes: Promise<Buffer> | null = null;
+    const read = () => (bytes ??= file.arrayBuffer().then((data) => Buffer.from(data)));
+    // By content, not mtime: a rebuilt image ships the same file under a new mtime.
+    const facts = await this.#localFacts.of(filePath, async () => {
+      const buffer = await read();
+      return ImageOptimizer.#factsOf(
+        buffer,
+        file.type || "application/octet-stream",
+        ImageOptimizer.#hashBuffer(buffer),
+      );
+    });
+    return { ...facts, read };
+  }
+
+  static #factsOf(buffer: Buffer, declaredType: string, upstreamTag: string): ImageFacts {
+    const contentType = ImageOptimizer.#detectContentType(buffer) || declaredType;
+    return { contentType, animated: isAnimatedImage(buffer, contentType), upstreamTag };
   }
 
   async #fetchRemoteImage(href: string): Promise<ImageSource> {
@@ -321,12 +331,12 @@ export class ImageOptimizer {
         }
         if (!res.ok) throw new ImageOptimizerError(502, "Remote image request failed");
         const buffer = await ImageOptimizer.#readResponseBuffer(res, this.#config.maxRemoteBytes);
+        const declaredType = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+        const upstreamTag = res.headers.get("etag") ?? ImageOptimizer.#hashBuffer(buffer);
         return {
-          buffer,
-          contentType:
-            res.headers.get("content-type")?.split(";")[0]?.trim() || ImageOptimizer.#detectContentType(buffer) || "",
+          ...ImageOptimizer.#factsOf(buffer, declaredType, upstreamTag),
           cacheControl: res.headers.get("cache-control"),
-          upstreamTag: res.headers.get("etag") ?? ImageOptimizer.#hashBuffer(buffer),
+          read: async () => buffer,
         };
       } finally {
         clearTimeout(timeout);
@@ -370,7 +380,7 @@ export class ImageOptimizer {
   }
 
   async #getOptimizedImage(source: ImageSource, params: ParsedImageRequest): Promise<OptimizedImage> {
-    const inputType = ImageOptimizer.#detectContentType(source.buffer) || source.contentType;
+    const { contentType: inputType } = source;
     if (!inputType.startsWith("image/") || inputType.includes(",")) {
       throw new ImageOptimizerError(400, "The requested resource is not a valid image");
     }
@@ -383,7 +393,7 @@ export class ImageOptimizer {
       inputType === ImageOptimizer.#svg ||
       ImageOptimizer.#bypassTypes.has(inputType) ||
       !ImageOptimizer.#isCodecAvailable(inputType) ||
-      isAnimatedImage(source.buffer, inputType);
+      source.animated;
     const outputType =
       shouldBypass || !params.outputType || inputType === ImageOptimizer.#webp || inputType === ImageOptimizer.#avif
         ? inputType
@@ -397,17 +407,10 @@ export class ImageOptimizer {
       upstreamTag: source.upstreamTag,
     });
     const cached = await this.#cache.read(cachePath);
-    if (cached) {
-      return {
-        buffer: cached,
-        contentType: outputType,
-        etag: ImageOptimizer.#hashBuffer(cached),
-        maxAge,
-        cacheFile: cachePath,
-      };
-    }
+    if (cached) return { ...cached, contentType: outputType, maxAge, cacheFile: cachePath };
 
-    let buffer = source.buffer;
+    const original = await source.read();
+    let buffer = original;
     let contentType = inputType;
     let cacheable = true;
     if (shouldEncode) {
@@ -415,7 +418,7 @@ export class ImageOptimizer {
       this.#encoding += 1;
       try {
         buffer = await this.#semaphore.run(() =>
-          ImageOptimizer.#optimize(source.buffer, {
+          ImageOptimizer.#optimize(original, {
             width: params.width,
             quality: params.quality,
             contentType: outputType,
@@ -424,7 +427,7 @@ export class ImageOptimizer {
         );
         contentType = outputType;
       } catch {
-        buffer = source.buffer;
+        buffer = original;
         contentType = inputType;
         cacheable = false;
       } finally {

@@ -1,5 +1,5 @@
 import { heapStats } from "bun:jsc";
-import { describe, expect, jest, setSystemTime, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { type LiveChange, type LiveChangeFeed, WebSocketRedisAdaptor } from "./websocket.adaptor";
 
@@ -375,22 +375,23 @@ describe("WebSocketRedisAdaptor buffer", () => {
     const { adaptor, publisher, errors } = await openAdaptor();
     publisher.refuse.add("app:ws:room:");
     publisher.emit("ready");
+    const startedAt = Math.ceil(performance.now());
+    const clock = spyOn(performance, "now").mockReturnValue(startedAt);
     try {
-      setSystemTime(new Date("2026-11-11T00:00:00Z"));
       for (let n = 0; n < 20; n += 1) adaptor.publish(`room-${n}`, { n });
       await Bun.sleep(5);
       expect(errors).toHaveLength(1);
       expect(errors[0]).toContain("events on app:ws:room are being dropped");
-      setSystemTime(new Date("2026-11-11T00:00:59Z"));
+      clock.mockReturnValue(startedAt + 59_000);
       adaptor.publish("room-20", { n: 20 });
       await Bun.sleep(5);
       expect(errors).toHaveLength(1);
-      setSystemTime(new Date("2026-11-11T00:01:00Z"));
+      clock.mockReturnValue(startedAt + 60_000);
       adaptor.publish("room-21", { n: 21 });
       await Bun.sleep(5);
       expect(errors).toHaveLength(2);
     } finally {
-      setSystemTime();
+      clock.mockRestore();
     }
   });
 
