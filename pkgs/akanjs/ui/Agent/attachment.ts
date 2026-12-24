@@ -42,6 +42,14 @@ export class Attachment {
     return "unsupported";
   }
 
+  /** The files a paste is about: copied cells and rich text bring a drawing of themselves beside their own text. */
+  static pastedIn(data: DataTransfer | null): File[] {
+    const files = [...(data?.files ?? [])];
+    const text = data?.getData("text/plain").trim();
+    //? Firefox on macOS hands over the name of a file copied in Finder as text too.
+    return text && !files.some((file) => text.includes(file.name)) ? [] : files;
+  }
+
   static failure(value: MessageAttachment | AttachFailure): value is AttachFailure {
     return typeof value === "string";
   }

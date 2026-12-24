@@ -347,6 +347,30 @@ describe("Select keyboard", () => {
     unmount();
   });
 
+  test("the keys of an input method walk its candidates, not the list, and close nothing", async () => {
+    const { container, unmount } = await hydrate(
+      <Select<"a" | "b" | "c"> value="a" options={["a", "b", "c"]} onChange={() => undefined} />,
+    );
+    const hit = (key: string, { keyCode, ...init }: KeyboardEventInit) =>
+      act(async () => {
+        const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+        if (keyCode) Object.defineProperty(event, "keyCode", { value: keyCode });
+        triggerOf(container).dispatchEvent(event);
+      });
+    const at = () => panelOf()?.querySelector('[data-active="true"]')?.getAttribute("data-idx");
+    await press(container, "ArrowDown");
+    await press(container, "ArrowDown");
+    expect(at()).toBe("1");
+    for (const key of ["ArrowDown", "ArrowUp", "Home", "End", "Tab", "Escape"]) await hit(key, { isComposing: true });
+    await hit("Escape", { keyCode: 229 });
+    expect(at()).toBe("1");
+    expect(comboboxOf(container).getAttribute("aria-expanded")).toBe("true");
+    // An arrow that ended a Korean syllable moves on too, and may come but once, after the composition.
+    await hit("ArrowDown", { keyCode: 229 });
+    expect(at()).toBe("2");
+    unmount();
+  });
+
   test("closes on Escape without choosing anything", async () => {
     const writes: unknown[] = [];
     const { container, unmount } = await hydrate(

@@ -118,6 +118,11 @@ describe("Tags", () => {
       act(() => props.onChange?.({ target: { value: "draft" } }));
 
       act(() => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }));
+      });
+      expect(document.querySelector('[role="dialog"] input')).toBe(input);
+
+      act(() => {
         input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       });
       expect(onCancel).not.toHaveBeenCalled();

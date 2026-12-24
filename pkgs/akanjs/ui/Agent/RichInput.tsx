@@ -13,6 +13,7 @@ import {
   PASTE_COMMAND,
 } from "lexical";
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { Attachment } from "./attachment";
 import type { ComposerHandle } from "./Composer";
 import { MentionDraft } from "./mentionDraft";
 import { MentionNode } from "./MentionNode";
@@ -90,7 +91,7 @@ export const RichInput = ({
       editor.registerCommand(
         PASTE_COMMAND,
         (event) => {
-          const files = [...(("clipboardData" in event ? event.clipboardData?.files : null) ?? [])];
+          const files = Attachment.pastedIn("clipboardData" in event ? event.clipboardData : null);
           if (!files.length) return false;
           event.preventDefault();
           live.current.onFiles(files);

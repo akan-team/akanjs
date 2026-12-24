@@ -18,9 +18,12 @@ interface TurnAnswer {
 
 const eventTypes = new Set(["text", "toolCall", "done", "error"]);
 
+// The standard lets a line end in CRLF or a lone CR as well.
+const frameEnd = /\r\n\r\n|\n\n|\r\r/;
+
 const parseFrame = (frame: string): RunnerEvent | null => {
   const data = frame
-    .split("\n")
+    .split(/\r\n?|\n/)
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).trim())
     .join("\n");
@@ -46,11 +49,9 @@ async function* streamedEvents(body: ReadableStream<Uint8Array>, signal: AbortSi
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      let cut = buffer.indexOf("\n\n");
-      while (cut !== -1) {
-        const frame = buffer.slice(0, cut);
-        buffer = buffer.slice(cut + 2);
-        cut = buffer.indexOf("\n\n");
+      for (let end = frameEnd.exec(buffer); end; end = frameEnd.exec(buffer)) {
+        const frame = buffer.slice(0, end.index);
+        buffer = buffer.slice(end.index + end[0].length);
         const event = parseFrame(frame);
         if (!event) continue;
         yield event;

@@ -24,6 +24,8 @@ export const useChatAttachments = ({ session, attach, limits = {}, l }: ChatAtta
   const [dragging, setDragging] = useState(false);
   // A multi-file drop reads one file at a time, and state inside that loop is still the render's value.
   const staged = useRef<MessageAttachment[]>([]);
+  // What a cleared composer was still reading belonged to the message before.
+  const batch = useRef(0);
   // Counted, not a boolean: dragging over a child fires leave on the parent, and one flag flickers the highlight.
   const depth = useRef(0);
   const stage = (next: MessageAttachment[]) => {
@@ -36,7 +38,10 @@ export const useChatAttachments = ({ session, attach, limits = {}, l }: ChatAtta
     setDragging(false);
   };
   const add = async (files: File[]) => {
+    const own = batch.current;
+    const isDropped = () => own !== batch.current;
     for (const file of files) {
+      if (isDropped()) return;
       if (staged.current.length >= count) {
         session.note(l("base.agentAttachTooMany", { count }));
         return;
@@ -44,6 +49,7 @@ export const useChatAttachments = ({ session, attach, limits = {}, l }: ChatAtta
       setPending((waiting) => waiting + 1);
       try {
         const read = await Attachment.read(file, attach, limits);
+        if (isDropped()) return;
         if (Attachment.failure(read))
           session.note(
             l(read === "tooLarge" ? "base.agentAttachTooLarge" : "base.agentAttachUnsupported", { name: file.name }),
@@ -54,9 +60,9 @@ export const useChatAttachments = ({ session, attach, limits = {}, l }: ChatAtta
           session.note(l("base.agentAttachTooMuch", { name: read.name }));
         else stage([...staged.current, read]);
       } catch (error) {
-        session.report(`${file.name}: ${error instanceof Error ? error.message : String(error)}`);
+        if (!isDropped()) session.report(`${file.name}: ${error instanceof Error ? error.message : String(error)}`);
       } finally {
-        setPending((waiting) => Math.max(0, waiting - 1));
+        if (!isDropped()) setPending((waiting) => Math.max(0, waiting - 1));
       }
     }
   };
@@ -96,7 +102,11 @@ export const useChatAttachments = ({ session, attach, limits = {}, l }: ChatAtta
     dragging,
     dropProps,
     add,
-    clear: () => stage([]),
+    clear: () => {
+      batch.current += 1;
+      setPending(0);
+      stage([]);
+    },
     remove: (idx: number) => stage(staged.current.filter((_, at) => at !== idx)),
     restore,
   };

@@ -108,7 +108,7 @@ export const SelectListbox = <T,>({
                 "relative mx-1 my-0.5 cursor-pointer rounded-field p-2 transition-colors last:border-b-0 hover:bg-muted data-[active=true]:bg-muted",
                 !row && "text-foreground/50",
                 !multiple && isSelected && selectedClassName,
-                isSelected && "bg-success/70 text-success-foreground",
+                isSelected && "bg-primary/10 text-popover-foreground",
               )}
               onClick={(e) => {
                 commit(idx);
