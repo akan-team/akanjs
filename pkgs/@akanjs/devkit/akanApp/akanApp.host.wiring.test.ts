@@ -941,6 +941,23 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     expect(dev.backends.map((backend) => backend.awaitsArtifact)).toEqual([true, false]);
   });
 
+  test("the save that fixes a failed boot build restarts the backend that came up without pages, once", async () => {
+    const { dev, starting } = await building();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+    dev.builder().ready();
+    await starting;
+    readyBackend(dev);
+
+    dev.builder().baseBuilt();
+
+    expect(await until(() => dev.backends.length === 3)).toBe(true);
+    expect(dev.backends.map((backend) => backend.awaitsArtifact)).toEqual([true, false, false]);
+    readyBackend(dev);
+    dev.builder().baseBuilt();
+    await quiet();
+    expect(dev.backends).toHaveLength(3);
+  });
+
   test("a builder that never comes up takes the waiting backend down with the failed start", async () => {
     const { dev, starting, outcome } = await building(["hold", "exit", "exit"]);
     expect(await until(() => dev.backends.length === 1)).toBe(true);

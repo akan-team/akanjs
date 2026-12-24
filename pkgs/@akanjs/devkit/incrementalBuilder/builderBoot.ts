@@ -104,6 +104,7 @@ export class BuilderBoot {
               // A broken akan.config.ts caches its import failure; re-import it before rebuilding.
               if (new Set(batch.kinds).has("config")) await app.getConfig({ refresh: true });
               const deps = await BuilderBoot.buildBootDeps(app, runner);
+              BuilderChannel.emit({ type: "base-built", phaseMs: deps.basePhaseMs });
               const builder = create({ app, watch: true, initialGeneration: generation, baseline, ...deps });
               watcher.stop();
               logger.info(`boot build recovered generation=${generation}`);

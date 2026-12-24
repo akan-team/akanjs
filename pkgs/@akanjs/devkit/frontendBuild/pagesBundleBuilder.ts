@@ -12,6 +12,7 @@ import { createUseClientBundlePlugin } from "../transforms/useClientBundlePlugin
 import type { BuildTarget } from "./buildTarget";
 import { CsrDevPaths } from "./csrDevPaths";
 import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
+import { RscReactImportGuard } from "./rscReactImportGuard";
 import { RscServerRendererGuard } from "./rscServerRendererGuard";
 import { ServerGraphFile } from "./serverGraphFile";
 
@@ -92,6 +93,7 @@ export class PagesBundleBuilder {
 
     if (!result.success) throw new AggregateError(result.logs, "[PagesBundleBuilder] Bun.build failed");
     RscServerRendererGuard.assert(result.metafile, workspaceRoot);
+    await RscReactImportGuard.assert(result, workspaceRoot);
 
     const entryArtifact = result.outputs.find((a) => a.kind === "entry-point");
     if (!entryArtifact) throw new Error("[PagesBundleBuilder] Bun.build emitted no entry-point artifact");
