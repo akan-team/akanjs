@@ -1,6 +1,4 @@
 import { test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   DEFAULT_TOKENIZER,
@@ -16,6 +14,7 @@ import {
   type SqliteDatabaseConfig,
   SqliteDialect,
 } from "akanjs/service";
+import { TestFolders } from "./testFolders";
 
 type ConformanceBackend = "redis" | "postgres" | "pooler";
 
@@ -107,22 +106,10 @@ export class ConformanceEnv {
     return `${prefix}_${process.pid}_${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`;
   }
 
+  /** A folder that is gone once `remove` is called, the test file ends or the process does. */
   static async tempDir(prefix: string) {
-    const dir = await mkdtemp(path.join(tmpdir(), `${prefix}-`));
-    return { dir, remove: async () => await ConformanceEnv.#removeDir(dir) };
-  }
-
-  //? Windows keeps a stopped server's files locked for a moment after it exits, and Bun's `rm` ignores `maxRetries`.
-  static async #removeDir(dir: string) {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await rm(dir, { recursive: true, force: true });
-        return;
-      } catch (error) {
-        if (attempt >= 20 || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
-        await Bun.sleep(100);
-      }
-    }
+    const { dir, remove } = TestFolders.make(prefix);
+    return { dir, remove };
   }
 
   /**
@@ -141,15 +128,19 @@ export class ConformanceEnv {
     await admin.end();
     const url = new URL(base);
     url.searchParams.set("search_path", schema);
+    const dropNow = async () => {
+      const dropper = postgres(base, { max: 1, onnotice: () => undefined });
+      await dropper.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      if (insight) await dropper.unsafe(`DROP ROLE IF EXISTS "${role}"`);
+      await dropper.end();
+    };
+    const isUndropped = TestFolders.atFileEnd(dropNow);
     return {
       schema,
       url: url.toString(),
       insightUrl,
       drop: async () => {
-        const dropper = postgres(base, { max: 1, onnotice: () => undefined });
-        await dropper.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-        if (insight) await dropper.unsafe(`DROP ROLE IF EXISTS "${role}"`);
-        await dropper.end();
+        if (isUndropped()) await dropNow();
       },
     };
   }
@@ -278,9 +269,13 @@ export class ConformanceEnv {
     const database = kind === "postgres" ? new PostgresDatabase() : new SqliteDatabase();
     Object.assign(database, { scheduler, config: storage.config });
     await database.onInit();
-    const shutdown = async () => {
+    const stop = async () => {
       await database.onDestroy();
       await scheduler.onDestroy();
+    };
+    const isOpen = TestFolders.atFileEnd(stop);
+    const shutdown = async () => {
+      if (isOpen()) await stop();
     };
     return {
       kind,
