@@ -478,6 +478,26 @@ for (const kind of ConformanceEnv.cacheKinds("admin sign-in")) {
       }
     });
 
+    test("two that sign up at the same moment make one admin, by SSO and as the first of the system", async () => {
+      const accountId = `${crypto.randomUUID()}@admin.test`;
+      setAdminSsoPolicy({ canSignup: () => true, roles: ["admin"] });
+      try {
+        await Promise.all([service.ssoSigninAdmin(accountId, "google"), service.ssoSigninAdmin(accountId, "google")]);
+        expect(rows.filter((row) => row.accountId === accountId)).toHaveLength(1);
+      } finally {
+        setAdminSsoPolicy({ canSignup: () => false });
+      }
+      rows.length = 0;
+      Object.defineProperty(service, "isAdminSystemInitialized", { value: async () => rows.length > 0 });
+      const answers = await Promise.allSettled(
+        ["first", "second"].map(
+          async (name) => await service.createAdminWithInitialize({ accountId: `${name}@admin.test`, password }),
+        ),
+      );
+      expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect(rows).toHaveLength(1);
+    });
+
     test("SSO signs an existing admin in only when the policy allows that provider", async () => {
       const row = rows[0] as FakeAdmin;
       await expect(service.ssoSigninAdmin(row.accountId, "google")).rejects.toThrow("admin.error.adminSsoNotAllowed");
