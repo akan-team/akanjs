@@ -77,8 +77,14 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
               sorts: fetch.sortValueMap?.get(refName),
             })
           : null;
+      const moreIf = (isLeftOut: boolean) => (isLeftOut ? { [namesOfSlice.hasMoreOfModel]: true } : {});
       if (!light || placement === null) {
-        this.set({ ...(modelList.has(event.id) ? {} : countedTo(modelInsight.count + 1)), ...staleAt });
+        const isNew = !modelList.has(event.id);
+        this.set({
+          ...(isNew ? countedTo(modelInsight.count + 1) : {}),
+          ...moreIf(isNew && !!limit && modelList.length >= limit),
+          ...staleAt,
+        });
         return;
       }
       // A paged window pushes its last row to the next page; a cumulative or `limit: 0` list keeps every row.
@@ -86,6 +92,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       const placed = isCumulative || !limit ? inserted : inserted.slice(0, limit);
       this.set({
         [namesOfSlice.modelList]: new DataList(placed as Light[]),
+        ...moreIf(placed.length < inserted.length),
         ...countedTo(modelInsight.count + 1),
         ...staleAt,
       });

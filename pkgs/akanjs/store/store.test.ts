@@ -2357,6 +2357,40 @@ describe("live sync store action", () => {
     expect(liveState(instance).titles).toEqual(["row400", "row300", "Cyd"]);
   });
 
+  test("a row pushed out of a page that held the whole list, and one that lands past it, can be loaded", async () => {
+    setupEnv();
+    const signal = makeSignal();
+    const rowOf = (at: number) => light(`${at}`.padStart(24, "0"), `row${at}`, at);
+    let stored = [200, 100];
+    signal.calls.storeTestItemListByTitle = mock(async (_title: string, skip: number, limit: number) =>
+      stored.slice(skip, skip + limit).map((at) => new StoreTestLight(rowOf(at) as never)),
+    );
+    class PushedStore extends store(signal, () => ({})) {}
+    StoreRegistry.register(PushedStore);
+    const instance = new StoreInstance(makeRoot("pushedRoot", PushedStore));
+    const enter = async (at: number) => {
+      stored = [...stored, at].sort((left, right) => right - left);
+      await instance.do.applyLiveStoreTestItemByTitle({ op: "enter", id: rowOf(at).id, light: rowOf(at) });
+    };
+    await instance.do.initStoreTestItemByTitle("Ada", { limit: 3 });
+    expect(instance.get().hasMoreOfStoreTestItemByTitle).toBe(false);
+    await enter(300);
+    expect(instance.get().hasMoreOfStoreTestItemByTitle).toBe(false);
+
+    await enter(400);
+    expect(liveState(instance).titles).toEqual(["row400", "row300", "row200"]);
+    expect(instance.get().hasMoreOfStoreTestItemByTitle).toBe(true);
+    await instance.do.loadMoreOfStoreTestItemByTitle();
+    expect(liveState(instance).titles).toEqual(["row400", "row300", "row200", "row100"]);
+
+    stored = [];
+    await instance.do.initStoreTestItemByTitle("Ben", { limit: 1 });
+    await enter(200);
+    await enter(100);
+    expect(liveState(instance).titles).toEqual(["row200"]);
+    expect(instance.get().hasMoreOfStoreTestItemByTitle).toBe(true);
+  });
+
   test("a `limit: 0` list keeps every row an enter adds and stays on one page", async () => {
     setupEnv();
     const signal = makeSignal();
