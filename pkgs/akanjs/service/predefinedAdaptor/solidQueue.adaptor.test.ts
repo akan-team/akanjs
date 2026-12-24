@@ -91,6 +91,20 @@ afterEach(async () => {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${filePath}${suffix}`, { force: true });
 });
 
+describe("SolidQueue backlog", () => {
+  test("lets timers fire while 3,000 jobs that wait for nothing run one after another", async () => {
+    const queue = await openQueue(newFilePath());
+    for (let job = 0; job < 3000; job++) await queue.registerProcessQueue("mail", [job]);
+    let run = 0;
+    let runAtFirstTimer = 0;
+    queue.registerProcessWorker("mail", async () => void run++);
+    const timer = setInterval(() => (runAtFirstTimer ||= run), 1);
+    await until(() => run === 3000, 10_000);
+    clearInterval(timer);
+    expect(runAtFirstTimer).toBeLessThan(3000);
+  });
+});
+
 describe("SolidQueue job retention", () => {
   test("drops a completed job by default", async () => {
     const filePath = newFilePath();

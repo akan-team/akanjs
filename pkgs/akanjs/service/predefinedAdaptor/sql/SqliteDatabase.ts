@@ -6,6 +6,7 @@ import type { PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type { DatabaseModel, DocumentSchema, SchemaOf } from "akanjs/document";
 import { adapt } from "../../adapt";
+import { LoopTurn } from "../../loopTurn";
 import { DirectoryNotWritableError } from "../directoryNotWritableError";
 import { ScheduleAdaptorRole } from "../role.adaptor";
 import { OPTIMIZE_CRON, OPTIMIZE_CRON_KEY, RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, SearchIndex } from "../searchIndex";
@@ -286,6 +287,8 @@ export class SqliteDatabase
 
   async transaction<T>(fn: () => PromiseOrObject<T>): Promise<T> {
     if (TransactionScope.live(this.#transaction)) return await fn();
+    const turn = LoopTurn.before("write");
+    if (turn) await turn;
     const askedAt = performance.now();
     const context: TransactionContext = { afterCommit: [] };
     const result = await this.#line.hold(context, async () => {
@@ -327,6 +330,8 @@ export class SqliteDatabase
 
   //? A rollback takes rows back and leaves `total_changes()` where it was, so nothing is kept from an open transaction.
   async readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T> {
+    const turn = LoopTurn.before("read");
+    if (turn) await turn;
     if (this.#line.turn() || this.#db.inTransaction) return await read();
     try {
       return await this.#steadyCounts.read(sql, params, read);

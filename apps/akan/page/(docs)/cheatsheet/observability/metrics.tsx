@@ -1551,7 +1551,10 @@ AKAN_MEMORY_GC_ON_REPORT=1`}
                       <strong>
                         <code>elLag</code> is mean/p99/max.
                       </strong>{" "}
-                      It is event-loop lag in milliseconds since the previous sample.
+                      It is event-loop lag in milliseconds since the previous sample. Database statements let other
+                      requests in by themselves; a long loop that only computes does it with{" "}
+                      <code>{"await new Promise((go) => setImmediate(() => setImmediate(go)))"}</code>, since one
+                      immediate may run before the sockets are read.
                     </span>
                   ),
                   ko: (
@@ -1559,7 +1562,10 @@ AKAN_MEMORY_GC_ON_REPORT=1`}
                       <strong>
                         <code>elLag</code>는 평균/p99/최대입니다.
                       </strong>{" "}
-                      직전 샘플 이후 구간의 이벤트 루프 지연을 밀리초로 보여 줍니다.
+                      직전 샘플 이후 구간의 이벤트 루프 지연을 밀리초로 보여 줍니다. 데이터베이스 문은 스스로 다른
+                      요청에 차례를 내주고, 계산만 하는 긴 루프는{" "}
+                      <code>{"await new Promise((go) => setImmediate(() => setImmediate(go)))"}</code>로 차례를
+                      내줍니다. setImmediate 하나는 소켓을 읽기 전에 실행될 수 있습니다.
                     </span>
                   ),
                 })}
