@@ -20,6 +20,7 @@ import type { FindManyOptions } from "./types";
 
 const q = createDocumentQueryHelper();
 
+class RacePlace extends via((f) => ({ city: f(String) })) {}
 class RaceInput extends via((f) => ({
   code: f(String),
   owner: f(ID),
@@ -29,11 +30,15 @@ class RaceInput extends via((f) => ({
   expireAt: f(Int),
   dueAt: f(Int),
   note: f(String),
+  tags: f([String]),
+  place: f(RacePlace),
 })) {}
 class RaceObject extends via(RaceInput, () => ({})) {}
 class RaceLight extends via(RaceObject, ["code"] as const, () => ({})) {}
 class RaceFull extends via(RaceObject, RaceLight, () => ({})) {}
-class RaceInsight extends via(RaceFull, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) })) {}
+class RaceInsight extends via(RaceFull, (f) => ({
+  count: f(Int, { default: 0, accumulate: {} }),
+})) {}
 const raceConstant = ConstantRegistry.buildModel("raceRow", RaceInput, RaceObject, RaceFull, RaceLight, RaceInsight, {
   RaceInput,
   RaceObject,
@@ -74,6 +79,8 @@ const docOf = (idx: number) => ({
   expireAt: idx,
   dueAt: (idx * 3571) % rowCount,
   note: `n${idx % 7}`,
+  tags: idx % 5 ? [`t${idx % 5}`, "all"] : [],
+  place: { city: `c${idx % 3}` },
 });
 const latest = { startAt: -1 } as const;
 
@@ -145,6 +152,12 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
       ["the index of part of the rows", { phase: "open", dueAt: q.lte(200) }],
       ["one owner's range", { owner: "u7", nextAt: q.gte(100) }],
       ["a column's range", { createdAt: q.gte(1200) }],
+      ["an element of a list", { nextAt: q.lte(2000), tags: "t1" }],
+      ["an element of a list, most rows holding it", { nextAt: q.gte(100), tags: "all" }],
+      ["any of several elements", { expireAt: q.gte(4000), tags: q.oneOf(["t1", "t2"]) }],
+      ["none of several elements", { nextAt: q.lte(2000), tags: q.notOneOf(["t1", "t2"]) }],
+      ["a value inside an embedded one", { nextAt: q.lte(2000), "place.city": "c1" }],
+      ["both ends in plain operators", { nextAt: { gte: 100, lt: 900 }, tags: "all" }],
       ["a range beside alternatives", q.all({ nextAt: q.lte(2000) }, q.any({ note: "n1" }, { note: "n2" }))],
     ];
     for (const [name, query] of filters)
@@ -165,7 +178,9 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
             const expected = all.slice(skip, skip + limit);
             expect([page, await store.findIds(query, page)]).toEqual([page, expected]);
           }
-          const rows = (await store.find(query, { sort, limit: 20, select: { code: true } })) as { id: unknown }[];
+          const rows = (await store.find(query, { sort, limit: 20, select: { code: true } })) as {
+            id: unknown;
+          }[];
           expect(rows.map(({ id }) => String(id))).toEqual(all.slice(0, 20));
         }
         const newest = await unraced(async () => await store.findIds(query, { limit: 1 }));
@@ -178,7 +193,12 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
         let written = "";
         const spy = spyOn(ListRace.prototype, "settle").mockImplementation(async function (this: ListRace, referee) {
           const settled = await settle.call(this, referee);
-          const { id } = await store.create({ ...docOf(1), code: `new${Math.random()}`, startAt: 9999, nextAt: -5 });
+          const { id } = await store.create({
+            ...docOf(1),
+            code: `new${Math.random()}`,
+            startAt: 9999,
+            nextAt: -5,
+          });
           written = String(id);
           return settled;
         });

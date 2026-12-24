@@ -16,12 +16,15 @@ import { encodeSqlValue, inlineParams, stableJson } from "./values";
 /** What a condition leaves of an index on its field: the rows of one value, of each of several, or a stretch. */
 type Hold = "one" | "several" | "stretch";
 
-interface Condition {
+interface Written {
+  query: DocumentQuery;
+}
+interface Condition extends Written {
   path: string;
   node: DocumentOperatorNode;
 }
 /** A part of a filter every match meets: a condition on a path, or anything else. */
-type Conjunct = Condition | { query: DocumentQuery };
+type Conjunct = Condition | Written;
 
 interface Held {
   hold: Hold;
@@ -128,11 +131,11 @@ export class ListRoutes {
   }
 
   #routeOf(columns: string[], conjuncts: Conjunct[], held: Map<string, Held>, where?: DocumentQuery): IndexRoute {
-    const conditions: Conjunct[] = columns.flatMap((column) => held.get(column)?.conditions ?? []);
+    const conditions: Written[] = columns.flatMap((column) => held.get(column)?.conditions ?? []);
     const { where: sql, params } = this.#compiler.compile(
       documentQueryHelper.all(
         columns.includes("removedAt") && documentQueryHelper.empty("removedAt"),
-        ...conditions.map(ListRoutes.#queryOf),
+        ...conditions.map(({ query }) => query),
       ),
     );
     //? SQLite reads a partial index only for a filter that names its condition with the same literals.
@@ -140,7 +143,9 @@ export class ListRoutes {
     return {
       paths: new Set(columns.filter((column) => column !== "removedAt")),
       isExact: columns.every((column) => column === "removedAt" || held.get(column)?.hold === "one"),
-      rest: documentQueryHelper.all(...conjuncts.filter((part) => !conditions.includes(part)).map(ListRoutes.#queryOf)),
+      rest: documentQueryHelper.all(
+        ...conjuncts.filter((part) => !conditions.includes(part)).map(({ query: written }) => written),
+      ),
       held: { sql: predicate ? `${sql} AND ${inlineParams(predicate.where, predicate.params)}` : sql, params },
     };
   }
@@ -184,19 +189,15 @@ export class ListRoutes {
     return ListRoutes.#stretches.has(op) ? "stretch" : null;
   }
 
+  //? A plain value stays one in `query`: it asks an array field for an element, which `eq` does not.
   static #conjunctsOf(query: DocumentQuery): Conjunct[] {
     if (isDocumentQueryNode(query))
       return query.kind === "all" ? query.queries.flatMap((part) => ListRoutes.#conjunctsOf(part)) : [{ query }];
     return Object.entries(query).flatMap(([path, value]): Conjunct[] => {
       const nodes = isDocumentQueryNode(value) ? [value] : operatorShorthandOf(value);
-      return (nodes ?? [{ kind: "op", op: "eq", value } as const]).map((node) =>
-        node.kind === "op" ? { path, node } : { query: { [path]: node } },
-      );
+      if (!nodes) return [{ path, node: { kind: "op", op: "eq", value }, query: { [path]: value } as DocumentQuery }];
+      return nodes.map((node) => ({ ...(node.kind === "op" && { path, node }), query: { [path]: node } }));
     });
-  }
-
-  static #queryOf(conjunct: Conjunct): DocumentQuery {
-    return "path" in conjunct ? { [conjunct.path]: conjunct.node } : conjunct.query;
   }
 
   static #factsOf(conjuncts: Conjunct[]): Set<string> {
