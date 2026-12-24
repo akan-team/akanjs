@@ -211,7 +211,7 @@ Four more ways to keep markup on the server
 
 - Derive on the server — Display and predicate logic goes on Light<Model>, which both sides hold. An enum-to-class lookup goes in a module-scope as const map. — `order.isNew() · statusClass[order.status]`
 
-- Load heavy islands late — A map, editor or chart sits behind a ui/<Folder>/index_.tsx and lazy() pair, with a server-safe index.tsx beside it. Merging the pair into one file breaks RSC. — `ui/Map/index_.tsx + lazy()`
+- Load heavy islands late — A map, editor or chart sits behind a ui/<Folder>/index_.tsx and lazy() pair, with a server-safe index.tsx beside it. Merging the pair into one file breaks RSC. — `ui/Map/index_.tsx · ui/Map/index.tsx`
 
 Measuring The Split
 

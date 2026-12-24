@@ -258,6 +258,14 @@ export default page()
             marks: { user: true },
           },
           {
+            name: "Staff",
+            desc: l.trans({
+              en: "Any admin role, `viewer` and `manager` included. For what the console only reads.",
+              ko: "`viewer`와 `manager`를 포함한 모든 관리자 역할입니다. 콘솔이 읽기만 하는 곳에 씁니다.",
+            }),
+            marks: { admin: true, superAdmin: true },
+          },
+          {
             name: "Admin",
             desc: l.trans({
               en: "`admin` or `superAdmin`. The admin-console guard, and every slice's `root:`.",
@@ -271,12 +279,12 @@ export default page()
             marks: { superAdmin: true },
           },
           {
-            name: "Owner",
+            name: "PlatformAdmin",
             desc: l.trans({
-              en: "The roles of `Every`, but `resource` scope: judged at call time, never in a listing.",
-              ko: "허용 역할은 `Every`와 같지만 `resource` scope라서, 목록에서는 평가하지 않고 호출 시점에 판정합니다.",
+              en: "An admin whose id `AKAN_PLATFORM_ADMIN_IDS` lists. An empty list refuses everyone.",
+              ko: "`AKAN_PLATFORM_ADMIN_IDS`에 id가 적힌 관리자만 통과합니다. 목록이 비어 있으면 모두 거절합니다.",
             }),
-            marks: { user: true, admin: true, superAdmin: true },
+            marks: { admin: true, superAdmin: true },
           },
           {
             name: "SelfOrAdmin",
@@ -285,6 +293,30 @@ export default page()
               ko: "`resource` scope입니다. `userId` 인자가 가리키는 사용자나 관리자만 통과하고, `userId`가 없으면 모두 거절합니다.",
             }),
             marks: { user: true, admin: true, superAdmin: true },
+          },
+          {
+            name: "SelfOrStaff",
+            desc: l.trans({
+              en: "`resource` scope. `SelfOrAdmin` with any admin role, for reads only.",
+              ko: "`resource` scope입니다. `SelfOrAdmin`과 같되 모든 관리자 역할이 통과하며, 읽기에만 씁니다.",
+            }),
+            marks: { user: true, admin: true, superAdmin: true },
+          },
+          {
+            name: "OwnImages",
+            desc: l.trans({
+              en: "`resource` scope. The images in `data` were uploaded by the user `userId` names. Rides beside `SelfOrAdmin`.",
+              ko: "`resource` scope입니다. `data`의 이미지가 `userId` 사용자가 올린 것인지 봅니다. `SelfOrAdmin`과 함께 씁니다.",
+            }),
+            marks: { user: true, admin: true, superAdmin: true },
+          },
+          {
+            name: "SignupHolder",
+            desc: l.trans({
+              en: "`resource` scope. The caller holds the signup token of the unfinished account `userId` names.",
+              ko: "`resource` scope입니다. `userId`가 가리키는 가입 중인 계정의 가입 토큰을 가진 호출자만 통과합니다.",
+            }),
+            marks: { anon: true, user: true, admin: true, superAdmin: true },
           },
           {
             name: "Person",
@@ -347,7 +379,7 @@ export default page()
       },
       {
         title: 'scope = "resource"',
-        code: "Can<Verb><Model> · Owner · SelfOrAdmin",
+        code: "Can<Verb><Model> · SelfOrAdmin · SignupHolder",
         desc: l.trans({
           en: (
             <span>
@@ -1022,17 +1054,16 @@ export class SignedIn implements Guard {
                   <span>
                     <strong>Rule of thumb:</strong> <code>SignedIn</code>, <code>Admin</code> and every role check are{" "}
                     <code>{'"account"'}</code>; every <code>{"Can<Verb><Model>"}</code> is <code>{'"resource"'}</code>.
-                    Among the shipped guards, only <code>Owner</code> and <code>SelfOrAdmin</code> are{" "}
-                    <code>{'"resource"'}</code>.
+                    Among the shipped guards, <code>SelfOrAdmin</code>, <code>SelfOrStaff</code>, <code>OwnImages</code>{" "}
+                    and <code>SignupHolder</code> are <code>{'"resource"'}</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>기준:</strong> <code>SignedIn</code>, <code>Admin</code>, 모든 역할 검사는{" "}
                     <code>{'"account"'}</code>이고, 모든 <code>{"Can<Verb><Model>"}</code>은 <code>{'"resource"'}</code>
-                    입니다. 기본 제공 가드 중 <code>{'"resource"'}</code>는 <code>Owner</code>와{" "}
-                    <code>SelfOrAdmin</code>
-                    뿐입니다.
+                    입니다. 기본 제공 가드 중 <code>{'"resource"'}</code>는 <code>SelfOrAdmin</code>,{" "}
+                    <code>SelfOrStaff</code>, <code>OwnImages</code>, <code>SignupHolder</code>입니다.
                   </span>
                 ),
               })}

@@ -176,9 +176,9 @@ Gets the value
 
 Left out
 
-**`hidden` is for internal state** that the document carries but no screen shows, such as an admin memo or a file's `mimetype`.
+**`hidden` is for internal state** that the document carries but no screen shows, such as an admin memo or a file's `encoding`.
 
-**`secret` is for credentials and personal data:** a password hash, a phone number, a token. Read one back only with a projection such as `pickById(id, &#123; secret: true &#125;)`, which widens the server's read and never the response.
+**`secret` is for credentials and personal data:** a password hash, a phone number, a token. Read one back only with a projection such as `pickById(id, { secret: true })`, which widens the server's read and never the response.
 
 **`visual` is for bulky data a model cannot use:** a blur placeholder, a rendered HTML body, a serialized geometry, each hundreds of tokens per record. Storage, search, forms and the page response are untouched, and nothing is refused over one.
 
@@ -444,7 +444,7 @@ export class TicketInsight extends via(Ticket, (field) => ({
 ```ts
 export class FileInput extends via((field) => ({
   filename: field(String, { text: "title" }),
-  mimetype: field.hidden(String),
+  mimetype: field(String),
   encoding: field.hidden(String),
   imageSize: field<[number, number]>([Int], { default: [0, 0] }),
   url: field(String, { default: "" }),
@@ -461,7 +461,7 @@ export class UserObject extends via(UserInput, (field) => ({
   accountId: field.secret(String).optional(),
   password: field.secret(String).optional(),
   phone: field.secret(String).optional(),
-  notiInfo: field.secret(NotiInfo),
+  notiInfo: field.secret(NotiInfo, { default: () => new NotiInfo() }),
   restrictInfo: field.secret(RestrictInfo).optional(),
   roles: field([UserRole], { default: ["user"], text: "filter" }),
 })) {}

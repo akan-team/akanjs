@@ -42,7 +42,7 @@ Service Module
 
 Has no table to name, so it opens with its own name and asks for everything else by hand.
 
-A real service module, cut down to four of its methods:
+A real service module, cut down to two of its methods:
 
 Four things in it are the pattern, not this module's details:
 
@@ -92,7 +92,7 @@ An authorization server with no table
 
 The OAuth module uses most of these at once, and stores nothing in a table:
 
-Five memory caches hold the whole authorization state:
+The memory caches hold the whole authorization state:
 
 Cache
 
@@ -130,7 +130,7 @@ The Options Argument
 
 A library's or an app's root container is often this entire file:
 
-**It is common.** Of the eight service modules in this workspace, `util` and `shared` are this file with only the name changed, and `akan` also adds an unused destructure.
+**It is common.** `libs/shared`'s own `shared` is this file with only the name changed, and a new app or library starts with one of its own.
 
 **A root container owns no workflow.** It exists so the library has a service name to hang an internal task or a store on.
 
@@ -152,7 +152,7 @@ Kind
 
 - private static: A helper that touches no injected dependency, so it visibly cannot reach the database.
 
-One public method from the OAuth service, with two of the helpers it calls:
+One public method from the OAuth service, with a helper it calls:
 
 It has one throw and two returns, and the difference between them is the rule:
 
@@ -210,21 +210,21 @@ Allowed
 
 Lint error
 
-The vendor import lives in `srvkit/`, once, where a single file can be swapped. Two modules show the two ways to reach it:
+The vendor import lives in `srvkit/`, once, where a single file can be swapped. Two modules reach it through an adaptor:
 
-Reaches blob storage through a type from `@libs/util/srvkit`.
+Reaches blob storage through an adaptor of `@libs/util/srvkit`.
 
 Reaches the filesystem through the adapter it plugs in.
 
-The first one in full:
+The first one, cut to the method that reads:
 
-The whole module is four files, and each holds one part of the rule:
+Besides its test the module is four files, and each holds one part of the rule:
 
 File
 
-- localFile.service.ts: Holds the one rule, that a path under `private/` is never served, and leaves the bytes alone.
+- localFile.service.ts: Refuses a path under `private/` or outside the public root, and leaves the bytes alone.
 
-- localFile.signal.ts: Turns the stream into a `Response` at a custom path; the next page covers it.
+- localFile.signal.ts: Opens the custom path and hands the rest of it to the service; the next page covers it.
 
 - localFile.dictionary.ts: Carries the error key the `throw` names, in English and Korean.
 
@@ -235,24 +235,17 @@ File
 ### libs/util/lib/_security/security.service.ts
 
 ```ts
-import { aesDecrypt, aesEncrypt, createOpaqueToken, hashToken, jwtSign } from "@libs/util/srvkit"; // [!code highlight]
+import { createOpaqueToken, hashToken } from "@libs/util/srvkit"; // [!code highlight]
 import { dayjs } from "akanjs/base";
 import { serve } from "akanjs/service";
 
 export class SecurityService extends serve("security" as const, ({ use }) => ({ // [!code highlight]
   jwtSecret: use<string>(),
-  aeskey: use<string>(),
 })) {
   readonly refreshTokenDays = 30; // [!code highlight]
 
-  async decrypt(hash: string) {
-    return await aesDecrypt(hash, this.aeskey);
-  }
-  async encrypt(data: string) {
-    return await aesEncrypt(data, this.aeskey);
-  }
-  async sign(message: object) {
-    return { jwt: await jwtSign(message, this.jwtSecret) };
+  hashRefreshToken(refreshToken: string) {
+    return hashToken(refreshToken);
   }
   createRefreshToken() {
     const refreshToken = createOpaqueToken();
@@ -268,11 +261,12 @@ export class SecurityService extends serve("security" as const, ({ use }) => ({ 
 ### libs/shared/lib/_oauth/oauth.service.ts
 
 ```ts
-export class OauthService extends serve("oauth" as const, ({ use, service, memory }) => ({
+export class OauthService extends serve("oauth" as const, ({ use, service, plug, memory }) => ({
   securityService: service<srv.util.SecurityService>(),
   userService: service<srv.UserService>(),
   adminService: service<srv.AdminService>(),
   oauthOption: use<ResolvedOAuthOptions>(),
+  rateLimit: plug(RateLimit),
   clients: memory(Map, { of: cnst.OauthClient }),
   requests: memory(Map, { of: cnst.OauthRequest }),
   grants: memory(Map, { of: cnst.OauthGrant }),
@@ -283,10 +277,6 @@ export class OauthService extends serve("oauth" as const, ({ use, service, memor
   readonly requestMinutes = 10;
   readonly clientDays = 90;
   readonly registrationsPerHour = 20;
-
-  override onInit() {
-    RevokedSessions.use(async (sessionId) => !!(await this.revokedSessions.get(sessionId)));
-  }
 }
 ```
 
@@ -302,7 +292,7 @@ export class UtilService extends serve("util" as const, { serverMode: "batch" },
 
 ```ts
 async revokeConnection(sessionId: string, account: SerAccount | null): Promise<boolean> {
-    const subject = OauthService.subjectOf(account);
+    const subject = oauthSubjectOf(account);
     if (!subject) throw new Err("oauth.error.notSignedIn", undefined, { statusCode: 401 });
     const sessions = await listRefreshSessions(this.cacheOf(subject.type), subject.type, subject.id);
     const lineage = sessions.find((session) => session.id === sessionId && session.clientId);
@@ -315,28 +305,23 @@ async revokeConnection(sessionId: string, account: SerAccount | null): Promise<b
   private cacheOf(subject: RefreshSession["subject"]) {
     return subject === "user" ? this.userService.userModel.userCache : this.adminService.adminModel.adminCache;
   }
-
-  private static subjectOf(account: SerAccount | null): Subject | null {
-    const { self, me } = (account ?? {}) as SerAccount<{ self?: { id?: string }; me?: { id?: string } }>;
-    if (self?.id) return { type: "user", id: self.id };
-    if (me?.id) return { type: "admin", id: me.id };
-    return null;
-  }
 ```
 
 ### libs/util/lib/_localFile/localFile.service.ts
 
 ```ts
-import type { BlobStorageApi } from "@libs/util/srvkit";
+import { BlobStorageApi, isPathWithin } from "@libs/util/srvkit";
 import { serve } from "akanjs/service";
 
 import { Err } from "../dict";
 
-export class LocalFileService extends serve("localFile" as const, ({ use }) => ({
-  blobStorageApi: use<BlobStorageApi>(),
+export class LocalFileService extends serve("localFile" as const, ({ plug }) => ({
+  blobStorageApi: plug(BlobStorageApi),
 })) {
   async readLocalFile(path: string) {
     if (path.startsWith("private/")) throw new Err("localFile.error.privateFilesNotServed");
+    if (!isPathWithin(this.blobStorageApi.root, path))
+      throw new Err("localFile.error.fileNotFound", undefined, { statusCode: 404 });
     return await this.blobStorageApi.readData(path);
   }
 }

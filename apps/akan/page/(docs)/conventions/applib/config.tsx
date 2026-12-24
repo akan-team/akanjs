@@ -1729,14 +1729,16 @@ export default config;`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Routes keep their own path.</strong> <code>libs/shared/page/login/_index.tsx</code> serves{" "}
-                      <code>/login</code> in the app.
+                      <strong>Routes keep their own path.</strong>{" "}
+                      <code>libs/shared/page/oauth/consent/_index.tsx</code> serves <code>/oauth/consent</code> in the
+                      app.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>라우트는 원래 경로를 그대로 씁니다.</strong>{" "}
-                      <code>libs/shared/page/login/_index.tsx</code>는 앱에서 <code>/login</code>으로 서비스됩니다.
+                      <code>libs/shared/page/oauth/consent/_index.tsx</code>는 앱에서 <code>/oauth/consent</code>로
+                      서비스됩니다.
                     </span>
                   ),
                 })}

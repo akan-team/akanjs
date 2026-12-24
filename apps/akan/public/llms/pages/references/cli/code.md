@@ -67,7 +67,7 @@ What you get
 
 **One run is the shape for scripts.** It exits when the prompt is done, and `--json` makes its output machine-readable.
 
-`akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>]`
+`akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>] [--sandbox <mode>] [--add-dir <dir>]`
 
 Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open the full-screen session.
 
@@ -75,7 +75,7 @@ Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open t
 
 - --app (String, nullable · flag: -a): Narrows the agent to one app, rooted at `apps/<app>`. Without it, the whole repo is in scope.
 
-- --profile (String, default local, local | pod | review | web · flag: -p): Picks what the agent may do: its tools, approvals and session storage. See Profiles below.
+- --profile (String, default local, local | pod | review | web | office · flag: -p): Picks what the agent may do: its tools, approvals and session storage. See Profiles below.
 
 - --model (String, nullable · flag: -m): `<provider>/<id>`. Default: `deepseek/deepseek-flash`; without its key, the first available.
 
@@ -92,6 +92,36 @@ Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open t
 - --interactive (Boolean, default false, flag: -i): Opens the full-screen session even when a prompt is given, and sends that prompt first.
 
 - --no-ask (Boolean, default false, local profile): Runs this session without asking before a shell command or a network request, and says so in one line at start. The same as `--no-ask-commands --no-ask-network`.
+
+- --no-ask-commands / --no-ask-network (Boolean, default false, local profile): Turns off one of the two questions: before a shell command, or before an unlisted host.
+
+- --trust-workspace (Boolean, default false, flag: -T): Starts this repo's own MCP servers and extensions for this run without asking.
+
+- --sandbox (String, read-only | workspace-write | danger-full-access · flag: -x): What the operating system lets a shell command write.
+
+- --add-dir (String, repeatable · flag: -D): Another directory the file tools may reach besides the current one.
+
+- --compact-at-tokens (Number, nullable · flag: -k): Compacts the conversation at this many tokens instead of a percentage.
+
+- --subagents (Number, nullable · flag: -S): How many sub-agents may run at once; `0` is none.
+
+- --subagent-budget (Number, nullable · flag: -G): Tokens the sub-agents may spend together; `0` is no ceiling.
+
+- --subagent-model (String, nullable · flag: -M): `<provider>/<id>` every sub-agent runs on, instead of this session's model.
+
+- --coordinator (Boolean, default false, flag: -O): This session only hands out work; its sub-agents keep every tool of the profile.
+
+- --system-prompt-file / --append-system-prompt-file (String, nullable · flag: -s / -E): Replaces the agent's own instructions with a file's text, or adds the text after them.
+
+- --append-subagent-system-prompt-file (String, nullable · flag: -P): Adds a file's text to every sub-agent's instructions.
+
+- --session-dir (String, nullable · flag: -d): Stores sessions here instead of `.akan/code/sessions`; `AKAN_CODE_SESSION_DIR` does the same.
+
+- --rpc-listen (String, unix:<path> | tcp:[host:]<port> · flag: -L): Serves `--rpc` on a socket instead of stdio. A `tcp:` one asks for a token, in a file named at start.
+
+- --rpc-bind-any / --no-rpc-token (Boolean, default false, flag: -B / -K): Lets `--rpc-listen` bind an address other machines reach, or takes a connection without the token.
+
+- --profile office: Runs in any folder, a workspace or not: no akan tools, and it never asks.
 
 - API key: Set `<PROVIDER>_API_KEY` in the workspace `.env` or your shell, e.g. `DEEPSEEK_API_KEY`.
 

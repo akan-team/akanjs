@@ -58,11 +58,11 @@ Kind
 
 - WebProxy: Runs before a page load is routed, to redirect, rewrite, or add headers.
 
-- Server helper: A reusable function for hashing, encryption, file handling, image inspection or tokens.
+- Server helper: A reusable function for hashing, file handling, image inspection or tokens.
 
 - Adaptor: A singleton adapt() class wrapping storage, queues, email, payment or a vendor API. — Example: `libs/util/srvkit/ipfsApi.ts`
 
-- Class utility: Legacy: a server-only class, such as an SDK client, injected through option.ts. — Example: `libs/util/srvkit/cloudflareApi.ts`
+- Class utility: Legacy: a server-only class, such as an SDK client, injected through option.ts.
 
 Where the request-path four run
 
@@ -285,7 +285,7 @@ Inside a srvkit file
 ### common/
 
 ```ts
-libs/util/common/isHttpUri.ts
+libs/util/common/formatBytes.ts
 // camelCase file, filename equals the single export
 ```
 
@@ -299,7 +299,7 @@ libs/util/webkit/useSpeech.tsx
 ### srvkit/
 
 ```ts
-libs/util/srvkit/cloudflareApi.ts
+libs/util/srvkit/discordApi.ts
 // camelCase file, PascalCase class
 ```
 
@@ -320,7 +320,7 @@ libs/util/plugin/pushNotification.plugin.ts
 ### Server helper
 
 ```ts
-libs/util/srvkit/aes.ts
+libs/util/srvkit/jwt.ts
 libs/util/srvkit/getImageSize.ts
 ```
 

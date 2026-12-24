@@ -23,7 +23,18 @@ export default page().render(() => {
         </Link>
       </div>
 
-      <Task.Zone.Card className="flex flex-col gap-3" init={taskInitInPublic} />
+      <Task.Zone.Card
+        className="flex flex-col gap-3"
+        init={taskInitInPublic}
+        empty={
+          <div className="flex flex-col items-center gap-4 py-16 text-center">
+            <div className="text-lg text-foreground/40">{l("task.taskNoTasks")}</div>
+            <Link href="/task/new" className={jellyButtonRecipe({ variant: "primary", size: "sm" })}>
+              {l("task.taskCreateFirst")}
+            </Link>
+          </div>
+        }
+      />
     </main>
   );
 });

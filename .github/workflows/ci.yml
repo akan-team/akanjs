@@ -466,8 +466,19 @@ jobs:
         run: |
           bun apps/akan/script/checkDocsWords.ts
           bun apps/akan/script/checkDocsTables.ts
+      # After the sync above: a sample may import what the shared libraries generate.
+      - name: Typecheck the docs' samples and hold their quotes to the files they name
+        run: |
+          bun apps/akan/script/checkDocsQuotes.ts
+          bun apps/akan/script/checkDocsSamples.ts
       - name: Report release names no docs page mentions
         run: bun apps/akan/script/checkDocsNames.ts
+      # Another branch's names are its own to explain, so only what this one's changesets add fails it.
+      - name: Fail on a name or a breaking line this pull request adds and the docs leave out
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: bun apps/akan/script/checkDocsNames.ts --base "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
       - name: Keep native core off a page drawing the synced shared lib
         working-directory: pkgs/@akanjs/devkit
         run: bun test --isolate ./frontendBuild/nativeCore.test.ts

@@ -230,6 +230,8 @@ Method
 
 - enable(): Does the same and says why it failed: `{ pushToken }`, or `{ failure }` such as `denied` or `needsHomeScreen`.
 
+- getBlock(): Why push cannot be turned on here, before anyone asks: the same names as `failure`, or `null`.
+
 - getToken(): Returns the token without asking. Registering shows no prompt, so check `getPermission()` first.
 
 - getPermission(): Reads the current permission state.
@@ -449,7 +451,6 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
         const pushToken = await push.register();
         if (pushToken) await st.do.registerPushToken(pushToken);
       }}
-      type="button"
     >
       {children}
     </button>

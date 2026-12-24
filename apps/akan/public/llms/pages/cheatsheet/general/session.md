@@ -32,6 +32,10 @@ An expired page load still renders signed in.
 
 The server renews from the refresh cookie before it renders a page or an RSC navigation. An app's own `option.setSessionRefresh` replaces that hook.
 
+A socket renews first too.
+
+The server closes one whose token ended, and `fetch.ws` asks `onCredentialExpired` before it opens again. `Auth.TokenRefresh` answers it; a handler you set later takes its place and renews the session itself.
+
 An app that mounts neither
 
 calls `refreshSession(scope, refresh)` from `@libs/shared/webkit` itself. Otherwise its open tabs turn anonymous an hour after sign-in, until the next navigation.
@@ -96,13 +100,17 @@ A code is stored as an HMAC.
 
 `SignCode` keys it from the JWT secret, so a copied cache gives no codes away. Changing the secret turns codes already sent into wrong ones.
 
-One live code, ten misses a day.
+One live code, five tries.
 
-A phone code lives 3 minutes and an email code 10. A new request replaces the old code and never resets the misses.
+A phone code lives 3 minutes and an email code 10; a new request replaces the old one. An account takes 50 misses a day over all its codes, which `signup.codeLimits` changes along with how many are sent.
 
 A password locks after ten misses.
 
 Per account and caller address in 15 minutes, or fifty for the account from anywhere. Code and SSO sign-in stay open.
+
+A deleted account leaves a hash.
+
+Its phone and address are remembered for the re-signup limit: a year, or `signup.leaveRecordDays` (`0` keeps none). `signup.leaveHashKey` keys the hash; without it the key follows the JWT secret.
 
 Signing in through `libs/shared` opens a session: a one-hour access token and a thirty-day refresh token. A browser holds both in HttpOnly cookies and never sees them. This page covers how long each lives, who gets a token in the answer's body, and how a session ends.
 
@@ -180,7 +188,7 @@ Sessions it ends
 
 An app with a session model of its own closes sockets the same way: `WsCredentialRevocation.revoke({ sid: [sessionId] })` from `akanjs/server`, where each key is a claim of the socket's token.
 
-When a person loses a right but keeps the session, as when they leave a team, call `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })` after the write. The guards of the rooms they joined run again on every server, and only the refused rooms are dropped.
+When a person loses a right but keeps the session, as when they leave a team, call `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })` after the write. The guards of the rooms they joined run again on every server, and only the refused rooms are dropped, which their client hears as `onRevoked`.
 
 The Device List
 

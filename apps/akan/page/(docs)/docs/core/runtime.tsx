@@ -384,6 +384,15 @@ AKAN_PUBLIC_LOG_LEVEL=info`}
                     ko: "trusted-proxies로 두면 AKAN_TRUSTED_PROXIES에 주소, CIDR 또는 private으로 적은 peer가 보낸 traceparent나 x-request-id를 요청의 id로 씁니다. 설정하지 않으면 link로만 남습니다. 그 프록시는 두 헤더를 덮어쓰거나 지워야 합니다.",
                   }),
                 },
+                {
+                  key: "HTTP_PROXY / HTTPS_PROXY",
+                  type: "URL",
+                  default: l.trans({ en: "unset", ko: "없음" }),
+                  desc: l.trans({
+                    en: "Sends the server's own fetches, a remote image's included, by name through this proxy, which then has to refuse private addresses.",
+                    ko: "원격 이미지를 포함해 서버가 보내는 fetch를 이름 그대로 이 프록시로 보냅니다. 사설 주소는 그 프록시가 거절해야 합니다.",
+                  }),
+                },
               ]}
             />
           </Docs.Description>
@@ -1286,6 +1295,29 @@ AKAN_LOG_MAX_FILES=100`}
                 })}
               </li>
             </ul>
+            <div>{l.trans({ en: "When a process fails:", ko: "프로세스가 실패할 때:" })}</div>
+            <Docs.OptionTable
+              items={[
+                {
+                  key: "AKAN_UPSTREAM_WAIT_MS",
+                  type: "number (ms)",
+                  default: "5000",
+                  desc: l.trans({
+                    en: "How long the gateway holds a request for a replica to be ready before it answers 503.",
+                    ko: "준비된 replica가 없을 때 gateway가 요청을 붙들고 기다리는 시간입니다. 지나면 503입니다.",
+                  }),
+                },
+                {
+                  key: "AKAN_FATAL_UNHANDLED_REJECTION",
+                  type: "0 | 1",
+                  default: "0",
+                  desc: l.trans({
+                    en: "1 ends the process on an unhandled rejection, where it is only logged and reported.",
+                    ko: "1이면 처리되지 않은 rejection에서 프로세스를 끝냅니다. 기본은 기록하고 보고만 합니다.",
+                  }),
+                },
+              ]}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -1437,18 +1469,22 @@ await ServerHold.during("export", () => this.writeExport(exportId));`}
             </div>
             <Code.Snippet
               className="w-full"
-              title="host: lib/option.ts · app: lib/ticket/ticket.signal.ts"
+              title="host: lib/option.ts"
               code={`admit: async (req) => {
   const session = await sessionOf(req);
   if (!session) return new Response("Sign in first", { status: 401 });
   return { context: { userId: session.userId, role: session.role } };
-},
-
-export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
+},`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="app: lib/ticket/ticket.signal.ts"
+              code={`export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
   myTickets: query([cnst.LightTicket], { guards: [Public] })
     .with(HostContext)
-    .exec(async function (host: { userId: string; role: string }) {
-      return await this.ticketService.listOf(host.userId);
+    .exec(async function (host) {
+      const { userId } = host as { userId: string; role: string };
+      return await this.ticketService.listOf(userId);
     }),
 })) {}`}
             />

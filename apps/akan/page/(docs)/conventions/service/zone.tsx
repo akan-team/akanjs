@@ -214,8 +214,8 @@ export default page()
           <Docs.Description>
             <div>
               {l.trans({
-                en: "A Zone is a section a page drops in whole, such as a search console, an upload panel or a device dashboard. Most service modules never need one: of the eight in this workspace, none has a Zone, and none has a Util either.",
-                ko: "Zone은 검색 콘솔, 업로드 패널, 장비 대시보드처럼 page가 통째로 끼워 넣는 화면 구획입니다. service module에는 대개 필요 없습니다. 이 워크스페이스의 service module 여덟 개 중 Zone을 가진 것은 하나도 없고, Util도 마찬가지입니다.",
+                en: "A Zone is a section a page drops in whole, such as a search console, an upload panel or a device dashboard. Most service modules never need one. In the shared library `_sign` has one, whose password and SSO forms several routes show, and `_oauth` has none.",
+                ko: "Zone은 검색 콘솔, 업로드 패널, 장비 대시보드처럼 page가 통째로 끼워 넣는 화면 구획입니다. service module에는 대개 필요 없습니다. shared 라이브러리에서 비밀번호와 SSO 폼을 여러 route에 보여 주는 `_sign`에는 Zone이 있고, `_oauth`에는 없습니다.",
               })}
             </div>
             <div>

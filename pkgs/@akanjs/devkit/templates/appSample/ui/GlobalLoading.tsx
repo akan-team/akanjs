@@ -3,13 +3,12 @@ import type { AppInfo, LibInfo } from "akanjs";
 export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { appName: string }) {
   return {
     filename: "GlobalLoading.tsx",
-    content: `"use client";
-
-import { cn } from "akanjs/client";
+    content: `import { cn } from "akanjs/client";
 import { Image } from "akanjs/ui";
 
 // ===== GlobalLoading.tsx =====
-// Convention: ui/ folder — reusable visual components. PascalCase .tsx, "use client" directive.
+// Convention: ui/ folder — reusable visual components. PascalCase .tsx.
+// No "use client": it uses no hook, handler or store, so the server draws it and the browser gets only HTML.
 // File name = exported component name.
 // Scanned by akan sync into ui/index.ts barrel automatically.
 

@@ -22,6 +22,16 @@
 
 File Management
 
+**Mark exactly one mutation.** If two carry the flag, the first one found is used and a warning is printed.
+
+**Put it in the File module's own signal.** The store action appears only on fields typed as the model whose signal holds the flag.
+
+**Guard it like any mutation.** `Every` admits users and admins, since admin forms such as a banner editor upload too.
+
+**No flag, no helpers.** Without it, `add<Model>Files` throws "File upload is not configured".
+
+**A stored picture tells no place.** `addFiles` of `libs/shared` blanks where it was taken, since anyone with the address may open it. The option `upload: { keepPhotoPlace: true }` keeps it, and `blankPhotoPlace(buffer)` cleans one stored before.
+
 What You Build
 
 A file feature splits one upload in two. The bytes go to storage, and the database keeps a File record that says where they are.
@@ -147,14 +157,6 @@ The four fields
 - type (String): The owning model's name, such as `user`.
 
 - parentId (ID, nullable): The id of the form being edited, left out when there is none.
-
-**Mark exactly one mutation.** If two carry the flag, the first one found is used and a warning is printed.
-
-**Put it in the File module's own signal.** The store action appears only on fields typed as the model whose signal holds the flag.
-
-**Guard it like any mutation.** `Every` admits users and admins, since admin forms such as a banner editor upload too.
-
-**No flag, no helpers.** Without it, `add<Model>Files` throws "File upload is not configured".
 
 Remove The File With Its Owner
 

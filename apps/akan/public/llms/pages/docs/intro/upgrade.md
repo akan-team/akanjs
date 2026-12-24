@@ -137,7 +137,7 @@ Check By Hand
 
 **A lib's tsconfig.** A `tsconfig.json` whose `references` name a missing `./tsconfig.spec.json` fails the typed lint pass with "Invalid tsconfig". `akan doctor` names it: delete the entry.
 
-**Signal tests.** One that reached a real provider stubs the host with `stubOutbound`, or runs by hand with `akan test <target> --live`. A value the test itself uses from `env.server.testing.ts`, such as a password, goes into `configureSignalTest(&#123; env &#125;)`.
+**Signal tests.** One that reached a real provider stubs the host with `stubOutbound`, or runs by hand with `akan test <target> --live`. A value the test itself uses from `env.server.testing.ts`, such as a password, goes into `configureSignalTest({ env })`.
 
 **A 3.x copy of the shared library.** Its root admin spec signs in with the password the testing env held, which is now a stand-in. Port 4.0's `admin.signal.spec.ts`, which makes its own.
 
@@ -185,7 +185,7 @@ What changed
 
 From 4.0.0 To 4.0.1
 
-4.0.1 drops the switches and shapes that kept an older release's behaviour. Code or a deployment still using one changes as below.
+4.0.1 drops the switches and shapes that kept an older release's behaviour. `akan verify` reports a removed name. It cannot see an environment variable, an error matched by its text, or a list that grows too long.
 
 Instead
 
@@ -197,9 +197,51 @@ Instead
 
 - SYNC_DOMAIN: `AKAN_PUBLIC_SYNC_NAVIGATION`.
 
+- A list argument of over 10,000 items: Refused with 400 `base.error.tooManyItems`. Give the argument its own `{ maxItems: 50_000 }`.
+
+- SignalDeclarationErrorCode: Has `invalidArgOption` too: a `switch` that covers every code gains the case.
+
+- SQLITE_BUSY, CONNECTION_CLOSED, ECONNREFUSED: `DatabaseUnavailableError.is(error, "databaseLocked" | "databaseUnreachable")`. The error of the driver is its `cause`.
+
+- PostgresDatabase.getConnection().client: The connection's `execute` and `prepare`. The server keeps one postgres.js instance per connection.
+
+- SolidQueue.claimJob, SqliteDatabase.vacuum: Both answer a promise now: `await` them.
+
 - export default function Page, assertGuardOnChain: Fails the build and the load. Write one `page()`, `layout()` or `rootLayout()` chain; each named export is a stage.
 
 - @Try(), MethodWrapDecorator: Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
+
+In libs/shared
+
+Only an app that calls these itself, or keeps its own copy of the library, changes anything.
+
+Before
+
+Now
+
+- User.addBadgeCount(), User.subBadgeCount(): `userService.addBadgeCount(userId)` or `userModel.addBadgeCount(userId)`, and `subBadgeCount` the same way.
+
+- SignCode.maxCodeFails: `maxCodeTries` for one code, `maxDailyCodeMisses` for an account and day.
+
+- SignCode.registerEmailCode: Counts no mail anymore. An app that sends codes itself calls `countEmailSend(address)` first.
+
+- SignChallenge.isSigninLocked: `takeSigninTry(accountId, ip)`. Hand the try it answers to `failSignin` or `clearSigninFailures`.
+
+- LexicalDemo, /lexicalDemo: Nothing: a demo that every app served in development.
+
+- subscribe: (id, onFrame) => …: For `useYjsRelay`, pass on the third argument, `events`, so an editor catches up after a lost line.
+
+- router.replace(option.unauthorize): `router.redirect(…)` in your copy of `webkit/cookie.ts`, or a phone app shows an error on the way to sign-in.
+
+New defaults
+
+- Uploaded pictures: Stored without the place they were taken. `upload: { keepPhotoPlace: true }` keeps it.
+
+- A query with retry: Each try gets 15 seconds. Declare a longer `timeout`, or name `retry.tryTimeout`, for a slower one.
+
+- <Image width>: Never offered wider than the screen. One that scrolls sideways names its size: `sizes="1600px"`.
+
+- The page cache: A visitor with only analytics cookies is served from it. `AKAN_ROUTE_CACHE_TRACKING_COOKIES=off` undoes that.
 
 Verify
 

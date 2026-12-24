@@ -9,7 +9,7 @@
 ## Headings
 
 - Service Module Overview (#service-module)
-- The Eight That Exist (#real-modules)
+- Modules To Read (#real-modules)
 - The Two Poles (#two-poles)
 - Service File Map (#file-map)
 - Ship The Empty Files (#empty-scaffolds)
@@ -19,8 +19,6 @@
 
 Overview
 
-The store is the empty scaffold.
-
 Service Module Overview
 
 Signing a token, streaming a stored file back to a browser, running an OAuth handshake to its end: none of these is a record. A folder built around a stored model would give you five files to leave empty and one to fill.
@@ -29,7 +27,7 @@ A service module is that folder without the model.
 
 - Where It Lives — In `lib/_<service>`, with a leading underscore. The files inside drop it. — `libs/util/lib/_security/security.service.ts`
 
-- What It Owns — An action or a capability instead of a table. Nothing to list, edit, or keep until tomorrow. — `sign · encrypt · stream · authorize`
+- What It Owns — An action or a capability instead of a table. Nothing to list, edit, or keep until tomorrow. — `sign · verify · stream · authorize`
 
 - What It Leaves Out — No document file, no filters, no slices, no generated CRUD: there is no table behind it. — `no *.document.ts · no slice()`
 
@@ -55,25 +53,27 @@ The outside world
 
 **The service does the work.** It asks another module through `service<srv.X>()` and the outside world through a `srvkit/` adapter.
 
-The Eight That Exist
+Modules To Read
 
-This workspace has eight service modules, and reading them is faster than reading a description. They range from a server-only primitive to a whole authorization server, plus the empty root container each app and lib carries.
+Reading one is faster than reading a description. The shared libraries `util` and `shared`, whose source a workspace holds once they are installed, range from a server-only primitive to a whole authorization server.
 
 Module
 
-- _security: JWT signing and verification, AES encryption, refresh-token minting. Server-only: no store, no UI. — Example: `libs/util/lib/_security`
+- _security: JWT signing and verification, refresh-token minting. Server-only: no endpoint, no store, no UI. — Example: `libs/util/lib/_security`
 
 - _oauth: The OAuth 2.1 authorization server that issues the tokens `/mcp` accepts. — Example: `libs/shared/lib/_oauth`
 
-- _doc: Serves the Akan.js docs to agents over MCP. It reads a generated folder and writes nothing. — Example: `apps/akan/lib/_doc`
+- _sign: Sign-up and sign-in, step by step: passwords, codes, SSO. The one with forms of its own. — Example: `libs/shared/lib/_sign`
 
-- _localFile: Streams a public blob back as an HTTP `Response` from a custom path. Four files, one endpoint. — Example: `libs/util/lib/_localFile`
+- _remote: A user's connections to other servers, whose tools an agent running here may call. — Example: `libs/shared/lib/_remote`
+
+- _localFile: Streams a public blob back as an HTTP `Response` from a custom path, with one endpoint. — Example: `libs/util/lib/_localFile`
 
 - _util, _shared: A library's root container: an empty batch service and a client store other modules share.
 
-- _akan, _minimal: An app's root container. `_akan` is still the empty scaffold; `_minimal` adds four bench endpoints.
+- _<app>: Your app's root container, an empty scaffold until the app needs a store or a job of its own. — Example: `apps/myapp/lib/_myapp`
 
-Only four files are in every one of them. Here is which of the eight carry the optional ones:
+Four files are in every one of them. These carry the optional ones too:
 
 store — *.store.ts
 
@@ -89,9 +89,11 @@ Zone — *.Zone.tsx
 
   - _oauth
 
-  - _doc: Tests its service: `doc.service.test.ts`.
-
   - _localFile
+
+  - _sign
+
+  - _remote
 
 - Root containers
 
@@ -99,15 +101,13 @@ Zone — *.Zone.tsx
 
   - _shared
 
-  - _akan: The store is the empty scaffold.
-
-  - _minimal: The store is the empty scaffold.
+  - _<app>: The store is the empty scaffold.
 
 Has the file
 
 No file
 
-**Not one of the eight has a Util or a Zone.** That is not an accident of this workspace; the two UI pages explain why the files are rare and what goes there instead.
+**Few have a Util or a Zone.** The two UI pages explain why the files are rare and what goes there instead.
 
 Why the control usually belongs in ui/ or the page instead.
 
@@ -115,33 +115,33 @@ When a capability earns a section of its own, and when it is just a page.
 
 The Two Poles
 
-Put a small feature module, `_security`, beside the largest, `_oauth`: both have the same five kinds of file. What changes is how much each file holds:
+Put a small feature module, `_security`, beside a large one, `_oauth`: both have the same kinds of file. What changes is how much each file holds:
 
-- _security: Its service holds two secrets and hands back signed or encrypted strings. Nothing on screen renders it, so there is no store and no component. — The Floor
+- _security: Its service holds one secret and hands back signed strings. Other services call it; nothing on screen does, so there is no store and no component. — The Floor
 
-  - abstract.md — What it owns, and four rules
+  - abstract.md — What it owns, and its rules
 
-  - dictionary.ts — Endpoint labels
+  - dictionary.ts — Error keys
 
-  - service.ts — About 75 lines holding two secrets
+  - service.ts — About 60 lines holding one secret
 
-  - signal.ts — One mutation, `encrypt`
+  - signal.ts — Both classes empty: no endpoint
 
-  - signal.test.ts — Boots the barrel and calls it
+  - service.test.ts — What it signs and what it refuses
 
 - _oauth: A whole authorization server, and still no store: every screen it needs is a route in `libs/shared/page/oauth`, not a section of another screen. — The Ceiling
 
-  - abstract.md — Eight rules and a workflow chain
+  - abstract.md — Its rules and a workflow chain
 
   - dictionary.ts — Labels in `.endpoint()`, error keys in `.error()`, consent-page phrases in `.translate()`
 
-  - service.ts — About 500 lines: PKCE, rotation, revocation
+  - service.ts — Over 500 lines: PKCE, rotation, revocation
 
   - signal.ts — 10 endpoints, 5 of them at the origin root
 
   - signal.test.ts — The protocol, end to end
 
-**A service module with state does not grow a table for it.** `_oauth` keeps every client, request and grant in `memory(Map, &#123; of: cnst.OauthGrant &#125;)` caches, and each shape is a scalar under `libs/shared/lib/__scalar/`. A scalar travels as JSON text, so the same declaration round-trips through the Redis and sqlite caches unchanged.
+**A service module with state does not grow a table for it.** `_oauth` keeps every client, request and grant in `memory(Map, { of: cnst.OauthGrant })` caches, and each shape is a scalar under `libs/shared/lib/__scalar/`. A scalar travels as JSON text, so the same declaration round-trips through the Redis and sqlite caches unchanged.
 
 Service File Map
 
@@ -161,11 +161,11 @@ File
 
 Only When Needed
 
-- <service>.store.ts: Only when the feature has client state. Four of the eight have one; two are empty scaffolds. — Example: `libs/util/lib/_util/util.store.ts`
+- <service>.store.ts: Only when the feature has client state. `_security` and `_oauth` have none. — Example: `libs/util/lib/_util/util.store.ts`
 
-- <service>.signal.test.ts: Boots the barrel and calls the endpoints through `fetch`. `_security` and `_oauth` have one. — Example: `libs/shared/lib/_oauth/oauth.signal.test.ts`
+- <service>.signal.test.ts: Boots the barrel and calls the endpoints through `fetch`, as `_oauth` does. — Example: `libs/shared/lib/_oauth/oauth.signal.test.ts`
 
-- <Service>.Util.tsx, <Service>.Zone.tsx: Rare: none of the eight has one. The two UI pages of this section explain why.
+- <Service>.Util.tsx, <Service>.Zone.tsx: Rare: only `_sign` and `_remote` have them. The two UI pages of this section explain why.
 
 Ship The Empty Files
 
@@ -197,7 +197,7 @@ One question decides it: is there a row you would want to list, filter, and stil
 
 - Model Module — lib/<model> — A stored table with a document file, filters, slices, generated CRUD and the five UI roles. — user · file · banner · notification
 
-- Service Module — lib/_<service> — No table, no document file, no slice. An action, a protocol, an integration, or a library's own root. — security · oauth · localFile · doc
+- Service Module — lib/_<service> — No table, no document file, no slice. An action, a protocol, an integration, or a library's own root. — security · oauth · sign · localFile
 
 - Scalar Module — lib/__scalar/<scalar> — A value embedded in something else and never stored on its own. A service module's state takes this shape. — oauthClient · oauthGrant · oauthRequest
 
@@ -222,19 +222,11 @@ libs/util/lib/_util
 libs/shared/lib/_shared
 ```
 
-### _akan, _minimal
-
-```ts
-apps/akan/lib/_akan
-apps/minimal/lib/_minimal
-```
-
 ### <service>.service.ts
 
 ```ts
 export class SecurityService extends serve("security" as const, ({ use }) => ({
   jwtSecret: use<string>(),
-  aeskey: use<string>(),
 })) {}
 ```
 

@@ -154,7 +154,7 @@ Leave
 
   - Public behavior: What callers can observe, such as what a static returns.
 
-  - Reuse rules: How it combines with other scalars, as `accessLog` stores its location as a `coordinate`.
+  - Reuse rules: How it combines with other scalars, as `notiInfo` keeps its devices as `deviceToken`s.
 
 - When only how the code looks changes
 

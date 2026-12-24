@@ -547,6 +547,24 @@ export default page()
         }),
       },
       {
+        key: "AKAN_RSC_WORKER_MAX_RSS_MB",
+        type: "number (MB)",
+        default: l.trans({ en: "55% of the memory limit", ko: "메모리 한도의 55%" }),
+        desc: l.trans({
+          en: "Replaces the RSC worker past this size: a new one takes the new renders while the old one finishes its own.",
+          ko: "RSC worker가 이 크기를 넘으면 교체합니다. 새 worker가 새 렌더링을 맡고, 이전 worker는 맡은 것을 끝냅니다.",
+        }),
+      },
+      {
+        key: "AKAN_RSC_WORKER_RECYCLE_GRACE_MS",
+        type: "number (ms)",
+        default: "5000",
+        desc: l.trans({
+          en: "How long that replacement waits for a moment with nothing rendering.",
+          ko: "렌더링이 없는 순간을 기다렸다가 교체하는 최대 시간입니다.",
+        }),
+      },
+      {
         key: "AKAN_EVENT_LOOP_LAG_WARN_MS",
         type: "number (ms)",
         default: "1000",

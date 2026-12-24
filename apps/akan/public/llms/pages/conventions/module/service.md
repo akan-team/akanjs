@@ -283,7 +283,7 @@ Helper
 
 use() and plug() in real code
 
-The shared lib's file service reaches storage through `use()` and IPFS through `plug()`:
+The shared lib's file service plugs its storage and IPFS adaptors, and reads its settings through `use()`. Trimmed, it reads:
 
 env() feeding a hook
 
@@ -429,7 +429,7 @@ export class StoryService extends serve(db.story, ({ service }) => ({
 ### pkgs/akanjs/service/base.service.ts
 
 ```ts
-export class BaseService extends serve("base" as const, ({ env, signal }) => ({
+export class BaseService extends serve("base" as const, ({ env, signal, memory }) => ({
   onCleanup: env(({ onCleanup }: { onCleanup?: () => Promise<void> }) => onCleanup),
   baseSignal: signal<Base>(),
 })) {
@@ -525,21 +525,20 @@ fileService: service<srv.shared.FileService>(),
 ### libs/shared/lib/file/file.service.ts
 
 ```ts
-import { IpfsApi, type StorageApi } from "@libs/util/srvkit";
+import { IpfsApi, StorageApi } from "@libs/util/srvkit";
 import { serve } from "akanjs/service";
 
 import * as db from "../db";
+import type * as option from "../option";
 
-export class FileService extends serve(db.file, ({ use, plug }) => ({
-  storageApi: use<StorageApi>(),
+export class FileService extends serve(db.file, ({ plug, use }) => ({
+  storageApi: plug(StorageApi),
   ipfsApi: plug(IpfsApi),
+  uploadPolicy: use<option.UploadPolicy>(),
 })) {
   override async _postRemove(file: db.File) {
     await this.storageApi.deleteData(file.url);
     return file;
-  }
-  async getJsonFromUri<T = unknown>(uri: string) {
-    return (await (await fetch(this.ipfsApi.getHttpsUri(uri))).json()) as T;
   }
 }
 ```

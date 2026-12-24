@@ -111,7 +111,7 @@ yes
 
 no
 
-**Role checks are `"account"`.** In `libs/shared`, `Every`, `Admin` and `Person` are `"account"`; `Owner`, `SelfOrAdmin` and any `Can<Verb><Model>` guard are `"resource"`.
+**Role checks are `"account"`.** In `libs/shared`, `Every`, `Admin` and `Person` are `"account"`; `SelfOrAdmin`, `SignupHolder` and any `Can<Verb><Model>` guard are `"resource"`.
 
 **With `implements Guard`, declare it yourself.** `guard(name)` presets `"account"`, so a guard built on it that reads arguments overrides it with `"resource"`.
 

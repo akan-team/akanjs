@@ -1505,7 +1505,7 @@ export class ProjectStore extends store(sig.project, () => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two quick moves build on each other.</strong> <code>getPath()</code> and{" "}
+                      <strong>Two quick moves build on each other.</strong> <code>router.getPath()</code> and{" "}
                       <code>window.location</code> keep the old address until the new page is drawn.{" "}
                       <code>router.getDestination()</code> is the address the last <code>push</code> or{" "}
                       <code>replace</code> is loading, so a query value added to it keeps the one before. A move a
@@ -1514,7 +1514,7 @@ export class ProjectStore extends store(sig.project, () => ({
                   ),
                   ko: (
                     <span>
-                      <strong>연달아 한 이동은 서로 이어집니다.</strong> <code>getPath()</code>와{" "}
+                      <strong>연달아 한 이동은 서로 이어집니다.</strong> <code>router.getPath()</code>와{" "}
                       <code>window.location</code>은 새 페이지가 그려질 때까지 이전 주소입니다.{" "}
                       <code>router.getDestination()</code>은 마지막 <code>push</code>나 <code>replace</code>가 불러오는
                       주소라서, 여기에 쿼리 값을 더하면 앞의 값이 남습니다. navigation guard가 아직 붙들고 있는 이동은
@@ -2822,16 +2822,18 @@ export default rootLayout()
                     <span>
                       <strong>Split a font with many letters.</strong> With <code>split: "auto"</code> and{" "}
                       <code>{'subsets: ["latin", "ks-x-1001"]'}</code>, a page showing only the app's own text fetches
-                      the first of two files. List letters that arrive as data in <code>subsetText</code>: a page
-                      needing both files shows its first text sooner but downloads a little more in total.
+                      the first of two files. List letters that arrive as data in <code>subsetText</code>, or files of
+                      them in <code>subsetFiles</code>: a page needing both files shows its first text sooner but
+                      downloads a little more in total.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>글자가 많은 폰트는 나눕니다.</strong> <code>split: "auto"</code>와{" "}
                       <code>{'subsets: ["latin", "ks-x-1001"]'}</code>를 함께 쓰면 앱 자체의 글만 나오는 페이지는 두
-                      파일 중 첫 파일만 받습니다. 데이터로 들어오는 글자는 <code>subsetText</code>에 적습니다. 두 파일이
-                      다 필요한 페이지는 첫 글자가 더 빨리 보이는 대신 전체로는 조금 더 내려받습니다.
+                      파일 중 첫 파일만 받습니다. 데이터로 들어오는 글자는 <code>subsetText</code>에, 그 글자를 담은
+                      파일은 <code>subsetFiles</code>에 적습니다. 두 파일이 다 필요한 페이지는 첫 글자가 더 빨리 보이는
+                      대신 전체로는 조금 더 내려받습니다.
                     </span>
                   ),
                 })}
@@ -3175,21 +3177,25 @@ export const getSelf = (option?: { unauthorize: string }) => {
             <Docs.IntroTable type={l.trans({ en: "Function", ko: "함수" })} items={authRows} />
             <div>
               {l.trans({
-                en: "Refreshing the token in `libs/shared` is one call to the server and one `setAuth`:",
-                ko: "`libs/shared`의 token 갱신은 서버 호출 한 번과 `setAuth` 한 번입니다:",
+                en: "Signing in from an account module of your own is one call to the server and one `setAuth`:",
+                ko: "직접 만든 계정 모듈의 로그인은 서버 호출 한 번과 `setAuth` 한 번입니다:",
               })}
             </div>
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="libs/shared/ui/Auth/tokenRefresh.util.ts"
-            code={`import { fetch } from "@libs/shared/client";
-import { setAuth } from "akanjs/client";
+            title="apps/koyo/lib/member/member.store.ts"
+            code={`import { setAuth } from "akanjs/client";
+import { store } from "akanjs/store";
 
-export const refreshToken = async () => {
-  const accessToken = await fetch.refreshJwt(null);
-  setAuth({ jwt: accessToken.jwt });
-};`}
+import { fetch, sig } from "../useClient";
+
+export class MemberStore extends store(sig.member, () => ({})) {
+  async signinMember(email: string, password: string) {
+    const { jwt } = await fetch.signinMember(email, password);
+    setAuth({ jwt });
+  }
+}`}
           />
           <Docs.Description>
             <ul className={bulletList}>
@@ -3220,7 +3226,7 @@ export const refreshToken = async () => {
                       credential, reconnect their socket and run <code>router.refresh()</code>, guards included; a token
                       refresh moves none, even with a new role. Call <code>resetAuth</code> after the server ended its
                       session. Clear your stores on the window's <code>akan:auth</code> event with{" "}
-                      <code>detail.fromTab</code>.
+                      <code>event.detail.fromTab</code>.
                     </span>
                   ),
                   ko: (
@@ -3229,7 +3235,7 @@ export const refreshToken = async () => {
                       로그인한 계정이 바뀌면, 같은 origin의 다른 탭도 새 인증을 넘겨받고 socket을 다시 연결한 뒤 guard를
                       포함해 <code>router.refresh()</code>를 합니다. token 갱신에는 역할이 바뀌어도 움직이지 않습니다.{" "}
                       <code>resetAuth</code>는 서버가 세션을 끝낸 뒤에 부르세요. store에 남은 상태는 window의{" "}
-                      <code>akan:auth</code> 이벤트에서 <code>detail.fromTab</code>이 <code>true</code>일 때 직접
+                      <code>akan:auth</code> 이벤트에서 <code>event.detail.fromTab</code>이 <code>true</code>일 때 직접
                       비웁니다.
                     </span>
                   ),

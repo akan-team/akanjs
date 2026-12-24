@@ -87,7 +87,7 @@ Used for
 
 - apps/myapp/private/model/yolo.onnx — Model weights for server-side inference.
 
-- libs/shared/private/recommendation/default-rules.json — A library's internal rules, covered under Library Assets below.
+- libs/mylib/private/recommendation/default-rules.json — A library's internal rules, covered under Library Assets below.
 
 Read from the app folder
 
@@ -117,17 +117,17 @@ Where
 
 Path
 
-- Library's public/: `libs/shared/public/banner/logo.png`
+- Library's public/: `libs/mylib/public/banner/logo.png`
 
-- Inside the app: `apps/myapp/public/libs/shared/banner/logo.png`
+- Inside the app: `apps/myapp/public/libs/mylib/banner/logo.png`
 
-- Browser URL: `/libs/shared/banner/logo.png`
+- Browser URL: `/libs/mylib/banner/logo.png`
 
-- Library's private/: `libs/shared/private/recommendation/default-rules.json`
+- Library's private/: `libs/mylib/private/recommendation/default-rules.json`
 
-- Inside the app: `apps/myapp/private/libs/shared/recommendation/default-rules.json`
+- Inside the app: `apps/myapp/private/libs/mylib/recommendation/default-rules.json`
 
-- Server code reads: `privateFile("libs/shared/recommendation/default-rules.json")`
+- Server code reads: `privateFile("libs/mylib/recommendation/default-rules.json")`
 
 **`public/libs` and `private/libs` are generated.** `akan sync` rebuilds them and git ignores them, so never put your own files there.
 
@@ -306,7 +306,7 @@ export const SharedLogo = ({ className }: SharedLogoProps) => {
   return (
     <Image
       className={className}
-      src="/libs/shared/banner/logo.png"
+      src="/libs/mylib/banner/logo.png"
       alt={l.trans({ en: "Shared logo", ko: "공용 로고" })}
       width={240}
       height={80}
@@ -321,7 +321,7 @@ export const SharedLogo = ({ className }: SharedLogoProps) => {
 import { privateFile } from "./privateFile";
 
 export const loadDefaultRules = async () => {
-  const file = privateFile("libs/shared/recommendation/default-rules.json");
+  const file = privateFile("libs/mylib/recommendation/default-rules.json");
   return await file.json();
 };
 ```

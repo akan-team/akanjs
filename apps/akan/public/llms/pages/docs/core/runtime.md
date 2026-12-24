@@ -101,6 +101,8 @@ One more decides whose forwarded headers name the caller. Unset or *, that is X-
 
 - AKAN_TRACE_ADOPT (trusted-proxies, default unset): trusted-proxies takes an incoming traceparent or x-request-id as the request's id, from a peer AKAN_TRUSTED_PROXIES names by address, CIDR or private; unset, it is only a link. That proxy must overwrite or strip both headers.
 
+- HTTP_PROXY / HTTPS_PROXY (URL, default unset): Sends the server's own fetches, a remote image's included, by name through this proxy, which then has to refuse private addresses.
+
 Database Variables
 
 Which database mode a deployment runs and where its data lives are the deployment's to say. These variables win over the same values in `env.server.ts`, so one image can serve several deployments:
@@ -312,6 +314,12 @@ Give one replica a limit of 1 GB, and more when many pages render at once: each 
 The replica count decides most of the memory: each further replica adds about 400 MB. Add one when the CPU is busy, not to be safe.
 
 Memory that stays high right after a burst is not a leak. It falls once requests stop; watch the level it returns to.
+
+When a process fails:
+
+- AKAN_UPSTREAM_WAIT_MS (number (ms), default 5000): How long the gateway holds a request for a replica to be ready before it answers 503.
+
+- AKAN_FATAL_UNHANDLED_REJECTION (0 | 1, default 0): 1 ends the process on an unhandled rejection, where it is only logged and reported.
 
 Hosted Apps
 
@@ -551,7 +559,7 @@ import { ServerHold } from "akanjs/service";
 await ServerHold.during("export", () => this.writeExport(exportId));
 ```
 
-### host: lib/option.ts · app: lib/ticket/ticket.signal.ts
+### host: lib/option.ts
 
 ```ts
 admit: async (req) => {
@@ -559,12 +567,17 @@ admit: async (req) => {
   if (!session) return new Response("Sign in first", { status: 401 });
   return { context: { userId: session.userId, role: session.role } };
 },
+```
 
+### app: lib/ticket/ticket.signal.ts
+
+```ts
 export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
   myTickets: query([cnst.LightTicket], { guards: [Public] })
     .with(HostContext)
-    .exec(async function (host: { userId: string; role: string }) {
-      return await this.ticketService.listOf(host.userId);
+    .exec(async function (host) {
+      const { userId } = host as { userId: string; role: string };
+      return await this.ticketService.listOf(userId);
     }),
 })) {}
 ```

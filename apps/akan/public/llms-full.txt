@@ -1,11 +1,11 @@
-# Akan.js LLM Context
+# Akan.js Docs Summary
 
 Akan.js is a convention-driven, Bun-first full-stack TypeScript framework. The important authoring unit is business intent: pages, domain modules, signals, services, stores, and UI live in predictable places so humans and coding agents can extend projects without re-deriving architecture.
 
 ## How To Use This File
 
-- Use this file for broad context.
-- Use `/llms/pages/**/*.md` mirrors for page-specific context.
+- It is a summary: the first lines of each page and none of its code. A page that is cut ends with the address of its full mirror.
+- Read that mirror, `/llms/pages/**/*.md`, before writing code from a page.
 - Use source docs under `/docs`, `/references`, `/conventions`, and `/cheatsheet` for the rendered website.
 - Generated files and generated indexes should not be hand-edited unless the docs say so.
 
@@ -93,6 +93,8 @@ Creating an order is generated CRUD, so no endpoint is written for it. What you 
 
 Staff move it to the next status
 
+[Cut here. 118 more lines and 7 code samples at /llms/pages/docs/arch/backend.md]
+
 ## CSS And Styling
 
 Source: /docs/arch/css
@@ -165,6 +167,8 @@ Buttons, inputs, cards, forms, alerts, tabs, modals and navigation share the sam
 Business pages assemble the design system instead of redefining colors and spacing.
 
 Imported modules feel consistent too, because they use the same Tailwind and semantic design tokens.
+
+[Cut here. 28 more lines and 6 code samples at /llms/pages/docs/arch/css.md]
 
 ## UI Architecture
 
@@ -240,6 +244,8 @@ the user can now type and click
 
 Reading and interacting do not have to start at the same moment, so it helps to think of them as two separate clocks:
 
+[Cut here. 88 more lines and 6 code samples at /llms/pages/docs/arch/frontend.md]
+
 ## Runtime And Infra
 
 Source: /docs/arch/infra
@@ -313,6 +319,8 @@ Start from the product situation, not from the infrastructure name. A small inte
 
 How Traffic Moves
 
+[Cut here. 107 more lines and 5 code samples at /llms/pages/docs/arch/infra.md]
+
 ## Native App Architecture
 
 Source: /docs/arch/mobile
@@ -385,6 +393,8 @@ An app feels native because of small things: screens slide in, content stays cle
 
 The mobile page frame
 
+[Cut here. 24 more lines and 2 code samples at /llms/pages/docs/arch/mobile.md]
+
 ## Architecture Overview
 
 Source: /docs/arch/overview
@@ -456,6 +466,8 @@ rules · external APIs · DI · background · realtime
 documents
 
 schema · query · sort · methods · statics
+
+[Cut here. 24 more lines at /llms/pages/docs/arch/overview.md]
 
 ## UI Composition
 
@@ -530,6 +542,8 @@ What you write splits the same way, by whether it belongs to one model:
 Anything bound to one model. The module owns its own row, detail view, form and actions.
 
 Anything reusable across models and bound to none of them.
+
+[Cut here. 91 more lines and 4 code samples at /llms/pages/docs/arch/ui-composition.md]
 
 ## App Config
 
@@ -612,6 +626,8 @@ CLI commands, production builds, and native app commands all read this file.
 
 Config Shape
 
+[Cut here. 239 more lines and 17 code samples at /llms/pages/docs/core/config.md]
+
 ## Data Layer
 
 Source: /docs/core/data-layer
@@ -688,6 +704,8 @@ Method
 
 - listIds<Filter>: Read, no hooks. Just the ids; the same option, minus select. — Example: `await listIdsByOwner(ownerId)`
 
+[Cut here. 61 more lines and 9 code samples at /llms/pages/docs/core/data-layer.md]
+
 ## File Rule
 
 Source: /docs/core/file-rule
@@ -762,6 +780,8 @@ Business files
 
 UI files
 
+[Cut here. 45 more lines and 6 code samples at /llms/pages/docs/core/file-rule.md]
+
 ## Folder Rule
 
 Source: /docs/core/folder-rule
@@ -834,6 +854,8 @@ App/Library Folder Rule
 An app is where a product becomes visible to users. A library is where reusable business capabilities live. They look similar because both can have domain modules, UI, assets, and server helpers.
 
 Each folder has an admission test; the first column says which side of the client boundary its code runs on. A client folder ships to the browser, so nothing secret may reach one; a shared folder is read from both sides, so it must stay pure and environment-safe. A file failing every test belongs in no app or library root.
+
+[Cut here. 26 more lines and 6 code samples at /llms/pages/docs/core/folder-rule.md]
 
 ## Multi Client
 
@@ -908,6 +930,8 @@ Define clients in akan.config.ts with routes. The basePath names the client, and
 - basePath (string): The client this route opens and its first page folder: basePath store lives in page/store.
 
 - domains (Record<branch, string[]>, default {}): Hosts per branch that open this basePath; a matching host hides the basePath segment.
+
+[Cut here. 17 more lines and 5 code samples at /llms/pages/docs/core/multi-client.md]
 
 ## File Based Routing
 
@@ -989,6 +1013,8 @@ Stage
 
   - .param: Declares one [x] path segment, typed; a value the type refuses answers not-found. — (name, Type)
 
+[Cut here. 62 more lines and 15 code samples at /llms/pages/docs/core/routing.md]
+
 ## Akan Runtime
 
 Source: /docs/core/runtime
@@ -1069,6 +1095,8 @@ In practice you move two of them together. Build a feature with ENV=local and OP
 
 Two more narrow who reaches the server, for one only its own computer calls, such as the server a desktop app carries:
 
+[Cut here. 147 more lines and 21 code samples at /llms/pages/docs/core/runtime.md]
+
 ## Fundamentals
 
 Source: /docs/intro/fundamentals
@@ -1140,6 +1168,8 @@ appB imports libA and libB
 appC imports libB
 
 code amount
+
+[Cut here. 88 more lines and 4 code samples at /llms/pages/docs/intro/fundamentals.md]
 
 ## Practice
 
@@ -1217,6 +1247,8 @@ Translations
 
 Document
 
+[Cut here. 58 more lines and 11 code samples at /llms/pages/docs/intro/practice.md]
+
 ## Quick Start
 
 Source: /docs/intro/quickstart
@@ -1277,6 +1309,8 @@ Build
 Build the app for production:
 
 The result is generated in the dist/apps/myapp directory.
+
+[Cut here. 7 code samples at /llms/pages/docs/intro/quickstart.md]
 
 ## Upgrade to 4.0
 
@@ -1353,6 +1387,8 @@ File
 - biome.json, @biomejs/biome: The file is deleted and the dependency leaves `package.json`.
 
 - .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
+
+[Cut here. 93 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -1435,6 +1471,8 @@ Signal return — query() mutation()
 - JavaScript globals, no import
 
   - String: Plain text.
+
+[Cut here. 135 more lines and 15 code samples at /llms/pages/references/akanjs/base.md]
 
 ## akanjs/client
 
@@ -1521,6 +1559,8 @@ Method
 
 - backOrReplace(href): Leaves a page state a `push` opened in the query (a record in `?id=`): goes back when the entry under this one is `href`, else replaces this entry with `href`, keeping the scroll. Browser only.
 
+[Cut here. 293 more lines and 19 code samples at /llms/pages/references/akanjs/client.md]
+
 ## akanjs/common
 
 Source: /references/akanjs/common
@@ -1597,6 +1637,8 @@ More in akanjs/common
 The same import also carries route-convention helpers and wire contracts that the framework uses itself. App code rarely needs them.
 
 Logger
+
+[Cut here. 90 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
 
 ## akanjs/constant
 
@@ -1676,6 +1718,8 @@ Class
 
 **A scalar is a single class.** `via((field) => ({ … }))` alone declares it. It lives under `lib/__scalar/<name>/`.
 
+[Cut here. 147 more lines and 8 code samples at /llms/pages/references/akanjs/constant.md]
+
 ## Error Codes
 
 Source: /references/akanjs/errors
@@ -1748,6 +1792,8 @@ Codes A Caller Meets
 These are the codes an HTTP, websocket or MCP caller is most likely to receive, with what each one asks of the caller.
 
 Answered when
+
+[Cut here. 145 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
 
 ## akanjs/fetch
 
@@ -1826,6 +1872,8 @@ Fields
 
 - `ViewHandle` — fetch.view<Model>(id, option?) — <model> · <model>View
 
+[Cut here. 112 more lines and 8 code samples at /llms/pages/references/akanjs/fetch.md]
+
 ## akanjs/server
 
 Source: /references/akanjs/server
@@ -1901,6 +1949,8 @@ AkanApp
 
 `AkanApp` is what `main.ts` starts. It decides how many server processes run, and keeps them running until the container stops.
 
+[Cut here. 168 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
+
 ## akanjs/signal
 
 Source: /references/akanjs/signal
@@ -1974,6 +2024,8 @@ An MCP prompt is not an endpoint kind, and neither is an MCP App. Both are decla
 - MCP Prompts — Declared on a page with `page().prompt(name, description)`.
 
 - The Guards That Ship — `Every`, `Admin`, `Person` and the other guards `libs/shared` provides.
+
+[Cut here. 101 more lines and 7 code samples at /llms/pages/references/akanjs/signal.md]
 
 ## akanjs/webkit
 
@@ -2054,6 +2106,8 @@ Other Exports
 
 **Call the hooks from a client file.** They are React hooks, so they need a file with `"use client"`. Put `lazy()` in the `ui/<Folder>/index_.tsx` boundary file.
 
+[Cut here. 131 more lines and 10 code samples at /llms/pages/references/akanjs/webkit.md]
+
 ## Agent
 
 Source: /references/cli/agent
@@ -2122,6 +2176,8 @@ Hooks
 - Opt-in · never part of `all`
 
   - hooks: Claude Code hooks that check every edit, merged into `.claude/settings.json`.
+
+[Cut here. 59 more lines and 1 code samples at /llms/pages/references/cli/agent.md]
 
 ## Application
 
@@ -2194,6 +2250,8 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - release-ios, release-android: Build the app for an App Store or Play Store release.
 
+[Cut here. 354 more lines and 33 code samples at /llms/pages/references/cli/application.md]
+
 ## Cloud CLI
 
 Source: /references/cli/cloud
@@ -2263,6 +2321,8 @@ Does not connect
 
 **Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, a missing argument or option is not asked for: the command fails at once with an error that says which is missing.A question a command asks while it runs — which script to run, a confirmation, which env server to copy to — fails the same way, naming the option that answers it.
 
+[Cut here. 86 more lines and 8 code samples at /llms/pages/references/cli/cloud.md]
+
 ## Code CLI
 
 Source: /references/cli/code
@@ -2327,11 +2387,13 @@ What you get
 
 **One run is the shape for scripts.** It exits when the prompt is done, and `--json` makes its output machine-readable.
 
-`akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>]`
+`akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>] [--sandbox <mode>] [--add-dir <dir>]`
 
 Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open the full-screen session.
 
 - prompt (String): What the agent should do. Left off on a terminal, the full-screen session opens.
+
+[Cut here. 56 more lines and 1 code samples at /llms/pages/references/cli/code.md]
 
 ## Context
 
@@ -2404,6 +2466,8 @@ Registers the Akan MCP server in the project config of Cursor, Claude Code and C
 
 - --mode (String, default apply, readonly | plan | apply): The mode the editor starts `akan mcp` in. The default here is `apply`, not `readonly`.
 
+[Cut here. 94 more lines and 5 code samples at /llms/pages/references/cli/context.md]
+
 ## Guideline
 
 Source: /references/cli/guideline
@@ -2474,6 +2538,8 @@ Every tool `akan mcp` offers, `get_guideline` included.
 
 Writes and refreshes `AGENTS.md` and the editor pointers.
 
+[Cut here. 39 more lines and 1 code samples at /llms/pages/references/cli/guideline.md]
+
 ## Library
 
 Source: /references/cli/library
@@ -2543,6 +2609,8 @@ Related Pages
 
 create-workspace
 
+[Cut here. 43 more lines and 5 code samples at /llms/pages/references/cli/library.md]
+
 ## Module
 
 Source: /references/cli/module
@@ -2611,6 +2679,8 @@ The other three create commands fill in one UI file of an existing module: `crea
 Rules All Six Share
 
 **Name the target, or pick it from a list.** `create-module` and `create-service` take the app or library as their second argument; the other four take `<sys>:<module>`. Leave it out and the CLI asks.
+
+[Cut here. 61 more lines and 6 code samples at /llms/pages/references/cli/module.md]
 
 ## Commands
 
@@ -2684,6 +2754,8 @@ Runs
 
 - akan si — akan start-ios
 
+[Cut here. 122 more lines at /llms/pages/references/cli/overview.md]
+
 ## Package
 
 Source: /references/cli/package
@@ -2752,6 +2824,8 @@ Build output
 Changed
 
 Untouched
+
+[Cut here. 65 more lines and 6 code samples at /llms/pages/references/cli/package.md]
 
 ## Page
 
@@ -2822,6 +2896,8 @@ Check After It Runs
 
 **`--base-path` is a folder inside the app, not a URL prefix.** `--base-path admin` writes to `apps/shop/admin/`, outside `page/`, so no route is created. Give the whole folder, such as `page/(shop)/(admin)/product`.
 
+[Cut here. 17 more lines and 1 code samples at /llms/pages/references/cli/page.md]
+
 ## Pipeline
 
 Source: /references/cli/pipeline
@@ -2890,6 +2966,8 @@ Use it for
 - validate — A one-line verdict and the diagnostics. — Checking a definition before you push.
 
 - plan — The envelope as JSON. — Handing the plan to a program.
+
+[Cut here. 13 more lines and 1 code samples at /llms/pages/references/cli/pipeline.md]
 
 ## Primitive
 
@@ -2960,6 +3038,8 @@ Write one UI file into `lib/<module>/` of an existing module: a View, a Unit or 
 - --surface (String, default template, view | unit | template · -u): Which file to write; Zone and Util are not built by this command.
 
 - --format (String, default markdown, markdown | json · -o): `markdown` is for a person to read; `json` is the same report as one object.
+
+[Cut here. 59 more lines and 3 code samples at /llms/pages/references/cli/primitive.md]
 
 ## Quality
 
@@ -3034,6 +3114,8 @@ Each warning says where, which rule, what is wrong and how to fix it. After the 
 
 **Only need the render balance?** `akan quality ssr` prints it first and keeps only the `ssr` warnings.
 
+[Cut here. 104 more lines and 4 code samples at /llms/pages/references/cli/quality.md]
+
 ## Scalar
 
 Source: /references/cli/scalar
@@ -3102,6 +3184,8 @@ Rules to Know
 **Check usages before you remove a scalar.** `remove-scalar` deletes the folder without asking and leaves every field and import that used it broken until you fix them.
 
 Related Pages
+
+[Cut here. 23 more lines and 2 code samples at /llms/pages/references/cli/scalar.md]
 
 ## Tunnel CLI
 
@@ -3172,6 +3256,8 @@ Share Or Tunnel
 Both open the same kind of share on the same Akan Cloud. What differs is which process holds it, and so when it ends.
 
 Aspect
+
+[Cut here. 12 more lines and 1 code samples at /llms/pages/references/cli/tunnel.md]
 
 ## Workflow
 
@@ -3244,6 +3330,8 @@ Takes the plan file, not a workflow name, and writes the source changes. A plan 
 
 3. Validate
 
+[Cut here. 107 more lines and 2 code samples at /llms/pages/references/cli/workflow.md]
+
 ## Workspace
 
 Source: /references/cli/workspace
@@ -3314,6 +3402,8 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - --app (String, required): Name of the first app, lowercased with spaces as hyphens. Asked for when omitted.
 
+[Cut here. 58 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
+
 ## Assets (public/ private/)
 
 Source: /conventions/applib/asset
@@ -3352,6 +3442,8 @@ File
 
 - /data/sample-products.json: `apps/myapp/public/data/sample-products.json`
 
+[Cut here. 75 more lines and 8 code samples at /llms/pages/conventions/applib/asset.md]
+
 ## Common Utils (common/)
 
 Source: /conventions/applib/common
@@ -3388,6 +3480,8 @@ Folder
 - webkit/: Touches window, navigator or the native bridge (akanjs/client/native), or is a React hook.
 
 - srvkit/: Touches node:*, Bun, process.env, a secret, or a server SDK.
+
+[Cut here. 61 more lines and 13 code samples at /llms/pages/conventions/applib/common.md]
 
 ## akan.config.ts
 
@@ -3438,6 +3532,8 @@ Library
 
   - web: Which web surfaces the build produces: SSR pages, the CSR shell, or API only.
 
+[Cut here. 198 more lines and 19 code samples at /llms/pages/conventions/applib/config.md]
+
 ## Server Utils (srvkit/)
 
 Source: /conventions/applib/srvkit
@@ -3477,6 +3573,8 @@ Folder
 
 - ui/: Renders JSX or defines a recipe, bound to no model; a model-bound component goes in its module.
 
+[Cut here. 119 more lines and 18 code samples at /llms/pages/conventions/applib/srvkit.md]
+
 ## Components (ui/)
 
 Source: /conventions/applib/ui
@@ -3512,7 +3610,9 @@ Term
 
 - "use client": The first line that makes a file a client component. Without it, a component renders on the server.
 
-- namespace component: Several components exported as one object, used as `Only.Web` or `Chart.Bar`.
+- namespace component: Several components exported as one object, used as `Only.User` or `Chart.Bar`.
+
+[Cut here. 87 more lines and 9 code samples at /llms/pages/conventions/applib/ui.md]
 
 ## Web Utils (webkit/)
 
@@ -3550,6 +3650,8 @@ Pick the folder by what the code touches, not by what it is for. The `common/`, 
 
 Folder
 
+[Cut here. 82 more lines and 11 code samples at /llms/pages/conventions/applib/webkit.md]
+
 ## model.abstract.md
 
 Source: /conventions/module/abstract
@@ -3584,6 +3686,8 @@ Neither may repeat across active, dormant and restricted accounts, but both may 
 **That is the abstract's job.** It holds the invariants the module obeys but cannot state (rules that must always hold), and nothing the constant file already says.
 
 The Four Parts
+
+[Cut here. 47 more lines and 3 code samples at /llms/pages/conventions/module/abstract.md]
 
 ## model.constant.ts
 
@@ -3626,6 +3730,8 @@ Term
 
 Five Classes, Always In This Order
 
+[Cut here. 176 more lines and 12 code samples at /llms/pages/conventions/module/constant.md]
+
 ## model.dictionary.ts
 
 Source: /conventions/module/dictionary
@@ -3664,6 +3770,8 @@ Term
 Model Dictionary Pattern
 
 A database module uses `modelDictionary`. The stage order is fixed, and a stage with nothing to label is still written, empty, so every dictionary reads the same way.
+
+[Cut here. 102 more lines and 14 code samples at /llms/pages/conventions/module/dictionary.md]
 
 ## model.document.ts
 
@@ -3707,6 +3815,8 @@ Term
 
 - query-level write: One UPDATE over every match. Fast, but no hook runs.
 
+[Cut here. 209 more lines and 15 code samples at /llms/pages/conventions/module/document.md]
+
 ## Overview
 
 Source: /conventions/module/overview
@@ -3744,6 +3854,8 @@ The `banner` module in `libs/shared` looks like this:
 Words used on this page
 
 Term
+
+[Cut here. 86 more lines and 1 code samples at /llms/pages/conventions/module/overview.md]
 
 ## model.service.ts
 
@@ -3787,6 +3899,8 @@ signal — *.signal.ts
 
 - Running a business action
 
+[Cut here. 180 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
+
 ## model.signal.ts
 
 Source: /conventions/module/signal
@@ -3799,6 +3913,7 @@ Headings:
 - Defining Internal Tasks
 - Defining APIs With endpoint()
 - The Options Object
+- Rate Limits
 - What An Argument May Be
 - Generated Model APIs
 - Slices: Lists For Pages
@@ -3827,6 +3942,8 @@ Term
 - internal argument: A value the server fills in, not the caller, such as the signed-in user from `.with(Self)`.
 
 - refName: The model's camelCase name, like `story`. Routes and fetch method names are built from it.
+
+[Cut here. 220 more lines and 12 code samples at /llms/pages/conventions/module/signal.md]
 
 ## model.store.ts
 
@@ -3869,6 +3986,8 @@ What the store owns
 
 The work
 
+[Cut here. 175 more lines and 11 code samples at /llms/pages/conventions/module/store.md]
+
 ## Model.Template.tsx
 
 Source: /conventions/module/template
@@ -3908,6 +4027,8 @@ Elsewhere
 
   - l("<model>.<field>"): Labels and help text from the module dictionary.
 
+[Cut here. 107 more lines and 7 code samples at /llms/pages/conventions/module/template.md]
+
 ## Model.Unit.tsx
 
 Source: /conventions/module/unit
@@ -3945,6 +4066,8 @@ page
   - Light model fields: Title, status, dates: drawn as a card, a row or a tile.
 
   - usePage · l(): Translation works on the server, so labels need no client code.
+
+[Cut here. 97 more lines and 9 code samples at /llms/pages/conventions/module/unit.md]
 
 ## Model.Util.tsx
 
@@ -3984,6 +4107,8 @@ Term
 
 - fetch.slice.<name>: Slice metadata that tells a wrapper which model and list to act on. It sends no request.
 
+[Cut here. 95 more lines and 6 code samples at /llms/pages/conventions/module/util.md]
+
 ## Model.View.tsx
 
 Source: /conventions/module/view
@@ -4022,6 +4147,8 @@ A View file draws one record in full: the body of a detail page or a detail sect
 Words used on this page
 
 Term
+
+[Cut here. 86 more lines and 6 code samples at /llms/pages/conventions/module/view.md]
 
 ## Model.Zone.tsx
 
@@ -4063,6 +4190,8 @@ Term
 
 - init: The `<model>Init<Suffix>` field of `fetch.init<Model><Suffix>()`: a `ClientInit`, awaited or not.
 
+[Cut here. 97 more lines and 8 code samples at /llms/pages/conventions/module/zone.md]
+
 ## scalar.abstract.md
 
 Source: /conventions/scalar/abstract
@@ -4097,6 +4226,8 @@ A scalar abstract has three parts, and there is no fourth:
 <one sentence: what this value represents, and who holds it>
 
 <something a caller would otherwise get wrong>
+
+[Cut here. 63 more lines and 3 code samples at /llms/pages/conventions/scalar/abstract.md]
 
 ## scalar.constant.ts
 
@@ -4136,6 +4267,8 @@ One class, not five
 
 A module constant declares five classes because its model keeps records of its own. A scalar keeps none, so its file is one class plus its enums:
 
+[Cut here. 72 more lines and 5 code samples at /llms/pages/conventions/scalar/constant.md]
+
 ## scalar.dictionary.ts
 
 Source: /conventions/scalar/dictionary
@@ -4174,6 +4307,8 @@ Stage
 
 model — modelDictionary
 
+[Cut here. 59 more lines and 9 code samples at /llms/pages/conventions/scalar/dictionary.md]
+
 ## scalar.document.ts
 
 Source: /conventions/scalar/document
@@ -4210,6 +4345,8 @@ Import the constant file as `cnst` and wrap its class with `by(cnst.Price)`. The
 
 **Import the sibling file.** The path is `./price.constant` in the same folder.
 
+[Cut here. 43 more lines and 3 code samples at /llms/pages/conventions/scalar/document.md]
+
 ## Overview
 
 Source: /conventions/scalar/overview
@@ -4245,6 +4382,8 @@ Term
 When To Use A Scalar
 
 Ask whether the value only exists inside another record. If it does, it is a scalar; if it needs its own list, permissions or lifecycle, it is a database module.
+
+[Cut here. 45 more lines and 4 code samples at /llms/pages/conventions/scalar/overview.md]
 
 ## Scalar.Template.tsx
 
@@ -4283,6 +4422,8 @@ Shell — Load.Edit
 
   - st.use.productForm(): Reads the parent's draft, where the price is one field.
 
+[Cut here. 51 more lines and 3 code samples at /llms/pages/conventions/scalar/template.md]
+
 ## Scalar.Unit.tsx
 
 Source: /conventions/scalar/unit
@@ -4320,6 +4461,8 @@ Elsewhere — page · Zone · Util
 
   - product.price: Picks the scalar field off the parent model and passes it down.
 
+[Cut here. 52 more lines and 4 code samples at /llms/pages/conventions/scalar/unit.md]
+
 ## service.abstract.md
 
 Source: /conventions/service/abstract
@@ -4355,6 +4498,8 @@ When to touch it
 **When an invariant, a workflow or public behaviour changes,** update it.
 
 **When only formatting, imports or style change,** leave it alone.
+
+[Cut here. 41 more lines and 3 code samples at /llms/pages/conventions/service/abstract.md]
 
 ## service.dictionary.ts
 
@@ -4393,6 +4538,8 @@ Stage
 
 What it holds
 
+[Cut here. 69 more lines and 4 code samples at /llms/pages/conventions/service/dictionary.md]
+
 ## Overview
 
 Source: /conventions/service/overview
@@ -4401,15 +4548,13 @@ Priority: P1
 
 Headings:
 - Service Module Overview
-- The Eight That Exist
+- Modules To Read
 - The Two Poles
 - Service File Map
 - Ship The Empty Files
 - Model Module Or Service Module
 
 Overview
-
-The store is the empty scaffold.
 
 Service Module Overview
 
@@ -4419,7 +4564,7 @@ A service module is that folder without the model.
 
 - Where It Lives — In `lib/_<service>`, with a leading underscore. The files inside drop it. — `libs/util/lib/_security/security.service.ts`
 
-- What It Owns — An action or a capability instead of a table. Nothing to list, edit, or keep until tomorrow. — `sign · encrypt · stream · authorize`
+- What It Owns — An action or a capability instead of a table. Nothing to list, edit, or keep until tomorrow. — `sign · verify · stream · authorize`
 
 - What It Leaves Out — No document file, no filters, no slices, no generated CRUD: there is no table behind it. — `no *.document.ts · no slice()`
 
@@ -4430,6 +4575,10 @@ Here is one call through a service module, using `_oauth` as the example:
 One call through a service module
 
 A page, a store, an MCP client
+
+The runtime itself
+
+[Cut here. 86 more lines and 4 code samples at /llms/pages/conventions/service/overview.md]
 
 ## service.service.ts
 
@@ -4468,6 +4617,8 @@ Names its table and inherits a table's worth of generated methods.
 
 Service Module
 
+[Cut here. 95 more lines and 5 code samples at /llms/pages/conventions/service/service.md]
+
 ## service.signal.ts
 
 Source: /conventions/service/signal
@@ -4505,6 +4656,8 @@ A model module's signal declares three classes. A service module's declares two,
 
 Class
 
+[Cut here. 88 more lines and 8 code samples at /llms/pages/conventions/service/signal.md]
+
 ## service.store.ts
 
 Source: /conventions/service/store
@@ -4537,9 +4690,11 @@ Term
 
 - service store: A store bound to a plain name, `store("<name>" as const, …)`. Nothing is generated from a model.
 
-How many service modules have one
+What the shipped ones hold
 
-Four of the eight service modules in this workspace have a store, and two of those four are still the empty scaffold:
+These service modules of the shared libraries have a store:
+
+[Cut here. 89 more lines and 5 code samples at /llms/pages/conventions/service/store.md]
 
 ## Service.Util.tsx
 
@@ -4554,7 +4709,7 @@ Headings:
 
 Service.Util.tsx
 
-`Service.Util.tsx` holds a small client control, such as a button, that runs one of a service module's endpoints. Not one of the eight service modules in this workspace has this file, and that is by design, not a gap waiting to be filled.
+`Service.Util.tsx` holds a small client control, such as a button, that runs one of a service module's endpoints. Most service modules have none, by design: in the shared library only `_sign` and `_remote` do.
 
 This page explains why the file is rare, where the control goes instead, and what it takes for yours to be the exception.
 
@@ -4576,6 +4731,8 @@ Why it is rare
 
 - Model Module: Verb And Noun — A Util is named for the endpoint verb minus the noun: Serve, Refund, Complete. The button runs the module's own endpoint on the module's own record, so it belongs there.
 
+[Cut here. 50 more lines and 1 code samples at /llms/pages/conventions/service/util.md]
+
 ## Service.Zone.tsx
 
 Source: /conventions/service/zone
@@ -4590,7 +4747,7 @@ Headings:
 
 Service.Zone.tsx
 
-A Zone is a section a page drops in whole, such as a search console, an upload panel or a device dashboard. Most service modules never need one: of the eight in this workspace, none has a Zone, and none has a Util either.
+A Zone is a section a page drops in whole, such as a search console, an upload panel or a device dashboard. Most service modules never need one. In the shared library `_sign` has one, whose password and SSO forms several routes show, and `_oauth` has none.
 
 The reason is that a service module has no records to list. Its UI is usually a screen of its own or one button inside another screen, not a section.
 
@@ -4612,6 +4769,8 @@ Where each kind of UI goes
 
 The UI is
 
+[Cut here. 57 more lines and 3 code samples at /llms/pages/conventions/service/zone.md]
+
 ## Format & Lint
 
 Source: /conventions/workspace/lint
@@ -4622,6 +4781,7 @@ Headings:
 - Lint Is Not About Style
 - Six You Will Meet First
 - Every Rule That Breaks The Build
+- What akan verify Refuses
 - Suppressing A Rule
 - Commands And Configuration
 
@@ -4648,6 +4808,8 @@ the same files as `no-throw-raw-error` — a warning
 An `Error` built to reject, return or store loses the key and status the same way.
 
 `logger.log()`, a level `Logger` does not have. Write `.info()`.
+
+[Cut here. 154 more lines and 10 code samples at /llms/pages/conventions/workspace/lint.md]
 
 ## Structure
 
@@ -4683,6 +4845,8 @@ pkgs/
 
   - business code one app uses: Its pages, modules and UI stay inside that app.
 
+[Cut here. 54 more lines and 1 code samples at /llms/pages/conventions/workspace/structure.md]
+
 ## Using Insight
 
 Source: /docs/tutorials/insight
@@ -4717,6 +4881,8 @@ Add dictionary entries for the slice and its search parameter to enable localiza
 Now let's create a UI component that allows users to select which statuses to filter by. This Query Maker component uses the auto-generated store hooks:
 
 Key features of the Query Maker component:
+
+[Cut here. 20 more lines and 9 code samples at /llms/pages/docs/tutorials/insight.md]
 
 ## UX with Pages
 
@@ -4754,6 +4920,8 @@ Next, let's add serveType and phone selection to the order form template.
 
 Finally, let's display serveType on the order's Unit card to clearly show whether the customer's order is for here or take out, etc.
 
+[Cut here. 26 more lines and 8 code samples at /llms/pages/docs/tutorials/page.md]
+
 ## Relate Data
 
 Source: /docs/tutorials/relation
@@ -4789,6 +4957,8 @@ Define Relationship
 Now let's define the Delivery model with a relationship to IcecreamOrder. The key is using LightIcecreamOrder as the field type - the delivery stores each order's id, and reading a delivery hands the orders back as LightIcecreamOrder.
 
 Let's understand the key relationship pattern:
+
+[Cut here. 33 more lines and 13 code samples at /llms/pages/docs/tutorials/relation.md]
 
 ## Using Scalar
 
@@ -4829,6 +4999,8 @@ Track both the starting amount and current remaining quantity. This helps calcul
 
 Add dictionary entries for the scalar. Notice how we reuse the topping translations from the icecreamOrder dictionary:
 
+[Cut here. 47 more lines and 22 code samples at /llms/pages/docs/tutorials/scalar.md]
+
 ## Interact in Service
 
 Source: /docs/tutorials/service
@@ -4866,6 +5038,8 @@ Why use the adapter pattern? By injecting external dependencies as adapters rath
 
 Use External API
 
+[Cut here. 12 more lines and 6 code samples at /llms/pages/docs/tutorials/service.md]
+
 ## Displaying with Slice
 
 Source: /docs/tutorials/slice
@@ -4902,6 +5076,8 @@ Let's break down how this dashboard page works:
 There is no await: both slice queries start when called, and destructuring gives one promise per field, not a resolved object. Each goes straight to the Zone that renders it, so the pickup and waiting boards arrive independently. A slow query never delays the other, and the heading is on the wire before either lands.
 
 Zone components connect slice data to UI rendering. init is the window the route already resolved, and slice names the store slice the Zone hydrates and that its controls write back to.
+
+[Cut here. 21 more lines and 6 code samples at /llms/pages/docs/tutorials/slice.md]
 
 ## Modifying Status
 
@@ -4944,6 +5120,8 @@ Only processing orders can be served
 
 Only served orders can be finished
 
+[Cut here. 70 more lines and 9 code samples at /llms/pages/docs/tutorials/util.md]
+
 ## Show Details
 
 Source: /docs/tutorials/view
@@ -4982,6 +5160,8 @@ Load.Units Component
 
 Renders every order as a Unit card in a list, each showing basic order information
 
+[Cut here. 29 more lines and 3 code samples at /llms/pages/docs/tutorials/view.md]
+
 ## Agent
 
 Source: /references/ui/agent
@@ -5016,6 +5196,8 @@ Term
 - transcript: The conversation so far. It is sent to the model again on every turn.
 
 - built-ins: Runtime tools every screen gets: `navigate`, `goBack`, `readScreen`, `readState`, `highlight`, `viewImage`.
+
+[Cut here. 132 more lines and 8 code samples at /llms/pages/references/ui/agent.md]
 
 ## Core
 
@@ -5055,6 +5237,8 @@ Term
 
 - slice: A named list query of a model, such as `productInShop`. Components take it as `fetch.slice.<name>`.
 
+[Cut here. 142 more lines and 7 code samples at /llms/pages/references/ui/core.md]
+
 ## Customization
 
 Source: /references/ui/customize
@@ -5093,6 +5277,8 @@ Term
 Two kinds of slot
 
 One manifest takes both kinds. Swap a recipe when only the look is wrong, and a component when the markup is.
+
+[Cut here. 95 more lines and 7 code samples at /llms/pages/references/ui/customize.md]
 
 ## Display
 
@@ -5134,6 +5320,8 @@ Component
 
 Words used on this page
 
+[Cut here. 193 more lines and 7 code samples at /llms/pages/references/ui/display.md]
+
 ## Forms
 
 Source: /references/ui/forms
@@ -5167,6 +5355,8 @@ Pick a control
 
 Work down the groups: `Field.*` for a model field, a bare control when there is no label row, and `Button` for the action at the end.
 
+[Cut here. 124 more lines and 8 code samples at /llms/pages/references/ui/forms.md]
+
 ## Overlays
 
 Source: /references/ui/overlays
@@ -5199,6 +5389,8 @@ Term
 Pick a component
 
 Component
+
+[Cut here. 111 more lines and 9 code samples at /llms/pages/references/ui/overlays.md]
 
 ## Overview
 
@@ -5235,6 +5427,8 @@ akanjs/ui
 
 By Layer
 
+[Cut here. 96 more lines at /llms/pages/references/ui/overview.md]
+
 ## System
 
 Source: /references/ui/system
@@ -5267,6 +5461,8 @@ Pick a component
 Component
 
 Auto
+
+[Cut here. 71 more lines and 5 code samples at /llms/pages/references/ui/system.md]
 
 ## Console
 
@@ -5307,6 +5503,8 @@ Open it to inspect a service, call a method, or try a query without writing a sc
 
 Multi-line Input
 
+[Cut here. 73 more lines and 5 code samples at /llms/pages/cheatsheet/dev/console.md]
+
 ## Schema Docs
 
 Source: /cheatsheet/dev/constants
@@ -5341,6 +5539,8 @@ The parts
 Component
 
 - Constant.Doc.Zone: An explorer for the screen, with search, a table or diagram view and a tab per variant.
+
+[Cut here. 64 more lines and 1 code samples at /llms/pages/cheatsheet/dev/constants.md]
 
 ## Docker
 
@@ -5383,6 +5583,8 @@ What it means for you
 
 Minimal Compose
 
+[Cut here. 140 more lines and 5 code samples at /llms/pages/cheatsheet/dev/docker.md]
+
 ## Documentation
 
 Source: /cheatsheet/dev/docs
@@ -5419,6 +5621,8 @@ Akan turns your app's `fetch` into an API explorer: every endpoint of a signal w
 Words used on this page
 
 Term
+
+[Cut here. 68 more lines and 1 code samples at /llms/pages/cheatsheet/dev/docs.md]
 
 ## Kubernetes
 
@@ -5457,6 +5661,8 @@ The namespace picks the branch
 You never write the branch as a value. The chart reads it from the release namespace:
 
 You deploy into `<appName>-<branch>`, for example `myapp-main`.
+
+[Cut here. 99 more lines and 6 code samples at /llms/pages/cheatsheet/dev/k8s.md]
 
 ## Migration
 
@@ -5498,6 +5704,8 @@ This writes `apps/koyo/script/migration/202610211000_orderToppings.ts`. The file
 
 Action
 
+[Cut here. 59 more lines and 9 code samples at /llms/pages/cheatsheet/dev/migration.md]
+
 ## Build Pipeline
 
 Source: /cheatsheet/dev/pipeline
@@ -5535,6 +5743,8 @@ Two files
 Steps
 
 Add a stage to an app.
+
+[Cut here. 30 more lines and 4 code samples at /llms/pages/cheatsheet/dev/pipeline.md]
 
 ## PWA
 
@@ -5574,6 +5784,8 @@ Declare the manifest in one of two ways: a static `manifest.json` linked from `.
 
 Deploy, check that every URL in the manifest loads, then test installation.
 
+[Cut here. 79 more lines and 3 code samples at /llms/pages/cheatsheet/dev/pwa.md]
+
 ## Script
 
 Source: /cheatsheet/dev/script
@@ -5611,6 +5823,8 @@ Good for
 **No traffic, no schedules.** It opens no port and runs none of the app's init, interval, cron or queue jobs.
 
 **Small and disposable.** Keep one job per script, and delete it once the job is done.
+
+[Cut here. 50 more lines and 5 code samples at /llms/pages/cheatsheet/dev/script.md]
 
 ## Testing
 
@@ -5651,6 +5865,8 @@ Reusable fixtures built on `sampleOf(cnst.XInput)`, each with a declared return 
 
 Assertions
 
+[Cut here. 90 more lines and 7 code samples at /llms/pages/cheatsheet/dev/test.md]
+
 ## Authorization
 
 Source: /cheatsheet/general/auth
@@ -5689,6 +5905,8 @@ Term
 
 - agent: An AI model calling through the MCP endpoint or on an OAuth token, instead of a person.
 
+[Cut here. 130 more lines and 5 code samples at /llms/pages/cheatsheet/general/auth.md]
+
 ## DataList & Enum
 
 Source: /cheatsheet/general/datalist
@@ -5725,6 +5943,8 @@ Use an Enum when a value must be one of a few known choices. Declared once, it k
 Declare the class above the model classes, then use it as a field type:
 
 **Always add `as const`.** Without it, `PostStatus["value"]` widens to `string` and a typo compiles.
+
+[Cut here. 71 more lines and 7 code samples at /llms/pages/cheatsheet/general/datalist.md]
 
 ## Edge Computing
 
@@ -5767,6 +5987,8 @@ Every generated `fetch` call takes an options object as its last argument. Put `
 
 A health check that pings one edge server:
 
+[Cut here. 71 more lines and 6 code samples at /llms/pages/cheatsheet/general/edge.md]
+
 ## File Management
 
 Source: /cheatsheet/general/file
@@ -5786,6 +6008,16 @@ Headings:
 
 File Management
 
+**Mark exactly one mutation.** If two carry the flag, the first one found is used and a warning is printed.
+
+**Put it in the File module's own signal.** The store action appears only on fields typed as the model whose signal holds the flag.
+
+**Guard it like any mutation.** `Every` admits users and admins, since admin forms such as a banner editor upload too.
+
+**No flag, no helpers.** Without it, `add<Model>Files` throws "File upload is not configured".
+
+**A stored picture tells no place.** `addFiles` of `libs/shared` blanks where it was taken, since anyone with the address may open it. The option `upload: { keepPhotoPlace: true }` keeps it, and `blankPhotoPlace(buffer)` cleans one stored before.
+
 What You Build
 
 A file feature splits one upload in two. The bytes go to storage, and the database keeps a File record that says where they are.
@@ -5798,15 +6030,7 @@ Where
 
 - file.service.ts: **File service.** Creates the record, streams the bytes to storage, and saves the URL.
 
-- StorageAdaptorRole: **Storage adaptor.** Where the bytes live; the default `BlobStorage` writes to local disk.
-
-- file.store.ts, File.Util.tsx: **Store and UI.** Upload from a file input and show the result once it is `active`.
-
-- localFile.getBlob: **Serve endpoint.** Ships in `@libs/util` and streams a local file back during development.
-
-Every File starts as `uploading` and becomes `active` when storage returns its URL. The sections below build the pieces in this order.
-
-**Already have `libs/shared`?** Its File module (`libs/shared/lib/file`) is the full version of this recipe, with image size, blur preview, dedupe by origin, and the `Field.Img` / `Field.File` controls.
+[Cut here. 78 more lines and 10 code samples at /llms/pages/cheatsheet/general/file.md]
 
 ## OAuth For Agents
 
@@ -5847,6 +6071,8 @@ Term
 
 - grant: One client's permission to act as one account: a refresh lineage and every token minted from it.
 
+[Cut here. 156 more lines and 6 code samples at /llms/pages/cheatsheet/general/mcp-auth.md]
+
 ## Schema Design
 
 Source: /cheatsheet/general/schema
@@ -5885,6 +6111,8 @@ Term
 
 - scalar: A value object declared under `lib/__scalar/` and stored inside the document.
 
+[Cut here. 72 more lines and 6 code samples at /llms/pages/cheatsheet/general/schema.md]
+
 ## Script Policy
 
 Source: /cheatsheet/general/script-policy
@@ -5922,6 +6150,8 @@ script-src it enforces
 - Under akan start — … 'nonce-…' 'strict-dynamic' 'unsafe-eval'
 
 `'strict-dynamic'` turns `'self'` off in a current browser: a script runs because the policy names it by hash or nonce, or because a script that already runs added it. `'self'` is what an older browser falls back to.
+
+[Cut here. 39 more lines and 3 code samples at /llms/pages/cheatsheet/general/script-policy.md]
 
 ## Text Search
 
@@ -5962,6 +6192,8 @@ Term
 
 - filter: A named query in `document.ts`. The service gets methods named after it, like `listBySearch`.
 
+[Cut here. 86 more lines and 6 code samples at /llms/pages/cheatsheet/general/search.md]
+
 ## Sessions
 
 Source: /cheatsheet/general/session
@@ -5991,15 +6223,17 @@ An expired page load still renders signed in.
 
 The server renews from the refresh cookie before it renders a page or an RSC navigation. An app's own `option.setSessionRefresh` replaces that hook.
 
+A socket renews first too.
+
+The server closes one whose token ended, and `fetch.ws` asks `onCredentialExpired` before it opens again. `Auth.TokenRefresh` answers it; a handler you set later takes its place and renews the session itself.
+
 An app that mounts neither
 
 calls `refreshSession(scope, refresh)` from `@libs/shared/webkit` itself. Otherwise its open tabs turn anonymous an hour after sign-in, until the next navigation.
 
 Hand the answer to `setAuth`.
 
-The empty `jwt` tells it the server holds the session. Read the caller with `getAccount()`, never out of the answer.
-
-Your own sign-in endpoint passes the request.
+[Cut here. 90 more lines and 5 code samples at /llms/pages/cheatsheet/general/session.md]
 
 ## Single Sign-On
 
@@ -6020,7 +6254,7 @@ Headings:
 
 Single Sign-On
 
-SSO lets users sign in with GitHub, Google, Facebook, Kakao or Naver instead of a password. With `libs/shared` mounted, the routes and the sign-in logic already exist: you add keys, a button and the pages the user lands on.
+SSO lets users sign in with GitHub, Google, Facebook, Kakao, Naver or Apple instead of a password. With `libs/shared` mounted, the routes and the sign-in logic already exist: you add keys, a button and the pages the user lands on.
 
 Words used on this page
 
@@ -6030,7 +6264,7 @@ Term
 
 - callback: The route the provider sends the user back to, carrying a one-time `code`.
 
-- accountId: The one value that identifies the user on every sign-in: an email or a GitHub username.
+- accountId: The one value that identifies the user on every sign-in: a verified email, or GitHub's or Apple's own id.
 
 - prepare user: A user in `prepare` status, created for a newcomer. The signup page finishes it.
 
@@ -6041,6 +6275,8 @@ What you do
 **Register the redirect URI.** Enter `<origin>/api/user/<provider>/callback` in each provider's developer console.
 
 **Place the buttons.** Render `User.Util.SSOButtons` on the sign-in page with three destinations.
+
+[Cut here. 114 more lines and 6 code samples at /llms/pages/cheatsheet/general/sso.md]
 
 ## Agent Chat
 
@@ -6080,6 +6316,8 @@ Term
 - slot: One part of the chat you can replace in `_overrides.tsx`.
 
 - reference: Data the user pointed at with `@`, carried inside their message.
+
+[Cut here. 199 more lines and 7 code samples at /llms/pages/cheatsheet/interface/agent-chat.md]
 
 ## Server Agent Loop
 
@@ -6121,6 +6359,8 @@ What a remote lists and returns is another party's text, whatever `untrusted` sa
 
 No connection parks the run.
 
+[Cut here. 129 more lines and 5 code samples at /llms/pages/cheatsheet/interface/agent-loop.md]
+
 ## CRUD
 
 Source: /cheatsheet/interface/crud
@@ -6131,6 +6371,7 @@ Headings:
 - CRUD With Less Code
 - Start With A Slice
 - List And Open
+- Filter And Page The List
 - Create And Edit
 - Remove In Util
 - Tips
@@ -6158,6 +6399,8 @@ Store key or action
 Component
 
 - List — Load.Units — postListInAdmin
+
+[Cut here. 76 more lines and 12 code samples at /llms/pages/cheatsheet/interface/crud.md]
 
 ## Endpoint
 
@@ -6198,6 +6441,8 @@ Term
 
 - guard: A class that decides who may call an endpoint. It runs before the handler.
 
+[Cut here. 85 more lines and 6 code samples at /llms/pages/cheatsheet/interface/endpoint.md]
+
 ## Form
 
 Source: /cheatsheet/interface/form
@@ -6235,6 +6480,8 @@ Pick the shell by where the form opens:
 Shell
 
 - Load.Edit: A page that creates or edits one record, such as `page/…/new.tsx` or `page/…/edit.tsx`.
+
+[Cut here. 65 more lines and 5 code samples at /llms/pages/cheatsheet/interface/form.md]
 
 ## MCP Server
 
@@ -6277,6 +6524,8 @@ What you wrote
 
 tool
 
+[Cut here. 162 more lines and 11 code samples at /llms/pages/cheatsheet/interface/mcp.md]
+
 ## Desktop Release
 
 Source: /cheatsheet/mobile/desktop-release
@@ -6314,6 +6563,8 @@ A desktop app is built on its own OS: a Mac builds the macOS app, a Windows PC t
 
 Signing
 
+[Cut here. 14 more lines and 2 code samples at /llms/pages/cheatsheet/mobile/desktop-release.md]
+
 ## Deep Links
 
 Source: /cheatsheet/mobile/links
@@ -6347,6 +6598,8 @@ Write `deepLinks` in `native`, and the values that verify a domain in its `ios` 
 **Hosts only in `domains`.** Write `shop.example.com`; an `https://` or a path you add is dropped.
 
 **`ios.teamId` and `android.sha256CertFingerprints` serve `domains`.** If you only use scheme links, leave both out.
+
+[Cut here. 46 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/links.md]
 
 ## Push Notifications
 
@@ -6389,6 +6642,8 @@ Term
 
 - VAPID key: The web push key pair. Its public half goes in the client env as `vapidKey`.
 
+[Cut here. 160 more lines and 9 code samples at /llms/pages/cheatsheet/mobile/push.md]
+
 ## Setup
 
 Source: /cheatsheet/mobile/setup
@@ -6429,6 +6684,8 @@ Term
 
 Four steps
 
+[Cut here. 190 more lines and 20 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+
 ## UI & Keyboard
 
 Source: /cheatsheet/mobile/ui
@@ -6468,6 +6725,8 @@ Set the transition
 
 A detail page that slides in over its list:
 
+[Cut here. 129 more lines and 6 code samples at /llms/pages/cheatsheet/mobile/ui.md]
+
 ## Widgets
 
 Source: /cheatsheet/mobile/widgets
@@ -6503,6 +6762,8 @@ Android
 Supported
 
 Not available
+
+[Cut here. 23 more lines and 5 code samples at /llms/pages/cheatsheet/mobile/widgets.md]
 
 ## Dependency Injection
 
@@ -6540,6 +6801,8 @@ Which injector to use
 Reach for them in this order; the first that fits is the right one. The marks show where each works.
 
 Injector
+
+[Cut here. 76 more lines and 6 code samples at /llms/pages/cheatsheet/observability/di.md]
 
 ## Error Handling
 
@@ -6581,6 +6844,8 @@ Declare Errors
 Start in the module's dictionary. The keys you declare in `.error({})` are the only keys `Err` accepts, so TypeScript catches a typo.
 
 The snippet leaves out the other stages of the chain:
+
+[Cut here. 111 more lines and 9 code samples at /llms/pages/cheatsheet/observability/error.md]
 
 ## Logging
 
@@ -6625,6 +6890,8 @@ Term
 
 - hub: One journal of every process's records, kept by the gateway or by a solo replica.
 
+[Cut here. 204 more lines and 10 code samples at /llms/pages/cheatsheet/observability/logging.md]
+
 ## Metrics
 
 Source: /cheatsheet/observability/metrics
@@ -6666,6 +6933,8 @@ What it answers
 
 **Same shape with or without a gateway.** A solo replica answers in the gateway's shape and adds `"solo": true`.
 
+[Cut here. 142 more lines and 12 code samples at /llms/pages/cheatsheet/observability/metrics.md]
+
 ## Caching
 
 Source: /cheatsheet/performance/caching
@@ -6703,6 +6972,8 @@ Four ways to cache
 - Document Cache — A key–value store every model class carries. Reach for it when the key is a record id. — `this.articleCache.set(topic, id, value)`
 
 - Service Memory — A value or map a service keeps between calls, shared by every replica on the same cache. — `memory(String) · memory(Map, { of })`
+
+[Cut here. 95 more lines and 4 code samples at /llms/pages/cheatsheet/performance/caching.md]
 
 ## Image Optimization
 
@@ -6743,6 +7014,8 @@ What you do
 
 Words used on this page
 
+[Cut here. 117 more lines and 2 code samples at /llms/pages/cheatsheet/performance/image.md]
+
 ## Lazy Loading
 
 Source: /cheatsheet/performance/lazy
@@ -6781,6 +7054,8 @@ import
 
 - Split it off
 
+[Cut here. 84 more lines and 5 code samples at /llms/pages/cheatsheet/performance/lazy.md]
+
 ## Mutating
 
 Source: /cheatsheet/performance/mutation
@@ -6818,6 +7093,8 @@ Term
 - cascade: A removal declared on a field: documents linked to the removed one go with it.
 
 Method
+
+[Cut here. 91 more lines and 16 code samples at /llms/pages/cheatsheet/performance/mutation.md]
 
 ## Querying
 
@@ -6859,6 +7136,8 @@ Basic Filter
 
 Start from the list your screen needs. A project page, for example, shows the tasks of one project that are not archived.
 
+[Cut here. 104 more lines and 32 code samples at /llms/pages/cheatsheet/performance/query.md]
+
 ## Queueing
 
 Source: /cheatsheet/performance/queue
@@ -6895,6 +7174,8 @@ The three steps
 **The endpoint records the intent.** It saves `waiting`, queues the job and returns.
 
 **The queue holds the job** until a replica that runs this process takes it.
+
+[Cut here. 64 more lines and 5 code samples at /llms/pages/cheatsheet/performance/queue.md]
 
 ## Realtime
 
@@ -6933,6 +7214,8 @@ Use it for
 Send With message
 
 Use `message` for small actions the browser sends to the server: a read receipt, a cursor move, typing status, or game input. A read receipt declares its arguments with `.msg()`:
+
+[Cut here. 51 more lines and 6 code samples at /llms/pages/cheatsheet/performance/realtime.md]
 
 ## Additional P2 Mirrors
 

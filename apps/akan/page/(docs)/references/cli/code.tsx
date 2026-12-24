@@ -129,7 +129,7 @@ export default page()
       {
         name: "code",
         signature:
-          "akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>]",
+          "akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>] [--sandbox <mode>] [--add-dir <dir>]",
         desc: l.trans({
           en: "Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open the full-screen session.",
           ko: "Akan 코딩 에이전트를 실행합니다. 프롬프트를 주면 한 번 실행하고, 생략하면 전체 화면 세션을 엽니다.",
@@ -161,7 +161,7 @@ export default page()
             name: "--profile",
             type: "String",
             defaultValue: "local",
-            enumOrFlag: "local | pod | review | web · flag: -p",
+            enumOrFlag: "local | pod | review | web | office · flag: -p",
             desc: l.trans({
               en: "Picks what the agent may do: its tools, approvals and session storage. See Profiles below.",
               ko: "에이전트가 할 수 있는 일(툴, 승인, 세션 저장)을 고릅니다. 아래 프로필 표를 보세요.",
@@ -247,8 +247,155 @@ export default page()
               ko: "이 세션에서는 셸 명령과 네트워크 요청 전에 묻지 않고 실행하며, 시작할 때 그 사실을 한 줄로 알립니다. `--no-ask-commands --no-ask-network`와 같습니다.",
             }),
           },
+          {
+            name: "--no-ask-commands / --no-ask-network",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "local profile",
+            desc: l.trans({
+              en: "Turns off one of the two questions: before a shell command, or before an unlisted host.",
+              ko: "셸 명령 전 질문과, 목록에 없는 호스트에 접속하기 전 질문 중 하나만 끕니다.",
+            }),
+          },
+          {
+            name: "--trust-workspace",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "flag: -T",
+            desc: l.trans({
+              en: "Starts this repo's own MCP servers and extensions for this run without asking.",
+              ko: "이 저장소의 MCP 서버와 확장을 이번 실행에서 묻지 않고 켭니다.",
+            }),
+          },
+          {
+            name: "--sandbox",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "read-only | workspace-write | danger-full-access · flag: -x",
+            desc: l.trans({
+              en: "What the operating system lets a shell command write.",
+              ko: "셸 명령이 어디까지 쓸 수 있는지 운영체제가 막는 범위입니다.",
+            }),
+          },
+          {
+            name: "--add-dir",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "repeatable · flag: -D",
+            desc: l.trans({
+              en: "Another directory the file tools may reach besides the current one.",
+              ko: "현재 디렉터리 말고 파일 툴이 닿아도 되는 디렉터리입니다.",
+            }),
+          },
+          {
+            name: "--compact-at-tokens",
+            type: "Number",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -k",
+            desc: l.trans({
+              en: "Compacts the conversation at this many tokens instead of a percentage.",
+              ko: "퍼센트 대신 이 토큰 수에서 대화를 압축합니다.",
+            }),
+          },
+          {
+            name: "--subagents",
+            type: "Number",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -S",
+            desc: l.trans({
+              en: "How many sub-agents may run at once; `0` is none.",
+              ko: "동시에 돌 수 있는 서브에이전트 수입니다. `0`이면 쓰지 않습니다.",
+            }),
+          },
+          {
+            name: "--subagent-budget",
+            type: "Number",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -G",
+            desc: l.trans({
+              en: "Tokens the sub-agents may spend together; `0` is no ceiling.",
+              ko: "서브에이전트들이 함께 쓸 수 있는 토큰입니다. `0`이면 상한이 없습니다.",
+            }),
+          },
+          {
+            name: "--subagent-model",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -M",
+            desc: l.trans({
+              en: "`<provider>/<id>` every sub-agent runs on, instead of this session's model.",
+              ko: "이 세션의 모델 대신 모든 서브에이전트가 쓸 `<provider>/<id>`입니다.",
+            }),
+          },
+          {
+            name: "--coordinator",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "flag: -O",
+            desc: l.trans({
+              en: "This session only hands out work; its sub-agents keep every tool of the profile.",
+              ko: "이 세션은 일을 나눠 주기만 합니다. 프로필의 툴은 모두 서브에이전트가 씁니다.",
+            }),
+          },
+          {
+            name: "--system-prompt-file / --append-system-prompt-file",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -s / -E",
+            desc: l.trans({
+              en: "Replaces the agent's own instructions with a file's text, or adds the text after them.",
+              ko: "에이전트의 기본 지시를 파일 내용으로 바꾸거나, 그 뒤에 덧붙입니다.",
+            }),
+          },
+          {
+            name: "--append-subagent-system-prompt-file",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -P",
+            desc: l.trans({
+              en: "Adds a file's text to every sub-agent's instructions.",
+              ko: "모든 서브에이전트의 지시에 파일 내용을 덧붙입니다.",
+            }),
+          },
+          {
+            name: "--session-dir",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -d",
+            desc: l.trans({
+              en: "Stores sessions here instead of `.akan/code/sessions`; `AKAN_CODE_SESSION_DIR` does the same.",
+              ko: "세션을 `.akan/code/sessions` 대신 여기에 저장합니다. `AKAN_CODE_SESSION_DIR`도 같습니다.",
+            }),
+          },
+          {
+            name: "--rpc-listen",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "unix:<path> | tcp:[host:]<port> · flag: -L",
+            desc: l.trans({
+              en: "Serves `--rpc` on a socket instead of stdio. A `tcp:` one asks for a token, in a file named at start.",
+              ko: "`--rpc`를 stdio 대신 소켓으로 제공합니다. `tcp:`는 토큰을 요구하며, 토큰 파일은 시작할 때 알려 줍니다.",
+            }),
+          },
+          {
+            name: "--rpc-bind-any / --no-rpc-token",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "flag: -B / -K",
+            desc: l.trans({
+              en: "Lets `--rpc-listen` bind an address other machines reach, or takes a connection without the token.",
+              ko: "`--rpc-listen`이 다른 기기가 닿는 주소에서 듣게 하거나, 토큰 없는 연결을 받습니다.",
+            }),
+          },
         ],
         notes: [
+          {
+            name: "--profile office",
+            desc: l.trans({
+              en: "Runs in any folder, a workspace or not: no akan tools, and it never asks.",
+              ko: "워크스페이스가 아닌 폴더에서도 실행합니다. akan 툴이 없고, 묻지 않습니다.",
+            }),
+          },
           {
             name: l.trans({ en: "API key", ko: "API 키" }),
             desc: l.trans({

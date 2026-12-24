@@ -37,7 +37,9 @@ by `akan agent install`; edit anything outside the markers freely.
   the root, which also removes what they leave in the temp folder; never plain `bun test` from the root.
 - `apps/akan/public/llms/**` and `llms-full.txt` mirror the docs pages under `apps/akan/page/(docs)`. After changing
   a docs page run `bun apps/akan/script/generateLlms.ts` (after `akan sync akan` in a fresh checkout) and commit the
-  result; CI's `Sync is clean` job fails while the mirror is behind.
+  result; CI's `Sync is clean` job fails while the mirror is behind. After a change to a sample run
+  `checkDocsSamples.ts`, which typechecks every one, and `checkDocsQuotes.ts` beside it. A name a changeset adds stands
+  on a docs page or in `docsNamesAllowlist.json`, an `API-breaking:` one on the upgrade page: `checkDocsNames.ts --base <branch>`.
 - The managed block below, `.claude/rules/akan/`, `.cursor/rules/akan-*.mdc`, `.claude/skills/` and
   `.agents/skills/` are generated from `pkgs/@akanjs/devkit/guidelines/conventions/` (`core.md`, `rules/*.md`) and
   `pkgs/@akanjs/devkit/codeAgent/skills/`. Edit those sources, then run `akan agent install`.

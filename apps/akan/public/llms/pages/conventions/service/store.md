@@ -35,9 +35,9 @@ Term
 
 - service store: A store bound to a plain name, `store("<name>" as const, …)`. Nothing is generated from a model.
 
-How many service modules have one
+What the shipped ones hold
 
-Four of the eight service modules in this workspace have a store, and two of those four are still the empty scaffold:
+These service modules of the shared libraries have a store:
 
 Service module
 
@@ -47,11 +47,11 @@ What its store holds
 
 - libs/shared/lib/_shared: No state. Only the `login` and `logout` actions.
 
-- apps/akan/lib/_akan: The empty scaffold.
+- libs/shared/lib/_sign: The SSO attempt under way, and the action that starts one.
 
-- apps/minimal/lib/_minimal: The empty scaffold.
+- libs/shared/lib/_remote: The callback of a connection to another server, and the actions that make and end one.
 
-The other four — `_doc`, `_localFile`, `_security` and `_oauth` — have no store file at all.
+The other three, `_localFile`, `_security` and `_oauth`, have no store file at all.
 
 What a service store does not get
 
@@ -113,7 +113,7 @@ An Action Returns Nothing
 
 Every method of a store class is called as `st.do.<action>()`, typed `void` or `Promise<void>`. A value you return never reaches the caller, so write it into state with `this.set()` instead.
 
-The first action below shows the mistake and its fix. The second is a real action from the same store:
+The first action below shows the mistake and its fix. The second is a real one:
 
 **Write, do not return.** The component that needs `notiPermission` reads it with `st.use.notiPermission()`.
 
@@ -251,15 +251,19 @@ export class UtilStore extends store("util" as const, () => ({
 }
 ```
 
-### libs/util/lib/_util/util.store.ts
+### apps/koyo/lib/_koyo/koyo.store.ts
 
 ```ts
-async refreshNotiPermission() {
+async askNotiPermission() {
   const notiPermission = await Notification.requestPermission();
   this.set({ notiPermission }); // [!code ++]
   return notiPermission; // [!code --]
 }
+```
 
+### libs/util/lib/_util/util.store.ts
+
+```ts
 fitToScreenThroughCenterAndZoom(locations: cnst.Coordinate[], explicitZoom?: number) {
   const result = cnst.Coordinate.computeCenterAndZoomFromLocations(locations);
   if (!result) return;
@@ -270,6 +274,8 @@ fitToScreenThroughCenterAndZoom(locations: cnst.Coordinate[], explicitZoom?: num
 ### libs/shared/lib/_shared/shared.store.ts
 
 ```ts
+import { saveRefreshToken } from "@libs/shared/webkit";
+import { loadPushDeviceId } from "@libs/util/webkit";
 import { router, setAuth } from "akanjs/client";
 import { store } from "akanjs/store";
 
@@ -281,8 +287,9 @@ export class SharedStore extends store("shared" as const, () => ({
   // state
 })) {
   async logout() {
-    const { jwt } = await fetch.signoutUser();
+    const { jwt } = await fetch.signoutUser(await loadPushDeviceId());
     setAuth({ jwt });
+    await saveRefreshToken("user", null);
     (this as unknown as RootStore).set({ me: new cnst.Admin(), self: new cnst.User() });
     void (this as unknown as RootStore).getSelf({ jwt });
     router.refresh();

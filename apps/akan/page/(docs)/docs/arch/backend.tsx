@@ -367,7 +367,7 @@ export class IcecreamOrderSlice extends slice(
   srv.icecreamOrder,
   { guards: { root: Admin, get: Public, cru: Every } },
   (init) => ({
-    byStatuses: init()
+    byStatuses: init({ guards: [Admin] })
       .search("statuses", [cnst.IcecreamOrderStatus])
       .exec(function (statuses) {
         return this.icecreamOrderService.queryByStatuses(statuses);
@@ -668,7 +668,7 @@ export class InventorySlice extends slice(
   srv.inventory,
   { guards: { root: Admin, get: Public, cru: Admin } },
   (init) => ({
-    inPublic: init().exec(function () {
+    inPublic: init({ guards: [Public] }).exec(function () {
       return this.inventoryService.queryAny();
     }),
   }),
@@ -920,7 +920,7 @@ export class IcecreamOrderSlice extends slice( // [!code collapse:11]
   srv.icecreamOrder,
   { guards: { root: Admin, get: Public, cru: Every } },
   (init) => ({
-    byStatuses: init()
+    byStatuses: init({ guards: [Admin] })
       .search("statuses", [cnst.IcecreamOrderStatus])
       .exec(function (statuses) {
         return this.icecreamOrderService.queryByStatuses(statuses);

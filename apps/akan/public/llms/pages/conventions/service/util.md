@@ -16,7 +16,7 @@
 
 Service.Util.tsx
 
-`Service.Util.tsx` holds a small client control, such as a button, that runs one of a service module's endpoints. Not one of the eight service modules in this workspace has this file, and that is by design, not a gap waiting to be filled.
+`Service.Util.tsx` holds a small client control, such as a button, that runs one of a service module's endpoints. Most service modules have none, by design: in the shared library only `_sign` and `_remote` do.
 
 This page explains why the file is rare, where the control goes instead, and what it takes for yours to be the exception.
 

@@ -46,7 +46,7 @@ export const General = ({ className, task }: GeneralProps) => {
         </div>
       </div>
 
-      {task.workHistory && task.workHistory.length > 0 && (
+      {task.workHistory.length > 0 && (
         <div className="mt-2 border-t border-foreground/10 pt-4">
           <h3 className="mb-3 text-sm font-semibold text-foreground">{l("task.taskWorkHistoryTitle")}</h3>
           <ul className="space-y-2">
@@ -78,10 +78,10 @@ export const General = ({ className, task }: GeneralProps) => {
 
 // ---- Expandable additional fields: ----
 // Compact: for narrow spaces like sidebars or modals
-// export const Compact = ({ className, task }: CompactProps) => (
+// export const Compact = ({ className, task }: GeneralProps) => (
 //   <div className={cn("text-sm", className)}>
 //     <span className="font-medium">{task.title}</span>
-//     {task.due && <span className="text-foreground/50 ml-2">Due: {new Date(task.due).toLocaleDateString()}</span>}
+//     {task.due && <span className="ml-2 text-foreground/50">{task.due.toDate().toLocaleDateString()}</span>}
 //   </div>
 // );
 `,

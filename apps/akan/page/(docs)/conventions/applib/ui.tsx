@@ -44,8 +44,8 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "namespace component", ko: "묶음 컴포넌트" })}</span>,
         desc: l.trans({
-          en: "Several components exported as one object, used as `Only.Web` or `Chart.Bar`.",
-          ko: "여러 컴포넌트를 객체 하나로 묶어 export한 것입니다. `Only.Web`, `Chart.Bar`처럼 씁니다.",
+          en: "Several components exported as one object, used as `Only.User` or `Chart.Bar`.",
+          ko: "여러 컴포넌트를 객체 하나로 묶어 export한 것입니다. `Only.User`, `Chart.Bar`처럼 씁니다.",
         }),
       },
       {
@@ -84,7 +84,7 @@ export default page()
             marks: inUi,
           },
           {
-            name: "Only.Admin · Only.Web",
+            name: "Only.Admin · Only.Show",
             desc: l.trans({
               en: "An auth gate or responsive wrapper several apps share, so it lives in `libs/<lib>/ui`.",
               ko: "여러 앱이 함께 쓰는 권한 게이트와 반응형 래퍼이므로 `libs/<lib>/ui`에 둡니다.",
@@ -203,8 +203,8 @@ export default page()
       {
         file: "ui/Only/index.tsx",
         use: l.trans({
-          en: '`import { Only } from "@libs/shared/ui"`, then `<Only.Web>`.',
-          ko: '`import { Only } from "@libs/shared/ui"` 한 뒤 `<Only.Web>`으로 씁니다.',
+          en: '`import { Only } from "@libs/shared/ui"`, then `<Only.User>`.',
+          ko: '`import { Only } from "@libs/shared/ui"` 한 뒤 `<Only.User>`로 씁니다.',
         }),
       },
       {
@@ -698,12 +698,12 @@ export default page().render(() => <AutoClose timeout={1000} />);`}
                 en: (
                   <span>
                     Some components read better as one grouped name, such as <code>Only.Admin</code> or{" "}
-                    <code>Only.Web</code>. Give them a folder whose <code>index.tsx</code> exports that one name.
+                    <code>Only.User</code>. Give them a folder whose <code>index.tsx</code> exports that one name.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>Only.Admin</code>, <code>Only.Web</code>처럼 이름 하나로 묶어야 더 잘 읽히는 컴포넌트가
+                    <code>Only.Admin</code>, <code>Only.User</code>처럼 이름 하나로 묶어야 더 잘 읽히는 컴포넌트가
                     있습니다. 이런 컴포넌트는 폴더를 만들고, 그 폴더의 <code>index.tsx</code>에서 이름 하나로
                     export합니다.
                   </span>
@@ -714,29 +714,31 @@ export default page().render(() => <AutoClose timeout={1000} />);`}
               {l.trans({
                 en: (
                   <span>
-                    Each member is an ordinary component file. <code>Web</code> reads the store, so it is a client file:
+                    Each member is an ordinary component file. <code>Dev</code> reads the store, so it is a client file:
                   </span>
                 ),
                 ko: (
                   <span>
-                    멤버는 각각 평범한 컴포넌트 파일입니다. <code>Web</code>은 store를 읽으므로 클라이언트 파일입니다:
+                    멤버는 각각 평범한 컴포넌트 파일입니다. <code>Dev</code>는 store를 읽으므로 클라이언트 파일입니다:
                   </span>
                 ),
               })}
             </div>
             <Code.Snippet
               className="w-full"
-              title="libs/shared/ui/Only/Web.tsx"
+              title="libs/shared/ui/Only/Dev.tsx"
               code={`"use client";
 import { st } from "@libs/shared/client";
 import type { ReactNode } from "react";
 
-interface WebProps {
+interface DevProps {
   children: ReactNode;
+  type?: "unmount" | "hidden";
 }
-export const Web = ({ children }: WebProps) => {
-  const innerWidth = st.use.innerWidth({ agent: false });
-  return innerWidth > 768 ? children : null;
+
+export const Dev = ({ children, type = "unmount" }: DevProps) => {
+  const devMode = st.use.devMode();
+  return devMode ? children : type === "hidden" ? <div className="hidden">{children}</div> : null;
 };`}
             />
             <div>
@@ -760,17 +762,13 @@ export const Web = ({ children }: WebProps) => {
               title="libs/shared/ui/Only/index.tsx"
               code={`import { Admin } from "./Admin";
 import { Dev } from "./Dev";
-import { Mobile } from "./Mobile";
 import { Show } from "./Show";
 import { User } from "./User";
-import { Web } from "./Web";
 
 export const Only = {
   Admin,
-  Mobile,
   Show,
   User,
-  Web,
   Dev,
 };`}
             />
@@ -791,9 +789,9 @@ import { page } from "akanjs/client";
 export default page().render(() => {
   const { l } = usePage();
   return (
-    <Only.Web>
-      <HomeHeader title={l.trans({ en: "Welcome", ko: "환영합니다" })} />
-    </Only.Web>
+    <Only.User>
+      <HomeHeader title={l.trans({ en: "Welcome back", ko: "다시 오셨네요" })} />
+    </Only.User>
   );
 });`}
             />
@@ -802,18 +800,14 @@ export default page().render(() => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>
-                        <code>{"{ agent: false }"}</code> keeps the width private.
-                      </strong>{" "}
-                      The component still subscribes to <code>innerWidth</code>, but the in-page agent cannot read it.
+                      <strong>A gate on screen protects nothing.</strong> What <code>Only.Admin</code> hides can still
+                      be called, so the endpoint's guards are what protect the data.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>
-                        <code>{"{ agent: false }"}</code>는 너비를 감춥니다.
-                      </strong>{" "}
-                      컴포넌트는 <code>innerWidth</code>를 그대로 구독하지만, 인페이지 에이전트는 이 값을 읽지 못합니다.
+                      <strong>화면의 게이트는 아무것도 지키지 못합니다.</strong> <code>Only.Admin</code>이 감춘 것도
+                      여전히 호출할 수 있으므로, 데이터는 endpoint의 guard가 지킵니다.
                     </span>
                   ),
                 })}
@@ -849,7 +843,7 @@ export default page().render(() => {
                       Never build the namespace in a <code>{'"use client"'}</code> file.
                     </strong>{" "}
                     A server component receives each export of a client file as one opaque stub, so the whole{" "}
-                    <code>Only</code> object arrives as a single stub and <code>Only.Web</code> reads{" "}
+                    <code>Only</code> object arrives as a single stub and <code>Only.User</code> reads{" "}
                     <code>undefined</code>. Keep the directive on the members and build the object in a directive-free{" "}
                     <code>index.tsx</code>.
                   </span>
@@ -860,7 +854,7 @@ export default page().render(() => {
                       묶음 객체를 <code>{'"use client"'}</code> 파일에서 만들지 마세요.
                     </strong>{" "}
                     서버 컴포넌트는 클라이언트 파일의 export를 각각 속을 볼 수 없는 스텁(stub) 하나로 받으므로,{" "}
-                    <code>Only</code> 객체 전체가 스텁 하나가 되어 <code>Only.Web</code>은 <code>undefined</code>가
+                    <code>Only</code> 객체 전체가 스텁 하나가 되어 <code>Only.User</code>는 <code>undefined</code>가
                     됩니다. <code>{'"use client"'}</code>는 멤버 파일에만 달고, 객체는 이 줄이 없는{" "}
                     <code>index.tsx</code>
                     에서 만드세요.
@@ -897,14 +891,10 @@ export default page().render(() => {
 import { Loading } from "akanjs/ui";
 import { lazy } from "akanjs/webkit";
 
-export const Bar = lazy(() => import("./Bar"), {
-  ssr: false,
-  loading: () => <Loading.Skeleton />,
-});
-export const Line = lazy(() => import("./Line"), {
-  ssr: false,
-  loading: () => <Loading.Skeleton />,
-});`}
+export const Bar = lazy(() => import("./Bar"), { ssr: false, loading: () => <Loading.Skeleton /> });
+export const Line = lazy(() => import("./Line"), { ssr: false, loading: () => <Loading.Skeleton /> });
+export const Doughnut = lazy(() => import("./Doughnut"), { ssr: false, loading: () => <Loading.Skeleton /> });
+export const Pie = lazy(() => import("./Pie"), { ssr: false, loading: () => <Loading.Skeleton /> });`}
             />
             <div>
               {l.trans({
@@ -924,9 +914,14 @@ export const Line = lazy(() => import("./Line"), {
             <Code.Snippet
               className="w-full"
               title="libs/util/ui/Chart/index.tsx"
-              code={`import { Bar, Line } from "./index_";
+              code={`import { Bar, Doughnut, Line, Pie } from "./index_";
 
-export const Chart = { Bar, Line };`}
+export const Chart = {
+  Bar,
+  Line,
+  Doughnut,
+  Pie,
+};`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>

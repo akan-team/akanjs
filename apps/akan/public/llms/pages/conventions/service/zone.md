@@ -17,7 +17,7 @@
 
 Service.Zone.tsx
 
-A Zone is a section a page drops in whole, such as a search console, an upload panel or a device dashboard. Most service modules never need one: of the eight in this workspace, none has a Zone, and none has a Util either.
+A Zone is a section a page drops in whole, such as a search console, an upload panel or a device dashboard. Most service modules never need one. In the shared library `_sign` has one, whose password and SSO forms several routes show, and `_oauth` has none.
 
 The reason is that a service module has no records to list. Its UI is usually a screen of its own or one button inside another screen, not a section.
 

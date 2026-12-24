@@ -156,6 +156,8 @@ Builder options
 
 **`search` falls back to its default.** A missing, empty or unparsable parameter reads as the default, and so does every server render.
 
+**Persisted keys are written as the page is left.** For something of your own, use `PageLeave.on(write)` from `akanjs/store`. Nothing waits for `write`, so it may not await.
+
 **Derived state is read-only.** `this.set({ … })` on a `search` or `computed` key throws, and no `set<Key>` setter is generated for it. Change the URL or the writable keys it reads instead.
 
 Reading And Writing State
@@ -546,26 +548,19 @@ st.do.setTicketModal(null);
 st.set({ ticketModal: null });
 ```
 
-### libs/shared/lib/user/user.store.ts
+### apps/koyo/lib/icecreamOrder/icecreamOrder.store.ts
 
 ```ts
-import { router } from "akanjs/client";
 import { store } from "akanjs/store";
 
-import * as cnst from "../cnst";
 import type { RootStore } from "../st";
 import { fetch, sig } from "../useClient";
 
-export class UserStore extends store(sig.user, () => ({
-  self: new cnst.User(),
-})) {
-  async removeSelf({ redirect }: { redirect?: string }) {
-    const { self } = this.get();
-    if (!self.id) return;
-    await fetch.removeUser(self.id);
-    await (this as unknown as RootStore).logout();
-    if (redirect) router.push(redirect);
-    else router.refresh();
+export class IcecreamOrderStore extends store(sig.icecreamOrder, () => ({})) {
+  async processIcecreamOrder(icecreamOrderId: string) {
+    const icecreamOrder = await fetch.processIcecreamOrder(icecreamOrderId);
+    this.setIcecreamOrder(icecreamOrder);
+    await (this as unknown as RootStore).refreshInventory();
   }
 }
 ```

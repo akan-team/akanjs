@@ -328,6 +328,89 @@ export default page()
       },
     ];
 
+    const libraryRows = [
+      {
+        name: ["User.addBadgeCount()", "User.subBadgeCount()"],
+        desc: l.trans({
+          en: "`userService.addBadgeCount(userId)` or `userModel.addBadgeCount(userId)`, and `subBadgeCount` the same way.",
+          ko: "`userService.addBadgeCount(userId)`나 `userModel.addBadgeCount(userId)`를 씁니다. `subBadgeCount`도 같습니다.",
+        }),
+      },
+      {
+        name: "SignCode.maxCodeFails",
+        desc: l.trans({
+          en: "`maxCodeTries` for one code, `maxDailyCodeMisses` for an account and day.",
+          ko: "코드 하나에는 `maxCodeTries`, 계정의 하루에는 `maxDailyCodeMisses`를 씁니다.",
+        }),
+      },
+      {
+        name: "SignCode.registerEmailCode",
+        desc: l.trans({
+          en: "Counts no mail anymore. An app that sends codes itself calls `countEmailSend(address)` first.",
+          ko: "더 이상 메일 수를 세지 않습니다. 코드를 직접 보내는 앱은 먼저 `countEmailSend(address)`를 부릅니다.",
+        }),
+      },
+      {
+        name: "SignChallenge.isSigninLocked",
+        desc: l.trans({
+          en: "`takeSigninTry(accountId, ip)`. Hand the try it answers to `failSignin` or `clearSigninFailures`.",
+          ko: "`takeSigninTry(accountId, ip)`를 쓰고, 돌려받은 시도를 `failSignin`이나 `clearSigninFailures`에 넘깁니다.",
+        }),
+      },
+      {
+        name: ["LexicalDemo", "/lexicalDemo"],
+        desc: l.trans({
+          en: "Nothing: a demo that every app served in development.",
+          ko: "대신할 것은 없습니다. 모든 앱이 개발 중에 서빙하던 데모입니다.",
+        }),
+      },
+      {
+        name: "subscribe: (id, onFrame) => …",
+        desc: l.trans({
+          en: "For `useYjsRelay`, pass on the third argument, `events`, so an editor catches up after a lost line.",
+          ko: "`useYjsRelay`에 주는 함수라면 세 번째 인자 `events`도 넘깁니다. 그래야 끊겼던 편집기가 따라잡습니다.",
+        }),
+      },
+      {
+        name: "router.replace(option.unauthorize)",
+        desc: l.trans({
+          en: "`router.redirect(…)` in your copy of `webkit/cookie.ts`, or a phone app shows an error on the way to sign-in.",
+          ko: "라이브러리 사본의 `webkit/cookie.ts`에서 `router.redirect(…)`로 바꿉니다. 로그인으로 가는 길에 에러가 보이지 않습니다.",
+        }),
+      },
+    ];
+
+    const defaultRows = [
+      {
+        name: l.trans({ en: "Uploaded pictures", ko: "올린 사진" }),
+        desc: l.trans({
+          en: "Stored without the place they were taken. `upload: { keepPhotoPlace: true }` keeps it.",
+          ko: "찍은 장소를 지우고 저장합니다. `upload: { keepPhotoPlace: true }`면 그대로 둡니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A query with retry", ko: "retry가 있는 query" }),
+        desc: l.trans({
+          en: "Each try gets 15 seconds. Declare a longer `timeout`, or name `retry.tryTimeout`, for a slower one.",
+          ko: "시도마다 15초입니다. 더 오래 걸리는 query는 `timeout`을 길게 선언하거나 `retry.tryTimeout`을 적습니다.",
+        }),
+      },
+      {
+        name: "<Image width>",
+        desc: l.trans({
+          en: 'Never offered wider than the screen. One that scrolls sideways names its size: `sizes="1600px"`.',
+          ko: '화면보다 넓게 받지 않습니다. 옆으로 스크롤하는 이미지는 `sizes="1600px"`처럼 크기를 적습니다.',
+        }),
+      },
+      {
+        name: l.trans({ en: "The page cache", ko: "페이지 캐시" }),
+        desc: l.trans({
+          en: "A visitor with only analytics cookies is served from it. `AKAN_ROUTE_CACHE_TRACKING_COOKIES=off` undoes that.",
+          ko: "분석용 쿠키만 가진 방문자도 캐시로 응답합니다. `AKAN_ROUTE_CACHE_TRACKING_COOKIES=off`면 전처럼 동작합니다.",
+        }),
+      },
+    ];
+
     const switchRows = [
       {
         name: "AKAN_UNGUARDED_ENDPOINTS=open",
@@ -355,6 +438,41 @@ export default page()
         desc: l.trans({
           en: "`AKAN_PUBLIC_SYNC_NAVIGATION`.",
           ko: "`AKAN_PUBLIC_SYNC_NAVIGATION`을 씁니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A list argument of over 10,000 items", ko: "항목이 10,000개를 넘는 목록 인자" }),
+        desc: l.trans({
+          en: "Refused with 400 `base.error.tooManyItems`. Give the argument its own `{ maxItems: 50_000 }`.",
+          ko: "400 `base.error.tooManyItems`로 거절됩니다. 인자에 `{ maxItems: 50_000 }`처럼 직접 적습니다.",
+        }),
+      },
+      {
+        name: "SignalDeclarationErrorCode",
+        desc: l.trans({
+          en: "Has `invalidArgOption` too: a `switch` that covers every code gains the case.",
+          ko: "`invalidArgOption`이 더해졌습니다. 모든 코드를 다루는 `switch`에 추가합니다.",
+        }),
+      },
+      {
+        name: ["SQLITE_BUSY", "CONNECTION_CLOSED", "ECONNREFUSED"],
+        desc: l.trans({
+          en: '`DatabaseUnavailableError.is(error, "databaseLocked" | "databaseUnreachable")`. The error of the driver is its `cause`.',
+          ko: '`DatabaseUnavailableError.is(error, "databaseLocked" | "databaseUnreachable")`를 씁니다. 드라이버의 에러는 `cause`입니다.',
+        }),
+      },
+      {
+        name: "PostgresDatabase.getConnection().client",
+        desc: l.trans({
+          en: "The connection's `execute` and `prepare`. The server keeps one postgres.js instance per connection.",
+          ko: "연결의 `execute`와 `prepare`를 씁니다. 이제 연결마다 postgres.js 인스턴스가 하나씩입니다.",
+        }),
+      },
+      {
+        name: ["SolidQueue.claimJob", "SqliteDatabase.vacuum"],
+        desc: l.trans({
+          en: "Both answer a promise now: `await` them.",
+          ko: "이제 둘 다 promise를 돌려줍니다. `await`합니다.",
         }),
       },
       {
@@ -791,14 +909,32 @@ akan agent install`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "4.0.1 drops the switches and shapes that kept an older release's behaviour. Code or a deployment still using one changes as below.",
-                ko: "4.0.1은 이전 릴리스의 동작을 남겨 두던 스위치와 형태를 없앴습니다. 아직 그중 하나를 쓰는 코드나 배포는 아래처럼 바꿉니다.",
+                en: "4.0.1 drops the switches and shapes that kept an older release's behaviour. `akan verify` reports a removed name. It cannot see an environment variable, an error matched by its text, or a list that grows too long.",
+                ko: "4.0.1은 이전 릴리스의 동작을 남겨 두던 스위치와 형태를 없앴습니다. 사라진 이름은 `akan verify`가 알려 줍니다. 환경 변수, 문구로 비교한 에러, 너무 길어지는 목록은 찾지 못합니다.",
               })}
             </div>
             <Docs.IntroTable
               type={l.trans({ en: "Removed", ko: "사라진 것" })}
               descLabel={l.trans({ en: "Instead", ko: "대신" })}
               items={switchRows}
+            />
+            <Docs.SubSubTitle>{l.trans({ en: "In libs/shared", ko: "libs/shared에서" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "Only an app that calls these itself, or keeps its own copy of the library, changes anything.",
+                ko: "이 이름을 직접 부르거나 라이브러리 사본을 고쳐 쓰는 앱만 바꿉니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "Before", ko: "전에는" })}
+              descLabel={l.trans({ en: "Now", ko: "이제는" })}
+              items={libraryRows}
+            />
+            <Docs.SubSubTitle>{l.trans({ en: "New defaults", ko: "바뀐 기본값" })}</Docs.SubSubTitle>
+            <Docs.IntroTable
+              type={l.trans({ en: "Area", ko: "영역" })}
+              descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
+              items={defaultRows}
             />
           </Docs.Description>
         </Scroll.Slide>

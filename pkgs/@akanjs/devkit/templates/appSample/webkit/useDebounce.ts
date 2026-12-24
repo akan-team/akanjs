@@ -26,7 +26,7 @@ export function useDebounce<T>(value: T, delay = 300): T {
 
 // ---- Expandable additional fields: ----
 // useViewportWidth: detect browser window width
-// export function useViewportWidth() {
+// export const useViewportWidth = () => {
 //   const [width, setWidth] = useState(0);
 //   useEffect(() => {
 //     const handleResize = () => setWidth(window.innerWidth);
@@ -35,7 +35,7 @@ export function useDebounce<T>(value: T, delay = 300): T {
 //     return () => window.removeEventListener("resize", handleResize);
 //   }, []);
 //   return width;
-// }
+// };
 `,
   };
 }

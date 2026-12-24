@@ -37,13 +37,15 @@ export class Task extends via(TaskObject, LightTask, (resolve) => ({})) {}
 export class TaskInsight extends via(Task, (field) => ({})) {}
 
 // ---- Expandable additional fields: ----
-// ===== Add to TaskInput =====
-//  - priority: field(TaskPriority, { default: "medium" })
-//  - tags: field(String).list().optional()
-// ===== Add to TaskObject =====
-//  - assignee: field(ID).optional()
-//  - completedAt: field(Date).optional()
-// ===== Add to Task =====
-//  isOverdue(): boolean { return this.due && this.due < new Date() }
+// ===== Add to TaskInput; TaskPriority is an enum of your own, declared like TaskStatus =====
+//  - priority: field(TaskPriority, { default: "medium" }),
+//  - tags: field([String]),
+// ===== Add to TaskObject; ID comes from akanjs/base =====
+//  - assignee: field(ID).optional(),
+//  - completedAt: field(Date).optional(),
+// ===== Add to LightTask, so that a list and a detail view both have it; dayjs comes from akanjs/base =====
+//  isOverdue() {
+//    return this.status !== "completed" && !!this.due?.isBefore(dayjs());
+//  }
 `;
 }

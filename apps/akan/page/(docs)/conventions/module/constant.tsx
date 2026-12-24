@@ -876,7 +876,7 @@ export class TicketInsight extends via(Ticket, (field) => ({
                         <code>hidden</code> is for internal state
                       </strong>{" "}
                       that the document carries but no screen shows, such as an admin memo or a file's{" "}
-                      <code>mimetype</code>.
+                      <code>encoding</code>.
                     </>
                   ),
                   ko: (
@@ -884,7 +884,7 @@ export class TicketInsight extends via(Ticket, (field) => ({
                       <strong>
                         <code>hidden</code>은 내부 상태에 씁니다.
                       </strong>{" "}
-                      관리자 메모나 파일의 <code>mimetype</code>처럼, 도큐먼트는 들고 있지만 어떤 화면도 보여 주지 않는
+                      관리자 메모나 파일의 <code>encoding</code>처럼, 도큐먼트는 들고 있지만 어떤 화면도 보여 주지 않는
                       값입니다.
                     </>
                   ),
@@ -973,7 +973,7 @@ export class TicketInsight extends via(Ticket, (field) => ({
               title="libs/shared/lib/file/file.constant.ts"
               code={`export class FileInput extends via((field) => ({
   filename: field(String, { text: "title" }),
-  mimetype: field.hidden(String),
+  mimetype: field(String),
   encoding: field.hidden(String),
   imageSize: field<[number, number]>([Int], { default: [0, 0] }),
   url: field(String, { default: "" }),
@@ -1003,7 +1003,7 @@ export class TicketInsight extends via(Ticket, (field) => ({
   accountId: field.secret(String).optional(),
   password: field.secret(String).optional(),
   phone: field.secret(String).optional(),
-  notiInfo: field.secret(NotiInfo),
+  notiInfo: field.secret(NotiInfo, { default: () => new NotiInfo() }),
   restrictInfo: field.secret(RestrictInfo).optional(),
   roles: field([UserRole], { default: ["user"], text: "filter" }),
 })) {}`}

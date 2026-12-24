@@ -564,7 +564,7 @@ Recommended order: start with an empty config, fill env/ values as the app needs
 
 ## Code Examples
 
-### apps/minimal/akan.config.ts
+### apps/myapp/akan.config.ts
 
 ```ts
 import type { AppConfig } from "akanjs";

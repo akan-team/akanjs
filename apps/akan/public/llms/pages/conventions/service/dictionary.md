@@ -46,7 +46,7 @@ What it holds
 
 - .translate({}): Every other phrase, neither an endpoint nor an error. It is read by the bare key under the module. — Example: `l("oauth.consentTitle")`
 
-**Every stage is optional.** Write the ones the module has something for: `_security` writes only `.endpoint()`, and `_localFile` has no `.translate()`.
+**Every stage is optional.** Write the ones the module has something for: `_localFile` has endpoints and errors and no `.translate()`.
 
 **Any order works; one order is the house style.** Each stage returns the same builder, but write endpoint → error → translate, the order a reader looks for them in.
 

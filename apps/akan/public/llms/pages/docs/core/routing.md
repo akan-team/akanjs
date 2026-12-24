@@ -449,10 +449,10 @@ const config = {
 
 ```bash
 # Source in a library
-libs/shared/page/login/_index.tsx
+libs/shared/page/oauth/consent/_index.tsx
 
 # Browser request
-/login
+/oauth/consent
 ```
 
 ### page/(dev)/playground/_index.tsx

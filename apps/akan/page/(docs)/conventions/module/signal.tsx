@@ -157,8 +157,8 @@ export default page()
         type: "boolean",
         default: "true",
         desc: l.trans({
-          en: "`interval` and `cron` skip a run while the previous one is still running in this process.",
-          ko: "이전 실행이 이 프로세스에서 아직 도는 중이면 `interval`과 `cron`은 이번 실행을 건너뜁니다.",
+          en: "An `interval` skips a run while its last one still runs; `false` lets them overlap. A `cron` never overlaps.",
+          ko: "`interval`은 이전 실행이 아직 도는 중이면 건너뛰고, `false`면 겹쳐 실행합니다. `cron`은 겹치는 일이 없습니다.",
         }),
       },
       {
@@ -346,17 +346,36 @@ export default page()
         type: "GuardCls[]",
         default: l.trans({ en: "none", ko: "없음" }),
         desc: l.trans({
-          en: "Run in order after every middleware; the first refusal answers 403. Without it, nothing is checked.",
-          ko: "모든 middleware 뒤에 선언 순서대로 실행되고, 처음 거절한 guard가 403으로 응답합니다. 없으면 아무것도 검사하지 않습니다.",
+          en: "Run in order after every middleware; the first refusal answers 403. Without it, every call answers 403.",
+          ko: "모든 middleware 뒤에 선언 순서대로 실행되고, 처음 거절한 guard가 403으로 응답합니다. 없으면 모든 호출이 403입니다.",
+        }),
+      },
+      {
+        key: "rateLimit",
+        type: "{ calls, windowMs?, by? } | false",
+        default: l.trans({ en: "the app's budget", ko: "앱의 budget" }),
+        desc: l.trans({
+          en: "How often one caller may call it; past that, 429. `false` exempts it from the app's budget.",
+          ko: "한 호출자가 부를 수 있는 횟수이고, 넘으면 429입니다. `false`면 앱의 budget에서 빠집니다.",
         }),
       },
       {
         key: "mcp",
-        type: "boolean",
+        type: 'boolean | "agent"',
         default: "true",
         desc: l.trans({
-          en: "`false` keeps it away from AI agents. Guards and HTTP stay exactly the same.",
-          ko: "`false`면 AI 에이전트 목록에서만 빠집니다. guard와 HTTP 제공은 그대로입니다.",
+          en: '`false` keeps it away from AI agents, `"agent"` only off `/mcp`. Guards and HTTP stay exactly the same.',
+          ko: '`false`면 AI 에이전트에게, `"agent"`면 `/mcp`에만 보이지 않습니다. guard와 HTTP 제공은 그대로입니다.',
+        }),
+      },
+      {
+        key: "destructive",
+        type: "boolean",
+        default: l.trans({ en: "from the name", ko: "이름으로 판단" }),
+        tags: ["mutation"],
+        desc: l.trans({
+          en: "Tells an agent the call loses something, where its name does not say so: `archiveOrder` needs `true`.",
+          ko: "이름만으로 알 수 없을 때, 되돌리기 어려운 호출임을 에이전트에게 알립니다. `archiveOrder`라면 `true`를 적습니다.",
         }),
       },
       {
@@ -403,6 +422,37 @@ export default page()
         desc: l.trans({
           en: "Extra middleware for this endpoint only, run after the registered chain.",
           ko: "이 endpoint에만 붙는 middleware입니다. 등록된 체인 뒤에 실행됩니다.",
+        }),
+      },
+    ];
+
+    const builtInLimits = [
+      {
+        name: "setRateLimit({ subscribe })",
+        desc: l.trans({
+          en: "Subscribes: 1,000 a minute per socket (`perSocket`) and 10,000 per caller (`perCaller`).",
+          ko: "구독 요청입니다. 소켓마다 분당 1,000번(`perSocket`), 호출자마다 10,000번(`perCaller`)입니다.",
+        }),
+      },
+      {
+        name: ["setLiveRoomLimit({ roomsPerSocket })", "AKAN_LIVE_ROOMS_PER_SOCKET"],
+        desc: l.trans({
+          en: "Rooms one socket holds: 256. The next subscribe answers 429 `base.error.liveRoomLimit`.",
+          ko: "소켓 하나가 들고 있는 room 수로, 256개입니다. 넘는 구독은 429 `base.error.liveRoomLimit`입니다.",
+        }),
+      },
+      {
+        name: ["setLiveRoomLimit({ roomsPerCaller })", "AKAN_LIVE_ROOMS_PER_CALLER"],
+        desc: l.trans({
+          en: "Rooms one caller holds over all its sockets: 2,000 on each server.",
+          ko: "호출자 하나가 모든 소켓으로 들고 있는 room 수로, 서버마다 2,000개입니다.",
+        }),
+      },
+      {
+        name: ["setLiveRoomLimit({ roomsPerModel })", "AKAN_LIVE_ROOMS_PER_MODEL"],
+        desc: l.trans({
+          en: "Live rooms of one model that no index narrows, so every write checks them: 50,000 on each server.",
+          ko: "한 모델의 live room 중 index로 좁혀지지 않아 쓰기마다 확인하는 것으로, 서버마다 50,000개입니다.",
         }),
       },
     ];
@@ -1118,21 +1168,18 @@ export class UserEndpoint extends endpoint(
               {l.trans({
                 en: (
                   <span>
-                    <strong>
-                      <code>lock</code> does not coordinate servers.
-                    </strong>{" "}
-                    It only skips an overlapping run inside one process. Every server whose role matches runs its own
-                    copy, so give a job that must run once <code>serverMode: "batch"</code> and run only one server that
-                    takes batch work.
+                    <strong>Servers that share a cache take turns.</strong> One of them runs each <code>cron</code> tick
+                    and each <code>interval</code> period, and the others skip it. Servers without a cache in common
+                    each run their own copy, and <code>initialize</code> and <code>timeout</code> run on every one: for
+                    work that must run once, set <code>serverMode: "batch"</code> and run a single batch server.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>
-                      <code>lock</code>은 서버 사이를 조율하지 않습니다.
-                    </strong>{" "}
-                    한 프로세스 안에서 겹치는 실행만 건너뜁니다. 역할이 맞는 서버는 각자 자기 사본을 실행하므로, 한 번만
-                    돌아야 하는 작업은 <code>serverMode: "batch"</code>로 두고 batch 작업을 맡는 서버를 하나만 띄웁니다.
+                    <strong>캐시를 함께 쓰는 서버들은 차례를 나눕니다.</strong> <code>cron</code>의 한 회차와{" "}
+                    <code>interval</code>의 한 주기를 그중 한 서버만 실행하고 나머지는 건너뜁니다. 함께 쓰는 캐시가 없는
+                    서버들은 각자 실행하고, <code>initialize</code>와 <code>timeout</code>은 모든 서버에서 실행됩니다.
+                    한 번만 돌아야 하는 작업은 <code>serverMode: "batch"</code>로 두고 batch 서버를 하나만 띄웁니다.
                   </span>
                 ),
               })}
@@ -1321,13 +1368,15 @@ export class UserEndpoint extends endpoint(
                   en: (
                     <span>
                       <strong>Guards go on the endpoint itself.</strong> A slice's guards map never reaches a message or
-                      a pubsub, so without its own <code>guards</code> anyone can send or subscribe.
+                      a pubsub. Without <code>guards</code> of its own every send and subscribe answers 403, and a
+                      deployed server does not boot.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>guard는 endpoint에 직접 답니다.</strong> slice의 guards map은 message와 pubsub에 닿지
-                      않으므로, 자기 <code>guards</code>가 없으면 누구나 보내고 구독할 수 있습니다.
+                      않습니다. 자기 <code>guards</code>가 없으면 보내기도 구독도 모두 403으로 거절되고, 배포한 서버는
+                      부팅되지 않습니다.
                     </span>
                   ),
                 })}
@@ -1574,6 +1623,188 @@ export class UserEndpoint extends endpoint(
 
             <Docs.SubSubTitle>{l.trans({ en: "Routing and transport", ko: "경로와 전송" })}</Docs.SubSubTitle>
             <Docs.OptionTable items={routeOptions} />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="rate-limits" title={l.trans({ en: "Rate Limits", ko: "호출 횟수 제한" })}>
+          <Docs.Title>{l.trans({ en: "Rate Limits", ko: "호출 횟수 제한" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>rateLimit</code> counts the calls of each caller in a window. Past it the caller gets 429{" "}
+                    <code>base.error.tooManyRequests</code> with <code>{"data: { seconds }"}</code> and a{" "}
+                    <code>Retry-After</code> header:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>rateLimit</code>은 호출자마다 일정 시간 동안의 호출을 셉니다. 넘으면 호출자는{" "}
+                    <code>{"data: { seconds }"}</code>와 <code>Retry-After</code> header가 담긴 429{" "}
+                    <code>base.error.tooManyRequests</code>를 받습니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/blog/lib/story/story.signal.ts"
+              code={`export class StoryEndpoint extends endpoint(srv.story, ({ mutation }) => ({
+  reportStory: mutation(Boolean, {
+    guards: [Every],
+    rateLimit: { calls: 10, windowMs: 60_000, by: "account" }, // [!code highlight]
+  })
+    .param("storyId", ID)
+    .with(Self)
+    .exec(async function (storyId, self) {
+      return await this.storyService.reportStory(storyId, self.id);
+    }),
+})) {}`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Who is counted.</strong> The caller's address, before the body is read. With{" "}
+                      <code>by: "account"</code> it is the signed-in account, and the address of a caller without one.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>누구를 세는가.</strong> 기본은 호출자의 주소이고, body를 읽기 전에 셉니다.{" "}
+                      <code>by: "account"</code>면 로그인한 계정을, 계정이 없는 호출자는 주소를 셉니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Where it applies.</strong> Everywhere but a <code>local</code> environment, tests
+                      included. Servers that share a cache share one count.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>어디서 적용되는가.</strong> 테스트를 포함해 <code>local</code>이 아닌 모든 환경입니다.
+                      캐시를 함께 쓰는 서버들은 횟수도 함께 셉니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Some come with the library.</strong> The sign-in, sign-up and upload endpoints of{" "}
+                      <code>libs/shared</code> each name a budget. Change one by its key, as below.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>라이브러리가 정해 둔 것도 있습니다.</strong> <code>libs/shared</code>의 로그인, 가입,
+                      업로드 endpoint에는 저마다 budget이 있습니다. 아래처럼 키로 바꿉니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+
+            <Docs.SubSubTitle>{l.trans({ en: "For the whole app", ko: "앱 전체에 정하기" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    In <code>option.setRateLimit</code>, <code>budget</code> covers every endpoint that names none and{" "}
+                    <code>endpoints</code> changes one by key, a library's included:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>option.setRateLimit</code>의 <code>budget</code>은 따로 정하지 않은 모든 endpoint에 적용되고,{" "}
+                    <code>endpoints</code>는 라이브러리의 것을 포함해 하나씩 키로 바꿉니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/blog/lib/option.ts"
+              code={`import { AkanOption } from "akanjs/server";
+
+import type { LibOptions } from "./srv";
+
+export type ModulesOptions = LibOptions & {};
+
+export const option = new AkanOption<ModulesOptions>()
+  .setRateLimit({
+    budget: { calls: 600 },
+    endpoints: { signinWithPassword: { calls: 30 }, sitemapXml: false },
+  })
+  .setLiveRoomLimit({ roomsPerSocket: 512 });`}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A deployment can decide too: <code>AKAN_RATE_LIMIT=off</code> lifts every budget, <code>on</code>{" "}
+                    turns them on in <code>local</code>, and <code>600/60</code> is a budget of 600 calls in 60 seconds
+                    where the code names none. These are on from the start:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    배포 환경에서도 정할 수 있습니다. <code>AKAN_RATE_LIMIT=off</code>는 모든 budget을 끄고,{" "}
+                    <code>on</code>은 <code>local</code>에서도 켭니다. <code>600/60</code>은 코드에 budget이 없을 때
+                    60초에 600번을 뜻합니다. 처음부터 켜져 있는 것은 아래와 같습니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "Change it with", ko: "바꾸는 곳" })}
+              descLabel={l.trans({ en: "Limit", ko: "한도" })}
+              items={builtInLimits}
+            />
+
+            <Docs.SubSubTitle>{l.trans({ en: "Counting your own key", ko: "직접 정한 키 세기" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    To limit something other than a caller, such as texts to one phone number, plug{" "}
+                    <code>RateLimit</code> into the service. No setting turns this one off:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    전화번호 하나로 가는 문자처럼 호출자가 아닌 것을 제한하려면 service에 <code>RateLimit</code>을
+                    꽂습니다. 이것은 어떤 설정으로도 꺼지지 않습니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/blog/lib/_invite/invite.service.ts"
+              code={`import { RateLimit, serve } from "akanjs/service";
+
+import { Err } from "../dict";
+
+export class InviteService extends serve("invite" as const, ({ plug }) => ({
+  rateLimit: plug(RateLimit),
+})) {
+  async sendInvite(phone: string) {
+    const { ok } = await this.rateLimit.consume(\`invite:\${phone}\`, { calls: 5, windowMs: 3_600_000 });
+    if (!ok) throw new Err("invite.error.tooManyInvites");
+    // …send the text
+  }
+}`}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

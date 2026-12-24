@@ -62,7 +62,7 @@ In the Akan.js repository, 31 of the 33 abstracts are written with these parts, 
 
 A Real Example
 
-The whole of `libs/shared/lib/user/user.abstract.md` is sixteen lines, for a module with constant, document, service, signal and store files and five components:
+The abstract of the order module the tutorial builds. It is seven lines, for a module with constant, document, service, signal and store files and five components:
 
 Read it next to the code and notice what is and is not there:
 
@@ -70,9 +70,9 @@ Read it next to the code and notice what is and is not there:
 
 **Only constraints and couplings.** Each rule is a constraint the database cannot express on its own, or a coupling between this module and another.
 
-**The last rule is one you would otherwise learn by breaking it.** Restriction, dormancy, leaving and activation all move together with the `summary` aggregate.
+**The last rule is one you would otherwise learn by breaking it.** Processing an order and today's `inventory` move together.
 
-**One language per file.** Korean is common in this repository and English is just as normal, but a language switch inside one file is not.
+**One language per file.** Write it in the language your team reads, but never switch inside one file.
 
 Replace The Scaffold
 
@@ -148,25 +148,16 @@ Not this
 - <optional: how a ticket moves from state to state>
 ```
 
-### libs/shared/lib/user/user.abstract.md
+### apps/koyo/lib/icecreamOrder/icecreamOrder.abstract.md
 
 ```markdown
-# user Abstract
-사용자 가입, 인증, 프로필 심사, 상태 전이를 관리한다.
+# icecreamOrder Abstract
+Takes an ice cream order at the counter and follows it to pickup.
 
 ## Rules
-- active/dormant/restricted 계정의 accountId와 phone은 중복될 수 없다.
-- prepare 사용자는 인증 단계가 끝난 뒤 active로 전환된다.
-- password, phone code, SSO, refresh session은 cache와 security service로 검증한다.
-- refresh token은 한 번만 쓰인다: 회전된 토큰을 다시 내밀면 계정의 모든 세션이 끊긴다(브라우저 세션). 한 토큰을 여러
-  프로세스가 쥐는 호출자(클라우드 CLI)만 `refreshUserToken`에 `{ graceMs, reuseRevokes: "lineage" }`를 넘겨, 창 안의
-  재사용은 새 세션으로 받고 창 밖의 재사용은 그 토큰의 lineage만 끊는다.
-- 제한, 휴면, 탈퇴, 활성화는 summary 집계와 함께 움직인다.
-
-## Workflow
-- prepare user 생성 후 nickname/profile/auth 정보를 채우고 activate한다.
-- 로그인은 access token과 refresh token session을 발급한다.
-- 관리자는 역할, 제한, 계정 정보, 프로필 상태를 조정할 수 있다.
+- An order moves `active` → `processing` → `served` → `finished`, one step at a time.
+- Only an `active` order can be canceled: once it is processing, the yogurt is used.
+- Processing an order takes its stock from today's `inventory`, so the two change together.
 ```
 
 ### apps/koyo/lib/project/project.abstract.md

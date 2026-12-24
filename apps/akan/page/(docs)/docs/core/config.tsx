@@ -1002,7 +1002,7 @@ export default page()
             </div>
             <Code.Snippet
               className="w-full"
-              title="apps/minimal/akan.config.ts"
+              title="apps/myapp/akan.config.ts"
               code={`import type { AppConfig } from "akanjs";
 
 const config: AppConfig = {};

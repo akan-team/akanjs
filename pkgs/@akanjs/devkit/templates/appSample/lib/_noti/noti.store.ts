@@ -18,17 +18,15 @@ export class NotiStore extends store("noti" as const, () => ({
   addNoti(noti: { type: string; message: string; sentAt: Dayjs }) {
     const id = Math.random().toString(36).slice(2);
     this.set({
-      notiList: [...(this.get().notiList ?? []), { ...noti, id }],
-      unreadCount: (this.get().unreadCount ?? 0) + 1,
+      notiList: [...this.get().notiList, { ...noti, id }],
+      unreadCount: this.get().unreadCount + 1,
     });
   }
   markAllRead() {
     this.set({ unreadCount: 0 });
   }
   removeNoti(id: string) {
-    this.set({
-      notiList: (this.get().notiList ?? []).filter((n) => n.id !== id),
-    });
+    this.set({ notiList: this.get().notiList.filter((noti) => noti.id !== id) });
   }
 }
 `;

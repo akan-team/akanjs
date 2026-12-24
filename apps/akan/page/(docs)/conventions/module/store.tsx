@@ -1194,6 +1194,24 @@ export class UserStore extends store(
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Persisted keys are written as the page is left.</strong> For something of your own, use{" "}
+                      <code>PageLeave.on(write)</code> from <code>akanjs/store</code>. Nothing waits for{" "}
+                      <code>write</code>, so it may not await.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>persist한 값은 페이지를 떠날 때 저장됩니다.</strong> 직접 저장할 것이 있으면{" "}
+                      <code>akanjs/store</code>의 <code>PageLeave.on(write)</code>를 씁니다. 아무도 <code>write</code>를
+                      기다리지 않으므로 안에서 await하지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <Docs.Alert type="warning">
               {l.trans({
@@ -1870,24 +1888,17 @@ st.set({ ticketModal: null });`}
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="libs/shared/lib/user/user.store.ts"
-            code={`import { router } from "akanjs/client";
-import { store } from "akanjs/store";
+            title="apps/koyo/lib/icecreamOrder/icecreamOrder.store.ts"
+            code={`import { store } from "akanjs/store";
 
-import * as cnst from "../cnst";
 import type { RootStore } from "../st";
 import { fetch, sig } from "../useClient";
 
-export class UserStore extends store(sig.user, () => ({
-  self: new cnst.User(),
-})) {
-  async removeSelf({ redirect }: { redirect?: string }) {
-    const { self } = this.get();
-    if (!self.id) return;
-    await fetch.removeUser(self.id);
-    await (this as unknown as RootStore).logout();
-    if (redirect) router.push(redirect);
-    else router.refresh();
+export class IcecreamOrderStore extends store(sig.icecreamOrder, () => ({})) {
+  async processIcecreamOrder(icecreamOrderId: string) {
+    const icecreamOrder = await fetch.processIcecreamOrder(icecreamOrderId);
+    this.setIcecreamOrder(icecreamOrder);
+    await (this as unknown as RootStore).refreshInventory();
   }
 }`}
           />

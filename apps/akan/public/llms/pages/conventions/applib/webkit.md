@@ -107,7 +107,7 @@ One browser action that pages would otherwise repeat:
 
 **`"use client"` because it touches `navigator`.** Only a client component, such as an `onClick` handler, can call it.
 
-**Check `@libs/shared/webkit` first.** It already ships `downloadFile`, `downloadData` for a JSON export and `addFileUntilActive`, which uploads a file and waits until it is ready.
+**Check `@libs/shared/webkit` first.** It already ships `addFileUntilActive`, which uploads a file and waits until it is ready, and `useAutoSubmit`, which submits a code once it is complete.
 
 Web hook
 
@@ -121,7 +121,7 @@ A hook that subscribes to a browser event and cleans up after itself:
 
 Vendor wrapper
 
-The `downloadFile` helper in `libs/shared` wraps `file-saver`:
+A `downloadFile` helper of your own wraps `file-saver`:
 
 **Pages and module files never import a vendor package.** A third-party import in `page/**`, a `*.Zone.tsx` or a `*.store.ts` fails lint, so they import `downloadFile` instead.
 
@@ -135,11 +135,11 @@ File name
 
 - use<Thing>.tsx: A React hook. The file is `.tsx` even when it holds no JSX. — Example: `libs/util/webkit/useSpeech.tsx`
 
-- <camelName>.ts: Every other helper, wrapper or map. One export per file, named like the file. — Example: `libs/shared/webkit/downloadFile.ts // exports downloadFile`
+- <camelName>.ts: Every other helper, wrapper or map. One export per file, named like the file. — Example: `libs/shared/webkit/addFileUntilActive.ts // exports addFileUntilActive`
 
 A component then imports the helper by its barrel path:
 
-**Barrel path only.** Write `@libs/shared/webkit` or `@apps/koyo/webkit`. A deeper path such as `@libs/shared/webkit/downloadFile` fails lint in pages and module files.
+**Barrel path only.** Write `@libs/shared/webkit` or `@apps/koyo/webkit`. A deeper path such as `@apps/koyo/webkit/downloadFile` fails lint in pages and module files.
 
 **The button owns the click.** It needs `"use client"` for the `onClick`, and `Button` shows a spinner while the returned promise is pending.
 
@@ -208,7 +208,7 @@ The hooks and helpers the framework itself ships.
 ### common/
 
 ```ts
-libs/util/common/isHttpUri.ts
+libs/util/common/formatBytes.ts
 // camelCase file, filename equals the single export
 ```
 
@@ -222,7 +222,7 @@ libs/util/webkit/useSpeech.tsx
 ### srvkit/
 
 ```ts
-libs/util/srvkit/cloudflareApi.ts
+libs/util/srvkit/discordApi.ts
 // camelCase file, PascalCase class
 ```
 
@@ -301,7 +301,7 @@ export const useViewportWidth = () => {
 };
 ```
 
-### libs/shared/webkit/downloadFile.ts
+### apps/koyo/webkit/downloadFile.ts
 
 ```ts
 "use client";
@@ -319,7 +319,7 @@ export const downloadFile = async (url: string, filename: string) => {
 "use client";
 
 import { usePage } from "@apps/koyo/client";
-import { downloadFile } from "@libs/shared/webkit";
+import { downloadFile } from "@apps/koyo/webkit";
 import { Button } from "akanjs/ui";
 
 export const DownloadButton = () => {

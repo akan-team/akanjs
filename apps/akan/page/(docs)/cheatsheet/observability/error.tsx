@@ -691,7 +691,7 @@ export class Order extends by(cnst.Order) {
             <Code.Snippet
               className="w-full"
               title="apps/myapp/lib/order/order.document.ts"
-              code={`addItem(product: cnst.Product, quantity: number) {
+              code={`addItem(product: db.Product, quantity: number) {
   if (product.stock < quantity) {
     throw new Err("order.error.stockNotEnough", {
       productName: product.name,
@@ -826,7 +826,6 @@ export const AddItem = ({ className, orderId, productId }: AddItemProps) => {
       type="button"
       className={buttonRecipe({ variant: "primary" }, className)}
       onClick={() => st.do.addItemToOrder(orderId, productId, 3)}
-      type="button"
     >
       {l("order.signal.addItemToOrder")}
     </button>

@@ -776,6 +776,22 @@ export const Globe = lazy(() => import("./Globe"), {
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Fetch it before it is drawn.</strong> <code>Globe.preload()</code> loads the code, on
+                      hover for example. It never rejects: a failed load is tried again when the piece is drawn.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>그리기 전에 미리 받습니다.</strong> 예를 들어 hover할 때 <code>Globe.preload()</code>로
+                      코드를 불러옵니다. reject하지 않으며, 실패하면 그릴 때 다시 시도합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         Use <code>suspense: true</code> only for what opens later.
                       </strong>{" "}
@@ -1317,7 +1333,6 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
           const photo = await getPhoto("camera");
           setPreview(photo?.dataUrl ?? null);
         }}
-        type="button"
       >
         {l("base.cameraPromptPicture")}
       </button>
@@ -1552,7 +1567,6 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
         const pushToken: PushToken | undefined = await push.register();
         if (pushToken) await st.do.registerPushToken(pushToken);
       }}
-      type="button"
     >
       {children}
     </button>
@@ -1702,7 +1716,6 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
       type="button"
       className={buttonRecipe({ variant: "primary" }, className)}
       onClick={() => void purchaseProduct(coins)}
-      type="button"
     >
       {coins.title} · {coins.displayPrice}
     </button>

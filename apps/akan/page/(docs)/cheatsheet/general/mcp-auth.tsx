@@ -1326,14 +1326,14 @@ export default config;`}
               {l.trans({
                 en: (
                   <span>
-                    The protocol routes are ordinary signal endpoints in <code>libs/shared/lib/_oauth</code>. Each
-                    spreads the same four options:
+                    The protocol routes are ordinary signal endpoints in <code>libs/shared/lib/_oauth</code>. Each names
+                    the same four options:
                   </span>
                 ),
                 ko: (
                   <span>
                     프로토콜 라우트는 <code>libs/shared/lib/_oauth</code>의 평범한 signal endpoint입니다. 모두 같은 옵션
-                    네 개를 펼쳐 씁니다:
+                    네 개를 적습니다:
                   </span>
                 ),
               })}
@@ -1342,31 +1342,32 @@ export default config;`}
               className="w-full"
               title="libs/shared/lib/_oauth/oauth.signal.ts"
               code={`import { Any } from "akanjs/base";
-import { endpoint, Public, Req } from "akanjs/signal";
+import { endpoint, Ip, Public, Req } from "akanjs/signal";
 
 import * as srv from "../srv";
 
-// [Public] is the decision: a client holds no credential yet,
-// which is what it is here to obtain.
-const protocolRoute = { // [!code highlight:6]
-  guards: [Public],
-  prefix: false as const,
-  globalPrefix: false as const,
-  mcp: false as const,
-};
-
 export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => ({
   oauthAuthorizationServerMetadata: query(Any, {
-    ...protocolRoute,
+    guards: [Public], // [!code highlight:4]
+    prefix: false,
+    globalPrefix: false,
+    mcp: false,
     path: ".well-known/oauth-authorization-server",
   }).exec(function () {
     return this.oauthService.metadata();
   }),
 
-  exchangeOAuthToken: mutation(Any, { ...protocolRoute, path: "oauth/token" })
+  exchangeOAuthToken: mutation(Any, {
+    guards: [Public], // [!code highlight:4]
+    prefix: false,
+    globalPrefix: false,
+    mcp: false,
+    path: "oauth/token",
+  })
     .with(Req)
-    .exec(async function (req) {
-      return await this.oauthService.exchange(req);
+    .with(Ip, { nullable: true })
+    .exec(async function (req, ip) {
+      return await this.oauthService.exchange(req, ip);
     }),
 })) {}`}
             />

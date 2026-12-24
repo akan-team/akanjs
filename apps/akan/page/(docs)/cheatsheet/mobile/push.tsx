@@ -492,6 +492,13 @@ export default page()
         }),
       },
       {
+        name: "getBlock()",
+        desc: l.trans({
+          en: "Why push cannot be turned on here, before anyone asks: the same names as `failure`, or `null`.",
+          ko: "묻기 전에, 여기서 푸시를 켤 수 없는 이유를 알려 줍니다. `failure`와 같은 이름이거나 `null`입니다.",
+        }),
+      },
+      {
         name: "getToken()",
         desc: l.trans({
           en: "Returns the token without asking. Registering shows no prompt, so check `getPermission()` first.",
@@ -1585,7 +1592,6 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
         const pushToken = await push.register();
         if (pushToken) await st.do.registerPushToken(pushToken);
       }}
-      type="button"
     >
       {children}
     </button>

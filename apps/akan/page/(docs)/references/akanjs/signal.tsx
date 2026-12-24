@@ -488,7 +488,7 @@ export default page()
                         Role checks are <code>"account"</code>.
                       </strong>{" "}
                       In <code>libs/shared</code>, <code>Every</code>, <code>Admin</code> and <code>Person</code> are{" "}
-                      <code>"account"</code>; <code>Owner</code>, <code>SelfOrAdmin</code> and any{" "}
+                      <code>"account"</code>; <code>SelfOrAdmin</code>, <code>SignupHolder</code> and any{" "}
                       <code>{"Can<Verb><Model>"}</code> guard are <code>"resource"</code>.
                     </span>
                   ),
@@ -498,7 +498,7 @@ export default page()
                         역할 검사는 <code>"account"</code>입니다.
                       </strong>{" "}
                       <code>libs/shared</code>의 <code>Every</code>, <code>Admin</code>, <code>Person</code>은{" "}
-                      <code>"account"</code>이고, <code>Owner</code>, <code>SelfOrAdmin</code>, 그리고{" "}
+                      <code>"account"</code>이고, <code>SelfOrAdmin</code>, <code>SignupHolder</code>, 그리고{" "}
                       <code>{"Can<Verb><Model>"}</code> 형태의 가드는 <code>"resource"</code>입니다.
                     </span>
                   ),

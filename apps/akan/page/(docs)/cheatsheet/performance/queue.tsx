@@ -271,7 +271,7 @@ export default page()
             className="w-full"
             title="apps/myapp/lib/report/report.signal.ts"
             code={`export class ReportEndpoint extends endpoint(srv.report, ({ mutation }) => ({
-  queueGenerateReport: mutation(cnst.Report, { guards: [Owner] })
+  queueGenerateReport: mutation(cnst.Report, { guards: [Every] })
     .param("reportId", ID)
     .exec(async function (reportId) {
       return await this.reportService.queueGenerateReport(reportId);

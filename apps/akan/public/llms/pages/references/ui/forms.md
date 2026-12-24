@@ -136,7 +136,7 @@ Related pages
 
   - **Wrappers stay legal.** Transforming the value, adding a statement or writing a nested path with `writeOnX` is fine. Normalize with the control's `transform` prop where you can, and publish the rest with `st.tool`.
 
-  - **More members in a lib.** `@libs/shared/ui` re-exports `Field` with `Rich`, `Coordinate`, `Postcode`, `Img` / `Imgs` and `File` / `Files` added.
+  - **More members in a lib.** `@libs/shared/ui` re-exports `Field` with `Rich`, `Coordinate`, `Postcode`, `Img` / `Imgs` and `File` / `Files` added. `Field.Shell` puts the label and description around a control of your own.
 
 - Input: Controlled inputs without the label row, for a search box, a filter bar or an inline cell editor. Each member is its own override slot: `Input`, `InputTextArea`, `InputPassword`, `InputEmail`, `InputNumber` and `InputCheckbox` can be re-skinned separately.
 
@@ -361,9 +361,11 @@ export const Search = ({ query, onChangeQuery, onSearch }: SearchProps) => {
 import { usePage } from "@apps/koyo/client";
 import { Select } from "akanjs/ui";
 
+type Status = "ready" | "done";
+
 interface StatusFilterProps {
-  status: string;
-  onChange: (status: string) => void;
+  status: Status;
+  onChange: (status: Status) => void;
 }
 export const StatusFilter = ({ status, onChange }: StatusFilterProps) => {
   const { l } = usePage();
