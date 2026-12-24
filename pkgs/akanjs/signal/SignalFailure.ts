@@ -121,7 +121,8 @@ export class SignalFailure {
   //? A 429 or a 503 names its wait in `data.seconds`, as `EndpointRateLimit` and `DatabaseUnavailableError` throw it. A
   //? generalized body leaves `data` out, so the header is the only place a caller reads it.
   static headersOf(error: unknown, statusCode: number): Record<string, string> {
-    const isPartlyDone = AkanError.is(error) && SignalFailure.#partlyDone.has(error);
+    //? Only a 503 stopped it on the way: a handler that throws a 429 chose to refuse, and its wait is for the caller.
+    const isPartlyDone = statusCode === 503 && AkanError.is(error) && SignalFailure.#partlyDone.has(error);
     const seconds = isPartlyDone ? null : (error as { data?: { seconds?: unknown } } | null)?.data?.seconds;
     if ((statusCode !== 429 && statusCode !== 503) || typeof seconds !== "number" || !Number.isFinite(seconds))
       return { "Content-Type": "application/json" };
