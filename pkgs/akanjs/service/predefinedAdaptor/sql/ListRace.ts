@@ -24,8 +24,8 @@ export interface ListRaceOptions {
   rows: number;
   /** How far one look goes along the sort, where the database finds the matches by itself if the page fills later. */
   looksOnce?: number;
-  /** Reads the list along the index of its sort. */
-  walk: () => ListTail;
+  /** Reads the list along `route`, an index of its sort. */
+  walk: (route: IndexRoute) => ListTail;
   /** Reads every row `route` narrows the filter to, and sorts them. */
   through: (route: IndexRoute) => ListTail;
 }
@@ -55,9 +55,9 @@ export class ListRace {
   async settle(referee: ListReferee): Promise<SettledList | null> {
     const { routes, rows, looksOnce } = this.#options;
     if (looksOnce) {
-      const [route] = routes.narrow;
+      const [[walk], [route]] = [routes.walks, routes.narrow];
       const isWide = await this.#goesBeyond(referee, route, looksOnce);
-      return isWide && (await this.#isFilledWithin(referee, looksOnce)) ? this.#walk() : this.#through(route);
+      return isWide && (await this.#isFilledWithin(referee, walk, looksOnce)) ? this.#walk(walk) : this.#through(route);
     }
     const narrow: IndexRoute[] = [];
     for (const route of routes.narrow) if (await referee.narrows(this.#beyond(route))) narrow.push(route);
@@ -65,14 +65,15 @@ export class ListRace {
     for (let reach = ListRace.#firstReach; ; reach *= ListRace.#stride) {
       for (const route of narrow) if (!(await this.#goesBeyond(referee, route, reach))) return this.#through(route);
       if (reach < rows) continue;
-      if (rows && (await this.#isFilledWithin(referee, reach))) return this.#walk();
-      if (!(await this.#goesBeyond(referee, routes.walk, rows ? reach : reach * ListRace.#passedPerFound)))
-        return this.#walk();
+      const passed = rows ? reach : reach * ListRace.#passedPerFound;
+      for (const walk of routes.walks) if (!(await this.#goesBeyond(referee, walk, passed))) return this.#walk(walk);
+      if (!rows) continue;
+      for (const walk of routes.walks) if (await this.#isFilledWithin(referee, walk, reach)) return this.#walk(walk);
     }
   }
 
-  #walk(): SettledList {
-    return { ...this.#options.walk(), isWalk: true };
+  #walk(route: IndexRoute): SettledList {
+    return { ...this.#options.walk(route), isWalk: true };
   }
 
   #through(route: IndexRoute): SettledList {
@@ -87,9 +88,8 @@ export class ListRace {
     return !!(await referee.first(this.#beyond(route), [...route.held.params, reach]));
   }
 
-  async #isFilledWithin(referee: ListReferee, passed: number) {
-    const { routes, filter, order, rows } = this.#options;
-    const { held } = routes.walk;
+  async #isFilledWithin(referee: ListReferee, { held }: IndexRoute, passed: number) {
+    const { filter, order, rows } = this.#options;
     const walked = `SELECT * ${this.#from} WHERE ${held.sql} ORDER BY ${order} LIMIT ${passed}`;
     return !!(await referee.first(`SELECT 1 FROM (${walked}) AS "walk" WHERE ${filter.sql} LIMIT 1 OFFSET ?`, [
       ...held.params,

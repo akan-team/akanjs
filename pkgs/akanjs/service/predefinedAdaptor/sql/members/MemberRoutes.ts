@@ -29,8 +29,8 @@ export interface MemberPlan {
   branches: MemberBranch[];
   /** The ordinary indexes that may leave fewer rows. */
   narrow: IndexRoute[];
-  /** The ordinary index in the order of the sort. */
-  walk: IndexRoute | null;
+  /** The ordinary indexes in the order of the sort. */
+  walks: IndexRoute[];
 }
 
 export interface MemberRoutesOptions {
@@ -108,7 +108,6 @@ export class MemberRoutes {
   }
 
   #elementOf(conjuncts: Conjunct[], sort: Sort | undefined): MemberBranch[] | null {
-    const facts = FilterParts.factsOf(conjuncts);
     let best: { score: number; branches: MemberBranch[] } | null = null;
     for (const part of conjuncts) {
       const element = this.#valuesOf(part);
@@ -116,7 +115,7 @@ export class MemberRoutes {
       for (const index of this.#options.ready()) {
         if (index.list !== element.part.path) continue;
         const known = index.where ? FilterParts.of(index.where) : [];
-        if (!known.every((fact) => "path" in fact && facts.has(FilterParts.factOf(fact)))) continue;
+        if (!known.every((fact) => "path" in fact && FilterParts.isMet(fact, conjuncts))) continue;
         const found = this.#through(index, element, conjuncts, FilterParts.factsOf(known), sort);
         if (found && (!best || found.score > best.score)) best = found;
       }
