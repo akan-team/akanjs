@@ -1,13 +1,15 @@
 "use client";
 import { useSpring } from "@react-spring/web";
-import { cn } from "akanjs/client";
+import { cn, usePage } from "akanjs/client";
 import { st } from "akanjs/store";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEscapeKey } from "akanjs/webkit";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AiOutlineClose, AiOutlineMenu } from "react-icons/ai";
 import { BiX } from "react-icons/bi";
 import { agentAttrs } from "../agentAttrs";
 import { animated } from "../animated";
 import { buttonRecipe } from "../Button";
+import { useFocusInside, usePressable } from "../focusables";
 
 export interface SiderProps {
   className?: string;
@@ -22,6 +24,8 @@ export interface SiderProps {
 }
 
 export const Sider = ({ className, bgClassName, trigger, header, close, children }: SiderProps) => {
+  const { l } = usePage();
+  const drawerRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const path = st.use.path({ agent: false });
   const openMenu = st
@@ -39,6 +43,8 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
   useEffect(() => {
     setIsOpen(false);
   }, [path]);
+  useEscapeKey(isOpen, () => setIsOpen(false));
+  useFocusInside(isOpen, drawerRef);
   const siderAnimation = useSpring({
     translateX: isOpen ? "0%" : "-100%",
     config: { tension: 300, friction: 30 },
@@ -52,7 +58,11 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
     <>
       <div className="contents" onClick={() => void openMenu()} {...agentAttrs(openMenu)}>
         {trigger ?? (
-          <button aria-label="Open menu" className={buttonRecipe({ variant: "ghost", size: "icon" })} type="button">
+          <button
+            aria-label={l("base.openMenu")}
+            className={buttonRecipe({ variant: "ghost", size: "icon" })}
+            type="button"
+          >
             <AiOutlineMenu />
           </button>
         )}
@@ -69,10 +79,12 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
       ) : null}
 
       <animated.div
+        ref={drawerRef}
         // Off-screen but still mounted, so it stays out of the tab order until it is actually reachable.
-        aria-hidden={!isOpen}
+        inert={!isOpen}
+        tabIndex={-1}
         className={cn(
-          "fixed top-0 left-0 z-50 flex h-full w-3/4 flex-col border-r border-border bg-card text-card-foreground shadow-2xl md:w-80",
+          "fixed top-0 left-0 z-50 flex h-full w-3/4 flex-col border-r border-border bg-card text-card-foreground shadow-2xl outline-none md:w-80",
           !isOpen && "pointer-events-none",
           className,
         )}
@@ -83,7 +95,7 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
             <div className="contents" onClick={() => void closeMenu()} {...agentAttrs(closeMenu)}>
               {close ?? (
                 <button
-                  aria-label="Close menu"
+                  aria-label={l("base.closeMenu")}
                   className={buttonRecipe({ variant: "ghost", size: "icon" }, "rounded-full text-foreground/50")}
                   type="button"
                 >
@@ -109,8 +121,10 @@ export interface LeftSiderProps {
   onCancel: () => void;
 }
 export const LeftSider = ({ className, children, open, width, close, onCancel }: LeftSiderProps) => {
+  const { l } = usePage();
   return (
     <div
+      inert={!open}
       className={cn(
         "absolute top-0 border-r border-muted bg-background transition-all duration-150",
         open ? "translate-x-0" : "translate-x-[-100%]",
@@ -127,7 +141,11 @@ export const LeftSider = ({ className, children, open, width, close, onCancel }:
           }}
         >
           {close ?? (
-            <button type="button" className={buttonRecipe({ variant: "ghost", size: "icon" })}>
+            <button
+              type="button"
+              aria-label={l("base.close")}
+              className={buttonRecipe({ variant: "ghost", size: "icon" })}
+            >
               <BiX />
             </button>
           )}
@@ -148,8 +166,12 @@ export interface RightSiderProps {
   onCancel: () => void;
 }
 export const RightSider = ({ className, children, open, title, width, close, onCancel }: RightSiderProps) => {
+  const { l } = usePage();
+  const closeRef = useRef<HTMLDivElement>(null);
+  const pressable = usePressable(closeRef);
   return (
     <div
+      inert={!open}
       className={cn(
         "group absolute top-0 right-0 overflow-y-auto border-l border-muted bg-background pt-14 transition-all duration-150",
         open && "translate-x-0",
@@ -162,6 +184,9 @@ export const RightSider = ({ className, children, open, title, width, close, onC
       <div className="absolute top-2 left-4 flex items-center gap-4 pt-2 text-xl">
         {close === false ? null : (
           <div
+            {...pressable}
+            aria-label={pressable ? l("base.close") : undefined}
+            ref={closeRef}
             className={cn(
               "cursor-pointer border-muted bg-background transition-all duration-150",
               open && "opacity-100",
