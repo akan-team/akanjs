@@ -8,6 +8,7 @@ import type {
   InjectRegistry,
   LiveChange,
   LiveRegistry,
+  LiveRoomTarget,
   WebsocketAdaptor,
 } from "akanjs/service";
 import type { Endpoint, EndpointCls } from "../../signal/endpoint";
@@ -37,16 +38,17 @@ import { LiveReads } from "./liveReads";
 import { PendingSubscribes } from "./PendingSubscribes";
 import { RoomAdmission } from "./roomAdmission";
 import { ScheduleResolver, type ServerMode } from "./scheduleResolver";
+import { SendOrder } from "./sendOrder";
 import { signalResolverLogger } from "./signalResolverLogger";
 import { SliceResolver } from "./sliceResolver";
 import { websocketOf } from "./websocketOf";
 
 type LiveChangeListener = (doc: unknown, type: unknown, previous?: unknown) => void;
-type LiveRoute = (next: Record<string, unknown>, previous?: Record<string, unknown>) => Promise<LiveDelivery[]>;
-interface LiveDelivery {
-  roomId: string;
-  payload: LiveEventPayload;
-}
+type LiveRoute = (
+  next: Record<string, unknown>,
+  previous?: Record<string, unknown>,
+  tellOthers?: (roomId: string, payload: LiveEventPayload) => void,
+) => Promise<void>;
 type HttpMethodRoutes = Record<string, (req: Bun.BunRequest) => Response | Promise<Response | undefined> | undefined>;
 
 export class SignalResolver {
@@ -107,6 +109,7 @@ export class SignalResolver {
     const endpointMeta = EndpointInfo.metaOf(serverSignalCls);
     const internalMeta = serverSignalCls[INTERNAL_META] as { [key: string]: InternalInfo };
     const websocket = websocketOf(registry);
+    const order = new SendOrder();
     Object.entries(endpointMeta).forEach(([key, endpointInfo]) => {
       if (endpointInfo.type !== "pubsub") throw invalid(`Endpoint ${key} is not a pubsub endpoint`);
       const isBinaryFrame = endpointInfo.returns.returnRef === Binary && !endpointInfo.returns.arrDepth;
@@ -119,40 +122,41 @@ export class SignalResolver {
       Object.assign(serverSignalCls.prototype, {
         [key]: async function (this: ServerSignal, ...args: any) {
           const roomArgs = args.slice(0, -1);
-          const data = args.at(-1);
-          const resolvedData = await ReturnResolver.resolveReturn(data, {
+          const roomId = RoomKey.idOfPublished(key, endpointInfo.args, roomArgs);
+          const resolving = ReturnResolver.resolveReturn(args.at(-1), {
             returnRef: endpointInfo.returns.returnRef,
             arrDepth: endpointInfo.returns.arrDepth,
             registry,
             live,
           });
-          const roomId = RoomKey.idOfPublished(key, endpointInfo.args, roomArgs);
-          if (isBinaryFrame) {
-            const bytes = Binary._parse(resolvedData as Uint8Array) as Uint8Array;
-            websocket.publish(roomId, bytes, { coalesce: SignalResolver.coalescesRoom(roomId) });
-            SignalResolver.#localPublish(roomId, bytes);
-            return;
-          }
-          if (resolvedData === null || resolvedData === undefined) {
-            if (!endpointInfo.returns.nullable && endpointInfo.returns.returnRef !== Any)
-              throw invalid(
-                `pubsub ${key} published ${resolvedData}, but its return is not nullable: publish a value, or declare { nullable: true } and publish null`,
-              );
-            websocket.publish(roomId, null);
-            SignalResolver.#localPublish(roomId, null);
-            return;
-          }
-          const serializedData = serializeFn(resolvedData) as object | object[] | null;
-          if (serializedData === null || serializedData === undefined) {
-            this.logger.warn(`Failed to serialize data for ${key}`);
-            return;
-          }
-          if (!warnedRawBytes && ArrayBuffer.isView(serializedData)) {
-            warnedRawBytes = true;
-            this.logger.warn(`${key} publishes bytes but does not return Binary; declare pubsub(Binary) instead.`);
-          }
-          websocket.publish(roomId, serializedData);
-          SignalResolver.#localPublish(roomId, serializedData);
+          await order.send(roomId, resolving, (resolvedData) => {
+            if (isBinaryFrame) {
+              const bytes = Binary._parse(resolvedData as Uint8Array) as Uint8Array;
+              websocket.publish(roomId, bytes, { coalesce: SignalResolver.coalescesRoom(roomId) });
+              SignalResolver.#localPublish(roomId, bytes);
+              return;
+            }
+            if (resolvedData === null || resolvedData === undefined) {
+              if (!endpointInfo.returns.nullable && endpointInfo.returns.returnRef !== Any)
+                throw invalid(
+                  `pubsub ${key} published ${resolvedData}, but its return is not nullable: publish a value, or declare { nullable: true } and publish null`,
+                );
+              websocket.publish(roomId, null);
+              SignalResolver.#localPublish(roomId, null);
+              return;
+            }
+            const serializedData = serializeFn(resolvedData) as object | object[] | null;
+            if (serializedData === null || serializedData === undefined) {
+              this.logger.warn(`Failed to serialize data for ${key}`);
+              return;
+            }
+            if (!warnedRawBytes && ArrayBuffer.isView(serializedData)) {
+              warnedRawBytes = true;
+              this.logger.warn(`${key} publishes bytes but does not return Binary; declare pubsub(Binary) instead.`);
+            }
+            websocket.publish(roomId, serializedData);
+            SignalResolver.#localPublish(roomId, serializedData);
+          });
         },
       });
     });
@@ -193,28 +197,39 @@ export class SignalResolver {
     const store = service.__databaseModel.__store;
     LiveReads.track(live, refName, service, store);
     const websocket = websocketOf(registry);
-    const route: LiveRoute = async (next, previous) => {
+    const order = new SendOrder();
+    const route: LiveRoute = async (next, previous, tellOthers) => {
       const targets = live.syncHub.route(refName, next, previous);
-      if (!targets.length) return [];
+      if (!targets.length) return;
       const id = String(next.id);
       const needsLight = targets.some((target) => !target.invalidate && target.payload === "light");
       // `resolveReturn`, not `mask`: a page renders this, and `mask` would also drop `visual` fields.
-      const light = needsLight
-        ? ((await ReturnResolver.resolveReturn(next, {
-            returnRef: cnst.light,
-            arrDepth: 0,
-            registry,
-            live,
-          })) as object)
-        : null;
-      const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
-      return targets.map((target) => {
-        const payload: LiveEventPayload = target.invalidate
-          ? { op: "invalidate", id }
-          : { op: target.op, id, light: target.payload === "light" ? lightData : null };
-        SignalResolver.#localPublish(target.roomId, payload);
-        return { roomId: target.roomId, payload };
-      });
+      const resolving = needsLight
+        ? ReturnResolver.resolveReturn(next, { returnRef: cnst.light, arrDepth: 0, registry, live })
+        : Promise.resolve(null);
+      const tell = (payloadOf: (target: LiveRoomTarget) => LiveEventPayload) => {
+        for (const target of targets) {
+          const payload = payloadOf(target);
+          SignalResolver.#localPublish(target.roomId, payload);
+          tellOthers?.(target.roomId, payload);
+        }
+      };
+      await order.send(
+        id,
+        resolving,
+        (light) => {
+          const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
+          tell(({ invalidate, op, payload }) =>
+            invalidate ? { op: "invalidate", id } : { op, id, light: payload === "light" ? lightData : null },
+          );
+        },
+        () => {
+          SignalResolver.logger.warn(
+            `The light ${refName} ${id} has been resolving for ten seconds with later writes of it waiting, so the lists that show it are read again instead.`,
+          );
+          tell(() => ({ op: "invalidate", id }));
+        },
+      );
     };
     SignalResolver.#liveRoutes.set(refName, { store, route });
     const publish = async (next: Record<string, unknown>, previous?: Record<string, unknown>) => {
@@ -223,9 +238,11 @@ export class SignalResolver {
         next: store.serialize(next),
         previous: previous ? store.serialize(previous) : undefined,
       });
-      const delivered = await route(next, previous);
       // Without publishChange, per-room events reach another server only for rooms this server also holds.
-      if (!websocket.publishChange) for (const { roomId, payload } of delivered) websocket.publish(roomId, payload);
+      const tellOthers = websocket.publishChange
+        ? undefined
+        : (roomId: string, payload: LiveEventPayload) => websocket.publish(roomId, payload);
+      await route(next, previous, tellOthers);
     };
     // Fire and forget: the write has already committed, and an unreachable subscriber must not fail it.
     const listener: LiveChangeListener = (doc, _type, previous) => {
