@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { becomeOlderBrowser } from "../../test/olderBrowser.fixture";
 import { rscBodyOf } from "./rscBody";
+import { chunkImportOf } from "./rscChunkImport";
 import { readInitialRsc } from "./rscInlineStream";
 
 let putBack = () => {};
@@ -33,4 +34,33 @@ test("a page request's body rejects when the answer breaks off in a browser at t
   const { stream, whole } = rscBodyOf(broken, {});
   await expect(new Response(stream).text()).rejects.toThrow();
   await expect(whole).rejects.toThrow();
+});
+
+const relOf = (...known: string[]) => ({ supports: (rel: string) => known.includes(rel) }) as DOMTokenList;
+const slowImports = () => {
+  const underWay: string[] = [];
+  let most = 0;
+  const load = async (id: string) => {
+    most = Math.max(most, underWay.push(id));
+    await Bun.sleep(1);
+    underWay.pop();
+    if (id === "gone") throw new TypeError(id);
+    return id;
+  };
+  return { load, most: () => most };
+};
+
+test("chunks load one after another where WebKit crashes on two at once, and one that fails holds up none", async () => {
+  const { load, most } = slowImports();
+  const importChunk = chunkImportOf(load, relOf("preload"));
+  const settled = await Promise.allSettled(["a", "gone", "b"].map(importChunk));
+  expect(settled.map(({ status }) => status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+  expect(most()).toBe(1);
+});
+
+test("chunks load together in every other browser", async () => {
+  const { load, most } = slowImports();
+  const importChunk = chunkImportOf(load, relOf("preload", "modulepreload"));
+  expect(await Promise.all(["a", "b", "c"].map(importChunk))).toEqual(["a", "b", "c"]);
+  expect(most()).toBe(3);
 });
