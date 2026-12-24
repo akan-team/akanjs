@@ -414,14 +414,16 @@ const parseSearchValue = (type: any, raw: string | string[], options: SearchOpti
     const parsed = JSON.parse(firstSearchParam(raw) ?? "[]");
     return parseTypedValue(type, parsed, options);
   }
-  if (isEnum(modelRef)) return parseSearchValue((modelRef as EnumInstance).type, raw, options);
+  if (isEnum(modelRef))
+    return parseTypedValue(modelRef, parseSearchValue((modelRef as EnumInstance).type, raw, options), options);
   if (modelRef === Boolean) {
     const value = firstSearchParam(raw);
     if (value === "true") return true;
     if (value === "false") return false;
     throw new StoreStateError("invalidStateValue", `Invalid boolean search value: ${value}`);
   }
-  if (PrimitiveRegistry.has(modelRef as Cls)) return parseTypedValue(modelRef, firstSearchParam(raw), options);
+  //? Never nullable here, as a nullable primitive takes a date that is none; a parameter left out was answered above.
+  if (PrimitiveRegistry.has(modelRef as Cls)) return parseTypedValue(modelRef, firstSearchParam(raw), {});
   const parsed = JSON.parse(firstSearchParam(raw) ?? "{}");
   return parseTypedValue(type, parsed, options);
 };
