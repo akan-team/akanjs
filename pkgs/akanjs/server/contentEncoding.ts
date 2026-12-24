@@ -100,6 +100,18 @@ const negotiateEncoding = (req: Request, response: Pick<Response, "status" | "he
   return preferredEncoding(req);
 };
 
+/**
+ * The encoding a body made for `req` alone may be written in from its first byte, or `null` for a plain one. Whoever
+ * writes it names it and what it varies on: `nameEncoding`.
+ */
+export const encodingOfStreamFor = (req: Request): ContentEncoding | null =>
+  req.headers.has("range") || isCompressionOff() ? null : preferredEncoding(req);
+
+export const nameEncoding = (headers: Headers, encoding: ContentEncoding) => {
+  headers.set("Content-Encoding", encoding);
+  varyOnEncoding(headers);
+};
+
 type HeldBody = { bytes: Uint8Array<ArrayBuffer> } | { stream: ReadableStream<Uint8Array>; byteLength: number };
 
 const nextTurn = () => new Promise<null>((resolve) => setImmediate(() => resolve(null)));

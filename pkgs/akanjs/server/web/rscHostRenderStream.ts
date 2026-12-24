@@ -1,5 +1,6 @@
 import { AkanError } from "akanjs/base";
 import type { AkanTheme } from "akanjs/fetch";
+import type { ContentEncoding } from "../contentEncoding";
 import type { RouteCacheRenderState } from "../shared/cachePolicy";
 import type { RscTraceMetadata, SsrLateControl } from "../shared/ssrTypes";
 import type { RscWorkerErrorCode } from "./rscWorkerProcess";
@@ -7,11 +8,18 @@ import type { RscWorkerErrorCode } from "./rscWorkerProcess";
 // A bounded queue guard, not backpressure: a host that cannot drain IPC chunks fails the render instead of buffering.
 const DEFAULT_RSC_HOST_MAX_PENDING_CHUNKS = 256;
 
+interface RscRenderMeta {
+  theme?: AkanTheme;
+  status?: number;
+  trace?: RscTraceMetadata;
+  encoding?: ContentEncoding;
+}
+
 export interface RscPending {
   onChunk: (data: Uint8Array) => void;
   onEnd: () => void;
   onError: (message: string, code?: RscWorkerErrorCode) => void;
-  onMeta?: (meta: { theme?: AkanTheme; status?: number; trace?: RscTraceMetadata }) => void;
+  onMeta?: (meta: RscRenderMeta) => void;
   onTheme?: (theme: AkanTheme | undefined) => void;
   onCacheState?: (state: RouteCacheRenderState) => void;
   onRedirect?: (location: string, method: RscRedirectMethod, status: RscRedirectStatus) => void;
@@ -30,6 +38,8 @@ export type RscRenderResult =
       theme?: AkanTheme;
       status?: number;
       trace?: RscTraceMetadata;
+      /** What the bytes of `stream` are written in, when the caller asked for it. */
+      encoding?: ContentEncoding;
       lateControl: Promise<SsrLateControl | null>;
       cacheState: Promise<RouteCacheRenderState>;
       cancel: (reason?: unknown) => void;
@@ -47,11 +57,8 @@ export interface RscHostRenderStreamInput {
   onPendingChunkOverflow?: () => void;
 }
 
-interface RscHostRenderState {
+interface RscHostRenderState extends RscRenderMeta {
   settled: boolean;
-  theme?: AkanTheme;
-  status?: number;
-  trace?: RscTraceMetadata;
   pendingChunks: number;
 }
 
@@ -149,6 +156,7 @@ function createRscHostPending({
       render.theme = meta.theme;
       render.status = meta.status;
       render.trace = meta.trace;
+      render.encoding = meta.encoding;
       settleStream();
     },
     onTheme: (next) => {
@@ -260,6 +268,7 @@ export function createRscHostRenderStream(input: RscHostRenderStreamInput): Prom
             },
             status: render.status,
             trace: render.trace,
+            encoding: render.encoding,
             lateControl,
             cacheState,
             cancel: cancelRender,
