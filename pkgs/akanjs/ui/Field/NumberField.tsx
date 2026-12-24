@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { FieldPart } from "../controlName";
 import { Input } from "../Input";
+import { isNumber } from "../typedNumber";
 import { type FieldNameProps, FieldShell } from "./FieldShell";
 
 export interface NumberProps extends FieldNameProps {
@@ -20,6 +21,7 @@ export interface NumberProps extends FieldNameProps {
   unit?: string;
   labelClassName?: string;
   inputClassName?: string;
+  /** An emptied field hands over `null` when it is `nullable`, else `NaN`, which no required number is saved with. */
   onChange: (value: number) => void;
   transform?: (value: number) => number;
   validate?: (text: number) => boolean | string;
@@ -71,7 +73,9 @@ export const Number = ({
         parser={parser}
         placeholder={placeholder}
         onChange={(value) => {
-          onChange(transform(value ?? 0));
+          const next = transform(value ?? NaN);
+          const isEmptied = nullable && value === null && !isNumber(next);
+          onChange(isEmptied ? (null as unknown as number) : next);
         }}
         disabled={disabled}
         className={cn("w-full", "")}
@@ -145,8 +149,7 @@ export const DoubleNumber = ({
             nullable={nullable}
             placeholder={placeholder}
             onChange={(num) => {
-              if (num === null) return;
-              onChange([transform(num), value ? value[1] : 0]);
+              onChange([transform(num ?? NaN), value ? value[1] : 0]);
             }}
             disabled={disabled}
             className={cn("w-full", "")}
@@ -166,7 +169,7 @@ export const DoubleNumber = ({
             nullable={nullable}
             placeholder={placeholder}
             onChange={(num) => {
-              onChange([value ? value[0] : 0, transform(num ?? 0)]);
+              onChange([value ? value[0] : 0, transform(num ?? NaN)]);
             }}
             disabled={disabled}
             className={cn("w-full", "")}
