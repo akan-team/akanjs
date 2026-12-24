@@ -39,7 +39,7 @@ export type ReactAPI = {
   useEffect: (effect: EffectCallback, deps?: any[]) => void;
 };
 
-const producedFrom = (prev: StoreStateRecord, updater: (draft: StoreStateRecord) => StoreStateRecord | void) => {
+const producedFrom = (prev: StoreStateRecord, updater: (draft: StoreStateRecord) => StoreStateRecord | undefined) => {
   const produced = produce(prev, updater);
   const changedKeys = new Set<string>();
   for (const key of Object.keys(produced)) if (!Object.is(produced[key], prev[key])) changedKeys.add(key);
@@ -65,7 +65,7 @@ export class StoreInstance {
 
   get = (): StoreStateRecord => this.#waiting.current(this.#state);
 
-  set = (stateOrUpdater: StoreStateRecord | ((state: StoreStateRecord) => StoreStateRecord | void)) => {
+  set = (stateOrUpdater: StoreStateRecord | ((state: StoreStateRecord) => void)) => {
     this.#assertNoDerivedMutation(stateOrUpdater);
     if (typeof stateOrUpdater !== "function")
       for (const key of Object.keys(stateOrUpdater)) if (!(key in this.#state)) this.#waiting.reach(key);
@@ -74,8 +74,8 @@ export class StoreInstance {
       typeof stateOrUpdater === "function"
         ? producedFrom(prev, (draft) => {
             const view = this.#waiting.viewOf(draft);
-            const replaced = stateOrUpdater(view);
-            return replaced === view ? draft : replaced;
+            const replaced: unknown = stateOrUpdater(view);
+            return (replaced === view ? draft : replaced) as StoreStateRecord | undefined;
           })
         : this.#patch(prev, stateOrUpdater);
     this.#derive(next, changedKeys);
