@@ -347,7 +347,7 @@ export class FetchClient {
     const requestOf = (argData: unknown[]) => {
       const args = argData.slice(0, argLength);
       const option = argData[argLength] as FetchPolicy | undefined;
-      const argMap = new Map(serializerMap.entries().map(([key, serializer], idx) => [key, serializer(args[idx])]));
+      const argMap = new Map([...serializerMap].map(([key, serializer], idx) => [key, serializer(args[idx])]));
       return { option, argMap, url: FetchClient.makeHttpUrl(key, endpoint, prefix, argMap) };
     };
     const streams = endpoint.returns.refName === ByteStream.refName;
