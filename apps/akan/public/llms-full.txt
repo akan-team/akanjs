@@ -5444,13 +5444,13 @@ Name
 
 What it does
 
-- app-deployment: Runs the app image in exactly one pod. — Deployment
+- app-deployment: Runs the app image: one pod in single mode, `app.pods` of them in cluster mode. — Deployment
 
 - app-svc: Exposes the app on port 8282 inside the cluster. — Service
 
 - app-ingress: Connects your domains to the Service and gets their TLS certificate. — Ingress
 
-- sqlite-data: Keeps the sqlite data in `/workspace/sqlite` across pod restarts. — PersistentVolumeClaim
+- sqlite-data: Single mode: keeps the database and the uploads across pod restarts and deploys. — PersistentVolumeClaim
 
 The namespace picks the branch
 
