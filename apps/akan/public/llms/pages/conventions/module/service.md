@@ -365,9 +365,9 @@ Hook
 
 - cascade: A cascade field removes its targets through their services, so their `_postRemove` runs too. — Example: `image: field(File, { cascade: "removeRef" }).optional()`
 
-- onInit(): Runs once at boot, after this service's injections are filled in. An `ops` command, a console and a script boot too, so keep it to wiring and caches. — Example: `override async onInit() { this.logger.info("service is ready"); }`
+- onInit(): Runs once at boot, in an `ops` command, a console and a script too, so keep it to wiring and caches. — Example: `override async onInit() { this.logger.info("service is ready"); }`
 
-- onServe(): Runs in a process that serves alone: after every `onInit`, before its port opens or its schedules start. Take over what a stopped server left open here. Each replica runs it, and a throw refuses the start. — Example: `override async onServe() { await this.closeLeftLeases(); }`
+- onServe(): Runs only in a process that serves, before its port opens. Take over what a stopped server left open here. — Example: `override async onServe() { await this.closeLeftLeases(); }`
 
 - onDestroy(): Runs once when the server shuts down. — Example: `override async onDestroy() { this.logger.info("service is closing"); }`
 

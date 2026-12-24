@@ -717,16 +717,16 @@ keys() · entries() · forEach(fn)`,
       {
         name: "onInit()",
         desc: l.trans({
-          en: "Runs once at boot, after this service's injections are filled in. An `ops` command, a console and a script boot too, so keep it to wiring and caches.",
-          ko: "부팅 때 이 service의 주입이 채워진 뒤 한 번 실행됩니다. `ops` 명령, 콘솔, 스크립트도 부팅하므로 연결과 캐시만 둡니다.",
+          en: "Runs once at boot, in an `ops` command, a console and a script too, so keep it to wiring and caches.",
+          ko: "부팅 때 한 번 실행됩니다. `ops` 명령, 콘솔, 스크립트에서도 실행되므로 연결과 캐시만 둡니다.",
         }),
         example: 'override async onInit() { this.logger.info("service is ready"); }',
       },
       {
         name: "onServe()",
         desc: l.trans({
-          en: "Runs in a process that serves alone: after every `onInit`, before its port opens or its schedules start. Take over what a stopped server left open here. Each replica runs it, and a throw refuses the start.",
-          ko: "서비스하는 프로세스에서만 실행됩니다. 모든 `onInit`이 끝난 뒤, 포트를 열거나 스케줄을 시작하기 전입니다. 멈춘 서버가 열어 둔 것을 여기서 넘겨받습니다. replica마다 실행되고, throw하면 시작이 거부됩니다.",
+          en: "Runs only in a process that serves, before its port opens. Take over what a stopped server left open here.",
+          ko: "서비스하는 프로세스에서만, 포트를 열기 전에 실행됩니다. 멈춘 서버가 열어 둔 것을 여기서 넘겨받습니다.",
         }),
         example: "override async onServe() { await this.closeLeftLeases(); }",
       },
