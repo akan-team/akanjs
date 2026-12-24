@@ -502,7 +502,7 @@ Build the iOS app on the native runtime. It first makes a production web build a
 
 - alias: `akan bi` runs this command.
 
-- output: Written under `dist/native/<app>/<target>/build/ios`; the command prints each file's path.
+- output: Written under `dist/native/<app>/<target>/build/ios`; the command prints each file's path. A release build adds a `symbols` folder to keep for reading its crash reports.
 
 `akan build-android <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>] [--public-env <file>]`
 
@@ -522,7 +522,7 @@ Build an APK of the Android app on the native runtime. Like `build-ios`, it make
 
 - signing: Signed with `~/.akan/native/debug.keystore`, which is fine for testing; a Play Store file comes from `release-android`.
 
-- output: Written under `dist/native/<app>/<target>/build/android`; the command prints each file's path.
+- output: Written under `dist/native/<app>/<target>/build/android`; the command prints each file's path. A release build adds a `symbols` folder to keep for reading its crash reports.
 
 `akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]`
 
@@ -558,7 +558,7 @@ Build the desktop app on this computer's OS: a `.app` on macOS and an app folder
 
 - reinstall: `/D=<folder>` picks the install folder. Run again without it, the setup installs where the app already is; one started while another runs refuses to start.
 
-- output: Written under `dist/native/<app>/<target>/build/<macos|windows|linux>`; the command prints each file's path.
+- output: Written under `dist/native/<app>/<target>/build/<macos|windows|linux>`; the command prints each file's path. A release build adds a `symbols` folder to keep for reading its crash reports.
 
 `akan release-ios <app> [--target <target>] [--env <env>] [--team <team>] [--ad-hoc <boolean>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>]`
 
@@ -580,7 +580,9 @@ Build and sign the iOS app for an App Store release: an iPhone app and its `.ipa
 
 - signing: The certificate and profile are found among the ones Xcode keeps on this Mac: the profile must cover the app id and every capability the app asks for. The command prints the one it used.
 
-- output: Written under `dist/native/<app>/<target>/build/ios`; the command prints each file's path.
+- naming the signing: When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (`.mobileprovision` files, relative to the app folder), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.
+
+- output: Written under `dist/native/<app>/<target>/build/ios`; the command prints each file's path. A release build adds a `symbols` folder to keep for reading its crash reports.
 
 `akan release-android <app> [--assemble-type <type>] [--target <target>] [--env <env>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>]`
 
@@ -600,7 +602,7 @@ Build and sign the Android app for a Play Store release, as an AAB or an APK. Li
 
 - signing: Signed with the upload key the environment names: `MYAPP_RELEASE_STORE_FILE`, `MYAPP_RELEASE_STORE_PASSWORD` and `MYAPP_RELEASE_KEY_ALIAS`, plus `MYAPP_RELEASE_KEY_PASSWORD` when the key has its own. A missing one stops the command before it builds.
 
-- output: Written under `dist/native/<app>/<target>/build/android`; the command prints each file's path.
+- output: Written under `dist/native/<app>/<target>/build/android`; the command prints each file's path. A release build adds a `symbols` folder to keep for reading its crash reports.
 
 `akan update-keygen <app> [--platform <platform>] [--target <target>]`
 

@@ -123,7 +123,14 @@ describe("NativeConfig.build", () => {
 
     expect(warnings).toEqual([]);
     expect(config).toEqual({
-      app: { id: "com.minimal.dev.app", name: "minimal", fileName: "minimal", version: "0.0.1", build: 1 },
+      app: {
+        id: "com.minimal.dev.app",
+        name: "minimal",
+        fileName: "minimal",
+        version: "0.0.1",
+        build: 1,
+        locales: ["en", "ko"],
+      },
       web: { dir: "/repo/dist/native/minimal/default/web" },
       plugins: [...BASE_PLUGINS, "single-instance", "push"],
       capabilities: [
@@ -158,7 +165,14 @@ describe("NativeConfig.build", () => {
 
     expect(warnings).toEqual([]);
     expect(config).toEqual({
-      app: { id: "com.portal.admin", name: "Portal Admin", fileName: "portal-admin", version: "2.1.0", build: 42 },
+      app: {
+        id: "com.portal.admin",
+        name: "Portal Admin",
+        fileName: "portal-admin",
+        version: "2.1.0",
+        build: 42,
+        locales: ["en", "ko"],
+      },
       web: { dir: "/repo/dist/native/portal/admin/web" },
       plugins: [...BASE_PLUGINS, "camera", "geolocation", "contacts", "iap"],
       capabilities: [
@@ -210,6 +224,20 @@ describe("NativeConfig.build", () => {
     expect(config.deepLinks).toEqual({
       domains: [{ host: "portal.example", pathPrefixes: ["/admin", "/en/admin", "/ko/admin"] }],
     });
+  });
+
+  test("the app says which languages it has, its default first", () => {
+    const { config } = NativeConfig.build({
+      appPath: "/repo/apps/portal",
+      target: adminTarget,
+      webDir: "/web",
+      contributions: [],
+      locales: ["en", "ko", "ja"],
+      i18n: { defaultLocale: "ko" },
+      platform: "ios",
+    });
+
+    expect(config.app.locales).toEqual(["ko", "en", "ja"]);
   });
 
   test("a plugin that claims a permission replaces the builtin one and adds its Android entries", () => {

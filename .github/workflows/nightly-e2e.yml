@@ -36,7 +36,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories
+          SUITES: dev-registry-e2e dev-stability browser-e2e desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -276,6 +276,63 @@ jobs:
         run: bun run audit:native
         timeout-minutes: 5
 
+  # ci.yml compiles one shell, the Linux desktop's. Nothing is built or run here: a plugin or a shell that no longer
+  # compiles for the other systems is seen the next morning, not by whoever builds an app.
+  native-compile:
+    name: Native code compiles (${{ matrix.part }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' native-compile ') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # An Intel Mac compiles for arm64 iPhones and Macs too, and GitHub is short of arm64 ones.
+          - part: iOS and macOS
+            os: macos-15-intel
+          - part: Android
+            os: ubuntu-latest
+          - part: Windows
+            os: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: pkgs/@akanjs/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # An app is built with Xcode 26, the store's floor, and the image's default is 16.
+      - name: Select the newest Xcode 26
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: The iOS shell, every plugin and the widget extension
+        if: ${{ runner.os == 'macOS' }}
+        run: bun run akan-native plugin compile ios plugins
+        timeout-minutes: 20
+      # In this folder rustup installs the Rust that rust-toolchain.toml pins.
+      - name: The macOS shell and its tests
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add aarch64-apple-darwin
+          cargo test --no-run --locked --target aarch64-apple-darwin
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 25
+      - name: The Android shell and every plugin
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          bun run akan-native toolchain install kotlin
+          bun run akan-native toolchain install android
+          bun run akan-native plugin compile android plugins
+        timeout-minutes: 30
+      - name: The Windows shell and its tests
+        if: ${{ runner.os == 'Windows' }}
+        run: cargo test --no-run --locked
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 30
+
   report:
     name: Open or close the failure issue
     needs:
@@ -289,6 +346,7 @@ jobs:
       - docker-image
       - native-vectors
       - advisories
+      - native-compile
     # A run started by hand, on main or on a branch, tells whoever started it: only the schedule speaks for main.
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

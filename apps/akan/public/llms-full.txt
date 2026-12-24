@@ -6402,6 +6402,7 @@ Headings:
 - Android Setup
 - iOS Setup
 - Desktop
+- Crash Reports
 - Verify Setup
 
 Setup

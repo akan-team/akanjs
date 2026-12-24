@@ -64,6 +64,75 @@ export function nextOccurrence(at: number, every: Repeat, after: number): number
   return addInterval(at, every, k);
 }
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const STEP: Record<Repeat, number> = { minute: MINUTE, hour: HOUR, day: 24 * HOUR, week: 7 * 24 * HOUR };
+
+/** A repeating series between two deliveries. */
+export interface Series {
+  /** The next delivery, epoch ms. */
+  at: number;
+  every: Repeat;
+  /**
+   * day and week: what the device's clock and calendar show at a delivery, as that reading would be in UTC. The device
+   * may be in another zone at the next one, where the same reading is another instant.
+   */
+  clock?: number;
+}
+
+/** What the clock and calendar show at `at` in the device's zone, as that reading in UTC. */
+export function clockOf(at: number): number {
+  const d = new Date(at);
+  return Date.UTC(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+    d.getHours(),
+    d.getMinutes(),
+    d.getSeconds(),
+    d.getMilliseconds(),
+  );
+}
+
+function atClock(clock: number): number {
+  const d = new Date(clock);
+  return new Date(
+    d.getUTCFullYear(),
+    d.getUTCMonth(),
+    d.getUTCDate(),
+    d.getUTCHours(),
+    d.getUTCMinutes(),
+    d.getUTCSeconds(),
+    d.getUTCMilliseconds(),
+  ).getTime();
+}
+
+/** The series `at` starts, with the clock a day or a week keeps. */
+export const seriesFrom = (at: number, every: Repeat): Series =>
+  every === "day" || every === "week" ? { at, every, clock: clockOf(at) } : { at, every };
+
+function firstAfter({ at, every, clock }: Series, after: number): number {
+  const step = STEP[every];
+  if (clock === undefined) return at + (Math.floor((after - at) / step) + 1) * step;
+  let reading = clock + Math.floor((clockOf(after) - clock) / step) * step;
+  while (atClock(reading) <= after) reading += step;
+  return atClock(reading);
+}
+
+/** The delivery after the one just made; repeats missed since (a sleep) are skipped. */
+export function afterDelivery(series: Series, now: number): number {
+  //? The night the clocks go back shows one reading twice, an hour apart: past both, a day's reminder comes once.
+  const twice = series.clock === undefined ? 0 : 2 * HOUR;
+  return firstAfter(series, Math.max(now, series.at + twice));
+}
+
+/** The next delivery as the device's zone and clock are now: `at` itself unless one of them has changed. */
+export function stillDue(series: Series, now: number): number {
+  const { at, every, clock } = series;
+  const inPlace = clock === undefined || (clockOf(at) - clock) % STEP[every] === 0;
+  return at > now && inPlace && at - now <= STEP[every] + HOUR ? at : firstAfter(series, now);
+}
+
 /** For hosts in JS (web, desktop): the arguments normalizeSchedule produced, checked again at the bridge. */
 export function checkScheduled(args: unknown): ScheduledNotification[] {
   const list = (args as { notifications?: unknown } | null | undefined)?.notifications;

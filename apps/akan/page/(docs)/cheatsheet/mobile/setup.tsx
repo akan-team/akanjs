@@ -576,6 +576,33 @@ export default page()
       },
     ];
 
+    const symbolRows = [
+      {
+        platform: "iOS",
+        file: "<name>.app.dSYM, Widgets.appex.dSYM",
+        use: l.trans({
+          en: "Xcode's Organizer finds a dSYM on the Mac by itself; `atos -o` reads one address.",
+          ko: "Mac에 있는 dSYM은 Xcode Organizer가 스스로 찾습니다. 주소 하나는 `atos -o`로 읽습니다.",
+        }),
+      },
+      {
+        platform: "Android",
+        file: "mapping.txt",
+        use: l.trans({
+          en: "Upload it to the release in Play Console, or run the SDK's `retrace mapping.txt`.",
+          ko: "Play Console의 해당 릴리스에 올리거나, SDK의 `retrace mapping.txt`로 읽습니다.",
+        }),
+      },
+      {
+        platform: l.trans({ en: "macOS, Windows, Linux", ko: "macOS, Windows, Linux" }),
+        file: ".dylib.dSYM, .pdb, .so.debug",
+        use: l.trans({
+          en: "`atos` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.",
+          ko: "macOS는 `atos`, Windows는 WinDbg, Linux는 `addr2line`이나 `gdb`로 읽습니다.",
+        }),
+      },
+    ];
+
     const commandColumns = [
       { key: "command", label: l.trans({ en: "Command", ko: "명령" }), code: true },
       { key: "env", label: l.trans({ en: "Default --env", ko: "기본 --env" }), code: true },
@@ -780,13 +807,15 @@ export default page()
         en: (
           <>
             <strong>The signing is found, not made.</strong> A phone run and a release pick the certificate and profile
-            that fit, and print the one they used. <code>--team</code> chooses when several teams fit.
+            that fit, and print the one they used. <code>--team</code> chooses when several teams fit,{" "}
+            <code>AKAN_NATIVE_IOS_IDENTITY</code> when one team has several certificates.
           </>
         ),
         ko: (
           <>
             <strong>서명은 만들지 않고 찾습니다.</strong> 폰 실행과 출시는 맞는 인증서와 프로필을 골라 쓰고, 무엇을
-            썼는지 출력합니다. 여러 팀이 맞으면 <code>--team</code>으로 고릅니다.
+            썼는지 출력합니다. 여러 팀이 맞으면 <code>--team</code>으로, 한 팀에 인증서가 여럿이면{" "}
+            <code>AKAN_NATIVE_IOS_IDENTITY</code>로 고릅니다.
           </>
         ),
       }),
@@ -1868,6 +1897,31 @@ akan start-ios myapp --device "Jane's iPhone" --team ABCDE12345`}
               code={`akan build-ios myapp --target default
 akan release-ios myapp --target default --env main`}
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A build machine names its certificate and profiles in the environment, and the signing is found
+                    without them otherwise. A path is relative to the app folder; <code>_WIDGETS_PROFILE</code> is for
+                    an app with widgets:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    빌드 머신은 인증서와 프로필을 환경 변수로 적습니다. 적지 않으면 맞는 서명을 찾습니다. 경로는 앱 폴더
+                    기준이고, <code>_WIDGETS_PROFILE</code>은 위젯이 있는 앱만 씁니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`export AKAN_NATIVE_IOS_IDENTITY="Apple Distribution: Acme Inc. (ABCDE12345)"
+export AKAN_NATIVE_IOS_PROFILE=secrets/shop.mobileprovision
+export AKAN_NATIVE_IOS_WIDGETS_PROFILE=secrets/shop-widgets.mobileprovision`}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -2200,6 +2254,40 @@ export const useAppUpdates = () => {
                 ),
               })}
             </Docs.Alert>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="crash-reports" title={l.trans({ en: "Crash Reports", ko: "크래시 리포트" })}>
+          <Docs.Title>{l.trans({ en: "Crash Reports", ko: "크래시 리포트" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A crash of the app's native code is reported as addresses. A release build keeps what turns them
+                    into files and lines in a <code>symbols</code> folder beside its output, and prints the path. The
+                    next build replaces it, and nothing uploads it: keep the folder with every release you ship.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    네이티브 코드의 크래시는 주소로만 보고됩니다. 릴리스 빌드는 그 주소를 파일과 줄로 바꿔 주는 것을
+                    결과물 옆 <code>symbols</code> 폴더에 두고 경로를 출력합니다. 다음 빌드가 이 폴더를 바꾸고, 어디에도
+                    올리지 않습니다. 출시한 릴리스마다 폴더를 함께 보관하세요.
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.Table
+              columns={[
+                { key: "platform", label: l.trans({ en: "Platform", ko: "플랫폼" }) },
+                { key: "file", label: l.trans({ en: "In symbols/", ko: "symbols/ 안의 파일" }), code: true },
+                { key: "use", label: l.trans({ en: "Read a report with it", ko: "리포트를 읽는 법" }) },
+              ]}
+              rows={symbolRows}
+              stacked
+            />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

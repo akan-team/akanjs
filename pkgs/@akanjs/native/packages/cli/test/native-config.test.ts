@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { type AkanNativeConfig, validateConfig } from "../src/api.ts";
 import { iosEntitlements, iosInfoPlist } from "../src/lib/native-plugins.ts";
 import type { BuildContext } from "../src/lib/prepare.ts";
-import { type IosManifest, resourceTargetProblem } from "../src/lib/project.ts";
+import { type IosManifest, projectFromConfig, resourceTargetProblem } from "../src/lib/project.ts";
 import { androidManifest } from "../src/platforms/android.ts";
+import { iosAppInfo } from "../src/platforms/ios.ts";
+import { macosAppInfo } from "../src/platforms/macos.ts";
 
 // akanjs readiness O5: the app's own Info.plist, entitlements, manifest XML, links and resources.
 
@@ -67,6 +69,50 @@ describe("iOS native config", () => {
         },
       ),
     ).toThrow(/CFBundleIdentifier/);
+  });
+});
+
+describe("the app's languages", () => {
+  const appDir = mkdtempSync(join(tmpdir(), "akan-native-locales-"));
+  const project = (app: Partial<AkanNativeConfig["app"]>, native?: AkanNativeConfig["native"]) =>
+    projectFromConfig(
+      {
+        app: { id: "com.akanjs.x", name: "X", version: "1.0.0", ...app },
+        web: { dir: "dist" },
+        ...(native ? { native } : {}),
+      },
+      appDir,
+    );
+  const iosInfo = (app: Partial<AkanNativeConfig["app"]>) =>
+    iosAppInfo({ project: project(app), dev: true } as BuildContext, "X", false, "iphonesimulator", {
+      dir: "",
+      splashImage: false,
+      infoPlist: {},
+    });
+
+  test("iOS and macOS are told which languages the app has: without them its system controls stay English", async () => {
+    const languages = { CFBundleDevelopmentRegion: "ko", CFBundleLocalizations: ["ko", "en"] };
+    expect(await iosInfo({ locales: ["ko", "en"] })).toMatchObject(languages);
+    expect(macosAppInfo(project({ locales: ["ko", "en"] }), false)).toMatchObject(languages);
+
+    const unset = { CFBundleDevelopmentRegion: "en", CFBundleLocalizations: ["en"] };
+    expect(await iosInfo({})).toMatchObject(unset);
+    expect(macosAppInfo(project({}), false)).toMatchObject(unset);
+  });
+
+  test("the app's own Info.plist entries still have the last word", () => {
+    const macos = { infoPlist: { CFBundleDevelopmentRegion: "ja", CFBundleLocalizations: ["ja"] } };
+    expect(macosAppInfo(project({ locales: ["ko", "en"] }, { macos }), false)).toMatchObject(macos.infoPlist);
+  });
+
+  test("a list that names no language is refused", () => {
+    for (const locales of [[], [""], "ko", ["ko", 1]] as unknown as string[][])
+      expect(
+        validateConfig(
+          { app: { id: "com.akanjs.x", name: "X", version: "1.0.0", locales }, web: { dir: "dist" } },
+          { appDir },
+        ),
+      ).toEqual([`app.locales must be a list of languages like ["en", "ko"] (got ${JSON.stringify(locales)})`]);
   });
 });
 

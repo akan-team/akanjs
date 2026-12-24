@@ -27,7 +27,8 @@ export interface NotificationRequest {
   at?: string | number;
   /**
    * Repeat until cancelled. Without `at` the first one comes one interval from now (2 s earlier:
-   * iOS calendar triggers work in whole seconds). day and week keep the local time of day across DST.
+   * iOS calendar triggers work in whole seconds). day and week keep the local time of day across DST, and in the
+   * time zone the device moves to.
    * Android without the exact-alarm permission delivers each one up to about 75% of the interval late.
    */
   every?: Repeat;

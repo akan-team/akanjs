@@ -159,6 +159,11 @@ function checkApp(app: AkanNativeConfig["app"], problems: string[]): void {
     problems.push(`app.version must look like "1.2.3" (got ${JSON.stringify(app?.version)})`);
   if (app.build !== undefined && (!Number.isInteger(app.build) || app.build < 1))
     problems.push("app.build must be a positive integer");
+  if (
+    app.locales !== undefined &&
+    !(Array.isArray(app.locales) && app.locales.length && app.locales.every((l) => typeof l === "string" && l.trim()))
+  )
+    problems.push(`app.locales must be a list of languages like ["en", "ko"] (got ${JSON.stringify(app.locales)})`);
 }
 
 function checkDesktop(desktop: AkanNativeConfig["desktop"], problems: string[]): void {
@@ -277,7 +282,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   const splashColor = raw.splash?.backgroundColor;
   const config: ResolvedConfig = {
     ...raw,
-    app: { build: 1, ...raw.app, fileName: raw.app.fileName ?? defaultFileName(raw.app.id) },
+    app: { build: 1, locales: ["en"], ...raw.app, fileName: raw.app.fileName ?? defaultFileName(raw.app.id) },
     web: { base: "/", ...raw.web },
     plugins: raw.plugins ?? [],
     env,

@@ -19,6 +19,7 @@ import {
 import { writeAppPayload } from "../lib/payload.ts";
 import { androidFeaturesFor, androidPermissionsFor } from "../lib/permissions.ts";
 import { type BuildContext, SigningError } from "../lib/prepare.ts";
+import { symbolsFolder } from "../lib/symbols.ts";
 import { resolveBundletool, TOOLCHAIN } from "../lib/toolchains.ts";
 import { usesUpdates } from "../lib/updates.ts";
 import { kotlinVectorData } from "../lib/vectors.ts";
@@ -48,6 +49,9 @@ import {
   stdlibDex,
   TARGET_SDK,
 } from "./android.ts";
+
+/** R8's record of what it inlined and removed: `retrace` reads a release's stack trace with it. */
+const MAPPING_FILE = "mapping.txt";
 
 interface AndroidBuild {
   ctx: BuildContext;
@@ -120,6 +124,7 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
   await compileDex(b, bindings, linked);
   const signed = await assembleAndSign(b, services, linked);
   if (ctx.android?.bundle) await buildBundle(b, linked.linkArgs, signed);
+  if (release) cpSync(join(obj, MAPPING_FILE), join(symbolsFolder(ctx, outDir), MAPPING_FILE));
   return signed.apk;
 }
 
@@ -415,7 +420,7 @@ async function compileDex(
           "--pg-conf",
           manifestKeeps,
           "--pg-map-output",
-          join(obj, "mapping.txt"),
+          join(obj, MAPPING_FILE),
           // The libraries' consumer rules (jar-embedded META-INF rules R8 finds itself).
           ...libraries.flatMap((l) => (l.proguard ? ["--pg-conf", l.proguard] : [])),
           "--output",

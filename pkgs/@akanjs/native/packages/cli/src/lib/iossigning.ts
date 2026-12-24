@@ -190,17 +190,20 @@ export function chooseSigning(
         (skipped.length ? "" : " (none on this Mac covers it)") +
         (onlyDevice
           ? `. The ${device} is not in the profile: register it (build once for this device in Xcode, or add it on the developer site), then get the profile again.`
-          : `. Create one with Xcode (a project with this bundle id and your team, built once for the device), or pass signing.provisioningProfile.`),
+          : `. Create one with Xcode (a project with this bundle id and your team, built once for the device), or name one in AKAN_NATIVE_IOS_PROFILE (signing.provisioningProfile).`),
       skipped,
     );
   }
   const best = candidates.some((c) => c.exact) ? candidates.filter((c) => c.exact) : candidates;
   const list = () => best.map((c) => `${describe(c.profile)} with ${c.identity.name}`);
   if (new Set(best.map((c) => c.profile.teamId)).size > 1)
-    throw new SigningError(`profiles of several teams fit ${q.bundleId}: choose one with signing.teamId`, list());
+    throw new SigningError(
+      `profiles of several teams fit ${q.bundleId}: choose one with --team or AKAN_NATIVE_IOS_TEAM (signing.teamId)`,
+      list(),
+    );
   if (new Set(best.map((c) => c.identity.hash)).size > 1)
     throw new SigningError(
-      `several certificates can sign with the profile for ${q.bundleId}: choose one with signing.identity`,
+      `several certificates can sign with the profile for ${q.bundleId}: name one, or its SHA-1, in AKAN_NATIVE_IOS_IDENTITY (signing.identity)`,
       list(),
     );
   best.sort((a, b) => b.profile.expires.getTime() - a.profile.expires.getTime());

@@ -201,7 +201,7 @@ class PreferencesPlugin(context: AkanNativePluginContext) : PreferencesPluginSpe
 
 네이티브 구현이 있는 모든 플러그인이 `codegen: true`다. 타입이 없는 메서드는 filesystem `readFile`(오버로드)·`writeFile`(객체 유니언과의 교차)과 local-notifications `schedule`(`string | number`)의 세 개다. 스펙과 manifest가 맞는지는 CLI 테스트가 모든 플러그인에 대해 확인한다.
 
-`akan-native plugin compile <ios|android> [dir] [--only a,b]`는 셸, 고른 플러그인, 그 생성 코드만 임시 폴더에서 컴파일한다(iOS는 `-typecheck`). 앱 전체를 빌드하지 않고 플러그인을 확인할 때 쓰고, 여러 개를 동시에 돌려도 서로 방해하지 않는다.
+`akan-native plugin compile <ios|android> [dir] [--only a,b]`는 셸, 고른 플러그인, 그 생성 코드만 임시 폴더에서 컴파일한다(iOS는 링크 없이 `-emit-sil`까지, 위젯을 그리는 플러그인이 있으면 위젯 확장도). 앱 전체를 빌드하지 않고 플러그인을 확인할 때 쓰고, 여러 개를 동시에 돌려도 서로 방해하지 않는다.
 
 ## 6. iOS (Swift 6, `@MainActor`)
 

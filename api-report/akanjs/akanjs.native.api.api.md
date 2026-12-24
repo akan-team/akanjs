@@ -3,7 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.17.0";
+export declare const API_VERSION = "0.18.0";
 
 export interface AkanNativeConfig {
     app: {
@@ -12,6 +12,7 @@ export interface AkanNativeConfig {
         fileName?: string;
         version: string;
         build?: number;
+        locales?: string[];
     };
     web: {
         dir: string;
@@ -219,6 +220,7 @@ export interface BuildResult {
     durationMs: number;
     signing?: IosSigningResult;
     licenses?: string;
+    symbols?: string;
 }
 
 export interface BuildTargets {

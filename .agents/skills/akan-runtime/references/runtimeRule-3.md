@@ -60,7 +60,7 @@ const config: AppConfig = {
   `build-android`, `build-desktop`), `dev/<platform>` (the dev builds `start-*` run), `updates` (what
   `publish-update` signs and `pack-update` packs), `web` (the bundle the app loads) and `bin`. It sits outside
   `dist/apps/<app>`, which every `akan build` empties, so a signed release waiting for upload survives the next
-  build; `akan start` leaves it alone too.
+  build; `akan start` leaves it alone too. A release build adds `symbols/`, which its crash reports are read with.
 - **`start-ios` / `start-android` / `start-desktop` run a dev build that loads its pages from `akan start`.** It has
   to be running — except for a desktop app that carries its server, which starts it when none of this checkout
   answers. `--release true` runs a release build of the app's own bundle instead. On macOS it opens the app as the
@@ -83,6 +83,7 @@ const config: AppConfig = {
   server, signed or not, first searches that server for every secret value of the workspace's server env files and
   refuses with the paths; an env file it cannot evaluate stops the release too, and a debug build is not searched.
   One line then names the identity and the service the app goes to.
+- **`release-ios` signs with what Xcode keeps**; `AKAN_NATIVE_IOS_IDENTITY` and `_PROFILE` choose among several.
 - **A macOS release for download is signed with a Developer ID and notarized.**
   `AKAN_NATIVE_MACOS_IDENTITY` names a keychain identity, or `AKAN_NATIVE_MACOS_CERTIFICATE` +
   `_CERTIFICATE_PASSWORD` a `.p12` the build imports into a keychain of its own (a CI runner);

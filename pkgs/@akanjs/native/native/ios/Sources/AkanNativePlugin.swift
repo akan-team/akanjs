@@ -183,6 +183,11 @@ enum AkanNativePresent {
             }
         }
     }
+
+    /// UIKit's own text for a button ("OK", "Cancel"), in the language it draws its controls in.
+    static func uikit(_ key: String) -> String {
+        Bundle(for: UIApplication.self).localizedString(forKey: key, value: key, table: nil)
+    }
 }
 
 /// What the shell offers to a plugin.

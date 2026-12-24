@@ -11,7 +11,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import java.util.Calendar
 import org.json.JSONObject
 
 /**
@@ -30,8 +29,9 @@ import org.json.JSONObject
  *   the lead time, capped at one hour (dumpsys alarm on the API 37 emulator): a reminder set 20 s
  *   ahead came 15 s late, a minute repeat up to 45 s late.
  * - Repeats are chains of one-shot alarms: each delivery arms the next occurrence, so they can be
- *   exact, getPending knows the next time, and day/week keep the local time across DST. Capacitor
- *   and Tauri use setRepeating(RTC, ...), which is always inexact (LocalNotificationManager.java:357).
+ *   exact, getPending knows the next time, and day/week keep the local time across DST and time zones
+ *   (ReminderSeries). Capacitor and Tauri use setRepeating(RTC, ...), which is always inexact
+ *   (LocalNotificationManager.java:357).
  * - Framework Notification.Builder (no NotificationCompat). The APK has no resources, so the small
  *   icon is a framework drawable (ic_popup_reminder); Capacitor falls back to ic_dialog_info.
  */
@@ -65,9 +65,20 @@ internal object LocalNotifications {
         val channelId: String?,
         /** JSON object text. */
         val data: String?,
+        /** A day or week repeat's local time (ReminderSeries). An item stored before it was kept gets the one of its next delivery. */
+        val clock: Long? = ReminderSeries.clockFor(at, every),
     ) {
+        private fun series(every: String) = ReminderSeries(at, every, clock)
+
+        /** After its delivery: the item at its next one, or null for a one-shot. */
+        fun afterDelivery(now: Long): Item? = every?.let { copy(at = series(it).afterDelivery(now)) }
+
+        /** The item at its next delivery in the zone and by the clock the device has now. */
+        fun stillDue(now: Long): Item = if (every == null) this else copy(at = series(every).stillDue(now))
+
         fun json(): JSONObject = JSONObject().put("id", id).put("title", title).put("body", body).put("at", at).apply {
             if (every != null) put("every", every)
+            if (clock != null) put("clock", clock)
             if (channelId != null) put("channelId", channelId)
             if (data != null) put("data", JSONObject(data))
         }
@@ -78,15 +89,18 @@ internal object LocalNotifications {
         }
 
         companion object {
-            fun from(json: JSONObject): Item = Item(
-                id = json.getInt("id"),
-                title = json.getString("title"),
-                body = json.optString("body", ""),
-                at = json.getLong("at"),
-                every = json.optString("every").ifEmpty { null },
-                channelId = json.optString("channelId").ifEmpty { null },
-                data = json.optJSONObject("data")?.toString(),
-            )
+            fun from(json: JSONObject): Item {
+                val item = Item(
+                    id = json.getInt("id"),
+                    title = json.getString("title"),
+                    body = json.optString("body", ""),
+                    at = json.getLong("at"),
+                    every = json.optString("every").ifEmpty { null },
+                    channelId = json.optString("channelId").ifEmpty { null },
+                    data = json.optJSONObject("data")?.toString(),
+                )
+                return if (json.has("clock")) item.copy(clock = json.getLong("clock")) else item
+            }
         }
     }
 
@@ -129,13 +143,9 @@ internal object LocalNotifications {
         val now = System.currentTimeMillis()
         if (item.at > now + 1000) return arm(context, item) // a stale alarm of an item scheduled again for later
         post(context, item)
-        if (item.every == null) {
-            forget(context, id)
-        } else {
-            val next = item.copy(at = nextOccurrence(item.at, item.every, now))
-            save(context, next)
-            arm(context, next)
-        }
+        val next = item.afterDelivery(now) ?: return forget(context, id)
+        save(context, next)
+        arm(context, next)
     }
 
     /**
@@ -148,7 +158,8 @@ internal object LocalNotifications {
         for (item in pending(context)) {
             when {
                 item.every != null -> {
-                    val next = if (item.at > now) item else item.copy(at = nextOccurrence(item.at, item.every, now)).also { save(context, it) }
+                    val next = item.stillDue(now)
+                    save(context, next)
                     arm(context, next)
                 }
                 item.at > now -> arm(context, item)
@@ -157,6 +168,20 @@ internal object LocalNotifications {
                     post(context, item)
                 }
             }
+        }
+    }
+
+    /**
+     * The device's time zone or clock changed: a repeat goes to its next delivery there. One that is due
+     * already is left to its alarm, which the system may still be holding back (setAndAllowWhileIdle).
+     */
+    fun follow(context: Context) {
+        val now = System.currentTimeMillis()
+        for (item in pending(context)) {
+            if (item.every == null || item.at <= now) continue
+            val next = item.stillDue(now)
+            save(context, next)
+            arm(context, next)
         }
     }
 
@@ -187,24 +212,6 @@ internal object LocalNotifications {
         val pi = alarmIntent(context, id, PendingIntent.FLAG_NO_CREATE) ?: return
         context.getSystemService(AlarmManager::class.java)?.cancel(pi)
         pi.cancel()
-    }
-
-    /** Minute and hour are fixed lengths; day and week keep the local time of day (schedule.ts addInterval). */
-    fun nextOccurrence(at: Long, every: String, after: Long): Long {
-        if (at > after) return at
-        val fixed = when (every) {
-            "minute" -> 60_000L
-            "hour" -> 3_600_000L
-            else -> 0L
-        }
-        if (fixed > 0) return at + ((after - at) / fixed + 1) * fixed
-        val days = if (every == "week") 7 else 1
-        val start = Calendar.getInstance().apply { timeInMillis = at }
-        var k = maxOf(1L, (after - at) / (days * 86_400_000L)).toInt()
-        fun nth(n: Int): Long = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, n * days) }.timeInMillis
-        while (k > 1 && nth(k - 1) > after) k--
-        while (nth(k) <= after) k++
-        return nth(k)
     }
 
     // ------------------------------------------------------------ notifications

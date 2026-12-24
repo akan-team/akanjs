@@ -37,6 +37,7 @@ import {
   swiftRegistry,
   writePluginBindings,
 } from "../lib/native-plugins.ts";
+import { languagePlist } from "../lib/nativeconfig.ts";
 import { writeAppPayload } from "../lib/payload.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
@@ -45,8 +46,10 @@ import { privacyApiProblems, privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { validIdentities } from "../lib/signing.ts";
+import { stripSwift, symbolsFolder } from "../lib/symbols.ts";
 import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
+import { WIDGET_EXTENSION } from "../lib/widgets.ts";
 import {
   ensureSimulator,
   phoneDevice,
@@ -55,7 +58,13 @@ import {
   physicalIosDevices,
   simulatorDevice,
 } from "./ios-devices.ts";
-import { appIosEntitlements, appWidgetEntries, embedWidgetExtension, signWidgetExtension } from "./ios-widgets.ts";
+import {
+  appIosEntitlements,
+  appWidgetEntries,
+  embedWidgetExtension,
+  signWidgetExtension,
+  widgetCheckSources,
+} from "./ios-widgets.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
 export const IOS_MIN = "18.4";
@@ -163,6 +172,8 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   rmSync(appPath, { recursive: true, force: true });
   mkdirSync(appPath, { recursive: true });
   copyFileSync(exe, join(appPath, module));
+  const symbols = release ? symbolsFolder(ctx, targetDir) : null;
+  if (symbols) cpSync(`${exe}.dSYM`, join(symbols, `${module}.app.dSYM`), { recursive: true });
   for (const name of readdirSync(assets.dir))
     if (name !== "partial.plist") copyFileSync(join(assets.dir, name), join(appPath, name));
   writeAppPayload(ctx, "ios", { root: appPath, data: appPath });
@@ -194,7 +205,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const privacyProblems = privacySources.flatMap(privacyApiProblems);
   if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
   writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
-  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base };
+  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base, symbols };
   const appex = await embedWidgetExtension(embed);
   if (!device) {
     await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
@@ -254,7 +265,8 @@ async function compileShell(
     "-parse-as-library",
     "-module-name",
     module,
-    ...(release ? ["-Osize", "-whole-module-optimization"] : ["-Onone", "-g"]),
+    "-g",
+    ...(release ? ["-Osize", "-whole-module-optimization"] : ["-Onone"]),
     // Optional parts of the shell, compiled only when used (architecture review stage 6).
     ...shellFeatureFlags({
       dev: ctx.dev,
@@ -270,7 +282,10 @@ async function compileShell(
   const stamp = join(obj, "swift.sha256");
   if (!existsSync(exe) || !existsSync(stamp) || readFileSync(stamp, "utf8") !== fingerprint) {
     log.step(`swiftc: ${sources.length} files`);
-    await execOrThrow(["xcrun", "-sdk", platformName, "swiftc", ...flags, ...sources, "-o", exe], { echo: false });
+    //? With `-g` a whole-module compile leaves the module's own files in the folder it runs in.
+    const command = ["xcrun", "-sdk", platformName, "swiftc", ...flags, ...sources, "-o", exe];
+    await execOrThrow(command, { echo: false, cwd: obj });
+    if (release) await stripSwift(exe);
     writeFileSync(stamp, fingerprint);
   } else {
     log.info(dim("swift: unchanged, reusing the executable"));
@@ -278,7 +293,7 @@ async function compileShell(
   return { exe, sdk, target };
 }
 
-async function iosAppInfo(
+export async function iosAppInfo(
   ctx: BuildContext,
   module: string,
   device: boolean,
@@ -291,7 +306,7 @@ async function iosAppInfo(
   // The launch screen names assets in Assets.car; the shell covers the WebView with the same
   // picture until the first page load (AkanNativeViewController splash).
   return {
-    CFBundleDevelopmentRegion: "en",
+    ...languagePlist(config.app.locales),
     CFBundleExecutable: module,
     CFBundleIdentifier: iosAppId(ctx),
     CFBundleName: module,
@@ -377,7 +392,8 @@ async function signForDevice(
   const signing = ctx.ios?.signing;
   const distribution = signing?.distribution ?? "app-store";
   const kinds: ProfileKind[] = release ? [distribution] : ["development"];
-  const profilePath = signing?.provisioningProfile;
+  const fromApp = (file: string | undefined) => (file ? resolve(ctx.project.appDir, file) : undefined);
+  const profilePath = fromApp(signing?.provisioningProfile);
   if (profilePath && !existsSync(profilePath)) throw new SigningError(`provisioning profile ${profilePath} not found`);
   const entitlementsFor = (profile: ProvisioningProfile): Record<string, PlistValue> => {
     const requested: Record<string, PlistValue> = {
@@ -414,7 +430,7 @@ async function signForDevice(
   const entitlements = join(gen, "Entitlements.device.plist");
   writeFileSync(entitlements, toPlist(requested));
   copyFileSync(profile.path, join(appPath, "embedded.mobileprovision"));
-  const widgetsProfile = signing?.widgetsProvisioningProfile;
+  const widgetsProfile = fromApp(signing?.widgetsProvisioningProfile);
   if (appex)
     await signWidgetExtension({
       ctx,
@@ -643,10 +659,12 @@ export async function launchIos(
 }
 
 /**
- * `akan-native plugin compile ios`: typechecks the shell, these plugins and their generated bindings with
- * a registry of just them, in a fresh temporary folder (so several checks can run at once).
+ * `akan-native plugin compile ios`: compiles the shell, these plugins and their generated bindings with a registry of
+ * just them, and the widget extension when one of them draws there, in a fresh temporary folder (so several checks can
+ * run at once). As far as SIL, where the compiler finds a missing return and what `-typecheck` lets through; nothing is
+ * linked.
  */
-export async function typecheckIosPlugins(plugins: NativePlugin<IosManifest>[], appDir: string): Promise<ExecResult> {
+export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], appDir: string): Promise<ExecResult> {
   const dir = mkdtempSync(join(tmpdir(), "akan-native-compile-ios-"));
   try {
     writeFileSync(join(dir, "AkanNativeGeneratedPlugins.swift"), swiftRegistry(plugins));
@@ -655,31 +673,42 @@ export async function typecheckIosPlugins(plugins: NativePlugin<IosManifest>[], 
     const sdk = (
       await execOrThrow(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], { echo: false })
     ).stdout.trim();
-    return await exec(
-      [
-        "xcrun",
-        "-sdk",
-        "iphonesimulator",
-        "swiftc",
-        "-typecheck",
-        "-target",
-        `arm64-apple-ios${IOS_MIN}-simulator`,
-        "-sdk",
-        sdk,
-        "-swift-version",
-        "6",
-        "-parse-as-library",
-        "-module-name",
-        "AkanNativeCheck",
-        ...shellFeatureFlags({ dev: true, updates: true }),
-        ...[...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort(),
-        ...plugins.flatMap((p) => p.sources),
-        join(dir, "AkanNativeGeneratedPlugins.swift"),
-        join(dir, "AkanNativeVectorData.swift"),
-        ...bindings,
-      ],
-      { echo: false },
-    );
+    const compile = (module: string, args: string[]) =>
+      exec(
+        [
+          "xcrun",
+          "-sdk",
+          "iphonesimulator",
+          "swiftc",
+          "-emit-sil",
+          "-o",
+          "/dev/null",
+          "-whole-module-optimization",
+          "-target",
+          `arm64-apple-ios${IOS_MIN}-simulator`,
+          "-sdk",
+          sdk,
+          "-swift-version",
+          "6",
+          "-parse-as-library",
+          "-module-name",
+          module,
+          ...args,
+        ],
+        { echo: false },
+      );
+    const shell = await compile("AkanNativeCheck", [
+      ...shellFeatureFlags({ dev: true, updates: true }),
+      ...[...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort(),
+      ...plugins.flatMap((p) => p.sources),
+      join(dir, "AkanNativeGeneratedPlugins.swift"),
+      join(dir, "AkanNativeVectorData.swift"),
+      ...bindings,
+    ]);
+    const drawsWidgets = plugins.some(({ plugin }) => ["widget", "live-activity"].includes(plugin.manifest.id));
+    if (shell.code !== 0 || !drawsWidgets) return shell;
+    const extension = await compile(WIDGET_EXTENSION.module, ["-application-extension", ...widgetCheckSources(dir)]);
+    return { ...extension, stderr: `${shell.stderr}${extension.stderr}` };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
