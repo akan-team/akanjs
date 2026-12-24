@@ -1592,7 +1592,7 @@ Export
 
 - capitalize, lowerlize: Changes the case of the first character only.
 
-- formatPhone, isPhoneNumber: Adds dashes to a Korean phone number and checks the dashed form.
+- formatPhone, isPhoneNumber: Adds dashes to a Korean phone number, and checks it or another country's.
 
 - isEmail: Checks that a string looks like an email address.
 
@@ -4910,7 +4910,7 @@ Let's understand the new schema additions:
 
 An enum defining how the customer wants their order - for here, take out, or delivery
 
-Customer's phone number for pickup notifications. isPhoneNumber accepts a Korean mobile number in the form 010-0000-0000, the same shape as the field placeholder. field.hidden stores it and lets server code read it, but every response sends null, because anyone can read an order
+Customer's phone number for pickup notifications. isPhoneNumber accepts a Korean number with its dashes, like the field placeholder, or another country's with its code, like +1 415 555 2671. field.hidden stores it and lets server code read it, but every response sends null, because anyone can read an order
 
 Updated to include serveType for display in order lists and dashboards
 

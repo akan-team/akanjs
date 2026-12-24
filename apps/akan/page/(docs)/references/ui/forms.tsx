@@ -229,15 +229,15 @@ export default page()
           },
           {
             name: "Field.Phone",
-            type: "{ value: string | null, minlength? = 0, maxlength? = 13, inputStyleType? }",
+            type: "{ value: string | null, minlength? = 0, maxlength? = 24, inputStyleType? }",
             desc: l.trans({
-              en: "Text that must be a phone number. The default `transform` formats it with dashes.",
-              ko: "전화번호여야 하는 텍스트입니다. 기본 `transform`이 하이픈을 넣어 형식을 맞춥니다.",
+              en: "A Korean number, or any country's behind `+`. The default `transform` puts a Korean one's dashes in.",
+              ko: "한국 번호, 또는 `+`로 시작하는 다른 나라 번호입니다. 기본 `transform`이 한국 번호에 하이픈을 넣습니다.",
             }),
           },
           {
             name: "Field.Password",
-            type: "{ value, confirmValue?, onChangeConfirm?, showConfirm?, minlength? = 8, maxlength? = 20, inputStyleType? }",
+            type: "{ value, confirmValue?, onChangeConfirm?, showConfirm?, minlength? = 8, maxlength? = 128, inputStyleType? }",
             desc: l.trans({
               en: "Masked text with a show/hide eye. `showConfirm` adds a second box that must match.",
               ko: "가려진 텍스트이며, 눈 아이콘으로 보이기를 켜고 끕니다. `showConfirm`을 켜면 값이 같아야 하는 확인 칸이 붙습니다.",
@@ -247,8 +247,8 @@ export default page()
             name: "Field.Number",
             type: "{ value: number | null, min?, max?, unit?, formatter?, parser? }",
             desc: l.trans({
-              en: "One number. `unit` shows in the label; `formatter` / `parser` convert the digits shown.",
-              ko: "숫자 하나입니다. `unit`은 라벨에 표시되고, `formatter` / `parser`가 화면에 보이는 숫자를 변환합니다.",
+              en: "One number. `unit` shows in the label; `min={0}` opens a phone's number keypad.",
+              ko: "숫자 하나입니다. `unit`은 라벨에 표시되고, `min={0}`을 주면 휴대폰에서 숫자 키패드가 열립니다.",
             }),
           },
           {
@@ -263,8 +263,8 @@ export default page()
             name: "Field.Date",
             type: "{ value: Dayjs | null, min?, max?, showTime? }",
             desc: l.trans({
-              en: "One date on the browser's native input. `showTime` adds the time of day.",
-              ko: "브라우저 네이티브 입력으로 받는 날짜 하나입니다. `showTime`을 켜면 시각까지 받습니다.",
+              en: "One date on the browser's native input. `showTime` adds the time; a `nullable` one can be emptied.",
+              ko: "브라우저 네이티브 입력으로 받는 날짜 하나입니다. `showTime`을 켜면 시각까지 받고, `nullable`이면 비울 수 있습니다.",
             }),
           },
           {
@@ -387,6 +387,46 @@ export default page()
                 직접 만든 컨트롤도 <code>{"useControlName({})"}</code>를 펼쳐 넣으면 같습니다. 라벨을 그리지 않는
                 곳에서는 필드나 단독 컨트롤에 <code>aria-label</code>을 주세요. <code>_overrides.tsx</code>에서 바꾼
                 슬롯은 이 이름을 <code>aria-*</code> prop으로 받으니 엘리먼트에 그대로 넣으면 됩니다.
+              </>
+            ),
+          }),
+          l.trans({
+            en: (
+              <>
+                <strong>Autofill and the keyboard.</strong> <code>Text</code>, <code>TextArea</code>, <code>Email</code>
+                , <code>Phone</code>, <code>Password</code> and <code>Number</code> hand <code>autoComplete</code>,{" "}
+                <code>name</code>, <code>inputMode</code> and <code>enterKeyHint</code> on to the input. Say{" "}
+                <code>autoComplete="new-password"</code> or <code>"one-time-code"</code> where it is one;{" "}
+                <code>Email</code> and <code>Phone</code> say theirs. An iPhone's number keypad has no minus, so a{" "}
+                <code>Number</code> opens it only with a <code>min</code> of 0 or more.
+              </>
+            ),
+            ko: (
+              <>
+                <strong>자동 완성과 키보드.</strong> <code>Text</code>, <code>TextArea</code>, <code>Email</code>,{" "}
+                <code>Phone</code>, <code>Password</code>, <code>Number</code>는 <code>autoComplete</code>,{" "}
+                <code>name</code>, <code>inputMode</code>, <code>enterKeyHint</code>를 input에 넘깁니다. 해당하는 칸에는{" "}
+                <code>autoComplete="new-password"</code>나 <code>"one-time-code"</code>를 적어 주세요.{" "}
+                <code>Email</code>과 <code>Phone</code>은 이미 적혀 있습니다. 아이폰 숫자 키패드에는 마이너스가 없어서,{" "}
+                <code>Number</code>는 <code>min</code>이 0 이상일 때만 키패드를 엽니다.
+              </>
+            ),
+          }),
+          l.trans({
+            en: (
+              <>
+                <strong>What a number and a date field hold.</strong> The text stays as typed until the person leaves,
+                and <code>1,000</code> is 1000. A decimal comma is read where the page's language or the browser writes
+                one. A text that is no number holds <code>NaN</code> and shows a message; a half-typed date is dropped.
+                An emptied <code>nullable</code> field hands over <code>null</code>.
+              </>
+            ),
+            ko: (
+              <>
+                <strong>숫자·날짜 필드가 갖는 값.</strong> 칸을 떠날 때까지 글자는 친 그대로 남습니다.{" "}
+                <code>1,000</code>은 1000이고, 소수점을 쉼표로 쓰는 언어의 페이지나 브라우저에서는 쉼표를 소수점으로
+                읽습니다. 숫자가 아닌 글자는 <code>NaN</code>과 함께 안내를 띄우고, 치다 만 날짜는 버립니다.{" "}
+                <code>nullable</code> 필드를 비우면 <code>null</code>을 넘깁니다.
               </>
             ),
           }),
@@ -594,8 +634,8 @@ export const General = ({ className }: GeneralProps) => {
             name: "Input.Number",
             type: "{ value: number | null, onChange, formatter?, parser? }",
             desc: l.trans({
-              en: "A number or `null`. `formatter` / `parser` convert the text shown.",
-              ko: "숫자 또는 `null`을 받습니다. `formatter` / `parser`가 화면에 보이는 글자를 변환합니다.",
+              en: "A number, `null` once emptied. `formatter` / `parser` convert the text shown.",
+              ko: "숫자를 받고, 비우면 `null`입니다. `formatter` / `parser`가 화면에 보이는 글자를 변환합니다.",
             }),
           },
           {
@@ -1073,8 +1113,8 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
       {
         name: "DatePicker",
         desc: l.trans({
-          en: "A date on the browser's own `<input type=\"date\">`, so the calendar, locale and touch keyboard are the platform's. The browser enforces `min` and `max`. A native field cannot grey out single days, so a pick that `disabledDate` rejects is refused with a warning toast.",
-          ko: '브라우저 자체의 `<input type="date">`로 받는 날짜라, 달력·로케일·터치 키보드가 모두 플랫폼의 것입니다. `min`과 `max`는 브라우저가 지킵니다. 네이티브 필드는 특정 날짜만 흐리게 만들 수 없으므로, `disabledDate`에 걸린 선택은 경고 토스트와 함께 거절됩니다.',
+          en: "A date on the browser's own `<input type=\"date\">`, so the calendar, locale and touch keyboard are the platform's. A native field cannot grey out single days, so a date that `disabledDate` rejects, or one typed outside `min` and `max`, is refused with a warning toast.",
+          ko: '브라우저 자체의 `<input type="date">`로 받는 날짜라, 달력·로케일·터치 키보드가 모두 플랫폼의 것입니다. 네이티브 필드는 특정 날짜만 흐리게 만들 수 없으므로, `disabledDate`에 걸린 날짜나 `min`, `max` 밖으로 친 날짜는 경고 토스트와 함께 거절됩니다.',
         }),
         props: [
           {
@@ -1085,7 +1125,10 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
           {
             name: "onChange",
             type: "(value: Dayjs | null) => void",
-            desc: l.trans({ en: "Receives the next value.", ko: "바뀐 값을 받습니다." }),
+            desc: l.trans({
+              en: "Receives the next value, `null` once the field is emptied.",
+              ko: "바뀐 값을 받습니다. 칸을 비우면 `null`입니다.",
+            }),
           },
           {
             name: "showTime",
@@ -1099,8 +1142,8 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
             name: "min / max",
             type: "Dayjs | null",
             desc: l.trans({
-              en: "The earliest and latest values the browser lets you pick.",
-              ko: "고를 수 있는 가장 이른 값과 가장 늦은 값이며, 브라우저가 지킵니다.",
+              en: "The earliest and latest values, picked or typed.",
+              ko: "고르거나 칠 수 있는 가장 이른 값과 가장 늦은 값입니다.",
             }),
           },
           {
@@ -1115,8 +1158,8 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
             name: "defaultValue",
             type: "Dayjs",
             desc: l.trans({
-              en: "Sent through `onChange` on mount, and again whenever it changes.",
-              ko: "피커가 마운트될 때, 그리고 이 값이 바뀔 때마다 `onChange`로 보내집니다.",
+              en: "Sent through `onChange` once, when the picker first has it and holds no date.",
+              ko: "피커에 날짜가 없으면, 이 값이 처음 주어졌을 때 한 번 `onChange`로 보내집니다.",
             }),
           },
           {

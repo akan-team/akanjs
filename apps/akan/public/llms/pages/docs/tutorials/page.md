@@ -29,7 +29,7 @@ Let's understand the new schema additions:
 
 An enum defining how the customer wants their order - for here, take out, or delivery
 
-Customer's phone number for pickup notifications. isPhoneNumber accepts a Korean mobile number in the form 010-0000-0000, the same shape as the field placeholder. field.hidden stores it and lets server code read it, but every response sends null, because anyone can read an order
+Customer's phone number for pickup notifications. isPhoneNumber accepts a Korean number with its dashes, like the field placeholder, or another country's with its code, like +1 415 555 2671. field.hidden stores it and lets server code read it, but every response sends null, because anyone can read an order
 
 Updated to include serveType for display in order lists and dashboards
 
@@ -87,7 +87,7 @@ Large, touch-friendly buttons for selecting a single option (size)
 
 Allows selecting multiple options (toppings) with visual feedback
 
-Phone number input with formatting and validation. It accepts a Korean mobile number, 010-0000-0000
+Phone number input with formatting and validation. It accepts a Korean number, 010-0000-0000, or another country's behind + and its code
 
 In the next tutorial, we'll use a Scalar - a value object embedded in a model - to track ice cream stock, so the shop knows when it is about to run out.
 

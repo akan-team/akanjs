@@ -92,15 +92,15 @@ Related pages
 
   - Field.Email ({ value: string | null, maxlength? = 80, inputStyleType? }): Text that must be a valid email address.
 
-  - Field.Phone ({ value: string | null, minlength? = 0, maxlength? = 13, inputStyleType? }): Text that must be a phone number. The default `transform` formats it with dashes.
+  - Field.Phone ({ value: string | null, minlength? = 0, maxlength? = 24, inputStyleType? }): A Korean number, or any country's behind `+`. The default `transform` puts a Korean one's dashes in.
 
-  - Field.Password ({ value, confirmValue?, onChangeConfirm?, showConfirm?, minlength? = 8, maxlength? = 20, inputStyleType? }): Masked text with a show/hide eye. `showConfirm` adds a second box that must match.
+  - Field.Password ({ value, confirmValue?, onChangeConfirm?, showConfirm?, minlength? = 8, maxlength? = 128, inputStyleType? }): Masked text with a show/hide eye. `showConfirm` adds a second box that must match.
 
-  - Field.Number ({ value: number | null, min?, max?, unit?, formatter?, parser? }): One number. `unit` shows in the label; `formatter` / `parser` convert the digits shown.
+  - Field.Number ({ value: number | null, min?, max?, unit?, formatter?, parser? }): One number. `unit` shows in the label; `min={0}` opens a phone's number keypad.
 
   - Field.DoubleNumber ({ value: [number, number] | null, min?, max?, separator? }): Two numbers in one row, such as a range, a ratio or a coordinate. `min` / `max` are pairs too.
 
-  - Field.Date ({ value: Dayjs | null, min?, max?, showTime? }): One date on the browser's native input. `showTime` adds the time of day.
+  - Field.Date ({ value: Dayjs | null, min?, max?, showTime? }): One date on the browser's native input. `showTime` adds the time; a `nullable` one can be emptied.
 
   - Field.DateRange ({ from, to, onChangeFrom, onChangeTo, onChange?, min?, max?, showTime? }): Two ends of a range. `onChange(from, to)` fires only once both ends are set.
 
@@ -127,6 +127,10 @@ Related pages
   - **Shared props.** Most members take `value` / `onChange`, `label` / `desc`, `nullable`, `disabled`, `placeholder`, `transform`, `validate` and `className` / `labelClassName` / `inputClassName`.
 
   - **Names for a screen reader.** The `label` names whatever control is drawn in the field, one of your own too once it spreads `useControlName({})`. Where no label is drawn, give the field or the bare control an `aria-label`. A slot replaced in `_overrides.tsx` gets the name as `aria-*` props to put on its element.
+
+  - **Autofill and the keyboard.** `Text`, `TextArea`, `Email`, `Phone`, `Password` and `Number` hand `autoComplete`, `name`, `inputMode` and `enterKeyHint` on to the input. Say `autoComplete="new-password"` or `"one-time-code"` where it is one; `Email` and `Phone` say theirs. An iPhone's number keypad has no minus, so a `Number` opens it only with a `min` of 0 or more.
+
+  - **What a number and a date field hold.** The text stays as typed until the person leaves, and `1,000` is 1000. A decimal comma is read where the page's language or the browser writes one. A text that is no number holds `NaN` and shows a message; a half-typed date is dropped. An emptied `nullable` field hands over `null`.
 
   - **Minimum length.** `Text`, `TextArea`, `Email` and `Password` flag input shorter than `minlength`: 2 by default, 8 for `Password`, 0 when `nullable`. Lower it for short values such as initials.
 
@@ -158,7 +162,7 @@ Related pages
 
   - Input.TextArea / Password / Email ({ value: string, validate, onChange? }): The same contract, with `validate` required. `Email` also rejects a malformed address.
 
-  - Input.Number ({ value: number | null, onChange, formatter?, parser? }): A number or `null`. `formatter` / `parser` convert the text shown.
+  - Input.Number ({ value: number | null, onChange, formatter?, parser? }): A number, `null` once emptied. `formatter` / `parser` convert the text shown.
 
   - Input.Checkbox ({ checked, onChange: (checked, event) => void }): A native checkbox tinted with the primary color.
 
@@ -242,19 +246,19 @@ Related pages
 
   - **No agent tool.** For a model field, use `Field.ToggleSelect` / `Field.MultiToggleSelect`: they add the label row and publish the setter.
 
-- DatePicker: A date on the browser's own `<input type="date">`, so the calendar, locale and touch keyboard are the platform's. The browser enforces `min` and `max`. A native field cannot grey out single days, so a pick that `disabledDate` rejects is refused with a warning toast.
+- DatePicker: A date on the browser's own `<input type="date">`, so the calendar, locale and touch keyboard are the platform's. A native field cannot grey out single days, so a date that `disabledDate` rejects, or one typed outside `min` and `max`, is refused with a warning toast.
 
   - value (Dayjs | null): The current value.
 
-  - onChange ((value: Dayjs | null) => void): Receives the next value.
+  - onChange ((value: Dayjs | null) => void): Receives the next value, `null` once the field is emptied.
 
   - showTime (boolean): Switches the native input to `datetime-local`.
 
-  - min / max (Dayjs | null): The earliest and latest values the browser lets you pick.
+  - min / max (Dayjs | null): The earliest and latest values, picked or typed.
 
   - disabledDate ((date: Dayjs) => boolean | null | undefined): Returns `true` for a date to refuse. It is checked on pick, not greyed out.
 
-  - defaultValue (Dayjs): Sent through `onChange` on mount, and again whenever it changes.
+  - defaultValue (Dayjs): Sent through `onChange` once, when the picker first has it and holds no date.
 
   - DatePicker.RangePicker ({ value: [Dayjs | null, Dayjs | null], onChange, showTime?, disabledDate? }): Both ends as one tuple; an empty other end is filled with now. Slot `DatePickerRangePicker`.
 

@@ -12,16 +12,36 @@ interface SelectKeyState {
   searchable?: boolean;
   isOpen: boolean;
   activeIdx: number;
+  /** The row the keys begin at: the chosen one, else the first that is an option. */
+  startIdx: number;
+  hasChosen: boolean;
+  multiple?: boolean;
   rowCount: number;
   setIsOpen: (isOpen: boolean) => void;
   setActiveIdx: (idx: number) => void;
   close: () => void;
   commit: (idx: number) => void;
+  /** The row the letters typed so far name; `null` where `key` is none of them. */
+  findTyped: (key: string) => number | null;
 }
 
 const handleSelectKey = (
   e: KeyboardEvent<HTMLDivElement>,
-  { disabled, searchable, isOpen, activeIdx, rowCount, setIsOpen, setActiveIdx, close, commit }: SelectKeyState,
+  {
+    disabled,
+    searchable,
+    isOpen,
+    activeIdx,
+    startIdx,
+    hasChosen,
+    multiple,
+    rowCount,
+    setIsOpen,
+    setActiveIdx,
+    close,
+    commit,
+    findTyped,
+  }: SelectKeyState,
 ) => {
   if (disabled || e.nativeEvent.isComposing) return;
   if (e.key === "Tab") {
@@ -38,8 +58,9 @@ const handleSelectKey = (
     e.preventDefault();
     if (!isOpen) {
       setIsOpen(true);
-      setActiveIdx(e.key === "ArrowUp" ? rowCount - 1 : 0);
-    } else if (rowCount) setActiveIdx(clamp(activeIdx + (e.key === "ArrowDown" ? 1 : -1), 0, rowCount - 1));
+      setActiveIdx(e.key === "ArrowUp" && !hasChosen ? rowCount - 1 : startIdx);
+    } else if (activeIdx < 0) setActiveIdx(startIdx);
+    else if (rowCount) setActiveIdx(clamp(activeIdx + (e.key === "ArrowDown" ? 1 : -1), 0, rowCount - 1));
     return;
   }
   if (e.key === "Home" || e.key === "End") {
@@ -48,13 +69,41 @@ const handleSelectKey = (
     setActiveIdx(e.key === "Home" ? 0 : rowCount - 1);
     return;
   }
+  const typedIdx = searchable || e.ctrlKey || e.metaKey || e.altKey ? null : findTyped(e.key);
+  if (typedIdx !== null) {
+    e.preventDefault();
+    if (typedIdx < 0) return;
+    setIsOpen(true);
+    setActiveIdx(typedIdx);
+    return;
+  }
   // Space commits only where it is not text: a searchable field has to be able to type one.
   if (!isEnterPress(e) && !(e.key === " " && !searchable)) return;
   e.preventDefault();
   if (!isOpen) {
     setIsOpen(true);
-    setActiveIdx(0);
+    //? A second Enter picks the active row, which of several chosen ones takes one away.
+    setActiveIdx(multiple ? -1 : startIdx);
   } else commit(activeIdx);
+};
+
+const TYPED_PAUSE_MS = 700;
+const CLOSE_MS = 200;
+
+/** Letters typed one after another name an option by how it begins, and one letter again and again walks all it begins. */
+const useTypedOption = <T>(rows: (LabelOption<T> | null)[], fromIdx: number) => {
+  const typed = useRef({ text: "", at: 0 });
+  return (key: string) => {
+    const now = Date.now();
+    const before = now - typed.current.at < TYPED_PAUSE_MS ? typed.current.text : "";
+    if (key.length !== 1 || (key === " " && !before)) return null;
+    const text = before + key.toLowerCase();
+    typed.current = { text, at: now };
+    const isRepeated = [...text].every((letter) => letter === text[0]);
+    const prefix = isRepeated ? text.slice(0, 1) : text;
+    const order = rows.map((_, step) => (Math.max(fromIdx, 0) + step + (isRepeated ? 1 : 0)) % rows.length);
+    return order.find((idx) => rows[idx]?.label.toString().toLowerCase().startsWith(prefix)) ?? -1;
+  };
 };
 
 const useSelectSearch = <T>(labeledOptions: LabelOption<T>[], onSearch?: (text: string) => void) => {
@@ -75,6 +124,48 @@ const useSelectSearch = <T>(labeledOptions: LabelOption<T>[], onSearch?: (text: 
     debouncedOnSearch(text);
   };
   return { searchText, searchOptions, resetSearch, onSearchText };
+};
+
+interface SelectRowsOptions<T> {
+  searchOptions: LabelOption<T>[];
+  isSearched: boolean;
+  nullable?: boolean;
+  selectedValues: T[];
+  hasSelection: boolean;
+}
+const useSelectRows = <T>({
+  searchOptions,
+  isSearched,
+  nullable,
+  selectedValues,
+  hasSelection,
+}: SelectRowsOptions<T>) => {
+  // `null` is the clear row, walked by the keyboard like any option.
+  const rows: (LabelOption<T> | null)[] = useMemo(
+    () => (nullable ? [null, ...searchOptions] : searchOptions),
+    [nullable, searchOptions],
+  );
+  //? By value: options written inline are a new array on every render of the parent.
+  const rowValues = useMemo(() => JSON.stringify(rows.map((row) => row && row.value)), [rows]);
+  const chosenIdx = rows.findIndex((row) => (row ? selectedValues.includes(row.value) : !hasSelection));
+  const hasChosen = chosenIdx >= 0 && !isSearched;
+  return { rows, rowValues, chosenIdx, hasChosen, startIdx: hasChosen ? chosenIdx : rows.findIndex((row) => !!row) };
+};
+
+/** A list holds its rows while it is open or closing. Kept while closed, they were eight elements an option in the page. */
+const useDrawn = (isOpen: boolean) => {
+  const [isDrawn, setIsDrawn] = useState(false);
+  useEffect(() => {
+    if (isOpen) setIsDrawn(true);
+    if (isOpen || !isDrawn) return;
+    const timer = setTimeout(() => {
+      setIsDrawn(false);
+    }, CLOSE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [isOpen]);
+  return isOpen || isDrawn;
 };
 
 interface UseSelectOptions<T> {
@@ -120,13 +211,15 @@ export const useSelect = <T>({
   // Off the prop, not mirrored in state: a parent that refuses a change must keep its own value on screen.
   const selectedValues: T[] = multiple ? ((value as T[]) ?? []) : [value as T];
   const hasSelection = multiple ? selectedValues.length > 0 : value !== null && value !== undefined;
-  // `null` is the clear row, walked by the keyboard like any option.
-  const rows: (LabelOption<T> | null)[] = useMemo(
-    () => (nullable ? [null, ...searchOptions] : searchOptions),
-    [nullable, searchOptions],
-  );
-  //? By value: options written inline are a new array on every render of the parent.
-  const rowValues = useMemo(() => JSON.stringify(rows.map((row) => row && row.value)), [rows]);
+  const { rows, rowValues, chosenIdx, hasChosen, startIdx } = useSelectRows({
+    searchOptions,
+    isSearched: !!searchText,
+    nullable,
+    selectedValues,
+    hasSelection,
+  });
+  const findTyped = useTypedOption(rows, activeIdx < 0 ? startIdx : activeIdx);
+  const isDrawn = useDrawn(isOpen);
 
   const close = () => {
     setIsOpen(false);
@@ -161,7 +254,8 @@ export const useSelect = <T>({
   };
   const commit = (idx: number) => {
     const row = rows[idx];
-    if (row === undefined) close();
+    const isChosen = !multiple && idx === chosenIdx;
+    if (row === undefined || isChosen) close();
     else if (row === null) onClear();
     else onSelect(row.value);
   };
@@ -173,11 +267,15 @@ export const useSelect = <T>({
       searchable,
       isOpen,
       activeIdx,
+      startIdx,
+      hasChosen,
+      multiple,
       rowCount: rows.length,
       setIsOpen,
       setActiveIdx,
       close,
       commit,
+      findTyped,
     });
   };
 
@@ -198,13 +296,15 @@ export const useSelect = <T>({
     setActiveIdx(-1);
   }, [rowValues]);
 
+  const shownIdx = activeIdx < 0 && !multiple ? startIdx : activeIdx;
   useEffect(() => {
-    if (!isOpen || activeIdx < 0) return;
-    optionsRef.current?.querySelector<HTMLElement>(`[data-idx="${activeIdx}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [activeIdx, isOpen]);
+    if (!isOpen || shownIdx < 0) return;
+    optionsRef.current?.querySelector<HTMLElement>(`[data-idx="${shownIdx}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [shownIdx, isOpen]);
 
   return {
     isOpen,
+    isDrawn,
     setIsOpen,
     searchText,
     searchOptions,

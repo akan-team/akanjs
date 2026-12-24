@@ -21,6 +21,8 @@ interface SelectListboxProps<T> {
   optionsRef: RefObject<HTMLDivElement | null>;
   listId: string;
   isOpen: boolean;
+  /** Whether it holds its rows: while open, and while closing. */
+  isDrawn: boolean;
   multiple?: boolean;
   overlayLayerProps: ReturnType<typeof useOverlayLayerProps>;
   position: ReturnType<typeof useOverlayPosition>;
@@ -46,6 +48,7 @@ export const SelectListbox = <T,>({
   optionsRef,
   listId,
   isOpen,
+  isDrawn,
   multiple,
   overlayLayerProps,
   position,
@@ -94,7 +97,7 @@ export const SelectListbox = <T,>({
         selectorClassName,
       )}
     >
-      {rows.map((row, idx) => {
+      {(isDrawn ? rows : []).map((row, idx) => {
         const isSelected = row ? selected(row.value) : !hasSelection;
         return (
           <div key={idx} className="group">
@@ -134,7 +137,7 @@ export const SelectListbox = <T,>({
           </div>
         );
       })}
-      {hasOptions ? null : loading ? (
+      {hasOptions || !isDrawn ? null : loading ? (
         <div className="flex size-full items-center justify-center p-4">
           <LoadingSpin />
         </div>

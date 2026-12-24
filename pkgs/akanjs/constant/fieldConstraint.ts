@@ -1,4 +1,5 @@
 import { type Cls, Float, Int } from "akanjs/base";
+import { isEmailShape } from "../common/isEmail";
 import type { FieldPreset } from "./fieldInfo";
 
 export interface ConstrainedField {
@@ -26,13 +27,6 @@ export interface FieldValueSchema {
 
 const isNumeric = (field: ConstrainedField) => (field.modelRef as Cls) === Int || (field.modelRef as Cls) === Float;
 const isText = (field: ConstrainedField) => field.modelRef === String;
-const whitespace = /\s/;
-const isEmailShape = (value: string): boolean => {
-  const at = value.indexOf("@");
-  if (at < 1 || value.includes("@", at + 1) || whitespace.test(value)) return false;
-  const dot = value.indexOf(".", at + 2);
-  return dot !== -1 && dot < value.length - 1;
-};
 const isSet = (limit: number | undefined): limit is number => typeof limit === "number";
 const outside = (size: number, min: number | undefined, max: number | undefined, unit: string) => {
   if (isSet(min) && size < min) return `at least ${min}${unit}`;

@@ -75,19 +75,40 @@ describe("format and validation helpers", () => {
     expect(isEmail("not-an-email")).toBe(false);
     expect(isEmail(null)).toBe(false);
     expect(isEmail("first-last@mail.example-host.io")).toBe(true);
-    expect(isEmail("a@b.abcdefgh")).toBe(true);
-    expect(isEmail("a@b.abcdefghi")).toBe(false);
-    expect(isEmail("a@b.c")).toBe(false);
+    for (const real of ["first+tag@gmail.com", "o'brien@example.com", "x@example.photography", "a..b@docomo.example"])
+      expect([real, isEmail(real)]).toEqual([real, true]);
     expect(isEmail("a@b-co")).toBe(false);
-    expect(isEmail("a..b@example.com")).toBe(false);
-    expect(isEmail(".a@example.com")).toBe(false);
-    expect(isEmail("a@example..com")).toBe(false);
+    expect(isEmail("a@b@example.com")).toBe(false);
+    expect(isEmail("a b@example.com")).toBe(false);
+    for (const twoOrNone of [
+      "a<b@example.com>",
+      "a,b@example.com",
+      "a;b@example.com",
+      '"a"b@example.com',
+      "a:b@example.com",
+    ])
+      expect([twoOrNone, isEmail(twoOrNone)]).toEqual([twoOrNone, false]);
     expect(isEmail(`${"0".repeat(5000)}!`)).toBe(false);
     expect(isEmail(`0@${"0".repeat(5000)}!`)).toBe(false);
 
     expect(isPhoneNumber("010-1234-5678")).toBe(true);
     expect(isPhoneNumber("031-123-4567")).toBe(true);
     expect(isPhoneNumber("01012345678")).toBe(false);
+    const korean = ["02-123-4567", "02-1234-5678", "0505-123-4567", "0507-1234-5678", "070-1234-5678"];
+    const abroad = ["+14155552671", "+1 415 555 2671", "+1 (415) 555-2671", "+44 20 7946 0958", "+82 10-1234-5678"];
+    for (const real of [...korean, ...abroad, "+6834000", formatPhone("0212345678"), formatPhone("+821012345678")])
+      expect([real, isPhoneNumber(real)]).toEqual([real, true]);
+    const none = [
+      "415-555-2671",
+      "+0 415 555 2671",
+      "+1",
+      "+1 415",
+      `+${"1".repeat(16)}`,
+      "+1 415 555 2671 ext 3",
+      "+-",
+    ];
+    for (const text of [...none, "010-12345678", "010-1234-567"])
+      expect([text, isPhoneNumber(text)]).toEqual([text, false]);
     expect(isPhoneNumber(undefined)).toBe(false);
   });
 

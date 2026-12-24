@@ -270,7 +270,7 @@ const ArgInt = ({ value, onChange }: ArgIntProps) => {
       inputClassName="w-full font-mono"
       value={value}
       onChange={(value) => {
-        onChange(value ?? 0);
+        onChange(value ?? Number.NaN);
       }}
       validate={(e) => true}
     />
@@ -288,7 +288,7 @@ const ArgFloat = ({ value, onChange }: ArgFloatProps) => {
       inputClassName="w-full font-mono"
       value={value}
       onChange={(value) => {
-        onChange(value ?? 0);
+        onChange(value ?? Number.NaN);
       }}
       validate={(e) => true}
     />

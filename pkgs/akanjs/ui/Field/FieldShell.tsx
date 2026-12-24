@@ -1,6 +1,6 @@
 "use client";
 import { cn } from "akanjs/client";
-import { type ReactNode, useId } from "react";
+import { type InputHTMLAttributes, type ReactNode, useId } from "react";
 import type { agentAttrs } from "../agentAttrs";
 import { FieldNamingProvider, useFieldNaming } from "../controlName";
 import { Label, labelIdsOf } from "./Label";
@@ -9,6 +9,12 @@ export interface FieldNameProps {
   /** Names the field for a screen reader when it draws no `label`. */
   "aria-label"?: string;
 }
+
+/** What a browser fills a field in by, and the keyboard a phone opens for it. */
+export type FieldInputProps = Pick<
+  InputHTMLAttributes<HTMLInputElement>,
+  "autoComplete" | "name" | "inputMode" | "enterKeyHint"
+>;
 
 interface FieldNamingSetup extends FieldNameProps {
   label?: ReactNode;
@@ -52,6 +58,8 @@ export interface FieldShellProps extends FieldNamingSetup {
   nullable?: boolean;
   /** For a field drawn with several controls: a reader hears the label once, on the way in. */
   group?: boolean;
+  /** The `id` of the field's one control, which a press on the label then goes to. */
+  htmlFor?: string;
   attrs?: ReturnType<typeof agentAttrs>;
   children?: ReactNode;
 }
@@ -65,6 +73,7 @@ export const FieldShell = ({
   nullable,
   required,
   group,
+  htmlFor,
   attrs,
   children,
   "aria-label": ariaLabel,
@@ -79,7 +88,15 @@ export const FieldShell = ({
   return (
     <div {...attrs} {...(group ? groupProps : null)} className={cn("flex flex-col", className)}>
       {label ? (
-        <Label id={labelId} className={labelClassName} nullable={nullable} label={label} desc={desc} unit={unit} />
+        <Label
+          id={labelId}
+          htmlFor={htmlFor}
+          className={labelClassName}
+          nullable={nullable}
+          label={label}
+          desc={desc}
+          unit={unit}
+        />
       ) : null}
       {description}
       <FieldNamingProvider value={naming}>{children}</FieldNamingProvider>
