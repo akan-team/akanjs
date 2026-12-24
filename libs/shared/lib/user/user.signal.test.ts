@@ -772,6 +772,25 @@ describe("Removing a Verified Email", () => {
   });
 });
 
+describe("Two at the same moment", () => {
+  let userService: srv.UserService;
+  let userModel: srv.UserService["userModel"];
+  beforeAll(async () => {
+    userService = await liveUserService(await userSpec.getUserAgentWithPassword());
+    ({ userModel } = userService);
+  });
+
+  it("counts every badge added or taken away at the same moment, and none below zero", async () => {
+    const { user } = await userSpec.getUserAgentWithPassword();
+    const countAfter = async (times: number, change: (userId: string) => Promise<unknown>) => {
+      await Promise.all(Array.from({ length: times }, async () => await change(user.id)));
+      return (await userModel.User.pickById(user.id)).badgeCount;
+    };
+    expect(await countAfter(10, async (userId) => await userService.addBadgeCount(userId))).toBe(10);
+    expect(await countAfter(12, async (userId) => await userService.subBadgeCount(userId))).toBe(0);
+  });
+});
+
 describe("Signup Token", () => {
   let fetch: typeof sharedFetch;
   let userService: srv.UserService;

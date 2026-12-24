@@ -315,13 +315,13 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   }
 
   async addBadgeCount(userId: string) {
-    const user = await this.getUser(userId);
-    return await user.addBadgeCount().save();
+    await this.userModel.addBadgeCount(userId);
+    return await this.getUser(userId);
   }
 
   async subBadgeCount(userId: string) {
-    const user = await this.getUser(userId);
-    return await user.subBadgeCount().save();
+    await this.userModel.subBadgeCount(userId);
+    return await this.getUser(userId);
   }
 
   //? The device leaves with the session: a phone handed to the next person must not keep this account's pushes, also

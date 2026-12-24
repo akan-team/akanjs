@@ -93,15 +93,6 @@ export class User extends by(cnst.User) {
     this.roles = this.roles.filter((r) => r !== role);
     return this;
   }
-  addBadgeCount() {
-    this.badgeCount++;
-    return this;
-  }
-  subBadgeCount() {
-    this.badgeCount--;
-    if (this.badgeCount < 0) this.badgeCount = 0;
-    return this;
-  }
   // active or dormant → restricted until `until`; restricting a restricted account moves its end.
   restrict(reason: string, until: Dayjs) {
     if (this.status === "prepare") throw new Err("user.error.userNotActive");
@@ -137,6 +128,13 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     const [now, quietSince] = [dayjs(), dayjs().subtract(SelfSeen.quietMs)];
     const isDue = { id: userId, lastLoginAt: documentQueryHelper.lt(quietSince.toDate()) };
     await this.User.updateOne(isDue, { lastLoginAt: now }, { touch: false });
+  }
+  async addBadgeCount(userId: string) {
+    await this.User.updateOne({ id: userId }, ({ inc }) => ({ badgeCount: inc(1) }));
+  }
+  async subBadgeCount(userId: string) {
+    const counted = { id: userId, badgeCount: documentQueryHelper.gt(0) };
+    await this.User.updateOne(counted, ({ inc }) => ({ badgeCount: inc(-1) }));
   }
   async getActiveUser(userId: string) {
     const user = await this.User.pickById(userId);
