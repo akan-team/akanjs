@@ -37,7 +37,7 @@ const liveWindowsOf =
   });
 
 export const sliceLiveActionsOf = (list: SliceListContext) => {
-  const { refName, fetch, cnst, keys, slice, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
+  const { fetch, cnst, keys, slice, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
   let liveWatchers = 0;
   let liveClosed: { signature: string; at: Date } | null = null;
   const closeLiveWatch = () => {
