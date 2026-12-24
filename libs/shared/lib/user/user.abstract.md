@@ -8,6 +8,9 @@
 - prepare 사용자의 id만으로는 아무것도 할 수 없다. 모든 가입 단계와 활성화는 그 draft에 묶인 signup token(`typ: "signup"`,
   24시간)을 함께 내야 하고, `generatePrepareUser`는 살아 있는 draft만 토큰으로 이어 준다. 관리자 활성화
   (`activateUserByAdmin`)는 가입 정책을 건너뛰고 세션을 발급하지 않는다.
+- signup token을 발급할 때마다 그 토큰의 끝을 draft의 `signupEndsAt`에 적고, 활성화되면 지운다. 끝나고 하루가 지난 draft는
+  매시 cron(`purgeEndedSignups`)이 행째 지우고 `prepareUser` 카운터를 줄인다. hook과 cascade는 돌지 않는다. 관리자나 앱이 직접
+  만든 prepare 행, 이 필드가 생기기 전의 draft에는 값이 없어 지우지 않는다.
 - signup token을 발급하는 응답은 같은 토큰을 HttpOnly 쿠키로도 내리고, 인자가 비어 있으면 서버가 그 쿠키를 읽는다.
   SSR 페이지는 쿠키만 쓰고 CSR·네이티브는 인자로 낸다. 활성화 응답은 그 쿠키를 만료시킨다.
 - 활성화에는 정책의 verify가 하나 이상 있어야 한다. 기본은 accountId가 이메일 주소인 draft에 이메일을 증명한 verify

@@ -964,6 +964,45 @@ describe("Signup Token", () => {
   });
 
   //? An SSR page can read neither cookie, so it sends the token argument empty and the browser's cookie carries the draft.
+  it("purges a draft a day after its last token ended, and no other row an operator or a member has", async () => {
+    const { userModel } = getLiveService<srv.UserService>("user");
+    const summaryService = getLiveService<srv.SummaryService>("summary");
+    const adminAgent = await adminAgentOnce();
+    const abandoned = await fetch.generatePrepareUser(null);
+    const resumed = await fetch.generatePrepareUser(null);
+    const removed = await fetch.generatePrepareUser(null);
+    await adminAgent.fetch.removeUser(removed.userId);
+    const made = await adminAgent.fetch.createUser({ nickname: "invited", images: [] });
+    const member = await userSpec.getUserAgentWithPassword();
+    const isStored = async (id: string) => !!(await userModel.User.findById(id, { id: true }, { withRemoved: true }));
+    const draftNumOf = async () => [
+      await userModel.countByStatuses(["prepare"]),
+      (await summaryService.getActiveSummary()).prepareUser,
+    ];
+    const start = dayjs();
+    try {
+      setSystemTime(start.add(23, "hour").toDate());
+      expect((await fetch.generatePrepareUser(resumed.signupToken)).userId).toBe(resumed.userId);
+      setSystemTime(start.add(47, "hour").toDate());
+      await runInternal("user", "purgeEndedSignups");
+      expect(await isStored(abandoned.userId)).toBe(true);
+      const [drafts, counted] = await draftNumOf();
+      setSystemTime(start.add(49, "hour").toDate());
+      await runInternal("user", "purgeEndedSignups");
+      for (const id of [abandoned.userId, removed.userId]) expect(await isStored(id)).toBe(false);
+      for (const id of [resumed.userId, made.id, member.user.id]) expect(await isStored(id)).toBe(true);
+      const { signupEndsAt } = (await userModel.User.pickById(member.user.id, { signupEndsAt: true })) as {
+        signupEndsAt?: unknown;
+      };
+      expect(signupEndsAt).toBeFalsy();
+      const [draftsLeft, countedLeft] = await draftNumOf();
+      expect(drafts - draftsLeft).toBeGreaterThan(0);
+      expect(counted - countedLeft).toBe(drafts - draftsLeft);
+    } finally {
+      setSystemTime();
+    }
+  });
+
   it("hands the token over as an HttpOnly cookie, takes it in place of an empty argument and expires it at activation", async () => {
     const post = (path: string, body: object, cookie?: string) =>
       globalThis.fetch(`http://localhost:${process.env.PORT}${getApiPrefix()}/user/${path}`, {

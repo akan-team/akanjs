@@ -32,6 +32,9 @@ export class UserInternal extends internal(srv.user, ({ cron }) => ({
   releaseExpiredRestrictions: cron("*/10 * * * *", { serverMode: "batch" }).exec(async function () {
     await this.userService.releaseExpiredRestrictions();
   }),
+  purgeEndedSignups: cron("20 * * * *", { serverMode: "batch" }).exec(async function () {
+    await this.userService.purgeEndedSignups();
+  }),
 })) {}
 
 export class UserSlice extends slice(
