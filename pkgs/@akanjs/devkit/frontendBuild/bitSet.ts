@@ -36,11 +36,14 @@ export class BitSet {
     return left;
   }
 
-  /** `left.without(other).size` without the set. */
-  sizeWithout(other: BitSet): number {
+  /** `left.without(...others).size` without the set. */
+  sizeWithout(...others: readonly BitSet[]): number {
     let count = 0;
-    for (let index = 0; index < this.#words.length; index++)
-      count += BitSet.#bitsIn(this.#wordAt(index) & ~other.#wordAt(index));
+    for (let index = 0; index < this.#words.length; index++) {
+      let word = this.#wordAt(index);
+      for (const other of others) word &= ~other.#wordAt(index);
+      count += BitSet.#bitsIn(word);
+    }
     return count;
   }
 

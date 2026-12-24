@@ -12,14 +12,15 @@ export interface ChunkRoutesInput {
 export interface LoadedRoutes {
   /** The routes loading it before they are live. */
   first: ReadonlySet<string>;
-  /** Those and every route it can come to later, through an `import()` or a component rendered then. */
-  all: ReadonlySet<string>;
+  /** By the entry a page opens then, through an `import()` or a component rendered late: the routes it comes to later. */
+  later: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 //* Which routes come to load each chunk: a page opening a common piece loads along whatever it was joined with.
 export class ChunkRoutes {
   readonly #input: ChunkRoutesInput;
   readonly #reached = new Map<string, Set<string>>();
+  readonly #laterOf = new Map<string, ReadonlySet<string>>();
 
   private constructor(input: ChunkRoutesInput) {
     this.#input = input;
@@ -46,13 +47,22 @@ export class ChunkRoutes {
         queue.push(opened);
       }
     }
+    for (const [entry, routes] of this.#reached) {
+      const later = routes.difference(new Set(firstOf(entry)));
+      if (later.size > 0) this.#laterOf.set(entry, later);
+    }
   }
 
   #routesOf(chunk: string): LoadedRoutes {
     const entries = [...(this.#input.loaders.get(chunk) ?? [])];
     return {
       first: new Set(entries.flatMap((entry) => this.#input.firstOf(entry))),
-      all: new Set(entries.flatMap((entry) => [...(this.#reached.get(entry) ?? [])])),
+      later: new Map(
+        entries.flatMap((entry) => {
+          const later = this.#laterOf.get(entry);
+          return later ? [[entry, later] as const] : [];
+        }),
+      ),
     };
   }
 }

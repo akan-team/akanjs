@@ -20,7 +20,10 @@ describe("ChunkRoutes", () => {
       laterOf: (entry) => later[entry] ?? [],
     });
     return Object.fromEntries(
-      [...routes].map(([chunk, { first: own, all }]) => [chunk, [[...own].sort(), [...all].sort()]]),
+      [...routes].map(([chunk, { first: own, later: opened }]) => [
+        chunk,
+        [[...own].sort(), Object.fromEntries([...opened].map(([entry, pages]) => [entry, [...pages].sort()]))],
+      ]),
     );
   };
 
@@ -31,15 +34,9 @@ describe("ChunkRoutes", () => {
         first: { one: ["/1"], two: ["/2"], both: ["/2", "/1"] },
       }),
     ).toEqual({
-      a: [
-        ["/1", "/2"],
-        ["/1", "/2"],
-      ],
-      b: [
-        ["/1", "/2"],
-        ["/1", "/2"],
-      ],
-      c: [["/1"], ["/1"]],
+      a: [["/1", "/2"], {}],
+      b: [["/1", "/2"], {}],
+      c: [["/1"], {}],
     });
   });
 
@@ -52,11 +49,11 @@ describe("ChunkRoutes", () => {
         later: { late: ["/chart"] },
       }),
     ).toEqual({
-      app: [["/board"], ["/board"]],
-      units: [["/board"], ["/board", "/chart"]],
-      dialog: [[], ["/chart"]],
-      deep: [[], ["/chart"]],
-      chart: [[], ["/chart"]],
+      app: [["/board"], {}],
+      units: [["/board"], { deep: ["/chart"] }],
+      dialog: [[], { dialog: ["/chart"] }],
+      deep: [[], { deep: ["/chart"] }],
+      chart: [[], { late: ["/chart"] }],
     });
   });
 });

@@ -223,7 +223,7 @@ export class ClientChunkLinker {
         chunk: file,
         key: this.#graph.firstIn(file) ?? path.basename(file),
         bytes: info.bytes ?? source.length,
-        ...(routes.get(file) ?? { first: new Set<string>(), all: new Set<string>() }),
+        ...(routes.get(file) ?? { first: new Set<string>(), later: new Map<string, Set<string>>() }),
         joins: !info.entryPoint && !source.includes("import.meta"),
       })),
       (chunk) => this.#mustRunBefore(chunk),
