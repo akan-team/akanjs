@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { act } from "react";
-import { mountAsync, setTestEnv } from "./testHelpers.fixture";
+import { mountAsync, pressKey, setTestEnv } from "./testHelpers.fixture";
 
 let ScreenNavigator: typeof import("./ScreenNavigator").ScreenNavigator;
 
@@ -18,6 +18,9 @@ const springTo = async (done: () => boolean) => {
       await new Promise((resolve) => setTimeout(resolve, 16));
     });
 };
+
+const percentOf = (track: HTMLElement) => Number(/translate3d\((-?[\d.]+)%/.exec(track.style.transform)?.[1] ?? 0);
+const screenAt = (index: number, total: number) => (-100 * index) / total;
 
 const mountNavigator = async (menus: string[]) => {
   const mounted = await mountAsync(
@@ -54,14 +57,50 @@ describe("ScreenNavigator", () => {
     expect((track.children[0] as HTMLElement).style.width).toBe(`${100 / 3}%`);
 
     act(() => tab("c").click());
-    await springTo(() => track.style.transform.includes(`-${VIEWPORT * 2}px`));
-    expect(track.style.transform).toContain(`translate3d(-${VIEWPORT * 2}px`);
+    await springTo(() => percentOf(track) === screenAt(2, 3));
+    expect(percentOf(track)).toBe(screenAt(2, 3));
     expect(tab("c").className).toContain("opacity-100");
 
     act(() => tab("b").click());
-    await springTo(() => track.style.transform.includes(`-${VIEWPORT}px,`));
-    expect(track.style.transform).toContain(`translate3d(-${VIEWPORT}px,`);
+    await springTo(() => percentOf(track) === screenAt(1, 3));
+    expect(percentOf(track)).toBe(screenAt(1, 3));
     expect(tab("b").className).toContain("opacity-100");
+    unmount();
+  });
+
+  test("only the screen shown takes the focus, and a tab holding no button is one itself", async () => {
+    const { track, tab, unmount } = await mountNavigator(["a", "b"]);
+    const inert = () => [...track.children].map((screen) => screen.hasAttribute("inert"));
+    expect(inert()).toEqual([false, true]);
+
+    expect(tab("b").getAttribute("role")).toBe("button");
+    pressKey(tab("b"), "Enter");
+    await springTo(() => percentOf(track) === screenAt(1, 2));
+    expect(inert()).toEqual([true, false]);
+    expect(tab("b").getAttribute("aria-current")).toBe("true");
+    unmount();
+  });
+
+  test("a swipe goes on from the screen a tab went to", async () => {
+    const { track, tab, unmount } = await mountNavigator(["a", "b", "c"]);
+    act(() => tab("b").click());
+    await springTo(() => percentOf(track) === screenAt(1, 3));
+    const pointer = (type: string, clientX: number) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: "touch",
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX,
+        clientY: 0,
+      });
+    await act(async () => {
+      track.dispatchEvent(pointer("pointerdown", 280));
+      for (let x = 260; x >= 40; x -= 20) track.dispatchEvent(pointer("pointermove", x));
+      track.dispatchEvent(pointer("pointerup", 40));
+    });
+    await springTo(() => percentOf(track) === screenAt(2, 3));
+    expect(percentOf(track)).toBe(screenAt(2, 3));
     unmount();
   });
 });

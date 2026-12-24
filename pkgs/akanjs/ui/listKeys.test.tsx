@@ -113,6 +113,46 @@ describe("DraggableList with a keyboard", () => {
   });
 });
 
+describe("DraggableList with a finger", () => {
+  const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+  const dragged = async (end: "pointerup" | "pointercancel", onChange: (rows: string[]) => void) =>
+    await shown(
+      <DraggableList onChange={onChange} onRemove={() => undefined}>
+        {["a", "b", "c"].map((row) => (
+          <DraggableList.Item key={row} value={row} cursor>
+            {row}
+          </DraggableList.Item>
+        ))}
+      </DraggableList>,
+      async () => {
+        const handle = byRole("button", "base.moveItem a");
+        expect(handle.classList.contains("touch-none")).toBe(true);
+        const pointer = (type: string, clientY: number) =>
+          new PointerEvent(type, { bubbles: true, pointerId: 1, buttons: 1, clientX: 0, clientY });
+        await act(async () => {
+          handle.dispatchEvent(pointer("pointerdown", 0));
+          handle.dispatchEvent(pointer("pointermove", 30));
+          handle.dispatchEvent(pointer("pointermove", 50));
+          handle.dispatchEvent(pointer(end, 50));
+        });
+        await frame();
+      },
+    );
+
+  test("a row let go of keeps its new place, and one the browser took the finger from goes back", async () => {
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 40 });
+    try {
+      const onChange = mock((_: string[]) => undefined);
+      await dragged("pointercancel", onChange);
+      expect(onChange).not.toHaveBeenCalled();
+      await dragged("pointerup", onChange);
+      expect(onChange.mock.calls.map(([rows]) => rows)).toEqual([["b", "a", "c"]]);
+    } finally {
+      if (height) Object.defineProperty(HTMLElement.prototype, "clientHeight", height);
+    }
+  });
+});
+
 test("a table row that opens something opens with Enter, and a control inside it keeps its own key", async () => {
   const onClick = mock(() => undefined);
   await shown(
