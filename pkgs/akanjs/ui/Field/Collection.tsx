@@ -215,7 +215,7 @@ export const TextList = ({
               onChange([...texts, ""]);
             }}
           >
-            + New
+            + {l("base.add")}
           </button>
         ) : null}
       </div>

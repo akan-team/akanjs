@@ -5,6 +5,7 @@ import { mount, mountAsync, setTestEnv } from "../testHelpers.fixture";
 
 let List: typeof import("./Collection").List;
 let Tags: typeof import("./Collection").Tags;
+let TextList: typeof import("./Collection").TextList;
 let ToggleSelect: typeof import("../ToggleSelect").ToggleSelect;
 let Modal: typeof import("../Modal").Modal;
 
@@ -13,7 +14,7 @@ beforeAll(async () => {
   const { registerClientRuntime } = await import("akanjs/client");
   const l = Object.assign((key: string) => key, { trans: ({ en }: { en: string }) => en });
   registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }) } as never);
-  ({ List, Tags } = await import("./Collection"));
+  ({ List, Tags, TextList } = await import("./Collection"));
   ({ ToggleSelect } = await import("../ToggleSelect"));
   ({ Modal } = await import("../Modal"));
 });
@@ -130,5 +131,15 @@ describe("Tags", () => {
     } finally {
       unmount();
     }
+  });
+});
+
+describe("TextList", () => {
+  test("its add button says so in the page's language and adds an empty row", async () => {
+    const onChange = mock((_texts: string[]) => undefined);
+    const { container, unmount } = await mountAsync(<TextList value={["a"]} onChange={onChange} />);
+    act(() => [...container.querySelectorAll("button")].find((node) => node.textContent === "+ base.add")?.click());
+    expect(onChange).toHaveBeenCalledWith(["a", ""]);
+    unmount();
   });
 });
