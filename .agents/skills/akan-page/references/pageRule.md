@@ -45,13 +45,15 @@ What neither the `page` rule nor the `akan-page` skill says.
 
 ## Heads
 
-- A `.head()` that throws renders no head (warned about), so a layout's sign-in redirect still answers. Analytics is
-  the app's own script, not a stage.
+- A `.head()` that throws renders no head (it warns): a layout's sign-in redirect still answers. Analytics is
+  the app's own script.
 - The tags a deeper `.head()` replaces are the `<title>`, a `<meta>` with the same `name` / `property`, and a
-  canonical / manifest / icon link; it keeps the rest, so a page states only what it changes. A level that writes
-  `og:image` or `twitter:image` drops the `og:image:*` / `twitter:image:*` tags it inherits, and a
-  `<meta name="theme-color">` replaces the root `.viewport({ themeColor })`'s. Only `.head()` merges: a `<title>` or
-  `<meta>` written inside a component renders beside the merged head, so a second `<title>` can reach the document.
+  canonical / manifest / icon link; it keeps the rest. A level that writes `og:image` or `twitter:image` drops the
+  `og:image:*` / `twitter:image:*` it inherits, and a `<meta name="theme-color">` replaces the root
+  `.viewport({ themeColor })`'s. Only `.head()` merges: a `<title>` or `<meta>` inside a component renders beside it, so
+  two titles can ship.
+- With no `.head()` a link preview has only the app's name: the root layout writes a description and `og:image` (a path
+  goes out whole).
 - **The script policy.** An inline `<script>` in a `.head()` is refused unless the page's policy names it:
   `scriptHashes("sha256-…")` for a constant snippet (the page stays cacheable), `nonce={scriptNonce()}` for anything
   else; both from `akanjs/client`, called in the `.head()`. Every HTML response enforces

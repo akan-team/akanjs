@@ -7,6 +7,7 @@ import { ViewportMeta } from "../../client/viewportMeta";
 import { webManifestHref } from "../../client/webManifest";
 import { routeParts } from "../../common/routeConvention";
 import { localeAlternatePaths } from "../shared/localeAlternates";
+import { PreviewUrls } from "./previewUrls";
 import type { RouteHeadSnapshots } from "./rscPatchPlanner";
 import { AkanRouteHeadReference } from "./rscSegmentOutletReference";
 
@@ -74,6 +75,7 @@ export class RscDocumentHead {
       tags?: ReactNode[] | null;
     },
   ): ReactNode {
+    const previewUrls = new PreviewUrls(RscDocumentHead.#getPublicRequestUrl(url).origin);
     if (snapshots) {
       const ownsManifest = [...snapshots.layouts.nodes, ...snapshots.page.nodes].some(
         (node) => RouteHead.keyOf(node.tag, node.attrs ?? {}) === "link:manifest",
@@ -84,14 +86,14 @@ export class RscDocumentHead {
           <AkanRouteHeadReference
             layouts={{
               ...snapshots.layouts,
-              nodes: RouteHead.mergeSnapshots([themeColors, snapshots.layouts.nodes]).nodes,
+              nodes: previewUrls.inSnapshot(RouteHead.mergeSnapshots([themeColors, snapshots.layouts.nodes]).nodes),
             }}
-            page={snapshots.page}
+            page={{ ...snapshots.page, nodes: previewUrls.inSnapshot(snapshots.page.nodes) }}
           />
         </>
       );
     }
-    const head = routeHead.node;
+    const head = previewUrls.inNode(routeHead.node);
     return (
       <>
         {RouteHead.mergeNodes([

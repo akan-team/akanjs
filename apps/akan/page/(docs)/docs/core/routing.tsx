@@ -45,13 +45,13 @@ const routeFiles = [
 const crawlerFiles = [
   {
     name: "/robots.txt",
-    en: "Opens public pages to every crawler, AI crawlers included, closes the API and the admin pages under every locale, and names the sitemap.",
-    ko: "AI 크롤러를 포함한 모든 크롤러에게 공개 페이지를 열고, API와 모든 언어의 관리자 페이지는 닫으며, sitemap의 주소를 알립니다.",
+    en: "Opens public pages to every crawler, AI ones included, closes the API and admin pages, and names the sitemap.",
+    ko: "AI 크롤러를 포함한 모든 크롤러에게 공개 페이지를 열고, API와 관리자 페이지는 닫고, sitemap을 알립니다.",
   },
   {
     name: "/sitemap.xml",
-    en: "Lists the pages a signed-out visitor can open, once per locale and each with its other languages. It leaves out a page with a [param] segment, one a guard refuses, one whose head says noindex and one robots.txt closes.",
-    ko: "로그인하지 않은 방문자가 열 수 있는 페이지를 언어마다 나열하고, 각 페이지의 다른 언어 주소도 함께 적습니다. [param] 세그먼트가 있는 페이지, guard가 거절하는 페이지, head에 noindex를 적은 페이지, robots.txt가 닫은 페이지는 빠집니다.",
+    en: "Lists every static page a signed-out visitor can open, once per locale, except noindex and closed ones.",
+    ko: "로그인 없이 열 수 있는 정적 페이지를 언어마다 나열합니다. noindex나 robots.txt가 닫은 페이지는 빠집니다.",
   },
 ];
 
@@ -462,8 +462,14 @@ export default page()
           />
           <Docs.Alert type="info">
             {l.trans({
-              en: "Heads merge from the root down: a deeper .head() replaces the <title>, a meta with the same name or property, and a canonical, manifest or icon link, and keeps everything else. A canonical link and og:url each name one URL, so a page carries them only from its own .head(), never from a layout's. A level that writes og:image or twitter:image drops the og:image:* or twitter:image:* tags it inherits, and a viewport themeColor gives way to a theme-color meta a .head() writes. Only .head() merges: a <title> or <meta> written inside a component renders as it is, beside the merged ones, so a second <title> can reach the document. Give <title> one string child, a template literal when it includes a value, and skip the hreflang alternates: Akan adds one per locale and an x-default, unless the page's own .head() names the languages it exists in. A page() chain must be the module's only export, and the names in .param(), .prompt() and .app() are string literals.",
-              ko: "head는 root부터 아래로 병합됩니다. 더 깊은 .head()는 <title>, name이나 property가 같은 meta, canonical·manifest·icon link를 덮어쓰고 나머지는 그대로 둡니다. canonical link와 og:url은 URL 하나를 가리키므로, 페이지는 레이아웃의 것을 물려받지 않고 자기 .head()에 적은 것만 씁니다. og:image나 twitter:image를 적은 레벨은 물려받은 og:image:*, twitter:image:* 태그를 버리고, viewport의 themeColor는 .head()가 적은 theme-color meta에 자리를 내줍니다. 병합되는 것은 .head()뿐입니다. 컴포넌트 안에 쓴 <title>이나 <meta>는 병합되지 않고 그대로 렌더링되므로 <title>이 둘 생길 수 있습니다. <title>의 자식은 문자열 하나로 쓰고, 값이 들어가면 template literal을 사용합니다. hreflang alternate는 Akan이 locale마다 하나씩, x-default까지 직접 넣으므로 적지 않습니다. 일부 언어에만 있는 페이지는 자기 .head()에 그 언어들을 적으면 그것만 나갑니다. page() 체인은 모듈의 유일한 export여야 하며, .param(), .prompt(), .app()의 이름은 문자열 리터럴로 씁니다.",
+              en: "Heads merge from the root down: a deeper .head() replaces the <title>, a meta with the same name or property, and a canonical, manifest or icon link, and keeps everything else. A canonical link and og:url each name one URL, so a page carries them only from its own .head(), never from a layout's. A level that writes og:image or twitter:image drops the og:image:* or twitter:image:* tags it inherits, and a viewport themeColor gives way to a theme-color meta a .head() writes. Only .head() merges: a <title> or <meta> written inside a component renders as it is, beside the merged ones, so a second <title> can reach the document. Give <title> one string child, a template literal when it includes a value, and skip the hreflang alternates since Akan adds one per locale. A page() chain must be the module's only export, and the names in .param(), .prompt() and .app() are string literals.",
+              ko: "head는 root부터 아래로 병합됩니다. 더 깊은 .head()는 <title>, name이나 property가 같은 meta, canonical·manifest·icon link를 덮어쓰고 나머지는 그대로 둡니다. canonical link와 og:url은 URL 하나를 가리키므로, 페이지는 레이아웃의 것을 물려받지 않고 자기 .head()에 적은 것만 씁니다. og:image나 twitter:image를 적은 레벨은 물려받은 og:image:*, twitter:image:* 태그를 버리고, viewport의 themeColor는 .head()가 적은 theme-color meta에 자리를 내줍니다. 병합되는 것은 .head()뿐입니다. 컴포넌트 안에 쓴 <title>이나 <meta>는 병합되지 않고 그대로 렌더링되므로 <title>이 둘 생길 수 있습니다. <title>의 자식은 문자열 하나로 쓰고, 값이 들어가면 template literal을 사용합니다. hreflang alternate는 Akan이 locale마다 직접 넣으므로 적지 않습니다. page() 체인은 모듈의 유일한 export여야 하며, .param(), .prompt(), .app()의 이름은 문자열 리터럴로 씁니다.",
+            })}
+          </Docs.Alert>
+          <Docs.Alert type="info">
+            {l.trans({
+              en: "With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows no description or picture; the root layout's .head() gives them to every page. A path in og:image, og:url or twitter:image goes out as a full address. A page that exists in some locales only names them itself, with hreflang links in its own .head().",
+              ko: ".head()가 하나도 없으면 제목은 AKAN_PUBLIC_APP_NAME이고 링크 미리보기에는 설명도 그림도 없습니다. root 레이아웃의 .head()에 한 번 적으면 모든 페이지에 들어갑니다. og:image, og:url, twitter:image에 경로만 적어도 전체 주소로 나갑니다. 일부 언어에만 있는 페이지는 자기 .head()에 그 언어의 hreflang link를 직접 적습니다.",
             })}
           </Docs.Alert>
         </Scroll.Slide>

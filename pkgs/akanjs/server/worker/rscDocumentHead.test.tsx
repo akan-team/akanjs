@@ -3,6 +3,7 @@ import { type AkanI18nConfig, LocalePath } from "akanjs/common";
 import { requestStorage } from "akanjs/fetch";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { PreviewUrls } from "./previewUrls";
 import { RscDocumentHead } from "./rscDocumentHead";
 
 const always: AkanI18nConfig = { defaultLocale: "en", locales: ["en", "ko"], localePrefix: "always" };
@@ -67,5 +68,59 @@ describe("RscDocumentHead's locale alternates", () => {
     expect(markupOf(<title>About</title>).match(/hrefLang/g)).toHaveLength(3);
     expect(markupOf(own).match(/hrefLang="[^"]*"/g)).toEqual(['hrefLang="ko"']);
     expect(markupOf(<title>About</title>, { noindex: true })).not.toContain("hrefLang");
+  });
+});
+
+describe("RscDocumentHead's link preview addresses", () => {
+  const from = (headers: Record<string, string>, read: () => string) => {
+    const request = new Request("http://10.0.0.7:8282/en/about", { headers });
+    return requestStorage ? requestStorage.run(request, read) : read();
+  };
+  const contentsOf = (markup: string) => [...markup.matchAll(/content="([^"]*)"/g)].map(([, content]) => content);
+  const shared = { host: "shop.example.com", "x-forwarded-proto": "https" };
+
+  test("written as a path go out whole, on the host the visitor asked", () => {
+    const head = (
+      <>
+        <meta property="og:image" content="/og/about.png" />
+        <meta property="og:image:width" content="1200" />
+        {[<meta key="two" property="og:image" content="/og/second.png?v=2" />]}
+        <meta name="twitter:image" content="/og/about.png" />
+        <meta property="og:url" content="/en/about" />
+      </>
+    );
+    expect(contentsOf(from(shared, () => markupOf(head)))).toEqual([
+      "https://shop.example.com/og/about.png",
+      "1200",
+      "https://shop.example.com/og/second.png?v=2",
+      "https://shop.example.com/og/about.png",
+      "https://shop.example.com/en/about",
+    ]);
+  });
+
+  test("are whole in the plain tags a navigation swaps, too", () => {
+    const image = { tag: "meta" as const, attrs: { property: "og:image", content: "/og/about.png" } };
+    const title = { tag: "title" as const, text: "/about" };
+    expect(new PreviewUrls("https://example.com").inSnapshot([title, image])).toEqual([
+      title,
+      { tag: "meta", attrs: { property: "og:image", content: "https://example.com/og/about.png" } },
+    ]);
+  });
+
+  test("are left as written when they are whole already, and so is any other text", () => {
+    const head = (
+      <>
+        <meta property="og:image" content="https://cdn.example.com/a.png" />
+        <meta property="og:video" content="//cdn.example.com/a.mp4" />
+        <meta property="og:title" content="/slash" />
+        <meta name="description" content="/en/about is a page" />
+      </>
+    );
+    expect(contentsOf(from(shared, () => markupOf(head)))).toEqual([
+      "https://cdn.example.com/a.png",
+      "//cdn.example.com/a.mp4",
+      "/slash",
+      "/en/about is a page",
+    ]);
   });
 });
