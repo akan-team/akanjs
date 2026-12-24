@@ -25,11 +25,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { RedirectCircle } from "../client/redirectCircle";
+import { isServerSwitched } from "../fetch/client/serverSwitched";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
+import { CsrServer } from "./CsrServer";
 import { RenderFailure } from "./RenderFailure";
 import { useFetch } from "./useFetch";
 import { usePageActivity } from "./usePageActivity";
@@ -123,6 +125,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       if (renderedRef.current) renderedRef.current.owned = false;
     };
   }, []);
+  const { isHeld, isUndrawn } = useHeldPage(location?.entryId, activity);
   useBackgroundVerdict(
     { guarded, guardKey, activity, locationId, path, isShown, mayAsk },
     { renderedRef, line, redraw },
@@ -132,7 +135,8 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const isSyncAdmitted = !isAsyncRender && !!guardKey && (isVouchedFor || CsrGuards.admitted(guardKey));
   const drawnPropsRef = useRef<DrawnProps | null>(null);
   if (isSyncAdmitted) drawnPropsRef.current = { props: { params, searchParams }, guardKey };
-  if (routeRender && (mayAsk || !guarded || isVouchedFor) && (isAsyncRender || (guarded && !isSyncAdmitted))) {
+  const mayRun = !isHeld && (mayAsk || !guarded || isVouchedFor);
+  if (routeRender && mayRun && (isAsyncRender || (guarded && !isSyncAdmitted))) {
     const argsKey = isAsyncRender ? argsKeyOf(routeRender, params, searchParams) : (guardKey ?? "");
     const rendered = renderedRef.current;
     if (
@@ -182,8 +186,8 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   //? Run again after a refusal, it waits for its own answer like any first run, so a page drawn ahead is not taken
   //? for drawn and switched in as a fallback.
   const isRefusedHere = !!locationId && renderedRef.current?.refusedAt === locationId;
-  const isLoading =
-    !!routeRender && !isSyncDrawn && !failure && !isRefusedHere && !drawn && (!value || !isAsyncRender || isRefused);
+  const isWaiting = !!routeRender && !isUndrawn && !isSyncDrawn && !failure && !isRefusedHere && !drawn;
+  const isLoading = isWaiting && (!value || !isAsyncRender || isRefused);
   useLayerReadiness(location?.entryId, isLoading);
   const { isUnanswered, askAgain } = useUnanswered(isLoading && activity === "current", path);
   const isEmptied = !!renderedRef.current?.isEmptied && (!renderedRef.current.refusedAt || isRefusedHere);
@@ -194,6 +198,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const isDrawnInFront = activity === "current" && routeRender?.kind === "page" && !isLoading && !isRefusedHere;
   useEffect(() => (isDrawnInFront ? RedirectCircle.drawn() : undefined), [isDrawnInFront, locationId]);
   if (!routeRender) return null;
+  if (isUndrawn) return Translator.renderAt(renderPath, () => composeLoadingFallback(renders.slice(index), params));
   if (isSyncDrawn) return createElement(routeRender.render as never, { children, params, searchParams } as never);
   if (failure || isUnanswered)
     return (
@@ -344,8 +349,8 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
         if (!run.owned && input.isOnScreen()) throw error;
         await input.above();
         const end = await endOf(false);
-        if (end === "here") throw error;
-        if (end === "again") return await passOver();
+        if (end === "here" && !isServerSwitched(error)) throw error;
+        if (end !== "left") return await passOver();
         hasLeft = true;
         return null;
       },
@@ -356,13 +361,23 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   const drawRoot = () => {
     const drawn = drawAsync();
     if (!isThenable(drawn)) return drawn;
-    return (drawn as Promise<ReactNode>).then((node) => {
-      if (isDrawing(node) || router.redirectCount() === redirectsBefore) return node;
-      settleDecided();
-      return new Promise<ReactNode>(() => {});
-    });
+    return (drawn as Promise<ReactNode>).then(
+      (node) => {
+        if (isDrawing(node) || router.redirectCount() === redirectsBefore) return node;
+        settleDecided();
+        return new Promise<ReactNode>(() => {});
+      },
+      (error: unknown) => {
+        if (isServerSwitched(error)) return passOver();
+        throw error;
+      },
+    );
   };
+  const entryId = input.location?.entryId;
+  CsrServer.note(entryId);
   const draw = () => {
+    if (CsrServer.isHeld(entryId, input.isOnScreen())) return passOver();
+    CsrServer.note(entryId);
     if (!isAsyncRender) return true;
     return input.location ? drawInStack(input.location) : drawRoot();
   };
@@ -483,6 +498,22 @@ const useOnScreen = (activity: ReturnType<typeof usePageActivity>, locationId: s
   };
 };
 
+//? A page of the server the app has left keeps what it shows, and one drawn afresh meanwhile shows its fallback alone.
+const useHeldPage = (entryId: string | undefined, activity: ReturnType<typeof usePageActivity>) => {
+  const drawnAsRef = useRef<{ entryId: string | undefined } | null>(null);
+  //? A `cache` route's page is one for all its entries, and shows the next what it drew for the last.
+  if (drawnAsRef.current && drawnAsRef.current.entryId !== entryId) {
+    CsrServer.noteAs(entryId, CsrServer.of(drawnAsRef.current.entryId));
+    drawnAsRef.current = { entryId };
+  }
+  const isHeld = CsrServer.isHeld(entryId, activity === "current");
+  if (!isHeld && !drawnAsRef.current) {
+    CsrServer.note(entryId);
+    drawnAsRef.current = { entryId };
+  }
+  return { isHeld, isUndrawn: !drawnAsRef.current };
+};
+
 interface GuardedLayer {
   guarded: LayerRunInput["guarded"];
   guardKey: string | null;
@@ -507,6 +538,8 @@ const useBackgroundVerdict = (layer: GuardedLayer, { renderedRef, line, redraw }
     const rendered = renderedRef.current;
     if (!guarded || !guardKey || !mayAsk || !rendered || CsrGuards.asked(guardKey)) return;
     if (rendered.refusedAt === locationId || rendered.failure) return;
+    //? Read here, since the server may have changed after the render this effect is of.
+    if (CsrServer.isHeld(guarded.entryId, activity === "current")) return;
     CsrGuards.of(guarded).then(
       (admitted) => {
         if (admitted || renderedRef.current !== rendered) return;

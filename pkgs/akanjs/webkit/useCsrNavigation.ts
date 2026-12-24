@@ -12,6 +12,7 @@ import { useCallback } from "react";
 import { CsrMoves } from "./CsrMoves";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
+import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
 import type { CsrKeyboard } from "./useCsrKeyboard";
@@ -267,14 +268,18 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       const target = getLocation(href);
       //? A push that changes only the query or hash of the page on screen is that page in another state (a filter, a
       //? day, an open record), not a screen to stack: it rewrites the entry as a replace does, so one back leaves it.
-      const kind = requested === "push" && target.pathname === fromLocation.pathname ? "replace" : requested;
-      const cached = target.pathRoute.pageState.cache
+      const isElsewhere = CsrServer.isElsewhere(fromLocation.entryId);
+      const isSamePage = !isElsewhere && target.pathname === fromLocation.pathname;
+      const kind = requested === "push" && isSamePage ? "replace" : requested;
+      const kept = target.pathRoute.pageState.cache
         ? nav.history.current.cachedLocationMap.get(target.pathRoute.path)
         : undefined;
+      const cached = CsrServer.isElsewhere(kept?.entryId) ? undefined : kept;
       //? A replace within one route rewrites the entry it is on, so the page on screen stays mounted; a `cache` page
-      //? visited again at the same address is the location it keeps, so nothing it reads changes as it comes back.
+      //? visited again at the same address is the location it keeps, so nothing it reads changes as it comes back. The
+      //? same route on another server is another page.
       const toLocation =
-        kind === "replace" && target.pathRoute.path === fromLocation.pathRoute.path
+        kind === "replace" && !isElsewhere && target.pathRoute.path === fromLocation.pathRoute.path
           ? { ...target, entryId: fromLocation.entryId }
           : cached &&
               cached.pathname === target.pathname &&

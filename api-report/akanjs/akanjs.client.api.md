@@ -115,7 +115,9 @@ export interface CsrStackAccount {
     leaving?: {
         key: string;
         generation: number;
+        entryId?: string;
     };
+    server?: null | string;
 }
 
 export interface CsrStackEntry {
