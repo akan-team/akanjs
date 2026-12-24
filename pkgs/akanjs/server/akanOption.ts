@@ -139,9 +139,9 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
     return this;
   }
   /**
-   * Gets each server 5xx, render error, uncaught exception and unhandled rejection of a server process, and each browser
-   * report `setClientReport` lets in, once, after the response. A failing reporter is logged once and changes nothing
-   * else. The app's wins over its libs'; `null` clears a lib's.
+   * Gets each server 5xx, failed run of an internal, render error, uncaught exception and unhandled rejection of a
+   * server process, and each browser report `setClientReport` lets in, once, after the response. A failing reporter is
+   * logged once and changes nothing else. The app's wins over its libs'; `null` clears a lib's.
    */
   setErrorReporter(reporter: ErrorReporter | null) {
     this.#errorReporter = reporter;

@@ -1614,6 +1614,7 @@ export interface ScheduleAdaptor {
     registerCron(key: string, cronStr: string, callback: () => Promise<void>, option?: {
         lock?: boolean;
         wake?: CronWake;
+        timeZone?: string;
     }): AkanCronJob;
     unregisterCron(key: string): void;
     getInterval(key: string): NodeJS.Timeout | undefined;
@@ -1648,9 +1649,10 @@ export declare class Scheduler extends Scheduler_base implements ScheduleAdaptor
     readonly initMap: Map<string, () => Promise<void>>;
     readonly destroyMap: Map<string, () => Promise<void>>;
     getCron(key: string): AkanCronJob | undefined;
-    registerCron(key: string, cronStr: string, callback: () => Promise<void>, { lock, wake }?: {
+    registerCron(key: string, cronStr: string, callback: () => Promise<void>, { lock, wake, timeZone }?: {
         lock?: boolean;
         wake?: CronWake;
+        timeZone?: string;
     }): Bun.CronJob;
     unregisterCron(key: string): void;
     nextWakeAt(): Promise<null | number>;

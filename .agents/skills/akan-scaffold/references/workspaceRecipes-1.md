@@ -340,7 +340,7 @@ async cleanupStaleTasks() {
 
 **Available trigger types:**
 - `interval(ms)` — runs repeatedly at the given interval
-- `cron("min hour dom month dow")` — runs on a schedule
+- `cron("min hour dom month dow")` — runs on a schedule, in the server's time zone unless `{ timeZone: "Asia/Seoul" }`
 - `initialize()` — runs once on service startup
 - `process(Return).msg(Type)` — message queue consumer
 

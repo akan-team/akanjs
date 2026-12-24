@@ -166,7 +166,7 @@ Work The Runtime Starts
 
 Builder
 
-- cron(expression): Runs on a cron schedule, such as every midnight. — Example: `purgeReceipts: cron("0 0 * * *").exec(...)`
+- cron(expression): Runs on a cron schedule, such as every midnight in the server's time zone. — Example: `purgeReceipts: cron("0 0 * * *").exec(...)`
 
 - interval(ms): Runs every `ms` milliseconds.
 
@@ -188,11 +188,17 @@ Every builder except `resolveField` takes these options as its last argument:
 
 - lock (boolean, default true): For `cron` and `interval`, skips a run while the previous one still runs in the same process.
 
+- timeout (number (ms), default none): Past it the run fails and the next one may start. The handler is not stopped, so make a second run safe.
+
+- timeZone (string, default the server's): The zone a `cron` is read in, such as `"America/New_York"`. Unset, it is the server's own.
+
 - wake (false | () => Date | null): For a `cron` in a hosted app that stops when idle: `false` runs it only while the app is up; a function names when it next has work.
 
 - enabled (boolean | () => boolean, default true): `false` turns the job off and keeps its code; a function is asked when a server registers its jobs.
 
 **Match the service's `serverMode`.** When the service declares one, the internal must declare the same, or the job is scheduled where that service is switched off.
+
+**A deployed cron runs on Korean time unless told otherwise.** The image `akan build` writes is set to `Asia/Seoul`. Name a `timeZone`, or set `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` for the whole server.
 
 **Empty is normal.** All eight service modules in this workspace still have an empty Internal class; that is its shape until the first scheduled job arrives.
 

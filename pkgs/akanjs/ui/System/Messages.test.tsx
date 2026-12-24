@@ -48,6 +48,15 @@ describe("Messages", () => {
     unmount();
   });
 
+  test("keeps a message shown for `Infinity`", async () => {
+    const unmount = await mount();
+    await act(async () => st.do.showMessage({ content: "OFFLINE", duration: Number.POSITIVE_INFINITY, key: "line" }));
+    await wait(60_000);
+    expect(stateOf("OFFLINE")).toBe("in");
+    await act(async () => st.do.hideMessage("line"));
+    unmount();
+  });
+
   test("dismisses a message a replacement never finishes, so a skin without an exit animation cannot stick", async () => {
     const BareToast: AkanUiOverrides["Toast"] = ({ messages }) => (
       <div data-slot="bare-toast">{messages.map((message) => message.content)}</div>

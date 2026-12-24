@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { dayjs } from "akanjs/base";
+import { LongTimer } from "../../common/longTimer";
 import { adapt } from "../adapt";
 import { DatabaseUnavailableError } from "../databaseUnavailableError";
 import { ServerHold } from "../serverHold";
@@ -19,13 +20,19 @@ export interface AkanCronJob {
  */
 export type CronWake = false | (() => Promise<Date | null> | Date | null);
 
+interface WakingCron {
+  cron: string;
+  zone: Bun.CronOptions;
+  wake?: CronWake;
+}
+
 export interface ScheduleAdaptor {
   getCron(key: string): AkanCronJob | undefined;
   registerCron(
     key: string,
     cronStr: string,
     callback: () => Promise<void>,
-    option?: { lock?: boolean; wake?: CronWake },
+    option?: { lock?: boolean; wake?: CronWake; timeZone?: string },
   ): AkanCronJob;
   unregisterCron(key: string): void;
   getInterval(key: string): NodeJS.Timeout | undefined;
@@ -68,8 +75,9 @@ export class Scheduler
   static readonly #retryMs = 1_000;
   readonly #owner = `${hostname()}-${process.pid}-${Bun.randomUUIDv7()}`;
   readonly lockMap = new Map<string, boolean>();
+  readonly #overdue = new Set<string>();
   readonly cronMap = new Map<string, AkanCronJob>();
-  readonly #wakes = new Map<string, { cron: string; wake?: CronWake }>();
+  readonly #wakes = new Map<string, WakingCron>();
   #unwatchWake: (() => void) | null = null;
   #destroyed = false;
   readonly intervalMap = new Map<string, NodeJS.Timeout>();
@@ -83,11 +91,12 @@ export class Scheduler
     key: string,
     cronStr: string,
     callback: () => Promise<void>,
-    { lock = true, wake }: { lock?: boolean; wake?: CronWake } = {},
+    { lock = true, wake, timeZone }: { lock?: boolean; wake?: CronWake; timeZone?: string } = {},
   ) {
+    const zone = { tz: timeZone };
     // Bun.cron schedules the next fire only after the callback settles, so `lock: false` cannot be honoured.
     if (!lock) this.logger.warn(`Schedule ${key} requested lock:false, but Bun.cron never overlaps a job`);
-    const cron = Bun.cron(cronStr, async () => {
+    const onTick = async () => {
       if (this.lockMap.get(key) && lock) {
         this.logger.warn(`Schedule ${key} is locked, skipped`);
         return;
@@ -97,25 +106,27 @@ export class Scheduler
         // Bun.cron fires on minute boundaries, so rounding names the same tick on instances whose clocks disagree.
         const tick = Math.round(Date.now() / Scheduler.#minuteMs) * Scheduler.#minuteMs;
         const expiresAt = tick + 10 * Scheduler.#minuteMs;
-        const nextTick = Bun.cron.parse(cronStr, new Date(tick))?.getTime() ?? expiresAt;
-        const until = Math.min(expiresAt, nextTick) - Scheduler.#retryMs;
+        const nextTick = Bun.cron.parse(cronStr, new Date(tick), zone)?.getTime() ?? null;
+        const until = Math.min(expiresAt, nextTick ?? expiresAt) - Scheduler.#retryMs;
         //? An owner of its own: this process is refused a tick it already ran, as a clock set back asks for twice.
         const owner = `${this.#owner}-${Bun.randomUUIDv7()}`;
         if (!(await this.#acquire(`cron:${key}@${tick}`, () => expiresAt - Date.now(), { until, owner }))) return;
         const now = Date.now();
         this.logger.debug(`Schedule ${key} started`);
         const hold = { release: true, until };
-        const ran = await this.#holding(`cron:${key}`, Scheduler.#runningLeaseMs, hold, callback);
+        const run = async () => await this.#watched(key, nextTick, callback);
+        const ran = await this.#holding(`cron:${key}`, Scheduler.#runningLeaseMs, hold, run);
         if (!ran) this.logger.warn(`Schedule ${key} is still running on another instance, skipped`);
         else this.logger.debug(`Schedule ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule ${key} error: ${e}`);
+        this.logger.error(`Schedule ${key} error: ${Scheduler.#described(e)}`);
       } finally {
         this.lockMap.delete(key);
       }
-    });
+    };
+    const cron = Bun.cron(cronStr, onTick, zone);
     this.cronMap.set(key, cron);
-    this.#wakes.set(key, { cron: cronStr, wake });
+    this.#wakes.set(key, { cron: cronStr, zone, wake });
     this.#unwatchWake ??= ServerWake.watch(() => this.nextWakeAt());
     return cron;
   }
@@ -127,11 +138,11 @@ export class Scheduler
     this.lockMap.delete(key);
   }
   async nextWakeAt(): Promise<number | null> {
-    const times = await Promise.all([...this.#wakes].map(([key, job]) => this.#wakeOf(key, job.cron, job.wake)));
+    const times = await Promise.all([...this.#wakes].map(([key, job]) => this.#wakeOf(key, job)));
     const known = times.filter((time): time is number => time !== null);
     return known.length ? Math.min(...known) : null;
   }
-  async #wakeOf(key: string, cron: string, wake?: CronWake): Promise<number | null> {
+  async #wakeOf(key: string, { cron, zone, wake }: WakingCron): Promise<number | null> {
     if (wake === false) return null;
     let after = Date.now();
     if (wake) {
@@ -144,7 +155,7 @@ export class Scheduler
         this.logger.warn(`Schedule ${key} could not name its next run, so its next tick stands in: ${e}`);
       }
     }
-    return Bun.cron.parse(cron, new Date(after))?.getTime() ?? null;
+    return Bun.cron.parse(cron, new Date(after), zone)?.getTime() ?? null;
   }
   getInterval(key: string) {
     return this.intervalMap.get(key);
@@ -155,9 +166,10 @@ export class Scheduler
     callback: () => Promise<void>,
     { lock = true }: { lock?: boolean } = {},
   ) {
-    const interval = setInterval(async () => {
+    const interval = LongTimer.every(scheduleTime, async () => {
       if (this.lockMap.get(key) && lock) {
-        this.logger.warn(`Schedule interval ${key} is locked, skipped`);
+        if (!this.#overdue.has(key)) this.#warnOverdue(`interval ${key}`);
+        this.#overdue.add(key);
         return;
       }
       try {
@@ -168,11 +180,12 @@ export class Scheduler
         const ran = await this.#holding(`interval:${key}`, scheduleTime, hold, callback);
         if (ran) this.logger.debug(`Schedule interval ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule interval ${key} error: ${e}`);
+        this.logger.error(`Schedule interval ${key} error: ${Scheduler.#described(e)}`);
       } finally {
         this.lockMap.delete(key);
+        this.#overdue.delete(key);
       }
-    }, scheduleTime);
+    });
     this.intervalMap.set(key, interval);
     return interval;
   }
@@ -186,16 +199,16 @@ export class Scheduler
     return this.timeoutMap.get(key);
   }
   registerTimeout(key: string, scheduleTime: number, callback: () => Promise<void>) {
-    const timeout = setTimeout(async () => {
+    const timeout = LongTimer.after(scheduleTime, async () => {
       try {
         const now = Date.now();
         this.logger.debug(`Schedule timeout ${key} started`);
         await callback();
         this.logger.debug(`Schedule timeout ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule timeout ${key} error: ${e}`);
+        this.logger.error(`Schedule timeout ${key} error: ${Scheduler.#described(e)}`);
       }
-    }, scheduleTime);
+    });
     this.timeoutMap.set(key, timeout);
     return timeout;
   }
@@ -217,7 +230,7 @@ export class Scheduler
         else await callback();
         this.logger.debug(`Schedule init ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule init ${key} error: ${e}`);
+        this.logger.error(`Schedule init ${key} error: ${Scheduler.#described(e)}`);
       }
     });
   }
@@ -238,7 +251,7 @@ export class Scheduler
         await callback();
         this.logger.debug(`Schedule destroy ${key} finished ${Date.now() - now}ms`);
       } catch (e) {
-        this.logger.error(`Schedule destroy ${key} error: ${e}`);
+        this.logger.error(`Schedule destroy ${key} error: ${Scheduler.#described(e)}`);
       }
     });
   }
@@ -247,6 +260,21 @@ export class Scheduler
   }
   async _runDestroy() {
     await Promise.all([...this.destroyMap.values()].map((callback) => callback()));
+  }
+  //? `Bun.cron` plans the next tick only once a run ends, so one that hangs would stop its job without a word.
+  async #watched(key: string, nextTick: number | null, run: () => Promise<void>) {
+    if (nextTick === null) return await run();
+    const overdue = LongTimer.after(nextTick - Date.now(), () => this.#warnOverdue(key)).unref();
+    try {
+      await run();
+    } finally {
+      clearInterval(overdue);
+    }
+  }
+  #warnOverdue(job: string) {
+    this.logger.warn(
+      `Schedule ${job} is still running past its next tick, and runs again only once it ends or its \`timeout\` is up`,
+    );
   }
   async #holding(
     lease: string,
@@ -288,15 +316,12 @@ export class Scheduler
       .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not released: ${String(e)}`));
   }
   #renewing(lease: string, ttlMs: number) {
-    const timer = setInterval(
-      () => {
-        //? Not `renewLease`: one that lapsed while the cache was away is free, and the run it stands for still goes on.
-        void this.cache
-          .acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs)
-          .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not renewed: ${String(e)}`));
-      },
-      Math.max(ttlMs / 3, 10),
-    );
+    const timer = LongTimer.every(Math.max(ttlMs / 3, 10), () => {
+      //? Not `renewLease`: one that lapsed while the cache was away is free, and the run it stands for still goes on.
+      void this.cache
+        .acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs)
+        .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not renewed: ${String(e)}`));
+    });
     return () => clearInterval(timer);
   }
   // One instance at a time; a waiter lets the finished run stand for it, so concurrent boots create one root admin.
@@ -316,6 +341,9 @@ export class Scheduler
       stopRenewing();
       await this.#release(lease);
     }
+  }
+  static #described(error: unknown): string {
+    return error instanceof Error ? (error.stack ?? String(error)) : String(error);
   }
   override async onDestroy() {
     this.#destroyed = true;

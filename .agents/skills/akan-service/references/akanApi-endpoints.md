@@ -79,4 +79,6 @@ enabled?: InternalEnabled;
 operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
 /** A `cron` under a host that stops its app when idle (`option.hostApps`). */
 wake?: false | ((this: any) => Date | Promise<Date | null> | null);
+/** The IANA zone a `cron` runs in (`Asia/Seoul`); unset, the server's. */
+timeZone?: string;
 ```

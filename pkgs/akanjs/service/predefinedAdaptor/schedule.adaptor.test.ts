@@ -25,8 +25,8 @@ describe("Scheduler failures", () => {
     await scheduler._runDestroy();
 
     expect(errors).toEqual([
-      "Schedule init warmup error: Error: connect refused",
-      "Schedule destroy flush error: Error: connect refused",
+      expect.stringMatching(/^Schedule init warmup error: Error: connect refused\n[^]*schedule\.adaptor\.test\.ts/),
+      expect.stringMatching(/^Schedule destroy flush error: Error: connect refused\n[^]*schedule\.adaptor\.test\.ts/),
     ]);
   });
 });

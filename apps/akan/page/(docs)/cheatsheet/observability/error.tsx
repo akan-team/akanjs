@@ -222,8 +222,8 @@ export default page()
       {
         name: "source",
         desc: l.trans({
-          en: "`server` for a 5xx answer, `render` for a page that failed to render, `process` for an uncaught exception or unhandled rejection, `client` for a browser report.",
-          ko: "5xx 응답은 `server`, 렌더에 실패한 페이지는 `render`, 잡히지 않은 예외와 처리되지 않은 rejection은 `process`, 브라우저 보고는 `client`입니다.",
+          en: "`server` for a 5xx answer or a failed job, `render` for a page that failed to render, `process` for an uncaught exception or unhandled rejection, `client` for a browser report.",
+          ko: "5xx 응답과 실패한 작업은 `server`, 렌더에 실패한 페이지는 `render`, 잡히지 않은 예외와 처리되지 않은 rejection은 `process`, 브라우저 보고는 `client`입니다.",
         }),
       },
       {
@@ -236,8 +236,8 @@ export default page()
       {
         name: "endpoint",
         desc: l.trans({
-          en: "`<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`.",
-          ko: "5xx로 응답한 endpoint의 `<type>:<key>`입니다. 예: `query:orderTotal`.",
+          en: "`<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`, or `internal:<key>` of the job that failed.",
+          ko: "5xx로 응답한 endpoint의 `<type>:<key>`(예: `query:orderTotal`)이거나, 실패한 작업의 `internal:<key>`입니다.",
         }),
       },
       {
@@ -1104,14 +1104,16 @@ export const option = new AkanOption<ModulesOptions>()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Never a 4xx.</strong> An <code>Err</code> the user can fix is an answer, not a fault, so
-                      it never reaches the reporter.
+                      <strong>Never a 4xx, but every failed job.</strong> An <code>Err</code> the user can fix is an
+                      answer, not a fault, so it never reaches the reporter. A cron, interval or queue job answers
+                      nobody, so each run that throws is reported, retries included.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>4xx는 보내지 않습니다.</strong> 사용자가 고칠 수 있는 <code>Err</code>는 장애가 아니라
-                      응답이므로 reporter에 가지 않습니다.
+                      <strong>4xx는 보내지 않고, 실패한 작업은 모두 보냅니다.</strong> 사용자가 고칠 수 있는{" "}
+                      <code>Err</code>는 장애가 아니라 응답이므로 reporter에 가지 않습니다. cron·interval·큐 작업에는
+                      응답받을 사람이 없으므로, 에러를 던진 실행은 재시도까지 모두 보고합니다.
                     </span>
                   ),
                 })}

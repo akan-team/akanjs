@@ -4,6 +4,7 @@ import { AkanError } from "akanjs/base";
 import { Logger, TrustedProxy } from "akanjs/common";
 import type { AkanIpcMessage } from "akanjs/service";
 import { resetEnvCache } from "../base/baseEnv";
+import { timerMs } from "../common/timerMs";
 import type { BuilderMessage } from "./artifact";
 import { ChildSupervisor } from "./gateway/childSupervisor";
 import { DevHostChannel } from "./gateway/devHostChannel";
@@ -224,7 +225,7 @@ export class AkanApp {
     if (this.#children.stopping) return;
     this.logger.warn("Host IPC channel closed; shutting down gateway and children");
     this.#exitAfterStop = true;
-    setTimeout(() => process.exit(1), GatewayConfig.childShutdownWaitMs() + 5_000);
+    setTimeout(() => process.exit(1), timerMs(GatewayConfig.childShutdownWaitMs() + 5_000));
     void this.stop("ipc-disconnect").catch(() => process.exit(1));
   }
 

@@ -1,3 +1,4 @@
+import { timerMs } from "../../common/timerMs";
 import { InsightQueryError } from "../insightQueryError";
 import type { DatabaseAdaptor } from "./database.adaptor";
 import { PostgresAkanClient } from "./sql/driver/postgres";
@@ -67,7 +68,7 @@ export class InsightQuery {
     const expiry = new Promise<never>((_, reject) => {
       timer = setTimeout(
         () => reject(new InsightQueryError("insightTimeout", `Insight query exceeded ${timeoutMs}ms.`)),
-        timeoutMs,
+        timerMs(timeoutMs),
       );
     });
     try {

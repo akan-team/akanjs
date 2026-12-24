@@ -102,8 +102,8 @@ export default page()
       {
         name: "cron(expression)",
         desc: l.trans({
-          en: "Runs on a cron schedule, such as every midnight.",
-          ko: "매일 자정처럼 cron 표현식이 정한 일정에 실행합니다.",
+          en: "Runs on a cron schedule, such as every midnight in the server's time zone.",
+          ko: "서버 시간대의 매일 자정처럼 cron 표현식이 정한 일정에 실행합니다.",
         }),
         example: 'cleanup: cron("0 0 * * *").exec(...)',
       },
@@ -159,6 +159,24 @@ export default page()
         desc: l.trans({
           en: "`interval` and `cron` skip a run while the previous one is still running in this process.",
           ko: "이전 실행이 이 프로세스에서 아직 도는 중이면 `interval`과 `cron`은 이번 실행을 건너뜁니다.",
+        }),
+      },
+      {
+        key: "timeout",
+        type: "number (ms)",
+        default: l.trans({ en: "none", ko: "없음" }),
+        desc: l.trans({
+          en: "Past it the run fails and the next one may start. The handler is not stopped, so make a second run safe.",
+          ko: "시간이 지나면 이번 실행은 실패로 끝나고 다음 실행이 시작될 수 있습니다. handler는 멈추지 않으므로, 겹쳐 돌아도 안전하게 만드세요.",
+        }),
+      },
+      {
+        key: "timeZone",
+        type: "string",
+        default: l.trans({ en: "the server's", ko: "서버의 시간대" }),
+        desc: l.trans({
+          en: 'The zone a `cron` is read in, such as `"America/New_York"`. Unset, it is the server\'s own.',
+          ko: '`cron` 표현식을 읽는 시간대입니다. 예: `"America/New_York"`. 지정하지 않으면 서버의 시간대입니다.',
         }),
       },
       {
@@ -1040,6 +1058,26 @@ export class UserEndpoint extends endpoint(
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A deployed cron runs on Korean time unless told otherwise.</strong> The image{" "}
+                      <code>akan build</code> writes is set to <code>Asia/Seoul</code>. Name a <code>timeZone</code>, or
+                      set <code>{'docker: { env: { TZ: "UTC" } }'}</code> in <code>akan.config.ts</code> for the whole
+                      server.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>배포한 cron은 따로 정하지 않으면 한국 시간으로 돕니다.</strong> <code>akan build</code>가
+                      만드는 이미지의 시간대가 <code>Asia/Seoul</code>이기 때문입니다. <code>timeZone</code>을
+                      지정하거나, 서버 전체를 바꾸려면 <code>akan.config.ts</code>에{" "}
+                      <code>{'docker: { env: { TZ: "UTC" } }'}</code>를 적습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         A service enqueues a <code>process</code> job.
                       </strong>{" "}
@@ -1516,13 +1554,15 @@ export class UserEndpoint extends endpoint(
                   en: (
                     <span>
                       <strong>A timeout answers, it does not cancel.</strong> The caller gets{" "}
-                      <code>base.error.gatewayTimeout</code>, while the handler still runs to the end.
+                      <code>base.error.gatewayTimeout</code>, while the handler still runs to the end. If it fails
+                      there, the server logs and reports it.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>timeout은 응답할 뿐, 취소하지 않습니다.</strong> 호출자는{" "}
-                      <code>base.error.gatewayTimeout</code>을 받지만, handler는 끝까지 실행됩니다.
+                      <code>base.error.gatewayTimeout</code>을 받지만, handler는 끝까지 실행됩니다. 그 뒤에 실패하면
+                      서버가 로그에 남기고 보고합니다.
                     </span>
                   ),
                 })}

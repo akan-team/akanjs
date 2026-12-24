@@ -180,7 +180,7 @@ A 500 lands in the server log, but a team usually wants it in an error tracker t
 
 **Once, after the response.** Each error reaches the reporter at most once, after the answer has left. A reporter that throws or rejects is logged once and changes nothing else. Before a crashed process exits, it waits up to 2 seconds for the reporter.
 
-**Never a 4xx.** An `Err` the user can fix is an answer, not a fault, so it never reaches the reporter.
+**Never a 4xx, but every failed job.** An `Err` the user can fix is an answer, not a fault, so it never reaches the reporter. A cron, interval or queue job answers nobody, so each run that throws is reported, retries included.
 
 **Where it runs.** In the server that answers: the solo server, or each replica. A render error in the RSC worker is carried to its server and reported there. The gateway loads no `option.ts`, so its own failures stay in its log.
 
@@ -192,11 +192,11 @@ What the reporter gets
 
 The first argument is a real `Error` with its `cause` chain; a thrown value that is not one arrives wrapped, with the value as its `cause`. The second is the context:
 
-- source: `server` for a 5xx answer, `render` for a page that failed to render, `process` for an uncaught exception or unhandled rejection, `client` for a browser report.
+- source: `server` for a 5xx answer or a failed job, `render` for a page that failed to render, `process` for an uncaught exception or unhandled rejection, `client` for a browser report.
 
 - traceId: The request id the response named as `x-request-id`. For a browser report, the id of the document the tab loaded, which a later in-app navigation keeps.
 
-- endpoint: `<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`.
+- endpoint: `<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`, or `internal:<key>` of the job that failed.
 
 - routeId: The route pattern, such as `/:lang/orders/:orderId`, never the URL with its values.
 
