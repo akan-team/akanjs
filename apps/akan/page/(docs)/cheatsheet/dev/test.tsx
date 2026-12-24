@@ -204,6 +204,16 @@ export default page()
         }),
       },
       {
+        lead: l.trans({
+          en: "`AKAN_TEST_INTERLEAVE=1` finds what two callers break.",
+          ko: "`AKAN_TEST_INTERLEAVE=1`은 동시에 온 두 호출이 깨뜨리는 곳을 찾습니다.",
+        }),
+        body: l.trans({
+          en: "Set it before `akan test`, and every database, cache and queue statement lets the other callers go first, as one that crosses a network does. A read and a write that belong together then fail here, not in production. A test that reads work still running in the background fails too: wait for it with `until`.",
+          ko: "`akan test` 앞에 붙이면 database, cache, queue 문장마다 다른 호출이 먼저 지나갑니다. 네트워크를 건너는 문장과 같습니다. 함께 묶여야 할 읽기와 쓰기가 운영이 아니라 여기서 실패합니다. 아직 뒤에서 도는 일을 읽는 테스트도 실패하므로 `until`로 기다립니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "Localhost stays open.", ko: "localhost는 열려 있습니다." }),
         body: l.trans({
           en: "So do this machine's own interface addresses and the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.",

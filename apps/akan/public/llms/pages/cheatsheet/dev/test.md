@@ -140,6 +140,8 @@ A signal test runs in a sandbox. Every secret-named value in `env.server.testing
 
 - `--live` turns the sandbox off. — `akan test <target> --live` boots on the real testing env and lets every connection out, as before 4.0. Keep it for a check you run by hand against a real provider.
 
+- `AKAN_TEST_INTERLEAVE=1` finds what two callers break. — Set it before `akan test`, and every database, cache and queue statement lets the other callers go first, as one that crosses a network does. A read and a write that belong together then fail here, not in production. A test that reads work still running in the background fails too: wait for it with `until`.
+
 - Localhost stays open. — So do this machine's own interface addresses and the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.
 
 - A test gives its own fixtures. — A password the test also types, kept in `env.server.testing.ts`, is swapped like any other, so signing in with it fails. Give it with `configureSignalTest({ env })`, as the shared library's root admin spec does.

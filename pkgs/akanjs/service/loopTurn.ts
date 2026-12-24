@@ -45,11 +45,14 @@ export class LoopTurn {
   static readonly #shareMs = 2;
   //? An immediate on every pass would be one for every short request.
   static readonly #markEveryMs = 2;
+  /** Tests only: every statement lets the others go first, as one that travels to a database server does. */
+  static readonly #isInterleaved = process.env.NODE_ENV === "test" && process.env.AKAN_TEST_INTERLEAVE === "1";
   static readonly #callsAtMost = 1000;
   static readonly #pieceOf = 64;
 
   /** What `work` waits for before it runs, or `null` when it may run now. `isInTransaction` is asked only when it is late. */
   static before(work: LoopWork, isInTransaction?: () => boolean): Promise<void> | null {
+    if (LoopTurn.#isInterleaved) return new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
     const now = performance.now();
     if (!loop.isMarked) {
       if (Math.abs(now - loop.since) >= LoopTurn.#markEveryMs) LoopTurn.#mark(now);

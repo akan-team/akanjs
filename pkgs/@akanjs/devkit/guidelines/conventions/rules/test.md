@@ -11,8 +11,9 @@ paths:
   security-relevant behaviour gets a real suite.
 - Run `bun run akan test <pkg> [files]` from the root (`files`: its own tests, space- or comma-separated, from the target or the root).
   Nothing else runs a signal test, or removes what tests leave in the temp folder. Plain `bun test` shares one global
-  object across files and fails dozens of tests from that pollution (`bunfig.toml` `[test] isolate` is not honored as
-  of Bun 1.5.0); from the repo root it breaks subprocess stdio pipes.
+  object across files and fails dozens of tests (`bunfig.toml` `[test] isolate` is not honored as of Bun 1.5.0); from
+  the repo root it breaks subprocess stdio pipes.
+- `AKAN_TEST_INTERLEAVE=1` before it lets other calls in at every statement: it finds the updates two callers lose.
 - Signal tests split in two: `<model>.signal.spec.ts` holds fixtures on `sampleOf(cnst.XInput)` with explicit
   `Promise<cnst.X>` returns and **no assertions**; `<model>.signal.test.ts` holds `describe("<Model> Signal")`,
   describe-scope `let` fixtures, one `beforeAll`, story-ordered `it`s, negatives via
@@ -40,6 +41,6 @@ paths:
 
 **Verify endpoints with signal tests, not raw HTTP.** The canonical way to check a query/mutation/slice
 contract is an in-memory signal test (`<model>.signal.test.ts`), using the test fetch harness
-(`getOrSetupSignalTestFetch`) — it is fast, needs no running server, and exercises `fetch.*`, `view/edit/merge<Model>`,
-and slice `init`/`list`/`insight` directly. Prefer it over `curl`: the dev gateway locale-prefixes routes (`/en/...`),
-so hand-rolled HTTP calls against a raw path can redirect unexpectedly. See `akan test <app>`.
+(`getOrSetupSignalTestFetch`): it needs no running server and exercises `fetch.*`, `view/edit/merge<Model>` and slice
+`init`/`list`/`insight`. Prefer it over `curl`: the dev gateway locale-prefixes routes (`/en/...`), so a raw path can
+redirect.
