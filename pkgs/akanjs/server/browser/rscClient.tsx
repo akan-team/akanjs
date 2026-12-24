@@ -20,7 +20,14 @@ import {
   decodeAkanRouterState,
   readAkanRouterStateResponseHeader,
 } from "../shared/routeState";
-import { getRscPayloadStream, rscErrorRowWatcher, type RscRedirectRow, rscRedirectRowGuard } from "../shared/rscHttp";
+import {
+  getRscPayloadStream,
+  isFlightResponse,
+  rscErrorRowWatcher,
+  type RscRedirectRow,
+  rscRedirectRowGuard,
+} from "../shared/rscHttp";
+import { rscBodyOf, RscSilence } from "./rscBody";
 import { normalizeHref, pageKeyOf, RscClientCache, withoutHash } from "./rscClientCache";
 import {
   type ChunkNavigation,
@@ -37,12 +44,14 @@ import {
 import { pageErrorReporter } from "./rscClientErrors";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
 import { commitRscPatch, type RscPatchedResult, validateRscPatchForGuardedCommit } from "./rscClientPatch";
+import { RscDocumentLoad } from "./rscDocumentLoad";
 import { RscEarlyInput } from "./rscEarlyInput";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { readInitialRsc } from "./rscInlineStream";
 import { loadLaterDictionaries, refreshForLateDictionary } from "./rscLateDictionary";
 import { beginMove, entryWritten, forgetMove, isOverLoadingMove, pathnameOf, takeOverMove } from "./rscLoadingMove";
-import { RscRedirectNavigationStarted, RscRouteNotFound } from "./rscMoveErrors";
+import { RscFetchFailed, RscRedirectNavigationStarted, RscRouteNotFound } from "./rscMoveErrors";
+import { RscMoveLine } from "./rscMoveLine";
 import {
   type AkanSegmentCacheNode,
   commitLatestRscNavigation,
@@ -58,8 +67,10 @@ import {
 } from "./rscNavigationState";
 import { RscOwedRefresh } from "./rscOwedRefresh";
 import { RscParkedRedirect } from "./rscParkedRedirect";
-import { RscScrollRestoration } from "./rscScrollRestoration";
+import { RscRefreshRetry } from "./rscRefreshRetry";
+import { RscScrollRestoration, type ScrollRequest } from "./rscScrollRestoration";
 import { resetAkanSegmentOutletPatches, whenAkanSegmentOutletDraws } from "./rscSegmentOutlet";
+import { type RscThenable, trackRscThenable } from "./rscThenable";
 
 declare global {
   var __AKAN_RSC_INITIAL_STATE__: string | undefined;
@@ -73,11 +84,6 @@ declare global {
 //? the document's inline bootstrap, whose loader therefore imports through this.
 globalThis.__AKAN_IMPORT__ = (id) => import(id);
 
-type RscThenable = Promise<ReactNode> & {
-  status?: "pending" | "fulfilled" | "rejected";
-  value?: ReactNode;
-  reason?: unknown;
-};
 type RscCacheNode = RscNavigationCacheNode<RscThenable>;
 type RscSegmentCacheNode = AkanSegmentCacheNode<RscThenable>;
 type RscPatched = RscPatchedResult<RscThenable>;
@@ -86,29 +92,6 @@ type RscFetchResult =
   | RscPatched
   | { type: "not-found" }
   | { type: "redirected"; status?: number };
-interface ScrollRequest {
-  scrollY: number;
-  hash?: string;
-}
-let documentNavigationFallbackInFlight = false;
-
-// React's thenable status lets use() read a fulfilled payload synchronously; its suspend-and-ping path intermittently
-// lost the re-commit when store updates raced the transition, leaving the previous page's DOM on screen.
-function trackRscThenable(thenable: RscThenable): RscThenable {
-  if (thenable.status !== undefined) return thenable;
-  thenable.status = "pending";
-  thenable.then(
-    (value) => {
-      thenable.status = "fulfilled";
-      thenable.value = value;
-    },
-    (reason) => {
-      thenable.status = "rejected";
-      thenable.reason = reason;
-    },
-  );
-  return thenable;
-}
 
 function createRscThenable(rows: FlightRowPass, ...onLineRows: FlightLineRowHandler[]): RscThenable {
   const watched = rows(
@@ -119,33 +102,18 @@ function createRscThenable(rows: FlightRowPass, ...onLineRows: FlightLineRowHand
   return thenable;
 }
 
-//? A page restored from the back-forward cache outlived the document load its fallback started.
-window.addEventListener("pageshow", (event) => {
-  if (!event.persisted) return;
-  documentNavigationFallbackInFlight = false;
-  PendingNavigation.clear();
-});
-
-function hardNavigateAfterRscFailure(target: string, replace = false, error?: unknown): void {
-  if (documentNavigationFallbackInFlight) return;
-  documentNavigationFallbackInFlight = true;
-  console.warn(`[rscClient] RSC navigation failed, falling back to document navigation: ${String(error)}`);
-  //? `replace` or `assign` to the address the tab already shows with a `#fragment` only scrolls; it loads nothing.
-  if (normalizeHref(target) === normalizeHref(window.location.href))
-    (globalThis.__AKAN_DEV_RELOAD__ ?? (() => window.location.reload()))();
-  else if (replace) window.location.replace(target);
-  else window.location.assign(target);
-}
+RscDocumentLoad.watchRestore();
 
 function navigateAfterRscRedirect(target: string, replace = true): void {
   const error = new RscRedirectNavigationStarted(target);
   const navigate = globalThis.__AKAN_RSC_NAVIGATE__;
   if (!navigate) {
-    hardNavigateAfterRscFailure(target, replace, error);
+    RscDocumentLoad.start(target, replace, error);
     return;
   }
   void navigate(target, { replace, scrollToTop: true }).catch((navError) => {
-    hardNavigateAfterRscFailure(target, replace, navError);
+    if (RscFetchFailed.isUnanswered(navError)) refreshRetry.failed();
+    else RscDocumentLoad.start(target, replace, navError);
   });
 }
 
@@ -173,7 +141,7 @@ function commitRscPatchNavigation({
     },
     //? Not a navigation, which the server answers with a patch again, laid before the same late row arrives.
     () => {
-      if (currentSegmentTree === patch.tree && !pendingRequest && !documentNavigationFallbackInFlight)
+      if (currentSegmentTree === patch.tree && !pendingRequest && !RscDocumentLoad.isUnderWay)
         void globalThis.__AKAN_RSC_REFRESH__?.();
     },
   );
@@ -212,6 +180,7 @@ function navigateShallow(target: string, replace: boolean | undefined): boolean 
   if (pathnameOf(target) !== pathnameOf(renderedHref)) return false;
   if (replace) csrLocation.replace(akanHistoryState(true, true), target);
   else csrLocation.push(akanHistoryState(false, true), target);
+  scrollRestoration.shownAt();
   showShallowQuery(target);
   return true;
 }
@@ -225,7 +194,9 @@ async function fetchRsc(
     sendRouterState?: boolean;
     navId?: number;
     signal?: AbortSignal;
+    line?: Pick<RscMoveLine, "silence"> & Partial<Pick<RscMoveLine, "isHeld">>;
     prefetched?: Response;
+    keepsPage?: boolean;
   } = {},
 ): Promise<RscFetchResult> {
   const shouldApplyNavigation = options.shouldApplyNavigation ?? (() => true);
@@ -234,8 +205,13 @@ async function fetchRsc(
       ? undefined
       : { navId: options.navId, href, replace: options.replaceOnRedirect ?? (() => true) };
   const asked = caches.askedNow();
-  const thenableOf = (rows: FlightRowPass) =>
-    caches.noteAsked(createRscThenable(rows, ...(navigation ? [chunkRecorderOf(navigation)] : [])), asked);
+  let whole = Promise.resolve();
+  const thenableOf = (rows: FlightRowPass) => {
+    const thenable = createRscThenable(rows, ...(navigation ? [chunkRecorderOf(navigation)] : []));
+    refreshRetry.noteBody(thenable, whole);
+    whole.catch(() => caches.noteFailedRender(thenable));
+    return caches.noteAsked(thenable, asked);
+  };
   const responseResult = await fetchRscNavigationResponse(href, {
     buildId: options.buildId,
     currentRouterState,
@@ -244,6 +220,7 @@ async function fetchRsc(
     sendRouterState: options.sendRouterState,
     shouldApplyNavigation,
     signal: options.signal,
+    silence: options.line?.silence,
     prefetched: options.prefetched,
   });
   if (responseResult.type === "not-found" && shouldApplyNavigation()) {
@@ -252,13 +229,22 @@ async function fetchRsc(
   }
   if (responseResult.type === "redirected" || responseResult.type === "not-found") return responseResult;
   //? Awaited before the result is returned, so no caller commits a page whose locale the Translator lacks.
-  const dictionaryReady = DictionaryAsset.load(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER));
+  const dictionaryReady = DictionaryAsset.load(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER)).catch(
+    (error: unknown) => {
+      throw options.keepsPage ? new RscFetchFailed(null, { cause: error }) : error;
+    },
+  );
   void dictionaryReady.then(loadLaterDictionaries, () => undefined);
+  const res = responseResult.response;
+  if (getRscPayloadStream(res) && !isFlightResponse(res)) throw new RscFetchFailed(res.status, { isForeign: true });
+  const body = res.body ? rscBodyOf(res.body, { signal: options.signal, ...options.line }) : null;
+  if (body) ({ whole } = body);
+  const response = body ? new Response(body.stream, res) : res;
   if (responseResult.type === "patch") {
     const [patchResult] = await Promise.all([
       validateRscPatchForGuardedCommit({
         currentTree: currentSegmentTree,
-        response: responseResult.response,
+        response,
         patch: responseResult.patch,
         href,
         createThenable: thenableOf,
@@ -286,12 +272,8 @@ async function fetchRsc(
       sendRouterState: false,
     });
   }
-  const res = responseResult.response;
-  const stream = getRscPayloadStream(res);
-  if (!stream)
-    throw new AkanError("rscFetchFailed", `[rscClient] RSC fetch failed ${res.status} ${res.statusText}`, {
-      statusCode: 502,
-    });
+  const stream = getRscPayloadStream(response);
+  if (!stream) throw new RscFetchFailed(res.status);
   const nodeRef: { current?: RscCacheNode } = {};
   const handleRedirect = (redirect: RscRedirectRow) => {
     const node = nodeRef.current;
@@ -333,6 +315,7 @@ const caches = new RscClientCache<RscThenable>({
   navId: () => navigationSeq,
   pendingTarget: () => pendingRequest?.target,
 });
+const refreshRetry = new RscRefreshRetry((asked) => void globalThis.__AKAN_RSC_REFRESH__?.(asked));
 const initialRsc = readInitialRsc();
 const initialThenable = createRscThenable(initialRsc.rows);
 const initialRouterState = decodeAkanRouterState(globalThis.__AKAN_RSC_INITIAL_STATE__);
@@ -382,7 +365,7 @@ function supersedeNavigation(): number {
 //? A page navigation started after a fallback supersedes its document load, or follows a `beforeunload` that kept the
 //? page; a refresh does not, since a timer can start one while that document is still loading.
 function supersedeForPageNavigation(): number {
-  documentNavigationFallbackInFlight = false;
+  RscDocumentLoad.isUnderWay = false;
   return supersedeNavigation();
 }
 
@@ -417,7 +400,7 @@ const isLeavingPage = () =>
   !!pendingRequest && pendingRequest.navId !== refreshNavId && pendingRequest.target !== pageKeyOf(renderedHref);
 
 const owedRefresh = new RscOwedRefresh(() => globalThis.__AKAN_RSC_REFRESH__?.());
-const settleOwedRefresh = () => void owedRefresh.settle({ dropped: documentNavigationFallbackInFlight });
+const settleOwedRefresh = () => void owedRefresh.settle({ dropped: RscDocumentLoad.isUnderWay });
 
 //? A replica a rolling deploy has not reached can send a page whose chunks import a name this document's narrowed
 //? vendors lack, and RSDW keeps the failed load; one reload per chunk keeps a chunk that always fails from looping.
@@ -432,26 +415,26 @@ if (loadChunk)
   };
 
 function loadDocumentForChunkFailure(chunkId: string, navigation: ChunkNavigation, error: unknown): void {
-  if (documentNavigationFallbackInFlight || !isBuildBundle()) return;
+  if (RscDocumentLoad.isUnderWay || !isBuildBundle()) return;
   const showsItsPage = navigation.navId === refreshNavId || pageKeyOf(renderedHref) === pageKeyOf(navigation.href);
   const pending = pendingRequest?.navId === navigation.navId && !showsItsPage;
   const onScreen = navigation.navId === latestPageNavId && showsItsPage;
   if (!pending && !(onScreen && navigator.onLine && isLinkFailure(error))) return;
   if (!claimChunkReload(chunkId)) return;
-  if (pending) hardNavigateAfterRscFailure(navigation.href, navigation.replace(), error);
-  else hardNavigateAfterRscFailure(normalizeHref(window.location.href), true, error);
+  if (pending) RscDocumentLoad.start(navigation.href, navigation.replace(), error);
+  else RscDocumentLoad.start(normalizeHref(window.location.href), true, error);
 }
 
 //? A rejected `import()` names neither the module that asked nor the one that failed to link, so a lazy chunk counts
 //? as the page on screen's; only a page a navigation's response rendered can hold another build's modules, while a
 //? chunk a deploy removed fails to fetch under the document's own page too.
 function loadDocumentForLazyChunkFailure(error: unknown, goneKey?: string): void {
-  if (isLeavingPage() || documentNavigationFallbackInFlight || !isBuildBundle()) return;
+  if (isLeavingPage() || RscDocumentLoad.isUnderWay || !isBuildBundle()) return;
   const navId = navigationSeq;
   if (!goneKey) ifLazyChunkGone(error, (key) => navId === navigationSeq && loadDocumentForLazyChunkFailure(error, key));
   const key = goneKey ?? (shownNode === initialNode ? null : lazyLinkFailureKeyOf(error));
   if (key && navigator.onLine && claimChunkReload(key))
-    hardNavigateAfterRscFailure(normalizeHref(window.location.href), true, error);
+    RscDocumentLoad.start(normalizeHref(window.location.href), true, error);
 }
 
 // Read by akanjs/client's isRscNavigationFromCache: data that must be current refetches instead of trusting a replay.
@@ -461,6 +444,7 @@ globalThis.__AKAN_NOT_FOUND_VIEW__ = () => shownNotFound;
 function rememberCommittedRouteState(node: RscCacheNode): void {
   currentFullNode = node;
   shownNode = node;
+  refreshRetry.settled();
   parkedRedirect.clear();
   caches.forgetPatchesOfLostBases(node);
   currentRouterState = node.routerState;
@@ -472,6 +456,7 @@ function rememberCommittedRouteState(node: RscCacheNode): void {
 //? A not-found view is never replayed or patched onto, so the page after it is rendered whole.
 function forgetCommittedRouteState(): void {
   shownNode = null;
+  refreshRetry.settled();
   parkedRedirect.clear();
   currentRouterState = null;
   currentSegmentTree = null;
@@ -496,25 +481,11 @@ function forgetPagesOfAnotherAccount(): void {
 
 globalThis.__AKAN_RSC_PREFETCH__ = (href, priority) => caches.prefetch(href, priority);
 
-let drawnThenable: RscThenable = initialThenable;
-let awaitedDraw: { pending: PendingNavigationEntry; thenable: RscThenable } | null = null;
-
-//? React draws a transition later, and a replay of the page on screen sets the same thenable, which draws nothing.
-function endPendingOnceDrawn(pending: PendingNavigationEntry, thenable: RscThenable): void {
-  if (thenable === drawnThenable) PendingNavigation.end(pending);
-  else awaitedDraw = { pending, thenable };
-}
-
 function Root(): ReactNode {
   const [thenable, setThenable] = useState<RscThenable>(initialThenable);
   const [scrollRequest, setScrollRequest] = useState<ScrollRequest | null>(null);
 
-  useLayoutEffect(() => {
-    drawnThenable = thenable;
-    if (awaitedDraw?.thenable !== thenable) return;
-    PendingNavigation.end(awaitedDraw.pending);
-    awaitedDraw = null;
-  }, [thenable]);
+  useLayoutEffect(() => RscMoveLine.pageDrawn(thenable), [thenable]);
 
   useLayoutEffect(() => {
     if (scrollRequest?.hash) scrollRestoration.scrollToHash(scrollRequest.hash, scrollRequest.scrollY);
@@ -546,12 +517,19 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
   globalThis.__AKAN_RSC_REFRESH__ = async ({ replayed, ...options } = {}) => {
     //? Cutting the move would lose a press: a page refreshes unasked when its session renews or its screen differs.
     if (options.buildId === undefined && isLeavingPage()) return await owedRefresh.owe();
+    refreshRetry.asked({ replayed });
     const navId = supersedeForRefresh();
     const target = normalizeHref(window.location.href);
     if (!replayed) caches.clear();
+    const isRebuild = options.buildId !== undefined;
+    const silence = isRebuild ? undefined : new RscSilence();
     const failed = (error: unknown) => {
-      if (!replayed) hardNavigateAfterRscFailure(target, true, error);
-      else console.warn(`[rscClient] ${target} stays as it was last rendered: ${String(error)}`);
+      if (!replayed && (isRebuild || !RscFetchFailed.leavesPage(error))) {
+        RscDocumentLoad.start(target, true, error);
+        return;
+      }
+      console.warn(`[rscClient] ${target} stays as it was last rendered: ${String(error)}`);
+      refreshRetry.failed();
     };
     try {
       const next = await fetchRsc(target, {
@@ -561,9 +539,12 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
         navId,
         shouldApplyNavigation: () => navId === navigationSeq,
         signal: requestSignalOf(navId, target),
+        line: { silence },
+        keepsPage: !isRebuild,
       });
       if (next.type === "redirected") return;
       if (next.type === "not-found") {
+        refreshRetry.settled();
         console.warn(`[rscClient] refresh target ${target} no longer resolves; keeping the current page`);
         return;
       }
@@ -574,10 +555,12 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
         navId,
         getCurrentNavId: () => navigationSeq,
         isExpectedNavigationError: (error) => error instanceof RscRedirectNavigationStarted,
-        onLatestError: failed,
+        onLatestError: () => undefined,
       });
       // Awaited before committing so use() never suspends the root transition (see trackRscThenable).
       await next.node.thenable;
+      //? Laid whole or not at all: a line that breaks after the first rows would put notices where the page was fine.
+      if (!isRebuild) await refreshRetry.whole(next.node.thenable);
       const committed = commitLatestRscNavigation({
         cache: next.notFound ? undefined : caches.pages,
         href: target,
@@ -597,14 +580,23 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
       if (!committed) return;
       if (next.notFound) forgetCommittedRouteState();
       else rememberCommittedRouteState(next.node);
+      scrollRestoration.shownAt();
     } catch (error) {
       if (error instanceof RscRedirectNavigationStarted) return;
       if (navId === navigationSeq) failed(error);
     } finally {
+      silence?.end();
       settleRequestOf(navId);
     }
   };
 }
+
+const moveLineOf = (pending: PendingNavigationEntry, navId: number) =>
+  new RscMoveLine(pending, {
+    scroll: scrollRestoration,
+    retry: refreshRetry,
+    isCurrent: () => navId === navigationSeq,
+  });
 
 function installNavigate(
   setThenable: (thenable: RscThenable) => void,
@@ -622,6 +614,7 @@ function installNavigate(
     const navId = supersedeForPageNavigation();
     const signal = requestSignalOf(navId, target);
     const pending = beginMove(target, renderedHref, options);
+    const line = moveLineOf(pending, navId);
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
     let endsPending = true;
     //? A redirect replaces the entry this navigation is on, which a push does not write until its page commits.
@@ -649,7 +642,8 @@ function installNavigate(
           if (!committed || !thenable) return committed;
           endsPending = false;
           if (fromCache) replay = thenable;
-          whenAkanSegmentOutletDraws(patch.outletKey, thenable, () => PendingNavigation.end(pending));
+          line.laid(thenable);
+          whenAkanSegmentOutletDraws(patch.outletKey, thenable, () => line.drawn());
           return true;
         };
         if (caches.replayPatch(target, navId, (patch) => commitPatch(patch, true))) return;
@@ -664,6 +658,7 @@ function installNavigate(
           navId,
           shouldApplyNavigation: () => navId === navigationSeq,
           signal,
+          line,
           prefetched,
         });
         if (fetched.type === "redirected") return;
@@ -682,6 +677,7 @@ function installNavigate(
             navId,
             shouldApplyNavigation: () => navId === navigationSeq,
             signal,
+            line,
           });
           if (fallback.type === "redirected") return;
           if (fallback.type === "not-found") throw new RscRouteNotFound(target);
@@ -699,7 +695,8 @@ function installNavigate(
         navId,
         getCurrentNavId: () => navigationSeq,
         isExpectedNavigationError: (error) => error instanceof RscRedirectNavigationStarted,
-        onLatestError: (error) => hardNavigateAfterRscFailure(target, options.replace, error),
+        onLatestError: (error) =>
+          RscFetchFailed.isUnanswered(error) || RscDocumentLoad.start(target, options.replace, error),
       });
       // Awaited before committing so use() never suspends the root transition (see trackRscThenable).
       await nextNode.thenable;
@@ -717,7 +714,7 @@ function installNavigate(
           resetAkanSegmentOutletPatches();
           setThenable(node.thenable);
           endsPending = false;
-          endPendingOnceDrawn(pending, node.thenable);
+          line.drawnWith(node.thenable);
         },
         updateHistory: () => {
           commitHistory(target, options.replace);
@@ -731,13 +728,18 @@ function installNavigate(
       replay = replayed?.thenable;
       if (notFound) forgetCommittedRouteState();
       else rememberCommittedRouteState(nextNode);
+      line.laid(nextNode.thenable);
     } catch (error) {
       if (error instanceof RscRedirectNavigationStarted) return;
       // Rethrown before the fallback: a document navigation would land on the very 404 this refusal exists to avoid.
       if (error instanceof RscRouteNotFound) throw error;
       if (navId !== navigationSeq) return;
+      if (RscFetchFailed.isUnanswered(error)) {
+        refreshRetry.moveFailed();
+        throw error;
+      }
       endsPending = false;
-      hardNavigateAfterRscFailure(target, options.replace, error);
+      RscDocumentLoad.start(target, options.replace, error);
     } finally {
       settleRequestOf(navId);
       if (endsPending) PendingNavigation.end(pending);
@@ -757,10 +759,15 @@ window.addEventListener("popstate", (event) => {
   if (!keepsPage)
     void globalThis
       .__AKAN_RSC_NAVIGATE__?.(window.location.href, { replace: true, scrollToTop: false, scrollY, traversal: true })
-      ?.catch((error: unknown) => hardNavigateAfterRscFailure(window.location.href, true, error));
+      ?.catch((error: unknown) => {
+        if (!RscFetchFailed.isUnanswered(error)) RscDocumentLoad.start(window.location.href, true, error);
+        else if (scrollRestoration.returnToShown()) globalThis.__AKAN_RSC_MOVE_UNANSWERED__?.();
+        else refreshRetry.failed();
+      });
   else {
     //? Still a navigation: one in flight would otherwise commit its page onto the entry this move landed on.
     supersedeKeepingPage();
+    scrollRestoration.shownAt();
     showShallowQuery(here);
     if (scrollY !== undefined) scrollRestoration.scrollTo(scrollY);
   }

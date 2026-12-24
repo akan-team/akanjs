@@ -8,12 +8,19 @@ import {
   appendAkanRouterStateRequestHeaders,
   readAkanRscPatchMetadataResponseHeaders,
 } from "../shared/routeState";
+import type { RscSilence } from "./rscBody";
+import { RscFetchFailed } from "./rscMoveErrors";
 
 export type RscClientFetchResponseResult =
   | { type: "response"; response: Response; notFound?: boolean }
   | { type: "patch"; response: Response; patch: AkanRscPatchMetadata }
   | { type: "not-found" }
   | { type: "redirected"; status?: number };
+
+interface PageRequest {
+  signal?: AbortSignal;
+  silence?: RscSilence;
+}
 
 const rscEndpointOf = (href: string, buildId?: number) => {
   const endpoint = new URL("/__rsc", window.location.origin);
@@ -43,6 +50,18 @@ const fetchKeepingHeaders = async (endpoint: URL, init: RequestInit, signal: Abo
   return response;
 };
 
+//? The request itself is left to end, for the same Set-Cookie: only the wait for it does.
+const answeredOrLost = async (fetching: Promise<Response>, { signal, silence }: PageRequest) => {
+  try {
+    const response = await (silence ? Promise.race([fetching, silence.lost]) : fetching);
+    silence?.heard();
+    return response;
+  } catch (error) {
+    silence?.end();
+    throw signal?.aborted || error instanceof RscFetchFailed ? error : new RscFetchFailed(null, { cause: error });
+  }
+};
+
 //? The click may leave from another page than this one, so RscPrefetchCache hands a patch over only under its own base.
 export const fetchRscPrefetchResponse = (
   href: string,
@@ -64,20 +83,28 @@ export async function fetchRscNavigationResponse(
     replaceOnRedirect?: () => boolean;
     sendRouterState?: boolean;
     shouldApplyNavigation?: () => boolean;
-    signal?: AbortSignal;
     prefetched?: Response;
-  },
+  } & PageRequest,
 ): Promise<RscClientFetchResponseResult> {
   const shouldApplyNavigation = options.shouldApplyNavigation ?? (() => true);
   const headers = rscRequestHeaders();
   if (options.sendRouterState !== false) appendAkanRouterStateRequestHeaders(headers, options.currentRouterState);
   const response =
     options.prefetched ??
-    (await fetchKeepingHeaders(
-      rscEndpointOf(href, options.buildId),
-      { headers, credentials: "same-origin", cache: "no-store" },
-      options.signal,
+    (await answeredOrLost(
+      fetchKeepingHeaders(
+        rscEndpointOf(href, options.buildId),
+        //? Followed, a proxy's redirect to a sign-in on another origin would fail as a line that is gone does.
+        { headers, credentials: "same-origin", cache: "no-store", redirect: "manual" },
+        options.signal,
+      ),
+      options,
     ));
+  if (response.type === "opaqueredirect") throw new RscFetchFailed(response.status, { isForeign: true });
+  if (RscFetchFailed.isUnansweredStatus(response.status)) {
+    await response.body?.cancel();
+    throw new RscFetchFailed(response.status);
+  }
   const redirect = response.headers.get("X-Akan-Redirect");
   if (redirect) {
     const method = response.headers.get("X-Akan-Redirect-Method");

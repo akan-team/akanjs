@@ -9,7 +9,7 @@ import {
   Translator,
   usePathCtx,
 } from "akanjs/client";
-import { isThenable, Logger } from "akanjs/common";
+import { isThenable, isUnreachable, LineReturn, Logger } from "akanjs/common";
 import {
   createContext,
   createElement,
@@ -59,6 +59,9 @@ interface RenderedRoute {
   admittedKey: string | null;
   /** The render rejected while its page stayed: what the layer draws instead, with a retry. */
   failure: { error: unknown } | null;
+  /** It draws again what the layer already shows, so a line that fails it leaves that on screen. */
+  isRedraw: boolean;
+  isDrawn: boolean;
   /** Asked after the layer's last run was refused, so it draws nothing until its own answer arrives. */
   afterRefusal: boolean;
   /** Refused once its layer had left the location it asked for, or the screen: what it drew stays, and it runs again. */
@@ -66,6 +69,8 @@ interface RenderedRoute {
   refreshEpoch: number;
   /** What each breakpoint the render declared read as the run started; `null` for a render that declared none. */
   breakpoints: ReturnType<typeof ScreenBreakpoint.drawnOf>;
+  /** The last run that drew the same, while this one is on its way. */
+  standing: RenderedRoute | null;
   /** Started ahead of its layer: its failure is logged only once a layer has taken it. */
   owned: boolean;
   onFailure: (() => void) | null;
@@ -90,6 +95,8 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const renderedRef = useRef<RenderedRoute | null>(null);
   const { above, decided } = useDecided(renderedRef);
   const [, setFailures] = useState(0);
+  const redraw = () => setFailures((count) => count + 1);
+  const line = useOwedRun(renderedRef, redraw);
   const activity = usePageActivity();
   const refresh = useSyncExternalStore(CsrRefresh.subscribe, CsrRefresh.current, CsrRefresh.current);
   //? The context's default is an empty object: bootCsr renders root layouts outside any page's wrapper.
@@ -131,23 +138,24 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
           refusedAt: locationId,
           admittedKey: null,
         };
-        setFailures((count) => count + 1);
+        redraw();
       },
       (error: unknown) => {
         Logger.error(
           `the guards of ${path} failed: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
         );
         if (renderedRef.current !== rendered) return;
+        if (isUnreachable(error)) return line.owe();
         rendered.failure = { error };
-        setFailures((count) => count + 1);
+        redraw();
       },
     );
   }, [guardKey, activity]);
   //? A sync layer draws only props its location's guards let in: new ones at once once they did, so typing into a
   //? URL-bound field never lags behind a check, and the ones it last drew while a new location is checked.
   const isSyncAdmitted = !isAsyncRender && !!guardKey && (isVouchedFor || CsrGuards.admitted(guardKey));
-  const drawnPropsRef = useRef<Pick<RenderLayerProps, "params" | "searchParams"> | null>(null);
-  if (isSyncAdmitted) drawnPropsRef.current = { params, searchParams };
+  const drawnPropsRef = useRef<DrawnProps | null>(null);
+  if (isSyncAdmitted) drawnPropsRef.current = { props: { params, searchParams }, guardKey };
   if (routeRender && (mayAsk || !guarded || isVouchedFor) && (isAsyncRender || (guarded && !isSyncAdmitted))) {
     const argsKey = isAsyncRender ? argsKeyOf(routeRender, params, searchParams) : (guardKey ?? "");
     const rendered = renderedRef.current;
@@ -170,10 +178,9 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       };
       const next = takePrestart(inherited, input) ?? startRun(input, true);
       next.afterRefusal = !!rendered?.refusedAt;
-      next.onFailure = () => {
-        if (renderedRef.current === next) setFailures((count) => count + 1);
-      };
-      next.onPassedOver = next.onFailure;
+      next.standing = isAsyncRender ? standingRunOf(rendered, next) : null;
+      next.isRedraw = isAsyncRender ? !!next.standing : drawnPropsRef.current?.guardKey === guardKey;
+      followRun(next, renderedRef, line, redraw);
       if (!rendered) next.prestartedBelow = prestartBelow(renders, input, inherited);
       renderedRef.current = next;
     }
@@ -192,7 +199,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const isSyncDrawn = !isAsyncRender && (!guarded || isSyncAdmitted);
   const failure = renderedRef.current?.failure;
   const isRefused = isRefusedAt(renderedRef.current, locationId, fulfilled);
-  const drawn = isAsyncRender || isRefused ? null : drawnPropsRef.current;
+  const drawn = isAsyncRender || isRefused ? null : drawnPropsRef.current?.props;
   //? Run again after a refusal, it waits for its own answer like any first run, so a page drawn ahead is not taken
   //? for drawn and switched in as a fallback.
   const isRefusedHere = !!locationId && renderedRef.current?.refusedAt === locationId;
@@ -207,7 +214,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
         error={failure.error}
         onRetry={() => {
           renderedRef.current = null;
-          setFailures((count) => count + 1);
+          redraw();
         }}
       />
     );
@@ -375,6 +382,9 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     refusedAt: null,
     admittedKey: null,
     failure: null,
+    isRedraw: false,
+    standing: null,
+    isDrawn: !isThenable(result),
     afterRefusal: false,
     passedOver: false,
     refreshEpoch: input.refreshEpoch,
@@ -388,6 +398,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   else
     (result as Promise<ReactNode>).then(
       () => {
+        run.isDrawn = true;
         run.refusedAt = refusedAt;
         run.admittedKey = admittedKey;
         run.redirected = !!refusedAt || hasLeft || router.redirectCount() !== redirectsBefore;
@@ -396,10 +407,9 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       (error: unknown) => {
         settleDecided();
         //? useFetch drops a rejection, so a render that throws would leave its layer blank with nothing in the console.
-        if (run.owned)
-          Logger.error(
-            `render of ${layer} failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-          );
+        const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
+        if (run.isRedraw && isUnreachable(error)) Logger.warn(`${layer} stays as it was last drawn: ${String(error)}`);
+        else if (run.owned) Logger.error(`render of ${layer} failed: ${reason}`);
         if (!input.location && router.redirectCount() !== redirectsBefore) return;
         run.failure = { error };
         run.onFailure?.();
@@ -460,6 +470,62 @@ const useOnScreen = (activity: ReturnType<typeof usePageActivity>, locationId: s
     isOnScreen: () => onScreenRef.current,
   };
 };
+
+interface DrawnProps {
+  props: Pick<RenderLayerProps, "params" | "searchParams">;
+  guardKey: string | null;
+}
+
+//? One still on its way stands for nothing itself, but for what the run before it drew.
+function standingRunOf(rendered: RenderedRoute | null, next: RenderedRoute): RenderedRoute | null {
+  if (!rendered || rendered.render !== next.render || rendered.argsKey !== next.argsKey) return null;
+  if (rendered.refusedAt || rendered.redirected || rendered.failure) return null;
+  return rendered.isDrawn ? rendered : rendered.standing;
+}
+
+//? A layer the line failed runs again by itself as the line returns: marked passed over, it keeps what it drew and asks
+//? as soon as its page is in front, which one parked meanwhile is not.
+const useOwedRun = (renderedRef: RefObject<RenderedRoute | null>, redraw: () => void) => {
+  const [line] = useState(
+    () =>
+      new LineReturn(() => {
+        if (renderedRef.current) renderedRef.current = { ...renderedRef.current, passedOver: true };
+        redraw();
+      }),
+  );
+  useEffect(
+    () => () => {
+      if (line.owed && renderedRef.current) renderedRef.current = { ...renderedRef.current, passedOver: true };
+      line.settle();
+    },
+    [],
+  );
+  return line;
+};
+
+//? A run that draws again what the layer shows leaves it on screen when the line fails it, and is owed.
+function followRun(
+  next: RenderedRoute,
+  renderedRef: RefObject<RenderedRoute | null>,
+  line: LineReturn,
+  redraw: () => void,
+) {
+  next.onFailure = () => {
+    if (renderedRef.current !== next) return;
+    if (next.isRedraw && isUnreachable(next.failure?.error)) {
+      const { refreshEpoch } = next;
+      renderedRef.current = { ...(next.standing ?? next), failure: null, passedOver: false, refreshEpoch };
+      line.owe();
+    }
+    redraw();
+  };
+  next.onPassedOver = next.onFailure;
+  void next.decided.then(() => {
+    if (next.failure || next.passedOver) return;
+    next.standing = null;
+    line.settle();
+  });
+}
 
 const useDecided = (renderedRef: RefObject<RenderedRoute | null>) => {
   const above = useContext(aboveContext);

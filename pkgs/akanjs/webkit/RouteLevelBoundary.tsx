@@ -31,7 +31,9 @@ export class RouteLevelBoundary extends Component<RouteLevelBoundaryProps, Route
   override render() {
     const { failure } = this.state;
     if (!failure) return this.props.children;
-    if (typeof (failure.error as { digest?: unknown } | null)?.digest !== "string") throw failure.error;
+    const { digest, message } = (failure.error ?? {}) as { digest?: unknown; message?: unknown };
+    //? React's own words for a page whose answer ended before its last row.
+    if (typeof digest !== "string" && message !== "Connection closed.") throw failure.error;
     if (isRouteControl(failure.error)) return null;
     return <RenderFailure error={failure.error} onRetry={retry} />;
   }

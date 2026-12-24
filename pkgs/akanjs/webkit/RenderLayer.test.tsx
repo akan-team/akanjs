@@ -20,6 +20,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { RenderLayer } from "./RenderLayer";
 
 class UnreachableErr extends Error {
+  readonly error = "base.error.serverUnreachable";
   constructor() {
     super("base.error.serverUnreachable");
   }
@@ -1118,7 +1119,7 @@ describe("RenderLayer", () => {
       isAsync: true,
       render: (async () => {
         runs += 1;
-        if (runs === 2) throw new UnreachableErr();
+        if (runs === 2) throw new Error("feed.error.closed");
         return <p>feed {runs}</p>;
       }) as RouteRender["render"],
     };
@@ -1127,11 +1128,99 @@ describe("RenderLayer", () => {
 
     await show({});
     await refreshAt(pathRoute);
-    expect(container.querySelector("[role=alert]")?.textContent).toContain("base.error.serverUnreachable");
+    expect(container.querySelector("[role=alert]")).not.toBeNull();
 
     await act(async () => container.querySelector("button")?.click());
     await settle();
     expect(container.textContent).toBe("feed 3");
+  });
+
+  const lineReturns = async () => {
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    await settle();
+  };
+
+  test("a refresh the line fails leaves the page and what was typed, and runs again as the line returns", async () => {
+    routerOf();
+    let runs = 0;
+    const feed: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      render: (async () => {
+        runs += 1;
+        if (runs === 2 || runs === 3) throw new UnreachableErr();
+        return (
+          <p>
+            feed {runs}
+            <input />
+          </p>
+        );
+      }) as RouteRender["render"],
+    };
+    const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
+    const { container, show } = stackOf([feed], pathRoute);
+
+    await show({});
+    const input = container.querySelector("input");
+    if (input) input.value = "half a sentence";
+    for (const run of [2, 3]) {
+      await (run === 2 ? refreshAt(pathRoute) : lineReturns());
+      expect(runs).toBe(run);
+      expect(container.textContent).toBe("feed 1");
+      expect(container.querySelector("[role=alert]")).toBeNull();
+    }
+
+    await lineReturns();
+    expect(container.textContent).toBe("feed 4");
+    expect(container.querySelector("input")).toBe(input);
+    expect(input?.value).toBe("half a sentence");
+    await lineReturns();
+    expect(runs).toBe(4);
+  });
+
+  test("a sync layer whose guard the line fails on a refresh stays drawn, and is guarded again as the line returns", async () => {
+    const replaced = routerOf();
+    let guardRuns = 0;
+    let isSignedIn = true;
+    const shell = guardedLayoutOf((() => {
+      guardRuns += 1;
+      if (guardRuns === 2) return Promise.reject(new UnreachableErr());
+      if (!isSignedIn) router.replace("/signin");
+    }) as () => void);
+    const home: RouteRender = { kind: "page", isAsync: false, render: (() => <p>home</p>) as RouteRender["render"] };
+    const pathRoute = { path: "/home", renderRootLayouts: [], renderLayouts: [shell], renderPage: home };
+    const { container, show } = stackOf([shell, home], pathRoute);
+
+    await show({});
+    expect(container.textContent).toBe("home");
+    await refreshAt(pathRoute);
+    expect(guardRuns).toBe(2);
+    expect(container.textContent).toBe("home");
+    expect(container.querySelector("[role=alert]")).toBeNull();
+
+    isSignedIn = false;
+    await lineReturns();
+    expect(guardRuns).toBe(3);
+    expect(replaced).toEqual(["/en/signin"]);
+  });
+
+  test("a page never drawn shows the notice when the line fails it", async () => {
+    routerOf();
+    let runs = 0;
+    const feed: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      render: (async () => {
+        runs += 1;
+        if (runs === 1) throw new UnreachableErr();
+        return <p>feed {runs}</p>;
+      }) as RouteRender["render"],
+    };
+    const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
+    const { container, show } = stackOf([feed], pathRoute);
+    await show({});
+    expect(container.querySelector("[role=alert]")?.textContent).toContain("base.error.serverUnreachable");
+    expect(runs).toBe(1);
   });
 
   test("starts the async layers under a loading one at once, and each runs once as it mounts", async () => {
