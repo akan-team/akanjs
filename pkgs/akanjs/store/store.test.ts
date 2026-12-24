@@ -2067,6 +2067,44 @@ describe("StoreInstance with a root added later", () => {
     uninstallBrowser();
   });
 
+  test("keeps what an app store overrides when its lib's own piece loads again after it", async () => {
+    setupEnv();
+    const [libSignal, appSignal] = [makeSignal(), makeSignal()];
+    const seen: string[] = [];
+    class LibItemStore extends store(libSignal, () => ({})) {
+      static silent = ["sayWhose"] satisfies (keyof LibItemStore)[];
+      sayWhose() {
+        seen.push("lib");
+      }
+      async initStoreTestItemByTitle() {
+        seen.push("lib list");
+      }
+    }
+    StoreRegistry.register(LibItemStore);
+    class AppItemStore extends store(appSignal, () => ({})) {
+      sayWhose() {
+        seen.push("app");
+      }
+      async initStoreTestItemByTitle() {
+        seen.push("app list");
+      }
+    }
+    StoreRegistry.register(AppItemStore);
+    const instance = new StoreInstance(makeRoot("overriddenLibRoot", LibItemStore));
+    instance.addStore(makeRoot("overridingAppRoot", AppItemStore));
+    const { sayWhose } = instance.do;
+
+    StoreRegistry.register(LibItemStore);
+    instance.addStore(makeRoot("lateLibPiece", LibItemStore));
+    await instance.do.sayWhose();
+    await (instance.slice.storeTestItemByTitle as { do: Record<string, () => Promise<void>> }).do.initStoreTestItem();
+
+    expect(seen).toEqual(["app", "app list"]);
+    expect(instance.do.sayWhose).toBe(sayWhose);
+    expect(instance.actionOwners.get("sayWhose")?.silent).toBeUndefined();
+    expect(StoreRegistry.get("storeTestItem")).toBe(AppItemStore);
+  });
+
   test("replaces st.do.<action> when a later root brings a different method under its name", async () => {
     setupEnv();
     class ReplacedStore extends store("replacedStore" as const, () => ({ replacedValue: 1 })) {
