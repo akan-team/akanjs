@@ -484,6 +484,30 @@ describe("compressStreamResponse", () => {
     }
   });
 
+  test("a burst written in many chunks is one wait for a busy loop, not one a chunk", async () => {
+    const chunks = Array.from({ length: 200 }, (_, i) => new TextEncoder().encode(`<p>${i}</p>`.repeat(200)));
+    const burst = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const page = new Response(burst, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    let turns = 0;
+    let isRead = false;
+    const turn = () => {
+      if (isRead) return;
+      turns += 1;
+      Bun.sleepSync(5);
+      setImmediate(turn);
+    };
+    turn();
+    const bytes = await compressStreamResponse(req("br"), page).bytes();
+    isRead = true;
+    expect(brotliDecompressSync(bytes).equals(Buffer.concat(chunks))).toBe(true);
+    expect(turns).toBeLessThan(8);
+  });
+
   test("holds back a source faster than the compressor, instead of queueing its whole body", async () => {
     let pulled = 0;
     const chunk = 64 * 1024;
