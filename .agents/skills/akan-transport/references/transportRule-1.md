@@ -72,7 +72,15 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   From a `pubsub` subscribe it belongs to that room — `unsubscribe` runs when the client leaves it or a credential
   change revokes it, `disconnect` when the socket closes while still subscribed — so a room already left runs
   neither again, and cleanup that must happen either way registers for both. From a `message` handler it belongs to
-  the socket and runs at close. A handler that throws is logged and never blocks the rest of the teardown.
+  the socket and runs at close, one for each call: a handler called over and over names a key,
+  ``ws.on("disconnect", fn, `typing:${chatId}`)``, which replaces what that endpoint registered under it before. A
+  socket holding more than 10,000 is closed, which runs them. A handler that throws is logged and never blocks the
+  rest of the teardown.
+- **Events keep the order of the writes behind them**, however long each takes to resolve: those of one document in
+  the order its writes finished on that server, post hooks included, and the frames of one `pubsub` room as they were
+  published. One still resolving after ten seconds is passed by those behind it: a live list is then read again, and a
+  `pubsub` frame goes out late. Two servers that write one document at almost the same time may be heard in either
+  order, until its next write or read.
 - **A subscribe the client leaves before it finishes joins nothing.** When an `unsubscribe` for the room, or the
   socket's close, arrives while the subscribe is still running, the subscribe answers `subscribe: false` and runs its
   `unsubscribe` cleanup (and its `disconnect` one when the socket closed) instead of joining the room.
@@ -139,20 +147,15 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 
 ## Cached Answers
 
-- **`{ cache: <ms> }` in an endpoint's signal option is the whole cache surface.** The lookup is a step of every
-  call and stands aside unless an endpoint declares one.
-- **Only a `query` that takes no internal argument may carry one.** The handler's inputs are its declared
-  arguments plus its internal ones, so an endpoint with none of the latter answers the same thing to everyone who
-  may read it — which is the only answer a shared entry can hold. An endpoint that takes `.with(Self)` answers
-  per caller, and one entry would be one caller's answer handed to the next; that endpoint and every `mutation`
-  are named once in the log and left uncached rather than silently ignored.
-- **The guards run before every hit.** The lookup sits after the guards and the internal arguments, inside the
-  call, so every middleware — the account resolution a lib registers among them — has already run and a hit
-  reaches only a caller the guards admitted. It used to be a middleware ahead of the lib's, and a guard reading
-  the account refused a signed-in caller on every hit. Shared is not public.
+- **`{ cache: <ms> }` in an endpoint's signal option is the whole cache surface.**
+- **Only a `query` that takes no internal argument may carry one.** It answers the same thing to everyone who may
+  read it, which is the only answer a shared entry can hold. One that takes `.with(Self)` answers per caller, so it
+  and every `mutation` are named once in the log and left uncached.
+- **The guards run before every hit.** The lookup sits after every middleware, the guards and the internal arguments,
+  so a hit reaches only a caller the guards admitted. Shared is not public.
 - **The entry is the handler's result, not the response.** The lookup wraps the handler only, so `resolveReturn`
   still runs per call on the cached value — field masking, `hidden`/`secret` stripping and relation resolution are
-  never cached, and a relation still costs its own load. The cache saves the handler, not the serialization.
+  never cached, and a relation still costs its own load.
 - **A hit hands `resolveReturn` an instance of the declared return model**, rebuilt from an entry that keeps its
   `Map`s, bytes and dates, so a `resolveField` reads the same methods and `Dayjs` values on a hit as on a miss. It is
   the declared model, not the service's document: a method only the document has is not there on a hit, and a return
@@ -179,22 +182,21 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   stored as `null`). A slice list also carries `skip` / `limit` / `sort`, so drop it with the endpoint-wide form.
   A mismatched list misses silently and still answers `true`.
 - **How it is keyed:** every entry key carries its endpoint's generation, a random token the endpoint-wide form
-  replaces in one write. Nothing is scanned, and a miss already running when you invalidate writes under the old
-  token, where nobody reads it. A token is never reused, so a generation that expires (after a day) or is evicted
-  starts a fresh one instead of reviving dropped answers, and an endpoint name nothing serves leaves no key behind for
-  good. **A `{ cache }` TTL is capped at one day**, the generation's life: an entry outliving its token could never be
-  read, so a longer TTL is written as a day. Entries under an old token stay in the cache until their own TTL, and a
-  Redis that BullMQ shares has to run `noeviction`, so nothing frees them early: give an endpoint you invalidate often
-  a short TTL. The one-call form leaves a marker in the entry's place for ten minutes, so a miss for those arguments
-  already running, on any instance, finds the place taken and writes nothing. It answers `false` (logged as an error)
-  when the cache failed. A cached call reads the generation before its entry.
+  replaces in one write, so a miss already running when you invalidate writes under the old token, where nobody reads
+  it. **A `{ cache }` TTL is capped at one day**, the generation's life. Entries under an old token stay in the cache
+  until their own TTL, and a Redis that BullMQ shares has to run `noeviction`, so nothing frees them early: give an
+  endpoint you invalidate often a short TTL. The one-call form leaves a marker for ten minutes, so a miss already
+  running for those arguments writes nothing. It answers `false` (logged as an error) when the cache failed.
+- **What one endpoint stores is bounded**: 1 GiB within one lifetime of its answers, dropped ones included, and 16 MiB
+  an answer (`AKAN_ENDPOINT_CACHE_MAX_BYTES`, `AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES`). Past either the handler answers
+  each call and the log says so. Every set of arguments is its own entry, so a cached query whose arguments anybody
+  may choose also declares a `rateLimit`.
 - **A cache backend that is down does not take the endpoint down.** A failed read is warned and the call runs
   uncached; a failed write is warned and dropped.
 - A call runs the cross-site check and an `ip` rate limit, then the body read, then the default middleware chain
   `Logging → Timeout → <lib middlewares>`, and inside it an `account` rate limit → account guards → argument
   parse → resource guards → internal arguments → cache → handler: a hung cache backend is bounded by the same
-  deadline as the handler it stands in for. **`Retry` was removed** — an automatic re-run of an endpoint
-  whose failure it cannot classify replays whatever the first attempt already did.
+  deadline as the handler it stands in for.
 
 ## Repeated Mutations
 

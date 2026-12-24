@@ -330,6 +330,20 @@ export default page()
       l.trans({
         en: (
           <span>
+            <strong>The last write shows.</strong> Changes to one document arrive in the order its writes finished on a
+            server. When two servers write it at almost the same time, either may show until its next write or read.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>마지막에 쓴 값이 보입니다.</strong> 한 문서의 변경은 한 서버에서 쓰기가 끝난 순서대로 도착합니다. 두
+            서버가 거의 동시에 쓰면 다음 쓰기나 읽기 전까지는 어느 쪽이든 보일 수 있습니다.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
             <strong>Query-level writes are not seen.</strong> <code>{"update<Filter>"}</code>,{" "}
             <code>{"remove<Filter>"}</code>, <code>updateById</code> and <code>removeById</code> fire no hooks, so they
             never reach a live list.
