@@ -9,6 +9,7 @@ import type { App, Lib } from "../command";
 import { DevEnv } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";
+import { AkanConfigKeys } from "./akanConfigKeys";
 import { AkanPreview } from "./akanPreview";
 import { AkanWorkers, type LibWorkers } from "./akanWorkers";
 import { DesktopServerConfig } from "./desktopServerConfig";
@@ -257,6 +258,8 @@ export class AkanAppConfig implements AppConfigResult {
       throw new Error(
         `apps/${this.app.name}/akan.config.ts declares \`mobile\`, which is now \`native\`: the platform settings sit in native.ios, native.android and native.desktop, and a target overrides them under native.targets.<name>.`,
       );
+    const stray = AkanConfigKeys.problemInApp(config, owner);
+    if (stray) throw new Error(stray);
     this.hasNativeConfig = Boolean(config.native);
     this.native = this.#resolveNativeConfig(config.native);
     this.web = this.#resolveWebConfig(config.web);
@@ -748,6 +751,8 @@ export class AkanLibConfig implements LibConfigResult {
       throw new LibConfigRefusal(
         `libs/${lib.name}/akan.config.ts declares \`subspace\`, a workspace setting: it belongs in the workspace root akan.config.ts.`,
       );
+    const stray = AkanConfigKeys.problemInLib(config, `libs/${lib.name}/akan.config.ts`);
+    if (stray) throw new LibConfigRefusal(stray);
     return new AkanLibConfig(lib, config, plugins ?? []);
   }
 }
