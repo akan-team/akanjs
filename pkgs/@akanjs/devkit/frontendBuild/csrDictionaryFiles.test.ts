@@ -53,6 +53,19 @@ describe("CsrDictionaryFiles", () => {
     expect(await readdir(path.join(csrDir, CsrChunks.dir))).toHaveLength(4);
   });
 
+  test("keeps a module's errors and descriptions in the locale's one file, which an app opened offline has", async () => {
+    const memo = { title: { t: "Title", desc: { t: "What it is called" } }, error: { gone: { t: "It is gone" } } };
+    const { app, csrDir } = await makeApp(
+      `export const getAllDictionary = () => (${JSON.stringify({ en: { memo } })});`,
+    );
+    const files = await CsrDictionaryFiles.of(app, { defaultLocale: "en", locales: ["en"] });
+    await files?.write(csrDir);
+
+    const module = await read(csrDir, files?.urls.en ?? "");
+    expect(module.default).toEqual({ memo });
+    expect(module).not.toHaveProperty("later");
+  });
+
   test("names a file by its texts, so a build that changed none writes the same URLs", async () => {
     const first = await makeApp(dictSource);
     const second = await makeApp(dictSource);

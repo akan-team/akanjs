@@ -9,7 +9,8 @@ export interface AllDictionary {
 
 export interface TranslatorGroups {
   pending(lang: string, key: string): Promise<boolean> | null;
-  missed(lang: string, key: string): void;
+  /** `""` while the key's text is on its way, the key to show instead once it did not come; else `undefined`. */
+  missed(lang: string, key: string): string | undefined;
 }
 
 export interface TranslatorLocales {

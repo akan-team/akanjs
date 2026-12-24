@@ -33,6 +33,7 @@
     "./ui/System/SSR.tsx": "./ui/System/SSR.tsx",
     "./ui/UiOverride/UiOverride.tsx": "./ui/UiOverride/UiOverride.tsx",
     "./client": "./client/index.ts",
+    "./client/dictionaryTextGroup": "./client/dictionaryTextGroup.ts",
     "./client/native": "./client/native.ts",
     "./client/native/accessibility": "./client/native/accessibility.ts",
     "./client/native/app": "./client/native/app.ts",

@@ -1,14 +1,18 @@
 "use client";
 import { Translator } from "akanjs/client";
+import { useEffect, useReducer } from "react";
 import { pageLocale } from "../client/makePageProto";
 
 const errorKeyPattern = /^[a-zA-Z][A-Za-z0-9]*\.error\.[A-Za-z0-9_]+$/;
 
+const errorKeyOf = (error: unknown) =>
+  error instanceof Error && errorKeyPattern.test(error.message) ? error.message : null;
+
 const messageOf = (error: unknown, lang: string) => {
-  if (!(error instanceof Error) || !errorKeyPattern.test(error.message))
-    return Translator.translateByLocale(lang, "base.pageLoadFailed");
+  const key = errorKeyOf(error);
+  if (!key || Translator.ready(lang, key)) return Translator.translateByLocale(lang, "base.pageLoadFailed");
   const { data } = error as { data?: Record<string, string | number> };
-  return Translator.translateByLocale(lang, error.message, data);
+  return Translator.translateByLocale(lang, key, data);
 };
 
 interface RenderFailureProps {
@@ -17,6 +21,11 @@ interface RenderFailureProps {
 }
 export const RenderFailure = ({ error, onRetry }: RenderFailureProps) => {
   const lang = pageLocale();
+  const errorKey = errorKeyOf(error);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    if (errorKey) void Translator.ready(lang, errorKey)?.then(redraw);
+  }, [errorKey, lang]);
   return (
     <div role="alert" className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6 text-center">
       <p className="max-w-sm text-sm text-foreground/70">{messageOf(error, lang)}</p>

@@ -1,4 +1,6 @@
+import type { DictionaryTextKind } from "akanjs/client/dictionaryTextGroup";
 import ts from "typescript";
+import { DictionaryKeyKinds } from "./dictionaryKeyKinds";
 import { RuntimeLexicalScope } from "./runtimeLexicalScope";
 import { TranslatorBindings } from "./translatorBindings";
 
@@ -15,6 +17,9 @@ export interface DictionaryKeyRead {
   //? One-name strings handed to a component as a prop (`modelName="memo"`): what a server module tells client UI.
   propNames: string[];
   api: boolean;
+  //? The kinds of text (errors, descriptions) it can show of whichever module, on top of those in `names`.
+  anyKinds: DictionaryTextKind[];
+  propKinds: DictionaryTextKind[];
   unread: DictionaryKeyUnread[];
   //? A framework surface that shows the texts of whichever module its data names, not of the modules a page loads.
   anyModule: string | null;
@@ -61,6 +66,7 @@ export class DictionaryKeys {
   readonly #names = new Set<string>();
   readonly #classNames = new Set<string>();
   readonly #propNames = new Set<string>();
+  readonly #kinds = new DictionaryKeyKinds((node) => this.#isTranslator(strip(node)));
   readonly #unread: DictionaryKeyUnread[] = [];
   #api = false;
   #anyModule: string | null = null;
@@ -80,11 +86,15 @@ export class DictionaryKeys {
   #read(): DictionaryKeyRead {
     this.#collectAliases(this.#sourceFile);
     this.#visit(this.#sourceFile);
+    const kinds = this.#kinds.read();
+    const handed = this.#kinds.readHanded();
     return {
-      names: [...this.#names].sort(),
+      names: [...this.#names, ...kinds.groups].sort(),
       classNames: [...this.#classNames].sort(),
-      propNames: [...this.#propNames].sort(),
+      propNames: [...this.#propNames, ...handed.groups].sort(),
       api: this.#api,
+      anyKinds: kinds.ofAnyModule,
+      propKinds: handed.ofAnyModule,
       unread: this.#unread,
       anyModule: this.#anyModule,
     };
@@ -101,9 +111,13 @@ export class DictionaryKeys {
   #visit(node: ts.Node) {
     if (ts.isExpression(node) && this.#isTranslator(node) && this.#isReference(node)) this.#checkTranslatorUse(node);
     if (ts.isImportDeclaration(node)) this.#readImport(node);
-    else if (ts.isStringLiteralLike(node)) this.#addText(node.text, node.text);
+    else if (ts.isStringLiteralLike(node)) this.#addText(node.text, node.text, node);
     else if (ts.isTemplateExpression(node))
-      this.#addText(node.head.text, [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join("*"));
+      this.#addText(
+        node.head.text,
+        [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join("*"),
+        node,
+      );
     else if (ts.isTemplateLiteralTypeNode(node))
       this.#addText(node.head.text, [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join("*"));
     else if (ts.isIdentifier(node) && className.test(node.text)) this.#classNames.add(node.text);
@@ -119,9 +133,10 @@ export class DictionaryKeys {
     ts.forEachChild(node, (child) => this.#visit(child));
   }
 
-  #addText(lead: string, pattern: string) {
+  #addText(lead: string, pattern: string, node?: ts.Node) {
     const name = lead.match(leadName)?.[1];
     if (name) this.#names.add(name);
+    this.#kinds.add(pattern, node);
     if (apiKey.test(pattern)) this.#api = true;
   }
 
@@ -470,7 +485,11 @@ export class DictionaryKeys {
     if (ts.isUnionTypeNode(type)) return type.types.every(next);
     if (ts.isLiteralTypeNode(type)) return true;
     if (type.kind === ts.SyntaxKind.UndefinedKeyword || type.kind === ts.SyntaxKind.NullKeyword) return true;
-    if (ts.isTemplateLiteralTypeNode(type)) return groupHead.test(type.head.text);
+    if (ts.isTemplateLiteralTypeNode(type)) {
+      const [module = "", rest] = type.head.text.split(".");
+      if (rest === "") this.#kinds.addAnyKeyOf(module);
+      return groupHead.test(type.head.text);
+    }
     if (ts.isArrayTypeNode(type)) return asTable && next(type.elementType);
     if (ts.isTypeOperatorNode(type) && type.operator === ts.SyntaxKind.ReadonlyKeyword) return next(type.type);
     if (ts.isTypeOperatorNode(type) && type.operator === ts.SyntaxKind.KeyOfKeyword)
