@@ -1,6 +1,6 @@
 import { Any, Binary, type Cls, ID, PrimitiveRegistry, Upload } from "akanjs/base";
 import { serialize } from "akanjs/constant";
-import { admitArgItems, deserializeArg } from "./argDeserializer";
+import { admitUpload, deserializeArg } from "./argDeserializer";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 import type { ArgInfo, EndpointInfo } from "./endpointInfo";
 import { Exception } from "./exception";
@@ -52,6 +52,9 @@ export class HttpExecutionContext<Appended = unknown> {
         });
         //? Prototype-free: a field named `__proto__` would otherwise swap the record's prototype, not add a key.
         this.body = Object.create(null) as RuntimeRecord;
+        //? A form has no part to name an empty list with, so the client's `[]` arrives as nothing at all.
+        for (const { name, argRef, arrDepth, option } of endpointInfo.args)
+          if (argRef === Upload && arrDepth && !option?.nullable) this.body[name] = [];
         for (const [key, value] of formData.entries()) {
           const argInfo = endpointInfo.args.find((arg) => arg.name === key && arg.type === "body");
           if (argInfo && argInfo.argRef === Upload) {
@@ -104,9 +107,7 @@ export class HttpExecutionContext<Appended = unknown> {
       case "param":
         return deserializeArg(arg, raw);
       case "body":
-        if (arg.argRef !== Upload) return deserializeArg(arg, raw);
-        admitArgItems(arg, raw);
-        return raw;
+        return arg.argRef === Upload ? admitUpload(arg, raw) : deserializeArg(arg, raw);
       case "search": {
         const value =
           arg.argRef === Any ? HttpExecutionContext.#parseAny(arg.name, raw as string | string[] | null) : raw;

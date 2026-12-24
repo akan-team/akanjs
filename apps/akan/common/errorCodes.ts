@@ -68,6 +68,7 @@ export const errorCodes: ErrorCodeData = {
         "alreadyInitialized",
         "artifactMissing",
         "buildFailed",
+        "cacheValueNotNumber",
         "circularDependency",
         "clientComponentOnServer",
         "compressorNotInitialized",

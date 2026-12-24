@@ -153,8 +153,8 @@ export default page()
       {
         name: "status",
         desc: l.trans({
-          en: "`uploading` while the bytes move, `active` once storage answers with a URL.",
-          ko: "바이트가 옮겨지는 동안은 `uploading`, 스토리지가 URL을 돌려주면 `active`입니다.",
+          en: "`uploading` while the bytes move, `active` once storage answers with a URL, `failed` when they never arrive.",
+          ko: "바이트가 옮겨지는 동안은 `uploading`, 스토리지가 URL을 돌려주면 `active`, 끝내 도착하지 않으면 `failed`입니다.",
         }),
       },
       {
@@ -318,13 +318,13 @@ export default page()
         en: (
           <>
             <strong>The upload is not awaited.</strong> <code>uploadFile</code> returns the <code>uploading</code>{" "}
-            record at once, and the two callbacks fill in progress and the URL later.
+            record at once, and the callbacks fill in progress and the URL, or the failure, later.
           </>
         ),
         ko: (
           <>
             <strong>업로드를 기다리지 않습니다.</strong> <code>uploadFile</code>은 <code>uploading</code> 레코드를 바로
-            돌려주고, 진행률과 URL은 두 콜백이 나중에 채웁니다.
+            돌려주고, 진행률과 URL 또는 실패는 콜백이 나중에 채웁니다.
           </>
         ),
       }),
@@ -843,7 +843,7 @@ export default page()
             code={`import { enumOf, Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
-export class FileStatus extends enumOf("fileStatus", ["uploading", "active"] as const) {}
+export class FileStatus extends enumOf("fileStatus", ["uploading", "active", "failed"] as const) {}
 
 export class FilePurpose extends enumOf("filePurpose", ["profile", "attachment"] as const) {}
 
@@ -872,8 +872,8 @@ export class FileInsight extends via(File, (field) => ({})) {}`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The service needs two writes on the model, one per progress tick and one when storage answers:",
-                ko: "서비스에는 모델 쓰기 두 가지가 필요합니다. 진행률이 바뀔 때 한 번, 스토리지가 답할 때 한 번입니다:",
+                en: "The service needs three writes on the model: one per progress tick, one when storage answers and one when the upload fails:",
+                ko: "서비스에는 모델 쓰기 세 가지가 필요합니다. 진행률이 바뀔 때, 스토리지가 답할 때, 업로드가 실패할 때입니다:",
               })}
             </div>
           </Docs.Description>
@@ -897,6 +897,9 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
   }
   async finishUpload(id: string, url: string) {
     await this.File.updateById(id, { url, progress: 100, status: "active" });
+  }
+  async failUpload(id: string) {
+    await this.File.updateById(id, { status: "failed" });
   }
 }`}
           />
@@ -1001,6 +1004,9 @@ export class FileService extends serve(db.file, ({ plug }) => ({
       },
       uploadSuccess: async (url) => {
         await this.fileModel.finishUpload(record.id, url);
+      },
+      uploadFail: async () => {
+        await this.fileModel.failUpload(record.id);
       },
     });
 
