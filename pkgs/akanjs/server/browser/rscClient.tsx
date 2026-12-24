@@ -46,6 +46,7 @@ import { fetchRscNavigationResponse } from "./rscClientFetch";
 import { commitRscPatch, type RscPatchedResult, validateRscPatchForGuardedCommit } from "./rscClientPatch";
 import { RscDocumentLoad } from "./rscDocumentLoad";
 import { RscEarlyInput } from "./rscEarlyInput";
+import { RscEmptiedPage } from "./rscEmptiedPage";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { readInitialRsc } from "./rscInlineStream";
 import { loadLaterDictionaries, refreshForLateDictionary } from "./rscLateDictionary";
@@ -780,7 +781,9 @@ window.addEventListener("popstate", (event) => {
 
 window.addEventListener("unhandledrejection", (event) => loadDocumentForLazyChunkFailure(event.reason));
 const reportPageError = pageErrorReporter(() => currentRouterState?.routeId ?? null);
-const rootOptions = isBuildBundle() ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError) : undefined;
+const rootOptions = isBuildBundle()
+  ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError, RscEmptiedPage.recover)
+  : undefined;
 const hydrate = () => {
   for (const tag of document.head.querySelectorAll("script[data-akan-boot]")) tag.remove();
   RscEarlyInput.hydrating(() => hydrateRoot(document, createElement(Root), rootOptions));

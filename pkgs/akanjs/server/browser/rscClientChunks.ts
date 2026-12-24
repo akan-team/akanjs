@@ -110,15 +110,15 @@ const settleFailedChunkFetch = (url: string, status: number | null): void => {
   if ((status !== null && status < 400) || unanswered + 1 >= maxUnansweredProbes) failedChunkFetches.delete(url);
   else failedChunkFetches.set(url, unanswered + 1);
 };
-const probesOut = new Map<string, Promise<boolean>>();
+const probesOut = new Map<string, Promise<number | null>>();
 const probeDeadlineMs = 10_000;
-const isGone = (url: string): Promise<boolean> => {
+const statusOf = (url: string): Promise<number | null> => {
   const out = probesOut.get(url);
   if (out) return out;
   //? Not `AbortSignal.timeout`: Chromium before 103, Safari before 16 and Firefox before 100 lack it.
   const deadline = new AbortController();
   setTimeout(() => deadline.abort(), probeDeadlineMs);
-  const gone = fetch(url, { method: "HEAD", cache: "no-store", signal: deadline.signal })
+  const probe = fetch(url, { method: "HEAD", cache: "no-store", signal: deadline.signal })
     .then(
       ({ status }) => status,
       () => null,
@@ -126,10 +126,10 @@ const isGone = (url: string): Promise<boolean> => {
     .then((status) => {
       probesOut.delete(url);
       settleFailedChunkFetch(url, status);
-      return status === 404;
+      return status;
     });
-  probesOut.set(url, gone);
-  return gone;
+  probesOut.set(url, probe);
+  return probe;
 };
 //? The first 404 whose reload is not claimed yet: a claimed one, a chunk a reload did not fix, would shadow any other.
 const unclaimedGoneKey = (urls: string[], keyOf: (url: string) => string): Promise<string | undefined> =>
@@ -137,9 +137,9 @@ const unclaimedGoneKey = (urls: string[], keyOf: (url: string) => string): Promi
     let unsettled = urls.length;
     if (!unsettled) resolve(undefined);
     for (const url of urls)
-      void isGone(url).then((gone) => {
+      void statusOf(url).then((status) => {
         unsettled -= 1;
-        if (gone && !isChunkReloadClaimed(keyOf(url))) resolve(keyOf(url));
+        if (status === 404 && !isChunkReloadClaimed(keyOf(url))) resolve(keyOf(url));
         else if (!unsettled) resolve(undefined);
       });
   });
@@ -153,14 +153,14 @@ const onReloadedPath = () =>
 //? A document navigation the router never sees (a plain link, a form post, `location.assign`) fires one of these; they
 //? are heard only while the probe is out, since a `beforeunload` listener used to keep a page out of the bfcache.
 const unloadEvents = ["beforeunload", "pagehide"] as const;
+const namedChunkOf = (message: string): string | null =>
+  namedFetchFailure.test(message) ? (ownClientUrlOf(message.slice(message.lastIndexOf(" ") + 1))?.href ?? null) : null;
 //? Only a 404 says this origin no longer serves the chunk; a network failure, a blocked request or a 5xx can pass. A
 //? named chunk that is served can import a gone one statically, which only the page's failed fetches name.
 export const ifLazyChunkGone = (error: unknown, then: (key: string) => void): void => {
   if (!(error instanceof TypeError) || chunkLoadFailures.has(error) || !navigator.onLine) return;
   const { message } = error;
-  const named = namedFetchFailure.test(message)
-    ? (ownClientUrlOf(message.slice(message.lastIndexOf(" ") + 1))?.href ?? null)
-    : null;
+  const named = namedChunkOf(message);
   if ((!named && message !== unnamedFetchFailure) || onReloadedPath()) return;
   let unloading = false;
   const unload = () => {
@@ -176,6 +176,26 @@ export const ifLazyChunkGone = (error: unknown, then: (key: string) => void): vo
   })();
 };
 
+const servedAgainWaitMs = { first: 1_000, longest: 15_000 };
+//? A 404 counts as served: a deploy that finished meanwhile no longer has the chunk, and the document names the new one.
+const isAnswer = (status: number | null) => status !== null && (status < 400 || status === 404);
+/** The chunk whose failed fetch `error` is, once the server answers for it again; null for any other error. */
+export const chunkServedAgain = async (error: unknown): Promise<string | null> => {
+  if (!(error instanceof TypeError)) return null;
+  const named = namedChunkOf(error.message);
+  if (!named && error.message !== unnamedFetchFailure) return null;
+  for (let wait = servedAgainWaitMs.first; ; wait = Math.min(wait * 2, servedAgainWaitMs.longest)) {
+    //? Spread out: every tab one restart emptied would ask in the same second.
+    await new Promise((resolve) => setTimeout(resolve, wait * (0.5 + Math.random() / 2)));
+    const failed = [...(named ? [named] : []), ...fallbackChunksFor(named)];
+    //? WebKit names no chunk and lists no fetch the network lost; this module's own file tells the server is back.
+    const own = failed.length ? null : ownClientUrlOf(import.meta.url)?.href;
+    const urls = own ? [own] : failed;
+    if (!urls.length) return null;
+    if ((await Promise.all(urls.map(statusOf))).every(isAnswer)) return urls[0] ?? null;
+  }
+};
+
 //? React's own fallback where `reportError` is missing (Chromium before 95): `window.onerror` trackers still see it.
 const reportGlobalError = (error: unknown): void => {
   if (typeof reportError === "function") {
@@ -188,7 +208,11 @@ const reportGlobalError = (error: unknown): void => {
 };
 
 //? Passing these drops React's production defaults, so they repeat them; `akan start` keeps its development ones.
-export const reportingRootErrors = (onError: (error: unknown) => void, report?: PageErrorReport | null) => ({
+export const reportingRootErrors = (
+  onError: (error: unknown) => void,
+  report?: PageErrorReport | null,
+  onEmptied?: (error: unknown) => void,
+) => ({
   onCaughtError: (error: unknown) => {
     console.error(error);
     report?.(error, "caught");
@@ -198,6 +222,7 @@ export const reportingRootErrors = (onError: (error: unknown) => void, report?: 
     report?.(error, "uncaught");
     reportGlobalError(error);
     onError(error);
+    onEmptied?.(error);
   },
   onRecoverableError: (error: unknown) => {
     if (isDocumentCutShort()) return;
@@ -226,6 +251,13 @@ export function claimChunkReload(chunkId: string): boolean {
     return false;
   }
 }
+
+const emptiedPageReloads = 3;
+//? More than one: a rolling deploy can answer for the chunk from one replica and send the next load to another.
+export const claimEmptiedPageReload = (chunk: string): boolean => {
+  for (let turn = 1; turn <= emptiedPageReloads; turn++) if (claimChunkReload(`emptied ${chunk} ${turn}`)) return true;
+  return false;
+};
 
 //? Not `typeof process`: the define replaces only this member read, and a browser has no `process` to test.
 export const isBuildBundle = (): boolean => {
