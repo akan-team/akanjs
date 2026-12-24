@@ -637,7 +637,8 @@ removeSink();`}
             code={`import { fetch } from "@libs/shared/client";
 import { sleep } from "akanjs/common";
 
-while (file.status === "uploading") {
+const deadline = Date.now() + pollDeadlineMs;
+while (file.status === "uploading" && Date.now() < deadline) {
   await sleep(1000);
   file = await fetch.file(file.id);
 }`}

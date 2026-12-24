@@ -1434,10 +1434,7 @@ const count = await this.countBySearch(text, statuses);`}
       .opt("text", String)
       .opt("roles", [cnst.AdminRole])
       .query((text, roles, q) =>
-        q.all(
-          text ? q.search(text, { prefix: true }) : {},
-          roles?.length ? { roles: q.oneOf(roles) } : {},
-        ),
+        q.all(text ? q.search(text, { prefix: true }) : {}, roles?.length ? { roles: q.oneOf(roles) } : {}),
       ),
   },
   sort: {},

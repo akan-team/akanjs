@@ -923,10 +923,10 @@ Disallow: /private`}
             title="library route mapping"
             language="bash"
             code={`# Source in a library
-libs/shared/page/login/_index.tsx
+libs/shared/page/oauth/consent/_index.tsx
 
 # Browser request
-/login`}
+/oauth/consent`}
           />
           <Docs.Alert type="info">
             {l.trans({

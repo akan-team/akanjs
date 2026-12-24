@@ -406,15 +406,15 @@ export default page()
       {
         name: "localFile.service.ts",
         desc: l.trans({
-          en: "Holds the one rule, that a path under `private/` is never served, and leaves the bytes alone.",
-          ko: "`private/` 아래 경로는 절대 제공하지 않는다는 규칙 하나만 들고, 바이트에는 손대지 않습니다.",
+          en: "Refuses a path under `private/` or outside the public root, and leaves the bytes alone.",
+          ko: "`private/` 아래나 공개 루트 밖의 경로를 거절하고, 바이트에는 손대지 않습니다.",
         }),
       },
       {
         name: "localFile.signal.ts",
         desc: l.trans({
-          en: "Turns the stream into a `Response` at a custom path; the next page covers it.",
-          ko: "스트림을 커스텀 경로의 `Response`로 바꿉니다. 다음 문서에서 다룹니다.",
+          en: "Opens the custom path and hands the rest of it to the service; the next page covers it.",
+          ko: "커스텀 경로를 열고 그 나머지를 service에 넘깁니다. 다음 문서에서 다룹니다.",
         }),
       },
       {
@@ -490,31 +490,24 @@ export default page()
             </div>
             <div>
               {l.trans({
-                en: "A real service module, cut down to four of its methods:",
-                ko: "실제 service module 하나를 메서드 네 개만 남겨 옮기면 이렇습니다:",
+                en: "A real service module, cut down to two of its methods:",
+                ko: "실제 service module 하나를 메서드 두 개만 남겨 옮기면 이렇습니다:",
               })}
             </div>
             <Code.Snippet
               className="w-full"
               title="libs/util/lib/_security/security.service.ts"
-              code={`import { aesDecrypt, aesEncrypt, createOpaqueToken, hashToken, jwtSign } from "@libs/util/srvkit"; // [!code highlight]
+              code={`import { createOpaqueToken, hashToken } from "@libs/util/srvkit"; // [!code highlight]
 import { dayjs } from "akanjs/base";
 import { serve } from "akanjs/service";
 
 export class SecurityService extends serve("security" as const, ({ use }) => ({ // [!code highlight]
   jwtSecret: use<string>(),
-  aeskey: use<string>(),
 })) {
   readonly refreshTokenDays = 30; // [!code highlight]
 
-  async decrypt(hash: string) {
-    return await aesDecrypt(hash, this.aeskey);
-  }
-  async encrypt(data: string) {
-    return await aesEncrypt(data, this.aeskey);
-  }
-  async sign(message: object) {
-    return { jwt: await jwtSign(message, this.jwtSecret) };
+  hashRefreshToken(refreshToken: string) {
+    return hashToken(refreshToken);
   }
   createRefreshToken() {
     const refreshToken = createOpaqueToken();
@@ -586,11 +579,12 @@ export class SecurityService extends serve("security" as const, ({ use }) => ({ 
             <Code.Snippet
               className="w-full"
               title="libs/shared/lib/_oauth/oauth.service.ts"
-              code={`export class OauthService extends serve("oauth" as const, ({ use, service, memory }) => ({
+              code={`export class OauthService extends serve("oauth" as const, ({ use, service, plug, memory }) => ({
   securityService: service<srv.util.SecurityService>(),
   userService: service<srv.UserService>(),
   adminService: service<srv.AdminService>(),
   oauthOption: use<ResolvedOAuthOptions>(),
+  rateLimit: plug(RateLimit),
   clients: memory(Map, { of: cnst.OauthClient }),
   requests: memory(Map, { of: cnst.OauthRequest }),
   grants: memory(Map, { of: cnst.OauthGrant }),
@@ -601,16 +595,12 @@ export class SecurityService extends serve("security" as const, ({ use }) => ({ 
   readonly requestMinutes = 10;
   readonly clientDays = 90;
   readonly registrationsPerHour = 20;
-
-  override onInit() {
-    RevokedSessions.use(async (sessionId) => !!(await this.revokedSessions.get(sessionId)));
-  }
 }`}
             />
             <div>
               {l.trans({
-                en: "Five memory caches hold the whole authorization state:",
-                ko: "memory 캐시 다섯 개가 인가 상태 전부를 담습니다:",
+                en: "The memory caches hold the whole authorization state:",
+                ko: "memory 캐시들이 인가 상태 전부를 담습니다:",
               })}
             </div>
             <Docs.IntroTable
@@ -736,16 +726,14 @@ export class UtilService extends serve("util" as const, { serverMode: "batch" },
                 {l.trans({
                   en: (
                     <>
-                      <strong>It is common.</strong> Of the eight service modules in this workspace, <code>util</code>{" "}
-                      and <code>shared</code> are this file with only the name changed, and <code>akan</code> also adds
-                      an unused destructure.
+                      <strong>It is common.</strong> <code>libs/shared</code>'s own <code>shared</code> is this file
+                      with only the name changed, and a new app or library starts with one of its own.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>흔한 모양입니다.</strong> 이 워크스페이스의 service module 여덟 개 중 <code>util</code>과{" "}
-                      <code>shared</code>는 이름만 바꾼 같은 파일이고, <code>akan</code>은 여기에 쓰지 않는 구조분해
-                      하나만 더 있습니다.
+                      <strong>흔한 모양입니다.</strong> <code>libs/shared</code>의 <code>shared</code>도 이름만 바꾼
+                      같은 파일이고, 새 앱과 라이브러리도 하나씩 가지고 시작합니다.
                     </>
                   ),
                 })}
@@ -832,15 +820,15 @@ export class UtilService extends serve("util" as const, { serverMode: "batch" },
             <Docs.IntroTable type={l.trans({ en: "Kind", ko: "종류" })} items={methodKindRows} />
             <div>
               {l.trans({
-                en: "One public method from the OAuth service, with two of the helpers it calls:",
-                ko: "OAuth service의 public 메서드 하나와, 그 메서드가 부르는 헬퍼 중 둘입니다:",
+                en: "One public method from the OAuth service, with a helper it calls:",
+                ko: "OAuth service의 public 메서드 하나와, 그 메서드가 부르는 헬퍼 하나입니다:",
               })}
             </div>
             <Code.Snippet
               className="w-full"
               title="libs/shared/lib/_oauth/oauth.service.ts"
               code={`  async revokeConnection(sessionId: string, account: SerAccount | null): Promise<boolean> {
-    const subject = OauthService.subjectOf(account);
+    const subject = oauthSubjectOf(account);
     if (!subject) throw new Err("oauth.error.notSignedIn", undefined, { statusCode: 401 });
     const sessions = await listRefreshSessions(this.cacheOf(subject.type), subject.type, subject.id);
     const lineage = sessions.find((session) => session.id === sessionId && session.clientId);
@@ -852,13 +840,6 @@ export class UtilService extends serve("util" as const, { serverMode: "batch" },
 
   private cacheOf(subject: RefreshSession["subject"]) {
     return subject === "user" ? this.userService.userModel.userCache : this.adminService.adminModel.adminCache;
-  }
-
-  private static subjectOf(account: SerAccount | null): Subject | null {
-    const { self, me } = (account ?? {}) as SerAccount<{ self?: { id?: string }; me?: { id?: string } }>;
-    if (self?.id) return { type: "user", id: self.id };
-    if (me?.id) return { type: "admin", id: me.id };
-    return null;
   }`}
             />
             <div>
@@ -916,13 +897,13 @@ export class UtilService extends serve("util" as const, { serverMode: "batch" },
                 en: (
                   <span>
                     The vendor import lives in <code>srvkit/</code>, once, where a single file can be swapped. Two
-                    modules show the two ways to reach it:
+                    modules reach it through an adaptor:
                   </span>
                 ),
                 ko: (
                   <span>
-                    vendor import는 <code>srvkit/</code>에 한 번만 있고, 그래서 파일 하나만 바꾸면 교체됩니다. 두 모듈이
-                    그곳에 닿는 두 가지 방법을 보여 줍니다:
+                    vendor import는 <code>srvkit/</code>에 한 번만 있고, 그래서 파일 하나만 바꾸면 교체됩니다. 두 모듈은
+                    그곳에 adaptor로 닿습니다:
                   </span>
                 ),
               })}
@@ -930,17 +911,17 @@ export class UtilService extends serve("util" as const, { serverMode: "batch" },
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">localFile.service.ts</div>
-                <code className={chip}>{"blobStorageApi: use<BlobStorageApi>()"}</code>
+                <code className={chip}>blobStorageApi: plug(BlobStorageApi)</code>
                 <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
-                        Reaches blob storage through a type from <code>@libs/util/srvkit</code>.
+                        Reaches blob storage through an adaptor of <code>@libs/util/srvkit</code>.
                       </span>
                     ),
                     ko: (
                       <span>
-                        <code>@libs/util/srvkit</code>의 타입을 통해 blob storage에 닿습니다.
+                        <code>@libs/util/srvkit</code>의 adaptor를 통해 blob storage에 닿습니다.
                       </span>
                     ),
                   })}
@@ -959,31 +940,33 @@ export class UtilService extends serve("util" as const, { serverMode: "batch" },
             </div>
             <div>
               {l.trans({
-                en: "The first one in full:",
-                ko: "첫 번째 파일의 전문입니다:",
+                en: "The first one, cut to the method that reads:",
+                ko: "첫 번째 파일에서 읽는 메서드만 남긴 모습입니다:",
               })}
             </div>
             <Code.Snippet
               className="w-full"
               title="libs/util/lib/_localFile/localFile.service.ts"
-              code={`import type { BlobStorageApi } from "@libs/util/srvkit";
+              code={`import { BlobStorageApi, isPathWithin } from "@libs/util/srvkit";
 import { serve } from "akanjs/service";
 
 import { Err } from "../dict";
 
-export class LocalFileService extends serve("localFile" as const, ({ use }) => ({
-  blobStorageApi: use<BlobStorageApi>(),
+export class LocalFileService extends serve("localFile" as const, ({ plug }) => ({
+  blobStorageApi: plug(BlobStorageApi),
 })) {
   async readLocalFile(path: string) {
     if (path.startsWith("private/")) throw new Err("localFile.error.privateFilesNotServed");
+    if (!isPathWithin(this.blobStorageApi.root, path))
+      throw new Err("localFile.error.fileNotFound", undefined, { statusCode: 404 });
     return await this.blobStorageApi.readData(path);
   }
 }`}
             />
             <div>
               {l.trans({
-                en: "The whole module is four files, and each holds one part of the rule:",
-                ko: "모듈 전체는 파일 네 개이고, 각 파일이 규칙의 한 부분씩을 맡습니다:",
+                en: "Besides its test the module is four files, and each holds one part of the rule:",
+                ko: "테스트를 빼면 모듈 전체는 파일 네 개이고, 각 파일이 규칙의 한 부분씩을 맡습니다:",
               })}
             </div>
             <Docs.IntroTable type={l.trans({ en: "File", ko: "파일" })} items={localFileRows} />

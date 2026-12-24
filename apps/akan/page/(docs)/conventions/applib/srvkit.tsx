@@ -33,7 +33,7 @@ export default page()
           en: "Pure, isomorphic, zero-dependency; imports only sibling common/* and akanjs/base, not Err.",
           ko: "순수하고 서버·클라이언트 양쪽에서 실행되며 의존성이 없습니다. 형제 common/*과 akanjs/base만 import하고 Err는 못 씁니다.",
         }),
-        example: "libs/util/common/isHttpUri.ts\n// camelCase file, filename equals the single export",
+        example: "libs/util/common/formatBytes.ts\n// camelCase file, filename equals the single export",
       },
       {
         name: "webkit/",
@@ -49,7 +49,7 @@ export default page()
           en: "Touches node:*, Bun, process.env, a secret, or a server SDK.",
           ko: "node:*, Bun, process.env, secret, 서버 SDK 중 하나라도 건드립니다.",
         }),
-        example: "libs/util/srvkit/cloudflareApi.ts\n// camelCase file, PascalCase class",
+        example: "libs/util/srvkit/discordApi.ts\n// camelCase file, PascalCase class",
       },
       {
         name: "ui/",
@@ -104,10 +104,10 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "Server helper", ko: "서버 helper" })}</span>,
         desc: l.trans({
-          en: "A reusable function for hashing, encryption, file handling, image inspection or tokens.",
-          ko: "hash, 암호화, 파일 처리, 이미지 분석, token 처리 같은 재사용 함수입니다.",
+          en: "A reusable function for hashing, file handling, image inspection or tokens.",
+          ko: "hash, 파일 처리, 이미지 분석, token 처리 같은 재사용 함수입니다.",
         }),
-        example: "libs/util/srvkit/aes.ts\nlibs/util/srvkit/getImageSize.ts",
+        example: "libs/util/srvkit/jwt.ts\nlibs/util/srvkit/getImageSize.ts",
       },
       {
         name: "Adaptor",
@@ -123,7 +123,6 @@ export default page()
           en: "Legacy: a server-only class, such as an SDK client, injected through option.ts.",
           ko: "legacy 형태입니다. SDK client 같은 서버 전용 class를 option.ts를 거쳐 주입합니다.",
         }),
-        example: "libs/util/srvkit/cloudflareApi.ts",
       },
     ];
 

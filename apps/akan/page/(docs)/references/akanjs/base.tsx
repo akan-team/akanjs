@@ -1241,26 +1241,27 @@ export class ScreenEndpoint extends endpoint(srv.screen, ({ query }) => ({
             className="w-full"
             title="libs/shared/lib/file/file.signal.ts"
             language="typescript"
-            code={`import { Every } from "@libs/shared/srvkit";
-import { dayjs, ID, Upload } from "akanjs/base";
+            code={`import { Every, Self } from "@libs/shared/srvkit";
+import { ID, Upload } from "akanjs/base";
 import { endpoint } from "akanjs/signal";
 
 import * as cnst from "../cnst";
-import type * as db from "../db";
 import * as srv from "../srv";
 
 export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
-  addFiles: mutation([cnst.File], { guards: [Every], fileUpload: true, mcp: false })
+  addFiles: mutation([cnst.File], {
+    guards: [Every],
+    fileUpload: true,
+    mcp: false,
+    errors: { 400: ["file.error.fileStreamsAndMetasMismatch"], 413: ["file.error.fileTooLarge"] },
+  })
     .body("files", [Upload])
     .body("metas", String)
     .body("type", String)
     .body("parentId", ID, { nullable: true })
-    .exec(async function (files, metas, type, parentId) {
-      const parsedMetas = (global.JSON.parse(metas) as db.FileMeta[]).map((meta) => ({
-        ...meta,
-        lastModifiedAt: dayjs(meta.lastModifiedAt),
-      }));
-      return await this.fileService.addFiles(files, parsedMetas, type, parentId);
+    .with(Self, { nullable: true })
+    .exec(async function (files, metas, type, parentId, self) {
+      return await this.fileService.addFiles(files, this.fileService.metasOf(metas), type, parentId, self?.id);
     }),
 })) {}`}
           />
@@ -1370,13 +1371,13 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="libs/util/lib/__scalar/accessLog/accessLog.constant.ts"
+            title="apps/koyo/lib/__scalar/visit/visit.constant.ts"
             language="typescript"
             code={`import { dayjs, Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
-export class AccessLog extends via((field) => ({
-  period: field(Int, { default: 0 }),
+export class Visit extends via((field) => ({
+  minutes: field(Int, { default: 0 }),
   at: field(Date, { default: () => dayjs() }),
 })) {}`}
           />
@@ -1650,8 +1651,8 @@ export const publicHost = () => {
             <Docs.Table columns={prefixColumns} rows={prefixRows} stacked />
             <div>
               {l.trans({
-                en: "The OAuth consent page posts to a signal endpoint under the prefix:",
-                ko: "prefix 아래의 signal endpoint로 form을 보내는 OAuth 동의 페이지입니다:",
+                en: "The OAuth consent page, trimmed, posts to a signal endpoint under the prefix:",
+                ko: "prefix 아래의 signal endpoint로 form을 보내는 OAuth 동의 페이지를 줄인 것입니다:",
               })}
             </div>
           </Docs.Description>
@@ -1665,12 +1666,13 @@ import { page } from "akanjs/client";
 import { buttonRecipe } from "akanjs/ui";
 
 export default page()
-  .search("request", String)
-  .render(({ request }) => {
+  .search("request", String, { desc: "The request of this screen." })
+  .render(({ request: requestId }) => {
     const { l } = usePage();
-    const approveAction = \`\${getApiPrefix()}/approveOAuthConsent/\${request ?? ""}\`;
+    const decisionAction = (decision: "approveOAuthConsent" | "denyOAuthConsent") =>
+      \`\${getApiPrefix()}/\${decision}/\${requestId ?? ""}\`;
     return (
-      <form method="post" action={approveAction}>
+      <form method="post" action={decisionAction("approveOAuthConsent")}>
         <button type="submit" className={buttonRecipe({ variant: "primary" })}>
           {l("oauth.approve")}
         </button>

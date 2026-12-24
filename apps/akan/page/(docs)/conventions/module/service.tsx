@@ -938,7 +938,7 @@ export class StoryService extends serve(db.story, ({ service }) => ({
             <Code.Snippet
               className="w-full"
               title="pkgs/akanjs/service/base.service.ts"
-              code={`export class BaseService extends serve("base" as const, ({ env, signal }) => ({
+              code={`export class BaseService extends serve("base" as const, ({ env, signal, memory }) => ({
   onCleanup: env(({ onCleanup }: { onCleanup?: () => Promise<void> }) => onCleanup),
   baseSignal: signal<Base>(),
 })) {
@@ -1417,13 +1417,14 @@ export class ExampleService extends serve(
               {l.trans({
                 en: (
                   <span>
-                    The shared lib's file service reaches storage through <code>use()</code> and IPFS through{" "}
-                    <code>plug()</code>:
+                    The shared lib's file service plugs its storage and IPFS adaptors, and reads its settings through{" "}
+                    <code>use()</code>. Trimmed, it reads:
                   </span>
                 ),
                 ko: (
                   <span>
-                    shared lib의 file service는 storage를 <code>use()</code>로, IPFS를 <code>plug()</code>로 받습니다:
+                    shared lib의 file service는 storage와 IPFS adaptor를 <code>plug()</code>로, 설정을{" "}
+                    <code>use()</code>로 받습니다. 줄이면 이렇습니다:
                   </span>
                 ),
               })}
@@ -1431,21 +1432,20 @@ export class ExampleService extends serve(
             <Code.Snippet
               className="w-full"
               title="libs/shared/lib/file/file.service.ts"
-              code={`import { IpfsApi, type StorageApi } from "@libs/util/srvkit";
+              code={`import { IpfsApi, StorageApi } from "@libs/util/srvkit";
 import { serve } from "akanjs/service";
 
 import * as db from "../db";
+import type * as option from "../option";
 
-export class FileService extends serve(db.file, ({ use, plug }) => ({
-  storageApi: use<StorageApi>(),
+export class FileService extends serve(db.file, ({ plug, use }) => ({
+  storageApi: plug(StorageApi),
   ipfsApi: plug(IpfsApi),
+  uploadPolicy: use<option.UploadPolicy>(),
 })) {
   override async _postRemove(file: db.File) {
     await this.storageApi.deleteData(file.url);
     return file;
-  }
-  async getJsonFromUri<T = unknown>(uri: string) {
-    return (await (await fetch(this.ipfsApi.getHttpsUri(uri))).json()) as T;
   }
 }`}
             />

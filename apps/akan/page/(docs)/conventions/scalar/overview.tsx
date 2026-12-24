@@ -367,14 +367,15 @@ export class ProductInput extends via((field) => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A scalar can hold another scalar.</strong> <code>AccessLog</code> in{" "}
-                      <code>libs/util</code> embeds a <code>Coordinate</code> as its <code>location</code>.
+                      <strong>A scalar can hold another scalar.</strong> <code>NotiInfo</code> in{" "}
+                      <code>libs/shared</code> embeds a list of <code>DeviceToken</code> as its{" "}
+                      <code>deviceTokens</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>스칼라 안에 스칼라를 넣을 수도 있습니다.</strong> <code>libs/util</code>의{" "}
-                      <code>AccessLog</code>는 <code>location</code> 필드에 <code>Coordinate</code>를 넣습니다.
+                      <strong>스칼라 안에 스칼라를 넣을 수도 있습니다.</strong> <code>libs/shared</code>의{" "}
+                      <code>NotiInfo</code>는 <code>deviceTokens</code> 필드에 <code>DeviceToken</code> 목록을 넣습니다.
                     </span>
                   ),
                 })}
