@@ -1,5 +1,6 @@
-import { describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { afterAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { Executor, WorkspaceExecutor } from "../executors";
 import { isolateEnv, tempDirs, writeText as write } from "../test/testHelpers";
@@ -61,6 +62,25 @@ const makeSys = async (root: string, member: "apps" | "libs", name: string, extr
     await write(path.join(root, member, name, relative), content);
 };
 
+let seedDir = "";
+let seededBare: Promise<string> | null = null;
+/** The subspace before its first push, made once: each case starts from a copy. */
+const seedBare = async () => {
+  seedDir = await mkdtemp(path.join(tmpdir(), "akan-subspace-seed-"));
+  const [bareRoot, seedRoot] = [path.join(seedDir, "subspace.git"), path.join(seedDir, "seed")];
+  await git(seedDir, ["init", "--bare", "--quiet", "--initial-branch=develop", bareRoot]);
+  await git(seedDir, ["clone", "--quiet", bareRoot, seedRoot]);
+  await write(path.join(seedRoot, "README.md"), "subspace\n");
+  await git(seedRoot, ["checkout", "--quiet", "-B", "develop"]);
+  await git(seedRoot, ["add", "-A"]);
+  await git(seedRoot, ["commit", "--quiet", "-m", "seed"]);
+  await git(seedRoot, ["push", "--quiet", "origin", "develop"]);
+  return bareRoot;
+};
+afterAll(async () => {
+  if (seedDir) await rm(seedDir, { recursive: true, force: true });
+});
+
 const makeMirror = async (servedApp: string, privateApp: string, libName: string) => {
   const workRoot = await makeTempRoot();
   const wsRoot = path.join(workRoot, "workspace");
@@ -114,14 +134,8 @@ const makeMirror = async (servedApp: string, privateApp: string, libName: string
   await git(wsRoot, ["add", "-A"]);
   await git(wsRoot, ["commit", "--quiet", "-m", "workspace"]);
 
-  await git(workRoot, ["init", "--bare", "--quiet", "--initial-branch=develop", bareRoot]);
-  const seedRoot = path.join(workRoot, "seed");
-  await git(workRoot, ["clone", "--quiet", bareRoot, seedRoot]);
-  await write(path.join(seedRoot, "README.md"), "subspace\n");
-  await git(seedRoot, ["checkout", "--quiet", "-B", "develop"]);
-  await git(seedRoot, ["add", "-A"]);
-  await git(seedRoot, ["commit", "--quiet", "-m", "seed"]);
-  await git(seedRoot, ["push", "--quiet", "origin", "develop"]);
+  seededBare ??= seedBare();
+  await cp(await seededBare, bareRoot, { recursive: true });
 
   const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot: wsRoot, repoName: `workspace-${servedApp}` });
   const config = await SubspaceConfig.from(workspace);

@@ -223,16 +223,20 @@ describe("PreviewView", () => {
             })
           ).stepError;
         try {
-          expect(await errorOf([{ action: "click", selector: "#never" }])).toBe(
-            'step 1 of 1, click "#never": no element matches the selector',
-          );
-          expect(await errorOf([{ action: "click", selector: "#ghost" }])).toContain("not visible");
-          expect(await errorOf([{ action: "click", selector: "#off" }])).toContain("disabled");
-          expect(await errorOf([{ action: "click", selector: "##" }])).toContain("not a valid CSS selector");
-          expect(await errorOf([{ action: "type", selector: "#open", text: "x" }])).toContain("takes no text");
-          expect(await errorOf([{ action: "click", selector: "#open" }], "#never")).toBe(
-            'after the steps, waiting for "#never": no element matches the selector',
-          );
+          const [missing, unseen, disabled, invalid, noText, afterSteps] = await Promise.all([
+            errorOf([{ action: "click", selector: "#never" }]),
+            errorOf([{ action: "click", selector: "#ghost" }]),
+            errorOf([{ action: "click", selector: "#off" }]),
+            errorOf([{ action: "click", selector: "##" }]),
+            errorOf([{ action: "type", selector: "#open", text: "x" }]),
+            errorOf([{ action: "click", selector: "#open" }], "#never"),
+          ]);
+          expect(missing).toBe('step 1 of 1, click "#never": no element matches the selector');
+          expect(unseen).toContain("not visible");
+          expect(disabled).toContain("disabled");
+          expect(invalid).toContain("not a valid CSS selector");
+          expect(noText).toContain("takes no text");
+          expect(afterSteps).toBe('after the steps, waiting for "#never": no element matches the selector');
         } finally {
           server.stop(true);
         }
@@ -297,7 +301,7 @@ console.log(probe.text);`,
     browserTestMs,
   );
 
-  test.skipIf(!slowChromeRuns)(
+  test.concurrent.skipIf(!slowChromeRuns)(
     "gives a later page only its own bound for a browser that missed its start, and recovers once it is up",
     async () => {
       const { code, out, log } = await withSlowChrome(
@@ -315,7 +319,7 @@ Bun.WebView.closeAll();
 await Bun.sleep(500);
 console.log(await open());
 Bun.WebView.closeAll();`,
-        6,
+        4,
       );
       expect(out, log).toBe(
         [
@@ -330,7 +334,7 @@ Bun.WebView.closeAll();`,
     browserTestMs,
   );
 
-  test.skipIf(!slowChromeRuns)(
+  test.concurrent.skipIf(!slowChromeRuns)(
     "gives a browser killed after it missed its start the full bound for its next start",
     async () => {
       const { code, out, log } = await withSlowChrome(
