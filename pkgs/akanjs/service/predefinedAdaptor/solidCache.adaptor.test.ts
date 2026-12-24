@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { dayjs } from "akanjs/base";
+import { LoopClock } from "../loopTurn.fixture";
 import { SolidCache } from "./solidCache.adaptor";
 import { getSolidConfig } from "./solidSqlite";
 
@@ -37,6 +38,7 @@ describe("SolidCache adaptor (sqlite)", () => {
   });
 
   afterEach(async () => {
+    LoopClock.stop();
     await cache.onDestroy();
     cleanup(filePath);
   });
@@ -47,13 +49,13 @@ describe("SolidCache adaptor (sqlite)", () => {
     expect(await cache.get<string>("remoteAuthToken", "remote-1")).toBe("second");
   });
 
-  test("lets timers fire during 10,000 reads in a row", async () => {
+  test("lets the loop go round during many reads in a row", async () => {
     await cache.set("topic", "key", "value");
-    let fired = 0;
-    const timer = setInterval(() => fired++, 1);
-    for (let read = 0; read < 10_000; read++) await cache.get("topic", "key");
-    clearInterval(timer);
-    expect(fired).toBeGreaterThan(0);
+    await LoopClock.start({ step: 0.1 });
+    const reads = async () => {
+      for (let read = 0; read < 1000; read++) await cache.get("topic", "key");
+    };
+    expect(await LoopClock.roundsDuring(reads)).toBeGreaterThan(4);
   });
 
   test("round-trips and removes hash values", async () => {
