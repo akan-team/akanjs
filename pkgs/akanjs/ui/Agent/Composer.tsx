@@ -8,6 +8,7 @@ import { Button } from "../Button";
 import { inputRecipe } from "../recipe";
 import { createOverridable, useUiRecipe } from "../UiOverride";
 import { Attach, Chips } from "./Attach";
+import { Attachment } from "./attachment";
 import { ReferenceChips } from "./Refer";
 
 /** Every offset is into the draft string, tokens included. */
@@ -74,6 +75,8 @@ export const DefaultComposer = ({
   handleRef,
 }: ComposerProps) => {
   const { l } = usePage();
+  // An answer carries no file, so it waits for none.
+  const isReading = pending > 0 && !session.pendingQuestion;
   const surface = useUiRecipe("input") ?? inputRecipe;
   // iOS zooms the page into any field under 16px on focus and never zooms back out.
   const field = surface({ kind: "area", size: "sm" }, "max-h-32 flex-1 resize-none py-1.5 pointer-coarse:text-base");
@@ -142,7 +145,7 @@ export const DefaultComposer = ({
             onChange={(event) => onDraft(event.target.value)}
             onKeyDown={onKeyDown}
             onPaste={(event) => {
-              const pasted = [...event.clipboardData.files];
+              const pasted = Attachment.pastedIn(event.clipboardData);
               if (!pasted.length) return;
               event.preventDefault();
               onFiles(pasted);
@@ -157,7 +160,7 @@ export const DefaultComposer = ({
         {session.isRunning && !session.pendingQuestion ? (
           <>
             {draft.trim() || attached.length ? (
-              <Button onClick={onSend} size="sm">
+              <Button disabled={!!pending} onClick={onSend} size="sm">
                 {l("base.agentQueue")}
               </Button>
             ) : null}
@@ -166,7 +169,7 @@ export const DefaultComposer = ({
             </Button>
           </>
         ) : (
-          <Button disabled={!draft.trim() && !attached.length} onClick={onSend} size="sm">
+          <Button disabled={isReading || (!draft.trim() && !attached.length)} onClick={onSend} size="sm">
             {l("base.send")}
           </Button>
         )}

@@ -96,6 +96,9 @@ const matchingMedia = (...queries: string[]) => {
   };
 };
 
+/** What a screen reader is told the turn waits for: the panel's own live line, beside the log. */
+const asked = (container: HTMLElement) => container.querySelector("aside > [aria-live]")?.textContent;
+
 const turns = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('[data-skin="steps"]')];
 
 // happy-dom dispatch never reaches React's synthetic handlers, so the composer is driven through its (re-read) props.
@@ -122,7 +125,20 @@ const composer = (container: HTMLElement) => {
           currentTarget: { value, selectionStart: at, selectionEnd: at },
         });
       }),
-    paste: (files: File[]) => act(() => props().onPaste({ clipboardData: { files }, preventDefault: () => {} })),
+    /** Whether the browser is left to insert the text itself. */
+    paste: (files: File[], text = "") => {
+      let isLeft = true;
+      const clipboardData = { files, getData: (type: string) => (type === "text/plain" ? text : "") };
+      act(() =>
+        props().onPaste({
+          clipboardData,
+          preventDefault: () => {
+            isLeft = false;
+          },
+        }),
+      );
+      return isLeft;
+    },
   };
 };
 
@@ -280,6 +296,8 @@ describe("Agent.Chat", () => {
     });
     expect(ran).toBe(0);
     expect(container.innerHTML).toContain("Run removeThing?");
+    expect(asked(container)).toBe("Run removeThing?");
+    expect(container.querySelector('[role="log"]')?.getAttribute("aria-busy")).toBe("false");
     const approve = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("base.approve"));
     expect(approve).toBeTruthy();
     await act(async () => {
@@ -287,6 +305,7 @@ describe("Agent.Chat", () => {
       await sendDone;
     });
     expect(ran).toBe(1);
+    expect(asked(container)).toBe("");
     expect(container.innerHTML).toContain("Removed.");
     expect(container.innerHTML).not.toContain("base.approve");
     unmount();
@@ -306,7 +325,8 @@ describe("Agent.Chat", () => {
       sendDone = session.send("set the theme");
       await untilFlushed(() => !!session.pendingQuestion);
     });
-    expect(container.innerHTML.split("Which theme?").length - 1).toBe(1);
+    expect([...container.querySelectorAll("p")].filter((line) => line.textContent === "Which theme?")).toHaveLength(1);
+    expect(asked(container)).toBe("Which theme?");
     const dark = [...container.querySelectorAll("button")].find((button) => button.textContent === "Dark");
     expect(dark).toBeTruthy();
     await act(async () => {
@@ -1093,6 +1113,35 @@ describe("Agent.Chat", () => {
     expect(input.value()).toBe("half-written");
     unmount();
   });
+  test("the keys of an input method leave the draft, the menu and the panel alone", async () => {
+    const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "sure" }));
+    const { container, unmount } = mountChat(session);
+    const input = composer(container);
+    input.type("first ask");
+    await act(async () => {
+      input.press("Enter");
+      await untilFlushed(() => !session.isRunning);
+    });
+    const composing = () => new KeyboardEvent("keydown", { isComposing: true });
+    input.type("にほん");
+    for (const key of ["ArrowUp", "ArrowDown", "Escape"]) input.press(key, { event: composing() });
+    input.press("Escape", {
+      event: Object.defineProperty(new KeyboardEvent("keydown"), "keyCode", { value: 229 }),
+    });
+    expect(input.value()).toBe("にほん");
+    expect(container.querySelector("aside")).not.toBeNull();
+
+    input.type("/");
+    const rows = () =>
+      [...container.querySelectorAll('[role="option"]')].map((row) => row.getAttribute("aria-selected"));
+    const before = rows();
+    expect(before.length).toBeGreaterThan(1);
+    for (const key of ["ArrowDown", "Tab", "Escape"]) input.press(key, { event: composing() });
+    expect(rows()).toEqual(before);
+    expect(input.value()).toBe("/");
+    unmount();
+  });
+
   test("/compact folds the transcript into one summary the transcript renders as its own block", async () => {
     const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "notes about it all" }));
     const { container, unmount } = mountChat(session);
@@ -1272,6 +1321,87 @@ describe("Agent.Chat", () => {
       await untilFlushed(() => container.innerHTML.includes("spec.pdf"));
     });
     expect(container.innerHTML).not.toContain("base.agentAttachReading");
+    unmount();
+  });
+
+  const slowReader = () => {
+    const finish: ((value: MessageAttachment | null) => void)[] = [];
+    const attach = () => new Promise<MessageAttachment | null>((resolve) => finish.push(resolve));
+    return { attach, finish: (at: number, name: string) => finish[at]({ name, mimeType: "text/plain", text: name }) };
+  };
+  const sendButton = (container: HTMLElement) =>
+    [...container.querySelectorAll("button")].find((button) => button.textContent === "base.send");
+
+  test("a message waits for the file still being read, so the file rides it and not the next one", async () => {
+    const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "a cat" }));
+    const reader = slowReader();
+    const { container, unmount } = mountChat(session, { attach: reader.attach, defaultOpen: true });
+    const input = composer(container);
+    input.paste([new File(["abc"], "photo.txt")]);
+    input.type("what is on this photo?");
+    expect(sendButton(container)?.disabled).toBe(true);
+    await act(async () => {
+      input.press("Enter");
+      await untilFlushed(() => session.messages.length > 0);
+    });
+    expect(session.messages).toEqual([]);
+    expect(input.value()).toBe("what is on this photo?");
+    await act(async () => {
+      reader.finish(0, "photo.txt");
+      await untilFlushed(() => container.innerHTML.includes("photo.txt"));
+    });
+    expect(sendButton(container)?.disabled).toBe(false);
+    await act(async () => {
+      input.press("Enter");
+      await untilFlushed(() => !session.isRunning && session.messages.length >= 2);
+    });
+    expect(session.messages[0].attachments?.map((one) => one.name)).toEqual(["photo.txt"]);
+    unmount();
+  });
+
+  test("a file still being read when the chat starts anew belongs to the old one", async () => {
+    const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "hi" }));
+    const reader = slowReader();
+    const { container, unmount } = mountChat(session, { attach: reader.attach, defaultOpen: true });
+    const input = composer(container);
+    input.paste([new File(["abc"], "old.txt"), new File(["abc"], "older.txt")]);
+    input.type("/new");
+    input.press("Enter");
+    expect(container.innerHTML).not.toContain("base.agentAttachReading");
+    input.paste([new File(["abc"], "fresh.txt")]);
+    await act(async () => {
+      reader.finish(0, "old.txt");
+      await untilFlushed(() => container.innerHTML.includes("old.txt"));
+    });
+    expect(container.innerHTML).not.toContain("old.txt");
+    expect(container.innerHTML).toContain("base.agentAttachReading");
+    await act(async () => {
+      reader.finish(1, "fresh.txt");
+      await untilFlushed(() => container.innerHTML.includes("fresh.txt"));
+    });
+    expect(container.innerHTML).toContain("fresh.txt");
+    expect(container.innerHTML).not.toContain("base.agentAttachReading");
+    unmount();
+  });
+
+  test("cells copied from a spreadsheet arrive as their text, and a copied file as the file", async () => {
+    const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "hi" }));
+    const { container, unmount } = mountChat(session);
+    const input = composer(container);
+    const drawing = new File(["abc"], "image.png", { type: "image/png" });
+    let isLeft = false;
+    await act(async () => {
+      isLeft = input.paste([drawing], "Q1\t120\nQ2\t140");
+      await untilFlushed(() => container.innerHTML.includes("image.png"));
+    });
+    expect(isLeft).toBe(true);
+    expect(container.innerHTML).not.toContain("image.png");
+    await act(async () => {
+      isLeft = input.paste([new File(["abc"], "q3.png", { type: "image/png" })], "q3.png");
+      await untilFlushed(() => container.innerHTML.includes("q3.png"));
+    });
+    expect(isLeft).toBe(false);
+    expect(container.innerHTML).toContain("q3.png");
     unmount();
   });
 
@@ -2142,6 +2272,7 @@ describe("Agent chat tool cards", () => {
         await untilFlushed(() => !!session.pendingCard);
       });
       expect(container.innerHTML).toContain("Send it");
+      expect(asked(container)).toBe("base.agentToolCard");
       const submit = [...container.querySelectorAll("button")].find((button) => button.textContent === "Send it");
       await act(async () => {
         submit?.click();

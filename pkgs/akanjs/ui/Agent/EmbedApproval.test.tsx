@@ -30,6 +30,7 @@ describe("EmbedApproval", () => {
 
     const overlay = document.body.querySelector<HTMLElement>("[data-akan-embed-overlay]");
     expect(overlay?.textContent).toContain("Remove the task?");
+    expect(overlay?.querySelector('[role="alert"]')?.textContent).toBe("Remove the task?");
     expect(Number(overlay?.style.zIndex)).toBeGreaterThan(overlayZ.modal);
     act(() => controller.abort());
     expect(await decided).toBe("The call ended before the user decided.");
