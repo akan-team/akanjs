@@ -87,6 +87,21 @@ describe("MemoryLimit.resolveMaxRssBytes", () => {
     });
   });
 
+  test("shares the fraction among the processes that each take it, down to 256 MiB or the whole fraction", () => {
+    for (const [sharers, limit, megabytes] of [
+      [2, "2gb", 512],
+      [3, "3gb", 512],
+      [8, "2gb", 256],
+      [8, "400mb", 200],
+    ] as const)
+      withEnv({ ...clearAll, AKAN_MEMORY_LIMIT: limit }, () => {
+        expect(MemoryLimit.resolveMaxRssBytes({ ...options, sharers })).toBe(megabytes * 1024 ** 2);
+      });
+    withEnv({ ...clearAll, PROBE_MAX_RSS_MB: "900", AKAN_MEMORY_LIMIT: "2gb" }, () => {
+      expect(MemoryLimit.resolveMaxRssBytes({ ...options, sharers: 4 })).toBe(900 * 1024 ** 2);
+    });
+  });
+
   test("uses the caller's fallback when nothing declares a limit", () => {
     // The cgroup files only exist under Linux containers, so on any dev machine this is the path taken.
     withEnv(clearAll, () => {

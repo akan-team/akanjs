@@ -166,6 +166,13 @@ export class RscWorkerRecycler {
       limitFraction: 0.55,
       // Dev has no limit to derive from, yet should recycle before swapping; well above the ~142MB post-boot baseline.
       fallbackBytes: isDevBuild() ? RscWorkerRecycler.#devMaxRssBytes : null,
+      sharers: RscWorkerRecycler.#workersInContainer(),
     });
+  }
+
+  //? Each replica of one container has a page worker of its own, but a batch replica, which serves no pages.
+  static #workersInContainer(): number {
+    const [federation, , all] = (process.env.AKAN_REPLICA ?? "").split(",").map((count) => Number.parseInt(count, 10));
+    return Math.max(1, (federation || 0) + (all || 0));
   }
 }

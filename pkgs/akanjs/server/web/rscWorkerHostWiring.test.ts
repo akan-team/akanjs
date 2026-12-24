@@ -49,7 +49,8 @@ process.on("message", (message) => {
     if (url.pathname === "/metrics") {
       process.send?.({ type: "not-found", requestId: message.requestId });
       const renders = Number(url.searchParams.get("renders"));
-      process.send?.({ type: "metrics", metrics: { rssBytes: 4242, rscRenderCount: renders } });
+      const rssBytes = Number(url.searchParams.get("rssMb") ?? 0) * 1024 * 1024 || 4242;
+      process.send?.({ type: "metrics", metrics: { rssBytes, rscRenderCount: renders } });
       return;
     }
     process.send?.({ type: "meta", requestId: message.requestId });
@@ -83,6 +84,9 @@ const env = {
   AKAN_RSC_HOST_MAX_PENDING_CHUNKS: undefined as string | undefined,
   AKAN_RSC_WORKER_MAX_RENDER_COUNT: undefined as string | undefined,
   AKAN_RSC_WORKER_RECYCLE_GRACE_MS: undefined as string | undefined,
+  AKAN_RSC_WORKER_MAX_RSS_MB: undefined as string | undefined,
+  AKAN_MEMORY_LIMIT: undefined as string | undefined,
+  AKAN_REPLICA: undefined as string | undefined,
   AKAN_TEST_RSC_SAY: undefined as string | undefined,
 };
 type EnvKey = keyof typeof env;
@@ -265,6 +269,38 @@ describe("RscWorker collaborator wiring", () => {
     expect(rsc.getMetrics().rscWorkerLastRecycleReason).toBe("renderCount>5");
     await until(() => rsc.status === "ready" && rsc.getMetrics().rscWorkerPid !== firstPid, "the replacement");
   }, 20_000);
+
+  describe("the memory one worker may take of a container of 1000 MiB", () => {
+    const replacedAt = async (rssMb: number, overrides: Partial<Record<EnvKey, string>>) => {
+      const { rsc } = await startWorker({ AKAN_MEMORY_LIMIT: "1000mb", ...overrides });
+      expect((await rsc.renderWithMeta(new Request(`http://localhost/metrics?rssMb=${rssMb}`))).type).toBe("not-found");
+      //? A replaced worker's sample is dropped with it, so the count tells of one that had time to be replaced.
+      const sampled = () => rsc.getMetrics().rscWorkerRssBytes ?? rsc.getMetrics().rscWorkerRecycleCount;
+      await until(() => !!sampled(), "a sample");
+      return rsc.getMetrics().rscWorkerLastRecycleReason;
+    };
+
+    test("is 55% for the only worker, whether or not batch replicas run beside it", async () => {
+      expect(await replacedAt(540, { AKAN_REPLICA: "0,0,1" })).toBeUndefined();
+      expect(await replacedAt(540, { AKAN_REPLICA: "1,3,0" })).toBeUndefined();
+      expect(await replacedAt(560, { AKAN_REPLICA: "1,3,0" })).toBe("rss>550MiB");
+    }, 20_000);
+
+    test("is shared by the workers of all replicas that serve pages", async () => {
+      expect(await replacedAt(270, { AKAN_REPLICA: "1,1,1" })).toBeUndefined();
+      expect(await replacedAt(280, { AKAN_REPLICA: "1,1,1" })).toBe("rss>275MiB");
+    }, 20_000);
+
+    test("never falls to what a worker needs to run at all", async () => {
+      expect(await replacedAt(250, { AKAN_REPLICA: "8,0,0" })).toBeUndefined();
+      expect(await replacedAt(260, { AKAN_REPLICA: "8,0,0" })).toBe("rss>256MiB");
+      expect(await replacedAt(170, { AKAN_REPLICA: "8,0,0", AKAN_MEMORY_LIMIT: "300mb" })).toBe("rss>165MiB");
+    }, 20_000);
+
+    test("stays as written in AKAN_RSC_WORKER_MAX_RSS_MB", async () => {
+      expect(await replacedAt(890, { AKAN_REPLICA: "4,0,0", AKAN_RSC_WORKER_MAX_RSS_MB: "900" })).toBeUndefined();
+    }, 20_000);
+  });
 
   test("kill() during a rolling recycle also stops the worker being replaced", async () => {
     const { rsc, dir } = await startWorker();
