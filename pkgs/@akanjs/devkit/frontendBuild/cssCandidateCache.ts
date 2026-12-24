@@ -3,15 +3,28 @@ import { readModuleSource } from "../transforms/moduleSource";
 import { FileSys } from "../util/fileSys";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
 
-// The leading `[` alternation keeps arbitrary variants (`[&_td]:px-3`) whole, and a bracket may hold one nested
-// bracket (`[&_[data-slot=x]]:p-2`, `has-[[aria-expanded=true]]:x`), or the candidate is cut at the inner `]` and the
-// rule silently never compiles. Brackets hold no whitespace: a labelled tuple type scanned as a class compiles to a
-// rule lightningcss cannot parse, and it then drops every variant rule. Parentheses pass only as Tailwind v4's
-// variable shorthand, `(--x)` or `(length:--x)`, so `cn("flex")` still yields `flex` on its own. Tailwind's important
-// mark stays on the candidate, leading (`!h-0`, `md:!h-0`) or trailing (`h-0!`): a candidate cut off it compiles
-// without `!important`, silently. A trailing `!` followed by `=` or a word is code (`a !== b`, `ref!.x`), not a mark.
-const CANDIDATE_RE =
-  /!?-?(?:[\w@]|\[(?:[^[\]\s]|\[[^[\]\s]+\])+\])(?:[\w:/.-]|(?<=:)!)*(?:(?:\[(?:[^[\]\s]|\[[^[\]\s]+\])+\]|\((?:[a-z-]+:)?--[^)\s]+\))(?:[\w:/.-]|(?<=:)!)*)*(?:!(?![\w=.([]))?/g;
+// A bracket may hold one nested bracket (`[&_[data-slot=x]]:p-2`, `has-[[aria-expanded=true]]:x`) or one quoted text with
+// brackets of its own (`content-['[']`), or the candidate is cut at the inner `]` and the rule silently never compiles.
+// Brackets hold no whitespace: a labelled tuple type scanned as a class compiles to a rule lightningcss cannot parse,
+// and it then drops every variant rule.
+const QUOTED = /\[(?:'(?:[^'\\\s]|\\\S)*'|"(?:[^"\\\s]|\\\S)*")\]/;
+const BRACKET = /\[(?:[^[\]\s]|\[[^[\]\s]+\])+\]/;
+// Parentheses pass only as Tailwind v4's variable shorthand, `(--x)`, `(length:--x)` or `(--x,calc(1px+(2px*3)))`, so
+// `cn("flex")` still yields `flex` on its own.
+const SHORTHAND = /\((?:[a-z-]+:)?--(?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))+\)/;
+const CHILDREN = /\*{1,2}(?=:)/;
+const PLAIN = `(?:[\\w:/.-]|(?<=:)(?:[!@]|${CHILDREN.source}))*`;
+// Tailwind's important mark stays on the candidate, leading (`!h-0`, `md:!h-0`) or trailing (`h-0!`): a candidate cut
+// off it compiles without `!important`, silently. A trailing `!` followed by `=` or a word is code (`a !== b`,
+// `ref!.x`), not a mark, as a `%` before a word is (`a1%b`).
+const CANDIDATE_RE = new RegExp(
+  [
+    `!?-?(?:${CHILDREN.source}|[\\w@]|${QUOTED.source}|${BRACKET.source})${PLAIN}`,
+    `(?:(?:${QUOTED.source}|${BRACKET.source}|${SHORTHAND.source})${PLAIN})*`,
+    "(?:(?<=\\d)%(?!\\w))?(?:!(?![\\w=.([]))?",
+  ].join(""),
+  "g",
+);
 
 interface CachedFile {
   mtimeMs: number;
@@ -27,7 +40,7 @@ interface CacheFile extends BuildCacheStamp {
 /** Tailwind candidates per source file, on disk: the batch worker that compiles CSS exits before the next save. */
 export class CssCandidateCache {
   // Bump when the token regex or the entry shape changes, so stale extractions are not reused.
-  static readonly #version = 7;
+  static readonly #version = 8;
   readonly #path: string;
   readonly #stamp: BuildCacheStamp;
   readonly #entries = new Map<string, CachedFile>();
