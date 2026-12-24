@@ -1,4 +1,4 @@
-import type { EarlyInputState } from "../shared/earlyInput";
+import { type EarlyInputState, pressedControls } from "../shared/earlyInput";
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -27,8 +27,8 @@ const reachesReact = (target: Element): boolean => {
 const setValue = (field: HTMLInputElement | HTMLTextAreaElement, value: string) =>
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, value);
 
-//? React takes what a field holds as it hydrates for the value it already knows, so it calls no `onChange` for it. The
-//? field is read before hydration: a render an effect starts puts the state's old value back into it.
+//? React takes what a field holds as it hydrates for the value it already knows, so it calls no `onChange` for it. A
+//? page that joined what was typed to a draft it kept has it already.
 const changeOf = (field: Field): (() => void) => {
   if (field instanceof HTMLSelectElement) {
     const picked = new Set([...field.selectedOptions].map((option) => option.index));
@@ -45,11 +45,12 @@ const changeOf = (field: Field): (() => void) => {
     };
   }
   if (field.type === "file") return () => field.dispatchEvent(new Event("change", { bubbles: true }));
-  const { value } = field;
+  const { value, defaultValue: drawn } = field;
   return () => {
     const tracker = (field as { _valueTracker?: { setValue: (known: string) => void } })._valueTracker;
-    if (field.value !== value) setValue(field, value);
-    tracker?.setValue(`${value} `);
+    const isJoined = field.value !== drawn && field.value.includes(value);
+    if (field.value !== value && !isJoined) setValue(field, value);
+    tracker?.setValue(`${field.value} `);
     field.dispatchEvent(new Event("input", { bubbles: true }));
   };
 };
@@ -57,6 +58,8 @@ const changeOf = (field: Field): (() => void) => {
 export class RscEarlyInput {
   readonly #early: EarlyInputState;
   readonly #startedAt = performance.now();
+  //? Read as the person types: a part that comes to life later renders its empty state over the field at once.
+  readonly #changes = new WeakMap<Event, () => void>();
   #waiting = false;
 
   static hydrating(hydrate: () => unknown): void {
@@ -71,25 +74,44 @@ export class RscEarlyInput {
 
   private constructor(early: EarlyInputState) {
     this.#early = early;
+    for (const event of early.held.values()) this.#noteChange(event);
+  }
+
+  #noteChange(event: Event): void {
+    const { target } = event;
+    if (event.type === "input" && target instanceof Element && isField(target))
+      this.#changes.set(event, changeOf(target));
   }
 
   #replay(): void {
     this.#waiting = false;
-    const { held } = this.#early;
-    const entries = [...held].map(([by, event]) => {
-      const target = event.target as Element;
-      return { by, event, target, change: isField(target) && event.type === "input" ? changeOf(target) : undefined };
-    });
-    for (const { by, event, target, change } of entries) {
-      const age = performance.now() - Math.max(event.timeStamp, this.#startedAt);
-      if (target.isConnected && age < LIFE_MS && !reachesReact(target)) continue;
-      held.delete(by);
-      if (!target.isConnected || age >= LIFE_MS) continue;
-      if (change) change();
-      else if (event.type === "submit") (target as HTMLFormElement).requestSubmit();
-      else target.dispatchEvent(new MouseEvent("click", event as MouseEvent));
-    }
+    for (const [by, event] of [...this.#early.held]) this.#deliver(by, event);
     this.#retry();
+  }
+
+  #deliver(by: Element, event: Event): void {
+    const target = event.target as Element;
+    const isDue = target.isConnected && performance.now() - Math.max(event.timeStamp, this.#startedAt) < LIFE_MS;
+    if (isDue && !reachesReact(target)) return;
+    this.#early.held.delete(by);
+    if (!isDue) return;
+    if (event.type === "input") return this.#changes.get(event)?.();
+    this.#forgetPresses(event);
+    if (event.type === "submit") (target as HTMLFormElement).requestSubmit();
+    else target.dispatchEvent(new MouseEvent("click", event as MouseEvent));
+  }
+
+  //? The person went on to what did answer: a press from before it would act on a page they no longer expect it on, or
+  //? count the same control twice.
+  #forgetPresses(answered: Event): void {
+    const { held } = this.#early;
+    for (const [by, event] of held)
+      if (event.type !== "input" && event.timeStamp <= answered.timeStamp) held.delete(by);
+  }
+
+  #isPress({ type, target }: Event): boolean {
+    if (type !== "click" || !(target instanceof Element)) return false;
+    return !!target.closest(pressedControls) || [...this.#early.held.keys()].some((by) => by.contains(target));
   }
 
   #retry(): void {
@@ -104,15 +126,26 @@ export class RscEarlyInput {
   #keepMissed(): void {
     const keep = (event: Event) => {
       if (!(event.target instanceof Element) || !event.isTrusted) return;
-      if (event.type !== "submit" && !event.cancelBubble) return;
+      if (event.type !== "submit" && !event.cancelBubble) {
+        if (this.#isPress(event)) this.#forgetPresses(event);
+        return;
+      }
       if (reachesReact(event.target)) return;
       this.#early.keep(event);
+      this.#noteChange(event);
       this.#retry();
     };
-    const types = ["click", "input", "submit"];
-    for (const type of types) document.addEventListener(type, keep, true);
+    const beforeNextLetter = ({ target }: Event) => {
+      const event = target instanceof Element ? this.#early.held.get(target) : undefined;
+      if (event?.type === "input") this.#deliver(event.target as Element, event);
+    };
+    const listeners = [
+      ...["click", "input", "submit"].map((type) => [type, keep] as const),
+      ["beforeinput", beforeNextLetter] as const,
+    ];
+    for (const [type, listener] of listeners) document.addEventListener(type, listener, true);
     setTimeout(() => {
-      for (const type of types) document.removeEventListener(type, keep, true);
+      for (const [type, listener] of listeners) document.removeEventListener(type, listener, true);
     }, LIFE_MS);
   }
 }

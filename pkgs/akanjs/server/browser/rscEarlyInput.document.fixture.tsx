@@ -1,5 +1,5 @@
 "use client";
-import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import { type ReactNode, Suspense, use, useEffect, useRef, useState } from "react";
 
 declare global {
   var earlyInputLog: string[] | undefined;
@@ -8,15 +8,37 @@ declare global {
 
 const log = (entry: string) => (globalThis.earlyInputLog ??= []).push(entry);
 
-const LateButton = () => (
-  <button id="late" type="button" onClick={() => log("late")}>
-    late
-  </button>
-);
-const Late = lazy(async () => {
-  await globalThis.earlyInputChunk;
-  return { default: LateButton };
-});
+const Late = () => {
+  if (globalThis.earlyInputChunk) use(globalThis.earlyInputChunk);
+  const [text, setText] = useState("");
+  const [, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    document.documentElement.dataset.late = "1";
+  }, []);
+  return (
+    <>
+      <button id="late" type="button" onClick={() => log("late")}>
+        late
+      </button>
+      <input id="lateText" value={text} onChange={(event) => setText(event.target.value)} />
+      <output id="lateState">{text}</output>
+    </>
+  );
+};
+
+const LateDraft = () => {
+  if (globalThis.earlyInputChunk) use(globalThis.earlyInputChunk);
+  const field = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState("");
+  useEffect(() => setDraft(`kept ${field.current?.value}`), []);
+  return (
+    <>
+      <input id="lateDraft" ref={field} value={draft} onChange={(event) => setDraft(event.target.value)} />
+      <output id="lateDraftState">{draft}</output>
+    </>
+  );
+};
 
 const Fields = () => {
   const [text, setText] = useState("");
@@ -79,6 +101,9 @@ export const EarlyInputDocument = (): ReactNode => (
       <Composer />
       <Suspense fallback={null}>
         <Late />
+      </Suspense>
+      <Suspense fallback={null}>
+        <LateDraft />
       </Suspense>
     </body>
   </html>
