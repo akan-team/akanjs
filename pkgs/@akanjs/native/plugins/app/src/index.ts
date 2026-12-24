@@ -29,7 +29,7 @@ export interface AppApi {
    * that takes a restart, or to recover an app nobody attends. The web reloads the page; iOS answers UNSUPPORTED.
    */
   relaunch(): Promise<void>;
-  /** Sends the app to the background (Android) or minimizes its window (desktop). */
+  /** Sends the app to the background (Android) or minimizes its window (desktop). iOS has no way to (UNSUPPORTED). */
   minimize(): Promise<void>;
   /** Internal: the page's answer to a beforeQuit event. Use onBeforeQuit(). */
   answerBeforeQuit(args: { id: number; allow?: boolean }): Promise<void>;
