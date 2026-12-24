@@ -41,6 +41,9 @@ option, with keys its dictionary defines and never `base.error.*`. That is the s
 of the MCP tool's description; outside production a thrown key it leaves out warns once. A caller narrows with
 `Err.is(error, "ticket.error.locked")`.
 
+**To show whatever error comes back**, compare it first: `key.includes(".error.") ? l._(key) : l.trans({ … })`, or a
+prop typed `` `${string}.error.${string}` ``. A bare `l._(key)` makes the page load every module's texts.
+
 **A failure another process reported travels as itself.** A server-to-server `fetch.<endpoint>(…, { origin })`
 restores the remote `Err` with its class, key and data. Rethrow it as-is — wrapping it in a `new Error`
 discards what the endpoint chose to say, and a bare `Error` is generalized to "Internal Server Error" on the

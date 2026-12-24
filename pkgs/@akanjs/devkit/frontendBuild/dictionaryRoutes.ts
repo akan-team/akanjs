@@ -5,6 +5,7 @@ import { Glob } from "bun";
 import type { App } from "../command";
 import { type DictionaryKeyRead, DictionaryKeys } from "../routeAnalysis/dictionaryKeys";
 import { DictionaryTextKinds } from "../routeAnalysis/dictionaryTextKinds";
+import type { TranslatorPass, TranslatorTakers } from "../routeAnalysis/translatorPasses";
 import { ModelReference } from "../transforms/modelReference";
 import { RouteRuntime } from "../transforms/routeRuntime";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
@@ -43,6 +44,8 @@ interface RouteReading {
   isEveryModule: boolean;
   isAnyText: boolean;
   hasUnreadKey: boolean;
+  passed: { file: string; fileName: string; pass: TranslatorPass }[];
+  takers: Map<string, TranslatorTakers>;
 }
 
 //? Development's graph links the whole runtime, so a file importing it is asked which module pieces it would load.
@@ -66,6 +69,7 @@ const noTexts = /\.(?:constant|dictionary|document|service|signal)\.ts$/;
 const generated = /^(?:apps|libs)\/[^/]+\/(?:lib\/[^/]+\.ts$|client\.ts$|server\.ts$|\.akan\/)/;
 //? Every page shows the framework's own texts: buttons, empty states, confirmations, validation messages.
 const frameworkGroups = ["base"];
+const maxAliases = 8;
 const { everyModule, named } = DictionaryTextKinds;
 
 export class DictionaryRoutes {
@@ -189,6 +193,8 @@ export class DictionaryRoutes {
       isEveryModule: false,
       isAnyText: false,
       hasUnreadKey: false,
+      passed: [],
+      takers: new Map(),
     };
     const queue = entries.map((entry) => path.resolve(entry));
     const visited = new Set<string>();
@@ -208,6 +214,7 @@ export class DictionaryRoutes {
         this.#readClient(file, fileName, route, queue);
       for (const imported of this.#options.importsByModule.get(file) ?? []) queue.push(imported.path);
     }
+    this.#readPassed(route);
     for (const file of serverModules) {
       if (route.isAnyText) break;
       const fileName = this.#fileNameOf(file);
@@ -237,10 +244,9 @@ export class DictionaryRoutes {
     if (!known) return;
     const { read, source } = known;
     const [unread] = read.unread;
-    if (unread && !route.hasUnreadKey) {
-      route.whole = { file: fileName, line: unread.line, why: unread.why };
-      route.hasUnreadKey = true;
-    }
+    if (unread) DictionaryRoutes.#showsUnreadKey(route, { file: fileName, ...unread });
+    for (const pass of read.passed) route.passed.push({ file, fileName, pass });
+    route.takers.set(file, read.takers);
     if (read.anyModule) DictionaryRoutes.#showsAnyText(route, fileName, read.anyModule);
     for (const name of read.names) route.names.add(name);
     for (const kind of read.anyKinds) route.kinds.add(kind);
@@ -265,6 +271,44 @@ export class DictionaryRoutes {
         for (const dir of [module, `_${module}`])
           queue.push(path.join(this.#workspaceRoot, scope, "lib", dir, `${module}.store.ts`));
     }
+  }
+
+  static #showsUnreadKey(route: RouteReading, unread: DictionaryRouteUnread) {
+    if (route.hasUnreadKey) return;
+    route.whole = unread;
+    route.hasUnreadKey = true;
+  }
+
+  //? A function a file hands its translator to is one of the route's own files, so the keys it shows are read there,
+  //? once it takes it under the name read as a translator.
+  #readPassed(route: RouteReading) {
+    for (const { file, fileName, pass } of route.passed) {
+      const { line, text, to, at } = pass;
+      if (this.#isTaken(route.takers, file, to, at)) continue;
+      const why = `${text}, and no file it imports exports ${to} with a parameter named \`l\` there`;
+      DictionaryRoutes.#showsUnreadKey(route, { file: fileName, line, why });
+    }
+  }
+
+  //? The nearest files exporting the name, past the barrels between: another page's function may be named the same.
+  #isTaken(takers: ReadonlyMap<string, TranslatorTakers>, from: string, to: string, at: string, depth = 0): boolean {
+    if (depth > maxAliases) return false;
+    const { importsByModule } = this.#options;
+    const seen = new Set([from]);
+    for (let level = [from]; level.length;) {
+      level = level
+        .flatMap((file) => (importsByModule.get(file) ?? []).map(({ path: imported }) => imported))
+        .filter((file) => !seen.has(file) && !!seen.add(file));
+      const found = level.flatMap((file) => {
+        const taker = Object.hasOwn(takers.get(file) ?? {}, to) ? takers.get(file)?.[to] : undefined;
+        return taker ? [{ file, taker }] : [];
+      });
+      if (found.length)
+        return found.every(({ file, taker }) =>
+          "same" in taker ? this.#isTaken(takers, file, taker.same, at, depth + 1) : taker.at.includes(at),
+        );
+    }
+    return false;
   }
 
   static #showsAnyText(route: RouteReading, file: string, why: string) {

@@ -2228,20 +2228,41 @@ export default config;`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A page loads the dictionary texts it can show.</strong> Write each key out, or pick it
-                      from a table or a typed union the file holds. A module's errors and <code>.desc</code> texts come
-                      only where the page's code shows them; its other errors load two seconds after the page is live. A
-                      key the build cannot follow gets an <code>akan build</code> warning and loads every module's
-                      texts. A <code>Signal</code> or <code>Constant</code> component loads the whole dictionary.
+                      <strong>A page loads the dictionary texts it can show.</strong> A module's errors and{" "}
+                      <code>.desc</code> texts come only where the page's code shows them; its other errors load two
+                      seconds after the page is live. A key the build cannot follow gets an <code>akan build</code>{" "}
+                      warning and loads every module's texts. A <code>Signal</code> or <code>Constant</code> component
+                      loads the whole dictionary.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>페이지는 보여 줄 수 있는 사전 문구만 불러옵니다.</strong> key는 직접 적거나, 파일이 가진
-                      표나 타입 union에서 고릅니다. 모듈의 에러와 <code>.desc</code> 문구는 페이지 코드가 보여 줄 때만
-                      함께 오고, 나머지 에러는 페이지가 뜨고 2초 뒤에 옵니다. 빌드가 따라갈 수 없는 key는{" "}
-                      <code>akan build</code>가 경고하고 모든 모듈의 문구를 불러오게 합니다. <code>Signal</code>·
-                      <code>Constant</code> 컴포넌트는 사전 전체를 불러옵니다.
+                      <strong>페이지는 보여 줄 수 있는 사전 문구만 불러옵니다.</strong> 모듈의 에러와 <code>.desc</code>{" "}
+                      문구는 페이지 코드가 보여 줄 때만 함께 오고, 나머지 에러는 페이지가 뜨고 2초 뒤에 옵니다. 빌드가
+                      따라갈 수 없는 key는 <code>akan build</code>가 경고하고 모든 모듈의 문구를 불러오게 합니다.{" "}
+                      <code>Signal</code>·<code>Constant</code> 컴포넌트는 사전 전체를 불러옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The build follows a key the file writes.</strong> That is a literal, a table, a typed
+                      union, or data once compared: <code>keys.includes(key)</code>,{" "}
+                      <code>key.startsWith("memo.error.")</code>. A function handed <code>l</code> is read too when its
+                      parameter is named <code>l</code>. For any module's error, test{" "}
+                      <code>key.includes(".error.")</code>; another module's text loads once shown.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>빌드는 파일에 적힌 key를 따라갑니다.</strong> 직접 적은 key, 표, 타입 union, 그리고{" "}
+                      <code>keys.includes(key)</code>나 <code>key.startsWith("memo.error.")</code>로 비교한
+                      데이터입니다. <code>l</code>을 넘겨받는 함수도 파라미터 이름이 <code>l</code>이면 읽습니다. 어느
+                      모듈의 에러든 보여 주려면 <code>key.includes(".error.")</code>로 확인하세요. 다른 모듈의 문구는
+                      보여 줄 때 불러옵니다.
                     </span>
                   ),
                 })}

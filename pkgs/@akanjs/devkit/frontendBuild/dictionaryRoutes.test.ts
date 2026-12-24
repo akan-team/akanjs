@@ -129,6 +129,49 @@ describe("DictionaryRoutes", () => {
     );
   });
 
+  test("a route whose file hands `l` to another file's function shows the keys read there", async () => {
+    const { root, abs } = await workspace({
+      "apps/demo/page/Bill.tsx": `import { Live, titleOf } from "../ui";
+export const Page = ({ app }: PageProps) => { const { l } = usePage(); return <>{titleOf(l, app)}{Live.hintOf(l)}</>; };`,
+      "apps/demo/ui/index.ts": `export * from "./title";\nexport { Live } from "./Live";`,
+      "apps/demo/ui/Live.tsx": `import { hintOf } from "./title";\nexport const Live = { hintOf };`,
+      "apps/demo/ui/title.ts": `export const titleOf = (l: Translate, app: App) => l(\`bill.\${app.kind}\`);
+export const hintOf = (l: Translate) => l("refund.hint");`,
+      "apps/demo/ui/other.ts": `export const titleOf = (t: Translate) => t(data.key);`,
+    });
+    const barrel = ["apps/demo/ui/Live.tsx", "apps/demo/ui/title.ts"];
+    const imports = {
+      "apps/demo/page/Bill.tsx": ["apps/demo/ui/index.ts"],
+      "apps/demo/ui/index.ts": barrel,
+      "apps/demo/ui/Live.tsx": ["apps/demo/ui/title.ts"],
+      "apps/demo/ui/title.ts": ["apps/demo/ui/other.ts"],
+    };
+    const entries = [abs("apps/demo/page/Bill.tsx")];
+    const read = reader(root, imports).read({ entries });
+
+    expect(read.whole).toBeNull();
+    expect(read.groups).toEqual(["base", "bill", "refund"]);
+
+    const shadowed = { ...imports, "apps/demo/ui/index.ts": ["apps/demo/ui/Live.tsx", "apps/demo/ui/other.ts"] };
+    expect(reader(root, shadowed).read({ entries }).whole).toEqual({
+      file: "apps/demo/page/Bill.tsx",
+      line: 2,
+      why: "l is handed to titleOf, and no file it imports exports titleOf with a parameter named `l` there",
+    });
+  });
+
+  test("a route showing an error of any module loads the errors of its own modules, not every text", async () => {
+    const { root, abs } = await workspace({
+      "apps/demo/page/Any.tsx": `export const Page = ({ error }: { error: \`\${string}.error.\${string}\` }) => {
+  const { l } = usePage();
+  return <>{l("memo.title")}{l._(error)}</>;
+};`,
+    });
+    const read = reader(root, {}).read({ entries: [abs("apps/demo/page/Any.tsx")] });
+
+    expect(read).toEqual({ groups: ["base", "base#error", "memo", "memo#error"], api: false, whole: null });
+  });
+
   test("a route loading every module's client runtime loads every module's labels, unless the build tells it which", async () => {
     const files = {
       "apps/demo/page/Memo.tsx": `export const Page = () => <>{st.use.memo()}</>;`,
