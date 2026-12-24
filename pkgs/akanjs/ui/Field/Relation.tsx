@@ -100,7 +100,8 @@ export const Parent = <Light extends { id: string }, Sort = unknown>({
         onChange={(modelId) => {
           onChange(modelId ? (models.get(modelId) ?? null) : null);
         }}
-        onOpen={disabled ? undefined : load}
+        disabled={disabled}
+        onOpen={load}
         onSearch={onSearch}
       />
     </FieldShell>
@@ -166,7 +167,8 @@ export const ParentId = <Light extends { id: string }, Sort = unknown>({
         options={options}
         renderOption={(renderId) => (renderId ? renderRow(models, renderId, renderOption ?? optionLabel) : null)}
         renderSelected={(renderId) => (renderId ? renderRow(models, renderId, renderSelected ?? optionLabel) : null)}
-        onOpen={disabled ? undefined : load}
+        disabled={disabled}
+        onOpen={load}
         onChange={(modelId) => {
           if (modelId) onChange(modelId, models.get(modelId) ?? null);
           else onChange(null, null);
@@ -235,7 +237,8 @@ export const Children = <Light extends { id: string }, Sort = unknown>({
         value={(value ?? []).map((model) => model.id)}
         loading={listLoading}
         options={options}
-        onOpen={disabled ? undefined : load}
+        disabled={disabled}
+        onOpen={load}
         renderOption={(modelId: string) => renderRow(models, modelId, renderOption)}
         renderSelected={(modelId: string) => renderRow(models, modelId, renderSelected)}
         onChange={(modelIds: string[]) => {
@@ -302,7 +305,8 @@ export const ChildrenId = <Light extends { id: string }, Sort = unknown>({
         options={options}
         renderOption={(renderId: string) => renderRow(models, renderId, renderOption)}
         renderSelected={(renderId: string) => renderRow(models, renderId, renderOption)}
-        onOpen={disabled ? undefined : load}
+        disabled={disabled}
+        onOpen={load}
         onChange={(modelIds) => {
           onChange(modelIds);
         }}
