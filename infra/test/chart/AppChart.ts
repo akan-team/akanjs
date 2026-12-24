@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { StandInCluster } from "./StandInCluster";
 
 export interface Container {
   name: string;
@@ -14,11 +15,17 @@ export interface Container {
 
 export interface Manifest {
   kind: string;
-  metadata: { name: string; annotations?: Record<string, string> };
+  metadata: { name: string; namespace?: string; annotations?: Record<string, string> };
   spec: {
+    strategy?: Record<string, unknown>;
+    ingressClassName?: string;
+    tls?: { hosts: string[]; secretName: string }[];
+    rules?: { host: string; http: { paths: { path: string; pathType: string }[] } }[];
     template?: {
       metadata?: { annotations?: Record<string, string> };
       spec: {
+        automountServiceAccountToken?: boolean;
+        affinity?: { podAntiAffinity: Record<string, unknown> };
         securityContext?: Record<string, unknown>;
         initContainers?: Container[];
         containers: Container[];
@@ -30,6 +37,7 @@ export interface Manifest {
 export interface RenderOptions {
   appName?: string;
   branch?: string;
+  namespace?: string;
   valueFiles?: string[];
   values?: Record<string, unknown>;
   chartRoot?: string;
@@ -50,41 +58,57 @@ export class AppChart {
     this.#helm = helm;
   }
 
-  render({
-    appName = "myapp",
-    branch = "main",
-    valueFiles = [],
-    values,
-    chartRoot = AppChart.root,
-  }: RenderOptions = {}): Manifest[] {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "akan-chart-"));
+  render(options: RenderOptions = {}): Manifest[] {
+    const { args, remove } = AppChart.#releaseArgs(options);
     try {
-      const extra: string[] = [];
-      if (values) {
-        const file = path.join(dir, "values.yaml");
-        fs.writeFileSync(file, JSON.stringify(values));
-        extra.push(file);
-      }
-      const result = Bun.spawnSync([
-        this.#helm,
-        "template",
-        "app",
-        chartRoot,
-        "-n",
-        `${appName}-${branch}`,
-        "-f",
-        AppChart.commonValues,
-        ...[...valueFiles, ...extra].flatMap((file) => ["-f", file]),
-        "--set",
-        `appName=${appName},image.registry=registry.example,repoName=repo,serveDomain=example.com`,
-      ]);
+      const result = Bun.spawnSync([this.#helm, "template", ...args], {
+        env: { ...process.env, KUBECONFIG: "/dev/null" },
+      });
       if (result.exitCode !== 0) throw new Error(`helm template failed: ${result.stderr.toString()}`);
       return [Bun.YAML.parse(result.stdout.toString()) as Manifest | null | (Manifest | null)[]]
         .flat()
         .filter((doc): doc is Manifest => doc !== null);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      remove();
     }
+  }
+
+  async release(cluster: StandInCluster, options: RenderOptions = {}): Promise<void> {
+    const { args, remove } = AppChart.#releaseArgs(options);
+    try {
+      await cluster.helm("upgrade", "--install", "--disable-openapi-validation", ...args);
+    } finally {
+      remove();
+    }
+  }
+
+  static #releaseArgs({
+    appName = "myapp",
+    branch = "main",
+    namespace = `${appName}-${branch}`,
+    valueFiles = [],
+    values,
+    chartRoot = AppChart.root,
+  }: RenderOptions): { args: string[]; remove: () => void } {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "akan-chart-"));
+    const extra: string[] = [];
+    if (values) {
+      const file = path.join(dir, "values.yaml");
+      fs.writeFileSync(file, JSON.stringify(values));
+      extra.push(file);
+    }
+    return {
+      args: [
+        "app",
+        chartRoot,
+        "-n",
+        namespace,
+        ...[AppChart.commonValues, ...valueFiles, ...extra].flatMap((file) => ["-f", file]),
+        "--set",
+        `appName=${appName},image.registry=registry.example,repoName=repo,serveDomain=example.com`,
+      ],
+      remove: () => fs.rmSync(dir, { recursive: true, force: true }),
+    };
   }
 
   //? `helm upgrade --reuse-values` renders with the last release's values in place of the chart's own values.yaml.

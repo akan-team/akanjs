@@ -216,4 +216,15 @@ describe.skipIf(!helm && !process.env.CI)("infra/app chart", () => {
         envFrom: [{ secretRef: { name: "app-env" } }],
       });
   });
+
+  it("stops a single-mode pod before the next one starts, rolls a cluster, and takes another strategy from the values", () => {
+    const strategyOf = (values?: Record<string, unknown>) =>
+      AppChart.find(chart.render({ values }), "Deployment").spec.strategy;
+    const strategy = { type: "RollingUpdate", rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } };
+
+    expect(strategyOf()).toEqual({ type: "Recreate" });
+    expect(strategyOf(clusterValues())).toBeUndefined();
+    expect(strategyOf({ main: { app: { strategy } } })).toEqual(strategy);
+    expect(strategyOf({ main: { ...clusterValues().main, app: { strategy } } })).toEqual(strategy);
+  });
 });

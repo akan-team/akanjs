@@ -26,6 +26,16 @@
 {{- if and $metrics.scrape (not $metrics.tokenSecret) }}
 {{- fail "metrics.scrape needs metrics.tokenSecret: a Secret holding AKAN_STATUS_TOKEN, the bearer every scrape must send" }}
 {{- end }}
+{{- /* An upgrade deletes what the chart stops rendering unless the live object carries `resource-policy: keep`, which a
+       claim an earlier chart made does not: in cluster mode the release's own claim is rendered as it is. */}}
+{{- $claim := dict }}
+{{- if $cluster }}
+{{- $claim = lookup "v1" "PersistentVolumeClaim" (printf "%s-%s" .Values.appName $branch) "sqlite-data" }}
+{{- $owner := dig "metadata" "annotations" (dict) $claim }}
+{{- if or (ne (index $owner "meta.helm.sh/release-name" | default "") .Release.Name) (ne (index $owner "meta.helm.sh/release-namespace" | default "") .Release.Namespace) }}
+{{- $claim = dict }}
+{{- end }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -37,6 +47,12 @@ metadata:
 spec:
   # A single-mode pod owns its SQLite file on a ReadWriteOnce volume, so only a cluster runs more than one.
   replicas: {{ if $cluster }}{{ default 2 $config.app.pods }}{{ else }}1{{ end }}
+  {{- /* Beside the old pod, a new one opens the same SQLite file on the same node, and on another waits without end for
+         the volume. */}}
+  {{- with $config.app.strategy | default (ternary dict (dict "type" "Recreate") $cluster) }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   selector:
     matchLabels:
       app: app
@@ -199,19 +215,26 @@ spec:
           persistentVolumeClaim:
             claimName: {{ $storage.sharedClaim }}
       {{- end }}
-{{- if not $cluster }}
+{{- if or (not $cluster) $claim }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: sqlite-data
   namespace: {{ .Values.appName }}-{{ $branch }}
+  annotations:
+    # The database, the queue and the uploads stay when the branch moves to cluster mode or the release is uninstalled.
+    helm.sh/resource-policy: keep
 spec:
+  {{- if $cluster }}
+  {{- pick $claim.spec "accessModes" "resources" | toYaml | nindent 2 }}
+  {{- else }}
   accessModes:
     - ReadWriteOnce
   resources:
     requests:
       storage: {{ $config.app.resources.storage }}
+  {{- end }}
 {{- end }}
 ---
 apiVersion: v1
