@@ -85,4 +85,15 @@ describe.skipIf(!helm && !process.env.CI)("a release of the infra/app chart", ()
     await chart.release(standIn, { values: cluster });
     expect(strategyOf()).toEqual(rolling);
   });
+
+  it("refuses to move a release an earlier chart put under a wrong name, before anything is deleted", async () => {
+    const values = { shop: { app: { resources: { requests: {}, limits: {}, storage: "1Gi" } } } };
+    const release: Parameters<AppChart["release"]>[1] = { appName: "my-shop", values };
+    await chart.release(standIn, release);
+    const annotations = { "meta.helm.sh/release-name": "app", "meta.helm.sh/release-namespace": "my-shop-main" };
+    standIn.put("my-shop-shop", "deployments", { metadata: { name: "app-deployment", annotations } });
+
+    await expect(chart.release(standIn, release)).rejects.toThrow('runs in the namespace "my-shop-shop"');
+    expect(standIn.find("my-shop-shop", "deployments", "app-deployment")).toBeDefined();
+  });
 });

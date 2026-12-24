@@ -1,6 +1,21 @@
-{{- $namespaceParts := split "-" .Release.Namespace }}
-{{- $branch := index $namespaceParts "_1" }}
+{{- /* The branch is what follows `<appName>-`. A release in a namespace named otherwise is read as before, by the
+       second part of the name. */}}
+{{- $prefix := printf "%s-" .Values.appName }}
+{{- $secondPart := index (split "-" .Release.Namespace) "_1" | default "" }}
+{{- $branch := ternary (trimPrefix $prefix .Release.Namespace) $secondPart (hasPrefix $prefix .Release.Namespace) }}
 {{- $config := index .Values $branch }}
+{{- if not (kindIs "map" $config) }}
+{{- fail (printf "the namespace %q names the branch %q, and the values have no %q block: deploy into <appName>-<branch>, or write that block" .Release.Namespace $branch $branch) }}
+{{- end }}
+{{- $namespace := printf "%s-%s" .Values.appName $branch }}
+{{- /* An earlier chart took the second part of a hyphenated name for the branch. Moving such a release would delete it
+       where it runs, the volume included. */}}
+{{- if and (ne $secondPart $branch) (kindIs "map" (index .Values $secondPart)) }}
+{{- $running := lookup "apps/v1" "Deployment" (printf "%s-%s" .Values.appName $secondPart) "app-deployment" }}
+{{- if eq (dig "metadata" "annotations" "meta.helm.sh/release-namespace" "" $running) .Release.Namespace }}
+{{- fail (printf "this release runs in the namespace \"%s-%s\", where an earlier chart put it, and an upgrade would delete it there, its volume included: copy its data, uninstall it, then install it again" .Values.appName $secondPart) }}
+{{- end }}
+{{- end }}
 {{- $database := default dict $config.database }}
 {{- $mode := default "single" $database.mode }}
 {{- $cluster := eq $mode "cluster" }}
@@ -30,7 +45,7 @@
        claim an earlier chart made does not: in cluster mode the release's own claim is rendered as it is. */}}
 {{- $claim := dict }}
 {{- if $cluster }}
-{{- $claim = lookup "v1" "PersistentVolumeClaim" (printf "%s-%s" .Values.appName $branch) "sqlite-data" }}
+{{- $claim = lookup "v1" "PersistentVolumeClaim" $namespace "sqlite-data" }}
 {{- $owner := dig "metadata" "annotations" (dict) $claim }}
 {{- if or (ne (index $owner "meta.helm.sh/release-name" | default "") .Release.Name) (ne (index $owner "meta.helm.sh/release-namespace" | default "") .Release.Namespace) }}
 {{- $claim = dict }}
@@ -41,7 +56,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: app-deployment
-  namespace: {{ .Values.appName }}-{{ $branch }}
+  namespace: {{ $namespace }}
   labels:
     app: app
 spec:
@@ -221,7 +236,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: sqlite-data
-  namespace: {{ .Values.appName }}-{{ $branch }}
+  namespace: {{ $namespace }}
   annotations:
     # The database, the queue and the uploads stay when the branch moves to cluster mode or the release is uninstalled.
     helm.sh/resource-policy: keep
@@ -241,7 +256,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: app-svc
-  namespace: {{ .Values.appName }}-{{ $branch }}
+  namespace: {{ $namespace }}
 spec:
   selector:
     app: app
@@ -254,7 +269,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: app-ingress
-  namespace: {{ .Values.appName }}-{{ $branch }}
+  namespace: {{ $namespace }}
   annotations:
     ingress.kubernetes.io/ssl-redirect: "true"
     kubernetes.io/tls-acme: "true"

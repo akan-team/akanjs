@@ -23,6 +23,7 @@ const renderCases: { name: string; render: RenderOptions }[] = [
   ),
   { name: "cluster main", render: { values: clusterValues() } },
 ];
+const resources = { requests: { memory: "1G", cpu: "1" }, limits: { memory: "1G", cpu: "1" }, storage: "1Gi" };
 const volumePermissions = (uid: number, gid: number) => ({
   name: "volume-permissions",
   command: ["sh", "-c", `find /data \\( ! -user ${uid} -o ! -group ${gid} \\) -exec chown -h ${uid}:${gid} {} +`],
@@ -226,5 +227,30 @@ describe.skipIf(!helm && !process.env.CI)("infra/app chart", () => {
     expect(strategyOf(clusterValues())).toBeUndefined();
     expect(strategyOf({ main: { app: { strategy } } })).toEqual(strategy);
     expect(strategyOf({ main: { ...clusterValues().main, app: { strategy } } })).toEqual(strategy);
+  });
+
+  it("reads the branch behind an app name with hyphens in it", () => {
+    for (const { appName, branch } of [
+      { appName: "my-shop", branch: "main" },
+      { appName: "shop-main", branch: "develop" },
+      { appName: "myapp", branch: "feature-x" },
+    ]) {
+      const manifests = chart.render({ appName, branch, values: { "feature-x": { app: { resources } } } });
+      const [container] = AppChart.podSpec(manifests).containers;
+      expect(new Set(manifests.map(({ metadata }) => metadata.namespace))).toEqual(new Set([`${appName}-${branch}`]));
+      expect(container.image).toBe(`registry.example/repo/${appName}:${branch}-live`);
+      expect(container.env?.find(({ name }) => name === "AKAN_PUBLIC_ENV")?.value).toBe(branch);
+    }
+  });
+
+  it("refuses a namespace whose branch has no block in the values", () => {
+    expect(() => chart.render({ branch: "staging" })).toThrow('the values have no "staging" block');
+    expect(() => chart.render({ appName: "my", namespace: "my-shop-main" })).toThrow('no "shop-main" block');
+    expect(() => chart.render({ namespace: "default" })).toThrow('the namespace "default" names the branch ""');
+  });
+
+  it("still reads the second part of a namespace that is not named after the app", () => {
+    const manifests = chart.render({ appName: "my-shop", namespace: "shop-main" });
+    expect(new Set(manifests.map(({ metadata }) => metadata.namespace))).toEqual(new Set(["my-shop-main"]));
   });
 });
