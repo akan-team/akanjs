@@ -1,6 +1,6 @@
 import type { DocumentUpdateOperator } from "akanjs/document";
 import type { CreateIndexProps, SqlDialect, SqlFrag } from "../types";
-import { encodeSqlValue, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
+import { encodeSqlValue, holdsObject, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
 
 export class SqliteDialect implements SqlDialect {
   readonly name = "sqlite" as const;
@@ -42,12 +42,34 @@ export class SqliteDialect implements SqlDialect {
     const [first = "", ...rest] = paths;
     return `json_extract(${this.docColumn()}, ${[first, ...(rest.length ? rest : [first])].map((path) => this.#path(path)).join(", ")})`;
   }
+  // SQLite holds an object as text, in the order its keys were written; every value in it by its path is one text for all.
+  static #whole(json: string) {
+    const isNumber = `"type" IN ('integer', 'real')`;
+    const leaves = `SELECT "fullkey", CASE WHEN ${isNumber} THEN 'number' ELSE "type" END AS "type", CASE WHEN ${isNumber} THEN "atom" + 0.0 ELSE "atom" END AS "atom" FROM json_tree(${json}) ORDER BY "fullkey"`;
+    return `(SELECT json_group_array(json_array("fullkey", "type", "atom")) FROM (${leaves}))`;
+  }
+  #same(path: string, value: unknown, operator: "=" | "!="): SqlFrag {
+    const stored = `${this.docColumn()} -> ${this.#path(path)}`;
+    return {
+      sql: `(${this.extract(path)} IS NOT NULL AND ${SqliteDialect.#whole(stored)} ${operator} ${SqliteDialect.#whole("?")})`,
+      params: [jsonStr(value)],
+    };
+  }
+  static #isElement(value: unknown): SqlFrag {
+    if (!holdsObject(value)) return { sql: "json_each.value = ?", params: [encodeSqlValue(value)] };
+    return {
+      sql: `(json_each.type IN ('object', 'array') AND ${SqliteDialect.#whole("json_each.value")} = ${SqliteDialect.#whole("?")})`,
+      params: [jsonStr(value)],
+    };
+  }
   eq(path: string, value: unknown): SqlFrag {
+    if (holdsObject(value)) return this.#same(path, value, "=");
     return value === null
       ? { sql: `${this.extract(path)} IS NULL`, params: [] }
       : { sql: `${this.extract(path)} = ?`, params: [encodeSqlValue(value)] };
   }
   ne(path: string, value: unknown): SqlFrag {
+    if (holdsObject(value)) return this.#same(path, value, "!=");
     return value === null
       ? { sql: `${this.extract(path)} IS NOT NULL`, params: [] }
       : { sql: `${this.extract(path)} != ?`, params: [encodeSqlValue(value)] };
@@ -62,13 +84,29 @@ export class SqliteDialect implements SqlDialect {
       params: [encodeSqlValue(from), encodeSqlValue(to)],
     };
   }
+  #each(parts: SqlFrag[], joiner: "AND" | "OR"): SqlFrag {
+    return {
+      sql: `(${parts.map(({ sql }) => sql).join(` ${joiner} `)})`,
+      params: parts.flatMap(({ params }) => params),
+    };
+  }
   inList(path: string, values: unknown[]): SqlFrag {
+    if (values.some(holdsObject))
+      return this.#each(
+        values.map((value) => this.eq(path, value)),
+        "OR",
+      );
     return {
       sql: `${this.extract(path)} IN (${values.map(() => "?").join(", ")})`,
       params: values.map(encodeSqlValue),
     };
   }
   notInList(path: string, values: unknown[]): SqlFrag {
+    if (values.some(holdsObject))
+      return this.#each(
+        values.map((value) => this.ne(path, value)),
+        "AND",
+      );
     return {
       sql: `${this.extract(path)} NOT IN (${values.map(() => "?").join(", ")})`,
       params: values.map(encodeSqlValue),
@@ -93,10 +131,8 @@ export class SqliteDialect implements SqlDialect {
         params: parts.flatMap(({ params }) => params),
       };
     }
-    return {
-      sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE json_each.value = ?)`,
-      params: [encodeSqlValue(value)],
-    };
+    const { sql, params } = SqliteDialect.#isElement(value);
+    return { sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE ${sql})`, params };
   }
   contains(path: string, value: unknown): SqlFrag {
     return { sql: `${this.extract(path)} LIKE ? ESCAPE '\\'`, params: [likePattern(value)] };
@@ -143,17 +179,23 @@ export class SqliteDialect implements SqlDialect {
         return { sql: `json_set(${acc}, ${p}, MAX(COALESCE(${cur}, ?), ?))`, params: [Number(value), Number(value)] };
       case "push":
         return { sql: `json_set(${acc}, ${p}, json_insert(${arr}, '$[#]', json(?)))`, params: [jsonStr(value)] };
-      case "addToSet":
+      case "addToSet": {
+        const isElement = SqliteDialect.#isElement(value);
         return {
-          sql: `json_set(${acc}, ${p}, CASE WHEN EXISTS (SELECT 1 FROM json_each(${arr}) WHERE json_each.value = ?) THEN ${arr} ELSE json_insert(${arr}, '$[#]', json(?)) END)`,
-          params: [encodeSqlValue(value), jsonStr(value)],
+          sql: `json_set(${acc}, ${p}, CASE WHEN EXISTS (SELECT 1 FROM json_each(${arr}) WHERE ${isElement.sql}) THEN ${arr} ELSE json_insert(${arr}, '$[#]', json(?)) END)`,
+          params: [...isElement.params, jsonStr(value)],
         };
-      case "pull":
+      }
+      case "pull": {
+        const isElement = holdsObject(value)
+          ? SqliteDialect.#isElement(value)
+          : { sql: "json_each.value IS ?", params: [encodeSqlValue(value)] };
         return {
           // `json()` outside the subquery: SQLite 3.54 drops the JSON subtype there, and the array is stored as text.
-          sql: `json_set(${acc}, ${p}, json((SELECT json_group_array(${element}) FROM json_each(${arr}) WHERE json_each.value IS NOT ?)))`,
-          params: [encodeSqlValue(value)],
+          sql: `json_set(${acc}, ${p}, json((SELECT json_group_array(${element}) FROM json_each(${arr}) WHERE NOT (${isElement.sql}))))`,
+          params: isElement.params,
         };
+      }
       case "setOnInsert":
         return { sql: acc, params: [] };
     }

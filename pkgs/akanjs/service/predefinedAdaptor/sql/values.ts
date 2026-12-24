@@ -57,6 +57,12 @@ export const isUnstorable = (value: unknown): boolean => {
   return isJsonRecord(value) && Object.entries(value).some(([key, held]) => isUnstorable(key) || isUnstorable(held));
 };
 
+/** Whether `value` is an object or a list with one in it, whose keys were written in an order that says nothing. */
+export const holdsObject = (value: unknown): boolean => {
+  if (Array.isArray(value)) return value.some(holdsObject);
+  return !!value && typeof value === "object" && !(value instanceof Date) && !dayjs.isDayjs(value);
+};
+
 // `%` and `_` in the searched text are the text, not wildcards; both dialects are told `\` escapes them.
 export const likePattern = (value: unknown) => `%${String(value).replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 

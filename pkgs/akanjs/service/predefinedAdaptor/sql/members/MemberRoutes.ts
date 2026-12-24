@@ -2,7 +2,7 @@ import { baseDocumentColumns, type DocumentQuery, documentQueryHelper, isDocumen
 import { type Condition, type Conjunct, FilterParts } from "../FilterParts";
 import type { IndexRoute, ListRoutes } from "../ListRoutes";
 import type { SqlFrag } from "../types";
-import { encodeSqlValue, isUnstorable } from "../values";
+import { encodeSqlValue, holdsObject, isUnstorable } from "../values";
 import { MEMBER_ID, type MemberEngine, type MemberIndex, type MemberKey } from "./types";
 
 type Sort = Record<string, 1 | -1>;
@@ -216,7 +216,7 @@ export class MemberRoutes {
       if (!("path" in part) || part.path !== key.path) continue;
       const { op, value } = part.node;
       const values = op === "eq" ? [value] : op === "empty" ? [null] : op === "oneOf" ? (value as unknown[]) : [];
-      if (values?.length !== 1 || isUnstorable(values[0])) continue;
+      if (values?.length !== 1 || isUnstorable(values[0]) || holdsObject(values[0])) continue;
       const sql = this.#options.engine.equals(key, values[0]);
       if (sql) return { sql, part };
     }
