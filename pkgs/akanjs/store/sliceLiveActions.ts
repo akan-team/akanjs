@@ -4,7 +4,13 @@ import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
-import { liveLiftIndex, liveMoveOf, livePlacementIndex, type LiveSortableRow } from "./liveInsert";
+import {
+  liveLiftIndex,
+  liveMoveOf,
+  livePlacementIndex,
+  type LivePlacementProps,
+  type LiveSortableRow,
+} from "./liveInsert";
 import type { SliceListContext } from "./sliceListActions";
 import type { SetGet } from "./types";
 
@@ -14,6 +20,21 @@ interface Insight {
 }
 
 const catchUpRetry: RetryPolicy = { attempts: 6 };
+
+const liveWindowsOf =
+  (state: { [key: string]: any }, { namesOfSlice, slice, fetch, refName }: SliceListContext) =>
+  (row: Light): LivePlacementProps => ({
+    list: (state[namesOfSlice.modelList] as DataList<Light>).values as unknown as LiveSortableRow[],
+    row: row as unknown as LiveSortableRow,
+    page: state[namesOfSlice.pageOfModel] as number,
+    limit: state[namesOfSlice.limitOfModel] as number,
+    count: (state[namesOfSlice.modelInsight] as Insight).count,
+    cumulative: state[namesOfSlice.isCumulativeOfModel] as boolean,
+    hasMore: state[namesOfSlice.hasMoreOfModel] as boolean,
+    sortKey: String(state[namesOfSlice.sortOfModel]),
+    allowedSorts: slice.live?.sort ?? [],
+    sorts: fetch.sortValueMap?.get(refName),
+  });
 
 export const sliceLiveActionsOf = (list: SliceListContext) => {
   const { refName, fetch, cnst, keys, slice, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
@@ -62,18 +83,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         const kept = isCumulative || !limit ? inserted : inserted.slice(0, limit);
         return { [namesOfSlice.modelList]: new DataList(kept as Light[]), ...moreIf(kept.length < inserted.length) };
       };
-      const windowFor = (row: Light) => ({
-        list: modelList.values as unknown as LiveSortableRow[],
-        row: row as unknown as LiveSortableRow,
-        page: currentState[namesOfSlice.pageOfModel] as number,
-        limit,
-        count: modelInsight.count,
-        cumulative: isCumulative,
-        hasMore: currentState[namesOfSlice.hasMoreOfModel] as boolean,
-        sortKey: String(currentState[namesOfSlice.sortOfModel]),
-        allowedSorts: slice.live?.sort ?? [],
-        sorts: fetch.sortValueMap?.get(refName),
-      });
+      const windowFor = liveWindowsOf(currentState, list);
       if (event.op === "update") {
         if (!light) return;
         const held = modelList.get(event.id);
