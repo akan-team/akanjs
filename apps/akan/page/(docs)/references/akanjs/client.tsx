@@ -3218,8 +3218,8 @@ export const refreshToken = async () => {
                       <strong>Every tab follows the account.</strong> When <code>setAuth</code> or{" "}
                       <code>resetAuth</code> changes who is signed in, the origin's other tabs take over the new
                       credential, reconnect their socket and run <code>router.refresh()</code>, guards included; a token
-                      refresh moves none. Call <code>resetAuth</code> after the server ended its session. State your
-                      stores hold is yours to clear, on the window's <code>akan:auth</code> event.
+                      refresh moves none. Call <code>resetAuth</code> after the server ended its session. Clear your own
+                      stores on the window's <code>akan:auth</code> event with <code>detail.fromTab</code>.
                     </span>
                   ),
                   ko: (
@@ -3228,7 +3228,8 @@ export const refreshToken = async () => {
                       로그인한 계정이 바뀌면, 같은 origin의 다른 탭도 새 인증을 넘겨받고 socket을 다시 연결한 뒤 guard를
                       포함해 <code>router.refresh()</code>를 합니다. token 갱신에는 움직이지 않습니다.{" "}
                       <code>resetAuth</code>는 서버가 세션을 끝낸 뒤에 부르세요. store에 남은 상태는 window의{" "}
-                      <code>akan:auth</code> 이벤트에서 직접 비웁니다.
+                      <code>akan:auth</code> 이벤트에서 <code>detail.fromTab</code>이 <code>true</code>일 때 직접
+                      비웁니다.
                     </span>
                   ),
                 })}

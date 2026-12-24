@@ -48,7 +48,7 @@ const switchTo = async (origin: string | null, { persist = false }: SetServerOri
     fetch.setOrigin(getEnv().serverHttpUri);
     fetch.setJwt(stored && isOwnAuthToken(stored) ? stored : null);
     window.dispatchEvent(new CustomEvent("akan:origin", { detail: { origin: getServerOrigin() } }));
-    window.dispatchEvent(new Event("akan:auth"));
+    window.dispatchEvent(new CustomEvent("akan:auth", { detail: { fromTab: false } }));
   }
   ServerOrigin.store(env.appName, persist ? target : null);
 };
