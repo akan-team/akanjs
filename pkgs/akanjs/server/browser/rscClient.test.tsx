@@ -6,9 +6,11 @@ import path from "node:path";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { NavigationGuards } from "../../client/navigationGuards";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { RedirectCircle } from "../../client/redirectCircle";
 import { router } from "../../client/router";
+import { RouterHistory } from "../../client/routerHistory";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { Translator } from "../../client/translator";
 import { StaleReads } from "../../fetch/staleReads";
@@ -183,6 +185,13 @@ beforeAll(async () => {
     await import("./rscClient");
   });
   await waitFor(() => !!globalThis.__AKAN_RSC_NAVIGATE__);
+  const guards = new NavigationGuards();
+  new RouterHistory({
+    guards,
+    asks: () => false,
+    routeShown: (href) => href,
+    landedBack: () => undefined,
+  }).ensureState();
 });
 
 //? The visitor's own press, which ends any round of redirects counted so far.
@@ -247,6 +256,53 @@ describe("rscClient overtaken navigation", () => {
 
     expect(window.location.pathname).toBe("/thread/2");
     expect(shown()).toBe("/thread/2");
+  });
+
+  test("Back before a pushed page has come drops the push and leaves the page it was pressed on where it stands", async () => {
+    await navigate("/quay/1");
+    await navigate("/quay/2");
+    const entries = window.history.length;
+    const { held, respond } = heldUntilReleased("/quay/3");
+    served.set("/quay/3", respond);
+    await act(async () => {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/quay/3");
+      await sleep(10);
+    });
+    const fetchedBefore = fetched.length;
+
+    await act(async () => {
+      window.history.back();
+      await sleep(30);
+    });
+    expect(window.location.pathname).toBe("/quay/2");
+    expect(PendingNavigation.target()).toBeNull();
+    await act(async () => {
+      held.release();
+      await sleep(30);
+    });
+    expect(signalOf("/quay/3")?.aborted).toBe(true);
+
+    expect([window.location.pathname, shown()]).toEqual(["/quay/2", "/quay/2"]);
+    expect(window.history.length).toBe(entries);
+    expect(fetched).toHaveLength(fetchedBefore);
+    await back("/quay/1");
+    expect(window.location.pathname).toBe("/quay/1");
+  });
+
+  test("Back while a replace or another Back loads still goes back", async () => {
+    await navigate("/lane/1");
+    await navigate("/lane/2");
+    await navigate("/lane/3");
+    const { held, respond } = heldUntilReleased("/lane/other");
+    served.set("/lane/other", respond);
+    await act(async () => {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/lane/other", { replace: true });
+      await sleep(10);
+    });
+
+    await back("/lane/2");
+    held.release();
+    expect([window.location.pathname, shown()]).toEqual(["/lane/2", "/lane/2"]);
   });
 
   test("a navigation overtaken before its page commits has its request cut once its headers are in", async () => {

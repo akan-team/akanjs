@@ -14,8 +14,22 @@ export class CsrLocation {
   #view: URL | null = null;
   #entry: { idx: number | undefined; href: string; from: string | undefined } | null = null;
   #onBack: ((idx: number) => void) | null = null;
+  #onPop: ((event: PopStateEvent) => void) | null = null;
+  #heardWindow: object | null = null;
   #backAsked: object | null = null;
   #backSent: object | null = null;
+
+  //? Chrome calls a window's own listeners in the order they were added, the capturing ones too. A shell's, which draws
+  //? the page a pop landed on, is added after it imported this module, and the router's own long after that.
+  constructor() {
+    this.#listenToPop();
+  }
+
+  #listenToPop() {
+    if (typeof window === "undefined" || this.#heardWindow === window || !window.addEventListener) return;
+    this.#heardWindow = window;
+    window.addEventListener("popstate", (event) => this.#onPop?.(event), true);
+  }
 
   /** Reads `href`, a path on the app's origin, as this document's location from now on; a view never moves. */
   view(href: string) {
@@ -117,9 +131,22 @@ export class CsrLocation {
     return { ...record, __akanRouter: { ...record.__akanRouter, idx } };
   }
 
-  /** Hears each `back()` as it moves, with the index of the entry it lands on; one listener, the router's. */
+  /** Hears each `back()` and `go()` as it moves, with the index of the entry it lands on; one listener, the router's. */
   onBack(listener: (idx: number) => void) {
     this.#onBack = listener;
+  }
+
+  /** Hears each popstate ahead of the shell, which `stopImmediatePropagation()` keeps it from; the router's too. */
+  onPop(listener: (event: PopStateEvent) => void) {
+    this.#onPop = listener;
+    this.#listenToPop();
+  }
+
+  /** Moves to an entry of this document, as the app and not the visitor: no navigation guard is asked. */
+  go(steps: number) {
+    const { idx } = this.entry();
+    if (idx !== undefined) this.#onBack?.(idx + steps);
+    window.history.go(steps);
   }
 
   /** Holds the entry on screen as left until `moving`, a shell's back, settles; `back()` holds it until the pop lands. */

@@ -614,14 +614,13 @@ function installNavigate(
     caches.prefetches.prune();
     const navId = supersedeForPageNavigation();
     const signal = requestSignalOf(navId, target);
-    const pending = beginMove(target, renderedHref, options);
+    const pending = beginMove(target, renderedHref, options, supersedeKeepingPage);
     const line = moveLineOf(pending, navId);
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
     let endsPending = true;
     //? A redirect replaces the entry this navigation is on, which a push does not write until its page commits.
-    let ownsEntry = !!options.replace;
     let replay: RscThenable | undefined;
-    const replaceOnRedirect = () => ownsEntry;
+    const replaceOnRedirect = () => !pending.drop;
     const scrollY = options.scrollY ?? ((options.scrollToTop ?? true) ? 0 : undefined);
     const hash = options.scrollY === undefined ? new URL(target).hash : "";
     const requestScroll = scrollY === undefined ? undefined : () => setScrollRequest({ scrollY, hash });
@@ -717,10 +716,7 @@ function installNavigate(
           endsPending = false;
           line.drawnWith(node.thenable);
         },
-        updateHistory: () => {
-          commitHistory(target, options.replace);
-          ownsEntry = true;
-        },
+        updateHistory: () => commitHistory(target, options.replace),
         requestScroll,
         navId,
         getCurrentNavId: () => navigationSeq,
