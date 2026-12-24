@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -101,6 +102,14 @@ export class ConformanceEnv {
         );
     }
     return false;
+  }
+
+  //? Bun on macOS runs the system's SQLite, 3.43 on macOS 15: it answers the same and plans some reads less well.
+  static sqliteSince(version: string) {
+    const db = new Database(":memory:");
+    const row = db.query<{ version: string }, []>("SELECT sqlite_version() AS version").get();
+    db.close();
+    return !!row && Bun.semver.order(row.version, version) >= 0;
   }
 
   static uniqueName(prefix: string) {

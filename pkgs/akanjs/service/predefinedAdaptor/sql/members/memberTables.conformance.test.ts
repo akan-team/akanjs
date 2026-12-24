@@ -247,7 +247,9 @@ for (const kind of kinds)
       expect(await sideTables(driver)).toEqual([]);
       if (kind === "sqlite") {
         const sent = await sentQueries(driver, async () => await store.count({ org: "o", tags: "all" }));
-        expect(await queryPlanOf(driver, sent.at(-1) ?? { sql: "", params: [] })).toContain("COVERING INDEX riding");
+        expect(await queryPlanOf(driver, sent.at(-1) ?? { sql: "", params: [] })).toContain(
+          ConformanceEnv.sqliteSince("3.46.0") ? "COVERING INDEX riding" : "INDEX riding",
+        );
       }
     });
 

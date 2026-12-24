@@ -258,7 +258,10 @@ describe("statistics of a table with removed rows (sqlite)", () => {
       .execute(`UPDATE "sqlite_stat1" SET "stat" = ? WHERE "idx" = 'statRow_removedAt_createdAt'`, [kept]);
     driver = await driver.restart();
     await bootOn(driver);
-    expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_createdAt")?.stat).toBe(kept);
+    //? Before 3.46 every boot gathers them again (`SqliteStatistics`).
+    expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_createdAt")?.stat).toBe(
+      ConformanceEnv.sqliteSince("3.46.0") ? kept : "4000 520 1 live=50",
+    );
   });
 });
 
