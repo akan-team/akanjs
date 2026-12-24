@@ -4,19 +4,20 @@ import { generatorsOf } from "./generatedNames";
 import type { StoreCls } from "./store";
 import { type MergedStore, StoreLayers } from "./storeLayers";
 
+type StateRecord = Record<string, unknown>;
+
 /** The stores of an instance that have generated nothing yet: each waits until a key of its model is first asked for. */
 export class WaitingModels {
   readonly #stores = new Map<string, StoreCls>();
   readonly #suffixesOf = new Map<string, string[]>();
   readonly #known = new Map<string, Set<MergedStore>>();
   readonly #generate: (stores: StoreCls[]) => void;
+  /** The first values of models generated since the start, for a state handed out before them. */
+  readonly late: StateRecord = {};
+  #view: { state: StateRecord; view: StateRecord } | null = null;
 
-  constructor(generate: (stores: StoreCls[]) => void) {
-    this.#generate = generate;
-  }
-
-  get size() {
-    return this.#stores.size;
+  constructor(generate: (store: StoreCls) => void) {
+    this.#generate = (stores) => stores.forEach(generate);
   }
 
   has(refName: string) {
@@ -25,7 +26,7 @@ export class WaitingModels {
 
   /** Generates every store that `key` was waiting in, and says whether there was one. */
   reach(key: PropertyKey) {
-    if (typeof key !== "string" || !this.size) return false;
+    if (typeof key !== "string" || !this.#stores.size) return false;
     const stores = generatorsOf(key, this.#suffixesOf).flatMap((refName) => this.#release(refName));
     this.#generate(stores);
     return stores.length > 0;
@@ -33,6 +34,52 @@ export class WaitingModels {
 
   reachAll() {
     this.#generate([...this.#stores.keys()].flatMap((refName) => this.#release(refName)));
+  }
+
+  /** `state` as whoever reads it now finds it: the same view for the same state, and the state itself once nothing waits. */
+  current(state: StateRecord): StateRecord {
+    if (!this.#stores.size) return state;
+    if (this.#view?.state !== state) this.#view = { state, view: this.viewOf(state) };
+    return this.#view.view;
+  }
+
+  /** `state`, or a draft of it, with a model's keys coming into it when one of them is first read or written. */
+  viewOf(state: StateRecord): StateRecord {
+    const fill = (key: PropertyKey) => {
+      if (key in state) return;
+      this.reach(key);
+      if (!(key in state) && Object.hasOwn(this.late, key)) state[key as string] = this.late[key as string];
+    };
+    return new Proxy(state, {
+      get: (_, key) => {
+        fill(key);
+        return Reflect.get(state, key);
+      },
+      set: (_, key, value) => {
+        fill(key);
+        return Reflect.set(state, key, value);
+      },
+      has: (_, key) => {
+        fill(key);
+        return key in state;
+      },
+      ownKeys: () => {
+        this.reachAll();
+        for (const key of Object.keys(this.late)) fill(key);
+        return Reflect.ownKeys(state);
+      },
+    });
+  }
+
+  /** An empty object for names to be put on, which reaches the model of a name it does not hold yet. */
+  holder<T extends object>(): T {
+    const holder = Object.create(
+      new Proxy(Object.prototype, {
+        get: (target, key) => (this.reach(key) ? holder[key] : Reflect.get(target, key)),
+        has: (target, key) => (this.reach(key) ? key in holder : key in target),
+      }),
+    ) as T & Record<PropertyKey, unknown>;
+    return holder;
   }
 
   /**

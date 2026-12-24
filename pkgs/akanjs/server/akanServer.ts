@@ -12,7 +12,6 @@ import { Logger } from "akanjs/common";
 import {
   type Adaptor,
   type AdaptorCls,
-  type AkanRscWorkerStatus,
   type DatabaseConfig,
   ServerHold,
   type Service,
@@ -184,7 +183,9 @@ export class AkanServer {
     );
     this.#listener = new ServerListener(this, this.#di, solo, this.#hosted);
     this.#metrics = new ServerMetrics(this, this.#listener, webRouter);
-    this.#parent = new ParentChannel(this, this.#logging, webRouter, () => this.#rscWorkerStatus());
+    this.#parent = new ParentChannel(this, this.#logging, webRouter, () =>
+      this.#webHold?.hold.pending ? "starting" : (this.#webRouter?.rscWorkerStatus ?? null),
+    );
     this.#builtinRoutes = new BuiltinRoutes({
       owner: this,
       di: this.#di,
@@ -488,11 +489,6 @@ export class AkanServer {
     this.logger.debug(`Web surface attached in ${(performance.now() - start).toFixed(1)}ms (${stages.join(" · ")})`);
   }
 
-  #rscWorkerStatus(): AkanRscWorkerStatus {
-    if (this.#webHold?.hold.pending) return "starting";
-    return this.#webRouter?.rscWorkerStatus ?? null;
-  }
-
   #sendReady(bound: { unix?: string; port?: number } | null) {
     const self = {
       pid: process.pid,
@@ -508,7 +504,7 @@ export class AkanServer {
       upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
       wsUpstream: typeof wsPort === "number" ? { type: "tcp", host: "127.0.0.1", port: wsPort } : undefined,
       crossSite: CrossSiteGuard.option(),
-      rscWorker: this.#rscWorkerStatus(),
+      rscWorker: this.#parent.rscWorker(),
       ...(this.#webHold?.hold.pending ? { webPending: true } : {}),
       ...(this.#hosted ? { hostedPaths: this.#hosted.paths } : {}),
     });

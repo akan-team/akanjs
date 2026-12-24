@@ -168,7 +168,7 @@ describe("a store whose model nothing has used yet", () => {
       register(class extends akan.store(modelOf("ticket"), () => ({ ticketTab: "all" })) {}),
       register(class extends akan.store(modelOf("coupon"), () => ({ couponTab: "all" })) {}),
     );
-    const set = st.set as unknown as (change: (state: Record<string, any>) => void) => void;
+    const set = st.set as unknown as (change: (state: Record<string, any>) => unknown) => void;
     const told: unknown[] = [];
     st.subscribe(() => told.push(st.get().ticketTab));
     set((state) => {
@@ -183,6 +183,11 @@ describe("a store whose model nothing has used yet", () => {
       ticketSubmit: { times: 0 },
     });
     expect(told).toEqual(["mine"]);
+    set((state) => {
+      state.ticketTab = "all";
+      return state;
+    });
+    expect(st.get().ticketTab).toBe("all");
     expect(waits(st, "refreshCoupon") && waits(st, "couponForm")).toBe(true);
   });
 
