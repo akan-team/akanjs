@@ -3,6 +3,7 @@ import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { TestTempDir } from "@akanjs/cli/application/testTempDir";
+import { SuiteFiles } from "./conformance/SuiteFiles";
 
 interface SuiteResult {
   name: string;
@@ -32,12 +33,6 @@ class ConformanceRun {
     min: { redis: "redis-min", postgres: "postgres-min", pooler: "pooler-min" },
     latest: { redis: "redis", postgres: "postgres", pooler: "pooler" },
   } as const;
-  static readonly #frameworkSuites = [
-    "conformance",
-    "queryEvaluatorParity",
-    "insightQuery",
-    "server/di/predefinedAdaptor",
-  ];
   static readonly #libs = (process.env.TEST_LIBS ?? "util,shared").split(",").filter(Boolean);
 
   readonly #isGiven: boolean;
@@ -113,10 +108,7 @@ class ConformanceRun {
   /** Runs each file in a process of its own, a few beside each other, and prints what it wrote once it is done. */
   async #frameworkSuite(name: string, env: Record<string, string>): Promise<SuiteResult> {
     const cwd = path.join(ConformanceRun.#root, "pkgs/akanjs");
-    const files = [...new Bun.Glob("**/*.test.{ts,tsx}").scanSync({ cwd })]
-      .filter((file) => !file.includes("node_modules/"))
-      .filter((file) => ConformanceRun.#frameworkSuites.some((suite) => file.includes(suite)))
-      .toSorted();
+    const files = SuiteFiles.in(cwd);
     const cores = os.availableParallelism() / (this.#isGiven ? 1 : this.#rowNames.length);
     const databases = await ConformanceRun.#databasesOf(env.AKAN_TEST_POSTGRES_URL, Math.min(4, Math.ceil(cores)));
     console.info(`Running ${files.length} files of framework suites (${name}), ${databases.length} at once`);
