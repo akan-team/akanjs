@@ -16,5 +16,9 @@ median page went from 35 files to 25 and from 257 KB to 253 KB.
 On a phone-sized page (9 Mbps, 100 ms round trip, a processor slowed 2x) two heavy pages of that app answered a tap
 after 2.6 s instead of 3.5 s and after 2.8 s instead of 3.4 s; a light one after 1.04 s instead of 1.10 s.
 
+A page may now run a module that only a neighbouring page uses, as part of a joined file. A library that throws while it
+loads, because it needs at the top of its file what an old browser lacks, can therefore break a page that never used it:
+open such a library with `import()`. What every page opens only that way is never joined.
+
 A small change to one module leaves the files of the others as they were: the plan follows which routes load a module
 and its rough size, never a name that changes with its content.
