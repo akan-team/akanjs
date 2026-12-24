@@ -253,4 +253,72 @@ describe.skipIf(!helm && !process.env.CI)("infra/app chart", () => {
     const manifests = chart.render({ appName: "my-shop", namespace: "shop-main" });
     expect(new Set(manifests.map(({ metadata }) => metadata.namespace))).toEqual(new Set(["my-shop-main"]));
   });
+
+  it("gives another ingress class the plain path, and ingress-nginx the one its releases have", () => {
+    const values = { subRoutes: ["admin"], main: { domains: ["example.org"] } };
+    const ingressOf = (ingress?: Record<string, unknown>) => {
+      const { metadata, spec } = AppChart.find(chart.render({ values: { ...values, ingress } }), "Ingress");
+      const paths = spec.rules?.flatMap(({ http }) => http.paths.map(({ path, pathType }) => `${pathType} ${path}`));
+      return { className: spec.ingressClassName, paths, annotations: metadata.annotations ?? {} };
+    };
+    const rewrites = ["nginx.ingress.kubernetes.io/rewrite-target", "nginx.ingress.kubernetes.io/use-regex"];
+
+    const nginx = ingressOf();
+    expect(nginx.className).toBe("nginx");
+    expect(nginx.paths).toEqual(Array(3).fill("ImplementationSpecific /()(.*)"));
+    expect(nginx.annotations).toMatchObject({ [rewrites[0]]: "/$2$3", [rewrites[1]]: "true" });
+
+    const traefik = ingressOf({ className: "traefik" });
+    expect(traefik.className).toBe("traefik");
+    expect(traefik.paths).toEqual(Array(3).fill("Prefix /"));
+    expect(Object.keys(nginx.annotations).filter((name) => !(name in traefik.annotations))).toEqual(rewrites);
+  });
+
+  it("opens a host with its TLS name for the app, each basePath and each domain", () => {
+    const { spec } = AppChart.find(
+      chart.render({ values: { subRoutes: ["admin"], main: { domains: ["example.org"] } } }),
+      "Ingress",
+    );
+    const hosts = ["myapp-main.example.com", "admin-main.example.com", "example.org"];
+    expect(spec.rules?.map(({ host }) => host)).toEqual(hosts);
+    expect(spec.tls?.flatMap((tls) => tls.hosts)).toEqual(hosts);
+  });
+
+  it("adds, replaces and drops ingress annotations from a values file", () => {
+    const annotationsOf = (annotations?: Record<string, unknown>) =>
+      AppChart.find(chart.render({ values: { ingress: { annotations } } }), "Ingress").metadata.annotations ?? {};
+    const issuer = "cert-manager.io/cluster-issuer";
+    const { [issuer]: _, ...others } = annotationsOf();
+
+    expect(annotationsOf({ "example.com/a": 5, [issuer]: "letsencrypt-staging" })).toEqual({
+      ...others,
+      "example.com/a": "5",
+      [issuer]: "letsencrypt-staging",
+    });
+    expect(annotationsOf({ [issuer]: "" })).toEqual(others);
+  });
+
+  it("asks for a node per pod in cluster mode without needing one, and for a disruption budget only when named", () => {
+    const { main } = clusterValues();
+    const budgets = (render: RenderOptions) =>
+      chart.render(render).filter(({ kind }) => kind === "PodDisruptionBudget");
+    const app = { disruptionBudget: { maxUnavailable: 1 } };
+
+    const { podAntiAffinity } = AppChart.podSpec(chart.render({ values: { main } })).affinity ?? {};
+    expect(Object.keys(podAntiAffinity ?? {})).toEqual(["preferredDuringSchedulingIgnoredDuringExecution"]);
+    expect(AppChart.podSpec(chart.render())).not.toHaveProperty("affinity");
+    expect(budgets({ values: { main } })).toEqual([]);
+    expect(budgets({ values: { main: { app } } })).toEqual([]);
+    expect(budgets({ values: { main: { ...main, app } } }).map(({ spec }) => spec as unknown)).toEqual([
+      { maxUnavailable: 1, selector: { matchLabels: { app: "app" } } },
+    ]);
+  });
+
+  it("gives the pod no service account token unless the values ask for it", () => {
+    const tokenOf = (values?: Record<string, unknown>) =>
+      AppChart.podSpec(chart.render({ values })).automountServiceAccountToken;
+
+    expect(tokenOf()).toBe(false);
+    expect(tokenOf({ automountServiceAccountToken: true })).toBe(true);
+  });
 });

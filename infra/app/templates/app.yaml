@@ -25,6 +25,11 @@
 {{- $podSecurityContext := .Values.podSecurityContext | default (dict "runAsNonRoot" true "runAsUser" 1000 "runAsGroup" 1000 "fsGroup" 1000 "fsGroupChangePolicy" "OnRootMismatch" "seccompProfile" (dict "type" "RuntimeDefault")) }}
 {{- $securityContext := .Values.securityContext | default (dict "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL"))) }}
 {{- $ingress := .Values.ingress | default dict }}
+{{- /* ingress-nginx decodes and normalizes a path it rewrites, `%2F` included, and passes a plain one on as it came: its
+       releases keep the path they have. The regular expression means nothing to any other controller. */}}
+{{- $rewrites := eq ($ingress.className | default "nginx") "nginx" }}
+{{- $path := ternary "/()(.*)" "/" $rewrites }}
+{{- $pathType := ternary "ImplementationSpecific" "Prefix" $rewrites }}
 {{- $volumePermissions := and (not $cluster) (dig "enabled" true (.Values.volumePermissions | default dict)) }}
 {{- $uid := dig "runAsUser" 1000 $podSecurityContext | int64 }}
 {{- $gid := dig "runAsGroup" 1000 $podSecurityContext | int64 }}
@@ -86,6 +91,20 @@ spec:
       # `AkanServer` gives itself 30s to drain (`AKAN_SHUTDOWN_TIMEOUT_MS`); k8s defaults to exactly that, so
       # SIGKILL would land the instant its own budget expired. Leave it room to finish.
       terminationGracePeriodSeconds: 40
+      automountServiceAccountToken: {{ .Values.automountServiceAccountToken | default false }}
+      {{- if $cluster }}
+      # Preferred, so a cluster of one node still runs every pod. A topologySpreadConstraint would switch off the
+      # scheduler's built-in ones, the spread over zones among them.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: app
+      {{- end }}
       {{- with $podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -251,6 +270,19 @@ spec:
       storage: {{ $config.app.resources.storage }}
   {{- end }}
 {{- end }}
+{{- if and $cluster $config.app.disruptionBudget }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: app-budget
+  namespace: {{ $namespace }}
+spec:
+  {{- toYaml $config.app.disruptionBudget | nindent 2 }}
+  selector:
+    matchLabels:
+      app: app
+{{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -271,31 +303,25 @@ metadata:
   name: app-ingress
   namespace: {{ $namespace }}
   annotations:
-    ingress.kubernetes.io/ssl-redirect: "true"
-    kubernetes.io/tls-acme: "true"
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-    {{- if dig "cors" "enabled" false $ingress }}
-    nginx.ingress.kubernetes.io/enable-cors: "true"
-    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization,apollo-require-preflight,x-akan-session-tokens"
+    {{- $annotations := include "app.ingressAnnotations" $ingress | fromYaml }}
+    {{- if not $rewrites }}
+    {{- $annotations = omit $annotations "nginx.ingress.kubernetes.io/use-regex" "nginx.ingress.kubernetes.io/rewrite-target" }}
     {{- end }}
-    nginx.ingress.kubernetes.io/proxy-body-size: {{ dig "proxyBodySize" "128m" $ingress | quote }}
-    nginx.ingress.kubernetes.io/affinity: "cookie"
-    nginx.ingress.kubernetes.io/session-cookie-name: "route"
-    nginx.ingress.kubernetes.io/session-cookie-expires: "172800"
-    nginx.ingress.kubernetes.io/session-cookie-max-age: "172800"
-    nginx.ingress.kubernetes.io/use-regex: "true"
-    nginx.ingress.kubernetes.io/allow-snippet-annotations: "true"
-    nginx.ingress.kubernetes.io/rewrite-target: /$2$3
-    nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
-    nginx.ingress.kubernetes.io/proxy-buffers-number: "4"
-    nginx.ingress.kubernetes.io/proxy-busy-buffers-size: "24k"
+    {{- range $name, $value := $ingress.annotations }}
+    {{- if or (kindIs "invalid" $value) (eq (toString $value) "") }}
+    {{- $annotations = omit $annotations $name }}
+    {{- else }}
+    {{- $_ := set $annotations $name (toString $value) }}
+    {{- end }}
+    {{- end }}
+    {{- toYaml $annotations | nindent 4 }}
 spec:
-  ingressClassName: nginx
+  ingressClassName: {{ $ingress.className | default "nginx" }}
   tls:
     - hosts:
         - {{ .Values.appName }}-{{ $branch }}.{{ .Values.serveDomain }}
 {{- range $i, $subRoute := .Values.subRoutes }}
-        - {{ $subRoute }}-{{ $branch }}.{{ .Values.serveDomain }}
+        - {{ $subRoute }}-{{ $branch }}.{{ $.Values.serveDomain }}
 {{ end}}
 {{- range $i, $domain := $config.domains }}
         - {{ $domain }}
@@ -305,19 +331,19 @@ spec:
     - host: {{ .Values.appName }}-{{ $branch }}.{{ .Values.serveDomain }}
       http:
         paths:
-          - path: /()(.*)
-            pathType: ImplementationSpecific
+          - path: {{ $path }}
+            pathType: {{ $pathType }}
             backend:
               service:
                 name: app-svc
                 port:
                   number: 8282
 {{- range $i, $subRoute := .Values.subRoutes }}
-    - host: {{ $subRoute }}-{{ $branch }}.{{ .Values.serveDomain }}
+    - host: {{ $subRoute }}-{{ $branch }}.{{ $.Values.serveDomain }}
       http:
         paths:
-          - path: /()(.*)
-            pathType: ImplementationSpecific
+          - path: {{ $path }}
+            pathType: {{ $pathType }}
             backend:
               service:
                 name: app-svc
@@ -328,11 +354,32 @@ spec:
     - host: {{ $domain }}
       http:
         paths:
-          - path: /()(.*)
-            pathType: ImplementationSpecific
+          - path: {{ $path }}
+            pathType: {{ $pathType }}
             backend:
               service:
                 name: app-svc
                 port:
                   number: 8282    
 {{ end }}
+
+{{- define "app.ingressAnnotations" }}
+ingress.kubernetes.io/ssl-redirect: "true"
+kubernetes.io/tls-acme: "true"
+cert-manager.io/cluster-issuer: letsencrypt-prod
+{{- if dig "cors" "enabled" false . }}
+nginx.ingress.kubernetes.io/enable-cors: "true"
+nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization,apollo-require-preflight,x-akan-session-tokens"
+{{- end }}
+nginx.ingress.kubernetes.io/proxy-body-size: {{ dig "proxyBodySize" "128m" . | quote }}
+nginx.ingress.kubernetes.io/affinity: "cookie"
+nginx.ingress.kubernetes.io/session-cookie-name: "route"
+nginx.ingress.kubernetes.io/session-cookie-expires: "172800"
+nginx.ingress.kubernetes.io/session-cookie-max-age: "172800"
+nginx.ingress.kubernetes.io/use-regex: "true"
+nginx.ingress.kubernetes.io/allow-snippet-annotations: "true"
+nginx.ingress.kubernetes.io/rewrite-target: /$2$3
+nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+nginx.ingress.kubernetes.io/proxy-buffers-number: "4"
+nginx.ingress.kubernetes.io/proxy-busy-buffers-size: "24k"
+{{- end }}
