@@ -116,12 +116,7 @@ const TextLike = ({
     ) : kind === "password" ? (
       <Input.Password {...controlProps} />
     ) : (
-      <Input
-        {...controlProps}
-        type={kind === "tel" ? kind : undefined}
-        maxLength={nativeMaxLength}
-        onPaste={onPaste}
-      />
+      <Input {...controlProps} type={kind === "tel" ? kind : undefined} maxLength={nativeMaxLength} onPaste={onPaste} />
     );
   return (
     <FieldShell
