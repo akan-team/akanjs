@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { AkanNativeError, definePlugin, isAkanNativeError, releaseFile } from "../src/index.ts";
-import { cloneProblem } from "../src/plugin.ts";
+import { cloneProblem } from "../src/pluginCalls.ts";
 import { runtime } from "../src/runtime.ts";
 import { installMockHost, type MockHost } from "../src/testing.ts";
 

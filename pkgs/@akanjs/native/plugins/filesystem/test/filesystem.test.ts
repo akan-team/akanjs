@@ -1,8 +1,10 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -287,6 +289,93 @@ describe("desktop", () => {
     rmSync(join(dirs.data, "notes", "secret"), { recursive: true });
     rmSync(join(dirs.data, "notes", ".draft"));
     expect(await code(run("copy", { base: "data", from: "notes", to: "n2" }))).toBe("ok");
+  });
+
+  const named: [method: string, args: (path: string) => unknown][] = [
+    ["readFile", (path) => ({ base: "data", path, encoding: "utf8" })],
+    ["writeFile", (path) => ({ base: "data", path, data: "x", recursive: true })],
+    ["readDir", (path) => ({ base: "data", path })],
+    ["stat", (path) => ({ base: "data", path })],
+    ["exists", (path) => ({ base: "data", path })],
+    ["mkdir", (path) => ({ base: "data", path, recursive: true })],
+    ["remove", (path) => ({ base: "data", path, recursive: true })],
+    ["rename", (path) => ({ base: "data", from: path, to: "notes/moved" })],
+    ["rename", (path) => ({ base: "data", from: "notes/a.txt", to: path })],
+    ["copy", (path) => ({ base: "data", from: path, to: "notes/moved" })],
+    ["copy", (path) => ({ base: "data", from: "notes/a.txt", to: path })],
+  ];
+
+  test("no method that names a path skips the scope or the symbolic link check", async () => {
+    expect([...new Set(named.map(([method]) => method)), "paths"].sort()).toEqual(Object.keys(plugin.methods).sort());
+    const sctx = Object.create(ctx, {
+      scope: { value: { allow: [{ base: "data", path: "notes/**" }], deny: [] } },
+    }) as DesktopContext;
+    const notes = join(dirs.data, "notes");
+    mkdirSync(join(dirs.data, "private"), { recursive: true });
+    mkdirSync(notes);
+    writeFileSync(join(dirs.data, "private", "p.txt"), "p");
+    writeFileSync(join(notes, "a.txt"), "a");
+    writeFileSync(join(outside, "secret.txt"), "secret");
+    symlinkSync(join(dirs.data, "private"), join(notes, "to-private"));
+    symlinkSync(outside, join(notes, "to-outside"));
+    for (const [method, args] of named) {
+      const answer = (path: string) => code(Promise.resolve().then(() => m[method]!(args(path), sctx)));
+      expect([method, await answer("private/p.txt")]).toEqual([method, "NOT_ALLOWED"]);
+      expect([method, await answer("notes/to-private/p.txt")]).toEqual([method, "NOT_ALLOWED"]);
+      expect([method, await answer("notes/to-outside/secret.txt")]).toEqual([method, "PERMISSION_DENIED"]);
+    }
+    expect(readFileSync(join(dirs.data, "private", "p.txt"), "utf8")).toBe("p");
+    expect(readFileSync(join(outside, "secret.txt"), "utf8")).toBe("secret");
+    expect(readFileSync(join(notes, "a.txt"), "utf8")).toBe("a");
+  });
+
+  test("a call outside its scope is refused before its other arguments and the disk are looked at", async () => {
+    const fresh = createDesktopFilesystem(() => {
+      throw new Error("the base folders were asked for");
+    }).methods as typeof m;
+    const sctx = Object.create(ctx, {
+      scope: { value: { allow: [{ base: "data", path: "notes/**" }], deny: [{ path: "notes/secret/**" }] } },
+    }) as DesktopContext;
+    const answer = (method: string, args: unknown) => code(Promise.resolve().then(() => fresh[method]!(args, sctx)));
+    const bad = { encoding: "latin1", recursive: "yes", append: "yes" };
+    for (const [method, args] of named)
+      expect([method, await answer(method, { ...(args("private/p.txt") as object), ...bad })]).toEqual([
+        method,
+        "NOT_ALLOWED",
+      ]);
+    // Until the volume is known: allowed as it is written, denied in any case.
+    expect(await answer("stat", { base: "data", path: "NOTES/a.txt" })).toBe("NOT_ALLOWED");
+    expect(await answer("stat", { base: "data", path: "notes/SECRET/k" })).toBe("NOT_ALLOWED");
+    expect(await answer("stat", { base: "data", path: "notes/a.txt" })).toBe("INTERNAL");
+  });
+
+  test("the scope is asked of what a call names, not of the folder it is in", async () => {
+    const sctx = Object.create(ctx, {
+      scope: { value: { allow: [{ base: "data", path: "deep/a.txt" }], deny: [] } },
+    }) as DesktopContext;
+    await m.writeFile!({ base: "data", path: "deep/a.txt", data: "x", recursive: true }, sctx);
+    expect(readFileSync(join(dirs.data, "deep", "a.txt"), "utf8")).toBe("x");
+    expect(await code(Promise.resolve().then(() => m.readDir!({ base: "data", path: "deep" }, sctx)))).toBe(
+      "NOT_ALLOWED",
+    );
+  });
+
+  test("a write that fails leaves no temporary file, and node:fs errors reach the page as wire codes", async () => {
+    await call("mkdir", { path: "locked", base: "data" });
+    await call("writeFile", { path: "locked/a.txt", base: "data", data: "kept" });
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
+      chmodSync(join(dirs.data, "locked"), 0o500);
+      try {
+        expect(await code(call("writeFile", { path: "locked/a.txt", base: "data", data: "new" }))).toBe(
+          "PERMISSION_DENIED",
+        );
+      } finally {
+        chmodSync(join(dirs.data, "locked"), 0o700);
+      }
+    }
+    expect(readdirSync(join(dirs.data, "locked"))).toEqual(["a.txt"]);
+    if (process.platform !== "win32")
+      expect(await code(call("writeFile", { path: "n".repeat(300), base: "data", data: "x" }))).toBe("INVALID_ARGS");
   });
 
   test("base folders", () => {
