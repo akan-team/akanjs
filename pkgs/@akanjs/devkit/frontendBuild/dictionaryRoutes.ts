@@ -27,6 +27,8 @@ export interface DictionaryRouteRead {
   //? Set when the route's keys could not all be read: `groups` then holds every module's labels (`everyModule`), or
   //? nothing where any text at all can show, and the route loads the whole page dictionary.
   whole: DictionaryRouteUnread | null;
+  //? Every key that could not be read, not only the first: a route is cut once none is left.
+  unread: DictionaryRouteUnread[];
 }
 
 export interface DictionaryRouteInput {
@@ -43,7 +45,7 @@ interface RouteReading {
   whole: DictionaryRouteUnread | null;
   isEveryModule: boolean;
   isAnyText: boolean;
-  hasUnreadKey: boolean;
+  unread: DictionaryRouteUnread[];
   passed: { file: string; fileName: string; pass: TranslatorPass }[];
   takers: Map<string, TranslatorTakers>;
 }
@@ -192,7 +194,7 @@ export class DictionaryRoutes {
       whole: null,
       isEveryModule: false,
       isAnyText: false,
-      hasUnreadKey: false,
+      unread: [],
       passed: [],
       takers: new Map(),
     };
@@ -225,26 +227,26 @@ export class DictionaryRoutes {
       for (const name of read?.propNames ?? []) if (!isAdapter || DictionaryTextKinds.isLabels(name)) names.add(name);
       if (!isAdapter) for (const kind of read?.propKinds ?? []) kinds.add(kind);
     }
-    if (route.isAnyText) return { groups: [], api: route.api, whole: route.whole };
+    const { unread } = route;
+    if (route.isAnyText) return { groups: [], api: route.api, whole: route.whole, unread };
     const { constants } = this.#options;
     for (const module of modules) for (const group of constants.reachOf(module)) names.add(group);
-    if (route.isEveryModule || route.hasUnreadKey) names.add(everyModule);
-    if (route.hasUnreadKey) {
+    if (route.isEveryModule || unread.length > 0) names.add(everyModule);
+    if (unread.length > 0) {
       names.add(named(everyModule, "error"));
       for (const name of this.#options.descriptionsInData?.() ?? [named(everyModule, "desc")]) names.add(name);
     }
     const labels = [...names].filter(DictionaryTextKinds.isLabels);
     for (const kind of kinds) for (const name of labels) names.add(named(name, kind));
     if (route.api) names.add(DictionaryAssetBuilder.apiGroup);
-    return { groups: [...names].sort(), api: route.api, whole: route.whole };
+    return { groups: [...names].sort(), api: route.api, whole: route.whole, unread };
   }
 
   #readClient(file: string, fileName: string, route: RouteReading, queue: string[]) {
     const known = this.#readOf(file, fileName);
     if (!known) return;
     const { read, source } = known;
-    const [unread] = read.unread;
-    if (unread) DictionaryRoutes.#showsUnreadKey(route, { file: fileName, ...unread });
+    for (const unread of read.unread) DictionaryRoutes.#showsUnreadKey(route, { file: fileName, ...unread });
     for (const pass of read.passed) route.passed.push({ file, fileName, pass });
     route.takers.set(file, read.takers);
     if (read.anyModule) DictionaryRoutes.#showsAnyText(route, fileName, read.anyModule);
@@ -274,9 +276,8 @@ export class DictionaryRoutes {
   }
 
   static #showsUnreadKey(route: RouteReading, unread: DictionaryRouteUnread) {
-    if (route.hasUnreadKey) return;
-    route.whole = unread;
-    route.hasUnreadKey = true;
+    if (route.unread.length === 0) route.whole = unread;
+    route.unread.push(unread);
   }
 
   //? A function a file hands its translator to is one of the route's own files, so the keys it shows are read there,
