@@ -26,6 +26,7 @@ export const appConfigKeys = {
   assets: ["pruneFonts", "keepFonts", "webOnly"],
   database: ["modes"],
   docker: [
+    "libs",
     "image",
     "preRuns",
     "installRuns",
@@ -108,7 +109,7 @@ export class AkanConfigKeys {
           problem(
             variant,
             `docker.variants.${name}`,
-            appConfigKeys.docker.filter((key) => key !== "variants"),
+            appConfigKeys.docker.filter((key) => key !== "variants" && key !== "libs"),
           ),
         )
         .find(Boolean) ??

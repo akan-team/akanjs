@@ -274,15 +274,6 @@ export class AkanAppConfig implements AppConfigResult {
     this.web = this.#resolveWebConfig(config.web);
     this.dockerfile = this.#makeDockerfile();
   }
-  get libImageParts(): readonly LibImageParts[] {
-    return this.#libImageParts;
-  }
-  /** What the image takes when it carries nothing of the libs named. */
-  imageWithout(libs: readonly string[]): ImageParts {
-    if (!libs.length) return this;
-    const kept = this.#libImageParts.filter(({ lib }) => !libs.includes(lib));
-    return imagePartsOf(this.#ownImageParts, mergeLibImageParts(kept));
-  }
   #resolveWebConfig(web: AkanWebOption | undefined): AkanWebConfig {
     const resolved = typeof web === "object" ? { ssr: true, csr: web.csr } : { ssr: web ?? true, csr: web ?? true };
     // `akan build-ios` / `build-android` copy `dist/apps/<app>/csr/<target>.html` into the native project.
