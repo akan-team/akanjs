@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, setSystemTime } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
+import { hashToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { sessionTokenContract } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
@@ -376,6 +377,8 @@ describe("Leaving", () => {
     ]);
     expect(stored?.leaveInfo?.at.isSame(survey.at, "second")).toBe(true);
     await expect(userService.userModel.assertResignable(leaveKey ?? "", 30)).rejects.toThrow(/resignupNotAvailable/);
+    expect(leaveKey).toBeTruthy();
+    expect(await userService.userModel.userCache.get("leftAt", hashToken(leaveKey ?? ""))).toBeFalsy();
   });
 
   it("removes an account that answered no survey and writes none", async () => {

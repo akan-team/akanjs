@@ -1,15 +1,19 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { hashToken } from "@libs/util/srvkit";
+import { type Dayjs, dayjs } from "akanjs/base";
 import type { CacheDatabase } from "akanjs/document";
 
 import { SignChallenge } from "./signChallenge";
 
 const challengeOf = () => {
   const store = new Map<string, unknown>();
+  const endsAt = new Map<string, Dayjs | undefined>();
   const keyOf = (topic: string, key: string) => `${topic}:${key}`;
   const cache = {
     get: async (topic: string, key: string) => store.get(keyOf(topic, key)),
-    set: async (topic: string, key: string, value: unknown) => {
+    set: async (topic: string, key: string, value: unknown, { expireAt }: { expireAt?: Dayjs } = {}) => {
       store.set(keyOf(topic, key), value);
+      endsAt.set(keyOf(topic, key), expireAt);
     },
     delete: async (topic: string, key: string) => {
       store.delete(keyOf(topic, key));
@@ -25,7 +29,7 @@ const challengeOf = () => {
       return sum;
     },
   };
-  return new SignChallenge(cache as unknown as CacheDatabase);
+  return Object.assign(new SignChallenge(cache as unknown as CacheDatabase), { store, endsAt });
 };
 
 describe("SignChallenge sign-in tries", () => {
@@ -69,5 +73,47 @@ describe("SignChallenge mailed password", () => {
     await challenge.setResetPassword("u1", "mailed-password");
     const answers = await Promise.all([1, 2].map(() => challenge.consumeResetPassword("u1", "mailed-password")));
     expect(answers.filter(Boolean)).toHaveLength(1);
+  });
+});
+
+describe("SignChallenge departures", () => {
+  const phone = "010-1234-5678";
+  const refused = "user.error.resignupNotAvailable";
+  afterEach(() => SignChallenge.configureLeaveRecord({ hashKey: null, days: 365 }));
+
+  test("keep no hash that trying every phone number reverses, and still hold the number back", async () => {
+    SignChallenge.configureLeaveRecord({ hashKey: "server-secret", days: 365 });
+    const challenge = challengeOf();
+    await challenge.recordLeave([phone]);
+    expect([...challenge.store.keys()]).toHaveLength(1);
+    expect(challenge.store.has(`leftAt:${hashToken(phone)}`)).toBe(false);
+    await expect(challenge.assertResignable(phone, 30)).rejects.toThrow(refused);
+    await expect(challenge.assertResignable("010-1234-5679", 30)).resolves.toBeUndefined();
+  });
+
+  test("recorded before there was a key are still held back", async () => {
+    const challenge = challengeOf();
+    challenge.store.set(`leftAt:${hashToken("Ann@example.com")}`, dayjs().subtract(3, "day").valueOf());
+    SignChallenge.configureLeaveRecord({ hashKey: "server-secret", days: 365 });
+    await expect(challenge.assertResignable("Ann@example.com", 30)).rejects.toThrow(refused);
+    await expect(challenge.assertResignable("Ann@example.com", 2)).resolves.toBeUndefined();
+  });
+
+  test("hold a mailbox back under each of its addresses", async () => {
+    const challenge = challengeOf();
+    await challenge.recordLeave(["ann@example.com"]);
+    for (const address of ["Ann@example.com", "ann+2@example.com"])
+      await expect(challenge.assertResignable(address, 30)).rejects.toThrow(refused);
+  });
+
+  test("are remembered for the days the app names, and not at all for none", async () => {
+    const challenge = challengeOf();
+    SignChallenge.configureLeaveRecord({ hashKey: null, days: 30 });
+    await challenge.recordLeave([phone]);
+    const [endsAt] = challenge.endsAt.values();
+    expect(endsAt?.diff(dayjs(), "hour")).toBeWithin(30 * 24 - 1, 30 * 24 + 1);
+    SignChallenge.configureLeaveRecord({ hashKey: null, days: 0 });
+    await challenge.recordLeave(["010-9999-9999"]);
+    expect(challenge.store.size).toBe(1);
   });
 });

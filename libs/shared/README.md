@@ -32,6 +32,9 @@ Each module's invariants are in its abstract next to the code.
 | `rootAdminInfo` | the root admin's account id and password, created at boot when missing; unset creates none, so nobody can sign in to create the first admin |
 | `signup.activateVerifies` | verifies a prepare user must hold before activation; unset means any identity-proving verify, `[]` admits every sign-up |
 | `signup.requireVerifiedEmail` | shorthand for `email` plus the email-based SSOs |
+| `signup.codeLimits` | how often a sign-in code may be missed and sent: `dailyMisses` for one account (50), `hourlyMails` to one mailbox (5), `dailyTexts` to one phone (10), and `dailyCallerMisses` from one address, whichever accounts it tries. The last is not counted unless set, because people behind one office or carrier address share it |
+| `signup.leaveRecordDays` | how long a deleted account's phone and address are remembered, for the re-signup limit (`setting.resignupDays`) to be told by; unset a year, `0` remembers none |
+| `signup.leaveHashKey` | the key of the hash they are remembered under; unset, one drawn from the JWT secret, whose change then lets the departed back in early |
 | `nativeSso.callbackSchemes` | deep-link schemes a native app may take an SSO code back on; unset admits the app's own name |
 | `session.cookieOnly` | unset or `true` answers a server-rendered page's sign-in, SSO completion and refresh with HttpOnly cookies alone (`jwt: ""`, no `refreshToken` in the body); a native or client-rendered app on another origin still gets body tokens. `false` hands every caller its tokens in the body too. Either way a browser's access token lives one hour and a caller that keeps its tokens itself and holds no session cookie keeps seven days |
 | `oauth` | `enabled`, `issuer`, `resource`, `consentPath`, `signinPath`, `clients`, `dynamicRegistration`, `allowedRedirectSchemes`, `accessTokenSeconds`, `clientIdMetadata` |

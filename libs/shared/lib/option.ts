@@ -10,6 +10,9 @@ import {
   resolveOAuthOptions,
   resolveRemoteOptions,
   type SessionOptions,
+  SignChallenge,
+  SignCode,
+  type SignCodeLimits,
   SsoProvider,
   verifyAkanAccessToken,
   WebSession,
@@ -32,6 +35,12 @@ export interface SignupOptions {
   // accountId is no address (none, for a wallet or phone sign-up, or `github:<id>`) takes `Verify.provesIdentity`;
   // `false` takes that for all.
   requireVerifiedEmail?: boolean;
+  codeLimits?: Partial<SignCodeLimits>;
+  // How long a departure is remembered, for `setting.resignupDays` to be told by; `0` remembers none. Unset, a year.
+  leaveRecordDays?: number;
+  // Keys the hash a departed phone or email is remembered under; unset, a key drawn from the JWT secret. Changing either
+  // forgets the departures recorded under it.
+  leaveHashKey?: string;
 }
 
 export interface SignupPolicy {
@@ -65,6 +74,12 @@ export const option = new AkanOption<ModulesOptions>()
   .use((options) => {
     SsoProvider.configure(options.security?.sso ?? {});
     WebSession.configure(options.session);
+    SignCode.configure(options.signup?.codeLimits);
+    const { appName, environment } = getEnv();
+    SignChallenge.configureLeaveRecord({
+      hashKey: options.signup?.leaveHashKey ?? resolveJwtSecret(appName, environment, options.security?.jwtSecret),
+      days: options.signup?.leaveRecordDays ?? 365,
+    });
     return {
       rootAdminInfo: options.rootAdminInfo,
       resetRootAdmin: options.resetRootAdmin ?? false,

@@ -1,3 +1,5 @@
+import { createHmac, hkdfSync } from "node:crypto";
+import { foldAccountId } from "@libs/shared/common";
 import { createOpaqueToken, hashToken } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
 import { addressBlockOf } from "akanjs/common";
@@ -15,6 +17,11 @@ export interface SigninTry {
   callerTries: number;
   accountTries: number;
   lock: "caller" | "account" | null;
+}
+
+export interface LeaveRecordPolicy {
+  hashKey: string | null;
+  days: number;
 }
 
 export class SignChallenge {
@@ -115,16 +122,40 @@ export class SignChallenge {
     if (!hashedPassword || !(await isPasswordMatch(password, hashedPassword))) return false;
     return (await this.#cache.getDel<string>("resetPassword", userId)) === hashedPassword;
   }
+  static #leaveHashKey: Buffer | null = null;
+  static #leaveDays = 365;
+  static configureLeaveRecord({ hashKey, days }: LeaveRecordPolicy) {
+    SignChallenge.#leaveHashKey = hashKey
+      ? Buffer.from(hkdfSync("sha256", hashKey, "", "akan-shared-leave-v1", 32))
+      : null;
+    SignChallenge.#leaveDays = days;
+  }
+  //? A bare hash of a phone number is reversed by trying them all, so the one written is keyed. The bare ones after it
+  //? still find a departure recorded before it was.
+  static #leaveHashesOf(key: string) {
+    const secret = SignChallenge.#leaveHashKey;
+    const holder = foldAccountId(key);
+    const keyed = secret ? [createHmac("sha256", secret).update(holder).digest("hex")] : [];
+    return [...new Set([...keyed, hashToken(holder), hashToken(key)])];
+  }
   // Written once a removal lands, so a removal a hook refuses records nothing; a re-signup cannot read the removed row.
   async recordLeave(keys: string[], at = dayjs()) {
+    if (!SignChallenge.#leaveDays) return;
+    const expireAt = at.add(SignChallenge.#leaveDays, "day");
     await Promise.all(
-      keys.map((key) => this.#cache.set("leftAt", hashToken(key), at.valueOf(), { expireAt: at.add(1, "year") })),
+      keys.map((key) => {
+        const [hash = ""] = SignChallenge.#leaveHashesOf(key);
+        return this.#cache.set("leftAt", hash, at.valueOf(), { expireAt });
+      }),
     );
   }
   async assertResignable(key: string, resignupDays: number) {
     if (!resignupDays) return;
-    const leftAt = await this.#cache.get<number>("leftAt", hashToken(key));
-    if (leftAt && dayjs(Number(leftAt)).add(resignupDays, "day").isAfter(dayjs()))
+    const found = await Promise.all(
+      SignChallenge.#leaveHashesOf(key).map(async (hash) => await this.#cache.get<number>("leftAt", hash)),
+    );
+    const leftAt = Math.max(...found.map((at) => Number(at ?? 0)));
+    if (leftAt && dayjs(leftAt).add(resignupDays, "day").isAfter(dayjs()))
       throw new Err("user.error.resignupNotAvailable", { days: resignupDays });
   }
 }

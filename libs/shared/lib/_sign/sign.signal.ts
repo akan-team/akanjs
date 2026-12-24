@@ -1,5 +1,5 @@
 import { Account, makeAccessTokenResponse, makeSignupTicketResponse, SignupToken } from "@libs/shared/srvkit";
-import { endpoint, internal, Public, Req } from "akanjs/signal";
+import { endpoint, internal, Ip, Public, Req } from "akanjs/signal";
 
 import * as cnst from "../cnst";
 import * as srv from "../srv";
@@ -40,8 +40,9 @@ export class SignEndpoint extends endpoint(srv.sign, ({ mutation }) => ({
     .body("phoneCode", String)
     .with(Account)
     .with(Req)
-    .exec(async function (phone, phoneCode, account, req) {
-      return makeAccessTokenResponse(await this.signService.signinWithPhoneCode(phone, phoneCode, account), {
+    .with(Ip, { nullable: true })
+    .exec(async function (phone, phoneCode, account, req, ip) {
+      return makeAccessTokenResponse(await this.signService.signinWithPhoneCode(phone, phoneCode, account, ip), {
         req,
       }) as never;
     }),

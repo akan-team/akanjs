@@ -64,7 +64,11 @@
   (`OwnImages`, `user.error.imageNotUploadedBySelf`). 관리자는 아무 File이나 둔다. 업로더가 기록되기 전에 올라간 파일은
   이미 프로필에 있을 때만 남는다.
 - 재가입 제한은 탈퇴 시각 기준이다. 삭제가 끝난 뒤에 accountId·phone 해시별로 탈퇴 시각을 남기고(재가입은 삭제된 행을
-  읽을 수 없으므로) `resignupDays`와 비교한다.
+  읽을 수 없으므로) `resignupDays`와 비교한다. 전화번호는 맨 해시로 두면 모든 번호를 대 보아 풀 수 있어, `signup.leaveHashKey`
+  (없으면 JWT 시크릿)로 만든 키의 HMAC으로 남긴다. 키가 없던 때의 맨 해시도 찾는다. accountId는 메일함 하나를 한 이름으로
+  접어(`foldAccountId`) `+태그`만 바꾼 재가입도 막고, 기록은 `signup.leaveRecordDays`(기본 1년)일 뒤에 지운다.
+- 인증번호의 한도(계정별 하루 오답, 메일함별 시간당 메일, 번호별 하루 문자)는 `signup.codeLimits`로 바꾼다. 호출 주소별 하루
+  오답은 앱이 정할 때만 센다. 회사나 통신사 주소 하나를 여러 사람이 함께 쓰기 때문이다.
 - 탈퇴 설문은 삭제 호출(`leaveSelf`, `Person`)과 함께 오고, 삭제가 끝난 뒤에 삭제된 행에 기록된다. 다른 lib의 pre-remove
   hook이 삭제를 거절하면 설문도 탈퇴 시각도 남지 않는다. 설문 쓰기는 best-effort라 실패해도 로그만 남기고 탈퇴는 성공으로
   답한다. `leaveAndSignoutSelf`는 그 기기의 푸시 토큰을 삭제보다 먼저 빼고(삭제된 행은 쓰기가 닿지 않는다) 세션 쿠키를 지우는

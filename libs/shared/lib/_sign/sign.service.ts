@@ -7,6 +7,7 @@ import {
   type NativeSsoResult,
   type NativeSsoStart,
   SignChallenge,
+  SignCode,
   SignupToken,
   type SsoCookie,
   type SsoIdentity,
@@ -198,10 +199,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
    * 인증을 통과하면 서명 토큰을 내준다. 다음 단계(비밀번호 설정)가 이 토큰을 되돌려 줘야 통과하므로,
    * 화면을 건너뛰고 엔드포인트를 직접 부르는 것으로는 메일 인증을 우회할 수 없다.
    */
-  async verifyEmailInPrepareUser(userId: string, emailCode: string) {
+  async verifyEmailInPrepareUser(userId: string, emailCode: string, ip: string | null = null) {
     const user = await this.userService.getPrepareUser(userId);
     const accountId = await this.userModel.getAccountId(user.id);
-    const isValid = await this.codes.isEmailCodeValid(user.id, accountId, emailCode);
+    const isValid = await this.codes.isEmailCodeValid(user.id, accountId, emailCode, "accountId", ip);
     if (!isValid) throw new Err("user.error.invalidEmailCode");
     await this.userModel.verifyEmailInPrepareUser(user.id, accountId);
     return await this.challenge.setSignToken(user.id, "password");
@@ -250,10 +251,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   private static noAccountSlotOf(accountId: string) {
     return `noAccount:${accountId.toLowerCase()}`;
   }
-  async verifyEmailCodeForResetPassword(accountId: string, emailCode: string) {
+  async verifyEmailCodeForResetPassword(accountId: string, emailCode: string, ip: string | null = null) {
     const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
     const slot = userId ?? SignService.noAccountSlotOf(accountId);
-    const isValid = await this.codes.isEmailCodeValid(slot, accountId, emailCode);
+    const isValid = await this.codes.isEmailCodeValid(slot, accountId, emailCode, "accountId", ip);
     if (!userId || !isValid) throw new Err("user.error.invalidEmailCode");
     return await this.challenge.setSignToken(userId, "password");
   }
@@ -320,9 +321,9 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.registerPhoneCode(ticket.userId, phone, "setPhoneInPrepareUser", hash);
     return ticket;
   }
-  async verifyPhoneInPrepareUser(userId: string, phone: string, phoneCode: string) {
+  async verifyPhoneInPrepareUser(userId: string, phone: string, phoneCode: string, ip: string | null = null) {
     const user = await this.userService.getPrepareUser(userId);
-    const isValid = await this.codes.isPhoneCodeValid(userId, phone, "setPhoneInPrepareUser", phoneCode);
+    const isValid = await this.codes.isPhoneCodeValid(userId, phone, "setPhoneInPrepareUser", phoneCode, ip);
     if (!isValid) throw new Err("user.error.invalidPhoneCode");
     return await this.userModel.verifyPhoneInPrepareUser(user.id, phone);
   }
@@ -343,21 +344,21 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   async requestPhoneCodeForSignin(phone: string, hash: string) {
     await this.registerPhoneCode(await this.getUserIdByPhone(phone), phone, "signinWithSignToken", hash);
   }
-  async getSignTokenForSignin(phone: string, phoneCode: string) {
+  async getSignTokenForSignin(phone: string, phoneCode: string, ip: string | null = null) {
     const userId = await this.getUserIdByPhone(phone);
-    const isValid = await this.codes.isPhoneCodeValid(userId, phone, "signinWithSignToken", phoneCode);
+    const isValid = await this.codes.isPhoneCodeValid(userId, phone, "signinWithSignToken", phoneCode, ip);
     if (!isValid) throw new Err("user.error.invalidPhoneCode");
     return await this.challenge.setSignToken(userId, "signin");
   }
-  async signinWithPhoneCode(phone: string, phoneCode: string, account?: Account) {
-    return await this.signinWithSignToken(await this.getSignTokenForSignin(phone, phoneCode), account);
+  async signinWithPhoneCode(phone: string, phoneCode: string, account?: Account, ip: string | null = null) {
+    return await this.signinWithSignToken(await this.getSignTokenForSignin(phone, phoneCode, ip), account);
   }
 
   // A text costs money and lands on someone's phone, so a number takes a bounded number of them a day.
   private async registerPhoneCode(userId: string, typedPhone: string, purpose: string, hash: string) {
     const phone = spellPhone(typedPhone);
     const user = await this.userModel.getUser(userId);
-    if (!(await this.challenge.takeSendSlot("phoneCodeSends", phone, 10)))
+    if (!(await this.challenge.takeSendSlot("phoneCodeSends", phone, SignCode.limits.dailyTexts)))
       throw new Err("user.error.tooManyPhoneCodes");
     const dryrun = SignService.honoursMasterPhones() && this.masterPhones.includes(phone);
     const phoneCode = dryrun && this.masterPhoneCode ? this.masterPhoneCode : this.generateCode();
