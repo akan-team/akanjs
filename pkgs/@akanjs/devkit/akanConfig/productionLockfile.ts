@@ -6,6 +6,18 @@ import type { PackageJson } from "../workspace/types";
 
 export class ProductionLockfile {
   static readonly fileName = "bun.lock";
+  static readonly #rendererEntry = /^.*"react-server-dom-webpack@.*$/gm;
+
+  //? React's server renderer names webpack as a peer for its bundler plugin alone, which no server loads, and Bun
+  //? installs a peer: with what webpack needs, 68 packages and 27 MB of every image. An app's own webpack stays.
+  static #withoutWebpackPeer(lock: string) {
+    return lock.replace(ProductionLockfile.#rendererEntry, (entry) =>
+      entry.replace(/(?<="peerDependencies": \{)[^}]*(?=\})/, (peers) => {
+        const kept = peers.split(",").filter((peer) => !peer.trim().startsWith('"webpack":'));
+        return kept.length ? `${kept.join(",").trimEnd()} ` : "";
+      }),
+    );
+  }
 
   //? Beside a copy of the workspace lockfile, Bun keeps each version it locked and drops what the package.json no
   //? longer reaches; only a package the workspace never locked is resolved from the registry.
@@ -17,7 +29,10 @@ export class ProductionLockfile {
       const npmrc = Bun.file(path.join(workspaceRoot, ".npmrc"));
       await Promise.all([
         Bun.write(path.join(dir, "package.json"), JSON.stringify(packageJson, null, 2)),
-        Bun.write(path.join(dir, ProductionLockfile.fileName), workspaceLock),
+        Bun.write(
+          path.join(dir, ProductionLockfile.fileName),
+          ProductionLockfile.#withoutWebpackPeer(await workspaceLock.text()),
+        ),
         ...((await npmrc.exists()) ? [Bun.write(path.join(dir, ".npmrc"), npmrc)] : []),
       ]);
       const name = "bun install --lockfile-only";
