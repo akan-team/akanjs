@@ -7,6 +7,7 @@ let found: { available: boolean; bundle: string | null } | "nothing published" |
   available: true,
   bundle: "b1",
 };
+let isBroken = false;
 let host: MockHost | null = null;
 
 beforeAll(() => {
@@ -33,12 +34,13 @@ const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" 
           },
           check: () => {
             calls.check += 1;
-            if (found === "line gone") throw new AkanNativeError("TIMEOUT", "the network is gone");
+            if (found === "line gone") throw new AkanNativeError("INTERNAL", "update failed: the network is gone");
             if (found === "nothing published") throw new AkanNativeError("NOT_FOUND", "no manifest");
             return { ...found, version: "1.0.0", sequence: 1, downloadSize: 10 };
           },
           download: () => {
             calls.download += 1;
+            if (isBroken) throw new AkanNativeError("INTERNAL", "index.js does not match its hash");
             return { bundle: "b1" };
           },
         },
@@ -253,6 +255,40 @@ describe("NativeUpdates", () => {
     await lineReturns();
     expect(calls.check - before).toBe(2);
     stop();
+  });
+
+  test("a bundle that cannot be installed is downloaded again after ten minutes, not at every return to the front", async () => {
+    const { NativeUpdates } = await import("./nativeUpdates");
+    const shell = installShell("android");
+    const stop = new NativeUpdates().listen();
+    let now = Date.now();
+    const clock = spyOn(Date, "now").mockImplementation(() => now);
+    const comesBack = async (minutes: number) => {
+      now += minutes * 60_000;
+      Object.assign(document, { visibilityState: "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      shell.emit("app-state", "change", { state: "active" });
+      await Bun.sleep(5);
+    };
+    const downloads: number[] = [];
+    const published = found;
+    const before = calls.download;
+    try {
+      await Bun.sleep(5);
+      found = "line gone";
+      await comesBack(10);
+      found = published;
+      isBroken = true;
+      for (const minutes of [1, 1, 3, 4, 2, 1]) {
+        await comesBack(minutes);
+        downloads.push(calls.download - before);
+      }
+    } finally {
+      isBroken = false;
+      clock.mockRestore();
+      stop();
+    }
+    expect(downloads).toEqual([1, 1, 1, 1, 2, 2]);
   });
 
   test("a channel nothing was published to is checked quietly, and nothing is downloaded", async () => {

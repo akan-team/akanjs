@@ -1,13 +1,5 @@
 import { getEnv } from "akanjs/base";
-import {
-  AbortSignals,
-  Backoff,
-  isRecord,
-  LineReturn,
-  Logger,
-  type RetryPolicy,
-  sessionTokenContract,
-} from "akanjs/common";
+import { AbortSignals, isRecord, LineReturn, Logger, type RetryPolicy, sessionTokenContract } from "akanjs/common";
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
 import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
@@ -21,6 +13,8 @@ import {
   restoreRemoteError,
 } from "./remoteError";
 import { DEFAULT_TIMEOUT_MS } from "./requestScope";
+import { defaultAttempts, defaultTryTimeoutMs, retryWait } from "./retryWait";
+import { UnansweredRead } from "./unansweredRead";
 
 export interface HttpClientOptions {
   headers?: Record<string, string>;
@@ -34,6 +28,8 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
   retry?: RetryPolicy | false;
   /** The endpoint's own `timeout`, before which none of its answers is late. */
   declaredTimeout?: number;
+  /** A query's: its tries are `UnansweredRead`'s, and `retry` only changes them. */
+  untilAnswered?: boolean;
   idempotencyKey?: string;
   signal?: AbortSignal;
 }
@@ -60,22 +56,12 @@ const transportErrorKeyMap = {
 } as const;
 
 const serverUnreachableKey = "base.error.serverUnreachable";
-//* What a later try can change: no answer, a restart, a slow upstream, a rate limit, or the same key still running.
-const retryableKeys = new Set([
-  serverUnreachableKey,
-  "base.error.serverUnavailable",
-  "base.error.gatewayTimeout",
-  "base.error.tooManyRequests",
-  "base.error.idempotencyInFlight",
-]);
 const isRateLimited = (error: unknown) => (error as RestoredError | undefined)?.error === "base.error.tooManyRequests";
 const unexpectedResponseKey = "base.error.unexpectedResponse";
 const dictionaryErrorKey = /^\w+\.error\./;
 const transportDetailLimit = 200;
 //* A timer set past 2^31 - 1 ms fires at once.
 const maxTimerMs = 0x7fffffff;
-const defaultAttempts = 4;
-const defaultTryTimeoutMs = 15_000;
 //? An endpoint that declares a longer `timeout` is slow to begin its answer, never to go on with one.
 const bodySilenceMs = defaultTryTimeoutMs;
 export class HttpClient {
@@ -265,6 +251,8 @@ export class HttpClient {
       ? { ...init, headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey } }
       : init;
     const policy = retry && !(init.body instanceof FormData) ? retry : null;
+    const unanswered =
+      policy && options.untilAnswered && !mutation ? new UnansweredRead(policy, options.declaredTimeout) : null;
     //? The budget is the call's, not each try's: every try and every wait between them share one deadline.
     const deadline = this.#deadlineOf(init, options);
     const joined = AbortSignals.join([options.signal, this.#sent.signal]);
@@ -275,7 +263,9 @@ export class HttpClient {
     try {
       //? A write still running after its try was cut answers the next one `idempotencyInFlight`, which spends tries fast.
       const tryTimeoutOf = (attempt: number) =>
-        HttpClient.#tryTimeoutOf(attempt, policy, options, mutation ? false : undefined);
+        unanswered
+          ? unanswered.tryTimeout
+          : HttpClient.#tryTimeoutOf(attempt, policy, options, mutation ? false : undefined);
       const send = (attempt: number) =>
         this.#requestOnce<Returns>(url, sent, {
           deadline,
@@ -283,7 +273,7 @@ export class HttpClient {
           signal,
           isMutation: mutation,
         });
-      return await this.#retrying(send, { deadline, retry: policy, signal });
+      return await this.#retrying(send, { deadline, retry: policy, signal, unanswered });
     } finally {
       settled?.();
       joined.dispose();
@@ -292,32 +282,40 @@ export class HttpClient {
 
   async #retrying<T>(
     send: (attempt: number) => Promise<T>,
-    { deadline, retry, signal }: { deadline: number; retry: RetryPolicy | null; signal?: AbortSignal },
+    {
+      deadline,
+      retry,
+      signal,
+      unanswered,
+    }: { deadline: number; retry: RetryPolicy | null; signal?: AbortSignal; unanswered?: UnansweredRead | null },
   ): Promise<T> {
+    const waitAfter = (error: unknown, attempt: number) =>
+      unanswered ? unanswered.waitAfter(error) : retry && HttpClient.retryWait(error, attempt, retry);
     for (let attempt = 1; ; attempt++) {
       try {
         return await send(attempt);
       } catch (error) {
         if (signal?.aborted) throw this.abortError(signal);
-        const wait = retry ? HttpClient.retryWait(error, attempt, retry) : null;
+        const wait = waitAfter(error, attempt);
         if (wait === null || Date.now() + wait >= deadline) throw error;
-        await this.#wait(wait, { signal, isTimed: isRateLimited(error) });
+        if (await this.#wait(wait, { signal, isTimed: isRateLimited(error) })) unanswered?.lineIsBack();
       }
     }
   }
 
-  //? A line back, or a tab shown again, ends a wait for a server that could not be reached; one it named is kept.
+  //? A line back, or a tab shown again, ends a wait for a server that could not be reached and is answered as true; the
+  //? wait a limiting server named is kept.
   #wait(ms: number, { signal, isTimed }: { signal?: AbortSignal; isTimed: boolean }) {
-    return new Promise<void>((resolve, reject) => {
-      const end = () => {
+    return new Promise<boolean>((resolve, reject) => {
+      const end = (isBack: boolean) => {
         signal?.removeEventListener("abort", abort);
-        resolve();
+        resolve(isBack);
       };
       const abort = () => {
         cancel();
         if (signal) reject(this.abortError(signal));
       };
-      const timer = isTimed ? setTimeout(end, ms) : undefined;
+      const timer = isTimed ? setTimeout(() => end(false), ms) : undefined;
       const cancel = isTimed ? () => clearTimeout(timer) : LineReturn.after(ms, end);
       signal?.addEventListener("abort", abort, { once: true });
     });
@@ -344,16 +342,8 @@ export class HttpClient {
   }
 
   /** The wait before the next try, or `null` when this error is final or the tries are spent. */
-  static retryWait(
-    error: unknown,
-    attempt: number,
-    { attempts = defaultAttempts, ...backoff }: RetryPolicy,
-  ): number | null {
-    const restored = error as RestoredError | undefined;
-    if (attempt >= attempts || !retryableKeys.has(restored?.error ?? "")) return null;
-    const wait = Backoff.delay(attempt, { ...backoff, min: backoff.min ?? 500 });
-    const seconds = (restored?.data as { seconds?: unknown } | undefined)?.seconds;
-    return typeof seconds === "number" && seconds > 0 ? Math.max(wait, seconds * 1000) : wait;
+  static retryWait(error: unknown, attempt: number, retry: RetryPolicy): number | null {
+    return retryWait(error, attempt, retry);
   }
 
   async #requestOnce<Returns>(

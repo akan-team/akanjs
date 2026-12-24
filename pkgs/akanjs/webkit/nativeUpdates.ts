@@ -36,7 +36,7 @@ export class NativeUpdates {
   static #broken = false;
   #lastCheckAt = 0;
   #checking = false;
-  //? By no timer: a bundle that fails to install would be downloaded again and again.
+  //? A shell gives a lost line and a broken bundle the same code, so only the look at the small manifest is owed.
   readonly #line = new LineReturn(() => void this.check(), { timedAttempts: 0 });
 
   //? A dev build loads its pages through the dev gateway, where a downloaded bundle would only shadow the edited one.
@@ -104,16 +104,19 @@ export class NativeUpdates {
     if (this.#checking) return;
     this.#checking = true;
     this.#lastCheckAt = Date.now();
+    this.#line.hold();
+    let isDownloading = false;
     try {
       const found = await updates.check();
       debugFrame("updates.check", { available: found.available, bundle: found.bundle });
-      if (found.available) await updates.download();
-      this.#line.settle();
+      isDownloading = found.available;
+      if (isDownloading) await updates.download();
     } catch (error) {
       //? NOT_FOUND is a channel nothing was published to yet, which is not a failure worth a line.
       if (isAkanNativeError(error, "NOT_FOUND")) return;
       debugFrame("updates.check.failed", { error: String(error) });
-      this.#line.owe();
+      if (isDownloading) this.#lastCheckAt = Date.now();
+      else this.#line.owe();
     } finally {
       this.#checking = false;
     }

@@ -294,7 +294,7 @@ export declare class HttpClient {
     open(url: string, sent: SentRequest | null, options?: FetchOptions): Promise<Response>;
     abortError(signal: AbortSignal): unknown;
     static abortErrorOf(signal: AbortSignal, ErrorCls?: ErrorConstructor): unknown;
-    static retryWait(error: unknown, attempt: number, { attempts, ...backoff }: RetryPolicy): null | number;
+    static retryWait(error: unknown, attempt: number, retry: RetryPolicy): null | number;
     static makePath(key: string, paramArgs: SerializedArg[], prefix?: string): string;
     static makeUrl(path: string, searchArgs: SerializedArg[], argMap: Map<string, unknown>): string;
     static makeBody(bodyArgs: SerializedArg[], uploadArgs: SerializedArg[], argMap: Map<string, unknown>): FormData | {
@@ -1127,6 +1127,7 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
     baseUrl?: string;
     retry?: RetryPolicy | false;
     declaredTimeout?: number;
+    untilAnswered?: boolean;
     idempotencyKey?: string;
     signal?: AbortSignal;
 }

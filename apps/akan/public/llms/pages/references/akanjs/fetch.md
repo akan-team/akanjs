@@ -266,7 +266,7 @@ Member
 
 - retry.tryTimeout: How long one try waits for an answer, or a query's next byte: 15 s for a query, or its endpoint's longer `timeout`.
 
-- { untilAnswered: true }: A call's option for what a page reads by itself: the query is sent until the app answers, sooner when the line is back.
+- { untilAnswered: true }: A call's option for what a page reads by itself: sent until the server is reached, given up after three late answers.
 
 - connect(), disconnect(): Open or close the WebSocket that `pubsub` and `message` endpoints use.
 

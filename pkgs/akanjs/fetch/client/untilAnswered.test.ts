@@ -10,8 +10,9 @@ const quiet = { untilAnswered: true };
 
 describe("a read a page makes by itself, sent until it is answered", () => {
   const network = spyOn(globalThis, "fetch");
-  const client = new FetchClient("https://app.example.com", {}, { line: signal as unknown as SerializedSignal });
-  const calls = client.handler;
+  let client: FetchClient;
+  let calls: FetchClient["handler"];
+  let random = spyOn(Math, "random");
   const settle = async () => {
     for (let turn = 0; turn < 30; turn++) await Promise.resolve();
   };
@@ -26,18 +27,120 @@ describe("a read a page makes by itself, sent until it is answered", () => {
       if (network.mock.calls.length < answeredAt) throw new TypeError("Failed to fetch");
       return answer();
     }) as unknown as typeof fetch);
-  beforeEach(() => void jest.useFakeTimers());
-  afterEach(() => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    client = new FetchClient("https://app.example.com", {}, { line: signal as unknown as SerializedSignal });
+    calls = client.handler;
+  });
+  afterEach(async () => {
+    //? A read never answered still hears the next test's events.
+    client.http.abort();
+    await settle();
     jest.useRealTimers();
     network.mockClear();
+    random.mockRestore();
   });
+  const drawing = (share: number) => {
+    random = spyOn(Math, "random").mockImplementation(() => share);
+  };
+  const sentAt = async (ms: number) => {
+    const startedAt = Date.now();
+    const times: number[] = [];
+    const answer = network.getMockImplementation() as unknown as (...args: unknown[]) => Promise<Response>;
+    network.mockImplementation((async (...args: unknown[]) => {
+      times.push((Date.now() - startedAt) / 1000);
+      return await answer(...args);
+    }) as unknown as typeof fetch);
+    const ended = (calls.badge(quiet) as Promise<unknown>).then(
+      (value) => ({ value }),
+      (error: { error?: string }) => ({ error: error.error }),
+    );
+    await settle();
+    await pass(ms);
+    return { times, ended: await Promise.race([ended, Promise.resolve("still asking")]) };
+  };
+  const takes = (ms: number) =>
+    network.mockImplementation(
+      ((_url: string, { signal }: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(Response.json("rows")), ms);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+          });
+        })) as unknown as typeof fetch,
+    );
 
   test("outlasts a line away for longer than the usual tries and the endpoint's own limit", async () => {
-    answersAt(30, () => Response.json("3 new"));
+    answersAt(12, () => Response.json("3 new"));
     const read = calls.badge(quiet);
-    await pass(240_000);
+    await pass(900_000);
     expect(await read).toBe("3 new");
-    expect(network).toHaveBeenCalledTimes(30);
+    expect(network).toHaveBeenCalledTimes(12);
+  });
+
+  test("asks a server it cannot reach ever more rarely, a minute apart in the end", async () => {
+    drawing(0);
+    answersAt(Number.POSITIVE_INFINITY, () => Response.json("never"));
+    const { times, ended } = await sentAt(250_000);
+    expect(times).toEqual([0, 1, 3, 7, 15, 31, 63, 123, 183, 243]);
+    expect(ended).toBe("still asking");
+  });
+
+  test("gives up an app that keeps answering too late after three tries, further apart each time", async () => {
+    drawing(0);
+    network.mockImplementation((async () =>
+      Response.json(
+        { error: "base.error.gatewayTimeout", code: "gatewayTimeout", statusCode: 504 },
+        { status: 504 },
+      )) as unknown as typeof fetch);
+    const { times, ended } = await sentAt(600_000);
+    expect(times).toEqual([0, 10, 30]);
+    expect(ended).toEqual({ error: "base.error.gatewayTimeout" });
+  });
+
+  test("waits longer for each try of a slow answer, so one that takes most of a minute arrives", async () => {
+    drawing(0);
+    takes(50_000);
+    const { times, ended } = await sentAt(200_000);
+    expect(times).toEqual([0, 25, 75]);
+    expect(ended).toEqual({ value: "rows" });
+
+    takes(3_600_000);
+    const never = await sentAt(600_000);
+    expect(never.times).toEqual([0, 25, 75]);
+    expect(never.ended).toEqual({ error: "base.error.gatewayTimeout" });
+  });
+
+  test("counts an answer that came too late apart from a server out of reach", async () => {
+    drawing(0);
+    network.mockImplementation((async () => {
+      if (network.mock.calls.length % 2) throw new TypeError("Failed to fetch");
+      return new Response("too slow", { status: 504 });
+    }) as unknown as typeof fetch);
+    const { ended } = await sentAt(600_000);
+    expect(ended).toEqual({ error: "base.error.gatewayTimeout" });
+    expect(network).toHaveBeenCalledTimes(6);
+  });
+
+  test("does not come back in step with the other tabs a restarting server told the same wait", async () => {
+    const backAt: number[] = [];
+    for (const share of [0, 0.5, 1]) {
+      drawing(share);
+      network.mockClear();
+      network.mockImplementation((async () =>
+        network.mock.calls.length > 1
+          ? Response.json("up")
+          : Response.json(
+              { error: "Service Unavailable", code: "databaseLocked", statusCode: 503 },
+              { status: 503, headers: { "retry-after": "5" } },
+            )) as unknown as typeof fetch);
+      const { times } = await sentAt(20_000);
+      backAt.push(times[1] ?? 0);
+      random.mockRestore();
+    }
+    expect(Math.min(...backAt)).toBeGreaterThanOrEqual(5);
+    expect(new Set(backAt).size).toBe(3);
   });
 
   test("asks at once when the line is back or the tab is shown again", async () => {
@@ -55,6 +158,16 @@ describe("a read a page makes by itself, sent until it is answered", () => {
     }
   });
 
+  test("looks often again once the line is said to be back, which may be too early", async () => {
+    drawing(0);
+    answersAt(Number.POSITIVE_INFINITY, () => Response.json("never"));
+    await sentAt(100_000);
+    network.mockClear();
+    window.dispatchEvent(new Event("online"));
+    await pass(3_500);
+    expect(network).toHaveBeenCalledTimes(3);
+  });
+
   test("keeps the wait a limiting server named", async () => {
     network.mockImplementation((async () =>
       network.mock.calls.length > 1
@@ -63,9 +176,9 @@ describe("a read a page makes by itself, sent until it is answered", () => {
     const read = calls.badge(quiet);
     await settle();
     window.dispatchEvent(new Event("online"));
-    await pass(15_000);
+    await pass(19_500);
     expect(network).toHaveBeenCalledTimes(1);
-    await pass(10_000);
+    await pass(10_500);
     expect(await read).toBe("in");
   });
 
