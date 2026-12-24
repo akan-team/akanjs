@@ -1,5 +1,5 @@
 import "../../test/registerDom";
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +7,7 @@ import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
 import { PendingNavigation } from "../../client/pendingNavigation";
+import { RedirectCircle } from "../../client/redirectCircle";
 import { router } from "../../client/router";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { Translator } from "../../client/translator";
@@ -183,6 +184,9 @@ beforeAll(async () => {
   });
   await waitFor(() => !!globalThis.__AKAN_RSC_NAVIGATE__);
 });
+
+//? The visitor's own press, which ends any round of redirects counted so far.
+beforeEach(() => void window.dispatchEvent(new Event("pointerdown")));
 
 describe("rscClient history", () => {
   test("a shallow entry whose render a same-path push replaced renders again when history returns to it", async () => {
@@ -541,6 +545,35 @@ describe("rscClient redirect", () => {
     expect(window.history.length).toBe(entries + 1);
     await back("/porch");
     expect(window.location.pathname).toBe("/porch");
+  });
+
+  test("pages that redirect to each other for ever end in one document load, and inside their streams in a notice", async () => {
+    const loads: string[] = [];
+    const spies = [
+      spyOn(window.location, "replace").mockImplementation((href) => void loads.push(String(href))),
+      spyOn(window.location, "assign").mockImplementation((href) => void loads.push(String(href))),
+      spyOn(console, "warn").mockImplementation(() => undefined),
+    ];
+    const restored = () => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await navigate("/terrace");
+    served.set("/round-a", preStreamRedirectTo("/round-b"));
+    served.set("/round-b", preStreamRedirectTo("/round-a"));
+    await navigate("/round-a");
+    await waitFor(() => loads.length > 0);
+    expect(loads).toHaveLength(1);
+    expect(fetchCountOf("/round-a") + fetchCountOf("/round-b")).toBe(RedirectCircle.limit);
+    restored();
+    expect(shown()).toBe("/terrace");
+
+    window.dispatchEvent(new Event("pointerdown"));
+    served.set("/ring-a", redirectInFirstChunkTo("/ring-b"));
+    served.set("/ring-b", redirectInFirstChunkTo("/ring-a"));
+    await navigate("/ring-a");
+    await waitFor(() => loads.length > 1);
+    expect(loads).toHaveLength(2);
+    expect(fetchCountOf("/ring-a") + fetchCountOf("/ring-b")).toBe(RedirectCircle.limit);
+    restored();
+    for (const spy of spies) spy.mockRestore();
   });
 
   test("a push redirected in its stream before its page commits keeps the page it left one step back", async () => {

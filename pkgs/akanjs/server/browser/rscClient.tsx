@@ -106,12 +106,12 @@ function createRscThenable(rows: FlightRowPass, ...onLineRows: FlightLineRowHand
 RscDocumentLoad.watchRestore();
 
 function navigateAfterRscRedirect(target: string, replace = true): void {
-  const error = new RscRedirectNavigationStarted(target);
   const navigate = globalThis.__AKAN_RSC_NAVIGATE__;
   if (!navigate) {
-    RscDocumentLoad.start(target, replace, error);
+    RscDocumentLoad.start(target, replace, new RscRedirectNavigationStarted(target));
     return;
   }
+  if (RscEmptiedPage.endsCircle(target, replace)) return;
   void navigate(target, { replace, scrollToTop: true }).catch((navError) => {
     if (RscFetchFailed.isUnanswered(navError)) refreshRetry.failed();
     else RscDocumentLoad.start(target, replace, navError);
@@ -782,7 +782,7 @@ window.addEventListener("popstate", (event) => {
 window.addEventListener("unhandledrejection", (event) => loadDocumentForLazyChunkFailure(event.reason));
 const reportPageError = pageErrorReporter(() => currentRouterState?.routeId ?? null);
 const rootOptions = isBuildBundle()
-  ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError, RscEmptiedPage.recover)
+  ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError, RscEmptiedPage.onEmptied)
   : undefined;
 const hydrate = () => {
   for (const tag of document.head.querySelectorAll("script[data-akan-boot]")) tag.remove();
