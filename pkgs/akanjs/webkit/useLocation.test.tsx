@@ -56,6 +56,30 @@ describe("useLocation", () => {
     expect(probe(({ findPage }) => findPage("/en/missing"))).toBeNull();
   });
 
+  test("finds a page named in Korean or with a space from a link's text and from the address the browser made of it", () => {
+    const about = { path: "/:lang/about us", pathSegments: ["/", "/:lang", "/about us"] } as unknown as PathRoute;
+    const intro = { path: "/:lang/소개", pathSegments: ["/", "/:lang", "/소개"] } as unknown as PathRoute;
+    const guide: RouteGuide = {
+      pathSegment: "/",
+      children: {
+        "/:lang": {
+          pathSegment: "/:lang",
+          children: {
+            "/about us": { pathSegment: "/about us", pathRoute: about, children: {} },
+            "/소개": { pathSegment: "/소개", pathRoute: intro, children: {} },
+          },
+        },
+      },
+    };
+    const pageAt = (href: string) => probe(({ findPage }) => findPage(href), guide);
+
+    for (const href of ["/ko/소개", "/ko/%EC%86%8C%EA%B0%9C", "/ko/%ec%86%8c%ea%b0%9c?tab=1"])
+      expect(pageAt(href)).toBe(intro);
+    for (const href of ["/ko/about us", "/ko/about%20us"]) expect(pageAt(href)).toBe(about);
+    expect(pageAt("/ko/%61bout%20us")).toBeNull();
+    expect(locate("/ko/%EC%86%8C%EA%B0%9C", guide)?.params).toEqual({ lang: "ko" });
+  });
+
   test("keeps every value of a repeated query key, an empty one included, in order", () => {
     const location = locate("/en/list?tag=&tag=b&sort=latest#top");
 

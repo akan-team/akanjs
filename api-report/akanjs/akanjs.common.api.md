@@ -992,6 +992,8 @@ export declare const decodeJwtPayload: <T = unknown>(jwt: string) => T;
 
 export declare const deepObjectify: <T = unknown>(obj: T | null | undefined, option?: DeepObjectifyOption) => T;
 
+export declare const encodeRoutePath: (path: string) => string;
+
 export declare const endpointNames: (key: string) => {
     subscribe: string;
     listen: string;
@@ -1113,6 +1115,8 @@ export declare const isQueryEqual: (value1: unknown, value2: unknown) => boolean
 export declare const isRecord: (value: unknown) => value is Record<string, unknown>;
 
 export declare function isRouteSourceFile(filePath: string): boolean;
+
+export declare const isSameRouteSegment: (segment: string, requested: string) => boolean;
 
 export declare const isThenable: (value: unknown) => value is PromiseLike<unknown>;
 

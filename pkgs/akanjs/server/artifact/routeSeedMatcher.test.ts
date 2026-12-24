@@ -75,4 +75,13 @@ describe("RouteSeedMatcher", () => {
     expect(RouteSeedMatcher.of(own)).not.toBe(first);
     expect(RouteSeedMatcher.of(own).match("/en/late")?.entry.pattern).toBe("/:lang/late");
   });
+
+  test("a page named in Korean outranks a param beside it at the address a browser sends", () => {
+    const matcher = RouteSeedMatcher.of(["/:lang/:slug", "/:lang/소개", "/:lang/admin"].map(entryOf));
+    expect(matcher.match("/ko/%EC%86%8C%EA%B0%9C")?.entry.pattern).toBe("/:lang/소개");
+    expect(matcher.match("/ko/%61dmin")).toEqual({
+      entry: entryOf("/:lang/:slug"),
+      params: { lang: "ko", slug: "admin" },
+    });
+  });
 });

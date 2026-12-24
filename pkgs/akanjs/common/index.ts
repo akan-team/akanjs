@@ -187,10 +187,12 @@ export { round } from "./round";
 export {
   assertUniqueRoutePatterns,
   compareRouteSpecificity,
+  encodeRoutePath,
   GENERATED_ROOT_LAYOUT_EXPORTS,
   getPageSourceFileViolation,
   getRouteExports,
   isRouteSourceFile,
+  isSameRouteSegment,
   LAYOUT_ROUTE_EXPORTS,
   matchRoutePattern,
   normalizeRoutePattern,
