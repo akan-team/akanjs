@@ -12,6 +12,7 @@ import {
 import { formSetterNames } from "akanjs/common";
 import { ConstantRegistry } from "akanjs/constant";
 import { attachAgentic } from "./agentic/attachAgentic";
+import { isPostSetHook, ownPostSetHook } from "./postSetHook";
 import type { RootStoreCls } from "./rootStore";
 import type { StoreCls } from "./store";
 import { StoreDeclarationError } from "./storeDeclarationError";
@@ -57,8 +58,10 @@ export class StoreRegistry {
     Object.entries(Object.getOwnPropertyDescriptors(store.prototype)).forEach(([key, descriptor]) => {
       if (key === "constructor") return;
       if (!descriptor.value || typeof descriptor.value !== "function") return;
-      actions[key] = descriptor.value;
-      owners[key] = { refName: store.refName };
+      for (const name of isPostSetHook(key) ? [key, ownPostSetHook(store.refName, key)] : [key]) {
+        actions[name] = descriptor.value;
+        owners[name] = { refName: store.refName };
+      }
     });
     for (const key of StoreRegistry.#silentKeysOf(store)) {
       const owner = owners[key];
@@ -87,9 +90,7 @@ export class StoreRegistry {
 
   // A `_postSet<Field>` hook cannot be typed (TS2425), so a misspelled one would silently never run.
   static #warnUnknownPostSetHooks(store: StoreCls) {
-    const hooks = Object.keys(Object.getOwnPropertyDescriptors(store.prototype)).filter((key) =>
-      key.startsWith("_postSet"),
-    );
+    const hooks = Object.getOwnPropertyNames(store.prototype).filter(isPostSetHook);
     if (!hooks.length) return;
     const model = ConstantRegistry.getDatabase(store.refName, { allowEmpty: true });
     if (!model) return;

@@ -17,6 +17,7 @@ import type { FetchProxy } from "akanjs/fetch";
 import type { SerializedSignal } from "akanjs/signal";
 import { produce } from "immer";
 import { tagAction } from "./actionTag";
+import { ownPostSetHook } from "./postSetHook";
 import type { SetGet } from "./types";
 import { pollUploadedFiles, releasedUpload, type Uploading, type UploadPoll } from "./uploadPoll";
 
@@ -52,7 +53,7 @@ const valueSetterOf = (
   field: ConstantField,
   isFileField: boolean,
 ) => {
-  const { names, formPatchOf } = ctx;
+  const { refName, names, formPatchOf } = ctx;
   return {
     [namesOfField.setFieldOnModel]: function (this: SetGet, value: any | null) {
       const state = this.get() as StateRecord;
@@ -71,7 +72,7 @@ const valueSetterOf = (
       );
       // After the write, so a hook that reads the field sees the new value.
       const postSet = (this as unknown as { [key: string]: ((value: unknown) => unknown) | undefined })[
-        namesOfField.postSetField
+        ownPostSetHook(refName, namesOfField.postSetField)
       ];
       if (postSet) void postSet.call(this, value);
     },
@@ -186,7 +187,7 @@ const uploadSetterOf = (
         ),
       );
       const postSet = (this as unknown as { [key: string]: ((value: unknown) => unknown) | undefined })[
-        namesOfField.postSetField
+        ownPostSetHook(refName, namesOfField.postSetField)
       ];
       if (postSet) void postSet.call(this, (this.get() as { [key: string]: any })[names.modelForm][namesOfField.field]);
       // A light-declared field stores the light projection, so the poll re-reads through the light endpoint.
