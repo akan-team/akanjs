@@ -2,6 +2,7 @@ import path from "node:path";
 import { BundledChunk, type ChunkBinding, type ChunkImport } from "./bundledChunk";
 import { ChunkMergePlan } from "./chunkMergePlan";
 import { ChunkNames } from "./chunkNames";
+import { ChunkRoutes, type LoadedRoutes } from "./chunkRoutes";
 import type { MetafileInput, MetafileOutput } from "./clientBuildTypes";
 import { type ClientBundleRoot, ClientRouteRoots } from "./clientRouteRoots";
 import { ModuleGraph } from "./moduleGraph";
@@ -15,6 +16,8 @@ export interface ClientChunkLinkerInput {
   absOf: (input: string) => string;
   /** The entry output each root was written to. */
   roots: ReadonlyMap<string, ClientBundleRoot>;
+  /** The routes loading each entry output that is not a root. */
+  routesByEntry?: ReadonlyMap<string, readonly string[]>;
   minify: boolean;
 }
 
@@ -209,13 +212,34 @@ export class ClientChunkLinker {
     return reached;
   }
 
+  #routesByChunk(): Map<string, LoadedRoutes> {
+    const { roots, routesByEntry } = this.#input;
+    const rootRoutes = (entry: string, isLate: boolean) => {
+      const root = roots.get(entry);
+      return root?.isLate === isLate ? root.routes : [];
+    };
+    const built = [...this.#built.values()];
+    return ChunkRoutes.of({
+      loaders: new Map(built.map(({ file, loaders }) => [file, loaders])),
+      opens: new Map(built.map(({ file, info }) => [file, this.#opensOf(info)])),
+      firstOf: (entry) => routesByEntry?.get(entry) ?? rootRoutes(entry, false),
+      laterOf: (entry) => rootRoutes(entry, true),
+    });
+  }
+
+  #opensOf({ imports }: MetafileOutput): string[] {
+    return imports
+      .filter(({ kind, path: imported }) => kind === "dynamic-import" && imported.endsWith(".js"))
+      .map(({ path: imported }) => this.#absFromBuilt(imported));
+  }
+
   async #join(): Promise<void> {
-    const isRoute = (file: string) => this.#input.roots.get(file)?.isLate === false;
+    const routes = this.#routesByChunk();
     const groups = ChunkMergePlan.of(
-      [...this.#built.values()].map(({ file, source, info, loaders }) => ({
+      [...this.#built.values()].map(({ file, source, info }) => ({
         chunk: file,
         bytes: info.bytes ?? source.length,
-        routes: [...loaders].filter(isRoute).sort().join("\n"),
+        ...(routes.get(file) ?? { first: new Set<string>(), all: new Set<string>() }),
         joins: !info.entryPoint && !source.includes("import.meta"),
       })),
       (chunk) => this.#mustRunBefore(chunk),
@@ -319,13 +343,7 @@ export class ClientChunkLinker {
     const base = path.relative(this.#input.builtDir, file).split(path.sep).join("/");
     const imports = new Map<string, ChunkBinding[]>();
     for (const { chunk, bindings } of taken) imports.getOrInsert(chunk, []).push(...bindings);
-    const lazy = new Set(
-      infos.flatMap(({ info }) =>
-        info.imports
-          .filter(({ kind, path: imported }) => kind === "dynamic-import" && imported.endsWith(".js"))
-          .map(({ path: imported }) => this.#absFromBuilt(imported)),
-      ),
-    );
+    const lazy = new Set(infos.flatMap(({ info }) => this.#opensOf(info)));
     this.#linked.set(key, {
       key,
       //? A root is named after the folders its files are in, which another machine has elsewhere.

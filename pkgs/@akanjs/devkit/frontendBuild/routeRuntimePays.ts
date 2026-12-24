@@ -7,7 +7,7 @@ export interface RoutePaysInput {
   isKept: (entry: string) => boolean;
   //? An entry a build already tried keeping whole, where a page it holds came out larger: it is never tried again.
   isRefused?: (entry: string) => boolean;
-  //? Brotli bytes of the chunks a route loads first, in a build where every entry keeps the whole runtime.
+  //? What a route loads first weighs, in a build where every entry keeps the whole runtime.
   whole: ReadonlyMap<string, number>;
   //? The same in the build being judged.
   measured: ReadonlyMap<string, number>;
@@ -29,6 +29,8 @@ export interface RoutePaidInput {
 }
 
 export class RouteRuntimePays {
+  //? One more file costs a page its headers and a share of a round trip, which a split saving few bytes never earns.
+  static readonly requestBytes = 1024;
   readonly #sizes = new Map<string, number>();
 
   //* An entry only pages that got no smaller hold is kept. One shared with a page that did get smaller is kept only
@@ -88,6 +90,7 @@ export class RouteRuntimePays {
   async sizesOf(
     bundle: Pick<BundleClientEntriesResult, "entryOutputsByAbsPath" | "graph">,
     buildEntriesByRoute: ReadonlyMap<string, readonly string[]>,
+    { requestBytes = 0 }: { requestBytes?: number } = {},
   ): Promise<Map<string, number>> {
     const sizes = new Map<string, number>();
     for (const [route, buildEntries] of buildEntriesByRoute) {
@@ -96,7 +99,7 @@ export class RouteRuntimePays {
         for (const output of bundle.entryOutputsByAbsPath.get(entry) ?? []) chunks.add(output);
       for (const chunk of chunks)
         for (const imported of bundle.graph.importsByChunk.get(chunk) ?? []) chunks.add(imported);
-      let total = 0;
+      let total = chunks.size * requestBytes;
       for (const chunk of chunks) total += await this.#sizeOf(chunk);
       sizes.set(route, total);
     }

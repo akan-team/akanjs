@@ -42,6 +42,8 @@ export interface BundleClientEntriesInternalOptions extends BundleClientEntriesO
   entryExports?: Partial<Record<string, readonly string[]>>;
   /** Where given, the bundle is entered through these, and `entries` are found again in the chunks they left. */
   roots?: readonly ClientBundleRoot[];
+  /** The routes loading each entry: where given, the small files the same routes load are joined. */
+  routesByEntry?: ReadonlyMap<string, readonly string[]>;
 }
 
 export interface BundleClientEntriesResult {

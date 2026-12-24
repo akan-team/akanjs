@@ -22,7 +22,7 @@ import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
 import { DictionaryRoutes } from "./dictionaryRoutes";
 import { RouteClientBuilder, type RouteClientBuildResult } from "./routeClientBuilder";
 import { RouteHandoffs } from "./routeHandoffs";
-import { RouteModulePreloads, type RuntimeChunks } from "./routeModulePreloads";
+import { RouteModulePreloads, type RouteModulePreloadsInput, type RuntimeChunks } from "./routeModulePreloads";
 import { RoutesManifestArtifactSerializer } from "./routesManifestArtifactSerializer";
 
 export interface BuildAllRoutesResult {
@@ -178,15 +178,23 @@ export class AllRoutesBuilder {
     return new RouteHandoffs(workspaceRoot, runtime, await ModelReference.filesOf(workspaceRoot, scope));
   }
 
-  async writeModulePreloads(runtimeChunks: RuntimeChunks): Promise<RouteModulePreloads> {
-    const preloads = new RouteModulePreloads({
-      runtimeChunks,
+  #loadedByRoute(): Omit<RouteModulePreloadsInput, "runtimeChunks"> {
+    return {
       entriesByRoute: this.#ssrEntriesByRoute,
       askedByRoute: this.#askedByRoute,
       clientManifest: this.#merged.clientManifest,
       externalsByChunkUrl: this.#externalsByChunkUrl,
       workspaceRoot: this.#app.workspace.workspaceRoot,
-    });
+    };
+  }
+
+  /** The importmap specifiers each route's own chunks import, once `build` has run. */
+  vendorsByRoute(): Map<string, string[]> {
+    return RouteModulePreloads.vendorsByRoute(this.#loadedByRoute());
+  }
+
+  async writeModulePreloads(runtimeChunks: RuntimeChunks): Promise<RouteModulePreloads> {
+    const preloads = new RouteModulePreloads({ runtimeChunks, ...this.#loadedByRoute() });
     await this.#writeManifest({ routeIds: this.#routeIds, ...this.#merged, modulePreloads: preloads.table });
     return preloads;
   }

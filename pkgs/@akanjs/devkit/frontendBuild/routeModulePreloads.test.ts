@@ -88,4 +88,26 @@ describe("RouteModulePreloads", () => {
       "/unasked": both,
     });
   });
+
+  test("tells which importmap specifiers each route's own chunks import, before the runtime itself is built", () => {
+    const vendors = RouteModulePreloads.vendorsByRoute({
+      entriesByRoute: new Map([
+        ["/:lang", [entry("Home")]],
+        ["/:lang/memo", [entry("Home"), entry("Memo")]],
+        ["/:lang/plain", []],
+      ]),
+      clientManifest: {
+        "apps/demo/ui/Home.tsx#default": row("/_akan/client/home.js"),
+        "apps/demo/ui/Memo.tsx#default": row("/_akan/client/memo.js"),
+      },
+      externalsByChunkUrl: { "/_akan/client/home.js": ["react"], "/_akan/client/memo.js": ["akanjs/store", "react"] },
+      workspaceRoot: root,
+    });
+
+    expect([...vendors]).toEqual([
+      ["/:lang", ["react"]],
+      ["/:lang/memo", ["react", "akanjs/store"]],
+      ["/:lang/plain", []],
+    ]);
+  });
 });
