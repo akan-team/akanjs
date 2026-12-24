@@ -281,7 +281,9 @@ Wording from
 
 A story byline that says "yesterday" rather than "a day ago", and a date after a week:
 
-**It works in a server component.** The View above carries no `"use client"`.
+**It works in a server component.** The View above carries no `"use client"`. A `relative` function given there runs once, on the server.
+
+**It shows the visitor's time.** A server's text is in the server's time zone until the page hydrates; from then on it is in the visitor's, and the label goes on counting.
 
 **`breakUnit` is the first unit printed as a date.** With `"week"`, anything under a week stays relative and anything older prints a date.
 
