@@ -247,7 +247,10 @@ export default page()
           en: "The component, sent after the shell in stream mode.",
           ko: "컴포넌트를 그립니다. stream 모드에서는 shell 뒤에 따로 도착합니다.",
         }),
-        waiting: l.trans({ en: "Only this spot shows `loading`.", ko: "이 자리만 `loading`을 보여 줍니다." }),
+        waiting: l.trans({
+          en: "Only this spot shows `loading`; HTML the server drew stays until the code is in.",
+          ko: "이 자리만 `loading`을 보여 줍니다. 서버가 그린 HTML은 코드가 올 때까지 그대로 둡니다.",
+        }),
       },
       {
         mode: "`ssr: false`",
@@ -787,6 +790,28 @@ export const Globe = lazy(() => import("./Globe"), {
                       </strong>{" "}
                       모달 본문, 드롭다운, 에디터가 그렇습니다. 페이지 본문에 쓰면 SEO 스냅샷과 사전 렌더링이 읽는
                       shell에서 마크업이 빠집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>Globe.preload()</code> fetches the code ahead.
+                      </strong>{" "}
+                      Call it on hover or once the page is idle. A piece whose code is in is drawn at once, without a
+                      frame of <code>loading</code>. A failed fetch is tried again when the piece is drawn.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>Globe.preload()</code>는 코드를 미리 받습니다.
+                      </strong>{" "}
+                      hover나 페이지가 한가해졌을 때 부릅니다. 코드가 이미 온 조각은 <code>loading</code> 한 프레임 없이
+                      바로 그려집니다. 받지 못했으면 그릴 때 다시 받습니다.
                     </span>
                   ),
                 })}
