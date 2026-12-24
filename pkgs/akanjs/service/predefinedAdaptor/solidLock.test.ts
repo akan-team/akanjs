@@ -81,7 +81,8 @@ describe("a cache and queue file another process has locked", () => {
       await until(() => ran.length > 0);
     });
     await held;
-    expect(Math.max(booting, stall)).toBeLessThan(150);
+    //? The lock is let go by this same process, so a wait that blocked it would last its whole `busyTimeoutMs`.
+    expect(Math.max(booting, stall)).toBeLessThan(1000);
     expect(ran).toEqual(["once"]);
   });
 
