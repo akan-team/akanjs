@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import { connect } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { brotliDecompressSync, constants, gunzipSync } from "node:zlib";
 import { JsonAnswer } from "../signal/jsonAnswer";
+import { TestFolders } from "../test/testFolders";
 import {
   acceptedEncodings,
   compressResponse,
@@ -55,7 +55,7 @@ const readUntil = async (
   }
 };
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "asset-encoding-"));
+const { dir } = TestFolders.make("asset-encoding");
 const assetPath = path.join(dir, "root.css");
 fs.writeFileSync(assetPath, "body{color:red}");
 fs.writeFileSync(`${assetPath}.gz`, "gzip-bytes");
@@ -724,7 +724,7 @@ describe("isCompressibleContentType", () => {
 });
 
 describe("encodedFileResponse behind Bun.serve", () => {
-  const sidecarDir = fs.mkdtempSync(path.join(os.tmpdir(), "asset-sidecar-"));
+  const { dir: sidecarDir } = TestFolders.make("asset-sidecar");
   const script = `console.log(${JSON.stringify("x".repeat(5000))});`;
   const brBytes = Buffer.from("brotli-sidecar-".repeat(300));
   const gzBytes = Buffer.from("gzip-sidecar-".repeat(200));

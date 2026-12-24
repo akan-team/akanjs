@@ -379,13 +379,13 @@ describe("NativeConfig.build", () => {
     const idOn = (platform: "ios" | "android") =>
       NativeConfig.build({
         appPath: "/repo/apps/portal",
-        target: { ...adminTarget, appId: { ios: "com.puffinplanet.admin", android: "com.portal.admin" } },
+        target: { ...adminTarget, appId: { ios: "com.acme.admin", android: "com.portal.admin" } },
         webDir: "/web",
         contributions: [],
         locales: ["en"],
         platform,
       }).config.app.id;
-    expect([idOn("ios"), idOn("android")]).toEqual(["com.puffinplanet.admin", "com.portal.admin"]);
+    expect([idOn("ios"), idOn("android")]).toEqual(["com.acme.admin", "com.portal.admin"]);
   });
 
   test("the runtime accepts both configs as they are", async () => {

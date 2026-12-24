@@ -45,10 +45,10 @@ const rewriteOf = (value: unknown) => {
 
 describe("HostBasePathWebProxy", () => {
   test("routes a host injected through AKAN_SUB_ROUTE_HOSTS", () => {
-    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-angelo-develop-soft-s2-ab12cd.try.akanjs.com";
+    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-suite-develop-acme-ab12cd.try.akanjs.com";
 
     const result = new HostBasePathWebProxy().use(
-      request("http://internal/en/home", "soft-angelo-develop-soft-s2-ab12cd.try.akanjs.com"),
+      request("http://internal/en/home", "soft-suite-develop-acme-ab12cd.try.akanjs.com"),
     );
 
     const { pathname, headers } = rewriteOf(result);
@@ -57,7 +57,7 @@ describe("HostBasePathWebProxy", () => {
   });
 
   test("keeps the hosts baked into the artifact when the env adds more", () => {
-    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-angelo-develop-soft-s2-ab12cd.try.akanjs.com";
+    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-suite-develop-acme-ab12cd.try.akanjs.com";
 
     const result = new HostBasePathWebProxy().use(request("http://internal/en/home", "soft.akanjs.com"));
 
@@ -65,17 +65,15 @@ describe("HostBasePathWebProxy", () => {
   });
 
   test("matches an env host regardless of case and port", () => {
-    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=SOFT-ANGELO.try.akanjs.com:443";
+    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=SOFT-SUITE.try.akanjs.com:443";
 
-    const result = new HostBasePathWebProxy().use(
-      request("http://internal/en/home", "soft-angelo.TRY.akanjs.com:8080"),
-    );
+    const result = new HostBasePathWebProxy().use(request("http://internal/en/home", "soft-suite.TRY.akanjs.com:8080"));
 
     expect(rewriteOf(result).pathname).toBe("/en/soft/home");
   });
 
   test("ignores an env basePath this build does not serve and warns", () => {
-    process.env.AKAN_SUB_ROUTE_HOSTS = "nope=nope.try.akanjs.com;soft=soft-angelo.try.akanjs.com";
+    process.env.AKAN_SUB_ROUTE_HOSTS = "nope=nope.try.akanjs.com;soft=soft-suite.try.akanjs.com";
     const entries: LoggerSinkEntry[] = [];
     const sink = (entry: LoggerSinkEntry) => void entries.push(entry);
     Logger.addSink(sink);
@@ -83,7 +81,7 @@ describe("HostBasePathWebProxy", () => {
     try {
       const proxy = new HostBasePathWebProxy();
       expect(proxy.use(request("http://internal/en/home", "nope.try.akanjs.com"))).toBeUndefined();
-      expect(rewriteOf(proxy.use(request("http://internal/en/home", "soft-angelo.try.akanjs.com")))).toMatchObject({
+      expect(rewriteOf(proxy.use(request("http://internal/en/home", "soft-suite.try.akanjs.com")))).toMatchObject({
         pathname: "/en/soft/home",
       });
     } finally {
@@ -114,29 +112,25 @@ describe("HostBasePathWebProxy", () => {
   });
 
   test("redirects a public url that already carries the basePath segment", () => {
-    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-angelo.try.akanjs.com";
+    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-suite.try.akanjs.com";
 
-    const result = new HostBasePathWebProxy().use(
-      request("http://internal/en/soft/home", "soft-angelo.try.akanjs.com"),
-    );
+    const result = new HostBasePathWebProxy().use(request("http://internal/en/soft/home", "soft-suite.try.akanjs.com"));
 
     expect(result).toBeInstanceOf(Response);
     expect((result as Response).status).toBe(308);
-    expect((result as Response).headers.get("location")).toBe("http://soft-angelo.try.akanjs.com/en/home");
+    expect((result as Response).headers.get("location")).toBe("http://soft-suite.try.akanjs.com/en/home");
   });
 
   test('redirects to the unprefixed public url of the default locale under localePrefix "as-needed"', () => {
-    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-angelo.try.akanjs.com";
+    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-suite.try.akanjs.com";
     const localePrefix = process.env.AKAN_PUBLIC_LOCALE_PREFIX;
     process.env.AKAN_PUBLIC_LOCALE_PREFIX = "as-needed";
     try {
       const redirect = (url: string) =>
-        (new HostBasePathWebProxy().use(request(url, "soft-angelo.try.akanjs.com")) as Response).headers.get(
-          "location",
-        );
-      expect(redirect("http://internal/en/soft/home")).toBe("http://soft-angelo.try.akanjs.com/home");
-      expect(redirect("http://internal/en/soft")).toBe("http://soft-angelo.try.akanjs.com/");
-      expect(redirect("http://internal/ko/soft/home")).toBe("http://soft-angelo.try.akanjs.com/ko/home");
+        (new HostBasePathWebProxy().use(request(url, "soft-suite.try.akanjs.com")) as Response).headers.get("location");
+      expect(redirect("http://internal/en/soft/home")).toBe("http://soft-suite.try.akanjs.com/home");
+      expect(redirect("http://internal/en/soft")).toBe("http://soft-suite.try.akanjs.com/");
+      expect(redirect("http://internal/ko/soft/home")).toBe("http://soft-suite.try.akanjs.com/ko/home");
     } finally {
       if (localePrefix === undefined) delete process.env.AKAN_PUBLIC_LOCALE_PREFIX;
       else process.env.AKAN_PUBLIC_LOCALE_PREFIX = localePrefix;
@@ -144,12 +138,12 @@ describe("HostBasePathWebProxy", () => {
   });
 
   test("routes and redirects on the first host and proto of a multi-hop forwarded chain", () => {
-    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-angelo.try.akanjs.com";
+    process.env.AKAN_SUB_ROUTE_HOSTS = "soft=soft-suite.try.akanjs.com";
     const forwarded = (url: string) =>
       new Request(url, {
         headers: {
           host: "internal",
-          "x-forwarded-host": "soft-angelo.try.akanjs.com, lb.internal:8080",
+          "x-forwarded-host": "soft-suite.try.akanjs.com, lb.internal:8080",
           "x-forwarded-proto": "https, http",
         },
       }) as unknown as Bun.BunRequest;
@@ -158,6 +152,6 @@ describe("HostBasePathWebProxy", () => {
       "/en/soft/home",
     );
     const redirect = new HostBasePathWebProxy().use(forwarded("http://internal/en/soft/home"));
-    expect((redirect as Response).headers.get("location")).toBe("https://soft-angelo.try.akanjs.com/en/home");
+    expect((redirect as Response).headers.get("location")).toBe("https://soft-suite.try.akanjs.com/en/home");
   });
 });

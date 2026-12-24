@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, utimes } from "node:fs/promises";
-import os from "node:os";
+import { utimes } from "node:fs/promises";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import { type DevBuildStatus, ROUTE_SEED_INDEX_JSON, type RouteSeedIndex, RouteSeedIndexStore } from "../artifact";
 import type { RenderState } from "../buildArtifact";
 import type { HmrMessage } from "../hmrProtocol";
@@ -15,7 +15,7 @@ import {
 import { HMR_WS_TOPIC } from "./wsHub";
 
 const artifactDirWith = async (seedIndex: RouteSeedIndex) => {
-  const artifactDir = await mkdtemp(path.join(os.tmpdir(), "akan-dev-hmr-"));
+  const { dir: artifactDir } = TestFolders.make("akan-dev-hmr");
   await Bun.write(path.join(artifactDir, ROUTE_SEED_INDEX_JSON), JSON.stringify(seedIndex));
   return artifactDir;
 };
@@ -920,7 +920,6 @@ describe("DevHmrController superseded pages bundles", () => {
     } finally {
       controller.dispose();
       process.send = originalSend;
-      await rm(artifactDir, { recursive: true, force: true });
     }
   });
 });

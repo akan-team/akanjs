@@ -275,17 +275,27 @@ export class DocumentQueryEvaluator {
     return !!this.#fields[path.split(".")[0]]?.isArray;
   }
 
-  /** What `json_extract` yields for a stored value: booleans collapse to 1/0, containers come back as JSON text. */
+  /** What `json_extract` yields for a stored value: booleans collapse to 1/0, containers come back as one JSON text. */
   static #extract(value: unknown): unknown {
     if (value === undefined || value === null) return null;
     if (typeof value === "boolean") return value ? 1 : 0;
-    if (typeof value === "object") return JSON.stringify(value);
+    if (typeof value === "object") return DocumentQueryEvaluator.#wholeOf(value);
     return value;
   }
 
-  /** A query operand as the compiler binds it — dates to epoch ms, containers to JSON text. */
+  /** One text for an object whatever order its keys were written in, as both databases compare it. */
+  static #wholeOf(value: unknown): string {
+    return JSON.stringify(value, (_key, held: unknown) =>
+      held && typeof held === "object" && !Array.isArray(held)
+        ? Object.fromEntries(Object.entries(held).sort(([a], [b]) => (a < b ? -1 : 1)))
+        : held,
+    );
+  }
+
+  /** A query operand as the compiler binds it — dates to epoch ms, containers to one JSON text. */
   static #encode(operand: unknown): unknown {
-    const encoded = Array.isArray(operand) ? JSON.stringify(sanitizeJson(operand)) : encodeDocumentValue(operand);
+    const plain = sanitizeJson(operand);
+    const encoded = plain && typeof plain === "object" ? DocumentQueryEvaluator.#wholeOf(plain) : plain;
     if (typeof encoded === "boolean") return encoded ? 1 : 0;
     if (encoded === undefined) return null;
     return encoded;

@@ -147,6 +147,7 @@ export class TaleStore extends store(sig.tale, () => ({ shelf: "" }), ...tale.st
   test("names its scope and layers, innermost first, and reads no table for a scope with no generated runtime", async () => {
     expect([demo.scope, ...demo.layers.map(({ scope }) => scope)]).toEqual(["apps/demo", "libs/kit", "apps/demo"]);
     expect(demo.approximations).toEqual([]);
+    expect(demo.unreadSignals).toEqual([]);
     expect(await RuntimeNameTable.read(import.meta.dir, "apps/none")).toBeNull();
   });
 
@@ -168,6 +169,10 @@ export class OddStore extends store(sig.odd, () => ({ ...initial, count: 0 })) {
       "apps/odd/lib/odd/odd.signal.ts:5:70: a signal key is spread or computed",
       "apps/odd/lib/odd/odd.signal.ts:3:88: a signal key is spread or computed",
       "apps/odd/lib/odd/odd.signal.ts:3:31: slice guards are not an object literal",
+    ]);
+    expect(layer.unreadSignals?.map(({ file, line }) => `${file}:${line}`)).toEqual([
+      "apps/odd/lib/odd/odd.signal.ts:3",
+      "apps/odd/lib/odd/odd.signal.ts:5",
     ]);
   });
 });

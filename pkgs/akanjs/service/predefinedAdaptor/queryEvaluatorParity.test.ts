@@ -17,6 +17,11 @@ import { SqlDocumentStore } from "./database.adaptor";
 
 const q = createDocumentQueryHelper();
 
+class ParityPlace extends via((f) => ({
+  city: f(String),
+  floor: f(Int, { default: 0 }),
+  inside: f(Boolean, { default: false }),
+})) {}
 class ParityInput extends via((f) => ({
   title: f(String),
   status: f(String, { default: "active" }),
@@ -27,6 +32,9 @@ class ParityInput extends via((f) => ({
   note: f(String).optional(),
   dueAt: f(Date).optional(),
   kind: f(String, { default: "image" }),
+  place: f(ParityPlace).optional(),
+  places: f([ParityPlace], { default: [] }),
+  labels: f(Map, { of: String }).optional(),
 })) {}
 class ParityObject extends via(ParityInput, () => ({})) {}
 class ParityLight extends via(ParityObject, ["title"] as const, () => ({})) {}
@@ -67,8 +75,28 @@ const seeds = [
     tags: ["new", "cold"],
     dueAt: dayjs(50_000),
     kind: "video",
+    place: { floor: 2, inside: true, city: "Seoul" },
+    places: [
+      { floor: 2, inside: true, city: "Seoul" },
+      { floor: 1, inside: false, city: "Busan" },
+    ],
+    labels: new Map([
+      ["b", "2"],
+      ["a", "1"],
+    ]),
   },
-  { title: "zeta", status: "draft", score: 3, ownerId: "u3", tags: [], note: null, kind: "all" },
+  {
+    title: "zeta",
+    status: "draft",
+    score: 3,
+    ownerId: "u3",
+    tags: [],
+    note: null,
+    kind: "all",
+    place: { city: "Busan", floor: 1, inside: false },
+    places: [{ city: "Busan", floor: 1, inside: false }],
+    labels: new Map([["a", "1"]]),
+  },
   { title: "Omega", status: "active", score: 1, ownerId: "u4", tags: ["hot"], note: "Élan 50%" },
 ] as const;
 
@@ -111,6 +139,33 @@ const cases: { name: string; query: DocumentQuery }[] = [
   { name: "ne with one value on an array field", query: { tags: q.ne("hot") } },
   { name: "has every value of a list", query: { tags: q.has(["cold", "new"]) } },
   { name: "has every value of an empty list", query: { tags: q.has([]) } },
+  { name: "an object as it was written", query: { place: { floor: 2, inside: true, city: "Seoul" } } },
+  { name: "an object with its keys in another order", query: { place: { city: "Seoul", inside: true, floor: 2 } } },
+  { name: "eq with an object in another order", query: { place: q.eq({ city: "Seoul", floor: 2, inside: true }) } },
+  { name: "a part of an object", query: { place: { city: "Seoul" } } },
+  { name: "ne with an object in another order", query: { place: q.ne({ city: "Seoul", floor: 2, inside: true }) } },
+  { name: "a number is no boolean inside an object", query: { place: { city: "Busan", floor: 1, inside: 0 } } },
+  { name: "oneOf objects", query: { place: q.oneOf([{ inside: false, floor: 1, city: "Busan" }, { city: "x" }]) } },
+  { name: "oneOf one object", query: { place: q.oneOf([{ inside: false, floor: 1, city: "Busan" }]) } },
+  { name: "notOneOf objects", query: { place: q.notOneOf([{ inside: false, floor: 1, city: "Busan" }]) } },
+  { name: "has an object", query: { places: { inside: false, floor: 1, city: "Busan" } } },
+  { name: "has an object as it was written", query: { places: { city: "Busan", floor: 1, inside: false } } },
+  { name: "has a part of an object", query: { places: q.has({ city: "Busan" }) } },
+  { name: "has a list of objects", query: { places: q.has([{ inside: false, floor: 1, city: "Busan" }]) } },
+  { name: "has a list with a part of an object", query: { places: q.has([{ city: "Busan" }]) } },
+  { name: "oneOf on a list of objects", query: { places: q.oneOf([{ inside: false, floor: 1, city: "Busan" }]) } },
+  { name: "notOneOf on a list of objects", query: { places: q.notOneOf([{ inside: true, floor: 2, city: "Seoul" }]) } },
+  { name: "a whole list of objects", query: { places: q.eq([{ inside: false, floor: 1, city: "Busan" }]) } },
+  { name: "a map in another order", query: { labels: { a: "1", b: "2" } } },
+  {
+    name: "a map given as a Map",
+    query: {
+      labels: new Map([
+        ["a", "1"],
+        ["b", "2"],
+      ]) as unknown as Record<string, string>,
+    },
+  },
   { name: "contains", query: { note: q.contains("hello") } },
   { name: "contains folds ASCII only", query: { note: q.contains("é") } },
   { name: "contains takes % as text", query: { note: q.contains("%") } },

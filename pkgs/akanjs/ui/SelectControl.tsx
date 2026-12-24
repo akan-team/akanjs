@@ -66,7 +66,13 @@ export const SelectControl = <T,>({
   // Off the whole list, not the filtered one: typing a search must not blank out what is selected.
   const labelOf = (v: T) => labeledOptions.find((option) => option.value === v)?.label ?? String(v);
   const selectedLabel = (v: T) => (renderSelected ? renderSelected(v) : labelOf(v));
-  const activeId = isOpen && activeIdx >= 0 ? `${listId}-${activeIdx}` : undefined;
+  const combobox = {
+    role: "combobox",
+    "aria-haspopup": "listbox",
+    "aria-expanded": isOpen,
+    "aria-controls": listId,
+    "aria-activedescendant": isOpen && activeIdx >= 0 ? `${listId}-${activeIdx}` : undefined,
+  } as const;
   // The button pressed goes away with what it removed, so focus moves to the field. A tap leaves a search box alone:
   // focus there brings a phone's keyboard up.
   const run = (e: MouseEvent<HTMLButtonElement>, action: () => void) => {
@@ -80,14 +86,9 @@ export const SelectControl = <T,>({
     // The clear button is drawn over the box but stands beside it: a combobox reads out all it holds as its value.
     <div className="flex items-center">
       <div
-        {...naming}
+        {...(searchable ? null : { ...naming, ...combobox, "aria-disabled": disabled })}
         ref={fieldRef}
-        role="combobox"
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-        aria-controls={listId}
-        aria-disabled={disabled}
-        aria-activedescendant={searchable ? undefined : activeId}
+        data-dropdown-keep-open
         tabIndex={disabled || searchable ? -1 : 0}
         data-open={isOpen}
         className={cn(
@@ -137,12 +138,10 @@ export const SelectControl = <T,>({
           {searchable ? (
             <input
               {...naming}
+              {...combobox}
               type="text"
               aria-describedby={joinIds(hasSelection && valueId, naming["aria-describedby"])}
               aria-autocomplete="list"
-              aria-haspopup="listbox"
-              aria-controls={listId}
-              aria-activedescendant={activeId}
               disabled={disabled}
               className="w-full flex-1 border-none bg-transparent shadow-none outline-none focus:border-none focus:shadow-none focus:outline-none"
               placeholder={hasSelection ? "" : placeholder}

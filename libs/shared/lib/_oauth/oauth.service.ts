@@ -35,17 +35,18 @@ import {
   OAuthRevocation,
   OAuthToken,
 } from "akanjs/server";
-import { serve } from "akanjs/service";
+import { RateLimit, serve } from "akanjs/service";
 
 import * as cnst from "../cnst";
 import { Err } from "../dict";
 import type * as srv from "../srv";
 
-export class OauthService extends serve("oauth" as const, ({ use, service, memory }) => ({
+export class OauthService extends serve("oauth" as const, ({ use, service, plug, memory }) => ({
   securityService: service<srv.util.SecurityService>(),
   userService: service<srv.UserService>(),
   adminService: service<srv.AdminService>(),
   oauthOption: use<ResolvedOAuthOptions>(),
+  rateLimit: plug(RateLimit),
   clients: memory(Map, { of: cnst.OauthClient }),
   requests: memory(Map, { of: cnst.OauthRequest }),
   grants: memory(Map, { of: cnst.OauthGrant }),
@@ -57,6 +58,8 @@ export class OauthService extends serve("oauth" as const, ({ use, service, memor
   readonly requestMinutes = 10;
   readonly clientDays = 90;
   readonly registrationsPerHour = 20;
+  readonly unheldPerMinute = 120;
+  readonly triesPerHeldToken = 10;
 
   override onInit() {
     RevokedSessions.use(
@@ -222,11 +225,18 @@ export class OauthService extends serve("oauth" as const, ({ use, service, memor
     });
   }
 
-  async exchange(req: Request): Promise<Response> {
+  async exchange(req: Request, ip: string | null = null): Promise<Response> {
     if (!this.oauthOption.enabled) return this.disabled();
     const parsed = await OAuthToken.parse(req);
     if (!parsed.ok) return parsed.response;
     const { params } = parsed;
+    const presented = params.grantType === "authorization_code" ? params.code : params.refreshToken;
+    const held =
+      params.grantType === "authorization_code"
+        ? await this.grants.get(hashToken(presented))
+        : await this.refreshSessionOf(presented);
+    const refusal = await this.refuseGuess(presented, held?.clientId, params.client.clientId, ip);
+    if (refusal) return refusal;
     this.logger.debug(`OAuth token request grant_type=${params.grantType} client_id=${params.client.clientId ?? "-"}`);
     if (!params.client.clientId)
       return OAuthErrors.token("invalid_client", "The request names no client_id.", params.client);
@@ -245,17 +255,19 @@ export class OauthService extends serve("oauth" as const, ({ use, service, memor
    * token or an access token both name one grant, and revoking the grant is what "revoke" means here: the refresh
    * lineage is closed and the lineage id is denylisted for as long as an access token minted from it can still be valid.
    */
-  async revoke(req: Request): Promise<Response> {
+  async revoke(req: Request, ip: string | null = null): Promise<Response> {
     if (!this.oauthOption.enabled) return this.disabled();
     const parsed = await OAuthRevocation.parse(req);
     if (!parsed.ok) return parsed.response;
     const { params } = parsed;
+    const lineage = await this.lineageOf(params.token);
+    const refusal = await this.refuseGuess(params.token, lineage?.clientId, params.client.clientId, ip);
+    if (refusal) return refusal;
     if (!params.client.clientId)
       return OAuthErrors.token("invalid_client", "The request names no client_id.", params.client);
     const client = await this.resolveClient(params.client.clientId);
     if (!client || !OAuthToken.authenticate(client, params.client, hashToken))
       return OAuthErrors.token("invalid_client", "Unknown client or wrong client credential.", params.client);
-    const lineage = await this.lineageOf(params.token);
     if (lineage && lineage.clientId === client.clientId) {
       await this.revokeLineage(lineage);
       this.logger.info(`OAuth client ${client.clientId} revoked its grant for ${lineage.subject}:${lineage.subjectId}`);
@@ -308,12 +320,49 @@ export class OauthService extends serve("oauth" as const, ({ use, service, memor
     return !!(await this.revokedSessions.get(sessionId));
   }
 
+  /**
+   * Counts a token its client holds on that token, so trying client secrets with it ends, and any other on the address
+   * it came from. A client that behaves is never refused for a stranger behind the same proxy, and since a token of
+   * another client counts as one nobody holds, a refusal tells no caller which tokens exist.
+   */
+  private async refuseGuess(
+    presented: string,
+    holder: string | undefined,
+    clientId: string | undefined,
+    ip: string | null,
+  ): Promise<Response | null> {
+    const isHeld = !!holder && holder === clientId;
+    const verdict = isHeld
+      ? await this.rateLimit.consume(`oauth:held:${hashToken(presented)}`, {
+          calls: this.triesPerHeldToken,
+          windowMs: 60_000,
+        })
+      : await this.rateLimit.consume(`oauth:unheld:${ip ? addressBlockOf(ip) : "unknown"}`, {
+          calls: ip ? this.unheldPerMinute : this.unheldPerMinute * 5,
+          windowMs: 60_000,
+        });
+    if (verdict.ok) return null;
+    return Response.json(
+      { error: "too_many_requests", error_description: "Too many token requests that failed. Try again later." },
+      {
+        status: 429,
+        headers: { ...OAuthErrors.noStore, "retry-after": String(Math.max(1, Math.ceil(verdict.retryAfterMs / 1000))) },
+      },
+    );
+  }
+
+  private async refreshSessionOf(token: string): Promise<RefreshSession | null> {
+    const hash = hashToken(token);
+    return (
+      (await getRefreshSession(this.userService.userModel.userCache, hash)) ??
+      (await getRefreshSession(this.adminService.adminModel.adminCache, hash)) ??
+      null
+    );
+  }
+
   /** A refresh token is found by its hash in either subject's cache; an access token only with this app's signature. */
   private async lineageOf(token: string): Promise<OauthLineage | null> {
-    const hash = hashToken(token);
-    const refresh =
-      (await getRefreshSession(this.userService.userModel.userCache, hash)) ??
-      (await getRefreshSession(this.adminService.adminModel.adminCache, hash));
+    const refresh = await this.refreshSessionOf(token);
     if (refresh) return refresh;
     const claims = await this.securityService.verify<OauthAccessClaims>(token).catch(() => null);
     return oauthLineageOfAccessClaims(claims);

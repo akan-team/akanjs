@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
+import { TestTempDir } from "@akanjs/cli/application/testTempDir";
 
 /**
  * Runs the database-mode conformance suites against the backends in `compose.yaml`.
@@ -53,11 +54,7 @@ class ConformanceRun {
         const env = await this.#envFor(rowName);
         results.push({
           name: `framework suites (${rowName})`,
-          exitCode: await this.#spawn(
-            ["bun", "test", "--isolate", ...ConformanceRun.#frameworkSuites],
-            env,
-            "pkgs/akanjs",
-          ),
+          exitCode: await this.#frameworkSuite(env),
           gating: true,
         });
         if (!this.#withLibs || rowName !== "latest") continue;
@@ -88,6 +85,15 @@ class ConformanceRun {
       for (const failure of beyondSingle) console.info(`      fails only here: ${failure}`);
     }
     return results.some(({ exitCode, gating }) => gating && exitCode !== 0) ? 1 : 0;
+  }
+
+  async #frameworkSuite(env: Record<string, string>) {
+    let exitCode = 1;
+    await TestTempDir.use(async (temp) => {
+      const command = ["bun", "test", "--isolate", ...ConformanceRun.#frameworkSuites];
+      exitCode = await this.#spawn(command, { ...env, ...temp }, "pkgs/akanjs");
+    });
+    return exitCode;
   }
 
   async #libSuite(lib: string, mode: "single" | "multiple" | "cluster", env: Record<string, string>) {
@@ -160,7 +166,7 @@ class ConformanceRun {
     if ((await this.#spawn(["bun", "run", "buildAkan"], {})) !== 0) throw new Error("bun run buildAkan failed");
   }
 
-  async #spawn(command: string[], env: Record<string, string>, cwd = "") {
+  async #spawn(command: string[], env: NodeJS.ProcessEnv, cwd = "") {
     const proc = Bun.spawn(command, {
       cwd: path.join(ConformanceRun.#root, cwd),
       env: { ...process.env, ...env },

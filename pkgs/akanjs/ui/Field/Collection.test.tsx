@@ -11,7 +11,8 @@ let Modal: typeof import("../Modal").Modal;
 beforeAll(async () => {
   setTestEnv("collectiontest");
   const { registerClientRuntime } = await import("akanjs/client");
-  registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l: (key: string) => key }) } as never);
+  const l = Object.assign((key: string) => key, { trans: ({ en }: { en: string }) => en });
+  registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }) } as never);
   ({ List, Tags } = await import("./Collection"));
   ({ ToggleSelect } = await import("../ToggleSelect"));
   ({ Modal } = await import("../Modal"));

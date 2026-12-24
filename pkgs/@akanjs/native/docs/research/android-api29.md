@@ -19,7 +19,7 @@ Line numbers are the ones I read. Files that were not modified (such as `AkanNat
 
 **Legend**
 - **[K]** means from knowledge (for example AndroidX internals or Chromium versions), not verified in the reference clones or the SDK sources.
-- `ref:` paths are relative to `/Users/kangminseon/github/study/`.
+- `ref:` paths are relative to the folder that holds the reference clones.
 
 ---
 

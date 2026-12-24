@@ -82,6 +82,42 @@ test("an index declared for one of the sorts ends with the id as well, and any o
   ]);
 });
 
+class ParentInput extends via((f) => ({ name: f(String) })) {}
+class ParentObject extends via(ParentInput, () => ({})) {}
+class LightParent extends via(ParentObject, ["name"] as const, () => ({})) {}
+
+const childSchemaOf = (
+  declare: (schema: DocumentSchema) => void,
+  sort: Record<string, Record<string, 1 | -1>> = {},
+) => {
+  class ChildInput extends via((f) => ({
+    title: f(String),
+    team: f(LightParent, { cascade: "removeWith" }),
+  })) {}
+  class ChildObject extends via(ChildInput, () => ({})) {}
+  class ChildLight extends via(ChildObject, ["title"] as const, () => ({})) {}
+  class ChildFull extends via(ChildObject, ChildLight, () => ({})) {}
+  class ChildInsight extends via(ChildFull, () => ({})) {}
+  class ChildFilter extends from(ChildFull, () => ({ query: {}, sort })) {}
+  const model = { _onSchema: declare, _libsOnSchema: () => undefined };
+  const constant = { full: ChildFull } as unknown as Parameters<typeof modelSchemaOf>[0];
+  return modelSchemaOf(constant, { model, filter: ChildFilter } as unknown as Parameters<typeof modelSchemaOf>[1]);
+};
+
+test("the index that finds a removed parent's rows is made only where none begins with it", () => {
+  const isMade = (declare: (schema: DocumentSchema) => void, sort?: Record<string, Record<string, 1 | -1>>) =>
+    childSchemaOf(declare, sort).indexes.some(({ fields }) => Object.keys(fields).join(" ") === "removedAt team");
+
+  expect(isMade(() => undefined)).toBe(true);
+  expect(isMade((schema) => schema.index({ removedAt: 1, team: 1, createdAt: -1 }))).toBe(false);
+  expect(isMade((schema) => schema.index({ removedAt: 1, team: 1, title: 1 }, { unique: true }))).toBe(false);
+  expect(isMade(() => undefined, { byTeam: { team: 1 } })).toBe(false);
+
+  expect(isMade((schema) => schema.index({ team: 1, createdAt: -1 }))).toBe(true);
+  expect(isMade((schema) => schema.index({ removedAt: 1, title: 1, team: 1 }))).toBe(true);
+  expect(isMade((schema) => schema.index({ removedAt: 1, team: 1, title: 1 }, { where: { title: "a" } }))).toBe(true);
+});
+
 const describeDriver = (kind: SqlDriverKind) => {
   describe(`the index of a sort (${kind})`, () => {
     let driver: SqlDriver;

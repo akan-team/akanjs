@@ -16,7 +16,7 @@ paths:
   security-relevant behaviour gets a real suite.
 - Run `bun run akan test <pkg> [files]` from the root (`files`: its own tests, space- or comma-separated, from the target or the root).
   Nothing else runs a signal test, or removes what tests leave in the temp folder. Plain `bun test` shares one global
-  object across files and fails dozens of tests from that pollution (`bunfig.toml` `[test] isolate` is not honored as
+  object across files and fails dozens of tests (`bunfig.toml` `[test] isolate` is not honored as
   of Bun 1.5.0); from the repo root it breaks subprocess stdio pipes.
 - Signal tests split in two: `<model>.signal.spec.ts` holds fixtures on `sampleOf(cnst.XInput)` with explicit
   `Promise<cnst.X>` returns and **no assertions**; `<model>.signal.test.ts` holds `describe("<Model> Signal")`,
@@ -33,18 +33,19 @@ paths:
 - What all of an app's signal tests need goes in `srvkit/signalTest.spec.ts`, which runs before each file.
 - A test with no test server whose code reads `getEnv()` (an adapter's send step) calls `configureTestEnv()` from
   `akanjs/test` atop the file; build the adapter as `Object.assign(new XApi(), { <injected>: … })`.
-- Wait on a state with `until(read, timeoutMs?)` from `akanjs/test`, never a local loop: it resolves with `read`'s
-  first value other than `undefined`, `null` or `false`.
+- Never sleep: `until(read, timeoutMs?)` from `akanjs/test` resolves with `read`'s first value other than `undefined`,
+  `null` or `false`; `joined((policy) => fetch.subscribeX(room, onData, policy))` once a publish is heard.
+  `configureSignalTest({ holdJobs: true })` holds the jobs on a clock.
 - Signal tests are sandboxed (stand-in secrets, outside hosts refused): stub a provider's `fetch` with
   `stubOutbound(host, reply)`, read `outboundCalls()`; `--live` only by hand.
-- Reach a live service with `getLiveService<XService>("x")` (an `import type`) and run a job once with
-  `runInternal("x", "<job>")` from `akanjs/test`, never a prototype swap.
+- Reach a live service with `getLiveService<XService>("x")` (`import type`) and run a job with
+  `runInternal("x", "<job>")`, never a prototype swap.
 - Delete an export only tests reference together with its test (`akan quality scan` reports
   `akan.global.test-only-export` in an app's `common/`, `webkit/`, `srvkit/`, `ui/`).
 - Import `UserAgent` / `AdminAgent` from `lib/user/user.signal.spec.ts`, the one place agent types are re-typed.
 
 **Verify endpoints with signal tests, not raw HTTP.** The canonical way to check a query/mutation/slice
 contract is an in-memory signal test (`<model>.signal.test.ts`), using the test fetch harness
-(`getOrSetupSignalTestFetch`) — it is fast, needs no running server, and exercises `fetch.*`, `view/edit/merge<Model>`,
+(`getOrSetupSignalTestFetch`) — it needs no running server and exercises `fetch.*`, `view/edit/merge<Model>`,
 and slice `init`/`list`/`insight` directly. Prefer it over `curl`: the dev gateway locale-prefixes routes (`/en/...`),
 so hand-rolled HTTP calls against a raw path can redirect unexpectedly. See `akan test <app>`.

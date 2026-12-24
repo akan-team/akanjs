@@ -32,7 +32,7 @@ export interface SignalTestContext<Fetch = FetchProxy> {
 
 export type SignalTestOptions = Pick<
   TestServerOptions,
-  "storage" | "workerId" | "port" | "serverMode" | "enableModules"
+  "storage" | "workerId" | "port" | "serverMode" | "enableModules" | "holdJobs"
 > & {
   /** Server options laid over the target's testing env. */
   env?: Record<string, unknown>;

@@ -20,6 +20,7 @@ import {
   type RuntimeSourceFile,
   type RuntimeVerbGuards,
 } from "./runtimeModuleFacts";
+import type { UnreadSignalName } from "./unreadSignalNames";
 
 export const runtimeFamilies = [
   "st.do",
@@ -168,6 +169,10 @@ export class RuntimeNameTable {
     const uploadOwner = this.#file?.owner;
     if (uploadOwner) this.#add("fetch", "uploadFiles", uploadOwner, uploadOwner, { needs: "descriptor" });
     for (const layer of layers) this.#constants.set(layer.scope, RuntimeNameTable.#constantNamesOf(layer, layers));
+  }
+
+  get unreadSignals(): UnreadSignalName[] {
+    return this.layers.flatMap((layer) => layer.unreadSignals ?? []);
   }
 
   constantOf(scope: string, name: string): RuntimeConstantEntry | null {

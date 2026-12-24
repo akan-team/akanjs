@@ -38,6 +38,17 @@ describe("what a line the build cannot read costs", () => {
     ]);
   });
 
+  test("names a signal file no page can be told the names of before any line it measured", () => {
+    const unread = [{ file: "apps/demo/lib/note/note.signal.ts", line: 7, message: "kept in `list`", fix: "write it" }];
+    const costs = [
+      { file: "apps/demo/ui/Pick.tsx", line: 3, message: "m", routes: ["/a"], bytes: 9 * KB, shared: false },
+    ];
+    expect(RouteRuntimeCosts.warnings({ routes: 3, costs, unread }).map(({ file }) => file)).toEqual([
+      "apps/demo/lib/note/note.signal.ts",
+      "apps/demo/ui/Pick.tsx",
+    ]);
+  });
+
   test("says of a page two lines hold that both have to go", () => {
     const costs = RouteRuntimeCosts.of({
       causes: [note, pick],

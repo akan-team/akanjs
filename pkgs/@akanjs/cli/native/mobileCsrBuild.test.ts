@@ -117,7 +117,7 @@ describe("NativeRunner mobile builds", () => {
     const recorded = {
       AKAN_PUBLIC_ENV: "main",
       AKAN_PUBLIC_REPO_NAME: "softs2",
-      AKAN_PUBLIC_SERVE_DOMAIN: "akamir.com",
+      AKAN_PUBLIC_SERVE_DOMAIN: "acme.example",
     };
     const bundleOf = (publicEnv: Record<string, string>) =>
       JSON.stringify({ schema: 1, web: { hash: "w", files: 1, publicEnv } });

@@ -41,11 +41,11 @@ describe("AppPublicEnv", () => {
   test("--public-env outranks the process and drops its other values, the derived keys aside", () => {
     expect(
       AppPublicEnv.resolve({
-        process: { AKAN_PUBLIC_ENV: "shell", AKAN_PUBLIC_LOG_LEVEL: "shell", AKAN_PUBLIC_APP_NAME: "lu" },
+        process: { AKAN_PUBLIC_ENV: "shell", AKAN_PUBLIC_LOG_LEVEL: "shell", AKAN_PUBLIC_APP_NAME: "shop" },
         pin: { AKAN_PUBLIC_ENV: "pinned" },
         command: { AKAN_PUBLIC_SERVE_DOMAIN: "localhost" },
       }),
-    ).toEqual({ AKAN_PUBLIC_ENV: "pinned", AKAN_PUBLIC_APP_NAME: "lu", AKAN_PUBLIC_SERVE_DOMAIN: "localhost" });
+    ).toEqual({ AKAN_PUBLIC_ENV: "pinned", AKAN_PUBLIC_APP_NAME: "shop", AKAN_PUBLIC_SERVE_DOMAIN: "localhost" });
   });
 
   test("a build drops the ports and the operation mode whichever layer set them", () => {

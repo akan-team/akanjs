@@ -91,6 +91,14 @@ export default page()
         example: 'await until(async () => (await fetch.job(jobId)).status === "done", 30_000)',
       },
       {
+        name: "joined",
+        desc: l.trans({
+          en: "Subscribes to a room and waits until the server accepts it, so the next publish is heard. Returns what leaves it.",
+          ko: "room을 구독하고 서버가 받아들일 때까지 기다립니다. 그 뒤에 publish한 것은 모두 들립니다. room을 나가는 함수를 돌려줍니다.",
+        }),
+        example: "await joined((policy) => fetch.subscribeChat(roomId, onChat, policy))",
+      },
+      {
         name: "getLiveService",
         desc: l.trans({
           en: "The test server's instance of a service by its refName, the one endpoints and jobs reach; import its type with `import type`, so nothing loads before the server boots.",
@@ -175,6 +183,15 @@ export default page()
         desc: l.trans({
           en: 'Modules to mount whatever their `serve()` says with `enabled` or `operationMode`, with the gated modules they depend on. `"@edge"` names every module that lists that mode.',
           ko: '`serve()`의 `enabled`나 `operationMode`와 상관없이 마운트할 모듈입니다. 그 모듈이 의존하는 꺼진 모듈도 함께 마운트합니다. `"@edge"`는 그 모드를 적은 모듈 전부를 가리킵니다.',
+        }),
+      },
+      {
+        key: "holdJobs",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "Keeps cron, interval and timeout jobs from running by themselves; `runInternal` runs one.",
+          ko: "cron·interval·timeout 작업이 저절로 실행되지 않습니다. `runInternal`로 하나씩 실행합니다.",
         }),
       },
       {

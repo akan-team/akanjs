@@ -728,7 +728,7 @@ describe("HMR_CLIENT_SCRIPT client reports", () => {
 
   test("reports a rejection with a plain reason, and names the native shell and mobile target", () => {
     const hmr = createHmrHarness({
-      search: "?csr=true&akanMobileTarget=lu",
+      search: "?csr=true&akanMobileTarget=shop",
       selfOverrides: { __AKAN_HMR_CLIENT__: "csr", __AKAN_NATIVE__: { platform: "ios" } },
     });
     hmr.ws.sendMessage({ type: "hello", buildId: 1 });
@@ -740,7 +740,7 @@ describe("HMR_CLIENT_SCRIPT client reports", () => {
         message: "session expired",
         client: "csr",
         platform: "ios",
-        target: "lu",
+        target: "shop",
       }),
     ]);
   });

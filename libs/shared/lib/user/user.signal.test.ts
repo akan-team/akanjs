@@ -7,7 +7,14 @@ import { dayjs, getApiPrefix } from "akanjs/base";
 import { sessionTokenContract } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { OAuthPkce } from "akanjs/server";
-import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, sample, until } from "akanjs/test";
+import {
+  configureSignalTest,
+  getLiveService,
+  getOrSetupSignalTestFetch,
+  runInternal,
+  sample,
+  until,
+} from "akanjs/test";
 
 import * as cnst from "../cnst";
 import type * as option from "../option";
@@ -16,6 +23,7 @@ import type { fetch as sharedFetch } from "../useServer";
 
 //? The harness sends no mail, but the mail adaptor still refuses a server that names no mailer, as it does deployed.
 configureSignalTest({
+  holdJobs: true,
   env: {
     mailer: { address: "smtp.invalid", auth: { user: "sender@smtp.invalid", pass: "" } },
   } satisfies option.ModulesOptions,
@@ -311,6 +319,17 @@ describe("User Credentials", () => {
     await adminAgent.fetch.restrictUser(userId, "spam", dayjs().subtract(1, "minute"));
     expect((await fetch.signinWithPassword(accountId, password)).jwt).toBeTruthy();
     expect((await fetch.user(userId)).status).toBe("active");
+  });
+
+  it("releases a restriction that has ended although nobody signs in, and only that one", async () => {
+    const endedId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    const runningId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    await adminAgent.fetch.restrictUser(endedId, "spam", dayjs().subtract(1, "minute"));
+    await adminAgent.fetch.restrictUser(runningId, "spam", dayjs().add(1, "day"));
+    expect((await fetch.user(endedId)).status).toBe("restricted");
+    await runInternal("user", "releaseExpiredRestrictions");
+    expect((await fetch.user(endedId)).status).toBe("active");
+    expect((await fetch.user(runningId)).status).toBe("restricted");
   });
 
   it("tells when a member was last here, which the active-user counts read", async () => {

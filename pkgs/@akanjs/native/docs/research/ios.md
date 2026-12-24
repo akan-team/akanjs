@@ -2,7 +2,7 @@
 
 > 작성 2026-09-25 · 대상: [architecture.md](../architecture.md) §3.1·§3.4·§4·§5·§6·§8, [requirements.md](../requirements.md) Q5·SH-*·WV-*·MVP hook 표
 > 환경: macOS 26.6.2 · Xcode 26.5 (17F42) · Swift 6.3.2 · iOS 26.5 시뮬레이터 런타임(23F77) · iPhone 17 Pro 시뮬레이터
-> 프로토타입: `/private/tmp/claude-501/-Users-kangminseon-github-study/a6137b94-0c15-4f44-a151-6d5bde136a1d/scratchpad/proto-ios/` (임시 폴더라 **코드 전체를 §2에 옮겨 두었다**)
+> 프로토타입: `/tmp/proto-ios/` (임시 폴더라 **코드 전체를 §2에 옮겨 두었다**)
 > 표기: **[검증]** 직접 빌드·실행해서 확인 · **[코드]** 참고 저장소 코드를 읽고 확인 · **[추론]** 확인하지 못한 추정
 > 조사 에이전트가 결과를 본문으로 넘겼고, 메인 세션이 이 파일로 옮겼다.
 

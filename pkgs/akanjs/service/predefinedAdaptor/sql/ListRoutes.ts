@@ -10,7 +10,7 @@ import { DeclaredIndexes } from "./DeclaredIndexes";
 import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import type { SqlFrag } from "./types";
-import { encodeSqlValue, inlineParams } from "./values";
+import { encodeSqlValue, holdsObject, inlineParams } from "./values";
 
 /** What a condition leaves of an index on its field: the rows of one value, of each of several, or a stretch. */
 type Hold = "one" | "several" | "stretch";
@@ -194,6 +194,7 @@ export class ListRoutes {
   #holdOf(path: string, { op, value }: DocumentOperatorNode): Hold | null {
     if (this.#compiler.isArrayPath(path)) return null;
     if (op === "empty" || (op === "eq" && value === null)) return "one";
+    if (holdsObject(value)) return null;
     const operands = (op !== "eq" && Array.isArray(value) ? value : [value]).map(encodeSqlValue);
     //? The `+` that keeps a condition off an index also takes the column's INTEGER affinity from it: '5' is then no 5.
     const isComparable = (operand: unknown) =>

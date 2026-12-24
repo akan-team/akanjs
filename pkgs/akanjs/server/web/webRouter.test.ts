@@ -344,15 +344,15 @@ describe("WebRouter sub route host resolution", () => {
   }
 
   test("falls back to a host injected through AKAN_SUB_ROUTE_HOSTS", async () => {
-    await expect(rscBasePathFor({ host: "soft-angelo.try.example.test" })).resolves.toBeNull();
+    await expect(rscBasePathFor({ host: "soft-suite.try.example.test" })).resolves.toBeNull();
     await expect(
-      rscBasePathFor({ host: "soft-angelo.try.example.test" }, { env: "soft=soft-angelo.try.example.test" }),
+      rscBasePathFor({ host: "soft-suite.try.example.test" }, { env: "soft=soft-suite.try.example.test" }),
     ).resolves.toBe("soft");
   });
 
   test("keeps matching the hosts baked into the artifact", async () => {
     await expect(
-      rscBasePathFor({ host: "soft.example.test" }, { env: "soft=soft-angelo.try.example.test" }),
+      rscBasePathFor({ host: "soft.example.test" }, { env: "soft=soft-suite.try.example.test" }),
     ).resolves.toBe("soft");
   });
 
@@ -869,7 +869,7 @@ describe("WebRouter deep link associations", () => {
       },
       {
         targetName: "admin",
-        iosAppId: "com.puffinplanet.admin",
+        iosAppId: "com.acme.admin",
         androidAppId: "com.minimal.admin",
         domains: ["minimal.app"],
         iosTeamId: "ADMINTEAM",
@@ -900,7 +900,7 @@ describe("WebRouter deep link associations", () => {
         apps: [],
         details: [
           { appIDs: ["TEAMID.com.minimal.app"], components: [{ "/": "/*" }] },
-          { appIDs: ["ADMINTEAM.com.puffinplanet.admin"], components: [{ "/": "/*" }] },
+          { appIDs: ["ADMINTEAM.com.acme.admin"], components: [{ "/": "/*" }] },
         ],
       },
     });
@@ -910,7 +910,7 @@ describe("WebRouter deep link associations", () => {
     const association = await requestAppSiteAssociation("debug");
     expect(association.applinks.details.map((detail) => detail.appIDs)).toEqual([
       ["TEAMID.com.minimal.app", "TEAMID.com.minimal.app.debug"],
-      ["ADMINTEAM.com.puffinplanet.admin", "ADMINTEAM.com.puffinplanet.admin.debug"],
+      ["ADMINTEAM.com.acme.admin", "ADMINTEAM.com.acme.admin.debug"],
     ]);
   });
 

@@ -29,6 +29,15 @@ const completeForSort = (index: DocumentIndexDescriptor, sortFields: [string, 1 
   if (sortFields.every(([key], idx) => tail[idx] === key)) index.fields = { ...index.fields, id: direction };
 };
 
+const beginsWith = ({ fields, where }: DocumentIndexDescriptor, keys: string[]) => {
+  const columns = Object.entries(fields);
+  return (
+    !where &&
+    columns.every(([, order]) => Math.abs(Number(order)) === 1) &&
+    keys.every((key, idx) => columns[idx]?.[0] === key)
+  );
+};
+
 export const modelSchemaOf = (constant: ConstantModel, database: DatabaseModel): DocumentSchema => {
   const schema = new DocumentSchema();
   database.model._onSchema(schema as any);
@@ -48,13 +57,12 @@ export const modelSchemaOf = (constant: ConstantModel, database: DatabaseModel):
     indexedSortFieldKeys.add(key);
     schema.index(fields);
   }
-  // Non-base fields live in the `_doc` JSON column: without this index every cascade lookup is a table scan.
-  for (const path of constant.full.cascade.removeWith.values()) {
-    const fields = path.typeKey ? { removedAt: 1, [path.typeKey]: 1, [path.key]: 1 } : { removedAt: 1, [path.key]: 1 };
-    const key = Object.keys(fields).join(",");
-    if (indexedSortFieldKeys.has(key)) continue;
-    indexedSortFieldKeys.add(key);
-    schema.index(fields as { [key: string]: 1 | -1 });
+  // Non-base fields live in the `_doc` JSON column: without this index every cascade lookup is a table scan. One short of
+  // `removedAt` does not stand for it: a removal of many rows would read again, batch by batch, those it has removed.
+  for (const { typeKey, key } of constant.full.cascade.removeWith.values()) {
+    const keys = ["removedAt", ...(typeKey ? [typeKey] : []), key];
+    if (schema.indexes.some((index) => beginsWith(index, keys))) continue;
+    schema.index(Object.fromEntries(keys.map((path) => [path, 1] as const)));
   }
   return schema;
 };

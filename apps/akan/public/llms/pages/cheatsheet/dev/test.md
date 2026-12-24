@@ -72,6 +72,8 @@ akanjs/test helper
 
 - until: Polls a read until it returns something other than `undefined`, `null` or `false`, and returns that value; it fails after `timeoutMs` (5,000 by default). — Example: `await until(async () => (await fetch.job(jobId)).status === "done", 30_000)`
 
+- joined: Subscribes to a room and waits until the server accepts it, so the next publish is heard. Returns what leaves it. — Example: `await joined((policy) => fetch.subscribeChat(roomId, onChat, policy))`
+
 - getLiveService: The test server's instance of a service by its refName, the one endpoints and jobs reach; import its type with `import type`, so nothing loads before the server boots. — Example: `await getLiveService<TaskService>("task").countStale()`
 
 - runInternal: Runs one cron, interval, timeout, init or destroy job of a module's internal now and resolves once it is done, whatever its `serverMode` or `operationMode`. — Example: `await runInternal("task", "expireStale")`
@@ -127,6 +129,8 @@ For that, each transaction first copies the database, about 0.02 ms at test size
 - port (number, default 24080 + worker id): The port the test server listens on; 1,000 higher when another process holds it.
 
 - enableModules (string[], default []): Modules to mount whatever their `serve()` says with `enabled` or `operationMode`, with the gated modules they depend on. `"@edge"` names every module that lists that mode.
+
+- holdJobs (boolean, default false): Keeps cron, interval and timeout jobs from running by themselves; `runInternal` runs one.
 
 - env (Record<string, unknown>, default {}): Server options laid over `env.server.testing.ts`, kept as written: what this file needs and that env does not name.
 

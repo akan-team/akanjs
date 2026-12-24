@@ -60,6 +60,7 @@ export class RouteRuntimeTrials<Entries> {
     const perModule = this.#perModuleIn(built);
     const causes = built.runtime.decided?.causes() ?? [];
     const costs = perModule.length < routes.size ? await this.#costsOf(built) : [];
+    const { unreadSignals } = built.runtime.table;
     return {
       ...built,
       report: {
@@ -70,6 +71,7 @@ export class RouteRuntimeTrials<Entries> {
         refused,
         causes,
         ...(costs.length ? { costs } : {}),
+        ...(unreadSignals.length ? { unread: unreadSignals } : {}),
       },
     };
   }

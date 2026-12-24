@@ -231,7 +231,7 @@ export interface SerializedSignal {
   crud?: SerializedSignalMcp;
   /** Which generated CRUD verbs a person-only guard protects, by the same verb map; only the `false` keys travel. */
   agents?: SerializedSignalMcp;
-  /** The app or lib that registered the signal, first registrant first: an app extending a lib module reads `["shared", "sceny"]`. */
+  /** The app or lib that registered the signal, first registrant first: an app extending a lib module reads `["shared", "shop"]`. */
   origin?: string[];
 }
 

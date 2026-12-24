@@ -96,6 +96,8 @@ this is the full contract behind them.
   databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or
   sort. One list of plain values or ids per index, never `unique`, and no list of embedded documents. Each element is an
   entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
+- **An object in a filter is the whole object.** `{ place: { city, floor } }` and `q.has({ … })` match one with those
+  keys and values and no other, in any key order, and read no index on SQLite: for a part, name it (`"place.city"`).
 - **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
   key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
   or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
