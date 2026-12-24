@@ -1,5 +1,4 @@
 "use client";
-import { cn } from "akanjs/client";
 import { actionTagOf } from "akanjs/store";
 import { Field as AkanField } from "akanjs/ui";
 import { type ComponentProps, memo, useMemo } from "react";
@@ -44,8 +43,14 @@ const Rich = memo(
     const agentAction = agentName ?? actionTagOf(onChange)?.action ?? null;
     const sliceUpload = useMemo(() => sliceUploadOf(slice), [slice]);
     return (
-      <div className={cn("flex flex-col", className)}>
-        {label ? <AkanField.Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+      <AkanField.Shell
+        className={className}
+        labelClassName={labelClassName}
+        label={label}
+        desc={desc}
+        nullable={nullable}
+        required={!nullable}
+      >
         <Editor.Rich
           value={value}
           placeholder={placeholder}
@@ -70,7 +75,7 @@ const Rich = memo(
           agentBlocks={agentBlocks}
           collab={collab}
         />
-      </div>
+      </AkanField.Shell>
     );
   },
 );

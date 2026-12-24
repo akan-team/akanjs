@@ -2,7 +2,6 @@
 import { type cnst, fetch, msg } from "@libs/shared/client";
 import { untilAnswered } from "@libs/util/common";
 import { Upload } from "@libs/util/ui";
-import { cn } from "akanjs/client";
 import type { ProtoLightFile } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
 import { formUploadOf, useFieldTool, useFileFieldTool } from "akanjs/store";
@@ -66,8 +65,14 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
     formUpload ? formUpload.refresh(updatedFiles) : onChange(updatedFiles[0] ?? value),
   );
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <AkanField.Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <AkanField.Shell
+      group
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <Upload.Image
         className={uploadClassName}
         type="image"
@@ -85,7 +90,7 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
           onChange(null);
         }}
       />
-    </div>
+    </AkanField.Shell>
   );
 };
 
@@ -130,8 +135,14 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
     formUpload ? formUpload.refresh(updatedFiles) : onChange(replaced(value, updatedFiles)),
   );
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <AkanField.Label className={labelClassName} nullable={!minlength} label={label} desc={desc} /> : null}
+    <AkanField.Shell
+      group
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={!minlength}
+    >
       <Upload.Images
         multiple
         fileList={value}
@@ -152,7 +163,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
           onChange([...value, ...(await upload(files))]);
         }}
       />
-    </div>
+    </AkanField.Shell>
   );
 };
 
@@ -191,8 +202,14 @@ export const File = <T extends cnst.LightFile = cnst.File>({
     formUpload ? formUpload.refresh(updatedFiles) : onChange(updatedFiles[0] ?? value),
   );
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <AkanField.Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <AkanField.Shell
+      group
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <Upload.File
         render={render as unknown as (file: ProtoLightFile) => ReactNode}
         uploadClassName={uploadClassName}
@@ -208,7 +225,7 @@ export const File = <T extends cnst.LightFile = cnst.File>({
           onChange(uploadedFile ?? null);
         }}
       />
-    </div>
+    </AkanField.Shell>
   );
 };
 
@@ -246,8 +263,14 @@ export const Files = <T extends cnst.LightFile = cnst.File>({
     formUpload ? formUpload.refresh(updatedFiles) : onChange(replaced(value, updatedFiles)),
   );
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <AkanField.Label className={labelClassName} nullable={!minlength} label={label} desc={desc} /> : null}
+    <AkanField.Shell
+      group
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={!minlength}
+    >
       <Upload.FileList
         multiple
         disabled={disabled}
@@ -267,6 +290,6 @@ export const Files = <T extends cnst.LightFile = cnst.File>({
           onChange([...value, ...(await upload(files))]);
         }}
       />
-    </div>
+    </AkanField.Shell>
   );
 };

@@ -9,6 +9,7 @@ import { type cnst, usePage } from "@libs/shared/client";
 import type { EditorContent } from "@libs/shared/common";
 import { cn } from "akanjs/client";
 import type { ProtoFile } from "akanjs/constant";
+import { type ControlNameProps, useControlName } from "akanjs/ui";
 import { lazy, Suspense, useMemo, useState } from "react";
 
 import { createEditorConfig } from "./config";
@@ -40,7 +41,7 @@ import type { UploadPolicy } from "./upload";
 import { EditorUploadProvider } from "./UploadContext";
 import { useEditorUploadHost } from "./uploadHost";
 
-interface EditorProps {
+interface EditorProps extends ControlNameProps {
   className?: string;
   disabled?: boolean;
   value?: unknown;
@@ -112,8 +113,10 @@ export default function Editor({
   placeholder,
   lineHint,
   collab,
+  ...own
 }: EditorProps) {
   const { l } = usePage();
+  const naming = useControlName(own);
   const editable = !disabled;
   const placeholderText = placeholder ?? l("shared.editor-placeholder");
   // The positioned wrapper the floating handle/target-line portal into.
@@ -190,6 +193,8 @@ export default function Editor({
             <RichTextPlugin
               contentEditable={
                 <ContentEditable
+                  {...naming}
+                  aria-multiline
                   // flow-root 는 첫 문단의 위 여백이 바깥으로 빠져나가지 못하게 가둔다 — 그래야 그 여백이
                   // 감싸는 상자가 BFC 인지(overflow, flex 항목)에 따라 달라지지 않고, 플레이스홀더가 같은 값을 쓸 수 있다.
                   className={cn(

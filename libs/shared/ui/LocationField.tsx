@@ -3,7 +3,7 @@ import { cnst, Err, usePage } from "@libs/shared/client";
 import { type GoogleProps, inputRecipe, MapView } from "@libs/util/ui";
 import { cn } from "akanjs/client";
 import { useFieldTool } from "akanjs/store";
-import { Field as AkanField, Modal } from "akanjs/ui";
+import { Field as AkanField, Modal, useControlName } from "akanjs/ui";
 import { lazy } from "akanjs/webkit";
 import { useCallback, useState } from "react";
 import { AiTwotoneEnvironment } from "react-icons/ai";
@@ -38,8 +38,14 @@ export const Coordinate = ({
 }: CoordinateProps) => {
   useFieldTool(onChange, { disabled });
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <AkanField.Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <AkanField.Shell
+      group
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       {mapKey ? (
         <MapView.Google
           mapKey={mapKey}
@@ -73,7 +79,30 @@ export const Coordinate = ({
           ) : null}
         </MapView.PigeonMap>
       )}
-    </div>
+    </AkanField.Shell>
+  );
+};
+
+interface AddressBoxProps {
+  address: string | null;
+  onOpen: () => void;
+}
+const AddressBox = ({ address, onOpen }: AddressBoxProps) => {
+  const naming = useControlName({});
+  return (
+    <input
+      {...naming}
+      readOnly
+      aria-haspopup="dialog"
+      value={address ?? ""}
+      className={inputRecipe({}, "w-96")}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        onOpen();
+      }}
+    />
   );
 };
 
@@ -127,16 +156,21 @@ export const Postcode = ({
   }, []);
   return (
     <>
-      <div className={cn("flex flex-col", className)}>
-        {label ? <AkanField.Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
-        <input
-          value={address ?? ""}
-          className={inputRecipe({}, "w-96")}
-          onClick={() => {
+      <AkanField.Shell
+        className={className}
+        labelClassName={labelClassName}
+        label={label}
+        desc={desc}
+        nullable={nullable}
+        required={!nullable}
+      >
+        <AddressBox
+          address={address}
+          onOpen={() => {
             setPostModalOpen(true);
           }}
         />
-      </div>
+      </AkanField.Shell>
       <Modal
         open={postModalOpen}
         onCancel={() => {
