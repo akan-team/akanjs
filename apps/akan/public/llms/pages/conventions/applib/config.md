@@ -328,7 +328,7 @@ A barrel is an index file that re-exports many files. When code imports `X` from
 
 Already included
 
-- akanjs/webkit, akanjs/common, akanjs/ui, akanjs/server: The framework facets.
+- akanjs/webkit, akanjs/common, akanjs/ui, akanjs/server, akanjs/client/native: The framework facets.
 
 - @apps/<app>/{ui,webkit,common,client,server}: This app's own facets.
 

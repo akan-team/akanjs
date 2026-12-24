@@ -1909,7 +1909,7 @@ export default config;`}
               type={l.trans({ en: "Already included", ko: "기본 포함" })}
               items={[
                 {
-                  name: ["akanjs/webkit", "akanjs/common", "akanjs/ui", "akanjs/server"],
+                  name: ["akanjs/webkit", "akanjs/common", "akanjs/ui", "akanjs/server", "akanjs/client/native"],
                   desc: l.trans({ en: "The framework facets.", ko: "프레임워크 facet입니다." }),
                 },
                 {
