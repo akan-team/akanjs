@@ -41,6 +41,12 @@ beforeAll(async () => {
 });
 
 const none = () => undefined;
+
+const type = (input: Element, value: string) => {
+  const key = Object.keys(input).find((name) => name.startsWith("__reactProps$")) ?? "";
+  const props = (input as unknown as { [key: string]: { onChange?: (event: unknown) => void } | undefined })[key];
+  act(() => props?.onChange?.({ target: { value } }));
+};
 const shown = (node: ReactNode, check: (root: HTMLElement) => void) => {
   const { container, unmount } = mount(node);
   try {
@@ -243,6 +249,31 @@ describe("Field.Tags with a keyboard", () => {
       const input = byRole("textbox", "Tags");
       expect(document.activeElement).toBe(input);
       pressKey(input, "Escape");
+      expect(document.activeElement).toBe(byRole("button", "New Tag"));
+    });
+  });
+
+  test("a tag typed and left is added, and the focus stays where the person took it", () => {
+    const Form = () => {
+      const [tags, setTags] = useState(["red"]);
+      return (
+        <>
+          <Field.Tags label="tags" value={tags} onChange={setTags} />
+          <Field.Text label="title" value="" onChange={none} />
+        </>
+      );
+    };
+    shown(<Form />, (root) => {
+      pressKey(byRole("button", "New Tag"), "Enter");
+      type(byRole("textbox", "Tags"), "blue");
+      act(() => byRole("textbox", "Title").focus());
+      expect(root.textContent).toContain("blue");
+      expect(document.activeElement).toBe(byRole("textbox", "Title"));
+
+      pressKey(byRole("button", "New Tag"), "Enter");
+      type(byRole("textbox", "Tags"), "green");
+      pressKey(byRole("textbox", "Tags"), "Enter");
+      expect(root.textContent).toContain("green");
       expect(document.activeElement).toBe(byRole("button", "New Tag"));
     });
   });
