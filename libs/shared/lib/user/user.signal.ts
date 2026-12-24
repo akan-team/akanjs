@@ -167,6 +167,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
   setAccountIdInPrepareUser: mutation(Boolean, {
     guards: [SignupHolder],
     mcp: false,
+    rateLimit: { calls: 60 },
     errors: { 400: ["user.error.signupAccountIdNotEmail"] },
   })
     .body("userId", ID)
@@ -176,7 +177,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
       await this.signService.setAccountIdInPrepareUser(userId, accountId);
       return true;
     }),
-  setPasswordInPrepareUser: mutation(Boolean, { guards: [SignupHolder], mcp: false })
+  setPasswordInPrepareUser: mutation(Boolean, { guards: [SignupHolder], mcp: false, rateLimit: { calls: 60 } })
     .body("userId", ID)
     .body("accountId", String)
     .body("password", String)
@@ -251,7 +252,11 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     .exec(async function (userId, emailCode, _signupToken, ip) {
       return await this.signService.verifyEmailInPrepareUser(userId, emailCode, ip);
     }),
-  setPasswordInPrepareUserWithSignToken: mutation(Boolean, { guards: [SignupHolder], mcp: false })
+  setPasswordInPrepareUserWithSignToken: mutation(Boolean, {
+    guards: [SignupHolder],
+    mcp: false,
+    rateLimit: { calls: 60 },
+  })
     .body("userId", ID)
     .body("password", String)
     .body("signToken", String)
@@ -457,7 +462,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
       return true;
     }),
 
-  setNicknameOfPrepareUser: mutation(Boolean, { guards: [SignupHolder], mcp: false })
+  setNicknameOfPrepareUser: mutation(Boolean, { guards: [SignupHolder], mcp: false, rateLimit: { calls: 120 } })
     .body("userId", ID)
     .body("nickname", String)
     .body("signupToken", String)

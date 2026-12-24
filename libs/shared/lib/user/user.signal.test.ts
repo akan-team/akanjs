@@ -1018,6 +1018,17 @@ describe("SSO Sign-up", () => {
     }
   });
 
+  it("lets one draft ask only so often whether an address has an account", async () => {
+    const guesser = fetch.clone() as typeof sharedFetch;
+    const { userId, signupToken } = await guesser.generatePrepareUser(null);
+    const guess = async () => await guesser.setAccountIdInPrepareUser(userId, userSpec.testEmail(), signupToken);
+    //? The budget is a minute's, so the guesses start over once if a new minute began among them.
+    const refusals: string[] = [];
+    for (let guessNum = 0; guessNum < 122 && !refusals.length; guessNum++)
+      await guess().catch((error: unknown) => refusals.push(String(error)));
+    expect(refusals.join()).toContain("base.error.tooManyRequests");
+  });
+
   it("refuses a draft that types another account's SSO id, so the victim's sign-in opens their own draft", async () => {
     const victimAccountId = githubAccountId();
     const attacker = await ssoSignin("github", githubAccountId());
