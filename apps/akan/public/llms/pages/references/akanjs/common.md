@@ -150,7 +150,11 @@ Result
 
 - formatPhone("010-123-45678") — "010-1234-5678"
 
-- formatPhone("01012345678") — "01012345678"
+- formatPhone("01012345678") — "010-1234-5678"
+
+- formatPhone("+82 10-1234-5678") — "010-1234-5678"
+
+- formatPhone("+1 212-555-1234") — "+1 212-555-1234"
 
 - isPhoneNumber("010-1234-5678") — true
 
@@ -160,9 +164,9 @@ Result
 
 - isPhoneNumber("02-1234-5678") — false
 
-**It counts characters, not area codes.** At 10 characters it splits 3-3-4; at 13 it drops the dashes and splits 3-4-4. Any other length, 11 bare digits included, comes back unchanged.
+**It counts digits, not area codes.** 10 digits split 3-3-4, and 11 that start with `0` split 3-4-4, whatever spaces, dots or dashes stood between them. `+82` becomes the first `0`. Anything else, another country's number included, comes back unchanged.
 
-**Why 10 and 13.** One more digit typed after `010-123-4567` makes 13 characters, which re-splits it as `010-1234-5678`.
+**A dash can be deleted.** A number left with one dash, as `010-12345678`, comes back unchanged, so a person can delete past it.
 
 **Seoul's `02` numbers do not fit.** `formatPhone("0212345678")` gives `021-234-5678`, and the dashed `02` form fails `isPhoneNumber`.
 
@@ -216,13 +220,13 @@ Method
 
 A client with shared headers and a timeout, plus a header on one call only:
 
-**Request body.** A plain object is sent as JSON with `Content-Type: application/json`. A string, `FormData`, `URLSearchParams`, `Blob` or `ArrayBuffer` goes as is.
+**Request body.** A plain object is sent as JSON with `Content-Type: application/json`. A string, `FormData`, `URLSearchParams`, `Blob`, bytes (`ArrayBuffer`, `Uint8Array`, `Buffer`) or a `ReadableStream` goes as is.
 
 **Response.** A JSON content type is parsed, and anything else resolves as text. `204` and an empty body resolve `undefined`.
 
 **Failure.** A non-2xx status rejects with a plain `Error` whose message is the response body. In an adapter, catch it, `logger.error` it and return `null`.
 
-**Four verbs only.** There is no `patch`. `options` also takes other `fetch` settings such as `credentials` or `cache`.
+**Four verbs only.** There is no `patch`. `options` also takes other `fetch` settings such as `credentials`, `cache` or `signal`, which ends the request beside `timeout`.
 
 **Calling an Akan server? Use `fetch.*`.** `RestClient` knows nothing of signals, guards or `Err`, so a server `Err` arrives as a plain `Error`.
 
