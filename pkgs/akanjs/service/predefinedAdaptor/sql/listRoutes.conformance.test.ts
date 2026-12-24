@@ -12,6 +12,7 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { ListRoutes } from "./ListRoutes";
 import { MemberReads } from "./members/MemberReads";
 import { QueryScope } from "./QueryScope";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
@@ -198,6 +199,17 @@ const describeDriver = (kind: SqlDriverKind) => {
       }
       const others = await sentQueries(driver, async () => await store.find({ tags: "late" }, latest));
       expect(others.map(({ sql }) => sql).join()).not.toContain("_has_routeRow_tags");
+    });
+
+    test("may be one of the live rows alone, which are all a list reads", () => {
+      const live = new DocumentSchema()
+        .index({ removedAt: 1, createdAt: -1 })
+        .index({ room: 1, createdAt: -1 }, { where: q.empty("removedAt") })
+        .index({ "card.state": 1, dueAt: 1 }, { where: { removedAt: null } });
+      const routes = new ListRoutes(live, store.compiler);
+      const asked = routes.of({ room: "main", "card.state": q.oneOf(states) }, { createdAt: -1 });
+      expect(asked?.walks.map(({ paths }) => [...paths])).toEqual([["room"]]);
+      expect(asked?.narrow.map(({ paths }) => [...paths])).toEqual([["card.state"]]);
     });
 
     if (kind !== "sqlite") return;

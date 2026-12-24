@@ -34,8 +34,10 @@ export class FilterParts {
     return stableJson([path, node.op, encodeSqlValue(node.value) ?? null]);
   }
 
-  /** Whether every row that meets `conjuncts` meets `part`: they name it as well, or ask a value where it asks for any. */
+  /** Whether every live row that meets `conjuncts` meets `part`: they name it, or ask a value where it asks for any. */
   static isMet(part: Condition, conjuncts: Conjunct[]): boolean {
+    const isEmpty = part.node.op === "empty" || (part.node.op === "eq" && part.node.value === null);
+    if (part.path === "removedAt" && isEmpty) return true;
     const isAnyValue = part.node.op === "ne" && part.node.value === null;
     return conjuncts.some((asked) => {
       if (!("path" in asked) || asked.path !== part.path) return false;

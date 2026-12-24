@@ -157,7 +157,7 @@ export class ListRoutes {
     const left: string[] = [];
     for (const part of FilterParts.of(where)) {
       if (!("path" in part) || !FilterParts.isMet(part, conjuncts)) return null;
-      if (columns.includes(part.path)) continue;
+      if (part.path === "removedAt" || columns.includes(part.path)) continue;
       const [asked, ...others] = conjuncts.filter((other) => "path" in other && other.path === part.path);
       const fact = FilterParts.factOf(part);
       left.push(!others.length && "path" in asked && FilterParts.factOf(asked) === fact ? part.path : fact);
