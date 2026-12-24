@@ -122,40 +122,10 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       if (renderedRef.current) renderedRef.current.owned = false;
     };
   }, []);
-  //? A verdict lasts while a layer of its location is on screen. One that lapsed while the page was away, or a key that
-  //? moved on args this layer does not read, is asked in the background: what the layer drew stays until a refusal,
-  //? which moves the router and blanks the layer, or a failure, which shows as a render's would. A refusal that lands
-  //? once the page is off screen, or a kept layout draws another page, blanks nothing: it is asked again when shown.
-  useEffect(() => {
-    const rendered = renderedRef.current;
-    if (!guarded || !guardKey || !mayAsk || !rendered || CsrGuards.asked(guardKey)) return;
-    if (rendered.refusedAt === locationId || rendered.failure) return;
-    CsrGuards.of(guarded).then(
-      (admitted) => {
-        if (admitted || renderedRef.current !== rendered) return;
-        if (!isShown(locationId)) return;
-        renderedRef.current = {
-          ...rendered,
-          result: null,
-          record: null,
-          redirected: true,
-          isEmptied: true,
-          refusedAt: locationId,
-          admittedKey: null,
-        };
-        redraw();
-      },
-      (error: unknown) => {
-        Logger.error(
-          `the guards of ${path} failed: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
-        );
-        if (renderedRef.current !== rendered) return;
-        if (isUnreachable(error)) return line.owe();
-        rendered.failure = { error };
-        redraw();
-      },
-    );
-  }, [guardKey, activity]);
+  useBackgroundVerdict(
+    { guarded, guardKey, activity, locationId, path, isShown, mayAsk },
+    { renderedRef, line, redraw },
+  );
   //? A sync layer draws only props its location's guards let in: new ones at once once they did, so typing into a
   //? URL-bound field never lags behind a check, and the ones it last drew while a new location is checked.
   const isSyncAdmitted = !isAsyncRender && !!guardKey && (isVouchedFor || CsrGuards.admitted(guardKey));
@@ -504,6 +474,58 @@ const useOnScreen = (activity: ReturnType<typeof usePageActivity>, locationId: s
     isShown: (id: string | null) => onScreenRef.current && locationIdRef.current === id,
     isOnScreen: () => onScreenRef.current,
   };
+};
+
+interface GuardedLayer {
+  guarded: LayerRunInput["guarded"];
+  guardKey: string | null;
+  activity: ReturnType<typeof usePageActivity>;
+  locationId: string | null;
+  path: string;
+  isShown: (locationId: string | null) => boolean;
+  mayAsk: boolean;
+}
+interface LayerHold {
+  renderedRef: RefObject<RenderedRoute | null>;
+  line: LineReturn;
+  redraw: () => void;
+}
+//? A verdict lasts while a layer of its location is on screen. One that lapsed while the page was away, or a key that
+//? moved on args this layer does not read, is asked in the background: what the layer drew stays until a refusal,
+//? which moves the router and blanks the layer, or a failure, which shows as a render's would. A refusal that lands
+//? once the page is off screen, or a kept layout draws another page, blanks nothing: it is asked again when shown.
+const useBackgroundVerdict = (layer: GuardedLayer, { renderedRef, line, redraw }: LayerHold) => {
+  const { guarded, guardKey, activity, locationId, path, isShown, mayAsk } = layer;
+  useEffect(() => {
+    const rendered = renderedRef.current;
+    if (!guarded || !guardKey || !mayAsk || !rendered || CsrGuards.asked(guardKey)) return;
+    if (rendered.refusedAt === locationId || rendered.failure) return;
+    CsrGuards.of(guarded).then(
+      (admitted) => {
+        if (admitted || renderedRef.current !== rendered) return;
+        if (!isShown(locationId)) return;
+        renderedRef.current = {
+          ...rendered,
+          result: null,
+          record: null,
+          redirected: true,
+          isEmptied: true,
+          refusedAt: locationId,
+          admittedKey: null,
+        };
+        redraw();
+      },
+      (error: unknown) => {
+        Logger.error(
+          `the guards of ${path} failed: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
+        );
+        if (renderedRef.current !== rendered) return;
+        if (isUnreachable(error)) return line.owe();
+        rendered.failure = { error };
+        redraw();
+      },
+    );
+  }, [guardKey, activity]);
 };
 
 interface DrawnProps {
