@@ -84,6 +84,7 @@ describe("npm-publish workflow", () => {
       Object.entries(jobs).flatMap(([name, job]) => (job.permissions ? [[name, job.permissions]] : [])),
     );
     expect(granted).toEqual({
+      plan: { contents: "read", actions: "read" },
       ci: { contents: "read", actions: "read" },
       publish: { "id-token": "write" },
       tag: { contents: "write" },
@@ -110,7 +111,7 @@ describe("npm-publish workflow", () => {
     expect(source).not.toContain("secrets.");
     expect(
       [...source.matchAll(/\$\{\{\s*([^}]*token[^}]*)\}\}/gi)].map(([, expression]) => expression?.trim()),
-    ).toEqual(["github.token", "github.token", "github.token"]);
+    ).toEqual(["github.token", "github.token", "github.token", "github.token"]);
     expect(source).not.toMatch(/echo[^\n]*(?:GH_TOKEN|NODE_AUTH_TOKEN|NPM_TOKEN)/);
   });
 
@@ -149,6 +150,7 @@ describe("npm-publish workflow", () => {
     expect(planSteps.at(-1)).toMatchObject({
       if: "steps.channel.outputs.channel == 'stable'",
       run: "bun run akan check-release",
+      env: { GH_TOKEN: expression("github.token") },
     });
     expect(planSteps.slice(1).every((step) => step.if === "steps.channel.outputs.channel == 'stable'")).toBe(true);
     const pack = jobs.pack?.steps?.find((step) => step.id === "pack");
