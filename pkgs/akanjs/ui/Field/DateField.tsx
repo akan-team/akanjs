@@ -1,14 +1,13 @@
 "use client";
-import { type Dayjs, dayjs } from "akanjs/base";
+import type { Dayjs } from "akanjs/base";
 import { usePage } from "akanjs/client";
 import { actionTagOf, tagAction, useFieldTool } from "akanjs/store";
-import { type InputHTMLAttributes, type ReactNode, useId } from "react";
+import { type ReactNode, useId } from "react";
 import { agentAttrs } from "../agentAttrs";
-import { FieldPart, useControlName } from "../controlName";
+import { FieldPart } from "../controlName";
+import { NativeDateInput } from "../NativeDateInput";
 import { inputRecipe } from "../recipe";
 import { type FieldNameProps, FieldShell } from "./FieldShell";
-
-const DateInput = (props: InputHTMLAttributes<HTMLInputElement>) => <input {...props} {...useControlName(props)} />;
 
 export interface DateProps<Nullable extends boolean> extends FieldNameProps {
   label?: string;
@@ -20,6 +19,7 @@ export interface DateProps<Nullable extends boolean> extends FieldNameProps {
   max?: Dayjs;
   value: Nullable extends true ? Dayjs | null : Dayjs;
   showTime?: boolean;
+  /** A `nullable` field hands over `null` once it is emptied. */
   onChange: (value: Dayjs) => void;
   dateClassName?: string;
 }
@@ -49,18 +49,20 @@ export const Date = <Nullable extends boolean>({
       nullable={nullable}
       required={!nullable}
     >
-      <DateInput
+      <NativeDateInput
         type={showTime ? "datetime-local" : "date"}
         className={inputRecipe({}, [
           // The native date input reports its own min/max violations through `user-invalid`.
           "user-invalid:border-destructive text-xs outline-none duration-200 focus-within:outline-none focus:outline-none",
           dateClassName,
         ])}
-        min={min ? (showTime ? dayjs(min).format("YYYY-MM-DDTHH:mm") : dayjs(min).format("YYYY-MM-DD")) : undefined}
-        max={max ? (showTime ? dayjs(max).format("YYYY-MM-DDTHH:mm") : dayjs(max).format("YYYY-MM-DD")) : undefined}
-        value={value ? (showTime ? dayjs(value).format("YYYY-MM-DDTHH:mm") : dayjs(value).format("YYYY-MM-DD")) : ""}
-        onChange={(e) => {
-          onChange(dayjs(e.target.value));
+        bounded
+        nullable={nullable}
+        min={min}
+        max={max}
+        value={value}
+        onChange={(date) => {
+          onChange(date as Dayjs);
         }}
       />
     </FieldShell>

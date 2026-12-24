@@ -74,6 +74,26 @@ const tabTo = async (name: string) => {
   return `no ${name}, at ${await focused()}`;
 };
 const state = async () => JSON.parse(await view.evaluate("JSON.stringify(formState())"));
+const shown = async (): Promise<string> => await view.evaluate("document.activeElement.value");
+/** What the field at hand shows and what the form holds of it, after each key. */
+const eachKey = async (field: "due" | "amount", keys: string[]) => {
+  const seen: string[] = [];
+  for (const key of keys) {
+    await press(key);
+    seen.push(`${await shown()} ${(await state())[field]}`);
+  }
+  return seen;
+};
+/** The browser's language decides which part of a date comes first. */
+const toYear = async () => {
+  for (let part = 0; part < 3; part += 1) {
+    await press("ArrowUp");
+    const isYear = (await shown()).startsWith("2027");
+    await press("ArrowDown");
+    if (isYear) return;
+    await press("ArrowRight");
+  }
+};
 
 try {
   await view.navigate(`http://127.0.0.1:${server.port}/`);
@@ -103,8 +123,32 @@ try {
   const to = await tabTo("To");
   await press("ArrowUp");
   const dated = await state();
+  await tabTo("Due");
+  await toYear();
+  const year = await eachKey("due", [..."2031"]);
+  await tabTo("Amount");
+  const number = await eachKey("amount", [..."-1,000", "Enter"]);
+  await press(...Array.from({ length: 5 }, () => "Backspace"));
+  const bound = await eachKey("amount", [..."9000", "Enter"]);
   process.stdout.write(
-    JSON.stringify({ select, option, picked, clear, cleared, chip, unchipped, searched, day, from, to, dated, errors }),
+    JSON.stringify({
+      select,
+      option,
+      picked,
+      clear,
+      cleared,
+      chip,
+      unchipped,
+      searched,
+      day,
+      from,
+      to,
+      dated,
+      year,
+      number,
+      bound,
+      errors,
+    }),
   );
 } finally {
   view.close();
