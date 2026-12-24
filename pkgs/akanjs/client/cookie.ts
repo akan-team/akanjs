@@ -16,7 +16,7 @@ import {
 import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
-import { serverKeyOf } from "./serverOrigin";
+import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
 import { storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
@@ -220,6 +220,13 @@ export const setAuth = ({ jwt }: SetAuthOption = {}) => {
 };
 
 const holdAuth = ({ jwt }: SetAuthOption) => {
+  const kept = holdToken({ jwt });
+  announceAuth();
+  return kept;
+};
+
+/** `setAuth` without its announcement and what it tells other tabs, for a step that has more to change first. */
+export const holdToken = ({ jwt }: SetAuthOption) => {
   const token = jwt ?? "";
   const cookieOnly = !token && serverHoldsSession();
   fetch.setJwt(cookieOnly ? null : token);
@@ -234,7 +241,6 @@ const holdAuth = ({ jwt }: SetAuthOption) => {
   for (const key of retiredAuthTokenKeys()) removeCookie(key);
   void secretStorage.removeItem(legacyAuthTokenKey);
   if (cookieOnly) reopenSocket();
-  announceAuth();
   return kept;
 };
 
@@ -288,6 +294,13 @@ export const initAuth = ({ jwt }: InitAuthOption = {}) => {
 };
 
 const dropAuth = () => {
+  const forgotten = dropToken();
+  announceAuth();
+  return forgotten;
+};
+
+/** `resetAuth` without its announcement and what it tells other tabs. */
+export const dropToken = () => {
   const heldByServer = serverHoldsSession();
   fetch.setJwt(null);
   removeCookie(authTokenKey());
@@ -298,7 +311,6 @@ const dropAuth = () => {
   EarlyReadsSlot.forget(getEnv().appName);
   //? No token was sent over such a socket: its handshake carried the cookie, which `setJwt` has nothing to take back.
   if (heldByServer) reopenSocket();
-  announceAuth();
   return forgotten;
 };
 
@@ -312,7 +324,7 @@ const tabsKey = () => `akan:account:${storedAuthTokenKey()}`;
 
 //? A `storage` event rather than a `BroadcastChannel`, which keeps a page out of the back/forward cache. Told once the
 //? token is stored, since the tab hearing it reads the store.
-const tellTabs = async (stored: Promise<unknown> | null) => {
+export const tellTabs = async (stored: Promise<unknown> | null) => {
   try {
     await stored;
     localStorage.setItem(tabsKey(), "1");

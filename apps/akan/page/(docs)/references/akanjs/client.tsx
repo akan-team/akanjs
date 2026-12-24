@@ -1283,10 +1283,10 @@ export default page()
         }),
       },
       {
-        name: "setServerOrigin(origin, { persist? })",
+        name: "setServerOrigin(origin, { jwt?, href?, persist? })",
         desc: l.trans({
-          en: "Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built for); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Pending requests, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.",
-          ko: "네이티브 CSR 앱이 target의 `allowedServerOrigins`에 있는 서버를 호출하게 합니다(`null`은 빌드가 호출하던 서버). 그 밖의 서버는 `serverOriginRefused`로 거절합니다. `fetch`, socket, `getEnv()`가 따라가고, 진행 중인 요청·room·token은 이전 서버에 남으며 새 서버에 저장해 둔 token이 돌아옵니다. 데이터는 `akan:origin`에서 다시 불러오고, `persist`면 다음 실행도 그 서버에서 시작합니다.",
+          en: "Points a native CSR app at a server in its `allowedServerOrigins` (`null`: its home server), else rejects with `serverOriginRefused`. Open requests end; each server keeps its token. To sign in there, get a session by a call with that `origin`, then switch with its `jwt` (`null` signs out) and the page to open, `href`. `persist` holds for the next launch.",
+          ko: "네이티브 CSR 앱이 target의 `allowedServerOrigins`에 있는 서버를 호출하게 합니다(`null`은 빌드가 호출하던 서버). 그 밖의 서버는 `serverOriginRefused`로 거절합니다. 진행 중인 요청과 room은 끝나고 token은 서버마다 따로 남습니다. 로그인은 호출의 `origin` 옵션으로 세션부터 받은 뒤, 그 token을 `jwt`(`null`은 로그아웃)로, 열 페이지를 `href`로 넘겨 옮깁니다. `persist`면 다음 실행도 그 서버에서 시작합니다.",
         }),
       },
       {

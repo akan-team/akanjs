@@ -1088,6 +1088,8 @@ export declare class ScreenBreakpoint {
 }
 
 export interface SetServerOriginOption {
+    jwt?: null | string;
+    href?: string;
     persist?: boolean;
 }
 

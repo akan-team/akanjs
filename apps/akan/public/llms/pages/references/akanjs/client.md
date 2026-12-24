@@ -634,7 +634,7 @@ These three keep `fetch`, the cookie and client storage holding the same token. 
 
 - resetAuth(): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.
 
-- setServerOrigin(origin, { persist? }): Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built for); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Pending requests, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.
+- setServerOrigin(origin, { jwt?, href?, persist? }): Points a native CSR app at a server in its `allowedServerOrigins` (`null`: its home server), else rejects with `serverOriginRefused`. Open requests end; each server keeps its token. To sign in there, get a session by a call with that `origin`, then switch with its `jwt` (`null` signs out) and the page to open, `href`. `persist` holds for the next launch.
 
 - serverKeyOf(key, origin?): A storage key of the server called now, or of `origin`: the home server's is `key` itself, any other `<key>@<origin>`. Keep your own per-server secrets, a refresh token say, under it.
 
