@@ -2,9 +2,10 @@
 import { cn } from "akanjs/client";
 import { Children, type ReactElement, type ReactNode, useRef } from "react";
 
+import { type ControlNameProps, createOverridableControl } from "./controlName";
 import { createOverridable } from "./UiOverride";
 
-export interface RadioProps {
+export interface RadioProps extends ControlNameProps {
   value: string | number | null;
   className?: string;
   disabled?: boolean;
@@ -12,7 +13,7 @@ export interface RadioProps {
   onChange: (value: string | number | null, idx: number) => void;
 }
 
-const DefaultRadio = ({ value, children, disabled, className, onChange }: RadioProps) => {
+const DefaultRadio = ({ value, children, disabled, className, onChange, ...naming }: RadioProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const items = Children.toArray(children) as ReactElement<{ value: string | number | null }>[];
   // A numeric value falls back to a position only when no child owns it, or two options read as checked.
@@ -26,7 +27,7 @@ const DefaultRadio = ({ value, children, disabled, className, onChange }: RadioP
   };
 
   return (
-    <div className={cn("flex flex-wrap gap-1", className)} ref={ref} role="radiogroup">
+    <div {...naming} className={cn("flex flex-wrap gap-1", className)} ref={ref} role="radiogroup">
       {items.map((child, idx) => {
         const checked = idx === checkedIdx;
         return (
@@ -82,7 +83,7 @@ const DefaultItem = ({ className, children }: ItemProps) => (
   <span className={cn("text-sm", className)}>{children}</span>
 );
 
-const RadioBase = /* @__PURE__ */ createOverridable("Radio", DefaultRadio);
+const RadioBase = /* @__PURE__ */ createOverridableControl("Radio", DefaultRadio);
 
 export const Radio = Object.assign(RadioBase, {
   Item: createOverridable("RadioItem", DefaultItem),

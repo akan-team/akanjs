@@ -3,8 +3,9 @@ import { cn } from "akanjs/client";
 import { useFieldTool } from "akanjs/store";
 import { useState } from "react";
 import { agentAttrs } from "./agentAttrs";
+import { type ControlNameProps, useControlName } from "./controlName";
 
-export interface SwitchProps {
+export interface SwitchProps extends ControlNameProps {
   checked?: boolean;
   defaultChecked?: boolean;
   disabled?: boolean;
@@ -27,14 +28,17 @@ export const Switch = ({
   onChange,
   className,
   variant = "primary",
+  ...own
 }: SwitchProps) => {
   useFieldTool(onChange, { disabled });
+  const naming = useControlName(own);
   const [internal, setInternal] = useState(defaultChecked ?? false);
   const isControlled = checked !== undefined;
   const isChecked = isControlled ? checked : internal;
   const state = isChecked ? "checked" : "unchecked";
   return (
     <button
+      {...naming}
       {...agentAttrs(onChange)}
       type="button"
       role="switch"

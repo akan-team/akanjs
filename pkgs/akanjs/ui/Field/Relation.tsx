@@ -5,7 +5,7 @@ import { useFieldTool, useRelationFieldTool } from "akanjs/store";
 import type { ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { Select } from "../Select";
-import { FieldShell } from "./FieldShell";
+import { type FieldNameProps, FieldShell } from "./FieldShell";
 import { useRelationOptions } from "./useRelationOptions";
 
 interface UnresolvedProps {
@@ -23,7 +23,7 @@ const renderRow = <Light extends { id: string }>(
   return model ? render(model) : <Unresolved id={id} />;
 };
 
-interface RelationProps<Light, Sort> {
+interface RelationProps<Light, Sort> extends FieldNameProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -63,6 +63,7 @@ export const Parent = <Light extends { id: string }, Sort = unknown>({
   sortOption,
   renderOption,
   renderSelected = renderOption,
+  "aria-label": ariaLabel,
 }: ParentProps<Light, Sort>) => {
   const { models, options, optionLabel, listLoading, load, read } = useRelationOptions<Light>({
     slice,
@@ -78,12 +79,14 @@ export const Parent = <Light extends { id: string }, Sort = unknown>({
 
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
       <Select<string | null, false, true>
         nullable={nullable}
@@ -129,6 +132,7 @@ export const ParentId = <Light extends { id: string }, Sort = unknown>({
   sortOption,
   renderOption,
   renderSelected = renderOption,
+  "aria-label": ariaLabel,
 }: ParentIdProps<Light, Sort>) => {
   const { models, options, optionLabel, listLoading, load } = useRelationOptions<Light>({
     slice,
@@ -144,12 +148,14 @@ export const ParentId = <Light extends { id: string }, Sort = unknown>({
 
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
       <Select<string | null, false, true>
         nullable={nullable}
@@ -196,6 +202,7 @@ export const Children = <Light extends { id: string }, Sort = unknown>({
   sortOption,
   renderOption,
   renderSelected = renderOption,
+  "aria-label": ariaLabel,
 }: ChildrenProps<Light, Sort>) => {
   const { models, options, optionLabel, listLoading, load, read } = useRelationOptions<Light>({
     slice,
@@ -211,12 +218,14 @@ export const Children = <Light extends { id: string }, Sort = unknown>({
 
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
       <Select
         nullable={nullable}
@@ -259,6 +268,7 @@ export const ChildrenId = <Light extends { id: string }, Sort = unknown>({
   onSearch,
   sortOption,
   renderOption,
+  "aria-label": ariaLabel,
 }: ChildrenIdProps<Light, Sort>) => {
   const { models, options, listLoading, load } = useRelationOptions<Light>({
     slice,
@@ -274,12 +284,14 @@ export const ChildrenId = <Light extends { id: string }, Sort = unknown>({
 
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
       <Select
         nullable={nullable}

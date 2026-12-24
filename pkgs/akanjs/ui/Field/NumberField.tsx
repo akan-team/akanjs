@@ -3,10 +3,11 @@ import { cn, usePage } from "akanjs/client";
 import { useFieldTool } from "akanjs/store";
 import type { ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
+import { FieldPart } from "../controlName";
 import { Input } from "../Input";
-import { FieldShell } from "./FieldShell";
+import { type FieldNameProps, FieldShell } from "./FieldShell";
 
-export interface NumberProps {
+export interface NumberProps extends FieldNameProps {
   label?: string;
   desc?: string;
   className?: string;
@@ -45,17 +46,20 @@ export const Number = ({
   unit,
   formatter,
   parser,
+  "aria-label": ariaLabel,
 }: NumberProps) => {
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
   return (
     <FieldShell
+      aria-label={ariaLabel}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       unit={unit}
       nullable={nullable}
+      required={!nullable}
     >
       <Input.Number
         {...agentAttrs(onChange)}
@@ -83,7 +87,7 @@ export const Number = ({
   );
 };
 
-export interface DoubleNumberProps {
+export interface DoubleNumberProps extends FieldNameProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -118,55 +122,63 @@ export const DoubleNumber = ({
   transform = (v) => v,
   validate,
   onPressEnter,
+  "aria-label": ariaLabel,
 }: DoubleNumberProps) => {
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
   return (
     <FieldShell
+      group
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
       <div className="flex items-center gap-2">
-        <Input.Number
-          value={value ? value[0] : 0}
-          nullable={nullable}
-          placeholder={placeholder}
-          onChange={(num) => {
-            if (num === null) return;
-            onChange([transform(num), value ? value[1] : 0]);
-          }}
-          disabled={disabled}
-          className={cn("w-full", "")}
-          inputClassName={cn("w-full focus:border-primary", inputClassName)}
-          validate={(value) => {
-            if (min && (value as number) < min[0]) return l("base.numberTooSmallError", { min: min[0] });
-            else if (max && (value as number) > max[0]) return l("base.numberTooBigError", { max: max[0] });
-            else return validate?.(value as number) ?? true;
-          }}
-          onPressEnter={onPressEnter}
-        />
+        <FieldPart word="1">
+          <Input.Number
+            value={value ? value[0] : 0}
+            nullable={nullable}
+            placeholder={placeholder}
+            onChange={(num) => {
+              if (num === null) return;
+              onChange([transform(num), value ? value[1] : 0]);
+            }}
+            disabled={disabled}
+            className={cn("w-full", "")}
+            inputClassName={cn("w-full focus:border-primary", inputClassName)}
+            validate={(value) => {
+              if (min && (value as number) < min[0]) return l("base.numberTooSmallError", { min: min[0] });
+              else if (max && (value as number) > max[0]) return l("base.numberTooBigError", { max: max[0] });
+              else return validate?.(value as number) ?? true;
+            }}
+            onPressEnter={onPressEnter}
+          />
+        </FieldPart>
         {separator}
-        <Input.Number
-          value={value ? value[1] : 0}
-          nullable={nullable}
-          placeholder={placeholder}
-          onChange={(num) => {
-            onChange([value ? value[0] : 0, transform(num ?? 0)]);
-          }}
-          disabled={disabled}
-          className={cn("w-full", "")}
-          inputClassName={cn("w-full focus:border-primary", inputClassName)}
-          validate={(value) => {
-            if (min && (value as number) < min[1]) return l("base.numberTooSmallError", { min: min[1] });
-            else if (max && (value as number) > max[1]) return l("base.numberTooBigError", { max: max[1] });
-            else return validate?.(value as number) ?? true;
-          }}
-          onPressEnter={onPressEnter}
-        />
+        <FieldPart word="2">
+          <Input.Number
+            value={value ? value[1] : 0}
+            nullable={nullable}
+            placeholder={placeholder}
+            onChange={(num) => {
+              onChange([value ? value[0] : 0, transform(num ?? 0)]);
+            }}
+            disabled={disabled}
+            className={cn("w-full", "")}
+            inputClassName={cn("w-full focus:border-primary", inputClassName)}
+            validate={(value) => {
+              if (min && (value as number) < min[1]) return l("base.numberTooSmallError", { min: min[1] });
+              else if (max && (value as number) > max[1]) return l("base.numberTooBigError", { max: max[1] });
+              else return validate?.(value as number) ?? true;
+            }}
+            onPressEnter={onPressEnter}
+          />
+        </FieldPart>
       </div>
     </FieldShell>
   );

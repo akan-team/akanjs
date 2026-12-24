@@ -1,11 +1,15 @@
 "use client";
 import { type Dayjs, dayjs } from "akanjs/base";
 import { actionTagOf, tagAction, useFieldTool } from "akanjs/store";
+import { type InputHTMLAttributes, type ReactNode, useId } from "react";
 import { agentAttrs } from "../agentAttrs";
+import { FieldPart, useControlName } from "../controlName";
 import { inputRecipe } from "../recipe";
-import { FieldShell } from "./FieldShell";
+import { type FieldNameProps, FieldShell } from "./FieldShell";
 
-export interface DateProps<Nullable extends boolean> {
+const DateInput = (props: InputHTMLAttributes<HTMLInputElement>) => <input {...props} {...useControlName(props)} />;
+
+export interface DateProps<Nullable extends boolean> extends FieldNameProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -30,18 +34,21 @@ export const Date = <Nullable extends boolean>({
   onChange,
   showTime,
   dateClassName,
+  "aria-label": ariaLabel,
 }: DateProps<Nullable>) => {
   useFieldTool(onChange);
   return (
     <FieldShell
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
       label={label}
       desc={desc}
       nullable={nullable}
+      required={!nullable}
     >
-      <input
+      <DateInput
         type={showTime ? "datetime-local" : "date"}
         className={inputRecipe({}, [
           // The native date input reports its own min/max violations through `user-invalid`.
@@ -59,7 +66,26 @@ export const Date = <Nullable extends boolean>({
   );
 };
 
-export interface DateRangeProps<Nullable extends boolean> {
+interface RangeEndProps {
+  className: string;
+  word: string;
+  children: ReactNode;
+}
+const RangeEnd = ({ className, word, children }: RangeEndProps) => {
+  const wordId = useId();
+  return (
+    <div className={className}>
+      <div id={wordId} className="absolute -top-2 left-2 z-10 bg-background px-2 text-xs font-light">
+        {word}
+      </div>
+      <FieldPart word={word} wordId={wordId}>
+        {children}
+      </FieldPart>
+    </div>
+  );
+};
+
+export interface DateRangeProps<Nullable extends boolean> extends FieldNameProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -89,6 +115,7 @@ export const DateRange = <Nullable extends boolean>({
   onChangeTo,
   onChange,
   showTime,
+  "aria-label": ariaLabel,
 }: DateRangeProps<Nullable>) => {
   // The wrapper really runs the setter, so carrying its tag keeps the endpoint's agent tool and `data-akan-action`.
   const withPair = (setter: (value: Dayjs) => void, pair: (value: Dayjs) => [Dayjs | null, Dayjs | null]) => {
@@ -104,11 +131,19 @@ export const DateRange = <Nullable extends boolean>({
   const changeFrom = withPair(onChangeFrom, (value) => [value, to]);
   const changeTo = withPair(onChangeTo, (value) => [from, value]);
   return (
-    <FieldShell className={className} labelClassName={labelClassName} label={label} desc={desc} nullable={nullable}>
+    <FieldShell
+      group
+      aria-label={ariaLabel}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <div className="relative flex w-full flex-col items-start gap-2 pt-2 text-center md:flex-row md:items-center">
-        <div className="relative flex w-full flex-col items-start justify-start">
-          <div className="absolute -top-2 left-2 z-10 bg-background px-2 text-xs font-light">From</div>
+        <RangeEnd className="relative flex w-full flex-col items-start justify-start" word="From">
           <Date
+            nullable={nullable}
             className="w-full"
             dateClassName="w-full"
             showTime={showTime}
@@ -117,10 +152,13 @@ export const DateRange = <Nullable extends boolean>({
             min={min}
             onChange={changeFrom}
           />
-        </div>
-        <div className="relative flex w-full flex-col items-start gap-2 text-center md:flex-row md:items-center">
-          <div className="absolute -top-2 left-2 z-10 bg-background px-2 text-xs font-light">To</div>
+        </RangeEnd>
+        <RangeEnd
+          className="relative flex w-full flex-col items-start gap-2 text-center md:flex-row md:items-center"
+          word="To"
+        >
           <Date
+            nullable={nullable}
             className="w-full"
             dateClassName="w-full"
             showTime={showTime}
@@ -129,7 +167,7 @@ export const DateRange = <Nullable extends boolean>({
             min={min}
             onChange={changeTo}
           />
-        </div>
+        </RangeEnd>
       </div>
     </FieldShell>
   );

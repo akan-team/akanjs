@@ -1,20 +1,26 @@
 "use client";
 import { cn, usePage } from "akanjs/client";
 import { useFieldTool } from "akanjs/store";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { AiOutlinePlus } from "react-icons/ai";
 import { BiTrash, BiX } from "react-icons/bi";
 import { MdDragIndicator } from "react-icons/md";
 import { agentAttrs } from "../agentAttrs";
 import { badgeRecipe } from "../Badge";
 import { buttonRecipe } from "../Button";
+import { FieldPart } from "../controlName";
 import { DraggableList } from "../DraggableList";
 import { Input } from "../Input";
 import { useUiRecipe } from "../UiOverride";
-import { FieldShell } from "./FieldShell";
+import { type FieldNameProps, FieldShell } from "./FieldShell";
 import { lengthValidator } from "./Text";
 
-export interface ListProps<Item> {
+const itemName = (name: string | undefined, idx: number) => (name ? `${name} ${idx + 1}` : String(idx + 1));
+
+/** A key press on the last row's remove button takes the button away; on any other row the next one moves under it. */
+const isLastRowKeyPress = (event: MouseEvent, idx: number, count: number) => event.detail === 0 && idx === count - 1;
+
+export interface ListProps<Item> extends FieldNameProps {
   className?: string;
   labelClassName?: string;
   label?: string;
@@ -35,12 +41,18 @@ export const List = <Item,>({
   onAdd,
   nullable,
   renderItem,
+  "aria-label": ariaLabel,
 }: ListProps<Item>) => {
   const recipe = useUiRecipe("button") ?? buttonRecipe;
+  const { l } = usePage();
+  const addRef = useRef<HTMLButtonElement>(null);
+  const name = ariaLabel ?? label;
   useFieldTool(onChange);
   const items = value ?? [];
   return (
     <FieldShell
+      group
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={cn("w-full", className)}
       labelClassName={labelClassName}
@@ -53,16 +65,18 @@ export const List = <Item,>({
           // `Fragment` so the key sits on the list child; index-keyed since embedded scalars have no id.
           <Fragment key={idx}>
             <div className="flex h-full w-full items-center justify-between gap-2">
-              {renderItem(item, idx)}
+              <FieldPart word={String(idx + 1)}>{renderItem(item, idx)}</FieldPart>
               <div className="flex gap-2 border-l border-border pl-2">
                 <button
                   type="button"
+                  aria-label={l("base.removeItem", { name: itemName(name, idx) })}
                   className={recipe(
                     { variant: "outline", size: "icon" },
                     "size-6 border-destructive p-0 text-destructive hover:bg-destructive hover:text-destructive-foreground",
                   )}
-                  onClick={() => {
+                  onClick={(e) => {
                     onChange(items.filter((_, i) => i !== idx));
+                    if (isLastRowKeyPress(e, idx, items.length)) addRef.current?.focus();
                   }}
                 >
                   <BiTrash />
@@ -73,7 +87,9 @@ export const List = <Item,>({
           </Fragment>
         ))}
         <button
+          ref={addRef}
           type="button"
+          aria-label={name ? l("base.addModel", { model: name }) : l("base.add")}
           className={recipe({ variant: "outline" })}
           onClick={() => {
             onAdd();
@@ -86,7 +102,7 @@ export const List = <Item,>({
   );
 };
 
-export interface TextListProps {
+export interface TextListProps extends FieldNameProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -119,13 +135,17 @@ export const TextList = ({
   maxTextlength = 200,
   validate,
   inputClassName,
+  "aria-label": ariaLabel,
 }: TextListProps) => {
   useFieldTool(onChange, { transform, disabled, sortable: true });
   const { l } = usePage();
   const recipe = useUiRecipe("button") ?? buttonRecipe;
   const texts = value ?? [];
+  const addRef = useRef<HTMLButtonElement>(null);
   return (
     <FieldShell
+      group
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
@@ -151,27 +171,31 @@ export const TextList = ({
                   <MdDragIndicator className="text-xl" />
                 </DraggableList.Cursor>
                 <div className="flex w-full items-center justify-center gap-5">
-                  <Input
-                    value={text}
-                    onChange={(text) => {
-                      const newValue = [...texts];
-                      newValue[idx] = transform(text);
-                      onChange(newValue);
-                    }}
-                    validate={lengthValidator(l, minTextlength, maxTextlength, validate)}
-                    className={cn("w-full", inputClassName)}
-                    inputClassName="h-8 w-full"
-                    placeholder={placeholder}
-                    disabled={disabled}
-                  />
+                  <FieldPart word={String(idx + 1)}>
+                    <Input
+                      value={text}
+                      onChange={(text) => {
+                        const newValue = [...texts];
+                        newValue[idx] = transform(text);
+                        onChange(newValue);
+                      }}
+                      validate={lengthValidator(l, minTextlength, maxTextlength, validate)}
+                      className={cn("w-full", inputClassName)}
+                      inputClassName="h-8 w-full"
+                      placeholder={placeholder}
+                      disabled={disabled}
+                    />
+                  </FieldPart>
                   <button
                     type="button"
+                    aria-label={l("base.removeItem", { name: text || itemName(ariaLabel ?? label, idx) })}
                     className={recipe(
                       { variant: "outline", size: "icon" },
                       "size-6 border-destructive p-0 text-destructive hover:bg-destructive hover:text-destructive-foreground",
                     )}
-                    onClick={() => {
+                    onClick={(e) => {
                       onChange(texts.filter((_, i) => i !== idx));
+                      if (isLastRowKeyPress(e, idx, texts.length)) addRef.current?.focus();
                     }}
                   >
                     <BiTrash />
@@ -184,6 +208,7 @@ export const TextList = ({
         <div className="my-5 h-[0.5px] bg-foreground/20" />
         {texts.length < maxlength ? (
           <button
+            ref={addRef}
             type="button"
             className={recipe({ variant: "outline" }, "w-full")}
             onClick={() => {
@@ -217,6 +242,7 @@ export const Tags = ({
   maxTextlength = 10,
   validate,
   inputClassName,
+  "aria-label": ariaLabel,
 }: TagsProps) => {
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
@@ -224,15 +250,29 @@ export const Tags = ({
   const tagList = value ?? [];
   const [inputVisible, setInputVisible] = useState(false);
   const [tag, setTag] = useState("");
-  const addTag = () => {
-    if (!tag.length) return;
-    onChange([...tagList, tag]);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const returnsFocus = useRef(false);
+  const closeInput = () => {
+    returnsFocus.current = true;
     setInputVisible(false);
     setTag("");
   };
+  const addTag = () => {
+    if (!tag.length) return;
+    onChange([...tagList, tag]);
+    closeInput();
+  };
+  // The input holding focus goes away with the tag it added, and the button that opened it is back.
+  useEffect(() => {
+    if (inputVisible || !returnsFocus.current) return;
+    returnsFocus.current = false;
+    addRef.current?.focus();
+  }, [inputVisible]);
 
   return (
     <FieldShell
+      group
+      aria-label={ariaLabel}
       attrs={agentAttrs(onChange)}
       className={className}
       labelClassName={labelClassName}
@@ -245,12 +285,18 @@ export const Tags = ({
           <span className={badge({ variant: "outline" }, "items-center")} key={idx}>
             <div className="text-xs italic">#</div>
             {val}
-            <BiX
+            <button
+              type="button"
+              aria-label={l("base.removeItem", { name: val })}
+              disabled={disabled}
               className="ml-1 cursor-pointer opacity-50 duration-200 hover:opacity-100"
-              onClick={() => {
-                if (!disabled) onChange(tagList.filter((v, i) => i !== idx));
+              onClick={(e) => {
+                onChange(tagList.filter((v, i) => i !== idx));
+                if (isLastRowKeyPress(e, idx, tagList.length)) addRef.current?.focus();
               }}
-            />
+            >
+              <BiX />
+            </button>
           </span>
         ))}
         {inputVisible ? (
@@ -269,13 +315,14 @@ export const Tags = ({
             onPressEnter={addTag}
             onPressEscape={(e) => {
               e.preventDefault();
-              setInputVisible(false);
-              setTag("");
+              closeInput();
             }}
             validate={lengthValidator(l, minTextlength, maxTextlength, validate)}
           />
         ) : !disabled ? (
-          <div
+          <button
+            ref={addRef}
+            type="button"
             className="flex items-center gap-2 rounded-full bg-success px-2 py-1 text-xs text-success-foreground duration-200 hover:cursor-pointer hover:opacity-80"
             onClick={() => {
               setInputVisible(true);
@@ -283,7 +330,7 @@ export const Tags = ({
           >
             <AiOutlinePlus />
             New Tag
-          </div>
+          </button>
         ) : null}
       </div>
     </FieldShell>

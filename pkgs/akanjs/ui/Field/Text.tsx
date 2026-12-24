@@ -5,7 +5,7 @@ import { useFieldTool } from "akanjs/store";
 import { memo, type ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { Input, type InputStyleType } from "../Input";
-import { FieldShell } from "./FieldShell";
+import { type FieldNameProps, FieldShell } from "./FieldShell";
 
 export const lengthValidator =
   (
@@ -21,7 +21,7 @@ export const lengthValidator =
         ? l("base.textTooLongError", { maxlength })
         : (validate?.(text) ?? true);
 
-interface TextFieldProps {
+interface TextFieldProps extends FieldNameProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -73,6 +73,7 @@ const TextLike = ({
   onPressEnter,
   inputClassName,
   inputStyleType,
+  "aria-label": ariaLabel,
 }: TextLikeProps) => {
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
@@ -102,7 +103,15 @@ const TextLike = ({
       <Input {...controlProps} maxLength={nativeMaxLength} />
     );
   return (
-    <FieldShell className={className} labelClassName={labelClassName} label={label} desc={desc} nullable={nullable}>
+    <FieldShell
+      aria-label={ariaLabel}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+      required={!nullable}
+    >
       {after === undefined ? (
         control
       ) : (
@@ -180,6 +189,7 @@ export const Password = ({
             value={confirmValue ?? ""}
             nullable={nullable}
             placeholder={l("base.passwordConfirm")}
+            aria-label={l("base.passwordConfirm")}
             onChange={(value) => onChangeConfirm?.(transform(value))}
             disabled={disabled}
             className="w-full"

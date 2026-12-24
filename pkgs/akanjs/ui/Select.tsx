@@ -2,8 +2,9 @@
 import { type Cls, type EnumInstance, isEnum } from "akanjs/base";
 import { cn, usePage } from "akanjs/client";
 import { useFieldTool } from "akanjs/store";
-import { type ComponentType, createElement, type ReactNode, useMemo } from "react";
+import { type ComponentType, createElement, type ReactNode, useId, useMemo } from "react";
 import { agentAttrs } from "./agentAttrs";
+import { type ControlNameProps, useControlName } from "./controlName";
 import { Label } from "./Field/Label";
 import { SelectControl } from "./SelectControl";
 import { SelectListbox } from "./SelectListbox";
@@ -21,7 +22,7 @@ export interface SelectProps<
   Multiple extends boolean = false,
   Searchable extends boolean = false,
   Option extends Options<T> = Options<T>,
-> {
+> extends ControlNameProps {
   label?: ReactNode;
   desc?: ReactNode;
   labelClassName?: string;
@@ -95,7 +96,11 @@ const DefaultSelect = <
   empty,
   renderOption,
   renderSelected,
+  ...own
 }: SelectProps<T, Multiple, Searchable, Option>) => {
+  const labelId = useId();
+  const isOwnLabel = !!label && !own["aria-label"] && !own["aria-labelledby"];
+  const naming = isOwnLabel ? { ...own, "aria-labelledby": labelId } : own;
   useFieldTool(onChange, { disabled });
   const { l, lang } = usePage();
   const labeledOptions = useMemo(() => labelOptionsOf(options as Options<T>, l), [options, lang]);
@@ -117,6 +122,7 @@ const DefaultSelect = <
     hasSelection,
     rows,
     close,
+    focusField,
     onSelect,
     onClear,
     commit,
@@ -135,8 +141,10 @@ const DefaultSelect = <
 
   return (
     <div {...agentAttrs(onChange)} className={cn("relative min-w-[150px]", className)} ref={dropdownRef}>
-      {label ? <Label className={labelClassName} label={label} desc={desc} nullable={nullable} /> : null}
+      {label ? <Label id={labelId} className={labelClassName} label={label} desc={desc} nullable={nullable} /> : null}
       <SelectControl<T>
+        naming={naming}
+        isEmpty={!searchOptions.length && !loading}
         fieldRef={fieldRef}
         listId={listId}
         isOpen={isOpen}
@@ -154,12 +162,14 @@ const DefaultSelect = <
         renderSelected={renderSelected}
         setIsOpen={setIsOpen}
         close={close}
+        focusField={focusField}
         onKeyDown={onKeyDown}
         onSearchText={onSearchText}
         onSelect={onSelect}
         onClear={onClear}
       />
       <SelectListbox<T>
+        naming={naming}
         portal={portal}
         optionsRef={optionsRef}
         listId={listId}
@@ -179,6 +189,7 @@ const DefaultSelect = <
         empty={empty}
         renderOption={renderOption}
         commit={commit}
+        focusField={focusField}
       />
     </div>
   );
@@ -195,5 +206,7 @@ export const Select = <
 ) => {
   const Override = useUiOverride("Select");
   const Impl = (Override ?? DefaultSelect) as unknown as ComponentType<SelectProps<T, Multiple, Searchable, Option>>;
-  return createElement(Impl, props);
+  // A label the select draws itself outranks the field's around it.
+  const naming = useControlName(props);
+  return createElement(Impl, props.label ? props : { ...props, ...naming });
 };

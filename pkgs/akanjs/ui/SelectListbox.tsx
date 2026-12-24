@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { BiCheck } from "react-icons/bi";
 import { BsQuestionCircleFill } from "react-icons/bs";
+import type { ControlNameProps } from "./controlName";
 import { Spin } from "./Loading/Spin";
 import { overlayZ, type useOverlayLayerProps } from "./overlayLayer";
 import type { useOverlayPosition } from "./overlayPosition";
@@ -15,6 +16,7 @@ import { createOverridable } from "./UiOverride";
 const LoadingSpin = /* @__PURE__ */ createOverridable("LoadingSpin", Spin);
 
 interface SelectListboxProps<T> {
+  naming: ControlNameProps;
   portal: HTMLElement | null;
   optionsRef: RefObject<HTMLDivElement | null>;
   listId: string;
@@ -35,9 +37,11 @@ interface SelectListboxProps<T> {
   empty?: ReactNode;
   renderOption?: (value: T) => ReactNode;
   commit: (idx: number) => void;
+  focusField: () => void;
 }
 
 export const SelectListbox = <T,>({
+  naming,
   portal,
   optionsRef,
   listId,
@@ -57,6 +61,7 @@ export const SelectListbox = <T,>({
   empty,
   renderOption,
   commit,
+  focusField,
 }: SelectListboxProps<T>) => {
   const { l } = usePage();
   const selected = (v: T) => (multiple ? selectedValues.includes(v) : v === selectedValues[0]);
@@ -66,6 +71,8 @@ export const SelectListbox = <T,>({
       ref={optionsRef}
       id={listId}
       role="listbox"
+      aria-label={naming["aria-label"]}
+      aria-labelledby={naming["aria-labelledby"]}
       aria-multiselectable={multiple}
       aria-hidden={!isOpen}
       {...overlayLayerProps}
@@ -103,8 +110,10 @@ export const SelectListbox = <T,>({
                 !multiple && isSelected && selectedClassName,
                 isSelected && "bg-success/70 text-success-foreground",
               )}
-              onClick={() => {
+              onClick={(e) => {
                 commit(idx);
+                //? Focus on a search box brings a phone's keyboard up, so a tapped option leaves it where it was.
+                if ((e.nativeEvent as PointerEvent).pointerType !== "touch") focusField();
               }}
             >
               {row ? (renderOption ? renderOption(row.value) : row.label) : (placeholder ?? l("base.noSelection"))}
