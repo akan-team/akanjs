@@ -51,7 +51,7 @@ describe("rscClient lazy chunk that fails to link with no error boundary above i
       //? Inside `act`, React's development build throws an uncaught error from `act` instead of reporting it.
       (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
       await globalThis.__AKAN_RSC_NAVIGATE__?.("/blank");
-      await sleep(50);
+      for (let turn = 0; turn < 100 && !reloadedAt.length; turn++) await sleep(50);
 
       expect(spies[1]?.mock.calls).toEqual([[linkError]]);
       expect(reloadedAt).toEqual([`${origin}/blank`]);

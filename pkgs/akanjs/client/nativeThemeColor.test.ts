@@ -1,10 +1,14 @@
 import "../test/registerDom";
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import { Logger } from "akanjs/common";
 import { NativeThemeColor } from "./nativeThemeColor";
 
 let host: MockHost | null = null;
+//? The first load of the plugin takes longer than settle() on a busy Mac, and the test then read no request at all.
+beforeAll(async () => {
+  await import("@akanjs/native/plugins/appearance");
+});
 afterEach(() => {
   mock.restore();
   host?.uninstall();

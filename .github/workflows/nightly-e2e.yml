@@ -119,7 +119,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
-      - run: bun run runAkan test "$PACKAGE" --parallel=2
+      # The hosted Intel Mac needs over 5 s, the default limit, for a different compute-heavy test each night.
+      - run: bun run runAkan test "$PACKAGE" --parallel=2 --timeout 20000
         timeout-minutes: 30
         env:
           PACKAGE: ${{ matrix.package }}

@@ -107,16 +107,16 @@ describe("OTLP batching under a failing collector", () => {
       async () => {
         throw new TypeError("connect ECONNREFUSED");
       },
-      { timeoutMs: 400 },
+      { timeoutMs: 700 },
     );
-    //? The first backoff is drawn from 0 to 500 ms, so one draw in five leaves no room for a retry inside 400 ms.
+    //? Retries then come at 50, 150 and 350 ms, and the next, at 750 ms, is past the limit by the plan alone.
     const random = spyOn(Math, "random").mockReturnValue(0.1);
     const startedAt = performance.now();
     for (let i = 0; i < 8; i++) batcher.push(i);
     await until(() => batcher.stats.failedBatches === 2);
     random.mockRestore();
 
-    expect(performance.now() - startedAt).toBeLessThan(1_000);
+    expect(performance.now() - startedAt).toBeLessThan(1_600);
     expect(sent.length).toBeGreaterThan(2);
     expect(batcher.stats).toMatchObject({ exported: 0, dropped: 8, failedBatches: 2 });
     expect(lines).toEqual([

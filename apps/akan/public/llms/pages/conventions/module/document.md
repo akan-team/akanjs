@@ -351,6 +351,8 @@ The second argument of `schema.index()`:
 
 **Named sorts are indexed for you.** Each order in the filter's `sort` already has an index, so declare one only for a lookup you run often.
 
+**A list field is indexed by what it holds.** `schema.index({ removedAt: 1, members: 1, createdAt: -1 })` finds the rows whose `members` hold a person, newest first, without reading the others. Name one list of plain values or ids per index, and put before it only fields the filter always names.
+
 **A builder form exists too.** `schema.createIndex(name)` chains `.path(field, order)`, `.unique()`, `.where(query)` and ends with `.done()`.
 
 **A changed index is rebuilt.** Change a shipped index, even `-1` to `1` or adding `unique`, and the next boot builds the new one and drops the old: a full index build on a large table. Adding or removing another index renames none of them. An index you delete from `_onSchema`, or whose fields you reorder, stays until `akan migrate <app> prune-indexes` drops it, run once no instance of the earlier release is serving; a unique one keeps refusing duplicates until then.
