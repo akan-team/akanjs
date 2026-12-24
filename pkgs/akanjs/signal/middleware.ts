@@ -1,5 +1,6 @@
 import type { BackendEnv, Cls, PromiseOrObject } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { timerMs } from "../common/timerMs";
 import { ByIdRead } from "./byIdRead";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { EndpointErrorContract } from "./endpointErrorContract";
@@ -92,14 +93,14 @@ export class Timeout extends middleware("timeout") {
               const { ms, pending } = context.bodyReadTime;
               if (pending) return void pending.then(expire);
               const left = start + timeout + ms - performance.now();
-              if (left > 0) timer = setTimeout(expire, left);
+              if (left > 0) timer = setTimeout(expire, timerMs(left));
               else {
                 const late = new Exception(504, "base.error.gatewayTimeout");
                 reject(late);
                 ByteStreamAnswer.abandon(context, late);
               }
             };
-            timer = setTimeout(expire, timeout);
+            timer = setTimeout(expire, timerMs(timeout));
           }),
         ]);
       } finally {

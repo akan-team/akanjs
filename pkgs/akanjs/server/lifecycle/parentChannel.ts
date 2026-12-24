@@ -1,5 +1,6 @@
 import type { Logger } from "akanjs/common";
 import { type AkanIpcMessage, type AkanRscWorkerStatus, ServerHold, ServerWake } from "akanjs/service";
+import { timerMs } from "../../common/timerMs";
 import type { AkanServer } from "../akanServer";
 import type { ServerLogging } from "../logging/serverLogging";
 import type { WebRouter } from "../web/webRouter";
@@ -67,7 +68,7 @@ export class ParentChannel {
     if (this.#parentGone) return;
     this.#parentGone = true;
     this.#logger.warn("Parent IPC channel closed; shutting down to avoid an orphaned replica");
-    setTimeout(() => this.#exitOrphaned(1), this.#owner.shutdownTimeoutMs + 1_000);
+    setTimeout(() => this.#exitOrphaned(1), timerMs(this.#owner.shutdownTimeoutMs + 1_000));
     void this.#owner
       .stop()
       .then(() => this.#exitOrphaned(0))

@@ -3,6 +3,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import path from "node:path";
 import { Logger, TrustedProxy } from "akanjs/common";
+import { timerMs } from "../../common/timerMs";
 import { assetHeaders } from "../assetHeaders";
 import { matchesIfNoneMatch } from "../contentEncoding";
 import {
@@ -107,7 +108,7 @@ export class ImageOptimizer {
           new Promise<never>((_resolve, reject) =>
             setTimeout(
               () => reject(new ImageOptimizerError(502, "DNS lookup timed out")),
-              this.#config.fetchTimeoutMs,
+              timerMs(this.#config.fetchTimeoutMs),
             ).unref(),
           ),
         ]));
@@ -309,7 +310,7 @@ export class ImageOptimizer {
       }
       const targets = PinnedTarget.perFamily(current, await this.#publicAddressesOf(current));
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), this.#config.fetchTimeoutMs);
+      const timeout = setTimeout(() => controller.abort(), timerMs(this.#config.fetchTimeoutMs));
       try {
         const res = await ImageOptimizer.#fetchFrom(targets, controller.signal);
         if (res.status >= 300 && res.status < 400) {

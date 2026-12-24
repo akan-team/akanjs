@@ -1,5 +1,6 @@
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { timerMs } from "../../common/timerMs";
 import type {
   BuildChangesPayload,
   BuilderEvent,
@@ -145,7 +146,7 @@ export class BuilderRpc {
   // Generous on purpose: a cold CSR build of every page takes tens of seconds; the point is only to be finite.
   static #timeoutMs(): number {
     const configured = Number(process.env.AKAN_BUILDER_RPC_TIMEOUT_MS);
-    if (Number.isFinite(configured) && configured > 0) return configured;
+    if (Number.isFinite(configured) && configured > 0) return timerMs(configured);
     return 120_000;
   }
 

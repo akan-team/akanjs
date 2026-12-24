@@ -1,6 +1,7 @@
 import type { AkanWebConfig, AkanWebOption } from "akanjs";
 import { AkanError, type BackendEnv, normalizeRoutePrefix } from "akanjs/base";
 import { parseBasePaths } from "akanjs/common";
+import { timerMs } from "../common/timerMs";
 import type { AkanLib } from "./akanLib";
 import type { AkanServerOptions } from "./akanServer";
 import { GatewayConfig } from "./gateway/gatewayConfig";
@@ -76,7 +77,7 @@ export class ServerConfig {
   // Must finish inside the gateway's child-wait budget, or the layer above SIGKILLs this process.
   static defaultShutdownTimeoutMs() {
     const configured = envPositiveNumber("AKAN_SHUTDOWN_TIMEOUT_MS");
-    if (configured) return configured;
+    if (configured) return timerMs(configured);
     return isDevHosted() ? 3_000 : 30_000;
   }
 

@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { dayjs } from "akanjs/base";
+import { LongTimer } from "../../common/longTimer";
 import { adapt } from "../adapt";
 import { DatabaseUnavailableError } from "../databaseUnavailableError";
 import { ServerHold } from "../serverHold";
@@ -155,7 +156,7 @@ export class Scheduler
     callback: () => Promise<void>,
     { lock = true }: { lock?: boolean } = {},
   ) {
-    const interval = setInterval(async () => {
+    const interval = LongTimer.every(scheduleTime, async () => {
       if (this.lockMap.get(key) && lock) {
         this.logger.warn(`Schedule interval ${key} is locked, skipped`);
         return;
@@ -172,7 +173,7 @@ export class Scheduler
       } finally {
         this.lockMap.delete(key);
       }
-    }, scheduleTime);
+    });
     this.intervalMap.set(key, interval);
     return interval;
   }
@@ -186,7 +187,7 @@ export class Scheduler
     return this.timeoutMap.get(key);
   }
   registerTimeout(key: string, scheduleTime: number, callback: () => Promise<void>) {
-    const timeout = setTimeout(async () => {
+    const timeout = LongTimer.after(scheduleTime, async () => {
       try {
         const now = Date.now();
         this.logger.debug(`Schedule timeout ${key} started`);
@@ -195,7 +196,7 @@ export class Scheduler
       } catch (e) {
         this.logger.error(`Schedule timeout ${key} error: ${e}`);
       }
-    }, scheduleTime);
+    });
     this.timeoutMap.set(key, timeout);
     return timeout;
   }
@@ -288,15 +289,12 @@ export class Scheduler
       .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not released: ${String(e)}`));
   }
   #renewing(lease: string, ttlMs: number) {
-    const timer = setInterval(
-      () => {
-        //? Not `renewLease`: one that lapsed while the cache was away is free, and the run it stands for still goes on.
-        void this.cache
-          .acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs)
-          .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not renewed: ${String(e)}`));
-      },
-      Math.max(ttlMs / 3, 10),
-    );
+    const timer = LongTimer.every(Math.max(ttlMs / 3, 10), () => {
+      //? Not `renewLease`: one that lapsed while the cache was away is free, and the run it stands for still goes on.
+      void this.cache
+        .acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs)
+        .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not renewed: ${String(e)}`));
+    });
     return () => clearInterval(timer);
   }
   // One instance at a time; a waiter lets the finished run stand for it, so concurrent boots create one root admin.

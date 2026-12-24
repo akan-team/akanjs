@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { replicaIdxOf } from "../../common/replicaIdx";
+import { timerMs } from "../../common/timerMs";
 import type { ExportAttrs } from "../../signal/spanExport";
 import { envPositiveNumber } from "../serverEnv";
 import { OtlpSampler } from "./otlpSampler";
@@ -114,7 +115,7 @@ export class OtlpConfigReader {
     const { prefix, ...defaults } = batchSettings[signal];
     const maxQueue = Math.max(1, Math.floor(this.#positive(`${prefix}_MAX_QUEUE_SIZE`) ?? defaults.maxQueue));
     const maxBatch = Math.max(1, Math.floor(this.#positive(`${prefix}_MAX_EXPORT_BATCH_SIZE`) ?? defaults.maxBatch));
-    const delayMs = this.#positive(`${prefix}_SCHEDULE_DELAY`) ?? defaults.delayMs;
+    const delayMs = timerMs(this.#positive(`${prefix}_SCHEDULE_DELAY`) ?? defaults.delayMs);
     return { maxQueue, maxBatch: Math.min(maxQueue, maxBatch), delayMs };
   }
 

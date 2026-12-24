@@ -3,6 +3,7 @@ import { msg, ShellState, Translator, usePage } from "akanjs/client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeldMessages } from "../../client/heldMessages";
+import { timerMs } from "../../common/timerMs";
 import { Toast, type ToastMessage, type ToastType } from "../Toast";
 
 interface MsgOption {
@@ -66,7 +67,9 @@ export const Messages = () => {
         message,
         //? A duration of 0 or less keeps the message until one with its key replaces it, as antd's `duration: 0` does.
         timeoutId:
-          message.duration > 0 ? setTimeout(() => startLeaving(message.key), message.duration * 1000) : undefined,
+          message.duration > 0
+            ? setTimeout(() => startLeaving(message.key), timerMs(message.duration * 1000))
+            : undefined,
       });
     }
     for (const [key, armed] of [...running]) {

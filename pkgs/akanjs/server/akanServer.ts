@@ -21,6 +21,7 @@ import {
 } from "akanjs/service";
 import type { ServerSignal, ServerSignalCls } from "akanjs/signal";
 import { replicaIdxOf } from "../common/replicaIdx";
+import { timerMs } from "../common/timerMs";
 import { CrossSiteGuard } from "../signal/CrossSiteGuard";
 import type { AkanLib, AkanLibProps } from "./akanLib";
 import { getWebConfigFromEnv } from "./buildArtifact";
@@ -250,7 +251,7 @@ export class AkanServer {
     return this;
   }
   setShutdownTimeout(timeoutMs: number) {
-    this.shutdownTimeoutMs = timeoutMs;
+    this.shutdownTimeoutMs = timerMs(timeoutMs);
     return this;
   }
 

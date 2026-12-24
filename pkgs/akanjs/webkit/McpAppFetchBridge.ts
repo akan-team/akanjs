@@ -7,6 +7,7 @@ import {
   HttpClient,
   restoreRemoteError,
 } from "akanjs/fetch";
+import { timerMs } from "../common/timerMs";
 import { MCP_APP_META, type McpAppSnapshotRecord, type McpToolResult } from "../signal/mcp/mcpProtocol";
 import type { McpAppBridge } from "./McpAppBridge";
 import { WebkitError } from "./webkitError";
@@ -96,7 +97,7 @@ export class McpAppFetchBridge implements FetchBridge {
   static #deadlineOf(request: FetchBridgeCall) {
     const timeout = "timeout" in request ? request.timeout : undefined;
     if (timeout === undefined || timeout === null) return McpAppFetchBridge.callTimeoutMs;
-    return typeof timeout === "number" && Number.isFinite(timeout) && timeout > 0 ? timeout : undefined;
+    return typeof timeout === "number" && Number.isFinite(timeout) && timeout > 0 ? timerMs(timeout) : undefined;
   }
 
   static #callKey(key: string, args: Record<string, unknown>) {
