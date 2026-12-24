@@ -20,7 +20,7 @@ export type {
 } from "akanjs/common";
 export { type AkanGraphChanges, AkanGraphDiff } from "./akanGraphDiff";
 export { type AkanHover, AkanIndex, type AkanIndexOptions, type AkanRenameEdit, type AkanSourceKey } from "./akanIndex";
-export { type AkanAst, createAst, type Ts } from "./ast";
+export { type AkanAst, createAst } from "./ast";
 export { FrameworkChannelReader, type FrameworkChannelSpec } from "./frameworkChannelReader";
 export { FrameworkMapBuilder, type FrameworkMapSource, type FrameworkSourcePackage } from "./frameworkMapBuilder";
 export { FrameworkMapDoc } from "./frameworkMapDoc";
@@ -46,6 +46,7 @@ export {
   type StoreClassFact,
 } from "./moduleFacts";
 export type { AkanFamily, AkanTarget } from "./nameTable";
+export type { Ts } from "./typescript";
 export {
   type IndexedRoot,
   type IndexedSources,

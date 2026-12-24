@@ -1,10 +1,10 @@
 import { barrelFacetDirs, facetBarrelNamesOf } from "akanjs/common/facetBarrel.ts";
-import type * as TS from "typescript";
 import type { AkanGraphSource } from "./akanGraph";
 import { escapeRegExp } from "./escapeRegExp";
 import type { GuardCallFact, GuardFact, GuardFactoryFact } from "./guardFacts";
 import { type AkanSpan, type Extent, type FileFacts, ownerOf, testFilePattern } from "./moduleFacts";
 import type { RouteFactReader } from "./routeFacts";
+import { getModifiers, type TS } from "./typescript";
 
 export type GuardSite = Pick<FileFacts, "fileName" | "owner" | "imports">;
 
@@ -515,7 +515,7 @@ export class GuardResolver {
           exportClause.elements.some((element) => !element.isTypeOnly && element.name.text === name)
         );
       }
-      const modifiers = ts.canHaveModifiers(statement) ? (ts.getModifiers(statement) ?? []) : [];
+      const modifiers = ts.canHaveModifiers(statement) ? (getModifiers(ts, statement) ?? []) : [];
       if (
         !modifiers.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword) ||
         modifiers.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)

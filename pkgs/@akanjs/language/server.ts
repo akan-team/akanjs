@@ -1,16 +1,13 @@
 #!/usr/bin/env node
 import { AkanLanguageServer } from "./akanLanguageServer";
-import type { Ts } from "./ast";
+import { loadTypescript } from "./typescript";
 
 if (!process.argv.includes("--stdio")) {
   process.stderr.write("akan-language-server speaks LSP over stdio: run it as `akan-language-server --stdio`.\n");
   process.exit(2);
 }
 
-const ts = await import("typescript").then(
-  (loaded: { default?: Ts }) => loaded.default ?? (loaded as Ts),
-  () => null,
-);
+const ts = await loadTypescript();
 if (!ts) {
   process.stderr.write("akan-language-server needs the `typescript` package installed next to @akanjs/language.\n");
   process.exit(1);
