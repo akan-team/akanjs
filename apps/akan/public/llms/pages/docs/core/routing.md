@@ -71,7 +71,7 @@ Page File Shape
 
 A page file exports a single page() chain and nothing else. Each route setting is one stage of the chain: .param() and .search() declare the values the page reads, .config() tunes the route, .head() and .loading() set the head tags and the loading fallback, and .render() returns the component. The render callback receives the declared values flat, already typed.
 
-Heads merge from the root down: a deeper .head() replaces the <title>, a meta with the same name or property, and a canonical, manifest or icon link, and keeps everything else. A canonical link and og:url each name one URL, so a page carries them only from its own .head(), never from a layout's. A level that writes og:image or twitter:image drops the og:image:* or twitter:image:* tags it inherits, and a viewport themeColor gives way to a theme-color meta a .head() writes. Only .head() merges: a <title> or <meta> written inside a component renders as it is, beside the merged ones, so a second <title> can reach the document. Give <title> one string child, a template literal when it includes a value, and skip the hreflang alternates since Akan adds one per locale. A page() chain must be the module's only export, and the names in .param(), .prompt() and .app() are string literals.
+Heads merge from the root down: a deeper .head() replaces the <title>, a meta with the same name or property, and a canonical, manifest or icon link, and keeps everything else. A canonical link and og:url each name one URL, so a page carries them only from its own .head(), never from a layout's. A level that writes og:image or twitter:image drops the og:image:* or twitter:image:* tags it inherits, and a viewport themeColor gives way to a theme-color meta a .head() writes. Only .head() merges: a <title> or <meta> written inside a component renders as it is, beside the merged ones, so a second <title> can reach the document. Give <title> one string child, a template literal when it includes a value, and skip the hreflang alternates: Akan adds one per locale and an x-default, unless the page's own .head() names the languages it exists in. A page() chain must be the module's only export, and the names in .param(), .prompt() and .app() are string literals.
 
 Chain Stages
 
@@ -183,9 +183,9 @@ Every page renders on the server, and a crawler — a search engine, an AI crawl
 
 Path
 
-- /robots.txt: Opens public pages to every crawler, AI crawlers included, and closes the API and admin paths.
+- /robots.txt: Opens public pages to every crawler, AI crawlers included, closes the API and the admin pages under every locale, and names the sitemap.
 
-- /sitemap.xml: Lists every static page once per locale; a page with a [param] segment is left out.
+- /sitemap.xml: Lists the pages a signed-out visitor can open, once per locale and each with its other languages. It leaves out a page with a [param] segment, one a guard refuses, one whose head says noindex and one robots.txt closes.
 
 To change either file, put your own `robots.txt` or `sitemap.xml` in `public/`, and it is served instead. A sitemap that has to list `[param]` pages can come from an endpoint, as in Serving a fixed path.
 
@@ -406,11 +406,15 @@ export default rootLayout()
 ```yaml
 User-agent: *
 Allow: /
-Disallow: /api
-Disallow: /_akan
-Disallow: /admin
-Disallow: /manager
-Disallow: /private
+Allow: /_akan/client/
+# … styles, fonts and images the same way
+Disallow: /api/
+Disallow: /_akan/
+Disallow: /en/admin$
+Disallow: /en/admin/
+# … /manager and /private, and every locale, the same way
+
+Sitemap: https://example.com/sitemap.xml
 ```
 
 ### apps/myapp/akan.config.ts

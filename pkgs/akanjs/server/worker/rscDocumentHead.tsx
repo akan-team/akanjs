@@ -6,6 +6,7 @@ import { RouteHead } from "../../client/route/RouteHead";
 import { ViewportMeta } from "../../client/viewportMeta";
 import { webManifestHref } from "../../client/webManifest";
 import { routeParts } from "../../common/routeConvention";
+import { localeAlternatePaths } from "../shared/localeAlternates";
 import type { RouteHeadSnapshots } from "./rscPatchPlanner";
 import { AkanRouteHeadReference } from "./rscSegmentOutletReference";
 
@@ -118,21 +119,16 @@ export class RscDocumentHead {
     });
   }
 
-  //? `x-default` is the address without a locale: `"always"` sends it on by the visitor's language, and `"as-needed"`
-  //? serves the default locale there.
   getLocaleAlternateLanguages(url: URL): Record<string, string> {
-    const i18n = this.#i18n;
     const publicUrl = RscDocumentHead.#getPublicRequestUrl(url);
-    const { path } = LocalePath.split(`/${routeParts(publicUrl.pathname).join("/")}`, i18n);
-    const hrefAt = (pathname: string) => {
-      const alternateUrl = new URL(publicUrl);
-      alternateUrl.pathname = pathname;
-      return alternateUrl.href;
-    };
-    return {
-      ...Object.fromEntries(i18n.locales.map((lang) => [lang, hrefAt(LocalePath.join(lang, path, i18n))])),
-      "x-default": hrefAt(path),
-    };
+    const { path } = LocalePath.split(`/${routeParts(publicUrl.pathname).join("/")}`, this.#i18n);
+    return Object.fromEntries(
+      Object.entries(localeAlternatePaths(path, this.#i18n)).map(([lang, pathname]) => {
+        const alternateUrl = new URL(publicUrl);
+        alternateUrl.pathname = pathname;
+        return [lang, alternateUrl.href];
+      }),
+    );
   }
 
   #renderLocaleAlternates(url: URL, head: ResolvedHead): ReactNode {

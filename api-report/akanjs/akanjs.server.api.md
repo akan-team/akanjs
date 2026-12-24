@@ -1879,11 +1879,11 @@ export declare const copyBunRequestFields: (target: Request, source: Request) =>
 
 export declare function createDefaultAkanOption(): AkanOption<BackendEnv>;
 
-export declare function createDefaultSitemapUrls({ origin, basePath, entries, i18n }: DefaultSitemapOptions): string[];
+export declare function createDefaultSitemapUrls(options: DefaultSitemapOptions): string[];
 
-export declare function createDefaultSitemapXml({ origin, basePath, entries, i18n }: DefaultSitemapOptions): string;
+export declare function createDefaultSitemapXml(options: DefaultSitemapOptions): string;
 
-export declare function createSitemapXml(urls: string[]): string;
+export declare function createSitemapXml(urls: (SitemapUrl | string)[]): string;
 
 export declare const defaultAkanImageConfig: ResolvedAkanImageConfig;
 
@@ -2021,6 +2021,11 @@ interface RouteClientCacheOptions {
 type SerializedRoutesManifest = Omit<RoutesManifest, "knownEntries"> & Partial<Pick<RoutesManifest, "knownEntries">>;
 
 type ServerMode = "all" | "batch" | "federation";
+
+interface SitemapUrl {
+    url: string;
+    alternates?: Record<string, string>;
+}
 
 declare const WEB_PROXY_RESULT: unique symbol;
 

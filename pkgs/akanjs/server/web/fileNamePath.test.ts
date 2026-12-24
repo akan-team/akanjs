@@ -1,10 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { RouteClientCache } from "../artifact";
-import type { BaseBuildArtifact } from "../buildArtifact";
-import { defaultAkanImageConfig } from "../imageConfig";
 import { ArtifactRouting } from "./artifactRouting";
 import { FileNamePath } from "./fileNamePath";
-import { WebRouteContext } from "./webRouteContext";
+import type { WebRouteContext } from "./webRouteContext";
+import { routeContextOf } from "./webRouteContext.fixture";
 
 const envKeys = ["AKAN_PUBLIC_DEFAULT_LOCALE", "AKAN_PUBLIC_LOCALES", "AKAN_PUBLIC_LOCALE_PREFIX"] as const;
 const saved = new Map<string, string | undefined>();
@@ -29,33 +27,6 @@ afterEach(() => {
 
 afterAll(() => readRouting.mockRestore());
 
-const entriesOf = (...patterns: string[]) => patterns.map((pattern) => ({ routeId: pattern, pattern, seeds: [] }));
-
-const contextOf = (patterns: string[], subRoutes: Record<string, string[]> = {}) => {
-  const artifact: BaseBuildArtifact = {
-    rscClientUrl: "/_akan/rsc-client.js",
-    vendorMap: {},
-    pagesBundlePath: "/tmp/akan-test-pages.js",
-    pagesBundleBuildId: 1,
-    cssAssets: {},
-    domains: [],
-    subRoutes,
-    basePaths: Object.keys(subRoutes),
-    branches: [],
-    i18n: { defaultLocale: "en", locales: ["en", "ko"] },
-    imageConfig: defaultAkanImageConfig,
-  };
-  return new WebRouteContext({
-    artifact,
-    prodMode: true,
-    renderState: { buildId: 0, cssAssets: {}, cssBytesByUrl: {}, dictionaryStamp: "" },
-    subRoutes,
-    seedIndex: { entries: entriesOf(...patterns), globalLayoutFiles: [] },
-    routeCache: new RouteClientCache({ buildRoute: async () => Promise.reject(new Error("not built")) }),
-    hub: () => null,
-  });
-};
-
 const answersOf =
   (context: WebRouteContext) =>
   async (pathname: string, headers: Record<string, string> = {}): Promise<string> => {
@@ -71,7 +42,7 @@ const patterns = ["/:lang", "/:lang/about", "/:lang/user/:name"];
 
 describe("FileNamePath", () => {
   test("answers a name no file and no route has with a small 404, never the page its first segment would match", async () => {
-    const answer = answersOf(contextOf(patterns));
+    const answer = answersOf(routeContextOf(patterns));
     for (const pathname of [
       "/llms.txt",
       "/manifest.json",
@@ -88,13 +59,13 @@ describe("FileNamePath", () => {
   });
 
   test("leaves every other path as it came", async () => {
-    const answer = answersOf(contextOf(patterns));
+    const answer = answersOf(routeContextOf(patterns));
     expect(await answer("/en/about")).toBe("/en/about [- -]");
     expect(await answer("/en/nope")).toBe("/en/nope [- -]");
   });
 
   test("gives a page whose address holds a dot the locale any other page gets", async () => {
-    const answer = answersOf(contextOf(patterns));
+    const answer = answersOf(routeContextOf(patterns));
     expect(await answer("/ko/user/jane.doe")).toBe("/ko/user/jane.doe [ko /user/jane.doe]");
     expect(await answer("/user/jane.doe", { "accept-language": "ko" })).toBe("307 http://example.com/ko/user/jane.doe");
 
@@ -107,7 +78,7 @@ describe("FileNamePath", () => {
   test("gives a page on a sub-route's host its base path", async () => {
     const subRoutes = { shop: ["shop.example.com"] };
     hostsOf(subRoutes);
-    const answer = answersOf(contextOf(["/:lang/shop", "/:lang/shop/user/:name"], subRoutes));
+    const answer = answersOf(routeContextOf(["/:lang/shop", "/:lang/shop/user/:name"], subRoutes));
     const host = { host: "shop.example.com" };
     expect(await answer("/en/user/jane.doe", host)).toBe("/en/shop/user/jane.doe [en /user/jane.doe]");
     expect(await answer("/en/shop/user/jane.doe", host)).toBe("308 http://shop.example.com/en/user/jane.doe");
@@ -116,7 +87,7 @@ describe("FileNamePath", () => {
   });
 
   test("sends a person who opens such a name to the app's own not-found page, in their language", async () => {
-    const answer = answersOf(contextOf(patterns));
+    const answer = answersOf(routeContextOf(patterns));
     expect(await answer("/about.html", navigation)).toBe("307 http://example.com/ko/about.html");
     expect(await answer("/ko/about.html", navigation)).toBe("/ko/about.html [ko /about.html]");
     expect(await answer("/missing.png", { "sec-fetch-dest": "image" })).toBe("404");

@@ -941,6 +941,7 @@ export declare class RouteHead {
     };
     static namesAlternates(head: ResolveHeadResult): boolean;
     static lacksTitle(head: ResolveHeadResult): boolean;
+    static isNoindex(head: ResolveHeadResult): boolean;
     static noindexOver(node: ReactNode): ReactElement;
     static keyOf(tag: string, props: TagProps): null | string;
     static mergeNodes(nodes: ReactNode[]): ReactNode;

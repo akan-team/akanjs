@@ -1,13 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { type AkanI18nConfig, parseAkanI18nEnv } from "akanjs/common";
+import type { AkanI18nConfig } from "akanjs/common";
 import { getWebManifestBasePath } from "../../client/webManifest";
-import { getClientFacingOrigin } from "../shared/cachePolicy";
 import { getPathnameLocale } from "../shared/systemPageDocument";
 import { resolveStaticPath, staysInTree } from "../staticPath";
-import { createDefaultRobotsTxt } from "./robots";
+import { CrawlerFiles } from "./crawlerFiles";
 import type { RscWorker } from "./rscWorkerHost";
-import { createDefaultSitemapXml, getSitemapBasePath } from "./sitemap";
 import { createSubRouteIndexResponse } from "./systemPages";
 import { WebRouteContext } from "./webRouteContext";
 
@@ -21,11 +19,13 @@ export class WebSiteFiles {
   readonly #rsc: RscWorker | null;
   readonly #publicDir: string;
   readonly #shippedPublicFiles: Set<string> | null;
+  readonly #crawlerFiles: CrawlerFiles;
 
   constructor(context: WebRouteContext, { rsc, publicDir }: WebSiteFilesOptions) {
     this.#context = context;
     this.#rsc = rsc;
     this.#publicDir = publicDir;
+    this.#crawlerFiles = new CrawlerFiles(context, { rsc, publicDir });
     this.#shippedPublicFiles = context.prodMode ? WebSiteFiles.#shippedFiles(publicDir) : null;
   }
 
@@ -44,37 +44,13 @@ export class WebSiteFiles {
       });
     }
 
-    if (url.pathname === "/robots.txt") {
-      return new Response(createDefaultRobotsTxt(), {
-        headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "Cache-Control": prodMode ? "public, max-age=3600" : "no-store",
-        },
-      });
-    }
+    const crawlerFile = await this.#crawlerFiles.answer(req, url);
+    if (crawlerFile) return crawlerFile;
 
     const manifestBasePath = getWebManifestBasePath(url.pathname, artifact.basePaths, context.requestBasePath(req));
     if (manifestBasePath !== undefined) {
       const manifestResponse = await this.#webManifestResponse(manifestBasePath);
       if (manifestResponse) return manifestResponse;
-    }
-
-    const sitemapBasePath = getSitemapBasePath(url.pathname, artifact.basePaths, context.requestBasePath(req));
-    if (sitemapBasePath !== undefined) {
-      return new Response(
-        createDefaultSitemapXml({
-          origin: getClientFacingOrigin(req),
-          basePath: sitemapBasePath,
-          entries: context.seedIndex.entries,
-          i18n: parseAkanI18nEnv(),
-        }),
-        {
-          headers: {
-            "Content-Type": "application/xml; charset=utf-8",
-            "Cache-Control": prodMode ? "public, max-age=3600" : "no-store",
-          },
-        },
-      );
     }
 
     const subRouteIndex = this.#localSubRouteIndexResponse(req, url);

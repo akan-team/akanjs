@@ -20,6 +20,7 @@ import { type PagesContext, RouteTreeBuilder } from "./routeTreeBuilder";
 import { RscDocumentHead } from "./rscDocumentHead";
 import { RscFlightRenderer } from "./rscFlightRenderer";
 import { RscPatchPlanner } from "./rscPatchPlanner";
+import { RscPublicRoutes } from "./rscPublicRoutes";
 import { RscRenderFallbacks } from "./rscRenderFallbacks";
 import { RscRenderHandler } from "./rscRenderHandler";
 import { RscRenderManifest } from "./rscRenderManifest";
@@ -102,6 +103,10 @@ interface WebManifestMsg {
   requestId: string;
   basePath: string | null;
 }
+interface PublicRoutesMsg {
+  type: "public-routes";
+  requestId: string;
+}
 interface StopMsg {
   type: "stop";
 }
@@ -118,6 +123,7 @@ type InMsg =
   | PagePromptDrawMsg
   | PagePromptsVisibleMsg
   | WebManifestMsg
+  | PublicRoutesMsg
   | StopMsg;
 
 export class RscRenderer {
@@ -143,6 +149,11 @@ export class RscRenderer {
   readonly #pagePrompts = new RscPagePrompts({
     routes: () => this.#pathRoutes,
     run: (request, routeId, fn) => this.#runWithRequest(request, routeId, fn),
+    defaultLocale: () => this.#i18n.defaultLocale,
+  });
+  readonly #publicRoutes = new RscPublicRoutes({
+    routes: () => this.#pathRoutes,
+    run: (request, fn) => this.#runInRequestScope(request, fn),
     defaultLocale: () => this.#i18n.defaultLocale,
   });
   readonly #head = new RscDocumentHead({
@@ -281,6 +292,9 @@ export class RscRenderer {
         return;
       case "web-manifest":
         void this.#answer(msg.requestId, "web-manifest.result", () => this.#webManifest(msg.basePath));
+        return;
+      case "public-routes":
+        void this.#answer(msg.requestId, "public-routes.result", () => this.#publicRoutes.list());
         return;
     }
   }
