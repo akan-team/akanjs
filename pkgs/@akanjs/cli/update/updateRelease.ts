@@ -15,6 +15,7 @@ import {
   UpdatePackFolder,
   type UpdateUploader,
 } from "@akanjs/devkit/mobile";
+import { BuildLock } from "@akanjs/devkit/workspace/buildLock";
 import { assertReleaseEnv } from "../native/releaseGate";
 
 export interface DesktopUpdatePackOptions {
@@ -87,14 +88,16 @@ export const packDesktopUpdate = async (
   const nativeApp = new NativeApp(app, mobileTarget, env);
   //? Before the build: a pack failing anywhere leaves no record of the previous one for a signer to take as this one.
   await UpdatePackFolder.clear(path.resolve(out ?? nativeApp.appPackDir(platform, arch)));
-  const server = await stage(platform, mobileTarget, env);
-  const { pack, build } = await nativeApp.packAppUpdate(platform, {
-    ...(out ? { out } : {}),
-    ...(arch ? { arch } : {}),
-    sign,
-    notarize,
-    ...(previous ? { previous } : {}),
-    ...(server ? { server } : {}),
+  const { pack, build } = await BuildLock.run(app, async () => {
+    const server = await stage(platform, mobileTarget, env);
+    return await nativeApp.packAppUpdate(platform, {
+      ...(out ? { out } : {}),
+      ...(arch ? { arch } : {}),
+      sign,
+      notarize,
+      ...(previous ? { previous } : {}),
+      ...(server ? { server } : {}),
+    });
   });
   for (const warning of build.warnings) app.logger.warn(warning);
   const { archive, patch, signer } = pack;

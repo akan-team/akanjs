@@ -32,6 +32,7 @@ export interface HmrHost {
   __AKAN_SSR_BOOT_FAILED__?: { generation: number; epoch?: number };
   __AKAN_SSR_BOOT__?: Promise<unknown>;
   __AKAN_SSR_EARLY_UPDATES__?: HmrMessageOf<"ssr-update">[] | null;
+  __AKAN_DEV_RELOAD__?: () => unknown;
   __AKAN_RSC_CLEAR_CACHE__?: () => void;
   __AKAN_RSC_REFRESH__?: (input: { buildId: number }) => unknown;
   __AKAN_REACT_REFRESH_READY__?: boolean;
@@ -43,6 +44,17 @@ export interface HmrHost {
 }
 
 export const hmrHost = () => self as unknown as HmrHost;
+
+//? A reload while the dev server restarts leaves the tab on the browser's own error page, which never asks again. One
+//? answer is not enough: the backend being stopped still gives it, and then drops the page it was asked for.
+export const reloadOnceServed = async (answered = false): Promise<void> => {
+  const answers = await fetch("/_akan/app/health", { cache: "no-store" }).then(
+    () => true,
+    () => false,
+  );
+  if (answered && answers) location.reload();
+  else setTimeout(() => void reloadOnceServed(answers), 400);
+};
 
 export const reloadSoon = (delay = 30) => {
   setTimeout(() => location.reload(), delay);

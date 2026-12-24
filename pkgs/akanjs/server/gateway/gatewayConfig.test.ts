@@ -10,7 +10,7 @@ const socketOf = (config: GatewayConfig, idx: number) =>
   config.childUpstreamOf(idx, config.roleOf(idx)).http.socketPath;
 
 describe("GatewayConfig child sockets", () => {
-  test("names a child's socket with one length for every run and replica, carrying no pid", () => {
+  test("names a child's socket by a random run id, with one length for every run and replica", () => {
     const configs = Array.from({ length: 20 }, () => configOf("/srv/app/runtime", "0,0,100"));
     const names = configs.flatMap((config) =>
       Array.from({ length: 100 }, (_, idx) => path.basename(socketOf(config, idx))),
@@ -18,7 +18,6 @@ describe("GatewayConfig child sockets", () => {
 
     expect(new Set(names.map((name) => name.length))).toEqual(new Set([27]));
     for (const name of names) expect(name).toMatch(/^akan-child-[0-9a-f]{8}-\d{2}\.sock$/);
-    expect(names.some((name) => name.includes(String(process.pid)))).toBe(false);
     expect(new Set(configs.map((config) => config.socketRunId)).size).toBe(configs.length);
   });
 

@@ -2,6 +2,7 @@ import { type Cls, dayjs, FIELD_META } from "akanjs/base";
 import { Logger, toError } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import {
+  baseDocumentColumns,
   type DatabaseModel,
   type DocumentPurgeOptions,
   type DocumentQuery,
@@ -10,6 +11,8 @@ import {
   type DocumentTouchOptions,
   type DocumentUpdateInput,
   type DocumentUpdateOptions,
+  type GroupOptions,
+  type LatestPerOptions,
   NoDocumentError,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
@@ -18,10 +21,12 @@ import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
 import { DocumentRowCodec } from "./DocumentRowCodec";
 import { DocumentWriter } from "./DocumentWriter";
+import { GroupedQuery } from "./GroupedQuery";
 import { LeadingNulls } from "./LeadingNulls";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";
+import { RowImport } from "./RowImport";
 import { RowWires } from "./RowWires";
 import { SqlTableSchema } from "./SqlTableSchema";
 import { type StoredRead, StoredRows } from "./StoredRows";
@@ -64,6 +69,7 @@ export class SqlDocumentStore {
   readonly #writer: DocumentWriter;
   readonly #queryWriter: QueryWriter;
   readonly #aggregates: AggregateQuery;
+  readonly #groups: GroupedQuery;
   readonly #writeListeners = new Set<DocumentWriteListener>();
   static readonly #logger = new Logger("SqlDocumentStore");
 
@@ -109,6 +115,14 @@ export class SqlDocumentStore {
     });
     this.#queryWriter = new QueryWriter(owner, this, dialect, this.#scope);
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
+    this.#groups = new GroupedQuery({
+      table: this.table,
+      dialect,
+      compiler: this.compiler,
+      scope: this.#scope,
+      schema,
+      fields,
+    });
   }
 
   ensure() {
@@ -200,20 +214,13 @@ export class SqlDocumentStore {
 
   /** Rows as another database stored them: a taken id is replaced, and no hook runs or field is derived. */
   async importRows(rows: TransferRow[]) {
-    const write = async () => {
-      const statement = this.owner.getConnection().prepare(
-        `INSERT INTO ${quoteIdent(this.table)} ("id", "createdAt", "updatedAt", "removedAt", "_doc") VALUES (?, ?, ?, ?, ${this.dialect.docValuePlaceholder()})
-           ON CONFLICT("id") DO UPDATE SET "createdAt" = excluded."createdAt", "updatedAt" = excluded."updatedAt", "removedAt" = excluded."removedAt", "_doc" = excluded."_doc"`,
+    const write = async () =>
+      await RowImport.write(
+        this.owner.getConnection(),
+        { name: this.table, columns: [...baseDocumentColumns, "_doc"], key: ["id"] },
+        rows.map((row) => ({ ...row, _doc: assertStorableJson(JSON.stringify(row._doc), this.table) })),
+        { _doc: this.dialect.docValuePlaceholder() },
       );
-      for (const row of rows)
-        await statement.run(
-          row.id,
-          row.createdAt,
-          row.updatedAt,
-          row.removedAt,
-          assertStorableJson(JSON.stringify(row._doc), this.table),
-        );
-    };
     if (this.owner.transaction) await this.owner.transaction(write);
     else await write();
     await this.#written();
@@ -295,7 +302,10 @@ export class SqlDocumentStore {
         ),
       );
     }
-    const rows = await this.#listed<SqliteDocumentRow>(list.star, list);
+    return this.#documentsOf(await this.#listed<SqliteDocumentRow>(list.star, list));
+  }
+
+  #documentsOf(rows: SqliteDocumentRow[]) {
     return rows.map((row) =>
       this.#rows.readAs(
         this.#rows.withStoredRow(this.hydrate(this.#codec.fromRow(row), undefined, { track: false }), row),
@@ -383,6 +393,16 @@ export class SqlDocumentStore {
       result[key] = Number(row?.[`f${idx}`] ?? 0);
     });
     return result;
+  }
+
+  async group(query: DocumentQuery | undefined, options: GroupOptions): Promise<any[]> {
+    const { sql, params, rowOf } = this.#groups.group(query, options);
+    return (await this.prepareStmt(sql).all(...params)).map(rowOf);
+  }
+
+  async latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
+    const { sql, params } = this.#groups.latestPer(query, options);
+    return this.#documentsOf(await this.prepareStmt(sql).all<SqliteDocumentRow>(...params));
   }
 
   static #isCondition(accumulate: object) {

@@ -175,6 +175,20 @@ export declare class DocumentDeclarationError extends AkanError<DocumentDeclarat
 
 export type DocumentDeclarationErrorCode = "filterShadowsCrud" | "handlerAlreadySet" | "notRegistered" | "nullableLastArg" | "untypedFilterArg";
 
+export type DocumentGroup<Raw, Options extends GroupOptions<Raw>> = {
+    key: HeldBy<Raw, NamedIn<Options, "by">>;
+    count: number;
+    sum: {
+        [K in NamedIn<Options, "sum"> & string]: number;
+    };
+    min: HeldBy<Raw, NamedIn<Options, "min">>;
+    max: HeldBy<Raw, NamedIn<Options, "max">>;
+} & (Options extends {
+    day: object;
+} ? {
+    day: null | string;
+} : unknown);
+
 export type DocumentId = string & {
     readonly __brand: "DocumentId";
 };
@@ -447,6 +461,30 @@ export interface FindQueryOption<Sort = never, Obj = any> {
 
 export type GetDocObject<D> = GetStateObject<Omit<D, "refresh" | "save" | "set">>;
 
+export type GroupDateKey<Raw> = KeysHolding<Raw, Dayjs>;
+
+export interface GroupDay<Raw = any> {
+    of: GroupDateKey<Raw>;
+    utcOffset?: number;
+}
+
+export type GroupKey<Raw> = KeysHolding<Raw, boolean | number | string>;
+
+export type GroupNumberKey<Raw> = KeysHolding<Raw, number>;
+
+export interface GroupOptions<Raw = any> {
+    by?: readonly GroupKey<Raw>[];
+    day?: GroupDay<Raw>;
+    sum?: readonly GroupNumberKey<Raw>[];
+    min?: readonly (GroupDateKey<Raw> | GroupNumberKey<Raw>)[];
+    max?: readonly (GroupDateKey<Raw> | GroupNumberKey<Raw>)[];
+}
+
+export interface LatestPerOptions<Raw = any> {
+    by: GroupKey<Raw>;
+    at?: GroupDateKey<Raw>;
+}
+
 export interface ListQueryOption<Sort = never, Obj = any> {
     skip?: null | number;
     limit?: null | number;
@@ -486,6 +524,8 @@ export type Mdl<Doc, Raw, _RawDoc = DocumentModel<Raw>, _RawQuery extends Docume
     findById(id: string | undefined, projection?: _Projection | null, options?: DocumentScopeOptions): Promise<Doc | null>;
     count(query: _RawQuery, options?: DocumentScopeOptions): Promise<number>;
     exists(query: _RawQuery, options?: DocumentScopeOptions): Promise<null | string>;
+    group<const Options extends GroupOptions<_RawDoc>>(query: _RawQuery, options: Options): Promise<DocumentGroup<_RawDoc, Options>[]>;
+    latestPer(query: _RawQuery, options: LatestPerOptions<_RawDoc>): Promise<Doc[]>;
     updateOne(query: _RawQuery, update: DocumentUpdateInput<_RawDoc>, options?: DocumentUpdateOptions): Promise<UpdateResult>;
     updateMany(query: _RawQuery, update: DocumentUpdateInput<_RawDoc>, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<UpdateResult>;
     removeOne(query: _RawQuery): Promise<UpdateResult>;
@@ -833,12 +873,17 @@ type FindManyChain<Doc> = Promise<Doc[]> & {
     skip(skip: number): FindManyChain<Doc>;
     limit(limit: number): FindManyChain<Doc>;
     select(projection?: unknown): FindManyChain<Doc>;
+    batches(size?: number): AsyncGenerator<Doc[], void>;
 };
 
 type FindOneChain<Doc> = Promise<Doc | null> & {
     sort(sort: Record<string, -1 | 1>): FindOneChain<Doc>;
     skip(skip: number): FindOneChain<Doc>;
     select(projection?: unknown): FindOneChain<Doc>;
+};
+
+type HeldBy<Raw, Keys> = {
+    [K in Keys & keyof Raw]: NonNullable<Raw[K]> | null;
 };
 
 type HydratedDocumentMethods<TDocument, Self> = Omit<DefaultDocMtds<TDocument>, "isModified" | "refresh" | "save" | "set"> & {
@@ -881,6 +926,10 @@ type IntoModelActions<T extends string, _CapitalizedRefName extends string, Doc,
 
 type IsObjectModel<ModelCls> = ModelTypeOf<ModelCls> extends ObjectDocumentModelType ? true : false;
 
+type KeysHolding<Raw, Value> = {
+    [K in keyof Raw]-?: NonNullable<Raw[K]> extends Value ? K : never;
+}[keyof Raw] & string;
+
 type LibFilterQuery<LibFilters extends FilterCls[]> = MergeAllDoubleKeyOfObjects<LibFilters, typeof FILTER_META, "query">;
 
 type LibFilterSort<LibFilters extends FilterCls[]> = MergeAllDoubleKeyOfObjects<LibFilters, typeof FILTER_META, "sort">;
@@ -908,6 +957,10 @@ type MergedFilterInstance<Full, LibFilters extends FilterCls[], Filter extends F
 type ModelTypeOf<ModelCls> = ModelCls extends {
     _ModelType: infer ModelType;
 } ? ModelType : never;
+
+type NamedIn<Options, Part extends keyof GroupOptions> = Options extends {
+    [K in Part]: readonly (infer Key)[];
+} ? Key : never;
 
 type NoInferType<T> = [
     T

@@ -72,6 +72,17 @@ describe("ProjectTypecheck", () => {
     });
   }, 60_000);
 
+  test("hands back every record of a report longer than a pipe holds", async () => {
+    const { root, dir } = await project();
+    const lines = Array.from({ length: 6_000 }, (_, i) => `export const port${i}: number = "a string, not a number";`);
+    await write(path.join(dir, "server.ts"), `${lines.join("\n")}\n`);
+    const error = await new ProjectTypecheck(dir, root, { ...process.env })
+      .run(["../../server.ts"], { report: "records" })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TypecheckFailure);
+    expect((error as TypecheckFailure).records).toHaveLength(lines.length);
+  }, 60_000);
+
   test.each(["pretty", "records"] as const)(
     "reports a type error in an env file by position and code alone, in the %p report",
     async (report) => {

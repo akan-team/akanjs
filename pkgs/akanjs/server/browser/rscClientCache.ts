@@ -44,12 +44,21 @@ interface RscClientScreen<T> {
   pendingTarget: () => string | undefined;
 }
 
+export interface RscAskedAt {
+  at: number;
+  writes: number;
+}
+
 export class RscClientCache<T extends object> {
   static readonly maxEntries = 32;
+  static readonly freshMs = RscPrefetchCache.defaultTtlMs;
   readonly pages = new Map<string, RscNavigationCacheNode<T>>();
   readonly prefetches: RscPrefetchCache<RscNavigationCacheNode<T> | null>;
   #patches = new Map<string, RscPatchNavigationCacheNode<T>>();
   #failed = new WeakSet<T>();
+  #askedAt = new WeakMap<T, RscAskedAt>();
+  #writes = 0;
+  readonly #documentAskedAt = this.askedNow();
   #account = readAuthCookies();
   #screen: RscClientScreen<T>;
 
@@ -60,7 +69,24 @@ export class RscClientCache<T extends object> {
       baseOf: () => this.#screen.base(),
     });
     //? A page prefetched before this tab's own write would commit as current, showing what the write changed as it was.
-    StaleReads.subscribe(() => this.prefetches.clear());
+    StaleReads.subscribe(() => {
+      this.#writes += 1;
+      this.prefetches.clear();
+    });
+  }
+
+  askedNow(): RscAskedAt {
+    return { at: Date.now(), writes: this.#writes };
+  }
+
+  noteAsked(thenable: T, asked: RscAskedAt): T {
+    this.#askedAt.set(thenable, asked);
+    return thenable;
+  }
+
+  isOutdated(thenable: T): boolean {
+    const asked = this.#askedAt.get(thenable) ?? this.#documentAskedAt;
+    return asked.writes !== this.#writes || Date.now() - asked.at >= RscClientCache.freshMs;
   }
 
   clear(): void {

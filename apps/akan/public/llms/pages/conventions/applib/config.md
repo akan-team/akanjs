@@ -82,7 +82,7 @@ Library
 
   - pipeline: The app's build pipeline, `{ stages, env, after }`. Without it the app runs build → docker → deploy.
 
-  - assets: Which fonts the build prunes from its `public/` copy. A library sets `keepFonts` only.
+  - assets: Which fonts the build prunes from its `public/` copy, and which files stay out of native apps. A library sets `keepFonts` and `webOnly` only.
 
   - plugins: Akan plugins the CLI reads for runtime packages, native setup and assets.
 
@@ -433,6 +433,8 @@ What a library adds
 - docker.{preRuns,postRuns}: Runs before the app's own steps, unless the app writes `docker` as a string.
 
 - assets.keepFonts: Globs against the library's own `public/` whose fonts survive pruning.
+
+- assets.webOnly: Files of the library's own `public/` that no phone or desktop app carries.
 
 - plugins: Read by the CLI for runtime packages, native setup and assets.
 

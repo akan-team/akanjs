@@ -98,7 +98,10 @@ export class PostgresDialect implements SqlDialect {
     return this.#value(path, kind);
   }
   sumOf(path: string) {
-    return `COALESCE(SUM(CASE WHEN jsonb_typeof(${this.#jsonb(path)}) = 'number' THEN ${this.#text(path)}::numeric END), 0)`;
+    return `COALESCE(SUM(${this.numberOf(path)}), 0)`;
+  }
+  numberOf(path: string) {
+    return `CASE WHEN jsonb_typeof(${this.#jsonb(path)}) = 'number' THEN ${this.#text(path)}::numeric END`;
   }
   projectExpr(path: string) {
     return this.#jsonb(path);

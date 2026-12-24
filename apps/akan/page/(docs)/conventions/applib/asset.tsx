@@ -186,6 +186,13 @@ export default page()
           ko: "참조되지 않는 폰트는 `assets.pruneFonts`가 빼고, 남길 폰트는 `assets.keepFonts`에 적습니다.",
         }),
       },
+      {
+        folder: l.trans({ en: "Phone and desktop apps", ko: "폰·데스크톱 앱" }),
+        build: l.trans({
+          en: "They carry `public/` without the files and folders `assets.webOnly` names.",
+          ko: "`assets.webOnly`에 적은 파일과 폴더를 뺀 `public/`이 들어갑니다.",
+        }),
+      },
     ];
 
     return (

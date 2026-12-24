@@ -140,6 +140,10 @@ Codes
 
 - base.error.payloadTooLarge: The request is too large for the server to accept.
 
+- base.error.requestFailed: That did not work. Please try again.
+
+- base.error.forbidden: You do not have permission to do this.
+
 - base.error.unexpectedResponse: The server returned an unexpected response ({status}).
 
 - base.error.immutableField: {field} cannot be changed after creation.

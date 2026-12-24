@@ -14,6 +14,7 @@ import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/imp
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import type { RouteSourceInfo } from "../routeAnalysis/routeSourceValidator";
 import { FileSys } from "../util/fileSys";
+import { BuildLock } from "../workspace/buildLock";
 import { DevEnv } from "../workspace/devEnv";
 import type { AppInfo } from "../workspace/scanInfo";
 import { execEmoji, Executor } from "./executor";
@@ -60,9 +61,12 @@ export class AppExecutor extends SysExecutor {
     this.#verifyBuild = true;
   }
   //* Not dev output: the downloaded `bin` sources, and caches whose entries name the akanjs and Bun that wrote them.
-  static readonly #keptOnStart = [path.join(".akan", "cache")];
+  //* `generated` holds what a build running beside this start compiles, `typecheck` what makes the next check short.
+  static readonly #keptOnStart = ["cache", "generated", "typecheck"].map((name) => path.join(".akan", name));
   //* Native builds moved to dist/native/<app>; the old folder may hold a signed release nobody uploaded yet.
   static readonly #legacyNative = path.join(".akan", "native");
+  //* The server a desktop build stages, which `akan start` may take only from a build that is over.
+  static readonly #desktopStage = path.join(".akan", "desktop");
   async #removeDevOutput(dir = ".akan") {
     const entries = await readDirEntries(this.getPath(dir)).catch(() => [] as string[]);
     await Promise.all(
@@ -72,6 +76,10 @@ export class AppExecutor extends SysExecutor {
           this.logger.warn(
             `apps/${this.name}/.akan/native holds native builds from before they moved to dist/native/${this.name}: upload any release waiting in its updates folders, then delete it.`,
           );
+          return;
+        }
+        if (entry === AppExecutor.#desktopStage) {
+          await BuildLock.runIfFree(this, async () => void (await this.removeDir(entry)));
           return;
         }
         if (AppExecutor.#keptOnStart.includes(entry)) return await this.#removeStaleTemps(entry);

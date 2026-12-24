@@ -169,6 +169,31 @@ describe("Load.Units", () => {
     await unmount();
   });
 
+  test("keeps the order the server sent in Firefox too, whose sort swaps two rows a comparator calls greater", async () => {
+    makeStore();
+    const sort = Array.prototype.sort;
+    Array.prototype.sort = function <T>(this: T[], compare?: (a: T, b: T) => number) {
+      if (!compare) return sort.call(this) as T[];
+      for (let end = 1; end < this.length; end += 1)
+        for (let at = end; at > 0 && compare(this[at - 1] as T, this[at] as T) > 0; at -= 1)
+          [this[at - 1], this[at]] = [this[at] as T, this[at - 1] as T];
+      return this;
+    };
+    try {
+      const rows = ["Ada", "Ben", "Cyd"].map((title, idx) => ({ id: `${idx}`.repeat(24), title }));
+      const { container, unmount } = mount(
+        <Units<"loadTestItem", Item>
+          init={{ ...serverInit(), loadTestItemObjList: rows }}
+          renderItem={(item: Item) => <span key={item.id}>{item.title}</span>}
+        />,
+      );
+      expect(container.textContent).toBe("AdaBenCyd");
+      await unmount();
+    } finally {
+      Array.prototype.sort = sort;
+    }
+  });
+
   test("renders the fallback for an unawaited init, then the items", async () => {
     makeStore();
     let release!: (value: ReturnType<typeof serverInit>) => void;
@@ -601,6 +626,40 @@ describe("Load.View", () => {
     await flush();
     expect(calls.loadTestItem).toHaveBeenCalled();
     expect(container.textContent).toContain("Fresh");
+    await unmount();
+  });
+
+  test("a refreshed page's newer record replaces the one on screen, an older one does not", async () => {
+    makeStore();
+    sliceState.set({ loadTestItem: null, loadTestItemViewAt: new Date(0), loadTestItemStaleAt: new Date(0) });
+    calls.loadTestItem?.mockClear();
+    const renderView = (item: Item) => <span>{item.title}</span>;
+    const now = Date.now();
+    const { container, rerender, unmount } = mount(
+      <View<"loadTestItem", Item> view={serverView({ viewAt: new Date(now - 2000) })} renderView={renderView} />,
+    );
+    expect(container.textContent).toBe("Ada");
+    await act(async () => {
+      sliceState.set({ loadTestItemModal: "edit" });
+    });
+
+    await rerender(
+      <View<"loadTestItem", Item>
+        view={serverView({ title: "Ada L.", viewAt: new Date(now) })}
+        renderView={renderView}
+      />,
+    );
+    expect(container.textContent).toBe("Ada L.");
+    expect(sliceState.get()).toMatchObject({ loadTestItem: { title: "Ada L." }, loadTestItemModal: "edit" });
+
+    await rerender(
+      <View<"loadTestItem", Item>
+        view={serverView({ title: "Old Ada", viewAt: new Date(now - 1000) })}
+        renderView={renderView}
+      />,
+    );
+    expect(container.textContent).toBe("Ada L.");
+    expect(calls.loadTestItem).not.toHaveBeenCalled();
     await unmount();
   });
 

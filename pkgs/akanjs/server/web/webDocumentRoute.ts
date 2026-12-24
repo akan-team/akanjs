@@ -9,6 +9,7 @@ import { SsrInlineScripts } from "../shared/ssrInlineScripts";
 import { isCrawlerUserAgent } from "./crawler";
 import type { HtmlResultCache } from "./htmlResultCache";
 import { PageFailure } from "./pageFailure";
+import { PageRedraw } from "./pageRedraw";
 import type { RscRedirectStatus, RscRenderResult, RscWorker } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import { WebRouteContext } from "./webRouteContext";
@@ -21,6 +22,24 @@ interface WebDocumentRouteOptions {
   htmlCache: HtmlResultCache;
   modulePreloadPlan?: ModulePreloadPlan;
 }
+
+interface DocumentDrawing {
+  req: Request;
+  url: URL;
+  manifest: MergedManifest;
+  isCrawler: boolean;
+  route: string;
+}
+
+type DrawnDocument =
+  | Exclude<RscRenderResult, { type: "stream" }>
+  | {
+      type: "stream";
+      rscResult: RscStreamResult;
+      htmlStream: ReadableStream<Uint8Array>;
+      hostRequestStore: AkanRequestStore;
+      scripts: ScriptPolicySources;
+    };
 
 interface HtmlRenderInput {
   rscResult: RscStreamResult;
@@ -83,24 +102,17 @@ export class WebDocumentRoute {
     const lookup = this.#htmlCache.entryFor(req, url, isCrawler);
     const cachedHtml = lookup.entry ? this.#htmlCache.get(lookup.entry) : null;
     if (cachedHtml) {
-      const cachedHeaders = context.htmlResponseHeaders(200, req, { hashes: cachedHtml.scriptHashes });
+      const cachedHeaders = this.#pageHeaders(200, req, url, { hashes: cachedHtml.scriptHashes });
       cachedHeaders.set("X-Akan-Cache", "HIT");
       return encodedBodyResponse(req, cachedHtml.body, { headers: cachedHeaders });
     }
     const htmlCacheDecision = this.#htmlCache.storeDecision(lookup);
     const htmlCacheEntry = htmlCacheDecision.entry;
-    const nonce = ScriptPolicy.createNonce();
-    const renderReq = WebDocumentRoute.#withScriptNonce(req, nonce);
-    const rscResult = await this.#rsc.renderWithMeta(renderReq, {
-      clientManifest: manifest.clientManifest,
-      signal: req.signal,
-      clientIp: SignalContext.clientIpOf(req),
-    });
-    if (rscResult.type === "redirect") return createDocumentRedirectResponse(rscResult.location, url, rscResult.status);
-    if (rscResult.type === "not-found") return "not-found";
-    const hostRequestStore = createRequestStore(renderReq);
-    const scripts = this.#scriptSources(nonce, page.route, rscResult.trace?.scriptHashes);
-    const htmlStream = await this.#renderHtml(req, url, { rscResult, manifest, isCrawler, hostRequestStore, nonce });
+    const drawing = { req, url, manifest, isCrawler, route: page.route };
+    const drawn = await PageRedraw.once(req, url, context.logger, async () => await this.#draw(drawing));
+    if (drawn.type === "redirect") return createDocumentRedirectResponse(drawn.location, url, drawn.status);
+    if (drawn.type === "not-found") return "not-found";
+    const { rscResult, htmlStream, hostRequestStore, scripts } = drawn;
     //? A not-found or redirect the page raised after the stream started is known here only if the host still held the
     //? response (a blocking or crawler render, or one raised before the shell was ready); then it is a real one.
     const lateControl = await Promise.race([rscResult.lateControl, Promise.resolve(null)]);
@@ -109,7 +121,7 @@ export class WebDocumentRoute {
       return createDocumentRedirectResponse(lateControl.location, url, lateControl.status);
     }
     const responseStatus = lateControl?.type === "not-found" ? 404 : (rscResult.status ?? 200);
-    const responseHeaders = context.htmlResponseHeaders(responseStatus, req, scripts);
+    const responseHeaders = this.#pageHeaders(responseStatus, req, url, scripts);
     if (req.method === "HEAD") {
       const headers = new Headers(responseHeaders);
       if (htmlCacheEntry && responseStatus === 200) headers.set("X-Akan-Cache", "MISS");
@@ -146,6 +158,30 @@ export class WebDocumentRoute {
       status: responseStatus,
       headers,
     });
+  }
+
+  //? React writes the preload of a priority image ahead of the stylesheet, and over one connection a server sends what
+  //? was asked for first, so nothing is painted until the image is in. The header is read before the document is.
+  #pageHeaders(status: number, req: Request, url: URL, scripts: ScriptPolicySources): Headers {
+    const headers = this.#context.htmlResponseHeaders(status, req, scripts);
+    const stylesheet = this.#context.stylesheetHref(req, url.pathname);
+    if (stylesheet) headers.append("Link", `<${stylesheet}>; rel=preload; as=style`);
+    return headers;
+  }
+
+  async #draw({ req, url, manifest, isCrawler, route }: DocumentDrawing): Promise<DrawnDocument> {
+    const nonce = ScriptPolicy.createNonce();
+    const renderReq = WebDocumentRoute.#withScriptNonce(req, nonce);
+    const rscResult = await this.#rsc.renderWithMeta(renderReq, {
+      clientManifest: manifest.clientManifest,
+      signal: req.signal,
+      clientIp: SignalContext.clientIpOf(req),
+    });
+    if (rscResult.type !== "stream") return rscResult;
+    const hostRequestStore = createRequestStore(renderReq);
+    const scripts = this.#scriptSources(nonce, route, rscResult.trace?.scriptHashes);
+    const htmlStream = await this.#renderHtml(req, url, { rscResult, manifest, isCrawler, hostRequestStore, nonce });
+    return { type: "stream", rscResult, htmlStream, hostRequestStore, scripts };
   }
 
   //? The worker reads only the request's line and headers, and a page's head reads the nonce as one of them

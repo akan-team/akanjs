@@ -7,6 +7,7 @@ import { AutoImportSync } from "../frontendBuild/autoImportSync";
 import { DevChangePlanner } from "../frontendBuild/devChangePlanner";
 import { DevGeneratedIndexSync } from "../frontendBuild/devGeneratedIndexSync";
 import { HmrWatcher } from "../frontendBuild/hmrWatcher";
+import type { SourceMtimeIndex } from "../frontendBuild/sourceMtimeIndex";
 import { WatchRootResolver } from "../frontendBuild/watchRootResolver";
 import { CodegenLock } from "../workspace/codegenLock";
 import type { BuildBatchNeed } from "./buildBatchProtocol";
@@ -27,6 +28,7 @@ interface BuilderWatchParts {
   ssr: SsrRegistry;
   graphPayloads: BuilderGraphPayloads;
   metadata: PendingMetadata;
+  baseline?: SourceMtimeIndex;
 }
 
 interface BuilderWatchLinks {
@@ -42,6 +44,7 @@ export class BuilderWatch {
   readonly #ssr: SsrRegistry;
   readonly #graphPayloads: BuilderGraphPayloads;
   readonly #metadata: PendingMetadata;
+  readonly #baseline: SourceMtimeIndex | undefined;
   readonly #links: BuilderWatchLinks;
   #changePlanner: DevChangePlanner;
   #generatedIndexSync: DevGeneratedIndexSync;
@@ -51,7 +54,7 @@ export class BuilderWatch {
 
   constructor(
     app: App,
-    { logger, lanes, csr, ssr, graphPayloads, metadata }: BuilderWatchParts,
+    { logger, lanes, csr, ssr, graphPayloads, metadata, baseline }: BuilderWatchParts,
     links: BuilderWatchLinks,
   ) {
     this.#app = app;
@@ -61,6 +64,7 @@ export class BuilderWatch {
     this.#ssr = ssr;
     this.#graphPayloads = graphPayloads;
     this.#metadata = metadata;
+    this.#baseline = baseline;
     this.#links = links;
     this.#changePlanner = new DevChangePlanner({ workspaceRoot: app.workspace.workspaceRoot });
     this.#generatedIndexSync = new DevGeneratedIndexSync({ workspaceRoot: app.workspace.workspaceRoot });
@@ -104,6 +108,7 @@ export class BuilderWatch {
     const watcher = new HmrWatcher({
       roots,
       logger: this.#logger,
+      baseline: this.#baseline,
       onBatch: async (batch: ChangeBatch) => {
         await this.#lanes.enqueueFast("hmr-batch", async () => this.#handleWatchBatch(batch));
       },

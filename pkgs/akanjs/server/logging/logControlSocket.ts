@@ -101,7 +101,7 @@ export class LogControlSocket {
     await UnixSocketPath.prepare(this.#runtimeDir, LogControlSocket.fileName);
     //? A test or script run from inside an app shares `akan start`'s runtime dir; unlinking a live socket would leave
     //? that dev server unreachable by `akan logs` until it restarts.
-    if (await LogControlSocket.#answers(this.path))
+    if (await UnixSocketPath.answers(this.path))
       throw new LogControlError("socketInUse", "another server is listening on it");
     if (this.#abandoned(generation)) return;
     await rm(this.path, { force: true });
@@ -143,16 +143,6 @@ export class LogControlSocket {
     if (!server) return;
     server.stop(true);
     await rm(this.path, { force: true });
-  }
-
-  static async #answers(socketPath: string) {
-    try {
-      const socket = await Bun.connect<undefined>({ unix: socketPath, socket: { data: () => undefined } });
-      socket.end();
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   #onData(socket: Bun.Socket<ClientState>, chunk: Buffer) {

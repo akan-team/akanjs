@@ -1,3 +1,4 @@
+import { AkanError } from "akanjs/base";
 import type { Logger } from "akanjs/common";
 import type { AkanMetricsReport } from "akanjs/service";
 import { MemoryLimit } from "../memoryLimit";
@@ -14,11 +15,16 @@ interface RscRollingRecycle {
 export class RscWorkerRecycler {
   static readonly #devMaxReloads = 10;
   static readonly #devMaxRssBytes = 768 * 1024 * 1024;
+  static readonly #drainMs = 30_000;
+  //? `LogForwarder` sends a line up to 20 ms after it was written, and the last render's error may be one.
+  static readonly #lastLinesMs = 100;
   rollingRecycle: RscRollingRecycle | null = null;
   #recycleCount = 0;
   #lastRecycleAtMono: number | null = null;
   #lastRecycleReason: string | undefined;
   #recycleTimer: ReturnType<typeof setTimeout> | null = null;
+  //? Workers already replaced that still render what they were sent.
+  readonly #draining = new Map<RscProcess, ReturnType<typeof setTimeout>>();
   readonly #worker: RscWorkerProcess;
   readonly #requests: RscHostRequests;
   readonly #logger: Logger;
@@ -27,6 +33,9 @@ export class RscWorkerRecycler {
     this.#worker = worker;
     this.#requests = requests;
     this.#logger = logger;
+    requests.onReleased = (proc) => {
+      if (this.#draining.has(proc) && !requests.holds(proc)) this.#drain(proc, RscWorkerRecycler.#lastLinesMs);
+    };
   }
 
   get recycleCount() {
@@ -37,26 +46,28 @@ export class RscWorkerRecycler {
     return this.#lastRecycleReason;
   }
 
+  /** Replaces the worker now, or after a grace when it has requests: under steady traffic it never has none. */
   restartWhenIdle(reason: string): boolean {
-    if (
-      this.#worker.killed ||
-      this.#worker.status === "stopped" ||
-      this.#worker.status === "idle" ||
-      this.#worker.status === "starting" ||
-      this.#worker.status === "restarting"
-    ) {
-      return false;
+    if (!this.#replaceable) return false;
+    if (!this.#requests.busy) {
+      this.#replace(reason);
+      return true;
     }
-    if (this.#requests.busy) {
-      if (!this.#recycleTimer) {
-        const graceMs = MemoryLimit.parsePositiveIntEnv("AKAN_RSC_WORKER_RECYCLE_GRACE_MS") ?? 5_000;
-        this.#recycleTimer = setTimeout(() => {
-          this.#recycleTimer = null;
-          this.restartWhenIdle(reason);
-        }, graceMs);
-      }
-      return false;
-    }
+    const graceMs = MemoryLimit.parsePositiveIntEnv("AKAN_RSC_WORKER_RECYCLE_GRACE_MS") ?? 5_000;
+    this.#recycleTimer ??= setTimeout(() => {
+      this.#recycleTimer = null;
+      if (this.#replaceable) this.#replace(reason);
+    }, graceMs);
+    return false;
+  }
+
+  get #replaceable(): boolean {
+    return !this.#worker.killed && this.#worker.status === "ready";
+  }
+
+  #replace(reason: string): void {
+    if (this.#recycleTimer) clearTimeout(this.#recycleTimer);
+    this.#recycleTimer = null;
     this.#lastRecycleReason = reason;
     this.#recycleCount += 1;
     this.#lastRecycleAtMono = performance.now();
@@ -64,7 +75,18 @@ export class RscWorkerRecycler {
     this.#worker.status = "restarting";
     this.rollingRecycle = { oldProc: this.#worker.proc, reason, reloadsSinceSpawn: this.#worker.reloadsSinceSpawn };
     this.#worker.proc = this.#worker.spawn();
-    return true;
+    this.#worker.wokeAtMono = performance.now();
+  }
+
+  /** Whether this worker was replaced, or is being replaced, and still answers what it was sent. */
+  isRetiring(proc: RscProcess): boolean {
+    return proc === this.rollingRecycle?.oldProc || this.#draining.has(proc);
+  }
+
+  forget(proc: RscProcess): void {
+    if (proc === this.rollingRecycle?.oldProc) this.rollingRecycle = null;
+    clearTimeout(this.#draining.get(proc));
+    this.#draining.delete(proc);
   }
 
   stop(): void {
@@ -72,6 +94,7 @@ export class RscWorkerRecycler {
     this.#recycleTimer = null;
     if (this.rollingRecycle) RscWorkerProcess.terminate(this.rollingRecycle.oldProc);
     this.rollingRecycle = null;
+    for (const proc of [...this.#draining.keys()]) this.#endDrain(proc);
   }
 
   finishRollingRecycle(): void {
@@ -81,8 +104,26 @@ export class RscWorkerRecycler {
     this.#logger.info(
       `[rsc] rolling recycle ready reason=${recycle.reason} oldPid=${recycle.oldProc.pid} newPid=${this.#worker.proc.pid}`,
     );
-    RscWorkerProcess.terminate(recycle.oldProc);
     this.#worker.lastWorkerMetrics = {};
+    const busy = this.#requests.holds(recycle.oldProc);
+    this.#drain(recycle.oldProc, busy ? RscWorkerRecycler.#drainMs : RscWorkerRecycler.#lastLinesMs);
+  }
+
+  #drain(proc: RscProcess, ms: number): void {
+    clearTimeout(this.#draining.get(proc));
+    this.#draining.set(
+      proc,
+      setTimeout(() => this.#endDrain(proc), ms),
+    );
+  }
+
+  #endDrain(proc: RscProcess): void {
+    this.forget(proc);
+    RscWorkerProcess.terminate(proc);
+    this.#requests.failRequests(
+      new AkanError("rscWorkerStopped", "rsc worker was replaced before it finished the render"),
+      (requestId) => this.#requests.holderOf(requestId) === proc,
+    );
   }
 
   shouldRecycleForReloadAccumulation(): boolean {
@@ -95,7 +136,6 @@ export class RscWorkerRecycler {
   }
 
   maybeRecycleFromMetrics(metrics: AkanMetricsReport): void {
-    if (this.#requests.pending.size > 0 || this.#requests.calls.size > 0) return;
     const maxRssBytes = RscWorkerRecycler.#getRscMaxRssBytes();
     if (maxRssBytes && metrics.rssBytes && metrics.rssBytes >= maxRssBytes) {
       this.restartWhenIdle(`rss>${Math.round(maxRssBytes / 1024 / 1024)}MiB`);

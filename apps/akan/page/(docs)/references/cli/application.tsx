@@ -1449,6 +1449,13 @@ akan studio myapp --view runtime`,
               ko: '루트 `package.json`의 `akan.typechecker: "bun"`으로 켜며, 새 워크스페이스에는 켜져 있습니다. `AKAN_TYPECHECKER`가 우선합니다.',
             }),
           },
+          {
+            name: "AKAN_CHECK_LIMIT_MINUTES",
+            desc: l.trans({
+              en: "How long the type check, `bun lint` or `bun fmt` may run before the command fails. 15 minutes unless set.",
+              ko: "타입 검사, `bun lint`, `bun fmt`가 이 시간을 넘기면 멈추고 명령이 실패합니다. 정하지 않으면 15분입니다.",
+            }),
+          },
         ],
         examples: `akan typecheck myapp
 akan typecheck util

@@ -1019,6 +1019,24 @@ export const View = ({ className, view }: ViewProps) => {
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A refreshed page brings its record.</strong> When <code>router.refresh()</code> or a
+                      revisit renders the page again, a payload newer than the store's copy replaces it. The view modal,
+                      or an edit form open on the record, stays as it is.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>페이지를 새로 받으면 레코드도 새로워집니다.</strong> <code>router.refresh()</code>나 다시
+                      방문해서 페이지가 새로 렌더되면, store보다 최신인 payload가 store 값을 바꿉니다. 열려 있는 보기
+                      모달이나 수정 폼은 그대로 둡니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Going back after a save loads the record again.</strong> If the navigation cache replays a
                       payload from before the save, <code>Load.View</code> fetches the record again with{" "}
                       <code>st.do.view&lt;Model&gt;(id)</code>.

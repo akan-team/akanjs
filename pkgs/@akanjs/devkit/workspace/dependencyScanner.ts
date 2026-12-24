@@ -3,6 +3,7 @@ import * as path from "node:path";
 import ignore from "ignore";
 import ts from "typescript";
 import type { App, Lib, Pkg } from "../command";
+import { importsHead } from "../transforms/moduleSyntax";
 import { FileSys } from "../util/fileSys";
 import type { PackageJson, TsConfigJson } from "./types";
 
@@ -221,7 +222,7 @@ export class TypeScriptDependencyScanner {
     );
     const typeImports = new Set<string>();
 
-    const sourceFile = ts.createSourceFile(filePath, scanSource, ts.ScriptTarget.Latest, true);
+    const sourceFile = ts.createSourceFile(filePath, importsHead(scanSource), ts.ScriptTarget.Latest, true);
     for (const statement of sourceFile.statements) {
       if (!ts.isImportDeclaration(statement)) continue;
       if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;

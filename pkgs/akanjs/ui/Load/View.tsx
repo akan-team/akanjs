@@ -63,8 +63,14 @@ function Render<T extends string, Full extends { id: string }>({
   }, [view]);
 
   useEffect(() => {
-    if (loadedId.current === modelObj.id) return;
-    const modelViewAt = (view as DynamicRecord)[names.modelViewAt] as Date;
+    if (loadedId.current === modelObj.id) {
+      const held = storeGet<unknown>();
+      if (held[names.modelLoading] || (held[refName] as Full | null)?.id !== modelObj.id) return;
+      if ((held[names.modelViewAt] as Date).getTime() >= modelViewAt.getTime()) return;
+      // Not `seedOpen`: the page refreshed under whatever is open, an edit form of this record included.
+      st.set({ [refName]: new cnst.full().set(modelObj), [names.modelViewAt]: modelViewAt });
+      return;
+    }
     seedOpen(st, names.model, "view", {
       [refName]: modelInit,
       [names.modelLoading]: false,

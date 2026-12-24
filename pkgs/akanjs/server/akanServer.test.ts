@@ -1014,6 +1014,36 @@ describe("AkanServer stopping with held work", () => {
   });
 });
 
+describe("AkanServer stopping with a request under way", () => {
+  test("answers it first, and the call it makes to this server on the way", async () => {
+    const { ServerResolverTestMiddleware } = await import("./resolver/resolver.contract.fixture");
+    const { replica, port, served, restore } = await listeningServer();
+    const entered = Promise.withResolvers<void>();
+    const ownCall = Promise.withResolvers<boolean>();
+    const use = spyOn(ServerResolverTestMiddleware.prototype, "use").mockImplementation(
+      async () => async (_context, next) => {
+        entered.resolve();
+        await Bun.sleep(100);
+        ownCall.resolve(await served());
+        return await next();
+      },
+    );
+
+    try {
+      await replica.start({ listen: true, web: false });
+      const answer = fetch(`http://127.0.0.1:${port}/getTitle/507f1f77bcf86cd799439011`);
+      await entered.promise;
+      await replica.stop();
+      expect((await answer).status).toBe(200);
+      expect(await ownCall.promise).toBe(true);
+      expect(await served()).toBe(false);
+    } finally {
+      use.mockRestore();
+      await restore();
+    }
+  });
+});
+
 describe("AkanServer stopped while starting", () => {
   test("a stop during init() tears down before listen, and resolves on the stopped server", async () => {
     const { replica, destroyAll, schedulerInit, served, restore } = await listeningServer();

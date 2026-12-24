@@ -80,6 +80,17 @@ describe("Executor filesystem helpers", () => {
     expect(message).toContain("spawn failed");
   });
 
+  test("does not wait for a process the command left behind, which still holds its output open", async () => {
+    const exec = new Executor("fixture", await makeTempRoot());
+    const left = 'Bun.spawn([process.execPath, "--eval", "await Bun.sleep(15_000)"], { stdout: "inherit" }).unref();';
+    const started = performance.now();
+
+    expect(await exec.spawn(process.execPath, ["--eval", `${left} console.log("done"); process.exit(0);`])).toBe(
+      "done\n",
+    );
+    expect(performance.now() - started).toBeLessThan(10_000);
+  }, 20_000);
+
   test("reports inherited stdio command failures with a fallback message", async () => {
     const root = await makeTempRoot();
     const exec = new Executor("fixture", root);
@@ -675,7 +686,7 @@ describe("Workspace and app executor environment contracts", () => {
     }
   });
 
-  test("akan start clears the dev output and keeps the caches and a native folder from before dist/native", async () => {
+  test("akan start clears the dev output and keeps the caches, what a build or a typecheck beside it uses, and a native folder from before dist/native", async () => {
     const root = await makeTempRoot();
     process.env.AKAN_PUBLIC_REPO_NAME = "repo";
     process.env.AKAN_PUBLIC_SERVE_DOMAIN = "example.com";
@@ -693,11 +704,12 @@ describe("Workspace and app executor environment contracts", () => {
       "cache/fontCache.json",
       "cache/fonts/Assistant-400-normal-abc.woff2",
       path.relative(".akan", RouteRuntimeReport.file),
+      "generated/overrides/_overrides_tsx.tsx",
+      "typecheck/tsconfig.tests.tsbuildinfo",
     ];
     const removed = [
       "artifact/client/app.js",
       "artifact/fontCache.json",
-      "generated/dict/index.ts",
       "desktop/server/main.js",
       "mobile/desktop/native/macos/App.app",
     ];
@@ -707,7 +719,7 @@ describe("Workspace and app executor environment contracts", () => {
     await app.prepareCommand("start");
 
     for (const file of kept) expect(existsSync(path.join(akan, file))).toBe(true);
-    for (const file of [...removed, "artifact", "generated", "desktop", "mobile"])
+    for (const file of [...removed, "artifact", "desktop", "mobile"])
       expect(existsSync(path.join(akan, file))).toBe(false);
   });
 
@@ -1501,7 +1513,7 @@ describe("scan info construction", () => {
   });
 
   test("lists script/migration by id with a checksum that ignores line endings and a BOM, and skips tests", async () => {
-    const { root, app } = await createTempApp("migrating");
+    const { root, app } = trackRoot(await createTempApp("migrating"));
     expect(await AppInfo.scanMigrations(app)).toEqual([]);
     const dir = path.join(root, "apps", "migrating", "script", "migration");
     await writeText(path.join(dir, "202610211000_ownership.ts"), "export default 1;\r\nexport const a = 2;\r\n");

@@ -37,12 +37,17 @@ export const strictTransportSecurity = (raw = process.env.AKAN_HSTS?.trim()): st
   return isOff(raw) ? null : raw;
 };
 
+//? With buffering off, the default of its Kubernetes ingress, nginx passes a response on a few KB at a time, and the next
+//? piece of a script waits behind every picture asked for after it. It takes this header over its own setting.
+const isReadWhole = (contentType: string) => /^(?:text|application)\/(?:javascript|css)\b/.test(contentType);
+
 // `anyOrigin` is for public files a page elsewhere may load: a font is always fetched in CORS mode, so an MCP view,
 // which has no origin of its own, could not use one without it.
 export const assetHeaders = ({ contentType, cacheControl, anyOrigin }: AssetHeaderOptions): Headers => {
   const headers = new Headers({ "Content-Type": contentType });
   if (cacheControl) headers.set("Cache-Control", cacheControl);
   if (anyOrigin) headers.set("Access-Control-Allow-Origin", "*");
+  if (isReadWhole(contentType)) headers.set("X-Accel-Buffering", "yes");
   return applySecurityHeaders(headers);
 };
 

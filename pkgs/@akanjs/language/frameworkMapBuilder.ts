@@ -35,7 +35,7 @@ export class FrameworkMapBuilder {
   }
 
   static isSourcePath(file: string) {
-    return /\.tsx?$/.test(file) && !/\.d\.ts$|\.(?:test|spec)\.tsx?$|fixture/i.test(file);
+    return /\.tsx?$/.test(file) && !/\.d\.ts$|\.(?:test|spec|bench)\.tsx?$|fixture/i.test(file);
   }
 
   build(): FrameworkMap {

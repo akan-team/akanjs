@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { resolveSsrPageEntries } from "./implicitRootLayout";
@@ -313,11 +314,31 @@ describe("resolveSsrPageEntries", () => {
         .map((entry) => entry.moduleAbsPath);
 
     const before = await generatedPaths(["./(home)/_layout.tsx", "./a/_overrides.tsx", "./a/x.tsx"]);
+    await rm(path.join(pageRoot, "(home)"), { recursive: true });
+    await rm(path.join(pageRoot, "a"), { recursive: true });
     const after = await generatedPaths(["./b/_overrides.tsx", "./b/y.tsx"]);
 
     expect(before).toHaveLength(2);
     for (const stale of before) expect(await Bun.file(stale).exists()).toBe(false);
     expect(after).toHaveLength(2);
     for (const fresh of after) expect(await Bun.file(fresh).exists()).toBe(true);
+  });
+
+  test("leaves the wrappers of pages this route set lacks, which a build beside a dev server does not have", async () => {
+    const appRoot = await makeTempRoot();
+    const pageRoot = path.join(appRoot, "page");
+    await write(path.join(appRoot, "env", "env.client.ts"), "export const env = {};\n");
+    await write(path.join(pageRoot, "_layout.tsx"), "export default ({ children }) => children;\n");
+    await write(path.join(pageRoot, "(e2e)", "_layout.tsx"), "export default ({ children }) => children;\n");
+    await write(path.join(pageRoot, "(e2e)", "_overrides.tsx"), "export default {};\n");
+    const shared = { appCwdPath: appRoot, appName: "demo" };
+    const devOnly = ["./(e2e)/_layout.tsx", "./(e2e)/_overrides.tsx", "./(e2e)/x.tsx"];
+
+    const dev = await resolveSsrPageEntries({ ...shared, pageKeys: ["./_layout.tsx", "./y.tsx", ...devOnly] });
+    await resolveSsrPageEntries({ ...shared, pageKeys: ["./_layout.tsx", "./y.tsx"] });
+
+    const wrappers = dev.map(({ moduleAbsPath }) => moduleAbsPath).filter((file) => file.includes(".akan"));
+    expect(wrappers).toHaveLength(3);
+    for (const wrapper of wrappers) expect(await Bun.file(wrapper).exists()).toBe(true);
   });
 });

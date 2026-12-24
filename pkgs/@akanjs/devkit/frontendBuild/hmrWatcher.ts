@@ -15,6 +15,8 @@ export interface WatcherOptions {
   /** Delay (ms, default 250) before the mtime re-check; must outlast Bun's ~200ms fs.watch coalescing window. */
   verifyDelayMs?: number;
   pollMs?: number;
+  /** Primed before a build read the sources: a save made during that build is then reported instead of taken as known. */
+  baseline?: SourceMtimeIndex;
 }
 
 // Bun delivers at least one fs.watch event per coalescing window but drops the other paths, so events decide
@@ -49,7 +51,9 @@ export class HmrWatcher {
     this.#pollMs = opts.pollMs ?? null;
     this.#onBatch = opts.onBatch;
     this.#logger = opts.logger;
-    this.#index = new SourceMtimeIndex({ roots: this.#roots, classifier: this.#classifier });
+    this.#index = opts.baseline?.watches(this.#roots)
+      ? opts.baseline
+      : new SourceMtimeIndex({ roots: this.#roots, classifier: this.#classifier });
   }
 
   /** Changes the mtime scan found that fs.watch never reported; non-zero means it is compensating for Bun. */
@@ -79,7 +83,8 @@ export class HmrWatcher {
       }
     }
     try {
-      await this.#index.prime();
+      if (this.#index.primed) this.#scheduleFlush();
+      else await this.#index.prime();
       // At boot: edits under an unreadable root never rebuild, so no later save would surface it.
       this.#reportCoverageGaps();
       this.#logger.verbose(`[hmr] tracking ${this.#index.trackedFileCount} source files for change verification`);
@@ -167,6 +172,11 @@ export class HmrWatcher {
         if (this.#pending.size === 0) {
           this.#windowStartedAt = null;
           break;
+        }
+        const settlesIn = this.#index.settlesIn(this.#pending.keys());
+        if (settlesIn > 0) {
+          await Bun.sleep(settlesIn);
+          continue;
         }
         const files = Array.from(this.#pending.keys());
         const kinds = new Set(this.#pending.values());
@@ -272,6 +282,8 @@ export class HmrWatcher {
   async #verify(): Promise<void> {
     if (this.#stopped || this.#flushing) return;
     await this.#mergeDetectedChanges();
+    //? Its own loop takes what this scan found; a second one would scan between a batch's codegen and its absorb.
+    if (this.#flushing) return;
     if (this.#pending.size > 0) await this.#drain();
     else if (this.#index.hasUnsettledDirs) this.#scheduleVerify();
   }

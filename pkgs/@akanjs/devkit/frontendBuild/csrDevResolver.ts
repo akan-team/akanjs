@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { BunPlugin } from "bun";
 import { CsrDevPaths } from "./csrDevPaths";
 import type { CsrDevContext } from "./csrDevTypes";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
@@ -36,6 +37,7 @@ export interface CsrDevResolverOptions {
 //* builds (`@firebase/util` resolves to its node-esm entry), which the registry build would then ship.
 export class CsrDevResolver {
   static readonly inline = "inline";
+  static readonly #prepassEntry = "akan-prepass:entry";
   readonly #paths: CsrDevPaths;
   readonly #context: CsrDevContext;
   readonly #entryFiles: string[];
@@ -82,19 +84,33 @@ export class CsrDevResolver {
     return this.#fallbacks;
   }
 
+  //? Only the import records are read: as an entrypoint of its own, each file would have all it reaches written again.
   async prepass(): Promise<void> {
+    const entryFiles = [...this.#entryFiles, ...(this.#context.refreshFile ? [this.#context.refreshFile] : [])];
     const result = await Bun.build({
-      entrypoints: [...this.#entryFiles, ...(this.#context.refreshFile ? [this.#context.refreshFile] : [])],
+      entrypoints: [CsrDevResolver.#prepassEntry],
       target: "browser",
       development: true,
       metafile: true,
       external: [...(this.#context.externals ?? [])],
       define: this.#context.define,
       optimizeImports: this.#context.optimizeImports,
-      plugins: [PagesBundleBuilder.createCssStubPlugin()],
+      plugins: [CsrDevResolver.#prepassEntryOf(entryFiles), PagesBundleBuilder.createCssStubPlugin()],
     });
     this.#record((result.metafile as unknown as PrepassMetafile).inputs);
     this.#prepassDone = true;
+  }
+
+  static #prepassEntryOf(files: string[]): BunPlugin {
+    const [namespace = "", name = ""] = CsrDevResolver.#prepassEntry.split(":");
+    const contents = files.map((file, index) => `export * as entry${index} from ${JSON.stringify(file)};`).join("\n");
+    return {
+      name: "akan-csr-prepass-entry",
+      setup: (build) => {
+        build.onResolve({ filter: new RegExp(`^${CsrDevResolver.#prepassEntry}$`) }, () => ({ path: name, namespace }));
+        build.onLoad({ filter: /.*/, namespace }, () => ({ contents, loader: "js" }));
+      },
+    };
   }
 
   //? The browser build drops a side-effect-free barrel's unused re-exports without loading them, yet the registry
@@ -135,6 +151,7 @@ export class CsrDevResolver {
 
   #record(inputs: PrepassMetafile["inputs"], only?: Set<string>): void {
     for (const [input, { imports }] of Object.entries(inputs)) {
+      if (input === CsrDevResolver.#prepassEntry) continue;
       const importer = CsrDevPaths.realpath(path.resolve(input));
       if (only && !only.has(importer)) continue;
       //? A re-export the build tree-shook keeps no specifier, so its file is resolved again as an entry of its own.

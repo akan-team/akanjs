@@ -1,11 +1,12 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { runtimeFixtureTables } from "../routeAnalysis/runtimeTable.fixture";
-import { tempDirs, writeText as write } from "../test/testHelpers";
+import { writeText as write } from "../test/testHelpers";
 import { RouteRuntime } from "../transforms/routeRuntime";
 import { RouteHandoffs } from "./routeHandoffs";
 
-const makeTempRoot = tempDirs("akan-route-handoffs-");
 const models = ["memo", "note", "tag"];
 const client = 'import { fetch } from "@apps/demo/client";\n';
 
@@ -19,11 +20,12 @@ const readOf = async (sources: Record<string, string>) => {
 };
 
 beforeAll(async () => {
-  root = await makeTempRoot();
+  root = await mkdtemp(path.join(tmpdir(), "akan-route-handoffs-"));
   const { demo } = await runtimeFixtureTables();
   const runtime = new RouteRuntime(root, demo, new Set());
   handoffs = new RouteHandoffs(root, runtime, new Map(models.map((model) => [model, referenceOf(model)])));
 });
+afterAll(async () => await rm(root, { recursive: true, force: true }));
 
 describe("the models a route's server modules hand to client components", () => {
   test("are those whose init, view, edit or slice a server module names, whichever module of the route names it", async () => {

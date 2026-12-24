@@ -42,6 +42,48 @@ describe("NativeThemeColor", () => {
     ]);
   });
 
+  test("sends a color only once the shell has taken the one before it", async () => {
+    const taken: string[] = [];
+    host = installMockHost({
+      platform: "ios",
+      plugins: {
+        appearance: {
+          methods: {
+            setThemeColor: async ({ color }: { color: string }) => {
+              await new Promise((resolve) => setTimeout(resolve, color === "#111111" ? 20 : 0));
+              taken.push(color);
+            },
+          },
+        },
+      },
+    });
+    NativeThemeColor.follow("#111111");
+    NativeThemeColor.follow("#eeeeee");
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(taken).toEqual(["#111111", "#eeeeee"]);
+  });
+
+  test("still sends the next color after the shell refused one", async () => {
+    const warn = spyOn(Logger, "warn").mockImplementation(() => {});
+    host = installMockHost({
+      platform: "ios",
+      plugins: {
+        appearance: {
+          methods: {
+            setThemeColor: ({ color }: { color: string }) => {
+              if (color === "#222222") throw new Error("refused");
+            },
+          },
+        },
+      },
+    });
+    NativeThemeColor.follow("#222222");
+    NativeThemeColor.follow("#dddddd");
+    await settle();
+    expect(sent().map((request) => request.args)).toEqual([{ color: "#222222" }, { color: "#dddddd" }]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   test("leaves alone a shell built before setThemeColor, and one whose capabilities deny it", async () => {
     const warn = spyOn(Logger, "warn");
     host = installMockHost({ platform: "android", plugins: { appearance: { methods: { get: () => null } } } });

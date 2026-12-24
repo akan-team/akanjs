@@ -3,6 +3,7 @@ import { applyMixins } from "akanjs/common";
 import type { DocumentModel, QueryOf } from "akanjs/constant";
 import type { CacheDatabase, QueryMethodPart } from "./database";
 import type { DataLoader } from "./dataLoader";
+import type { DocumentGroup, GroupOptions, LatestPerOptions } from "./documentGroup";
 import type {
   DocumentPurgeOptions,
   DocumentQuery,
@@ -54,6 +55,11 @@ type FindManyChain<Doc> = Promise<Doc[]> & {
   skip(skip: number): FindManyChain<Doc>;
   limit(limit: number): FindManyChain<Doc>;
   select(projection?: unknown): FindManyChain<Doc>;
+  /**
+   * The rows that matched when it started, in order and as they are when read, `size` at a time (500 when left out).
+   * Other requests are answered between two batches; a row removed meanwhile is left out.
+   */
+  batches(size?: number): AsyncGenerator<Doc[], void>;
 };
 type FindOneChain<Doc> = Promise<Doc | null> & {
   sort(sort: Record<string, 1 | -1>): FindOneChain<Doc>;
@@ -78,6 +84,13 @@ export type Mdl<
   ): Promise<Doc | null>;
   count(query: _RawQuery, options?: DocumentScopeOptions): Promise<number>;
   exists(query: _RawQuery, options?: DocumentScopeOptions): Promise<string | null>;
+  /** One statement counting the live rows the query matches, group by group, ordered by day and then by key. */
+  group<const Options extends GroupOptions<_RawDoc>>(
+    query: _RawQuery,
+    options: Options,
+  ): Promise<DocumentGroup<_RawDoc, Options>[]>;
+  /** For each value of a field, the newest live row the query matches, newest first; a row without a value has none. */
+  latestPer(query: _RawQuery, options: LatestPerOptions<_RawDoc>): Promise<Doc[]>;
   // `Many`/`One` stay spelled out here. A bare `update`/`remove` would read like the document-path `update(id)` and
   // `doc.remove()` while silently hitting every match — the one place the `find`/`findOne` split is worth breaking.
   updateOne(

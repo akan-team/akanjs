@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { directivesOf, hasMacroImport, isNodeModule, isUseClient } from "./moduleSyntax";
+import ts from "typescript";
+import { directivesOf, hasMacroImport, importsHead, isNodeModule, isUseClient } from "./moduleSyntax";
 
 describe("isUseClient", () => {
   test("reads the directive prologue: either quote, an optional semicolon, comments before and between", () => {
@@ -32,6 +33,59 @@ describe("isUseClient", () => {
     expect(isUseClient(`/*${" /*".repeat(200000)}`)).toBe(false);
     expect(isUseClient(`${" ".repeat(200000)}/*`)).toBe(false);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe("importsHead", () => {
+  const specifiersOf = (source: string) =>
+    ts
+      .createSourceFile("a.tsx", source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX)
+      .statements.flatMap((statement) =>
+        (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) &&
+        statement.moduleSpecifier &&
+        ts.isStringLiteral(statement.moduleSpecifier)
+          ? [{ at: statement.end, names: statement.moduleSpecifier.text }]
+          : [],
+      );
+  const body = `\nexport const Card = () => <p>it's here</p>;\n${"const a = 1;\n".repeat(50)}`;
+
+  test.each([
+    ["a semicolon", 'import { a } from "./a";'],
+    ["no semicolon", "import { a } from './a'"],
+    ["a bare import", 'import "./a";'],
+    ["a list over lines", 'import {\n  a,\n  // from "./not"\n  b,\n} from "./a";'],
+    ["a comment before the name", 'import { a } from /* "./not" */ "./a" /* then */ ;'],
+    ["a comment line before the name", 'export * from // why\n  "./a";'],
+    ["import attributes", 'import a from "./a.json" with { type: "json" };'],
+    ["a re-export", 'import { a } from "./a";\nexport { b } from "./b";'],
+  ])("holds every statement naming a module, as the whole text has it: %s", (_, imports) => {
+    const source = `${imports}${body}`;
+    expect(specifiersOf(source).length).toBeGreaterThan(0);
+    expect(specifiersOf(importsHead(source))).toEqual(specifiersOf(source));
+  });
+
+  test("reaches an import written below other code, and leaves out the code after the last one", () => {
+    const source = `const a = 1;\nimport "./late";${body}`;
+    expect(importsHead(source)).toBe('const a = 1;\nimport "./late";');
+    expect(importsHead(`import "./first";${body}import "./last";${body}`)).toEndWith('import "./last";');
+  });
+
+  test("takes a long run of comments after the word without trying every way to split it", () => {
+    const comments = "/**/".repeat(20_000);
+    expect(importsHead(`import a from ${comments} "./a";${body}`)).toEndWith(' "./a";');
+    const startedAt = performance.now();
+    expect(importsHead(`const from${comments} = 1;${body}`)).toBe("");
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
+  });
+
+  test("is empty for a text that names no module", () => {
+    expect(importsHead(body)).toBe("");
+    expect(importsHead(`import { a } from "./a";${body}`, ["@demo/ui"])).toBe("");
+  });
+
+  test("asked for specifiers, ends at the last statement naming one", () => {
+    const source = `import { Card } from "@demo/ui";\nimport { b } from "./b";${body}`;
+    expect(importsHead(source, ["@demo/ui", "@demo/other"])).toBe('import { Card } from "@demo/ui";');
   });
 });
 

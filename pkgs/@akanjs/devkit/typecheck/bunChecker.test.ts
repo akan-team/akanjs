@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmod } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
+import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { BunChecker } from "./bunChecker";
 
@@ -62,6 +63,19 @@ describe("BunChecker", () => {
       const message = await failureOf(crashed);
       expect(message).toContain("signal SIGKILL");
       expect(message).toContain("panic: out of memory");
+    });
+
+    test("stops a checker that never exits and says so, not that it did not start", async () => {
+      const limit = BoundedChild.limitVariable;
+      const before = process.env[limit];
+      process.env[limit] = "0.02";
+      try {
+        const message = await failureOf(await standIn("exec sleep 30"));
+        expect(message).toStartWith("bun check was still running after");
+      } finally {
+        if (before === undefined) delete process.env[limit];
+        else process.env[limit] = before;
+      }
     });
 
     test("says nothing of an env file's text when the run failed", async () => {

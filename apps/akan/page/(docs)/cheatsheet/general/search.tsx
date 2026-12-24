@@ -138,8 +138,8 @@ export default page()
         type: "boolean",
         default: "false",
         desc: l.trans({
-          en: "Lets the last word match as a prefix, for as-you-type boxes. Without it, `Ken` misses `Kenny`.",
-          ko: "마지막 단어를 접두어로도 매치합니다. 입력하면서 찾는 검색창용이며, 없으면 `Ken`으로 `Kenny`를 못 찾습니다.",
+          en: "Lets the last word match as a prefix: `Ken` finds `Kenny`. Every Korean word always does: `회의` finds `회의에서`.",
+          ko: "마지막 단어를 접두어로도 매치합니다. `Ken`으로 `Kenny`를 찾습니다. 한국어 단어는 늘 접두어로 매치해 `회의`로 `회의에서`를 찾습니다.",
         }),
         example: "q.search(text, { prefix: true })",
       },

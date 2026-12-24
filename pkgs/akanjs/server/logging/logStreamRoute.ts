@@ -21,6 +21,7 @@ export class LogStreamRoute {
 
   readonly #hub: () => LogHub | null;
   readonly #access: StatusAccess;
+  #following = 0;
 
   constructor(hub: () => LogHub | null, token: string) {
     this.#hub = hub;
@@ -31,6 +32,11 @@ export class LogStreamRoute {
   static fromEnv(hub: () => LogHub | null): LogStreamRoute | null {
     const token = StatusAccess.tokenOf("AKAN_LOG_STREAM_TOKEN");
     return token ? new LogStreamRoute(hub, token) : null;
+  }
+
+  /** Open streams, which end only with their reader or this process. */
+  get following(): number {
+    return this.#following;
   }
 
   handle(req: Request, client?: string | null): Response {
@@ -48,6 +54,7 @@ export class LogStreamRoute {
     let subscription: { unsubscribe(): void } | null = null;
     const stream = new EventStream(
       () => {
+        this.#following -= 1;
         subscription?.unsubscribe();
         subscription = null;
       },
@@ -58,6 +65,7 @@ export class LogStreamRoute {
         maxDropped: LogStreamRoute.maxDropped,
       },
     );
+    this.#following += 1;
     stream.retry(LogStreamRoute.retryMs);
     for (const { message, id } of replay) stream.write(message, id);
     subscription = hub.subscribe(query, (entry) => LogStreamRoute.#send(stream, entry));

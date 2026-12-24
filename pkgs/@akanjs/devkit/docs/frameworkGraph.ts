@@ -22,7 +22,7 @@ const channelSpecs: FrameworkChannelSpec[] = [
 ];
 //? A published akanjs bundles use-agentic and @akanjs/native under `vendor/` and its declarations under `types/`;
 //? devkit's `integration`, `csrE2e` and `platformTest` are test harnesses that run in no framework process.
-const skippedDirs = new Set(["node_modules", "vendor", "types", "integration", "csrE2e", "platformTest"]);
+const skippedDirs = new Set(["node_modules", "vendor", "types", "integration", "csrE2e", "platformTest", "local"]);
 
 export interface FrameworkArchitecture {
   file: string;

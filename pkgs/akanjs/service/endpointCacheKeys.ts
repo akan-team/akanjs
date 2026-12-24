@@ -1,37 +1,40 @@
 import { dayjs } from "akanjs/base";
 import type { CacheAdaptor } from "./predefinedAdaptor/cache.adaptor";
 
-//? The map is shared with signal/endpointCache.ts through `process`, as trace.ts shares its store: a facet cannot import a sibling's file.
-const flightStore = process as unknown as { __akanEndpointCacheFlights?: Map<string, { stale: boolean }> };
-
 // A random per-endpoint token, replaced on invalidation and never reused, so a lost generation revives no entries.
 export class EndpointCacheKeys {
   static readonly topic = "cache";
   static readonly generationTtlMs = 86_400_000;
   static readonly #generationTopic = "cacheGeneration";
+  //? Left where a dropped answer was, and longer than a query runs: one that began before the drop finds its place taken.
+  static readonly #droppedTtlMs = 600_000;
+  //? Not JSON, so an instance of an earlier release cannot take it for an answer.
+  static readonly #dropped = "dropped:";
 
   static async entryKey(cache: Pick<CacheAdaptor, "get" | "setIfAbsent">, endpoint: string, args: unknown[]) {
     return `${endpoint}:${await EndpointCacheKeys.#generation(cache, endpoint)}:${JSON.stringify(args)}`;
   }
 
+  /** What is stored for `key`, and the key its answer lives under since the last time it was dropped. */
+  static async read(cache: Pick<CacheAdaptor, "get">, key: string): Promise<{ key: string; stored?: string }> {
+    const stored = await cache.get<string>(EndpointCacheKeys.topic, key);
+    if (!stored?.startsWith(EndpointCacheKeys.#dropped)) return { key, stored };
+    const next = `${key}:${stored}`;
+    return { key: next, stored: await cache.get<string>(EndpointCacheKeys.topic, next) };
+  }
+
   static async invalidate(
-    cache: Pick<CacheAdaptor, "get" | "set" | "setIfAbsent" | "delete">,
+    cache: Pick<CacheAdaptor, "get" | "set" | "setIfAbsent">,
     endpoint: string,
     args?: unknown[],
   ) {
     if (args) {
       const key = await EndpointCacheKeys.entryKey(cache, endpoint, args);
-      EndpointCacheKeys.#staleFlights((flightKey) => flightKey === key);
-      await cache.delete(EndpointCacheKeys.topic, key);
-    } else {
-      EndpointCacheKeys.#staleFlights((flightKey) => flightKey.startsWith(`${endpoint}:`));
+      await cache.set(EndpointCacheKeys.topic, key, `${EndpointCacheKeys.#dropped}${crypto.randomUUID()}`, {
+        expireAt: dayjs().add(EndpointCacheKeys.#droppedTtlMs, "millisecond"),
+      });
+    } else
       await cache.set(EndpointCacheKeys.#generationTopic, endpoint, crypto.randomUUID(), EndpointCacheKeys.#expiry());
-    }
-  }
-
-  static #staleFlights(matches: (flightKey: string) => boolean) {
-    for (const [flightKey, flight] of flightStore.__akanEndpointCacheFlights ?? [])
-      if (matches(flightKey)) flight.stale = true;
   }
 
   static async #generation(cache: Pick<CacheAdaptor, "get" | "setIfAbsent">, endpoint: string) {

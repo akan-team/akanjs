@@ -2,7 +2,7 @@
 import { msg, ShellState, Translator, usePage } from "akanjs/client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-
+import { HeldMessages } from "../../client/heldMessages";
 import { Toast, type ToastMessage, type ToastType } from "../Toast";
 
 interface MsgOption {
@@ -117,6 +117,7 @@ export const Messages = () => {
       warning: show("warning"),
       loading: show("loading"),
     });
+    for (const { type, key, option } of HeldMessages.take()) msg[type](key, option);
   }, []);
   if (!messages.length || !portalElement) return null;
   const toastMessages: ToastMessage[] = messages.map((message) => ({

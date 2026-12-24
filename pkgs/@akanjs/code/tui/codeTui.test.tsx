@@ -632,8 +632,8 @@ describe("CodeTui", () => {
     await eventually(() => {
       expect(harness.stdout.lastFrame).toContain("There is no /nope");
       expect(harness.stdout.lastFrame).not.toContain("› hello there");
+      expect(harness.agent.calls).toEqual(["prompt:hello there"]);
     });
-    expect(harness.agent.calls).toEqual(["prompt:hello there"]);
     await harness.press(esc);
     await eventually(() => {
       expect(harness.stdout.lastFrame).toContain("› hello there");

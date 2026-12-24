@@ -1,3 +1,4 @@
+import { RowImport } from "./RowImport";
 import type { AkanSqlClient, SqlDialect } from "./types";
 import { quoteIdent } from "./values";
 
@@ -104,14 +105,7 @@ export class MigrationTables {
   }
 
   static async importRows(client: AkanSqlClient, table: MigrationLedgerTable, rows: Record<string, unknown>[]) {
-    const columns = table.columns.map(quoteIdent);
-    const updates = table.columns
-      .filter((column) => !table.key.includes(column))
-      .map((column) => `${quoteIdent(column)} = excluded.${quoteIdent(column)}`);
-    const statement = client.prepare(
-      `INSERT INTO ${quoteIdent(table.name)} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")}) ON CONFLICT (${table.key.map(quoteIdent).join(", ")}) DO UPDATE SET ${updates.join(", ")}`,
-    );
-    for (const row of rows) await statement.run(...table.columns.map((column) => row[column] ?? null));
+    await RowImport.write(client, table, rows);
   }
 
   static #after(table: MigrationLedgerTable, after: Record<string, unknown> | null) {

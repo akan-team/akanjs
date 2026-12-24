@@ -12,7 +12,8 @@ try {
   if (process.env.AKAN_TYPECHECK_FORMAT === "json") {
     //? Not process.cwd(): that is the realpath (/private/var on macOS) while TypeScript keeps the spelling it was given.
     const root = process.env.AKAN_TYPECHECK_ROOT ?? process.cwd();
-    process.stdout.write(JSON.stringify(TypeChecker.toRecords(result.errors, root)));
+    //? `process.exit` drops what a pipe has not taken yet of a `process.stdout.write`: a long report arrived cut short.
+    await Bun.write(Bun.stdout, JSON.stringify(TypeChecker.toRecords(result.errors, root)));
     process.exit(result.errors.length > 0 ? TypecheckFailure.workerExitCode : 0);
   }
   if (result.errors.length > 0) {
