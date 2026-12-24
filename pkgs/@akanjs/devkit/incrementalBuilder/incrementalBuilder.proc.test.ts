@@ -894,10 +894,10 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
     };
     try {
       await until(proc, "boot-armed", () => messages.some((message) => message.type === "boot-armed"));
-      expect(linesOf(ledger)).toEqual([
-        "base ended after the client bundle",
-        expect.stringMatching(/^ssr \[.*"[^"]+ui\/Card\.tsx".*\]$/),
-      ]);
+      const [base, ssr = "", ...others] = linesOf(ledger);
+      expect([base, others]).toEqual(["base ended after the client bundle", []]);
+      expect(ssr).toStartWith("ssr [");
+      expect((JSON.parse(ssr.slice("ssr ".length)) as string[]).map((entry) => path.normalize(entry))).toContain(card);
       expect(await answered(1)).toContain("first");
 
       await writeText(card, cardReading("second"));
