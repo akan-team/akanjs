@@ -55,7 +55,9 @@ import {
   physicalIosDevices,
   simulatorDevice,
 } from "./ios-devices.ts";
-import { appIosEntitlements, appWidgetEntries, embedWidgetExtension, signWidgetExtension } from "./ios-widgets.ts";
+import { type EmbeddedExtension, signExtension } from "./ios-extension.ts";
+import { appSenderEntitlements, appSenderEntries, embedNotificationExtension } from "./ios-notifications.ts";
+import { appIosEntitlements, appWidgetEntries, embedWidgetExtension } from "./ios-widgets.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
 export const IOS_MIN = "18.4";
@@ -139,7 +141,10 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   writeFileSync(
     entitlements,
     toPlist(
-      iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appIosEntitlements(config, iosAppId(ctx))),
+      iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, {
+        ...appIosEntitlements(config, iosAppId(ctx)),
+        ...appSenderEntitlements(config),
+      }),
     ),
   );
 
@@ -195,12 +200,13 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
   writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
   const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base };
-  const appex = await embedWidgetExtension(embed);
+  const embedded = [await embedWidgetExtension(embed), await embedNotificationExtension(embed)];
   if (!device) {
     await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
     return appPath;
   }
-  await signForDevice(ctx, appPath, plugins, gen, appex);
+  const extensions = embedded.filter((one) => one !== null);
+  await signForDevice(ctx, appPath, plugins, gen, extensions);
   // O1-3: release builds for the App Store come as an .ipa too (Payload/<App>.app, zipped by ditto as Xcode does).
   if (release) await packIpa(ctx, appPath, obj, targetDir, module);
   return appPath;
@@ -329,6 +335,7 @@ async function iosAppInfo(
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
     ...appWidgetEntries(config, iosAppId(ctx)),
+    ...appSenderEntries(config),
     ...assets.infoPlist, // CFBundleIcons from actool
     // O4-3: a dev build for an iPhone fetches pages from the Mac over the LAN (plain http, and the
     // local network permission). Never in release builds, and not for the loopback gateway.
@@ -370,7 +377,7 @@ async function signForDevice(
   appPath: string,
   plugins: NativePlugin<IosManifest>[],
   gen: string,
-  appex: string | null,
+  extensions: EmbeddedExtension[],
 ): Promise<void> {
   const { config } = ctx.project;
   const release = !ctx.dev;
@@ -385,7 +392,7 @@ async function signForDevice(
         iosAppId(ctx),
         plugins,
         config.deepLinks.domains,
-        appIosEntitlements(config, iosAppId(ctx)),
+        { ...appIosEntitlements(config, iosAppId(ctx)), ...appSenderEntitlements(config) },
         profile.teamId,
       ),
       "com.apple.developer.team-identifier": profile.teamId,
@@ -414,18 +421,8 @@ async function signForDevice(
   const entitlements = join(gen, "Entitlements.device.plist");
   writeFileSync(entitlements, toPlist(requested));
   copyFileSync(profile.path, join(appPath, "embedded.mobileprovision"));
-  const widgetsProfile = signing?.widgetsProvisioningProfile;
-  if (appex)
-    await signWidgetExtension({
-      ctx,
-      appex,
-      gen,
-      identity,
-      appProfile: profile,
-      kinds,
-      release,
-      profilePath: widgetsProfile,
-    });
+  for (const one of extensions)
+    await signExtension({ ...one, ctx, gen, identity, appProfile: profile, kinds, release });
   try {
     await execOrThrow(
       [

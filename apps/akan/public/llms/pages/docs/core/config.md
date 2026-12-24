@@ -234,11 +234,13 @@ Without targets the app has one target, named default, or named after the app an
 
 - ios.hideFormAccessoryBar (boolean): Leaves out the bar WebKit shows above the keyboard for a focused field, which a page cannot hide. Default false.
 
+- ios.push ({ senderPhoto? }): Draws the sender's photo on a push in place of the app icon; needs an App ID and a profile of its own.
+
 - android.sha256CertFingerprints (string[]): assetlinks.json signing fingerprints: debug for a local build, release for Play Store.
 
 - android.googleServices (string): The google-services.json FCM push reads, relative to the app folder.
 
-- android.push ({ channel?, smallIcon?, color? }): The channel pushes arrive in, the status bar icon (an app-relative PNG) and the accent color.
+- android.push ({ channel?, smallIcon?, color?, senderPhoto? }): The channel pushes arrive in, the status bar icon (an app-relative PNG), the accent color and the sender's photo.
 
 - android.autoplay (boolean, default false): Media plays with sound without a tap first, as it does on iOS and the desktop.
 

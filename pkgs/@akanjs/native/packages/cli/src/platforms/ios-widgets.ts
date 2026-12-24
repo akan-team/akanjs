@@ -1,24 +1,12 @@
-// The widget extension is signed before the app: the app's signature seals the nested bundle as it is then.
-
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { execOrThrow } from "../lib/exec.ts";
-import { sha } from "../lib/fingerprint.ts";
-import {
-  chooseSigning,
-  localProfiles,
-  type ProfileKind,
-  type ProvisioningProfile,
-  readProfile,
-} from "../lib/iossigning.ts";
-import { CliError, dim, log } from "../lib/log.ts";
-import type { NativePlugin } from "../lib/native-plugins.ts";
+import { CliError } from "../lib/log.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
-import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
+import { iosAppId } from "../lib/prepare.ts";
 import { privacyManifest } from "../lib/privacy.ts";
-import type { IosManifest, ResolvedConfig } from "../lib/project.ts";
+import type { ResolvedConfig } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
-import type { SigningIdentity } from "../lib/signing.ts";
 import {
   appWidgetInfoPlist,
   swiftWidgetBundle,
@@ -28,6 +16,14 @@ import {
   widgetExtensionInfoPlist,
   widgetGroupEntitlements,
 } from "../lib/widgets.ts";
+import {
+  compileExtension,
+  type EmbeddedExtension,
+  type ExtensionInput,
+  extensionPlistInput,
+  type IosExtension,
+  signForSimulator,
+} from "./ios-extension.ts";
 
 const WIDGETS_SRC = join(PACKAGE_ROOT, "native", "ios", "Widgets");
 //? What Xcode passes as -const-gather-protocols-file: the conformances whose constant values App Intents reads.
@@ -57,22 +53,8 @@ export function appIosEntitlements(config: ResolvedConfig, appId: string): Recor
 export const appWidgetEntries = (config: ResolvedConfig, appId: string): Record<string, PlistValue> =>
   config.widgets ? appWidgetInfoPlist(config.widgets, appId) : {};
 
-export interface WidgetExtensionInput {
-  ctx: BuildContext;
-  appPath: string;
-  gen: string;
-  obj: string;
-  platformName: string;
-  sdk: string;
-  target: string;
-  device: boolean;
-  plugins: NativePlugin<IosManifest>[];
-  /** The app's Info.plist base: the extension takes its build environment keys (DT*) from it. */
-  appInfo: Record<string, PlistValue>;
-}
-
-export async function embedWidgetExtension(input: WidgetExtensionInput): Promise<string | null> {
-  const { ctx, appPath, device } = input;
+export async function embedWidgetExtension(input: ExtensionInput): Promise<EmbeddedExtension | null> {
+  const { ctx, device } = input;
   const { config } = ctx.project;
   const widgets = config.widgets;
   if (!widgets) return null;
@@ -88,80 +70,37 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
   mkdirSync(obj, { recursive: true });
   const generated = join(gen, "AkanNativeGeneratedWidgets.swift");
   writeFileSync(generated, swiftWidgetBundle(widgets));
-  const entitlements = join(gen, "Entitlements.plist");
-  writeFileSync(
-    entitlements,
-    toPlist({
-      "application-identifier": widgetExtensionId(appId),
-      ...widgetGroupEntitlements(widgetAppGroup(widgets, appId)),
-    }),
-  );
+  const profilePath = ctx.ios?.signing?.widgetsProvisioningProfile;
+  const extension: IosExtension = {
+    ...WIDGET_EXTENSION,
+    bundleId: widgetExtensionId(appId),
+    label: "widget extension",
+    entitlements: widgetGroupEntitlements(widgetAppGroup(widgets, appId)),
+    ...(profilePath ? { profilePath } : {}),
+  };
   const sources = [...[...new Bun.Glob("*.swift").scanSync({ cwd: WIDGETS_SRC, absolute: true })].sort(), generated];
   const protocols = join(gen, "const_extract_protocols.json");
   writeFileSync(protocols, JSON.stringify(INTENT_PROTOCOLS));
   const constValues = join(obj, `${WIDGET_EXTENSION.module}.swiftconstvalues`);
-  const flags = [
-    "-target",
-    input.target,
-    "-sdk",
-    input.sdk,
-    "-swift-version",
-    "6",
-    "-parse-as-library",
-    "-application-extension",
-    "-module-name",
-    WIDGET_EXTENSION.module,
-    ...(ctx.dev ? ["-Onone", "-g"] : ["-Osize"]),
-    "-whole-module-optimization",
-    "-emit-const-values-path",
-    constValues,
-    "-Xfrontend",
-    "-const-gather-protocols-file",
-    "-Xfrontend",
-    protocols,
-    //? Xcode's LD_ENTRY_POINT for app extensions: from Swift's own main the process exits as soon as it starts.
-    "-Xlinker",
-    "-e",
-    "-Xlinker",
-    "_NSExtensionMain",
-    ...(device
-      ? []
-      : ["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__entitlements", "-Xlinker", entitlements]),
-  ];
-  const exe = join(obj, WIDGET_EXTENSION.module);
-  const fingerprint = sha([...flags, readFileSync(entitlements), ...sources.flatMap((s) => [s, readFileSync(s)])]);
-  const stamp = join(obj, "swift.sha256");
-  if (!existsSync(exe) || !existsSync(stamp) || readFileSync(stamp, "utf8") !== fingerprint) {
-    log.step(
-      `swiftc: widget extension, ${widgets.kinds?.length ?? 0} widget kind(s)${widgets.liveActivities ? " and Live Activities" : ""}`,
-    );
-    await execOrThrow(["xcrun", "-sdk", input.platformName, "swiftc", ...flags, ...sources, "-o", exe], {
-      echo: false,
-    });
-    writeFileSync(stamp, fingerprint);
-  } else log.info(dim("widget extension: unchanged, reusing the executable"));
-
-  const appex = join(appPath, "PlugIns", `${WIDGET_EXTENSION.name}.appex`);
-  rmSync(appex, { recursive: true, force: true });
-  mkdirSync(appex, { recursive: true });
-  copyFileSync(exe, join(appex, WIDGET_EXTENSION.module));
-  const buildEnvironment = Object.fromEntries(
-    Object.entries(input.appInfo).filter(([k, v]) => /^(DT|BuildMachineOSBuild)/.test(k) && typeof v === "string"),
-  ) as Record<string, string>;
+  const appex = await compileExtension({
+    input,
+    extension,
+    gen,
+    obj,
+    sources,
+    flags: [
+      "-emit-const-values-path",
+      constValues,
+      "-Xfrontend",
+      "-const-gather-protocols-file",
+      "-Xfrontend",
+      protocols,
+    ],
+    step: `widget extension, ${widgets.kinds?.length ?? 0} widget kind(s)${widgets.liveActivities ? " and Live Activities" : ""}`,
+  });
   writeFileSync(
     join(appex, "Info.plist"),
-    toPlist(
-      widgetExtensionInfoPlist({
-        appId,
-        displayName: nativeAppName(ctx, "ios"),
-        version: config.app.version,
-        build: String(config.app.build),
-        minimumOs: String(input.appInfo.MinimumOSVersion),
-        device,
-        buildEnvironment,
-        widgets,
-      }),
-    ),
+    toPlist(widgetExtensionInfoPlist({ ...extensionPlistInput(input), appId, widgets })),
   );
   await intentsMetadata({ ...input, appex, gen, sources, constValues });
   writeFileSync(
@@ -173,16 +112,13 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
     if (!existsSync(source)) throw new CliError(`widgets.images.${name}: ${source} not found`);
     copyFileSync(source, join(appex, `${name}.png`));
   }
-  if (!device)
-    await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", appex], { echo: false });
-  return appex;
+  if (!device) await signForSimulator(appex);
+  return { extension, appex };
 }
 
 //? Without Metadata.appintents in the extension the system cannot run a button's or a control's intent: Xcode
 //? writes it with this tool from the compiler's constant values, and so does this build.
-async function intentsMetadata(
-  input: WidgetExtensionInput & { appex: string; sources: string[]; constValues: string },
-) {
+async function intentsMetadata(input: ExtensionInput & { appex: string; sources: string[]; constValues: string }) {
   const sourceList = join(input.gen, "sources.txt");
   const constList = join(input.gen, "constvalues.txt");
   writeFileSync(sourceList, `${input.sources.join("\n")}\n`);
@@ -226,65 +162,4 @@ async function intentsMetadata(
     ],
     { echo: false },
   );
-}
-
-export interface WidgetSigningInput {
-  ctx: BuildContext;
-  appex: string;
-  gen: string;
-  identity: SigningIdentity;
-  /** The app's profile: the extension's must be of the same team and kind. */
-  appProfile: ProvisioningProfile;
-  kinds: ProfileKind[];
-  release: boolean;
-  profilePath?: string;
-}
-
-export async function signWidgetExtension(input: WidgetSigningInput): Promise<ProvisioningProfile> {
-  const { ctx, identity, appProfile } = input;
-  const widgets = ctx.project.config.widgets;
-  if (!widgets) throw new CliError("signWidgetExtension without widgets");
-  const appId = iosAppId(ctx);
-  const bundleId = widgetExtensionId(appId);
-  if (input.profilePath && !existsSync(input.profilePath))
-    throw new SigningError(`widget extension provisioning profile ${input.profilePath} not found`);
-  const entitlementsFor = (profile: ProvisioningProfile): Record<string, PlistValue> => ({
-    "application-identifier": `${profile.teamId}.${bundleId}`,
-    "com.apple.developer.team-identifier": profile.teamId,
-    "get-task-allow": profile.kind === "development",
-    ...(profile.entitlements["beta-reports-active"] === true ? { "beta-reports-active": true } : {}),
-    ...widgetGroupEntitlements(widgetAppGroup(widgets, appId)),
-  });
-  const { profile } = chooseSigning(
-    [identity],
-    input.profilePath ? [await readProfile(input.profilePath)] : await localProfiles(),
-    {
-      bundleId,
-      kinds: input.kinds,
-      identityKind: input.release ? "distribution" : "development",
-      teamId: appProfile.teamId,
-      identity: identity.hash,
-      ...(ctx.ios?.target?.udid ? { device: ctx.ios.target } : {}),
-      entitlementsFor,
-    },
-  );
-  const entitlements = join(input.gen, "Entitlements.widgets.device.plist");
-  writeFileSync(entitlements, toPlist(entitlementsFor(profile)));
-  copyFileSync(profile.path, join(input.appex, "embedded.mobileprovision"));
-  await execOrThrow(
-    [
-      "/usr/bin/codesign",
-      "--force",
-      "--sign",
-      identity.hash,
-      "--entitlements",
-      entitlements,
-      "--generate-entitlement-der",
-      ...(input.release ? [] : ["--timestamp=none"]),
-      input.appex,
-    ],
-    { echo: false },
-  );
-  log.info(dim(`widget extension signed with profile "${profile.name}" (${profile.kind}, ${profile.uuid})`));
-  return profile;
 }

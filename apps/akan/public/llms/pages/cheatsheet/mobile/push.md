@@ -164,6 +164,8 @@ Open Android notification channel docs
 
 **Channel, icon and color.** Firebase posts into its default channel with the launcher icon, which the status bar draws as a gray square. `native.android.push` names a `channel` (`{ id, name, importance? }`), a `smallIcon` (a white-on-transparent PNG in the app folder) and an accent `color` instead.
 
+**Sender's photo.** With `native.android.push.senderPhoto`, a push whose data carries `senderName` and an https `senderAvatarUrl` shows that photo where the app icon would be. `conversationTitle` names the room of a group talk.
+
 iOS Push
 
 iOS push needs no Firebase at all: the app registers with APNs, and the server sends to APNs itself. What you own is the capability on the App ID and the key the server signs with.
@@ -187,6 +189,8 @@ Nothing else goes in the config:
 **An iOS token is an APNs device token**, with `provider: "apns"`. FCM does not accept it, so the server sends it to APNs itself.
 
 **`xcrun simctl push` needs no server.** It hands a payload to a simulator, which tests the tap and the routing. Put `url` at the top level, beside `aps`, as the server does.
+
+**Sender's photo.** With `native.ios.push.senderPhoto`, a push with `mutable-content` and a `sender` (`{ id, name, avatarUrl }`) beside `aps` shows that photo in place of the app icon. A device build needs Communication Notifications on the App ID, and an App ID and profile for `<appId>.notifications`.
 
 **Keep the `.p8` on the server.** It signs pushes to every app of your team. It belongs in `env.server.*`, never in `env.client.*` or `public/`.
 

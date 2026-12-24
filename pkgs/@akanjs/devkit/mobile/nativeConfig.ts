@@ -109,7 +109,7 @@ export class NativeConfig {
     const { entitlements, infoPlist } = target.desktop ?? {};
     const macos = NativeConfig.#compact({ entitlements, infoPlist });
     const native = NativeConfig.#compact({ ios, macos, android, resources });
-    const pushAndroid = target.android?.push;
+    const push = NativeConfig.#push(target, abs);
     const desktop = NativeConfig.#desktop(target.desktop, desktopServer, desktopBin, abs);
     const background = target.backgroundColor;
     const shell = NativeConfig.#compact<NonNullable<AkanNativeConfig["shell"]>>({
@@ -147,13 +147,7 @@ export class NativeConfig {
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
       ...(updates ? { updates } : {}),
-      ...(pushAndroid
-        ? {
-            push: {
-              android: { ...pushAndroid, ...(pushAndroid.smallIcon ? { smallIcon: abs(pushAndroid.smallIcon) } : {}) },
-            },
-          }
-        : {}),
+      ...(push ? { push } : {}),
       ...(target.ios?.privacy ? { privacy: target.ios.privacy } : {}),
       ...NativeConfig.#phoneSections(target, abs),
       keyboard: { resize: "none" },
@@ -163,6 +157,15 @@ export class NativeConfig {
       ...(shell ? { shell } : {}),
     };
     return { config, warnings };
+  }
+
+  static #push({ ios, android }: AkanNativeTarget, abs: (relative: string) => string): AkanNativeConfig["push"] {
+    if (!ios?.push && !android?.push) return undefined;
+    const icon = android?.push?.smallIcon;
+    return {
+      ...(ios?.push ? { ios: ios.push } : {}),
+      ...(android?.push ? { android: { ...android.push, ...(icon ? { smallIcon: abs(icon) } : {}) } } : {}),
+    };
   }
 
   static #phoneSections(target: AkanNativeTarget, abs: (relative: string) => string) {

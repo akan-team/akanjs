@@ -249,6 +249,9 @@ export function iosSigningFromEnv(env: Record<string, string | undefined> = proc
     ...(env.AKAN_NATIVE_IOS_WIDGETS_PROFILE !== undefined
       ? { widgetsProvisioningProfile: env.AKAN_NATIVE_IOS_WIDGETS_PROFILE }
       : {}),
+    ...(env.AKAN_NATIVE_IOS_NOTIFICATIONS_PROFILE !== undefined
+      ? { notificationsProvisioningProfile: env.AKAN_NATIVE_IOS_NOTIFICATIONS_PROFILE }
+      : {}),
     ...(env.AKAN_NATIVE_IOS_TEAM !== undefined ? { teamId: env.AKAN_NATIVE_IOS_TEAM } : {}),
     ...(env.AKAN_NATIVE_IOS_DISTRIBUTION === "ad-hoc" ? { distribution: "ad-hoc" } : {}),
   };

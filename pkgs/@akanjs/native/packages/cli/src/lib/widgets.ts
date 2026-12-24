@@ -1,4 +1,5 @@
 import type { LiveActivitiesConfig, WidgetControlConfig, WidgetKindConfig, WidgetsConfig } from "../config.ts";
+import { extensionInfoPlist, type ExtensionPlistInput } from "./ios-extension-plist.ts";
 import type { PlistValue } from "./plist.ts";
 
 export const WIDGET_FAMILIES = ["small", "medium", "large", "circular", "rectangular", "inline"] as const;
@@ -148,34 +149,17 @@ export const appWidgetInfoPlist = (widgets: WidgetsConfig, appId: string): Recor
     : {}),
 });
 
-export interface WidgetExtensionPlistInput {
+export interface WidgetExtensionPlistInput extends ExtensionPlistInput {
   appId: string;
-  displayName: string;
-  version: string;
-  build: string;
-  minimumOs: string;
-  device: boolean;
-  buildEnvironment: Record<string, string>;
   widgets: WidgetsConfig;
 }
 
-//? App Store Connect refuses an extension whose versions differ from the app's.
 export function widgetExtensionInfoPlist(input: WidgetExtensionPlistInput): Record<string, PlistValue> {
   return {
-    CFBundleDevelopmentRegion: "en",
-    CFBundleExecutable: WIDGET_EXTENSION.module,
-    CFBundleIdentifier: widgetExtensionId(input.appId),
-    CFBundleName: WIDGET_EXTENSION.module,
-    CFBundleDisplayName: input.displayName,
-    CFBundleInfoDictionaryVersion: "6.0",
-    CFBundlePackageType: "XPC!",
-    CFBundleShortVersionString: input.version,
-    CFBundleVersion: input.build,
-    CFBundleSupportedPlatforms: [input.device ? "iPhoneOS" : "iPhoneSimulator"],
-    DTPlatformName: input.device ? "iphoneos" : "iphonesimulator",
-    ...input.buildEnvironment,
-    MinimumOSVersion: input.minimumOs,
-    UIDeviceFamily: [1, 2],
+    ...extensionInfoPlist(input, {
+      module: WIDGET_EXTENSION.module,
+      bundleId: widgetExtensionId(input.appId),
+    }),
     NSExtension: { NSExtensionPointIdentifier: "com.apple.widgetkit-extension" },
     AkanNativeAppGroup: widgetAppGroup(input.widgets, input.appId),
   };

@@ -107,6 +107,10 @@ export interface AkanNativeConfig {
             };
             smallIcon?: string;
             color?: string;
+            senderPhoto?: boolean;
+        };
+        ios?: {
+            senderPhoto?: boolean;
         };
     };
     keyboard?: {
@@ -340,6 +344,7 @@ export interface IosSigning {
     identity?: string;
     provisioningProfile?: string;
     widgetsProvisioningProfile?: string;
+    notificationsProvisioningProfile?: string;
     teamId?: string;
     distribution?: "ad-hoc" | "app-store";
 }

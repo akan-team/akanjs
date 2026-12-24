@@ -82,6 +82,8 @@ export interface IosSigning {
   provisioningProfile?: string;
   /** The widget extension's own .mobileprovision ("<bundle id>.widgets"). */
   widgetsProvisioningProfile?: string;
+  /** The notification extension's own .mobileprovision ("<bundle id>.notifications"). */
+  notificationsProvisioningProfile?: string;
   /** Only this team's profiles (when several teams have one for the app). */
   teamId?: string;
   /** Release builds: an App Store profile (default) or, only when asked for, an ad hoc one. */

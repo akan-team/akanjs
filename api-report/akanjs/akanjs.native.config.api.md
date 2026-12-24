@@ -175,6 +175,10 @@ export interface AkanNativeConfig {
             };
             smallIcon?: string;
             color?: string;
+            senderPhoto?: boolean;
+        };
+        ios?: {
+            senderPhoto?: boolean;
         };
     };
     keyboard?: {

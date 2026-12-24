@@ -72,7 +72,13 @@ const KNOWN: Shape = {
   },
   keyboard: { resize: true },
   push: {
-    android: { channel: { id: true, name: true, importance: true, description: true }, smallIcon: true, color: true },
+    android: {
+      channel: { id: true, name: true, importance: true, description: true },
+      smallIcon: true,
+      color: true,
+      senderPhoto: true,
+    },
+    ios: { senderPhoto: true },
   },
   ios: { hideFormAccessoryBar: true, debugAppIdSuffix: true, debugAppNameSuffix: true },
   widgets: {

@@ -372,6 +372,22 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>Sender&apos;s photo.</strong> With <code>native.android.push.senderPhoto</code>, a push whose data
+            carries <code>senderName</code> and an https <code>senderAvatarUrl</code> shows that photo where the app
+            icon would be. <code>conversationTitle</code> names the room of a group talk.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>보낸 사람 사진.</strong> <code>native.android.push.senderPhoto</code>를 켜면 데이터에{" "}
+            <code>senderName</code>과 https <code>senderAvatarUrl</code>이 있는 푸시가 앱 아이콘 자리에 그 사진을
+            보여줍니다. <code>conversationTitle</code>은 여럿이 하는 대화의 방 이름입니다.
+          </>
+        ),
+      }),
     ];
 
     const iosNotes = [
@@ -424,6 +440,25 @@ export default page()
             </strong>{" "}
             시뮬레이터에 payload를 바로 넘겨 탭과 라우팅을 시험합니다. 서버처럼 <code>url</code>은 <code>aps</code> 옆,
             최상위에 둡니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Sender&apos;s photo.</strong> With <code>native.ios.push.senderPhoto</code>, a push with{" "}
+            <code>mutable-content</code> and a <code>sender</code> (<code>{"{ id, name, avatarUrl }"}</code>) beside{" "}
+            <code>aps</code> shows that photo in place of the app icon. A device build needs Communication Notifications
+            on the App ID, and an App ID and profile for <code>&lt;appId&gt;.notifications</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>보낸 사람 사진.</strong> <code>native.ios.push.senderPhoto</code>를 켜면{" "}
+            <code>mutable-content</code>와, <code>aps</code> 옆에 <code>sender</code>(
+            <code>{"{ id, name, avatarUrl }"}</code>)가 있는 푸시가 앱 아이콘 대신 그 사진을 보여줍니다. 기기 빌드에는
+            App ID의 Communication Notifications와 <code>&lt;appId&gt;.notifications</code>용 App ID·프로파일이
+            필요합니다.
           </>
         ),
       }),
