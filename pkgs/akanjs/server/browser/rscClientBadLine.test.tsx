@@ -12,7 +12,7 @@ const headers = { "Content-Type": "text/x-component" };
 const pageOf = (text: string) => new Response(`0:${htmlOf(text)}\n`, { headers });
 //? The page's shell, then a late part under the level's boundary that `end` leaves out.
 const brokenOf =
-  (end: (body: ReadableStreamDefaultController<Uint8Array>) => void, { fallback = "", ms = 5 } = {}) =>
+  (end: (body: ReadableStreamDefaultController<Uint8Array>) => void, { fallback = "", at = () => sleep(5) } = {}) =>
   () =>
     new Response(
       new ReadableStream<Uint8Array>({
@@ -24,7 +24,7 @@ const brokenOf =
               `1:I["route-level",[],"RouteLevelBoundary"]\n3:"$Sreact.suspense"\n0:${htmlOf(level)}\n`,
             ),
           );
-          setTimeout(() => end(controller), ms);
+          void at().then(() => end(controller));
         },
       }),
       { headers },
@@ -34,7 +34,6 @@ const proxyPage = (status: number) => () =>
   new Response("<html>proxy</html>", { status, headers: { "Content-Type": "text/html" } });
 const cut = brokenOf((body) => body.error(new TypeError("network error")));
 const closedEarly = brokenOf((body) => body.close());
-const cutOnceDrawn = brokenOf((body) => body.error(new TypeError("network error")), { fallback: "waiting", ms: 60 });
 const stalled = brokenOf(() => undefined);
 const silent = () => new Promise<Response>(() => undefined);
 
@@ -246,10 +245,16 @@ describe("rscClient page change on a bad line", () => {
 
   test("a page cut once it was drawn shows a notice for what did not come, until the line brings it", async () => {
     await press("/desk");
+    const drawn = Promise.withResolvers<unknown>();
+    const cutOnceDrawn = brokenOf((body) => body.error(new TypeError("network error")), {
+      fallback: "waiting",
+      at: () => drawn.promise,
+    });
     served.set("/late", cutOnceDrawn);
     await press("/late");
     expect(shown()).toBe("waiting");
-    await settle(80);
+    drawn.resolve(null);
+    await settle();
 
     expect(window.location.pathname).toBe("/late");
     expect(document.querySelector("main [role=alert]")).not.toBeNull();
