@@ -102,6 +102,9 @@ interface WebManifestMsg {
   requestId: string;
   basePath: string | null;
 }
+interface LivenessMsg {
+  type: "liveness";
+}
 interface StopMsg {
   type: "stop";
 }
@@ -118,6 +121,7 @@ type InMsg =
   | PagePromptDrawMsg
   | PagePromptsVisibleMsg
   | WebManifestMsg
+  | LivenessMsg
   | StopMsg;
 
 export class RscRenderer {
@@ -263,6 +267,9 @@ export class RscRenderer {
         return;
       case "log-level":
         this.#logForwarder.setMinSev(msg.minSev);
+        return;
+      case "liveness":
+        this.#send({ type: "alive" });
         return;
       case "stop":
         OtlpExporter.exitAfterFlush(0);
