@@ -1,7 +1,6 @@
 import { createElement, type ReactNode, startTransition, type Usable, use, useLayoutEffect, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { createFromReadableStream } from "react-server-dom-webpack/client.browser";
-import { AkanError } from "../../base/akanError";
 import { csrLocation } from "../../client/csrLocation";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
@@ -42,6 +41,7 @@ import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { readInitialRsc } from "./rscInlineStream";
 import { loadLaterDictionaries, refreshForLateDictionary } from "./rscLateDictionary";
 import { beginMove, entryWritten, forgetMove, isOverLoadingMove, pathnameOf, takeOverMove } from "./rscLoadingMove";
+import { RscRedirectNavigationStarted, RscRouteNotFound } from "./rscMoveErrors";
 import {
   type AkanSegmentCacheNode,
   commitLatestRscNavigation,
@@ -90,22 +90,6 @@ interface ScrollRequest {
   hash?: string;
 }
 let documentNavigationFallbackInFlight = false;
-
-class RscRedirectNavigationStarted extends AkanError<"rscRedirectStarted"> {
-  constructor(readonly location: string) {
-    super("rscRedirectStarted", "[rscClient] RSC redirect navigation started", { statusCode: 303 });
-    this.name = "RscRedirectNavigationStarted";
-  }
-}
-
-// Thrown, never turned into a document navigation, which would trade a working page (and an in-page agent's session)
-// for a 404. Matched by `name`, not instanceof: the RSC client is inlined into more than one browser bundle.
-class RscRouteNotFound extends AkanError<"routeNotFound"> {
-  constructor(readonly href: string) {
-    super("routeNotFound", `[rscClient] no route at ${href}`, { statusCode: 404 });
-    this.name = "RscRouteNotFound";
-  }
-}
 
 // React's thenable status lets use() read a fulfilled payload synchronously; its suspend-and-ping path intermittently
 // lost the re-commit when store updates raced the transition, leaving the previous page's DOM on screen.

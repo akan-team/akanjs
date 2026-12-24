@@ -2075,6 +2075,7 @@ export interface StatementPlanner {
     isModelTable(table: string): boolean;
     declaresPath?(table: string, path: string): boolean;
     leadsIndex?(table: string, path: string): boolean;
+    partialIndexes?(table: string): Promise<ReadonlySet<string>>;
 }
 
 export declare class StatementProbe {

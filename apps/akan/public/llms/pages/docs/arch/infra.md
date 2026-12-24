@@ -190,9 +190,9 @@ The chart in `infra/app` runs a branch in `cluster` when that branch's values sa
 
 **Postgres may go away and come back.** While it refuses connections, calls that need it answer 503 `databaseUnreachable` with `Retry-After` at once, and the server finds it again by itself. A write whose connection ended before the answer is `databaseUnanswered`: it may be stored, so look before you send it again.
 
-**A Postgres that hangs counts as away.** When it has answered nothing for 15 seconds, not even a new login, what waits for it answers 503. A long statement or a wait for a lock is left alone while logins are answered. `database.postgres.hangTimeoutMs` sets the time, and `0` waits without end. A single connection that a firewall dropped without a word is found and replaced within about 10 seconds.
+**A Postgres that hangs counts as away.** After 15 seconds without any answer, not even to a new login, waiting calls answer 503. A long statement or a lock wait is left alone while logins are answered. `database.postgres.hangTimeoutMs` sets the time; `0` waits without end. A single connection a firewall dropped silently is replaced within about 10 seconds.
 
-**A disk that is full or hangs stops writes, not reads.** Writes answer 503 `databaseUnwritable`: at once when the disk is full, after 15 seconds when Postgres answers but saves nothing. They go through again once it saves, without a restart, and the log says when both happen. The health check stays green, since a restart would not help: watch for `databaseUnwritable`.
+**A disk that is full or hangs stops writes, not reads.** Writes answer 503 `databaseUnwritable`: at once when the disk is full, after 15 seconds when Postgres answers but saves nothing. They go through again once it saves, without a restart, and the log notes both. The health check stays green, since a restart would not help: watch for `databaseUnwritable`.
 
 When Redis is away
 
