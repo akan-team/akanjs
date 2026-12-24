@@ -16,7 +16,7 @@ export const manyDeclaredHashes = Array.from(
 export const boundaryCount = 34;
 
 const Late = async ({ index }: { index: number }) => {
-  await Bun.sleep(40);
+  await Bun.sleep(150);
   return <b>late {index}</b>;
 };
 

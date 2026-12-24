@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import type { CsrContextType, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { act, Activity, type ReactNode, useEffect, useState } from "react";
@@ -15,6 +15,8 @@ let client: typeof import("akanjs/client");
 let defaultPageState: typeof import("akanjs/client").defaultPageState;
 
 beforeAll(async () => {
+  //? Before the imports: react-spring keeps the requestAnimationFrame it finds as it loads.
+  jest.useFakeTimers();
   setTestEnv("csrvaluestest");
   ({ useCsrValues } = await import("./useCsrValues"));
   ({ CsrSlide } = await import("./csrSlide"));
@@ -32,6 +34,8 @@ beforeAll(async () => {
     },
   } as never);
 });
+
+afterAll(() => void jest.useRealTimers());
 
 const pathRouteOf = (
   segment: string,
@@ -303,9 +307,10 @@ const notFoundRouteOf = (pathname: string) =>
   }) as unknown as PathRoute;
 
 let unmountFrame: (() => void) | null = null;
-afterEach(() => {
+afterEach(async () => {
   unmountFrame?.();
   unmountFrame = null;
+  await jest.runOnlyPendingTimersAsync();
   //? A test ending on the path the next one opens on would hand it its stack, as a reload does.
   sessionStorage.clear();
   //? A guard still awaiting when its frame unmounts would otherwise redirect the next test's frame.
@@ -381,10 +386,7 @@ const mountFrame = (path: string, screens: Screen[], { tabBarOn }: { tabBarOn?: 
   return { seen, container, stack: () => seen.latest?.history.current.locations.map(({ pathname }) => pathname) };
 };
 
-const elapse = (ms: number) =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-  });
+const elapse = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 
 //? `act` holds every render until it returns, so a page drawn ahead reports drawn only between two waits.
 const drawnWithin = async (ms: number) => {
@@ -692,6 +694,8 @@ describe("useCsrValues while a page slides in", () => {
       { segment: "detail", transition: "stack" },
     ]);
     await act(async () => void client.router.push("/list"));
+    await elapse(100);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/list");
 
     await act(async () => {
       client.router.push("/detail");
@@ -779,7 +783,7 @@ describe("router.navigation() on the CSR stack", () => {
   test("a back settles once the page under has slid back in, on that page", async () => {
     mountFrame("/en/home", [{ segment: "home" }, { segment: "detail", transition: "stack" }]);
     await act(async () => void client.router.push("/detail"));
-    await elapse(600);
+    await drawnWithin(600);
     let landed: { at?: string } = {};
 
     await act(async () => {
@@ -787,7 +791,7 @@ describe("router.navigation() on the CSR stack", () => {
       landed = landing();
     });
     expect(landed.at).toBeUndefined();
-    await elapse(600);
+    await drawnWithin(600);
 
     expect(landed.at).toBe("/en/home");
   });

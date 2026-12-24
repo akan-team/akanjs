@@ -9,6 +9,7 @@ import { resetEnvCache } from "../base/baseEnv";
 import { TrustedProxy } from "../common/TrustedProxy";
 import { AkanApp } from "./akanApp";
 import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "./akanAppHeaders";
+import { GatewayConfig } from "./gateway/gatewayConfig";
 import { ListeningPort } from "./gateway/listeningPort";
 import { HostAllowlist } from "./routing/hostAllowlist";
 
@@ -18,6 +19,9 @@ const tempRoots: string[] = [];
 const statusToken = "akan-app-test-status-token";
 process.env.AKAN_STATUS_TOKEN = statusToken;
 const statusAuth = { authorization: `Bearer ${statusToken}` };
+
+GatewayConfig.healthPingMs = 100;
+GatewayConfig.childRestartMinMs = 250;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -765,7 +769,7 @@ describe("AkanApp", () => {
       `,
     );
 
-    await withEnvSet({ AKAN_HEALTH_TIMEOUT_MS: "3000" }, () =>
+    await withEnvSet({ AKAN_HEALTH_TIMEOUT_MS: "1000" }, () =>
       withApp(serverPath, { replica: 1, runtimeDir }, async (port) => {
         const restarted = await waitFor(async () => {
           const body = await readHealth(port);
@@ -774,7 +778,7 @@ describe("AkanApp", () => {
         }, 12_000);
         expect(restarted.children[0]?.restartCount).toBe(1);
 
-        await wait(5_000);
+        await wait(1_500);
         expect((await readHealth(port))?.children[0]?.restartCount).toBe(1);
         expect(await Bun.file(counterPath).text()).toBe("2");
       }),
@@ -900,15 +904,10 @@ describe("AkanApp", () => {
         `,
     );
 
-    const originalCommandType = process.env.AKAN_COMMAND_TYPE;
-    process.env.AKAN_COMMAND_TYPE = "start";
-    let app: AkanApp;
-    try {
-      app = new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 });
-    } finally {
-      if (originalCommandType === undefined) delete process.env.AKAN_COMMAND_TYPE;
-      else process.env.AKAN_COMMAND_TYPE = originalCommandType;
-    }
+    const app = withEnvSet(
+      { AKAN_COMMAND_TYPE: "start" },
+      () => new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 }),
+    );
     const running = app.start();
     try {
       const port = await portOf(app);
@@ -923,7 +922,7 @@ describe("AkanApp", () => {
       expect(crashed.restartPending).toBe(false);
       expect(crashed.lastErrorMessage ?? "").toContain("intentional-boot-failure");
 
-      await wait(1_500);
+      await wait(600);
       const settled = await fetchChild();
       expect(settled?.status).toBe("crashed");
       expect(settled?.restartCount).toBe(2);
@@ -958,7 +957,7 @@ describe("AkanApp", () => {
               ${answerHealthPing}
               if (message.type === "shutdown") process.exit(0);
             });
-            await Bun.sleep(1_500);
+            await Bun.sleep(500);
             process.send?.({
               type: "ready",
               pid: process.pid,

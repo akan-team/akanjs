@@ -697,6 +697,8 @@ describe("HTML response classes", () => {
       const { get, logger } = documentsOf(true);
       const warn = spyOn(logger, "warn").mockImplementation(() => undefined);
       const before = RouteCacheTally.snapshot().html.bypass["script-hashes"];
+      //? A boundary has a script of its own only when it ends after the shell went out, which a cold worker sends late.
+      await (await get("/en/plain")).text();
       const first = await get("/en/boundaries");
       const firstHtml = await first.text();
       const nonce = /'nonce-([^']+)'/.exec(first.headers.get(SCRIPT_POLICY_HEADER) ?? "")?.[1] ?? "";

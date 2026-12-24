@@ -1,6 +1,7 @@
 import "../../test/registerDom";
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ToolActivity } from "use-agentic";
+import { pass, passUntil, useFakeClock } from "../../test/fakeClock.fixture";
 import { AgentCursor } from "./AgentCursor";
 import { AgentVisual } from "./AgentVisual";
 import { ScreenFlash } from "./ScreenFlash";
@@ -28,13 +29,10 @@ const boxed = (el: Element | null, top = 100, left = 40, width = 120, height = 2
   return el as HTMLElement;
 };
 
-const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-const settled = async () => {
-  for (let i = 0; i < 4; i += 1) await frame();
-};
+const settled = () => pass(4 * 17);
 // The drift to the waiting spot holds until the press has landed and shown.
-const landed = () => new Promise((resolve) => setTimeout(resolve, 1100));
-const lingered = () => new Promise((resolve) => setTimeout(resolve, 6100));
+const landed = () => pass(1100);
+const lingered = () => pass(6100);
 
 const start = (name: string, args: Record<string, unknown> = {}): ToolActivity => ({
   callId: "c1",
@@ -47,6 +45,10 @@ const end = (name: string, args: Record<string, unknown> = {}): ToolActivity => 
   ...start(name, args),
   phase: "end",
 });
+
+useFakeClock();
+//? The next test meets no press still on its way, and no pointer remembered from this one.
+afterEach(() => pass(10_000));
 
 describe("AgentVisual", () => {
   beforeEach(() => {
@@ -199,7 +201,7 @@ describe("AgentVisual navigation", () => {
   });
 
   test("navigate presses the link on screen that goes where it is going", async () => {
-    await AgentVisual.on(start("navigate", { path: "/docs/intro/quickstart" }));
+    await passUntil(AgentVisual.on(start("navigate", { path: "/docs/intro/quickstart" })));
     await settled();
     expect(document.querySelector('a[href="/en/docs/intro/quickstart"]')?.className).toContain(ScreenFlash.actingClass);
     expect(document.querySelector('a[href="/en/docs/other"]')?.className).not.toContain(ScreenFlash.actingClass);
@@ -207,7 +209,7 @@ describe("AgentVisual navigation", () => {
   });
 
   test("navigate to a path no link on screen offers draws nothing, as before", async () => {
-    await AgentVisual.on(start("navigate", { path: "/docs/nowhere" }));
+    await passUntil(AgentVisual.on(start("navigate", { path: "/docs/nowhere" })));
     await settled();
     expect(document.querySelectorAll(`.${ScreenFlash.actingClass}`)).toHaveLength(0);
     expect(document.querySelector(`.${AgentCursor.className}`)).toBeNull();
@@ -219,7 +221,7 @@ describe("AgentVisual navigation", () => {
       <a href="/docs/intro/quickstart">In the body</a>
     `;
     for (const link of document.querySelectorAll("a")) seen(link, { top: 100, left: 40 });
-    await AgentVisual.on(start("navigate", { path: "/docs/intro/quickstart" }));
+    await passUntil(AgentVisual.on(start("navigate", { path: "/docs/intro/quickstart" })));
     await settled();
     expect(document.querySelectorAll(`.${ScreenFlash.actingClass}`)).toHaveLength(0);
   });
@@ -227,7 +229,7 @@ describe("AgentVisual navigation", () => {
   test("a link the user cannot see yet is left alone", async () => {
     const link = document.querySelector('a[href="/en/docs/intro/quickstart"]');
     (link as HTMLElement).getBoundingClientRect = () => ({ top: 0, left: 0, width: 0, height: 0 }) as DOMRect;
-    await AgentVisual.on(start("navigate", { path: "/docs/intro/quickstart" }));
+    await passUntil(AgentVisual.on(start("navigate", { path: "/docs/intro/quickstart" })));
     await settled();
     expect(document.querySelectorAll(`.${ScreenFlash.actingClass}`)).toHaveLength(0);
   });
@@ -235,7 +237,7 @@ describe("AgentVisual navigation", () => {
   test("only a navigation is waited on, and never past its budget", async () => {
     expect(AgentVisual.on(start("submitTask"))).toBeUndefined();
     const began = Date.now();
-    await AgentVisual.on(start("navigate", { path: "/docs/intro/quickstart" }));
+    await passUntil(AgentVisual.on(start("navigate", { path: "/docs/intro/quickstart" })));
     expect(Date.now() - began).toBeLessThanOrEqual(AgentVisual.leadMs + 200);
   });
 
@@ -268,7 +270,7 @@ describe("AgentCursor", () => {
     const cursor = document.querySelector(`.${AgentCursor.className}`) as HTMLElement;
     expect(cursor).not.toBeNull();
     expect(cursor.classList.contains(AgentCursor.thinkingClass)).toBe(true);
-    await new Promise((resolve) => setTimeout(resolve, AgentCursor.idleMs + 50));
+    await pass(AgentCursor.idleMs + 50);
     expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
 
     AgentVisual.turn(false);
@@ -276,7 +278,7 @@ describe("AgentCursor", () => {
     expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
     await lingered();
     expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(false);
-  }, 12000);
+  });
 
   test("a turn that drove no control draws no pointer at all", async () => {
     AgentVisual.turn(true);
@@ -346,7 +348,7 @@ describe("AgentCursor out of sight", () => {
     const before = cursor.style.transform;
     boxed(document.querySelector("[data-cover]"), 0, 0, 800, 600);
     AgentVisual.on(start("submitTask"));
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pass(500);
     expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
     expect(cursor.style.transform).toBe(before);
     AgentVisual.turn(false);
@@ -455,7 +457,7 @@ describe("AgentCursor travel", () => {
     at(near, from);
     at(far, to);
     AgentVisual.on(start("near"));
-    await settled();
+    await landed();
     const cursor = document.querySelector(`.${AgentCursor.className}`) as HTMLElement;
     cursor.classList.remove(`${AgentCursor.className}-tap`);
     AgentVisual.on(start("far"));
@@ -485,7 +487,7 @@ describe("AgentCursor travel", () => {
     const cursor = await hop({ top: 100, left: 100 }, { top: 100, left: 700 });
     expect(cursor.style.transform).toBe("translate3d(700px, 100px, 0)");
     expect(tapped(cursor)).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, AgentVisual.leadMs + 100));
+    await pass(AgentVisual.leadMs + 100);
     expect(tapped(cursor)).toBe(true);
   });
 });

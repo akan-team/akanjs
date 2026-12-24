@@ -305,79 +305,87 @@ describe("LiveSyncHub index", () => {
     expect(hub.route("task", doc({ org: "o3" })).map(({ roomId }) => roomId)).toEqual(["r3", "late"]);
   });
 
-  test("routes exactly as evaluating every room would, over random rooms and writes, and touches the rooms it routes to", () => {
-    const random = seeded(348);
-    const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
-    const values: Record<string, readonly unknown[]> = {
-      org: ["o1", "o2", "o3"],
-      status: ["draft", "open", "closed", null],
-      priority: [1, 2, "2", 3, 0],
-      flagged: [true, false, 1, 0],
-      "meta.kind": ["a", "b", 1],
-    };
-    const leaf = (): DocumentQuery => {
-      const path = pick(Object.keys(values));
-      const value = pick(values[path]);
-      return pick<() => DocumentQuery>([
-        () => ({ [path]: value }),
-        () => ({ [path]: q.eq(value) }),
-        () => ({ [path]: { eq: value, ne: pick(values[path]) } }),
-        () => ({ [path]: q.oneOf(values[path].filter(() => random() < 0.5)) }),
-        () => ({ [path]: { oneOf: [value, pick(values[path])] } }),
-        () => ({ [path]: q.gte(value) }),
-        () => ({ [path]: q.ne(value) }),
-        () => ({ tags: pick([q.has("t1"), "t2", q.oneOf(["t1", "t3"])]) }),
-        () => ({ id: pick(["a".repeat(24), "b".repeat(24)]) }),
-        () => ({ createdAt: dayjs(pick([1000, 1500])) }),
-        () => ({}),
-      ])();
-    };
-    const queryOf = (depth: number): DocumentQuery => {
-      if (depth === 0 || random() < 0.4) return leaf();
-      return pick<() => DocumentQuery>([
-        () => q.all(queryOf(depth - 1), queryOf(depth - 1)),
-        () => q.any(queryOf(depth - 1), queryOf(depth - 1)),
-        () => q.not(queryOf(depth - 1)),
-        () => ({ ...leaf(), ...leaf() }),
-      ])();
-    };
-    const randomDoc = () => {
-      const patch: Record<string, unknown> = {
-        id: pick(["a".repeat(24), "b".repeat(24)]),
-        createdAt: dayjs(pick([1000, 1500])),
-        tags: ["t1", "t2", "t3"].filter(() => random() < 0.5),
-        meta: random() < 0.8 ? { kind: pick(values["meta.kind"]) } : undefined,
-        removedAt: random() < 0.15 ? dayjs(3000) : undefined,
+  test.each([348, 349, 350])(
+    "routes exactly as evaluating every room would, over random rooms and writes, and touches the rooms it routes to (%i)",
+    (seed) => {
+      const random = seeded(seed);
+      const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+      const values: Record<string, readonly unknown[]> = {
+        org: ["o1", "o2", "o3"],
+        status: ["draft", "open", "closed", null],
+        priority: [1, 2, "2", 3, 0],
+        flagged: [true, false, 1, 0],
+        "meta.kind": ["a", "b", 1],
       };
-      for (const path of ["org", "status", "priority", "flagged"]) if (random() < 0.9) patch[path] = pick(values[path]);
-      return doc(patch);
-    };
+      const leaf = (): DocumentQuery => {
+        const path = pick(Object.keys(values));
+        const value = pick(values[path]);
+        return pick<() => DocumentQuery>([
+          () => ({ [path]: value }),
+          () => ({ [path]: q.eq(value) }),
+          () => ({ [path]: { eq: value, ne: pick(values[path]) } }),
+          () => ({ [path]: q.oneOf(values[path].filter(() => random() < 0.5)) }),
+          () => ({ [path]: { oneOf: [value, pick(values[path])] } }),
+          () => ({ [path]: q.gte(value) }),
+          () => ({ [path]: q.ne(value) }),
+          () => ({ tags: pick([q.has("t1"), "t2", q.oneOf(["t1", "t3"])]) }),
+          () => ({ id: pick(["a".repeat(24), "b".repeat(24)]) }),
+          () => ({ createdAt: dayjs(pick([1000, 1500])) }),
+          () => ({}),
+        ])();
+      };
+      const queryOf = (depth: number): DocumentQuery => {
+        if (depth === 0 || random() < 0.4) return leaf();
+        return pick<() => DocumentQuery>([
+          () => q.all(queryOf(depth - 1), queryOf(depth - 1)),
+          () => q.any(queryOf(depth - 1), queryOf(depth - 1)),
+          () => q.not(queryOf(depth - 1)),
+          () => ({ ...leaf(), ...leaf() }),
+        ])();
+      };
+      const randomDoc = () => {
+        const patch: Record<string, unknown> = {
+          id: pick(["a".repeat(24), "b".repeat(24)]),
+          createdAt: dayjs(pick([1000, 1500])),
+          tags: ["t1", "t2", "t3"].filter(() => random() < 0.5),
+          meta: random() < 0.8 ? { kind: pick(values["meta.kind"]) } : undefined,
+          removedAt: random() < 0.15 ? dayjs(3000) : undefined,
+        };
+        for (const path of ["org", "status", "priority", "flagged"])
+          if (random() < 0.9) patch[path] = pick(values[path]);
+        return doc(patch);
+      };
 
-    const rooms = Array.from({ length: 80 }, (_, idx) => ({ roomId: `r${idx}`, query: queryOf(3) }));
-    const hub = hubWith(rooms);
-    for (const { roomId } of rooms.filter(() => random() < 0.25)) hub.leave(roomId);
-    const held = rooms.filter(({ roomId }) => hub.roomIds().includes(roomId));
-    const evaluator = new DocumentQueryEvaluator(fields);
-    const expected = (next: Record<string, unknown>, previous?: Record<string, unknown>) =>
-      held.flatMap(({ roomId, query }) => {
-        const routed = q.all(q.empty("removedAt"), query);
-        const inNext = evaluator.evaluate(routed, DocumentQueryEvaluator.rowViewOf(next));
-        const inPrevious = previous ? evaluator.evaluate(routed, DocumentQueryEvaluator.rowViewOf(previous)) : false;
-        if (!inNext && !inPrevious) return [];
-        const op = inNext ? (inPrevious ? "update" : "enter") : "leave";
-        return [{ roomId, op, invalidate: false, payload: "light" }];
-      });
-    let reached = 0;
-    for (let write = 0; write < 1_500; write += 1) {
-      const next = randomDoc();
-      const previous = random() < 0.3 ? undefined : randomDoc();
-      const routed = hub.route("task", next, previous);
-      expect(routed).toEqual(expected(next, previous) as never);
-      const [nextRow, previousRow] = [next, previous].map((row) => row && DocumentQueryEvaluator.rowViewOf(row));
-      const touched = held.filter(({ roomId }) => hub.touches(roomId, nextRow as never, previousRow ?? null));
-      expect(new Set(touched.map(({ roomId }) => roomId))).toEqual(new Set(routed.map(({ roomId }) => roomId)));
-      reached += routed.length;
-    }
-    expect(reached).toBeGreaterThan(1_000);
-  });
+      const rooms = Array.from({ length: 80 }, (_, idx) => ({ roomId: `r${idx}`, query: queryOf(3) }));
+      const hub = hubWith(rooms);
+      for (const { roomId } of rooms.filter(() => random() < 0.25)) hub.leave(roomId);
+      const held = rooms
+        .filter(({ roomId }) => hub.roomIds().includes(roomId))
+        .map(({ roomId, query }) => ({ roomId, routed: q.all(q.empty("removedAt"), query) }));
+      const evaluator = new DocumentQueryEvaluator(fields);
+      const expected = (next: Record<string, unknown>, previous?: Record<string, unknown>) => {
+        const nextRow = DocumentQueryEvaluator.rowViewOf(next);
+        const previousRow = previous && DocumentQueryEvaluator.rowViewOf(previous);
+        return held.flatMap(({ roomId, routed }) => {
+          const inNext = evaluator.evaluate(routed, nextRow);
+          const inPrevious = previousRow ? evaluator.evaluate(routed, previousRow) : false;
+          if (!inNext && !inPrevious) return [];
+          const op = inNext ? (inPrevious ? "update" : "enter") : "leave";
+          return [{ roomId, op, invalidate: false, payload: "light" }];
+        });
+      };
+      let reached = 0;
+      for (let write = 0; write < 500; write += 1) {
+        const next = randomDoc();
+        const previous = random() < 0.3 ? undefined : randomDoc();
+        const routed = hub.route("task", next, previous);
+        expect(routed).toEqual(expected(next, previous) as never);
+        const [nextRow, previousRow] = [next, previous].map((row) => row && DocumentQueryEvaluator.rowViewOf(row));
+        const touched = held.filter(({ roomId }) => hub.touches(roomId, nextRow as never, previousRow ?? null));
+        expect(new Set(touched.map(({ roomId }) => roomId))).toEqual(new Set(routed.map(({ roomId }) => roomId)));
+        reached += routed.length;
+      }
+      expect(reached).toBeGreaterThan(1_000);
+    },
+  );
 });

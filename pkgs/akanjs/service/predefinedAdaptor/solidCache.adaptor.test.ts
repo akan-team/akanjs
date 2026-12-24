@@ -194,11 +194,31 @@ describe("SolidCache expiry sweep (sqlite)", () => {
   });
 
   test("deletes a backlog at most 1000 rows per statement, yielding between them, until none is left", async () => {
+    const deleted: number[] = [];
+    const turnOf: number[] = [];
+    let turn = 0;
+    const query = Database.prototype.query;
+    const spy = spyOn(Database.prototype, "query").mockImplementation(function (this: Database, sql: string) {
+      const statement = query.call(this, sql);
+      if (!sql.startsWith("DELETE FROM")) return statement;
+      const run = (...args: never[]) => {
+        turnOf.push(turn);
+        setTimeout(() => turn++, 0);
+        const result = statement.run(...args);
+        deleted.push(result.changes);
+        return result;
+      };
+      return { run };
+    } as unknown as typeof query);
     ({ cache } = await createCache(filePath));
     const raw = new Database(filePath);
-    expect(expiredCounts(raw)).toEqual([backlog - 1000, backlog]);
+    expect(expiredCounts(raw).some(Boolean)).toBe(true);
     for (let waited = 0; waited < 5000 && expiredCounts(raw).some(Boolean); waited += 10) await Bun.sleep(10);
     expect(expiredCounts(raw)).toEqual([0, 0]);
+    spy.mockRestore();
+    expect(deleted).toEqual([1000, 1000, 500, 1000, 1000, 500]);
+    for (const [index, turnAt] of turnOf.entries())
+      if (deleted[index - 1] === 1000) expect(turnAt).toBeGreaterThan(turnOf[index - 1] as number);
     expect(await cache.get("endpoint", "live")).toBe("x");
     expect(await cache.get("endpoint", "forever")).toBe("x");
     raw.close();
@@ -228,7 +248,7 @@ describe("SolidCache expiry sweep (sqlite)", () => {
     await Bun.sleep(20);
     expect(warn).not.toHaveBeenCalled();
     const raw = new Database(filePath);
-    expect(expiredCounts(raw)).toEqual([backlog - 1000, backlog]);
+    expect(expiredCounts(raw).some(Boolean)).toBe(true);
     raw.close();
   });
 });

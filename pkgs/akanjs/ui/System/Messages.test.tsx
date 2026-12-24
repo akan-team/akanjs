@@ -1,11 +1,14 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { act, useEffect } from "react";
+import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import { l, mountAsync, setTestEnv } from "../testHelpers.fixture";
 import { type AkanUiOverrides, UiOverrideProvider } from "../UiOverride";
 
 let Messages: typeof import("./Messages").Messages;
 let st: typeof import("akanjs/store").st;
+
+useFakeClock();
 
 beforeAll(async () => {
   setTestEnv("messagestest");
@@ -18,7 +21,7 @@ beforeAll(async () => {
 
 const mount = async (children = <Messages />) => (await mountAsync(children)).unmount;
 
-const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+const wait = (ms: number) => act(async () => void (await pass(ms)));
 
 const stateOf = (text: string) =>
   [...document.querySelectorAll("[data-state]")]

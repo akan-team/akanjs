@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdir, open, readFile, writeFile } from "node:fs/promises";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { chmod, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import { tempDirs } from "../test/testHelpers";
 import { type ChangeBatch, HmrWatcher } from "./hmrWatcher";
 import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
@@ -44,13 +44,19 @@ const watch = async (root: string) => {
   return { watcher, batches, seen: () => new Set(batches.flatMap((batch) => batch.files)) };
 };
 
-afterEach(() => {
-  for (const watcher of started.splice(0)) watcher.stop();
+//? The tests sit out real watcher windows side by side, so what they share is released once all of them are done.
+let parent = "";
+const makeRoot = async () => await mkdtemp(path.join(parent, "root-"));
+beforeAll(async () => {
+  parent = await mkdtemp(path.join(tmpdir(), "akan-hmr-watcher-"));
 });
-const makeRoot = tempDirs("akan-hmr-watcher-");
+afterAll(async () => {
+  for (const watcher of started) watcher.stop();
+  await rm(parent, { recursive: true, force: true });
+});
 
 describe("HmrWatcher", () => {
-  test(
+  test.concurrent(
     "marks when a batch's window opened and when it was handed over",
     async () => {
       const root = await makeRoot();
@@ -68,40 +74,37 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "takes its debounce window from AKAN_DEV_WATCH_DEBOUNCE_MS when no option names one",
     async () => {
+      const root = await makeRoot();
+      const source = await seed(root, "lib/a.ts");
+      const batches: ChangeBatch[] = [];
       const previous = process.env.AKAN_DEV_WATCH_DEBOUNCE_MS;
       process.env.AKAN_DEV_WATCH_DEBOUNCE_MS = "400";
-      try {
-        const root = await makeRoot();
-        const source = await seed(root, "lib/a.ts");
-        const batches: ChangeBatch[] = [];
-        // Without the verification scan, which would otherwise hand the batch over at 250ms.
-        const watcher = new HmrWatcher({
-          roots: [root],
-          logger: silentLogger,
-          verifyDelayMs: 0,
-          onBatch: (batch) => void batches.push(batch),
-        });
-        started.push(watcher);
-        await watcher.start();
-        await sleep(STREAM_WARMUP_MS);
+      // Without the verification scan, which would otherwise hand the batch over at 250ms.
+      const watcher = new HmrWatcher({
+        roots: [root],
+        logger: silentLogger,
+        verifyDelayMs: 0,
+        onBatch: (batch) => void batches.push(batch),
+      });
+      if (previous === undefined) delete process.env.AKAN_DEV_WATCH_DEBOUNCE_MS;
+      else process.env.AKAN_DEV_WATCH_DEBOUNCE_MS = previous;
+      started.push(watcher);
+      await watcher.start();
+      await sleep(STREAM_WARMUP_MS);
 
-        await writeFile(source, "export const x = 3;\n");
-        await sleep(SETTLE_MS);
+      await writeFile(source, "export const x = 3;\n");
+      await sleep(SETTLE_MS);
 
-        const trace = batches.find((batch) => batch.files.includes(source))?.trace;
-        expect((trace?.flushAt ?? 0) - (trace?.eventAt ?? 0)).toBeGreaterThanOrEqual(395);
-      } finally {
-        if (previous === undefined) delete process.env.AKAN_DEV_WATCH_DEBOUNCE_MS;
-        else process.env.AKAN_DEV_WATCH_DEBOUNCE_MS = previous;
-      }
+      const trace = batches.find((batch) => batch.files.includes(source))?.trace;
+      expect((trace?.flushAt ?? 0) - (trace?.eventAt ?? 0)).toBeGreaterThanOrEqual(395);
     },
     TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "reports every file of a save-all",
     async () => {
       const root = await makeRoot();
@@ -119,7 +122,7 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "reports a save that lands in the same window as a build's artifact burst",
     async () => {
       const root = await makeRoot();
@@ -139,7 +142,7 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "raises no batch for build output alone",
     async () => {
       const root = await makeRoot();
@@ -156,7 +159,7 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "classifies a stylesheet edit as css and a config edit as config",
     async () => {
       const root = await makeRoot();
@@ -176,7 +179,7 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "hands over a save once it is written, not while it is emptied",
     async () => {
       const root = await makeRoot();
@@ -203,7 +206,7 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "reports what was saved between its baseline and its start",
     async () => {
       const root = await makeRoot();
@@ -229,7 +232,7 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "takes its own baseline when the one it is given is of other roots",
     async () => {
       const [root, other] = [await makeRoot(), await makeRoot()];
@@ -256,7 +259,7 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "stops reporting after stop()",
     async () => {
       const root = await makeRoot();
@@ -274,7 +277,7 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+  test.concurrent.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
     "warns at startup when part of the tree cannot be read",
     async () => {
       const root = await makeRoot();

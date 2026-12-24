@@ -1465,7 +1465,7 @@ akan typecheck myapp --clean true --incremental false`,
       {
         name: "test",
         signature:
-          "akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>] [--timeout <ms>]",
+          "akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--shard <part/parts>] [--junit <path>] [--timeout <ms>]",
         desc: l.trans({
           en: "Prepare an app, library or package, then run its tests with `bun test --isolate` in that folder.",
           ko: "앱, 라이브러리, 패키지를 준비한 뒤 그 폴더에서 `bun test --isolate`로 테스트를 실행합니다.",
@@ -1505,6 +1505,14 @@ akan typecheck myapp --clean true --incremental false`,
             desc: l.trans({
               en: "Bun processes to spread the test files over, balanced by the timings of the last parallel run.",
               ko: "테스트 파일을 나눠 돌릴 bun 프로세스 수입니다. 지난 병렬 실행의 소요 시간으로 균형을 맞춥니다.",
+            }),
+          },
+          {
+            name: "--shard",
+            type: "String",
+            desc: l.trans({
+              en: "Run one part of the test files: `1/3` is the first of three. Several CI jobs share one suite this way.",
+              ko: "테스트 파일의 한 부분만 실행합니다. `1/3`은 셋 중 첫 번째입니다. 여러 CI 작업이 스위트 하나를 나눌 때 씁니다.",
             }),
           },
           {

@@ -47,7 +47,7 @@ describe("executors module graph", () => {
   test("the executors barrel and each file beside it load first in a fresh process", async () => {
     const entries: string[] = [];
     for await (const file of new Bun.Glob("*.ts").scan({ cwd: import.meta.dir }))
-      if (!file.endsWith(".test.ts")) entries.push(file);
+      if (!/\.(test|fixture)\.ts$/.test(file)) entries.push(file);
     const failures = await Promise.all(
       entries.map(async (entry) => {
         const proc = Bun.spawn([process.execPath, "-e", `await import(${JSON.stringify(`./${entry}`)})`], {

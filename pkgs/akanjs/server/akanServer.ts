@@ -557,7 +557,7 @@ export class AkanServer {
       this.#webRouter?.dispose();
       this.#webRouter = null;
       await statementMetrics.planCheck?.flush();
-      await withShutdownTimeout(this.#di.destroyAll(), this.shutdownTimeoutMs - waitedMs);
+      await withShutdownTimeout(this.#di.destroyAll(), this.shutdownTimeoutMs, waitedMs);
       this.#prepared = null;
       this.status = "stopped";
       this.logger.info(`Shutdown completed successfully in ${Date.now() - now}ms`);
@@ -594,7 +594,7 @@ const assertCanGet = (status: AkanServer["status"], type = "Dependency", refName
   );
 };
 
-const withShutdownTimeout = async <T>(promise: Promise<T>, timeoutMs: number) => {
+const withShutdownTimeout = async <T>(promise: Promise<T>, timeoutMs: number, waitedMs: number) => {
   let timeout: Timer | null = null;
   try {
     return await Promise.race([
@@ -602,7 +602,7 @@ const withShutdownTimeout = async <T>(promise: Promise<T>, timeoutMs: number) =>
       new Promise<T>((_, reject) => {
         timeout = setTimeout(
           () => reject(new AkanError("shutdownTimeout", `Shutdown timed out after ${timeoutMs}ms`)),
-          timeoutMs,
+          timeoutMs - waitedMs,
         );
       }),
     ]);

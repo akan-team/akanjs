@@ -139,7 +139,7 @@ export class AkanApp {
       throw error;
     }
     this.#snapshotTimer = setInterval(() => this.#rooms.requestRoomSnapshots(), 30_000);
-    this.#healthTimer = setInterval(() => this.#supervisor.checkHealth(), 2_000);
+    this.#healthTimer = setInterval(() => this.#supervisor.checkHealth(), GatewayConfig.healthPingMs);
     this.#metricsTimer ??= ProcessMetricsCollector.startReporting(() => this.#status.reportMetrics());
     process.on("message", (message) => this.#handleHostMessage(message as BuilderMessage));
     process.on("disconnect", () => this.#handleHostDisconnect());

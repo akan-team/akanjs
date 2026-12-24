@@ -45,10 +45,12 @@ export interface GatewayUpstream {
 
 export class GatewayConfig {
   static readonly devMaxChildBootFailures = 3;
+  static healthPingMs = 2_000;
+  static childRestartMinMs = 1_000;
 
   readonly devHosted = isDevHosted();
   readonly childRestartPolicy: RestartPolicy = {
-    min: 1_000,
+    min: GatewayConfig.childRestartMinMs,
     max: 30_000,
     ...(this.devHosted ? { maxAttempts: GatewayConfig.devMaxChildBootFailures - 1 } : {}),
   };
