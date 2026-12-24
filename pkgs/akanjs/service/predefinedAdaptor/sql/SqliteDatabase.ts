@@ -5,7 +5,6 @@ import path from "node:path";
 import type { PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type { DatabaseModel, DocumentSchema, SchemaOf } from "akanjs/document";
-import { isDevHosted } from "../../../server/routing/devBuild";
 import { adapt } from "../../adapt";
 import { LoopTurn } from "../../loopTurn";
 import { DirectoryNotWritableError } from "../directoryNotWritableError";
@@ -67,7 +66,7 @@ export class SqliteDatabase
   static readonly #commit = StatementProbe.fixed("COMMIT");
   //? What a long run still writes is lost past it, and a run without end takes this much of the 30 s a stop may last,
   //? or of the 3 s under `akan start`, which stops at every save.
-  static readonly #closeWaitMs = isDevHosted() ? 1000 : 10_000;
+  static readonly #closeWaitMs = process.env.AKAN_COMMAND_TYPE === "start" ? 1000 : 10_000;
   #db!: Database;
   #reader: Database | null = null;
   #isReaderBehind = false;
