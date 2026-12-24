@@ -34,7 +34,7 @@ akan.config.ts Overview
 
 Every app and library keeps one `akan.config.ts` at its root. It declares how that app is served, built and packaged: domains, web surfaces, the native app, the database modes and the Docker image.
 
-Start from an empty object. Every key you leave out takes a framework default, so add a key only when the default stops fitting:
+Start from an empty object. Every key you leave out takes a framework default, so add a key only when the default stops fitting. A key the framework does not know stops every command that reads the file, which names the closest one:
 
 Every key at a glance
 
