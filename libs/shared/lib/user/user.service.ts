@@ -339,25 +339,33 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   // prepare → active. Policies agreed on the activating screen land with the activation, or not at all.
   async activateUser(userId: string, account?: Account, agreePolicies: string[] = []) {
     if (MemberPolicy.asksOnSignup) await MemberPolicy.assertSignup(await this.userModel.signupCandidateOf(userId));
-    const user = await this.transaction(async () => {
-      const draft = await this.getPrepareUser(userId);
+    const user = await this.activateDraft(userId, async (draft) => {
       const { activateVerifies, idlessActivateVerifies } = this.signupPolicy;
       const accountId = await this.userModel.getAccountId(draft.id, false);
       const proofs = accountId && isEmail(accountId) ? activateVerifies : idlessActivateVerifies;
       if (proofs.length && !draft.verifies.some((verify) => proofs.includes(verify)))
         throw new Err("user.error.signupNotVerified");
       if (agreePolicies.length) draft.set({ agreePolicies });
-      const activated = await draft.set({ status: "active" }).save();
-      await this.summaryService.moveValue("prepareUser", "activeUser");
-      return activated;
     });
     return await this._issueUserToken(user, account, undefined, { isSignup: true });
   }
   async activateUserByAdmin(userId: string) {
-    const user = await this.getPrepareUser(userId);
-    const activeUser = await user.set({ status: "active" }).save();
-    await this.summaryService.moveValue("prepareUser", "activeUser");
-    return activeUser;
+    return await this.activateDraft(userId);
+  }
+  // An account may have taken the draft's id or number since the draft did, so both are looked up again here.
+  private async activateDraft(userId: string, prepare?: (draft: db.User) => Promise<void>) {
+    return await this.userModel.holdSignKeysOf(
+      userId,
+      async () =>
+        await this.transaction(async () => {
+          const draft = await this.getPrepareUser(userId);
+          await prepare?.(draft);
+          await this.userModel.assertSignKeysFree(draft.id);
+          const activated = await draft.set({ status: "active" }).save();
+          await this.summaryService.moveValue("prepareUser", "activeUser");
+          return activated;
+        }),
+    );
   }
   async setLeaveInfo(userId: string, leaveInfo: db.LeaveInfo) {
     const user = await this.userModel.getUser(userId);

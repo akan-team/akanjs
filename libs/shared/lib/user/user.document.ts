@@ -241,6 +241,29 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     if (!accountId && throwError) throw new Err("user.error.noAccountId");
     return accountId as Throw extends true ? string : string | null;
   }
+  //? No unique index: a draft may hold what an account has, and rows stored before could refuse to be indexed.
+  private async holdSignKeys<T>(keys: (string | null | undefined)[], fn: () => Promise<T>) {
+    const held = keys.filter((key): key is string => !!key);
+    return await new CacheLock(this.userCache, "signKeyLock").hold(held, fn);
+  }
+  /** Runs `activate` with the draft's id and number held, so of two drafts with one of them a single one activates. */
+  async holdSignKeysOf<T>(userId: string, activate: () => Promise<T>) {
+    const { accountId, phone } = await this.signKeysOf(userId);
+    return await this.holdSignKeys([accountId, phone && spellPhone(phone)], activate);
+  }
+  private async signKeysOf(userId: string) {
+    return (await this.User.pickById(userId, { accountId: true, phone: true })) as {
+      accountId?: string;
+      phone?: string;
+    };
+  }
+  async assertSignKeysFree(userId: string) {
+    const { accountId, phone } = await this.signKeysOf(userId);
+    if (accountId && (await this.existsByAccountId(accountId, ["active", "dormant", "restricted"])))
+      throw new Err("user.error.accountIdAlreadyExists");
+    if (phone && (await this.existsByPhone(phone, ["active", "dormant", "restricted"])))
+      throw new Err("user.error.phoneAlreadyExists");
+  }
   async setAccountIdInPrepareUser(userId: string, accountId: string, resignupDays = 0) {
     const userExists = await this.existsByAccountId(accountId, ["active", "dormant", "restricted"]);
     if (userExists) throw new Err("user.error.accountIdAlreadyExists");
@@ -257,6 +280,9 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   }
   // An email proof vouches for the address it was earned under, so the new address starts without one.
   async setAccountIdInActiveUser(userId: string, accountId: string) {
+    return await this.holdSignKeys([accountId], async () => await this.moveAccountId(userId, accountId));
+  }
+  private async moveAccountId(userId: string, accountId: string) {
     const userExists = await this.existsByAccountId(accountId, ["active", "dormant", "restricted"]);
     if (userExists) throw new Err("user.error.accountIdAlreadyExists");
     const { verifies } = (await this.User.pickById(userId, { verifies: true })) as Pick<User, "verifies">;
@@ -350,9 +376,11 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     UserModel.assertDialable(phone);
     const auth = (await this.User.pickById(userId, { phone: true })) as { phone?: string };
     if (spellPhone(auth.phone ?? "") === spellPhone(phone)) throw new Err("user.error.phoneNumberUnchanged");
-    const userExists = await this.existsByPhone(phone, ["active", "dormant", "restricted"]);
-    if (userExists) throw new Err("user.error.phoneAlreadyExists");
-    return await this.claimVerifiedPhone(userId, phone);
+    return await this.holdSignKeys([spellPhone(phone)], async () => {
+      const userExists = await this.existsByPhone(phone, ["active", "dormant", "restricted"]);
+      if (userExists) throw new Err("user.error.phoneAlreadyExists");
+      return await this.claimVerifiedPhone(userId, phone);
+    });
   }
   // The number leaves every draft that typed it, so only the account that proved it carries the phone verify.
   private async claimVerifiedPhone(userId: string, phone: string) {
@@ -400,8 +428,11 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
       return { renamed: false, unprovenUserId: legacy.id };
     // The provider that renamed the id still vouches for it; an email proof earned under the old id does not.
     const verifies = legacy.verifies.filter((verify) => verify === ssoType || !cnst.Verify.isEmailProof(verify));
-    const { modifiedCount } = await this.User.updateOne({ id: legacy.id }, { accountId, verifies });
-    return { renamed: !!modifiedCount };
+    return await this.holdSignKeys([accountId], async () => {
+      if (await this.existsByAccountId(accountId)) return { renamed: false };
+      const { modifiedCount } = await this.User.updateOne({ id: legacy.id }, { accountId, verifies });
+      return { renamed: !!modifiedCount };
+    });
   }
   /**
    * `notiInfo` is written whole, never through a dotted path. A dotted write lands in a JSON object that may

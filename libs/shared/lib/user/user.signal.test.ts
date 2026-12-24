@@ -773,11 +773,51 @@ describe("Removing a Verified Email", () => {
 });
 
 describe("Two at the same moment", () => {
+  let fetch: typeof sharedFetch;
+  let adminAgent: adminSpec.AdminAgent;
   let userService: srv.UserService;
   let userModel: srv.UserService["userModel"];
   beforeAll(async () => {
+    fetch = await getOrSetupSignalTestFetch<typeof sharedFetch>();
+    adminAgent = await adminAgentOnce();
     userService = await liveUserService(await userSpec.getUserAgentWithPassword());
     ({ userModel } = userService);
+  });
+
+  it("activates one of two drafts that hold the same id or the same number, sent at the same moment", async () => {
+    const taken = { accountId: userSpec.testEmail(), phone: "010-7777-0001" };
+    const draftsWith = async (keys: Partial<typeof taken>) =>
+      await Promise.all(
+        ["a", "b", "c"].map(async () => {
+          const person = fetch.clone() as typeof sharedFetch;
+          const { userId, signupToken } = await person.generatePrepareUser(null);
+          await userModel.User.updateById(userId, { accountId: userSpec.testEmail(), verifies: ["email"], ...keys });
+          return { userId, activate: async () => await person.activateUser(userId, signupToken) };
+        }),
+      );
+    for (const [keys, refusal] of [
+      [{ accountId: taken.accountId }, "accountIdAlreadyExists"],
+      [{ phone: taken.phone }, "phoneAlreadyExists"],
+    ] as const) {
+      const drafts = await draftsWith(keys);
+      const answers = await Promise.allSettled(drafts.map(async ({ activate }) => await activate()));
+      expect(answers.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+      for (const answer of answers) if (answer.status === "rejected") expect(String(answer.reason)).toContain(refusal);
+      const [late] = await draftsWith(keys);
+      await expect(adminAgent.fetch.activateUserByAdmin(late?.userId ?? "")).rejects.toThrow(refusal);
+    }
+  });
+
+  it("moves one of two accounts onto an id or a number both ask for at the same moment", async () => {
+    const agents = [await userSpec.getUserAgentWithPassword(), await userSpec.getUserAgentWithPassword()];
+    const [accountId, phone] = [userSpec.testEmail(), "010-7777-0002"];
+    for (const move of [
+      async (userId: string) => await userModel.setAccountIdInActiveUser(userId, accountId),
+      async (userId: string) => await userModel.setPhoneInActiveUser(userId, phone),
+    ]) {
+      const answers = await Promise.allSettled(agents.map(async ({ user }) => await move(user.id)));
+      expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    }
   });
 
   it("counts every badge added or taken away at the same moment, and none below zero", async () => {
