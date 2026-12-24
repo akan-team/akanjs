@@ -43,7 +43,7 @@ export class RoomKey {
       const id = value && typeof value === "object" ? (value as { id?: unknown }).id : undefined;
       return typeof id === "string" ? { id } : (value ?? null);
     });
-    return `${baseId}::${RoomKey.digest(canonicalJson({ internal, query: query ?? null }))}`;
+    return websocketRoomContract.liveOf(baseId, RoomKey.digest(canonicalJson({ internal, query: query ?? null })));
   }
 
   static digest(text: string): string {

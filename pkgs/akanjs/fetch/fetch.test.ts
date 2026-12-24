@@ -2066,7 +2066,7 @@ describe("FetchClient HTTP generation", () => {
     Object.assign(globalThis, { window: {} });
     try {
       const beforePush = ask();
-      ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+      ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
       const afterPush = ask();
       expect(requests).toHaveLength(2);
       requests[0]?.answer("before");
@@ -2105,7 +2105,7 @@ describe("FetchClient HTTP generation", () => {
       client.clone({ connect: false, jwt: "bob" });
       expect(marks).toBe(4);
 
-      ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+      ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
       expect(marks).toBe(4);
     } finally {
       unsubscribe();
@@ -4139,11 +4139,11 @@ describe("WsClient", () => {
     client.connect();
     const ws = FakeWebSocket.instances[0];
     ws.open();
-    const roomId = "commandOfPc-pc-7";
+    const roomId = "commandOfPc-pc%2D7";
     const ackOf = (epoch: string) => ({
       type: "sub",
       roomId,
-      requestRoomId: roomId,
+      requestRoomId: "commandOfPc-pc-7",
       subscribe: true,
       cursor: { epoch, seq: 0 },
     });
@@ -4152,7 +4152,7 @@ describe("WsClient", () => {
     client.unsubscribe(room);
     client.subscribe(room);
     ws.receive({ type: "pub", roomId, data: "late", seq: 2 });
-    ws.receive({ type: "sub", roomId, requestRoomId: roomId, subscribe: false });
+    ws.receive({ type: "sub", roomId, requestRoomId: "commandOfPc-pc-7", subscribe: false });
     ws.receive(ackOf("e2"));
     ws.receive({ type: "pub", roomId, data: "second", seq: 1 });
     ws.receive({ type: "pub", roomId, data: "third", seq: 2 });
@@ -4850,7 +4850,7 @@ describe("FetchClient websocket generation", () => {
       subscribe: true,
       token: expect.any(Number),
     });
-    remote.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+    remote.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
     expect((published[0] as InstanceType<typeof FetchTestLight>).title).toBe("Published");
     cleanupPubsub();
     expect(JSON.parse(remote.sent.at(-1) ?? "{}")).toEqual({ key: "roomThing", data: ["room-1"], subscribe: false });
@@ -4884,7 +4884,7 @@ describe("FetchClient websocket generation", () => {
     const cleanupPubsub = (await client.handler.subscribeRoomThing("room-1", (data: unknown) =>
       published.push(data),
     )) as () => void;
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
     cleanupPubsub();
 
     expect(JSON.parse(ws.sent[0] ?? "{}")).toEqual({ key: "sendThing", data: ["hello"] });
@@ -4916,8 +4916,8 @@ describe("FetchClient websocket generation", () => {
 
     expect(JSON.parse(ws.sent.at(-1) ?? "{}")).toEqual({ key: "roomThing", data: ["room-1"], subscribe: false });
     expect(client.ws.hasListeners("roomThing-room-1")).toBe(false);
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "First" } });
-    ws.receive({ type: "pub", roomId: "roomThing-room-2", data: { title: "Second" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "First" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D2", data: { title: "Second" } });
     expect(titles).toEqual(["Second"]);
   });
 
@@ -4934,12 +4934,12 @@ describe("FetchClient websocket generation", () => {
 
     const disposeFirst = subscribe("room-1", handle);
     const disposeSecond = subscribe("room-1", handle);
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Both" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Both" } });
     disposeFirst();
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "One" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "One" } });
     expect(ws.sent.map((frame) => JSON.parse(frame))).not.toContainEqual(unsubscribeFrame);
     disposeSecond();
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "None" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "None" } });
 
     expect(titles).toEqual(["Both", "Both", "One"]);
     expect(JSON.parse(ws.sent.at(-1) ?? "{}")).toEqual(unsubscribeFrame);
@@ -5031,7 +5031,7 @@ describe("FetchClient websocket generation", () => {
         payload: new Uint8Array([2, 148, 1, 2, 63]),
       }),
     );
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
 
     expect(streamed[0]).toBeInstanceOf(Uint8Array);
     expect([...(streamed[0] as Uint8Array)]).toEqual([2, 148, 1, 2, 63]);
