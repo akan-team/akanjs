@@ -192,7 +192,7 @@ Codes
 
 - MigrationScriptError (500, answers code and status, server/migration/migrationScriptError.ts): baseColumn, duplicateParam, finalDelete, invalidBatchSize, invalidParamName, noSqlDialect, notDocField, readOnly, rowNotFound, serverNotBooted
 
-- SignalDeclarationError (500, answers code and status, signal/signalDeclarationError.ts): baseMismatch, handlerAlreadySet, invalidArgOption, invalidArgType, invalidErrors, invalidStream, liveAlreadySet, missingModel, missingSlice, nullableLastArg
+- SignalDeclarationError (500, answers code and status, signal/signalDeclarationError.ts): baseMismatch, handlerAlreadySet, invalidArgOption, invalidArgType, invalidErrors, invalidStream, liveAlreadySet, missingHandler, missingModel, missingSlice, nullableLastArg
 
 - BrowserError (500, answers code and status, signal/browserError.ts): browserError
 

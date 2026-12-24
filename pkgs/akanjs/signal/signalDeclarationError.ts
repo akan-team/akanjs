@@ -9,6 +9,7 @@ export type SignalDeclarationErrorCode =
   | "invalidErrors"
   | "invalidStream"
   | "baseMismatch"
+  | "missingHandler"
   | "missingModel"
   | "missingSlice";
 

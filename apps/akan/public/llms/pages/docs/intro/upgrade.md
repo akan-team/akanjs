@@ -201,6 +201,8 @@ Instead
 
 - @Try(), MethodWrapDecorator: Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
 
+- Endpoint with no .exec(): The server no longer starts, where it warned. Give each `query`, `mutation` and `message` a handler.
+
 Verify
 
 The upgrade is done when these four pass for every app and library.

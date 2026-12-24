@@ -225,6 +225,7 @@ export const errorCodes: ErrorCodeData = {
         "invalidErrors",
         "invalidStream",
         "liveAlreadySet",
+        "missingHandler",
         "missingModel",
         "missingSlice",
         "nullableLastArg",

@@ -3415,23 +3415,22 @@ describe("SignalResolver declaration contracts", () => {
     }
   });
 
-  test("warns at boot about an endpoint with no exec, a pubsub aside, and still boots", () => {
+  test("refuses to boot with an endpoint that has no exec, a pubsub aside", () => {
     // @ts-expect-error -- "unhandled has no .exec()"
     class UnhandledEndpoint extends endpoint(serverResolverTestServiceModel, ({ query, pubsub }) => ({
       unhandled: query(String, { guards: [Public] }),
       handled: query(String, { guards: [Public] }).exec(() => "handled"),
       room: pubsub(String, { guards: [Public] }).room("roomId", String),
     })) {}
-    const warn = spyOn(SignalResolver.logger, "warn");
-    try {
-      const { routes } = resolveWith(UnhandledEndpoint, new UnhandledEndpoint());
-      expect(Object.keys(routes as object).some((path) => path.includes("unhandled"))).toBe(true);
-      expect(warn.mock.calls.map(([line]) => String(line))).toEqual([
-        "unhandled: declared with no .exec(), so every call fails. Add the handler; only a pubsub may go without one.",
-      ]);
-    } finally {
-      warn.mockRestore();
-    }
+    class RoomOnlyEndpoint extends endpoint(serverResolverTestServiceModel, ({ pubsub }) => ({
+      room: pubsub(String, { guards: [Public] }).room("roomId", String),
+    })) {}
+    expect(thrownBy(() => resolveWith(UnhandledEndpoint, new UnhandledEndpoint()))).toMatchObject({
+      code: "missingHandler",
+      message:
+        "unhandled: declared with no .exec(), so the server does not start. Add the handler; only a pubsub may go without one.",
+    });
+    expect(() => resolveWith(RoomOnlyEndpoint, new RoomOnlyEndpoint())).not.toThrow();
   });
 
   test("warns at boot about a declared error no dictionary defines", () => {

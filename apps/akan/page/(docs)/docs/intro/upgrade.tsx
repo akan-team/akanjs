@@ -371,6 +371,13 @@ export default page()
           ko: "메서드 안에서 에러를 잡습니다. `catch (error) { this.logger.warn(…); return null; }`",
         }),
       },
+      {
+        name: l.trans({ en: "Endpoint with no .exec()", ko: ".exec() 없는 엔드포인트" }),
+        desc: l.trans({
+          en: "The server no longer starts, where it warned. Give each `query`, `mutation` and `message` a handler.",
+          ko: "경고만 하던 것이 이제 서버를 시작하지 않습니다. `query`, `mutation`, `message`마다 핸들러를 줍니다.",
+        }),
+      },
     ];
 
     const verifyRows = [
