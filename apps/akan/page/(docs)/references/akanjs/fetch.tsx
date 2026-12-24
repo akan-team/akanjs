@@ -437,8 +437,8 @@ export default page()
       {
         name: "setTimeout(ms)",
         desc: l.trans({
-          en: "Budget for calls whose endpoint and caller name none: 30 seconds by default, `false` for no limit. A retried call's tries and the waits between them share that one deadline, so each try gets only the time left. A read nobody is told about when it fails can take `untilAnswered` from `@libs/util/common` as its last argument, which asks again until the network answers.",
-          ko: "호출도 endpoint도 제한 시간을 정하지 않았을 때 쓰는 기본값입니다. 기본 30초이며, `false`면 제한이 없습니다. 재시도하는 호출은 모든 시도와 그 사이의 대기가 한 기한을 나눠 쓰므로, 시도마다 남은 시간만 받습니다. 실패해도 아무에게도 알리지 않는 읽기에는 `@libs/util/common`의 `untilAnswered`를 마지막 인자로 넘기면, 네트워크가 답할 때까지 다시 묻습니다.",
+          en: "Budget for calls whose endpoint and caller name none: 30 seconds by default, `false` for no limit. A retried call's tries and the waits between them share that one deadline. `retry.tryTimeout` is how long one try waits for its answer to begin, so a request that hangs is followed by the next: 15 seconds for a query unless named, longer where the endpoint declares a longer `timeout`, and no limit for a mutation unless named. A read nobody is told about when it fails can take `untilAnswered` from `@libs/util/common` as its last argument, which asks again until the network answers.",
+          ko: "호출도 endpoint도 제한 시간을 정하지 않았을 때 쓰는 기본값입니다. 기본 30초이며, `false`면 제한이 없습니다. 재시도하는 호출은 모든 시도와 그 사이의 대기가 한 기한을 나눠 씁니다. `retry.tryTimeout`은 시도 하나가 응답이 시작되기를 기다리는 시간이라, 요청 하나가 멈춰도 다음 시도로 넘어갑니다. query는 정하지 않으면 15초이고, endpoint가 더 긴 `timeout`을 선언했으면 그만큼 기다립니다. mutation은 정하지 않으면 제한이 없습니다. 실패해도 아무에게도 알리지 않는 읽기에는 `@libs/util/common`의 `untilAnswered`를 마지막 인자로 넘기면, 네트워크가 답할 때까지 다시 묻습니다.",
         }),
       },
       {

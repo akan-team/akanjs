@@ -3,7 +3,7 @@ import { HttpClient } from "akanjs/fetch";
 
 import { untilAnswered } from "./untilAnswered";
 
-const quick = { ...untilAnswered, retry: { ...untilAnswered.retry, min: 1, max: 1, jitter: 0 } };
+const quick = { ...untilAnswered, retry: { ...untilAnswered.retry, min: 1, max: 1, jitter: 0, tryTimeout: 20 } };
 
 describe("untilAnswered", () => {
   const network = spyOn(globalThis, "fetch");
@@ -23,6 +23,18 @@ describe("untilAnswered", () => {
     network.mockClear();
     await expect(client.get("/plan", { retry: { min: 1, max: 1, jitter: 0 } })).rejects.toBeTruthy();
     expect(network).toHaveBeenCalledTimes(4);
+  });
+
+  test("does not wait its hour for one request that hangs", async () => {
+    network.mockImplementation((async (_url: string, init?: RequestInit) => {
+      if (network.mock.calls.length > 2) return Response.json("here");
+      return await new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject((init.signal as AbortSignal).reason));
+      });
+    }) as unknown as typeof fetch);
+    expect(await new HttpClient("https://app.example.com").get<string>("/plan", quick)).toBe("here");
+    expect(network).toHaveBeenCalledTimes(3);
+    expect(untilAnswered.retry.tryTimeout).toBeLessThan(untilAnswered.timeout / 100);
   });
 
   test("takes a refusal for an answer", async () => {

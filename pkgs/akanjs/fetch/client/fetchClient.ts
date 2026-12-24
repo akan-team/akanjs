@@ -358,6 +358,7 @@ export class FetchClient {
         headers: this.#makeRequestHeaders(option),
         baseUrl: this.#baseUrlOf(endpoint, option?.origin),
         timeout: option?.timeout ?? endpoint.timeout,
+        declaredTimeout: endpoint.timeout,
         retry: option?.retry,
         signal: option?.signal,
       });
@@ -379,7 +380,14 @@ export class FetchClient {
           const timeout = option?.timeout ?? endpoint.timeout;
           // An origin override targets another server, so it bypasses the request-query cache keyed by this origin.
           const requestQuery = (requestSignal?: AbortSignal) =>
-            this.http.get(url, { headers, baseUrl, timeout, retry: option?.retry, signal: requestSignal });
+            this.http.get(url, {
+              headers,
+              baseUrl,
+              timeout,
+              declaredTimeout: endpoint.timeout,
+              retry: option?.retry,
+              signal: requestSignal,
+            });
           // A caller that did not start the request parses a copy: the memo hands one response to every caller in
           // the request, and a parsed model can hold references into it.
           const budget = { timeout: timeout ?? this.http.timeout, retry: option?.retry ?? this.http.retry };
@@ -409,6 +417,7 @@ export class FetchClient {
             headers: this.#makeRequestHeaders(option),
             baseUrl: this.#baseUrlOf(endpoint, option?.origin),
             timeout: option?.timeout ?? endpoint.timeout,
+            declaredTimeout: endpoint.timeout,
             retry: option?.retry,
             idempotencyKey: option?.idempotencyKey,
           });

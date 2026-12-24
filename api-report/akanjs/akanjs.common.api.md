@@ -793,6 +793,7 @@ export declare class RestartSchedule {
 
 export interface RetryPolicy extends BackoffPolicy {
     attempts?: number;
+    tryTimeout?: false | number;
 }
 
 export declare class RouteConventionError extends AkanError<RouteConventionErrorCode> {

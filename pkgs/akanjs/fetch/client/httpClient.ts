@@ -24,6 +24,8 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
   baseUrl?: string;
   /** Over the client's default; `false` sends once. */
   retry?: RetryPolicy | false;
+  /** The endpoint's own `timeout`, before which none of its answers is late. */
+  declaredTimeout?: number;
   idempotencyKey?: string;
   signal?: AbortSignal;
 }
@@ -58,6 +60,8 @@ const dictionaryErrorKey = /^\w+\.error\./;
 const transportDetailLimit = 200;
 //* A timer set past 2^31 - 1 ms fires at once.
 const maxTimerMs = 0x7fffffff;
+const defaultAttempts = 4;
+const defaultTryTimeoutMs = 15_000;
 
 export class HttpClient {
   static readonly #logger = /* @__PURE__ */ new Logger("HttpClient");
@@ -176,25 +180,45 @@ export class HttpClient {
     const retry = sent ? null : (options.retry ?? this.#retry) || null;
     const target = this.#resolveUrl(url, options);
     try {
-      return await this.#retrying(() => this.#openOnce(target, init, deadline, joined.signal), {
-        deadline,
-        retry,
-        signal: joined.signal,
-      });
+      const send = (attempt: number) =>
+        this.#openOnce(target, init, deadline, HttpClient.#tryTimeoutOf(attempt, retry, options), joined.signal);
+      return await this.#retrying(send, { deadline, retry, signal: joined.signal });
     } catch (error) {
       joined.dispose();
       throw error;
     }
   }
 
-  async #openOnce(url: string, init: RequestInit, deadline: number, signal?: AbortSignal): Promise<Response> {
-    if (signal?.aborted) throw this.abortError(signal);
-    //? Not `AbortSignal.timeout`, which cannot be called off once the head is in and would cut the body.
+  //? Not `AbortSignal.timeout`, which cannot be called off once the head is in and would cut the body.
+  static #headLimit(ms: number) {
     const budget = new AbortController();
     const expire = () => budget.abort(new DOMException("The request timed out.", "TimeoutError"));
-    const left = Math.max(1, deadline - Date.now());
-    const timer = left <= maxTimerMs ? setTimeout(expire, left) : undefined;
-    const joined = AbortSignals.join([signal, budget.signal]);
+    const timer = ms <= maxTimerMs ? setTimeout(expire, Math.max(1, ms)) : undefined;
+    return { signal: budget.signal, lift: () => clearTimeout(timer) };
+  }
+
+  //? No try follows the last one, so cutting it would only lose its answer.
+  static #tryTimeoutOf(
+    attempt: number,
+    retry: RetryPolicy | null,
+    { declaredTimeout }: FetchOptions,
+    fallback: number | false = defaultTryTimeoutMs,
+  ) {
+    const named = retry?.tryTimeout ?? fallback;
+    if (!retry || attempt >= (retry.attempts ?? defaultAttempts)) return null;
+    return named === false || !(named > 0) ? null : Math.max(named, declaredTimeout ?? 0);
+  }
+
+  async #openOnce(
+    url: string,
+    init: RequestInit,
+    deadline: number,
+    tryTimeout: number | null,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    if (signal?.aborted) throw this.abortError(signal);
+    const limit = HttpClient.#headLimit(Math.min(deadline - Date.now(), tryTimeout ?? Number.POSITIVE_INFINITY));
+    const joined = AbortSignals.join([signal, limit.signal]);
     try {
       const res = await this.#fetch(url, { ...init, signal: joined.signal }, signal);
       if (!res.ok) throw this.#refusalOf(url, res, await this.#readBody(url, res, signal));
@@ -203,7 +227,7 @@ export class HttpClient {
       joined.dispose();
       throw error;
     } finally {
-      clearTimeout(timer);
+      limit.lift();
     }
   }
 
@@ -225,7 +249,10 @@ export class HttpClient {
     if (mutation) early?.drop();
     const settled = mutation ? null : early?.sent(url, init.headers as Record<string, string> | undefined);
     try {
-      const send = () => this.#requestOnce<Returns>(url, sent, deadline, signal);
+      //? A write still running after its try was cut answers the next one `idempotencyInFlight`, which spends tries fast.
+      const tryTimeoutOf = (attempt: number) =>
+        HttpClient.#tryTimeoutOf(attempt, policy, options, mutation ? false : undefined);
+      const send = (attempt: number) => this.#requestOnce<Returns>(url, sent, deadline, tryTimeoutOf(attempt), signal);
       return await this.#retrying(send, { deadline, retry: policy, signal });
     } finally {
       settled?.();
@@ -234,12 +261,12 @@ export class HttpClient {
   }
 
   async #retrying<T>(
-    send: () => Promise<T>,
+    send: (attempt: number) => Promise<T>,
     { deadline, retry, signal }: { deadline: number; retry: RetryPolicy | null; signal?: AbortSignal },
   ): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await send();
+        return await send(attempt);
       } catch (error) {
         if (signal?.aborted) throw this.abortError(signal);
         const wait = retry ? HttpClient.retryWait(error, attempt, retry) : null;
@@ -284,7 +311,11 @@ export class HttpClient {
   }
 
   /** The wait before the next try, or `null` when this error is final or the tries are spent. */
-  static retryWait(error: unknown, attempt: number, { attempts = 4, ...backoff }: RetryPolicy): number | null {
+  static retryWait(
+    error: unknown,
+    attempt: number,
+    { attempts = defaultAttempts, ...backoff }: RetryPolicy,
+  ): number | null {
     const restored = error as RestoredError | undefined;
     if (attempt >= attempts || !retryableKeys.has(restored?.error ?? "")) return null;
     const wait = Backoff.delay(attempt, { ...backoff, min: backoff.min ?? 500 });
@@ -292,15 +323,24 @@ export class HttpClient {
     return typeof seconds === "number" && seconds > 0 ? Math.max(wait, seconds * 1000) : wait;
   }
 
-  async #requestOnce<Returns>(url: string, init: RequestInit, deadline: number, signal?: AbortSignal) {
+  async #requestOnce<Returns>(
+    url: string,
+    init: RequestInit,
+    deadline: number,
+    tryTimeout: number | null,
+    signal?: AbortSignal,
+  ) {
     if (signal?.aborted) throw this.abortError(signal);
-    const joined = this.#withDeadline(init, deadline, signal);
+    const limit = tryTimeout === null ? null : HttpClient.#headLimit(tryTimeout);
+    const joined = this.#withDeadline(init, deadline, [signal, limit?.signal]);
     try {
       const res = await this.#fetch(url, joined.init, signal);
+      limit?.lift();
       const body = await this.#readBody(url, res, signal);
       if (res.ok) return LiveReads.note(body as Returns, res.headers.get(liveReadHeader));
       throw this.#refusalOf(url, res, body);
     } finally {
+      limit?.lift();
       joined.dispose();
     }
   }
@@ -335,10 +375,10 @@ export class HttpClient {
     return Date.now() + timeout;
   }
 
-  #withDeadline(init: RequestInit, deadline: number, signal?: AbortSignal) {
+  #withDeadline(init: RequestInit, deadline: number, signals: (AbortSignal | undefined)[]) {
     const timeout =
       deadline === Number.POSITIVE_INFINITY ? undefined : AbortSignal.timeout(Math.max(1, deadline - Date.now()));
-    const joined = AbortSignals.join([signal, timeout]);
+    const joined = AbortSignals.join([...signals, timeout]);
     return { init: joined.signal ? { ...init, signal: joined.signal } : init, dispose: joined.dispose };
   }
 
