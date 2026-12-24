@@ -990,6 +990,7 @@ export declare const facetBarrelNamesOf: (facet: string, files: string[], dirs: 
 export declare const facetBarrelOf: (facet: string, files: string[], dirs: string[]) => string;
 
 export declare const fileUploadContract: {
+    readonly handlerKey: "akan:uploadFiles";
     readonly fields: {
         readonly files: "files";
         readonly metas: "metas";
@@ -1174,7 +1175,6 @@ export declare const modelNames: (refName: string) => {
     modelObj: string;
     modelObjList: string;
     modelObjInsight: string;
-    addModelFiles: string;
     mergeModel: string;
     createModelInForm: string;
     updateModelInForm: string;

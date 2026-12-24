@@ -201,6 +201,8 @@ Instead
 
 - @Try(), MethodWrapDecorator: Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
 
+- fetch.add<Model>Files: `fetch.uploadFiles(fileList, "<model>", parentId?, option?)`.
+
 Verify
 
 The upgrade is done when these four pass for every app and library.

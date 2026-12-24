@@ -26,7 +26,6 @@ export class FetchClaims {
       ...(helpers.view ? [names.viewModel, names.getModelView] : []),
       ...(helpers.edit ? [names.editModel, names.getModelEdit] : []),
       ...(helpers.merge ? [names.mergeModel] : []),
-      names.addModelFiles,
     ];
     for (const key of helperKeys) handlers.push({ key, by: generated });
     for (const [suffix, slice] of Object.entries(signal.slice)) {

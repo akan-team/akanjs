@@ -371,6 +371,13 @@ export default page()
           ko: "메서드 안에서 에러를 잡습니다. `catch (error) { this.logger.warn(…); return null; }`",
         }),
       },
+      {
+        name: "fetch.add<Model>Files",
+        desc: l.trans({
+          en: '`fetch.uploadFiles(fileList, "<model>", parentId?, option?)`.',
+          ko: '`fetch.uploadFiles(fileList, "<model>", parentId?, option?)`를 씁니다.',
+        }),
+      },
     ];
 
     const verifyRows = [

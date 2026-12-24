@@ -9,13 +9,13 @@ interface EndpointShape {
 }
 
 export class SignalMutationIndex {
-  //? As the client generates them: `update<Model>(id, data, option?)`, `add<Model>Files(files, parentId?, option?)`.
+  //? As the client generates them: `update<Model>(id, data, option?)`, `uploadFiles(files, type, parentId?, option?)`.
+  static #uploadFiles: EndpointShape = { kind: "mutation", argCount: 3 };
   static #generatedArgCounts = [
     ["createModel", 1],
     ["updateModel", 2],
     ["removeModel", 1],
     ["mergeModel", 2],
-    ["addModelFiles", 2],
   ] as const;
   static #reader = createFactReader(ts, createAst(ts));
   readonly #shapesByOwner = new Map<string, Map<string, EndpointShape>>();
@@ -24,7 +24,7 @@ export class SignalMutationIndex {
     for (const { file, sourceFile } of sourceFiles) {
       if (!/^(apps|libs)\/[^/]+\/lib\/.+\.signal\.ts$/.test(file)) continue;
       const owner = file.split("/").slice(0, 2).join("/");
-      const shapes = this.#shapesByOwner.get(owner) ?? new Map<string, EndpointShape>();
+      const shapes = this.#shapesByOwner.get(owner) ?? new Map([["uploadFiles", SignalMutationIndex.#uploadFiles]]);
       SignalMutationIndex.#collect(SignalMutationIndex.#reader.read(sourceFile, owner), shapes);
       this.#shapesByOwner.set(owner, shapes);
     }

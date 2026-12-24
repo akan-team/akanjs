@@ -568,13 +568,13 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>No flag, no helpers.</strong> Without it, <code>add&lt;Model&gt;Files</code> throws "File upload is
-            not configured".
+            <strong>No flag, no helpers.</strong> Without it, <code>fetch.uploadFiles</code> throws "File upload is not
+            configured".
           </>
         ),
         ko: (
           <>
-            <strong>플래그가 없으면 헬퍼도 동작하지 않습니다.</strong> 이때 <code>add&lt;Model&gt;Files</code>는 "File
+            <strong>플래그가 없으면 헬퍼도 동작하지 않습니다.</strong> 이때 <code>fetch.uploadFiles</code>는 "File
             upload is not configured" 오류를 던집니다.
           </>
         ),

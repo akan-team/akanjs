@@ -1,6 +1,7 @@
 import {
   capitalize,
   type DynamicRecord,
+  fileUploadContract,
   formSetterNames,
   modelNames,
   resolveFileUploadCapability,
@@ -14,7 +15,6 @@ import {
   type ProtoLightFile,
 } from "akanjs/constant";
 import type { FetchProxy } from "akanjs/fetch";
-import type { SerializedSignal } from "akanjs/signal";
 import { produce } from "immer";
 import { tagAction } from "./actionTag";
 import type { SetGet } from "./types";
@@ -133,13 +133,10 @@ const uploadSetterOf = (
   fileUploadRefName: string,
 ) => {
   const { refName, names, fetch, formPatchOf, nextUploadTicket } = ctx;
-  const upload = (fileList: FileList | File[], parentId?: string): Promise<ProtoFile[]> =>
-    //? An app endpoint named `uploadFiles` keeps that name, so the form goes through the model's own call.
-    Object.values(fetch.serializedSignal as { [key: string]: SerializedSignal }).some(
-      ({ endpoint }) => "uploadFiles" in endpoint,
-    )
-      ? fetch[names.addModelFiles](fileList, parentId)
-      : fetch.uploadFiles(fileList, refName, parentId);
+  const upload = (fileList: FileList | File[], parentId?: string) =>
+    fetch.instance.handler[fileUploadContract.handlerKey]("uploadFiles", fileList, refName, parentId) as Promise<
+      ProtoFile[]
+    >;
   return {
     [namesOfField.uploadFieldOnModel]: async function (this: SetGet, fileList: FileList | File[], index?: number) {
       const formId = ((this.get() as { [key: string]: any })[names.modelForm] as { id?: string }).id;

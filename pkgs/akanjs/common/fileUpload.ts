@@ -1,4 +1,6 @@
 export const fileUploadContract = {
+  //? No endpoint can be named this, so an app's own `uploadFiles` leaves the form's upload alone.
+  handlerKey: "akan:uploadFiles",
   fields: { files: "files", metas: "metas", type: "type", parentId: "parentId" },
   buildMetas: (fileList: FileList | File[]) =>
     Array.from(fileList).map((f) => ({ lastModifiedAt: new Date(f.lastModified).toISOString(), size: f.size })),

@@ -50,7 +50,7 @@ describe("SignalMutationIndex", () => {
 
   test("counts the CRUD a model's slice generates as mutations", () => {
     const index = new SignalMutationIndex([ticketSignal]);
-    for (const name of ["createTicket", "updateTicket", "removeTicket", "mergeTicket", "addTicketFiles"])
+    for (const name of ["createTicket", "updateTicket", "removeTicket", "mergeTicket"])
       expect(index.isMutation("apps/demo/page/x.tsx", name)).toBe(true);
     expect(index.isMutation("apps/demo/page/x.tsx", "ticket")).toBe(false);
   });
@@ -77,7 +77,7 @@ export class ItemEndpoint extends endpoint(srv.item, ({ query, mutation }) => ({
     expect(policyOf("noteItem")).toBe(3);
     expect(policyOf("touchItems")).toBe(0);
     expect([policyOf("createItem"), policyOf("removeItem")]).toEqual([1, 1]);
-    expect([policyOf("updateItem"), policyOf("mergeItem"), policyOf("addItemFiles")]).toEqual([2, 2, 2]);
+    expect([policyOf("updateItem"), policyOf("mergeItem"), policyOf("uploadFiles")]).toEqual([2, 2, 3]);
     expect(policyOf("itemCount")).toBeNull();
     expect(policyOf("unknownItem")).toBeNull();
   });

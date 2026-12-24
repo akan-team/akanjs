@@ -154,7 +154,7 @@ The four fields
 
 **Guard it like any mutation.** `Every` admits users and admins, since admin forms such as a banner editor upload too.
 
-**No flag, no helpers.** Without it, `add<Model>Files` throws "File upload is not configured".
+**No flag, no helpers.** Without it, `fetch.uploadFiles` throws "File upload is not configured".
 
 Remove The File With Its Owner
 

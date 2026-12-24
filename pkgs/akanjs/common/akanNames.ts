@@ -113,7 +113,6 @@ export const modelNames = (refName: string) => {
     modelObj: `${refName}Obj`,
     modelObjList: `${refName}ObjList`,
     modelObjInsight: `${refName}ObjInsight`,
-    addModelFiles: `add${Model}Files`,
     mergeModel: `merge${Model}`,
     createModelInForm: `create${Model}InForm`,
     updateModelInForm: `update${Model}InForm`,

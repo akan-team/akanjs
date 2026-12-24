@@ -271,8 +271,6 @@ export class RuntimeNameTable {
     ];
     for (const key of requests) this.#add("fetch", key, definer, owner, { needs: "descriptor" });
     for (const key of handles) this.#add("fetch", key, definer, owner);
-    const uses = this.#fileOwnerFor(module);
-    this.#add("fetch", names.addModelFiles, definer, owner, { needs: "descriptor", uses });
     for (const { suffix, live, by } of effective.slices) {
       const sliceDefiner = RuntimeNameTable.#definerOf(by);
       const { slice, endpoint } = sliceNames(module.module, suffix);
