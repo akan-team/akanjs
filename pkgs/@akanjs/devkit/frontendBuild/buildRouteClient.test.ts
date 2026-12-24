@@ -689,6 +689,53 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
         expect(seenNow()).toEqual(["piece:draft", "whole:tally"]);
       }, 30_000);
 
+      test("a file a page loading per module asks for with import() brings the modules it names and no other", async () => {
+        const { file, buildRoutes, warnings, said } = await describedFixture();
+        await write(file("Shared"), namingDraft);
+        await write(
+          file("Later"),
+          'import { st } from "@apps/demo/client";\nexport const later = () => [st.use.tallyCount(), "later-marker"];\n',
+        );
+        await write(
+          file("Draft"),
+          '"use client";\nimport { shared } from "./Shared";\nexport const Draft = () => [shared, "draft-ui-marker"];\nexport const ask = () => import("./Later");\n',
+        );
+
+        const { browser, load, seenNow } = await buildRoutes({ "/draft": [file("Draft")] });
+
+        expect(said).toEqual([]);
+        expect(warnings).toEqual([]);
+        for (const marker of ["later-marker", "piece:tally.st"]) expect(browser).toContain(marker);
+        expect(browser).not.toContain("store-marker");
+        const { ask } = (await load("/draft")) as { ask: () => Promise<unknown> };
+        expect(seenNow()).toEqual(["piece:draft"]);
+        await ask();
+        expect(seenNow()).toEqual(["piece:draft", "piece:tally"]);
+      }, 30_000);
+
+      test("a file asked for with import() on a whole page and on a page loading per module brings no second copy to the whole page", async () => {
+        const { file, buildRoutes, warnings, said } = await describedFixture();
+        await write(
+          file("Later"),
+          'import { st } from "@apps/demo/client";\nexport const later = () => [st.use.tallyCount(), "later-marker"];\n',
+        );
+        await write(file("Pick"), picking);
+        await write(file("Frame"), '"use client";\nexport const ask = () => import("./Later");\n');
+
+        const { browser, load, seenNow, summary } = await buildRoutes({
+          "/pick": [file("Pick"), file("Frame")],
+          "/plain": [file("Frame")],
+        });
+
+        expect(summary).toBe(mixed);
+        expect(said).toEqual([]);
+        expect(warnings).toEqual([]);
+        for (const marker of ["draft-descriptor-ref", "tally-descriptor-ref"]) expect(timesIn(browser, marker)).toBe(1);
+        const { ask } = (await load("/pick")) as { ask: () => Promise<unknown> };
+        await ask();
+        expect(seenNow()).toEqual(["piece:tally", "whole:draft"]);
+      }, 30_000);
+
       test("a reference handed over on a whole page and on a page loading per module brings no second copy to the whole page", async () => {
         const { appDir, file, buildRoutes, warnings, said } = await describedFixture();
         await write(

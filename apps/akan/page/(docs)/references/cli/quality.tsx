@@ -547,8 +547,8 @@ akan quality baseline`,
       {
         name: "[reader]",
         desc: l.trans({
-          en: 'A file the entry imports reads `st`, `fetch`, `sig` or `cnst` by a name picked at run time, hands it on or re-exports it. Write the name out, assert the key as a name (`name as "memoList"`), or read the names where the object is. Pages with a `Load`, `Model`, `Data`, `Signal` or `Constant.Doc` component stay whole by design.',
-          ko: '엔트리가 import하는 파일이 `st`, `fetch`, `sig`, `cnst`를 실행 중에 고른 이름으로 읽거나, 다른 곳에 넘기거나 다시 export합니다. 이름을 직접 적거나, 키를 이름으로 단언하거나(`name as "memoList"`), 객체가 있는 곳에서 이름을 읽습니다. `Load`, `Model`, `Data`, `Signal`, `Constant.Doc` 컴포넌트가 있는 페이지는 원래 전체 런타임을 유지합니다.',
+          en: 'A file the entry imports reads `st`, `fetch`, `sig` or `cnst` by a name picked at run time, hands it on or re-exports it. Write the name out, or assert the key as one (`name as "memoList"`). `Load`, `Model`, `Data`, `Signal` and `Constant.Doc` keep their page whole by design. When that file is opened with `import()`, only it stays whole.',
+          ko: '엔트리가 import하는 파일이 `st`, `fetch`, `sig`, `cnst`를 실행 중에 고른 이름으로 읽거나, 다른 곳에 넘기거나 다시 export합니다. 이름을 직접 적거나, 키를 이름으로 단언합니다(`name as "memoList"`). `Load`, `Model`, `Data`, `Signal`, `Constant.Doc` 컴포넌트가 있는 페이지는 원래 전체 런타임을 유지합니다. 그 파일을 `import()`로 불러오면 그 파일만 전체 런타임을 받습니다.',
         }),
       },
       {
@@ -556,13 +556,6 @@ akan quality baseline`,
         desc: l.trans({
           en: "A store file imports the entry, and the stores the entry's code names cannot be told; the reason in parentheses is the read to fix, as for `[reader]`. Moving the component out of the store file's imports also clears it.",
           ko: "스토어 파일이 이 엔트리를 import하는데, 엔트리 코드가 어떤 스토어를 쓰는지 알 수 없습니다. 괄호 안의 이유가 고칠 읽기이며 `[reader]`와 같은 방법으로 고칩니다. 스토어 파일이 그 컴포넌트를 import하지 않게 옮겨도 사라집니다.",
-        }),
-      },
-      {
-        name: "[lazy]",
-        desc: l.trans({
-          en: "The entry loads another file with `import()`, and that file keeps the whole runtime. Fix the file it names, which has its own line in the report.",
-          ko: "엔트리가 `import()`로 다른 파일을 불러오는데 그 파일이 전체 런타임을 유지합니다. 이름이 나온 그 파일을 고칩니다. 그 파일의 이유도 리포트에 따로 나옵니다.",
         }),
       },
       {
