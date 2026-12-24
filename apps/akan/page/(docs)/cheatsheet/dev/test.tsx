@@ -93,7 +93,7 @@ export default page()
       {
         name: "joined",
         desc: l.trans({
-          en: "Subscribes to a room and waits until the server has accepted it, so a publish after it is heard. Returns what leaves the room.",
+          en: "Subscribes to a room and waits until the server accepts it, so the next publish is heard. Returns what leaves it.",
           ko: "room을 구독하고 서버가 받아들일 때까지 기다립니다. 그 뒤에 publish한 것은 모두 들립니다. room을 나가는 함수를 돌려줍니다.",
         }),
         example: "await joined((policy) => fetch.subscribeChat(roomId, onChat, policy))",
@@ -190,8 +190,8 @@ export default page()
         type: "boolean",
         default: "false",
         desc: l.trans({
-          en: "Keeps cron, interval and timeout jobs from running by themselves, so none writes in the middle of a test. `runInternal` runs one.",
-          ko: "cron·interval·timeout 작업이 저절로 실행되지 않게 하여, 테스트 도중에 끼어들어 쓰는 일이 없습니다. `runInternal`로 하나씩 실행합니다.",
+          en: "Keeps cron, interval and timeout jobs from running by themselves; `runInternal` runs one.",
+          ko: "cron·interval·timeout 작업이 저절로 실행되지 않습니다. `runInternal`로 하나씩 실행합니다.",
         }),
       },
       {
