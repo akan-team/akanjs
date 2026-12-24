@@ -34,6 +34,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       "Email addresses the user proved after signing up, besides the account ID",
       "가입한 뒤에 유저가 인증한 이메일 주소. 아이디와 별개다",
     ]),
+    appleRefreshToken: t(["Apple Refresh Token", "Apple 갱신 토큰"]).desc([
+      "Refresh token of the latest Sign in with Apple, revoked at Apple when the account is removed",
+      "마지막 Apple 로그인의 갱신 토큰. 계정을 삭제하면 Apple에서 철회한다",
+    ]),
     roles: t(["Roles", "권한"]).desc(["Authorized roles of the user", "유저의 권한"]),
     playing: t(["Playing", "플레이 중"]).desc(["Services that the user is playing", "유저가 플레이 중인 서비스"]),
     isOnline: t(["Is Online", "온라인 상태"]).desc(["Online status of the user", "유저의 온라인 상태"]),

@@ -158,6 +158,18 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   async writeLeaveInfo(userId: string, leaveInfo: db.LeaveInfo) {
     await this.User.updateById(userId, { leaveInfo: plainFieldsOf(leaveInfo) }, { withRemoved: true });
   }
+  async setAppleRefreshToken(userId: string, appleRefreshToken: string) {
+    await this.User.updateById(userId, { appleRefreshToken });
+  }
+  async findAppleRefreshToken(userId: string) {
+    const stored = (await this.User.findById(userId, { appleRefreshToken: true }, { withRemoved: true })) as {
+      appleRefreshToken?: string;
+    } | null;
+    return stored?.appleRefreshToken ?? null;
+  }
+  async forgetAppleRefreshToken(userId: string) {
+    await this.User.updateById(userId, ({ unset }) => ({ appleRefreshToken: unset() }), { withRemoved: true });
+  }
   async getLeaveKeys(userId: string) {
     const { accountId, phone } = ((await this.User.findById(
       userId,

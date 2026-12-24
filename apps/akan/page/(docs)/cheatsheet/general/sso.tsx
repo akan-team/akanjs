@@ -221,6 +221,15 @@ export default page()
           ko: "그 키의 개인 키 파일 경로입니다. Akan이 이 파일로 client secret을 서명합니다.",
         }),
       },
+      {
+        key: "privateKey",
+        type: "string",
+        tags: ["apple"],
+        desc: l.trans({
+          en: "The text of that `.p8` file instead of its path, for a deployment that hands out secrets and no files.",
+          ko: "경로 대신 쓰는 그 `.p8` 파일의 내용입니다. 파일 없이 secret만 넘겨주는 배포 환경에 씁니다.",
+        }),
+      },
     ];
 
     const scopeColumns = [
@@ -793,16 +802,16 @@ googleCallback: query(Any, { guards: [SSO.Google], path: "google/callback" })
                 {l.trans({
                   en: (
                     <>
-                      <strong>Apple is not wired yet.</strong> <code>SSO.Apple</code> and the Apple keys exist, but the
-                      shipped <code>apple</code> and <code>appleCallback</code> do nothing. Build yours on{" "}
-                      <code>verifyAppleUser</code>.
+                      <strong>A deleted account is told to Apple.</strong> App Store review asks for it. The server
+                      keeps the refresh token of the latest Sign in with Apple in a secret field and revokes it once the
+                      account is removed. A refusal is one <code>warn</code> line, and the row keeps its token.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>Apple은 아직 연결되어 있지 않습니다.</strong> <code>SSO.Apple</code>과 Apple 키 항목은
-                      있지만, 들어 있는 <code>apple</code>과 <code>appleCallback</code>은 아무 일도 하지 않습니다.{" "}
-                      <code>verifyAppleUser</code>로 직접 만듭니다.
+                      <strong>삭제된 계정은 Apple에도 알립니다.</strong> App Store 심사가 요구합니다. 서버는 마지막
+                      Apple 로그인의 갱신 토큰을 secret 필드에 두었다가, 계정이 삭제되면 철회합니다. Apple이 거절하면{" "}
+                      <code>warn</code> 로그 한 줄을 남기고 토큰은 행에 그대로 둡니다.
                     </>
                   ),
                 })}

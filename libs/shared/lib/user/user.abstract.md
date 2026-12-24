@@ -63,6 +63,9 @@
 - 본인이 `image`/`images`에 둘 수 있는 File은 자기 세션이 올린 것(`file.uploader`)과 이미 그 행에 있는 것뿐이다
   (`OwnImages`, `user.error.imageNotUploadedBySelf`). 관리자는 아무 File이나 둔다. 업로더가 기록되기 전에 올라간 파일은
   이미 프로필에 있을 때만 남는다.
+- Apple로 로그인하면 Apple의 갱신 토큰을 secret 필드(`appleRefreshToken`)에 마지막 것 하나만 두고, 계정이 삭제되면(본인이든
+  관리자든) 커밋 뒤에 Apple에 철회를 청한다. App Store 심사 지침 5.1.1(v)이 요구한다. 거절되면 경고만 남기고 토큰은 삭제된 행에
+  둔다. 이 필드가 없던 때 가입한 계정은 다음 Apple 로그인부터 갖는다.
 - 재가입 제한은 탈퇴 시각 기준이다. 삭제가 끝난 뒤에 accountId·phone 해시별로 탈퇴 시각을 남기고(재가입은 삭제된 행을
   읽을 수 없으므로) `resignupDays`와 비교한다. 전화번호는 맨 해시로 두면 모든 번호를 대 보아 풀 수 있어, `signup.leaveHashKey`
   (없으면 JWT 시크릿)로 만든 키의 HMAC으로 남긴다. 키가 없던 때의 맨 해시도 찾는다. accountId는 메일함 하나를 한 이름으로

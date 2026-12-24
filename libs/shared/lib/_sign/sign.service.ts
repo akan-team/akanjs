@@ -418,8 +418,8 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       await this.moveLegacySsoAccount(identity, start.ssoType);
       const code = createOpaqueToken();
       const expiresAt = dayjs().add(NativeSso.codeSeconds, "second");
-      const { accountId, nickname } = identity;
-      const handoff = new cnst.SsoHandoff().set(start).set({ accountId, nickname, expiresAt });
+      const { accountId, nickname, appleRefreshToken } = identity;
+      const handoff = new cnst.SsoHandoff().set(start).set({ accountId, nickname, appleRefreshToken, expiresAt });
       await this.ssoCodes.set(hashToken(code), handoff, { expireAt: expiresAt });
       return { code };
     } catch (error) {
@@ -434,7 +434,11 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       !OAuthPkce.verify(codeVerifier, handoff.codeChallenge)
     )
       throw new Err("user.error.invalidSsoCode");
-    const identity = { accountId: handoff.accountId, nickname: handoff.nickname ?? "" };
+    const identity = {
+      accountId: handoff.accountId,
+      nickname: handoff.nickname ?? "",
+      appleRefreshToken: handoff.appleRefreshToken ?? undefined,
+    };
     return await this.resolveSsoUser(identity, handoff.ssoType, { account });
   }
   private async moveLegacySsoAccount(
@@ -457,11 +461,12 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     ssoType: cnst.SsoType["value"],
     { account, signupToken }: { account?: Account; signupToken?: string | null } = {},
   ): Promise<cnst.SsoSignin> {
-    const { accountId, nickname } = identity;
+    const { accountId, nickname, appleRefreshToken } = identity;
     await this.moveLegacySsoAccount(identity, ssoType);
     const userId = await this.userModel.findIdByAccountId(accountId, ["active", "restricted", "dormant"]);
     if (userId) {
       const user = await this.userService._assertSignable(await this.getActiveUserBySso(accountId, ssoType));
+      if (appleRefreshToken) await this.userModel.setAppleRefreshToken(user.id, appleRefreshToken);
       const { jwt, refreshToken } = await this.userService._issueUserToken(user, account);
       return new cnst.SsoSignin().set({ jwt, refreshToken });
     }
@@ -469,6 +474,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const { userId: prepareUserId, signupToken: nextSignupToken } = await this.userService.openSignup(signupToken);
     const user = await this.userService.getPrepareUser(prepareUserId);
     await this.userModel.setSsoInPrepareUser(user.id, accountId, ssoType, setting.resignupDays);
+    if (appleRefreshToken) await this.userModel.setAppleRefreshToken(user.id, appleRefreshToken);
     // 가입 화면에서 닉네임을 따로 받지 않는다 — SSO 프로필 이름을 그대로 쓰고, 비면 계정 아이디나 SSO 종류에서 만든다.
     if (!user.nickname)
       await user

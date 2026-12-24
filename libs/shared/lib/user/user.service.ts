@@ -13,6 +13,7 @@ import {
   type SessionRefreshTokens,
   SigninClient,
   SignupToken,
+  SsoProvider,
   WebSession,
 } from "@libs/shared/srvkit";
 import { type Dayjs, dayjs } from "akanjs/base";
@@ -54,7 +55,18 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     await this.userModel.signChallenge.recordLeave(await this.userModel.getLeaveKeys(user.id));
     await this.userModel.revokeRefreshSessions(user.id);
     await this.summaryService.decValue(summaryCounterOf[user.status]);
+    const appleRefreshToken = await this.userModel.findAppleRefreshToken(user.id);
+    if (appleRefreshToken) await this.afterCommit(() => void this.revokeAppleSignin(user.id, appleRefreshToken));
     return user;
+  }
+  private async revokeAppleSignin(userId: string, appleRefreshToken: string) {
+    if (!(await SsoProvider.revokeApple(appleRefreshToken))) {
+      this.logger.warn(`Apple did not revoke the sign-in of removed user ${userId}; its row keeps the token`);
+      return;
+    }
+    await this.userModel
+      .forgetAppleRefreshToken(userId)
+      .catch((error: unknown) => this.logger.warn(`Dropping the Apple token of ${userId} failed: ${String(error)}`));
   }
   async getUserIdHasNickname(nickname: string) {
     return await this.userModel.findIdByNickname(nickname, "active");

@@ -32,7 +32,8 @@ export interface SSOCredential {
 export type AppleCredential = SSOCredential & {
   teamID: string;
   keyID: string;
-  keyFilePath: string;
+  keyFilePath?: string;
+  privateKey?: string; //? the .p8 file's text itself, for a deployment that hands out secrets and no files
 };
 export type SSOOptions = {
   [key in SSOType]?: SSOCredential | AppleCredential;

@@ -1,12 +1,13 @@
-import { beforeAll, describe, expect, it, setSystemTime } from "bun:test";
+import { beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
+import { SsoProvider } from "@libs/shared/srvkit";
 import { hashToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { sessionTokenContract } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { OAuthPkce } from "akanjs/server";
-import { configureSignalTest, getOrSetupSignalTestFetch, sample } from "akanjs/test";
+import { configureSignalTest, getOrSetupSignalTestFetch, sample, until } from "akanjs/test";
 
 import * as cnst from "../cnst";
 import type * as option from "../option";
@@ -928,6 +929,7 @@ describe("SSO Sign-up", () => {
     accountId: string,
     legacyAccountId?: string,
     verifiedEmails: string[] = [],
+    appleRefreshToken?: string,
   ) => {
     const codeVerifier = `${crypto.randomUUID()}${crypto.randomUUID()}`;
     const state = await signService.startNativeSso(ssoType, {
@@ -945,6 +947,7 @@ describe("SSO Sign-up", () => {
       nickname: "",
       legacyAccountId,
       verifiedEmails,
+      appleRefreshToken,
     }));
     if (!("code" in result)) throw new Error(result.error);
     return await fetch.exchangeSsoCode(result.code, codeVerifier);
@@ -973,6 +976,28 @@ describe("SSO Sign-up", () => {
 
     await fetch.setAccountIdInPrepareUser(draft.prepareUserId, userSpec.testEmail(), draft.signupToken);
     expect(await verifiesOf(draft.prepareUserId)).toEqual([]);
+  });
+
+  it("keeps the token of the latest Apple sign-in out of every answer, and revokes it at Apple once the account is gone", async () => {
+    const revoke = spyOn(SsoProvider, "revokeApple").mockResolvedValueOnce(true);
+    try {
+      const appleId = `apple:${crypto.randomUUID()}`;
+      const draft = await ssoSignin("apple", appleId, undefined, [], "first-token");
+      if (!draft.prepareUserId || !draft.signupToken) throw new Error("the sign-in opened no draft");
+      const { userModel } = userService;
+      expect(await userModel.findAppleRefreshToken(draft.prepareUserId)).toBe("first-token");
+      const { jwt } = await fetch.activateUser(draft.prepareUserId, draft.signupToken);
+      await ssoSignin("apple", appleId, undefined, [], "latest-token");
+      const appleFetch = fetch.clone({ jwt }) as typeof sharedFetch;
+      expect(JSON.stringify(await appleFetch.getSelf())).not.toContain("latest-token");
+
+      expect(revoke).not.toHaveBeenCalled();
+      await appleFetch.leaveSelf(null);
+      expect(revoke.mock.calls).toEqual([["latest-token"]]);
+      await until(async () => !(await userModel.findAppleRefreshToken(draft.prepareUserId ?? "")));
+    } finally {
+      revoke.mockRestore();
+    }
   });
 
   it("refuses a draft that types another account's SSO id, so the victim's sign-in opens their own draft", async () => {

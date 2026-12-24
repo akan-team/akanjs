@@ -54,6 +54,7 @@ export class UserObject extends via(UserInput, (field) => ({
   leaveInfo: field.secret(LeaveInfo).optional(),
   verifies: field([Verify]),
   verifiedEmails: field.secret([String]), // addresses proven after sign-up, lowercased; none of them signs in
+  appleRefreshToken: field.secret(String).optional(), // from the latest Sign in with Apple, revoked at Apple on removal
   roles: field([UserRole], { default: ["user"], text: "filter" }),
   playing: field([String]),
   isOnline: field(Boolean, { default: true }),

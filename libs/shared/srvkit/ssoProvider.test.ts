@@ -1,5 +1,5 @@
-import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { createLocalJWKSet, exportJWK, exportPKCS8, generateKeyPair, type JWK, jwtVerify, SignJWT } from "jose";
 
 import { SsoProvider } from "./ssoProvider";
 
@@ -9,10 +9,17 @@ process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const origin = "https://app.example.com";
 const clientId = "com.example.app";
+const providers = {
+  google: { clientID: "google-client", clientSecret: "google-secret" },
+  github: { clientID: "github-client", clientSecret: "github-secret" },
+  kakao: { clientID: "kakao-client" },
+  apple: { clientID: clientId, teamID: "TEAM", keyID: "KEY", keyFilePath: "/dev/null" },
+};
 
 describe("SsoProvider", () => {
   let privateKey: CryptoKey;
   let jwks: ReturnType<typeof createLocalJWKSet>;
+  let publicJwk: JWK;
   const idToken = async ({
     iss = "https://appleid.apple.com",
     aud = clientId,
@@ -31,13 +38,9 @@ describe("SsoProvider", () => {
     const pair = await generateKeyPair("RS256");
     privateKey = pair.privateKey;
     const jwk: JWK = { ...(await exportJWK(pair.publicKey)), kid: "test", alg: "RS256" };
+    publicJwk = jwk;
     jwks = createLocalJWKSet({ keys: [jwk] });
-    SsoProvider.configure({
-      google: { clientID: "google-client", clientSecret: "google-secret" },
-      github: { clientID: "github-client", clientSecret: "github-secret" },
-      kakao: { clientID: "kakao-client" },
-      apple: { clientID: clientId, teamID: "TEAM", keyID: "KEY", keyFilePath: "/dev/null" },
-    });
+    SsoProvider.configure(providers);
   });
   afterEach(() => {
     globalThis.fetch = originalFetch;
@@ -134,5 +137,62 @@ describe("SsoProvider", () => {
       (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch,
     );
     await expect(SsoProvider.identify("google", "code", origin)).rejects.toThrow(/ssoProviderFailed/);
+  });
+
+  describe("Sign in with Apple, from its token to its end", () => {
+    const answered = (reply: (url: string, body: URLSearchParams) => Response) =>
+      spyOn(globalThis, "fetch").mockImplementation((async (url: string | URL, init?: RequestInit) =>
+        reply(String(url), new URLSearchParams(String(init?.body ?? "")))) as unknown as typeof fetch);
+    let publicKey: CryptoKey;
+    beforeEach(async () => {
+      const pair = await generateKeyPair("ES256", { extractable: true });
+      publicKey = pair.publicKey;
+      const { keyFilePath: _file, ...apple } = providers.apple;
+      SsoProvider.configure({ ...providers, apple: { ...apple, privateKey: await exportPKCS8(pair.privateKey) } });
+    });
+    afterEach(() => SsoProvider.configure(providers));
+
+    test("a sign-in hands Apple's refresh token on, the client secret signed with a key given as text", async () => {
+      const token = await idToken({ sub: "000777.def" });
+      let secret = "";
+      answered((url, body) => {
+        if (!url.endsWith("/auth/token")) return Response.json({ keys: [publicJwk] });
+        secret = body.get("client_secret") ?? "";
+        return Response.json({ id_token: token, refresh_token: "apple-refresh" });
+      });
+      expect(await SsoProvider.identify("apple", "code", origin)).toEqual({
+        accountId: "apple:000777.def",
+        nickname: "",
+        appleRefreshToken: "apple-refresh",
+      });
+      const { protectedHeader } = await jwtVerify(secret, publicKey, { issuer: "TEAM", subject: clientId });
+      expect(protectedHeader.kid).toBe("KEY");
+    });
+
+    test("revoking names the refresh token to Apple", async () => {
+      const sent: [string, URLSearchParams][] = [];
+      answered((url, body) => {
+        sent.push([url, body]);
+        return new Response("");
+      });
+      expect(await SsoProvider.revokeApple("apple-refresh")).toBe(true);
+      expect(sent[0]?.[0]).toBe("https://appleid.apple.com/auth/revoke");
+      expect(Object.fromEntries(sent[0]?.[1] ?? [])).toMatchObject({
+        token: "apple-refresh",
+        token_type_hint: "refresh_token",
+        client_id: clientId,
+      });
+    });
+
+    test("a refusal, a lost network and no Apple settings answer false instead of throwing", async () => {
+      answered(() => new Response("{}", { status: 400 }));
+      expect(await SsoProvider.revokeApple("apple-refresh")).toBe(false);
+      answered(() => {
+        throw new Error("offline");
+      });
+      expect(await SsoProvider.revokeApple("apple-refresh")).toBe(false);
+      SsoProvider.configure({ google: providers.google });
+      expect(await SsoProvider.revokeApple("apple-refresh")).toBe(false);
+    });
   });
 });
