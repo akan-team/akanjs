@@ -71,7 +71,7 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - workspaceName (String, required): Organization or workspace name, lowercased with spaces as hyphens. `.` creates the workspace in `--dir` itself, named after that folder. Asked for when omitted.
 
-- --app (String, required): Name of the first app, lowercased with spaces as hyphens. Asked for when omitted.
+- --app (String, required): First app's name in letters, digits and hyphens, lowercased with spaces as hyphens. Asked for when omitted.
 
 - --dir (String, default .): Parent folder, or the workspace folder itself when the name is `.`. Relative to where you run it unless absolute. Defaults to `local` if `USE_AKANJS_PKGS=true`.
 

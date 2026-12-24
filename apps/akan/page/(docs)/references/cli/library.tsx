@@ -193,8 +193,8 @@ export default page()
             type: "String",
             required: "yes",
             desc: l.trans({
-              en: "Library name. It is lowercased and spaces become `-`; asked for if left out.",
-              ko: "라이브러리 이름입니다. 소문자로 바꾸고 공백은 `-`로 바꾸며, 생략하면 입력을 받습니다.",
+              en: "Library name. It is lowercased and spaces are removed; asked for if left out.",
+              ko: "라이브러리 이름입니다. 소문자로 바꾸고 공백은 없애며, 생략하면 입력을 받습니다.",
             }),
           },
         ],
@@ -216,8 +216,8 @@ export default page()
           {
             name: l.trans({ en: "one word", ko: "한 단어" }),
             desc: l.trans({
-              en: "Use one lowercase word. A hyphen lands in the sample module's class names and breaks them.",
-              ko: "소문자 한 단어로 짓습니다. 하이픈을 넣으면 예시 모듈의 클래스 이름에 그대로 들어가 코드가 깨집니다.",
+              en: "Letters and digits only, since each app that uses it declares a variable of that name; `my-lib` is refused.",
+              ko: "영문자와 숫자만 씁니다. 이 라이브러리를 쓰는 앱마다 같은 이름의 변수가 생기므로 `my-lib`은 거절합니다.",
             }),
           },
           {

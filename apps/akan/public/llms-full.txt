@@ -2584,7 +2584,7 @@ File
 
   - .document.ts: Queries and state changes on the stored record.
 
-  - .dictionary.ts: English and Korean labels.
+  - .dictionary.ts: Labels in the app's languages.
 
   - .service.ts: The business logic.
 
@@ -3071,7 +3071,7 @@ File
 
   - <scalar>.constant.ts: The class with the fields, starting with one placeholder `field: field(String)`.
 
-  - <scalar>.dictionary.ts: English and Korean labels, written with `scalarDictionary`.
+  - <scalar>.dictionary.ts: Labels in the app's languages, written with `scalarDictionary`.
 
   - <scalar>.document.ts: The server-side class, one line: `by(cnst.<Scalar>)`.
 
@@ -3312,7 +3312,7 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - workspaceName (String, required): Organization or workspace name, lowercased with spaces as hyphens. `.` creates the workspace in `--dir` itself, named after that folder. Asked for when omitted.
 
-- --app (String, required): Name of the first app, lowercased with spaces as hyphens. Asked for when omitted.
+- --app (String, required): First app's name in letters, digits and hyphens, lowercased with spaces as hyphens. Asked for when omitted.
 
 ## Assets (public/ private/)
 

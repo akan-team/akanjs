@@ -44,7 +44,7 @@ File
 
   - .document.ts: Queries and state changes on the stored record.
 
-  - .dictionary.ts: English and Korean labels.
+  - .dictionary.ts: Labels in the app's languages.
 
   - .service.ts: The business logic.
 
@@ -98,7 +98,7 @@ Primitive CLI
 
 Create a database module in an app or library. It writes the standard module files into `lib/<module>/`, and route files too with `--page`.
 
-- module-name (String, required): Module name. Spaces are removed and the first letter is lowercased; asked for if left out.
+- module-name (String, required): Module name in camelCase. Spaces are removed and the first letter is lowercased; asked for if left out.
 
 - sys (String): The app or library to write into, such as `shop`. Leave it out to pick one from a list.
 
@@ -114,13 +114,15 @@ Create a database module in an app or library. It writes the standard module fil
 
 - without libs/shared: `root` and `cru` are `None`, so nothing writes until you name a guard.
 
+- refused names: A reserved word, a name the generated files use such as `base`, or one a service, scalar or used library has.
+
 - same name: A module that already has the name is overwritten file by file, so commit first.
 
 `akan create-service <service-name> [sys] [--endpoint <true|false>] [--format <markdown|json>]`
 
 Create a service module: behavior that is not centered on one stored model. It lands in `lib/_<service>/`, with no constant, document or UI files.
 
-- service-name (String, required): Service name. Spaces and leading underscores are removed, and the first letter is lowercased.
+- service-name (String, required): Service name in camelCase. Spaces and leading underscores are removed, and the first letter is lowercased.
 
 - sys (String): The app or library to write into, such as `shop`. Leave it out to pick one from a list.
 

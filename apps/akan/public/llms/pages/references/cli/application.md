@@ -82,9 +82,11 @@ Command
 
 Create `apps/<appName>` from the app template, then sync it. With `--start` it also boots the dev server.
 
-- appName (String, required): App name. It is lowercased, and spaces become hyphens.
+- appName (String, required): App name in letters, digits and hyphens. It is lowercased, and spaces become hyphens.
 
 - --start (Boolean, default false): Start the dev server and open the browser once the app is created.
+
+- own module: The app's own service module drops the hyphens: `my-blog` gets `lib/_myBlog/`.
 
 `akan remove-application <app>`
 

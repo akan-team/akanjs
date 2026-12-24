@@ -90,8 +90,8 @@ export default page()
           {
             name: "<scalar>.dictionary.ts",
             desc: l.trans({
-              en: "English and Korean labels, written with `scalarDictionary`.",
-              ko: "`scalarDictionary`로 쓰는 영어·한국어 라벨입니다.",
+              en: "Labels in the app's languages, written with `scalarDictionary`.",
+              ko: "`scalarDictionary`로 쓰는, 앱의 언어로 된 라벨입니다.",
             }),
             marks: { create: true, remove: true },
           },
