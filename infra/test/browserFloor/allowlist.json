@@ -1,0 +1,24 @@
+{
+  "allowed": [
+    {
+      "name": "Document.startViewTransition",
+      "within": "__reactViewTransition",
+      "reason": "React calls it inside a try and commits without a transition where it throws."
+    },
+    {
+      "name": "FileSystemFileHandle.createWritable",
+      "within": "suggestedName",
+      "reason": "The handle comes from showSaveFilePicker, which no browser without createWritable has."
+    },
+    {
+      "name": "Iterator.from",
+      "within": "finalized_",
+      "reason": "Immer tests typeof Iterator?.from once, at the top of its module, and answers a plain iterator without it."
+    },
+    {
+      "name": "*",
+      "file": "public/libs/util/pdf.worker.min.mjs",
+      "reason": "pdf.js's legacy build fills in what it calls; libs/util/ui/PdfViewer.test.ts holds the file to that build."
+    }
+  ]
+}
