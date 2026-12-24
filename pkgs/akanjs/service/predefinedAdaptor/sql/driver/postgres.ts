@@ -43,6 +43,7 @@ const timed = async <T extends readonly MaybeRow[]>(
   const sentAt = performance.now();
   let takenAt = 0;
   let rows = 0;
+  const writes = statement.shape.verb !== "select";
   const answered = async (sql: Sql | TransactionSql, taken?: () => void, line?: PostgresLine) => {
     const query = send(sql);
     let state: PostgresBackend | null = null;
@@ -68,12 +69,12 @@ const timed = async <T extends readonly MaybeRow[]>(
     }
   };
   try {
-    const result = await ("pool" in link ? link.pool.run(answered) : inSession(link));
+    const result = await ("pool" in link ? link.pool.run(answered, { writes }) : inSession(link));
     rows = result.count ?? result.length;
     return result;
   } catch (error) {
     const inTransaction = "transaction" in link;
-    const failure = PostgresFailure.of(error, !inTransaction && !!takenAt && statement.shape.verb !== "select");
+    const failure = PostgresFailure.of(error, !inTransaction && !!takenAt && writes);
     if (inTransaction && PostgresFailure.isCut(error)) link.transaction.failure = failure;
     throw failure;
   } finally {

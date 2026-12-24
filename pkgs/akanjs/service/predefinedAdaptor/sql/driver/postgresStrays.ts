@@ -1,22 +1,30 @@
 import type { PostgresLine } from "./postgresLine";
 
-/** A server process that is not working on a statement: what it does instead, or that it is gone. */
-export type PostgresResting = Map<number, string>;
+/** Why a server process gives no answer though it works on no statement: `mark` stays the same while nothing moves. */
+export interface PostgresIdling {
+  /** It rests, or is gone, though an answer is owed; or it waits for what it wrote to be saved. */
+  why: "lost" | "stalled";
+  mark: string;
+}
 
 export interface PostgresStraysProps {
   lines: () => PostgresLine[];
-  /** Asks Postgres, on a connection of its own, which of `pids` work on nothing; `null` when that cannot be told. */
-  resting: (pids: number[]) => Promise<PostgresResting | null>;
+  /** Asks Postgres, on a connection of its own, which of `pids` idle; `null` when that cannot be told. */
+  idling: (pids: number[]) => Promise<Map<number, PostgresIdling> | null>;
   onLost: (line: PostgresLine) => void;
+  /** These waited for all of the hang limit without anything being saved. */
+  onStall: (lines: PostgresLine[]) => void;
 }
 
 /**
- * Finds a connection whose other end is gone without a word, as when a firewall forgot it. It looks like a statement
- * that takes long, so Postgres is asked: only a connection whose process rests, twice in a row, while its answer is
- * still owed counts as lost.
+ * Finds a connection whose other end is gone without a word, as when a firewall forgot it, and a Postgres that saves
+ * nothing. Both look like a statement that takes long, so Postgres is asked: only a process that idles, unchanged, the
+ * second time it is asked about counts.
  */
 export class PostgresStrays {
   static readonly #asksEvery = 5;
+  //* The steps of the watch that make the hang limit.
+  static readonly #stallsAfter = 15;
   readonly #props: PostgresStraysProps;
   #asking = false;
 
@@ -35,10 +43,17 @@ export class PostgresStrays {
   async #ask(lines: PostgresLine[]) {
     this.#asking = true;
     const asked = lines.map((line) => ({ line, pid: line.pid as number }));
-    const resting = await this.#props.resting(asked.map(({ pid }) => pid));
+    const idling = await this.#props.idling(asked.map(({ pid }) => pid));
     this.#asking = false;
-    if (!resting) return;
-    for (const { line, pid } of asked)
-      if (line.silent && line.pid === pid && line.stillAt(resting.get(pid) ?? null)) this.#props.onLost(line);
+    if (!idling) return;
+    const stalled: PostgresLine[] = [];
+    for (const { line, pid } of asked) {
+      if (!line.silent || line.pid !== pid) continue;
+      const now = idling.get(pid);
+      if (!line.stillAt(now?.mark ?? null)) continue;
+      if (now?.why === "lost") this.#props.onLost(line);
+      else if (line.silent >= PostgresStrays.#stallsAfter) stalled.push(line);
+    }
+    if (stalled.length) this.#props.onStall(stalled);
   }
 }

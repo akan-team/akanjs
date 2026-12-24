@@ -3,7 +3,7 @@ import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { PostgresFailure } from "./postgresFailure";
 import { PostgresGate } from "./postgresGate";
 import { PostgresLine } from "./postgresLine";
-import { PostgresStrays } from "./postgresStrays";
+import { type PostgresIdling, PostgresStrays } from "./postgresStrays";
 import { PostgresWatch } from "./postgresWatch";
 
 export interface PostgresPoolProps {
@@ -16,11 +16,20 @@ export interface PostgresPoolProps {
   pooled?: boolean;
   /** How long a pooler may have no connection to Postgres for anything asked of it. 0 waits without end. */
   poolerTimeoutMs?: number;
+  /** Told what went wrong with the connections, and when it is over. */
+  onTrouble?: (text: string) => void;
   onClose?: () => void;
 }
 
 /** Calls `taken` once a connection has taken what it sent, and tells `line` what else it asks of the connection. */
 export type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
+
+export interface PostgresAsks {
+  /** The work is more than one statement, so no other is sent on its connection meanwhile. */
+  alone?: boolean;
+  /** It may write, as work `alone` is taken to. */
+  writes?: boolean;
+}
 
 interface Slot {
   readonly sql: Sql;
@@ -35,6 +44,7 @@ interface Slot {
 
 interface Waiting {
   alone: boolean;
+  writes: boolean;
   /** Fails the work once it runs. */
   fail: (error: unknown) => void;
   resolve: (slot: Slot) => void;
@@ -51,6 +61,7 @@ export class PostgresPool {
   static readonly #pipelined = 100;
   static readonly #endWithinSeconds = 5;
   static readonly #growAgainAfterMs = 1000;
+  static readonly #savesAgainEveryMs = 1000;
   static checkMs = 3_000;
   readonly #props: PostgresPoolProps;
   readonly #gate = new PostgresGate();
@@ -63,14 +74,21 @@ export class PostgresPool {
   #ended = false;
   //? A pooler with nothing to give still takes a statement, so one that is taken does not say that it is over.
   #starving = false;
+  /** Why nothing is written at the moment. */
+  #stall: Error | null = null;
+  #stalledAt = 0;
 
   constructor(props: PostgresPoolProps) {
     this.#props = props;
     const waiting = () => this.#slots.some(({ running }) => running.size);
     this.#strays = new PostgresStrays({
       lines: () => this.#slots.map(({ line }) => line),
-      resting: async (pids) => await this.#resting(pids),
-      onLost: (line) => this.#strayed(line),
+      idling: async (pids) => await this.#idling(pids),
+      onLost: (line) => {
+        this.#props.onTrouble?.("A connection to Postgres was dropped without a word; it is replaced");
+        this.#strayed(line, PostgresFailure.lost());
+      },
+      onStall: (lines) => this.#stalled(lines),
     });
     this.#watch = new PostgresWatch({
       timeoutMs: props.hangTimeoutMs ?? 0,
@@ -91,13 +109,15 @@ export class PostgresPool {
     });
   }
 
-  /** Runs `work` on a connection, `alone` on it if it is more than one statement. */
-  async run<T>(work: PostgresWork<T>, { alone = false } = {}): Promise<T> {
+  /** Runs `work` on a connection. */
+  async run<T>(work: PostgresWork<T>, asks: PostgresAsks = {}): Promise<T> {
+    const { alone = false, writes = alone } = asks;
     for (;;) {
+      if (writes && this.#stall) throw PostgresFailure.unwritable(this.#stall);
       const entering = this.#gate.enter();
       if (entering) await entering;
       const { promise: failed, reject: fail } = Promise.withResolvers<never>();
-      const slot = this.#take(alone, fail) ?? (await this.#queue(alone, fail));
+      const slot = this.#take(alone, fail) ?? (await this.#queue({ alone, writes, fail }));
       if ((slot.line.rested || slot.check) && !(await this.#stillThere(slot))) {
         this.#release(slot, fail);
         this.#gate.release();
@@ -197,9 +217,9 @@ export class PostgresPool {
     return slot;
   }
 
-  async #queue(alone: boolean, fail: Waiting["fail"]) {
+  async #queue(work: Pick<Waiting, "alone" | "writes" | "fail">) {
     return await new Promise<Slot>((resolve, reject) => {
-      this.#waiting.push({ alone, fail, resolve, reject });
+      this.#waiting.push({ ...work, resolve, reject });
     });
   }
 
@@ -249,17 +269,46 @@ export class PostgresPool {
     return rows;
   }
 
-  async #resting(pids: number[]) {
-    const rows = await this.#asked(PostgresPool.#restingSql, this.#props.hangTimeoutMs ?? 0, pids);
-    return rows && new Map(rows.map(({ pid, resting }) => [Number(pid), String(resting)]));
+  async #idling(pids: number[]) {
+    const rows = await this.#asked(PostgresPool.#idlingSql, this.#props.hangTimeoutMs ?? 0, pids);
+    return (
+      rows &&
+      new Map(rows.map(({ pid, why, mark }) => [Number(pid), { why, mark: String(mark) } as PostgresIdling] as const))
+    );
   }
 
-  #strayed(line: PostgresLine) {
+  #strayed(line: PostgresLine, error: Error) {
     const slot = this.#slots.find((one) => one.line === line);
     if (!slot) return;
     this.#lost(slot);
-    const error = PostgresFailure.lost();
     for (const fail of slot.running) fail(error);
+  }
+
+  //? Their processes go on waiting though nobody hears them any more, so they tell when Postgres saves again.
+  #stalled(lines: PostgresLine[]) {
+    const pids = lines.map(({ pid }) => pid as number);
+    const stall = PostgresFailure.stall((this.#props.hangTimeoutMs ?? 0) / 1000);
+    if (!this.#stall) {
+      this.#stalledAt = performance.now() - (this.#props.hangTimeoutMs ?? 0);
+      this.#props.onTrouble?.(`${stall.message}. Writes are refused until it does; reads go on`);
+    }
+    this.#stall = stall;
+    const waiting = this.#waiting.splice(0);
+    this.#waiting.push(...waiting.filter(({ writes }) => !writes));
+    for (const { writes, reject } of waiting) if (writes) reject(PostgresFailure.unwritable(stall));
+    for (const line of lines) this.#strayed(line, stall);
+    const look = async () => {
+      if (this.#stall !== stall || this.#ended) return;
+      const idling = await this.#idling(pids);
+      if (!idling || pids.some((pid) => idling.get(pid)?.why === "stalled")) return void later();
+      if (this.#stall !== stall) return;
+      this.#stall = null;
+      this.#props.onTrouble?.(
+        `Postgres saves again after ${((performance.now() - this.#stalledAt) / 1000).toFixed(1)} s`,
+      );
+    };
+    const later = () => setTimeout(() => void look(), PostgresPool.#savesAgainEveryMs).unref();
+    later();
   }
 
   async #stillThere(slot: Slot) {
@@ -287,6 +336,7 @@ export class PostgresPool {
   }
 
   #hung(error: Error) {
+    this.#props.onTrouble?.(`${error.message}. What needs it is refused until it does`);
     const slots = [...this.#slots];
     for (const slot of slots) this.#discard(slot);
     this.#closed();
@@ -320,9 +370,16 @@ export class PostgresPool {
     return true;
   }
 
-  static readonly #restingSql = `SELECT p."pid", coalesce(a."state" || a."state_change", 'gone') AS "resting"
-    FROM unnest($1::int[]) AS p("pid") LEFT JOIN pg_stat_activity a ON a."pid" = p."pid"
-    WHERE a."pid" IS NULL OR a."state" LIKE 'idle%'`;
+  //? A wait for the log says that nothing is saved only while the log stands still: a large write waits there as well.
+  //? 17 renamed the waits, hence `lower`.
+  static readonly #idlingSql = `SELECT "pid", "why", CASE "why" WHEN 'lost' THEN "at" ELSE "at" || "saved" END AS "mark"
+    FROM (SELECT p."pid", coalesce(a."state" || a."state_change", 'gone') AS "at",
+        CASE WHEN a."wait_event" = 'SyncRep' OR pg_is_in_recovery() THEN '' ELSE pg_current_wal_flush_lsn()::text END AS "saved",
+        CASE WHEN a."pid" IS NULL OR a."state" LIKE 'idle%' THEN 'lost'
+          WHEN lower(a."wait_event") IN ('walsync', 'walwrite', 'walinitsync', 'walinitwrite', 'walinsert', 'walbufmapping', 'syncrep') THEN 'stalled'
+        END AS "why"
+      FROM unnest($1::int[]) AS p("pid") LEFT JOIN pg_stat_activity a ON a."pid" = p."pid") AS "seen"
+    WHERE "why" IS NOT NULL`;
 
   static #endedError() {
     return new DatabaseUnavailableError("databaseUnreachable", "The database's connections are closed");

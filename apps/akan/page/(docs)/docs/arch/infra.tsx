@@ -948,6 +948,28 @@ volumes:
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A disk that is full or hangs stops writes, not reads.</strong> Writes answer 503{" "}
+                      <code>databaseUnwritable</code>: at once when the disk is full, after 15 seconds when Postgres
+                      answers but saves nothing. They go through again once it saves, without a restart, and the log
+                      says when both happen. The health check stays green, since a restart would not help: watch for{" "}
+                      <code>databaseUnwritable</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>디스크가 가득 차거나 멈추면 쓰기만 멈추고 읽기는 계속됩니다.</strong> 쓰기는 503{" "}
+                      <code>databaseUnwritable</code>로 답합니다. 디스크가 가득 차면 곧바로, Postgres가 답은 하지만
+                      저장하지 못하면 15초 뒤에 답합니다. 다시 저장되면 재시작 없이 쓰기도 이어지고, 두 시점 모두 로그에
+                      남습니다. 재시작으로 풀리지 않으므로 health check는 계속 정상입니다.{" "}
+                      <code>databaseUnwritable</code>을 지켜봅니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
 
             <Docs.SubSubTitle>{l.trans({ en: "When Redis is away", ko: "Redis가 끊겼을 때" })}</Docs.SubSubTitle>

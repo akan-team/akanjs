@@ -6,6 +6,8 @@ import { DocumentStoreError } from "../../../documentStoreError";
 const silent = "postgresSilent";
 //* Ours, for one connection whose other end is gone without a word.
 const lost = "postgresLost";
+//* Ours, for a Postgres that answers and saves nothing.
+const stalled = "postgresStalled";
 
 /** What an error of the driver says about Postgres being away, told as what the caller may do about it. */
 export class PostgresFailure {
@@ -36,7 +38,10 @@ export class PostgresFailure {
     "57P05",
     silent,
     lost,
+    stalled,
   ]);
+  //* disk_full, io_error, and read_only_sql_transaction, which a server answers that was demoted to a replica.
+  static readonly #unwritable = new Set(["53100", "58030", "25006"]);
   //* lock_not_available: a `lock_timeout` the connection URL sets.
   static readonly #lockTimeout = "55P03";
 
@@ -73,6 +78,17 @@ export class PostgresFailure {
     return new AkanError(lost, text, { statusCode: 503 });
   }
 
+  static stall(seconds: number) {
+    const text = `Postgres has saved nothing for ${Math.round(seconds)} s: its disk or its synchronous replica does not answer`;
+    return new AkanError(stalled, text, { statusCode: 503 });
+  }
+
+  /** What a write is told while Postgres saves nothing: it was not sent. */
+  static unwritable(cause: unknown) {
+    const text = "The database saves nothing at the moment, so nothing was written";
+    return new DatabaseUnavailableError("databaseUnwritable", text, { cause, seconds: 5 });
+  }
+
   /** It came from Postgres, not from the way there. */
   static isAnswer(error: unknown) {
     return (error as { name?: unknown } | null)?.name === "PostgresError";
@@ -91,6 +107,11 @@ export class PostgresFailure {
       return new DatabaseUnavailableError("databaseLocked", `The database is locked: ${text}`, { cause: error });
     if (PostgresFailure.#unstorableText.has(code))
       return new DocumentStoreError("unstorableValue", `Postgres takes no such text: ${text}`, { cause: error });
+    if (PostgresFailure.#unwritable.has(code))
+      return new DatabaseUnavailableError("databaseUnwritable", `The database cannot save: ${text}`, {
+        cause: error,
+        seconds: 5,
+      });
     if (PostgresFailure.isCut(error) && mayHaveWritten)
       return new DatabaseUnavailableError(
         "databaseUnanswered",

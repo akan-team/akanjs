@@ -132,6 +132,7 @@ export class PostgresDatabase
       hangTimeoutMs: this.config.hangTimeoutMs,
       pooled,
       poolerTimeoutMs: this.config.poolerTimeoutMs,
+      onTrouble: (text) => this.logger.warn(text),
       onClose: () => this.#steadyCounts.forget(),
     });
   }

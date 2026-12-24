@@ -2,21 +2,27 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { Sql } from "postgres";
 import { PostgresLine } from "./postgresLine";
 import { PostgresPool } from "./postgresPool";
-import { PostgresStrays } from "./postgresStrays";
+import { type PostgresIdling, PostgresStrays } from "./postgresStrays";
 
-const straying = (resting: () => Map<number, string> | null, pid: number | null = 7) => {
+const lost = (mark: string) => new Map([[7, { why: "lost" as const, mark }]]);
+const stalled = (mark: string) => new Map([[7, { why: "stalled" as const, mark }]]);
+
+const straying = (idling: () => Map<number, PostgresIdling> | null, pid: number | null = 7) => {
   const line = new PostgresLine();
   line.on({ pid });
   line.sent();
-  const seen = { asked: 0, lost: 0 };
+  const seen = { asked: 0, lost: 0, stalls: 0 };
   const strays = new PostgresStrays({
     lines: () => [line],
-    resting: async () => {
+    idling: async () => {
       seen.asked++;
-      return resting();
+      return idling();
     },
     onLost: () => {
       seen.lost++;
+    },
+    onStall: () => {
+      seen.stalls++;
     },
   });
   const steps = async (count: number) => {
@@ -30,19 +36,19 @@ const straying = (resting: () => Map<number, string> | null, pid: number | null 
 
 describe("PostgresStrays", () => {
   test("calls a connection lost when its process rests, unchanged, the second time it is asked about", async () => {
-    const { seen, steps } = straying(() => new Map([[7, "idle at 1"]]));
+    const { seen, steps } = straying(() => lost("idle at 1"));
     await steps(5);
-    expect(seen).toEqual({ asked: 1, lost: 0 });
+    expect(seen).toMatchObject({ asked: 1, lost: 0 });
     await steps(5);
-    expect(seen).toEqual({ asked: 2, lost: 1 });
+    expect(seen).toMatchObject({ asked: 2, lost: 1 });
   });
 
   test("leaves a process that works, one that rests anew each time, and what cannot be told", async () => {
     const working = straying(() => new Map());
     let at = 0;
-    const changing = straying(() => new Map([[7, `idle at ${at++}`]]));
+    const changing = straying(() => lost(`idle at ${at++}`));
     const untold = straying(() => null);
-    const nameless = straying(() => new Map([[7, "idle at 1"]]), null);
+    const nameless = straying(() => lost("idle at 1"), null);
     for (const { seen, steps } of [working, changing, untold, nameless]) {
       await steps(20);
       expect(seen.lost).toBe(0);
@@ -50,16 +56,28 @@ describe("PostgresStrays", () => {
     expect(nameless.seen.asked).toBe(0);
   });
 
+  test("says that nothing is saved once a write has waited for the whole limit while the log stood still", async () => {
+    const still = straying(() => stalled("log at 1"));
+    await still.steps(14);
+    expect(still.seen).toMatchObject({ stalls: 0, lost: 0 });
+    await still.steps(1);
+    expect(still.seen).toMatchObject({ stalls: 1, lost: 0 });
+    let at = 0;
+    const slow = straying(() => stalled(`log at ${at++}`));
+    await slow.steps(30);
+    expect(slow.seen).toMatchObject({ stalls: 0, lost: 0 });
+  });
+
   test("starts over with every answer, and asks nothing about a transaction that waits for its caller", async () => {
-    const { line, seen, steps } = straying(() => new Map([[7, "idle at 1"]]));
+    const { line, seen, steps } = straying(() => lost("idle at 1"));
     await steps(6);
     line.heard();
     line.sent();
     await steps(6);
-    expect(seen).toEqual({ asked: 2, lost: 0 });
+    expect(seen).toMatchObject({ asked: 2, lost: 0 });
     line.heard();
     await steps(20);
-    expect(seen).toEqual({ asked: 2, lost: 0 });
+    expect(seen).toMatchObject({ asked: 2, lost: 0 });
   });
 });
 
