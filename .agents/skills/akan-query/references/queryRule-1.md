@@ -91,6 +91,11 @@ this is the full contract behind them.
   live row; `day: { of: "createdAt", utcOffset: 540 }` (minutes) adds `day: "YYYY-MM-DD"`. `this.<Model>.latestPer(query,
   { by: "room", at: "createdAt" })` is the newest document of each value, one row read per value when an index holds
   `by` and then `at` after the fields the query pins. Pass a filter's own query: `this.queryInOrg(orgId)`.
+- **A filter for one element of a list field needs an index that names the list.** `schema.index({ removedAt: 1,
+  members: 1, createdAt: -1 })` serves `{ members: userId }`, `q.has`, `q.oneOf` and a `q.any` over such lists on both
+  databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or
+  sort. One list of plain values or ids per index, never `unique`, and no list of embedded documents. Each element is an
+  entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
 - **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
   key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
   or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
