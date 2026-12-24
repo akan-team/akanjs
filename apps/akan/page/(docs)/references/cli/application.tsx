@@ -1465,7 +1465,7 @@ akan typecheck myapp --clean true --incremental false`,
       {
         name: "test",
         signature:
-          "akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>]",
+          "akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>] [--timeout <ms>]",
         desc: l.trans({
           en: "Prepare an app, library or package, then run its tests with `bun test --isolate` in that folder.",
           ko: "앱, 라이브러리, 패키지를 준비한 뒤 그 폴더에서 `bun test --isolate`로 테스트를 실행합니다.",
@@ -1513,6 +1513,14 @@ akan typecheck myapp --clean true --incremental false`,
             desc: l.trans({
               en: "Also write a JUnit XML report to this path.",
               ko: "이 경로에 JUnit XML 리포트도 씁니다.",
+            }),
+          },
+          {
+            name: "--timeout",
+            type: "Number",
+            desc: l.trans({
+              en: "Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.",
+              ko: "테스트 하나에 허용할 시간(밀리초)입니다. 자체 제한이 있는 테스트는 그대로입니다. 느린 CI에서 늘리세요.",
             }),
           },
         ],
