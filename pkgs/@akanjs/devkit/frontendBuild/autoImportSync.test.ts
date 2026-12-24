@@ -180,6 +180,85 @@ describe("transformSource — client role (package client entry)", () => {
   });
 });
 
+describe("transformSource — an import that is already there", () => {
+  test("keeps an alias, and sorts by the name the package exports", () => {
+    const source = `import { Int as Integer, enumOf } from "akanjs/base";\n\nconst a = field(Integer);\nconst b = field(Float);\n`;
+    expect(transformSource(source, "a.constant.ts", constantCtx)).toBe(
+      `import { Float, Int as Integer, enumOf } from "akanjs/base";\n\nconst a = field(Integer);\nconst b = field(Float);\n`,
+    );
+  });
+
+  test("keeps an alias of the client entry", () => {
+    const source = `import { usePage as useAppPage } from "@apps/portal/client";\n\nexport const C = () => useAppPage() && st.foo;\n`;
+    expect(transformSource(source, "C.tsx", clientAppCtx)).toBe(
+      `import { st, usePage as useAppPage } from "@apps/portal/client";\n\nexport const C = () => useAppPage() && st.foo;\n`,
+    );
+  });
+
+  test("keeps the comments and the lines of a list written over several", () => {
+    const list = (names: string) => `import {${names}} from "@apps/portal/client";\n\nexport const C = () => `;
+    const source = `${list("\n  // the only place that may write\n  fetch, // and read\n")}fetch.a() && st.b && cnst.C;\n`;
+    expect(transformSource(source, "C.tsx", clientAppCtx)).toBe(
+      `${list("\n  cnst,\n  // the only place that may write\n  fetch, // and read\n  st,\n")}fetch.a() && st.b && cnst.C;\n`,
+    );
+    const noComma = `${list("\n  fetch\n")}fetch.a() && st.b;\n`;
+    expect(transformSource(noComma, "C.tsx", clientAppCtx)).toBe(`${list("\n  fetch,\n  st,\n")}fetch.a() && st.b;\n`);
+  });
+
+  test("keeps a default import beside the names", () => {
+    const source = `import base, { ID } from "akanjs/base";\n\nconst a = [base, ID, Int];\n`;
+    expect(transformSource(source, "a.constant.ts", constantCtx)).toBe(
+      `import base, { ID, Int } from "akanjs/base";\n\nconst a = [base, ID, Int];\n`,
+    );
+  });
+
+  test("turns a type-only import into a mixed one when a value joins it", () => {
+    const source = `import type { Dayjs as Day } from "akanjs/base";\n\nexport const now = (): Day => dayjs();\n`;
+    expect(transformSource(source, "x.document.ts", documentCtx)).toBe(
+      `import { type Dayjs as Day, dayjs } from "akanjs/base";\n\nexport const now = (): Day => dayjs();\n`,
+    );
+  });
+
+  test("adds a statement after a merged one", () => {
+    const source = `import { ID } from "akanjs/base";\n\nexport const a = () => [ID, Int, db.user];\n`;
+    expect(transformSource(source, "x.document.ts", documentCtx)).toBe(
+      `import { ID, Int } from "akanjs/base";\nimport * as db from "../db";\n\nexport const a = () => [ID, Int, db.user];\n`,
+    );
+  });
+});
+
+describe("transformSource — names that refer to nothing", () => {
+  test.each([
+    ["a method", `export class Clock {\n  sleep(ms: number) {\n    return ms;\n  }\n}\n`, srvkitCtx],
+    ["an accessor", `export class Clock {\n  get sleep() {\n    return 1;\n  }\n}\n`, srvkitCtx],
+    ["a method signature", `export interface Clock {\n  sleep(ms: number): void;\n}\n`, srvkitCtx],
+    ["a method of an object", `export const clock = { sleep() {} };\n`, srvkitCtx],
+    ["a class field", `export class Period {\n  from = 1;\n  by = 2;\n}\n`, documentCtx],
+    ["an enum member", `export enum Kind {\n  from = "from",\n}\n`, documentCtx],
+    ["a tuple member", `export type Range = [from: number, by: number];\n`, documentCtx],
+    ["a label", `by: for (;;) {\n  if (a) continue by;\n  break by;\n}\n`, documentCtx],
+    ["a type parameter", `export type Row<ID> = { id: ID };\n`, constantCtx],
+    [
+      "a named function expression",
+      `export const a = function by(n: number): number {\n  return by(n);\n};\n`,
+      documentCtx,
+    ],
+    ["a JSX attribute", `export const A = () => <Board st="open" fetch />;\n`, clientAppCtx],
+    ["a namespace re-export", `export * as st from "./board";\n`, clientAppCtx],
+  ] as const)("adds no import for %s", (_, source, ctx) => {
+    expect(transformSource(source, ctx.role === "client" ? "A.tsx" : "a.ts", ctx)).toBeNull();
+  });
+
+  test("still reads a shorthand property and an attribute's value", () => {
+    expect(transformSource(`export const a = { by };\n`, "a.document.ts", documentCtx)).toBe(
+      `import { by } from "akanjs/document";\n\nexport const a = { by };\n`,
+    );
+    expect(transformSource(`export const A = () => <Board value={st.foo} />;\n`, "A.tsx", clientAppCtx)).toContain(
+      `import { st } from "@apps/portal/client";`,
+    );
+  });
+});
+
 describe("AutoImportSync.syncForBatch", () => {
   test("writes the fix once, then is idempotent", async () => {
     const root = await makeTempRoot();
