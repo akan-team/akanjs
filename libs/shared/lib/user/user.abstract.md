@@ -59,6 +59,7 @@
   횟수가 계정 상한 아래면 주인의 주소는 막히지 않고, 잠겨도 인증번호·서명 토큰·SSO 로그인은 열려 있다. 없는 계정과 비밀번호
   없는 계정도 bcrypt 비교를 한 번 해서 틀린 비밀번호와 같은 오류로 답한다. 해시 없이 저장된 옛 비밀번호는 맞힌 로그인에서
   길이 규칙 없이 해시로 다시 저장되고 password verify가 더해지며, 세션은 끊지 않는다.
+- 닉네임은 공백만으로 둘 수 없다. `setNicknameOfSelf`와 일반 수정(`updateUser`) 모두 `User.assertNickname`을 지난다.
 - 비밀번호 변경(`changePassword`, `setPasswordWithSignToken`)과 관리자가 남의 자격 증명을 바꾸거나 대신 토큰을 받는 일
   (`setPasswordByAdmin`, `setPhoneByAdmin`, `setAccountIdByAdmin`, `getAccessTokenByAdmin`)은 `Person`이 필요하다. 에이전트
   토큰으로는 어느 전송으로도 부를 수 없고 MCP 카탈로그에도 없다.

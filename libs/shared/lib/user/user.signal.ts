@@ -2,7 +2,6 @@ import {
   Account,
   Admin,
   browserRefreshGraceMs,
-  Every,
   makeAccessTokenResponse,
   makeSignoutResponse,
   makeSignupTicketResponse,
@@ -197,7 +196,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
         req,
       }) as never;
     }),
-  changePassword: mutation(Boolean, { guards: [Every, Person], rateLimit: { calls: 10, by: "account" } })
+  changePassword: mutation(Boolean, { guards: [User, Person], rateLimit: { calls: 10, by: "account" } })
     .body("password", String)
     .body("prevPassword", String)
     .with(Self)

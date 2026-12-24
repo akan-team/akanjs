@@ -356,6 +356,42 @@ describe("User Credentials", () => {
     expect((await fetch.user(runningId)).status).toBe("restricted");
   });
 
+  it("releases the restrictions after one that cannot be saved", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const brokenId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    const nextId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    for (const userId of [brokenId, nextId])
+      await adminAgent.fetch.restrictUser(userId, "spam", dayjs().subtract(1, "minute"));
+    const unlisten = userService.listenPre("save", (user) => {
+      if (user.id === brokenId) throw new Error("this row does not save");
+    });
+    try {
+      await runInternal("user", "releaseExpiredRestrictions");
+    } finally {
+      unlisten();
+    }
+    expect((await fetch.user(brokenId)).status).toBe("restricted");
+    expect((await fetch.user(nextId)).status).toBe("active");
+    await runInternal("user", "releaseExpiredRestrictions");
+    expect((await fetch.user(brokenId)).status).toBe("active");
+  });
+
+  it("refuses a blank nickname in the general update, and saves the profile of a member who never had one", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const update = async (nickname: string) =>
+      await agent.fetch.updateUser(agent.user.id, { nickname, image: null, images: [] });
+    expect((await update("")).nickname).toBe("");
+    expect((await update("kang")).nickname).toBe("kang");
+    await expect(update("   ")).rejects.toThrow(/invalidNicknameLength/);
+    expect((await agent.fetch.getSelf())?.nickname).toBe("kang");
+  });
+
+  it("asks a console session that names no member to sign in as one before it changes 'its' member password", async () => {
+    await expect(adminAgent.fetch.changePassword(sample.string({ length: 12 }), "password")).rejects.toThrow(
+      /noAuthenticationWithRoles/,
+    );
+  });
+
   it("tells when a member was last here, which the active-user counts read", async () => {
     const agent = await userSpec.getUserAgentWithPassword();
     const { userModel } = getLiveService<srv.UserService>("user");

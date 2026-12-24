@@ -544,6 +544,13 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     };
     return restrictInfo;
   }
+  async listRestrictInfos(userIds: string[]) {
+    if (!userIds.length) return [];
+    return (await this.User.find({ id: { oneOf: userIds } }, { restrictInfo: true })) as unknown as {
+      id: string;
+      restrictInfo?: db.RestrictInfo;
+    }[];
+  }
   async clearRestrictInfo(userId: string) {
     const { modifiedCount } = await this.User.updateOne({ id: userId }, ({ unset }) => ({ restrictInfo: unset() }));
     return !!modifiedCount;

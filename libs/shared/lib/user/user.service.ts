@@ -28,6 +28,7 @@ import * as db from "../db";
 import { Err } from "../dict";
 import type * as option from "../option";
 import type * as srv from "../srv";
+import { User } from "./user.document";
 
 const summaryCounterOf = {
   prepare: "prepareUser",
@@ -54,6 +55,11 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   override onInit() {
     SelfSeen.use(async (userId) => await this.userModel.markSeen(userId));
     PageSession.use((refreshTokens, attemptIds) => this.renewPageSession(refreshTokens, attemptIds));
+  }
+  //? An empty one passes: a sign-up may finish without a nickname, and that member still saves the rest of the profile.
+  override _preUpdate(_userId: string, data: Partial<db.User>) {
+    if (data.nickname) User.assertNickname(data.nickname);
+    return data;
   }
   override async _postRemove(user: db.User) {
     await this.userModel.signChallenge.recordLeave(await this.userModel.getLeaveKeys(user.id));
@@ -424,13 +430,14 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     const expiredIds: string[] = [];
     for (let skip = 0; ; skip += 100) {
       const userIds = await this.userModel.listIdsByStatuses(["restricted"], { skip, limit: 100, sort: "oldest" });
-      for (const userId of userIds) {
-        const restrictInfo = await this.userModel.getRestrictInfo(userId);
-        if (!restrictInfo || dayjs(restrictInfo.until).isBefore(dayjs())) expiredIds.push(userId);
-      }
+      for (const { id, restrictInfo } of await this.userModel.listRestrictInfos(userIds))
+        if (!restrictInfo || dayjs(restrictInfo.until).isBefore(dayjs())) expiredIds.push(id);
       if (userIds.length < 100) break;
     }
-    for (const userId of expiredIds) await this.releaseUser(userId);
+    for (const userId of expiredIds)
+      await this.releaseUser(userId).catch((error: unknown) => {
+        this.logger.error(`The restriction of user ${userId} has ended and could not be lifted: ${String(error)}`);
+      });
   }
   async setAccountId(userId: string, accountId: string) {
     const user = await this.getUser(userId);
