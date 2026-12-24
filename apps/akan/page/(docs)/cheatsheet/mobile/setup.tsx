@@ -1504,6 +1504,7 @@ export default config;`}
             <Code.Snippet
               className="w-full"
               title="apps/myapp/native/kiosk"
+              language="bash"
               code={`native-plugin.json   { "id": "kiosk", "apiVersion": 1, "methods": ["hideTaskbar"], "desktop": "./src/desktop.ts", … }
 src/index.ts         export const kiosk = definePlugin<KioskApi>("kiosk", { methods: ["hideTaskbar"] });
 src/desktop.ts       export default defineDesktopPlugin<KioskApi>({ id: "kiosk", methods: { hideTaskbar: … } });

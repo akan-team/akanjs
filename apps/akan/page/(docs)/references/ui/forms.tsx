@@ -463,14 +463,16 @@ export default page()
               <>
                 <strong>More members in a lib.</strong> <code>@libs/shared/ui</code> re-exports <code>Field</code> with{" "}
                 <code>Rich</code>, <code>Coordinate</code>, <code>Postcode</code>, <code>Img</code> / <code>Imgs</code>{" "}
-                and <code>File</code> / <code>Files</code> added.
+                and <code>File</code> / <code>Files</code> added. <code>Field.Shell</code> puts the label and
+                description around a control of your own.
               </>
             ),
             ko: (
               <>
                 <strong>lib에 멤버가 더 있습니다.</strong> <code>@libs/shared/ui</code>의 <code>Field</code>는 여기에{" "}
                 <code>Rich</code>, <code>Coordinate</code>, <code>Postcode</code>, <code>Img</code> / <code>Imgs</code>,{" "}
-                <code>File</code> / <code>Files</code>를 더한 것입니다.
+                <code>File</code> / <code>Files</code>를 더한 것입니다. <code>Field.Shell</code>은 직접 만든 컨트롤에
+                라벨과 설명을 붙입니다.
               </>
             ),
           }),
@@ -758,9 +760,11 @@ export const Search = ({ query, onChangeQuery, onSearch }: SearchProps) => {
 import { usePage } from "@apps/koyo/client";
 import { Select } from "akanjs/ui";
 
+type Status = "ready" | "done";
+
 interface StatusFilterProps {
-  status: string;
-  onChange: (status: string) => void;
+  status: Status;
+  onChange: (status: Status) => void;
 }
 export const StatusFilter = ({ status, onChange }: StatusFilterProps) => {
   const { l } = usePage();

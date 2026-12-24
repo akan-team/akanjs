@@ -72,7 +72,7 @@ export const Order = () => {
   const icecreamOrderForm = st.use.icecreamOrderForm();
   const order = st.tool("createIcecreamOrder", { confirm: true })
     .desc("Place the order in the form.")
-    .exec(() => st.do.createIcecreamOrder());
+    .exec(() => st.do.createIcecreamOrderInForm());
   return (
     <>
       <Field.MultiToggleSelect
@@ -81,7 +81,7 @@ export const Order = () => {
         value={icecreamOrderForm.toppings}
         onChange={st.do.setToppingsOnIcecreamOrder}
       />
-      <Button onClick={order}>{l("icecreamOrder.createIcecreamOrder")}</Button>
+      <Button onClick={order}>{l("base.createModel", { model: l("icecreamOrder.modelName") })}</Button>
     </>
   );
 };
