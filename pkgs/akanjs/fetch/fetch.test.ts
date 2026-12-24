@@ -2194,6 +2194,21 @@ describe("FetchClient HTTP generation", () => {
     }
   });
 
+  test("hands a mutation's `keepalive` to the browser", async () => {
+    const requests = setGatedFetch();
+    const inits: (boolean | undefined)[] = [];
+    const gated = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
+      inits.push(init?.keepalive);
+      return gated(url, init);
+    }) as typeof fetch;
+    const client = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const created = client.handler.createThing("Created", 2, { keepalive: true });
+    requests[0]?.answer({ title: "Created", count: 2, nested: { label: "N" } });
+    await created;
+    expect(inits).toEqual([true]);
+  });
+
   test("sends a query of its own after a file upload or a socket message, never joining one sent before", async () => {
     setFakeWebSocket();
     const requests = setGatedFetch();

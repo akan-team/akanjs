@@ -70,6 +70,12 @@ export interface FetchPolicy<_Returns = unknown> {
    */
   keepsReads?: boolean;
   /**
+   * For a mutation sent as its page is left, a draft or a read mark: the browser goes on sending it once the tab or the
+   * page is gone, where it would drop any other. Nobody hears the answer by then, so nothing tries it again. A browser
+   * carries 64 KB of these at once; one past that, or one with a file, goes as any other does.
+   */
+  keepalive?: boolean;
+  /**
    * `false` sends a call made while the server renders a page without the visitor's session or address, so it answers
    * as to a stranger and the render can stay in the route result cache. An explicit `token` and the client's own `jwt`
    * and `clientIp` still go, and a browser's call is unchanged. Only for an endpoint that answers every caller alike:

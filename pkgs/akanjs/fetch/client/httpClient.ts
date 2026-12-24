@@ -13,6 +13,7 @@ import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
 import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
+import { keepBody } from "./keptBodies";
 import { LiveReads } from "./liveReads";
 import {
   type ErrorConstructor,
@@ -36,6 +37,8 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
   /** The endpoint's own `timeout`, before which none of its answers is late. */
   declaredTimeout?: number;
   idempotencyKey?: string;
+  /** Goes on once the page is gone; a query ignores it. */
+  keepalive?: boolean;
   signal?: AbortSignal;
 }
 
@@ -276,9 +279,14 @@ export class HttpClient {
     const mutation = !!init.method && init.method !== "GET";
     const retry = options.retry ?? this.#retry;
     const idempotencyKey = options.idempotencyKey ?? (retry && mutation ? HttpClient.#uuid() : undefined);
-    const sent: RequestInit = idempotencyKey
-      ? { ...init, headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey } }
-      : init;
+    const release = mutation && options.keepalive ? keepBody(init.body) : null;
+    const sent: RequestInit = {
+      ...init,
+      ...(release ? { keepalive: true } : {}),
+      ...(idempotencyKey
+        ? { headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey } }
+        : {}),
+    };
     const policy = retry && !(init.body instanceof FormData) ? retry : null;
     const unanswered =
       policy && "untilAnswered" in policy
@@ -310,6 +318,7 @@ export class HttpClient {
         });
       return await this.#retrying(send, { deadline, retry: policy, signal, unanswered });
     } finally {
+      release?.();
       settled?.();
       joined.dispose();
     }

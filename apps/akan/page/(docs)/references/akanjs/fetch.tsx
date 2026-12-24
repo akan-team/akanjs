@@ -456,6 +456,13 @@ export default page()
         }),
       },
       {
+        name: "{ keepalive: true }",
+        desc: l.trans({
+          en: "For a mutation sent as its page is left: the browser goes on with it, 64 KB of these at once, files not.",
+          ko: "페이지를 떠나며 보내는 mutation에 씁니다. 브라우저가 마저 보냅니다. 한 번에 64 KB까지이고 파일은 빠집니다.",
+        }),
+      },
+      {
         name: ["connect()", "disconnect()"],
         desc: l.trans({
           en: "Open or close the WebSocket that `pubsub` and `message` endpoints use.",

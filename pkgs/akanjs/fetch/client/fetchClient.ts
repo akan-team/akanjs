@@ -424,6 +424,7 @@ export class FetchClient {
             declaredTimeout: endpoint.timeout,
             retry: option?.retry,
             idempotencyKey: option?.idempotencyKey,
+            keepalive: option?.keepalive,
           });
           return parseReturn(response, { crystalize: option?.crystalize ?? true });
         };

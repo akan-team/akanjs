@@ -1128,6 +1128,7 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
     retry?: RetryPolicy | false;
     declaredTimeout?: number;
     idempotencyKey?: string;
+    keepalive?: boolean;
     signal?: AbortSignal;
 }
 

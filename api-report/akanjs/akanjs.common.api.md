@@ -267,6 +267,7 @@ export interface FetchPolicy<_Returns = unknown> {
     idempotencyKey?: string;
     duringRender?: boolean;
     keepsReads?: boolean;
+    keepalive?: boolean;
     forwardVisitor?: boolean;
 }
 
