@@ -375,6 +375,24 @@ export default page()
           l.trans({
             en: (
               <>
+                <strong>Names for a screen reader.</strong> The <code>label</code> names whatever control is drawn in
+                the field, one of your own too once it spreads <code>{"useControlName({})"}</code>. Where no label is
+                drawn, give the field or the bare control an <code>aria-label</code>. A slot replaced in{" "}
+                <code>_overrides.tsx</code> gets the name as <code>aria-*</code> props to put on its element.
+              </>
+            ),
+            ko: (
+              <>
+                <strong>스크린 리더가 읽는 이름.</strong> <code>label</code>이 필드 안에 그려진 컨트롤의 이름이 되고,
+                직접 만든 컨트롤도 <code>{"useControlName({})"}</code>를 펼쳐 넣으면 같습니다. 라벨을 그리지 않는
+                곳에서는 필드나 단독 컨트롤에 <code>aria-label</code>을 주세요. <code>_overrides.tsx</code>에서 바꾼
+                슬롯은 이 이름을 <code>aria-*</code> prop으로 받으니 엘리먼트에 그대로 넣으면 됩니다.
+              </>
+            ),
+          }),
+          l.trans({
+            en: (
+              <>
                 <strong>Minimum length.</strong> <code>Text</code>, <code>TextArea</code>, <code>Email</code> and{" "}
                 <code>Password</code> flag input shorter than <code>minlength</code>: 2 by default, 8 for{" "}
                 <code>Password</code>, 0 when <code>nullable</code>. Lower it for short values such as initials.
