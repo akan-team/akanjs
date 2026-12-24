@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, gzipSync } from "node:zlib";
 import { cspHash, inlineBlocks, parseCsp } from "../src/lib/csp.ts";
+import { bunDevServerScript } from "../src/lib/hmr-upstream.ts";
 import {
-  bunDevServerScript,
   devCspSources,
   devShim,
   resolveDevEntry,
