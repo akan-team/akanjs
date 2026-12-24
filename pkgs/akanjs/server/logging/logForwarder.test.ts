@@ -192,15 +192,16 @@ process.exit(0);
 `,
     );
     const received: number[] = [];
+    const closed = Promise.withResolvers<void>();
     const proc = Bun.spawn(["bun", childPath], {
       ipc: (message: AkanIpcMessage) => {
         if (message.type === "log.records") received.push(...message.records.map((entry) => entry.message.length));
       },
+      onDisconnect: () => closed.resolve(),
       stdio: ["ignore", "ignore", "inherit"],
     });
     try {
-      await proc.exited;
-      await Bun.sleep(50);
+      await Promise.all([proc.exited, closed.promise]);
       expect(received).toEqual([12 * 1024]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

@@ -58,19 +58,17 @@ const reporterCallsOf = async (kind: ReporterKind): Promise<number> => {
       "process.send?.({ calls }, undefined, undefined, () => process.exit(0));",
     ].join("\n"),
   );
-  let calls = Number.NaN;
+  const reported = Promise.withResolvers<number>();
   const child = Bun.spawn([process.execPath, script], {
     cwd: dir,
     env: { ...process.env, NODE_ENV: "test", AKAN_FATAL_UNHANDLED_REJECTION: "" },
-    ipc: (message) => {
-      calls = (message as { calls: number }).calls;
-    },
+    ipc: (message) => reported.resolve((message as { calls: number }).calls),
+    onDisconnect: () => reported.resolve(Number.NaN),
     stdout: "ignore",
     stderr: "ignore",
   });
   children.push(child);
-  await Promise.race([child.exited, Bun.sleep(15_000)]);
-  return calls;
+  return await Promise.race([reported.promise, Bun.sleep(15_000).then(() => Number.NaN)]);
 };
 
 test("a reporter whose own send keeps failing is called a bounded number of times, however it fails", async () => {
