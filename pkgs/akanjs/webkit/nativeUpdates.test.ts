@@ -8,6 +8,7 @@ let found: { available: boolean; bundle: string | null } | "nothing published" |
   bundle: "b1",
 };
 let isBroken = false;
+let isLineLost = false;
 let host: MockHost | null = null;
 
 beforeAll(() => {
@@ -40,6 +41,8 @@ const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" 
           },
           download: () => {
             calls.download += 1;
+            if (isLineLost)
+              throw new AkanNativeError("INTERNAL", "index.js: the connection was reset", { retryable: true });
             if (isBroken) throw new AkanNativeError("INTERNAL", "index.js does not match its hash");
             return { bundle: "b1" };
           },
@@ -289,6 +292,25 @@ describe("NativeUpdates", () => {
       stop();
     }
     expect(downloads).toEqual([1, 1, 1, 1, 2, 2]);
+  });
+
+  test("a download whose line was lost goes on as the line returns, where the shell says so", async () => {
+    const { NativeUpdates } = await import("./nativeUpdates");
+    installShell("ios");
+    const updates = new NativeUpdates();
+    const before = { ...calls };
+    const lineReturns = async () => {
+      window.dispatchEvent(new Event("online"));
+      await Bun.sleep(5);
+    };
+    isLineLost = true;
+    await updates.check();
+    await lineReturns();
+    expect(calls.download - before.download).toBe(2);
+    isLineLost = false;
+    await lineReturns();
+    await lineReturns();
+    expect(calls.download - before.download).toBe(3);
   });
 
   test("a channel nothing was published to is checked quietly, and nothing is downloaded", async () => {
