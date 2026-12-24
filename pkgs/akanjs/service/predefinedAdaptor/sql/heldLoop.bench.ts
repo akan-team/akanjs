@@ -76,6 +76,12 @@ const serve = async () => {
       return Response.json(performance.now() - startedAt);
     },
   });
+  //? The channel closes however the measuring process ends, a kill included, and no signal comes with that.
+  process.once("disconnect", async () => {
+    await server.stop(true);
+    await driver.close();
+    process.exit();
+  });
   process.send?.(server.url.href);
 };
 
@@ -150,5 +156,6 @@ else {
     ipc: (url) => ready.resolve(url as string),
   });
   await measure(await ready.promise);
-  server.kill();
+  server.disconnect();
+  await server.exited;
 }
