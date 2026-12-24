@@ -9,7 +9,8 @@ import validatorsTemplate from "@akanjs/devkit/templates/appSample/common/valida
 import taskSignalTemplate from "@akanjs/devkit/templates/appSample/lib/task/task.signal";
 import guardsTemplate from "@akanjs/devkit/templates/appSample/srvkit/guards";
 import facetIndex from "@akanjs/devkit/templates/facetIndex/index";
-import { isolateEnv, makeCliTempWorkspace, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
+import { isolateEnv, makeCliTempWorkspace, tempDirs, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
+import { ModuleLayout } from "@akanjs/devkit/workspace/moduleLayout";
 import { Glob } from "bun";
 
 const sampleRoot = path.join(import.meta.dir, "../../devkit/templates/appSample");
@@ -28,11 +29,18 @@ const sampleFilenames = async (facet: string) => {
 };
 
 describe("appSample", () => {
+  const makeRoot = tempDirs("akan-app-sample-");
+
   test("the generated barrel of each facet exports every file the sample writes into it", async () => {
+    const root = await makeRoot();
+    const exec = {
+      exists: async () => true,
+      getFacetIndex: async (facet: string) => await ModuleLayout.facetIndexOf(path.join(root, facet)),
+    };
     for (const facet of facets) {
       const filenames = await sampleFilenames(facet);
       if (!filenames.length) continue;
-      const exec = { exists: async () => true, getFilesAndDirs: async () => ({ files: filenames, dirs: [] }) };
+      await Promise.all(filenames.map((filename) => writeText(path.join(root, facet, filename), "export {};\n")));
       const barrel = await facetIndex(null, {}, { exec: exec as unknown as SysExecutor, facet });
       for (const filename of filenames)
         expect(barrel?.content ?? "").toContain(`export * from "./${filename.replace(/\.tsx?$/, "")}";`);

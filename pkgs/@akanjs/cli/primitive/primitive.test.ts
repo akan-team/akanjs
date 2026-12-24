@@ -85,6 +85,61 @@ describe("PrimitiveScript", () => {
     expect(dictionary.indexOf("priority: t(")).toBeLessThan(dictionary.indexOf(".insight<PostInsight>"));
   });
 
+  test("adds fields to one-line sources, in the dictionary's own languages, with values that need quotes", async () => {
+    const { workspace, module } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const script = CommandContainer.get(PrimitiveScript);
+    const constant = await module.readFile("post.constant.ts");
+    await module.writeFile(
+      "post.constant.ts",
+      constant.replace(/via\(\(field\) => \(\{\s*(name: [^\n]*),\s*\}\)\)/, "via((field) => ({ $1 }))"),
+    );
+    await module.writeFile(
+      "post.dictionary.ts",
+      `import { modelDictionary } from "akanjs/dictionary";
+
+import type { Post } from "./post.constant";
+
+export const dictionary = modelDictionary(["en"]).model<Post>((t) => ({ name: t(["Name"]) })).error({});
+`,
+    );
+    const target = { app: "demo", module: "post" };
+
+    const added = await script.addField(workspace, { ...target, field: "due", type: "Date" });
+    const chosen = await script.addEnumField(workspace, {
+      ...target,
+      field: "state",
+      values: "in-progress,2d,default",
+    });
+
+    expect([added.diagnostics, chosen.diagnostics]).toEqual([[], []]);
+    const [nextConstant, dictionary] = [
+      await module.readFile("post.constant.ts"),
+      await module.readFile("post.dictionary.ts"),
+    ];
+    expect(nextConstant).toContain(", due: field(Date), state: field(PostState) }))");
+    expect(dictionary).toContain(
+      'due: t(["Due"]).desc(["Enter due."]), state: t(["State"]).desc(["Enter state."]) }))',
+    );
+    expect(dictionary).toContain(
+      '"in-progress": t(["In Progress"]),\n    "2d": t(["2d"]),\n    default: t(["Default"]),',
+    );
+  });
+
+  test("refuses a field name that is no identifier, and says which one is", async () => {
+    const { workspace, module } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const report = await CommandContainer.get(PrimitiveScript).addField(workspace, {
+      app: "demo",
+      module: "post",
+      field: "due-date",
+      type: "Date",
+    });
+    expect(report.diagnostics).toEqual([
+      expect.objectContaining({ code: "primitive-input-invalid", message: expect.stringContaining("Use dueDate") }),
+    ]);
+  });
+
   test("names the builder of a model that extends a lib's model, and refuses one with no builder", async () => {
     const { workspace, module } = track(await createTempModule("post"));
     await new ModuleRunner().createModuleTemplate(module);
@@ -211,10 +266,9 @@ export const dictionary = modelDictionary(["en", "ko"])
     const template = await module.readFile("Project.Template.tsx");
     expect(constant).toContain("budget: field(Float, { default: 0 }),");
     expect(constant).toContain('"budget"');
-    expect(constant).toContain(`export class LightProject extends via(ProjectObject, [
-  "name",
-  "budget",
-] as const, (resolve) => ({})) {}`);
+    expect(constant).toContain(
+      'export class LightProject extends via(ProjectObject, ["name", "budget"] as const, (resolve) => ({})) {}',
+    );
     expect(constant).not.toContain("as const as const");
     expect(dictionary).toContain('budget: t(["Budget", "예산"]).desc(["Enter budget.", "예산 값을 입력합니다."])');
     expect(template).toContain("<Field.Number");

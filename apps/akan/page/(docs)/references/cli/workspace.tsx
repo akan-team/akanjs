@@ -326,8 +326,8 @@ export default page()
             type: "String",
             required: "yes",
             desc: l.trans({
-              en: "Name of the first app, lowercased with spaces as hyphens. Asked for when omitted.",
-              ko: "첫 앱의 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다. 생략하면 물어봅니다.",
+              en: "First app's name in letters, digits and hyphens, lowercased with spaces as hyphens. Asked for when omitted.",
+              ko: "영문자, 숫자, 하이픈으로 된 첫 앱의 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다. 생략하면 물어봅니다.",
             }),
           },
           {

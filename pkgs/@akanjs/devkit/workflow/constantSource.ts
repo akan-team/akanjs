@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { insertOrderedFieldLine, locatedObject, type ObjectInsertionLocator } from "./fieldOrder";
+import { bracketedList, insertOrderedFieldLine, locatedObject, type ObjectInsertionLocator } from "./fieldOrder";
 import {
   expressionName,
   firstObjectReturnedByArrow,
@@ -10,11 +10,11 @@ import {
   sourceFileFor,
 } from "./sourceAst";
 import { findNamedImport } from "./sourceImports";
-import { spliceText } from "./sourceText";
+import { appendToList, type BracketedList, spliceText } from "./sourceText";
 
 interface ArrayInsertionLocator {
-  projectionStart: number;
-  projectionEnd: number;
+  arrayEnd: number;
+  list: BracketedList | null;
   fields: string[];
 }
 
@@ -69,8 +69,8 @@ const findLightProjectionArray = (source: ts.SourceFile, moduleClassName: string
       : null;
     if (!projectionArg || !arrayLiteral || !ts.isArrayLiteralExpression(arrayLiteral)) return;
     locator = {
-      projectionStart: projectionArg.getStart(source),
-      projectionEnd: projectionArg.getEnd(),
+      arrayEnd: arrayLiteral.getEnd(),
+      list: bracketedList(source, arrayLiteral.elements, arrayLiteral.getEnd()),
       fields: arrayLiteral.elements
         .map((element) => (ts.isStringLiteralLike(element) ? element.text : null))
         .filter((field): field is string => field !== null),
@@ -186,12 +186,9 @@ export const insertLightProjectionField = (content: string, moduleClassName: str
   const locator = findLightProjectionArray(source, moduleClassName);
   if (!locator) return null;
   if (locator.fields.includes(fieldName)) return content;
-  const nextFields = [...locator.fields, fieldName];
-  const nextArray =
-    nextFields.length === 0
-      ? "[] as const"
-      : `[\n${nextFields.map((field) => `  ${JSON.stringify(field)},`).join("\n")}\n] as const`;
-  return spliceText(content, locator.projectionStart, locator.projectionEnd, nextArray);
+  const element = JSON.stringify(fieldName);
+  if (locator.list) return appendToList(content, locator.list, element);
+  return spliceText(content, locator.arrayEnd - 1, locator.arrayEnd - 1, element);
 };
 
 export const insertEnumClass = (content: string, enumClassName: string, enumName: string, values: string[]) => {

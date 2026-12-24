@@ -32,6 +32,7 @@ import {
   insertSignalFactoryEntry,
   insertTemplateField,
   InteractionScaffold,
+  keyNameProblem,
   KeyRename,
   moduleComponentName,
   moduleSourcePaths,
@@ -83,20 +84,24 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     return await this.moduleScript.createUi(mod, input.surface);
   }
 
-  async addField(workspace: Workspace, input: AddFieldInput) {
-    return await this.addFieldToSources(workspace, input, { enumValues: null });
+  async addField(workspace: Workspace, input: AddFieldInput, { dryRun = false }: { dryRun?: boolean } = {}) {
+    return await this.addFieldToSources(workspace, input, { enumValues: null, dryRun });
   }
 
-  async addEnumField(workspace: Workspace, input: AddEnumFieldInput) {
+  async addEnumField(workspace: Workspace, input: AddEnumFieldInput, { dryRun = false }: { dryRun?: boolean } = {}) {
     const values = parseValues(input.values);
     return await this.addFieldToSources(
       workspace,
       { ...input, type: `${capitalize(input.field ?? "")}` },
-      { enumValues: values },
+      { enumValues: values, dryRun },
     );
   }
 
-  async addFieldToSources(workspace: Workspace, input: AddFieldInput, { enumValues }: { enumValues: string[] | null }) {
+  async addFieldToSources(
+    workspace: Workspace,
+    input: AddFieldInput,
+    { enumValues, dryRun = false }: { enumValues: string[] | null; dryRun?: boolean },
+  ) {
     const command = enumValues ? "add-enum-field" : "add-field";
     const sys = await resolveWorkflowSys(workspace, input.app);
     const normalizedType = input.type ? normalizeFieldType(input.type) : null;
@@ -195,7 +200,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     diagnostics.push(...template.diagnostics);
     const nextTemplateContent = template.content;
 
-    if (workflowStatus(diagnostics) === "passed" && nextConstantContentWithLight && nextDictionaryContent) {
+    if (!dryRun && workflowStatus(diagnostics) === "passed" && nextConstantContentWithLight && nextDictionaryContent) {
       await sys.writeFile(constantPath, nextConstantContentWithLight);
       await sys.writeFile(dictionaryPath, nextDictionaryContent);
       changedFiles.push(
@@ -220,7 +225,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     return compactDiagnostics([
       !sys && PrimitiveScript.#targetMissing(),
       PrimitiveScript.#moduleProblem(input.module),
-      !input.field && PrimitiveScript.#inputMissing("field"),
+      input.field ? PrimitiveScript.#keyProblem("field", input.field) : PrimitiveScript.#inputMissing("field"),
       !input.type && PrimitiveScript.#inputMissing("type"),
       enumValues?.length === 0 && PrimitiveScript.#inputMissing("values", "Enum values are required."),
       input.type && ambiguousNumberTypes.has(input.type.toLowerCase())
@@ -625,6 +630,13 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
 
   static #inputMissing(input: string, message = `${capitalize(input)} is required.`): WorkflowDiagnostic {
     return { severity: "error", code: "primitive-input-missing", message, input };
+  }
+
+  static #keyProblem(input: string, name: string): WorkflowDiagnostic | null {
+    const problem = keyNameProblem(name);
+    return problem
+      ? { severity: "error", code: "primitive-input-invalid", message: `"${input}" ${problem}.`, input }
+      : null;
   }
 
   static #moduleProblem(module: string | null): WorkflowDiagnostic | null {

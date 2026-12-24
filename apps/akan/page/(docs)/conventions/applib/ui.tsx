@@ -636,13 +636,15 @@ export default page().render(() => <AutoClose timeout={1000} />);`}
                   en: (
                     <span>
                       <strong>Top-level PascalCase names only.</strong> A file or folder directly under <code>ui/</code>{" "}
-                      with a PascalCase name is exported; a camelCase sidecar stays private.
+                      with a PascalCase name is exported, a folder once it has an <code>index.tsx</code>; a camelCase
+                      sidecar stays private.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>맨 위의 PascalCase 이름만.</strong> <code>ui/</code> 바로 아래에 있는 PascalCase 파일과
-                      폴더만 export되고, camelCase 보조 파일은 밖으로 나가지 않습니다.
+                      <strong>맨 위의 PascalCase 이름만.</strong> <code>ui/</code> 바로 아래에 있는 PascalCase 파일과,{" "}
+                      <code>index.tsx</code>가 있는 PascalCase 폴더만 export됩니다. camelCase 보조 파일은 밖으로 나가지
+                      않습니다.
                     </span>
                   ),
                 })}

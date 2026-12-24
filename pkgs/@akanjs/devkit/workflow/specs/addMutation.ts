@@ -91,7 +91,8 @@ export const addMutationWorkflowSpec: WorkflowSpec = {
       id: "update-dictionary",
       title: "Update dictionary",
       tool: "updateDictionaryEndpoint",
-      description: "Add the .endpoint() entry with a [en, ko] label, a .desc(), and every .arg() named.",
+      description:
+        "Add the .endpoint() entry: a label and a .desc() in each language of the dictionary, and every .arg() named.",
     },
     {
       id: "add-signal-test",

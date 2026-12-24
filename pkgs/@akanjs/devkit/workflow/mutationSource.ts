@@ -1,5 +1,5 @@
 import { lowerlize } from "akanjs/common";
-import { bilingualLabelForField, titleize } from "./fieldLabel";
+import { bilingualLabelForField, textsIn, titleize } from "./fieldLabel";
 import { moduleComponentName } from "./modulePaths";
 
 export interface MutationCall {
@@ -170,16 +170,16 @@ export class MutationSource {
     ].join("\n");
   }
 
-  dictionaryEntryOf(modelKo?: string) {
+  dictionaryEntryOf(languages: readonly string[], modelKo?: string) {
     const label = bilingualLabelForField(this.spec.mutation);
     const modelLabel = { ...bilingualLabelForField(this.model), ...(modelKo ? { ko: modelKo } : {}) };
-    const pair = (en: string, ko: string) => `[${JSON.stringify(en)}, ${JSON.stringify(ko)}]`;
-    const idPair = pair(`${modelLabel.en} ID`, `${modelLabel.ko} ID`);
+    const texts = (en: string, ko: string) => textsIn(languages, { en, ko });
+    const idTexts = texts(`${modelLabel.en} ID`, `${modelLabel.ko} ID`);
     return [
-      `${this.spec.mutation}: fn(${pair(label.en, label.ko)})`,
-      `      .desc(${pair(`API to ${label.en.toLowerCase()}`, `${label.ko} API`)})`,
+      `${this.spec.mutation}: fn(${texts(label.en, label.ko)})`,
+      `      .desc(${texts(`API to ${label.en.toLowerCase()}`, `${label.ko} API`)})`,
       "      .arg((t) => ({",
-      `        ${this.idParam}: t(${idPair}).desc(${idPair}),`,
+      `        ${this.idParam}: t(${idTexts}).desc(${idTexts}),`,
       "      })),",
     ].join("\n");
   }

@@ -3,6 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 import { compareImportNames } from "../templates/importOrder";
 import { FileSys } from "../util/fileSys";
+import { lineIndentAt, lineStartAt, spliceText, startsItsLine } from "../workflow/sourceText";
 
 //* Closed-registry scan (no type information); writes only on a real diff, or the watcher loops on its own edits.
 
@@ -366,29 +367,18 @@ export const transformSource = (
   const anchor = importDecls.at(-1) ?? null;
   const namedImportsBySpecifier = collectExistingNamedImports(importDecls);
 
-  const edits: { start: number; end: number; text: string }[] = [];
+  const edits: SourceEdit[] = [];
   const newStatements: string[] = [];
 
   for (const [specifier, names] of namedBySpecifier) {
     const existing = namedImportsBySpecifier.get(specifier);
-    if (existing) {
-      const merged = new Map(existing.names);
-      for (const [name, isType] of names) if (!merged.has(name)) merged.set(name, isType);
-      edits.push({
-        start: existing.decl.getStart(sf),
-        end: existing.decl.getEnd(),
-        text: formatNamedImport(specifier, merged),
-      });
-    } else newStatements.push(formatNamedImport(specifier, names));
+    if (existing) edits.push(...namedImportEdits(sf, existing, names));
+    else newStatements.push(formatNamedImport(specifier, names));
   }
   for (const ns of namespaceImports) newStatements.push(`import * as ${ns.name} from "${ns.specifier}";`);
 
   if (newStatements.length > 0) {
-    // A zero-width insertion at the anchor's boundary would collide with the anchor's own merge edit.
-    const anchorEdit = anchor ? edits.find((edit) => edit.start === anchor.getStart(sf)) : undefined;
-    if (anchorEdit) anchorEdit.text = `${anchorEdit.text}\n${newStatements.join("\n")}`;
-    else if (anchor)
-      edits.push({ start: anchor.getEnd(), end: anchor.getEnd(), text: `\n${newStatements.join("\n")}` });
+    if (anchor) edits.push({ start: anchor.getEnd(), end: anchor.getEnd(), text: `\n${newStatements.join("\n")}` });
     else {
       const prologueEnd = directivePrologueEnd(sf);
       if (prologueEnd >= 0) edits.push({ start: prologueEnd, end: prologueEnd, text: `\n${newStatements.join("\n")}` });
@@ -399,7 +389,7 @@ export const transformSource = (
 
   edits.sort((a, b) => b.start - a.start);
   let out = source;
-  for (const edit of edits) out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
+  for (const edit of edits) out = spliceText(out, edit.start, edit.end, edit.text);
   return out === source ? null : out;
 };
 
@@ -416,7 +406,10 @@ const collectBoundNames = (sf: ts.SourceFile): Set<string> => {
     if (
       (ts.isVariableDeclaration(node) ||
         ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
         ts.isClassDeclaration(node) ||
+        ts.isClassExpression(node) ||
+        ts.isTypeParameterDeclaration(node) ||
         ts.isParameter(node) ||
         ts.isBindingElement(node) ||
         ts.isEnumDeclaration(node) ||
@@ -458,18 +451,35 @@ const collectBareGlobalReferences = (sf: ts.SourceFile): Set<string> => {
 const isReferencePosition = (node: ts.Identifier): boolean => {
   const parent = node.parent;
   if (!parent) return true;
-  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
+  if (isMemberNaming(parent) && parent.name === node) return false;
   if (ts.isQualifiedName(parent) && parent.right === node) return false;
-  if (ts.isPropertyAssignment(parent) && parent.name === node) return false;
-  if (ts.isPropertySignature(parent) && parent.name === node) return false;
   if (ts.isBindingElement(parent) && parent.propertyName === node) return false;
-  if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)) return false;
+  if (ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)) return false;
+  if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isNamespaceExport(parent)) return false;
   return true;
 };
 
+const isMemberNaming = (node: ts.Node) =>
+  ts.isPropertyAccessExpression(node) ||
+  ts.isPropertyAssignment(node) ||
+  ts.isPropertySignature(node) ||
+  ts.isPropertyDeclaration(node) ||
+  ts.isMethodSignature(node) ||
+  ts.isMethodDeclaration(node) ||
+  ts.isAccessor(node) ||
+  ts.isEnumMember(node) ||
+  ts.isNamedTupleMember(node) ||
+  ts.isJsxAttribute(node);
+
 interface ExistingNamedImport {
-  decl: ts.ImportDeclaration;
-  names: Map<string, boolean>;
+  clause: ts.ImportClause;
+  bindings: ts.NamedImports;
+}
+
+interface SourceEdit {
+  start: number;
+  end: number;
+  text: string;
 }
 
 const collectExistingNamedImports = (importDecls: ts.ImportDeclaration[]): Map<string, ExistingNamedImport> => {
@@ -480,16 +490,63 @@ const collectExistingNamedImports = (importDecls: ts.ImportDeclaration[]): Map<s
     if (!clause || !bindings || !ts.isNamedImports(bindings)) continue;
     if (!ts.isStringLiteral(decl.moduleSpecifier)) continue;
     const specifier = decl.moduleSpecifier.text;
-    if (map.has(specifier)) continue;
-    const names = new Map<string, boolean>();
-    for (const el of bindings.elements) names.set(el.name.text, clause.isTypeOnly || el.isTypeOnly);
-    map.set(specifier, { decl, names });
+    if (!map.has(specifier)) map.set(specifier, { clause, bindings });
   }
   return map;
 };
 
+const namedImportEdits = (
+  sf: ts.SourceFile,
+  { clause, bindings }: ExistingNamedImport,
+  names: Map<string, boolean>,
+): SourceEdit[] => {
+  const { elements } = bindings;
+  const staysTypeOnly = clause.isTypeOnly && [...names.values()].every(Boolean);
+  const added = sortedImportNames(names).map(([name, isType]) => ({
+    name,
+    text: isType && !staysTypeOnly ? `type ${name}` : name,
+  }));
+  const inserted = (at: number, text: string): SourceEdit => ({ start: at, end: at, text });
+  const edits: SourceEdit[] = [];
+  //* Before the names: of two insertions at one place, the later one ends up in front.
+  if (clause.isTypeOnly && !staysTypeOnly) {
+    edits.push({ start: clause.getStart(sf), end: bindings.getStart(sf), text: "" });
+    for (const element of elements) edits.push(inserted(element.getStart(sf), "type "));
+  }
+
+  const last = elements.at(-1);
+  if (!last)
+    return [
+      ...edits,
+      { start: bindings.getStart(sf), end: bindings.getEnd(), text: `{ ${added.map(({ text }) => text).join(", ")} }` },
+    ];
+  const trailing: string[] = [];
+  const leading = new Map<ts.ImportSpecifier, string[]>();
+  for (const { name, text } of added) {
+    const next = elements.find((element) => compareImportNames((element.propertyName ?? element.name).text, name) > 0);
+    if (next) leading.set(next, [...(leading.get(next) ?? []), text]);
+    else trailing.push(text);
+  }
+  for (const [element, texts] of leading) {
+    const at = ts.getLeadingCommentRanges(sf.text, element.getFullStart())?.[0]?.pos ?? element.getStart(sf);
+    const separator = startsItsLine(sf.text, at) ? `,\n${lineIndentAt(sf.text, at)}` : ", ";
+    edits.push(inserted(at, texts.map((text) => `${text}${separator}`).join("")));
+  }
+  if (!trailing.length) return edits;
+  const brace = bindings.getEnd() - 1;
+  if (!startsItsLine(sf.text, brace) || lineStartAt(sf.text, brace) < last.getEnd())
+    return [...edits, inserted(last.getEnd(), `, ${trailing.join(", ")}`)];
+  if (!elements.hasTrailingComma) edits.push(inserted(last.getEnd(), ","));
+  const indent = lineIndentAt(sf.text, last.getStart(sf));
+  edits.push(inserted(lineStartAt(sf.text, brace), trailing.map((text) => `${indent}${text},\n`).join("")));
+  return edits;
+};
+
+const sortedImportNames = (names: Map<string, boolean>) =>
+  [...names.entries()].sort((a, b) => compareImportNames(a[0], b[0]));
+
 const formatNamedImport = (specifier: string, names: Map<string, boolean>): string => {
-  const entries = [...names.entries()].sort((a, b) => compareImportNames(a[0], b[0]));
+  const entries = sortedImportNames(names);
   if (entries.every(([, isType]) => isType))
     return `import type { ${entries.map(([name]) => name).join(", ")} } from "${specifier}";`;
   const parts = entries.map(([name, isType]) => (isType ? `type ${name}` : name));

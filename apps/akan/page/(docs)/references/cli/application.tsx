@@ -464,8 +464,8 @@ export default page()
             type: "String",
             required: "yes",
             desc: l.trans({
-              en: "App name. It is lowercased, and spaces become hyphens.",
-              ko: "앱 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다.",
+              en: "App name in letters, digits and hyphens. It is lowercased, and spaces become hyphens.",
+              ko: "영문자, 숫자, 하이픈으로 된 앱 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다.",
             }),
           },
         ],
@@ -477,6 +477,15 @@ export default page()
             desc: l.trans({
               en: "Start the dev server and open the browser once the app is created.",
               ko: "앱을 만든 직후 개발 서버를 띄우고 브라우저를 엽니다.",
+            }),
+          },
+        ],
+        notes: [
+          {
+            name: l.trans({ en: "own module", ko: "앱의 모듈" }),
+            desc: l.trans({
+              en: "The app's own service module drops the hyphens: `my-blog` gets `lib/_myBlog/`.",
+              ko: "앱 자신의 서비스 모듈 이름에서는 하이픈이 빠집니다. `my-blog`이면 `lib/_myBlog/`입니다.",
             }),
           },
         ],

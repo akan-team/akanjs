@@ -7,6 +7,8 @@ export * from "./keyRename";
 export * from "./moduleIndex";
 export * from "./mutationScaffold";
 export * from "./mutationSource";
+export * from "./dictionaryLanguages";
+export * from "./newName";
 export * from "./plainName";
 export * from "./plan";
 export * from "./render";

@@ -983,8 +983,8 @@ describe("ContextRunner", () => {
       workspace,
       "plan_workflow",
       {
-        workflow: "add-field",
-        inputs: { app: "demo", module: "task", field: "priority", type: "String" },
+        workflow: "add-slice",
+        inputs: { app: "demo", module: "task", slice: "inParty" },
       },
       { mode: "plan" },
     )) as { planPath: string };

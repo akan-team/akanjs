@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
+import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
-import { createCallRecorder, createTempModule, tempRoots } from "@akanjs/devkit/test/testHelpers";
+import {
+  createCallRecorder,
+  createTempApp,
+  createTempLib,
+  createTempModule,
+  tempRoots,
+  writeText,
+} from "@akanjs/devkit/test/testHelpers";
+import { LibraryRunner } from "../library/library.runner";
+import { ScalarRunner } from "../scalar/scalar.runner";
 import { ModuleRunner } from "./module.runner";
 import { ModuleScript } from "./module.script";
 
@@ -103,6 +113,34 @@ describe("ModuleRunner", () => {
     expect(await app.readFile("lib/srv.ts")).toContain("ServiceModel.from(LocalBuildService)");
   });
 
+  test("writes the dictionary of a new module, service or scalar in the app's languages", async () => {
+    const { root, app, module } = track(await createTempModule("memo"));
+    const i18n = { defaultLocale: "ja", locales: ["ja", "ko"] };
+    await writeText(path.join(root, "apps/demo/akan.config.ts"), `export default ${JSON.stringify({ i18n })};\n`);
+    const runner = new ModuleRunner();
+
+    const { dictionary } = await runner.createModuleTemplate(module);
+    const service = await runner.createService(ModuleExecutor.from(app, "_mail"));
+    const scalar = await new ScalarRunner().applyScalarTemplate(app, "geoPoint");
+
+    expect(dictionary.content).toContain('modelDictionary(["ja", "ko"])');
+    expect(dictionary.content).toContain('name: t(["Name", "이름"]).desc(["Name", "이름"]),');
+    expect(service.dictionary?.content).toContain('serviceDictionary(["ja", "ko"])');
+    expect(scalar.dictionary.content).toContain('scalarDictionary(["ja", "ko"])');
+  });
+
+  test("a library's new module takes the languages of the library's own dictionary", async () => {
+    const { root, lib } = track(await createTempLib("payment"));
+    await new LibraryRunner().createLibrary("payment", lib.workspace);
+    const own = path.join(root, "libs/payment/lib/_payment/payment.dictionary.ts");
+    await writeText(own, (await Bun.file(own).text()).replace('["en", "ko"]', '["en"]'));
+
+    const { dictionary } = await new ModuleRunner().createModuleTemplate(ModuleExecutor.from(lib, "invoice"));
+
+    expect(dictionary.content).toContain('modelDictionary(["en"])');
+    expect(dictionary.content).toContain('name: t(["Name"]).desc(["Name"]),');
+  });
+
   test("creates individual component templates through the parent system", async () => {
     const { module } = track(await createTempModule("comment"));
     const runner = new ModuleRunner();
@@ -116,15 +154,19 @@ describe("ModuleRunner", () => {
 });
 
 describe("ModuleScript", () => {
+  const fakeSys = (recorder: ReturnType<typeof createCallRecorder>) => ({
+    type: "app",
+    name: "demo",
+    cwdPath: "/nowhere/apps/demo",
+    workspace: {},
+    exists: async () => false,
+    scan: async () => recorder.record("scan"),
+  });
+
   test("creates module template, optionally creates crud page, and scans system", async () => {
     const script = CommandContainer.get(ModuleScript);
     const recorder = createCallRecorder();
-    const sys = {
-      type: "app",
-      name: "demo",
-      workspace: {},
-      scan: async () => recorder.record("scan"),
-    };
+    const sys = fakeSys(recorder);
     script.moduleRunner.createModuleTemplate = async (module) => {
       recorder.record("createModuleTemplate", module.name);
       return {} as never;
@@ -147,12 +189,7 @@ describe("ModuleScript", () => {
   test("creates service module and scans system", async () => {
     const script = CommandContainer.get(ModuleScript);
     const recorder = createCallRecorder();
-    const sys = {
-      type: "app",
-      name: "demo",
-      workspace: {},
-      scan: async () => recorder.record("scan"),
-    };
+    const sys = fakeSys(recorder);
     script.moduleRunner.createService = async (module, options) => {
       recorder.record("createService", module.name, options);
       return {} as never;
@@ -169,7 +206,7 @@ describe("ModuleScript", () => {
   test("refuses a module or service name that is not one plain path segment before writing", async () => {
     const script = CommandContainer.get(ModuleScript);
     const recorder = createCallRecorder();
-    const sys = { type: "app", name: "demo", workspace: {}, scan: async () => recorder.record("scan") };
+    const sys = fakeSys(recorder);
     script.moduleRunner.createModuleTemplate = async (module) => {
       recorder.record("createModuleTemplate", module.name);
       return {} as never;
@@ -181,7 +218,7 @@ describe("ModuleScript", () => {
 
     for (const name of ["..", "../x", "a/b", "/tmp/x", ""]) {
       await expect(script.createModuleTemplate(sys as never, name)).rejects.toThrow(
-        `${JSON.stringify(name)} is no module name; use letters, digits, - and _, starting with a letter`,
+        `${JSON.stringify(name)} is no module name: it becomes part of file, class and variable names`,
       );
       await expect(script.createService(sys as never, name)).rejects.toThrow(
         `${JSON.stringify(name)} is no service name`,
@@ -189,5 +226,31 @@ describe("ModuleScript", () => {
     }
 
     expect(recorder.names()).toEqual([]);
+  });
+
+  test("refuses a name that is no camelCase identifier or is taken, and writes nothing", async () => {
+    const { root, app } = track(await createTempApp("demo"));
+    const script = CommandContainer.get(ModuleScript);
+    await script.createModuleTemplate(app, "memo");
+    await script.createService(app, "mail");
+    const filesOf = async () => (await Array.fromAsync(new Bun.Glob("**").scan({ cwd: root, dot: true }))).sort();
+    const before = await filesOf();
+
+    for (const [name, reason] of [
+      ["user-profile", "Use userProfile"],
+      ["user_profile", "Use userProfile"],
+      ["class", "reserved word"],
+      ["base", "the generated files already use"],
+    ] as const) {
+      await expect(script.createModuleTemplate(app, name)).rejects.toThrow(reason);
+      await expect(script.createService(app, name)).rejects.toThrow(reason);
+    }
+
+    await expect(script.createModuleTemplate(app, "mail")).rejects.toThrow("is the name of apps/demo/lib/_mail");
+    await expect(script.createService(app, "memo")).rejects.toThrow("is the name of apps/demo/lib/memo");
+    await expect(script.createModuleTemplate(app, "meMo")).rejects.toThrow("is the name of apps/demo/lib/memo");
+
+    expect(await filesOf()).toEqual(before);
+    expect((await script.createModuleTemplate(app, "memo")).status).toBe("passed");
   });
 });

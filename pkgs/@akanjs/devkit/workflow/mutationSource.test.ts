@@ -93,7 +93,7 @@ describe("MutationSource", () => {
   });
 
   test("names the model's id in the dictionary with the model's own Korean label", () => {
-    expect(sourceOf().dictionaryEntryOf("할 일")).toContain(
+    expect(sourceOf().dictionaryEntryOf(["en", "ko"], "할 일")).toContain(
       'taskId: t(["Task ID", "할 일 ID"]).desc(["Task ID", "할 일 ID"]),',
     );
   });

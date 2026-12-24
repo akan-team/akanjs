@@ -5,12 +5,17 @@ import {
   ensureImportDeclaration,
   ensureNamedImport,
   hasClassMethod,
+  hasConstantInputField,
   hasDictionaryEndpointEntry,
+  hasDictionaryModelField,
   hasSignalFactoryEntry,
   hasSourceParseErrors,
   insertClassMethod,
   insertDictionaryEndpointEntry,
   insertDictionaryEnum,
+  insertDictionaryModelField,
+  insertIntoObject,
+  insertLightProjectionField,
   insertSignalFactoryEntry,
   inspectDictionaryStructure,
 } from "./source";
@@ -303,6 +308,107 @@ export const dictionary = modelDictionary(["en", "ko"])
     expect(
       insertDictionaryEnum("export const dictionary = modelDictionary([", "TaskPriority", "taskPriority", ["low"]),
     ).toBeNull();
+  });
+});
+
+describe("a field added to an object that is not one property a line", () => {
+  const inputOf = (object: string) =>
+    `export class TaskInput extends via((field) => (${object})) {}\nexport class Next {}\n`;
+  const withDue = (object: string) => insertIntoObject(inputOf(object), "TaskInput", "due: field(Date),");
+
+  test.each([
+    ["on one line", "{ name: field(String) }", "{ name: field(String), due: field(Date) }"],
+    ["on one line with a comma", "{ name: field(String), }", "{ name: field(String), due: field(Date), }"],
+    ["with no comma at the end", "{\n  name: field(String)\n}", "{\n  name: field(String),\n  due: field(Date),\n}"],
+    ["closed on its last line", "{\n  name: field(String) }", "{\n  name: field(String), due: field(Date) }"],
+    [
+      "with a comment behind the last field",
+      "{\n  tags: field([String], {\n    default: [],\n  }), // free text\n}",
+      "{\n  tags: field([String], {\n    default: [],\n  }), // free text\n  due: field(Date),\n}",
+    ],
+    ["holding a spread alone", "{ ...dated }", "{ ...dated, due: field(Date) }"],
+    [
+      "ending in a spread",
+      "{\n  name: field(String),\n  ...dated,\n}",
+      "{\n  name: field(String),\n  ...dated,\n  due: field(Date),\n}",
+    ],
+  ])("%s", (_, before, after) => {
+    const next = withDue(before);
+    expect(next).toBe(inputOf(after));
+    expect(hasConstantInputField(next ?? "", "TaskInput", "due")).toBe(true);
+  });
+
+  test("takes its place in the order there too", () => {
+    expect(
+      insertIntoObject(inputOf("{ name: field(String), status: field(String) }"), "TaskInput", "title: field(String),"),
+    ).toBe(inputOf("{ name: field(String), title: field(String), status: field(String) }"));
+  });
+
+  test("in a dictionary and in a signal", () => {
+    const dictionary = `export const dictionary = modelDictionary(["en", "ko"]).model<Task>((t) => ({ name: t(["Name", "이름"]) })).error({});\n`;
+    const next = insertDictionaryModelField(dictionary, "Task", "due");
+    expect(next).toContain(
+      `({ name: t(["Name", "이름"]), due: t(["Due", "마감일"]).desc(["Enter due.", "마감일 값을 입력합니다."]) }))`,
+    );
+    expect(hasDictionaryModelField(next ?? "", "Task", "due")).toBe(true);
+    expect(
+      insertSignalFactoryEntry(
+        `export class TaskSlice extends slice(srv.task, { guards: {} }, (init) => ({ inPublic: init() })) {}\n`,
+        "TaskSlice",
+        "inParty",
+        "inParty: init(),",
+        { mode: "positional", name: "init" },
+      ),
+    ).toContain("({ inPublic: init(), inParty: init() }))");
+  });
+});
+
+describe("insertLightProjectionField", () => {
+  const lightOf = (projection: string) =>
+    `export class LightTask extends via(TaskObject, ${projection}, (resolve) => ({})) {}\n`;
+
+  test.each([
+    ["none", "[] as const", '["due"] as const'],
+    ["one line", '["name"] as const', '["name", "due"] as const'],
+    ["a spread", '[...base, "name"] as const', '[...base, "name", "due"] as const'],
+    ["a spread at the end", '["name", ...base]', '["name", ...base, "due"]'],
+    [
+      "a line each, with a comment",
+      '[\n  "name", // shown first\n  "status",\n] as const',
+      '[\n  "name", // shown first\n  "status",\n  "due",\n] as const',
+    ],
+  ])("adds the field behind what is there: %s", (_, before, after) => {
+    expect(insertLightProjectionField(lightOf(before), "Task", "due")).toBe(lightOf(after));
+  });
+});
+
+describe("the languages of a dictionary", () => {
+  const dictionaryOf = (languages: string) =>
+    `export const dictionary = modelDictionary(${languages})\n  .model<Task>((t) => ({}))\n  .error({});\n`;
+
+  test.each([
+    ['["en"]', 't(["Due"]).desc(["Enter due."])', 'low: t(["Low"])'],
+    ['["ko", "en"]', 't(["마감일", "Due"]).desc(["마감일 값을 입력합니다.", "Enter due."])', 'low: t(["Low", "Low"])'],
+    [
+      '["en", "ko", "ja"]',
+      't(["Due", "마감일", "Due"]).desc(["Enter due.", "마감일 값을 입력합니다.", "Enter due."])',
+      'low: t(["Low", "Low", "Low"])',
+    ],
+  ])("%s gets one text each", (languages, field, value) => {
+    expect(insertDictionaryModelField(dictionaryOf(languages), "Task", "due")).toContain(`due: ${field},`);
+    expect(insertDictionaryEnum(dictionaryOf(languages), "TaskLevel", "taskLevel", ["low"])).toContain(`${value},`);
+  });
+
+  test("a value that is no identifier is a quoted key", () => {
+    const next = insertDictionaryEnum(dictionaryOf('["en"]'), "TaskState", "taskState", [
+      "in-progress",
+      "2d",
+      "default",
+    ]);
+    expect(hasSourceParseErrors(next ?? "", "task.dictionary.ts")).toBe(false);
+    expect(next).toContain(
+      '    "in-progress": t(["In Progress"]),\n    "2d": t(["2d"]),\n    default: t(["Default"]),\n',
+    );
   });
 });
 

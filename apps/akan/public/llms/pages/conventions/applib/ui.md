@@ -132,7 +132,7 @@ How to use it
 
 - ui/swipeCard.util.ts — Not in the barrel. `SwipeCard.tsx` imports it as `./swipeCard.util`.
 
-**Top-level PascalCase names only.** A file or folder directly under `ui/` with a PascalCase name is exported; a camelCase sidecar stays private.
+**Top-level PascalCase names only.** A file or folder directly under `ui/` with a PascalCase name is exported, a folder once it has an `index.tsx`; a camelCase sidecar stays private.
 
 **Never edit `ui/index.ts`.** Add or rename the component file; `akan start` updates the barrel on save, and `akan sync` does it otherwise.
 

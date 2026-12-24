@@ -90,13 +90,13 @@ Where `libs/` sits next to `apps/` and `pkgs/`.
 
 Create a new shared library in `libs/<lib-name>/` for code several apps reuse. It starts with the standard folders and one empty service module, then runs `sync-library`.
 
-- lib-name (String, required): Library name. It is lowercased and spaces become `-`; asked for if left out.
+- lib-name (String, required): Library name. It is lowercased and spaces are removed; asked for if left out.
 
 - what it creates: Config files, plus the `env/`, `lib/`, `common/`, `srvkit/`, `webkit/` and `ui/` folders.
 
 - sample module: `lib/_<lib-name>/` is an empty service module: dictionary, service, signal and store.
 
-- one word: Use one lowercase word. A hyphen lands in the sample module's class names and breaks them.
+- one word: Letters and digits only, since each app that uses it declares a variable of that name; `my-lib` is refused.
 
 - importing: Apps import it as `@libs/<lib-name>/client` or `@libs/<lib-name>/server`; no config to add.
 

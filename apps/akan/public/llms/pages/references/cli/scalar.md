@@ -40,7 +40,7 @@ File
 
   - <scalar>.constant.ts: The class with the fields, starting with one placeholder `field: field(String)`.
 
-  - <scalar>.dictionary.ts: English and Korean labels, written with `scalarDictionary`.
+  - <scalar>.dictionary.ts: Labels in the app's languages, written with `scalarDictionary`.
 
   - <scalar>.document.ts: The server-side class, one line: `by(cnst.<Scalar>)`.
 
