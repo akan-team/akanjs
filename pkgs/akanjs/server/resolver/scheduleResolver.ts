@@ -101,7 +101,11 @@ export class ScheduleResolver {
             key,
             internalInfo.signalOption.scheduleCron,
             ScheduleResolver.#traced(key, internalInfo, internalInfo.execFn.bind(internal)),
-            { lock: internalInfo.signalOption.lock, wake: InternalInfo.wakeFor(internalInfo, internal) },
+            {
+              lock: internalInfo.signalOption.lock,
+              wake: InternalInfo.wakeFor(internalInfo, internal),
+              timeZone: internalInfo.signalOption.timeZone,
+            },
           );
           break;
       }

@@ -8,7 +8,7 @@ export interface ErrorReportContext {
   source: ErrorReportSource;
   /** The request id `x-request-id` names; for a browser report, the id of the page view it came from. */
   traceId: string | null;
-  /** `<type>:<key>` of the endpoint that answered 5xx. */
+  /** `<type>:<key>` of the endpoint that answered 5xx, `internal:<key>` of the job that failed. */
   endpoint: string | null;
   /** The route pattern, such as `/:lang/orders/:orderId`, never the URL with its values. */
   routeId: string | null;

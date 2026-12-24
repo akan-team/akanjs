@@ -20,13 +20,19 @@ export interface AkanCronJob {
  */
 export type CronWake = false | (() => Promise<Date | null> | Date | null);
 
+interface WakingCron {
+  cron: string;
+  zone: Bun.CronOptions;
+  wake?: CronWake;
+}
+
 export interface ScheduleAdaptor {
   getCron(key: string): AkanCronJob | undefined;
   registerCron(
     key: string,
     cronStr: string,
     callback: () => Promise<void>,
-    option?: { lock?: boolean; wake?: CronWake },
+    option?: { lock?: boolean; wake?: CronWake; timeZone?: string },
   ): AkanCronJob;
   unregisterCron(key: string): void;
   getInterval(key: string): NodeJS.Timeout | undefined;
@@ -71,7 +77,7 @@ export class Scheduler
   readonly lockMap = new Map<string, boolean>();
   readonly #overdue = new Set<string>();
   readonly cronMap = new Map<string, AkanCronJob>();
-  readonly #wakes = new Map<string, { cron: string; wake?: CronWake }>();
+  readonly #wakes = new Map<string, WakingCron>();
   #unwatchWake: (() => void) | null = null;
   #destroyed = false;
   readonly intervalMap = new Map<string, NodeJS.Timeout>();
@@ -85,11 +91,12 @@ export class Scheduler
     key: string,
     cronStr: string,
     callback: () => Promise<void>,
-    { lock = true, wake }: { lock?: boolean; wake?: CronWake } = {},
+    { lock = true, wake, timeZone }: { lock?: boolean; wake?: CronWake; timeZone?: string } = {},
   ) {
+    const zone = { tz: timeZone };
     // Bun.cron schedules the next fire only after the callback settles, so `lock: false` cannot be honoured.
     if (!lock) this.logger.warn(`Schedule ${key} requested lock:false, but Bun.cron never overlaps a job`);
-    const cron = Bun.cron(cronStr, async () => {
+    const onTick = async () => {
       if (this.lockMap.get(key) && lock) {
         this.logger.warn(`Schedule ${key} is locked, skipped`);
         return;
@@ -99,7 +106,7 @@ export class Scheduler
         // Bun.cron fires on minute boundaries, so rounding names the same tick on instances whose clocks disagree.
         const tick = Math.round(Date.now() / Scheduler.#minuteMs) * Scheduler.#minuteMs;
         const expiresAt = tick + 10 * Scheduler.#minuteMs;
-        const nextTick = Bun.cron.parse(cronStr, new Date(tick))?.getTime() ?? null;
+        const nextTick = Bun.cron.parse(cronStr, new Date(tick), zone)?.getTime() ?? null;
         const until = Math.min(expiresAt, nextTick ?? expiresAt) - Scheduler.#retryMs;
         //? An owner of its own: this process is refused a tick it already ran, as a clock set back asks for twice.
         const owner = `${this.#owner}-${Bun.randomUUIDv7()}`;
@@ -116,9 +123,10 @@ export class Scheduler
       } finally {
         this.lockMap.delete(key);
       }
-    });
+    };
+    const cron = Bun.cron(cronStr, onTick, zone);
     this.cronMap.set(key, cron);
-    this.#wakes.set(key, { cron: cronStr, wake });
+    this.#wakes.set(key, { cron: cronStr, zone, wake });
     this.#unwatchWake ??= ServerWake.watch(() => this.nextWakeAt());
     return cron;
   }
@@ -130,11 +138,11 @@ export class Scheduler
     this.lockMap.delete(key);
   }
   async nextWakeAt(): Promise<number | null> {
-    const times = await Promise.all([...this.#wakes].map(([key, job]) => this.#wakeOf(key, job.cron, job.wake)));
+    const times = await Promise.all([...this.#wakes].map(([key, job]) => this.#wakeOf(key, job)));
     const known = times.filter((time): time is number => time !== null);
     return known.length ? Math.min(...known) : null;
   }
-  async #wakeOf(key: string, cron: string, wake?: CronWake): Promise<number | null> {
+  async #wakeOf(key: string, { cron, zone, wake }: WakingCron): Promise<number | null> {
     if (wake === false) return null;
     let after = Date.now();
     if (wake) {
@@ -147,7 +155,7 @@ export class Scheduler
         this.logger.warn(`Schedule ${key} could not name its next run, so its next tick stands in: ${e}`);
       }
     }
-    return Bun.cron.parse(cron, new Date(after))?.getTime() ?? null;
+    return Bun.cron.parse(cron, new Date(after), zone)?.getTime() ?? null;
   }
   getInterval(key: string) {
     return this.intervalMap.get(key);

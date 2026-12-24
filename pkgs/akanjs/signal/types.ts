@@ -70,6 +70,8 @@ interface TimerOption {
    * the job next has work (`null` for none), and the app is started for the first tick at or after it.
    */
   wake?: false | ((this: any) => Promise<Date | null> | Date | null);
+  /** The IANA zone a `cron` runs in (`Asia/Seoul`); unset, the server's. */
+  timeZone?: string;
   enabled?: InternalEnabled;
 }
 
@@ -101,7 +103,8 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
   serverMode?: "federation" | "batch" | "all";
   /**
    * Milliseconds; the server rejects with `base.error.gatewayTimeout` and the client sizes its request budget from
-   * it. Losing the race does not stop the handler, which runs to completion with nobody holding its result.
+   * it. An internal's run fails with `jobTimeout`: its lease is let go, a queue job spends the attempt, and the next run
+   * starts. Neither stops the handler, which runs to completion, beside that next run if need be.
    */
   timeout?: number;
   /**

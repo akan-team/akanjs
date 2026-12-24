@@ -3863,6 +3863,20 @@ describe("SignalResolver declaration contracts", () => {
     expect(await (wakes.whenDue as () => unknown)()).toBe(dueAt);
   });
 
+  test("hands a cron's time zone to the scheduler", () => {
+    class ZonedInternal extends internal(serverResolverTestServiceModel, (builder) => ({
+      settle: builder.cron("0 0 * * *", { timeZone: "Asia/Seoul" }).exec(() => undefined),
+    })) {}
+    const internalInstance = Object.assign(new ZonedInternal(), {
+      schedule: makeFakeSchedule(),
+      queue: makeFakeQueue(),
+    });
+
+    SignalResolver.resolveSchedule(ZonedInternal, internalInstance as unknown as Internal, "all");
+
+    expect(internalInstance.schedule.calls[0]?.args[3]).toMatchObject({ timeZone: "Asia/Seoul" });
+  });
+
   test("calls process workers with the declared msg args, then the job", async () => {
     resetResolverOrder();
     const execArgs: unknown[][] = [];

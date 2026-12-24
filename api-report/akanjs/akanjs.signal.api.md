@@ -2995,6 +2995,7 @@ interface TimerOption {
     operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
     lock?: boolean;
     wake?: ((this: any) => Date | Promise<Date | null> | null) | false;
+    timeZone?: string;
     enabled?: InternalEnabled;
 }
 
