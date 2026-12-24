@@ -627,13 +627,13 @@ return await users.updateUser(user.id, { nickname: "checked" });`}
                   en: (
                     <span>
                       <strong>Services and adaptors still start.</strong> Each <code>onInit</code> runs, so the console
-                      opens the same connections the app does.
+                      opens the same connections the app does. <code>onServe</code> does not run.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>서비스와 어댑터는 그대로 시작합니다.</strong> 각 <code>onInit</code>이 실행되므로, 콘솔도
-                      앱과 같은 연결을 엽니다.
+                      앱과 같은 연결을 엽니다. <code>onServe</code>는 실행되지 않습니다.
                     </span>
                   ),
                 })}

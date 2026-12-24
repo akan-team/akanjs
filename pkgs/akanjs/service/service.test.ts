@@ -370,6 +370,9 @@ describe("adapt and serve factories", () => {
       override async onInit() {
         calls.push("parentOne:init");
       }
+      override async onServe() {
+        calls.push("parentOne:serve");
+      }
       override async onDestroy() {
         calls.push("parentOne:destroy");
       }
@@ -393,6 +396,9 @@ describe("adapt and serve factories", () => {
       override async onInit() {
         calls.push("child:init");
       }
+      override onServe() {
+        calls.push("child:serve");
+      }
       override async onDestroy() {
         calls.push("child:destroy");
       }
@@ -410,9 +416,18 @@ describe("adapt and serve factories", () => {
     expect(child.childMethod()).toBe("parent-one");
 
     await child._libsOnInit();
+    await child._libsOnServe();
     await child._libsOnDestroy();
 
-    expect(calls).toEqual(["parentOne:init", "parentTwo:init", "child:init", "parentOne:destroy", "child:destroy"]);
+    expect(calls).toEqual([
+      "parentOne:init",
+      "parentTwo:init",
+      "child:init",
+      "parentOne:serve",
+      "child:serve",
+      "parentOne:destroy",
+      "child:destroy",
+    ]);
   });
 
   test("resolves a thunk enabled option once, on first read", () => {

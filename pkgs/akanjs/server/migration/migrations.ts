@@ -28,7 +28,7 @@ export class Migrations {
     });
   }
 
-  /** Boots `server` with no listener or schedule, runs one action, and prints its result last. Returns the exit code. */
+  /** Runs one action on `server`, which it opens and stops itself, and prints its result last. Returns the exit code. */
   async command(server: AkanServer, argv: string[], invokedAs?: string) {
     let json = MigrationCommand.jsonOf(argv);
     let action: MigrationAction | null = null;
@@ -43,8 +43,15 @@ export class Migrations {
     return await MigrationCommand.print(result, json);
   }
 
+  //* An action that runs no script needs no service, and it runs beside the server that serves the app.
+  static async #open(server: AkanServer, action: MigrationAction) {
+    if (action === "list") return await server.openDatabase();
+    if (action === "indexes" || action === "prune-indexes") return await server.openDatabase({ models: true });
+    return await server.start({ listen: false, web: false, schedules: false });
+  }
+
   async #run(server: AkanServer, args: MigrationArgs) {
-    await server.start({ listen: false, web: false, schedules: false });
+    await Migrations.#open(server, args.action);
     try {
       return await MigrationCommand.run(this.runner(server), args);
     } finally {

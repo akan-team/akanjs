@@ -66,7 +66,12 @@ const sections: Section[] = [
         show: { kind: "signature" },
         note: "A class extending `adapt(name)` has `this.logger`; the server awaits its `onInit()` before the app serves and its `onDestroy()` when it stops.",
       },
-      { name: "serve", from: "akanjs/service", show: { kind: "signature" } },
+      {
+        name: "serve",
+        from: "akanjs/service",
+        show: { kind: "signature" },
+        note: "Every process that starts the app runs `onInit()`, an `ops` command, a console and a script included, so it holds wiring and caches. `onServe()` runs only in a process that serves, before its port opens or its schedules run: take over what a stopped server left open there.",
+      },
       { name: "ServiceOptions", file: "service/serve.ts", show: { kind: "props" } },
     ],
   },

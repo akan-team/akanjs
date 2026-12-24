@@ -312,6 +312,24 @@ export class AkanServer {
     return await this.#initialize(option, false);
   }
 
+  /**
+   * Opens the database alone, for a command that only reads it beside the server that serves the app: no service and
+   * no adaptor of the app starts, so `get` answers for the database. `models` opens each model's store as well.
+   */
+  async openDatabase(option: { models?: boolean } = {}) {
+    assertStopped(this.status);
+    this.status = "initializing";
+    const open = async () => {
+      await this.#di.initializeDatabase(option).catch((error: unknown) => {
+        this.status = "stopped";
+        throw error;
+      });
+      this.status = "initialized";
+    };
+    await this.#start.unwound(() => this.#start.stoppedDuring(open));
+    return this;
+  }
+
   async #initialize(option: { routes?: boolean; web?: AkanWebOption }, listensBeforeWeb: boolean) {
     assertStopped(this.status);
     ServerConfig.assertPrefixClearsBasePaths(this.prefix);
@@ -422,6 +440,7 @@ export class AkanServer {
     OtlpExporter.install();
     if (await this.#start.stoppedDuring(() => this.#logging.startTransport(listen ? this.#webRouter : null)))
       return this;
+    if ((listen || this.#schedules) && (await this.#start.stoppedDuring(() => this.#di.serveAll()))) return this;
     if (listen) this.#logging.startFileLogging(this.serverMode);
     const bound = listen ? this.#listener.listen(listen, this.#webRouter, this.#webHold?.hold ?? null) : null;
     this.status = "running";

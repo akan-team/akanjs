@@ -19,10 +19,12 @@ import type {
 
 type ServiceMixinOmitKey =
   | "onInit"
+  | "onServe"
   | "onDestroy"
   | "transaction"
   | "afterCommit"
   | "_libsOnInit"
+  | "_libsOnServe"
   | "_libsOnDestroy"
   | "_preCreate"
   | "_postCreate"

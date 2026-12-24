@@ -31,7 +31,7 @@ interface ServiceSource {
 
 export class MutationScaffold {
   static readonly #documentMethods = new Set(["isModified", "refresh", "remove", "save", "set", "toJSON", "toObject"]);
-  static readonly #serviceMethods = new Set(["afterCommit", "logger", "onDestroy", "onInit", "transaction"]);
+  static readonly #serviceMethods = new Set(["afterCommit", "logger", "onDestroy", "onInit", "onServe", "transaction"]);
   static readonly #callPattern = /^_?([a-z][A-Za-z0-9]*)\.([A-Za-z_$][\w$]*)$/;
   readonly #sys: Sys;
   readonly #catalog: GuardCatalog;
