@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { RouteHead } from "../../client/route/RouteHead";
 import { ViewportMeta } from "../../client/viewportMeta";
 import { webManifestHref } from "../../client/webManifest";
+import { routeParts } from "../../common/routeConvention";
 import type { RouteHeadSnapshots } from "./rscPatchPlanner";
 import { AkanRouteHeadReference } from "./rscSegmentOutletReference";
 
@@ -89,17 +90,18 @@ export class RscDocumentHead {
         </>
       );
     }
-    const head = routeHead.node ?? this.renderDefaultHead();
+    const head = routeHead.node;
     return (
       <>
         {RouteHead.mergeNodes([
           themeColors.map((node, idx) => <meta key={`theme-color:${idx}`} {...node.attrs} />),
           manifestLink,
+          RouteHead.lacksTitle(routeHead) ? this.renderDefaultHead() : null,
           head,
           noindex ? RouteHead.noindexOver(head) : null,
           tags,
         ])}
-        {this.#renderLocaleAlternates(url)}
+        {noindex ? null : this.#renderLocaleAlternates(url, routeHead)}
       </>
     );
   }
@@ -116,23 +118,25 @@ export class RscDocumentHead {
     });
   }
 
+  //? `x-default` is the address without a locale: `"always"` sends it on by the visitor's language, and `"as-needed"`
+  //? serves the default locale there.
   getLocaleAlternateLanguages(url: URL): Record<string, string> {
-    const languages: Record<string, string> = {};
+    const i18n = this.#i18n;
     const publicUrl = RscDocumentHead.#getPublicRequestUrl(url);
-    for (const lang of this.#i18n.locales) {
+    const { path } = LocalePath.split(`/${routeParts(publicUrl.pathname).join("/")}`, i18n);
+    const hrefAt = (pathname: string) => {
       const alternateUrl = new URL(publicUrl);
-      alternateUrl.pathname = RscDocumentHead.#replaceLocalePathSegment(publicUrl.pathname, lang, this.#i18n);
-      languages[lang] = alternateUrl.href;
-    }
-    const xDefaultUrl = new URL(publicUrl);
-    xDefaultUrl.pathname = "/";
-    xDefaultUrl.search = "";
-    xDefaultUrl.hash = "";
-    languages["x-default"] = xDefaultUrl.href;
-    return languages;
+      alternateUrl.pathname = pathname;
+      return alternateUrl.href;
+    };
+    return {
+      ...Object.fromEntries(i18n.locales.map((lang) => [lang, hrefAt(LocalePath.join(lang, path, i18n))])),
+      "x-default": hrefAt(path),
+    };
   }
 
-  #renderLocaleAlternates(url: URL): ReactNode {
+  #renderLocaleAlternates(url: URL, head: ResolvedHead): ReactNode {
+    if (RouteHead.namesAlternates(head)) return null;
     return Object.entries(this.getLocaleAlternateLanguages(url)).map(([lang, href]) => (
       <link key={`alternate:${lang}`} rel="alternate" hrefLang={lang} href={href} />
     ));
@@ -169,10 +173,5 @@ export class RscDocumentHead {
       publicUrl.pathname = `/${[parts[0], ...parts.slice(2)].filter(Boolean).join("/")}`;
     }
     return publicUrl;
-  }
-
-  static #replaceLocalePathSegment(pathname: string, lang: string, i18n: AkanI18nConfig): string {
-    const parts = pathname.split("/").filter(Boolean);
-    return LocalePath.join(lang, `/${parts.slice(1).join("/")}`, i18n);
   }
 }

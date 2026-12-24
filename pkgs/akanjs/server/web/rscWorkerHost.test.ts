@@ -1050,11 +1050,13 @@ describe("RscWorker route head", () => {
     );
   }, 20_000);
 
-  test("gives a page the app's default title only when no head resolves at all", async () => {
+  test("gives a page whose heads name no title the app's default one", async () => {
     await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0", AKAN_PUBLIC_APP_NAME: "Fixture App" }, async ({ render }) => {
       const quiet = await render("http://localhost/en/quiet/bare");
       expect(quiet.body).toContain("bare body");
-      expect(quiet.body).not.toContain("Fixture App");
+      expect(quiet.body).toContain("Fixture App");
+      const titled = await render("http://localhost/en/safe");
+      expect(titled.body).not.toContain("Fixture App");
       const headless = await render("http://localhost/en/open/headless");
       expect(headless.body).toContain("Fixture App");
     });
