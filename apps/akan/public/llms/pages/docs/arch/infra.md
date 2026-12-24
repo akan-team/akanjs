@@ -182,7 +182,7 @@ Deploying cluster: the Kubernetes chart
 
 The chart in `infra/app` runs a branch in `cluster` when that branch's values say so. Postgres and Redis are yours to run, and the chart reads their URLs from a Secret you create:
 
-**single is unchanged.** It always runs one pod on its SQLite volume, because that ReadWriteOnce volume cannot be mounted by a second pod.
+**single always runs one pod.** One container owns the SQLite file in this mode, so a deploy stops the old pod before it starts the new one, and the app is away in between.
 
 **Tune Postgres in its URL.** Pool size and SSL ride the query string: `?max=20&ssl=require`.
 
@@ -228,7 +228,7 @@ Moving data between modes
 
 **Sessions, queued jobs and files stay behind.** Sessions and jobs live in the cache and the queue, so users sign in again; copy `local/` to the shared volume or object storage yourself.
 
-**From a deployed single app,** copy its SQLite file, point `SQLITE_DATABASE_PATH` at the copy, and run `db-export`.
+**From a deployed single app, copy the data first and change the mode last.** Copy its SQLite file, point `SQLITE_DATABASE_PATH` at the copy, and run `db-export`. The chart leaves the old `sqlite-data` claim in place; delete it once the new mode has everything.
 
 **Nothing else runs.** Both boot the app without listening and without cron or init jobs, and use `local/transfer` unless `--dir` names another directory.
 
@@ -284,7 +284,7 @@ Users pass a reverse proxy into one large server running Akan runtime containers
 
 When one server is no longer enough, move to a cloud cluster. Multiple servers run multiple containers, and cluster mode keeps the database/cache layer closer to production operation.
 
-**Postgres and Redis are yours to run.** The chart in infra/app reaches this stage when a branch sets `database.mode: cluster`, and reads both URLs from a Secret; there is no Redis or Postgres manifest under infra/. In single mode it keeps one pod, because a ReadWriteOnce volume cannot be mounted by a second pod.
+**Postgres and Redis are yours to run.** The chart in infra/app reaches this stage when a branch sets `database.mode: cluster`, and reads both URLs from a Secret; there is no Redis or Postgres manifest under infra/. In single mode it keeps one pod, because one container owns the SQLite file there.
 
 Inside a cloud cluster, users enter through a Kubernetes Ingress and Service that fan out to cloud nodes A, B and C, each running one Akan runtime pod against one shared Redis and one Postgres database.
 

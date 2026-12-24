@@ -857,14 +857,14 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>single is unchanged.</strong> It always runs one pod on its SQLite volume, because that
-                      ReadWriteOnce volume cannot be mounted by a second pod.
+                      <strong>single always runs one pod.</strong> One container owns the SQLite file in this mode, so a
+                      deploy stops the old pod before it starts the new one, and the app is away in between.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>single은 그대로입니다.</strong> 항상 SQLite 볼륨 위의 pod 하나로 실행합니다. 그
-                      ReadWriteOnce 볼륨은 두 번째 pod가 마운트할 수 없기 때문입니다.
+                      <strong>single은 언제나 pod 하나로 실행합니다.</strong> 이 모드에서는 컨테이너 하나가 SQLite
+                      파일을 맡으므로, 배포할 때 기존 pod를 멈춘 뒤 새 pod를 띄우고 그 사이에는 앱이 멈춥니다.
                     </span>
                   ),
                 })}
@@ -1200,15 +1200,18 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                 {l.trans({
                   en: (
                     <span>
-                      <strong>From a deployed single app,</strong> copy its SQLite file, point{" "}
-                      <code>SQLITE_DATABASE_PATH</code> at the copy, and run <code>db-export</code>.
+                      <strong>From a deployed single app, copy the data first and change the mode last.</strong> Copy
+                      its SQLite file, point <code>SQLITE_DATABASE_PATH</code> at the copy, and run{" "}
+                      <code>db-export</code>. The chart leaves the old <code>sqlite-data</code> claim in place; delete
+                      it once the new mode has everything.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>배포된 single 앱에서 옮길 때는</strong> SQLite 파일을 복사하고,{" "}
-                      <code>SQLITE_DATABASE_PATH</code>가 그 복사본을 가리키게 한 뒤 <code>db-export</code>를
-                      실행합니다.
+                      <strong>배포된 single 앱에서는 데이터를 먼저 복사하고 모드는 마지막에 바꿉니다.</strong> SQLite
+                      파일을 복사하고, <code>SQLITE_DATABASE_PATH</code>가 그 복사본을 가리키게 한 뒤{" "}
+                      <code>db-export</code>를 실행합니다. 차트는 기존 <code>sqlite-data</code> claim을 그대로 두므로,
+                      새 모드로 모두 옮긴 것을 확인한 뒤 지웁니다.
                     </span>
                   ),
                 })}
@@ -1448,7 +1451,7 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                           <strong>Postgres and Redis are yours to run.</strong> The chart in infra/app reaches this
                           stage when a branch sets <code>database.mode: cluster</code>, and reads both URLs from a
                           Secret; there is no Redis or Postgres manifest under infra/. In single mode it keeps one pod,
-                          because a ReadWriteOnce volume cannot be mounted by a second pod.
+                          because one container owns the SQLite file there.
                         </span>
                       ),
                       ko: (
@@ -1456,7 +1459,7 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                           <strong>Postgres와 Redis는 직접 운영합니다.</strong> infra/app의 차트는 branch에{" "}
                           <code>database.mode: cluster</code>를 설정하면 이 단계까지 가고, 두 URL은 Secret에서 읽습니다.
                           infra/ 아래에 Redis나 Postgres 매니페스트는 없습니다. single 모드에서는 pod를 하나로
-                          유지합니다. ReadWriteOnce 볼륨은 두 번째 pod가 마운트할 수 없기 때문입니다.
+                          유지합니다. 이 모드에서는 컨테이너 하나가 SQLite 파일을 맡기 때문입니다.
                         </span>
                       ),
                     })}

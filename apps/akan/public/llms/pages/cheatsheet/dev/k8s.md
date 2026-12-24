@@ -27,13 +27,13 @@ Name
 
 What it does
 
-- app-deployment: Runs the app image in exactly one pod. — Deployment
+- app-deployment: Runs the app image: one pod in single mode, `app.pods` of them in cluster mode. — Deployment
 
 - app-svc: Exposes the app on port 8282 inside the cluster. — Service
 
 - app-ingress: Connects your domains to the Service and gets their TLS certificate. — Ingress
 
-- sqlite-data: Keeps the sqlite data in `/workspace/sqlite` across pod restarts. — PersistentVolumeClaim
+- sqlite-data: Single mode: keeps the database and the uploads across pod restarts and deploys. — PersistentVolumeClaim
 
 The namespace picks the branch
 
@@ -41,11 +41,11 @@ You never write the branch as a value. The chart reads it from the release names
 
 You deploy into `<appName>-<branch>`, for example `myapp-main`.
 
-The chart splits the name on `-` and takes the second part, `main`, as the branch.
+The chart takes what follows `<appName>-`, here `main`, as the branch.
 
 It reads the `main:` block of the values and passes `AKAN_PUBLIC_ENV=main` to the pod.
 
-**A wrong namespace silently picks the wrong values block.** Deploy to `myapp-develop` and the pod runs with the `develop` settings. For the same reason, `appName` must not contain a `-`.
+**The namespace alone decides the settings.** Deploy to `myapp-develop` and the pod runs with the `develop` settings. A branch with no block in the values is refused.
 
 Architecture
 
@@ -57,9 +57,13 @@ Domain
 
 TLS, one host per subRoute and domain
 
-**Always one pod.** `replicas: 1` is fixed in the template. To scale, raise `AKAN_REPLICA` inside the pod instead of adding pods.
+**One pod in single mode.** One container owns the database file on the PVC. To scale, raise `AKAN_REPLICA` inside the pod, or move the branch to cluster mode, which runs `app.pods` pods.
 
-**Why only one.** The sqlite PVC is `ReadWriteOnce`, so it attaches to one node at a time and pods cannot spread across nodes.
+**A deploy in single mode has a short outage.** The old pod stops first, in at most 40 seconds; then the new one pulls its image and has 2 minutes to boot. A build that does not boot leaves the app away until you roll back.
+
+**One node can overlap the two pods instead.** Write `strategy: { type: RollingUpdate }` under the branch's `app`. Two servers then share one SQLite file for that moment, and on several nodes the new pod can wait for the volume without end.
+
+**The PVC outlives the release.** Moving to cluster mode and `helm uninstall` leave `sqlite-data` in place, and a new release takes it back. Delete it yourself once you need it no more.
 
 **One certificate for every host.** The default host, each subRoute host and each production domain share the TLS secret `cert-<appName>-<branch>`.
 
@@ -93,7 +97,9 @@ The Jenkins deploy stage then runs these two commands from `infra/` for each app
 
 **`-n` picks the branch.** `myapp-main` selects the `main:` block.
 
-**`rollout restart` brings in the new build.** The restarted pod pulls the image again, so it runs the build just pushed.
+**`image.tag` brings in the new build.** The pipeline pushes each build as `<branch>-<build>` and keeps a branch's newest five, so `helm rollback app -n myapp-main` starts the one before.
+
+**`rollout status` waits for the new pods.** `helm upgrade` ends before they start. When they are not ready in time, the stage fails and prints their events and last log lines.
 
 An app's values file
 
@@ -103,9 +109,9 @@ A production app that needs more capacity than the defaults writes something lik
 
 **A `main:` block only touches `main`.** Keys you leave out keep the `_common-values.yaml` default, while a list such as `domains` is replaced whole.
 
-Top-level keys
+Every key
 
-A key tagged `_common-secret.yaml` is set there once for every app.
+A key that starts with `<branch>` goes under a branch block such as `main:`, and its default comes from `_common-values.yaml` or the chart. A key tagged `_common-secret.yaml` is set there once for every app.
 
 - appName (string): Names the namespace `<appName>-<branch>`, the image path and the default host.
 
@@ -117,7 +123,7 @@ A key tagged `_common-secret.yaml` is set there once for every app.
 
 - image.registry (string, _common-secret.yaml): The registry host.
 
-- image.tag (string, default <branch>-live): Write it only to pin one specific build.
+- image.tag (string, default <branch>-live): The build to run. The Jenkins deploy stage names its own, `<branch>-<build>`, over any value here.
 
 - readinessPath (string, default /_akan/app/health): The readiness probe's path. Set `/_akan/app/ready` once the image's akanjs serves it; an older image answers it 404.
 
@@ -127,17 +133,37 @@ A key tagged `_common-secret.yaml` is set there once for every app.
 
 - volumePermissions.enabled (boolean, default true): Single mode: a root init container hands the `sqlite-data` claim's files to `podSecurityContext`'s `runAsUser:runAsGroup` before the app starts, since `fsGroup` misses hostPath, NFS and some CSI drivers. An image without `sh` and `find` needs `false`.
 
+- automountServiceAccountToken (boolean, default false): `true` mounts a Kubernetes API token into the pod, for an app that calls that API.
+
+- ingress.className (string, default nginx): The Ingress class. `nginx` is ingress-nginx; any other gets the plain path `/` with `Prefix`.
+
+- ingress.annotations (Record<string, string>, default {}): Added to the chart's own annotations, each replacing the one of its name. An empty string drops it.
+
 - ingress.proxyBodySize (string, default 128m): The largest request body the Ingress passes on, the server's own upload limit. Raise it together with `AKAN_MAX_UPLOAD_BODY`; `"0"` passes any size.
 
 - ingress.cors.enabled (boolean, default false): Off, the app answers CORS itself: its native shells and the origins in `option.setCrossSite({ allowedOrigins })`, and `Access-Control-Allow-Origin: *` on fonts only. `true` has ingress-nginx answer every preflight and add that header to every response.
 
-**Some images still need root.** The pod runs as uid 1000. Add the lines below to the app's values file for an image built with akanjs 3.2 or earlier, a `docker` Dockerfile string that runs the server as root, or a `docker.image` whose files uid 1000 cannot read.
-
-Per-branch keys
-
-Written under a branch block such as `main:`. The defaults come from `_common-values.yaml`.
-
 - <branch>.domains (string[], default []): Extra hosts and TLS names for that branch, such as a production domain.
+
+- <branch>.database.mode ("single" | "cluster", default single): `cluster` runs several pods on your own Postgres and Redis. Copy the data before you change it.
+
+- <branch>.database.secretName (string, default unset): The Secret with `POSTGRES_URL`, `REDIS_URI` and, optionally, `POSTGRES_INSIGHT_URL`. Cluster mode needs it.
+
+- <branch>.storage.sharedClaim (string, default unset): Cluster mode: a `ReadWriteMany` claim for the uploads, mounted at `/workspace/local`.
+
+- <branch>.storage.imageCache (boolean, default false): Keeps optimized images on the volume at `/workspace/local`. Cluster mode needs `storage.sharedClaim`.
+
+- <branch>.metrics.scrape (boolean, default false): Puts the `prometheus.io/*` annotations on the pod. Needs `metrics.tokenSecret`.
+
+- <branch>.metrics.tokenSecret (string, default unset): The Secret whose `AKAN_STATUS_TOKEN` a scrape must send as its bearer.
+
+- <branch>.app.secretName (string, default unset): The Secret with the server env's secret values, read through `envFrom`.
+
+- <branch>.app.pods (number, default 2): Cluster mode: how many pods run. Single mode always runs one.
+
+- <branch>.app.strategy (object, default Recreate (cluster: rolling)): The Deployment's `strategy`, written as Kubernetes does.
+
+- <branch>.app.disruptionBudget (object, default unset): Cluster mode: a disruption budget, such as `{ maxUnavailable: 1 }`. With one node, a drain then never ends.
 
 - <branch>.app.replica (string, default "0,0,1"): Becomes `AKAN_REPLICA` in the pod: process counts for federation, batch and all.
 
@@ -147,9 +173,11 @@ Written under a branch block such as `main:`. The defaults come from `_common-va
 
 - <branch>.app.resources.limits ({ memory, cpu }, default 1G / 0.5 (main: 4G / 4)): The pod's limit; the CPU limit also sets how many images the optimizer encodes at once.
 
-- <branch>.app.resources.storage (string, default 2Gi (main: 5Gi)): The size of the `ReadWriteOnce` PVC mounted at `/workspace/sqlite`.
+- <branch>.app.resources.storage (string, default 2Gi (main: 5Gi)): Single mode: the size of the `sqlite-data` PVC, which holds the database and the uploads.
 
-**Some settings are not values.** Port 8282, `replicas: 1`, the 40-second termination grace period and the probes, apart from `readinessPath`, are fixed in `templates/app.yaml`. Changing them means editing the chart.
+**Some images still need root.** The pod runs as uid 1000. Add the lines below to the app's values file for an image built with akanjs 3.2 or earlier, a `docker` Dockerfile string that runs the server as root, or a `docker.image` whose files uid 1000 cannot read.
+
+**Some settings are not values.** Port 8282, the 40-second termination grace period and the probes, apart from `readinessPath`, are fixed in `templates/app.yaml`. Changing them means editing the chart.
 
 Scale
 
@@ -229,7 +257,7 @@ Tips
 
 **Write every host out.** Explicit `subRoutes` and `domains` keep the Ingress rules predictable; keep them in step with `routes` in `akan.config.ts`. The chart only opens a host, and the app decides which basePath answers it.
 
-**After a manual `helm upgrade`, restart the rollout.** The default tag `<branch>-live` keeps its name for every build, so the Deployment does not change and the pod keeps the old build until `kubectl rollout restart`.
+**Name the tag in a manual `helm upgrade` too.** Without it the release goes to `<branch>-live`, the image pushed last. That tag keeps its name for every build, so a later upgrade changes nothing until `kubectl rollout restart`, which a changed Secret needs as well.
 
 Related pages
 
@@ -264,8 +292,9 @@ helm upgrade app ./app/ -i --create-namespace -n myapp-main \
   -f app/values/_common-values.yaml \
   -f app/values/_common-secret.yaml \
   -f app/values/myapp-values.yaml \
-  -f app/values/myapp-secret.yaml
-kubectl rollout restart deployments/app-deployment -n myapp-main
+  -f app/values/myapp-secret.yaml \
+  --set image.tag=main-42
+kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m
 ```
 
 ### infra/app/values/myapp-values.yaml

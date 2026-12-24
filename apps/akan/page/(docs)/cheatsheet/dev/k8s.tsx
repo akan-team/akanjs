@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -28,8 +29,8 @@ export default page()
         kind: "Deployment",
         name: "app-deployment",
         desc: l.trans({
-          en: "Runs the app image in exactly one pod.",
-          ko: "앱 이미지를 pod 하나로 실행합니다.",
+          en: "Runs the app image: one pod in single mode, `app.pods` of them in cluster mode.",
+          ko: "앱 이미지를 실행합니다. single 모드는 pod 하나, cluster 모드는 `app.pods`개입니다.",
         }),
       },
       {
@@ -52,8 +53,8 @@ export default page()
         kind: "PersistentVolumeClaim",
         name: "sqlite-data",
         desc: l.trans({
-          en: "Keeps the sqlite data in `/workspace/sqlite` across pod restarts.",
-          ko: "pod가 재시작돼도 `/workspace/sqlite`의 sqlite 데이터를 유지합니다.",
+          en: "Single mode: keeps the database and the uploads across pod restarts and deploys.",
+          ko: "single 모드에서 pod 재시작과 배포를 거쳐도 데이터베이스와 업로드 파일을 유지합니다.",
         }),
       },
     ];
@@ -93,7 +94,7 @@ export default page()
       },
     ];
 
-    const topLevelKeys = [
+    const valueKeys = [
       {
         key: "appName",
         type: "string",
@@ -143,8 +144,8 @@ export default page()
         type: "string",
         default: "<branch>-live",
         desc: l.trans({
-          en: "Write it only to pin one specific build.",
-          ko: "특정 빌드에 고정할 때만 적습니다.",
+          en: "The build to run. The Jenkins deploy stage names its own, `<branch>-<build>`, over any value here.",
+          ko: "실행할 빌드입니다. Jenkins 배포 단계는 여기 적은 값 대신 자기 빌드인 `<branch>-<build>`를 넘깁니다.",
         }),
       },
       {
@@ -184,6 +185,33 @@ export default page()
         }),
       },
       {
+        key: "automountServiceAccountToken",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "`true` mounts a Kubernetes API token into the pod, for an app that calls that API.",
+          ko: "`true`면 pod에 Kubernetes API 토큰을 마운트합니다. 그 API를 직접 부르는 앱에만 필요합니다.",
+        }),
+      },
+      {
+        key: "ingress.className",
+        type: "string",
+        default: "nginx",
+        desc: l.trans({
+          en: "The Ingress class. `nginx` is ingress-nginx; any other gets the plain path `/` with `Prefix`.",
+          ko: "Ingress 클래스입니다. `nginx`는 ingress-nginx이고, 다른 클래스에는 `Prefix` 경로 `/`를 씁니다.",
+        }),
+      },
+      {
+        key: "ingress.annotations",
+        type: "Record<string, string>",
+        default: "{}",
+        desc: l.trans({
+          en: "Added to the chart's own annotations, each replacing the one of its name. An empty string drops it.",
+          ko: "chart의 annotation에 더하며, 이름이 같으면 바꿉니다. 빈 문자열이면 그 annotation을 뺍니다.",
+        }),
+      },
+      {
         key: "ingress.proxyBodySize",
         type: "string",
         default: "128m",
@@ -201,9 +229,6 @@ export default page()
           ko: "끄면 앱이 직접 CORS에 답합니다. 네이티브 셸과 `option.setCrossSite({ allowedOrigins })`에 적은 origin이 대상이고, `Access-Control-Allow-Origin: *`는 폰트에만 붙습니다. `true`면 ingress-nginx가 모든 preflight에 답하고 모든 응답에 그 헤더를 붙입니다.",
         }),
       },
-    ];
-
-    const branchKeys = [
       {
         key: "<branch>.domains",
         type: "string[]",
@@ -211,6 +236,96 @@ export default page()
         desc: l.trans({
           en: "Extra hosts and TLS names for that branch, such as a production domain.",
           ko: "운영 도메인처럼 그 브랜치에 더할 호스트와 TLS 이름입니다.",
+        }),
+      },
+      {
+        key: "<branch>.database.mode",
+        type: '"single" | "cluster"',
+        default: "single",
+        desc: l.trans({
+          en: "`cluster` runs several pods on your own Postgres and Redis. Copy the data before you change it.",
+          ko: "`cluster`는 직접 운영하는 Postgres와 Redis 위에서 pod 여러 개를 실행합니다. 데이터를 먼저 옮기고 바꿉니다.",
+        }),
+      },
+      {
+        key: "<branch>.database.secretName",
+        type: "string",
+        default: l.trans({ en: "unset", ko: "없음" }),
+        desc: l.trans({
+          en: "The Secret with `POSTGRES_URL`, `REDIS_URI` and, optionally, `POSTGRES_INSIGHT_URL`. Cluster mode needs it.",
+          ko: "`POSTGRES_URL`, `REDIS_URI`, 선택으로 `POSTGRES_INSIGHT_URL`이 든 Secret입니다. cluster 모드에 필요합니다.",
+        }),
+      },
+      {
+        key: "<branch>.storage.sharedClaim",
+        type: "string",
+        default: l.trans({ en: "unset", ko: "없음" }),
+        desc: l.trans({
+          en: "Cluster mode: a `ReadWriteMany` claim for the uploads, mounted at `/workspace/local`.",
+          ko: "cluster 모드에서 업로드 파일을 두는 `ReadWriteMany` claim이며 `/workspace/local`에 마운트합니다.",
+        }),
+      },
+      {
+        key: "<branch>.storage.imageCache",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "Keeps optimized images on the volume at `/workspace/local`. Cluster mode needs `storage.sharedClaim`.",
+          ko: "최적화한 이미지를 `/workspace/local` 볼륨에 둡니다. cluster 모드에는 `storage.sharedClaim`이 필요합니다.",
+        }),
+      },
+      {
+        key: "<branch>.metrics.scrape",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "Puts the `prometheus.io/*` annotations on the pod. Needs `metrics.tokenSecret`.",
+          ko: "pod에 `prometheus.io/*` annotation을 붙입니다. `metrics.tokenSecret`이 필요합니다.",
+        }),
+      },
+      {
+        key: "<branch>.metrics.tokenSecret",
+        type: "string",
+        default: l.trans({ en: "unset", ko: "없음" }),
+        desc: l.trans({
+          en: "The Secret whose `AKAN_STATUS_TOKEN` a scrape must send as its bearer.",
+          ko: "scrape가 bearer로 보내야 하는 `AKAN_STATUS_TOKEN`이 든 Secret입니다.",
+        }),
+      },
+      {
+        key: "<branch>.app.secretName",
+        type: "string",
+        default: l.trans({ en: "unset", ko: "없음" }),
+        desc: l.trans({
+          en: "The Secret with the server env's secret values, read through `envFrom`.",
+          ko: "서버 env의 비밀 값이 든 Secret이며 `envFrom`으로 읽습니다.",
+        }),
+      },
+      {
+        key: "<branch>.app.pods",
+        type: "number",
+        default: "2",
+        desc: l.trans({
+          en: "Cluster mode: how many pods run. Single mode always runs one.",
+          ko: "cluster 모드에서 실행할 pod 수입니다. single 모드는 언제나 하나입니다.",
+        }),
+      },
+      {
+        key: "<branch>.app.strategy",
+        type: "object",
+        default: l.trans({ en: "Recreate (cluster: rolling)", ko: "Recreate (cluster는 rolling)" }),
+        desc: l.trans({
+          en: "The Deployment's `strategy`, written as Kubernetes does.",
+          ko: "Deployment의 `strategy`이며 Kubernetes 형식 그대로 적습니다.",
+        }),
+      },
+      {
+        key: "<branch>.app.disruptionBudget",
+        type: "object",
+        default: l.trans({ en: "unset", ko: "없음" }),
+        desc: l.trans({
+          en: "Cluster mode: a disruption budget, such as `{ maxUnavailable: 1 }`. With one node, a drain then never ends.",
+          ko: "cluster 모드의 disruption budget입니다. 예: `{ maxUnavailable: 1 }`. 노드가 하나면 drain이 끝나지 않습니다.",
         }),
       },
       {
@@ -254,8 +369,8 @@ export default page()
         type: "string",
         default: "2Gi (main: 5Gi)",
         desc: l.trans({
-          en: "The size of the `ReadWriteOnce` PVC mounted at `/workspace/sqlite`.",
-          ko: "`/workspace/sqlite`에 마운트되는 `ReadWriteOnce` PVC의 크기입니다.",
+          en: "Single mode: the size of the `sqlite-data` PVC, which holds the database and the uploads.",
+          ko: "single 모드에서 데이터베이스와 업로드 파일을 담는 `sqlite-data` PVC의 크기입니다.",
         }),
       },
     ];
@@ -446,13 +561,12 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      The chart splits the name on <code>-</code> and takes the second part, <code>main</code>, as the
-                      branch.
+                      The chart takes what follows <code>{"<appName>-"}</code>, here <code>main</code>, as the branch.
                     </span>
                   ),
                   ko: (
                     <span>
-                      chart가 이름을 <code>-</code>로 나눠 두 번째 조각인 <code>main</code>을 branch로 씁니다.
+                      chart가 <code>{"<appName>-"}</code> 뒤의 이름, 여기서는 <code>main</code>을 branch로 씁니다.
                     </span>
                   ),
                 })}
@@ -477,16 +591,15 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    <strong>A wrong namespace silently picks the wrong values block.</strong> Deploy to{" "}
-                    <code>myapp-develop</code> and the pod runs with the <code>develop</code> settings. For the same
-                    reason, <code>appName</code> must not contain a <code>-</code>.
+                    <strong>The namespace alone decides the settings.</strong> Deploy to <code>myapp-develop</code> and
+                    the pod runs with the <code>develop</code> settings. A branch with no block in the values is
+                    refused.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>네임스페이스를 잘못 적으면 조용히 다른 values 블록이 선택됩니다.</strong>{" "}
-                    <code>myapp-develop</code>에 배포하면 pod는 <code>develop</code> 설정으로 뜹니다. 같은 이유로{" "}
-                    <code>appName</code>에는 <code>-</code>를 넣으면 안 됩니다.
+                    <strong>설정은 네임스페이스만으로 정해집니다.</strong> <code>myapp-develop</code>에 배포하면 pod는{" "}
+                    <code>develop</code> 설정으로 뜹니다. values에 블록이 없는 branch는 배포가 거부됩니다.
                   </span>
                 ),
               })}
@@ -522,7 +635,7 @@ export default page()
                   ],
                 },
                 service: { label: "Service :8282" },
-                pod: { label: "Pod", lines: ["replicas: 1"] },
+                pod: { label: "Pod", lines: ["database.mode: single"] },
                 pvc: { label: "PVC", lines: ["/workspace/sqlite"], tone: "muted" },
                 kubelet: { label: "kubelet", tone: "muted" },
               }}
@@ -540,14 +653,23 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Always one pod.</strong> <code>replicas: 1</code> is fixed in the template. To scale,
-                      raise <code>AKAN_REPLICA</code> inside the pod instead of adding pods.
+                      <strong>One pod in single mode.</strong> One container owns the database file on the PVC. To
+                      scale, raise <code>AKAN_REPLICA</code> inside the pod, or move the branch to{" "}
+                      <Link href="/docs/arch/infra#database-mode" className="text-primary">
+                        cluster mode
+                      </Link>
+                      , which runs <code>app.pods</code> pods.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>pod는 언제나 하나입니다.</strong> <code>replicas: 1</code>은 template에 고정돼 있습니다.
-                      확장하려면 pod를 늘리지 말고 pod 안의 <code>AKAN_REPLICA</code>를 올립니다.
+                      <strong>single 모드의 pod는 하나입니다.</strong> PVC 위의 데이터베이스 파일을 컨테이너 하나가
+                      맡습니다. 확장하려면 pod 안의 <code>AKAN_REPLICA</code>를 올리거나, branch를 pod{" "}
+                      <code>app.pods</code>개를 실행하는{" "}
+                      <Link href="/docs/arch/infra#database-mode" className="text-primary">
+                        cluster 모드
+                      </Link>
+                      로 옮깁니다.
                     </span>
                   ),
                 })}
@@ -556,14 +678,53 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Why only one.</strong> The sqlite PVC is <code>ReadWriteOnce</code>, so it attaches to one
-                      node at a time and pods cannot spread across nodes.
+                      <strong>A deploy in single mode has a short outage.</strong> The old pod stops first, in at most
+                      40 seconds; then the new one pulls its image and has 2 minutes to boot. A build that does not boot
+                      leaves the app away until you roll back.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>하나인 이유.</strong> sqlite PVC가 <code>ReadWriteOnce</code>라서 한 번에 노드 하나에만
-                      붙습니다. 그래서 pod를 여러 노드에 나눠 띄울 수 없습니다.
+                      <strong>single 모드의 배포에는 짧은 중단이 있습니다.</strong> 기존 pod가 먼저 늦어도 40초 안에
+                      멈추고, 새 pod는 이미지를 받은 뒤 2분 안에 부팅해야 합니다. 새 빌드가 부팅하지 못하면 되돌릴
+                      때까지 앱이 멈춰 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>One node can overlap the two pods instead.</strong> Write{" "}
+                      <code>{"strategy: { type: RollingUpdate }"}</code> under the branch's <code>app</code>. Two
+                      servers then share one SQLite file for that moment, and on several nodes the new pod can wait for
+                      the volume without end.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>노드가 하나면 두 pod를 겹쳐 띄울 수도 있습니다.</strong> branch의 <code>app</code> 아래에{" "}
+                      <code>{"strategy: { type: RollingUpdate }"}</code>를 적습니다. 그동안 서버 둘이 SQLite 파일 하나를
+                      함께 쓰며, 노드가 여럿이면 새 pod가 볼륨을 끝없이 기다릴 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The PVC outlives the release.</strong> Moving to cluster mode and{" "}
+                      <code>helm uninstall</code> leave <code>sqlite-data</code> in place, and a new release takes it
+                      back. Delete it yourself once you need it no more.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>PVC는 release보다 오래 남습니다.</strong> cluster 모드로 옮기거나{" "}
+                      <code>helm uninstall</code>을 해도 <code>sqlite-data</code>는 그대로 있고, 다시 설치하면 이어서
+                      씁니다. 필요 없어지면 직접 지웁니다.
                     </span>
                   ),
                 })}
@@ -696,8 +857,9 @@ rm local/myapp-secret-env.yaml`}
   -f app/values/_common-values.yaml \\
   -f app/values/_common-secret.yaml \\
   -f app/values/myapp-values.yaml \\
-  -f app/values/myapp-secret.yaml
-kubectl rollout restart deployments/app-deployment -n myapp-main`}
+  -f app/values/myapp-secret.yaml \\
+  --set image.tag=main-42
+kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
@@ -745,17 +907,41 @@ kubectl rollout restart deployments/app-deployment -n myapp-main`}
                   en: (
                     <span>
                       <strong>
-                        <code>rollout restart</code> brings in the new build.
+                        <code>image.tag</code> brings in the new build.
                       </strong>{" "}
-                      The restarted pod pulls the image again, so it runs the build just pushed.
+                      The pipeline pushes each build as <code>{"<branch>-<build>"}</code> and keeps a branch's newest
+                      five, so <code>helm rollback app -n myapp-main</code> starts the one before.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        <code>rollout restart</code>가 새 빌드를 반영합니다.
+                        <code>image.tag</code>가 새 빌드를 반영합니다.
                       </strong>{" "}
-                      재시작한 pod가 이미지를 다시 받아 오므로, 방금 올린 빌드로 뜹니다.
+                      파이프라인은 빌드마다 <code>{"<branch>-<build>"}</code>로 올리고 branch마다 최근 다섯 개를
+                      남기므로, <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>rollout status</code> waits for the new pods.
+                      </strong>{" "}
+                      <code>helm upgrade</code> ends before they start. When they are not ready in time, the stage fails
+                      and prints their events and last log lines.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>rollout status</code>는 새 pod를 기다립니다.
+                      </strong>{" "}
+                      <code>helm upgrade</code>는 pod가 뜨기 전에 끝납니다. 시간 안에 준비되지 않으면 배포 단계가
+                      실패하고, pod의 이벤트와 마지막 로그를 출력합니다.
                     </span>
                   ),
                 })}
@@ -831,22 +1017,26 @@ main:
               </li>
             </ul>
 
-            <Docs.SubSubTitle>{l.trans({ en: "Top-level keys", ko: "최상위 키" })}</Docs.SubSubTitle>
+            <Docs.SubSubTitle>{l.trans({ en: "Every key", ko: "모든 키" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
                 en: (
                   <span>
-                    A key tagged <code>_common-secret.yaml</code> is set there once for every app.
+                    A key that starts with <code>{"<branch>"}</code> goes under a branch block such as{" "}
+                    <code>main:</code>, and its default comes from <code>_common-values.yaml</code> or the chart. A key
+                    tagged <code>_common-secret.yaml</code> is set there once for every app.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>_common-secret.yaml</code> 표시가 붙은 키는 그 파일에 한 번만 적고 모든 앱이 함께 씁니다.
+                    <code>{"<branch>"}</code>로 시작하는 키는 <code>main:</code> 같은 브랜치 블록 아래에 적으며,
+                    기본값은 <code>_common-values.yaml</code>이나 chart에서 옵니다. <code>_common-secret.yaml</code>{" "}
+                    표시가 붙은 키는 그 파일에 한 번만 적고 모든 앱이 함께 씁니다.
                   </span>
                 ),
               })}
             </div>
-            <Docs.OptionTable items={topLevelKeys} />
+            <Docs.OptionTable items={valueKeys} />
             <Docs.Alert type="warning">
               {l.trans({
                 en: (
@@ -876,38 +1066,20 @@ securityContext: { capabilities: null }
 volumePermissions: { enabled: false }`}
             />
 
-            <Docs.SubSubTitle>{l.trans({ en: "Per-branch keys", ko: "브랜치별 키" })}</Docs.SubSubTitle>
-            <div>
-              {l.trans({
-                en: (
-                  <span>
-                    Written under a branch block such as <code>main:</code>. The defaults come from{" "}
-                    <code>_common-values.yaml</code>.
-                  </span>
-                ),
-                ko: (
-                  <span>
-                    <code>main:</code> 같은 브랜치 블록 아래에 적습니다. 기본값은 <code>_common-values.yaml</code>에서
-                    옵니다.
-                  </span>
-                ),
-              })}
-            </div>
-            <Docs.OptionTable items={branchKeys} />
             <Docs.Alert type="info">
               {l.trans({
                 en: (
                   <span>
-                    <strong>Some settings are not values.</strong> Port 8282, <code>replicas: 1</code>, the 40-second
-                    termination grace period and the probes, apart from <code>readinessPath</code>, are fixed in{" "}
-                    <code>templates/app.yaml</code>. Changing them means editing the chart.
+                    <strong>Some settings are not values.</strong> Port 8282, the 40-second termination grace period and
+                    the probes, apart from <code>readinessPath</code>, are fixed in <code>templates/app.yaml</code>.
+                    Changing them means editing the chart.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>values로 바꿀 수 없는 설정도 있습니다.</strong> 8282 포트, <code>replicas: 1</code>, 40초
-                    종료 유예, <code>readinessPath</code>를 뺀 probe 설정은 <code>templates/app.yaml</code>에 고정돼
-                    있습니다. 바꾸려면 chart를 직접 고쳐야 합니다.
+                    <strong>values로 바꿀 수 없는 설정도 있습니다.</strong> 8282 포트, 40초 종료 유예,{" "}
+                    <code>readinessPath</code>를 뺀 probe 설정은 <code>templates/app.yaml</code>에 고정돼 있습니다.
+                    바꾸려면 chart를 직접 고쳐야 합니다.
                   </span>
                 ),
               })}
@@ -1217,19 +1389,21 @@ volumePermissions: { enabled: false }`}
                   en: (
                     <span>
                       <strong>
-                        After a manual <code>helm upgrade</code>, restart the rollout.
+                        Name the tag in a manual <code>helm upgrade</code> too.
                       </strong>{" "}
-                      The default tag <code>{"<branch>-live"}</code> keeps its name for every build, so the Deployment
-                      does not change and the pod keeps the old build until <code>kubectl rollout restart</code>.
+                      Without it the release goes to <code>{"<branch>-live"}</code>, the image pushed last. That tag
+                      keeps its name for every build, so a later upgrade changes nothing until{" "}
+                      <code>kubectl rollout restart</code>, which a changed Secret needs as well.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        <code>helm upgrade</code>를 직접 돌렸다면 rollout을 재시작합니다.
+                        <code>helm upgrade</code>를 직접 돌릴 때도 태그를 적습니다.
                       </strong>{" "}
-                      기본 태그 <code>{"<branch>-live"}</code>는 빌드가 바뀌어도 이름이 같아서 Deployment가 바뀌지
-                      않습니다. <code>kubectl rollout restart</code> 전까지 pod는 이전 빌드로 돕니다.
+                      적지 않으면 마지막에 올린 이미지인 <code>{"<branch>-live"}</code>로 바뀝니다. 이 태그는 빌드가
+                      바뀌어도 이름이 같아서 다음 upgrade부터는 <code>kubectl rollout restart</code> 전까지 바뀌는 것이
+                      없습니다. Secret만 바꿨을 때도 이 재시작이 필요합니다.
                     </span>
                   ),
                 })}
