@@ -25,7 +25,7 @@ export interface ComposerProps {
   attached: readonly MessageAttachment[];
   /** What the draft's `@[…](mention:…)` tokens point at; the text carries them, chips only show them. */
   references?: readonly MessageReference[];
-  /** Files still being read. */
+  /** Files still being read. `onSend` sends no message until they are. */
   pending?: number;
   /** Absent when the screen cannot listen. */
   mic?: { listening: boolean; onToggle: () => void };

@@ -365,7 +365,7 @@ describe("Select keyboard", () => {
     await hit("Escape", { keyCode: 229 });
     expect(at()).toBe("1");
     expect(comboboxOf(container).getAttribute("aria-expanded")).toBe("true");
-    // Safari hands over the arrow that ended a Korean syllable once, after the composition and under this code.
+    // An arrow that ended a Korean syllable moves on too, and may come but once, after the composition.
     await hit("ArrowDown", { keyCode: 229 });
     expect(at()).toBe("2");
     unmount();
