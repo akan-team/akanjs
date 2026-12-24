@@ -99,7 +99,9 @@ export class Scheduler
         const expiresAt = tick + 10 * Scheduler.#minuteMs;
         const nextTick = Bun.cron.parse(cronStr, new Date(tick))?.getTime() ?? expiresAt;
         const until = Math.min(expiresAt, nextTick) - Scheduler.#retryMs;
-        if (!(await this.#acquire(`cron:${key}@${tick}`, () => expiresAt - Date.now(), until))) return;
+        //? An owner of its own: this process is refused a tick it already ran, as a clock set back asks for twice.
+        const owner = `${this.#owner}-${Bun.randomUUIDv7()}`;
+        if (!(await this.#acquire(`cron:${key}@${tick}`, () => expiresAt - Date.now(), { until, owner }))) return;
         const now = Date.now();
         this.logger.debug(`Schedule ${key} started`);
         const hold = { release: true, until };
@@ -252,7 +254,7 @@ export class Scheduler
     { release, renew = true, until }: { release: boolean; renew?: boolean; until: number },
     run: () => Promise<void>,
   ) {
-    if (!(await this.#acquire(lease, () => ttlMs, until))) return false;
+    if (!(await this.#acquire(lease, () => ttlMs, { until, owner: this.#owner }))) return false;
     const stopRenewing = renew ? this.#renewing(lease, ttlMs) : null;
     try {
       await ServerHold.during(`schedule:${lease}`, run);
@@ -264,10 +266,14 @@ export class Scheduler
   }
   //* A run that falls into an outage of the cache waits for its end, or a daily job would miss a day over a minute. The
   //* owner may ask again for what it already holds, as a lease granted by an answer that was lost.
-  async #acquire(lease: string, ttlMs: () => number, until: number): Promise<boolean> {
+  async #acquire(
+    lease: string,
+    ttlMs: () => number,
+    { until, owner }: { until: number; owner: string },
+  ): Promise<boolean> {
     for (let waited = false; ; waited = true) {
       try {
-        return await this.cache.acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs());
+        return await this.cache.acquireLease(Scheduler.#topic, lease, owner, ttlMs());
       } catch (e) {
         if (!DatabaseUnavailableError.is(e) || this.#destroyed || Date.now() >= until) throw e;
         if (!waited) this.logger.warn(`Schedule ${lease} waits for the cache, which decides who runs it: ${e}`);
