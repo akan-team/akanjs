@@ -12,6 +12,10 @@
     "console-runtime.js": 48378,
     "chunk-*.js": 6729964,
     "public/": 2471309,
-    "csr/": 1561388
+    "csr/": 1561388,
+    "page files (median)": 21,
+    "page files (most)": 34,
+    "page JS (median)": 222994,
+    "page JS (most)": 249838
   }
 }
