@@ -32,6 +32,7 @@ const workflowsDir = path.join(repoRoot, ".github/workflows");
 const readYaml = async <Shape>(file: string) => Bun.YAML.parse(await Bun.file(file).text()) as Shape;
 const publishWorkflow = await readYaml<Workflow>(path.join(workflowsDir, "npm-publish.yml"));
 const jobs = publishWorkflow.jobs;
+const nightlyJobs = (await readYaml<Workflow>(path.join(workflowsDir, "nightly-e2e.yml"))).jobs;
 const expression = (body: string) => `$\{{ ${body} }}`;
 const needsOf = (job: string) => [jobs[job]?.needs ?? []].flat();
 const stepRun = (job: string, pick: (step: WorkflowStep) => boolean) => {
@@ -267,4 +268,36 @@ describe("npm-publish workflow", () => {
       });
     },
   );
+});
+
+describe("nightly-e2e workflow", () => {
+  const naming = nightlyJobs["named-suites"]?.steps?.[0];
+  const suites = Object.keys(nightlyJobs).filter((job) => job !== "named-suites" && job !== "report");
+
+  test("every suite runs on schedule, can be named by hand, and is reported on", () => {
+    expect(naming?.env?.SUITES?.split(" ")).toEqual(suites);
+    expect(nightlyJobs.report?.needs).toEqual(suites);
+    for (const suite of suites)
+      expect(nightlyJobs[suite]?.if).toBe(
+        expression(`!inputs.suites || contains(format(' {0} ', inputs.suites), ' ${suite} ')`),
+      );
+  });
+
+  test("only a scheduled run on main can open or close the failure issue", () => {
+    expect(nightlyJobs.report?.if).toBe(
+      expression("always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'"),
+    );
+    expect(Object.keys(nightlyJobs).filter((job) => nightlyJobs[job]?.permissions)).toEqual(["report"]);
+  });
+
+  test.skipIf(!hasShellTools)("a run by hand that names no such suite fails", async () => {
+    const run = async (named: string) =>
+      await runStep(naming?.run ?? "", await tempDir(), { NAMED: named, SUITES: suites.join(" ") });
+
+    expect(await run("desktop-e2e gates")).toEqual({ exitCode: 0, stdout: "" });
+    expect(await run("desktop-e2e gate")).toEqual({
+      exitCode: 1,
+      stdout: `::error::No suite is named gate. The suites: ${suites.join(" ")}\n`,
+    });
+  });
 });
