@@ -250,9 +250,9 @@ describe("DictionaryAssetBuilder", () => {
     });
   }, 30_000);
 
-  //? `lib/dict.ts` is written by `akan sync`, which the package test job of CI does not run.
+  //? `lib/dict.ts` is written by `akan sync`, which the package test job of CI does not run; the nightly run does.
   for (const name of ["minimal", "akan"])
-    test.skipIf(!existsSync(path.join(workspaceRoot, "apps", name, "lib/dict.ts")))(
+    test.skipIf(!process.env.REQUIRE_SYNCED_APPS && !existsSync(path.join(workspaceRoot, "apps", name, "lib/dict.ts")))(
       `splits apps/${name}'s dictionary into files that merge back to the whole`,
       async () => {
         const builds = await buildBothWays(path.join(workspaceRoot, "apps", name), await tempRoot());
