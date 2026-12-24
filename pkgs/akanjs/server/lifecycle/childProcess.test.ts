@@ -118,9 +118,9 @@ describe("ChildProcess", () => {
   test("an armed kill is disarmed by the exit, and a Windows tree kill ends the child, by SIGKILL where taskkill is missing", async () => {
     const quick = run("setTimeout(() => {}, 50)");
     const kills: number[] = [];
-    ChildProcess.killAfter(quick, 150, (proc) => kills.push(proc.pid));
+    ChildProcess.killAfter(quick, 1_000, (proc) => kills.push(proc.pid));
     await quick.exited;
-    await Bun.sleep(200);
+    await Bun.sleep(1_100);
     expect(kills).toEqual([]);
 
     const stubborn = run(ignoresSigterm, "pipe");
