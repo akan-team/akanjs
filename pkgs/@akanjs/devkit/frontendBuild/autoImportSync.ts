@@ -3,7 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 import { compareImportNames } from "../templates/importOrder";
 import { FileSys } from "../util/fileSys";
-import { lineIndentAt, lineStartAt, spliceText } from "../workflow/sourceText";
+import { lineIndentAt, lineStartAt, spliceText, startsItsLine } from "../workflow/sourceText";
 
 //* Closed-registry scan (no type information); writes only on a real diff, or the watcher loops on its own edits.
 
@@ -495,7 +495,6 @@ const collectExistingNamedImports = (importDecls: ts.ImportDeclaration[]): Map<s
   return map;
 };
 
-//* Only the new names are written: the ones already there keep their alias, their comments and their lines.
 const namedImportEdits = (
   sf: ts.SourceFile,
   { clause, bindings }: ExistingNamedImport,
@@ -542,8 +541,6 @@ const namedImportEdits = (
   edits.push(inserted(lineStartAt(sf.text, brace), trailing.map((text) => `${indent}${text},\n`).join("")));
   return edits;
 };
-
-const startsItsLine = (source: string, at: number) => !source.slice(lineStartAt(source, at), at).trim();
 
 const sortedImportNames = (names: Map<string, boolean>) =>
   [...names.entries()].sort((a, b) => compareImportNames(a[0], b[0]));

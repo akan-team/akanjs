@@ -1005,6 +1005,49 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     });
   });
 
+  test("a field its module's source has no place for is refused at plan time, with the reason", async () => {
+    const { workspace, module } = track(await createTempModule("task"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const planOf = async (workflow: string, inputs: WorkflowPlanInputs) =>
+      JSON.parse(
+        await new WorkflowRunner().plan(
+          workflow,
+          { app: "demo", module: "task", ...inputs },
+          { format: "json", workspace },
+        ),
+      ) as WorkflowPlan;
+    const refusedWith = (input: string, message: string) => [
+      expect.objectContaining({ severity: "error", input, message: expect.stringContaining(message) }),
+    ];
+
+    expect((await planOf("add-field", { field: "due-date", type: "Date" })).diagnostics).toEqual(
+      refusedWith("field", "Use dueDate"),
+    );
+    expect((await planOf("add-slice", { slice: "in-party" })).diagnostics).toEqual(refusedWith("slice", "Use inParty"));
+    expect((await planOf("add-field", { field: "name", type: "String" })).diagnostics).toEqual(
+      refusedWith("field", 'Field "name" already exists'),
+    );
+    const enumPlan = { field: "state", values: "in-progress,2d", default: "done" };
+    expect((await planOf("add-enum-field", enumPlan)).diagnostics).toEqual(
+      refusedWith("default", "must be one of: in-progress, 2d"),
+    );
+
+    const constant = await module.readFile("task.constant.ts");
+    await module.writeFile(
+      "task.constant.ts",
+      constant.replace(/via\(\(field\) => \(\{[\s\S]*?\}\)\)/, "via(taskFields)"),
+    );
+    const plan = await planOf("add-field", { field: "due", type: "Date" });
+    expect(plan.diagnostics).toEqual([
+      expect.objectContaining({
+        code: "primitive-constant-shape-unsupported",
+        message: expect.stringContaining("Give its via() a `(field) => ({ … })` argument"),
+      }),
+    ]);
+    expect([plan.predictedChanges, plan.recommendations]).toEqual([[], []]);
+    expect(await module.readFile("task.dictionary.ts")).not.toContain("due:");
+  });
+
   test("a new module's or scalar's name that could not be synced is refused at plan time and by an apply", async () => {
     const { root, workspace, module } = track(await createTempModule("task"));
     await new ModuleRunner().createModuleTemplate(module);
@@ -1021,7 +1064,6 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
       ["class", "reserved word"],
       ["base", "the generated files already use"],
       ["demo", "is the name of apps/demo/lib/_demo"],
-      ["task", "is the name of apps/demo/lib/task"],
     ] as const)
       for (const [workflow, input] of [
         ["create-module", "module"],
@@ -1033,6 +1075,11 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
         ]);
         expect(plan.predictedChanges).toEqual([]);
       }
+
+    expect((await planOf("create-module", { module: "task" })).diagnostics).toEqual([]);
+    expect((await planOf("create-scalar", { scalar: "task" })).diagnostics).toEqual([
+      expect.objectContaining({ message: expect.stringContaining("is the name of apps/demo/lib/task") }),
+    ]);
 
     const planPath = path.join(root, "plan.json");
     const plan = await planOf("create-module", { module: "userProfile" }, planPath);

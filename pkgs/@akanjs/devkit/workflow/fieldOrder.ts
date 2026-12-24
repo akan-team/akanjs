@@ -1,6 +1,6 @@
 import ts from "typescript";
 import { propertyName } from "./sourceAst";
-import { lineEndAt, lineIndentAt, lineStartAt, spliceText } from "./sourceText";
+import { appendToList, type BracketedList, lineIndentAt, lineStartAt, spliceText, startsItsLine } from "./sourceText";
 
 export const fieldOrderingPriority = [
   "id",
@@ -30,7 +30,22 @@ export interface ObjectInsertionLocator {
   objectStart: number;
   objectEnd: number;
   fields: LocatedField[];
+  list: BracketedList | null;
 }
+
+export const bracketedList = (
+  source: ts.SourceFile,
+  elements: ts.NodeArray<ts.Node>,
+  listEnd: number,
+): BracketedList | null => {
+  const last = elements.at(-1);
+  if (!last) return null;
+  return {
+    close: listEnd - 1,
+    last: { start: last.getStart(source), end: last.getEnd() },
+    hasTrailingComma: !!elements.hasTrailingComma,
+  };
+};
 
 export const locatedObject = (
   source: ts.SourceFile,
@@ -38,6 +53,7 @@ export const locatedObject = (
 ): ObjectInsertionLocator => ({
   objectStart: objectLiteral.getStart(source),
   objectEnd: objectLiteral.getEnd(),
+  list: bracketedList(source, objectLiteral.properties, objectLiteral.getEnd()),
   fields: objectLiteral.properties
     .map((property): LocatedField | null => {
       const name = propertyName(property);
@@ -93,7 +109,7 @@ export const insertOrderedFieldLine = (
     fieldName,
   );
   const formattedLine = line.trim();
-  if (locator.fields.length === 0) {
+  if (!locator.list) {
     return spliceText(
       content,
       locator.objectStart,
@@ -105,13 +121,12 @@ export const insertOrderedFieldLine = (
   const beforeField = locator.fields[insertIndex];
   if (beforeField) {
     const leadingComments = ts.getLeadingCommentRanges(content, beforeField.fullStart) ?? [];
-    const insertAt = lineStartAt(content, leadingComments[0]?.pos ?? beforeField.start);
+    const start = leadingComments[0]?.pos ?? beforeField.start;
+    if (!startsItsLine(content, start)) return spliceText(content, start, start, `${formattedLine} `);
+    const insertAt = lineStartAt(content, start);
     const indent = lineIndentAt(content, beforeField.start) || options.fieldIndent;
     return spliceText(content, insertAt, insertAt, `${indent}${formattedLine}\n`);
   }
 
-  const afterField = locator.fields[locator.fields.length - 1];
-  const insertAt = lineEndAt(content, afterField.end);
-  const indent = lineIndentAt(content, afterField.start) || options.fieldIndent;
-  return spliceText(content, insertAt, insertAt, `${indent}${formattedLine}\n`);
+  return appendToList(content, locator.list, formattedLine.replace(/,$/, ""));
 };

@@ -1,5 +1,10 @@
 import { type Module, runner } from "@akanjs/devkit/command";
-import { bilingualDescriptionForField, bilingualLabelForField, moduleSourcePaths } from "@akanjs/devkit/workflow";
+import {
+  bilingualDescriptionForField,
+  bilingualLabelForField,
+  languagesOfNewDictionary,
+  moduleSourcePaths,
+} from "@akanjs/devkit/workflow";
 import { capitalize } from "akanjs/common";
 import { pluralizeName } from "../pluralizeName";
 
@@ -53,8 +58,10 @@ export class ModuleRunner extends runner("module") {
   > {
     const serviceName = module.name.replace(/^_+/, "");
     const dict = { model: serviceName, sysName: module.sys.name };
-    if (endpoint) await module.applyTemplate({ basePath: `.`, template: "service", dict });
-    else
+    if (endpoint) {
+      const options = { languages: await languagesOfNewDictionary(module.sys) };
+      await module.applyTemplate({ basePath: `.`, template: "service", dict, options });
+    } else
       for (const template of ["__model__.abstract.md.ts", "__model__.service.ts"])
         await module.applyTemplate({ basePath: `.`, template: `service/${template}`, dict });
     const own = await this.#readFiles(module, {
@@ -112,7 +119,7 @@ export class ModuleRunner extends runner("module") {
     await module.applyTemplate({
       basePath: `.`,
       template: "module",
-      options: { sharedGuards },
+      options: { sharedGuards, languages: await languagesOfNewDictionary(module.sys) },
       dict: {
         model: module.name,
         models: names,

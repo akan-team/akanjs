@@ -1,6 +1,6 @@
 import { lowerlize, modelNames } from "akanjs/common";
 import type { Sys } from "../command";
-import { hasDictionaryEndpointEntry, insertDictionaryEndpointEntry } from "./dictionarySource";
+import { dictionaryLanguagesOf, hasDictionaryEndpointEntry, insertDictionaryEndpointEntry } from "./dictionarySource";
 import { GuardCatalog } from "./guardCatalog";
 import { moduleComponentName, moduleSourcePaths } from "./modulePaths";
 import { type MutationActingUser, type MutationCall, MutationSource } from "./mutationSource";
@@ -500,19 +500,21 @@ export class MutationScaffold {
   }
 
   #editDictionary(content: string, source: MutationSource) {
+    const languages = dictionaryLanguagesOf(content);
     return this.#required(
       insertDictionaryEndpointEntry(
         content,
         source.modelClassName,
         source.spec.mutation,
-        source.dictionaryEntryOf(MutationScaffold.#modelKoOf(content)),
+        source.dictionaryEntryOf(languages, MutationScaffold.#modelKoOf(content, languages)),
       ),
       `.endpoint<${source.modelClassName}Endpoint>() in the dictionary`,
     );
   }
 
-  static #modelKoOf(dictionary: string) {
-    return dictionary.match(/\.of\(\s*\(t\)\s*=>\s*t\(\s*\[\s*"[^"]*"\s*,\s*"([^"]+)"\s*\]/)?.[1];
+  static #modelKoOf(dictionary: string, languages: string[]) {
+    const [, label = ""] = dictionary.match(/\.of\(\s*\(t\)\s*=>\s*t\(\s*\[([^\]]*)\]/) ?? [];
+    return [...label.matchAll(/"([^"]*)"/g)][languages.findIndex((language) => language.startsWith("ko"))]?.[1];
   }
 
   #required(content: string | null, shape: string) {

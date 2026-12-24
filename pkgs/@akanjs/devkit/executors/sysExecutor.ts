@@ -357,6 +357,7 @@ export class SysExecutor extends Executor {
     basePath: string;
     template: string;
     dict?: { [key: string]: string };
+    options?: { [key: string]: unknown };
     overwrite?: boolean;
   }): Promise<FileContent[]> {
     const scanInfo = await this.scan({ write: false });
