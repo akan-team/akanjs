@@ -38,7 +38,8 @@ export const focusOnceShown = (target: () => HTMLElement | null | undefined) => 
 /** Tab goes round inside `panel` instead of on to the page drawn under it. */
 export const keepTabInside = (event: KeyboardEvent<HTMLElement>, panel: HTMLElement | null) => {
   // React hands over keys of an overlay portalled out of the panel too; those are that overlay's.
-  if (event.key !== "Tab" || event.defaultPrevented || !panel?.contains(event.target as Node)) return;
+  if (event.key !== "Tab" || event.nativeEvent.isComposing || event.defaultPrevented) return;
+  if (!panel?.contains(event.target as Node)) return;
   const stops = focusablesIn(panel);
   const at = document.activeElement;
   const isAtEdge = event.shiftKey ? at === stops[0] || at === panel : at === stops.at(-1) || !stops.length;

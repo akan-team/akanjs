@@ -161,6 +161,27 @@ describe("a dialog with a keyboard", () => {
     });
   });
 
+  test("a Tab that picks an input method's candidate is left to it", async () => {
+    await shown(
+      <Modal open title="Edit">
+        <input aria-label="Name" />
+      </Modal>,
+      async () => {
+        const field = byRole("textbox", "Name");
+        const isTaken = (isComposing: boolean) => {
+          const event = new KeyboardEvent("keydown", { key: "Tab", isComposing, bubbles: true, cancelable: true });
+          act(() => {
+            field.focus();
+            field.dispatchEvent(event);
+          });
+          return event.defaultPrevented;
+        };
+        expect(isTaken(true)).toBe(false);
+        expect(isTaken(false)).toBe(true);
+      },
+    );
+  });
+
   test("opened out of a field, it is no part of the field: what it holds keeps its own name", async () => {
     await shown(
       <Field label="owner">

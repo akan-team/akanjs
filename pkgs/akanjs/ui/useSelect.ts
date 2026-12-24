@@ -2,7 +2,7 @@
 import { clamp } from "akanjs/common";
 import { useDebounce } from "akanjs/webkit";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import { isEnterPress } from "./enterPress";
+import { isEnterPress, isEscapePress } from "./enterPress";
 import { useOverlayLayerProps, useOverlayPortal } from "./overlayLayer";
 import { useOverlayPosition } from "./overlayPosition";
 import type { LabelOption } from "./Select";
@@ -23,12 +23,12 @@ const handleSelectKey = (
   e: KeyboardEvent<HTMLDivElement>,
   { disabled, searchable, isOpen, activeIdx, rowCount, setIsOpen, setActiveIdx, close, commit }: SelectKeyState,
 ) => {
-  if (disabled) return;
+  if (disabled || e.nativeEvent.isComposing) return;
   if (e.key === "Tab") {
     if (isOpen) close();
     return;
   }
-  if (e.key === "Escape") {
+  if (isEscapePress(e)) {
     if (!isOpen) return;
     e.preventDefault();
     close();
