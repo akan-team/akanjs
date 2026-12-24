@@ -157,6 +157,9 @@ describe("resolveSsrPageEntries", () => {
     expect(generatedSource).toContain(
       'allDictionary={process.env.AKAN_PUBLIC_RENDER_ENV === "ssr" ? allDictionary : undefined}',
     );
+    expect(generatedSource).toContain(
+      'if (process.env.AKAN_PUBLIC_RENDER_ENV === "ssr")\n  for (const [lang, dictionary] of Object.entries(allDictionary)) Translator.replace(',
+    );
     expect(generatedSource).not.toContain("getAllDictionary");
     expect(generatedSource).not.toContain("// export default function GeneratedLayout");
 

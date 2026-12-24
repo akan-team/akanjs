@@ -343,9 +343,28 @@ describe("RouteTreeBuilder implicit locale", () => {
     expect(RouteTreeBuilder.getCacheStats()).toMatchObject({
       moduleCount: 2,
       loadedModuleCount: 2,
-      cacheHits: 2,
+      cacheHits: 4,
       cacheMisses: 2,
     });
+  });
+
+  test("a head reads the texts its root layout brings, on the first request too", async () => {
+    let title = "memo.name";
+    const routes = new RouteTreeBuilder({
+      "./__root_layout.tsx": async () => {
+        await Bun.sleep(5);
+        title = "Name";
+        return await passthroughModule();
+      },
+      "./memo.tsx": async () => ({
+        default: page()
+          .head(() => title)
+          .render(() => null),
+      }),
+    }).build();
+    const matched = RouteTreeBuilder.match("/en/memo", routes);
+
+    expect(matched && (await RouteElementComposer.resolveHeadLayers(pageInput(matched))).page).toBe("Name");
   });
 
   test("rejects duplicate route patterns and unsupported page exports", async () => {
