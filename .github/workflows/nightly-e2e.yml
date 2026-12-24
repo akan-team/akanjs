@@ -36,7 +36,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e desktop-e2e gates host-bound packages-macos
+          SUITES: dev-registry-e2e dev-stability browser-e2e desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -187,37 +187,107 @@ jobs:
         env:
           PACKAGE: ${{ matrix.package }}
 
+  # What `akan build` writes for a deployment, built and run as one: the CPU decides what its install step fetches.
+  docker-image:
+    name: The generated image (${{ matrix.arch }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' docker-image ') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      # An image of a build for the local env refuses to be made, and any other env asks for these two names.
+      - run: bun run runAkan build minimal --fast --env debug
+        timeout-minutes: 10
+        env:
+          AKAN_PUBLIC_REPO_NAME: akanjs
+          AKAN_PUBLIC_SERVE_DOMAIN: example.com
+      - run: docker build --tag akan-minimal dist/apps/minimal
+        timeout-minutes: 15
+      - name: Run it, and ask it for two pages
+        run: |
+          docker run --detach --name minimal --publish 8282:8282 --env JWT_SECRET="$(openssl rand -hex 32)" akan-minimal
+          bun infra/test/runBuiltApp.ts http://127.0.0.1:8282 / /en/explore
+        timeout-minutes: 5
+      - name: It runs as the bun user, holds no webpack and stops when told to
+        run: |
+          test "$(docker exec minimal id -u)" = 1000
+          docker exec minimal test ! -e node_modules/webpack
+          docker stop --time 40 minimal
+          test "$(docker inspect --format '{{.State.ExitCode}}' minimal)" = 0
+        timeout-minutes: 5
+      - if: ${{ failure() }}
+        run: docker logs minimal
+
+  native-vectors:
+    name: Native vectors (Swift, Kotlin)
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' native-vectors ') }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: pkgs/@akanjs/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.akan/native/toolchains
+          key: native-toolchains-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pkgs/@akanjs/native/packages/cli/src/lib/toolchains.ts') }}
+      - run: |
+          for toolchain in jdk kotlin android; do bun run akan-native toolchain install "$toolchain"; done
+        timeout-minutes: 15
+      - run: bun scripts/native-vectors.ts
+        timeout-minutes: 15
+
+  # An advisory published overnight is told here, and not first as a red check on every open pull request.
+  advisories:
+    name: Advisories of what is shipped
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' advisories ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run audit:deps
+        timeout-minutes: 5
+      - if: ${{ !cancelled() }}
+        run: bun run audit:native
+        timeout-minutes: 5
+
   report:
     name: Open or close the failure issue
-    needs: [dev-registry-e2e, dev-stability, browser-e2e, desktop-e2e, gates, host-bound, packages-macos]
+    needs:
+      - dev-registry-e2e
+      - dev-stability
+      - browser-e2e
+      - desktop-e2e
+      - gates
+      - host-bound
+      - packages-macos
+      - docker-image
+      - native-vectors
+      - advisories
     # A run started by hand, on main or on a branch, tells whoever started it: only the schedule speaks for main.
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     steps:
-      # One issue, found by its title among the open issues this workflow's token created: a failing run opens it or
-      # adds a comment, and the first one with every suite green closes it. A run with a cancelled job and no
-      # failed one says nothing either way.
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          RESULTS: ${{ toJSON(needs) }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: Nightly end-to-end suites are failing
-        run: |
-          failed=$(jq -r 'to_entries | map(select(.value.result == "failure") | "- `\(.key)`") | join("\n")' <<<"$RESULTS")
-          green=$(jq -r 'all(.[]; .result == "success")' <<<"$RESULTS")
-          issue=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" |
-            jq -rs --arg title "$TITLE" '[.[][] | select(.pull_request == null and .title == $title) | .number] | first // empty')
-          where="[this run]($RUN_URL) of \`$GITHUB_REF_NAME\` at $GITHUB_SHA"
-          if [ -n "$failed" ]; then
-            body=$(printf 'Failed in %s:\n\n%s\n\nEach job is a suite of `.github/workflows/nightly-e2e.yml`, which names the command to run it locally. This issue closes itself on the first scheduled run where every suite passes.' "$where" "$failed")
-            if [ -n "$issue" ]; then
-              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
-            else
-              gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
-            fi
-          elif [ "$green" = true ] && [ -n "$issue" ]; then
-            gh issue close "$issue" --repo "$GITHUB_REPOSITORY" --comment "Every suite passed in $where."
-          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/failure-issue
+        with:
+          title: Nightly end-to-end suites are failing
+          workflow: nightly-e2e.yml
+          results: ${{ toJSON(needs) }}
