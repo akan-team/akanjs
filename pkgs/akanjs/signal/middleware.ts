@@ -5,8 +5,10 @@ import { ByIdRead } from "./byIdRead";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { Exception, isExceptionLike } from "./exception";
+import { OverdueCall } from "./overdueCall";
 import type { SignalContext } from "./signalContext";
 import { SignalFailure } from "./SignalFailure";
+import { reportedTraceOf } from "./trace";
 
 export interface Middleware<Env extends BackendEnv = BackendEnv> {
   use(env: Env): PromiseOrObject<(context: SignalContext, next: () => Promise<unknown>) => PromiseOrObject<unknown>>;
@@ -71,8 +73,9 @@ export class Logging extends middleware("logging") {
 }
 
 // Registered by default, so only an endpoint that declared a `timeout` is bounded.
-// XXX losing the race does not cancel the work: `next()` keeps running, so a handler that writes still writes. Only a
-// `ByteStream` source is cancelled, and one that sent its first byte is past the deadline for good.
+// XXX losing the race does not cancel the work: `next()` keeps running, so a handler that writes still writes, and
+// `OverdueCall` tells how it ended. Only a `ByteStream` source is cancelled, and one that sent its first byte is past
+// the deadline for good.
 export class Timeout extends middleware("timeout") {
   static readonly passesAnswer = true;
   override async use() {
@@ -82,9 +85,10 @@ export class Timeout extends middleware("timeout") {
       const start = performance.now();
       let timer: ReturnType<typeof setTimeout> | undefined;
       let settled = false;
+      const running = next();
       try {
         return await Promise.race([
-          next(),
+          running,
           // A dictionary key, the same answer the client gives when its own budget runs out.
           new Promise((_, reject) => {
             //? Off the clock while a deferred body uploads: that runs at the caller's pace, not the handler's.
@@ -98,6 +102,7 @@ export class Timeout extends middleware("timeout") {
                 const late = new Exception(504, "base.error.gatewayTimeout");
                 reject(late);
                 ByteStreamAnswer.abandon(context, late);
+                Timeout.#follow(context, running, late);
               }
             };
             timer = setTimeout(expire, timerMs(timeout));
@@ -108,5 +113,16 @@ export class Timeout extends middleware("timeout") {
         clearTimeout(timer);
       }
     };
+  }
+
+  static #follow(context: SignalContext, running: Promise<unknown>, answer: Exception) {
+    const { type } = context.endpointInfo;
+    const endpoint = `${type}:${context.key}`;
+    OverdueCall.follow(running, {
+      name: context.adaptor.logger.name ?? "App",
+      call: `${type}-${context.key}`,
+      answer,
+      reportOf: (status) => (status >= 500 ? { source: "server", ...reportedTraceOf(), endpoint } : null),
+    });
   }
 }
