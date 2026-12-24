@@ -83,7 +83,16 @@ export class SqliteDialect implements SqlDialect {
   empty(path: string): SqlFrag {
     return this.eq(path, null);
   }
+  // A list is held when each of its values is, as Postgres's `@>` answers it.
   arrayHas(path: string, value: unknown): SqlFrag {
+    if (Array.isArray(value)) {
+      const parts = value.map((item) => this.arrayHas(path, item));
+      const isList = `json_type(${this.docColumn()}, ${this.#path(path)}) IS 'array'`;
+      return {
+        sql: `(${[isList, ...parts.map(({ sql }) => sql)].join(" AND ")})`,
+        params: parts.flatMap(({ params }) => params),
+      };
+    }
     return {
       sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE json_each.value = ?)`,
       params: [encodeSqlValue(value)],

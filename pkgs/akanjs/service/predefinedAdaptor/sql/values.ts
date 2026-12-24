@@ -26,7 +26,7 @@ export const toPostgresSql = (sql: string, params: unknown[]) => {
     params,
   };
 };
-export const encodeSqlValue = (value: unknown) => encodeDocumentValue(value);
+export const encodeSqlValue = (value: unknown) => (Array.isArray(value) ? jsonStr(value) : encodeDocumentValue(value));
 // Dates are persisted as epoch ms, but legacy rows may hold ISO strings; accept both.
 export const decodeDateValue = (value: unknown) => {
   if (value === null || value === undefined) return value;

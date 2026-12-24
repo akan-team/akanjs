@@ -221,6 +221,7 @@ export class QueryCompiler {
     const problem = fieldValueProblem(path, value);
     if (problem) throw new DocumentStoreError("invalidQuery", `${problem} (on "${this.ref}")`);
     if (isDocumentQueryNode(value) && value.kind === "op") {
+      if (value.op === "eq" || value.op === "ne") this.#assertNoList(path, value.value, field);
       switch (value.op) {
         case "eq":
           return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.eq(path, value.value, kind);
@@ -289,8 +290,17 @@ export class QueryCompiler {
         "invalidQuery",
         `Query value at "${path}" on "${this.ref}" is an object, but the field holds a single value`,
       );
+    this.#assertNoList(path, value, field);
     if (field?.isArray && !Array.isArray(value)) return this.#arrayHas(leaf, path, value, ctx);
     return isUnstorable(value) ? { sql: "0 = 1", params: [] } : leaf.eq(path, value, kind);
+  }
+
+  #assertNoList(path: string, value: unknown, field: FieldProps | undefined) {
+    if (Array.isArray(value) && this.#holdsSingleValue(path, field))
+      throw new DocumentStoreError(
+        "invalidQuery",
+        `Query value at "${path}" on "${this.ref}" is a list, but the field holds a single value; q.oneOf() matches any of a list`,
+      );
   }
 
   #assertOrdered(path: string, value: unknown) {
