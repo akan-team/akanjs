@@ -59,7 +59,8 @@ describe("Field text inputs", () => {
     expect(tooLong(<Field.Text value={"a".repeat(200)} onChange={noop} />)).toBe(false);
     expect(tooLong(<Field.TextArea value={"a".repeat(1000)} onChange={noop} />)).toBe(false);
     expect(tooLong(<Field.TextArea value={"a".repeat(1001)} onChange={noop} />)).toBe(true);
-    expect(tooLong(<Field.Password value={"a".repeat(21)} onChange={noop} />)).toBe(true);
+    expect(tooLong(<Field.Password value={"a".repeat(128)} onChange={noop} />)).toBe(false);
+    expect(tooLong(<Field.Password value={"a".repeat(129)} onChange={noop} />)).toBe(true);
   });
 
   test("Phone refuses a non-number first, then honours minlength", () => {
@@ -75,11 +76,12 @@ describe("Field text inputs", () => {
       "base.textTooShortError",
     );
     expect(message(<Field.Phone value="010-1234-5678" onChange={noop} />)).toBe("");
+    expect(message(<Field.Phone value="+44 (0)20 7946 0958" onChange={noop} />)).toBe("");
   });
 
   test("Phone caps typing at maxlength and Password draws its confirm input beside the first", () => {
     const phone = control(<Field.Phone value="" onChange={noop} />);
-    expect(phone.el.getAttribute("maxlength")).toBe("13");
+    expect(phone.el.getAttribute("maxlength")).toBe("24");
     phone.unmount();
 
     const password = control(

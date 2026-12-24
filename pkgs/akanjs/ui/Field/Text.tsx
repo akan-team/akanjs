@@ -144,7 +144,7 @@ export const Email = ({ placeholder = "example@email.com", maxlength = 80, ...pr
 );
 
 export type PhoneProps = TextFieldProps;
-export const Phone = ({ minlength = 0, maxlength = 13, transform = formatPhone, ...props }: PhoneProps) => {
+export const Phone = ({ minlength = 0, maxlength = 24, transform = formatPhone, ...props }: PhoneProps) => {
   const { l } = usePage();
   return (
     <TextLike
@@ -170,7 +170,7 @@ export const Password = ({
   onChangeConfirm,
   showConfirm,
   placeholder,
-  maxlength = 20,
+  maxlength = 128,
   ...props
 }: PasswordProps) => {
   const { l } = usePage();

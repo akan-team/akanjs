@@ -1,10 +1,8 @@
-export const isPhoneNumber = (phone?: string | null) => {
-  if (!phone) return false;
-  const comp = phone.startsWith("0") ? phone.slice(1) : phone;
-  const regExp1 = /^\(?([0-9]{2})\)?[-. ]?([0-9]{4})[-. ]?([0-9]{4})$/;
-  const regExp2 = /^\(?([0-9]{2})\)?[-. ]?([0-9]{3})[-. ]?([0-9]{4})$/;
-  return (regExp1.test(comp) || regExp2.test(comp)) && phone.split("-").length === 3;
-};
+//? E.164 gives a number at most fifteen digits, its country's code first.
+const abroad = /^\+[1-9](?:[\s().-]*\d){6,14}$/;
+const korean = /^(?:02|0\d{2,3}|[1-9]\d)-\d{3,4}-\d{4}$/;
+/** A Korean number with its dashes, or any country's behind `+` and its code. */
+export const isPhoneNumber = (phone?: string | null) => !!phone && (korean.test(phone) || abroad.test(phone));
 
 export const formatPhone = (value: string) => {
   if (!value) return "";
