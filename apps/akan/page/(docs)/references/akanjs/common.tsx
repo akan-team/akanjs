@@ -54,8 +54,8 @@ export default page()
         name: ["formatPhone", "isPhoneNumber"],
         href: ["#formatPhone-isPhoneNumber", "#formatPhone-isPhoneNumber"],
         desc: l.trans({
-          en: "Adds dashes to a Korean phone number and checks the dashed form.",
-          ko: "한국 전화번호에 대시를 넣고, 대시가 들어간 형식인지 검사합니다.",
+          en: "Adds dashes to a Korean phone number, and checks it or another country's.",
+          ko: "한국 전화번호에 대시를 넣고, 한국이나 다른 나라의 전화번호인지 검사합니다.",
         }),
       },
       {
@@ -289,14 +289,15 @@ export default page()
       { call: 'isPhoneNumber("010-1234-5678")', result: "true" },
       { call: 'isPhoneNumber("031-123-4567")', result: "true" },
       { call: 'isPhoneNumber("01012345678")', result: "false" },
-      { call: 'isPhoneNumber("02-1234-5678")', result: "false" },
+      { call: 'isPhoneNumber("02-1234-5678")', result: "true" },
+      { call: 'isPhoneNumber("+1 415 555 2671")', result: "true" },
     ];
 
     const emailRows = [
       { call: 'isEmail("user@example.com")', result: "true" },
       { call: 'isEmail("user.name@example.co.kr")', result: "true" },
-      { call: 'isEmail("user+tag@example.com")', result: "false" },
-      { call: 'isEmail("user@example.c")', result: "false" },
+      { call: 'isEmail("user+tag@example.com")', result: "true" },
+      { call: 'isEmail("user@example")', result: "false" },
       { call: "isEmail(null)", result: "false" },
     ];
 
@@ -706,15 +707,16 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                 en: (
                   <span>
                     <code>formatPhone</code> adds dashes to a Korean phone number as it is typed, and{" "}
-                    <code>isPhoneNumber</code> accepts only the dashed form. <code>Field.Phone</code> already runs both,
-                    so a form seldom calls them itself.
+                    <code>isPhoneNumber</code> accepts the dashed form, or another country's number behind{" "}
+                    <code>+</code> and its code. <code>Field.Phone</code> already runs both, so a form seldom calls them
+                    itself.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>formatPhone</code>은 입력 중인 한국 전화번호에 대시를 넣고, <code>isPhoneNumber</code>는
-                    대시가 들어간 형식만 통과시킵니다. <code>Field.Phone</code>이 둘 다 이미 쓰므로 폼에서 직접 부를
-                    일은 드뭅니다.
+                    대시가 들어간 형식과, <code>+</code>와 국가 번호로 시작하는 다른 나라 번호를 통과시킵니다.{" "}
+                    <code>Field.Phone</code>이 둘 다 이미 쓰므로 폼에서 직접 부를 일은 드뭅니다.
                   </span>
                 ),
               })}
@@ -759,19 +761,17 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                   en: (
                     <span>
                       <strong>
-                        Seoul's <code>02</code> numbers do not fit.
+                        Seoul's <code>02</code> numbers keep the dashes they are typed with.
                       </strong>{" "}
-                      <code>formatPhone("0212345678")</code> gives <code>021-234-5678</code>, and the dashed{" "}
-                      <code>02</code> form fails <code>isPhoneNumber</code>.
+                      Without any, <code>formatPhone("0212345678")</code> gives <code>021-234-5678</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        서울 <code>02</code> 번호는 맞지 않습니다.
+                        서울 <code>02</code> 번호는 대시까지 쳐야 합니다.
                       </strong>{" "}
-                      <code>formatPhone("0212345678")</code>은 <code>021-234-5678</code>이 되고, 대시를 넣은{" "}
-                      <code>02</code> 번호도 <code>isPhoneNumber</code>를 통과하지 못합니다.
+                      대시 없이 넣은 <code>formatPhone("0212345678")</code>은 <code>021-234-5678</code>이 됩니다.
                     </span>
                   ),
                 })}
@@ -844,36 +844,16 @@ export const General = () => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>
-                        <code>+</code> is not accepted.
-                      </strong>{" "}
-                      Before the <code>@</code> only letters, digits, <code>_</code>, <code>.</code> and <code>-</code>{" "}
-                      may appear, so plus-addressed mail fails.
+                      <strong>It is the rule a model's email field is saved by.</strong> One <code>@</code>, a dot after
+                      it and no space, so plus-addressed mail and every domain pass. It also refuses{" "}
+                      <code>{"<>(),;:"}</code>, quotes and brackets, which a mail header reads as another address.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>
-                        <code>+</code>는 받지 않습니다.
-                      </strong>{" "}
-                      <code>@</code> 앞에는 영문자, 숫자, <code>_</code>, <code>.</code>, <code>-</code>만 올 수 있어서{" "}
-                      <code>+</code>가 들어간 주소는 떨어집니다.
-                    </span>
-                  ),
-                })}
-              </li>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>The last domain part needs 2 to 8 characters</strong>, as in <code>.com</code> or{" "}
-                      <code>.co.kr</code>.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>마지막 도메인 조각은 2~8자여야 합니다.</strong> <code>.com</code>, <code>.co.kr</code>{" "}
-                      같은 형태입니다.
+                      <strong>모델의 이메일 필드가 저장될 때와 같은 규칙입니다.</strong> <code>@</code> 하나, 그 뒤의
+                      점, 공백 없음만 보므로 <code>+</code>가 들어간 주소와 모든 도메인이 통과합니다. 메일 헤더에서 다른
+                      주소로 읽히는 <code>{"<>(),;:"}</code>, 따옴표, 대괄호는 거절합니다.
                     </span>
                   ),
                 })}

@@ -34,7 +34,7 @@ Export
 
 - capitalize, lowerlize: Changes the case of the first character only.
 
-- formatPhone, isPhoneNumber: Adds dashes to a Korean phone number and checks the dashed form.
+- formatPhone, isPhoneNumber: Adds dashes to a Korean phone number, and checks it or another country's.
 
 - isEmail: Checks that a string looks like an email address.
 
@@ -140,7 +140,7 @@ Change the case of the first character and leave the rest as written. Use them t
 
 formatPhone / isPhoneNumber
 
-`formatPhone` adds dashes to a Korean phone number as it is typed, and `isPhoneNumber` accepts only the dashed form. `Field.Phone` already runs both, so a form seldom calls them itself.
+`formatPhone` adds dashes to a Korean phone number as it is typed, and `isPhoneNumber` accepts the dashed form, or another country's number behind `+` and its code. `Field.Phone` already runs both, so a form seldom calls them itself.
 
 Call
 
@@ -158,13 +158,15 @@ Result
 
 - isPhoneNumber("01012345678") — false
 
-- isPhoneNumber("02-1234-5678") — false
+- isPhoneNumber("02-1234-5678") — true
+
+- isPhoneNumber("+1 415 555 2671") — true
 
 **It counts characters, not area codes.** At 10 characters it splits 3-3-4; at 13 it drops the dashes and splits 3-4-4. Any other length, 11 bare digits included, comes back unchanged.
 
 **Why 10 and 13.** One more digit typed after `010-123-4567` makes 13 characters, which re-splits it as `010-1234-5678`.
 
-**Seoul's `02` numbers do not fit.** `formatPhone("0212345678")` gives `021-234-5678`, and the dashed `02` form fails `isPhoneNumber`.
+**Seoul's `02` numbers keep the dashes they are typed with.** Without any, `formatPhone("0212345678")` gives `021-234-5678`.
 
 In a form, bind `Field.Phone`. It formats while the user types and shows an error for an invalid number:
 
@@ -176,15 +178,13 @@ isEmail
 
 - isEmail("user.name@example.co.kr") — true
 
-- isEmail("user+tag@example.com") — false
+- isEmail("user+tag@example.com") — true
 
-- isEmail("user@example.c") — false
+- isEmail("user@example") — false
 
 - isEmail(null) — false
 
-**`+` is not accepted.** Before the `@` only letters, digits, `_`, `.` and `-` may appear, so plus-addressed mail fails.
-
-**The last domain part needs 2 to 8 characters**, as in `.com` or `.co.kr`.
+**It is the rule a model's email field is saved by.** One `@`, a dot after it and no space, so plus-addressed mail and every domain pass. It also refuses `<>(),;:`, quotes and brackets, which a mail header reads as another address.
 
 **`Input.Email` already runs it** and shows the invalid-email message. Call it yourself to gate a button or an action.
 

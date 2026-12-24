@@ -118,8 +118,8 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({})) {}
               <li>
                 <strong>phone</strong>:{" "}
                 {l.trans({
-                  en: "Customer's phone number for pickup notifications. isPhoneNumber accepts a Korean mobile number in the form 010-0000-0000, the same shape as the field placeholder. field.hidden stores it and lets server code read it, but every response sends null, because anyone can read an order",
-                  ko: "픽업 알림을 위한 고객 전화번호입니다. isPhoneNumber는 placeholder와 같은 한국 휴대폰 번호 010-0000-0000만 통과합니다. 누구나 주문을 조회할 수 있으므로 field.hidden으로 선언해, 저장되고 서버 코드는 읽지만 응답에는 항상 null이 담깁니다",
+                  en: "Customer's phone number for pickup notifications. isPhoneNumber accepts a Korean number with its dashes, like the field placeholder, or another country's with its code, like +1 415 555 2671. field.hidden stores it and lets server code read it, but every response sends null, because anyone can read an order",
+                  ko: "픽업 알림을 위한 고객 전화번호입니다. isPhoneNumber는 placeholder처럼 하이픈을 넣은 한국 번호와, +1 415 555 2671처럼 국가 번호로 시작하는 다른 나라 번호를 통과시킵니다. 누구나 주문을 조회할 수 있으므로 field.hidden으로 선언해, 저장되고 서버 코드는 읽지만 응답에는 항상 null이 담깁니다",
                 })}
               </li>
               <li>
@@ -774,8 +774,8 @@ export const General = ({ className, showServeType = true }: GeneralProps) => {
               <li>
                 <strong>Field.Phone</strong>:{" "}
                 {l.trans({
-                  en: "Phone number input with formatting and validation. It accepts a Korean mobile number, 010-0000-0000",
-                  ko: "형식 지정과 유효성 검사가 있는 전화번호 입력입니다. 한국 휴대폰 번호 010-0000-0000을 받습니다",
+                  en: "Phone number input with formatting and validation. It accepts a Korean number, 010-0000-0000, or another country's behind + and its code",
+                  ko: "형식 지정과 유효성 검사가 있는 전화번호 입력입니다. 한국 번호 010-0000-0000이나, +와 국가 번호로 시작하는 다른 나라 번호를 받습니다",
                 })}
               </li>
             </ul>
