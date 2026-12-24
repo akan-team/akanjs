@@ -1,7 +1,7 @@
 import { Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
-import { serve, ServiceModel } from "akanjs/service";
+import { EndpointCacheControl, serve, ServiceModel } from "akanjs/service";
 import { endpoint } from "../signal/endpoint";
 import { Public } from "../signal/guards";
 import { HostContext } from "../signal/hostContext";
@@ -48,7 +48,9 @@ const crossItemDatabase = DatabaseRegistry.buildModel(
   CrossItemFilter,
 );
 
-class CrossItemService extends serve(crossItemDatabase, () => ({})) {}
+class CrossItemService extends serve(crossItemDatabase, ({ plug }) => ({
+  endpointCache: plug(EndpointCacheControl),
+})) {}
 const crossItemServiceModel = ServiceModel.fromModel(CrossItemService, crossItemConstant, crossItemDatabase);
 
 class CrossItemInternal extends internal(crossItemServiceModel, () => ({})) {}
@@ -59,6 +61,21 @@ class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder) => ({
     .exec((sid) => {
       WsCredentialRevocation.revoke({ sid: [sid] });
       return true;
+    }),
+  crossSlowAnswer: builder
+    .query(String, { guards: [Public], cache: 60_000 })
+    .param("category", String)
+    .exec(async () => {
+      const answer = crypto.randomUUID();
+      await Bun.sleep(400);
+      return answer;
+    }),
+  dropCrossAnswer: builder
+    .mutation(Boolean, { guards: [Public] })
+    .body("args", [String], { nullable: true })
+    .exec(function (args) {
+      const { crossItemService } = this as unknown as { crossItemService: CrossItemService };
+      return crossItemService.endpointCache.invalidate("crossSlowAnswer", args ?? undefined);
     }),
   crossHostRole: builder
     .query(String, { guards: [Public] })

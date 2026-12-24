@@ -924,13 +924,15 @@ export const Avatar = ({ user }: ModelProps<"user", cnst.LightUser>) => {
                   en: (
                     <span>
                       <strong>1x and 2x copies.</strong> With a <code>width</code> and no <code>sizes</code>, the
-                      optimizer serves both, so this avatar gets a 48px and a 96px file.
+                      optimizer serves both, so this avatar gets a 48px and a 96px file. Above 320 it offers more
+                      widths, and a phone takes the one that fills its own screen.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>1x·2x 사본.</strong> <code>width</code>만 있고 <code>sizes</code>가 없으면 두 가지를 모두
-                      만듭니다. 이 아바타는 48px과 96px 파일을 받습니다.
+                      만듭니다. 이 아바타는 48px과 96px 파일을 받습니다. 320보다 크면 더 많은 폭을 내놓고, 휴대폰은 자기
+                      화면을 채우는 파일을 받습니다.
                     </span>
                   ),
                 })}

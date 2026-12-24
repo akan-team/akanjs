@@ -1303,8 +1303,9 @@ describe("pipeline secrets", () => {
 
 describe("OTA uploads", () => {
   test("push-update sends the files the pack lists as one tgz with the target's channel, and leaves no archive behind", async () => {
-    const out = mkdtempSync(path.join(os.tmpdir(), "akan-pack-test-"));
-    mkdirSync(path.join(out, "files"));
+    const work = mkdtempSync(path.join(os.tmpdir(), "akan-pack-test-"));
+    const out = path.join(work, "pack");
+    mkdirSync(path.join(out, "files"), { recursive: true });
     writeFileSync(path.join(out, "files", "a".repeat(64)), "<html></html>");
     writeFileSync(path.join(out, "files", "b".repeat(64)), "an earlier pack's file");
     writeFileSync(path.join(out, "notes.txt"), "not part of the pack");
@@ -1372,7 +1373,7 @@ describe("OTA uploads", () => {
         channel: "main",
         notes: "fix",
       });
-      const copy = path.join(out, "..", `${path.basename(out)}-sent.tgz`);
+      const copy = path.join(work, "sent.tgz");
       await Bun.write(copy, stored[0] ?? new Uint8Array());
       const entries = Bun.spawnSync([tarCommand(), "-tzf", copy]).stdout.toString().split(/\r?\n/).filter(Boolean);
       expect(entries.sort()).toEqual([
@@ -1427,6 +1428,7 @@ describe("OTA uploads", () => {
       storage.stop(true);
       if (tmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = tmpdir;
+      rmSync(work, { recursive: true, force: true });
       rmSync(scratch, { recursive: true, force: true });
     }
   });

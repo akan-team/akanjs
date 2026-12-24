@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { CommandLine } from "./commandLine";
 import { WithheldEnvFile } from "./withheldEnvFile";
@@ -77,7 +78,7 @@ export class Linter {
   }
 
   static async #runBatch(root: string, targets: string[], typeAware: boolean): Promise<LintDiagnostic[]> {
-    const proc = Bun.spawn(
+    const { stdout, stderr, exitCode, signalCode } = await BoundedChild.run(
       [
         process.execPath,
         "lint",
@@ -89,13 +90,8 @@ export class Linter {
         "json",
         ...targets,
       ],
-      { cwd: root, stdout: "pipe", stderr: "pipe" },
+      { name: "bun lint", cwd: root },
     );
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
     const report = Linter.parseReport(stdout);
     if (report) return report;
     const cause = (stderr || stdout).trim();
@@ -103,7 +99,7 @@ export class Linter {
       "failed",
       cause && !WithheldEnvFile.namesEnvFile(cause)
         ? cause
-        : `bun lint exited with ${exitCode} and gave no report that could be read.`,
+        : `bun lint ${signalCode ? `was killed by ${signalCode}` : `exited with ${exitCode}`} and gave no report that could be read.`,
     );
   }
 

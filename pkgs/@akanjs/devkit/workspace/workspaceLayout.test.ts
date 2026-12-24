@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { generatedLibFacetFiles } from "akanjs/common";
 import { Prompter } from "../guideline/prompter";
+import { tempDirs } from "../test/testHelpers";
 import {
   appRootAllowedDirs,
   appRootAllowedFiles,
@@ -17,6 +18,7 @@ import {
 } from "./workspaceLayout";
 
 const devkitRoot = path.resolve(import.meta.dir, "..");
+const makeTempRoot = tempDirs("akan-workspace-layout-");
 
 describe("app root layout allowlist", () => {
   test("admits the scoped agent guides sync writes into every app", () => {
@@ -206,6 +208,20 @@ describe("cli root tsconfig templates vs workspace scan allowlists", () => {
       const tsconfig = await loadRootTemplate(dir);
       expect(tsconfig.references, `${dir} template must not declare references`).toBeUndefined();
     }
+  });
+});
+
+describe("workspace .gitignore template", () => {
+  test("keeps the cache of a type check run on any tsconfig out of git", async () => {
+    const root = await makeTempRoot();
+    await Bun.write(
+      path.join(root, ".gitignore"),
+      Bun.file(path.join(devkitRoot, "templates/workspaceRoot/.gitignore.template")),
+    );
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    const caches = ["apps/demo/tsconfig.bun-check.tsbuildinfo", "libs/demo/tsconfig.spec.tsbuildinfo"];
+    const { stdout } = Bun.spawnSync(["git", "check-ignore", ...caches, "apps/demo/tsconfig.json"], { cwd: root });
+    expect(stdout.toString().trim().split("\n")).toEqual(caches);
   });
 });
 

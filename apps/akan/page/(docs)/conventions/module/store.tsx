@@ -1760,7 +1760,7 @@ st.set({ ticketModal: null });`}
                       <code>{'msg.error("<key>")'}</code> and return early instead of throwing. When no screen waits on
                       an action (a token refresh), name it in the store's{" "}
                       <code>{'static silent = ["refreshToken"] satisfies (keyof UserStore)[]'}</code>: it then shows no
-                      toast, and the caller awaits it and handles the error.
+                      toast, and a caller that needs the error awaits it.
                     </span>
                   ),
                   ko: (
@@ -1771,7 +1771,34 @@ st.set({ ticketModal: null });`}
                       던져진 <code>Err</code>는 자동으로 토스트로 표시됩니다. 클라이언트 쪽 검사가 실패하면 throw 대신{" "}
                       <code>{'msg.error("<key>")'}</code>를 부르고 일찍 return합니다. 화면이 기다리지 않는 액션(토큰
                       갱신)은 store의 <code>{'static silent = ["refreshToken"] satisfies (keyof UserStore)[]'}</code>에
-                      이름을 적습니다. 그러면 토스트 없이, 액션을 기다린 호출부가 에러를 직접 처리합니다.
+                      이름을 적습니다. 그러면 토스트가 뜨지 않고, 에러가 필요한 호출부만 액션을 기다려 받습니다. 두 경우
+                      모두 <code>catch</code>가 필요 없습니다. <code>void st.do.x()</code>로 불러도 처리되지 않은
+                      rejection이 남지 않습니다. <code>Err</code>가 아닌 에러, 곧 버그는 여전히 페이지의 에러 리포트에
+                      잡힙니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>void st.do.x()</code> needs no <code>catch</code>.
+                      </strong>{" "}
+                      A failure already shown as a toast, listed in <code>static silent</code> or aborted leaves no
+                      unhandled rejection. An error that is not an <code>Err</code>, a bug in the action, still does, so
+                      the page's error reports show it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>void st.do.x()</code>에는 <code>catch</code>가 필요 없습니다.
+                      </strong>{" "}
+                      이미 토스트로 보여 준 실패, <code>static silent</code>에 적은 실패, 취소된 액션은 처리되지 않은
+                      rejection을 남기지 않습니다. <code>Err</code>가 아닌 에러, 곧 액션의 버그는 남겨서 페이지의 에러
+                      리포트에 잡힙니다.
                     </span>
                   ),
                 })}

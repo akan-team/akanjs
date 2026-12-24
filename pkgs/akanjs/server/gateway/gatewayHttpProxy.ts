@@ -23,6 +23,13 @@ interface GatewayHttpProxyParts {
   logger: Logger;
 }
 
+interface UpstreamHop {
+  child: ChildState;
+  socketPath: string;
+  peer: ProxyClientPeer | undefined;
+  trace: RequestTrace;
+}
+
 export class GatewayHttpProxy {
   static readonly #immutableArtifacts = [
     { prefix: "/_akan/client/", root: "client", strip: "/_akan/client/".length, type: "application/javascript" },
@@ -78,10 +85,43 @@ export class GatewayHttpProxy {
   }
 
   async #proxyHttp(req: Request, peer: ProxyClientPeer | undefined, trace: RequestTrace): Promise<Response> {
-    const child = await this.#pickReadyFederationChild(req);
-    if (child?.upstream?.type !== "unix") return this.respondWithUnavailable(req);
-    // Read once: a concurrent request's failure can clear `child.upstream` while this one awaits the child.
-    const { socketPath } = child.upstream;
+    let child = await this.#pickReadyFederationChild(req);
+    for (let retry = true; ; retry = false) {
+      if (child?.upstream?.type !== "unix") return this.respondWithUnavailable(req);
+      // Read once: a concurrent request's failure can clear `child.upstream` while this one awaits the child.
+      const { socketPath } = child.upstream;
+      try {
+        return await this.#askChild(req, { child, socketPath, peer, trace });
+      } catch (error) {
+        if (ServerLimits.isPayloadTooLarge(error)) return ServerLimits.payloadTooLarge();
+        if (GatewayHttpProxy.#isUpstreamOpenFailure(error)) {
+          if (child.upstream)
+            this.#logger.error(`Child ${child.idx}/${child.role} upstream is unreachable (${socketPath}); restarting`);
+          this.#supervisor.scheduleRestart(child, child.proc, "upstream-open-failed");
+          //? Nothing was sent, so any method may go to another replica, unless the size limit already reads its body.
+          if (!retry || req.bodyUsed || req.body?.locked)
+            return GatewayHttpProxy.#unavailableResponse(req, "Federation child upstream is unreachable; restarting");
+          child = await this.#pickReadyFederationChild(req);
+          continue;
+        }
+        if (req.signal.aborted) return GatewayHttpProxy.#clientClosedResponse();
+        if (!GatewayHttpProxy.#isUpstreamMidFlightClose(error)) throw error;
+        this.#logger.warn(
+          `Child ${child.idx}/${child.role} closed the connection mid-request (${req.method} ${new URL(req.url).pathname})`,
+        );
+        //? A read may be asked again, but once: a request that ends its replica would end every other one in turn.
+        const other = retry && GatewayHttpProxy.#isRead(req) ? this.#children.pickRenderingChild(child) : null;
+        if (!other) return GatewayHttpProxy.#badGatewayResponse(req);
+        child = other;
+      }
+    }
+  }
+
+  static #isRead(req: Request): boolean {
+    return req.method === "GET" || req.method === "HEAD";
+  }
+
+  async #askChild(req: Request, { child, socketPath, peer, trace }: UpstreamHop): Promise<Response> {
     const url = new URL(req.url);
     const upstreamUrl = `http://akan-child${url.pathname}${url.search}`;
     const headers = makeAkanChildProxyHeaders(req, child.idx, peer, trace);
@@ -95,32 +135,16 @@ export class GatewayHttpProxy {
         unix: socketPath,
         method: req.method,
         headers,
-        body:
-          req.method === "GET" || req.method === "HEAD"
-            ? undefined
-            : chunkedLimit !== null && req.body
-              ? ServerLimits.limitBody(req.body, chunkedLimit)
-              : req.body,
+        body: GatewayHttpProxy.#isRead(req)
+          ? undefined
+          : chunkedLimit !== null && req.body
+            ? ServerLimits.limitBody(req.body, chunkedLimit)
+            : req.body,
         signal: req.signal,
         redirect: "manual",
         decompress: false,
       });
       return await this.#proxyResponse(req, upstreamRes);
-    } catch (error) {
-      if (ServerLimits.isPayloadTooLarge(error)) return ServerLimits.payloadTooLarge();
-      if (GatewayHttpProxy.#isUpstreamOpenFailure(error)) {
-        this.#logger.error(`Child ${child.idx}/${child.role} upstream is unreachable (${socketPath}); restarting`);
-        this.#supervisor.scheduleRestart(child, child.proc, "upstream-open-failed");
-        return GatewayHttpProxy.#unavailableResponse(req, "Federation child upstream is unreachable; restarting");
-      }
-      if (req.signal.aborted) return GatewayHttpProxy.#clientClosedResponse();
-      if (GatewayHttpProxy.#isUpstreamMidFlightClose(error)) {
-        this.#logger.warn(
-          `Child ${child.idx}/${child.role} closed the connection mid-request (${req.method} ${new URL(req.url).pathname})`,
-        );
-        return GatewayHttpProxy.#badGatewayResponse(req);
-      }
-      throw error;
     } finally {
       child.metrics.activeRequests = Math.max(0, (child.metrics.activeRequests ?? 1) - 1);
       if (traced) this.#status.recordProxyHop(performance.now() - hopStart);

@@ -5,6 +5,8 @@ import path from "node:path";
 import { Translator } from "akanjs/client";
 import { DictionaryAsset } from "../client/dictionaryAsset";
 import { DictionaryGroups } from "../client/dictionaryGroups";
+import { restoreRemoteError } from "../fetch/client/remoteError";
+import { SignalFailure } from "../signal/SignalFailure";
 import { showActionErrorMessage } from "./actionErrorMessage";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "akan-action-error-"));
@@ -42,5 +44,24 @@ describe("showActionErrorMessage", () => {
     await Translator.ready("zb", "memo.error.notFound");
     await Promise.resolve();
     expect(shown).toEqual(["Failed", "No memo m1"]);
+  });
+
+  test("words a failure the server hid and a guard's refusal, and leaves an app's own words alone", async () => {
+    const table = path.join(root, "zc-groups.js");
+    const error = { requestFailed: { t: "Try again" }, forbidden: { t: "Not allowed" } };
+    const base = writePart("zc", table, "base", { t: "Base", error });
+    fs.writeFileSync(table, `export const files = ${JSON.stringify([base])}; export default { base: 0 };`);
+    await DictionaryAsset.load(base);
+    Translator.setActiveLocale("zc");
+    const shownOf = (payload: { error: string; statusCode: number }) => {
+      const shown: string[] = [];
+      showActionErrorMessage(restoreRemoteError(payload, payload.statusCode), (content) => shown.push(content));
+      return shown;
+    };
+
+    expect(shownOf({ ...SignalFailure.generalized(new Error("db")) })).toEqual(["Try again"]);
+    expect(shownOf({ error: "Bad Gateway", statusCode: 502 })).toEqual(["Try again"]);
+    expect(shownOf({ error: "Access denied by guard: Admin", statusCode: 403 })).toEqual(["Not allowed"]);
+    expect(shownOf({ error: "Ask the owner first", statusCode: 403 })).toEqual(["Ask the owner first"]);
   });
 });

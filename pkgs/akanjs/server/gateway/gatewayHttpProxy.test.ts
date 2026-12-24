@@ -23,34 +23,43 @@ afterEach(async () => {
 
 const server = { requestIP: () => null } as unknown as Bun.Server<GatewayWsData>;
 
-const proxyToReplica = async (
-  listen: (socketPath: string) => { stop: (closeActive?: boolean) => void },
-  realLogger?: Logger,
-) => {
+type Listen = (socketPath: string) => { stop: (closeActive?: boolean) => void };
+
+const proxyToReplica = async (listen: Listen, realLogger?: Logger) => await proxyToReplicas([listen], realLogger);
+
+/** A replica given as `null` died without the gateway knowing: its socket file is gone. */
+const proxyToReplicas = async (listens: (Listen | null)[], realLogger?: Logger) => {
   const root = await mkdtemp(path.join(tmpdir(), "akan-proxy-"));
   roots.push(root);
-  const socketPath = path.join(root, "replica.sock");
-  upstreams.push(listen(socketPath));
   const warnings: string[] = [];
   const restarts: string[] = [];
   const logger =
     realLogger ?? ({ warn: (message: string) => warnings.push(message), error: () => undefined } as unknown as Logger);
   const config = new GatewayConfig(path.join(root, "server.ts"), { replica: 1, runtimeDir: root, port: 0 });
   const children = new GatewayChildren(logger);
-  children.set(0, {
-    idx: 0,
-    role: "all",
-    proc: { killed: false } as unknown as ChildState["proc"],
-    ready: true,
-    status: "ready",
-    upstream: { type: "unix", socketPath },
-    metrics: {},
-    restart: new RestartSchedule(config.childRestartPolicy),
-    restartCount: 0,
-    restartPending: false,
-  });
+  for (const [idx, listen] of listens.entries()) {
+    const socketPath = path.join(root, `replica-${idx}.sock`);
+    if (listen) upstreams.push(listen(socketPath));
+    children.set(idx, {
+      idx,
+      role: "all",
+      proc: { killed: false } as unknown as ChildState["proc"],
+      ready: true,
+      status: "ready",
+      upstream: { type: "unix", socketPath },
+      metrics: {},
+      restart: new RestartSchedule(config.childRestartPolicy),
+      restartCount: 0,
+      restartPending: false,
+    });
+  }
   const supervisor = {
-    scheduleRestart: (_child: unknown, _proc: unknown, reason: string) => restarts.push(reason),
+    scheduleRestart: (child: ChildState, _proc: unknown, reason: string) => {
+      restarts.push(reason);
+      child.ready = false;
+      child.upstream = undefined;
+      children.invalidateFederation();
+    },
     crashLoopDetail: () => null,
   } as unknown as ChildSupervisor;
   const status = { recordProxyHop: () => undefined } as unknown as GatewayStatus;
@@ -79,6 +88,68 @@ describe("GatewayHttpProxy", () => {
       "Child 0/all closed the connection mid-request (GET /orders)",
       "Child 0/all closed the connection mid-request (GET /api/orders)",
     ]);
+  });
+
+  describe("with a second replica", () => {
+    const answers =
+      (seen: string[] = []): Listen =>
+      (socketPath) =>
+        Bun.serve({
+          unix: socketPath,
+          fetch: async (req) => {
+            seen.push(req.method);
+            return new Response(`${req.method} ${await req.text()}`);
+          },
+        });
+    const hangsUp =
+      (asked: string[]): Listen =>
+      (socketPath) =>
+        Bun.listen({
+          unix: socketPath,
+          socket: {
+            data: (socket, data) => {
+              asked.push(data.toString().split(" ")[0] ?? "");
+              socket.end();
+            },
+          },
+        });
+    //? Through a server: only a request Bun received keeps its body when the connection to a replica fails.
+    const ask = async (proxy: GatewayHttpProxy, init?: RequestInit) => {
+      const gateway = Bun.serve<GatewayWsData>({
+        port: 0,
+        fetch: async (req, server) => await proxy.proxyHttp(req, server),
+        websocket: { message: () => undefined },
+      });
+      upstreams.push(gateway);
+      return await fetch(new URL("/api/orders", gateway.url), init);
+    };
+
+    test("sends a request whose replica is gone to the other one, a write with its body too", async () => {
+      const read = await proxyToReplicas([null, answers()]);
+      const write = await proxyToReplicas([null, answers()]);
+      const readAnswer = await ask(read.proxy);
+      const writeAnswer = await ask(write.proxy, { method: "POST", body: "one order" });
+
+      expect([readAnswer.status, await readAnswer.text()]).toEqual([200, "GET "]);
+      expect([writeAnswer.status, await writeAnswer.text()]).toEqual([200, "POST one order"]);
+      expect([...read.restarts, ...write.restarts]).toEqual(["upstream-open-failed", "upstream-open-failed"]);
+    });
+
+    test("asks it again for a read whose replica hung up, and never for a write", async () => {
+      const seen: string[] = [];
+      const read = await proxyToReplicas([hangsUp([]), answers(seen)]);
+      const write = await proxyToReplicas([hangsUp([]), answers(seen)]);
+      expect((await ask(read.proxy)).status).toBe(200);
+      expect((await ask(write.proxy, { method: "POST", body: "one order" })).status).toBe(502);
+      expect(seen).toEqual(["GET"]);
+    });
+
+    test("gives up on a read that a second replica hangs up on, leaving the third alone", async () => {
+      const asked: string[] = [];
+      const { proxy } = await proxyToReplicas([hangsUp(asked), hangsUp(asked), hangsUp(asked)]);
+      expect((await ask(proxy)).status).toBe(502);
+      expect(asked).toEqual(["GET", "GET"]);
+    });
   });
 
   test("turns a redirect to the replica's own host into a path, and passes any other Location as it came", async () => {

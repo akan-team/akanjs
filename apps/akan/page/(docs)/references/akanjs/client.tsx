@@ -1478,6 +1478,26 @@ export class ProjectStore extends store(sig.project, () => ({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A page visited before shows at once.</strong> A link or Back to it on an SSR page draws
+                      the last render from memory. If that is over 15 seconds old, or this tab has written through{" "}
+                      <code>fetch</code> since, the page is asked for again behind it and swapped in, keeping the
+                      scroll, open forms and component state.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>한 번 본 페이지는 바로 보입니다.</strong> SSR 페이지에서 링크나 뒤로 가기로 다시 가면
+                      메모리에 있는 마지막 화면을 먼저 그립니다. 15초가 지났거나 그 뒤로 이 탭이 <code>fetch</code>로
+                      무언가를 썼으면, 페이지를 뒤에서 다시 받아 바꿔 그립니다. 스크롤, 열린 폼, 컴포넌트 상태는 그대로
+                      남습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         <code>shallow</code> keeps the page.
                       </strong>{" "}

@@ -15,22 +15,74 @@ export interface OverlayPosition {
   anchorWidth: number;
 }
 
-const useMeasureWhileOpen = (opened: boolean, measure: () => void, panelRef: RefObject<HTMLElement | null>) => {
+//? The on-screen keyboard shrinks the visual viewport alone. A pinch zoom does too, and a panel chasing that would slide
+//? about under the fingers.
+const visibleBand = () => {
+  const viewport = window.visualViewport;
+  if (!viewport || viewport.scale > 1.01) return { top: 0, bottom: window.innerHeight };
+  return { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height };
+};
+
+const moveSteps = Array.from({ length: 21 }, (_, step) => step / 20);
+
+//? No event says that an element moved, as when a row arrives above it. Seen through a root cut down to its own box, any
+//? move leaves less of it in view.
+const watchBox = (element: HTMLElement, onChange: () => void) => {
+  let box = element.getBoundingClientRect();
+  let moves: IntersectionObserver | null = null;
+  const watch = () => {
+    moves?.disconnect();
+    const { clientWidth, clientHeight } = document.documentElement;
+    const rootMargin = [box.top, clientWidth - box.right, clientHeight - box.bottom, box.left]
+      .map((edge) => `${-Math.floor(edge)}px`)
+      .join(" ");
+    moves = new IntersectionObserver(check, { root: document, rootMargin, threshold: moveSteps });
+    moves.observe(element);
+  };
+  const check = () => {
+    const last = box;
+    box = element.getBoundingClientRect();
+    const { top, right, bottom, left } = box;
+    if (top === last.top && right === last.right && bottom === last.bottom && left === last.left) return;
+    watch();
+    onChange();
+  };
+  const sizes = new ResizeObserver(check);
+  sizes.observe(element);
+  watch();
+  return () => {
+    sizes.disconnect();
+    moves?.disconnect();
+  };
+};
+
+const useMeasureWhileOpen = (
+  opened: boolean,
+  measure: () => void,
+  triggerRef: RefObject<HTMLElement | null>,
+  panelRef: RefObject<HTMLElement | null>,
+) => {
   useEffect(() => {
     if (!opened) return;
+    const viewport = window.visualViewport;
     // Capture phase: the trigger may sit in a scroll container, whose scroll never reaches window by bubbling.
     window.addEventListener("scroll", measure, true);
     window.addEventListener("resize", measure);
+    viewport?.addEventListener("resize", measure);
+    viewport?.addEventListener("scroll", measure);
     // A panel placed above is anchored by its bottom edge, so its top moves whenever it resizes.
-    const panel = panelRef.current;
-    const observer = panel ? new ResizeObserver(measure) : null;
-    if (panel && observer) observer.observe(panel);
+    const observer = new ResizeObserver(measure);
+    if (panelRef.current) observer.observe(panelRef.current);
+    const unwatchTrigger = triggerRef.current ? watchBox(triggerRef.current, measure) : null;
     return () => {
       window.removeEventListener("scroll", measure, true);
       window.removeEventListener("resize", measure);
-      observer?.disconnect();
+      viewport?.removeEventListener("resize", measure);
+      viewport?.removeEventListener("scroll", measure);
+      observer.disconnect();
+      unwatchTrigger?.();
     };
-  }, [opened, measure, panelRef]);
+  }, [opened, measure, triggerRef, panelRef]);
 };
 
 // Placed here, not by CSS: in its own tree a panel is clipped by every `overflow` ancestor, and `fixed` in place is
@@ -55,8 +107,9 @@ export const useOverlayPosition = ({
     const panel = panelRef.current;
     if (!trigger || !panel) return;
     const { offsetHeight: height, offsetWidth: width } = panel;
-    const spaceBelow = window.innerHeight - trigger.bottom - gap - VIEWPORT_MARGIN;
-    const spaceAbove = trigger.top - gap - VIEWPORT_MARGIN;
+    const visible = visibleBand();
+    const spaceBelow = visible.bottom - trigger.bottom - gap - VIEWPORT_MARGIN;
+    const spaceAbove = trigger.top - visible.top - gap - VIEWPORT_MARGIN;
     const above = spaceBelow < height && spaceAbove > spaceBelow;
     const left = clamp(
       align === "start" ? trigger.left : trigger.right - width,
@@ -66,8 +119,8 @@ export const useOverlayPosition = ({
     const next = {
       top: clamp(
         above ? trigger.top - gap - height : trigger.bottom + gap,
-        VIEWPORT_MARGIN,
-        window.innerHeight - VIEWPORT_MARGIN - height,
+        visible.top + VIEWPORT_MARGIN,
+        visible.bottom - VIEWPORT_MARGIN - height,
       ),
       left,
       above,
@@ -90,7 +143,7 @@ export const useOverlayPosition = ({
   useLayoutEffect(() => {
     if (opened) measure();
   }, [opened, measure]);
-  useMeasureWhileOpen(opened, measure, panelRef);
+  useMeasureWhileOpen(opened, measure, triggerRef, panelRef);
 
   return position;
 };
@@ -129,9 +182,10 @@ export const useAnchoredPosition = ({
     const panel = panelRef.current;
     if (!trigger || !panel) return;
     const { offsetHeight: height, offsetWidth: width } = panel;
+    const visible = visibleBand();
     const room = {
-      top: trigger.top - gap - VIEWPORT_MARGIN,
-      bottom: window.innerHeight - trigger.bottom - gap - VIEWPORT_MARGIN,
+      top: trigger.top - visible.top - gap - VIEWPORT_MARGIN,
+      bottom: visible.bottom - trigger.bottom - gap - VIEWPORT_MARGIN,
       left: trigger.left - gap - VIEWPORT_MARGIN,
       right: window.innerWidth - trigger.right - gap - VIEWPORT_MARGIN,
     };
@@ -148,7 +202,7 @@ export const useAnchoredPosition = ({
           arrowOffset: 0,
         }
       : {
-          top: clamp(centerY - height / 2, VIEWPORT_MARGIN, window.innerHeight - VIEWPORT_MARGIN - height),
+          top: clamp(centerY - height / 2, visible.top + VIEWPORT_MARGIN, visible.bottom - VIEWPORT_MARGIN - height),
           left: landed === "left" ? trigger.left - gap - width : trigger.right + gap,
           side: landed,
           arrowOffset: 0,
@@ -171,7 +225,7 @@ export const useAnchoredPosition = ({
     if (opened) measure();
     else setPosition(null);
   }, [opened, measure]);
-  useMeasureWhileOpen(opened, measure, panelRef);
+  useMeasureWhileOpen(opened, measure, triggerRef, panelRef);
 
   return position;
 };

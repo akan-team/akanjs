@@ -15,6 +15,7 @@ import React, {
 } from "react";
 import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
 import { agentAttrs } from "./agentAttrs";
+import { isEnterPress } from "./enterPress";
 import { inputRecipe } from "./recipe";
 import { createOverridable, useUiRecipe } from "./UiOverride";
 
@@ -33,7 +34,7 @@ const blurOnEscape =
     onPressEscape?: (e: KeyboardEvent<HTMLInputElement>) => void,
   ) =>
   (e: KeyboardEvent<HTMLInputElement>) => {
-    if (onPressEnter && e.key === "Enter") onPressEnter(e.currentTarget.value, e);
+    if (onPressEnter && isEnterPress(e)) onPressEnter(e.currentTarget.value, e);
     if (e.key === "Escape") {
       e.currentTarget.blur();
       onPressEscape?.(e);
@@ -188,7 +189,7 @@ const DefaultTextArea = ({
     result: validate(value),
   });
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (onPressEnter && e.key === "Enter") onPressEnter(e.currentTarget.value, e);
+    if (onPressEnter && isEnterPress(e)) onPressEnter(e.currentTarget.value, e);
   };
 
   return (
@@ -257,7 +258,7 @@ const DefaultPassword = ({
   });
   const invalidMessage = inputStatus.invalidMessage ?? "";
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (onPressEnter && e.key === "Enter") onPressEnter(e.currentTarget.value, e);
+    if (onPressEnter && isEnterPress(e)) onPressEnter(e.currentTarget.value, e);
     if (onPressEscape && e.key === "Escape") onPressEscape(e);
   };
 
@@ -439,7 +440,7 @@ const DefaultNumber = ({
   const statusClass = validate !== undefined ? statusClassOf(status, firstFocus) : "";
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Enter" && e.key !== "Escape") return;
+    if (!isEnterPress(e) && e.key !== "Escape") return;
     const numberValue = parseTypedNumber(e.currentTarget.value);
     if (Number.isNaN(numberValue)) {
       e.currentTarget.value = "";

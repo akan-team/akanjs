@@ -115,7 +115,7 @@ Draws an uploaded file or a URL. On server-rendered pages the request goes throu
 
 A 48px avatar from the image the user uploaded:
 
-**1x and 2x copies.** With a `width` and no `sizes`, the optimizer serves both, so this avatar gets a 48px and a 96px file.
+**1x and 2x copies.** With a `width` and no `sizes`, the optimizer serves both, so this avatar gets a 48px and a 96px file. Above 320 it offers more widths, and a phone takes the one that fills its own screen.
 
 **Never optimized:** SVG files and `data:` / `blob:` URLs are served as they are.
 

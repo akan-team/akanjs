@@ -36,13 +36,14 @@ export class Fts5SearchEngine implements SearchEngine {
     text: string,
     { prefix = false, columns }: { prefix?: boolean; columns?: readonly SearchColumn[] } = {},
   ) {
-    const terms = text
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((term) => `"${term.replaceAll('"', '""')}"`);
+    const terms = text.split(/\s+/).filter(Boolean);
     if (!terms.length) return null;
-    if (prefix) terms[terms.length - 1] = `${terms[terms.length - 1]}*`;
-    const expression = terms.join(" ");
+    const expression = terms
+      .map((term, idx) => {
+        const isOpen = prefix && (idx === terms.length - 1 || SearchMirror.takesEnding(term));
+        return `"${term.replaceAll('"', '""')}"${isOpen ? "*" : ""}`;
+      })
+      .join(" ");
     // A column filter binds tighter than the implicit AND; unparenthesised it would scope only the first term.
     return columns?.length ? `{${columns.join(" ")}} : (${expression})` : expression;
   }

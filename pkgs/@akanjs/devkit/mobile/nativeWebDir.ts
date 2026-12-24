@@ -3,12 +3,15 @@ import path from "node:path";
 import type { AkanNativeTarget } from "akanjs";
 import { trimSlashes } from "akanjs/common";
 import { CsrChunks } from "../frontendBuild/csrChunks";
+import type { WebOnlyFiles } from "./webOnlyFiles";
 
 export interface NativeWebDirSources {
   /** The target's CSR document, its styles inlined; the chunks it loads are read from beside it. */
   html: string;
   /** The build's own copy of `public/`, already pruned of fonts nothing reads. */
   publicDir?: string;
+  /** What of `publicDir` stays out. */
+  webOnly?: WebOnlyFiles;
   /** Subset fonts, served from `/_akan/fonts` as the page's `<FontFace>` names them. */
   fontsDir?: string;
 }
@@ -50,13 +53,17 @@ export class NativeWebDir {
   /** Rebuilds the folder from scratch and answers its files as web paths: relative, `/`-separated and sorted. */
   async assemble(
     target: AkanNativeTarget,
-    { html, publicDir, fontsDir }: NativeWebDirSources,
+    { html, publicDir, webOnly, fontsDir }: NativeWebDirSources,
     allowedServerOrigins: string[] = [],
   ) {
     if (!(await Bun.file(html).exists()))
       throw new Error(`CSR html for native target '${target.name}' not found: ${html}`);
     await this.clear();
-    if (publicDir && (await NativeWebDir.#isDir(publicDir))) await cp(publicDir, this.dir, { recursive: true });
+    if (publicDir && (await NativeWebDir.#isDir(publicDir)))
+      await cp(publicDir, this.dir, {
+        recursive: true,
+        filter: (source) => !webOnly?.holds(path.relative(publicDir, source)),
+      });
     if (fontsDir && (await NativeWebDir.#isDir(fontsDir)))
       await cp(fontsDir, path.join(this.dir, "_akan", "fonts"), { recursive: true });
     if (await NativeWebDir.#isDir(path.join(this.dir, NativeWebDir.reservedEntry)))

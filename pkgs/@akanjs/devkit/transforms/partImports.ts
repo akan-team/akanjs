@@ -1,5 +1,6 @@
 import ts from "typescript";
 import { ModuleParts } from "./moduleParts";
+import { importsHead } from "./moduleSyntax";
 import { ObjectModule } from "./objectModule";
 
 export interface PartImportsOptions {
@@ -43,7 +44,7 @@ export class PartImports {
     if (!FROM.test(source)) return null;
     const sourceFile = ts.createSourceFile(
       importer,
-      source,
+      importsHead(source),
       ts.ScriptTarget.Latest,
       true,
       ObjectModule.scriptKindOf(importer),

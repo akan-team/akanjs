@@ -1,5 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { WithheldEnvFile } from "../lint/withheldEnvFile";
+import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { BunCheckOutput } from "./bunCheckOutput";
 import type { TypecheckRecord } from "./typeChecker";
@@ -53,24 +54,23 @@ export class BunChecker {
 
   async #run(args: string[]) {
     try {
-      const proc = Bun.spawn([this.bun.path, ...args], {
+      return await BoundedChild.run([this.bun.path, ...args], {
+        name: "bun check",
         cwd: this.root,
         env: { ...this.env, NO_COLOR: "1" },
-        stdout: "pipe",
-        stderr: "pipe",
       });
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ]);
-      return { exitCode, signalCode: proc.signalCode, stdout, stderr };
     } catch (error) {
+      if (error instanceof CliError) throw error;
       throw new CliError("failed", `bun check did not start: ${CliError.messageOf(error)}`, { cause: error });
     }
   }
 
-  static #failure(exitCode: number, signalCode: string | number | null, records: TypecheckRecord[], summary: string[]) {
+  static #failure(
+    exitCode: number | null,
+    signalCode: string | number | null,
+    records: TypecheckRecord[],
+    summary: string[],
+  ) {
     const how =
       exitCode === 0
         ? "bun check exited 0 without the summary of a finished check, so nothing says the project was checked"

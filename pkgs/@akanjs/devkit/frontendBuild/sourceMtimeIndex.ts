@@ -14,8 +14,8 @@ const UNREADABLE = Number.NaN;
 export interface SourceMtimeIndexOptions {
   roots: string[];
   classifier?: HmrChangeClassifier;
-  /** Window (ms, default 20) in which a directory's mtime is too fresh to trust; raise it for whole-second stamps. */
-  dirSettleMs?: number;
+  /** Window (ms, default 20) in which an mtime is too fresh to trust; raise it for whole-second stamps. */
+  settleMs?: number;
 }
 
 // Bun's recursive fs.watch reports about one path per ~200ms coalescing window and drops the rest, so changes are
@@ -23,8 +23,10 @@ export interface SourceMtimeIndexOptions {
 export class SourceMtimeIndex {
   // Linux stamps directory mtimes on a coarse clock (1ms; 10ms on HZ=100), so a mutation in the same tick as the
   // recorded value leaves no trace — a directory that fresh is re-read on the next scan.
-  static readonly #defaultDirSettleMs = 20;
-  readonly #dirSettleMs: number;
+  static readonly #defaultSettleMs = 20;
+  //? `writeFile` and most editors empty a file before they write it, and a busy machine may pause them in between.
+  static readonly #emptySettleMs = 250;
+  readonly #settleMs: number;
   readonly #roots: string[];
   readonly #classifier: HmrChangeClassifier;
   readonly #files = new Map<string, TrackedFile>();
@@ -34,10 +36,10 @@ export class SourceMtimeIndex {
   #primed = false;
   #queue: Promise<unknown> = Promise.resolve();
 
-  constructor({ roots, classifier, dirSettleMs }: SourceMtimeIndexOptions) {
+  constructor({ roots, classifier, settleMs }: SourceMtimeIndexOptions) {
     this.#roots = SourceMtimeIndex.#pruneNestedRoots(roots);
     this.#classifier = classifier ?? new HmrChangeClassifier();
-    this.#dirSettleMs = dirSettleMs ?? SourceMtimeIndex.#defaultDirSettleMs;
+    this.#settleMs = settleMs ?? SourceMtimeIndex.#defaultSettleMs;
   }
 
   get primed(): boolean {
@@ -56,6 +58,24 @@ export class SourceMtimeIndex {
   /** True when the last scan left a directory too fresh to trust; scan again once it settles, since nothing else will. */
   get hasUnsettledDirs(): boolean {
     return this.#unsettled.size > 0;
+  }
+
+  /** How long (ms) until the last write to each of `files` is old enough to be a whole save; 0 when all are. */
+  settlesIn(files: Iterable<string>): number {
+    const now = Date.now();
+    let longest = 0;
+    for (const abs of files) {
+      const known = this.#files.get(abs);
+      if (!known) continue;
+      const windowMs = known.size === 0 ? SourceMtimeIndex.#emptySettleMs : this.#settleMs;
+      longest = Math.max(longest, windowMs - Math.abs(now - known.mtimeMs));
+    }
+    return longest;
+  }
+
+  watches(roots: string[]): boolean {
+    const pruned = SourceMtimeIndex.#pruneNestedRoots(roots);
+    return pruned.length === this.#roots.length && pruned.every((root, idx) => root === this.#roots[idx]);
   }
 
   /** Baseline the tree; reports nothing. Call before the first `collectChanges`. */
@@ -238,7 +258,7 @@ export class SourceMtimeIndex {
 
   // Symmetric so a filesystem clock running ahead of this process does not read as permanently fresh.
   #isUnsettled(mtimeMs: number): boolean {
-    return Math.abs(Date.now() - mtimeMs) < this.#dirSettleMs;
+    return Math.abs(Date.now() - mtimeMs) < this.#settleMs;
   }
 
   static async #statPath(abs: string): Promise<{ stats: Stats | null; err: NodeJS.ErrnoException | null }> {

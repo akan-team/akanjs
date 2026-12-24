@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Href } from "./href";
 
 const externalTable: Array<[string, boolean]> = [
@@ -52,9 +52,26 @@ const externalTable: Array<[string, boolean]> = [
   ["https:", false],
   ["./x", false],
   ["../x", false],
+  ["/", false],
+  ["/?tab=a", false],
+  ["/a//b", false],
+  ["/ /host.test", false],
+  ["/\t/host.test", true],
+  ["/\n\\host.test", true],
+  ["/\r/host.test", true],
 ];
 
 describe("Href.isExternal", () => {
+  test("parses no URL for a path or a fragment, as nearly every link of a page is", () => {
+    const parse = spyOn(globalThis, "URL");
+    try {
+      expect(["/", "/room/12?tab=a#top", "#top"].map((href) => Href.isExternal(href))).toEqual([false, false, false]);
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
   for (const [href, expected] of externalTable) {
     test(`${JSON.stringify(href)} -> ${expected}`, () => {
       expect(Href.isExternal(href)).toBe(expected);

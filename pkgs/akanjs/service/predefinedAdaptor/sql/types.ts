@@ -11,6 +11,8 @@ import type {
   DocumentUpdateInput,
   DocumentUpdateOperator,
   DocumentUpdateOptions,
+  GroupOptions,
+  LatestPerOptions,
 } from "akanjs/document";
 import type { SearchIndex } from "../searchIndex";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
@@ -101,6 +103,8 @@ export interface DocumentStore {
   exists(query?: DocumentQuery, options?: DocumentScopeOptions): Promise<string | null>;
   count(query?: DocumentQuery, options?: DocumentScopeOptions): Promise<number>;
   insight(query?: DocumentQuery): Promise<any>;
+  group?(query: DocumentQuery | undefined, options: GroupOptions): Promise<any[]>;
+  latestPer?(query: DocumentQuery | undefined, options: LatestPerOptions): Promise<any[]>;
   hydrate(data: DocumentRecord, originalData?: DocumentRecord, options?: { track?: boolean }): any;
   /** A document as text that another process turns back into the same document. */
   serialize(doc: DocumentRecord): string;
@@ -330,6 +334,8 @@ export interface SqlDialect {
   extract(path: string, kind?: PathKind): string;
   /** The aggregate summing a stored number at `path`; a value that is not a number counts as nothing. */
   sumOf(path: string): string;
+  /** The stored number at `path`, NULL for any other value; absent where rows cannot be grouped. */
+  numberOf?(path: string): string;
   projectExpr(path: string): string;
   decodeProjected(value: unknown): unknown;
   /** The stored values at `paths` as one JSON array, a missing one `null`; absent where a list always reads documents. */

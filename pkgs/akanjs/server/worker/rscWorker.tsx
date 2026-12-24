@@ -12,6 +12,7 @@ import { LogForwarder } from "../logging/logForwarder";
 import { metricRegistry } from "../metrics/metricRegistry";
 import { OtlpExporter } from "../otlp/otlpExporter";
 import { ProcessMetricsCollector } from "../processMetricsCollector";
+import { isEnvEnabled } from "../serverEnv";
 import { RouteCacheTally } from "../shared/routeCacheTally";
 import { RscPagePrompts } from "../shared/rscPagePrompts";
 import type { RscRenderTrace } from "../shared/ssrTypes";
@@ -189,13 +190,26 @@ export class RscRenderer {
   constructor() {
     if (typeof process.send !== "function")
       throw new AkanError("ipcRequired", "rscWorker must be run as a Bun subprocess with ipc enabled");
-    this.#send = process.send.bind(process) as (message: unknown) => void;
+    const send = process.send.bind(process) as (
+      message: unknown,
+      handle?: undefined,
+      options?: undefined,
+      onSent?: () => void,
+    ) => void;
+    this.#send = send;
     Logger.role = "rsc-worker";
     if (Logger.isNdjson) Logger.consoleOutput = false;
-    this.#logForwarder = new LogForwarder((message) => this.#send(message));
+    this.#logForwarder = new LogForwarder((message, onSent) => send(message, undefined, undefined, onSent));
     //? The host stops a worker with SIGTERM and does not wait, so only an exporting worker stays for its last flush.
     if (OtlpExporter.install()) process.once("SIGTERM", () => OtlpExporter.exitAfterFlush(0));
     process.on("message", (msg: InMsg) => this.#handleMessage(msg));
+    //? Bun exits on one that nobody handles, so a page that starts two reads and fails on the first would end every
+    //? other page this worker is rendering.
+    process.on("unhandledRejection", async (reason) => {
+      if (!this.#flights.reportUnhandledRejection(reason) || !isEnvEnabled("AKAN_FATAL_UNHANDLED_REJECTION")) return;
+      await this.#logForwarder.close();
+      OtlpExporter.exitAfterFlush(1);
+    });
     // Fires when the parent replica dies, SIGKILL included; exit rather than linger as an orphaned renderer.
     process.on("disconnect", () => {
       this.#logger.warn("parent IPC channel closed; exiting rsc worker");
@@ -329,6 +343,8 @@ export class RscRenderer {
       this.#send({ type: "ready" });
     } catch (error) {
       this.#logger.error(`init failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+      //? The host ends this process on reading the error, and queued log records would go with it.
+      this.#logForwarder.flush();
       this.#send({
         type: "error",
         requestId: "__init__",

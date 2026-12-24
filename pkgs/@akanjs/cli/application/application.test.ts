@@ -873,7 +873,6 @@ const runsSignalTargetTests = async ({ live }: { live: boolean }) => {
         AKAN_TEST_TARGET_TYPE: "lib",
         AKAN_TEST_TARGET_NAME: "shared",
         AKAN_TEST_LIBS: "",
-        AKAN_RUNTIME_DIR: path.join(root, "local", "libs", "shared", "runtime"),
         ...tempEnv,
       },
       stdio: "inherit",
@@ -962,6 +961,30 @@ describe("ApplicationRunner", () => {
 
     expect(new Set(dirs).size).toBe(2);
     expect(dirs.filter((dir) => existsSync(dir))).toEqual([]);
+  });
+
+  test("a test run takes along the folder of a run killed just before, and leaves one still running", async () => {
+    const { root } = track(await createTempPackage());
+    const held = async () => {
+      const code = `import { TestTempDir } from ${JSON.stringify(path.join(import.meta.dir, "testTempDir.ts"))};
+        await TestTempDir.use(async ({ TMPDIR }) => { console.log(TMPDIR); await Bun.sleep(60_000); }, ${JSON.stringify(root)});`;
+      const child = Bun.spawn([process.execPath, "-e", code], { stdout: "pipe", stderr: "inherit" });
+      const reader = child.stdout.getReader();
+      return { child, dir: new TextDecoder().decode((await reader.read()).value).trim() };
+    };
+    const running = await held();
+    const killed = await held();
+    try {
+      killed.child.kill("SIGKILL");
+      await killed.child.exited;
+      expect([killed.dir, running.dir].map((dir) => existsSync(dir))).toEqual([true, true]);
+
+      await TestTempDir.use(async () => undefined, root);
+
+      expect([killed.dir, running.dir].map((dir) => existsSync(dir))).toEqual([false, true]);
+    } finally {
+      running.child.kill("SIGKILL");
+    }
   });
 
   test("a test run takes along the folder of a run killed a day ago, and no other", async () => {

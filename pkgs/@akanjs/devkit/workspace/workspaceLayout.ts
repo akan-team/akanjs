@@ -14,7 +14,6 @@ export const appRootAllowedFiles = new Set([
   "package.json",
   "server.ts",
   "tsconfig.json",
-  "tsconfig.tsbuildinfo",
 ]);
 
 export const appRootAllowedDirs = new Set([
@@ -49,7 +48,6 @@ export const libRootAllowedFiles = new Set([
   "server.ts",
   "tsconfig.json",
   "tsconfig.spec.json",
-  "tsconfig.tsbuildinfo",
 ]);
 
 export const libRootAllowedDirs = new Set([

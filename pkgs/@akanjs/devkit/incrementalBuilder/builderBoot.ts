@@ -6,6 +6,7 @@ import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery } from "../frontendBuild/clientBuildTypes";
 import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery";
 import { HmrWatcher } from "../frontendBuild/hmrWatcher";
+import { SourceMtimeIndex } from "../frontendBuild/sourceMtimeIndex";
 import { WatchRootResolver } from "../frontendBuild/watchRootResolver";
 import type { OptimizedFonts } from "./buildBatchProtocol";
 import type { BuildBatchRunner } from "./buildBatchRunner";
@@ -18,6 +19,7 @@ export interface IncrementalBuilderOptions {
   optimizedFonts: OptimizedFonts;
   discovery: ClientEntryDiscovery;
   initialGeneration?: number;
+  baseline?: SourceMtimeIndex;
 }
 
 type IncrementalBuilderBootDeps = Pick<IncrementalBuilderOptions, "artifact" | "optimizedFonts" | "discovery"> & {
@@ -25,6 +27,13 @@ type IncrementalBuilderBootDeps = Pick<IncrementalBuilderOptions, "artifact" | "
 };
 
 export class BuilderBoot {
+  //? Before the boot build reads the sources: taken after it, a save made meanwhile counted as known and was never built.
+  static async baselineOf(app: App): Promise<SourceMtimeIndex> {
+    const baseline = new SourceMtimeIndex({ roots: await new WatchRootResolver(app).resolve() });
+    await baseline.prime();
+    return baseline;
+  }
+
   // Discovery stays in-process because route builds need it live; it is free at boot, building its graph lazily.
   static async buildBootDeps(app: App, runner: BuildBatchRunner): Promise<IncrementalBuilderBootDeps> {
     const result = await runner.run({
@@ -59,7 +68,7 @@ export class BuilderBoot {
     bootError: unknown,
     logger: Logger,
     runner: BuildBatchRunner,
-    initialGeneration: number,
+    { initialGeneration, baseline }: Pick<IncrementalBuilderOptions, "baseline"> & { initialGeneration: number },
     create: (options: IncrementalBuilderOptions) => Builder,
   ): Promise<{ builder: Builder; changedFiles: string[] }> {
     const firstMessage = bootError instanceof Error ? bootError.message : String(bootError);
@@ -81,6 +90,7 @@ export class BuilderBoot {
         const watcher = new HmrWatcher({
           roots,
           logger,
+          baseline,
           onBatch: async (batch) => {
             generation += 1;
             const files = [...batch.files].sort();
@@ -88,7 +98,7 @@ export class BuilderBoot {
               // A broken akan.config.ts caches its import failure; re-import it before rebuilding.
               if (new Set(batch.kinds).has("config")) await app.getConfig({ refresh: true });
               const deps = await BuilderBoot.buildBootDeps(app, runner);
-              const builder = create({ app, watch: true, initialGeneration: generation, ...deps });
+              const builder = create({ app, watch: true, initialGeneration: generation, baseline, ...deps });
               watcher.stop();
               logger.info(`boot build recovered generation=${generation}`);
               resolve({ builder, changedFiles: files });

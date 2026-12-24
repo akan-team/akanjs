@@ -4,6 +4,7 @@ import { deserializeArg } from "./argDeserializer";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 import type { ArgInfo, EndpointInfo } from "./endpointInfo";
 import { Exception } from "./exception";
+import { JsonAnswer } from "./jsonAnswer";
 
 type RuntimeRecord = Record<string, unknown>;
 
@@ -46,7 +47,9 @@ export class HttpExecutionContext<Appended = unknown> {
     const hasUploadArgs = hasBodyArgs && endpointInfo.args.some((arg) => arg.type === "body" && arg.argRef === Upload);
     if (body && endpointInfo.type === "mutation" && hasBodyArgs && this.req.body) {
       if (hasUploadArgs) {
-        const formData = await this.req.formData();
+        const formData = await this.req.formData().catch(() => {
+          throw new Exception.BadRequest("The request body is not a whole multipart form");
+        });
         //? Prototype-free: a field named `__proto__` would otherwise swap the record's prototype, not add a key.
         this.body = Object.create(null) as RuntimeRecord;
         for (const [key, value] of formData.entries()) {
@@ -115,7 +118,8 @@ export class HttpExecutionContext<Appended = unknown> {
   }
   makeResponse(result: unknown, endpointInfo: EndpointInfo) {
     if (result instanceof Response) return result;
-    return this.res.json(HttpExecutionContext.wireOf(result, endpointInfo));
+    const wire = HttpExecutionContext.wireOf(result, endpointInfo);
+    return this.res === Response ? JsonAnswer.of(wire) : this.res.json(wire);
   }
   static wireOf(result: unknown, endpointInfo: EndpointInfo): unknown {
     if (endpointInfo.returns.arrDepth === 0 && PrimitiveRegistry.has(endpointInfo.returns.returnRef as Cls)) {

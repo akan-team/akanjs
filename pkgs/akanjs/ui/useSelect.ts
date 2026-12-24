@@ -2,6 +2,7 @@
 import { clamp } from "akanjs/common";
 import { useDebounce } from "akanjs/webkit";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { isEnterPress } from "./enterPress";
 import { useOverlayLayerProps, useOverlayPortal } from "./overlayLayer";
 import { useOverlayPosition } from "./overlayPosition";
 import type { LabelOption } from "./Select";
@@ -48,7 +49,7 @@ const handleSelectKey = (
     return;
   }
   // Space commits only where it is not text: a searchable field has to be able to type one.
-  if (e.key !== "Enter" && !(e.key === " " && !searchable)) return;
+  if (!isEnterPress(e) && !(e.key === " " && !searchable)) return;
   e.preventDefault();
   if (!isOpen) {
     setIsOpen(true);
@@ -58,24 +59,22 @@ const handleSelectKey = (
 
 const useSelectSearch = <T>(labeledOptions: LabelOption<T>[], onSearch?: (text: string) => void) => {
   const [searchText, setSearchText] = useState("");
-  const [searchOptions, setSearchOptions] = useState<LabelOption<T>[]>(labeledOptions);
+  const searchOptions = useMemo(() => {
+    if (onSearch || !searchText) return labeledOptions;
+    const text = searchText.toLowerCase();
+    return labeledOptions.filter((option) => option.label.toString().toLowerCase().includes(text));
+  }, [labeledOptions, searchText, !!onSearch]);
   const debouncedOnSearch = useDebounce((text: string) => {
     if (text) onSearch?.(text);
   }, 300);
   const resetSearch = () => {
     setSearchText("");
-    setSearchOptions(labeledOptions);
   };
   const onSearchText = (text: string) => {
-    if (!onSearch) {
-      setSearchOptions(
-        labeledOptions.filter((option) => option.label.toString().toLowerCase().includes(text.toLowerCase())),
-      );
-    }
     setSearchText(text);
     debouncedOnSearch(text);
   };
-  return { searchText, searchOptions, setSearchOptions, resetSearch, onSearchText };
+  return { searchText, searchOptions, resetSearch, onSearchText };
 };
 
 interface UseSelectOptions<T> {
@@ -102,10 +101,7 @@ export const useSelect = <T>({
   onSearch,
 }: UseSelectOptions<T>) => {
   const [isOpen, setIsOpen] = useState(false);
-  const { searchText, searchOptions, setSearchOptions, resetSearch, onSearchText } = useSelectSearch(
-    labeledOptions,
-    onSearch,
-  );
+  const { searchText, searchOptions, resetSearch, onSearchText } = useSelectSearch(labeledOptions, onSearch);
   const portal = useOverlayPortal();
   const [activeIdx, setActiveIdx] = useState(-1);
   const listId = useId();
@@ -129,6 +125,8 @@ export const useSelect = <T>({
     () => (nullable ? [null, ...searchOptions] : searchOptions),
     [nullable, searchOptions],
   );
+  //? By value: options written inline are a new array on every render of the parent.
+  const rowValues = useMemo(() => JSON.stringify(rows.map((row) => row && row.value)), [rows]);
 
   const close = () => {
     setIsOpen(false);
@@ -187,16 +185,12 @@ export const useSelect = <T>({
   }, [isOpen]);
 
   useEffect(() => {
-    setSearchOptions(labeledOptions);
-  }, [labeledOptions]);
-
-  useEffect(() => {
     if (isOpen) onOpen?.();
   }, [isOpen]);
 
   useEffect(() => {
     setActiveIdx(-1);
-  }, [rows]);
+  }, [rowValues]);
 
   useEffect(() => {
     if (!isOpen || activeIdx < 0) return;

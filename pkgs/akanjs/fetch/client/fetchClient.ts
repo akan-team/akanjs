@@ -266,7 +266,11 @@ export class FetchClient {
     /** This client's unless given; every call's unless it names one. A mutation retries under one Idempotency-Key. */
     retry?: RetryPolicy | false;
   } = {}) {
-    const instance = new FetchClient(origin ?? this.origin, {}, this.serializedSignal, this.ErrorCls);
+    const instance = new FetchClient(origin ?? this.origin, {}, {}, this.ErrorCls);
+    //? Never shared again: what this client holds came through the registry, and a new version makes every client apply it all.
+    instance.applySignal(this.serializedSignal, { share: false });
+    instance.#ownSignal = { ...this.serializedSignal };
+    instance.#sharedRegistryAppliedVersion = this.#sharedRegistryAppliedVersion;
     instance.configureWs({ ...this.#target.wsOptions, ...ws });
     instance.http.setRetry(retry ?? this.http.retry);
     instance.http.setTimeout(this.http.timeout);

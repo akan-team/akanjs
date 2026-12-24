@@ -34,7 +34,7 @@ by `akan agent install`; edit anything outside the markers freely.
   committed. A new or changed code goes into the `errorCodes` guideline with `bun run error:codes`; the devkit test
   fails while it is stale.
 - `akan verify @akanjs/cli` lints and typechecks one package. Tests run with `bun run akan test <pkg> [files]` from
-  the root or `cd <pkg> && bun test --isolate ./<file>`, never plain `bun test` from the root.
+  the root, which also removes what they leave in the temp folder; never plain `bun test` from the root.
 - `apps/akan/public/llms/**` and `llms-full.txt` mirror the docs pages under `apps/akan/page/(docs)`. After changing
   a docs page run `bun apps/akan/script/generateLlms.ts` (after `akan sync akan` in a fresh checkout) and commit the
   result; CI's `Sync is clean` job fails while the mirror is behind.

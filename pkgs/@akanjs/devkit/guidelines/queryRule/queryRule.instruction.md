@@ -84,6 +84,11 @@ this is the full contract behind them.
   "active" }` those that also match the condition; `accumulate: { $sum: "totalValue", status: "active" }` adds the
   field up over the same rows (`field(Float, { default: 0, accumulate: … })`), a stored value that is not a number
   counting as nothing — the same answer on SQLite and Postgres.
+- **Totals per group are one statement, not a read of every row nor a `count` per value.** `this.<Model>.group(query, {
+  by: ["status"], sum: ["bytes"], max: ["createdAt"] })` answers `{ key, count, sum, min, max }` per group that holds a
+  live row; `day: { of: "createdAt", utcOffset: 540 }` (minutes) adds `day: "YYYY-MM-DD"`. `this.<Model>.latestPer(query,
+  { by: "room", at: "createdAt" })` is the newest document of each value, one row read per value when an index holds
+  `by` and then `at` after the fields the query pins. Pass a filter's own query: `this.queryInOrg(orgId)`.
 - **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
   key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
   or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
@@ -112,6 +117,11 @@ this is the full contract behind them.
   removed id answers an HTTP or websocket caller 404 `base.error.documentNotFound`, and an agent `No <model> found
   for the arguments given.` The message, which names the table and the id or query, stays on the server. Throw
   your own `Err.NotFound` only where a nullable load decides that nothing found is an error.
+- **A read of thousands of rows goes through `.batches(size)`**: `for await (const rows of
+  this.<Model>.find(query).sort({ createdAt: 1 }).batches(500))`. SQLite answers on the server's thread, so one long
+  `find` stops every request until it ends; between two batches the others run. The rows are those that matched at the
+  start, in the find's order and as they are when read; one removed since is left out. The whole read takes about twice
+  as long: a total wants an aggregate, and a list of a few hundred rows a plain `find`.
 - The facade spells `Many`/`One` out on its writes (`updateOne` / `updateMany` / `removeOne` / `removeMany`); only
   the count was shortened to `count(query)`.
 - **`updateById(id, update)` and `removeById(id)` are those same query-level writes narrowed to one id, not the
@@ -154,6 +164,9 @@ this is the full contract behind them.
   compiler's own, not a model-defined default — redefining `latest` on the model does not change it.
 - **A slice endpoint never reaches "unspecified".** The resolver fills `latest` before the query is built, so a
   client asking for the score order has to name `relevance`; leaving `sort` off gets `latest`, not relevance.
+- `prefix: true` opens the last word (`Ken` finds `Kenny`) and every Korean word, whose particle is written attached
+  (`회의` finds `회의에서`): pass it for any text a person typed. A word inside a word (`단가` in `판매단가`) is found by no
+  tokenizer but `trigram`, which matches no word under three characters — most Korean nouns.
 - Scope a search with `columns` (`q.search(text, { columns: ["title"] })`) and re-weight with `weights`, a tuple of
   finite, non-negative numbers positional over `["title", "desc", "tag", "filter"]` — Postgres ranks by weight
   class and has no reading for a negative one.

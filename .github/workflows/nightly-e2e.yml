@@ -52,13 +52,13 @@ jobs:
         timeout-minutes: 50
 
   browser-e2e:
-    name: Gestures in a browser
+    name: Gestures and overlays in a browser
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 10
         env:
@@ -94,7 +94,7 @@ jobs:
       # checkout has neither.
       - run: bun run runAkan sync minimal
       - run: bun run runAkan sync shared
-      # The bundle gate is the Bundle size job of ci.yml.
+      # The bundle gate runs in the Route JS budget and bundle size job of ci.yml.
       - run: bun run testGates --only=type,scaling,heap
         timeout-minutes: 20
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -76,8 +76,20 @@ export const createFakeExecutor = <Extra extends object = object>(
     scanSync: (...args: unknown[]) => Promise<{ name: string }>;
   };
 
+const killedRunMs = 60 * 60_000;
+
+//? A run that was killed removed nothing, and what it left in a package's own folder is there for every later run.
+const sweepKilledRuns = async (dir: string) => {
+  for (const name of (await readdir(dir)).filter((name) => name.startsWith("akan-cli-"))) {
+    const left = await stat(path.join(dir, name)).catch(() => null);
+    if (left && Date.now() - left.mtimeMs > killedRunMs)
+      await rm(path.join(dir, name), { recursive: true, force: true });
+  }
+};
+
 export const makeCliTempWorkspace = async (parentDir = os.tmpdir()) => {
   await mkdir(parentDir, { recursive: true });
+  if (parentDir !== os.tmpdir()) await sweepKilledRuns(parentDir);
   const root = await mkdtemp(path.join(parentDir, "akan-cli-"));
   //? The CLI recognises a workspace root by an apps/, libs/ or pkgs/ folder beside package.json and tsconfig.json.
   await mkdir(path.join(root, "apps"));
@@ -160,6 +172,9 @@ export const heldMtimeIndex = () => {
     readonly trackedFileCount = 0;
     readonly coverageGaps: { path: string; code: string }[] = [];
     readonly hasUnsettledDirs = false;
+    settlesIn() {
+      return 0;
+    }
     get primed() {
       return this.#primed;
     }

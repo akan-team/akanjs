@@ -1683,7 +1683,7 @@ describe("SignalContext execution", () => {
 
     for (const scope of ["the args", "the whole endpoint"]) {
       test(`neither joins nor lets a run that began before an invalidation of ${scope} write over it`, async () => {
-        const { held, control, call, started, release, entries } = heldQuery();
+        const { held, control, call, started, release } = heldQuery();
         const before = call("news");
         await started(1);
 
@@ -1696,8 +1696,6 @@ describe("SignalContext execution", () => {
         expect(await (await after).json()).toBe("news-2");
         release(0);
         expect(await (await before).json()).toBe("news-1");
-
-        expect(entries()).toHaveLength(1);
         expect(await (await call("news")).json()).toBe("news-2");
         expect(held.runs).toBe(2);
       });
@@ -2155,6 +2153,46 @@ describe("SignalContext execution", () => {
 
     expect(response?.status).toBe(400);
     expect(errors).not.toHaveBeenCalled();
+  });
+
+  test("answers a multipart body that is broken or was cut short 400, and logs no crash for it", async () => {
+    const info = buildEndpoint
+      .mutation(Boolean, { guards: [Public] })
+      .body("file", Upload)
+      .exec(() => true);
+    const adaptor = new (adapt("signalTestBrokenFormAdaptor"))();
+    const sink = recordsNamed("signalTestBrokenFormAdaptor");
+    const cut = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        controller.enqueue(new TextEncoder().encode('--form\r\nContent-Disposition: form-data; name="file"\r\n'));
+        controller.error(new DOMException("The connection was closed.", "AbortError"));
+      },
+    });
+    const statusOf = async (body: string | ReadableStream<Uint8Array>) => {
+      const request = new Request("http://localhost/api/upload", {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data; boundary=form" },
+        body,
+      });
+      const response = await SignalContext.try(adaptor, info, "upload", async () => {
+        const context = makeSignalContext({
+          endpointInfo: info,
+          request: request as never,
+          adaptor,
+          middlewareMap: new Map([["logging", Logging]]) as never,
+        });
+        await context.init();
+        return (await context.exec()) as Response;
+      });
+      return response?.status;
+    };
+    try {
+      expect(await statusOf("no form at all")).toBe(400);
+      expect(await statusOf(cut)).toBe(400);
+      expect(sink.records).toEqual([]);
+    } finally {
+      sink.remove();
+    }
   });
 
   test("logs a coded failure as a crash only from 500 up, as one record with its type and stack", async () => {

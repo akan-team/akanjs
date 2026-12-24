@@ -24,6 +24,7 @@ import {
   SessionContext,
   type SessionHistory,
 } from "use-agentic";
+import { isEnterPress } from "../enterPress";
 import { holdsScrim, OVERLAY_LAYER_ATTR, OverlayPortalProvider, overlayZ, useOverlayPortal } from "../overlayLayer";
 import { createOverridable } from "../UiOverride";
 import { agentSessionOf, type BuiltinOption, type PersistOption } from "./agentSessionOf";
@@ -343,7 +344,7 @@ const useChatComposer = ({
         list.hide();
         return;
       }
-      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      if (isEnterPress(event) && !event.shiftKey) {
         event.preventDefault();
         row.pick();
         return;
@@ -363,7 +364,7 @@ const useChatComposer = ({
       if (walked !== null) setDraft(walked);
       return;
     }
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (!isEnterPress(event) || event.shiftKey) return;
     event.preventDefault();
     send();
   };

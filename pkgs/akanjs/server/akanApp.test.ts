@@ -781,6 +781,48 @@ describe("AkanApp", () => {
     );
   }, 25_000);
 
+  test("a stop answers the requests under way, a page's call to its own server among them", async () => {
+    const { serverPath, runtimeDir } = await makeRoot("akan-app-drain-");
+    await Bun.write(
+      serverPath,
+      `
+        export const server = {
+          async start() {
+            const http = Bun.serve({
+              unix: process.env.AKAN_CHILD_SOCKET,
+              async fetch(req) {
+                const { pathname, searchParams } = new URL(req.url);
+                if (pathname === "/data") return new Response("data");
+                if (pathname !== "/page") return new Response("ok");
+                await Bun.sleep(300);
+                const own = await fetch("http://localhost:" + searchParams.get("port") + "/data");
+                return new Response("page with " + (await own.text()));
+              },
+            });
+            process.on("message", (message) => {
+              if (!message || typeof message !== "object") return;
+              ${answerHealthPing}
+              if (message.type === "shutdown") { http.stop(true); process.exit(0); }
+            });
+            ${sendReady()}
+          },
+        };
+      `,
+    );
+    const app = new AkanApp(serverPath, { replica: 1, runtimeDir, wsBasePort: 0, port: 0 });
+    const running = app.start();
+    const port = await portOf(app);
+    await waitForReady(port);
+
+    const page = fetch(`http://127.0.0.1:${port}/page?port=${port}`).then((res) => res.text());
+    await wait(100);
+    await app.stop();
+    await running;
+
+    expect(await page).toBe("page with data");
+    await expect(fetch(`http://127.0.0.1:${port}/ok`)).rejects.toThrow();
+  }, 20_000);
+
   test("restarts a ready child when its unix upstream stops accepting connections", async () => {
     const { root, serverPath, runtimeDir } = await makeRoot("akan-app-upstream-");
     const counterPath = path.join(root, "counter.txt");
@@ -832,12 +874,11 @@ describe("AkanApp", () => {
 
       await expect(fetch(`http://127.0.0.1:${port}/stop-http`).then((res) => res.text())).resolves.toBe("stopping");
 
-      const unreachable = await waitFor(async () => {
+      const heldForRespawn = await waitFor(async () => {
         const res = await fetch(`http://127.0.0.1:${port}/after-stop`);
-        const text = await res.text();
-        return res.status === 503 ? text : null;
+        return (await Bun.file(counterPath).text()) === "2" ? `${res.status} ${await res.text()}` : null;
       });
-      expect(unreachable).toContain("upstream is unreachable");
+      expect(heldForRespawn).toBe("200 ok");
 
       const recovered = await waitForRestart(port);
 
@@ -1144,10 +1185,12 @@ describe("AkanApp", () => {
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
       expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
       expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      expect(res.headers.get("x-accel-buffering")).toBe("yes");
       const font = await fetch(`http://127.0.0.1:${port}/_akan/fonts/brand.woff2`);
       expect(await font.text()).toBe("font-bytes");
       expect(font.headers.get("access-control-allow-origin")).toBe("*");
       expect(font.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(font.headers.get("x-accel-buffering")).toBeNull();
       for (const name of ["gone.js", "..%2Fbase-artifact.json"]) {
         const missing = await fetch(`http://127.0.0.1:${port}/_akan/client/${name}`);
         expect([

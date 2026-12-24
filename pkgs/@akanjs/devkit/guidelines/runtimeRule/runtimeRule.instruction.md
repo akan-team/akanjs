@@ -977,6 +977,8 @@ serving without a key. Everything else is behind the ops channel.
 touched** — an app's and a lib's own `public/` keep every file, because one shared font folder is picked over
 differently by every app that mounts it and by other repos.
 
+**`webOnly`** globs keep `public/` files out of native apps.
+
 ```ts
 const config: LibConfig = { assets: { keepFonts: ["fonts/Assistant-*.woff2"] } }; // libs/<lib>/akan.config.ts
 const config: AppConfig = { assets: { pruneFonts: false } }; // emergency valve, not the normal escape hatch

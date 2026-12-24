@@ -8,14 +8,15 @@ The layout `akan sync` holds an app or lib to, the files it writes, and the `pac
 ## Root Allowlists
 
 - App root files: `AGENTS.md`, `CLAUDE.md`, `akan.app.json`, `akan.baseline.json`, `akan.budget.json`,
-  `akan.config.ts`, `client.ts`, `main.ts`, `package.json`, `server.ts`, `tsconfig.json`, `tsconfig.tsbuildinfo`;
+  `akan.config.ts`, `client.ts`, `main.ts`, `package.json`, `server.ts`, `tsconfig.json`;
   folders: `.akan`, `common`, `env`, `lib`, `native`, `page`, `plugin`, `private`, `public`, `script`, `secrets`,
   `srvkit`, `ui`, `webkit`. A Capacitor-era `ios` / `android` / `mobile` folder or `capacitor.config.*` in an app root
   is refused as a leftover (native projects live under `dist/native/<app>/<target>`).
 - Lib root files: `AGENTS.md`, `CLAUDE.md`, `README.md`, `akan.baseline.json`, `akan.config.ts`, `akan.lib.json`,
-  `client.ts`, `index.ts`, `package.json`, `server.ts`, `tsconfig.json`, `tsconfig.spec.json`, `tsconfig.tsbuildinfo`;
+  `client.ts`, `index.ts`, `package.json`, `server.ts`, `tsconfig.json`, `tsconfig.spec.json`;
   folders: the app's minus `.akan`, `secrets` (no `main.ts` either — a lib is never booted). A lib's `script/` is
   asset tooling nothing runs or ships (`private/` ships in every image); a `script/migration` there is refused.
+- A `*.tsbuildinfo`, the cache `tsc` and `bun check` leave beside a tsconfig, is skipped wherever it lies.
 - The allowlists' one source is `pkgs/@akanjs/devkit/workspace/workspaceLayout.ts`, read by `akan sync` (error),
   `akan doctor` and `akan quality scan` — `workspaceLayout.test.ts` holds this list to it.
 - `apps/<app>/AGENTS.md` / `libs/<lib>/AGENTS.md` carry a generated `## Recipes In Scope` block between the

@@ -4,7 +4,7 @@ import path from "node:path";
 import type { BunPlugin } from "bun";
 import ts from "typescript";
 import type { App } from "../command";
-import type { NamedItem } from "./moduleSyntax";
+import { importsHead, type NamedItem } from "./moduleSyntax";
 
 type Pipe = (source: string, args: { path: string }) => string | Promise<string | null> | null;
 type Census = Map<string, Map<string, Set<string>>>;
@@ -209,7 +209,8 @@ export class ReactIconImports {
       : importer.endsWith(".ts")
         ? ts.ScriptKind.TS
         : ts.ScriptKind.JSX;
-    const sourceFile = ts.createSourceFile(importer, source, ts.ScriptTarget.Latest, false, kind);
+    const head = importsHead(source, ["react-icons/"]);
+    const sourceFile = ts.createSourceFile(importer, head, ts.ScriptTarget.Latest, false, kind);
     const found: SetImport[] = [];
     for (const statement of sourceFile.statements) {
       if (!ts.isImportDeclaration(statement) || statement.attributes) continue;

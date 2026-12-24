@@ -13,7 +13,10 @@ export interface RefreshOptions {
 declare global {
   var __AKAN_RSC_CLEAR_CACHE__: (() => void) | undefined;
   var __AKAN_RSC_IS_FROM_CACHE__: (() => boolean) | undefined;
-  var __AKAN_RSC_REFRESH__: ((options?: { buildId?: number }) => Promise<void>) | undefined;
+  /** `replayed` reads again a page shown from memory: the other kept pages stay, and so does this one if it fails. */
+  var __AKAN_RSC_REFRESH__: ((options?: { buildId?: number; replayed?: boolean }) => Promise<void>) | undefined;
+  /** The dev client's reload, which waits for a restarting server; absent in production. */
+  var __AKAN_DEV_RELOAD__: (() => unknown) | undefined;
   var __AKAN_RSC_PREFETCH__: ((href: string, priority?: PrefetchPriority) => () => void) | undefined;
   var __AKAN_RSC_NAVIGATE__:
     | ((

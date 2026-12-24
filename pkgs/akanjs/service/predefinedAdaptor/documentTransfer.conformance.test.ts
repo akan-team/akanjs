@@ -7,6 +7,7 @@ import type { SqlDocumentStore } from "./database.adaptor";
 import { DocumentTransfer } from "./documentTransfer";
 import { searchConfConstant, searchConfDatabase } from "./search.conformance.fixture";
 import { MigrationTables } from "./sql/MigrationTables";
+import { sentStatements } from "./sql/sentStatements.fixture";
 
 // A single-mode app moving to another database: rows leave SQLite exactly as stored and land in the target the same.
 
@@ -81,6 +82,26 @@ const describeTarget = (kind: SqlDriverKind) => {
       expect(await targetStore.exportRows("", 10)).toEqual(await sourceStore.exportRows("", 10));
       expect(await targetStore.findIds(q.search("kenny"))).toEqual([doc.id]);
       expect(await targetStore.findIds(q.search("edited"))).toEqual([]);
+    });
+
+    test("sends a chunk in a few statements, and of two rows with one id keeps the later", async () => {
+      const source = await ConformanceEnv.openSqlDriver("sqlite");
+      const target = await ConformanceEnv.openSqlDriver(kind);
+      opened.push(source, target);
+      const sourceStore = await storeOf(source);
+      const targetStore = await storeOf(target);
+      await sourceStore.createMany(
+        Array.from({ length: 1000 }, (_, idx) => ({ headline: `Bulk ${idx}`, keywords: [], histories: [] })),
+      );
+      const rows = await sourceStore.exportRows("", 1000);
+      const [first] = rows;
+      if (!first) throw new Error("the source has rows");
+      const edited = { ...first, _doc: { ...first._doc, headline: "Edited" } };
+
+      const sent = await sentStatements(target, () => targetStore.importRows([...rows, edited]));
+
+      expect(sent.filter((sql) => sql.startsWith("INSERT INTO")).length).toBeLessThanOrEqual(2);
+      expect(await targetStore.exportRows("", 5000)).toEqual([edited, ...rows.slice(1)]);
     });
 
     test("moves the migration ledger with the rows, so the target knows which scripts its data went through", async () => {

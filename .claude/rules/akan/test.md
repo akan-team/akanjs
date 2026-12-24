@@ -14,8 +14,8 @@ paths:
 - Bun's runner (`describe`, `expect`, `test` from `bun:test`); colocated `*.test.ts` / `*.spec.ts`; focused behavior
   tests of public contracts and edge cases. A placeholder `it` with a descriptive title is the floor; a
   security-relevant behaviour gets a real suite.
-- Run `bun run akan test <pkg> [files]` from the root (`files`: its own tests, space- or comma-separated, from the target or the root;
-  the only way a signal test runs), or `cd <pkg> && bun test --isolate ./<file>`. Plain `bun test` shares one global
+- Run `bun run akan test <pkg> [files]` from the root (`files`: its own tests, space- or comma-separated, from the target or the root).
+  Nothing else runs a signal test, or removes what tests leave in the temp folder. Plain `bun test` shares one global
   object across files and fails dozens of tests from that pollution (`bunfig.toml` `[test] isolate` is not honored as
   of Bun 1.5.0); from the repo root it breaks subprocess stdio pipes.
 - Signal tests split in two: `<model>.signal.spec.ts` holds fixtures on `sampleOf(cnst.XInput)` with explicit
@@ -30,6 +30,7 @@ paths:
   files nothing imports.
 - A module its `serve()` gates (`enabled`, `operationMode`) answers 404 `moduleNotMounted` in a signal test: mount it
   with `configureSignalTest({ enableModules: ["<module>"] })` (or `"@edge"`) atop the file, never through `process.env`.
+- What all of an app's signal tests need goes in `srvkit/signalTest.spec.ts`, which runs before each file.
 - A test with no test server whose code reads `getEnv()` (an adapter's send step) calls `configureTestEnv()` from
   `akanjs/test` atop the file; build the adapter as `Object.assign(new XApi(), { <injected>: … })`.
 - Wait on a state with `until(read, timeoutMs?)` from `akanjs/test`, never a local loop: it resolves with `read`'s

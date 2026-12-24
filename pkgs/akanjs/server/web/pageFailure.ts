@@ -17,11 +17,12 @@ export class PageFailure {
     if (routeId) PageFailure.#routes.set(req, routeId);
   }
 
-  //? A Flight digest marks an error a server component threw, which the RSC worker already sent the reporter.
+  //? A Flight digest marks an error a server component threw, which the RSC worker already logged under that digest and
+  //? sent the reporter; in production its message is React's stand-in text.
   static htmlRender(error: unknown, { logger, request, phase, description }: HtmlRenderFailure) {
+    if (typeof (error as { digest?: unknown } | null)?.digest === "string") return;
     const path = request ? new URL(request.url).pathname : "unknown";
     logger.error(`[SSR] ${phase} failed path=${path}: ${description}`);
-    if (typeof (error as { digest?: unknown } | null)?.digest === "string") return;
     const routeId = (request && PageFailure.#routes.get(request)) ?? null;
     ErrorReporting.report(error, { source: "render", traceId: reportedTraceOf().traceId, routeId });
   }

@@ -61,3 +61,33 @@ describe("HmrWatcher stopped while a scan runs", () => {
     expect(batches).toEqual([]);
   }, 15_000);
 });
+
+describe("HmrWatcher while a batch is handled", () => {
+  test("starts no scan of its own, though a verification scan found the change", async () => {
+    held.primes.length = 0;
+    held.scans.length = 0;
+    const root = await makeRoot();
+    const source = path.join(root, "lib/a.ts");
+    await writeText(source, "export const x = 0;\n");
+    const handled = Promise.withResolvers<void>();
+    const batches: ChangeBatch[] = [];
+    const onBatch = (batch: ChangeBatch) => {
+      batches.push(batch);
+      return handled.promise;
+    };
+    const watcher = new HmrWatcher({ roots: [root], logger, pollMs: 1, onBatch });
+    const starting = watcher.start();
+    held.primes[0].resolve();
+    await starting;
+    while (held.scans.length < 1) await tick();
+    expect(await saveUntil(source, () => held.scans.length === 2)).toBe(true);
+    held.scans[0].resolve([source]);
+    await tick();
+    held.scans[1].resolve([]);
+    await tick();
+    expect(batches.map((batch) => batch.files)).toEqual([[source]]);
+    expect(held.scans).toHaveLength(2);
+    watcher.stop();
+    handled.resolve();
+  }, 15_000);
+});
