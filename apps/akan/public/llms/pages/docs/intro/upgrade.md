@@ -181,7 +181,7 @@ What changed
 
 - Field defaults: A stored document missing a field reads its declared default in a `select` read too, where it read `null`.
 
-`typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7. To typecheck with Bun's faster `bun check` instead, set `"akan": { "typechecker": "bun" }` in the root `package.json`.
+`typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7.
 
 From 4.0.0 To 4.0.1
 
@@ -200,6 +200,8 @@ Instead
 - export default function Page, assertGuardOnChain: Fails the build and the load. Write one `page()`, `layout()` or `rootLayout()` chain; each named export is a stage.
 
 - @Try(), MethodWrapDecorator: Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
+
+- tsc as the default typechecker: `bun check`, unless the root `package.json` sets `"akan": { "typechecker": "tsc" }`, which keeps `tsc`.
 
 Verify
 

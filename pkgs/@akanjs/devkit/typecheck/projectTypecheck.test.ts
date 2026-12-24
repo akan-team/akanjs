@@ -43,7 +43,7 @@ describe("ProjectTypecheck", () => {
     await write(path.join(dir, "index.ts"), 'export const port: number = "8282";\n');
     const cacheDir = path.join(root, ".akan/typecheck/pkgs/tool");
 
-    const error = await new ProjectTypecheck(dir, root, { ...process.env })
+    const error = await new ProjectTypecheck(dir, root, { ...process.env, AKAN_TYPECHECKER: "tsc" })
       .checkIncremental(path.join(dir, "tsconfig.json"), cacheDir, "records")
       .catch((e: unknown) => e);
 

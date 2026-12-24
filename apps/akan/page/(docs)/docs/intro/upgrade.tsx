@@ -371,6 +371,13 @@ export default page()
           ko: "메서드 안에서 에러를 잡습니다. `catch (error) { this.logger.warn(…); return null; }`",
         }),
       },
+      {
+        name: l.trans({ en: "tsc as the default typechecker", ko: "기본 타입 검사기 tsc" }),
+        desc: l.trans({
+          en: '`bun check`, unless the root `package.json` sets `"akan": { "typechecker": "tsc" }`, which keeps `tsc`.',
+          ko: '`bun check`를 씁니다. 루트 `package.json`에 `"akan": { "typechecker": "tsc" }`를 두면 `tsc`를 유지합니다.',
+        }),
+      },
     ];
 
     const verifyRows = [
@@ -778,8 +785,8 @@ akan agent install`}
             />
             <div>
               {l.trans({
-                en: '`typescript` stays on 6: the framework\'s tooling needs its compiler API, so do not move the dependency to 7. To typecheck with Bun\'s faster `bun check` instead, set `"akan": { "typechecker": "bun" }` in the root `package.json`.',
-                ko: '`typescript`는 6에 머뭅니다. 프레임워크 도구가 그 compiler API를 쓰므로 의존성을 7로 올리지 않습니다. 더 빠른 Bun의 `bun check`로 typecheck하려면 루트 `package.json`에 `"akan": { "typechecker": "bun" }`을 넣습니다.',
+                en: "`typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7.",
+                ko: "`typescript`는 6에 머뭅니다. 프레임워크 도구가 그 compiler API를 쓰므로 의존성을 7로 올리지 않습니다.",
               })}
             </div>
           </Docs.Description>

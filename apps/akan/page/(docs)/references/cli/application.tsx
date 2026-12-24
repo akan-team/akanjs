@@ -1445,8 +1445,8 @@ akan studio myapp --view runtime`,
           {
             name: "bun check",
             desc: l.trans({
-              en: '`akan.typechecker: "bun"` in the root `package.json` checks with it, as new workspaces do; `AKAN_TYPECHECKER` overrides.',
-              ko: '루트 `package.json`의 `akan.typechecker: "bun"`으로 켜며, 새 워크스페이스에는 켜져 있습니다. `AKAN_TYPECHECKER`가 우선합니다.',
+              en: 'The default. `akan.typechecker: "tsc"` in the root `package.json` keeps `tsc`; `AKAN_TYPECHECKER` overrides both.',
+              ko: '기본값입니다. 루트 `package.json`의 `akan.typechecker: "tsc"`는 `tsc`를 유지하고, `AKAN_TYPECHECKER`가 둘보다 우선합니다.',
             }),
           },
           {
