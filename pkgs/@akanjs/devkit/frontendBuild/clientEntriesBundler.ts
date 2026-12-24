@@ -233,6 +233,7 @@ export class ClientEntriesBundler {
   #graph(): ClientBundleGraph {
     const absOf = (input: string) => this.#absFromEntryPoint(input);
     const importsByModule = new Map<string, ClientModuleImport[]>();
+    const shownByModule = new Map<string, ClientModuleImport[]>();
     const linkedByInput = new Map<string, ClientLinkedInput>();
     for (const [input, { imports = [] }] of Object.entries(this.#metafileInputs)) {
       const module = absOf(input);
@@ -244,6 +245,8 @@ export class ClientEntriesBundler {
       const held = importsByModule.getOrInsert(module, []);
       for (const imported of own)
         if (!held.some((known) => known.path === imported.path && known.lazy === imported.lazy)) held.push(imported);
+      const late = imports.flatMap(({ entryPoint }) => (entryPoint ? [{ path: absOf(entryPoint), lazy: true }] : []));
+      shownByModule.getOrInsert(module, []).push(...own, ...late);
     }
     const chunksByModule = new Map<string, string[]>();
     const importsByChunk = new Map<string, string[]>();
@@ -261,7 +264,7 @@ export class ClientEntriesBundler {
           .map((imported) => this.#absFromOutdir(imported.path)),
       );
     }
-    return { importsByModule, chunksByModule, importsByChunk, linked: [...linkedByInput.values()] };
+    return { importsByModule, shownByModule, chunksByModule, importsByChunk, linked: [...linkedByInput.values()] };
   }
 
   async #createOpaqueEntryAliases(): Promise<OpaqueEntryAliases> {

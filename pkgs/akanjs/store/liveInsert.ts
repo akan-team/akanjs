@@ -51,6 +51,44 @@ export const livePlacementIndex = ({
   return list.length < limit ? list.length : null;
 };
 
+export interface LiveMove {
+  index: number;
+  /** The row may belong past the rows in hand, where only a refetch can tell. */
+  isPastTail: boolean;
+}
+
+/** Where a listed row goes once a value it is sorted by changed, counted without it; null leaves it where it stands. */
+export const liveMoveOf = (props: LivePlacementProps, held: LiveSortableRow): LiveMove | null => {
+  const { list, row, count, page, sortKey, allowedSorts } = props;
+  const paths = movingPathsOf(props);
+  if (!paths || page !== 1 || !allowedSorts.includes(sortKey)) return null;
+  if (paths.some(([path]) => comparableOf(row[path]) === undefined)) return null;
+  //? The person's own change is in the list, at its old place, before its event comes: the neighbours tell, not the values.
+  const at = list.indexOf(held);
+  const isBetween = [list[at - 1], row, list[at + 1]]
+    .filter((item) => item !== undefined)
+    .every((item, idx, near) => !idx || (compareRows(near[idx - 1], item, paths) ?? 1) < 0);
+  const isLast = at === list.length - 1;
+  const isSame = paths.every(([path]) => comparableOf(row[path]) === comparableOf(held[path]));
+  if (isBetween && (isSame || !isLast)) return null;
+  const rest = list.filter((item) => item !== held);
+  const index = livePlacementIndex({ ...props, list: rest, count: count - 1 }) ?? rest.length;
+  return { index, isPastTail: index === rest.length && count > list.length };
+};
+
+/** Where a row of a later page lands once a change lifted it into the window; null for one that stays outside. */
+export const liveLiftIndex = (props: LivePlacementProps): number | null => {
+  if (!movingPathsOf(props)) return null;
+  const index = livePlacementIndex(props);
+  return index === null || index === props.list.length ? null : index;
+};
+
+//? A creation time never changes, so no row of a list sorted by it alone has a new place to go to.
+const movingPathsOf = ({ sorts, sortKey }: LivePlacementProps): [string, 1 | -1][] | null => {
+  const paths = Object.entries(sorts?.[sortKey] ?? {});
+  return paths.every(([path]) => path === "createdAt") ? null : paths;
+};
+
 // The order `QueryCompiler.orderBy` asks SQL for: NULL below every value, then `id` in the last key's direction.
 const compareRows = (left: LiveSortableRow, right: LiveSortableRow, paths: [string, 1 | -1][]): number | null => {
   for (const [path, direction] of paths) {

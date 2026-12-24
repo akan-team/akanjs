@@ -87,6 +87,38 @@ describe("ClientEntriesBundler", () => {
   });
 });
 
+describe("ClientEntriesBundler import table", () => {
+  test.each(["production", "dev"] as const)(
+    "leads from an `import()` to its file, in a %s build",
+    async (command) => {
+      const root = await realTempRoot();
+      const [entry = "", late = ""] = ["Card.tsx", "LateBody.tsx"].map((file) => path.join(root, "apps/demo/ui", file));
+      await writeText(late, 'export const LateBody = () => "late";\n');
+      await writeText(
+        entry,
+        '"use client";\nexport const Card = () => import("./LateBody").then(({ LateBody }) => LateBody());\n',
+      );
+      const app = {
+        name: "demo",
+        cwdPath: path.join(root, "apps/demo"),
+        dist: { cwdPath: path.join(root, "dist/apps/demo") },
+        workspace: { workspaceRoot: root },
+        getConfig: async () => ({ optimizeImports: [] }),
+        getPublicEnv: () => ({}),
+      } as never;
+      const { graph } = await new ClientEntriesBundler({
+        app,
+        entries: [entry],
+        buildTarget: BuildTarget[command](app),
+      }).bundle();
+
+      expect(graph.shownByModule?.get(entry)).toEqual([{ path: late, lazy: true }]);
+      expect(graph.importsByModule.get(entry)).toEqual([]);
+    },
+    30_000,
+  );
+});
+
 describe("ClientEntriesBundler compile hint", () => {
   const firstLinesOf = async (command: "production" | "dev", routed: boolean) => {
     const root = await realTempRoot();

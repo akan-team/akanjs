@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { dayjs } from "akanjs/base";
-import { livePlacementIndex, type LiveSortableRow } from "./liveInsert";
+import { liveLiftIndex, liveMoveOf, livePlacementIndex, type LiveSortableRow } from "./liveInsert";
 
 const sorts = { latest: { createdAt: -1 as const }, oldest: { createdAt: 1 as const }, byAt: { at: 1 as const } };
 const row = (id: string, at: number) => ({ id, createdAt: dayjs(at), at });
@@ -136,5 +136,56 @@ describe("livePlacementIndex", () => {
     expect(at(1, 100)).toBe(1);
     expect(at(2, 950)).toBe(1);
     expect(at(3, 950)).toBe(3);
+  });
+});
+
+describe("a changed row of a live list", () => {
+  const sorts = { recent: { at: -1 as const }, latest: { createdAt: -1 as const } };
+  const list = [row("d", 400), row("c", 300), row("b", 200), row("a", 100)];
+  const windowOf = (changed: LiveSortableRow, patch: Partial<Parameters<typeof livePlacementIndex>[0]> = {}) => ({
+    list,
+    row: changed,
+    page: 1,
+    limit: 4,
+    count: 4,
+    cumulative: false,
+    hasMore: false,
+    sortKey: "recent",
+    allowedSorts: ["recent", "latest"],
+    sorts,
+    ...patch,
+  });
+  const move = (id: string, at: number, patch: Partial<Parameters<typeof livePlacementIndex>[0]> = {}) =>
+    liveMoveOf(windowOf(row(id, at), patch), (patch.list ?? list).find((item) => item.id === id) as LiveSortableRow);
+
+  test("goes to the place its new value has, and stays where its order did not change", () => {
+    expect(move("b", 500)).toEqual({ index: 0, isPastTail: false });
+    expect(move("d", 250)).toEqual({ index: 1, isPastTail: false });
+    expect(move("b", 250)).toBeNull();
+    expect(move("a", 150)).toEqual({ index: 3, isPastTail: false });
+  });
+
+  test("moves also when the list holds the new value already, at the old place", () => {
+    const patched = [row("d", 400), row("c", 300), row("b", 500), row("a", 100)];
+    expect(move("b", 500, { list: patched })).toEqual({ index: 0, isPastTail: false });
+  });
+
+  test("at the end of a window with rows after it, the place is a guess", () => {
+    expect(move("d", 50, { count: 9, hasMore: true })).toEqual({ index: 3, isPastTail: true });
+    expect(move("d", 50, { count: 9, hasMore: true, cumulative: true })).toEqual({ index: 3, isPastTail: true });
+    expect(move("a", 50, { count: 9 })).toEqual({ index: 3, isPastTail: true });
+    expect(move("a", 100, { count: 9 })).toBeNull();
+  });
+
+  test("never moves by a creation time, a sort the slice keeps to itself or on a later page", () => {
+    expect(move("b", 500, { sortKey: "latest" })).toBeNull();
+    expect(move("b", 500, { allowedSorts: ["latest"] })).toBeNull();
+    expect(move("b", 500, { page: 2 })).toBeNull();
+  });
+
+  test("a row of a later page comes in where its new value belongs, and stays out past the window", () => {
+    expect(liveLiftIndex(windowOf(row("z", 350), { count: 9, hasMore: true }))).toBe(1);
+    expect(liveLiftIndex(windowOf(row("z", 50), { count: 9, hasMore: true }))).toBeNull();
+    expect(liveLiftIndex(windowOf(row("z", 350), { sortKey: "latest" }))).toBeNull();
   });
 });
