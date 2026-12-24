@@ -12,7 +12,7 @@ import { UserService } from "../user/user.service";
 import { SignService } from "./sign.service";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const user = {
@@ -86,14 +86,14 @@ describe("SignService native SSO handoff", () => {
       value: async () => ({ jwt: "jwt", refreshToken: "refresh" }),
     });
     const service = signServiceOf(userModel, userService);
-    Object.defineProperty(service, "nativeSsoPolicy", { value: { callbackSchemes: ["angelo"] } });
+    Object.defineProperty(service, "nativeSsoPolicy", { value: { callbackSchemes: ["koyo"] } });
     Object.defineProperty(service, "ssoStarts", { value: memoryMap() });
     Object.defineProperty(service, "ssoCodes", { value: memoryMap() });
     Object.defineProperty(service, "settingService", { value: { getActiveSetting: async () => ({ resignupDays }) } });
     return { service, prepared, checkedResignupDays };
   };
   const startOf = (verifier: string) => ({
-    callbackScheme: "angelo",
+    callbackScheme: "koyo",
     codeChallenge: OAuthPkce.challengeOf(verifier),
     nonce: "app-nonce",
     origin: "https://office.akanjs.com",

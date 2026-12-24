@@ -5,7 +5,7 @@ import type { ObjectStorageOptions } from "./objectStorageApi.helper";
 import { StorageApi } from "./storageApi";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "util";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const r2 = (bucket: string): ObjectStorageOptions => ({

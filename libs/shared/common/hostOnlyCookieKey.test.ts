@@ -4,7 +4,7 @@ import * as base from "akanjs/base";
 import { hostOnlyCookieKey } from "./hostOnlyCookieKey";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 describe("hostOnlyCookieKey", () => {

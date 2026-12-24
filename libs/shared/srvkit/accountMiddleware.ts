@@ -34,7 +34,7 @@ export class AccountMiddleware implements Middleware {
   // `mcp: false`, `mcp: "agent"` and `setMcp({ excludeEndpoints })` (handed in as `offShelfEndpoints`) keep an endpoint
   // off the MCP shelf only, and `/mcp` never publishes a pubsub or a message; without this an MCP client's OAuth token
   // sent straight over HTTP or a socket would still reach them. A call `/mcp` dispatches runs in-process with origin `mcp`, so it is never one; a guard that refuses
-  // agents (`Person`) keeps its own refusal; a token an app mints for its own client (angelo's runner) answers to that
+  // agents (`Person`) keeps its own refusal; a token an app mints for its own client (a runner) answers to that
   // app's policy, which may grant an off-shelf endpoint.
   static #assertOnShelf(
     context: SignalContext,

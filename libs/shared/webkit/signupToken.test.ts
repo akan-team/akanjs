@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:t
 import * as base from "akanjs/base";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const jar = new Map<string, string>();

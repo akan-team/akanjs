@@ -6,7 +6,7 @@ import { SignalContext } from "akanjs/signal";
 import { SsoOrigin } from "./ssoOrigin";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
-process.env.AKAN_PUBLIC_REPO_NAME ??= "soft-s2";
+process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN ??= "localhost";
 
 const requestOf = (url: string, headers: Record<string, string> = {}) => new Request(url, { headers });
@@ -105,12 +105,12 @@ describe("SsoOrigin", () => {
   });
 
   test("accepts every host in a configured list", () => {
-    expect(SsoOrigin.of(requestOf("https://www.sceny.ai/api/user/google"), ["sceny.ai", "www.sceny.ai"])).toBe(
-      "https://www.sceny.ai",
-    );
-    expect(() => SsoOrigin.of(requestOf("https://evil.example/api/user/google"), ["sceny.ai", "www.sceny.ai"])).toThrow(
-      "shared.error.invalidSsoOrigin",
-    );
+    expect(
+      SsoOrigin.of(requestOf("https://www.koyo.example/api/user/google"), ["koyo.example", "www.koyo.example"]),
+    ).toBe("https://www.koyo.example");
+    expect(() =>
+      SsoOrigin.of(requestOf("https://evil.example/api/user/google"), ["koyo.example", "www.koyo.example"]),
+    ).toThrow("shared.error.invalidSsoOrigin");
   });
 
   test("a local server takes its own origin without declaring it", () => {
