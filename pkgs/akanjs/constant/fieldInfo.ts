@@ -23,6 +23,10 @@ import type { TextFieldRole } from "./textFieldPaths";
 import type { BaseObject } from "./types";
 import type { ConstantModelRef } from "./via";
 
+//? A test's fake clock can replace the global `Date` before a file that loads later declares a field with it.
+const registeredRef = <Ref>(ref: Ref): Ref =>
+  (ref as unknown) === Date ? (PrimitiveRegistry.get("Date") as Ref) : ref;
+
 export type ParamFieldType =
   | (typeof PrimitiveScalar & {
       [CLIENT_VALUE]: string | number | boolean | Dayjs;
@@ -275,12 +279,12 @@ export class ConstantField<
       maxlength: option.maxlength,
       accumulate: option.accumulate,
       example: option.example,
-      of: option.of,
+      of: registeredRef(option.of),
       validate: option.validate,
       text: option.text,
       cascade: option.cascade,
       visual: option.visual ?? false,
-      modelRef: modelRef as ConstantModelRef,
+      modelRef: registeredRef(modelRef) as ConstantModelRef,
       arrDepth: arrDepth,
       optArrDepth: optArrDepth,
       meta: option.meta ?? {},
