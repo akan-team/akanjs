@@ -58,7 +58,24 @@ export class FontOptimizer {
   #cssParts: string[] = [];
   #woff2Ready: Promise<void> | null = null;
 
-  static readonly #cacheVersion = 5;
+  static readonly #cacheVersion = 6;
+  static readonly #genericFamilies = new Set([
+    "serif",
+    "sans-serif",
+    "monospace",
+    "cursive",
+    "fantasy",
+    "system-ui",
+    "ui-serif",
+    "ui-sans-serif",
+    "ui-monospace",
+    "ui-rounded",
+    "math",
+    "emoji",
+    "fangsong",
+  ]);
+  //? Quoted, a system-font keyword such as `-apple-system` names a family no font has.
+  static readonly #bareFamilies = new Set([...FontOptimizer.#genericFamilies, "-apple-system", "BlinkMacSystemFont"]);
 
   constructor(app: App, target: BuildTarget) {
     this.#app = app;
@@ -243,6 +260,7 @@ export class FontOptimizer {
 
   async #optimizeFont(font: ReactFont) {
     const faceCss: string[] = [];
+    let hasFallbackFace = false;
     for (const face of this.#getFontFaces(font)) {
       const sourcePath = await this.#resolveFontSourcePath(face.src);
       if (!sourcePath) {
@@ -259,10 +277,12 @@ export class FontOptimizer {
         faceCss.push(this.#buildOptimizedFontFaceRule(font, face, part));
       }
       const fallbackCss = await this.#buildFontaineFallbackCss(font, face, sourcePath);
-      if (fallbackCss) faceCss.push(fallbackCss);
+      if (!fallbackCss) continue;
+      faceCss.push(fallbackCss);
+      hasFallbackFace = true;
     }
 
-    if (faceCss.length > 0) this.#cssParts.push(...faceCss, this.#buildRootVariableRule(font));
+    if (faceCss.length > 0) this.#cssParts.push(...faceCss, this.#buildRootVariableRule(font, hasFallbackFace));
   }
 
   #extractFontsExport(source: string, filePath: string): ReactFont[] {
@@ -572,10 +592,20 @@ export class FontOptimizer {
     return css.join("");
   }
 
-  #buildRootVariableRule(font: ReactFont) {
-    return `:root { ${this.#getFontVariableName(font)}: ${this.#quote(font.name)}, ${this.#quote(
-      this.#getFontFallbackName(font),
-    )}; }`;
+  //? The fallback face holds only fallbacks capsize has metrics for, so the declared ones and a generic follow it.
+  #buildRootVariableRule(font: ReactFont, hasFallbackFace: boolean) {
+    const declared = font.fallbacks ?? [];
+    const generic = font.category === "serif" || font.category === "monospace" ? font.category : "sans-serif";
+    const families = new Set([
+      font.name,
+      ...(hasFallbackFace ? [this.#getFontFallbackName(font)] : []),
+      ...declared,
+      ...(declared.some((family) => FontOptimizer.#genericFamilies.has(family)) ? [] : [generic]),
+    ]);
+    const listed = [...families].map((family) =>
+      FontOptimizer.#bareFamilies.has(family) ? family : this.#quote(family),
+    );
+    return `:root { ${this.#getFontVariableName(font)}: ${listed.join(", ")}; }`;
   }
 
   #buildFontUtilityRules(fonts: ReactFont[]) {

@@ -320,6 +320,35 @@ export default function Layout() {
     expect(result.files).toHaveLength(1);
     expect(result.css).toContain('font-family: "Gilda"');
     expect(result.css).not.toContain('font-family: "Gilda fallback"');
+    expect(result.css).toContain(':root { --font-Gilda: "Gilda", sans-serif; }');
+  });
+
+  test("lists the declared fallbacks after the fallback face, and a generic of the category last", async () => {
+    const { app } = await makeApp(
+      layoutWith(`\n    category: "serif",\n    fallbacks: ["Georgia", "BlinkMacSystemFont"],`),
+    );
+
+    const { css } = await optimize(app);
+
+    expect(css).toContain('font-family: "Assistant fallback"');
+    expect(css).toContain(
+      ':root { --font-Assistant: "Assistant", "Assistant fallback", "Georgia", BlinkMacSystemFont, serif; }',
+    );
+  });
+
+  test("keeps declared fallbacks it has no metrics for, with no fallback face named", async () => {
+    const { app } = await makeApp(
+      layoutWith(
+        `\n    category: "sans-serif",\n    fallbacks: ["Apple SD Gothic Neo", "Malgun Gothic", "sans-serif"],`,
+      ),
+    );
+
+    const { css } = await optimize(app);
+
+    expect(css).not.toContain('"Assistant fallback"');
+    expect(css).toContain(
+      ':root { --font-Assistant: "Assistant", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }',
+    );
   });
 });
 
@@ -455,7 +484,7 @@ describe("FontOptimizer output of a font with one weight per file", () => {
   font-style: normal;
 }
 
-:root { --font-Assistant: "Assistant", "Assistant fallback"; }
+:root { --font-Assistant: "Assistant", "Assistant fallback", sans-serif; }
 .font-Assistant { font-family: var(--font-Assistant); }`);
     expect(result.files.map((file) => path.basename(file))).toEqual(["assistant-400-normal-1us4fy1.woff2"]);
     const subset = await subsetFont(Buffer.from(await Bun.file(SOURCE_FONT).arrayBuffer()), latin, {
