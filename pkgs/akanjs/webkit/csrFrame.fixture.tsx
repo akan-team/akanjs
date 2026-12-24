@@ -1,0 +1,239 @@
+import "../test/registerDom";
+import { afterAll, afterEach, jest } from "bun:test";
+import type { CsrContextType, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
+import { act, Activity, type ReactNode, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { setTestEnv } from "../ui/testHelpers.fixture";
+
+export interface Screen {
+  segment: string;
+  transition?: TransitionType;
+  guard?: () => void | Promise<void>;
+  /** Runs in the page's own render, before it draws. */
+  body?: () => unknown;
+  /** The page's own render, in place of its name. */
+  draw?: () => ReactNode | Promise<ReactNode>;
+  layout?: () => Promise<void>;
+  cache?: boolean;
+  gesture?: boolean;
+  sync?: boolean;
+  drawsAfterMs?: number;
+  loading?: () => ReactNode;
+}
+
+interface FrameOption {
+  tabBarOn?: string;
+}
+
+/** The CSR page stack under the real router, drawn as `CSR.Wrapper` draws it, on a clock the test moves. */
+export const loadCsrFrame = async () => {
+  //? Before the imports: react-spring keeps the requestAnimationFrame it finds as it loads.
+  jest.useFakeTimers();
+  setTestEnv("csrvaluestest");
+  const { useCsrValues } = await import("./useCsrValues");
+  const { RenderLayer } = await import("./RenderLayer");
+  const { CsrPageBoundary } = await import("./CsrPageBoundary");
+  const { CsrPendingNavigation } = await import("./csrPendingNavigation");
+  const client = await import("akanjs/client");
+  const { defaultPageState } = client;
+  const sent = { jwt: null as string | null };
+  client.registerClientRuntime({
+    fetch: {
+      instance: sent,
+      setJwt: (jwt: string | null) => {
+        sent.jwt = jwt;
+      },
+    },
+  } as never);
+
+  const pathRouteOf = (
+    segment: string,
+    transition: TransitionType = "none",
+    cache = false,
+    gesture = defaultPageState.gesture,
+  ): PathRoute =>
+    ({
+      path: `/:lang/${segment}`,
+      pathSegments: ["/", "/:lang", `/${segment}`],
+      pageState: { ...defaultPageState, transition, cache, gesture },
+      renderPage: {},
+      renderRootLayouts: [],
+      renderLayouts: [],
+    }) as unknown as PathRoute;
+
+  const guideOf = (pathRoutes: PathRoute[]): RouteGuide => {
+    const children = Object.fromEntries(
+      pathRoutes.map((pathRoute) => {
+        const segment = pathRoute.pathSegments[2];
+        return [segment, { pathSegment: segment, pathRoute, children: {} }];
+      }),
+    );
+    return { pathSegment: "/", children: { "/:lang": { pathSegment: "/:lang", children } } };
+  };
+
+  const layoutRenderOf = (load: () => Promise<void>) => ({
+    kind: "layout",
+    isAsync: true,
+    render: async ({ children }: { children: ReactNode }) => {
+      await load();
+      return <section>{children}</section>;
+    },
+  });
+
+  const screenRouteOf = ({
+    segment,
+    transition = "none",
+    guard,
+    body,
+    draw,
+    layout,
+    cache,
+    gesture,
+    sync,
+    drawsAfterMs,
+    loading,
+  }: Screen): PathRoute => {
+    const view = () => <main>{segment}</main>;
+    if (sync)
+      return {
+        ...pathRouteOf(segment, transition, cache, gesture),
+        renderPage: { kind: "page", render: view },
+      } as never;
+    const slowView = async () => {
+      await new Promise((resolve) => setTimeout(resolve, drawsAfterMs));
+      body?.();
+      return view();
+    };
+    const drawn = draw ?? (drawsAfterMs || body ? slowView : view);
+    const mod = (
+      guard ? client.page().guard(guard).render(drawn).toRouteModule() : client.page().render(drawn).toRouteModule()
+    ) as { default: unknown; guard?: unknown };
+    return {
+      ...pathRouteOf(segment, transition, cache, gesture),
+      renderPage: { kind: "page", isAsync: true, render: mod.default, guard: mod.guard, Loading: loading },
+      ...(layout ? { renderLayouts: [layoutRenderOf(layout)] } : {}),
+    } as unknown as PathRoute;
+  };
+
+  const notFoundRouteOf = (pathname: string) =>
+    ({
+      ...pathRouteOf("*"),
+      renderPage: { kind: "page", isAsync: true, render: async () => <main>{`missing ${pathname}`}</main> },
+    }) as unknown as PathRoute;
+
+  let unmountFrame: (() => void) | null = null;
+
+  //? Draws each stack entry's page through RenderLayer as CSR.tsx does, so a pending page's guard runs and moves the router.
+  const mountFrame = (path: string, screens: Screen[], { tabBarOn }: FrameOption = {}) => {
+    (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`http://localhost${path}`);
+    const tabLayout = { render: () => null };
+    const pathRoutes = screens
+      .map(screenRouteOf)
+      .map((pathRoute) =>
+        tabBarOn ? ({ ...pathRoute, renderLayouts: [tabLayout] } as unknown as PathRoute) : pathRoute,
+      );
+    const routeGuide = guideOf(pathRoutes);
+    const langGuide = routeGuide.children["/:lang"];
+    if (langGuide) langGuide.notFoundRouteOf = notFoundRouteOf;
+    const seen: { latest?: CsrContextType; shown: string[] } = { shown: [] };
+    const Frame = () => {
+      const values = useCsrValues(routeGuide, pathRoutes);
+      seen.latest = values;
+      //? As CSR.Wrapper, which draws the stack once the router is initialized: a first page's guard then moves this frame.
+      const [isLoaded, setIsLoaded] = useState(false);
+      useEffect(() => {
+        const canGoBack = () => values.history.current.idx > 0;
+        client.router.init({ type: "csr", lang: "en", router: { ...values.router, canGoBack } });
+        setIsLoaded(true);
+      }, []);
+      useEffect(() => void seen.shown.push(values.location.pathname), [values.location.pathname]);
+      //? What `Layout.BottomTab` registers: every page under its layout then reads `cache` in its resolved page state.
+      useEffect(() => {
+        if (!tabBarOn) return;
+        return values.registerFrameSlot(`/:lang/${tabBarOn}`, {
+          type: "bottomInset",
+          scope: "layout",
+          source: "bottomTab",
+          cache: true,
+          height: 64,
+        });
+      }, []);
+      if (!isLoaded) return null;
+      return values.stackEntries.map(({ key, location, pageType }) => {
+        const activity = pageType === "cached" ? "hidden" : pageType;
+        return (
+          <Activity key={key} mode={activity === "hidden" ? "hidden" : "visible"}>
+            <div data-page-type={pageType}>
+              <client.pageActivityContext.Provider value={{ activity, focused: activity === "current" }}>
+                <client.pathContext.Provider value={{ location } as never}>
+                  <CsrPageBoundary location={location}>
+                    <RenderLayer
+                      renders={[
+                        ...location.pathRoute.renderLayouts.filter(({ isAsync }) => isAsync),
+                        location.pathRoute.renderPage,
+                      ]}
+                      index={0}
+                      params={location.params}
+                      searchParams={location.searchParams}
+                    />
+                  </CsrPageBoundary>
+                </client.pathContext.Provider>
+              </client.pageActivityContext.Provider>
+            </div>
+          </Activity>
+        );
+      });
+    };
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    act(() => root.render(<Frame />));
+    unmountFrame = () => act(() => root.unmount());
+    const page = () => container.querySelector<HTMLElement>('[data-page-type="current"]');
+    return {
+      seen,
+      container,
+      stack: () => seen.latest?.history.current.locations.map(({ pathname }) => pathname),
+      /** What the page in front draws; the container's own text holds the pages kept behind it too. */
+      text: () => page()?.textContent ?? "",
+      isErrorShown: () => !!page()?.querySelector('[role="alert"]'),
+    };
+  };
+
+  const elapse = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+
+  //? `act` holds every render until it returns, so a page drawn ahead reports drawn only between two waits.
+  const drawnWithin = async (ms: number) => {
+    for (let waited = 0; waited < ms; waited += 25) await elapse(25);
+  };
+
+  const close = async () => {
+    unmountFrame?.();
+    unmountFrame = null;
+    //? What a timer started settles in one of its own.
+    for (let turn = 0; turn < 3; turn++) await jest.runOnlyPendingTimersAsync();
+    CsrPendingNavigation.end();
+    //? A test ending on the path the next one opens on would hand it its stack, as a reload does.
+    sessionStorage.clear();
+    //? A guard still awaiting when its frame unmounts would otherwise redirect the next test's frame.
+    const nowhere = () => undefined;
+    client.router.init({
+      type: "csr",
+      lang: "en",
+      router: { push: nowhere, replace: nowhere, back: nowhere, refresh: nowhere },
+    });
+  };
+  return { client, useCsrValues, defaultPageState, pathRouteOf, guideOf, mountFrame, elapse, drawnWithin, close };
+};
+
+export type CsrFrame = Awaited<ReturnType<typeof loadCsrFrame>>;
+
+/** Loads the frame for a test file, closing each test's page and handing the real clock back after the last one. */
+export const csrFrameOf = (load: (frame: CsrFrame) => void) => {
+  let frame: CsrFrame | null = null;
+  afterEach(async () => await frame?.close());
+  afterAll(() => void jest.useRealTimers());
+  return async () => {
+    frame = await loadCsrFrame();
+    load(frame);
+  };
+};

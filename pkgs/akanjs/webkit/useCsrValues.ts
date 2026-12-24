@@ -24,6 +24,7 @@ import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrSlide } from "./csrSlide";
 import { NativeNavigation } from "./nativeNavigation";
+import { RouteRun } from "./RouteRun";
 import { useCsrKeyboard } from "./useCsrKeyboard";
 import { type CsrLocationState, useCsrLocationState } from "./useCsrLocationState";
 import { type CsrNavigation, useCsrNavigation } from "./useCsrNavigation";
@@ -73,8 +74,10 @@ const useCsrRouter = ({
         return;
       }
       const pending = pendingNavigation.current;
-      if (pending?.to.href === href || (pending && location.href === href && sentByRedirect.has(pending)))
-        return CsrMoves.of(pending);
+      //? The page on its way may itself lead back to the one that redirected to it, which is then asked again.
+      const isLedBack = !!pending && RouteRun.askerOf(options) === pending.to.entryId;
+      const isStale = isRedirectMove(options) && !isLedBack && !!pending && sentByRedirect.has(pending);
+      if (pending && (pending.to.href === href || (location.href === href && isStale))) return CsrMoves.of(pending);
       //? A replace takes the place of the move it cancels, as a guard refusing the page on its way redirects.
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
@@ -91,6 +94,10 @@ const useCsrRouter = ({
         sentByRedirect.add(pendingNavigation.current);
       CsrMoves.follow(cancelled, made);
       return made;
+    };
+    const isBrowserAt = ({ entryId }: Location) => {
+      const shown = (csrLocation.state as { akanEntryId?: string } | null)?.akanEntryId;
+      return shown === undefined || shown === entryId;
     };
     const router: RouterInstance = {
       push: forward("push"),
@@ -120,6 +127,9 @@ const useCsrRouter = ({
         broadcastSyncNavigation("back", getSyncRouteHref(targetLocation));
         if (shouldPrepareFrameTransition()) await startFrameTransition();
         await playBack(CsrSlide.motionOf(location));
+        //? A second back asked for while this page left would take the one under it off the stack too, and the
+        //? browser's own has moved the address already: its popstate moves the stack.
+        if (getCurrentLocation() !== location || !isBrowserAt(location)) return;
         const scrollTop = pageContentRef.current?.scrollTop ?? 0;
         setHistoryBack({ type: "back", location, scrollTop, scrollToTop });
         settle(getPrevLocation());
@@ -151,28 +161,46 @@ const useCsrRouter = ({
           const found = getLocation(href);
           const current = getCurrentLocation();
           const inPlace = found.pathRoute.path === current.pathRoute.path;
-          setHistoryForward({
-            type: "replace",
-            location: inPlace ? { ...found, entryId: current.entryId } : found,
-            scrollTop,
-          });
+          const location = inPlace ? { ...found, entryId: current.entryId } : found;
+          setHistoryForward({ type: "replace", location, scrollTop });
+          //? Left under the id it was pushed with, the entry would tell the page's guards that the visitor is elsewhere.
+          csrLocation.replace({ ...(csrLocation.state as object | null), akanEntryId: location.entryId });
         }
         settle(getPrevLocation());
         broadcastSyncNavigation("pop", getSyncRouteHref(getLocation(href)));
         return;
       }
       broadcastSyncNavigation(routeType === "back" ? "back" : "pop", getSyncRouteHref(getLocation(href)));
+      //? What moved the stack while the page played its leave has the last word on the entry; the browser on the place.
+      const isOvertaken = (location: Location) => {
+        if (getCurrentLocation() === location) return false;
+        const at = history.current.locations.findIndex((candidate) => isAt(candidate));
+        if (at >= 0 && at !== history.current.idx && isBrowserAt(history.current.locations[at])) {
+          setHistoryJump(at, scrollTop);
+          settle(getPrevLocation());
+        }
+        return true;
+      };
+      //? A pop that lands as this one plays finds the stack still on the page it came back to, and does nothing.
+      const settleAndFollow = (prev: Location | null) => {
+        settle(prev);
+        window.setTimeout(() => {
+          if (!isBrowserAt(getCurrentLocation())) void window.onpopstate?.(new PopStateEvent("popstate"));
+        }, 16);
+      };
       if (routeType === "forward") {
-        if (shouldPrepareFrameTransition(href)) await startFrameTransition();
         const location = getCurrentLocation();
+        if (shouldPrepareFrameTransition(href)) await startFrameTransition();
+        if (isOvertaken(location)) return;
         setHistoryForward({ type: "popForward", location, scrollTop });
-        settle(location);
+        settleAndFollow(location);
       } else {
         const location = getCurrentLocation();
         if (shouldPrepareFrameTransition(href)) await startFrameTransition();
         if (!isUaAnimated) await playBack(CsrSlide.motionOf(location));
+        if (isOvertaken(location)) return;
         setHistoryBack({ type: "popBack", location, scrollTop });
-        settle(getPrevLocation());
+        settleAndFollow(getPrevLocation());
       }
     };
     return router;
@@ -186,6 +214,7 @@ const useCsrRouter = ({
     prefetch: (href, priority) => currentRouter(latestRouter).prefetch?.(href, priority),
     back: (routeOptions) => currentRouter(latestRouter).back(routeOptions),
     refresh: (options) => currentRouter(latestRouter).refresh(options),
+    ...RouteRun.routerHooks,
   }));
   return router;
 };

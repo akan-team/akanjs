@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import type { PathRoute, RouteGuard, RouteRender } from "akanjs/client";
 import { restoreRemoteError } from "../fetch/client/remoteError";
 
@@ -10,12 +10,15 @@ process.env.AKAN_PUBLIC_SERVE_DOMAIN = "akanjs.com";
 const { csrLocation, page, router } = await import("akanjs/client");
 const { CsrGuards } = await import("./CsrGuards");
 const { CsrPendingNavigation } = await import("./csrPendingNavigation");
+const { RedirectCircle } = await import("../client/redirectCircle");
+const { RouteRun } = await import("./RouteRun");
 
 const replaced: string[] = [];
 router.init({
   type: "csr",
   lang: "en",
   router: {
+    ...RouteRun.routerHooks,
     push: () => undefined,
     replace: (href) => void replaced.push(href),
     back: () => undefined,
@@ -37,6 +40,10 @@ const locationOf = (layout?: RouteGuard, page?: RouteGuard) => ({
   searchParams: {},
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+//? The visitor's own press, which ends any round of redirects counted so far.
+const press = () => void window.dispatchEvent(new Event("pointerdown"));
+beforeEach(press);
 
 describe("CsrGuards", () => {
   test("names a location none of whose routes declares a guard, so its layers draw at once", () => {
@@ -281,14 +288,27 @@ describe("CsrGuards", () => {
     csrLocation.replace({}, "/en");
   });
 
-  test("refuses on a redirect made while a guard ran even when the router stays on the entry", async () => {
+  test("never lets in a guard whose redirect leads nowhere: it is asked again, and an error ends the circle", async () => {
+    const session = { isSignedIn: false };
+    let asks = 0;
     const location = locationOf(async () => {
+      asks += 1;
       await Promise.resolve();
-      router.redirect("/signin");
+      if (!session.isSignedIn) router.redirect("/signin");
     });
     csrLocation.replace({ akanEntryId: location.entryId }, "/en/here");
-    expect(await CsrGuards.of(location)).toBe(false);
-    await settle();
+    await expect(CsrGuards.of(location)).rejects.toMatchObject({ code: "redirectCircle" });
+    expect(asks).toBe(RedirectCircle.limit);
+    await expect(CsrGuards.of(location)).rejects.toMatchObject({ code: "redirectCircle" });
+    expect(asks).toBe(RedirectCircle.limit);
+
+    press();
+    asks = 0;
+    const run = CsrGuards.of(location);
+    await Promise.resolve();
+    session.isSignedIn = true;
+    expect(await run).toBe(true);
+    expect(asks).toBe(2);
     csrLocation.replace({}, "/en");
   });
 

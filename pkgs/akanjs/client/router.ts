@@ -23,7 +23,6 @@ import { type NavigationAttempt, type NavigationGuard, NavigationGuards, Navigat
 import { type PendingLocation, pendingLocationOf } from "./pendingLocation";
 import { redirectMoveOptions } from "./redirectMove";
 import { AkanNotFoundError, AkanRedirectError, type RedirectOptions } from "./routeControl";
-import { RouteGuardRuns } from "./routeGuardRuns";
 import { RouterHistory } from "./routerHistory";
 import type { PrefetchPriority, RefreshOptions } from "./rscNavigation";
 import { TranslatorState } from "./translatorState";
@@ -62,6 +61,10 @@ export interface RouterInstance {
   canGoBack?: () => boolean;
   //? `void`: a router written before a prefetch could be withdrawn returns nothing.
   prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
+  /** A CSR app's: hears a `push`, `replace` or `back` as it is made, to lay it at the door of the guard that asked. */
+  noteMove?: () => void;
+  /** A CSR app's: makes the redirect to `href`, or drops one whose page has redirected already or was left. */
+  makeRedirect?: (href: string, options: RouteOptions, make: () => void) => void;
 }
 interface RouterOptions {
   prefix?: string;
@@ -290,7 +293,10 @@ class Router {
       this.postPathChange({ path, pathname, hash });
       return CsrRuntimeParams.carry(fullHref);
     };
+    const { noteMove, makeRedirect } = options.router;
     this.#instance = {
+      noteMove,
+      makeRedirect,
       push: (href: string, routeOptions) => {
         this.#history.askedHref = null;
         return options.router.push(posted(href), routeOptions);
@@ -473,6 +479,7 @@ class Router {
   }
   #move(kind: "push" | "replace", href: string, routeOptions?: RouteOptions) {
     this.#moves.made += 1;
+    this.#instance.noteMove?.();
     const moved = this.#instance[kind](href, routeOptions);
     this.#history.remember(kind);
     this.#postDevSyncNavigation(kind, href);
@@ -593,6 +600,7 @@ class Router {
     this.#checkInitialized();
     this.#guarded("back", null, () => {
       this.#moves.made += 1;
+      this.#instance.noteMove?.();
       const moving = this.#instance.back(routeOptions);
       csrLocation.leaving(moving);
       return moving;
@@ -646,16 +654,12 @@ class Router {
     return undefined as never;
   }
   #sendTo(method: "push" | "replace", href: string) {
-    if (RouteGuardRuns.isHolding) {
-      Logger.warn(`A route guard asked to go to ${href} after its redirect, which stands`);
-      return;
-    }
     this.#moves.redirected += 1;
     this.#moves.made += 1;
-    const { made } = this.#moves;
-    RouteGuardRuns.redirect(() => {
-      if (this.#moves.made === made) this.#instance[method](href, redirectMoveOptions());
-    });
+    const options = redirectMoveOptions();
+    const make = () => void this.#instance[method](href, options);
+    if (this.#instance.makeRedirect) this.#instance.makeRedirect(href, options, make);
+    else make();
   }
   notFound(): never {
     if (getEnv().side === "server") {

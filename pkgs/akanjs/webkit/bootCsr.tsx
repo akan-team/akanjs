@@ -11,6 +11,8 @@ import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { CsrDictionary } from "./CsrDictionary";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { CsrStack } from "./CsrStack";
+import { NativeSplash } from "./nativeSplash";
+import { RenderFailure } from "./RenderFailure";
 import { RenderLayer } from "./RenderLayer";
 import { useCsrValues } from "./useCsrValues";
 import { WebkitError } from "./webkitError";
@@ -31,7 +33,19 @@ export interface BootCsrOptions {
   bootReads?: boolean;
 }
 
+/** Boots the app into `#root`. A start that fails says so there, with a way to try again, and still rejects. */
 export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootReads }: BootCsrOptions = {}) => {
+  try {
+    await boot(context, { dictionaries, bootReads });
+  } catch (error) {
+    const el = document.getElementById("root");
+    if (el) ReactDOM.createRoot(el).render(<RenderFailure error={error} onRetry={() => csrLocation.reload()} />);
+    NativeSplash.hide();
+    throw error;
+  }
+};
+
+const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootCsrOptions) => {
   quietAnswered();
   const i18n = parseAkanI18nEnv();
   window.document.body.style.overflow = "hidden";
@@ -118,7 +132,15 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
   st.set({ searchParams: parseSearchParams(csrLocation.search) });
   const el = document.getElementById("root");
   if (!el) throw new WebkitError("noRootElement", "No root element");
-  ReactDOM.createRoot(el).render(<RouterProvider />);
+  //? React takes the whole app away on an error no boundary caught. Passing this drops its default, so it reports too.
+  const onUncaughtError = (error: unknown) => {
+    if (typeof reportError === "function") reportError(error);
+    else console.error(error);
+    setTimeout(() => root.render(<RenderFailure error={error} onRetry={() => root.render(<RouterProvider />)} />), 0);
+    NativeSplash.hide();
+  };
+  const root = ReactDOM.createRoot(el, { onUncaughtError });
+  root.render(<RouterProvider />);
 };
 
 /**

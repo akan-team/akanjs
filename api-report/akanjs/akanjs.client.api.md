@@ -1055,6 +1055,8 @@ export interface RouterInstance {
     refresh: (options?: RefreshOptions) => void;
     canGoBack?: () => boolean;
     prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
+    noteMove?: () => void;
+    makeRedirect?: (href: string, options: RouteOptions, make: () => void) => void;
 }
 
 export interface RouterProps {

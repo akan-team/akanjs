@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:t
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import type { ReactElement } from "react";
 import { breakpointAt, insetBreakpoints } from "../client/frameConfig";
 import { csrClientBase } from "./hookHarness.fixture";
 
@@ -18,6 +19,15 @@ const storageState = {
   jwt: null as string | null,
 };
 const initAuthCalls: unknown[] = [];
+interface FailureProps {
+  error?: unknown;
+  onRetry?: () => void;
+}
+interface DrawnRoot {
+  options?: { onUncaughtError?: (error: unknown) => void };
+  drawn: ReactElement<FailureProps>[];
+}
+const drawnRoots: DrawnRoot[] = [];
 
 const setRequiredEnv = () => {
   process.env.AKAN_PUBLIC_APP_NAME = "test";
@@ -122,7 +132,11 @@ beforeAll(() => {
     resolveRouteModule: (mod: unknown) => ({ module: mod }),
   }));
   mock.module("react-dom/client", () => ({
-    createRoot: () => ({ render: () => undefined }),
+    createRoot: (_el: unknown, options?: DrawnRoot["options"]) => {
+      const root: DrawnRoot = { options, drawn: [] };
+      drawnRoots.push(root);
+      return { render: (element: ReactElement<FailureProps>) => void root.drawn.push(element) };
+    },
   }));
   mock.module("@react-spring/web", () => ({
     useSpringValue: () => ({ to: () => 0, start: async () => undefined }),
@@ -190,6 +204,7 @@ afterEach(() => {
   deviceState.loadPaths.length = 0;
   storageState.jwt = null;
   initAuthCalls.length = 0;
+  drawnRoots.length = 0;
 });
 
 describe("bootCsr", () => {
@@ -207,6 +222,45 @@ describe("bootCsr", () => {
 
     expect(loaded).toBe(false);
     expect(document.body.style.overflow).toBe("hidden");
+  });
+
+  test("an error above every page puts a failure in the emptied root, whose retry draws the app again", async () => {
+    installWindow({ href: "https://example.test/en/home" });
+    const reported = spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+    const { bootCsr } = await import("./bootCsr");
+    await bootCsr({ "./_index.tsx": async () => ({ default: () => null }) });
+    const [root] = drawnRoots;
+    const broken = new Error("the frame broke");
+
+    root?.options?.onUncaughtError?.(broken);
+    await Bun.sleep(5);
+    expect(reported).toHaveBeenCalledWith(broken);
+    expect(root?.drawn.map(({ props }) => props.error)).toEqual([undefined, broken]);
+    root?.drawn[1]?.props.onRetry?.();
+    expect(root?.drawn[2]?.type).toBe(root?.drawn[0]?.type);
+    reported.mockRestore();
+  });
+
+  test("a start that fails says so in the root and still rejects", async () => {
+    installWindow({ href: "https://example.test/en/home" });
+    const { bootCsr } = await import("./bootCsr");
+    const missing = new Error("the texts did not come");
+    const dictionaries = new Proxy(
+      {},
+      {
+        get: () => {
+          throw missing;
+        },
+        ownKeys: () => {
+          throw missing;
+        },
+      },
+    );
+
+    await expect(bootCsr({ "./_index.tsx": async () => ({ default: () => null }) }, { dictionaries })).rejects.toBe(
+      missing,
+    );
+    expect(drawnRoots.flatMap(({ drawn }) => drawn.map(({ props }) => props.error))).toEqual([missing]);
   });
 
   test("restores the stored token, or with none stored lets initAuth read the session cookie", async () => {
