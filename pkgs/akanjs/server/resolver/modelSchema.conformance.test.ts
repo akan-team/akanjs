@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
-import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
+import { by, type DatabaseCls, DatabaseRegistry, DocumentSchema, from, into, type SchemaOf } from "akanjs/document";
 import { SqlDocumentStore } from "akanjs/service";
 import { queryPlanOf, sentQueries } from "../../service/predefinedAdaptor/sql/sentStatements.fixture";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../test/conformance";
@@ -31,7 +31,16 @@ class SortedFilter extends from(SortedFull, () => ({
   },
 })) {}
 class SortedDoc extends by(SortedFull) {}
-class SortedModel extends into(SortedDoc, SortedFilter, sortedConstant, () => ({})) {}
+class SortedModel extends into(SortedDoc, SortedFilter, sortedConstant, () => ({})) {
+  static override _onSchema(schema: SchemaOf<SortedModel, SortedDoc>) {
+    schema.index({ removedAt: 1, title: 1, rank: 1 }, { name: "sortedConf_titleRank" });
+    schema.index({ title: 1, rank: -1 }, { where: { rank: { gte: 0 } } });
+    schema.index({ removedAt: 1, title: 1, rank: -1, createdAt: -1 });
+    schema.index({ title: 1, rank: 1, code: 1 });
+    schema.index({ code: 1, rank: 1 }, { unique: true });
+    schema.index({ rank: 1 });
+  }
+}
 const sortedDatabase = DatabaseRegistry.buildModel(
   "sortedConf",
   SortedInput as unknown as DatabaseCls<InstanceType<typeof SortedInput>>,
@@ -58,6 +67,18 @@ test("the index of a sort ends with what settles its ties", () => {
     ["removedAt", 1],
     ["code", 1],
     ["id", -1],
+  ]);
+});
+
+test("an index declared for one of the sorts ends with the id as well, and any other stays as it was written", () => {
+  const { indexes } = modelSchemaOf(sortedConstant, sortedDatabase);
+  expect(indexes.slice(0, 6).map(({ fields }) => Object.entries(fields).flat().join(" "))).toEqual([
+    "removedAt 1 title 1 rank 1 id 1",
+    "title 1 rank -1 id 1",
+    "removedAt 1 title 1 rank -1 createdAt -1",
+    "title 1 rank 1 code 1",
+    "code 1 rank 1",
+    "rank 1",
   ]);
 });
 
@@ -95,6 +116,38 @@ const describeDriver = (kind: SqlDriverKind) => {
         const [sent] = await sentQueries(driver, () => store.find({}, { sort, limit: 20 }));
         const plan = await queryPlanOf(driver, sent);
         expect(plan).toContain("sortedConf_removedAt_rank_id");
+        expect(plan).not.toMatch(/Sort Key|TEMP B-TREE/);
+      }
+    });
+
+    test("a list of a rare value reads the index declared for it, also where an earlier release built it", async () => {
+      driver = await ConformanceEnv.openSqlDriver(kind);
+      const storeOf = (schema: DocumentSchema) =>
+        new SqlDocumentStore(driver.database, sortedConstant, sortedDatabase, schema, driver.dialect);
+      const declared = { removedAt: 1, title: 1, rank: 1 } as const;
+      const earlier = storeOf(new DocumentSchema().index(declared, { name: "sortedConf_titleRank" }));
+      await earlier.ensure();
+      const rows = Array.from({ length: 3000 }, (_, idx) => ({
+        title: idx % 1000 === 7 ? "rare" : `common${idx % 2}`,
+        code: `c${idx}`,
+        rank: idx,
+      }));
+      const ids = (await earlier.createMany(rows)).map(({ id }) => String(id));
+      driver = await driver.restart();
+      const store = storeOf(modelSchemaOf(sortedConstant, sortedDatabase));
+      await store.ensure();
+      if ("analyze" in driver.database) await driver.database.analyze();
+      else await driver.database.getConnection().execute(`ANALYZE "sortedConf"`);
+      for (const [query, expected] of [
+        [{ title: "rare", rank: { lt: 2500 } }, [ids[7], ids[1007], ids[2007]]],
+        [{ title: "lost", rank: { lt: 2500 } }, []],
+        [{ title: "rare" }, [ids[7], ids[1007], ids[2007]]],
+      ] as const) {
+        const page = { sort: { rank: 1 }, limit: 20 } as const;
+        expect(await store.findIds(query, page)).toEqual([...expected]);
+        const [sent] = await sentQueries(driver, () => store.find(query, page));
+        const plan = await queryPlanOf(driver, sent);
+        expect(plan).toContain("sortedConf_titleRank");
         expect(plan).not.toMatch(/Sort Key|TEMP B-TREE/);
       }
     });
