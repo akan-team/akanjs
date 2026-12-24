@@ -519,11 +519,26 @@ describe("EndpointIdempotency", () => {
         throw away();
       }
     }
-    expect(await waitOf(buildEndpoint.mutation(String, { guards: [Public] }).exec(failing))).toEqual([503, null]);
+    const awayInAnotherCopy = () => {
+      throw new AkanError("databaseUnreachable", "away", { statusCode: 503, data: { seconds: 1 } });
+    };
+    for (const cutShort of [failing, awayInAnotherCopy])
+      expect(await waitOf(buildEndpoint.mutation(String, { guards: [Public] }).exec(cutShort))).toEqual([503, null]);
     expect(await waitOf(buildEndpoint.query(String, { guards: [Public] }).exec(failing))).toEqual([503, "1"]);
     const guarded = buildEndpoint.mutation(String, { guards: [AwayGuard as never] }).exec(() => "never");
     expect(await waitOf(guarded)).toEqual([503, "1"]);
   });
+
+  test.each([429, 503])(
+    "a mutation whose own handler refuses a call with %d still names the wait",
+    async (statusCode) => {
+      const info = buildEndpoint.mutation(String, { guards: [Public] }).exec(() => {
+        throw new Err("base.error.tooManyRequests", { seconds: 5 }, { statusCode });
+      });
+      const answer = await callWith(info, new ExpiringCache(), { headers: device, live: accountLive });
+      expect([answer.status, answer.headers.get("retry-after")]).toEqual([statusCode, "5"]);
+    },
+  );
 
   test("never deduplicates a call through MCP, whose headers belong to the JSON-RPC request", async () => {
     let runs = 0;
