@@ -56,6 +56,21 @@
 {{- $claim = dict }}
 {{- end }}
 {{- end }}
+{{- /* Beside the old pod, a new one opens the same SQLite file on the same node, and on another waits without end for
+       the volume. */}}
+{{- $strategy := $config.app.strategy | default (ternary dict (dict "type" "Recreate") $cluster) }}
+{{- /* helm 4 applies on the server, which keeps the `rollingUpdate` it filled in itself, as nobody's, and refuses it
+       beside `Recreate`. So one upgrade applies that field, stopping the old pod first, and the next one drops it. */}}
+{{- if eq ($strategy.type | default "") "Recreate" }}
+{{- $live := lookup "apps/v1" "Deployment" $namespace "app-deployment" }}
+{{- if dig "spec" "strategy" "rollingUpdate" "" $live }}
+{{- range dig "metadata" "managedFields" (list) $live }}
+{{- if and (eq .operation "Apply") (dig "f:spec" "f:template" "" .fieldsV1) (not (dig "f:spec" "f:strategy" "f:rollingUpdate" "" .fieldsV1)) }}
+{{- $strategy = dict "type" "RollingUpdate" "rollingUpdate" (dict "maxSurge" 0 "maxUnavailable" "100%") }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -67,9 +82,7 @@ metadata:
 spec:
   # A single-mode pod owns its SQLite file on a ReadWriteOnce volume, so only a cluster runs more than one.
   replicas: {{ if $cluster }}{{ default 2 $config.app.pods }}{{ else }}1{{ end }}
-  {{- /* Beside the old pod, a new one opens the same SQLite file on the same node, and on another waits without end for
-         the volume. */}}
-  {{- with $config.app.strategy | default (ternary dict (dict "type" "Recreate") $cluster) }}
+  {{- with $strategy }}
   strategy:
     {{- toYaml . | nindent 4 }}
   {{- end }}

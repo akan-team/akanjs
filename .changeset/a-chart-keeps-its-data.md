@@ -11,6 +11,8 @@ The Helm chart in `infra/app` keeps a branch's data, and the pipeline in the `Je
   The app is away while the old server stops (40 seconds at most), the image is pulled, and the new server boots (2
   minutes at most), and it stays away when the new build does not boot. A cluster of one node gets the overlap back with
   `strategy: { type: RollingUpdate }` under the branch's `app`. Cluster mode goes on rolling.
+  A release first installed with helm 4 changes over in two deploys: the first stops the old pod without waiting for its
+  end, and from the second on it waits.
 - The pipeline deploys each build under its own tag, `<branch>-<build>`, and keeps a branch's newest five, so
   `helm rollback` brings the build before back. The deploy stage fails, with the pods' events and last log lines, when
   the new pods are not ready within 5 minutes.

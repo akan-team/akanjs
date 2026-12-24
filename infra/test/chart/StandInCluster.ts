@@ -1,15 +1,23 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ProtobufSecret } from "./ProtobufSecret";
+import { type OwnedFields, ServerSideApply } from "./ServerSideApply";
 
 export interface LiveObject {
+  apiVersion?: string;
+  kind?: string;
   metadata: {
     name: string;
+    namespace?: string;
     annotations?: Record<string, string>;
     labels?: Record<string, string>;
     resourceVersion?: string;
+    managedFields?: { manager: string; operation: string; fieldsV1: OwnedFields }[];
   };
   spec?: Record<string, unknown>;
+  data?: Record<string, string>;
+  type?: string;
 }
 
 const apiGroups = {
@@ -29,6 +37,9 @@ const typeOf = (resource: string): { apiVersion: string; kind: string } => {
   return { apiVersion: group ? `${group}/v1` : "v1", kind: kinds[resource as keyof typeof kinds] };
 };
 
+const recreateRefusal =
+  "spec.strategy.rollingUpdate: Forbidden: may not be specified when strategy `type` is 'Recreate'";
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -40,7 +51,10 @@ export class StandInCluster {
   readonly #server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => this.#answer(req) });
   #version = 1;
 
-  constructor(helm: string) {
+  constructor(
+    helm: string,
+    readonly serverSide?: boolean,
+  ) {
     this.#helm = helm;
   }
 
@@ -83,24 +97,34 @@ export class StandInCluster {
       /^\/(?:api|apis\/[^/]+)\/v1\/namespaces\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? [];
     if (!namespace || !resource) return StandInCluster.#status(404, "NotFound");
     if (req.method === "POST") {
-      const created = (await req.json()) as LiveObject;
+      const created = await StandInCluster.#read(req);
       if (this.find(namespace, resource, created.metadata.name)) return StandInCluster.#status(409, "AlreadyExists");
-      this.put(namespace, resource, StandInCluster.#defaulted(resource, created));
-      return json(this.find(namespace, resource, created.metadata.name), 201);
+      return this.#store(namespace, resource, created, 201);
     }
     if (!name) return json(this.#list(namespace, resource, searchParams.get("labelSelector")));
     const live = this.find(namespace, resource, name);
+    if (req.headers.get("content-type") === ServerSideApply.contentType) {
+      const manager = searchParams.get("fieldManager") ?? "";
+      const applied = ServerSideApply.apply(live, await StandInCluster.#read(req), manager);
+      return this.#store(namespace, resource, applied, live ? 200 : 201);
+    }
     if (!live) return StandInCluster.#status(404, "NotFound");
     if (req.method === "DELETE") {
       this.delete(namespace, resource, name);
       return StandInCluster.#status(200, "");
     }
-    if (req.method !== "GET") {
-      const change = (await req.json()) as LiveObject;
-      const next = req.method === "PUT" ? change : (StandInCluster.#merge(live, change) as LiveObject);
-      this.put(namespace, resource, StandInCluster.#defaulted(resource, next));
-    }
-    return json(this.find(namespace, resource, name));
+    if (req.method === "GET") return json(live);
+    const change = await StandInCluster.#read(req);
+    const next = req.method === "PUT" ? change : (StandInCluster.#merge(live, change) as LiveObject);
+    return this.#store(namespace, resource, next, 200);
+  }
+
+  #store(namespace: string, resource: string, object: LiveObject, status: number): Response {
+    const stored = StandInCluster.#defaulted(resource, object);
+    const { type, rollingUpdate } = (stored.spec?.strategy ?? {}) as { type?: string; rollingUpdate?: unknown };
+    if (type === "Recreate" && rollingUpdate) return StandInCluster.#status(422, "Invalid", recreateRefusal);
+    this.put(namespace, resource, stored);
+    return json(this.find(namespace, resource, stored.metadata.name), status);
   }
 
   #list(namespace: string, resource: string, labelSelector: string | null) {
@@ -148,15 +172,26 @@ export class StandInCluster {
     };
   }
 
-  static #status(code: number, reason: string): Response {
+  static async #read(req: Request): Promise<LiveObject> {
+    if (req.headers.get("content-type") === ProtobufSecret.contentType) return ProtobufSecret.decode(await req.bytes());
+    return (await req.json()) as LiveObject;
+  }
+
+  static #status(code: number, reason: string, message = reason): Response {
     const status = code < 300 ? "Success" : "Failure";
-    return json({ kind: "Status", apiVersion: "v1", status, reason, message: reason, code }, code);
+    return json({ kind: "Status", apiVersion: "v1", status, reason, message, code }, code);
   }
 
   static #defaulted(resource: string, object: LiveObject): LiveObject {
-    if (resource !== "deployments" || object.spec?.strategy) return object;
-    const rollingUpdate = { maxSurge: "25%", maxUnavailable: "25%" };
-    return { ...object, spec: { ...object.spec, strategy: { type: "RollingUpdate", rollingUpdate } } };
+    if (resource !== "deployments") return object;
+    const strategy = { type: "RollingUpdate", ...(object.spec?.strategy as Record<string, unknown> | undefined) };
+    if (strategy.type !== "RollingUpdate") return object;
+    const rollingUpdate = {
+      maxSurge: "25%",
+      maxUnavailable: "25%",
+      ...(strategy as { rollingUpdate?: Record<string, unknown> }).rollingUpdate,
+    };
+    return { ...object, spec: { ...object.spec, strategy: { ...strategy, rollingUpdate } } };
   }
 
   //? A strategic merge patch: null removes a key, `$retainKeys` names the only ones left, a list merges by `name`.

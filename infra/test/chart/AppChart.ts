@@ -76,7 +76,8 @@ export class AppChart {
   async release(cluster: StandInCluster, options: RenderOptions = {}): Promise<void> {
     const { args, remove } = AppChart.#releaseArgs(options);
     try {
-      await cluster.helm("upgrade", "--install", "--disable-openapi-validation", ...args);
+      const apply = cluster.serverSide === undefined ? [] : [`--server-side=${cluster.serverSide}`];
+      await cluster.helm("upgrade", "--install", "--disable-openapi-validation", ...apply, ...args);
     } finally {
       remove();
     }
