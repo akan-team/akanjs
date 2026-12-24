@@ -144,14 +144,17 @@ fn on_signal(member: &str, params: &Variant) {
   }
 }
 
-/// Local days through GLib's calendar arithmetic (g_date_time_add_days keeps the time of day).
-fn add_days(ms: f64, days: i64) -> f64 {
-  let secs = (ms / 1000.0).floor();
-  let local = glib::DateTime::from_unix_local(secs as i64).and_then(|d| d.add_days(days as i32));
-  match local {
-    Ok(d) => d.to_unix() as f64 * 1000.0 + (ms - secs * 1000.0),
-    Err(_) => ms + days as f64 * 86_400_000.0,
-  }
+/// GLib reads the system's zone again for every local DateTime, so another zone is seen at once.
+fn clock_of(ms: f64) -> f64 {
+  let local = glib::DateTime::from_unix_local((ms / 1000.0).floor() as i64);
+  local.map_or(ms, |d| ms + d.utc_offset().as_milliseconds() as f64)
+}
+
+fn at_clock(clock: f64) -> f64 {
+  let secs = (clock / 1000.0).floor();
+  let local = glib::DateTime::from_unix_utc(secs as i64)
+    .and_then(|d| glib::DateTime::from_local(d.year(), d.month(), d.day_of_month(), d.hour(), d.minute(), d.second() as f64));
+  local.map_or(clock, |d| d.to_unix() as f64 * 1000.0 + (clock - secs * 1000.0))
 }
 
 fn run(op: &str, cmd: &json::V) -> Result<String, String> {
@@ -197,7 +200,7 @@ pub fn async_op(id: u64, json_text: &str, app_dir: &Path) -> bool {
   let Ok(cmd) = json::parse(json_text) else { return false };
   let Some(op) = cmd.get("op").and_then(|v| v.as_str()).filter(|op| op.starts_with("notify.")) else { return false };
   IMAGE.get_or_init(|| app_dir.parent().and_then(image));
-  schedule::start(schedule::Host { show, add_days });
+  schedule::start(schedule::Host { show, zone: schedule::Zone { clock_of, at_clock } });
   // On the main thread: GDBus runs signal callbacks on the context of the thread that subscribed,
   // here the main loop (GTK's, which tao runs).
   if let Ok(conn) = bus() {

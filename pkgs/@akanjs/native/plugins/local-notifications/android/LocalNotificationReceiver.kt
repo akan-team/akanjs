@@ -14,6 +14,9 @@ import android.util.Log
  *   credential-encrypted storage, which is locked until the user unlocks (Capacitor listens for it
  *   and then returns early when the user is locked, :16-17).
  * - MY_PACKAGE_REPLACED: re-arm after an update, in case the alarms went with the old version
+ * - TIMEZONE_CHANGED, TIME_SET: a daily or weekly reminder keeps its local time, which is another
+ *   instant now. Both reach a manifest receiver whose app is not running (the exceptions to Android's
+ *   implicit broadcast limits).
  * - RESTORE: the plugin creates one reflectively and calls onReceive with it on every app start
  *   (a force stop also clears alarms). That also keeps the constructor and onReceive in R8 release
  *   builds, which do not read the manifest (packages/cli/src/platforms/android.ts PROGUARD).
@@ -28,6 +31,7 @@ class LocalNotificationReceiver : BroadcastReceiver() {
                 }
                 Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, LocalNotifications.ACTION_RESTORE ->
                     LocalNotifications.restore(context)
+                Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> LocalNotifications.follow(context)
             }
         } catch (e: RuntimeException) {
             Log.e(LocalNotifications.TAG, "local-notifications: ${intent.action} failed", e)

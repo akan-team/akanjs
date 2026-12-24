@@ -7,10 +7,18 @@ import { installMockHost, type MockHost } from "../../../packages/core/src/testi
 import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import type { NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import { createDesktopNotifications, type NativeRequest, permissionState } from "../src/desktop.ts";
-import { localNotifications as ln, type NotificationEvent } from "../src/index.ts";
-import { addInterval, nextOccurrence, normalizeSchedule } from "../src/schedule.ts";
+import { localNotifications as ln, type NotificationEvent, type Repeat } from "../src/index.ts";
+import {
+  addInterval,
+  afterDelivery,
+  nextOccurrence,
+  normalizeSchedule,
+  seriesFrom,
+  stillDue,
+} from "../src/schedule.ts";
 import { NotificationTimers } from "../src/timers.ts";
 import { resetWebState } from "../src/web.ts";
+import vectors from "./vectors/series.json";
 
 const NOW = new Date(2026, 8, 25, 10, 0, 0).getTime(); // local time
 const rejects = (p: Promise<unknown>) =>
@@ -19,6 +27,18 @@ const rejects = (p: Promise<unknown>) =>
     (e: unknown) => e,
   );
 const tick = (ms = 1) => new Promise((r) => setTimeout(r, ms));
+
+const inZone = (run: (zone: (id: string) => void) => void) => {
+  const prev = process.env.TZ;
+  try {
+    run((id) => {
+      process.env.TZ = id;
+    });
+  } finally {
+    if (prev === undefined) delete process.env.TZ;
+    else process.env.TZ = prev;
+  }
+};
 
 let host: MockHost | null = null;
 afterEach(() => {
@@ -120,6 +140,26 @@ describe("time arithmetic", () => {
   });
 });
 
+describe("a repeating series on a device that changes its zone or its clock", () => {
+  for (const { name, every, zone, at, steps } of vectors.cases)
+    test(name, () =>
+      inZone((travel) => {
+        travel(zone);
+        let series = seriesFrom(Date.parse(at), every as Repeat);
+        for (const [what, when = "", next = ""] of steps) {
+          if (what === "zone") travel(when);
+          else {
+            const move = what === "delivered" ? afterDelivery : stillDue;
+            series = { ...series, at: move(series, Date.parse(when)) };
+            expect(`${what} ${when}: ${new Date(series.at).toISOString()}`).toBe(
+              `${what} ${when}: ${new Date(next).toISOString()}`,
+            );
+          }
+        }
+      }),
+    );
+});
+
 describe("NotificationTimers", () => {
   function fake() {
     let now = NOW;
@@ -184,6 +224,39 @@ describe("NotificationTimers", () => {
     advance(86_400_000);
     expect(shown).toEqual([1]);
   });
+});
+
+describe("NotificationTimers across time zones", () => {
+  test("a daily reminder follows the clock of the zone the page is in", () =>
+    inZone((travel) => {
+      travel("Asia/Seoul");
+      let now = Date.parse("2026-06-01T01:00:00Z");
+      let wake = () => {};
+      let waited = 0;
+      const shown: string[] = [];
+      const timers = new NotificationTimers({
+        now: () => now,
+        setTimer: (fn, ms) => {
+          waited = ms;
+          wake = fn;
+          return fn;
+        },
+        clearTimer: () => {},
+        show: () => shown.push(new Date(now).toISOString()),
+      });
+      timers.schedule([{ id: 1, title: "Nine", body: "", at: Date.parse("2026-06-02T00:00:00Z"), every: "day" }]);
+      travel("America/Los_Angeles");
+      const until = Date.parse("2026-06-03T00:00:00Z");
+      while (now + waited < until) {
+        now += waited;
+        wake();
+      }
+
+      expect(shown).toEqual(["2026-06-01T16:00:00.000Z", "2026-06-02T16:00:00.000Z"]);
+      expect(timers.list()).toEqual([
+        { id: 1, title: "Nine", body: "", at: Date.parse("2026-06-03T16:00:00Z"), every: "day" },
+      ]);
+    }));
 });
 
 describe("native hosts", () => {

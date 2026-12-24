@@ -383,6 +383,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - 예약 목록을 SharedPreferences에 저장하고, `BOOT_COMPLETED`에서 다시 등록한다. 재부팅하면 알람이 사라지기 때문이다 (`…/LocalNotificationRestoreReceiver.java:30-40`).
     - `canScheduleExactAlarms()`가 false면 부정확 알람으로 대신한다 (`…/LocalNotificationManager.java:374-396`).
     - `POST_NOTIFICATIONS`는 런타임 권한이다. 알림 탭은 `onNewIntent`로 들어온다 (C2, C3).
+  - 매일·매주 반복은 기기의 현지 시각을 지킨다: 웹·Android·Windows·Linux는 첫 시각의 현지 시각(`clock`)을 함께 저장하고, 시간대나 시계가 바뀌면 다음 시각을 다시 잡는다(`src/schedule.ts` `Series`, `ReminderSeries.kt`, `notify_schedule.rs`; 공용 벡터 `test/vectors/series.json`). iOS·macOS는 calendar trigger가 그렇게 한다.
   - iOS
     - 반복 간격은 60초 이상이어야 한다.
     - foreground에서는 `willPresent`에서 표시를 결정한다 (C5).
