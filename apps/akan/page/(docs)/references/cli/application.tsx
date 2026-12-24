@@ -1526,6 +1526,7 @@ akan typecheck myapp --clean true --incremental false`,
           {
             name: "--timeout",
             type: "Number",
+            defaultValue: "20000",
             desc: l.trans({
               en: "Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.",
               ko: "테스트 하나에 허용할 시간(밀리초)입니다. 자체 제한이 있는 테스트는 그대로입니다. 느린 CI에서 늘리세요.",

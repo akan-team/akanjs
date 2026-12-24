@@ -360,7 +360,7 @@ Prepare an app, library or package, then run its tests with `bun test --isolate`
 
 - --junit (String): Also write a JUnit XML report to this path.
 
-- --timeout (Number): Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.
+- --timeout (Number, default 20000): Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.
 
 `akan build <app> [--write <boolean>] [--fast <boolean>] [--quiet <boolean>] [--profile <profile>] [--env <env>] [--check-budget <boolean>] [--update-budget <boolean>] [--raise-budget <boolean>]`
 
