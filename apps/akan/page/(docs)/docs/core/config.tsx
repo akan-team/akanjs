@@ -599,8 +599,8 @@ const buildFields = [
     key: "docker",
     type: "string | DockerImageConfig",
     default: "oven/bun:1.5.0-slim@sha256:…",
-    en: "A whole Dockerfile, or its parts: image, preRuns and postRuns around bun install, installRuns in its layer, command, crossBuild, baseSetup, env, and variants for a second image.",
-    ko: "Dockerfile 전체이거나 그 재료입니다. image, bun install 앞뒤의 preRuns·postRuns, 같은 레이어의 installRuns, command, crossBuild, baseSetup, env, 그리고 두 번째 이미지를 위한 variants입니다.",
+    en: "A whole Dockerfile, or its parts: image, preRuns and postRuns around bun install, installRuns in its layer, command, crossBuild, baseSetup, env, libs, and variants for a second image.",
+    ko: "Dockerfile 전체이거나 그 재료입니다. image, bun install 앞뒤의 preRuns·postRuns, 같은 레이어의 installRuns, command, crossBuild, baseSetup, env, libs, 그리고 두 번째 이미지를 위한 variants입니다.",
   },
 ];
 
@@ -1673,8 +1673,8 @@ const config: AppConfig = {
           />
           <div>
             {l.trans({
-              en: "A library's externalLibs, trustedDependencies, docker.preRuns, docker.installRuns, docker.postRuns, assets.keepFonts and assets.webOnly carry into every app that mounts it, and its bin into the apps that depend on it. The generated image installs only ca-certificates, tzdata and tini, so an app that needs ffmpeg or a headless browser declares it.",
-              ko: "라이브러리의 externalLibs, trustedDependencies, docker.preRuns·docker.installRuns·docker.postRuns, assets.keepFonts·assets.webOnly는 그 라이브러리를 마운트하는 모든 앱에, bin은 그 라이브러리에 의존하는 앱에 적용됩니다. 생성되는 이미지에는 ca-certificates, tzdata, tini만 설치되므로, ffmpeg나 헤드리스 브라우저가 필요한 앱은 직접 선언해야 합니다.",
+              en: "A library's externalLibs, trustedDependencies and docker steps go into every app's image, or with docker.libs: \"used\" only into the apps that use it. Its assets.keepFonts, assets.webOnly and bin always go to the apps that use it. The generated image installs only ca-certificates, tzdata and tini, so an app that needs ffmpeg or a headless browser declares it.",
+              ko: '라이브러리의 externalLibs, trustedDependencies와 docker 단계는 모든 앱의 이미지에 들어가고, docker.libs: "used"면 그 라이브러리를 쓰는 앱에만 들어갑니다. assets.keepFonts, assets.webOnly, bin은 언제나 쓰는 앱에만 적용됩니다. 생성되는 이미지에는 ca-certificates, tzdata, tini만 설치되므로, ffmpeg나 헤드리스 브라우저가 필요한 앱은 직접 선언해야 합니다.',
             })}
           </div>
           <ul className="my-4 list-disc space-y-2 pl-5">

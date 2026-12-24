@@ -2,7 +2,7 @@
 
 ## The Generated Image — `docker` In `akan.config.ts`
 
-**`docker` is `string | { image, preRuns, installRuns, postRuns, command, crossBuild, baseSetup, env, variants }`** — a whole
+**`docker` is `string | { image, preRuns, installRuns, postRuns, command, crossBuild, baseSetup, env, libs, variants }`** — a whole
 Dockerfile, or the parts Akan assembles one from. There is no `content` field; the string *is* the content.
 
 ```ts
@@ -62,16 +62,16 @@ const config: AppConfig = { docker: "FROM oven/bun:1.5.0-slim\n…" }; // verbat
   `package.json`, cut down from the workspace's to what the server needs, and the image installs it
   `--frozen-lockfile`. A workspace without a root `bun.lock` gets a warning and an unlocked install; a Dockerfile
   written whole copies `bun.lock` itself.
-- **A lib declares the steps its own runtime needs**, and every app that mounts it inherits them:
+- **A lib declares the steps its own runtime needs**, and the apps inherit them:
   `libs/<lib>/akan.config.ts` takes `docker: { preRuns, installRuns, postRuns }` and nothing else — the base image,
   the command, `crossBuild`, `baseSetup`, `env` and `variants` belong to the app. Lib steps are emitted before the app's own, and an identical step declared twice
   becomes one layer.
 - **The string form takes no contributions.** A Dockerfile handed over whole is used exactly as written, so a
   lib's `preRuns` are dropped rather than spliced into a file Akan does not own. An app that needs both writes
   the parts instead.
-- **The image carries the parts of the libs the app uses.** Another lib's `externalLibs`, `trustedDependencies` and
-  docker steps are left out, and the build says so, unless a bundle imports a package only that lib declares. Dev and
-  the bundler read every lib's `externalLibs`. An app that needs such a step declares it itself.
+- **Every lib's `externalLibs`, `trustedDependencies` and steps reach every app's image**, used or not.
+  `docker: { libs: "used" }` leaves out a lib the app does not use, for the variants too, unless a bundle imports a
+  package only that lib declares. Nothing sees a program the app spawns: grep for `Bun.spawn` and `Bun.$` first.
 - `AkanAppConfig.docker` is the resolved declaration; `AkanAppConfig.dockerfile` is the text `akan build` writes
   to `dist/apps/<app>/Dockerfile`.
 - **A tool editing that file goes by its markers**, not its instructions: `# akan:dockerfile <n>` on top (`<n>`

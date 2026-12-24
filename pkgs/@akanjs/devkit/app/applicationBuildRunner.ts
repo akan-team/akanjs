@@ -434,7 +434,7 @@ export class ApplicationBuildRunner {
     const akanConfig = await this.#app.getConfig();
     const environment = this.#environment ?? akanConfig.baseDevEnv.env;
     const image = await ImageLibs.of(this.#app, akanConfig);
-    for (const notice of image.notices(this.#app.name)) this.#app.logger.info(notice);
+    for (const notice of image.notices(this.#app.name, akanConfig.imageParts)) this.#app.logger.info(notice);
     const packageJson = akanConfig.getProductionPackageJson({}, image.parts);
     const lockfile = await this.#pruneLockfile(packageJson);
     const env = { ...akanConfig.getProductionEnv(environment), ...this.#secretEnvList() };

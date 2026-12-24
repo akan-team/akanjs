@@ -402,6 +402,7 @@ export interface DockerImageConfig {
 }
 
 export type DockerOption = (Partial<DockerImageConfig> & {
+    libs?: "all" | "used";
     variants?: Record<string, DockerVariantOption>;
 }) | string;
 

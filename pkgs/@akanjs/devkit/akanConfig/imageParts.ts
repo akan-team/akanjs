@@ -55,6 +55,11 @@ export class AppImageParts {
     return this.#libs;
   }
 
+  get usedLibsOnly(): boolean {
+    const { docker } = this.#own;
+    return typeof docker === "object" && docker.libs === "used";
+  }
+
   without(libs: readonly string[]): ImageParts {
     return imagePartsOf(this.#own, mergeLibImageParts(this.#libs.filter(({ lib }) => !libs.includes(lib))));
   }

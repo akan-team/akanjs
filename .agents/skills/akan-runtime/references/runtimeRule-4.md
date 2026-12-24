@@ -89,7 +89,7 @@ const config: AppConfig = {
 - **A package that builds itself at install goes in `trustedDependencies`.** `bun install --production` runs no
   dependency's install or postinstall script unless the package is trusted, so an addon with no prebuild arrives
   unbuilt and fails at its first call. The list lands in the built `package.json`, so it applies to the image and to
-  the desktop server alike, and a lib's list reaches the apps that use it.
+  the desktop server alike, and a lib's list reaches every app, like its `externalLibs`.
 
 **Carry an LGPL ffmpeg.** A build configured with `--enable-nonfree` may not be redistributed at all — the macOS
 binary npm's `ffmpeg-static` downloads is one — and a `--enable-gpl` build obliges you to offer its source. An LGPL
