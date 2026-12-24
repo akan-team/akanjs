@@ -1152,6 +1152,60 @@ describe("rscClient page below", () => {
     expect(shown()).toBe("/signin");
   });
 
+  test.each([
+    ["/clinic", false],
+    ["/ward", true],
+  ])(
+    "%s, refused behind what was kept, is not drawn again, nor any other page kept before",
+    async (path, isShallow) => {
+      await navigate(`${path}/room`);
+      await navigate(path);
+      if (isShallow) await navigate(`${path}?pane=files`, { shallow: true });
+      await navigate(`${path}/window`);
+      served.set(path, preStreamRedirectTo(`${path}/closed`));
+      StaleReads.mark();
+      await act(async () => window.history.back());
+      await waitFor(() => shown() === `${path}/closed`);
+
+      served.set(path, () => new Promise<Response>(() => undefined));
+      await act(async () => {
+        void globalThis.__AKAN_RSC_NAVIGATE__?.(path)?.catch(() => undefined);
+        await sleep(20);
+      });
+      expect(shown()).toBe(`${path}/closed`);
+      await navigate(`${path}/room`);
+
+      expect(fetchCountOf(`${path}/room`)).toBe(2);
+    },
+  );
+
+  test("a link that redirects, by its query, from a page that was let in leaves what was kept", async () => {
+    await navigate("/market");
+    await navigate("/market/stall");
+    served.set("/market", preStreamRedirectTo("/market/shoes"));
+    await navigate("/market?find=shoes");
+    await waitFor(() => shown() === "/market/shoes");
+    await navigate("/market");
+
+    expect(shown()).toBe("/market");
+    expect(fetchCountOf("/market")).toBe(2);
+  });
+
+  test("a page that is gone behind what was kept gives way to the document's own not-found", async () => {
+    const reload = spyOn(window.location, "reload").mockImplementation(() => undefined);
+    const replaced = spyOn(window.location, "replace").mockImplementation(() => undefined);
+    await navigate("/shack");
+    await navigate("/shack/window");
+    served.set("/shack", bareNotFound);
+    StaleReads.mark();
+    await act(async () => window.history.back());
+    await waitFor(() => reload.mock.calls.length + replaced.mock.calls.length > 0);
+
+    expect(reload.mock.calls.length + replaced.mock.calls.length).toBe(1);
+    reload.mockRestore();
+    replaced.mockRestore();
+  });
+
   test("what was typed since the return stays as the fresh answer lands", async () => {
     const field = (text: string) =>
       new Response(

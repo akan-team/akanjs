@@ -215,6 +215,10 @@ async function fetchRsc(
     options.navId === undefined
       ? undefined
       : { navId: options.navId, href, replace: options.replaceOnRedirect ?? (() => true) };
+  //? A refresh asks for the address, which a query changed in place may have moved off the page kept under it.
+  const onRefused = () => {
+    if (caches.forgetIfLetIn(href, ...(options.keepsPage ? [renderedHref] : []))) forgetLayouts();
+  };
   const asked = caches.askedNow();
   let whole = Promise.resolve();
   const thenableOf = (rows: FlightRowPass) => {
@@ -230,6 +234,7 @@ async function fetchRsc(
     replaceOnRedirect: options.replaceOnRedirect,
     sendRouterState: options.sendRouterState,
     shouldApplyNavigation,
+    onRefused,
     signal: options.signal,
     silence: options.line?.silence,
     prefetched: options.prefetched,
@@ -289,6 +294,7 @@ async function fetchRsc(
   const handleRedirect = (redirect: RscRedirectRow) => {
     const node = nodeRef.current;
     if (node) deleteRscCacheEntryIfCurrent(caches.pages, href, node);
+    onRefused();
     const applies = shouldApplyNavigation();
     //? A later navigation may have replayed this page, under another fragment or back from elsewhere, and still show it.
     if (!applies && node !== shownNode) return;
@@ -571,6 +577,10 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
       if (next.type === "redirected") return;
       if (next.type === "not-found") {
         refreshRetry.settled();
+        if (replayed) {
+          RscDocumentLoad.start(target, true, new RscRouteNotFound(target));
+          return;
+        }
         console.warn(`[rscClient] refresh target ${target} no longer resolves; keeping the current page`);
         return;
       }

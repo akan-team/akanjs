@@ -118,7 +118,7 @@ A store action that opens the record it just created:
 
 **Redirect from a guard.** In a route's `.guard()`, `router.redirect("/signin")` answers the request with a 307 before anything renders, even after an awaited query.
 
-**A page visited before shows at once.** A link or Back to it on an SSR page draws the last render from memory. If that is over 15 seconds old, or this tab has written through `fetch` since, the page is asked for again behind it and swapped in, keeping the scroll, open forms and component state.
+**A page visited before shows at once.** A link or Back on an SSR page draws it from memory, which holds the last 16 until the account changes or one refuses the visitor. After 15 seconds, or a write through `fetch`, it is asked for again behind and swapped in, keeping scroll, open forms and component state.
 
 **Two quick moves build on each other.** `getPath()` and `window.location` keep the old address until the new page is drawn. `router.getDestination()` is the address the last `push` or `replace` is loading, so a query value added to it keeps the one before. A move a navigation guard still holds is not in it.
 

@@ -104,6 +104,13 @@ export class RscClientCache<T extends object> {
     return true;
   }
 
+  //? Security: whoever is refused a page that was let in before may have lost the others with it, a room or a role.
+  forgetIfLetIn(...refused: string[]): boolean {
+    const wasLetIn = refused.some((href) => !!this.pageOf(href) || !!this.#patchOf(pageKeyOf(href)));
+    if (wasLetIn) this.clear();
+    return wasLetIn;
+  }
+
   noteFailedRender(thenable: T): void {
     this.#failed.add(thenable);
   }
