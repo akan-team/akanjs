@@ -1,6 +1,7 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { getEnv } from "akanjs/base";
 import { BlobStorageApi } from "./blobStorageApi";
+import { ObjectStorageApi } from "./objectStorageApi";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
 import { StorageApi } from "./storageApi";
 
@@ -291,6 +292,77 @@ describe("StorageApi streams a body to object storage", () => {
     });
     expect(outcomes).toEqual(["fail"]);
     expect(await blob.getDataSize("test/default/1.bin")).toBeNull();
+  });
+});
+
+describe("ObjectStorageApi on MinIO", () => {
+  const objects = new Map<string, Uint8Array<ArrayBuffer>>();
+  let server: ReturnType<typeof Bun.serve>;
+  let storage: ObjectStorageApi;
+  beforeAll(() => {
+    server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const key = decodeURIComponent(new URL(req.url).pathname);
+        if (req.method === "PUT") {
+          objects.set(key, new Uint8Array(await req.arrayBuffer()));
+          return new Response(null, { headers: { etag: '"standin"' } });
+        }
+        if (req.method === "DELETE") {
+          objects.delete(key);
+          return new Response(null, { status: 204 });
+        }
+        const held = objects.get(key);
+        return held ? new Response(held) : new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
+      },
+    });
+    storage = new ObjectStorageApi("shop", {
+      ...r2("bucket"),
+      service: "minio",
+      region: "us-east-1",
+      host: `localhost:${server.port}`,
+      protocol: "http",
+      endpoint: `http://127.0.0.1:${server.port}`,
+    });
+  });
+  afterAll(() => {
+    server?.stop(true);
+  });
+  const textOf = async (path: string) => await new Response(await storage.readData(path)).text();
+
+  test("stores two uploads of one file name apart, each readable by its path and its address", async () => {
+    const urls = Promise.withResolvers<string>();
+    await storage.uploadDataFromStream({
+      path: "order/1/receipt.txt",
+      body: new Blob(["for Kim"]).stream(),
+      mimetype: "text/plain",
+      updateProgress: () => undefined,
+      uploadSuccess: urls.resolve,
+      uploadFail: urls.reject,
+    });
+    const { url } = await storage.uploadDataFromReadableStream({
+      path: "order/2/receipt.txt",
+      body: new Blob(["for Lee"]).stream(),
+    });
+    const kimUrl = await urls.promise;
+
+    expect([await textOf("order/1/receipt.txt"), await textOf("order/2/receipt.txt")]).toEqual(["for Kim", "for Lee"]);
+    expect(await (await fetch(kimUrl)).text()).toBe("for Kim");
+    expect(await (await fetch(url)).text()).toBe("for Lee");
+    expect(await storage.deleteData(kimUrl)).toBe(true);
+    expect([...objects.keys()]).toEqual(["/bucket/shop/backend/order/2/receipt.txt"]);
+  });
+
+  test("an object an older version stored under the file name alone is still read and deleted by its address", async () => {
+    objects.set("/bucket/invoice.txt", new TextEncoder().encode("from before"));
+    const url = `${storage.urlPrefix}/invoice.txt`;
+    await storage.uploadDataFromReadableStream({ path: "order/3/invoice.txt", body: new Blob(["new"]).stream() });
+
+    expect(await (await fetch(url)).text()).toBe("from before");
+    await expect(textOf("order/4/invoice.txt")).rejects.toThrow();
+    expect(await storage.deleteData(url)).toBe(true);
+    expect(objects.has("/bucket/invoice.txt")).toBe(false);
+    expect(await textOf("order/3/invoice.txt")).toBe("new");
   });
 });
 

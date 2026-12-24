@@ -134,7 +134,7 @@ export class ObjectStorageApi implements StorageBackend {
     uploadFail,
     access = "public",
   }: UploadFromStreamRequest) {
-    const Key = this.service === "minio" ? `${path.split("/").at(-1)}` : `${this.root}/${path}`;
+    const Key = `${this.root}/${path}`;
     try {
       await this.#writeStream(Key, body, {
         type: mimetype,
@@ -154,7 +154,7 @@ export class ObjectStorageApi implements StorageBackend {
     mimetype,
     access = "public",
   }: UploadReadableStreamRequest): Promise<UploadResult> {
-    const Key = this.service === "minio" ? `${path.split("/").at(-1)}` : `${this.root}/${path}`;
+    const Key = `${this.root}/${path}`;
     const size = await this.#writeStream(Key, body, { type: mimetype ?? this.#getContentType(path), access });
     return { url: `${this.urlPrefix}/${Key}`, size };
   }
