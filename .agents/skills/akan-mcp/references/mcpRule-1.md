@@ -28,11 +28,15 @@ visible without anyone remembering it.**
 
 ```ts
 requestPhoneCodeForSignin: mutation(Boolean, { guards: [Every], mcp: false }),
-inTodo: init({ guards: [SignedIn], mcp: false }),           // the slice's list and insight together
-export class FileSlice extends slice(srv.file, {
-  guards: { root: Admin, get: SignedIn, cru: SignedIn },
-  mcp: { cru: false },                                       // reads yes, generated writes no
-}) {}
+inTodo: init({ guards: [SignedIn], mcp: false }), // the slice's list and insight together
+```
+
+```ts
+export class FileSlice extends slice(
+  srv.file,
+  { guards: { root: Admin, get: SignedIn, cru: SignedIn }, mcp: { cru: false } }, // reads yes, generated writes no
+  () => ({}),
+) {}
 ```
 
 - **It is curation, not authorization.** HTTP serves the endpoint exactly as before and the guards are still the
