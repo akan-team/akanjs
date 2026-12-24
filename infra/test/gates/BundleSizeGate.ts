@@ -3,8 +3,9 @@ import path from "node:path";
 import type { Gate, GateRow, Measurements } from "./gate";
 
 /**
- * The bytes a built app ships, per entry and per group of files whose names carry a hash. A rise past the larger of
- * 1% and 4KB fails; the slack absorbs a version string or a renamed chunk, not a dependency pulled into the image.
+ * The bytes a built app ships, per entry and per group of files whose names carry a hash, and what one page loads
+ * first. A rise past the larger of 1% and 4KB fails, or past one file more a page; the slack absorbs a version string
+ * or a renamed chunk, not a dependency pulled into the image.
  */
 export class BundleSizeGate implements Gate {
   readonly name = "bundle-size";
@@ -13,12 +14,15 @@ export class BundleSizeGate implements Gate {
   static readonly #absoluteSlack = 4096;
   static readonly #entries = ["main.js", "main.bundle.js", "server.js", "rscWorker.js", "console-runtime.js"];
   static readonly #chunkPattern = /^chunk-.+\.js$/;
+  static readonly #fileCounts = { median: "page files (median)", most: "page files (most)" };
   readonly #distDir: string;
   readonly #metaDir: string;
+  readonly #routeFiles: string;
 
   constructor(root: string, app = "minimal") {
     this.#distDir = path.join(root, "dist", "apps", app);
     this.#metaDir = path.join(root, "local", "build-meta", app);
+    this.#routeFiles = path.join(root, "apps", app, ".akan", "cache", "route-files.json");
   }
 
   /** The inputs that put the most bytes into an entry, read off the metafile `AKAN_BUILD_METAFILE=1` builds write. */
@@ -76,17 +80,36 @@ export class BundleSizeGate implements Gate {
     ).reduce((sum, size) => sum + size, 0);
     measured["public/"] = await BundleSizeGate.#treeSize(path.join(this.#distDir, "public"));
     measured["csr/"] = await BundleSizeGate.#treeSize(path.join(this.#distDir, "csr"));
-    return measured;
+    return { ...measured, ...(await this.#pageLoads()) };
+  }
+
+  async #pageLoads(): Promise<Measurements> {
+    const { files, routes } = (await Bun.file(this.#routeFiles).json()) as {
+      files: { servedBytes: number }[];
+      routes: Record<string, number[]>;
+    };
+    const pages = Object.values(routes);
+    const inOrder = (values: number[]) => values.toSorted((a, b) => a - b);
+    const counts = inOrder(pages.map((held) => held.length));
+    const bytes = inOrder(pages.map((held) => held.reduce((sum, file) => sum + (files[file]?.servedBytes ?? 0), 0)));
+    const middle = Math.floor(pages.length / 2);
+    const { median, most } = BundleSizeGate.#fileCounts;
+    return {
+      [median]: counts[middle] ?? 0,
+      [most]: counts.at(-1) ?? 0,
+      "page JS (median)": bytes[middle] ?? 0,
+      "page JS (most)": bytes.at(-1) ?? 0,
+    };
   }
 
   check(measured: Measurements, baseline: Measurements | undefined): GateRow[] {
     return Object.entries(measured).map(([metric, value]) => {
       const recorded = baseline?.[metric] ?? null;
-      const slack =
-        recorded === null
-          ? 0
-          : Math.max(Math.ceil(recorded * BundleSizeGate.#relativeSlack), BundleSizeGate.#absoluteSlack);
-      return { metric, value, baseline: recorded, limit: recorded === null ? null : recorded + slack, unit: "bytes" };
+      const isCount = Object.values(BundleSizeGate.#fileCounts).includes(metric);
+      const byShare = Math.ceil((recorded ?? 0) * BundleSizeGate.#relativeSlack);
+      const slack = isCount ? 1 : Math.max(byShare, BundleSizeGate.#absoluteSlack);
+      const limit = recorded === null ? null : recorded + slack;
+      return { metric, value, baseline: recorded, limit, unit: isCount ? "count" : "bytes" };
     });
   }
 }

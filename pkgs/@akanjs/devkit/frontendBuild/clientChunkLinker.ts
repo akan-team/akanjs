@@ -1,10 +1,11 @@
 import path from "node:path";
 import { BundledChunk, type ChunkBinding, type ChunkImport } from "./bundledChunk";
+import { ChunkJoiner } from "./chunkJoiner";
 import { ChunkMergePlan } from "./chunkMergePlan";
-import { ChunkNames } from "./chunkNames";
 import { ChunkRoutes, type LoadedRoutes } from "./chunkRoutes";
 import type { MetafileInput, MetafileOutput } from "./clientBuildTypes";
 import { type ClientBundleRoot, ClientRouteRoots } from "./clientRouteRoots";
+import { type ChunkExport, type ChunkHome, type LinkedChunk, LinkedChunkWriter } from "./linkedChunkWriter";
 import { ModuleGraph } from "./moduleGraph";
 
 export interface ClientChunkLinkerInput {
@@ -52,25 +53,8 @@ interface FoundReference extends ClientReferenceExport {
   roots: Set<string>;
 }
 
-interface LinkedChunk {
-  key: string;
-  /** The file name up to its hash. */
-  prefix: string;
-  code: string;
-  imports: Map<string, ChunkBinding[]>;
-  first: string[];
-  exports: ChunkBinding[];
-  lazy: string[];
-  inputs: NonNullable<MetafileOutput["inputs"]>;
-  entryPoint?: string;
-}
-
-const PIECE = "akan-piece:";
-const JOINED = "akan-joined:";
-const OTHER = "akan-chunk:";
-
 /**
- * Turns a bundle entered through one entry per route into the files a page loads: small chunks the same routes load are
+ * Turns a bundle entered through one entry per route into the files a page loads: chunks nearly the same routes load are
  * joined, each client reference is found in the chunk holding it, and each chunk loads by itself what must run before it.
  */
 export class ClientChunkLinker {
@@ -79,9 +63,8 @@ export class ClientChunkLinker {
   readonly #graph: ModuleGraph;
   readonly #linked = new Map<string, LinkedChunk>();
   /** The linked chunk each built one went into, and the name each of its exports has there. */
-  readonly #home = new Map<string, { key: string; names: Map<string, string> }>();
-  #preload: { chunk: string; name: string } | null = null;
-  #builtNames?: Set<string>;
+  readonly #home = new Map<string, ChunkHome>();
+  #preload: ChunkExport | null = null;
 
   private constructor(input: ClientChunkLinkerInput) {
     this.#input = input;
@@ -238,6 +221,7 @@ export class ClientChunkLinker {
     const groups = ChunkMergePlan.of(
       [...this.#built.values()].map(({ file, source, info }) => ({
         chunk: file,
+        key: this.#graph.firstIn(file) ?? path.basename(file),
         bytes: info.bytes ?? source.length,
         ...(routes.get(file) ?? { first: new Set<string>(), all: new Set<string>() }),
         joins: !info.entryPoint && !source.includes("import.meta"),
@@ -246,73 +230,27 @@ export class ClientChunkLinker {
     );
     if (groups.length === 0) return;
     const ordered = groups.map((members) => this.#inRunOrder(members));
-    const groupOf = new Map(ordered.flatMap((members, index) => members.map((file) => [file, index] as const)));
-    const nameOf = (member: number, exported: number) => `p${member}_${exported}`;
-    const chunkOf = (from: string, specifier: string) => this.#chunkOf(from, specifier);
-    const result = await Bun.build({
-      entrypoints: ordered.map((_, index) => `${JOINED}${index}`),
-      target: "browser",
-      format: "esm",
-      splitting: false,
+    const joined = await ChunkJoiner.join(ordered, {
+      sourceOf: (file) => this.#built.get(file)?.source ?? "",
+      exportsOf: (file) => this.#exportsOf(file),
+      chunkOf: (from, specifier) => this.#chunkOf(from, specifier),
       minify: this.#input.minify,
-      naming: "[name].[ext]",
-      plugins: [
-        {
-          name: "akan-join-chunks",
-          setup: (build) => {
-            build.onResolve({ filter: /.*/ }, ({ path: specifier, importer }) => {
-              if (specifier.startsWith(JOINED))
-                return { path: specifier.slice(JOINED.length), namespace: "akan-joined" };
-              if (specifier.startsWith(PIECE)) return { path: specifier.slice(PIECE.length), namespace: "akan-piece" };
-              const chunk = chunkOf(importer, specifier);
-              if (!chunk) return { path: specifier, external: true };
-              const group = groupOf.get(importer);
-              return group !== undefined && groupOf.get(chunk) === group
-                ? { path: chunk, namespace: "akan-piece" }
-                : { path: `${OTHER}${chunk}`, external: true };
-            });
-            build.onLoad({ filter: /.*/, namespace: "akan-joined" }, ({ path: index }) => ({
-              contents: (ordered[Number(index)] ?? [])
-                .map((file, member) => {
-                  const names = this.#built.get(file)?.read.exports ?? [];
-                  const held = names.map(({ imported }, exported) => `${imported} as ${nameOf(member, exported)}`);
-                  return `export{${held.join(",")}}from${JSON.stringify(`${PIECE}${file}`)};`;
-                })
-                .join("\n"),
-              loader: "js",
-            }));
-            build.onLoad({ filter: /.*/, namespace: "akan-piece" }, ({ path: file }) => ({
-              contents: this.#built.get(file)?.source ?? "",
-              loader: "js",
-            }));
-          },
-        },
-      ],
     });
-    if (!result.success) throw new AggregateError(result.logs, "[ClientChunkLinker] could not join the client chunks");
-    const texts = new Map<string, string>(
-      await Promise.all(
-        result.outputs.map(async (output) => [path.basename(output.path, ".js"), await output.text()] as const),
-      ),
-    );
-    ordered.forEach((members, index) => {
-      const text = texts.get(String(index)) ?? texts.get(`${JOINED}${index}`);
-      const [first] = members;
-      if (text === undefined || !first)
-        throw new Error(`[ClientChunkLinker] the joined chunk ${index} was not written`);
-      const key = `${JOINED}${index}`;
-      const read = BundledChunk.read(text, (specifier) =>
-        specifier.startsWith(OTHER) ? specifier.slice(OTHER.length) : null,
-      );
+    for (const { key, members, read } of joined) {
       members.forEach((file, member) => {
-        const names = this.#built.get(file)?.read.exports ?? [];
         this.#home.set(file, {
           key,
-          names: new Map(names.map(({ imported }, exported) => [imported, nameOf(member, exported)])),
+          names: new Map(
+            this.#exportsOf(file).map((imported, exported) => [imported, ChunkJoiner.nameOf(member, exported)]),
+          ),
         });
       });
-      this.#hold(key, first, read, read.imports, members, OTHER);
-    });
+      this.#hold(key, members[0] ?? key, read, read.imports, members, ChunkJoiner.outside);
+    }
+  }
+
+  #exportsOf(file: string): string[] {
+    return this.#built.get(file)?.read.exports.map(({ imported }) => imported) ?? [];
   }
 
   #inRunOrder(files: readonly string[]): string[] {
@@ -418,82 +356,14 @@ export class ClientChunkLinker {
       }
   }
 
-  #homeOf(built: string): string {
-    return this.#home.get(built)?.key ?? built;
-  }
-
-  /** The linked chunks one imports, in the order they run, with what it takes from each. */
-  #importsOf(chunk: LinkedChunk): Map<string, ChunkBinding[]> {
-    const imports = new Map<string, ChunkBinding[]>();
-    for (const built of [...chunk.first, ...chunk.imports.keys()]) {
-      const key = this.#homeOf(built);
-      if (!this.#linked.has(key))
-        throw new Error(`[ClientChunkLinker] ${chunk.key} imports ${built}, which was left out`);
-      if (key !== chunk.key) imports.getOrInsert(key, []);
-    }
-    for (const [built, bindings] of chunk.imports) {
-      const names = this.#home.get(built)?.names;
-      imports
-        .get(this.#homeOf(built))
-        ?.push(...bindings.map(({ imported, local }) => ({ imported: names?.get(imported) ?? imported, local })));
-    }
-    return imports;
-  }
-
-  async #write(references: Map<string, ClientReferenceExport>): Promise<LinkedClientChunks> {
-    const { outdir } = this.#input;
-    const chunks = [...this.#linked.values()];
-    const indexOf = new Map(chunks.map(({ key }, index) => [key, index]));
-    const importsOf = new Map(chunks.map((chunk) => [chunk.key, this.#importsOf(chunk)]));
-    const closures = new Map<string, Set<string>>();
-    const closureOf = (key: string) =>
-      closures.getOrInsertComputed(key, () => {
-        const reached = new Set([key]);
-        for (const at of reached) for (const next of importsOf.get(at)?.keys() ?? []) reached.add(next);
-        return reached;
-      });
-    const fileOf = (key: string) => {
-      const index = indexOf.get(key) ?? -1;
-      return `${chunks[index]?.prefix ?? ""}${ChunkNames.link(index)}.js`;
-    };
-    const texts = chunks.map((chunk) => {
-      const linkTo = (key: string) => BundledChunk.specifier(fileOf(chunk.key), fileOf(key));
-      const imports = importsOf.get(chunk.key) ?? new Map<string, ChunkBinding[]>();
-      const loaded = new Set<string>();
-      const head: string[] = [];
-      for (const [key, bindings] of imports) {
-        if (bindings.length > 0 || !loaded.has(key)) head.push(BundledChunk.importOf(linkTo(key), bindings));
-        for (const next of closureOf(key)) loaded.add(next);
-      }
-      const table = this.#preloadTable(chunk, closureOf, linkTo, indexOf);
-      const code = this.#relink(chunk, linkTo, indexOf);
-      return [...head, ...(table ? [table.import] : []), code, ...(table ? [table.call] : [])]
-        .filter(Boolean)
-        .join("\n")
-        .concat("\n", BundledChunk.exportOf(chunk.exports), "\n");
-    });
-    const names = ChunkNames.of(texts);
-    const outputOf = (key: string) => path.join(outdir, ChunkNames.fill(fileOf(key), names));
-    await Promise.all(
-      chunks.map(({ key }, index) => Bun.write(outputOf(key), ChunkNames.fill(texts[index] ?? "", names))),
-    );
-    const outputs = new Map(
-      chunks.map((chunk): [string, MetafileOutput] => [
-        outputOf(chunk.key),
-        {
-          imports: [
-            ...[...(importsOf.get(chunk.key)?.keys() ?? [])].map((key) => ({
-              path: outputOf(key),
-              kind: "import-statement",
-            })),
-            ...chunk.lazy.map((lazy) => ({ path: outputOf(this.#homeOf(lazy)), kind: "dynamic-import" })),
-          ],
-          exports: chunk.exports.map(({ imported }) => imported),
-          inputs: chunk.inputs,
-          ...(chunk.entryPoint ? { entryPoint: chunk.entryPoint } : {}),
-        },
-      ]),
-    );
+  async #write(references: ReadonlyMap<string, ClientReferenceExport>): Promise<LinkedClientChunks> {
+    const { outputs, outputOf } = await new LinkedChunkWriter({
+      outdir: this.#input.outdir,
+      linked: this.#linked,
+      home: this.#home,
+      builtFiles: [...this.#built.keys()],
+      preload: this.#preload,
+    }).write();
     return {
       outputs,
       references: new Map([...references].map(([key, { chunk, name }]) => [key, { chunk: outputOf(chunk), name }])),
@@ -502,58 +372,6 @@ export class ClientChunkLinker {
           .filter(({ file, info }) => info.entryPoint && this.#linked.has(file))
           .map(({ file }) => [file, outputOf(file)]),
       ),
-    };
-  }
-
-  /** The code with each lazy chunk it names, by URL or by the id Bun's preload helper takes, named as it is linked. */
-  #relink(chunk: LinkedChunk, linkTo: (key: string) => string, indexOf: ReadonlyMap<string, number>): string {
-    let code = chunk.code;
-    for (const lazy of chunk.lazy) {
-      const key = this.#homeOf(lazy);
-      const id = lazy.match(/([^/\\-]+)\.js$/)?.[1] ?? "";
-      const url = new RegExp(`\\bimport\\(\\s*"[^"\\n]*\\b${id}\\.js"\\s*\\)`, "g");
-      code = code
-        .replace(url, () => `import(${JSON.stringify(linkTo(key))})`)
-        .replaceAll(JSON.stringify(id), JSON.stringify(ChunkNames.link(indexOf.get(key) ?? -1)));
-    }
-    const stale = [...code.matchAll(/\bimport\(\s*"(\.[^"\n]*\.js)"/g)].find(([, url = ""]) => this.#isBuilt(url));
-    if (stale) throw new Error(`[ClientChunkLinker] ${chunk.key} still loads ${stale[1]}, which is not written`);
-    return code;
-  }
-
-  #isBuilt(url: string): boolean {
-    this.#builtNames ??= new Set([...this.#built.keys()].map((file) => path.basename(file)));
-    return this.#builtNames.has(path.basename(url));
-  }
-
-  //? Bun writes one table per entry, listing every file of it. No page loads those entries, so each chunk with an
-  //? `import()` registers its own, holding only what the page has not loaded with that chunk.
-  #preloadTable(
-    chunk: LinkedChunk,
-    closureOf: (key: string) => Set<string>,
-    linkTo: (key: string) => string,
-    indexOf: ReadonlyMap<string, number>,
-  ): { import: string; call: string } | null {
-    const home = this.#preload ? this.#home.get(this.#preload.chunk) : undefined;
-    if (!this.#preload || !home) return null;
-    const loaded = closureOf(chunk.key);
-    if (!loaded.has(home.key)) return null;
-    const rows = new Map<string, string[]>();
-    for (const lazy of new Set(chunk.lazy.map((built) => this.#homeOf(built)))) {
-      const needed = [...closureOf(lazy)].filter((key) => key !== lazy && !loaded.has(key));
-      if (needed.length === 0) continue;
-      rows.set(lazy, needed);
-      for (const key of needed) if (!rows.has(key)) rows.set(key, []);
-    }
-    if (rows.size === 0) return null;
-    const order = [...rows.keys()];
-    const ids = order.map((key) => ChunkNames.link(indexOf.get(key) ?? -1));
-    const nodes = order.map((key) => [linkTo(key), ...(rows.get(key) ?? []).map((needed) => order.indexOf(needed))]);
-    const local = "__akanChunks";
-    const imported = home.names.get(this.#preload.name) ?? this.#preload.name;
-    return {
-      import: BundledChunk.importOf(linkTo(home.key), [{ imported, local }]),
-      call: `${local}(import.meta.url,${JSON.stringify(ids)},${JSON.stringify(nodes)});`,
     };
   }
 }

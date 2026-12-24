@@ -1636,13 +1636,20 @@ akan test util --coverage`,
             }),
           },
           {
+            name: l.trans({ en: "page files", ko: "페이지 파일" }),
+            desc: l.trans({
+              en: "Small files that nearly the same pages load are joined into shared ones, up to 128 KB of minified code each.",
+              ko: "거의 같은 페이지들이 불러오는 작은 파일은 최소화한 코드 기준 128KB까지 공유 파일로 합칩니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "route JS budget", ko: "라우트 JS 예산" }),
             desc: (
               <>
                 <div>
                   {l.trans({
-                    en: "The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes.",
-                    ko: "빌드는 서버 라우트마다 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 보여 줍니다.",
+                    en: "The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes and their file counts.",
+                    ko: "빌드는 서버 라우트마다 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 불러오는 파일 수와 함께 보여 줍니다.",
                   })}
                 </div>
                 <div className="mt-2">
