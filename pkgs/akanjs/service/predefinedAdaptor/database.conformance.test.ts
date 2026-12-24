@@ -23,7 +23,7 @@ import { getDefaultInjectRegistry, InjectInfo } from "../injectInfo";
 import { serve } from "../serve";
 import { SqlDocumentStore } from "./database.adaptor";
 import { DatabaseAdaptorRole } from "./role.adaptor";
-import type { AkanSqlStatement } from "./sql/types";
+import { PreparedStatements } from "./sql/PreparedStatements";
 import { descriptorHash } from "./sql/values";
 
 // Every case states the SQLite answer, the contract live sync's in-memory evaluator is pinned to. A known divergence is
@@ -711,10 +711,12 @@ const describeDriver = (kind: SqlDriverKind) => {
 
     test("createMany writes the rows in order, 500 to a statement, each under its own id", async () => {
       const insertedRowNums: number[] = [];
-      const prepared = store as unknown as { prepareStmt(sql: string): AkanSqlStatement };
-      const prepare = prepared.prepareStmt.bind(store);
-      const spy = spyOn(prepared, "prepareStmt").mockImplementation((sql: string) => {
-        const statement = prepare(sql);
+      const prepare = PreparedStatements.prototype.of;
+      const spy = spyOn(PreparedStatements.prototype, "of").mockImplementation(function (
+        this: PreparedStatements,
+        sql: string,
+      ) {
+        const statement = prepare.call(this, sql);
         if (!sql.startsWith("INSERT")) return statement;
         return {
           run: async (...params: unknown[]) => {

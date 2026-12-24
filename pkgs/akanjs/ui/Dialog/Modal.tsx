@@ -15,14 +15,12 @@ import { FieldNamingProvider, noFieldNaming } from "../controlName";
 import { keepTabInside, useOpenedFrom } from "../focusables";
 import { OverlayPortalProvider, overlayZ, useOverlayLayerProps, useOverlayPortal } from "../overlayLayer";
 import { SheetHandle } from "../SheetHandle";
-import { useDismissDrag } from "../useDismissDrag";
 import { useLeave } from "../useLeave";
 
-import { isSheetNow, modalSurfaceOf, type ModalSurfaceProps } from "./modalSurface";
+import { modalSurfaceOf, type ModalSurfaceProps } from "./modalSurface";
 import { DialogContext } from "./Provider";
+import { useSheetDrag } from "./useSheetDrag";
 
-//? A distance, not a share of the panel as a bottom sheet takes: a share of a full-screen sheet is most of the screen.
-const DISMISS_DRAG_PX = 120;
 //? A screen reader reads a description out whole as the dialog opens, which only suits a few plain words.
 const WORKED_IN = "a, button, input, select, textarea, table, ul, ol, h1, h2, h3, h4, [contenteditable], [role]";
 
@@ -87,7 +85,6 @@ export const Modal = ({
   const isCurrentPage = usePageActivity() === "current";
   const isActive = open && isCurrentPage;
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
-  const [dragY, setDragY] = useState(0);
   const { drawn, leaving } = useLeave(open, ref);
   const surface = modalSurfaceOf(presentation, placement);
   //? Where the iOS shell no longer pans to a focused field, the dialog itself ends at the keys.
@@ -106,18 +103,7 @@ export const Modal = ({
     return true;
   }, [confirmClose, l, onCancel, setOpen]);
 
-  const dismissDrag = useDismissDrag({
-    threshold: () => DISMISS_DRAG_PX,
-    flickSpeed: 0.5,
-    enabled: () => isSheetNow(presentation, placement),
-    onDrag: (y) => setDragY(Math.max(0, y)),
-    //? A dismissing drag keeps its offset, so the leave animation carries the panel on from where the finger let go.
-    onRelease: ({ dismiss }) => {
-      if (!dismiss || !requestClose()) setDragY(0);
-    },
-    gesture: { axis: "y", filterTaps: true },
-  });
-  const dragProps = presentation === "dialog" ? {} : dismissDrag.bind();
+  const { dragY, driver, dragProps } = useSheetDrag({ presentation, placement, leaving, requestClose });
 
   useBodyScrollLock(isActive);
   useEscapeKey(isActive, requestClose);
@@ -143,10 +129,6 @@ export const Modal = ({
     };
   }, [registerDismiss]);
 
-  useEffect(() => {
-    if (!leaving) setDragY(0);
-  }, [leaving]);
-
   if (!drawn || !portalElement) return null;
 
   return createPortal(
@@ -164,7 +146,7 @@ export const Modal = ({
         requestClose();
       }}
     >
-      {dismissDrag.driver}
+      {driver}
       <OverlayPortalProvider value={root}>
         <div
           ref={ref}
