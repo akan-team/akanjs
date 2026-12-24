@@ -1,6 +1,6 @@
-import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import { barrelFacetDirs, facetBarrelOf, modulePathOf } from "akanjs/common";
+import { barrelFacetDirs, generatedModuleUiIndexPattern, modulePathOf, moduleUiRoleOf } from "akanjs/common";
 import { FileSys } from "../util/fileSys";
 import { ModuleLayout } from "../workspace/moduleLayout";
 
@@ -27,13 +27,8 @@ export class DevGeneratedIndexSync {
     const errors: string[] = [];
 
     for (const file of files) {
-      const facetIndex = this.#facetIndexFor(file);
-      if (facetIndex) indexPaths.add(facetIndex);
-      const moduleIndex = await this.#moduleIndexForDirectoryEvent(file).catch((err) => {
-        errors.push(`[generated-index] module detection failed for ${file}: ${formatError(err)}`);
-        return null;
-      });
-      if (moduleIndex) indexPaths.add(moduleIndex);
+      const indexPath = this.#facetIndexFor(file) ?? this.#moduleIndexFor(file);
+      if (indexPath) indexPaths.add(indexPath);
     }
 
     const changedFiles: string[] = [];
@@ -61,68 +56,39 @@ export class DevGeneratedIndexSync {
     return path.join(this.#workspaceRoot, scope, project, facet, "index.ts");
   }
 
-  async #moduleIndexForDirectoryEvent(file: string): Promise<string | null> {
-    const abs = path.resolve(file);
-    const rel = path.relative(this.#workspaceRoot, abs);
-    if (rel.startsWith("..") || path.isAbsolute(rel)) return null;
-    const parts = rel.split(path.sep).filter(Boolean);
-    if (parts.length !== 4 && parts.length !== 5) return null;
-    const [scope, project, libSegment, moduleSegment, scalarSegment] = parts;
-    if ((scope !== "apps" && scope !== "libs") || !project || libSegment !== "lib") return null;
+  #moduleIndexFor(file: string): string | null {
+    const module = this.#modulePathOf(path.resolve(file));
+    if (!module?.file || module.file.includes("/") || !moduleUiRoleOf(module.file)) return null;
+    return path.join(this.#workspaceRoot, module.dir, "index.ts");
+  }
 
-    const isExistingDirectory = await stat(abs)
-      .then((s) => s.isDirectory())
-      .catch(() => false);
-    const looksLikeDeletedDirectory = !path.extname(abs);
-    if (!isExistingDirectory && !looksLikeDeletedDirectory) return null;
-
-    if (moduleSegment === "__scalar" && scalarSegment) {
-      return path.join(this.#workspaceRoot, scope, project, "lib", "__scalar", scalarSegment, "index.ts");
-    }
-    if (!moduleSegment || moduleSegment === "__scalar") return null;
-    return path.join(this.#workspaceRoot, scope, project, "lib", moduleSegment, "index.ts");
+  #modulePathOf(abs: string) {
+    return modulePathOf(path.relative(this.#workspaceRoot, abs).split(path.sep).join("/"));
   }
 
   async #syncIndex(indexPath: string): Promise<boolean> {
     const dir = path.dirname(indexPath);
-    const content = await this.#contentForIndex(indexPath);
+    const module = this.#modulePathOf(dir);
+    const current = await readFile(indexPath, "utf8").catch(() => null);
+    const content = module
+      ? await ModuleLayout.uiIndexOf(dir, module.kind, module.name)
+      : await this.#facetContent(dir);
     if (content === null) {
-      if (!(await exists(indexPath))) return false;
+      //? An `index.ts` a person wrote in a module without components is git-ignored, so it has no other copy.
+      if (current === null || !generatedModuleUiIndexPattern.test(current)) return false;
       await rm(indexPath, { force: true });
       return true;
     }
 
-    const current = await readFile(indexPath, "utf8").catch(() => null);
     if (current === content) return false;
     await mkdir(dir, { recursive: true });
     await FileSys.writeTextAtomic(indexPath, content);
     return true;
   }
 
-  async #contentForIndex(indexPath: string): Promise<string | null> {
-    const parts = path.relative(this.#workspaceRoot, indexPath).split(path.sep).filter(Boolean);
-    const facet = parts.at(-2);
-    if (facet && BARREL_FACETS.has(facet)) return this.#facetContent(path.dirname(indexPath));
-    return this.#moduleContent(path.dirname(indexPath));
-  }
-
   async #facetContent(dir: string): Promise<string | null> {
-    const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
-    if (!entries) return null;
-    const files = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
-    const dirs = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-    return facetBarrelOf(path.basename(dir), files, dirs);
-  }
-
-  async #moduleContent(dir: string): Promise<string | null> {
-    const module = modulePathOf(path.relative(this.#workspaceRoot, dir).split(path.sep).join("/"));
-    return module && !module.file ? await ModuleLayout.uiIndexOf(dir, module.kind, module.name) : null;
+    return (await ModuleLayout.isDir(dir)) ? await ModuleLayout.facetIndexOf(dir) : null;
   }
 }
-
-const exists = async (file: string) =>
-  stat(file)
-    .then(() => true)
-    .catch(() => false);
 
 const formatError = (err: unknown) => (err instanceof Error ? err.message : String(err));
