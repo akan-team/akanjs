@@ -128,7 +128,7 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
                     try {
                         val result = photo(normalized(file, "image/jpeg", out), "image/jpeg")
                         context.runOnMain { done { resolve(result) } }
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) { // OutOfMemoryError too, here and below: it would end the app
                         Log.e("AkanNative", "encoding the photo failed", e)
                         context.runOnMain { done { reject(AkanNativeErrorCode.INTERNAL, e.toString()) } }
                     }
@@ -195,7 +195,7 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
                     val jpeg = normalized(file, mime, out)
                     val result = photo(jpeg, if (jpeg == file) mime else "image/jpeg")
                     context.runOnMain { done { resolve(result) } }
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     Log.e("AkanNative", "copying the picked photo failed", e)
                     context.runOnMain { done { reject(AkanNativeErrorCode.INTERNAL, e.toString()) } }
                 }
@@ -225,7 +225,7 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
                     try {
                         for ((i, uri) in uris.take(limit).withIndex()) photos.add(copyToCache(uri, "PICK_${System.currentTimeMillis()}_$i", out))
                         context.runOnMain { busy = false; reply.resolve(CameraPickImagesResult(photos = photos)) }
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
                         Log.e("AkanNative", "copying the picked photos failed", e)
                         context.runOnMain { busy = false; reply.reject(AkanNativeErrorCode.INTERNAL, e.toString()) }
                     }

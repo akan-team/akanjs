@@ -1041,6 +1041,27 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     await filesystem.remove({ path: "selftest-range.txt", base: "cache" });
     return `${res.headers.get("content-range") ?? ""}; fileBlob in 4 pieces; released`;
   });
+  if (platform === "android")
+    await check("a file too large for the app's memory fails its call", async () => {
+      const file = { path: "selftest-large.bin", base: "cache" } as const;
+      await filesystem.writeFile({ ...file, data: "x".repeat(1 << 20) });
+      const outcomes: string[] = [];
+      for (let mb = 1; mb < 128; mb *= 2) {
+        await filesystem.copy({ base: "cache", from: file.path, to: "selftest-half.bin" });
+        const { url } = await filesystem.readFile({ path: "selftest-half.bin", base: "cache" });
+        await filesystem.writeFile({ ...file, url, append: true });
+        if (mb < 16) continue;
+        const outcome = await filesystem.readFile({ ...file, encoding: "base64" }).then(
+          ({ data }) => `${data.length} characters`,
+          (error: unknown) => (isAkanNativeError(error, "INTERNAL") ? "INTERNAL" : String(error)),
+        );
+        assert(outcome === "INTERNAL" || /^\d/.test(outcome), outcome);
+        outcomes.push(`${mb * 2} MB: ${outcome}`);
+      }
+      await filesystem.remove(file);
+      await filesystem.remove({ path: "selftest-half.bin", base: "cache" });
+      return outcomes.join(", ");
+    });
   await check("file-picker (validation only, dialogs need a user)", async () => {
     assert(isAkanNativeError(await rejects(filePicker.pickFiles({ types: ["not a type"] })), "INVALID_ARGS"), "types");
     assert(

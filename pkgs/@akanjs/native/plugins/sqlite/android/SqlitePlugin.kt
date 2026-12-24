@@ -155,7 +155,7 @@ class SqlitePlugin(private val context: AkanNativePluginContext) : SqlitePluginS
                 reply.reject(AkanNativeErrorCode.INVALID_ARGS, e.message ?: e.toString())
             } catch (e: IllegalArgumentException) {
                 reply.reject(AkanNativeErrorCode.INVALID_ARGS, e.message ?: e.toString())
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // OutOfMemoryError too: it would end the app
                 reply.reject(AkanNativeErrorCode.INTERNAL, e.toString())
             }
         }
