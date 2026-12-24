@@ -399,6 +399,7 @@ function supersedeKeepingPage(): void {
   supersedeNavigation();
   settleOwedRefresh();
   PendingNavigation.clear();
+  if (!pendingRequest) refreshRetry.cutShort();
   parkedRedirect.resume(stillOnItsEntry, navigateAfterRscRedirect);
 }
 
@@ -607,6 +608,7 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
           currentCommitFromCache = false;
           resetAkanSegmentOutletPatches();
           setThenable(node.thenable);
+          RscMoveLine.laidOver(node.thenable);
           renderedHref = target;
           writeRscShallowQuery(null);
         },

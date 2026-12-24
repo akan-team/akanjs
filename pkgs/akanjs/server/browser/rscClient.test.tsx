@@ -1091,6 +1091,38 @@ describe("rscClient page shown again", () => {
   });
 });
 
+describe("rscClient refresh cut short", () => {
+  test("a refresh still loading as the page's query changes in place is asked for at the new address", async () => {
+    await navigate("/attic");
+    served.set("/attic", () => new Promise<Response>(() => undefined));
+    await act(async () => {
+      void globalThis.__AKAN_RSC_REFRESH__?.();
+      await sleep(5);
+    });
+    served.set("/attic", () => responseOf("attic anew"));
+    await navigate("/attic?box=2", { shallow: true });
+    await waitFor(() => shown() === "attic anew");
+
+    expect(shown()).toBe("attic anew");
+    expect(window.location.search).toBe("?box=2");
+    expect(fetchCountOf("/attic")).toBe(3);
+  });
+
+  test("a move ends though a refresh laid its page anew before it was drawn", async () => {
+    await navigate("/cellar");
+    await navigate("/cellar/window");
+    StaleReads.mark();
+    await act(async () => {
+      window.history.back();
+      await sleep(30);
+    });
+
+    expect(shown()).toBe("/cellar");
+    expect(fetchCountOf("/cellar")).toBe(2);
+    expect(PendingNavigation.entry()).toBeNull();
+  });
+});
+
 describe("rscClient page below", () => {
   const leftShallow = async (pathname: string) => {
     await navigate(pathname);

@@ -10,7 +10,9 @@ seconds ago, or before this tab wrote something, is asked for again behind what 
 stays.
 
 What a visitor may no longer see is not drawn again. Once the server refuses a page it had let in, everything kept is
-dropped, not that page alone, and a page that is gone gives way to the not-found page.
+dropped, not that page alone, and a page that is gone gives way to the not-found page. A refresh cut short by a query
+changed in place is asked again, where the page used to stay as it was, and a move whose page a refresh laid anew
+before it was drawn no longer leaves the loading bar running.
 
 The last 16 pages are kept instead of 32, which on the documentation site is 3 MB of memory instead of 6.
 
