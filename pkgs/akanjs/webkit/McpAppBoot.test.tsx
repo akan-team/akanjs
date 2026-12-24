@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { ID } from "akanjs/base";
 import { type ReactNode, use } from "react";
 import { MCP_APP_META } from "../signal/mcp/mcpProtocol";
+import { until } from "../test/until";
 import type { McpAppBootProps } from "./McpAppBoot";
 
 process.env.AKAN_PUBLIC_APP_NAME = "test";
@@ -104,7 +105,12 @@ const boot = async (
   await settle(0);
   fromHost({ method: "ui/notifications/tool-result", params: toolResult });
   await booting;
-  await settle();
+  await until(() => document.body.textContent !== "", 5_000, 1);
+};
+const opens = async (url: string) => {
+  await until(() => lastRequest("ui/open-link"), 5_000, 1);
+  expect(lastRequest("ui/open-link")?.params).toEqual({ url });
+  sent.length = 0;
 };
 
 describe("McpAppBoot", () => {
@@ -139,8 +145,7 @@ describe("McpAppBoot", () => {
   test("opens a screen the app moves to as that screen's web page, through the host", async () => {
     await boot("showMemo", started);
     router.push("/memo/2");
-    await settle();
-    expect(lastRequest("ui/open-link")?.params).toEqual({ url: "https://app.example.com/en/memo/2" });
+    await opens("https://app.example.com/en/memo/2");
   });
 
   test("keeps its basePath and its own screen, not the host's sandbox, in what it opens", async () => {
@@ -158,11 +163,9 @@ describe("McpAppBoot", () => {
     await settle();
     expect(lastRequest("ui/open-link")).toBeUndefined();
     router.push("/memo/2");
-    await settle();
-    expect(lastRequest("ui/open-link")?.params).toEqual({ url: "https://app.example.com/en/admin/memo/2" });
+    await opens("https://app.example.com/en/admin/memo/2");
     router.setLang("ko");
-    await settle();
-    expect(lastRequest("ui/open-link")?.params).toEqual({ url: `https://app.example.com/ko/admin/memo/${memoId}` });
+    await opens(`https://app.example.com/ko/admin/memo/${memoId}`);
   });
 
   test("says why it draws nothing for a result that starts no app, or an app that fails to load or to draw", async () => {
