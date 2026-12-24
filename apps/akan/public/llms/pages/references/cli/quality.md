@@ -220,7 +220,7 @@ Means, and what to change
 
 - [reference]: The comparison build in which every entry keeps the whole runtime, which the build measures each page against. It appears only when a report is written from that build; nothing to change.
 
-- [dictionary]: The routes listed load every text of the page dictionary. With a line number, a client file reads a key the build cannot follow: write it out, or pick it from an object or a typed union in the same file. Without one, clear that file's `[reader]` reason first.
+- [dictionary]: The routes listed load the texts of every module, not only those they show. With a line number, a client file reads a key the build cannot follow: write it out, or pick it from an object or a typed union in the same file. Without one, clear that file's `[reader]` reason first.
 
 - akan.runtime.whole-scope, akan.runtime.whole-constants, akan.runtime.framework-marker: Notes read from source, without a build; `akan.runtime.framework-marker` shows only for an app no build has reported on. Where a note and the build's lines differ, the build is right.
 

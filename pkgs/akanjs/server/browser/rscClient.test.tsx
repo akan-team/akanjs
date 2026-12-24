@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
+import { DictionaryAsset } from "../../client/dictionaryAsset";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { router } from "../../client/router";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
@@ -1361,6 +1362,26 @@ export default { page: { title: { t: ${JSON.stringify(title)} } } };`,
     await refresh();
 
     expect(Translator.translateByLocale("ko", "page.title")).toBe("새 공지 사항입니다");
+  });
+
+  test("the errors a page's files name for later load without being asked for, once it has been drawn", async () => {
+    const fileOf = (name: string) => path.join(dictionaryDir, name);
+    const head = `export const lang = "ja"; export const table = ${JSON.stringify(fileOf("table.js"))};`;
+    fs.writeFileSync(
+      fileOf("page.js"),
+      `${head} export const groups = ["page"]; export const later = [${JSON.stringify(fileOf("errors.js"))}]; export default { page: { title: { t: "題" } } };`,
+    );
+    fs.writeFileSync(
+      fileOf("errors.js"),
+      `${head} export const groups = ["page#error"]; export default { page: { error: { gone: { t: "なし" } } } };`,
+    );
+    served.set("/ja/later", withDictionary("/ja/later", fileOf("page.js")));
+
+    await navigate("/ja/later");
+    expect(shown()).toBe("/ja/later");
+    expect(DictionaryAsset.holdsGroup("ja", "page#error")).toBe(false);
+    await act(async () => sleep(2200));
+    expect(DictionaryAsset.holdsGroup("ja", "page#error")).toBe(true);
   });
 });
 

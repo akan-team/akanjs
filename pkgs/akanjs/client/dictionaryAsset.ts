@@ -10,6 +10,7 @@ interface DictionaryAssetState {
   wholes: WeakSet<object>;
   //? Keyed by the locale's snapshot, as `wholes` is: read from the files merged, since a part file (the API descriptions) puts `signal` under modules whose texts it does not hold.
   groupsBySnapshot: WeakMap<object, Set<string>>;
+  later: Set<string>;
 }
 
 const dictionaryAssetStateKey = "__AKAN_DICTIONARY_ASSET__";
@@ -24,6 +25,7 @@ export class DictionaryAsset {
       seq: 0,
       wholes: new WeakSet(),
       groupsBySnapshot: new WeakMap(),
+      later: new Set(),
     };
     return globalScope[dictionaryAssetStateKey];
   }
@@ -50,6 +52,13 @@ export class DictionaryAsset {
     return DictionaryAsset.#apply(url, dictionaryModule, null);
   }
 
+  static takeLater(): string[] {
+    const { later } = DictionaryAsset.#state();
+    const urls = [...later];
+    later.clear();
+    return urls;
+  }
+
   static holdsEveryGroup(lang: string): boolean {
     const replaced = TranslatorState.get().replacedByLang.get(lang);
     return !!replaced && DictionaryAsset.#state().wholes.has(replaced);
@@ -71,7 +80,7 @@ export class DictionaryAsset {
   //? file, or another build's, replaces the locale, unless it was asked for before the one already applied.
   static #apply(
     url: string,
-    { lang, default: dictionary, parts, table, groups, part }: DictionaryModule,
+    { lang, default: dictionary, parts, table, groups, later = [], part }: DictionaryModule,
     seq: number | null,
   ) {
     const state = DictionaryAsset.#state();
@@ -81,6 +90,7 @@ export class DictionaryAsset {
       return (
         !!replaced && DictionaryPart.urlOf(lang, part) === url && DictionaryPart.merge(lang, url, dictionary, replaced)
       );
+    for (const file of later) state.later.add(file);
     const sameBuild = !!table && !!replaced && translator.tableByLang.get(lang) === table;
     if (groups && sameBuild) {
       if (!state.wholes.has(replaced) && DictionaryPart.merge(lang, url, dictionary, replaced))

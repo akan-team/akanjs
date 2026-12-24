@@ -133,15 +133,15 @@ export class AllRoutesBuilder {
     for (const routeId of this.#routeIds) {
       const entries = this.#entriesByRoute.get(routeId) ?? [];
       const read = reader.read({ entries, serverModules: this.#serverModulesByRoute.get(routeId) });
-      if (!read.whole) groupsByRoute.set(routeId, read.groups);
-      else {
+      if (read.groups.length) groupsByRoute.set(routeId, read.groups);
+      if (read.whole) {
         const pinned = DictionaryRoutes.pinned(read.whole);
         const known = whole.get(pinned) ?? { ...read.whole, routes: [] };
         whole.set(pinned, { ...known, routes: [...known.routes, routeId] });
       }
     }
     for (const [pinned, { routes, line: key }] of whole) {
-      const line = `[dictionary] ${routes.length} route(s) load the whole page dictionary: ${pinned}. Routes: ${routes.join(", ")}`;
+      const line = `[dictionary] ${routes.length} route(s) load every module's texts: ${pinned}. Routes: ${routes.join(", ")}`;
       if (key !== undefined) this.#app.logger.warn(line);
       else this.#app.verbose(line);
     }

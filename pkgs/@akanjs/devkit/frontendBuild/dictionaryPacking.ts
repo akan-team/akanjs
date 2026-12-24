@@ -1,8 +1,9 @@
+import { DictionaryTextKinds } from "../routeAnalysis/dictionaryTextKinds";
 import { type DictionaryOwnNeed, DictionaryOwnParts } from "./dictionaryOwnParts";
 import { DictionaryPackState } from "./dictionaryPackState";
 
 export interface DictionaryPack {
-  //? Each file's groups. A group no route names sits in the last file, which only a translation miss asks for.
+  //? Each file's groups. Those no route names follow in files of their own (`restOf`), which no route's list holds.
   parts: string[][];
   //? Files past `parts` in `partsByRoute`: each holds, for the routes naming it, the groups of their files past the bound.
   ownParts: string[][];
@@ -50,7 +51,7 @@ export class DictionaryPacking {
     const parts = state.parts().sort((a, b) => ((a[0] ?? "") < (b[0] ?? "") ? -1 : 1));
     const used = new Set(parts.flat());
     const rest = [...known].filter((group) => !used.has(group)).sort((a, b) => (a < b ? -1 : 1));
-    if (rest.length) parts.push(rest);
+    parts.push(...DictionaryPacking.#restOf(rest, parts, bytesOf));
     const partOf = new Map(parts.flatMap((part, idx) => part.map((group) => [group, idx] as const)));
     const filesByRoute = new Map<string, number[]>();
     const ownNeeds: DictionaryOwnNeed[] = [];
@@ -74,6 +75,28 @@ export class DictionaryPacking {
       }),
     );
     return { parts, ownParts: own.parts, partsByRoute };
+  }
+
+  //? The errors and descriptions of one file's modules sit together, small ones with the next file's.
+  static #restOf(rest: string[], parts: readonly string[][], bytesOf: (group: string) => number): string[][] {
+    const { all, moduleOf, isOf, isLabels } = DictionaryTextKinds;
+    const labels = rest.filter(isLabels);
+    const left = new Set(rest.filter((group) => !isLabels(group)));
+    const siblings = all.flatMap((kind) => {
+      const files: string[][] = [];
+      let room = 0;
+      for (const part of [...parts, labels]) {
+        const modules = new Set(part);
+        const held = [...left].filter((group) => isOf(group, kind) && modules.has(moduleOf(group)));
+        const bytes = held.reduce((sum, group) => sum + bytesOf(group), 0);
+        for (const group of held) left.delete(group);
+        if (bytes <= room) files.at(-1)?.push(...held);
+        else files.push(held);
+        room = (bytes <= room ? room : DictionaryPacking.overfetchBytes) - bytes;
+      }
+      return files;
+    });
+    return [labels, ...siblings, [...left]].filter((part) => part.length);
   }
 
   static #keepWithin(

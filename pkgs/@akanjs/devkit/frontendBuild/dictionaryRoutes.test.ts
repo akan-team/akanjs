@@ -104,7 +104,7 @@ describe("DictionaryRoutes", () => {
     expect(read.groups).not.toContain("memo");
   });
 
-  test("a route with a key the build cannot follow loads the whole dictionary, naming the file and line", async () => {
+  test("a route with a key the build cannot follow loads every module's texts, naming the file and line", async () => {
     const { root, abs } = await workspace({
       "apps/demo/page/Any.tsx": `export const Page = () => <Label name="memo" />;`,
       "apps/demo/ui/Label.tsx": [
@@ -118,7 +118,7 @@ describe("DictionaryRoutes", () => {
       entries: [abs("apps/demo/page/Any.tsx")],
     });
 
-    expect(read.groups).toEqual([]);
+    expect(read.groups).toEqual(expect.arrayContaining(["*", "*#desc", "*#error"]));
     expect(read.whole).toEqual({
       file: "apps/demo/ui/Label.tsx",
       line: 3,
@@ -129,7 +129,7 @@ describe("DictionaryRoutes", () => {
     );
   });
 
-  test("a route loading every module's client runtime loads the whole dictionary, unless the build tells it which", async () => {
+  test("a route loading every module's client runtime loads every module's labels, unless the build tells it which", async () => {
     const files = {
       "apps/demo/page/Memo.tsx": `export const Page = () => <>{st.use.memo()}</>;`,
       "apps/demo/lib/memo/memo.store.ts": `export class MemoStore { label = "memo.title"; }`,
@@ -148,6 +148,70 @@ describe("DictionaryRoutes", () => {
     expect(read.groups).toEqual(["address", "base", "memo", "memoStatus", "user", "userRole"]);
     const everyModule: DictionaryPiecesOf = () => ({ perModule: false, pieces: [] });
     expect(reader(root, imports, everyModule).read({ entries }).whole?.why).toBe("needs every module's client runtime");
+  });
+
+  test("the errors and descriptions a route shows are read past a module loading every client runtime", async () => {
+    const { root, abs } = await workspace({
+      "apps/demo/page/Memo.tsx": `export const Page = () => <>{st.use.memo()}{l("memo.status.desc")}</>;`,
+      "apps/demo/lib/memo/memo.store.ts": `export class MemoStore { fail() { this.set({ note: "user.error.gone" }); } }`,
+    });
+    const imports = {
+      "apps/demo/page/Memo.tsx": ["apps/demo/lib/st.ts"],
+      "apps/demo/lib/st.ts": ["apps/demo/lib/memo/memo.store.ts"],
+    };
+    const read = reader(root, imports).read({ entries: [abs("apps/demo/page/Memo.tsx")] });
+
+    expect(read.groups).toEqual(expect.arrayContaining(["*", "memo#desc", "user#error"]));
+    expect(read.groups).not.toContain("*#desc");
+    expect(read.groups).not.toContain("*#error");
+  });
+
+  test("a key read from data loads the descriptions some code of the app passes along as a key", async () => {
+    const { root, abs } = await workspace({
+      "apps/demo/page/Any.tsx": `export const Page = ({ note }: { note: string }) => { const { l } = usePage(); return l(note); };`,
+      "apps/demo/lib/memo/memo.service.ts": `export const noteOf = () => ({ key: "memo.status.desc" });`,
+      "apps/demo/lib/user/User.Unit.tsx": `export const Unit = () => { const { l } = usePage(); return l("user.role.desc"); };`,
+    });
+    const routes = await DictionaryRoutes.forApp(root, "apps/demo", { importsByModule: new Map() }, null);
+    const { groups, whole } = routes.read({ entries: [abs("apps/demo/page/Any.tsx")] });
+
+    expect(whole?.why).toBe("note is a parameter or prop whose type names no key");
+    expect(groups).toEqual(expect.arrayContaining(["*", "*#error", "memo#desc"]));
+    expect(groups).not.toContain("*#desc");
+    expect(groups).not.toContain("user#desc");
+  });
+
+  test("an adapter's error keys reach the browser as a failed call, not as a route's texts", async () => {
+    const adapter = `export const failure = { key: "memo.error.notSent" };`;
+    const { root, abs } = await workspace({
+      "apps/demo/page/Client.tsx": `export const Client = () => null;`,
+      "apps/demo/srvkit/mailer.ts": adapter,
+      "apps/demo/common/failure.ts": adapter,
+    });
+    const groupsWith = (file: string) =>
+      reader(root, {}).read({ entries: [abs("apps/demo/page/Client.tsx")], serverModules: [abs(file)] }).groups;
+
+    expect(groupsWith("apps/demo/srvkit/mailer.ts")).toEqual(["base"]);
+    expect(groupsWith("apps/demo/common/failure.ts")).toEqual(["base", "memo#error"]);
+  });
+
+  test("a constant class's static method gives the keys it returns only when every return is one", () => {
+    const constants = new DictionaryConstants();
+    const methods = `
+  static refusalKeyOf(error: string) { if (error.includes("full")) return "invite.full"; return error ? "team.gone" : null; }
+  static nestedKeyOf(list: string[]) { list.map((one) => { return one; }); return "invite.full"; }
+  static builtKeyOf(error: string) { return error || "invite.full"; }
+  static async waitedKeyOf() { return "invite.full"; }`;
+    constants.add("apps/demo/lib/invite/invite.constant.ts", `export class Invite extends via(Base) {${methods}\n}`);
+    expect(constants.staticKeysOf("Invite", "refusalKeyOf()")).toEqual(["invite.full", "team.gone"]);
+    expect(constants.staticKeysOf("Invite", "nestedKeyOf()")).toEqual(["invite.full"]);
+    for (const member of ["builtKeyOf()", "waitedKeyOf()", "refusalKeyOf", "missing()"])
+      expect(constants.staticKeysOf("Invite", member), member).toBeNull();
+
+    constants.add("libs/shared/lib/invite/invite.constant.ts", `export class Invite extends via(Input) {}`);
+    expect(constants.staticKeysOf("Invite", "refusalKeyOf()")).toEqual(["invite.full", "team.gone"]);
+    constants.add("libs/shared/lib/other/other.constant.ts", `export class Other { static refusalKeyOf() {} }`);
+    expect(constants.staticKeysOf("Invite", "refusalKeyOf()")).toBeNull();
   });
 
   test("a server module handing a client component a model's name adds that group, and a framework surface showing any module loads the whole dictionary", async () => {

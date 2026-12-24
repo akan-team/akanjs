@@ -40,7 +40,7 @@ import { commitRscPatch, type RscPatchedResult, validateRscPatchForGuardedCommit
 import { RscEarlyInput } from "./rscEarlyInput";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { readInitialRsc } from "./rscInlineStream";
-import { refreshForLateDictionary } from "./rscLateDictionary";
+import { loadLaterDictionaries, refreshForLateDictionary } from "./rscLateDictionary";
 import { beginMove, isOverLoadingMove, pathnameOf, takeOverMove } from "./rscLoadingMove";
 import {
   type AkanSegmentCacheNode,
@@ -265,6 +265,7 @@ async function fetchRsc(
   if (responseResult.type === "redirected" || responseResult.type === "not-found") return responseResult;
   //? Awaited before the result is returned, so no caller commits a page whose locale the Translator lacks.
   const dictionaryReady = DictionaryAsset.load(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER));
+  void dictionaryReady.then(loadLaterDictionaries, () => undefined);
   if (responseResult.type === "patch") {
     const [patchResult] = await Promise.all([
       validateRscPatchForGuardedCommit({
@@ -797,4 +798,4 @@ const initialDictionary = DictionaryAsset.load(globalThis.__AKAN_DICT_URL__).cat
   console.error(`[rscClient] the page's dictionary failed to load: ${String(error)}`),
 );
 refreshForLateDictionary(() => !!pendingRequest);
-void Promise.allSettled([initialThenable, initialDictionary]).then(hydrate);
+void Promise.allSettled([initialThenable, initialDictionary]).then(hydrate).then(loadLaterDictionaries);

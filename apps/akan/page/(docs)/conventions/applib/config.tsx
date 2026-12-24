@@ -2229,16 +2229,19 @@ export default config;`}
                   en: (
                     <span>
                       <strong>A page loads the dictionary texts it can show.</strong> Write each key out, or pick it
-                      from a table or a typed union the file holds. A key the build cannot follow gets an{" "}
-                      <code>akan build</code> warning and loads the whole dictionary, as a <code>Signal</code> or{" "}
-                      <code>Constant</code> component does.
+                      from a table or a typed union the file holds. A module's errors and <code>.desc</code> texts come
+                      only where the page's code shows them; its other errors load two seconds after the page is live. A
+                      key the build cannot follow gets an <code>akan build</code> warning and loads every module's
+                      texts. A <code>Signal</code> or <code>Constant</code> component loads the whole dictionary.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>페이지는 보여 줄 수 있는 사전 문구만 불러옵니다.</strong> key는 직접 적거나, 파일이 가진
-                      표나 타입 union에서 고릅니다. 빌드가 따라갈 수 없는 key는 <code>akan build</code>가 경고하고 사전
-                      전체를 불러오게 하며, <code>Signal</code>·<code>Constant</code> 컴포넌트도 사전 전체를 불러옵니다.
+                      표나 타입 union에서 고릅니다. 모듈의 에러와 <code>.desc</code> 문구는 페이지 코드가 보여 줄 때만
+                      함께 오고, 나머지 에러는 페이지가 뜨고 2초 뒤에 옵니다. 빌드가 따라갈 수 없는 key는{" "}
+                      <code>akan build</code>가 경고하고 모든 모듈의 문구를 불러오게 합니다. <code>Signal</code>·
+                      <code>Constant</code> 컴포넌트는 사전 전체를 불러옵니다.
                     </span>
                   ),
                 })}

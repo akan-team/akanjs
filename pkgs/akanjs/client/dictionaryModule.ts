@@ -9,6 +9,8 @@ export interface DictionaryModule {
   table?: string;
   //? Set on a route's file, which holds these groups only; a page file, holding every group, has none.
   groups?: string[];
+  //? Files holding only the error texts of `groups`: nothing shows one before a call fails, so they load once idle.
+  later?: string[];
   //? Set on a part file (the API descriptions): it merges onto the build whose files name it in `parts`.
   part?: string;
 }
