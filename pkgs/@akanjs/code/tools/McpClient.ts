@@ -60,9 +60,16 @@ export class McpClient {
   /** A ceiling on a server that never stops paging; 50 pages is 5,000 tools at the usual page size. */
   static readonly maxToolPages = 50;
   static readonly clientName = "akan-code";
+  static readonly requestMs = 30_000;
+  /** A tool may build or drive a browser for minutes; a server's `timeout` in `mcp.json` replaces this. */
+  static readonly toolCallMs = 600_000;
+  static readonly #lastWordsMs = 500;
+  static readonly #lastWordsChars = 1_000;
 
   readonly ref: CodeAgentMcpServerRef;
-  #proc: Bun.Subprocess<"pipe", "pipe", "ignore"> | undefined;
+  #proc: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined;
+  #ended: string | undefined;
+  #stderr = "";
   #nextId = 0;
   #buffer = "";
   readonly #pending = new Map<number, (response: JsonRpcResponse) => void>();
@@ -77,10 +84,15 @@ export class McpClient {
 
   async connect() {
     if (this.ref.transport === "stdio") this.#spawn();
-    const initialize = await this.#call("initialize", McpWire.initializeParams(McpClient.clientName));
-    if (initialize.error) throw new Error(initialize.error.message);
-    await this.#notify("notifications/initialized");
-    return this;
+    try {
+      const initialize = await this.#call("initialize", McpWire.initializeParams(McpClient.clientName));
+      if (initialize.error) throw new Error(initialize.error.message);
+      await this.#notify("notifications/initialized");
+      return this;
+    } catch (error) {
+      this.close();
+      throw error;
+    }
   }
 
   /** Every page: `tools/list` pages by `nextCursor` (an akan server at 100), and one page silently drops the tail. */
@@ -88,8 +100,9 @@ export class McpClient {
     return await this.#paged("tools/list", (result) => result.tools, true);
   }
 
-  async callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult> {
-    const response = await this.#call("tools/call", { name, arguments: args });
+  async callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<McpToolCallResult> {
+    const ms = this.ref.timeout ?? McpClient.toolCallMs;
+    const response = await this.#call("tools/call", { name, arguments: args }, { ms, signal });
     if (response.error) return { text: response.error.message, isError: true, ...McpWire.coded(response.error.data) };
     const isError = !!response.result?.isError;
     const failure = isError ? response.result?._meta?.[MCP_FAILURE_META] : undefined;
@@ -151,21 +164,54 @@ export class McpClient {
   }
 
   close() {
-    this.#proc?.kill();
+    const proc = this.#proc;
     this.#proc = undefined;
-    for (const resolve of this.#pending.values()) resolve({ error: { code: -1, message: "MCP server closed" } });
+    proc?.kill();
+    this.#end("MCP server closed");
+  }
+
+  #end(reason: string) {
+    this.#ended ??= reason;
+    for (const resolve of this.#pending.values()) resolve({ error: { code: -1, message: this.#ended } });
     this.#pending.clear();
   }
 
   #spawn() {
     if (!this.ref.command) throw new Error(`MCP server "${this.ref.name}" declares no command`);
-    this.#proc = Bun.spawn([this.ref.command, ...(this.ref.args ?? [])], {
+    const proc = Bun.spawn([this.ref.command, ...(this.ref.args ?? [])], {
       stdin: "pipe",
       stdout: "pipe",
-      stderr: "ignore",
+      stderr: "pipe",
       env: { ...process.env, ...this.ref.env },
     });
-    void this.#readStdout();
+    this.#proc = proc;
+    void this.#watch(proc, Promise.allSettled([this.#readStdout(), this.#readStderr(proc.stderr)]));
+  }
+
+  // Its last answer and its reason are still in the pipes when it exits, and a child it left behind keeps them open.
+  async #watch(proc: Bun.Subprocess<"pipe", "pipe", "pipe">, read: Promise<unknown>) {
+    const code = await proc.exited;
+    await Promise.race([read, Bun.sleep(McpClient.#lastWordsMs)]);
+    if (this.#proc !== proc) return;
+    const how = proc.signalCode ? `was ended by ${proc.signalCode}` : `exited with code ${code}`;
+    this.#end([`MCP server "${this.ref.name}" ${how}`, this.#lastWords()].filter(Boolean).join(": "));
+  }
+
+  async #readStderr(stderr: ReadableStream<Uint8Array>) {
+    const decoder = new TextDecoder();
+    for await (const chunk of stderr)
+      this.#stderr = (this.#stderr + decoder.decode(chunk, { stream: true })).slice(-McpClient.#lastWordsChars * 4);
+  }
+
+  // The model reads this too, and a server's keys are given in its `env`.
+  #lastWords() {
+    const secrets = Object.values(this.ref.env ?? {}).filter((value) => value.length >= 8);
+    const told = secrets.reduce((text, secret) => text.replaceAll(secret, "***"), Bun.stripANSI(this.#stderr));
+    return told
+      .split("\n")
+      .filter((line) => line.trim() && !/^\s+at /.test(line))
+      .join("\n")
+      .slice(-McpClient.#lastWordsChars);
   }
 
   async #readStdout() {
@@ -197,28 +243,47 @@ export class McpClient {
     }
   }
 
-  async #call(method: string, params: unknown): Promise<JsonRpcResponse> {
+  async #call(
+    method: string,
+    params: unknown,
+    { ms = McpClient.requestMs, signal }: { ms?: number; signal?: AbortSignal | undefined } = {},
+  ): Promise<JsonRpcResponse> {
+    if (this.ref.transport === "stdio" && this.#ended) return { error: { code: -1, message: this.#ended } };
+    if (signal?.aborted) return { error: { code: -2, message: `${method} was stopped before it was sent` } };
     this.#nextId += 1;
     const id = this.#nextId;
     const request = McpWire.request(id, method, params);
-    if (this.ref.transport === "http") return await this.#post(request);
-    this.#proc?.stdin.write(`${JSON.stringify(request)}\n`);
-    return await new Promise<JsonRpcResponse>((resolve) => {
+    const { promise, resolve } = Promise.withResolvers<JsonRpcResponse>();
+    const dropped = new AbortController();
+    const giveUp = (what: string) => {
+      resolve({ error: { code: -2, message: `MCP server "${this.ref.name}" ${what} ${method}` } });
+      dropped.abort();
+      //? The protocol lets a client cancel any request but `initialize`.
+      if (method !== "initialize")
+        void this.#notify("notifications/cancelled", { requestId: id, reason: what }).catch(() => {});
+    };
+    const onAbort = () => giveUp("was told to stop");
+    const timer = setTimeout(() => giveUp("timed out on"), ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      if (this.ref.transport === "http") return await Promise.race([this.#post(request, dropped.signal), promise]);
       this.#pending.set(id, resolve);
-      setTimeout(() => {
-        if (!this.#pending.delete(id)) return;
-        resolve({ error: { code: -2, message: `MCP server "${this.ref.name}" timed out on ${method}` } });
-      }, 30_000);
-    });
+      this.#proc?.stdin.write(`${JSON.stringify(request)}\n`);
+      return await promise;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      this.#pending.delete(id);
+    }
   }
 
-  async #notify(method: string) {
-    const request = McpWire.notification(method);
-    if (this.ref.transport === "http") await this.#post(request);
+  async #notify(method: string, params?: unknown) {
+    const request = { ...McpWire.notification(method), ...(params ? { params } : {}) };
+    if (this.ref.transport === "http") await this.#post(request, AbortSignal.timeout(McpClient.requestMs));
     else this.#proc?.stdin.write(`${JSON.stringify(request)}\n`);
   }
 
-  async #post(body: McpWireRequest): Promise<JsonRpcResponse> {
+  async #post(body: McpWireRequest, signal: AbortSignal): Promise<JsonRpcResponse> {
     if (!this.ref.url) throw new Error(`MCP server "${this.ref.name}" declares no url`);
     const response = await fetch(this.ref.url, {
       method: "POST",
@@ -228,7 +293,7 @@ export class McpClient {
         ...(this.#sessionId ? { sessionId: this.#sessionId } : {}),
       }),
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30_000),
+      signal,
     });
     // Thrown, not returned as a JSON-RPC error: a 401's body says nothing, and the caller needs its header.
     if (response.status === 401)

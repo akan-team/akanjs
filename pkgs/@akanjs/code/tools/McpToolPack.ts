@@ -91,7 +91,12 @@ export class McpToolPack {
 
   static async #open(ref: CodeAgentMcpServerRef, token: string | undefined) {
     const client = await new McpClient(ref, token).connect();
-    return { client, tools: await client.listTools(), token };
+    try {
+      return { client, tools: await client.listTools(), token };
+    } catch (error) {
+      client.close();
+      throw error;
+    }
   }
 
   get toolNames() {
@@ -135,8 +140,8 @@ export class McpToolPack {
           promptSnippet: `${name}: ${description.split(".")[0] ?? description}`,
           // The server's own schema goes through untouched; it is the party that validates the call.
           parameters: Type.Unsafe<Record<string, unknown>>(tool.inputSchema),
-          execute: async (_id, params) => {
-            const result = await this.#call(server, tool.name, params ?? {});
+          execute: async (_id, params, signal) => {
+            const result = await this.#withRenew(server, (client) => client.callTool(tool.name, params ?? {}, signal));
             return {
               content: [{ type: "text", text: codeAgentClip(result.text, codeAgentOutputChars) }],
               details: result.code === undefined ? undefined : { code: result.code },
@@ -227,10 +232,6 @@ export class McpToolPack {
         return { content: [{ type: "text", text: codeAgentClip(text, codeAgentOutputChars) }], details: undefined };
       },
     });
-  }
-
-  async #call(server: McpToolPackServer, tool: string, args: Record<string, unknown>) {
-    return await this.#withRenew(server, (client) => client.callTool(tool, args));
   }
 
   async #withRenew<T>(server: McpToolPackServer, run: (client: McpClient) => Promise<T>): Promise<T> {
