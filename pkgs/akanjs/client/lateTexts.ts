@@ -61,7 +61,7 @@ const fill = async (lang: string): Promise<void> => {
   if (DictionaryAsset.isFilled(lang)) return;
   const url = `${getMountPath()}${currentTextsUrlOf(lang)}`;
   const answer = await fetch(url, { cache: "no-store" });
-  if (answer.status === 404) throw goneTextsError(url);
+  if (answer.status === 404) throw goneTextsError(url, TranslatorState.get().tableByLang.get(lang));
   if (!answer.ok) throw new ClientRuntimeError("dictionaryLate", `[dictionary] ${url} answered ${answer.status}`);
   DictionaryAsset.fill(lang, (await answer.json()) as Dictionary);
 };

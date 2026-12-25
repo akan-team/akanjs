@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DictionaryAsset } from "./dictionaryAsset";
 import { currentTextsUrlOf, lateTextsGlobal } from "./dictionaryTextGroup";
-import { watchChunkFetches } from "./goneChunk";
+import { claimChunkReload, goneChunkKeyOf, watchChunkFetches } from "./goneChunk";
 import * as LateTexts from "./lateTexts";
 import { Translator } from "./translator";
 import { TranslatorState } from "./translatorState";
@@ -255,6 +255,41 @@ describe("LateTexts", () => {
 
     expect(asked).toHaveBeenCalledTimes(2);
     expect(shown("lk", "memo.title")).toBe("memo lk 1");
+  });
+
+  test("a tab left open over two deploys may load itself anew once for each", async () => {
+    TranslatorState.get().activeLocale = "l2";
+    const later = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
+      if (ms !== LateTexts.waitMs) queueMicrotask(run);
+      return 0;
+    }) as unknown as typeof setTimeout);
+    const kept = new Map<string, string>();
+    const session = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => kept.get(key) ?? null,
+        setItem: (key: string, to: string) => kept.set(key, to),
+      },
+    });
+    Object.assign(window, { addEventListener: () => undefined, removeEventListener: () => undefined });
+    const reloadFor = async (build: string) => {
+      await DictionaryAsset.load(writeBuild("l2", build, { [`tabPart${build}`]: ["missing"] }).pageOf("base"));
+      const key = await goneChunkKeyOf(await open(`tabPart${build}`)?.catch((error: unknown) => error));
+      return !!key && claimChunkReload(key);
+    };
+    try {
+      expect([await reloadFor("1"), await reloadFor("1"), await reloadFor("2"), await reloadFor("2")]).toEqual([
+        true,
+        false,
+        true,
+        false,
+      ]);
+    } finally {
+      later.mockRestore();
+      if (session) Object.defineProperty(globalThis, "sessionStorage", session);
+      else Reflect.deleteProperty(globalThis, "sessionStorage");
+    }
   });
 
   test("the same on a page that came from a reload, which asks the person instead of loading itself anew", async () => {

@@ -10,11 +10,17 @@ export const unnamedFetchFailure = "Importing a module script failed.";
 //? A CSR document under a host's path loads its scripts from under that path. The one data file is every text of a
 //? locale, which a part opened late waits for as it does for its code (`lateTexts`).
 const builtScriptPath = /\/_akan\/(?:(?:client|csr)\/|dict\/[^/]+\.json$)/;
-/** A file of the build read by `fetch` that is gone, worded as Chromium words a gone module: the page loads anew for it. */
-export const goneTextsError = (url: string): ClientRuntimeError =>
-  new ClientRuntimeError(
-    "dictionaryNotFound",
-    `Failed to fetch dynamically imported module: ${new URL(url, window.location.href).href}`,
+/**
+ * A file read by `fetch` that is gone, worded as Chromium words a gone module: the page loads anew for it. Every build has
+ * it at one address, so `missedBy`, what this build alone names, is what tells the reload of one deploy from the next's.
+ */
+export const goneTextsError = (url: string, missedBy = ""): ClientRuntimeError =>
+  Object.assign(
+    new ClientRuntimeError(
+      "dictionaryNotFound",
+      `Failed to fetch dynamically imported module: ${new URL(url, window.location.href).href}`,
+    ),
+    { missedBy },
   );
 export const ownScriptUrlOf = (href: string): URL | null => {
   try {
@@ -197,7 +203,7 @@ export const goneChunkKeyOf = async (error: unknown): Promise<string | null> => 
   if (!isOwnFetchFailure(error) || (onReloadedPath() && !globalThis.__AKAN_ASK_RELOAD__)) return null;
   const { message } = error;
   const named = namedChunkOf(message);
-  const namedKey = `import() ${message}`;
+  const namedKey = `import() ${message}${"missedBy" in error && error.missedBy ? ` for ${error.missedBy}` : ""}`;
   //? Said by the late part that asked already: another server of a deploy in turns may answer that the file is there.
   if (named && "isGone" in error) return error.isGone && !isChunkReloadClaimed(namedKey) ? namedKey : null;
   let unloading = false;
