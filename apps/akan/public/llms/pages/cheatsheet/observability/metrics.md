@@ -170,6 +170,12 @@ Series
 
 - akan_rsc_workers, akan_rsc_workers_ready: RSC workers the app runs, and those ready to render; fewer ready than running means pages wait or fail.
 
+- akan_replicas, akan_replicas_ready: Replicas the gateway is set to run, and those that can serve; a start that hangs shows here.
+
+- akan_gateway_failures_total: Requests the gateway refused, or whose answer it lost, by `reason` and `status_class`; no replica counts them.
+
+- akan_gateway_open_requests, akan_gateway_open_requests_limit: Requests under way through the gateway, and how many it takes before it answers 503.
+
 - akan_rsc_renders_pending, akan_rsc_sends_queued, akan_rsc_worker_resident_memory_bytes: The worker's render queue, its unsent messages and its memory, sampled like the JSON fields.
 
 - akan_rsc_worker_restarts_total, akan_rsc_worker_recycles_total: Worker restarts after it exited or hung, and planned swaps at a memory limit.

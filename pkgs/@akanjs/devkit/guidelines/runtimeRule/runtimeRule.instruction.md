@@ -356,6 +356,10 @@ const config: AppConfig = { docker: "FROM oven/bun:1.5.0-slim\n…" }; // verbat
   them, passes every signal on to the server and exits with its code, and `-s` keeps that true under
   `docker run --init` or a shared process namespace. `docker run <image> bun main.js ops …` runs under it as well.
   A Dockerfile written whole brings its own init.
+- **It lifts Bun's cap of 256 fetches at a time** (`BUN_CONFIG_MAX_HTTP_REQUESTS`, read at start only; `bun main.js`
+  restarts itself with it, on Windows set it). A gateway takes half as many requests as the memory has MiB, 4096 at
+  most (`AKAN_MAX_OPEN_REQUESTS`, `AKAN_MAX_OPEN_REQUESTS_PER_IP`), then answers 503 or 429, counted in
+  `akan_gateway_failures_total{reason}`.
 - **A device node needs its group beside `--device`.** The server is uid 1000 with no other group, and a node such
   as `/dev/video0` is `root:video 660` on the host: `docker run --device /dev/video0 --group-add "$(stat -c %g
   /dev/video0)"`, the host's numeric gid, since the number behind `video` or `render` differs between systems. In a
