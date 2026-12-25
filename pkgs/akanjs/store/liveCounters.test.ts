@@ -67,9 +67,11 @@ const open = async (
   {
     refName = "errand",
     sort = "latest",
+    isCodeHere = true,
     ...form
-  }: { refName?: keyof typeof constants; sort?: string; limit?: number; insight?: boolean } = {},
+  }: { refName?: keyof typeof constants; sort?: string; isCodeHere?: boolean; limit?: number; insight?: boolean } = {},
 ) => {
+  if (isCodeHere) await import("./liveCounters");
   const Model = refName.replace(/^./, (letter) => letter.toUpperCase());
   const constant = constants[refName];
   const server = { rows: [...rows], hold: null as Promise<unknown> | null, refusal: null as string | null, cut: 0 };
@@ -185,6 +187,28 @@ const held = (server: { hold: Promise<unknown> | null }) => {
 };
 
 describe("the counters of a live list", () => {
+  test("lose no event that comes while their code loads, which the first read brings", async () => {
+    const { check, counted } = await open(shopping(), { isCodeHere: false });
+    check("Eggs");
+    await pass(soon);
+    check("Milk");
+    await import("./liveCounters");
+    await pass(2_000);
+    expect(counted()).toEqual([2, 4]);
+  });
+
+  test("are read by code no page loads before that first read", async () => {
+    const { outputs } = await Bun.build({
+      entrypoints: [`${import.meta.dir}/sliceLiveActions.ts`],
+      target: "browser",
+      external: ["akanjs/*", "dayjs"],
+      splitting: true,
+    });
+    const [atOnce = "", ...later] = await Promise.all(outputs.map((output) => output.text()));
+    expect(atOnce).not.toContain("readLiveCounters = async");
+    expect(later.filter((code) => code.includes("readLiveCounters = async"))).toHaveLength(1);
+  });
+
   test("follow a row another person changes, with one read of the insight and none of the list", async () => {
     const { check, counted, insightOf, listOf } = await open(shopping());
     expect(counted()).toEqual([0, 4]);

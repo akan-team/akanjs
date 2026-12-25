@@ -1,11 +1,10 @@
-import type { DataList } from "akanjs/base";
+import { type DataList, FIELD_META } from "akanjs/base";
 import type { DynamicRecord } from "akanjs/common";
 import type { BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import { applyLiveActionOf, type LiveRereadSlot } from "./applyLiveAction";
-import { liveCountersOf } from "./liveCounters";
 import { LiveReread } from "./liveReread";
 import { owedRead } from "./owedRead";
 import type { ReadOrder } from "./ReadOrder";
@@ -35,11 +34,16 @@ const owedRereadOf = ({ name, order, read, isLoading }: OwedReread) => {
   return { reread, missed };
 };
 
+/** Whether a live list has a counter besides `count`, the only one its events move by themselves. */
+const hasLiveCounters = ({ cnst, slice }: SliceListContext) =>
+  !!slice.live &&
+  Object.entries(cnst.insight[FIELD_META]).some(([key, field]) => key !== "count" && field.getProps().accumulate);
+
 export const sliceLiveActionsOf = (list: SliceListContext) => {
   const { fetch, keys, slice, requests, room, roomArgsOf, namesOfSlice } = list;
   const reread: LiveRereadSlot = { open: null, counters: null };
   const applyRow = applyLiveActionOf(list, reread)[namesOfSlice.applyLiveModel];
-  const readCounters = slice.live ? liveCountersOf(list) : null;
+  const isCounting = hasLiveCounters(list);
   let liveWatchers = 0;
   let liveClosed: { signature: string; rows: unknown; begun: number } | null = null;
   const rowsDrawnIn = (self: SetGet) => (self.get() as { [key: string]: unknown })[namesOfSlice.modelInitList];
@@ -103,11 +107,16 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         isLoading: () => requests.isOpen,
       });
       reread.open = again;
-      if (readCounters)
+      if (isCounting)
         reread.counters = owedRereadOf({
           name: namesOfSlice.modelInsight,
           order: requests.counters,
-          read: (signal) => readCounters(this, signal),
+          read: async (signal) => {
+            //? Begun before its code is there: an event that comes meanwhile is read for again, as in any slow read.
+            const read = requests.counters.begin();
+            const { readLiveCounters } = await import("./liveCounters");
+            await readLiveCounters(list, this, read, signal);
+          },
           isLoading: () => requests.isOpen || again.isPlanned,
         }).reread;
       const policy: LiveSubscribePolicy = {
