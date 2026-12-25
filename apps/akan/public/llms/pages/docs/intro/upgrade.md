@@ -211,6 +211,8 @@ Instead
 
 - @Try(), MethodWrapDecorator: Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
 
+- "prompt-with-rationale": A new value of the camera's permission: a type of your own or a `switch` over every value gains it.
+
 In libs/shared
 
 Only an app that calls these itself, or keeps its own copy of the library, changes anything.
