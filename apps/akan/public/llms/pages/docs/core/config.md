@@ -429,6 +429,8 @@ const config: AppConfig = {
 
 - android.autoplay (boolean, default false): Media plays with sound without a tap first, as it does on iOS and the desktop.
 
+- android.targetSdk (36 | 37, default 36): The Android version whose rules the app follows. Keep 36 if a page calls a server on the local network.
+
 - android.manifest (string[]): XML added at the <manifest> level, with the applicationId placeholder filled in.
 
 - android.application (string[]): XML added inside <application>.

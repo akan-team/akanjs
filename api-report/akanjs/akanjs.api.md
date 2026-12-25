@@ -69,6 +69,7 @@ export interface AkanNativeAndroidConfig {
     googleServices?: string;
     push?: NonNullable<AkanNativeConfig["push"]>["android"];
     autoplay?: boolean;
+    targetSdk?: 36 | 37;
     manifest?: string[];
     application?: string[];
     activity?: string[];

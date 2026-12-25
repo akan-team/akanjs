@@ -378,6 +378,13 @@ const nativeFields = [
     ko: "iOS·데스크톱처럼 소리 있는 미디어가 터치 없이 재생됩니다.",
   },
   {
+    key: "android.targetSdk",
+    type: "36 | 37",
+    default: "36",
+    en: "The Android version whose rules the app follows. Keep 36 if a page calls a server on the local network.",
+    ko: "앱이 따르는 Android 버전의 규칙입니다. 로컬 네트워크의 서버를 부르는 앱은 36으로 둡니다.",
+  },
+  {
     key: "android.manifest",
     type: "string[]",
     en: "XML added at the <manifest> level, with the applicationId placeholder filled in.",

@@ -46,6 +46,7 @@ const KNOWN: Shape = {
   security: { csp: true, shell: { externalSchemes: true } },
   android: {
     minWebViewVersion: true,
+    targetSdk: true,
     debugAppIdSuffix: true,
     debugAppNameSuffix: true,
     googleServices: true,

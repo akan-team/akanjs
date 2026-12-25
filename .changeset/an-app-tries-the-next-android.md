@@ -1,0 +1,14 @@
+---
+"akanjs": patch
+"@akanjs/native": patch
+"@akanjs/devkit": patch
+---
+
+`native.android.targetSdk: 37` builds an Android app that follows Android 17's rules, to try them before Google Play asks
+for them. The default stays 36, and an app that does not set it is built as before.
+
+- Leave it at 36 when a page calls a server on the local network, such as a printer or a machine in the shop. At 37
+  Android blocks that until the person allows it, and nothing asks for that permission yet.
+- A widget Android refuses keeps what it showed, instead of ending the app.
+
+API-compatible: `targetSdk` of `native.android` is new and optional.
