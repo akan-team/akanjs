@@ -1400,7 +1400,7 @@ File
 
 - .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
-[Cut here. 98 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 99 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -2057,6 +2057,7 @@ Headings:
 - useGeoLocation
 - usePushNotification
 - usePurchase
+- useStoreReview
 - LoginForm
 
 akanjs/webkit
@@ -2082,6 +2083,8 @@ Export
 - usePushNotification: Not in this module: the push hook lives in `@libs/util/webkit`.
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
+
+- useStoreReview: Asks for a review in the App Store's own sheet, and opens the app's store page.
 
 - LoginForm: The argument of the shared store's `login` action.
 
@@ -2117,9 +2120,7 @@ Other Exports
 
 **Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
 
-Writing Your Own Hook
-
-[Cut here. 135 more lines and 10 code samples at /llms/pages/references/akanjs/webkit.md]
+[Cut here. 149 more lines and 11 code samples at /llms/pages/references/akanjs/webkit.md]
 
 ## Agent
 
@@ -6819,7 +6820,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 204 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 205 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 

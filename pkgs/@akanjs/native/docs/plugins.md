@@ -440,7 +440,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 기능 | 단계 | iOS | Android |
 |---|---|---|---|
 | 인앱 결제 (`@akanjs/native/plugins/iap`) | ✓ (akanjs O6-3) | StoreKit 2 (OS 프레임워크) | Play Billing Library 9.1.0 (옵트인 고정 폐포) |
-| 스토어 리뷰 요청 | 결정 (Q-P4) | `AppStore.requestReview(in:)` | Play In-App Review (Play Core 라이브러리) |
+| 스토어 리뷰 요청 (`@akanjs/native/plugins/store-review`) | iOS ✓ / Android 결정 (Q-P4) | `AppStore.requestReview(in:)` | – (Play In-App Review는 Play Core 라이브러리라 앱 플러그인으로) |
 | Sign in with Apple | P3 | AuthenticationServices (entitlement, 서명 필요) | – |
 | Google 로그인 | 결정 (Q-P5) | auth-session | Credential Manager (androidx.credentials) |
 | 추적 허용 요청† | P3 | `ATTrackingManager` (광고 SDK를 쓸 때만) | – |
@@ -493,7 +493,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | Q-P1 | Android push | FCM은 Firebase SDK(`firebase-messaging`)가 필요하고 프레임워크 대안이 없다 (`capacitor-plugins/push-notifications`) | (a) push 플러그인에 한해 Firebase 허용 (b) UnifiedPush (c) Android push 미지원 | **결정(2026-09-26, akanjs): (a)** push 플러그인의 옵트인 FCM 모듈에 한해 firebase-messaging과 그 전이 의존성을 버전·SHA-256으로 고정해 허용한다. push를 켠 앱에만 들어간다 |
 | Q-P2 | Android 바코드 | 프레임워크에 디코더가 없다. Tauri는 CameraX + MLKit(Play Services)를 쓴다 | (a) Kotlin으로 디코더 직접 구현 (b) WebView 안 JS 디코더 + getUserMedia (c) MLKit 허용 | **결정: 앱 요구가 생길 때.** 그때는 (b) 직접 작성한 JS 디코더부터 검토(Chrome `BarcodeDetector`는 Android에서 Play Services에 기댈 수 있어 전제로 삼지 않는다) |
 | Q-P3 | Android 인앱 결제 | Google Play 정책상 Play Billing Library를 써야 한다 | 허용 / 미지원 | **결정(2026-09-26, akanjs): 허용.** iap 플러그인이 Play Billing Library를 고정 폐포로 쓰고, iap를 쓰는 앱에만 들어간다 |
-| Q-P4 | Android 스토어 리뷰 | In-App Review는 Play Core 라이브러리다 | 허용 / 스토어 페이지 열기(`market://details?id=`)로 대체 | **결정: 대체**(스토어 페이지 열기). 플러그인은 앱 요구가 생길 때 |
+| Q-P4 | Android 스토어 리뷰 | In-App Review는 Play Core 라이브러리다 | 허용 / 스토어 페이지 열기(`market://details?id=`)로 대체 | **결정: 대체**(스토어 페이지 열기). `akanjs/webkit`의 `useStoreReview`가 페이지를 열고, 앱이 만든 플러그인을 `ask`로 받는다 |
 | Q-P5 | Google 로그인 | Credential Manager는 androidx.credentials다 | auth-session(OAuth + Custom Tabs)으로 대체 | **결정: 대체**(auth-session) |
 | Q-P6 | 데스크톱 메뉴·트레이·단축키·대화상자·클립보드 구현 수단 | TAO 0.37은 메뉴·트레이·단축키를 별도 crate로 뺐다 (`tao/CHANGELOG.md:387-391`). Tauri는 muda, tray-icon, global-hotkey, rfd(dialog), arboard(clipboard), notify-rust(notification)를 쓴다 (`tauri/crates/tauri/Cargo.toml:87,91`, `tauri-plugins-workspace/plugins/*/Cargo.toml`) | (a) 이 crate들을 저수준 계층으로 허용 (b) TAO·WRY가 이미 쓰는 `objc2-app-kit` 등 바인딩 crate로 akan-native cdylib에 직접 구현 (새 crate 없이 feature만 추가) | **결정: (b).** 새 crate 없이 TAO·WRY가 이미 쓰는 objc2·objc2-app-kit·objc2-foundation(·block2)에 feature만 추가한다. 그 밖의 Apple 프레임워크(UserNotifications, Security, LocalAuthentication, CoreLocation, AVFoundation)는 새 `objc2-*` crate 대신 objc2 런타임(`msg_send!`) + 프레임워크 링크로 부른다. 호출이 많아지면 다시 본다 |
 
