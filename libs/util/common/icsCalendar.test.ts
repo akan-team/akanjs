@@ -4,7 +4,7 @@ import { IcsCalendar, type IcsEvent } from "./icsCalendar";
 const at = (iso: string) => new Date(iso);
 const octetsOf = (text: string) => new TextEncoder().encode(text).length;
 const eventOf = (patch: Partial<IcsEvent> = {}): IcsEvent => ({
-  uid: "series-1@akan.office",
+  uid: "series-1@shop.example",
   sequence: 0,
   stampAt: at("2026-11-10T00:00:00Z"),
   summary: "Weekly sync",
@@ -52,7 +52,7 @@ describe("IcsCalendar", () => {
     expect(lines).toContain("DTSTART;TZID=Asia/Seoul:20261201T100000");
     expect(lines).toContain("DTEND;TZID=Asia/Seoul:20261201T110000");
     expect(lines).toContain("DTSTAMP:20261110T000000Z");
-    expect(lines).toContain("UID:series-1@akan.office");
+    expect(lines).toContain("UID:series-1@shop.example");
     expect(lines).toContain("SEQUENCE:0");
     expect(lines).toContain("STATUS:CONFIRMED");
     expect(lines).toContain("TZID:Asia/Seoul");
@@ -99,7 +99,7 @@ describe("IcsCalendar", () => {
         recurrenceId: { originalStartAt: at("2026-12-08T01:00:00Z"), allDay: false, timeZone: "Asia/Seoul" },
       }),
     );
-    expect(lines).toContain("UID:series-1@akan.office");
+    expect(lines).toContain("UID:series-1@shop.example");
     expect(lines).toContain("RECURRENCE-ID;TZID=Asia/Seoul:20261208T100000");
     expect(lines).toContain("DTSTART;TZID=Asia/Seoul:20261208T120000");
     expect(lines.some((line) => line.startsWith("RRULE"))).toBe(false);
