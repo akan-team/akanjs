@@ -57,7 +57,7 @@ describe.skipIf(!enabled)("passkeys in a browser", () => {
     const laptop = await browser.addDevice();
     await add();
     expect(await signin()).toBe(member.id);
-    await member.fetch.removePasskey(onPhone.id);
+    await member.fetch.removePasskeyOfSelf(onPhone.id, null);
     await browser.takeAway(laptop);
 
     const found = await browser.addDevice();

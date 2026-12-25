@@ -1,7 +1,7 @@
 "use client";
 import { fetch, msg, Passkey, st, usePage } from "@libs/shared/client";
 import { buttonRecipe } from "@libs/util/ui";
-import { Input, Loading, Modal, Model } from "akanjs/ui";
+import { Button, Input, Loading, Modal, Model } from "akanjs/ui";
 import { usePasskey } from "akanjs/webkit";
 import { useEffect, useState } from "react";
 import { BiEdit, BiKey, BiTrash } from "react-icons/bi";
@@ -19,7 +19,19 @@ export const Add = ({ className }: AddProps) => {
     if (passkeyAdding && !passkeyPrompt) void st.do.startPasskey();
   }, [passkeyAdding, !passkeyPrompt]);
   if (!isSupported) return null;
-  const { ticket, options, asks } = passkeyPrompt ?? {};
+  const { ticket, asks } = passkeyPrompt ?? {};
+  const createOnDevice = async () => {
+    await st.do.renewPasskeyPrompt();
+    const { ticket, options } = st.get().passkeyPrompt ?? {};
+    if (!ticket) return;
+    const answer = await create(options as PublicKeyCredentialCreationOptionsJSON).catch(
+      ({ code }: { code?: string }) => {
+        msg.error(code === "passkeyHeldHere" ? "passkey.heldHere" : "passkey.failed");
+        return null;
+      },
+    );
+    if (answer) await st.do.addPasskey(ticket, answer);
+  };
   return (
     <>
       <button
@@ -33,7 +45,7 @@ export const Add = ({ className }: AddProps) => {
         <BiKey aria-hidden /> {l("passkey.add")}
       </button>
       <Modal title={l("passkey.add")} open={passkeyAdding} onCancel={() => st.do.setPasskeyAdding(false)}>
-        {asks === "password" ? <AskPassword /> : null}
+        {asks === "password" ? <AskPassword onSubmit={(password) => st.do.startPasskey(password)} /> : null}
         {asks === "signin" ? <p className="py-4">{l("passkey.askSignin")}</p> : null}
         {!passkeyPrompt ? <Loading.Area /> : null}
         {ticket ? (
@@ -43,16 +55,9 @@ export const Add = ({ className }: AddProps) => {
               type="button"
               className={buttonRecipe({ variant: "primary" }, "w-full")}
               disabled={isCreating}
-              onClick={async () => {
+              onClick={() => {
                 setIsCreating(true);
-                const answer = await create(options as PublicKeyCredentialCreationOptionsJSON).catch(
-                  ({ code }: { code?: string }) => {
-                    msg.error(code === "passkeyHeldHere" ? "passkey.heldHere" : "passkey.failed");
-                    return null;
-                  },
-                );
-                setIsCreating(false);
-                if (answer) await st.do.addPasskey(ticket, answer);
+                void createOnDevice().finally(() => setIsCreating(false));
               }}
             >
               {l("passkey.create")}
@@ -64,7 +69,10 @@ export const Add = ({ className }: AddProps) => {
   );
 };
 
-const AskPassword = () => {
+interface AskPasswordProps {
+  onSubmit: (password: string) => Promise<void>;
+}
+const AskPassword = ({ onSubmit }: AskPasswordProps) => {
   const { l } = usePage();
   const [password, setPassword] = useState("");
   return (
@@ -74,7 +82,7 @@ const AskPassword = () => {
       method="post"
       onSubmit={(event) => {
         event.preventDefault();
-        if (password) void st.do.startPasskey(password);
+        if (password) void onSubmit(password);
       }}
     >
       <p>{l("passkey.askPassword")}</p>
@@ -121,12 +129,45 @@ export const Rename = ({ passkeyId }: RenameProps) => {
   );
 };
 
+interface RemoveOwnProps {
+  passkeyId: string;
+  name: string;
+}
+export const RemoveOwn = ({ passkeyId, name }: RemoveOwnProps) => {
+  const { l } = usePage();
+  const passkeyRemoving = st.use.passkeyRemoving();
+  const asks = st.use.passkeyRemovalAsks();
+  return (
+    <>
+      <RemoveButton
+        onClick={() => {
+          st.do.setPasskeyRemovalAsks(null);
+          st.do.setPasskeyRemoving(passkeyId);
+        }}
+      />
+      <Modal
+        title={l("base.removeModel", { model: l("passkey.modelName") })}
+        open={passkeyRemoving === passkeyId}
+        onCancel={() => st.do.setPasskeyRemoving(null)}
+      >
+        <RemoveDesc name={name} />
+        {asks === "password" ? <AskPassword onSubmit={(password) => st.do.removePasskeyOfSelf(password)} /> : null}
+        {asks === "signin" ? <p className="py-4">{l("passkey.askSignin")}</p> : null}
+        {!asks ? (
+          <Button variant="destructive" className="w-full" onClick={() => st.do.removePasskeyOfSelf()}>
+            {l("base.removeModel", { model: l("passkey.modelName") })}
+          </Button>
+        ) : null}
+      </Modal>
+    </>
+  );
+};
+
 interface RemoveProps {
   passkeyId: string;
   name: string;
 }
 export const Remove = ({ passkeyId, name }: RemoveProps) => {
-  const { l } = usePage();
   return (
     <Model.Remove
       className="contents"
@@ -134,20 +175,39 @@ export const Remove = ({ passkeyId, name }: RemoveProps) => {
       modelId={passkeyId}
       name={name}
       irreversible
-      description={
-        <div className="flex flex-col gap-2 py-4">
-          <div className="font-medium">{name}</div>
-          <p>{l("passkey.removeDesc")}</p>
-        </div>
-      }
+      description={<RemoveDesc name={name} />}
     >
-      <button
-        type="button"
-        className={buttonRecipe({ variant: "ghost", size: "sm", shape: "square" }, "text-destructive")}
-        aria-label={l("base.remove")}
-      >
-        <BiTrash aria-hidden />
-      </button>
+      <RemoveButton />
     </Model.Remove>
+  );
+};
+
+interface RemoveDescProps {
+  name: string;
+}
+const RemoveDesc = ({ name }: RemoveDescProps) => {
+  const { l } = usePage();
+  return (
+    <div className="flex flex-col gap-2 py-4">
+      <div className="font-medium">{name}</div>
+      <p>{l("passkey.removeDesc")}</p>
+    </div>
+  );
+};
+
+interface RemoveButtonProps {
+  onClick?: () => void;
+}
+const RemoveButton = ({ onClick }: RemoveButtonProps) => {
+  const { l } = usePage();
+  return (
+    <button
+      type="button"
+      className={buttonRecipe({ variant: "ghost", size: "sm", shape: "square" }, "text-destructive")}
+      aria-label={l("base.remove")}
+      onClick={onClick}
+    >
+      <BiTrash aria-hidden />
+    </button>
   );
 };

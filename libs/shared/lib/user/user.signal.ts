@@ -422,21 +422,21 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     .param("userId", ID)
     .body("accountId", String)
     .exec(async function (userId, accountId) {
-      await this.userService.setAccountId(userId, accountId);
+      await this.signService.setAccountIdByAdmin(userId, accountId);
       return true;
     }),
   setPasswordByAdmin: mutation(Boolean, { guards: [Admin, Person], mcp: false })
     .param("userId", ID)
     .body("password", String)
     .exec(async function (userId, password) {
-      await this.userService.setPassword(userId, password);
+      await this.signService.setPasswordByAdmin(userId, password);
       return true;
     }),
   setPhoneByAdmin: mutation(Boolean, { guards: [Admin, Person], mcp: false })
     .param("userId", ID)
     .body("phone", String)
     .exec(async function (userId, phone) {
-      await this.userService.setPhone(userId, phone);
+      await this.signService.setPhoneByAdmin(userId, phone);
       return true;
     }),
   // Mints a token for someone else, so on an agent shelf it is a way around every other guard in the catalogue:

@@ -24,16 +24,31 @@ Your other ways of signing in still work. If you did not remove it, sign in and 
     };
   }
 
-  static keptAfterReset(names: string[], host: string): PasskeyMailText {
-    const list = names.map((name) => `- ${name}`).join("\n");
+  static removedByMove(names: string[], host: string): PasskeyMailText {
     return {
-      subject: `[${host}] Your password was reset, your passkeys still sign in`,
-      text: `The password of your ${host} account was reset. These passkeys still sign in. ${host} 비밀번호가 재설정되었습니다. 아래 패스키로는 계속 로그인할 수 있습니다.
+      subject: `[${host}] Your passkeys were removed`,
+      text: `An administrator changed the email address or phone number of your ${host} account, so these passkeys no longer sign in. 관리자가 ${host} 계정의 이메일이나 전화번호를 바꿔서 아래 패스키로는 더 이상 로그인할 수 없습니다.
 
-${list}
+${PasskeyMail.#listOf(names)}
+
+You can add them again in your account settings. If you did not ask for the change, contact support. 계정 설정에서 다시 추가할 수 있습니다. 요청한 적이 없다면 고객센터에 문의해주세요.
+`,
+    };
+  }
+
+  static keptAfterNewPassword(names: string[], host: string): PasskeyMailText {
+    return {
+      subject: `[${host}] Your password was changed, your passkeys still sign in`,
+      text: `The password of your ${host} account was changed. These passkeys still sign in. ${host} 비밀번호가 변경되었습니다. 아래 패스키로는 계속 로그인할 수 있습니다.
+
+${PasskeyMail.#listOf(names)}
 
 Remove any you do not recognize in your account settings. 모르는 패스키가 있다면 계정 설정에서 삭제해주세요.
 `,
     };
+  }
+
+  static #listOf(names: string[]) {
+    return names.map((name) => `- ${name}`).join("\n");
   }
 }

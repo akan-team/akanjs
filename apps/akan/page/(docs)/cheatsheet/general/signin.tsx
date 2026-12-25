@@ -321,19 +321,29 @@ export default page()
       },
       {
         lead: l.trans({
-          en: "A password reset removes no passkey.",
-          ko: "비밀번호를 재설정해도 패스키는 남습니다.",
+          en: "A new password removes no passkey.",
+          ko: "비밀번호를 바꿔도 패스키는 남습니다.",
         }),
         body: l.trans({
-          en: "The member gets a mail that names those still signing in. Adding or removing one sends a mail as well.",
-          ko: "아직 로그인할 수 있는 패스키를 메일로 알려 줍니다. 패스키를 추가하거나 삭제할 때도 메일을 보냅니다.",
+          en: "Whoever sets it, the member gets a mail that names those still signing in. Adding or removing one sends a mail as well. An account made by a provider keeps its passkeys even when the account there is closed.",
+          ko: "누가 바꾸든, 아직 로그인할 수 있는 패스키를 회원에게 메일로 알려 줍니다. 패스키를 추가하거나 삭제할 때도 메일을 보냅니다. 소셜 로그인으로 만든 계정은 그쪽 계정을 닫아도 패스키가 남습니다.",
         }),
       },
       {
         lead: l.trans({ en: "An administrator sees and removes them.", ko: "관리자는 보고 삭제할 수 있습니다." }),
         body: l.trans({
-          en: "`Passkey.Zone.List` with `fetch.initPasskeyInUser(userId)` lists a member's passkeys in the console. An administrator cannot add one or sign in with one.",
-          ko: "콘솔에서는 `Passkey.Zone.List`와 `fetch.initPasskeyInUser(userId)`로 회원의 패스키를 봅니다. 관리자가 대신 추가하거나 그 패스키로 로그인할 수는 없습니다.",
+          en: "`Passkey.Zone.List` with `fetch.initPasskeyInUser(userId)` lists a member's passkeys in the console; look there after setting a new password for somebody. An administrator cannot add one or sign in with one.",
+          ko: "콘솔에서는 `Passkey.Zone.List`와 `fetch.initPasskeyInUser(userId)`로 회원의 패스키를 봅니다. 회원의 비밀번호를 대신 바꿨다면 이 목록도 확인하세요. 관리자가 대신 추가하거나 그 패스키로 로그인할 수는 없습니다.",
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "Moving an account removes them.",
+          ko: "계정을 옮기면 패스키가 삭제됩니다.",
+        }),
+        body: l.trans({
+          en: "When an administrator changes the address or phone number an account has, its passkeys go, since the account may be another person's now. The console says so first, and the address confirmed before gets a mail.",
+          ko: "관리자가 계정의 이메일이나 전화번호를 바꾸면 계정 주인이 달라질 수 있으므로 패스키를 모두 삭제합니다. 콘솔이 저장 전에 알려 주고, 이전에 인증된 이메일로도 메일을 보냅니다.",
         }),
       },
       {
@@ -765,8 +775,8 @@ export default page().render(() => <Console />);`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "A passkey signs a member in with a fingerprint, a face or the screen lock. It is made for one domain, `rpId`, and works on its subdomains too. Choose it once: after a change no passkey made before works.",
-                  ko: "패스키는 지문, 얼굴, 화면 잠금으로 회원을 로그인시킵니다. 도메인 하나(`rpId`)에 묶이고 그 하위 도메인에서도 쓸 수 있습니다. 나중에 바꾸면 이미 만든 패스키를 모두 못 쓰게 되니 처음에 정해 두세요.",
+                  en: "A passkey signs a member in with a fingerprint, a face or the screen lock. It is made for one domain, `rpId`, and works on its subdomains too. Write the domain alone, without `https://` or a port. Choose it once: after a change no passkey made before works.",
+                  ko: "패스키는 지문, 얼굴, 화면 잠금으로 회원을 로그인시킵니다. 도메인 하나(`rpId`)에 묶이고 그 하위 도메인에서도 쓸 수 있습니다. `https://`나 포트 없이 도메인만 적습니다. 나중에 바꾸면 이미 만든 패스키를 모두 못 쓰게 되니 처음에 정해 두세요.",
                 })}
               </Docs.CodeText>
             </div>
@@ -811,8 +821,8 @@ export default page()
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Members add, rename and remove theirs on a page of the account. Adding asks for the password again when the sign-in is more than ten minutes old:",
-                  ko: "회원은 계정 페이지에서 패스키를 추가하고, 이름을 바꾸고, 삭제합니다. 로그인한 지 10분이 지났으면 추가할 때 비밀번호를 다시 묻습니다:",
+                  en: "Members add, rename and remove theirs on a page of the account. Adding and removing ask for the password again when the sign-in is more than ten minutes old:",
+                  ko: "회원은 계정 페이지에서 패스키를 추가하고, 이름을 바꾸고, 삭제합니다. 로그인한 지 10분이 지났으면 추가하거나 삭제할 때 비밀번호를 다시 묻습니다:",
                 })}
               </Docs.CodeText>
             </div>

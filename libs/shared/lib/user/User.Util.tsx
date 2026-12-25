@@ -93,6 +93,7 @@ interface AdminFieldProps {
   saved: string | null;
   isValid: (value: string) => boolean;
   onSave: (value: string) => Promise<void>;
+  note?: ReactNode;
   renderInput: (input: {
     value: string;
     disabled: boolean;
@@ -100,7 +101,7 @@ interface AdminFieldProps {
     onPressEnter: () => Promise<void>;
   }) => ReactNode;
 }
-const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: AdminFieldProps) => {
+const AdminField = ({ className, label, saved, isValid, onSave, note, renderInput }: AdminFieldProps) => {
   const [draft, setDraft] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const canSave = !isSaving && draft !== null && draft !== saved && isValid(draft);
@@ -115,7 +116,7 @@ const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: A
     }
   };
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <span className="w-24">{label}</span>
       {renderInput({
         value: draft ?? saved ?? "",
@@ -148,10 +149,21 @@ const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: A
           >
             <AiOutlineClose />
           </button>
+          {note}
         </>
       )}
     </div>
   );
+};
+
+const PasskeysRemovedNote = () => {
+  const { l } = usePage();
+  const userId = st.use.user()?.id;
+  const num = st.use.passkeyNumOfUser();
+  useEffect(() => {
+    if (userId) void st.do.countPasskeysOfUser(userId);
+  }, [userId]);
+  return num ? <p className="w-full text-sm text-warning">{l("passkey.removedByMove", { num })}</p> : null;
 };
 
 interface SetAccountIdByAdminProps {
@@ -168,7 +180,7 @@ export const SetAccountIdByAdmin = ({ className, accountId }: SetAccountIdByAdmi
     setChangedId(next);
   };
   st.tool("setAccountIdByAdmin", {
-    confirm: "Change the sign-in id of this account?",
+    confirm: "Change the sign-in id of this account? Replacing one it has removes the passkeys of its member.",
     guard: ({ accountId: next }) =>
       typeof next !== "string" || next.length < 4
         ? "An account id is at least four characters."
@@ -186,6 +198,7 @@ export const SetAccountIdByAdmin = ({ className, accountId }: SetAccountIdByAdmi
       saved={saved}
       isValid={isValid}
       onSave={save}
+      note={<PasskeysRemovedNote />}
       renderInput={(input) => (
         <Input
           {...input}
@@ -238,7 +251,8 @@ export const SetPhoneByAdmin = ({ className, phone }: SetPhoneByAdminProps) => {
     setChangedPhone(next);
   };
   st.tool("setPhoneByAdmin", {
-    confirm: "Change the verified phone number of this account?",
+    confirm:
+      "Change the verified phone number of this account? Replacing one it has removes the passkeys of its member.",
     guard: ({ phone: next }) =>
       typeof next !== "string" || !isPhoneNumber(formatPhone(next))
         ? "That is not a phone number this account can verify with."
@@ -254,6 +268,7 @@ export const SetPhoneByAdmin = ({ className, phone }: SetPhoneByAdminProps) => {
       saved={changedPhone ?? phone}
       isValid={isPhoneNumber}
       onSave={save}
+      note={<PasskeysRemovedNote />}
       renderInput={({ onChange, ...input }) => (
         <Input
           {...input}

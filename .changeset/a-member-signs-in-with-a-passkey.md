@@ -6,12 +6,15 @@
 In `libs/shared`, a member can sign in with a passkey: a fingerprint, a face or the screen lock instead of the password.
 
 - It is off until the app names its domain: `security: { …, passkey: { rpId: "example.com" } }` in the server env. Choose
-  it once, since a passkey works for that domain alone.
+  it once, since a passkey works for that domain alone. A server given an address, a port or an IP there does not start.
 - Put `<Passkey.Zone.Signin redirect="/me" />` under the sign-in form and `<Passkey.Zone.Self init={…} />` on a page of
   the account. The form's first field also offers the device's passkeys by itself.
 - Nobody is locked out by a lost device. Only an account with an account id or a phone number adds a passkey, and its
   other ways in stay as they are. An administrator can see and remove a member's passkeys, not add or use one.
-- Adding and removing a passkey sends a mail. A password reset removes none, and says in a mail which still sign in.
+- Adding and removing a passkey asks for a sign-in of the last ten minutes or the password, and sends a mail to the
+  member's confirmed address. A new password removes none, whoever sets it, and a mail says which still sign in.
+- An administrator who changes the address or phone number an account has removes its passkeys, and the console says so
+  before it is saved: the account may be another person's from then on.
 - Browsers only: an iOS, Android or desktop app shows nothing of it yet.
 
 Taking the new `libs/shared` adds the package `@simplewebauthn/server` and a table `passkey`, which stays empty while

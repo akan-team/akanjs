@@ -43,11 +43,14 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
       subjectId: passkey.user,
       passkeyId: passkey.id,
     });
-    await this.afterCommit(() => this.mail(passkey.user, PasskeyMail.removed(passkey.name, this.host)));
+    await this.afterCommit(() => this.mailVerified(passkey.user, PasskeyMail.removed(passkey.name, this.host)));
     return passkey;
   }
   async isHeldBy(passkeyId: string, userId: string) {
     return !!(await this.passkeyModel.Passkey.exists({ id: passkeyId, user: userId }));
+  }
+  async isOwnSignin(userId: string, account: Account) {
+    return !!(await this.findOwnSession(userId, account));
   }
   async startAdding(userId: string, account: Account, password: string | null = null, ip: string | null = null) {
     const session = await this.getOwnSession(userId, account);
@@ -62,12 +65,13 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
       passkeys: await this.passkeyModel.listStored(userId),
     });
     const { challenge } = options;
-    const ticket = await this.passkeyModel.openAttempt({ act: "add", challenge, userId });
+    const ticket = await this.passkeyModel.openAttempt({ act: "add", challenge, sessionId: session.id });
     return new cnst.PasskeyPrompt().set({ ticket, options });
   }
   async add(userId: string, account: Account, ticket: string, answer: unknown) {
     const attempt = await this.passkeyModel.takeAttempt(ticket);
-    if (attempt?.act !== "add" || attempt.userId !== userId) throw new Err("passkey.error.attemptEnded");
+    const session = await this.getOwnSession(userId, account);
+    if (attempt?.act !== "add" || attempt.sessionId !== session.id) throw new Err("passkey.error.attemptEnded");
     await this.getAddable(userId);
     const { challenge } = attempt;
     const credential = await PasskeyVerifier.verifyCreation(answer, { challenge, hosts: this.hosts });
@@ -77,14 +81,28 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     const name = PasskeyService.nameOf([browser, os].filter(Boolean).join(", ") || "Passkey");
     const passkey = await this.createPasskey({ ...credential, name, user: userId });
     emitSecuritySignal({ kind: "passkeyAdded", subject: "user", subjectId: userId, passkeyId: passkey.id });
-    await this.afterCommit(() => this.mail(userId, PasskeyMail.added(passkey.name, this.host)));
+    await this.afterCommit(() => this.mailVerified(userId, PasskeyMail.added(passkey.name, this.host)));
     return passkey;
+  }
+  //? Security: a session left open could otherwise take every passkey away and lock its owner out of them.
+  async removeOwn(
+    userId: string,
+    account: Account,
+    passkeyId: string,
+    password: string | null = null,
+    ip: string | null = null,
+  ) {
+    const session = await this.getOwnSession(userId, account);
+    const asks = await this.findMissingProof(userId, session, password, ip);
+    if (asks) return new cnst.PasskeyPrompt().set({ asks });
+    await this.removePasskey(passkeyId);
+    return new cnst.PasskeyPrompt();
   }
   async startSignin() {
     if (!PasskeyVerifier.isOn) return null;
     const options = await PasskeyVerifier.signinOptions();
     const { challenge } = options;
-    const ticket = await this.passkeyModel.openAttempt({ act: "signin", challenge, userId: null });
+    const ticket = await this.passkeyModel.openAttempt({ act: "signin", challenge, sessionId: null });
     return new cnst.PasskeyPrompt().set({ ticket, options });
   }
   //? A removed passkey, a wrong answer and one made for another site all read the same to the caller.
@@ -95,7 +113,8 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     const { challenge } = attempt;
     const stored = await this.passkeyModel.findStored(PasskeyVerifier.credentialIdOf(answer));
     const use = stored && (await PasskeyVerifier.verifySignin(answer, stored, { challenge, hosts: this.hosts }));
-    if (!stored || !use) throw new Err("passkey.error.notAccepted");
+    const holder = use && (await this.userModel.User.findById(stored.user));
+    if (!stored || !use || !holder) throw new Err("passkey.error.notAccepted");
     if (!(await this.passkeyModel.recordUse(stored.id, use.counter, use.backedUp))) {
       emitSecuritySignal({
         kind: "passkeyCounter",
@@ -105,20 +124,33 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
       });
       throw new Err("passkey.error.notAccepted");
     }
-    const user = await this.userService._assertSignable(await this.userService.getUser(stored.user));
+    const user = await this.userService._assertSignable(holder);
     return await this.userService._issueUserToken(user, account);
   }
   //? Whoever read the mailbox once may have left a passkey, so the owner is told which ones a new password did not end.
-  async mailKeptAfterReset(userId: string) {
-    const passkeys = await this.listOfUser(userId);
+  mailKeptAfterNewPassword(userId: string, usedAddress: string | null = null) {
+    if (!PasskeyVerifier.isOn) return;
+    this.mail(userId, async () => {
+      const names = (await this.listOfUser(userId)).map(({ name }) => name);
+      if (!names.length) return null;
+      const [verified = null] = await this.userService.listVerifiedEmails(userId);
+      return { ...PasskeyMail.keptAfterNewPassword(names, this.host), to: [usedAddress, verified] };
+    });
+  }
+  //? Security: the account may be another person's from here on, and whoever held it before could still sign in.
+  async removeWithMove(userId: string, move: () => Promise<void>) {
+    const [verified = null] = await this.userService.listVerifiedEmails(userId);
+    const passkeys = await this.transaction(async () => {
+      await move();
+      const held = await this.listOfUser(userId);
+      await this.removeOfUser(userId);
+      return held;
+    });
     if (!passkeys.length) return;
-    this.mail(
-      userId,
-      PasskeyMail.keptAfterReset(
-        passkeys.map(({ name }) => name),
-        this.host,
-      ),
-    );
+    for (const { id } of passkeys)
+      emitSecuritySignal({ kind: "passkeyRemoved", subject: "user", subjectId: userId, passkeyId: id });
+    const names = passkeys.map(({ name }) => name);
+    this.mail(userId, async () => ({ ...PasskeyMail.removedByMove(names, this.host), to: [verified] }));
   }
   private static nameOf(name: string) {
     const oneLine = name.replace(/\s+/g, " ").trim().slice(0, 40).trim();
@@ -126,10 +158,14 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     return oneLine;
   }
   //? Security: an administrator signed in as the member could otherwise leave a key behind that outlives the visit.
-  private async getOwnSession(userId: string, account: Account<AuthTokenMeta>) {
+  private async findOwnSession(userId: string, account: Account<AuthTokenMeta>) {
     const sessionId = account.selfSid ?? account.sid;
     const session = (await this.userService.listSigninSessions(userId)).find(({ id }) => id === sessionId);
-    if (!session || session.kind === "signinAs") throw new Err("passkey.error.notOwnSession");
+    return session?.kind === "signinAs" ? null : (session ?? null);
+  }
+  private async getOwnSession(userId: string, account: Account) {
+    const session = await this.findOwnSession(userId, account);
+    if (!session) throw new Err("passkey.error.notOwnSession");
     return session;
   }
   private async getAddable(userId: string) {
@@ -165,12 +201,16 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     await challenge.clearSigninFailures(signinTry);
     return null;
   }
-  private mail(userId: string, mail: PasskeyMailText) {
+  private mailVerified(userId: string, mail: PasskeyMailText) {
+    this.mail(userId, async () => ({ ...mail, to: (await this.userService.listVerifiedEmails(userId)).slice(0, 1) }));
+  }
+  private mail(userId: string, write: () => Promise<(PasskeyMailText & { to: (string | null)[] }) | null>) {
     if (!this.emailApi.configured) return;
     const send = async () => {
-      const [to] = await this.userService.listVerifiedEmails(userId);
-      if (to && !(await this.emailApi.sendMail({ to, ...mail })))
-        this.logger.warn(`A passkey mail to user ${userId} was not confirmed by the mail server`);
+      const { to: addresses = [], ...mail } = (await write()) ?? {};
+      for (const to of new Set(addresses))
+        if (to && !(await this.emailApi.sendMail({ to, ...mail })))
+          this.logger.warn(`A passkey mail to user ${userId} was not confirmed by the mail server`);
     };
     void send().catch((error: unknown) =>
       this.logger.warn(`A passkey mail to user ${userId} failed: ${String(error)}`),
