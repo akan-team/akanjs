@@ -7,6 +7,7 @@ import {
   notaryLogIssues,
   notarytoolAuth,
   parseSubmission,
+  pickInstallerIdentity,
   RUNTIME_ENTITLEMENTS,
 } from "../src/lib/macossigning.ts";
 import { SigningError } from "../src/lib/prepare.ts";
@@ -75,6 +76,18 @@ describe("macOS distribution signing", () => {
     ]);
   });
 
+  test("a .pkg takes the installer certificate a file holds or the env names, and never the app's", () => {
+    const installer = { hash: "C".repeat(40), name: "Developer ID Installer: Example Co (ABCDE12345)" };
+    const own = { hash: "D".repeat(40), name: "Test installer" };
+    const certificate = { path: "/both.p12", password: "" };
+    expect(pickInstallerIdentity({ certificate }, [developerId], [own, installer])).toBe(installer);
+    expect(pickInstallerIdentity({ certificate }, [], [own])).toBe(own);
+    expect(pickInstallerIdentity({ identity: installer.name }, [developerId], [own, installer])).toBe(installer);
+    expect(() => pickInstallerIdentity({ certificate }, [developerId], [])).toThrow("/both.p12 holds no certificate");
+    for (const identity of [developerId.name, developerId.hash.toLowerCase()])
+      expect(() => pickInstallerIdentity({ identity }, [developerId], [installer])).toThrow("signs apps");
+  });
+
   test("notarytool authenticates with an API key or a keychain profile, and refuses neither", () => {
     expect(notarytoolAuth({ key: "/AuthKey_X.p8", keyId: "X", issuer: "I" })).toEqual([
       "--key",
@@ -127,7 +140,13 @@ describe("macOS distribution signing", () => {
     expect(
       macosDistributionFromEnv({ AKAN_NATIVE_MACOS_IDENTITY: developerId.name, AKAN_NATIVE_MACOS_NOTARY_PROFILE: "p" }),
     ).toEqual({ signing: { identity: developerId.name }, notarize: { profile: "p" } });
+    expect(macosDistributionFromEnv({ AKAN_NATIVE_MACOS_INSTALLER_IDENTITY: "Developer ID Installer: x" })).toEqual({
+      pkgSigning: { identity: "Developer ID Installer: x" },
+    });
     expect(() => macosDistributionFromEnv({ AKAN_NATIVE_MACOS_CERTIFICATE: "/cert.p12" })).toThrow(/PASSWORD/);
+    expect(() => macosDistributionFromEnv({ AKAN_NATIVE_MACOS_INSTALLER_CERTIFICATE: "/i.p12" })).toThrow(
+      /INSTALLER_CERTIFICATE_PASSWORD/,
+    );
     expect(() => macosDistributionFromEnv({ AKAN_NATIVE_MACOS_NOTARY_KEY: "/k.p8" })).toThrow(/KEY_ID/);
   });
 });

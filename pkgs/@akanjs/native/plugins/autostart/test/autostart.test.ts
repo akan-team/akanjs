@@ -73,6 +73,23 @@ describe("autostart plugin", () => {
     );
   });
 
+  test("Windows: an app from an .msix switches the startup task its manifest declares", async () => {
+    const byPolicy = { reason: "other" as const, code: 3, domain: "StartupTask", message: "a policy" };
+    const answers: Record<string, unknown> = {
+      "autostart.status": { status: "notRegistered", error: byPolicy },
+      "autostart.enable": { status: "notRegistered", error: byPolicy },
+    };
+    const host = fakeHost(createDesktopAutostart("win32"), (op) => answers[op], "msix");
+    expect(await host.call("isEnabled")).toMatchObject({ ok: true, result: { enabled: false } });
+    expect(host.shell[0]?.args).toMatchObject({ id: "dev.test", task: "AkanNativeAutostart" });
+    const refused = await host.call("enable");
+    expect(refused).toMatchObject({ ok: false });
+    expect(JSON.stringify(refused)).toContain("a policy");
+    const installed = fakeHost(createDesktopAutostart("win32"), () => ({ status: "enabled" }));
+    await installed.call("isEnabled");
+    expect(installed.shell[0]?.args).not.toHaveProperty("task");
+  });
+
   test("enable and disable resolve when the app ends up where it was asked to be", async () => {
     const answers: Record<string, unknown> = {
       "autostart.enable": { status: "enabled", error: err("alreadyRegistered", 12) },

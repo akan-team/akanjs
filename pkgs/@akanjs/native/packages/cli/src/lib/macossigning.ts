@@ -3,6 +3,7 @@
 // A downloaded app carries the quarantine attribute, and Gatekeeper opens it only when it is signed
 // with a Developer ID Application certificate, with the hardened runtime and a secure timestamp on
 // every Mach-O file, and notarized by Apple. The ticket is stapled so a first launch works offline.
+// A .pkg takes a certificate of its own, a Developer ID Installer (platforms/macos-pkg.ts).
 // Only Apple's command line tools: security, codesign, notarytool, stapler, hdiutil, ditto, spctl.
 
 import { randomBytes } from "node:crypto";
@@ -13,7 +14,7 @@ import { exec, execOrThrow } from "./exec.ts";
 import { CliError, dim, log } from "./log.ts";
 import { type PlistValue, toPlist } from "./plist.ts";
 import { SigningError } from "./prepare.ts";
-import { pickIdentity, validIdentities } from "./signing.ts";
+import { pickIdentity, type SigningIdentity, validIdentities } from "./signing.ts";
 
 export interface MacosSigning {
   /** A certificate name ("Developer ID Application: Name (TEAMID)") or its SHA-1, in a keychain already. */
@@ -38,6 +39,10 @@ export interface MacosBuild {
   notarize?: MacosNotarization;
   /** A .dmg beside the app, with an Applications link; signed and notarized as the app is. */
   dmg?: boolean;
+  /** A .pkg beside the app, which device management installs into /Applications (platforms/macos-pkg.ts). */
+  pkg?: boolean;
+  /** Who signs the .pkg: a Developer ID Installer certificate. The one of `signing` signs apps only. */
+  pkgSigning?: MacosSigning;
 }
 
 export type MacosSignature = "adhoc" | "identity" | "development" | "distribution";
@@ -111,6 +116,59 @@ export async function withMacosIdentity<T>(
     const picked = pickIdentity(await validIdentities(), { wanted: signing.identity });
     return fn({ sign: picked.hash, name: picked.name, ...identityKind(picked.name) });
   }
+  const { identity, certificate } = signing;
+  return withCertificate(certificate, async (keychain) => {
+    const identities = await validIdentities(keychain);
+    const picked = identity
+      ? pickIdentity(identities, { wanted: identity })
+      : (identities.find((i) => identityKind(i.name).kind === "distribution") ?? identities[0]);
+    if (!picked) throw new SigningError(`${certificate.path} holds no valid code-signing identity`);
+    return fn({ sign: picked.hash, name: picked.name, keychain, ...identityKind(picked.name) });
+  });
+}
+
+/** Runs `fn` with the identity `signing` names for a .pkg. codesign refuses such a certificate, and productbuild an app's. */
+export async function withInstallerIdentity<T>(
+  signing: MacosSigning,
+  fn: (identity: ResolvedMacosIdentity) => Promise<T>,
+): Promise<T> {
+  const resolve = async (keychain?: string): Promise<ResolvedMacosIdentity> => {
+    const apps = await validIdentities(keychain);
+    const installers = (await validIdentities(keychain, "basic")).filter(
+      (i) => !apps.some((app) => app.hash === i.hash),
+    );
+    const picked = pickInstallerIdentity(signing, apps, installers);
+    const kind = isInstallerId(picked.name) ? "distribution" : "identity";
+    return { sign: picked.hash, name: picked.name, kind, ...(keychain ? { keychain } : {}) };
+  };
+  if (!signing.certificate) return fn(await resolve());
+  return withCertificate(signing.certificate, async (keychain) => fn(await resolve(keychain)));
+}
+
+const isInstallerId = (name: string) => name.startsWith("Developer ID Installer:");
+
+export function pickInstallerIdentity(
+  { identity, certificate }: MacosSigning,
+  apps: SigningIdentity[],
+  installers: SigningIdentity[],
+): SigningIdentity {
+  const wrong = apps.find((app) => identity && (app.name === identity || app.hash === identity.toUpperCase()));
+  if (wrong)
+    throw new SigningError(`"${wrong.name}" signs apps; a .pkg is signed with a Developer ID Installer certificate`);
+  if (identity) return pickIdentity(installers, { wanted: identity });
+  const picked = installers.find((i) => isInstallerId(i.name)) ?? installers[0];
+  if (!picked)
+    throw new SigningError(
+      `${certificate?.path ?? "the keychain"} holds no certificate that signs a .pkg (Developer ID Installer)`,
+    );
+  return picked;
+}
+
+/** Runs `fn` with a keychain that holds only `certificate`. */
+async function withCertificate<T>(
+  certificate: NonNullable<MacosSigning["certificate"]>,
+  fn: (keychain: string) => Promise<T>,
+): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), "akan-native-macos-signing-"));
   const keychain = join(dir, "signing.keychain-db");
   const password = randomBytes(24).toString("hex");
@@ -124,25 +182,22 @@ export async function withMacosIdentity<T>(
     await security(
       [
         "import",
-        signing.certificate.path,
+        certificate.path,
         "-k",
         keychain,
         "-P",
-        signing.certificate.password,
+        certificate.password,
         "-T",
         "/usr/bin/codesign",
+        "-T",
+        "/usr/bin/productbuild",
       ],
-      `the certificate ${signing.certificate.path} could not be imported (is the password right?)`,
+      `the certificate ${certificate.path} could not be imported (is the password right?)`,
     );
     //? Without it codesign asks for the keychain password in a dialog, which no CI answers.
     await security(["set-key-partition-list", "-S", "apple-tool:,apple:,codesign:", "-s", "-k", password, keychain]);
     await security(["list-keychains", "-d", "user", "-s", keychain, ...before]);
-    const identities = await validIdentities(keychain);
-    const picked = signing.identity
-      ? pickIdentity(identities, { wanted: signing.identity })
-      : (identities.find((i) => identityKind(i.name).kind === "distribution") ?? identities[0]);
-    if (!picked) throw new SigningError(`${signing.certificate.path} holds no valid code-signing identity`);
-    return await fn({ sign: picked.hash, name: picked.name, keychain, ...identityKind(picked.name) });
+    return await fn(keychain);
   } finally {
     await exec(["/usr/bin/security", "list-keychains", "-d", "user", "-s", ...before], { echo: false });
     await exec(["/usr/bin/security", "delete-keychain", keychain], { echo: false });
@@ -275,12 +330,12 @@ export async function zipForNotary(appPath: string, zip: string): Promise<void> 
 }
 
 /** A compressed disk image of the app beside a link to /Applications, the window people drag it into. */
-/** What Gatekeeper says of a notarized app or disk image, as a downloaded copy would be judged. */
-export async function assessGatekeeper(file: string, type: "execute" | "open"): Promise<void> {
+/** What Gatekeeper says of a notarized app, disk image or package, as a downloaded copy would be judged. */
+export async function assessGatekeeper(file: string, type: "execute" | "open" | "install"): Promise<void> {
   const args =
-    type === "execute"
-      ? ["spctl", "--assess", "--type", "execute", "-vv", file]
-      : ["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", "-vv", file];
+    type === "open"
+      ? ["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", "-vv", file]
+      : ["spctl", "--assess", "--type", type, "-vv", file];
   const result = await exec(args, { echo: false });
   if (result.code !== 0)
     throw new CliError(`Gatekeeper refuses ${basename(file)}: ${(result.stderr || result.stdout).trim()}`);
@@ -288,25 +343,15 @@ export async function assessGatekeeper(file: string, type: "execute" | "open"): 
 
 /**
  * Settings from the environment for the command line (the API takes them as options only):
- * AKAN_NATIVE_MACOS_IDENTITY, AKAN_NATIVE_MACOS_CERTIFICATE + _PASSWORD, and AKAN_NATIVE_MACOS_NOTARY_KEY +
- * _KEY_ID + _ISSUER or AKAN_NATIVE_MACOS_NOTARY_PROFILE.
+ * AKAN_NATIVE_MACOS_IDENTITY, AKAN_NATIVE_MACOS_CERTIFICATE + _PASSWORD, the same two of
+ * AKAN_NATIVE_MACOS_INSTALLER_* for a .pkg, and AKAN_NATIVE_MACOS_NOTARY_KEY + _KEY_ID + _ISSUER or
+ * AKAN_NATIVE_MACOS_NOTARY_PROFILE.
  */
 export function macosDistributionFromEnv(
   env: Record<string, string | undefined> = process.env,
-): Pick<MacosBuild, "signing" | "notarize"> {
-  const identity = env.AKAN_NATIVE_MACOS_IDENTITY?.trim();
-  const certificate = env.AKAN_NATIVE_MACOS_CERTIFICATE?.trim();
-  if (certificate && env.AKAN_NATIVE_MACOS_CERTIFICATE_PASSWORD === undefined)
-    throw new SigningError("AKAN_NATIVE_MACOS_CERTIFICATE is set without AKAN_NATIVE_MACOS_CERTIFICATE_PASSWORD");
-  const signing: MacosSigning | undefined =
-    identity || certificate
-      ? {
-          ...(identity ? { identity } : {}),
-          ...(certificate
-            ? { certificate: { path: certificate, password: env.AKAN_NATIVE_MACOS_CERTIFICATE_PASSWORD ?? "" } }
-            : {}),
-        }
-      : undefined;
+): Pick<MacosBuild, "signing" | "notarize" | "pkgSigning"> {
+  const signing = signingFromEnv(env, "AKAN_NATIVE_MACOS");
+  const pkgSigning = signingFromEnv(env, "AKAN_NATIVE_MACOS_INSTALLER");
   const profile = env.AKAN_NATIVE_MACOS_NOTARY_PROFILE?.trim();
   const key = env.AKAN_NATIVE_MACOS_NOTARY_KEY?.trim();
   const keyId = env.AKAN_NATIVE_MACOS_NOTARY_KEY_ID?.trim();
@@ -318,5 +363,18 @@ export function macosDistributionFromEnv(
     : key && keyId
       ? { key, keyId, ...(issuer ? { issuer } : {}) }
       : undefined;
-  return { ...(signing ? { signing } : {}), ...(notarize ? { notarize } : {}) };
+  return { ...(signing ? { signing } : {}), ...(pkgSigning ? { pkgSigning } : {}), ...(notarize ? { notarize } : {}) };
+}
+
+function signingFromEnv(env: Record<string, string | undefined>, prefix: string): MacosSigning | undefined {
+  const identity = env[`${prefix}_IDENTITY`]?.trim();
+  const path = env[`${prefix}_CERTIFICATE`]?.trim();
+  const password = env[`${prefix}_CERTIFICATE_PASSWORD`];
+  if (path && password === undefined)
+    throw new SigningError(`${prefix}_CERTIFICATE is set without ${prefix}_CERTIFICATE_PASSWORD`);
+  if (!identity && !path) return undefined;
+  return {
+    ...(identity ? { identity } : {}),
+    ...(path ? { certificate: { path, password: password ?? "" } } : {}),
+  };
 }

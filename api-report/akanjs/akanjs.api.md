@@ -117,6 +117,10 @@ export interface AkanNativeDesktopConfig {
     screenCapture?: "auto" | "picker";
     webview2?: "bootstrapper" | "standalone";
     publisher?: string;
+    msix?: {
+        identity: string;
+        publisher: string;
+    };
     entitlements?: Record<string, AkanNativeValue>;
     infoPlist?: Record<string, AkanNativeValue>;
     dmg?: AkanNativeDmgConfig;

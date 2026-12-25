@@ -11,7 +11,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.18.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`; 0.18.0: 앱의 언어 `app.locales`, 디버그 심볼 폴더 `BuildResult.symbols`, 프로파일 폴더 `IosSigning.provisioningProfiles`, 데비안 패키지 `linux.deb`, 앱 플러그인의 Android 라이브러리를 푸는 `lockLibraries`·`lockProblem`·`outsideLibraries`·`mavenProblems`, 플러그인과 라이브러리에 주는 값 `native.values`, `BundleInfo.libraries`, 공유 받기 `incoming.share`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
+| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.18.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`; 0.18.0: 앱의 언어 `app.locales`, 디버그 심볼 폴더 `BuildResult.symbols`, 프로파일 폴더 `IosSigning.provisioningProfiles`, 데비안 패키지 `linux.deb`, Mac 설치 패키지 `macos.pkg`·`macos.pkgSigning`, Windows 패키지 `windows.msix`, 앱 플러그인의 Android 라이브러리를 푸는 `lockLibraries`·`lockProblem`·`outsideLibraries`·`mavenProblems`, 플러그인과 라이브러리에 주는 값 `native.values`, `BundleInfo.libraries`, 공유 받기 `incoming.share`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
 | 로그 싱크 | 구현. 호출마다 AsyncLocalStorage로 분리한다. 동시 호출의 로그가 섞이지 않고, 이벤트에는 터미널 색이 없다. 자식 프로세스 출력(웹 빌드 등)은 `tool` 줄이다 |
 | `signal` | 구현. 실행 중인 도구를 죽이고 `CANCELLED`로 거절한다 |
 | `outDir`, `env`, `envFiles`, `resolveFrom`, `skipWebBuild` | 구현. 같은 `outDir`의 두 작업은 차례로 돈다(프로세스 안 잠금) |
@@ -70,7 +70,7 @@ interface TaskOptions {
 ### build — 개발·배포용 빌드
 
 ```ts
-function build(o: TaskOptions & { profile?: "debug" | "release"; ios?: IosBuild; windows?: { installer?: boolean; signing?: WindowsSigning }; macos?: MacosBuild; linux?: { appImage?: boolean; deb?: boolean }; arch?: "arm64" | "x64" }): Promise<BuildResult>;
+function build(o: TaskOptions & { profile?: "debug" | "release"; ios?: IosBuild; windows?: { installer?: boolean; msix?: boolean; signing?: WindowsSigning }; macos?: MacosBuild; linux?: { appImage?: boolean; deb?: boolean }; arch?: "arm64" | "x64" }): Promise<BuildResult>;
 
 interface BuildResult {
   platform: TaskOptions["platform"];
@@ -104,7 +104,7 @@ interface IosSigningResult {
 }
 
 interface Artifact {
-  /** app: macOS·iOS 번들, folder: Windows·Linux 앱 폴더, installer: Windows NSIS 설치 프로그램(windows.installer), macOS dmg(macos.dmg), Linux AppImage와 설치용 tar.gz(linux.appImage), Debian 패키지(linux.deb) */
+  /** app: macOS·iOS 번들, folder: Windows·Linux 앱 폴더, installer: Windows NSIS 설치 프로그램(windows.installer)과 .msix(windows.msix), macOS dmg(macos.dmg)와 .pkg(macos.pkg), Linux AppImage와 설치용 tar.gz(linux.appImage), Debian 패키지(linux.deb) */
   kind: "app" | "apk" | "aab" | "ipa" | "folder" | "web" | "installer";
   path: string;
   /** 누가 서명했는지: 서명하지 않음, adhoc(macOS dev), debug 키(Android), 개발(iOS 실기기, macOS Apple Development), 배포(macOS Developer ID) */
@@ -127,6 +127,10 @@ interface MacosBuild {
   notarize?: { key?: string; keyId?: string; issuer?: string; profile?: string };
   /** 앱 옆에 dmg(Applications 바로가기). 서명·공증·staple을 앱과 똑같이 한다 */
   dmg?: boolean;
+  /** 앱 옆에 .pkg. 기기 관리(MDM)가 /Applications에 설치한다 */
+  pkg?: boolean;
+  /** .pkg를 서명하는 Developer ID Installer 인증서. 앱을 서명하는 `signing`과 다른 인증서다 */
+  pkgSigning?: MacosSigning;
 }
 ```
 
@@ -137,8 +141,10 @@ interface MacosBuild {
 - release 빌드가 Developer ID로 서명되지 않았거나 공증되지 않았으면 경고한다. 내려받은 사본은 Gatekeeper가 막기 때문이다.
 - dmg 창은 설정 `desktop.dmg`(akanjs `native.desktop.dmg`)가 정한다(`lib/dmg.ts`). 툴바·사이드바·상태바 없이 아이콘 보기로 열리고, 배경 위에 앱과 Applications 아이콘을 둔다. 앱의 `AppIcon.icns`는 `.VolumeIcon.icns`가 되어 마운트된 디스크 아이콘이 된다. 설정이 없으면 660×400pt 창에 패키지 기본 배경(`native/macos/dmg/background.png`·`@2x`, 앱 (180, 170)에서 Applications (480, 170)으로 가는 화살표)을 쓴다. `background`(PNG 또는 TIFF, `false`면 배경 없음)·`background2x`(2배 픽셀, 둘을 `tiffutil`로 multi-resolution TIFF 하나로 묶는다)·`window`(제목 표시줄 아래 영역, pt. 기본 배경 크기, 위치 200, 120)·`iconSize`(128)·`textSize`(13)·`app`·`applications`(아이콘 중심, 창 왼쪽 위에서 pt)를 덮어쓸 수 있다.
 - Finder나 AppleScript는 쓰지 않는다. GUI 세션이 없는 CI에서도 되도록, UDRW 이미지를 마운트해 `.DS_Store`(`lib/dsStore.ts`, 배경은 alias v2 레코드 `lib/macAlias.ts`로 가리킨다)를 직접 쓰고, 보조 파일(`.background`, `.VolumeIcon.icns`, `.DS_Store`, `.fseventsd`)을 숨긴 뒤 UDZO로 바꾼다. 서명·공증·staple은 그 UDZO에 한다.
+- `pkg: true`(CLI `--package pkg`)면 앱 옆에 `<fileName>-<version>-<arch>.pkg`를 만든다(`platforms/macos-pkg.ts`). `pkgbuild --component`로 앱 하나짜리 패키지를 만들고, PackageInfo의 `relocate`를 비운 뒤 `productbuild --distribution`으로 감싼다. `relocate`가 남으면 설치 프로그램이 bundle id로 다른 폴더의 사본을 찾아 그것을 바꾸고 /Applications에는 아무것도 두지 않는다. `--root`는 쓰지 않는다. /Applications 자체의 권한이 패키지에 실리고, `CVS` 폴더와 `.DS_Store`가 빠져 앱 서명이 깨진다.
+- .pkg로 설치한 앱은 root 것이라 자신을 바꿀 수 없다. .deb처럼 패키지 안의 boot.json에만 `app.packagedAs: "pkg"`를 적고 `updates`는 서버에 묻지 않는다. 설치 프로그램은 켜져 있는 앱을 끝내지 않고 파일만 바꾸므로, `replacedBy`와 다시 시작 안내도 .deb와 같다. boot.json은 앱 서명 안에 있으므로 패키지에는 다시 서명한 사본이 들어간다. `pkgSigning`이 없으면 서명하지 않은 .pkg를 만들고 release 빌드는 경고한다. `notarize`가 있으면 .pkg도 공증·staple하고 `spctl --assess --type install`로 확인하며, Developer ID Installer가 아니면 거부한다.
 - `publishUpdate`도 `macos: { signing, notarize }`를 받는다. 업데이터가 설치된 앱의 서명을 확인하므로(`codesign --verify --deep --strict`), 업데이트 릴리스는 내려받은 앱과 같은 인증서로 서명해야 한다. dmg는 만들지 않는다.
-- API는 환경 변수를 읽지 않는다. `macosDistributionFromEnv(env)`가 `AKAN_NATIVE_MACOS_IDENTITY`, `AKAN_NATIVE_MACOS_CERTIFICATE`·`_CERTIFICATE_PASSWORD`, `AKAN_NATIVE_MACOS_NOTARY_KEY`·`_KEY_ID`·`_ISSUER` 또는 `AKAN_NATIVE_MACOS_NOTARY_PROFILE`을 `MacosBuild`로 바꿔 준다. CLI `akan-native build macos`와 akanjs `akan build-desktop`·`publish-update`가 이것을 쓴다. CLI `--installer`는 macOS에서 dmg다.
+- API는 환경 변수를 읽지 않는다. `macosDistributionFromEnv(env)`가 `AKAN_NATIVE_MACOS_IDENTITY`, `AKAN_NATIVE_MACOS_CERTIFICATE`·`_CERTIFICATE_PASSWORD`, .pkg용 `AKAN_NATIVE_MACOS_INSTALLER_IDENTITY`·`_INSTALLER_CERTIFICATE`·`_INSTALLER_CERTIFICATE_PASSWORD`, `AKAN_NATIVE_MACOS_NOTARY_KEY`·`_KEY_ID`·`_ISSUER` 또는 `AKAN_NATIVE_MACOS_NOTARY_PROFILE`을 `MacosBuild`로 바꿔 준다. CLI `akan-native build macos`와 akanjs `akan build-desktop`·`publish-update`가 이것을 쓴다. CLI `--installer`는 macOS에서 dmg다.
 
 #### 데스크톱 CPU (CLI-9)
 
@@ -173,6 +179,9 @@ interface WindowsSigning {
 ```
 
 - `windows.signing`이 있으면 앱 폴더의 모든 PE 파일(실행 파일, `akan_native_desktop.dll`, `resources/server`·`resources/bin`의 `.exe`·`.dll`·`.node`, 이름과 상관없이)을 Authenticode(SHA-256, RFC 3161 타임스탬프)로 서명하고 `signtool verify /pa`로 확인한다. `installer`면 setup.exe도 서명하고, NSIS가 설치 때 쓰는 제거 프로그램은 makensis의 `!uninstfinalize`가 같은 설정으로 서명한다. 설정은 환경 변수로만 넘겨 .pfx 비밀번호가 .nsi나 makensis 인자에 남지 않는다(signtool은 비밀번호를 인자로만 받으므로 그 명령의 인자에는 있다. 실패 메시지에는 넣지 않는다).
+- `windows: { msix: true }`(CLI `--package msix`)면 앱 폴더 옆에 `<fileName>-<version>-<arch>.msix`를 만든다(`platforms/windows-msix.ts`). config의 `desktop.msix: { identity, publisher }`가 필요하다. Windows SDK의 MakePri로 로고 색인(`resources.pri`)을, MakeAppx로 패키지를 만든다. 매니페스트에는 딥 링크 스킴(`uap3:Protocol`)과, 그 플러그인이 있을 때만 로그인 때 시작(`desktop:StartupTask`, 꺼진 채로)과 알림 클릭(`desktop:ToastNotificationActivation`과 COM 서버)이 들어간다. 버전은 `app.version`의 세 숫자에 0을 붙인다. 넷째 숫자는 Store가 쓴다.
+- `signing`이 있으면 .msix도 서명한다. 인증서의 subject가 `desktop.msix.publisher`와 글자 그대로 같아야 한다. 없으면 서명하지 않는다. Store가 서명하고, Store 밖에서는 서명한 것만 설치된다.
+- .msix로 설치한 앱은 자신의 폴더에 쓸 수 없다. .deb처럼 패키지 안의 boot.json에만 `app.packagedAs: "msix"`를 적고 `updates`는 서버에 묻지 않는다. 새 버전은 다른 폴더에 설치되어 켜져 있는 앱의 파일은 바뀌지 않으므로 `replacedBy`는 나오지 않는다. AppUserModelID는 Windows가 패키지에서 정하므로 셸이 정하지 않는다. 앱이 HKCU와 AppData에 쓰는 것은 그 패키지 것이고 제거하면 함께 사라진다. `relaunch`는 PowerShell 도우미 대신 프로그램을 바로 띄우고 새 프로세스가 앞선 것이 끝나기를 기다린다(`packages/desktop/src/msix.ts`).
 - signtool은 `AKAN_NATIVE_SIGNTOOL`, PATH, 가장 새 Windows 10/11 SDK의 이 CPU용 순서로 찾는다. `command`면 signtool이 없어도 된다. Azure Trusted Signing은 `["signtool", "sign", "/fd", "SHA256", "/tr", "http://timestamp.acs.microsoft.com", "/td", "SHA256", "/dlib", "<Azure.CodeSigning.Dlib.dll>", "/dmdf", "<metadata.json>", "{file}"]`처럼 쓴다.
 - release 빌드를 서명하지 않으면 경고한다(SmartScreen이 내려받은 사본에 경고한다). `publishUpdate`도 `windows: { signing }`을 받는다.
 - `windowsSigningFromEnv(env)`가 `AKAN_NATIVE_WINDOWS_CERTIFICATE`·`_CERTIFICATE_PASSWORD`, `AKAN_NATIVE_WINDOWS_THUMBPRINT`, `AKAN_NATIVE_WINDOWS_SIGN_COMMAND`(JSON 배열), `AKAN_NATIVE_WINDOWS_TIMESTAMP_URL`을 `WindowsSigning`으로 바꾼다. CLI와 akanjs가 쓴다.

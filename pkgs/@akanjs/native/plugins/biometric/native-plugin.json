@@ -5,7 +5,10 @@
   "events": [],
   "codegen": true,
   "web": null,
-  "desktop": null,
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "unsupported": { "linux": ["isAvailable", "authenticate"] }
+  },
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "BiometricPlugin",

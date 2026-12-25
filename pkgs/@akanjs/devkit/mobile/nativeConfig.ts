@@ -310,6 +310,7 @@ export class NativeConfig {
       screenCapture: desktop?.screenCapture,
       webview2: desktop?.webview2,
       publisher: desktop?.publisher,
+      msix: desktop?.msix,
       window: NativeConfig.#compact({ ...desktop?.window }),
       server,
       bin,
