@@ -1,4 +1,4 @@
-import { type ChangedFields, Logger } from "akanjs/common";
+import { type ChangedFields, Err, isRecord, Logger } from "akanjs/common";
 import { ConstantRegistry, immerify } from "akanjs/constant";
 import { namesOfChanged } from "../common/changedFields";
 import { actionErrorKey } from "./actionErrorKey";
@@ -151,7 +151,9 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     } catch (error) {
       const isOverwrite = actionErrorKey(error) === "base.error.changedMeanwhile";
       opened.failed(namesOfChanged(changed), { isOverwrite });
-      throw error;
+      if (!isOverwrite || Array.isArray(changed)) throw error;
+      const data = isRecord(error) && isRecord(error.data) ? error.data : undefined;
+      throw new Err.Conflict("base.error.changedWhileEditing", data);
     }
   };
   return { openedForm, namingChanges, armDraft, applyDraft, restoreDraft, forgetDraft, clearDraft, savingDraft };

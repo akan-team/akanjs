@@ -740,6 +740,22 @@ describe("HMR_CLIENT_SCRIPT", () => {
     await settle();
     expect(failing.detail()).toContain("the service throws");
 
+    calls.length = 0;
+    const csr = createHmrHarness({
+      selfOverrides: { __AKAN_HMR_CLIENT__: "csr", __AKAN_CSR_GENERATION__: 1, __AKAN_CSR_REFRESH__: refresh },
+      runTimers: true,
+    });
+    for (const startedAt of [100, 100, 200]) csr.ws.sendMessage({ ...hello, csrGeneration: 1, startedAt });
+    await settle();
+    expect(calls).toEqual([[]]);
+    const broke = csr.self.__AKAN_DEV_RENDER_ERROR__ as (error: unknown) => void;
+    broke(new Error("the service throws"));
+    expect([csr.status(), csr.detail()]).toEqual(["error", expect.stringContaining("the service throws")]);
+    broke(null);
+    expect(csr.status()).not.toBe("error");
+    csr.ws.sendMessage({ ...hello, csrGeneration: 2, startedAt: 300 });
+    expect([calls.length, csr.reloadCount]).toEqual([1, 1]);
+
     const errorPage = createHmrHarness({ selfOverrides: { __AKAN_HMR_SYSTEM_PAGE__: true }, runTimers: true });
     errorPage.ws.sendMessage({ ...hello, startedAt: 100 });
     errorPage.ws.sendMessage({ ...hello, startedAt: 200 });

@@ -9,8 +9,9 @@
 // 4. release R, signed by the spare key, revoking the online key with resetSequence and a sequence below A's: taken,
 //    and state.json records the revocation
 // 5. release B, signed by the revoked online key: refused
-// 6. release H, signed by the spare key, whose page never returns from a script: rolled back while the app runs
-// 7. one more launch sends what is left of the reports: every step above reached updates.report.url as events
+// 6. release C, signed by the spare key: closed twice in the first moments of its trial, on trial again, confirmed
+// 7. release H, signed by the spare key, whose page never returns from a script: rolled back while the app runs
+// 8. one more launch sends what is left of the reports: every step above reached updates.report.url as events
 // It edits the sample's akan-native.config.ts and puts it back; run it on a checkout whose sample config is clean.
 
 import { createPrivateKey, sign } from "node:crypto";
@@ -295,6 +296,16 @@ try {
   const b = await probe(/check-failed .*not signed by a key/);
   if (b.some((line) => /downloaded/.test(line))) throw new Error("B was downloaded");
 
+  step("release C, signed by the spare key, is closed twice before it confirms and confirmed at its third start");
+  await Bun.sleep(1100);
+  run(["update", "publish", platform, "--out", out, "--debug"], "spare");
+  const releaseC = JSON.parse(
+    Buffer.from(JSON.parse(readFileSync(envelopePath, "utf8")).manifest, "base64").toString(),
+  );
+  const onTrial = new RegExp(`running ${releaseC.bundle} trial=true`);
+  for (const _ of [1, 2]) await probe(onTrial, "no-ready");
+  await probe(new RegExp(`confirmed ${releaseC.bundle} trial=false`));
+
   step("release H, signed by the spare key, whose page never returns from a script: rolled back while the app runs");
   await Bun.sleep(1100);
   run(["update", "publish", platform, "--out", out, "--debug"], "spare");
@@ -302,7 +313,7 @@ try {
     Buffer.from(JSON.parse(readFileSync(envelopePath, "utf8")).manifest, "base64").toString(),
   );
   const hangStarted = Date.now();
-  await probe(new RegExp(`rolled-back ${releaseH.bundle} running ${bundleR}`), "hang");
+  await probe(new RegExp(`rolled-back ${releaseH.bundle} running ${releaseC.bundle}`), "hang");
   console.info(`  rolled back ${Math.round((Date.now() - hangStarted) / 1000)} s after the launch`);
 
   step("one more launch sends the rest of the reports");
@@ -316,6 +327,9 @@ try {
     ["applied", bundleR, null],
     ["confirmed", bundleR, null],
     ["failed", bundleB, "signature"],
+    ["downloaded", releaseC.bundle, null],
+    ["applied", releaseC.bundle, null],
+    ["confirmed", releaseC.bundle, null],
     ["downloaded", releaseH.bundle, null],
     ["applied", releaseH.bundle, null],
     ["rolledBack", releaseH.bundle, "hang"],

@@ -3,6 +3,7 @@ import type { Location } from "akanjs/client";
 import { Component, type ReactNode } from "react";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
+import type { FrameworkBoundary } from "./partBoundary";
 import { RenderFailure } from "./RenderFailure";
 
 interface CsrPageBoundaryProps {
@@ -22,7 +23,11 @@ interface CsrPageBoundaryState {
  * Around a page of the CSR stack, above every boundary of the app's own. An error none of those caught would take the
  * React root away, the other pages and the app's frame with it, and leave the phone on a white screen.
  */
-export class CsrPageBoundary extends Component<CsrPageBoundaryProps, CsrPageBoundaryState> {
+export class CsrPageBoundary
+  extends Component<CsrPageBoundaryProps, CsrPageBoundaryState>
+  implements FrameworkBoundary
+{
+  readonly ofLostPart = "hold";
   override state: CsrPageBoundaryState = {
     locationId: CsrRefresh.idOf(this.props.location),
     isWanted: this.props.isWanted,

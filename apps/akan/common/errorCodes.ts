@@ -156,6 +156,7 @@ export const errorCodes: ErrorCodeData = {
         "notInMainJs",
         "plaintextRefused",
         "serverNotExported",
+        "unsupportedDatabaseMode",
       ],
       byStatus: false,
       statusCode: 500,
@@ -310,6 +311,7 @@ export const errorCodes: ErrorCodeData = {
         "offsiteRefused",
         "routerNotInitialized",
         "runtimeNotRegistered",
+        "scriptNotLoaded",
       ],
       byStatus: false,
       statusCode: 500,
@@ -994,6 +996,15 @@ export const errorCodes: ErrorCodeData = {
       file: "server/browser/rscMoveErrors.ts",
     },
     {
+      codes: ["rscWorkerFailed", "rscWorkerStopped"],
+      byStatus: false,
+      statusCode: null,
+      error: "AkanError",
+      forwarded: false,
+      wire: true,
+      file: "base/akanError.ts",
+    },
+    {
       codes: ["serviceUnavailable"],
       byStatus: false,
       statusCode: 503,
@@ -1064,6 +1075,15 @@ export const errorCodes: ErrorCodeData = {
       forwarded: true,
       wire: false,
       file: "signal/exception.ts",
+    },
+    {
+      codes: ["valueTooLong"],
+      byStatus: false,
+      statusCode: 400,
+      error: "ValueTooLongError",
+      forwarded: true,
+      wire: true,
+      file: "service/valueTooLongError.ts",
     },
     {
       codes: ["workerNotConnected", "workerNotDeclared"],
@@ -1193,6 +1213,11 @@ export const errorCodes: ErrorCodeData = {
     },
     {
       key: "base.error.changedMeanwhile",
+      en: "{field} was changed meanwhile. Look at it again and try once more.",
+      ko: "그 사이 {field}이(가) 바뀌었습니다. 다시 확인한 뒤 한 번 더 시도해주세요.",
+    },
+    {
+      key: "base.error.changedWhileEditing",
       en: "Someone else changed {field} while you were editing. Save again to replace it.",
       ko: "편집하는 동안 다른 사람이 {field}을(를) 바꿨습니다. 다시 저장하면 덮어씁니다.",
     },
@@ -1205,6 +1230,7 @@ export const errorCodes: ErrorCodeData = {
     },
     { key: "base.error.invalidField", en: "{field} has an invalid value.", ko: "{field} 값이 올바르지 않습니다." },
     { key: "base.error.duplicate", en: "{field} is already in use.", ko: "{field} 값이 이미 사용 중입니다." },
+    { key: "base.error.tooLong", en: "{field} is too long.", ko: "{field} 값이 너무 깁니다." },
     {
       key: "base.error.documentNotFound",
       en: "The requested item does not exist.",
