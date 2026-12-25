@@ -1,8 +1,10 @@
 import "../../test/registerDom";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { act, Suspense, use } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.edge";
+import { RscEarlyInput } from "../browser/rscEarlyInput";
+import { SsrInlineScripts } from "./ssrInlineScripts";
 import { streamedPartsSource } from "./streamedParts";
 
 interface PartScripts {
@@ -19,6 +21,10 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = undefined;
   for (const name of ["$RT", "$RB", "$RV", "$RC", "$RS"] as const) Reflect.deleteProperty(scripts, name);
+  globalThis.__AKAN_EARLY_INPUT__?.stop();
+  globalThis.__AKAN_EARLY_INPUT__ = undefined;
+  Reflect.deleteProperty(document, "readyState");
+  document.head.replaceChildren();
   document.body.replaceChildren();
 });
 
@@ -56,11 +62,34 @@ const arrive = async () => {
     page: <Page outer={outer.promise} inner={inner.promise} />,
     run: () => {
       //? React's scripts assign globals without declaring them, which only sloppy code may.
-      for (const text of texts) if (text.includes("$RC") || text.includes("$RS")) (0, eval)(text);
+      for (const text of texts) if (text.includes("$RC") || text.includes("$RS")) new Function(text)();
     },
   };
 };
 const shown = () => document.querySelector("main > #outer > #inner");
+
+const token = "t0";
+const bootWith = (modules: string[]) => {
+  document.head.innerHTML = `<script type="application/json">${JSON.stringify({ token, modules })}</script><script type="text/plain"></script>`;
+  const at = Object.create(document, {
+    currentScript: { value: document.head.lastElementChild },
+    head: { value: document.head },
+    ...Object.fromEntries(
+      (["querySelector", "querySelectorAll", "getElementsByTagName", "createElement"] as const).map((name) => [
+        name,
+        { value: document[name].bind(document) },
+      ]),
+    ),
+  });
+  new Function("self", "document", SsrInlineScripts.bootstrap)(globalThis, at);
+  return {
+    flushStart: () => {
+      document.body.insertAdjacentHTML("beforeend", SsrInlineScripts.startTags(token));
+      document.body.lastElementChild?.remove();
+      (globalThis as unknown as { __AKAN_FLUSH__: () => void }).__AKAN_FLUSH__();
+    },
+  };
+};
 
 describe("late parts of a streamed page", () => {
   test("are shown when asked, not 300ms after the paint before them, and hydrate as they are", async () => {
@@ -103,5 +132,50 @@ describe("late parts of a streamed page", () => {
     globalThis.__AKAN_SHOW_PARTS__?.();
     expect(document.querySelector("main > #outer")).not.toBeNull();
     expect(document.getElementById("inner")).toBeNull();
+  });
+
+  test("one that never comes keeps its loading view, and the page around it goes live", async () => {
+    const presses: string[] = [];
+    const page = (
+      <main>
+        <button type="button" onClick={() => presses.push("open")}>
+          open
+        </button>
+        <Suspense fallback={<i>loading</i>}>
+          <Part of={new Promise<string>(() => {})} />
+        </Suspense>
+      </main>
+    );
+    const reader = (await renderToReadableStream(page)).pipeThrough(new TextDecoderStream()).getReader();
+    document.body.innerHTML = `<div id="root">${(await reader.read()).value}</div>`;
+    //? React renders a missing part itself once the document has ended; this one is still open.
+    Object.defineProperty(document, "readyState", { configurable: true, value: "loading" });
+    const started = Promise.withResolvers<void>();
+    const { flushStart } = bootWith(["/client.js"]);
+    const append = spyOn(document.head, "appendChild").mockImplementation((node) => {
+      started.resolve();
+      return node;
+    });
+    //? A clock that stands still leaves only the pause to start them, not the longest they are held.
+    const clock = spyOn(performance, "now").mockReturnValue(0);
+    const button = document.querySelector("button");
+    try {
+      flushStart();
+      button?.click();
+      expect(presses).toEqual([]);
+      await started.promise;
+    } finally {
+      append.mockRestore();
+      clock.mockRestore();
+    }
+    await act(async () => {
+      RscEarlyInput.hydrating(() => {
+        root = hydrateRoot(document.getElementById("root") as HTMLElement, page);
+      });
+    });
+    expect(presses).toEqual(["open"]);
+    await act(async () => button?.click());
+    expect(presses).toEqual(["open", "open"]);
+    expect(document.querySelector("main > i")?.textContent).toBe("loading");
   });
 });

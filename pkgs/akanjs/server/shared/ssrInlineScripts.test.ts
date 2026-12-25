@@ -242,45 +242,83 @@ describe("the document's bootstrap script", () => {
     const late = () => {
       const page = boot({ modules: ["/_akan/client/rsc.js"] });
       page.document.body.innerHTML = '<main><!--$?--><template id="B:0"></template><i>loading</i><!--/$--></main>';
-      return { ...page, started: () => page.document.head.querySelectorAll('script[type="module"]').length };
+      page.flush(SsrInlineScripts.startTags(token));
+      const started = () => page.document.head.querySelectorAll('script[type="module"]').length;
+      const loading = () => page.document.querySelector("main > i")?.textContent;
+      return { ...page, started, loading };
     };
-    const timers = (run: (pass: () => void) => void) => {
-      const waiting: (() => void)[] = [];
-      const held = spyOn(globalThis, "setTimeout").mockImplementation(((
-        then: (...args: unknown[]) => void,
-        _ms: number,
+    //* Time passes only where a test lets it.
+    const onClock = (run: (pass: (ms: number) => void) => void) => {
+      let now = 0;
+      const due: { at: number; fire: () => void }[] = [];
+      const timer = spyOn(globalThis, "setTimeout").mockImplementation(((
+        timed: (...args: unknown[]) => void,
+        ms = 0,
         ...args: unknown[]
-      ) => waiting.push(() => then(...args))) as never);
+      ) => due.push({ at: now + ms, fire: () => timed(...args) })) as never);
+      const clock = spyOn(performance, "now").mockImplementation(() => now);
       try {
-        run(() => waiting.shift()?.());
+        run((ms) => {
+          const until = now + ms;
+          for (;;) {
+            const next = due.sort((a, b) => a.at - b.at)[0];
+            if (!next || next.at > until) break;
+            due.shift();
+            now = next.at;
+            next.fire();
+          }
+          now = until;
+        });
       } finally {
-        held.mockRestore();
+        timer.mockRestore();
+        clock.mockRestore();
       }
     };
 
     test("starts the modules once the page has come whole, and only once", () => {
-      timers((pass) => {
+      onClock((pass) => {
         const { document, flush, started } = late();
-        flush(SsrInlineScripts.startTags(token));
-        expect(started()).toBe(0);
         document.body.appendChild(document.createElement("p"));
-        pass();
+        pass(20);
         expect(started()).toBe(0);
         flush(SsrInlineScripts.endTags(token));
         expect(started()).toBe(1);
-        pass();
-        pass();
+        pass(10_000);
         expect(started()).toBe(1);
       });
     });
 
-    test("starts them without the late part when nothing more comes for a moment", () => {
-      timers((pass) => {
-        const { flush, started } = late();
-        flush(SsrInlineScripts.startTags(token));
+    test("starts them behind the loading view when the line goes dead in the middle of the part", () => {
+      onClock((pass) => {
+        const { document, started, loading } = late();
+        const cut = document.createElement("div");
+        cut.innerHTML = '<div hidden id="S:0"><section><p>half of';
+        document.body.append(...cut.childNodes);
+        pass(20);
         expect(started()).toBe(0);
-        pass();
+        pass(20);
         expect(started()).toBe(1);
+        expect(loading()).toBe("loading");
+      });
+    });
+
+    test("starts them behind the loading view when the answer keeps dripping", () => {
+      onClock((pass) => {
+        const { self, flush, started, loading } = late();
+        const drip = (times: number) => {
+          for (let idx = 0; idx < times; idx += 1) {
+            pass(12);
+            flush(flight("row"));
+          }
+        };
+        drip(40);
+        expect(started()).toBe(0);
+        drip(5);
+        expect(started()).toBe(1);
+        drip(400);
+        expect(started()).toBe(1);
+        expect(loading()).toBe("loading");
+        expect(self.__RSC_CHUNKS__).toHaveLength(445);
       });
     });
   });
