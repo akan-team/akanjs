@@ -88,6 +88,10 @@ Create `apps/<appName>` from the app template, then sync it. With `--start` it a
 
 - own module: The app's own service module drops the hyphens: `my-blog` gets `lib/_myBlog/`.
 
+- refused names: A reserved word, a folder name such as `page` or `local`, or the name of a library or package here.
+
+- existing app: Refused when `apps/<appName>` holds any file; its env files are in no commit to come back from.
+
 `akan remove-application <app>`
 
 Delete the `apps/<app>` folder, so the app drops out of sync, builds and deployment. Commit first if you may want it back.
@@ -99,6 +103,8 @@ Rescan an app or library and rewrite its generated files. Run it after adding, r
 - generated files: Barrels like `index.ts`, `cnst.ts` and `st.ts`, `akan.<app|lib>.json`, and the scoped `AGENTS.md`.
 
 - dependencies: Each package the code imports is written into its own `package.json`, at the root's version.
+
+- ignored by git: Warns about a module, page or component git ignores, with the pattern and the line that brings it back.
 
 - apps only: Also links lib assets into `public/libs` and, with `syncPageLibs`, lib routes into `page/(libs)`.
 

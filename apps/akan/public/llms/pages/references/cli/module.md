@@ -78,7 +78,7 @@ Rules All Six Share
 
 **`remove-module` prints no report.** Run `akan sync <sys>` after it yourself.
 
-**Commit before you run these.** A create command writes its scaffold over any file at the same path, and `remove-module` deletes the folder without asking.
+**Commit before you remove.** A create command overwrites nothing, but `remove-module` deletes the folder without asking.
 
 Related Pages
 
@@ -114,9 +114,9 @@ Create a database module in an app or library. It writes the standard module fil
 
 - without libs/shared: `root` and `cru` are `None`, so nothing writes until you name a guard.
 
-- refused names: A reserved word, a name the generated files use such as `base`, or one a service, scalar or used library has.
+- refused names: A reserved word, a name Akan's files use such as `base`, `dict` or `view`, or one another module or library has.
 
-- same name: A module that already has the name is overwritten file by file, so commit first.
+- same name: A folder of that name that holds files is refused, naming them; edit those files instead.
 
 `akan create-service <service-name> [sys] [--endpoint <true|false>] [--format <markdown|json>]`
 
@@ -162,7 +162,7 @@ Write the View file of an existing module: the detail screen for one record. It 
 
 - name field: The scaffold renders only the module's `name` field; swap in the fields you need.
 
-- existing file: A file already at that path is overwritten with the scaffold, so commit first.
+- existing file: Refused when the file is already there; edit it, or remove it first to scaffold it again.
 
 `akan create-unit [sys:module] [--format <markdown|json>]`
 
@@ -178,7 +178,7 @@ Write the Unit file of an existing module: one row or card in a list. It takes t
 
 - name field: The scaffold renders only the module's `name` field; swap in the fields you need.
 
-- existing file: A file already at that path is overwritten with the scaffold, so commit first.
+- existing file: Refused when the file is already there; edit it, or remove it first to scaffold it again.
 
 `akan create-template [sys:module] [--format <markdown|json>]`
 
@@ -194,7 +194,7 @@ Write the Template file of an existing module: its create and edit form. It is b
 
 - name field: The scaffold renders only the module's `name` field; swap in the fields you need.
 
-- existing file: A file already at that path is overwritten with the scaffold, so commit first.
+- existing file: Refused when the file is already there; edit it, or remove it first to scaffold it again.
 
 ## Code Examples
 

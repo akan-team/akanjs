@@ -104,7 +104,7 @@ Create the list, create, detail and edit pages for an existing module. They go i
 
 - with create-module: `akan create-module <name> <app> --page` runs this command with the default folder.
 
-- existing file: A file already at the path is overwritten with the scaffold, so commit first.
+- existing file: Refused when a page it writes is already there; edit that page, or pick another folder.
 
 ## Code Examples
 

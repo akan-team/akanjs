@@ -98,6 +98,8 @@ Create a new shared library in `libs/<lib-name>/` for code several apps reuse. I
 
 - one word: Letters and digits only, since each app that uses it declares a variable of that name; `my-lib` is refused.
 
+- existing folder: Refused when `libs/<lib-name>` already holds files, or an app or package has the name.
+
 - importing: Apps import it as `@libs/<lib-name>/client` or `@libs/<lib-name>/server`; no config to add.
 
 `akan remove-library [lib]`
@@ -124,7 +126,7 @@ Regenerate one library's generated files and refresh its dependency list. Run it
 
 `akan install-library <lib-name>`
 
-Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`. You can run it again: the copy overwrites the library source and leaves your testing env alone.
+Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`. You can run it again: the copy replaces the library source, and is refused while that source has uncommitted edits.
 
 - lib-name (String, required): Template name, such as `shared` or `util`; asked for if left out.
 
@@ -134,9 +136,11 @@ Install a ready-made library template such as `shared` or `util` into `libs/<lib
 
 - stamp: Writes the `akan.source` stamp that `library-status` compares against.
 
-- packages: Merges its packages into the root `package.json`, newer version wins, then runs `bun install`.
+- packages: Adds the packages the root `package.json` lacks, keeps the versions it has, and runs `bun install`.
 
-- git commits: Commits the copy if anything changed, then the merge; each runs `git add .` on the whole tree.
+- git commits: Commits `libs/<lib-name>`, then `package.json` and `bun.lock`. Your other changes stay as they are.
+
+- no commit: With no git name and email, or edits of yours in `package.json`, it says what is left to commit.
 
 - shared: `shared` imports `util`, so install `util` first, as `create-workspace --libs true` does.
 

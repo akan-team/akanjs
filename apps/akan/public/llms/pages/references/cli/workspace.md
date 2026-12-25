@@ -93,6 +93,8 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - where to run: Any folder works, because this command creates the workspace root.
 
+- if it stops halfway: Run the same command again, with another `--registry` if need be. It goes on from there.
+
 - MCP config files: Cursor reads `.cursor/mcp.json`, Claude Code `.mcp.json`, and Codex `.codex/config.toml`.
 
 - framework version: There is no `--tag`. Move a workspace to another release channel with `akan update --tag <tag>`.

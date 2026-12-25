@@ -201,6 +201,8 @@ Instead
 
 - @Try(), MethodWrapDecorator: Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
 
+- akan create-*: Refused over files that are there, which it used to replace. Edit them, or delete them first to start over.
+
 Verify
 
 The upgrade is done when these four pass for every app and library.
