@@ -68,7 +68,9 @@ describe("BackgroundSource of a schedule", () => {
   test("reads each name's time in minutes, and what waits for a charger", async () => {
     const run = "run: async () => undefined";
     expect(
-      await listed(`{ news: { every: "15m", ${run} }, "read-ahead": { every: "6h", charging: false, ${run} }, tidy: { every: "1d", charging: true, ${run} } }`),
+      await listed(
+        `{ news: { every: "15m", ${run} }, "read-ahead": { every: "6h", charging: false, ${run} }, tidy: { every: "1d", charging: true, ${run} } }`,
+      ),
     ).toEqual({
       handlers: ["schedule"],
       schedule: { news: { every: 15 }, "read-ahead": { every: 360 }, tidy: { every: 1440, charging: true } },
@@ -76,7 +78,9 @@ describe("BackgroundSource of a schedule", () => {
   });
 
   test("refuses a time no phone keeps, and what is not written out", async () => {
-    await expect(listed('{ news: { every: "5m", run } }')).rejects.toThrow('`every` of `news` is written as "15m" or more');
+    await expect(listed('{ news: { every: "5m", run } }')).rejects.toThrow(
+      '`every` of `news` is written as "15m" or more',
+    );
     await expect(listed("{ news: { every: often, run } }")).rejects.toThrow("`every` of `news`");
     await expect(listed('{ news: { every: "1h", charging: isBig, run } }')).rejects.toThrow("`charging` of `news`");
     await expect(listed("{ ...others }")).rejects.toThrow("`...others` is not");

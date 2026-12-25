@@ -11,6 +11,7 @@
 - Sound (#background-sound)
 - Files (#background-transfers)
 - Work Without a Window (#background-page)
+- On a Schedule (#background-schedule)
 
 ## Content
 
@@ -152,6 +153,32 @@ await this.pushNotificationServer.sendSilent(user.notiInfo.deviceTokens, {
 **No component and no store.** The build refuses them and names the import. Plugins that need no window work: `badge`, `filesystem`, `http`, `local-notifications`, `preferences`, `secure-storage`, `sqlite`, `widget`.
 
 **Try it in a debug build.** `await background.run("push", { data: { kind: "chat" } })` runs the handler and answers with its outcome and time. A dev server has no such page: build the app first.
+
+### On a Schedule
+
+With `"schedule"` in `native.background`, the `schedule` handlers of `background.ts` run again and again, each under a name of its own:
+
+**apps/myapp/background.ts**
+
+```ts
+export default background({
+  schedule: {
+    readAhead: {
+      every: "6h",
+      run: async ({ signal }) => await saveNews(await fetch.latestNews(), signal),
+    },
+    tidy: { every: "1d", charging: true, run: async () => await dropOldFiles() },
+  },
+});
+```
+
+**`every` is the least time between two runs.** The phone picks the moment. iOS goes by how often the app is used, and an app nobody opens may wait for days. For an exact time, use a local notification or a push.
+
+**`charging: true` waits for a charger** on a phone, usually at night, and gets five minutes instead of 25 seconds. A network is there on Android, and on iOS for these.
+
+**A desktop app keeps time while it runs.** What it missed runs once after the next start. With `desktop: { quitOnLastWindowClosed: false }` it goes on after its window is closed; give Windows and Linux a tray icon to bring it back with.
+
+**The build reads the names and times as they are written,** so write them out. An update over the air may change them. `background.run("schedule", "readAhead")` tries one in a debug build.
 
 ## Agent Notes
 
