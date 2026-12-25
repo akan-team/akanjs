@@ -3,6 +3,8 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { progId } from "../../../desktop/src/fileTypes.ts";
+import { documentTypes } from "../lib/documents.ts";
 import { exec } from "../lib/exec.ts";
 import { CliError, log, ToolchainError } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
@@ -176,6 +178,10 @@ export async function buildWindowsInstaller(ctx: BuildContext, folder: string): 
       entries: readdirSync(folder).map((name) => ({ name, dir: statSync(join(folder, name)).isDirectory() })),
       space: { install: size.disk, unpack: size.bytes + statSync(webview2Setup).size },
       schemes: config.deepLinks.schemes,
+      fileTypes: documentTypes(config.incoming?.documents).map((type) => ({
+        progId: progId(config.app.id, type),
+        extensions: type.extensions,
+      })),
       ...(existsSync(icon) ? { icon } : {}),
       ...(config.desktop.publisher ? { publisher: config.desktop.publisher } : {}),
       webview2Setup,

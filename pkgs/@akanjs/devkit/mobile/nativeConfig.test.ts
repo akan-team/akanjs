@@ -547,11 +547,17 @@ describe("NativeConfig.build", () => {
     const share = { links: true, files: ["image/*"], maxFiles: 5 };
     const config = build({ page: "/incoming", share });
     expect(config.incoming).toEqual({ share });
-    expect(config.plugins).toContain("incoming");
+    expect(config.plugins).toEqual(expect.arrayContaining(["account", "incoming"]));
+    expect(config.plugins).not.toContain("single-instance");
+    const documents = [{ name: "Board", mime: "application/vnd.acme.board", extensions: ["board"] }];
+    const opens = build({ page: "/incoming", documents });
+    expect(opens.incoming).toEqual({ documents });
+    expect(opens.plugins).toContain("single-instance");
     expect(config.appGroup).toBeUndefined();
     expect(build(undefined, "group.com.example").appGroup).toBe("group.com.example");
     expect(build().incoming).toBeUndefined();
     expect(build().plugins).not.toContain("incoming");
+    expect(build().plugins).not.toContain("account");
   });
 
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {

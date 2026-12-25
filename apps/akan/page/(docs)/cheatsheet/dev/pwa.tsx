@@ -326,10 +326,10 @@ export default page()
     const relatedLinks = [
       {
         href: "/cheatsheet/mobile/incoming",
-        title: l.trans({ en: "Receiving Shares", ko: "공유 받기" }),
+        title: l.trans({ en: "Shares And Files", ko: "공유와 파일 받기" }),
         desc: l.trans({
-          en: "The installed app in the share sheet of Chrome and Edge, with shareTarget().",
-          ko: "shareTarget()으로 설치한 앱을 Chrome과 Edge의 공유 목록에 넣습니다.",
+          en: "The installed app in the share sheet of Chrome and Edge, and the files it opens.",
+          ko: "설치한 앱을 Chrome과 Edge의 공유 목록에 넣고, 앱으로 파일을 엽니다.",
         }),
       },
       {

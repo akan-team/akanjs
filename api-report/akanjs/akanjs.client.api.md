@@ -1317,6 +1317,7 @@ export interface WebAppManifest {
     icons?: WebAppManifestIcon[];
     categories?: string[];
     screenshots?: WebAppManifestIcon[];
+    fileHandlers?: WebAppManifestFileHandler[];
     [key: string]: unknown;
 }
 
@@ -1857,4 +1858,12 @@ interface ToastProps {
 type UntimedMessage = Omit<ShellMessage, "duration"> & {
     duration?: number;
 };
+
+interface WebAppManifestFileHandler {
+    action: string;
+    accept: {
+        [mime: string]: string | string[];
+    };
+    [key: string]: unknown;
+}
 ```

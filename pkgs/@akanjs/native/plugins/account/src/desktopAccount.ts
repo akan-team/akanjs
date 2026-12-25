@@ -9,12 +9,17 @@ export interface DesktopAccountKeeper {
 }
 
 const keepers = new Set<DesktopAccountKeeper>();
+const listeners = new Map<string, (account: string | null) => void>();
 
 /** Returns a function that takes the keeper out again. */
 export function keepsForAccount(keeper: DesktopAccountKeeper): () => void {
   keepers.add(keeper);
   return () => void keepers.delete(keeper);
 }
+
+/** Tells a plugin who is signed in, each time the page does: the same person again, too. */
+export const hearsAccount = (plugin: string, listener: (account: string | null) => void) =>
+  void listeners.set(plugin, listener);
 
 /** Whose the kept things are: the last person who signed in, also after their session ended by itself. */
 export class DesktopAccountOwner {
@@ -40,6 +45,7 @@ export class DesktopAccountOwner {
     const hasLeft = owner !== null && (signedOut || (account !== null && account !== owner));
     if (account !== null || hasLeft) this.#keep(account);
     if (hasLeft) for (const keeper of keepers) keeper.forget();
+    for (const listener of listeners.values()) listener(account);
   }
 
   left(): Record<string, number> {

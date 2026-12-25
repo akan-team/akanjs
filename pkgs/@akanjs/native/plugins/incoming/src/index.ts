@@ -46,16 +46,14 @@ export interface IncomingList {
 
 /**
  * What other apps sent to this one, kept on the device until `done` or seven days. An item belongs to who was signed
- * in when it arrived, and one that came while nobody was goes to who signs in next. Needs `native.incoming` in the
- * app's config.
+ * in when it arrived, as the `account` plugin has it, and one that came while nobody was goes to who signs in next.
+ * Needs `native.incoming` in the app's config.
  */
 export interface IncomingApi {
   /** The items of who is signed in. */
   list(): Promise<IncomingList>;
   /** Deletes an item with its files. An unknown id is not an error: it was done before. */
   done(args: { id: string }): Promise<void>;
-  /** akanjs calls it: a mark of who is signed in, null when nobody is. */
-  setAccount(args: { account: string | null }): Promise<void>;
   /** akanjs calls it: how many items arrived for who is signed in since it last asked, so each opens the page once. */
   takeArrived(): Promise<{ count: number }>;
 }
@@ -66,7 +64,7 @@ export interface IncomingEvents {
 }
 
 export const incoming = definePlugin<IncomingApi, IncomingEvents>("incoming", {
-  methods: ["list", "done", "setAccount", "takeArrived"],
+  methods: ["list", "done", "takeArrived"],
   events: ["changed"],
   web,
 });

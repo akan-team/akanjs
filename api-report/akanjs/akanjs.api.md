@@ -213,8 +213,7 @@ export interface AkanNativeSettings {
     widgets?: AkanNativeConfig["widgets"];
     incoming?: {
         page: string;
-        share: NonNullable<NonNullable<AkanNativeConfig["incoming"]>["share"]>;
-    };
+    } & NonNullable<AkanNativeConfig["incoming"]>;
     appGroup?: string;
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;

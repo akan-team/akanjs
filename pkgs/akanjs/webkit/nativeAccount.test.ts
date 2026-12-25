@@ -51,9 +51,24 @@ const heard = async (count: number) => {
 };
 
 describe("NativeAccount", () => {
-  test("says who is signed in, and whether they signed out or their session ended by itself", async () => {
+  //? First in the file: only while the plugin is still loading can one call overtake another.
+  test("says it in the order it happened", async () => {
+    initAuth();
     NativeAccount.listen();
+    const people = Array.from({ length: 40 }, (_, index) => `person-${index}`);
+    for (const id of people) setAuth({ jwt: tokenOf({ self: { id } }) });
+    resetAuth();
+    const accounts = (await heard(people.length + 2)).map(({ account }) => account);
+    const [first, last] = [accounts[1], accounts.at(-2)];
+    expect(accounts.at(-1)).toBeNull();
+    setAuth({ jwt: tokenOf({ self: { id: people[0] } }) });
+    setAuth({ jwt: tokenOf({ self: { id: people.at(-1) } }) });
+    expect((await heard(people.length + 4)).slice(-2).map(({ account }) => account)).toEqual([first, last] as never);
+  });
+
+  test("says who is signed in, and whether they signed out or their session ended by itself", async () => {
     initAuth({ jwt: tokenOf({ self: { id: "ann" }, sid: "1" }) });
+    NativeAccount.listen();
     setAuth({ jwt: tokenOf({ self: { id: "ann" }, sid: "2" }) });
     resetAuth({ sessionEnded: true });
     setAuth({ jwt: tokenOf({ self: { id: "ann" }, me: { id: "root" } }) });
@@ -66,6 +81,12 @@ describe("NativeAccount", () => {
     expect(besideAdmin).toEqual(ann);
     expect(ben?.account).not.toBe(ann?.account);
     expect(left).toEqual({ account: null, signedOut: true });
+  });
+
+  test("says so at the start when nobody is signed in, which no sign-in announces", async () => {
+    initAuth();
+    NativeAccount.listen();
+    expect(await heard(1)).toEqual([{ account: null }]);
   });
 
   test("asks the shell what waits, and nobody in a browser", async () => {

@@ -33,7 +33,7 @@ describe("incoming.share", () => {
     });
 
   test("Android: one filter for a single thing, one for several files, and the rules the plugin reads", () => {
-    const { activity, application } = androidIncoming({ links: true, files: ["image/*", "text/csv"] });
+    const { activity, application } = androidIncoming({ share: { links: true, files: ["image/*", "text/csv"] } });
     expect(filters(activity)).toEqual([
       {
         action: "android.intent.action.SEND",
@@ -47,10 +47,10 @@ describe("incoming.share", () => {
   });
 
   test("Android: no filter for several files where the app takes one, or none", () => {
-    expect(filters(androidIncoming({ files: ["image/*"], maxFiles: 1 }).activity)).toEqual([
+    expect(filters(androidIncoming({ share: { files: ["image/*"], maxFiles: 1 } }).activity)).toEqual([
       { action: "android.intent.action.SEND", types: ["image/*"] },
     ]);
-    expect(filters(androidIncoming({ text: true }).activity)).toEqual([
+    expect(filters(androidIncoming({ share: { text: true } }).activity)).toEqual([
       { action: "android.intent.action.SEND", types: ["text/plain"] },
     ]);
     expect(androidIncoming(undefined)).toEqual({ activity: [], application: [] });
