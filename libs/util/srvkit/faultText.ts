@@ -9,8 +9,9 @@ export class FaultText {
   static readonly #errorName = /^[A-Z][A-Za-z]{2,39}$/;
   static readonly #errorKey = /^[a-z][A-Za-z0-9]{0,39}\.error\.[A-Za-z0-9]{1,59}$/;
   static readonly #placeShape = /^[\w:/?&=.\-@[\]()*]{1,100}$/;
-  static readonly #frame =
-    /^\s*(?:at\s+)?(?:async\s+)?(?:([^\s(@]{1,80})[\s(@]+|@|\()?[^\s()]*?([\w.-]{1,60}\.[cm]?[jt]sx?):(\d+):(\d+)\)?\s*$/;
+  //? Two patterns, since a stranger writes the line: in one, the caller, the address and the file each try every split of the others.
+  static readonly #frameFile = /([\w.-]{1,60}\.[cm]?[jt]sx?):(\d+):(\d+)\)?$/;
+  static readonly #frameCaller = /^(?:at\s+)?(?:async\s+)?(?:([^\s(@]{1,80})[\s(@]+|@|\()?[^\s()]*$/;
   static readonly #functionName = /^[\w$#.<>]{1,80}$/;
   static readonly #code = /^(?:E[A-Z]{3,15}|SQLITE_[A-Z_]{2,30}|[45]\d\d)$/;
   static readonly #cleaned = /^(?:read|set) [\w$]{1,40} of (?:null|undefined)$/;
@@ -61,8 +62,12 @@ export class FaultText {
     const frames: string[] = [];
     for (const line of stack.slice(0, 8_000).split("\n")) {
       if (line.length > FaultText.#maxLine) continue;
-      const [, name = "", file = "", row = "", column = ""] = FaultText.#frame.exec(line) ?? [];
-      if (!file) continue;
+      const written = line.trim();
+      const found = FaultText.#frameFile.exec(written);
+      const caller = found && FaultText.#frameCaller.exec(written.slice(0, found.index));
+      if (!caller) continue;
+      const [, file = "", row = "", column = ""] = found;
+      const [, name = ""] = caller;
       const called = FaultText.#functionName.test(name) ? `${name} ` : "";
       frames.push(`${called}${file}:${row.slice(0, 7)}:${column.slice(0, 7)}`);
       if (frames.length === maxNum) break;
