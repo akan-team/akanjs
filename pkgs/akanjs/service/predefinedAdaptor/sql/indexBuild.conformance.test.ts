@@ -99,30 +99,35 @@ for (const way of ["postgres", "pooler"] as const)
         expect(built).toEqual([...declared, ...declared]);
       }, 30_000);
 
-      test("builds again when Postgres ends it for a server of 4.0.0, which waits for its lock inside Postgres", async () => {
-        const [first, second] = processes.map(({ database }) => database as PostgresDatabase);
-        if (!first || !second) throw new Error("no two processes");
-        const { declared, built, replaceAll } = replacing();
-        const lock = `hashtext(current_schema() || 'akan:index:${declared[0]}')`;
-        let replaced: Promise<void> | undefined;
-        let earlier: Promise<unknown> | undefined;
-        await first.transaction(async () => {
-          await first.getConnection().execute(`UPDATE "${table}" SET "title" = "title" WHERE false`);
-          replaced = Bun.sleep(0).then(async () => await replaceAll(second, "again"));
-          await Bun.sleep(200);
-          earlier = Bun.sleep(0).then(async () => {
-            const { url } = direct.database.config as { url: string };
-            const session = postgres(url, { max: 1 });
-            //? It looks for a deadlock once, before the build waits for it, so that the build is the one that is ended.
-            await session.unsafe(`SET deadlock_timeout = '10ms'`);
-            await session.unsafe(`SELECT pg_advisory_lock(${lock})`);
-            await session.end();
+      //? A pooled build's lock is held by a transaction that waits for nothing Postgres knows of, so it ends neither.
+      test.if(way === "postgres")(
+        "builds again when Postgres ends it for a server of 4.0.0, which waits for its lock inside Postgres",
+        async () => {
+          const [first, second] = processes.map(({ database }) => database as PostgresDatabase);
+          if (!first || !second) throw new Error("no two processes");
+          const { declared, built, replaceAll } = replacing();
+          const lock = `hashtext(current_schema() || 'akan:index:${declared[0]}')`;
+          let replaced: Promise<void> | undefined;
+          let earlier: Promise<unknown> | undefined;
+          await first.transaction(async () => {
+            await first.getConnection().execute(`UPDATE "${table}" SET "title" = "title" WHERE false`);
+            replaced = Bun.sleep(0).then(async () => await replaceAll(second, "again"));
+            await Bun.sleep(200);
+            earlier = Bun.sleep(0).then(async () => {
+              const { url } = direct.database.config as { url: string };
+              const session = postgres(url, { max: 1 });
+              //? It looks for a deadlock once, before the build waits for it, so that the build is the one that is ended.
+              await session.unsafe(`SET deadlock_timeout = '10ms'`);
+              await session.unsafe(`SELECT pg_advisory_lock(${lock})`);
+              await session.end();
+            });
+            await Bun.sleep(200);
           });
-          await Bun.sleep(200);
-        });
-        await Promise.all([replaced, earlier]);
-        expect(built).toEqual([declared[0], ...declared]);
-      }, 30_000);
+          await Promise.all([replaced, earlier]);
+          expect(built).toEqual([declared[0], ...declared]);
+        },
+        30_000,
+      );
 
       test("waits for a server of 4.0.0, which locks only the one of the table's indexes it builds", async () => {
         const [first, second] = processes.map(({ database }) => database as PostgresDatabase);
