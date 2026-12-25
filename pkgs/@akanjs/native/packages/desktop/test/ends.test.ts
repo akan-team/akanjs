@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEnds, type EndsOptions, readCrashReport } from "../src/ends.ts";
@@ -18,7 +18,13 @@ function machine(platform: NodeJS.Platform) {
   const start = (options: Partial<EndsOptions> = {}) =>
     createEnds({ dir: join(home, "ends"), app, platform, reports, reportWaitMs: 0, boot: 1_000, ...options });
   const files = () => readdirSync(join(home, "ends")).sort();
-  return { start, files, reports, dir: join(home, "ends") };
+  //? Linux gives a file the time of its last clock tick, up to 4 ms back: a report would be older than the run it is of.
+  const writeReport = (name: string, text: string) => {
+    const later = Date.now() / 1_000 + 1;
+    writeFileSync(join(reports, name), text);
+    utimesSync(join(reports, name), later, later);
+  };
+  return { start, files, writeReport, dir: join(home, "ends") };
 }
 const told = async (ends: { read(): ReturnType<ReturnType<typeof createEnds>["read"]> }) =>
   (await ends.read()).map(({ kind, name, stack, version, count }) => [kind, name, stack, version, count]);
@@ -99,12 +105,12 @@ describe("ends of a desktop app's runs", () => {
   });
 
   test("macOS: the system's crash report says why, also one written after the app was started again", async () => {
-    const { start, reports } = machine("darwin");
+    const { start, writeReport } = machine("darwin");
     start({ pid: GONE });
-    writeFileSync(join(reports, "Other-2026.ips"), report(GONE, {}, { bundleID: "com.example.other" }));
-    writeFileSync(join(reports, "Broken-2026.ips"), "{");
+    writeReport("Other-2026.ips", report(GONE, {}, { bundleID: "com.example.other" }));
+    writeReport("Broken-2026.ips", "{");
     const next = start({ reportWaitMs: 400 });
-    setTimeout(() => writeFileSync(join(reports, "Shop-2026.ips"), report(GONE)), 100);
+    setTimeout(() => writeReport("Shop-2026.ips", report(GONE)), 100);
     expect(await told(next)).toEqual([["crash", "EXC_BAD_ACCESS (SIGSEGV)", crashed, "1.4.0", 1]]);
   });
 
@@ -116,7 +122,7 @@ describe("ends of a desktop app's runs", () => {
   });
 
   test("macOS: the same crash is one end, wherever Bun put the code it made for it", async () => {
-    const { start, reports } = machine("darwin");
+    const { start, writeReport } = machine("darwin");
     const atRunTime = (pid: number, imageOffset: number) =>
       report(pid, {
         faultingThread: 0,
@@ -135,7 +141,7 @@ describe("ends of a desktop app's runs", () => {
       });
     for (const [i, address] of [4_569_293_180, 4_569_915_772].entries()) {
       start({ pid: GONE + i });
-      writeFileSync(join(reports, `Shop-${i}.ips`), atRunTime(GONE + i, address));
+      writeReport(`Shop-${i}.ips`, atRunTime(GONE + i, address));
     }
     expect(await told(start())).toEqual([
       [
