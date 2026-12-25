@@ -104,7 +104,7 @@ describe("incoming.documents", () => {
       },
     ]);
     expect(entries.UTImportedTypeDeclarations).toMatchObject([{ UTTypeIdentifier: "com.acme.board.kml" }]);
-    expect(entries.LSSupportsOpeningDocumentsInPlace).toBe(false);
+    expect(entries.LSSupportsOpeningDocumentsInPlace).toBe(true);
     expect(entries.UTImportedTypeDeclarations).toHaveLength(1);
     const mac = appleDocuments(documentTypes([pdf]), "com.acme.board", "macos");
     expect(Object.keys(mac)).toEqual(["CFBundleDocumentTypes"]);

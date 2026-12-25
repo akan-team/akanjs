@@ -96,10 +96,10 @@ export function appleDocuments(
     })),
     ...(exported.length ? { UTExportedTypeDeclarations: exported } : {}),
     ...(imported.length ? { UTImportedTypeDeclarations: imported } : {}),
-    //? false: iOS hands over a copy. The App Store refuses an app with document types that does not say.
+    //? Files shows a preview at a tap unless the app opens a file where it is; the plugin then copies it.
     ...(os === "ios"
       ? {
-          LSSupportsOpeningDocumentsInPlace: false,
+          LSSupportsOpeningDocumentsInPlace: true,
           AkanNativeFileTypes: types.map(({ mime, extensions }) => ({ mime, extensions })),
         }
       : {}),

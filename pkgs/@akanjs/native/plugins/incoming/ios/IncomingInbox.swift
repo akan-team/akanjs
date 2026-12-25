@@ -147,8 +147,8 @@ struct IncomingInbox {
         try add(folder, id: id, item: item)
     }
 
-    //? iOS copies a file for the app into its Documents/Inbox, which only the app empties. An app that asks for files in
-    //? place gets the sender's own, readable between these two calls.
+    //? iOS hands over the sender's own file, readable between these two calls, or a copy it puts into the app's
+    //? Documents/Inbox, which only the app empties.
     private func take(_ url: URL, to target: URL) throws {
         if Self.isHandedOver(url) { return try files.moveItem(at: url, to: target) }
         let scoped = url.startAccessingSecurityScopedResource()
