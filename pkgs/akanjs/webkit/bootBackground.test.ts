@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { BackgroundTask } from "@akanjs/native/plugins/background";
+import { resetEnvCache } from "akanjs/base";
 import type { BackgroundHandlers } from "../client/background";
 import { registerClientRuntime } from "../client/clientRuntime";
+import { getAccount, getAuthToken } from "../client/cookie";
 import { configureTestEnv } from "../test/testBaseEnv";
 
 configureTestEnv("board");
 
 const tokenOf = (appName: string) =>
-  `header.${Buffer.from(JSON.stringify({ appName, environment: "testing" })).toString("base64url")}.signature`;
+  `header.${Buffer.from(JSON.stringify({ appName, environment: "testing", self: { id: "ann" } })).toString("base64url")}.signature`;
 const token = tokenOf("board");
 
 const tasks: BackgroundTask[] = [];
@@ -20,8 +22,12 @@ const client = { fetch: { setJwt: (jwt: string) => auth.push(jwt) } } as never;
 const runtime = (globalThis as unknown as Record<symbol, { runtime: unknown; scope: unknown }>)[
   Symbol.for("akanjs.client.runtime")
 ];
-const forgetClient = () => Object.assign(runtime ?? {}, { runtime: null, scope: null, onRegistered: undefined });
-const realReportError = globalThis.reportError;
+const forgetClient = () => Object.assign(runtime ?? {}, { runtime: null, scope: null, waitingJwt: undefined });
+const { reportError: realReportError, window: realWindow } = globalThis;
+const openIn = (window: unknown) => {
+  Object.defineProperty(globalThis, "window", { value: window, configurable: true });
+  resetEnvCache();
+};
 
 beforeEach(() => {
   mock.module("@akanjs/native/plugins/background", () => ({
@@ -45,6 +51,7 @@ afterEach(() => {
   for (const list of [tasks, done, auth, stored, reported]) list.length = 0;
   forgetClient();
   globalThis.reportError = realReportError;
+  openIn(realWindow);
   readToken = async () => token;
 });
 
@@ -86,10 +93,13 @@ describe("bootBackground", () => {
     ]);
   });
 
-  test("signed in, runs handlers that bring no client", async () => {
+  test("signed in, runs handlers that bring no client and tells them who it is", async () => {
     forgetClient();
+    openIn({ location: new URL("http://localhost/") });
     tasks.push(push("a"));
-    await boot({ push: () => undefined });
+    const seen: unknown[] = [];
+    await boot({ push: () => void seen.push(getAuthToken(), getAccount<{ self: unknown }>().self) });
+    expect(seen).toEqual([token, { id: "ann" }]);
     expect(done).toEqual([{ id: "a", outcome: "new" }]);
     expect(auth).toEqual([]);
   });
