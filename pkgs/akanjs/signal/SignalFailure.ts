@@ -1,6 +1,7 @@
 import { AkanError } from "akanjs/base";
 import { FailureCode, isGuardRefusal, type LogAttrs, readLogContext } from "akanjs/common";
 import type { DatabaseUnavailableErrorCode } from "akanjs/service";
+import { OutsideRefusal } from "../common/outsideRefusal";
 import { isExceptionLike } from "./exception";
 
 // Anything but an `Exception` is generalized: a stack names server paths and a driver message quotes the statement.
@@ -56,9 +57,10 @@ export class SignalFailure {
   }
 
   static generalized(error: unknown): { error: string; statusCode: number; code?: string } {
-    if (!AkanError.is(error)) return { error: SignalFailure.message, statusCode: 500 };
-    const statusCode = SignalFailure.#failedStatus(error.statusCode);
-    return { error: AkanError.reasonOf(statusCode), statusCode, code: error.code };
+    const served = OutsideRefusal.served(error);
+    if (!AkanError.is(served)) return { error: SignalFailure.message, statusCode: 500 };
+    const statusCode = SignalFailure.#failedStatus(served.statusCode);
+    return { error: AkanError.reasonOf(statusCode), statusCode, code: served.code };
   }
 
   //? Named as its HTTP body names it, by the rule use-agentic's `codeOfAnswer` reads that body with before a turn's

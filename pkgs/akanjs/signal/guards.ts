@@ -1,4 +1,5 @@
 import { Logger } from "akanjs/common";
+import { OutsideRefusal } from "../common/outsideRefusal";
 import { type Guard, type GuardCls, guardOf, type GuardScope } from "./guard";
 import type { SignalContext } from "./signalContext";
 
@@ -47,9 +48,7 @@ export class AgentRelayAccess implements Guard {
       for (const GuardCls of guards) if (!(await guardOf(GuardCls).canPass(context))) return false;
       return true;
     } catch (error) {
-      AgentRelayAccess.#logger.warn(
-        `agent relay guard threw, failing closed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      AgentRelayAccess.#logger.warn(`agent relay guard threw, failing closed: ${OutsideRefusal.messageOf(error)}`);
       return false;
     }
   }
