@@ -203,10 +203,12 @@ test("a web page served as CSR reports for as long as its tab is open, five erro
   reported.length = 0;
   for (const hours of [0.1, 1.5, 10]) await failFor(hours);
 
-  expect(reported.map(([error]) => (error as BrowserError).data.message)).toEqual(
-    [0.1, 1.5, 10].flatMap((hours) =>
-      Array.from({ length: ClientErrorReport.perPageView }, (_, i) => `${hours} h: feed ${i}`),
-    ),
+  //? Each report is a request of its own, so those sent together arrive in any order.
+  const messages = () => reported.map(([error]) => (error as BrowserError).data.message).sort();
+  expect(messages()).toEqual(
+    [0.1, 1.5, 10]
+      .flatMap((hours) => Array.from({ length: ClientErrorReport.perPageView }, (_, i) => `${hours} h: feed ${i}`))
+      .sort(),
   );
   expect(new Set(reported.map(([, { traceId }]) => traceId)).size).toBe(3);
 
@@ -219,9 +221,5 @@ test("a web page served as CSR reports for as long as its tab is open, five erro
   for (const message of ["first after", "second after"]) session.send(new Error(message), "error", "/:lang/board");
   await Bun.sleep(100);
   await ErrorReporting.flush();
-  expect(reported.map(([error]) => (error as BrowserError).data.message)).toEqual([
-    "before",
-    "first after",
-    "second after",
-  ]);
+  expect(messages()).toEqual(["before", "first after", "second after"]);
 }, 30_000);
