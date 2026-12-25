@@ -915,6 +915,34 @@ describe("Two at the same moment", () => {
     );
   });
 
+  it("keeps what a member proved when an administrator only respells the id, and not when the address changes", async () => {
+    const { user } = await userSpec.getUserAgentWithPassword();
+    const [accountId, otherId] = [userSpec.testEmail(), userSpec.testEmail()];
+    const verifiesOf = async () => (await userModel.User.pickById(user.id, { verifies: true })).verifies;
+    await userModel.User.updateOne(
+      { id: user.id },
+      { accountId: accountId.toUpperCase(), verifies: ["google", "email", "phone"] },
+    );
+    await adminAgent.fetch.setAccountIdByAdmin(user.id, accountId);
+    expect(await verifiesOf()).toEqual(["google", "email", "phone"]);
+    await adminAgent.fetch.setAccountIdByAdmin(user.id, otherId);
+    expect(await verifiesOf()).toEqual(["phone"]);
+  });
+
+  it("finds an account for the console by its address in any capitals", async () => {
+    const agents = [await userSpec.getUserAgentWithPassword(), await userSpec.getUserAgentWithPassword()];
+    const accountId = userSpec.testEmail();
+    const typed = `${accountId.charAt(0).toUpperCase()}${accountId.slice(1)}`;
+    const [newId = "", oldId = ""] = agents.map(({ user }) => user.id);
+    await userModel.User.updateOne({ id: newId }, { accountId });
+    await userModel.User.updateOne({ id: oldId }, { accountId: accountId.toUpperCase() });
+    for (const asked of [accountId, typed, accountId.toUpperCase()])
+      expect((await userModel.listByMailbox(asked)).map(({ id }) => id).sort()).toEqual([newId, oldId].sort());
+    expect(await userModel.listByMailbox(typed, ["restricted"])).toEqual([]);
+    await userModel.User.updateOne({ id: oldId }, { accountId: `google:${oldId}Ab` });
+    expect(await userModel.listByMailbox(`google:${oldId}ab`)).toEqual([]);
+  });
+
   it("moves one of two accounts onto an id or a number both ask for at the same moment", async () => {
     const agents = [await userSpec.getUserAgentWithPassword(), await userSpec.getUserAgentWithPassword()];
     const [accountId, phone] = [userSpec.testEmail(), "010-7777-0002"];

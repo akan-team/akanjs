@@ -67,6 +67,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       accountId: t(["Account ID", "아이디"]).desc(["Account ID to search", "아이디로 조회"]),
       statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
     })),
+    byMailbox: fn(["By Email, Any Capitals", "이메일별 조회 (대소문자 무관)"]).arg((t) => ({
+      accountId: t(["Email", "이메일"]).desc(["Email to search", "이메일로 조회"]),
+      statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
+    })),
     byPhone: fn(["By Phone", "휴대폰 번호별 조회"]).arg((t) => ({
       phone: t(["Phone", "휴대폰 번호"]).desc(["Phone number to search", "휴대폰 번호로 조회"]),
       statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
