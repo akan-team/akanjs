@@ -111,7 +111,7 @@ Pass the same `ask`, `toolkits` and `remotes` for the life of a transcript.
 
 Return `providerContent` as it came.
 
-Whatever your provider must be sent back unchanged goes there, under your own `dialect` name. The run stores and replays it.
+Whatever your provider must be sent back unchanged goes there, under your own `dialect` name. The run stores and replays it; the page's chat does too with `unbound: true`.
 
 `deferred` is optional.
 
@@ -205,7 +205,7 @@ Why the run ended
 
 - aborted — `signal` was aborted.
 
-- length — The provider cut the answer at its ceiling.
+- length — The provider cut the answer: at its ceiling, in a full context, or by a filter.
 
 - quota — `option.setAgentQuota` refused a model call.
 
@@ -255,7 +255,7 @@ A run that stops as `awaiting`, or a conversation that continues tomorrow, start
 
 - tainted (boolean): On a summary, tool or assistant message: the run had read tainting text. A summary without it counts as tainted.
 
-- providerContent ({ dialect, content }): On an assistant message: Anthropic's signed thinking blocks. Edited, the API refuses the turn.
+- providerContent ({ dialect, content }): On an assistant message: the model's thinking, which Claude, DeepSeek and Gemini want back unchanged.
 
 - context (boolean): On a user-role message the run wrote: its text is the run's context, not something the member said.
 
@@ -275,9 +275,9 @@ Helper
 
 - LlmContext.summary(text): A `summary` message's text as user-role content: a compaction summary is history, not a system message.
 
-- OpenaiDialect: The chat-completions mapping: `requestBody`, `turnAnswer`, `consumeStream`. It already does both of the above.
+- OpenaiDialect: The chat-completions mapping, both of the above done. Give `requestBody`, `turnAnswer` and `consumeStream` your `host`.
 
-- AnthropicLlm.of(option): An Anthropic adaptor with its own settings. `body` edits each request last; `betas` adds `anthropic-beta` values.
+- AnthropicLlm.of(option): An Anthropic adaptor with its own settings. `body` edits each request last; beside it, `cache: true` keeps caching on.
 
 - LlmOverflow.refusal(host, status, reason): The error for a refused call: `agent.error.contextOverflow` when the prompt did not fit, else `llmRequestFailed`.
 

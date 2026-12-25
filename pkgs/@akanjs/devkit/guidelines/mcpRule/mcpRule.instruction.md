@@ -660,7 +660,7 @@ at every event.
   was given with, and one whose name the page lends taints. Trailing calls nothing answered go to `approve` again before any model call, and the taint is rebuilt from
   the `tainted` marks on stored messages and by re-applying `untrusted`, which sees a result whole during the run
   and clipped on a resume; with no `untrusted` every stored tool result taints, a refusal included, as a resume
-  cannot tell one from a result. Store every message whole, marks, `listed`, `lent` and `providerContent` (Anthropic's signed
+  cannot tell one from a result. Store every message whole, marks, `listed`, `lent` and `providerContent` (the model's
   thinking, replayed verbatim) included, and the `context: true` user messages: the run stores its `context` once,
   where it was first sent, and again only when it changes. Such a message is the app's data, not the member's words. `compacted` says the first `replaced`
   messages are now `summary`; its `tainted` marker stands in for the results it replaced, and a summary with no

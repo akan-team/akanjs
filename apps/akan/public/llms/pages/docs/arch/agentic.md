@@ -374,19 +374,21 @@ To turn it off, visual={false} draws nothing, and visual={{ cursor: false }} kee
 
 Swapping the Model
 
-The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens and contextWindow for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.
+The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens, contextWindow and timeoutMs for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.
 
 Two adaptors ship, one per wire:
 
 Adaptor
 
-- OpenaiLlm: The default. Speaks chat-completions to any host: OpenAI, DeepSeek, Groq, OpenRouter, Ollama.
+- OpenaiLlm: The default. Speaks chat-completions to any host: OpenAI, DeepSeek, Gemini, Groq, OpenRouter, Ollama.
 
-- AnthropicLlm: Speaks the Messages API, and reads a PDF as well as a picture.
+- AnthropicLlm: Speaks the Messages API, reads a PDF as well as a picture, and has Claude cache the conversation.
 
 **model is required.** A default would age into a 404, and would decide for the app whether it can see images.
 
 **accepts overrides what the model reads.** An adaptor answers for an API, and one API serves models that differ.
+
+**timeoutMs is a limit on silence.** A streamed answer takes as long as it needs while pieces of it arrive; after 120 seconds without one it is given up. A busy provider is asked up to twice more.
 
 **Extra fields ride along.** setLlm keeps whatever else it is handed, so your own adaptor reads its fields with `use<MyLlmOption>()`.
 

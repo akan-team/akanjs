@@ -396,6 +396,8 @@ On your server: Agent.History
 
 A server store is a `SessionHistory` of three functions. A function cannot cross the RSC boundary as a prop, so passing it would make every ancestor up to the session's owner a client component. Instead it mounts as a leaf component inside the zone it keeps, the way `Agent.Guide` does:
 
+Store each message whole. Its `kept` is the model's thinking, sealed, which some providers want back.
+
 **It needs an enclosing session.** Put `Agent.History` inside an `Agent.Zone` or `AgentProvider`; outside one it throws while rendering.
 
 **Session options go on the zone.** Inside an `Agent.Zone` the chat binds to the zone's session, so `persist`, `builtins` and `instructions` set on that `Agent.Chat` are ignored.

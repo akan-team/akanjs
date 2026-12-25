@@ -2981,6 +2981,7 @@ interface StreamedTurn {
     stop?: "end" | "length" | "toolUse";
     usage?: LlmUsage;
     limits?: LlmLimits;
+    providerContent?: AgentWireProviderContent;
 }
 
 declare const Timeout_base: {

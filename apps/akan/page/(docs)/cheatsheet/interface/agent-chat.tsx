@@ -2094,6 +2094,22 @@ export const Desk = ({ className, children }: DeskProps) => {
   );
 };`}
             />
+            <div>
+              {l.trans({
+                en: (
+                  <>
+                    Store each message whole. Its <code>kept</code> is the model's thinking, sealed, which some
+                    providers want back.
+                  </>
+                ),
+                ko: (
+                  <>
+                    메시지는 통째로 저장하세요. <code>kept</code>는 봉인된 모델의 thinking이며, 돌려받기를 요구하는
+                    프로바이더가 있습니다.
+                  </>
+                ),
+              })}
+            </div>
             <ul className={bulletList}>
               {historyNotes.map((note, idx) => (
                 <li key={idx}>{note}</li>
