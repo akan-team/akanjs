@@ -776,8 +776,8 @@ keys() · entries() · forEach(fn)`,
             />
             <div>
               {l.trans({
-                en: "`PageCacheControl.invalidate` drops pages on every server. Write first, then drop the endpoint's answers, then the pages. Inside `this.transaction()` the pages wait for the commit, and stay if it rolls back. `EndpointCacheControl` does not wait: a request in between stores the old answer again, and the new page is made from it. Call both after the commit.",
-                ko: "`PageCacheControl.invalidate`는 모든 서버에서 페이지를 버립니다. 먼저 쓰고, endpoint의 답을 버린 다음, 페이지를 버립니다. `this.transaction()` 안에서 페이지는 커밋을 기다렸다가 버리고, 롤백되면 그대로 둡니다. `EndpointCacheControl`은 기다리지 않아서, 그사이에 온 요청이 옛 답을 다시 저장하고 새 페이지도 그 답으로 만들어집니다. 둘 다 커밋한 뒤에 부릅니다.",
+                en: "`PageCacheControl.invalidate` drops pages on every server. Write first, then drop the endpoint's answers, then the pages. Inside `this.transaction()` both wait for the commit, and drop nothing if it rolls back.",
+                ko: "`PageCacheControl.invalidate`는 모든 서버에서 페이지를 버립니다. 먼저 쓰고, endpoint의 답을 버린 다음, 페이지를 버립니다. `this.transaction()` 안에서는 둘 다 커밋을 기다렸다가 버리고, 롤백되면 버리지 않습니다.",
               })}
             </div>
             <div>

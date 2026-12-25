@@ -2777,6 +2777,7 @@ type DocumentTextReader = (query?: DocumentQuery, options?: Omit<FindManyOptions
 
 declare const EndpointCacheControl_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
+    database: import("..").InjectInfo<"plug", import("./database.adaptor").DatabaseAdaptor, never, never>;
 }>;
 
 type Env = Record<string, string | undefined>;
