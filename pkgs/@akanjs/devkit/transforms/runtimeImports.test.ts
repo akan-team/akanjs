@@ -239,6 +239,39 @@ console.info(typeof Thing, typeof all.default);
     expect(await textOf("apps/demo/pure.ts", [plugin()])).not.toContain("loads");
   });
 
+  test("a package that is not installed or cannot be read fails at the same place as before", async () => {
+    const { root, at, plugin } = await workspace({
+      "node_modules/broken/package.json": '{ "main": "index.js" }',
+      "node_modules/broken/index.js": "exports.__esModule = true;\nexports.default = = 1;\n",
+      "node_modules/optional/package.json": '{ "main": "index.js" }',
+      "node_modules/optional/index.js":
+        'try {\n  module.exports = require("absent");\n} catch {\n  module.exports = { other: "without" };\n}\n',
+      "apps/demo/absent.ts": 'import absent from "absent";\nconsole.info(absent);\n',
+      "apps/demo/broken.ts": 'import broken from "broken";\nconsole.info(broken);\n',
+      "apps/demo/optional.ts": `import { other } from "optional";
+console.info(other, await import("absent").catch(() => "caught"));
+`,
+    });
+    const said = async (file: string, plugins: Bun.BunPlugin[]) => {
+      const { logs } = await Bun.build({ entrypoints: [at(file)], plugins, throw: false });
+      return logs.map(
+        ({ message, position }) => `${path.relative(root, position?.file ?? "")}:${position?.line} ${message}`,
+      );
+    };
+    const { outputs } = await Bun.build({
+      entrypoints: [at("apps/demo/optional.ts")],
+      outdir: at("out"),
+      plugins: [plugin()],
+    });
+
+    expect(printed(outputs[0].path)).toBe("without caught");
+    for (const file of ["apps/demo/absent.ts", "apps/demo/broken.ts"]) {
+      const before = await said(file, []);
+      expect(before).toHaveLength(1);
+      expect(await said(file, [plugin()])).toEqual(before);
+    }
+  });
+
   test("the same files give the same bundle from two folders", async () => {
     const [text, other] = await Promise.all(
       [workspace(), workspace()].map(async (made) => {

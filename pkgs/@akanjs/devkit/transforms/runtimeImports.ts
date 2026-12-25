@@ -37,9 +37,9 @@ export class RuntimeImports {
           for (const held of files) {
             const source = (await KeptFiles.read(held)) ?? "";
             const hasMark = RuntimeImports.#mark.test(source);
-            const forwards = RuntimeImports.forwardsOf(source);
+            const forwards = RuntimeImports.#forwardsOf(source);
             //? An ES module a package forwards to is the whole namespace at runtime, as the bundler has it.
-            if ((!hasMark && !forwards.length) || RuntimeImports.isEsModule(source)) continue;
+            if ((!hasMark && !forwards.length) || !RuntimeImports.#isCommonJs(source)) continue;
             if (hasMark) return !(await RuntimeImports.#isTypedModule(file));
             for (const specifier of forwards) {
               const from = { importer: held, resolveDir: path.dirname(held), kind: "require-call" } as const;
@@ -82,14 +82,19 @@ export class RuntimeImports {
     }
   }
 
-  static forwardsOf(source: string): string[] {
+  static #forwardsOf(source: string): string[] {
     return [...source.matchAll(RuntimeImports.#forward)].flatMap(([, value = ""]) =>
       [...value.matchAll(RuntimeImports.#require)].flatMap(([, specifier]) => (specifier ? [specifier] : [])),
     );
   }
 
-  static isEsModule(source: string): boolean {
-    const { exports, imports } = RuntimeImports.#transpiler.scan(source);
-    return exports.length > 0 || imports.some(({ kind }) => kind === "import-statement");
+  static #isCommonJs(source: string): boolean {
+    try {
+      const { exports, imports } = RuntimeImports.#transpiler.scan(source);
+      return !exports.length && !imports.some(({ kind }) => kind === "import-statement");
+    } catch {
+      //? The bundler refuses the same text, and names the line.
+      return false;
+    }
   }
 }

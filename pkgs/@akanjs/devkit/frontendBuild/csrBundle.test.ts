@@ -7,6 +7,11 @@ import { CsrChunks } from "./csrChunks";
 import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
 
 const makeTempRoot = tempDirs("akan-csr-artifact-");
+const appIn = (workspaceRoot: string) => ({
+  workspace: { workspaceRoot },
+  dist: { cwdPath: "dist" },
+  getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }),
+});
 
 describe("CsrBundle.options", () => {
   //? A child process: Bun reads `.env` only at start, and the bug was that this snapshot outranked `define`.
@@ -39,8 +44,8 @@ console.info(await result.outputs[0].text());
 
   //? An OTA release is keyed on the bundle's hash, so a no-op build from another checkout must not stage one.
   test("bundles the same app identically from two checkout paths", async () => {
-    const app = { dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
     const buildFrom = async (root: string) => {
+      const app = appIn(root);
       await writeText(
         path.join(root, "node_modules/wasmdep/package.json"),
         '{ "name": "wasmdep", "main": "index.js" }\n',
@@ -68,7 +73,7 @@ console.info(await result.outputs[0].text());
 
   test("takes a package's production build in a build and its default one under start", async () => {
     const root = await makeTempRoot();
-    const app = { cwdPath: root, dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
+    const app = { ...appIn(root), cwdPath: root };
     await writeText(
       path.join(root, "node_modules/twobuild/package.json"),
       '{ "name": "twobuild", "exports": { ".": { "production": "./prod.js", "default": "./switch.js" } } }\n',
@@ -97,7 +102,7 @@ console.info(await result.outputs[0].text());
     "runs a lazily imported module's CommonJS side-effect import before the imports after it, built as %s",
     async (_, shape) => {
       const root = await makeTempRoot();
-      const app = { dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
+      const app = appIn(root);
       await writeText(path.join(root, "node_modules/core/package.json"), '{ "name": "core", "main": "index.js" }\n');
       await writeText(
         path.join(root, "node_modules/core/index.js"),
@@ -138,7 +143,7 @@ console.info(await result.outputs[0].text());
 
   test("puts a declared route in a chunk of its own and runs it at its first load, not as the entry boots", async () => {
     const root = await makeTempRoot();
-    const app = { dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
+    const app = appIn(root);
     await writeText(
       path.join(root, "node_modules/akanjs/client.js"),
       "export const page = () => ({ config() { return this; }, render() { return this; } });\n",
