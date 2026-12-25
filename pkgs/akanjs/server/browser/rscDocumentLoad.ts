@@ -54,6 +54,8 @@ export class RscDocumentLoad {
   /** Leaves for a redirect's target on another origin, where this one has no page to ask for; `false` for any other. */
   static leavesFor(target: string, replace = false): boolean {
     if (!Href.leavesOrigin(target, window.location.href)) return false;
+    //? A press ends a load before it, so this one is of the same page: its document redirects there by itself.
+    if (RscDocumentLoad.isUnderWay) return true;
     RscDocumentLoad.isUnderWay = true;
     if (replace) window.location.replace(target);
     else window.location.assign(target);

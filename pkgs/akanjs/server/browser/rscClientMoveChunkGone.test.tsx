@@ -4,6 +4,7 @@ import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { until } from "../../test/until";
+import { encodeAkanRedirectDigest } from "../shared/rscHttp";
 
 const origin = "http://localhost";
 const htmlOf = (main: unknown) =>
@@ -11,7 +12,10 @@ const htmlOf = (main: unknown) =>
 const chunkOf = (name: string) => `/_akan/client/${name}-a1.js`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const outside = "https://sign-in.example/start";
+const redirectRow = `9:E${JSON.stringify({ digest: encodeAkanRedirectDigest({ location: outside, method: "replace", status: 307 }) })}\n`;
 const failures: { [pathname: string]: () => Response } = {
+  "/away": () => new Response(null, { headers: { "X-Akan-Redirect": outside } }),
   "/breaks": () => new Response("no", { status: 500 }),
   "/refused": () => new Response("no", { status: 403 }),
   "/signed-out": () => new Response("<html></html>", { headers: { "Content-Type": "text/html" } }),
@@ -27,6 +31,7 @@ const words: string[] = [];
 const probed: string[] = [];
 let takenBack = 0;
 let rest: Promise<unknown> = Promise.resolve();
+let redirects: Promise<unknown> = Promise.resolve();
 const restorers: (() => void)[] = [];
 const go = window.history.go.bind(window.history);
 const reactEnv = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -71,6 +76,8 @@ beforeAll(async () => {
           controller.enqueue(new TextEncoder().encode(page.slice(0, cut)));
           await rest;
           controller.enqueue(new TextEncoder().encode(page.slice(cut)));
+          if (pathname.startsWith("/gone-away")) await redirects;
+          if (pathname.startsWith("/gone-away")) controller.enqueue(new TextEncoder().encode(redirectRow));
           controller.close();
         },
       });
@@ -84,6 +91,7 @@ beforeAll(async () => {
   const spies = [
     spyOn(window.location, "reload").mockImplementation(() => void reloadedAt.push(window.location.href)),
     spyOn(window.location, "assign").mockImplementation((href) => void assigned.push(String(href))),
+    spyOn(window.location, "replace").mockImplementation((href) => void assigned.push(String(href))),
     ...[spyOn(globalThis, "reportError"), spyOn(console, "warn"), spyOn(console, "error")].map((spy) =>
       spy.mockImplementation(() => undefined),
     ),
@@ -447,6 +455,58 @@ describe("rscClient move to a page whose chunk is gone once its answer is in", (
     await move("/gone-free");
     await lose("gone-free");
     expect([shown(), reloadedAt, assigned]).toEqual([["/writing", "/gone-free"], [`${origin}/gone-free`], []]);
+  });
+});
+
+describe("rscClient move that a redirect sends to another origin while a page's chunk is gone", () => {
+  for (const [name, isGoneFirst] of [
+    ["gone-away-late", true],
+    ["gone-away-early", false],
+  ] as const)
+    test(`leaves once where its file is lost ${isGoneFirst ? "before" : "after"} the redirect comes`, async () => {
+      isTyped = false;
+      await move("/writing");
+      let redirect = () => {};
+      redirects = new Promise<void>((resolve) => void (redirect = resolve));
+      await asBrowser(async () => {
+        void globalThis.__AKAN_RSC_NAVIGATE__?.(`/${name}`);
+        await until(() => loads.has(chunkOf(name)) && window.location.pathname === `/${name}`);
+        for (const step of isGoneFirst ? [() => fail(name), redirect] : [redirect, () => fail(name)]) {
+          step();
+          await until(() => assigned.length + reloadedAt.length > 0);
+          await sleep(40);
+        }
+      });
+      expect([...assigned, ...reloadedAt]).toEqual([isGoneFirst ? `${origin}/${name}` : outside]);
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+      await move("/elsewhere");
+    });
+
+  test("leaves from the address of a lost page, whose way back would call the departure off", async () => {
+    await move("/writing");
+    const goes = spyOn(window.history, "go").mockImplementation(() => undefined);
+    try {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/gone-under");
+      await until(() => loads.has(chunkOf("gone-under")) && window.location.pathname === "/gone-under");
+      const leaving = globalThis.__AKAN_RSC_NAVIGATE__?.("/away");
+      await lose("gone-under");
+      await leaving;
+      await until(() => assigned.length > 0 && !PendingNavigation.target());
+      expect([assigned, asked.length, goes.mock.calls]).toEqual([[outside], 0, []]);
+    } finally {
+      goes.mockRestore();
+    }
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await move("/elsewhere");
+  });
+
+  test("leaves at once while a newer version is asked about, and the question stays for who stays", async () => {
+    await move("/writing");
+    await move("/gone-asked");
+    await lose("gone-asked");
+    takenBack = 0;
+    await move("/away");
+    expect([assigned, asked.length, takenBack, shown()]).toEqual([[outside], 1, 0, ["/writing", "/writing"]]);
   });
 });
 

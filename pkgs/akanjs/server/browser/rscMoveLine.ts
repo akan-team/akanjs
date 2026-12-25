@@ -76,8 +76,12 @@ export class RscMoveLine {
     RscMoveLine.leaveLost();
   }
 
-  /** One that is only slow keeps its address: it is drawn once its files are in. */
+  /**
+   * One that is only slow keeps its address: it is drawn once its files are in. So does one under a document load, which a
+   * step in the history calls off, in Chromium when it comes a moment later and in WebKit when it comes at once.
+   */
   static leaveLost() {
+    if (RscDocumentLoad.isUnderWay) return;
     const undrawn = RscMoveLine.#undrawn;
     if (undrawn && undrawn.#isLost && !PendingNavigation.entry()) RscMoveLine.giveUp();
   }
