@@ -993,6 +993,24 @@ describe("WorkspaceRunner", () => {
     ]);
   });
 
+  test("a breach names the .gitignore line that keeps a recorded baseline from this checkout", async () => {
+    const runner = new WorkspaceRunner();
+    const { root, pkg } = track(await createTempPackage());
+    spyOn(LintCheck, "run").mockResolvedValue(undefined);
+    const body = Array.from({ length: 160 }, (_, idx) => `  // line ${idx}`).join("\n");
+    await writeText(`${root}/pkgs/@sample/tool/boot.ts`, `export function boot() {\n${body}\n}\n`);
+    await writeText(`${root}/.gitignore`, "**/akan.*.json\n");
+    expect(Bun.spawnSync(["git", "init", "-q"], { cwd: root }).exitCode).toBe(0);
+    const note =
+      "If another checkout recorded these, its baseline does not reach this one: pkgs/@sample/tool/akan.baseline.json is ignored by git (the pattern **/akan.*.json in .gitignore, line 1)";
+
+    await expect(runner.lint(pkg, createFakeExecutor("workspace") as never, { fix: false })).rejects.toThrow(note);
+    expect((await runner.lintGateFailures(pkg, false)).messages).toEqual([expect.stringContaining(note)]);
+
+    await writeText(`${root}/.gitignore`, "**/akan.app.json\n");
+    expect((await runner.lintGateFailures(pkg, false)).messages).toEqual([]);
+  });
+
   test("discovers apps/libs/packages through workspace executors", async () => {
     const { root, workspace } = track(await createTempApp("demo"));
     await writeJson(`${root}/libs/shared/akan.config.ts`, {});

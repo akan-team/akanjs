@@ -150,7 +150,8 @@ export class SubspaceClone {
     await this.#clone.spawn("git", ["add", "-A"]);
     const contentHash = await this.#digest((await this.#clone.spawn("git", ["write-tree"])).trim());
     await this.#writeAnchorFile(branch, sha, contentHash);
-    await this.#clone.spawn("git", ["add", "-A"]);
+    //? Forced: the workspace's `.gitignore` is the subspace's too, and `akan.*.json` in it matches the anchor.
+    await this.#clone.spawn("git", ["add", "--force", "--", SubspaceClone.anchorFile]);
     const message = `${SubspaceClone.syncSubjectPrefix}${this.#workspace.repoName}@${sha}`;
     await this.#clone.spawn("git", ["commit", "--quiet", "-m", message]);
     //? A commit hook of the subspace's own may format what it is given.
