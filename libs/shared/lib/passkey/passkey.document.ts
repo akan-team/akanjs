@@ -46,7 +46,7 @@ export class PasskeyModel extends into(Passkey, PasskeyFilter, cnst.passkey, () 
   async listStored(userId: string) {
     return (await this.Passkey.find({ user: userId }, PasskeyModel.storedFields).limit(
       PasskeyModel.maxPerUser,
-    )) as unknown as StoredPasskey[];
+    )) as StoredPasskey[];
   }
   private static readonly storedFields = { user: true, credentialId: true, publicKey: true, transports: true } as const;
   async wasEverAdded(credentialId: string) {

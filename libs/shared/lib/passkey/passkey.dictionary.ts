@@ -123,8 +123,8 @@ export const dictionary = modelDictionary(["en", "ko"])
     heldHere: ["This device already holds one of your passkeys", "이 기기에는 이미 회원님의 패스키가 있습니다"],
     failed: ["The browser could not use a passkey", "브라우저에서 패스키를 쓰지 못했습니다"],
     removeDesc: [
-      "It can no longer sign in here. Delete it on the device too, or the device keeps offering it.",
-      "더 이상 이 패스키로 로그인할 수 없습니다. 기기에서도 삭제해야 로그인할 때 목록에 나오지 않습니다.",
+      "It will no longer sign in here. Delete it on the device too, or the device keeps offering it.",
+      "삭제하면 이 패스키로 로그인할 수 없습니다. 기기에서도 삭제해야 로그인할 때 목록에 나오지 않습니다.",
     ],
     empty: ["No passkeys yet", "아직 패스키가 없습니다"],
   });

@@ -1,5 +1,6 @@
 ---
 "akanjs": patch
+"@akanjs/devkit": patch
 ---
 
 In `libs/shared`, a member can sign in with a passkey: a fingerprint, a face or the screen lock instead of the password.
@@ -14,7 +15,8 @@ In `libs/shared`, a member can sign in with a passkey: a fingerprint, a face or 
 - Browsers only: an iOS, Android or desktop app shows nothing of it yet.
 
 Taking the new `libs/shared` adds the package `@simplewebauthn/server` and a table `passkey`, which stays empty while
-passkeys are off. The package is loaded with the first passkey, so an app without them never loads it.
+passkeys are off. The package is loaded with the first passkey, so an app without them never loads it. `akan build`
+leaves it out of the file the server renders pages with.
 
 `usePasskey` from `akanjs/webkit` is the browser's half, for an app whose own server checks the answer.
 

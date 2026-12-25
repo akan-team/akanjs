@@ -105,7 +105,7 @@ export const Rename = ({ passkeyId }: RenameProps) => {
       slice={fetch.slice.passkey}
       modelId={passkeyId}
       modal={`rename-${passkeyId}`}
-      renderTitle={l("passkey.rename")}
+      renderTitle={() => l("passkey.rename")}
       trigger={
         <button
           type="button"
