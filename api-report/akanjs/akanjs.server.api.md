@@ -789,6 +789,12 @@ export interface MergedManifest {
 /** @internal */
 export type MigrationAction = (typeof migrationActions)[number];
 
+export interface MigrationAddedRows {
+    table: string;
+    rows: number;
+    since: number;
+}
+
 export interface MigrationApplyResult {
     id: string;
     runId: string;
@@ -1069,6 +1075,7 @@ export interface MigrationRewriteOption {
 export interface MigrationRollbackResult {
     id: string;
     runs: MigrationRollbackRun[];
+    added: MigrationAddedRows[];
 }
 
 export interface MigrationRollbackRun {

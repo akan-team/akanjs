@@ -25,6 +25,7 @@ import { MigrationPulse } from "./migrationPulse";
 import { MigrationScope } from "./migrationScope";
 import { MigrationScriptError } from "./migrationScriptError";
 import { MigrationUndo } from "./migrationUndo";
+import { type MigrationAddedRows, RowsAddedSince } from "./rowsAddedSince";
 import { UncarriedRuns } from "./uncarriedRuns";
 
 export interface MigrationEntry {
@@ -104,6 +105,8 @@ export interface MigrationRollbackRun {
 export interface MigrationRollbackResult {
   id: string;
   runs: MigrationRollbackRun[];
+  /** Rows the app stored since the migration began, in the tables it reshaped: they stay as they were stored. */
+  added: MigrationAddedRows[];
 }
 
 export interface MigrationPruneResult {
@@ -420,8 +423,19 @@ export class MigrationRunner {
       for (const apply of applies) await this.#assertReversible(apply);
       const runs: MigrationRollbackRun[] = [];
       for (const apply of applies) runs.push(await this.#rollbackRun(apply, actor, lock));
-      return { id: applies[0]?.migrationId ?? target, runs };
+      return { id: applies[0]?.migrationId ?? target, runs, added: await this.#addedSince(applies) };
     });
+  }
+
+  // The rollback is done by now, so a count that fails is no failure of it.
+  async #addedSince(applies: MigrationRun[]) {
+    const { dialect } = this.#database;
+    try {
+      return dialect ? await RowsAddedSince.of(() => this.#database.getConnection(), dialect, applies) : [];
+    } catch (error) {
+      this.#logger.warn(`could not count the rows added since the migration: ${MigrationError.messageOf(error)}`);
+      return [];
+    }
   }
 
   async #rollbackTargets(target: string) {
