@@ -60,6 +60,10 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     ],
     immutableField: ["{field} cannot be changed after creation.", "{field}은(는) 생성 후에는 바꿀 수 없습니다."],
     changedMeanwhile: [
+      "{field} was changed meanwhile. Look at it again and try once more.",
+      "그 사이 {field}이(가) 바뀌었습니다. 다시 확인한 뒤 한 번 더 시도해주세요.",
+    ],
+    changedWhileEditing: [
       "Someone else changed {field} while you were editing. Save again to replace it.",
       "편집하는 동안 다른 사람이 {field}을(를) 바꿨습니다. 다시 저장하면 덮어씁니다.",
     ],

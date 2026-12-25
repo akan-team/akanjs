@@ -170,7 +170,7 @@ async openTicket(ticketId: string) {
   const ticket = await this.getTicket(ticketId);
   if (ticket.status !== "active") throw new Error("ticket is not active"); // [!code --]
   if (ticket.status !== "active") throw new Err("ticket.error.notActive"); // [!code ++]
-  return await ticket.open().save();
+  return await ticket.open().save({ refuseOverwrite: true });
 }`,
           },
           {
