@@ -8,9 +8,10 @@ export interface ToolAnswer {
 }
 export type ToolEnv = Record<string, string | undefined>;
 
+const { spawn } = Bun;
+
 /** Commands that `answer` knows get its answer instead of running; the others run. */
 export function standInTools(answer: (command: string[], env: ToolEnv) => ToolAnswer | undefined) {
-  const { spawn } = Bun;
   return spyOn(Bun, "spawn").mockImplementation(((command: string[], options: { env?: ToolEnv }) => {
     const said = answer(command, options.env ?? {});
     if (!said) return spawn(command, options);

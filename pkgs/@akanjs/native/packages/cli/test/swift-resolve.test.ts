@@ -3,10 +3,12 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { unpackTree } from "../src/lib/git-tree.ts";
 import { lockIos } from "../src/lib/lock-ios.ts";
 import type { ResolvedPlugin } from "../src/lib/project.ts";
 import type { SwiftPackageNeed } from "../src/lib/swift-needs.ts";
 import { resolveSwiftPackages } from "../src/lib/swift-packages.ts";
+import { madeUpCommit } from "./fixtures/made-up-repository.ts";
 import { madeUpXcframeworks } from "./fixtures/made-up-xcframework.ts";
 import { codesign, standInTools, type ToolAnswer, type ToolEnv } from "./fixtures/stand-in-tools.ts";
 
@@ -50,10 +52,19 @@ interface Asked {
   env: ToolEnv;
 }
 
-function packageManager({ words = { version: "1.4.0" }, refusal }: { words?: object; refusal?: ToolAnswer } = {}) {
+interface Answers {
+  words?: object;
+  refusal?: ToolAnswer;
+  /** Repositories made for the test, in place of packages without code of their own. */
+  made?: { path: string; sdk: string; words: string };
+  manifests?: typeof MANIFESTS;
+}
+
+function packageManager({ words = { version: "1.4.0" }, refusal, made, manifests = MANIFESTS }: Answers = {}) {
   const asked: Asked[] = [];
   const seen: { manifest: string; pins?: string } = { manifest: "" };
   const checkout = (dir: string, name: string) => {
+    if (made) return join(made.path, name);
     const path = join(dir, ".build", "checkouts", name);
     mkdirSync(join(path, "Sources", name), { recursive: true });
     writeFileSync(join(path, "Sources", name, `${name}.swift`), "import Foundation\n");
@@ -61,11 +72,14 @@ function packageManager({ words = { version: "1.4.0" }, refusal }: { words?: obj
     return path;
   };
   standInTools((command, env) => {
-    if (command[0] !== "xcrun") return command[0]?.endsWith("tar") ? {} : codesign(command, { by: "nobody" });
+    const tool = basename(command[0] ?? "");
+    if (tool === "tar") return {};
+    if (tool === "codesign") return codesign(command, { by: "nobody" });
+    if (tool !== "xcrun") return undefined;
     asked.push({ command, env });
     const place = (flag: string) => command[command.indexOf(flag) + 1] ?? "";
     const dir = place("--package-path");
-    if (command.includes("dump-package")) return { stdout: JSON.stringify(MANIFESTS[basename(dir)]) };
+    if (command.includes("dump-package")) return { stdout: JSON.stringify(manifests[basename(dir)]) };
     const pinFile = join(dir, "Package.resolved");
     if (command.includes("resolve")) {
       seen.manifest = readFileSync(join(dir, "Package.swift"), "utf8");
@@ -73,8 +87,8 @@ function packageManager({ words = { version: "1.4.0" }, refusal }: { words?: obj
       seen.pins = existsSync(pinFile) ? readFileSync(pinFile, "utf8") : undefined;
       const kind = "remoteSourceControl";
       const pins = [
-        { identity: "sdk", kind, location: SDK, state: { revision: commits.sdk, version: "1.0.0" } },
-        { identity: "words", kind, location: WORDS, state: { revision: commits.words, ...words } },
+        { identity: "sdk", kind, location: SDK, state: { revision: made?.sdk ?? commits.sdk, version: "1.0.0" } },
+        { identity: "words", kind, location: WORDS, state: { revision: made?.words ?? commits.words, ...words } },
       ];
       writeFileSync(pinFile, JSON.stringify({ pins, version: 2 }));
       const artifacts = join(place("--cache-path"), "artifacts");
@@ -170,6 +184,36 @@ describe("the packages of a lock", () => {
     const refused = await resolveSwiftPackages([{ ...need, version: "9.0.0" }], {}, folder()).catch(String);
     expect(refused).toContain(`the Swift packages could not be resolved: ${reason}`);
     expect(refused).not.toContain("Fetching");
+  });
+
+  test("keep the files of their commits where one has code of its own, and none that Xcode cannot build", async () => {
+    const path = folder();
+    const made = {
+      path,
+      sdk: await madeUpCommit(join(path, "Sdk"), [{ path: "Sources/Sdk/Sdk.swift", text: "import Words\n" }]),
+      words: await madeUpCommit(join(path, "Words"), [
+        { path: "Sources/Words/Words.cpp", text: "int words() { return 1; }\n" },
+        { path: "Sources/Words/include/Words.h", text: "int words();\n" },
+      ]),
+    };
+    packageManager({ made });
+    const cache = folder();
+    const { packages, products } = await resolveSwiftPackages([need], {}, cache);
+    expect([...products.values()]).toEqual([
+      expect.objectContaining({ sources: [SDK, WORDS], frameworks: ["MapKit"], libraries: ["c++"] }),
+    ]);
+    const filesOf = (url: string) => {
+      const [file = ""] = new Bun.Glob(`files/${packages[url]?.sha256}/*`).scanSync({ cwd: cache, absolute: true });
+      return unpackTree(new Uint8Array(readFileSync(file)), url).map((one) => one.path);
+    };
+    expect(filesOf(SDK)).toEqual(["Sources/Sdk/Sdk.swift"]);
+    expect(filesOf(WORDS)).toEqual(["Sources/Words/Words.cpp", "Sources/Words/include/Words.h"]);
+
+    const plugged = { ...MANIFESTS.Words, targets: [{ name: "Words", type: "regular", pluginUsages: [{}] }] };
+    packageManager({ made, manifests: { ...MANIFESTS, Words: plugged } });
+    expect(await resolveSwiftPackages([need], {}, folder()).catch(String)).toContain(
+      `cannot be built for an app: Words of ${WORDS} runs a program of its own while it is built`,
+    );
   });
 
   test("bring binaries that are kept from the package manager's download, and none of another commit", async () => {
