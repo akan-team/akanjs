@@ -317,7 +317,7 @@ keys() · entries() · forEach(fn)`,
       {
         name: "…_TTL",
         desc: l.trans({
-          en: "Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl`, in milliseconds, goes first.",
+          en: "Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl` (ms) goes first.",
           ko: "페이지를 보관하는 초이며 기본 30초입니다. 배포할 때만 바뀌는 사이트라면 몇 시간으로 늘립니다. 페이지의 `pageCache.ttl`(밀리초)이 먼저입니다.",
         }),
       },

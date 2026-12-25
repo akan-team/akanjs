@@ -195,7 +195,7 @@ Effect
 
 - AKAN_RSC_RESULT_CACHE, AKAN_HTML_RESULT_CACHE: `1` turns the cache on outside production, `0` turns it off. On by default in production.
 
-- …_TTL: Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl`, in milliseconds, goes first.
+- …_TTL: Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl` (ms) goes first.
 
 - …_PATHS, …_EXCLUDE_PATHS: Comma-separated path prefixes the cache takes, and the ones it leaves out.
 
