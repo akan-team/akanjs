@@ -849,7 +849,7 @@ akan release-android myapp --target all --env main
 akan release-android myapp --assemble-type apk --target all --env main
 ```
 
-`akan add-native-library <library> <app-or-lib> [--plugin <id>] [--repository <url>]`
+`akan add-native-library <library> <app-or-lib> [--plugin <id>] [--repository <url>] [--no-audit]`
 
 Give one of your native plugins an outside Android library. It writes `group:artifact:version` into `native/<plugin>/native-plugin.json`, in place of another version of it, and then locks it as `lock-native` does. A library that cannot be locked changes nothing.
 
@@ -857,7 +857,9 @@ Give one of your native plugins an outside Android library. It writes `group:art
 
 - --repository (String): The vendor's Maven address, for a library that Google's repository and Maven Central lack.
 
-In a lib it locks the apps whose `native.plugins` names the plugin, and says which apps do not ship it yet.
+- --audit (Boolean, default true): Ask osv.dev about known vulnerabilities. `--no-audit` leaves it out once, `native.audit: false` always.
+
+In a lib it first says which apps ship the plugin, and locks those. The others get the library once their `native.plugins` names the plugin. Stopped halfway, or when one app cannot be locked, it leaves every file as it was.
 
 **add-native-library**
 
@@ -866,11 +868,13 @@ akan add-native-library com.example:login:2.1.0 myapp
 akan add-native-library com.example:login:2.1.0 myapp --plugin login --repository https://maven.example.com/
 ```
 
-`akan lock-native <app> [--check]`
+`akan lock-native <app> [--check] [--no-audit]`
 
 Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences, hosts and known vulnerabilities. Commit that file. A build only reads it, and stops when it does not fit the plugins.
 
 - --check (Boolean, default false): Change nothing, and exit with 3 when the file is not right. Made for CI; it needs the network.
+
+- --audit (Boolean, default true): Ask osv.dev about known vulnerabilities. `--no-audit` leaves it out once, `native.audit: false` always.
 
 - when: Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update.
 
@@ -878,7 +882,7 @@ Pin the Android libraries your native plugins bring. It finds what each library 
 
 - vulnerabilities: Read from osv.dev, for libraries from Google's repository and Maven Central. A notice: it stops nothing.
 
-- sent to osv.dev: The names and versions of those libraries, never the ones from a vendor's own repository.
+- sent to osv.dev: The names and versions of those libraries, never the ones from a vendor's own repository. Nothing with `--check` or `--no-audit`.
 
 **lock-native**
 

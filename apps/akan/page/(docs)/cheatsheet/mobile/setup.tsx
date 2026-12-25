@@ -1519,7 +1519,7 @@ export default config;`}
                     A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's{" "}
                     <code>{"native/<id>/"}</code> folder. Nothing lists it: every target ships it, and its manifest says
                     what runs on each platform. A lib's plugins reach the apps that depend on it; with an outside
-                    library, only an app that names it in <code>native.plugins</code>.
+                    library, an Android app only when <code>native.plugins</code> names it.
                   </span>
                 ),
                 ko: (
@@ -1527,7 +1527,8 @@ export default config;`}
                     키오스크의 부팅 수신처럼 빌트인에 없는 장치 기능은 앱의 <code>{"native/<id>/"}</code> 폴더에
                     플러그인으로 둡니다. 어디에도 적지 않습니다. 모든 target에 들어가고, 플랫폼마다 무엇이 도는지는
                     manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다. 다만
-                    아래의 외부 라이브러리를 가져오는 플러그인은 <code>native.plugins</code>에 적은 앱에만 들어갑니다.
+                    아래의 외부 라이브러리를 가져오는 플러그인은 Android에서 <code>native.plugins</code>에 적은 앱에만
+                    들어갑니다.
                   </span>
                 ),
               })}
@@ -1578,19 +1579,19 @@ android/KioskPlugin.kt`}
             <Code.Snippet
               className="w-full"
               language="bash"
-              code={`akan add-native-library com.google.android.gms:play-services-mlkit-document-scanner:16.0.0 myapp --plugin scanner`}
+              code={`akan add-native-library com.google.mlkit:barcode-scanning:17.3.0 myapp --plugin barcodes`}
             />
             <Code.Snippet
               className="w-full"
-              title="apps/myapp/native/scanner/native-plugin.json"
+              title="apps/myapp/native/barcodes/native-plugin.json"
               code={`{
-  "id": "scanner",
+  "id": "barcodes",
   "apiVersion": 1,
   "methods": ["scan"],
   "android": {
     "sources": ["android/*.kt"],
-    "class": "com.myapp.scanner.ScannerPlugin",
-    "maven": ["com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"] // [!code highlight]
+    "class": "com.myapp.barcodes.BarcodesPlugin",
+    "maven": ["com.google.mlkit:barcode-scanning:17.3.0"] // [!code highlight]
   }
 }`}
             />

@@ -371,6 +371,7 @@ export interface LiveDevSession {
     stop(): Promise<void>;
 }
 
+/** @internal */
 export interface LockReport {
     path: string;
     state: "current" | "outdated" | "removed" | "unneeded" | "written";
@@ -405,7 +406,7 @@ export interface LockReport {
         libraries: number;
     }[];
     unlicensed: string[];
-    vulnerabilities: KnownProblem[] | null;
+    vulnerabilities?: KnownProblem[] | null;
 }
 
 export interface LogEvent {
@@ -462,6 +463,15 @@ export interface NativeApi {
     acl: ResolvedAcl | null;
     permissions: string[];
     deepLinks: string[];
+}
+
+/** @internal */
+export interface PluginLibraries {
+    maven?: string[];
+    mavenRepositories?: {
+        url: string;
+        groups?: string[];
+    }[];
 }
 
 export interface PublishCheckOptions extends Pick<TaskOptions, "appDir" | "config"> {
@@ -708,11 +718,14 @@ export declare function iosSigningFromEnv(env?: Record<string, string | undefine
 
 export declare const keyIdOf: (publicKey: string) => string;
 
+/** @internal */
 export declare function lockLibraries(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
     configs: AkanNativeConfig[];
     check?: boolean;
+    audit?: boolean;
 }): Promise<LockReport>;
 
+/** @internal */
 export declare function lockProblem(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
     configs: AkanNativeConfig[];
 }): Promise<null | string>;
@@ -721,12 +734,23 @@ export declare function macosDistributionFromEnv(env?: Record<string, string | u
 
 export declare function manifestBytes(manifest: UpdateManifest): Uint8Array;
 
+export declare function mavenProblems(entry: {
+    maven?: unknown;
+    mavenRepositories?: unknown;
+}): string[];
+
 export declare function openEnvelope(text: string, publicKeys: readonly string[], revoked?: readonly string[]): {
     manifest: Uint8Array;
     keyId: string;
 };
 
-export declare function outsideLibraries(dir: string): string[];
+/** @internal */
+export declare function outsideLibraries(options: {
+    appDir: string;
+    plugins: string[];
+    shipped: PluginLibraries[];
+    unnamed: PluginLibraries[];
+}): string[][];
 
 export declare function packAppUpdate(options: TaskOptions & {
     platform: DesktopOs;

@@ -180,7 +180,10 @@ export class VerifyPipeline {
   //? Only the apps whose plugins name outside libraries, so no other app pays for loading the native build.
   async #withNativeLibraries(targets: VerifyTarget[]) {
     const apps = targets.map((target) => AppExecutor.from(this.#workspace, target.name));
-    const declared = await Promise.all(apps.map((app) => NativeLibraries.declaredIn(app)));
+    //? Plugins that cannot be read are told by the step itself, and only of an app that has a native section.
+    const declared = await Promise.all(
+      apps.map((app) => NativeLibraries.declaredIn(app).catch(async () => (await app.getConfig()).hasNativeConfig)),
+    );
     return apps.filter((_, index) => declared[index]);
   }
 

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lockNativeLibraries } from "../src/lib/lock-libraries.ts";
+import { lockNativeLibraries, type LockOptions } from "../src/lib/lock-libraries.ts";
 import { CliError, log, withLogSink } from "../src/lib/log.ts";
 import { loadMavenLock, type MavenLock, prepareLibraries } from "../src/lib/maven.ts";
 import { lockedLibraries, nativeLockPath, parseNativeLock } from "../src/lib/native-lock.ts";
@@ -44,7 +44,7 @@ const app = () => {
   const lock = (
     targets: ResolvedPlugin[][],
     libraries: Record<string, MadeUpLibrary> = LIBRARIES,
-    options: { framework?: MavenLock; check?: boolean; cache?: string } = {},
+    options: Partial<LockOptions> = {},
   ) =>
     lockNativeLibraries({
       appDir,
@@ -203,6 +203,33 @@ describe("akan lock-native", () => {
       () => log.warn("x\u001b]0;title\u0007 \u001b[33my\u001b[0m"),
     );
     expect(said).toEqual(["x]0;title \u001b[33my\u001b[0m"]);
+  });
+
+  test("osv.dev is asked after it is said, and not at all when it is not wanted", async () => {
+    const fromCentral = [plugin("login", { maven: ["org.example:login:1.0"], mavenRepositories: [] })];
+    const central = "https://repo1.maven.org/maven2/";
+    const run = async (options: Partial<LockOptions>) => {
+      const { lock } = app();
+      const { fetcher } = madeUpMaven(LIBRARIES);
+      const seen: string[] = [];
+      const network = ((url: string, init?: RequestInit) => {
+        if (url.startsWith("https://api.osv.dev/")) seen.push("osv.dev");
+        return url.startsWith("https://api.osv.dev/")
+          ? Promise.resolve(Response.json({ results: [] }))
+          : fetcher(url.replace(central, REPOSITORY), init);
+      }) as unknown as typeof fetch;
+      const { vulnerabilities } = await withLogSink(
+        ({ message }) => seen.push(message),
+        () => lock([fromCentral], LIBRARIES, { fetcher: network, ...options }),
+      );
+      return { vulnerabilities, seen };
+    };
+    expect(await run({})).toEqual({
+      vulnerabilities: [],
+      seen: [expect.stringContaining("asking osv.dev about known vulnerabilities of 2 libraries"), "osv.dev"],
+    });
+    expect(await run({ audit: false })).toEqual({ vulnerabilities: undefined, seen: [] });
+    expect(await run({ check: true })).toEqual({ vulnerabilities: undefined, seen: [] });
   });
 
   test("one set for each target, and the file goes when no plugin needs it", async () => {
