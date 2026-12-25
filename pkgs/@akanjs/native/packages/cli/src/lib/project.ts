@@ -412,6 +412,8 @@ export interface AndroidManifest extends PhoneSubset {
   sources: string[];
   /** Fully qualified class with a constructor (AkanNativePluginContext). */
   class: string;
+  /** Fully qualified `object` whose `launched(context)` runs at every start of the process, also one without an activity. */
+  launched?: string;
   permissions?: string[];
   /** Extra XML inserted into <application> (e.g. a <provider>). ${applicationId} is replaced. */
   applicationXml?: string;
@@ -506,6 +508,11 @@ export interface PluginManifest {
    * cumulative or absolute, never a delta; an end state is a method's result, not an event.
    */
   coalesce?: string[];
+  /**
+   * The native code shows nothing and touches no view controller or activity, so the app's background page may call it
+   * while no window is on the screen. Android: it reads `context.app`, never `context.activity`.
+   */
+  windowless?: boolean;
 }
 
 export interface ResolvedPlugin {

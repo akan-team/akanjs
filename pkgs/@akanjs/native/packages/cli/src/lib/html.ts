@@ -1,5 +1,8 @@
 export const INIT_SCRIPT_PATH = "__akan_native/init.js";
 
+/** The documents of a web bundle as the app serves them, by their path in it: the init script and the policy are in. */
+export type WebPages = Record<string, string>;
+
 /**
  * Inserts `<script src="/__akan_native/init.js">` as the first element of <head> (IN-3).
  * A classic, non-async script runs before the inlined module bundle, so the

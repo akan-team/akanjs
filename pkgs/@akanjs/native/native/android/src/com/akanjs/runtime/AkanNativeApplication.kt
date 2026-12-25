@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.util.Base64
+import com.akanjs.generated.AkanNativeGeneratedPlugins
 import java.io.File
 import java.security.SecureRandom
 import java.util.UUID
@@ -22,6 +23,7 @@ class AkanNativeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AkanNativeApp.context = applicationContext
+        AkanNativeGeneratedPlugins.launched(applicationContext)
         Thread { AkanNativeApp.cleanSessionFiles(applicationContext) }.start()
     }
 }
@@ -57,6 +59,16 @@ object AkanNativeApp {
         }
         if (!AkanNativeFeatures.UPDATES) return null
         return AkanNativeUpdates.active?.let { AkanNativeUpdates.bundleDirectory(it.bundle) }
+    }
+
+    /**
+     * The folder of the bundle a page has confirmed, for the background page: never one on trial, which only a page on
+     * the screen may confirm. null: the APK's own. Counts as no launch.
+     */
+    fun confirmedRoot(): File? {
+        if (!AkanNativeFeatures.UPDATES) return null
+        AkanNativeUpdates.init(context)
+        return AkanNativeUpdates.confirmedRoot()
     }
 
     // ---------------------------------------------------------------- FileRefs (PL-7)

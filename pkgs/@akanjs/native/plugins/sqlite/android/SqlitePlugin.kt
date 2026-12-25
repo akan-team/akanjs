@@ -96,7 +96,7 @@ class SqlitePlugin(private val context: AkanNativePluginContext) : SqlitePluginS
         val name = args.name
         if (!validName(name)) throw Failure(AkanNativeErrorCode.INVALID_ARGS, NAME_RULE)
         if (key(page, name) !in open) {
-            val file = context.activity.getDatabasePath(name)
+            val file = context.app.getDatabasePath(name)
             file.parentFile?.mkdirs()
             val params = SQLiteDatabase.OpenParams.Builder()
                 .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY)

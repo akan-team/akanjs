@@ -271,32 +271,10 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
 
     // MARK: /__akan_native/init.js
 
-    private static let initPrefix = "window.__AKAN_NATIVE__=(function(o,b,e){for(var k in b)o[k]=b[k];o.env=e;return o})(window.__AKAN_NATIVE__||{},"
-    private static let initSuffix = ");\n"
-
-    /// INIT_PREFIX + boot.json + "," + env.runtime.json + ");" (architecture §3.1). Dev builds take
-    /// AKAN_NATIVE_PUBLIC_* from the process environment (`SIMCTL_CHILD_AKAN_NATIVE_PUBLIC_*` with simctl launch).
     private func initScript() -> Data {
-        let boot = AkanNativeResources.text("boot.json").trimmingCharacters(in: .whitespacesAndNewlines)
-        // A downloaded bundle brings the env it was published with (UP-2).
-        #if AKAN_NATIVE_UPDATES
-        let envFile = AkanNativeUpdates.active.map { AkanNativeUpdates.bundleDirectory($0.bundle).appendingPathComponent("env.runtime.json") } ?? AkanNativeResources.url("env.runtime.json")
-        #else
-        let envFile = AkanNativeResources.url("env.runtime.json")
-        #endif
-        var env = ((try? String(contentsOf: envFile, encoding: .utf8)) ?? "{}").trimmingCharacters(in: .whitespacesAndNewlines)
-        if config.dev {
-            let overrides = ProcessInfo.processInfo.environment.filter { $0.key.hasPrefix("AKAN_NATIVE_PUBLIC_") }
-            if !overrides.isEmpty, var merged = (try? JSONSerialization.jsonObject(with: Data(env.utf8))) as? [String: Any] {
-                for (key, value) in overrides { merged[String(key.dropFirst("AKAN_NATIVE_".count))] = value }
-                env = AkanNativeBridge.encode(merged) ?? env
-            }
-        }
-        // The shell's origin and engine: one value every origin comparison uses (`__AKAN_NATIVE__.origin`).
-        let engine = "window.__AKAN_NATIVE__.origin=\"app://localhost\";window.__AKAN_NATIVE__.engine=\"wkwebview\";window.__AKAN_NATIVE__.engineVersion=\"\(UIDevice.current.systemVersion)\";\n"
         let keyboard = keyboardResizes ? "" : "window.__AKAN_NATIVE__.keyboardAvoidance=\"page\";\n"
         // A new document starts with the current safe area (N14); later changes are pushed.
-        return Data((Self.initPrefix + boot + "," + env + Self.initSuffix + engine + keyboard + Self.cssInsets(cssInsets)).utf8)
+        return Data((AkanNativeInitScript.text(bundle: AkanNativeAppServices.shared.bundleRoot(), dev: config.dev) + keyboard + Self.cssInsets(cssInsets)).utf8)
     }
 
     /// The safe area the page's --akan-native-safe-area-* variables hold (N14), in CSS px.

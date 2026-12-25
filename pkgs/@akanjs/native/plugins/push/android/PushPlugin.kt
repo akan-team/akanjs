@@ -1,6 +1,7 @@
 package com.akanjs.plugins.push
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -15,12 +16,15 @@ import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.RemoteMessage
+import com.akanjs.runtime.AkanNativeBackground
+import com.akanjs.runtime.AkanNativeBackgroundWork
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePermission
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeVoidReply
 import java.lang.ref.WeakReference
+import org.json.JSONObject
 
 /**
  * Remote notifications through Firebase Cloud Messaging (akanjs readiness O6-2), the opt-in module:
@@ -33,6 +37,8 @@ import java.lang.ref.WeakReference
  *   the first listener (C2).
  * - In front, onMessageReceived gets every message: "received", and with setForegroundPresentation a
  *   notification of our own whose tap works the same way.
+ * - With no page in front a message goes to the app's background page, if that has a handler for it, in a job: Firebase
+ *   leaves its service only seconds. What the handler could not take is told to the next listener as `late`.
  * - POST_NOTIFICATIONS is asked for on Android 13+; before, notifications are allowed unless turned off.
  */
 class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec {
@@ -156,6 +162,12 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
 
     override fun startListening(event: String) {
         listening.add(event)
+        if (event == "received") {
+            for (kept in AkanNativeBackground.page?.takeKept(PUSH).orEmpty()) {
+                val data = kept.optJSONObject("data") ?: JSONObject()
+                events.received(PushMessage(id = text(kept, "id"), title = text(kept, "title"), body = text(kept, "body"), data = data.keys().asSequence().associateWith { data.get(it) }, late = true))
+            }
+        }
         if (event == "action") {
             for (action in Router.pendingActions) events.action(action)
             Router.pendingActions.clear()
@@ -173,9 +185,14 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         else Router.keepToken(app, token)
     }
 
-    private fun received(message: RemoteMessage) {
+    private fun text(json: JSONObject, key: String): String? = if (json.isNull(key)) null else json.optString(key)
+
+    private val hears get() = "received" in listening && inFront()
+
+    /** [tell]: false when the background page is told instead. */
+    private fun received(message: RemoteMessage, tell: Boolean) {
         val notification = message.notification
-        if ("received" in listening) events.received(PushMessage(id = message.messageId, title = notification?.title, body = notification?.body, data = message.data))
+        if (tell && "received" in listening) events.received(messageOf(message))
         if (notification != null && Router.showInFront && !Router.excepted(message.data)) showInFront(message, notification)
     }
 
@@ -272,12 +289,26 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         fun message(context: Context, message: RemoteMessage) {
             main.post {
                 val target = plugin?.get()
-                if (target != null) target.received(message) else Log.i("AkanNative", "push: message ${message.messageId} arrived without a page")
+                val away = if (target?.hears == true) null else AkanNativeBackground.pageFor(PUSH)
+                away?.post(AkanNativeBackgroundWork(PUSH, messageOf(message).toAkanNative()), network = true)
+                if (target != null) target.received(message, tell = away == null)
+                else if (away == null) Log.i("AkanNative", "push: message ${message.messageId} arrived without a page")
             }
         }
     }
 
     private companion object {
+        const val PUSH = "push"
+
+        fun messageOf(message: RemoteMessage) =
+            PushMessage(id = message.messageId, title = message.notification?.title, body = message.notification?.body, data = message.data)
+
+        fun inFront(): Boolean {
+            val info = ActivityManager.RunningAppProcessInfo()
+            ActivityManager.getMyMemoryState(info)
+            return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
+
         const val MESSAGE_ID = "google.message_id"
         const val TITLE = "akan-native.push.title"
         const val BODY = "akan-native.push.body"

@@ -11,7 +11,8 @@ import UserNotifications
 ///   the page listens for "action" (C2).
 /// - Foreground presentation follows setForegroundPresentation (default: not shown, like iOS without a
 ///   delegate); the page always gets "received".
-/// - Silent pushes (content-available) reach the page as "received" while it listens.
+/// - Silent pushes (content-available) reach the page in front as "received" while it listens. With no page in front they
+///   go to the background page, and what it could not take is told to the next listener as `late`.
 /// - aps-environment comes from the manifest ("development"); an iPhone build takes the provisioning
 ///   profile's value (ios.ts), so App Store builds say "production".
 final class PushPlugin: PushPluginSpec {
@@ -26,12 +27,27 @@ final class PushPlugin: PushPluginSpec {
     private var pendingToken: PushToken?
     private var listening: Set<String> = []
 
+    /// A push while no page is in front goes to the app's background page, if that has a handler for it.
+    static func launched() {
+        AkanNativeRemoteNotifications.shared.away = { userInfo, answer in
+            guard let page = AkanNativeBackground.pageFor(Self.id) else { return false }
+            let alert = (userInfo["aps"] as? [String: Any])?["alert"]
+            let texts = alert as? [String: Any]
+            let message = PushMessage(id: nil, title: texts?["title"] as? String, body: texts?["body"] as? String ?? alert as? String, data: data(userInfo), late: nil).akanNativeJSON
+            page.run(AkanNativeBackgroundWork(kind: Self.id, data: message)) { outcome in
+                if outcome == .failed { page.keep(Self.id, message) }
+                answer(outcome == .new ? .newData : outcome == .none ? .noData : .failed)
+            }
+            return true
+        }
+    }
+
     init(context: AkanNativePluginContext) {
         self.context = context
         if case .success(let data) = AkanNativeRemoteNotifications.shared.lastRegistration { lastToken = Self.hex(data) }
         AkanNativeRemoteNotifications.shared.listen(owner: context.owner, registration: { [weak self] result in self?.registered(result) }) { [weak self] userInfo in
             guard let self, self.listening.contains("received") else { return false }
-            self.events.received(PushMessage(id: nil, title: nil, body: nil, data: Self.data(userInfo)))
+            self.events.received(PushMessage(id: nil, title: nil, body: nil, data: Self.data(userInfo), late: nil))
             return true
         }
         AkanNativeNotifications.shared.register(Self.id, owner: context.owner, AkanNativeNotifications.Handler(
@@ -128,6 +144,11 @@ final class PushPlugin: PushPluginSpec {
 
     func startListening(_ event: String) {
         listening.insert(event)
+        if event == "received" {
+            for kept in AkanNativeBackground.page?.takeKept(Self.id) ?? [] {
+                events.received(PushMessage(id: nil, title: kept["title"] as? String, body: kept["body"] as? String, data: kept["data"] as? [String: Any] ?? [:], late: true))
+            }
+        }
         if event == "action" { AkanNativeNotifications.shared.replay(Self.id) }
         if event == "token", let token = pendingToken {
             pendingToken = nil
@@ -147,7 +168,7 @@ final class PushPlugin: PushPluginSpec {
 
     private static func message(_ request: UNNotificationRequest) -> PushMessage {
         let content = request.content
-        return PushMessage(id: request.identifier, title: content.title.isEmpty ? nil : content.title, body: content.body.isEmpty ? nil : content.body, data: data(content.userInfo))
+        return PushMessage(id: request.identifier, title: content.title.isEmpty ? nil : content.title, body: content.body.isEmpty ? nil : content.body, data: data(content.userInfo), late: nil)
     }
 
     /// The payload's own keys (not "aps"), as JSON values.

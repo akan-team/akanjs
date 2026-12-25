@@ -11,10 +11,10 @@ import com.akanjs.runtime.AkanNativeVoidReply
 import org.json.JSONObject
 
 /** Files that travel in jobs of the system (Transfers, TransferJobService); this is the page's door to them. */
-class TransfersPlugin(context: AkanNativePluginContext) : TransfersPluginSpec, Transfers.Page {
-    private val activity = context.activity
+class TransfersPlugin(private val context: AkanNativePluginContext) : TransfersPluginSpec, Transfers.Page {
+    private val app = context.app
     private val events = TransfersEvents(context)
-    private val transfers = Transfers.open(activity)
+    private val transfers = Transfers.open(app)
     private var hearsEnds = false
     private var hearsProgress = false
     override var visible = true // the shell creates plugins while the activity is being resumed
@@ -34,9 +34,11 @@ class TransfersPlugin(context: AkanNativePluginContext) : TransfersPluginSpec, T
     }
 
     init {
-        transfers.page = this
-        activity.registerActivityLifecycleCallbacks(lifecycle)
-        transfers.recover(activity)
+        if (context.hasWindow) {
+            transfers.page = this
+            context.activity.registerActivityLifecycleCallbacks(lifecycle)
+        }
+        transfers.recover(app)
     }
 
     override fun download(args: TransfersDownloadOptions, reply: AkanNativeReply<TransfersDownloadResult>) {
@@ -46,7 +48,7 @@ class TransfersPlugin(context: AkanNativePluginContext) : TransfersPluginSpec, T
 
     override fun upload(args: TransfersUploadOptions, reply: AkanNativeReply<TransfersUploadResult>) {
         val plan = checked(reply.call, "upload to") { TransferPlan(args) } ?: return
-        if (!plan.location(activity).isFile) return reply.reject(AkanNativeErrorCode.NOT_FOUND, "${plan.file.path} is no file in ${plan.file.base.json}")
+        if (!plan.location(app).isFile) return reply.reject(AkanNativeErrorCode.NOT_FOUND, "${plan.file.path} is no file in ${plan.file.base.json}")
         reply.resolve(TransfersUploadResult(start(plan, args.toAkanNative(), reply.call)))
     }
 
@@ -57,12 +59,12 @@ class TransfersPlugin(context: AkanNativePluginContext) : TransfersPluginSpec, T
         null
     }
 
-    private fun start(plan: TransferPlan, options: JSONObject, call: AkanNativeCall) = transfers.add(activity, plan, options, call.scope)
+    private fun start(plan: TransferPlan, options: JSONObject, call: AkanNativeCall) = transfers.add(app, plan, options, call.scope)
 
     override fun list(reply: AkanNativeReply<TransfersListResult>) = reply.resolve(TransfersListResult(transfers.list().map { it.listed }))
-    override fun pause(args: TransfersPauseArgs, reply: AkanNativeVoidReply) = with(args.id, reply) { transfers.pause(activity, it) }
-    override fun resume(args: TransfersResumeArgs, reply: AkanNativeVoidReply) = with(args.id, reply) { transfers.resume(activity, it) }
-    override fun cancel(args: TransfersCancelArgs, reply: AkanNativeVoidReply) = with(args.id, reply) { transfers.cancel(activity, it) }
+    override fun pause(args: TransfersPauseArgs, reply: AkanNativeVoidReply) = with(args.id, reply) { transfers.pause(app, it) }
+    override fun resume(args: TransfersResumeArgs, reply: AkanNativeVoidReply) = with(args.id, reply) { transfers.resume(app, it) }
+    override fun cancel(args: TransfersCancelArgs, reply: AkanNativeVoidReply) = with(args.id, reply) { transfers.cancel(app, it) }
 
     private fun with(id: String, reply: AkanNativeVoidReply, work: (TransferRecord) -> Unit) {
         work(transfers.underWay(id) ?: return reply.reject(AkanNativeErrorCode.NOT_FOUND, "no transfer $id is under way"))
@@ -90,7 +92,7 @@ class TransfersPlugin(context: AkanNativePluginContext) : TransfersPluginSpec, T
     }
 
     override fun destroy() {
-        activity.unregisterActivityLifecycleCallbacks(lifecycle)
+        if (context.hasWindow) context.activity.unregisterActivityLifecycleCallbacks(lifecycle)
         if (transfers.page === this) transfers.page = null
     }
 }

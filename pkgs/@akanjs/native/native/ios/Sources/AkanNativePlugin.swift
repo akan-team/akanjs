@@ -199,6 +199,8 @@ enum AkanNativePresent {
 final class AkanNativePluginContext {
     let pluginId: String
     private weak var bridge: AkanNativeBridge?
+    /// false in the background page (background plugin), where only plugins with `windowless` in their manifest run.
+    let hasWindow: Bool
 
     /// The window: what App services (AkanNativeLinks, AkanNativeNotifications, AkanNativeRemoteNotifications) file
     /// this plugin's listeners under, so they go when the window ends.
@@ -208,6 +210,7 @@ final class AkanNativePluginContext {
         self.pluginId = pluginId
         self.bridge = bridge
         owner = ObjectIdentifier(bridge)
+        hasWindow = bridge.viewController != nil
     }
 
     var viewController: UIViewController? { bridge?.viewController }

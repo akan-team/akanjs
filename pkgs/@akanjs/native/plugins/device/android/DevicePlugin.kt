@@ -37,13 +37,13 @@ class DevicePlugin(private val context: AkanNativePluginContext) : DevicePluginS
     )
 
     override fun getId(reply: AkanNativeReply<DeviceGetIdResult>) {
-        val id = Settings.Secure.getString(context.activity.contentResolver, Settings.Secure.ANDROID_ID)
+        val id = Settings.Secure.getString(context.app.contentResolver, Settings.Secure.ANDROID_ID)
         if (id.isNullOrEmpty()) reply.reject(AkanNativeErrorCode.INTERNAL, "ANDROID_ID is not available")
         else reply.resolve(DeviceGetIdResult(identifier = id))
     }
 
     override fun getLanguage(reply: AkanNativeReply<DeviceGetLanguageResult>) {
-        val tag = context.activity.resources.configuration.locales[0].toLanguageTag()
+        val tag = context.app.resources.configuration.locales[0].toLanguageTag()
         reply.resolve(DeviceGetLanguageResult(tag = tag, code = tag.substringBefore('-').lowercase()))
     }
 
@@ -57,7 +57,7 @@ class DevicePlugin(private val context: AkanNativePluginContext) : DevicePluginS
     private fun battery(): DeviceBatteryInfo {
         // A null receiver returns the last sticky broadcast without registering anything. System
         // broadcasts still arrive with RECEIVER_NOT_EXPORTED, which targetSdk 34+ asks for.
-        val intent: Intent? = context.activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        val intent: Intent? = context.app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
         val present = intent?.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false) == true
         val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1

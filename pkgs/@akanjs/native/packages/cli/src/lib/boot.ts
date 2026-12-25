@@ -10,7 +10,7 @@ import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
 import { VERSION } from "../../../core/src/version.ts";
 import { resolveAcl } from "./acl.ts";
 import { nativeApi, nativeApiHash, writeBundleInfo } from "./compat.ts";
-import { type NativePlatform, pageDecls, pluginDecls } from "./native-plugins.ts";
+import { type NativePlatform, pageDecls, pluginDecls, windowlessPlugins } from "./native-plugins.ts";
 import type { BuildContext } from "./prepare.ts";
 import type { Project, ResolvedConfig } from "./project.ts";
 
@@ -23,6 +23,8 @@ export interface BootData {
   dev: boolean;
   app: { id: string; name: string; version: string; build: number };
   plugins: Record<string, PluginDecl>;
+  /** With the background plugin: what its page without a window is told of and may call. */
+  windowless?: string[];
   /** Resolved capabilities (PL-11): the host enforces them before dispatching a call. */
   acl?: ResolvedAcl;
   /** Native builds: what web bundles this binary can run (UP-3, lib/compat.ts). */
@@ -47,6 +49,7 @@ export function makeBoot(
     dev,
     app: { id: config.app.id, name: config.app.name, version: config.app.version, build: config.app.build },
     plugins: project ? pageDecls(plugins, project.plugins, platform) : plugins,
+    ...(plugins.background && project ? { windowless: windowlessPlugins(project.plugins) } : {}),
     ...(acl ? { acl } : {}),
     ...(project && platform !== "web"
       ? { nativeApi: nativeApiHash(nativeApi(project, platform, plugins, acl, runtimeVersion())) }
@@ -67,7 +70,7 @@ export function makeNativeBoot(ctx: BuildContext, platform: NativePlatform): Boo
     boot.runtimeVersion,
     nativeApi(project, platform, decls, boot.acl, boot.runtimeVersion),
     ctx.webDir,
-    ctx.html,
+    ctx.pages,
   );
   return boot;
 }

@@ -1,0 +1,183 @@
+package com.akanjs.plugins.background
+
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.app.job.JobWorkItem
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import com.akanjs.runtime.AkanNativeApp
+import com.akanjs.runtime.AkanNativeBackground
+import com.akanjs.runtime.AkanNativeBackgroundOutcome
+import com.akanjs.runtime.AkanNativeBackgroundPage
+import com.akanjs.runtime.AkanNativeBackgroundWork
+import java.io.File
+import java.io.InputStream
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Hands the background page one piece of work after the other. The page is made for the first and gone after the last, so
+ * an app at rest has no second page. Main thread, [post] and [handles] aside.
+ */
+object BackgroundRunner : AkanNativeBackgroundPage {
+    private const val TAG = "AkanNative"
+    private const val KEPT = 20
+    private const val JOB = 0x7A130000
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var app: Context
+
+    private class Item(val work: AkanNativeBackgroundWork, val done: (AkanNativeBackgroundOutcome) -> Unit) {
+        val id: String = UUID.randomUUID().toString()
+    }
+
+    private val waiting = ArrayDeque<Item>()
+    private var running: Item? = null
+    private var page: BackgroundPage? = null
+    private var deadline = 0L
+    /** The page is loading, on the time of the first item. */
+    private var loading = false
+    private val timeOver = Runnable { broken("its time was over") }
+
+    fun launched(context: Context) {
+        app = context
+        AkanNativeBackground.page = this
+    }
+
+    private fun open(bundle: File?, path: String): InputStream = if (bundle == null) app.assets.open("app/$path") else File(bundle, path).inputStream()
+
+    override fun handles(kind: String): Boolean {
+        val text = runCatching { open(AkanNativeApp.confirmedRoot(), "_akan/background.json").bufferedReader().use { it.readText() } }.getOrNull() ?: return false
+        val handlers = runCatching { JSONObject(text).getJSONArray("handlers") }.getOrNull() ?: return false
+        return (0 until handlers.length()).any { handlers.optString(it) == kind }
+    }
+
+    override fun run(work: AkanNativeBackgroundWork, done: (AkanNativeBackgroundOutcome) -> Unit) {
+        waiting.addLast(Item(work, done))
+        if (page == null) load(work)
+    }
+
+    private fun load(work: AkanNativeBackgroundWork) {
+        loading = true
+        allow(work.limitMs)
+        try {
+            page = BackgroundPage(app, AkanNativeApp.confirmedRoot()) { broken("its page ended") }
+        } catch (e: Exception) { // a WebView that is just being updated
+            Log.e(TAG, "background: no page", e)
+            main.post { broken("there is no web view") }
+        }
+    }
+
+    private fun allow(limitMs: Long) {
+        main.removeCallbacks(timeOver)
+        deadline = SystemClock.elapsedRealtime() + limitMs
+        main.postDelayed(timeOver, limitMs)
+    }
+
+    // ------------------------------------------------------------ the page
+
+    fun next(): BackgroundTask? {
+        val item = if (running == null) waiting.removeFirstOrNull() else null
+        if (item == null) {
+            leave()
+            return null
+        }
+        running = item
+        if (loading) loading = false else allow(item.work.limitMs)
+        val data = item.work.data
+        return BackgroundTask(
+            id = item.id,
+            kind = item.work.kind,
+            name = item.work.name,
+            data = data.keys().asSequence().associateWith { data.get(it) },
+            limit = maxOf(0, deadline - SystemClock.elapsedRealtime()).toDouble(),
+        )
+    }
+
+    fun finish(id: String, outcome: AkanNativeBackgroundOutcome) {
+        val item = running?.takeIf { it.id == id } ?: return
+        running = null
+        main.removeCallbacks(timeOver)
+        Log.i(TAG, "background: ${item.work.kind} ${outcome.json}")
+        item.done(outcome)
+    }
+
+    // ------------------------------------------------------------ ends
+
+    private fun broken(why: String) {
+        val item = running ?: waiting.removeFirstOrNull()
+        running = null
+        leave()
+        if (item != null) {
+            Log.w(TAG, "background: ${item.work.kind} failed, $why")
+            item.done(AkanNativeBackgroundOutcome.FAILED)
+        }
+        val next = waiting.firstOrNull() ?: return
+        if (page == null) load(next.work)
+    }
+
+    /** The system wants the app to rest now. */
+    fun giveUp() {
+        val left = listOfNotNull(running) + waiting
+        running = null
+        waiting.clear()
+        for (item in left) item.done(AkanNativeBackgroundOutcome.FAILED)
+        leave()
+    }
+
+    /** After this turn of the loop: the page's last question is being answered. */
+    private fun leave() {
+        main.removeCallbacks(timeOver)
+        val old = page ?: return
+        page = null
+        loading = false
+        main.post { old.close() }
+    }
+
+    // ------------------------------------------------------------ jobs
+
+    override fun post(work: AkanNativeBackgroundWork, network: Boolean) {
+        val scheduler = app.getSystemService(JobScheduler::class.java) ?: return keep(work)
+        val item = JobWorkItem(Intent().putExtra("kind", work.kind).putExtra("name", work.name).putExtra("data", work.data.toString()).putExtra("limit", work.limitMs))
+        val builder = {
+            JobInfo.Builder(if (network) JOB else JOB + 1, ComponentName(app, BackgroundJobService::class.java))
+                .setRequiredNetworkType(if (network) JobInfo.NETWORK_TYPE_ANY else JobInfo.NETWORK_TYPE_NONE)
+        }
+        // Refused once the app used up what the system gives it for work of this kind: an ordinary job then.
+        if (Build.VERSION.SDK_INT >= 31 && runCatching { scheduler.enqueue(Api31.expedited(builder()), item) }.getOrNull() == JobScheduler.RESULT_SUCCESS) return
+        if (scheduler.enqueue(builder().setOverrideDeadline(if (network) 24 * 3_600_000L else 0L).build(), item) != JobScheduler.RESULT_SUCCESS) keep(work)
+    }
+
+    fun workOf(intent: Intent): AkanNativeBackgroundWork? {
+        val data = runCatching { JSONObject(intent.getStringExtra("data") ?: "{}") }.getOrNull() ?: return null
+        return AkanNativeBackgroundWork(intent.getStringExtra("kind") ?: return null, data, intent.getStringExtra("name"), intent.getLongExtra("limit", 25_000))
+    }
+
+    private object Api31 {
+        fun expedited(builder: JobInfo.Builder): JobInfo = builder.setExpedited(true).build()
+    }
+
+    // ------------------------------------------------------------ kept events
+
+    private val store get() = app.getSharedPreferences("akan-native.background", Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun keep(work: AkanNativeBackgroundWork) {
+        val kept = (kept(work.kind) + work.data).takeLast(KEPT)
+        store.edit().putString("kept.${work.kind}", JSONArray(kept).toString()).apply()
+    }
+
+    @Synchronized
+    override fun takeKept(kind: String): List<JSONObject> = kept(kind).also { if (it.isNotEmpty()) store.edit().remove("kept.$kind").apply() }
+
+    private fun kept(kind: String): List<JSONObject> {
+        val list = runCatching { JSONArray(store.getString("kept.$kind", null) ?: "[]") }.getOrDefault(JSONArray())
+        return (0 until list.length()).mapNotNull(list::optJSONObject)
+    }
+}

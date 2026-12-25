@@ -8,6 +8,7 @@ final class TransferCenter: NSObject {
     static let shared = TransferCenter()
     private static let patience: TimeInterval = 7 * 24 * 3600
     private static let maxAnswer = 64 * 1024
+    private static let start: TimeInterval = 5
     private static let identifier = "\(Bundle.main.bundleIdentifier ?? "app").transfers"
     /// Errors of a network that may come back; the system tries most of them again without a word.
     private static let network: Set<Int> = [
@@ -32,6 +33,10 @@ final class TransferCenter: NSObject {
         return URLSession(configuration: config, delegate: self, delegateQueue: .main)
     }()
 
+    /// Ends the background page is working on.
+    private var handed: Set<String> = []
+    private var late: Timer?
+
     private lazy var front = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
         MainActor.assumeIsolated { TransferCenter.shared.tell() }
     }
@@ -39,6 +44,7 @@ final class TransferCenter: NSObject {
     /// At every start of the process, before the system hands over what ended without it.
     func launched() {
         for record in TransferRecord.all() { records[record.id] = record }
+        _ = front
         guard !records.isEmpty else { return }
         _ = session
         // What ended meanwhile is told right after the session is made; only then is a transfer without a task a lost one.
@@ -63,16 +69,37 @@ final class TransferCenter: NSObject {
     func unlistenEnd(_ owner: ObjectIdentifier) { windows[owner] = nil }
     func unlistenProgress(_ owner: ObjectIdentifier) { progress[owner] = nil }
 
-    /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen.
+    /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen, or
+    /// goes to the background page.
     private func tell() {
-        guard UIApplication.shared.applicationState != .background else { return }
-        for record in ordered() {
+        guard UIApplication.shared.applicationState != .background else { return tellAway() }
+        for record in ordered() where !handed.contains(record.id) {
             guard let end = record.end else { continue }
             var taken = false
             for (owner, window) in windows {
                 if window(end) { taken = true } else { windows[owner] = nil }
             }
-            if taken { forget(record) }
+            guard taken else { return tellLater() }
+            forget(record)
+        }
+    }
+
+    /// Nobody listens, though a page that has just started may in a moment.
+    private func tellLater() {
+        late?.invalidate()
+        late = Timer.scheduledTimer(withTimeInterval: Self.start, repeats: false) { _ in MainActor.assumeIsolated { TransferCenter.shared.tellAway() } }
+    }
+
+    /// To the app's background page, if that has a handler. What it cannot take waits for a page that listens.
+    private func tellAway() {
+        guard let page = AkanNativeBackground.pageFor("transfer") else { return }
+        for record in ordered() where !handed.contains(record.id) {
+            guard let end = record.end else { continue }
+            handed.insert(record.id)
+            page.run(AkanNativeBackgroundWork(kind: "transfer", data: end.akanNativeJSON)) { outcome in
+                self.handed.remove(record.id)
+                if outcome != .failed { self.forget(record) }
+            }
         }
     }
 
