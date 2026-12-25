@@ -1333,6 +1333,27 @@ export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A sum reads an index that holds its field.</strong> For an insight with{" "}
+                      <code>{'accumulate: { $sum: "price" }'}</code>, put every field it names into one index, the added
+                      one last: with <code>{"schema.index({ removedAt: 1, status: 1, price: 1 })"}</code> SQLite adds up
+                      without opening a document.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>합계는 그 field가 든 인덱스에서 읽습니다.</strong>{" "}
+                      <code>{'accumulate: { $sum: "price" }'}</code>가 있는 insight라면, 거기 나오는 field를 모두 한
+                      인덱스에 넣고 더할 field를 맨 뒤에 둡니다.{" "}
+                      <code>{"schema.index({ removedAt: 1, status: 1, price: 1 })"}</code>이 있으면 SQLite는 document를
+                      열지 않고 더합니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <Docs.LinkGrid
               items={[

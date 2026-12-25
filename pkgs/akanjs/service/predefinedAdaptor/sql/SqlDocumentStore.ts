@@ -46,9 +46,11 @@ import type {
   FindIdOptions,
   FindManyOptions,
   FindOneOptions,
+  IndexedAggregate,
   ProjectedSqliteDocumentRow,
   PrunedIndex,
   SqlDialect,
+  SqlFrag,
   SqliteDocumentRow,
   TransferRow,
   UndeclaredIndex,
@@ -169,7 +171,7 @@ export class SqlDocumentStore {
       members: membersBy(writeReferee),
       unique,
     });
-    this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
+    this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope, schema.indexes);
     this.#groups = new GroupedQuery({
       table: this.table,
       dialect,
@@ -477,8 +479,26 @@ export class SqlDocumentStore {
     return this.#rows.readAs(copy, { removedAt: (doc as Record<symbol, unknown>)[StoredRows.readRemoved] });
   }
 
-  async #aggregate<Row>({ sql, params, isSteady }: AggregateSql) {
+  async #aggregate<Row>({ sql, params, isSteady, indexed }: AggregateSql) {
     const read = async () => await this.#statements.of(sql).get<Row>(...params);
-    return isSteady && this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
+    if (indexed && (await this.#isServed(indexed)))
+      return await this.#steadily(indexed, async () => {
+        const row = await this.#statements.of(indexed.sql).get<Row & { exact: number }>(...indexed.params);
+        return row?.exact ? row : await read();
+      });
+    return isSteady ? await this.#steadily({ sql, params }, read) : await read();
+  }
+
+  async #steadily<Row>({ sql, params }: SqlFrag, read: () => Promise<Row>) {
+    return this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
+  }
+
+  /** Whether an index holds all that is read, and leads to the rows where the statement it stands for has one that does. */
+  async #isServed({ reads }: IndexedAggregate) {
+    for (const { sql, plain } of reads) {
+      if (!(await this.owner.readsIndexOnly?.(sql))) return false;
+      if (!(await this.owner.narrowsByIndex?.(sql)) && (await this.owner.narrowsByIndex?.(plain))) return false;
+    }
+    return true;
   }
 }

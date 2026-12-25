@@ -1962,6 +1962,7 @@ export interface SqlDialect {
     docValuePlaceholder(): string;
     extract(path: string, kind?: PathKind): string;
     sumOf(path: string): string;
+    indexedSum?(path: string): IndexedSum;
     numberOf?(path: string): string;
     projectExpr(path: string): string;
     decodeProjected(value: unknown): unknown;
@@ -2125,6 +2126,7 @@ export declare class SqliteDialect implements SqlDialect {
     docValuePlaceholder(): string;
     extract(path: string): string;
     sumOf(path: string): string;
+    indexedSum(path: string): IndexedSum;
     numberOf(path: string): string;
     projectExpr(path: string): string;
     decodeProjected(value: unknown): any;
@@ -2175,6 +2177,7 @@ export interface StatementPlanner {
     declaresPath?(table: string, path: string): boolean;
     listsValues?(table: string, path: string): boolean;
     leadsIndex?(table: string, path: string): boolean;
+    holdsFields?(table: string, paths: readonly string[]): boolean;
     partialIndexes?(table: string): Promise<ReadonlySet<string>>;
 }
 
@@ -2789,6 +2792,12 @@ interface IndexColumn {
     path: string;
     expr: string;
     isArray: boolean;
+}
+
+interface IndexedSum {
+    sql: string;
+    isOne: string;
+    isTrue: string;
 }
 
 interface InjectBuilderOptions<ReturnType> {
