@@ -95,6 +95,10 @@ export class OtlpConfigReader {
     }
     if (protocol && protocol !== "http/json")
       this.#warn(`OTLP ${signal} are sent as http/json, not ${protocol}; the collector must accept JSON`);
+    const compression =
+      value(this.#env, `OTEL_EXPORTER_OTLP_${upper}_COMPRESSION`) ?? value(this.#env, "OTEL_EXPORTER_OTLP_COMPRESSION");
+    if (compression && compression !== "none")
+      this.#warn(`OTLP ${signal} are sent uncompressed; the ${compression} compression setting is ignored`);
     return {
       signal,
       url,
