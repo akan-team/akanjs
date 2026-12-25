@@ -1,9 +1,11 @@
-/** A file a chunk opens late, and which other rows stand for the files it needs besides. */
+/** A file a chunk opens late, or one it needs, by its importmap name where it has one, and the rows of what it needs. */
 export type LateFileRow = [file: string, ...needs: number[]];
 
 interface LateFiles {
   late: Iterable<string>;
   closureOf: (chunk: string) => ReadonlySet<string>;
+  /** The importmap names a chunk imports, which are files of another bundle. */
+  outsideOf?: (chunk: string) => readonly string[];
   /** What is there once the chunk runs. */
   loaded: ReadonlySet<string>;
   urlOf: (chunk: string) => string;
@@ -24,19 +26,34 @@ interface WrittenImports {
 export class LateImports {
   static readonly #name = "__akanLate";
   static readonly #import =
-    /\(\s*([\w$]+)\(\s*"[^"\n]+"\s*\)\s*,\s*import\(\s*("\.[^"\n]+")\s*\)\s*\)|(?<![\w$.])import\(\s*("\.[^"\n]+")\s*\)/g;
+    /\(\s*([\w$]+)\(\s*"[^"\n]+"\s*\)\s*,\s*import\(\s*("\.[^"\n]+")\s*\)\s*\)|(?<![\w$]|(?<!\.\.)\.)import\(\s*("\.[^"\n]+")\s*\)/g;
+
+  //? `await(`, `if(`: a bracket after one of these is no call's. A word missing here only keeps Bun's helper.
+  static readonly #keywordBefore =
+    /(?:^|[^\w$.])(?:await|void|return|typeof|yield|case|in|instanceof|new|delete|throw|else|do|if|while|for|switch|with)$/;
+  static readonly #statementBefore = /(?:^|[^\w$.])(?:if|while|for|switch|with)$/;
 
   /** `isLate`: whether a file is one of the bundle's. */
   static write(code: string, isLate: (file: string) => boolean): WrittenImports {
     const helpers = new Set<string>();
     let hasLate = false;
-    const written = code.replace(LateImports.#import, (found, helper: string | undefined, beside, alone) => {
-      const file: string = beside ?? alone;
-      if (!isLate(JSON.parse(file) as string)) return found;
-      hasLate = true;
-      if (helper) helpers.add(helper);
-      return `${LateImports.#name}(${file},()=>import(${file}))`;
-    });
+    const written = code.replace(
+      LateImports.#import,
+      (found, helper: string | undefined, beside, alone, at: number) => {
+        const file: string = beside ?? alone;
+        if (!isLate(JSON.parse(file) as string)) return found;
+        hasLate = true;
+        const late = `${LateImports.#name}(${file},()=>import(${file}))`;
+        if (!helper) return late;
+        const before = code.slice(Math.max(0, at - 12), at).trimEnd();
+        //? The brackets of a call, whose first argument is the app's: only the `import()` in them is written anew.
+        if (/[\w$)\]}]$/.test(before) && !LateImports.#keywordBefore.test(before))
+          return found.replace(/import\([^)]*\)/, () => late);
+        helpers.add(helper);
+        const isGlued = /[\w$]/.test(code.charAt(at - 1));
+        return isGlued || LateImports.#statementBefore.test(before) ? `(${late})` : late;
+      },
+    );
     const isUsed = (name: string) => new RegExp(`(?<![\\w$])${name.replaceAll("$", "\\$")}(?![\\w$])`).test(written);
     return { code: written, hasLate, unused: new Set([...helpers].filter((name) => !isUsed(name))) };
   }
@@ -47,15 +64,21 @@ export class LateImports {
     return `const ${LateImports.#name}=(f,l)=>globalThis.__AKAN_LATE__?globalThis.__AKAN_LATE__(${args}):l();`;
   }
 
-  static #rows({ late, closureOf, loaded, urlOf }: LateFiles): LateFileRow[] {
+  static #rows({ late, closureOf, outsideOf = () => [], loaded, urlOf }: LateFiles): LateFileRow[] {
     const needs = new Map<string, string[]>();
+    const loadedNames = new Set([...loaded].flatMap(outsideOf));
+    const names = new Set<string>();
     for (const chunk of new Set(late)) {
-      const needed = [...closureOf(chunk)].filter((key) => key !== chunk && !loaded.has(key));
+      const files = [...closureOf(chunk)].filter((key) => !loaded.has(key));
+      const named = [...new Set(files.flatMap(outsideOf))].filter((name) => !loadedNames.has(name));
+      for (const name of named) names.add(name);
+      const needed = [...files.filter((key) => key !== chunk), ...named];
       if (needed.length === 0) continue;
       needs.set(chunk, needed);
       for (const key of needed) if (!needs.has(key)) needs.set(key, []);
     }
     const order = [...needs.keys()];
-    return order.map((chunk) => [urlOf(chunk), ...(needs.get(chunk) ?? []).map((needed) => order.indexOf(needed))]);
+    const fileOf = (key: string) => (names.has(key) ? key : urlOf(key));
+    return order.map((chunk) => [fileOf(chunk), ...(needs.get(chunk) ?? []).map((needed) => order.indexOf(needed))]);
   }
 }
