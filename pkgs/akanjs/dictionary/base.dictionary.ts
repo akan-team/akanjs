@@ -41,7 +41,7 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
       "서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해주세요.",
     ],
     tooManyRequests: [
-      "Too many requests. Please try again in {seconds} seconds.",
+      "Too many requests. Please try again in {seconds, plural, one {# second} other {# seconds}}.",
       "요청이 너무 많습니다. {seconds}초 후 다시 시도해주세요.",
     ],
     liveRoomLimit: [
@@ -65,7 +65,10 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     ],
     invalidArgument: ["{name} has an invalid value.", "{name} 값이 올바르지 않습니다."],
     requiredArgument: ["{name} is required.", "{name}은(는) 필수 값입니다."],
-    tooManyItems: ["{name} takes at most {max} items.", "{name}에는 최대 {max}개까지 보낼 수 있습니다."],
+    tooManyItems: [
+      "{name} takes at most {max, plural, one {# item} other {# items}}.",
+      "{name}에는 최대 {max}개까지 보낼 수 있습니다.",
+    ],
     invalidField: ["{field} has an invalid value.", "{field} 값이 올바르지 않습니다."],
     duplicate: ["{field} is already in use.", "{field} 값이 이미 사용 중입니다."],
     documentNotFound: ["The requested item does not exist.", "요청한 항목을 찾을 수 없습니다."],
@@ -174,7 +177,7 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     agentAttachUnsupported: ["{name} cannot be attached here.", "{name}은(는) 여기에 첨부할 수 없습니다."],
     agentAttachDuplicate: ["{name} is already attached.", "{name}은(는) 이미 첨부되어 있습니다."],
     agentAttachTooMany: [
-      "One message can carry {count} files at most.",
+      "One message can carry {count, plural, one {# file} other {# files}} at most.",
       "한 메시지에는 파일을 최대 {count}개까지 첨부할 수 있습니다.",
     ],
     agentAttachTooMuch: [
@@ -233,10 +236,22 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     approve: ["Approve", "승인"],
     decline: ["Decline", "거절"],
     confirmClose: ["Are you sure you want to close the modal?", "모달을 닫으시겠습니까?"],
-    textTooShortError: ["At least {minlength} characters", "{minlength}자 이상 입력해주세요."],
-    textTooLongError: ["At most {maxlength} characters", "{maxlength}자 이하로 입력해주세요."],
-    selectTooShortError: ["Select at least {minlength} item(s)", "{minlength}개 이상 선택해야합니다."],
-    selectTooLongError: ["Select at most {maxlength} item(s)", "{maxlength}개 이하로 선택해야합니다."],
+    textTooShortError: [
+      "At least {minlength, plural, one {# character} other {# characters}}",
+      "{minlength}자 이상 입력해주세요.",
+    ],
+    textTooLongError: [
+      "At most {maxlength, plural, one {# character} other {# characters}}",
+      "{maxlength}자 이하로 입력해주세요.",
+    ],
+    selectTooShortError: [
+      "Select at least {minlength, plural, one {# item} other {# items}}",
+      "{minlength}개 이상 선택해야합니다.",
+    ],
+    selectTooLongError: [
+      "Select at most {maxlength, plural, one {# item} other {# items}}",
+      "{maxlength}개 이하로 선택해야합니다.",
+    ],
     numberTooSmallError: ["Must be {min} or more", "{min} 이상이어야 합니다."],
     numberTooBigError: ["Must be {max} or less", "{max} 이하여야 합니다."],
     passwordNotMatchError: ["Password does not match", "비밀번호가 일치하지 않습니다."],
