@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
-import { AppPage, until } from "../../../pkgs/@akanjs/native/scripts/vm/harness";
+import { AppPage } from "../../../pkgs/@akanjs/native/scripts/vm/harness";
+import { WindowsHand } from "./windowsHand";
 
 interface ConsoleCall {
   method?: string;
@@ -16,29 +16,56 @@ interface SeenEvent {
  * somebody at the screen does, without those rights (windowsPerson.ps1).
  */
 export class WindowsDesk {
-  static readonly #task = "akan-native-person";
-  static readonly #script = path.join(import.meta.dir, "windowsPerson.ps1");
-
   readonly #out: string;
-  #asked = 0;
+  readonly #runner: WindowsHand;
+  readonly #person: WindowsHand;
+  #commands = 0;
   /** Whether a task with limited rights reaches the screen; without a session of its own it never starts. */
   #limited = true;
+  /** The last thing asked for, which a step that never ends was waiting on. */
+  doing = "nothing yet";
 
   constructor(out: string) {
     this.#out = out;
+    this.#runner = new WindowsHand(path.join(out, "asked-the-runner"), async (args) => {
+      Bun.spawn(["powershell.exe", ...args], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    });
+    this.#person = new WindowsHand(path.join(out, "asked-the-person"), (args) => this.#startPerson(args));
+  }
+
+  async #startPerson(args: string[]): Promise<void> {
+    const line = ["-WindowStyle", "Hidden", ...args].map((arg) => (/[\s\\/]/.test(arg) ? `"${arg}"` : arg)).join(" ");
+    const task = `akan-native-person-${Date.now()}`;
+    await this.powershell(
+      this.#limited
+        ? `$action = New-ScheduledTaskAction -Execute powershell.exe -Argument '${line}'
+$who = New-ScheduledTaskPrincipal -UserId (whoami) -LogonType Interactive -RunLevel Limited
+Register-ScheduledTask -TaskName ${task} -Action $action -Principal $who | Out-Null
+Start-ScheduledTask -TaskName ${task}`
+        : `Start-Process powershell.exe -ArgumentList '${line}'`,
+    );
   }
 
   async powershell(script: string, timeout = 120_000): Promise<string> {
     //? A file, because the quotes and lines of a script do not survive a command line.
-    const file = path.join(this.#out, "commands", `${++this.#asked}.ps1`);
+    const file = path.resolve(this.#out, "commands", `${++this.#commands}.ps1`);
+    this.doing = `PowerShell for ${path.basename(file)}: ${script.trim().split("\n")[0]?.slice(0, 200)}`;
     await Bun.write(file, `$ErrorActionPreference = 'Stop'\n${script}\n`);
-    const proc = Bun.spawn(
-      ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file],
-      { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout },
-    );
-    const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-    if ((await proc.exited) !== 0) throw new Error((stderr || stdout).trim().slice(0, 2_000));
-    return stdout.trim();
+    return await this.#runner.ask("run", file, "", timeout);
+  }
+
+  /** The processes this one started and theirs, with their command lines. */
+  async started(): Promise<string> {
+    return await this.powershell(`$all = Get-CimInstance Win32_Process
+function Show($parent, $depth) {
+  $all | Where-Object { $_.ParentProcessId -eq $parent -and $_.ProcessId -ne $PID } | ForEach-Object {
+    $age = [int]((Get-Date) - $_.CreationDate).TotalSeconds
+    $line = "$($_.CommandLine)"
+    "$('  ' * $depth)$($_.ProcessId) $($_.Name), $age s: $($line.Substring(0, [Math]::Min(300, $line.Length)))"
+    Show $_.ProcessId ($depth + 1)
+  }
+}
+Show ${process.pid} 0`);
   }
 
   /** The session the acts run in, which decides whether they run with limited rights. */
@@ -51,22 +78,32 @@ export class WindowsDesk {
     }
   }
 
-  async person(act: string, one = "", two = ""): Promise<string> {
-    const answer = path.join(this.#out, `person-${++this.#asked}-${act}.json`);
-    const request = Buffer.from(JSON.stringify({ act, one, two, answer })).toString("base64");
-    const file = WindowsDesk.#script;
-    if (this.#limited)
-      await this.powershell(
-        `$action = New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${file}" ${request}'
-$who = New-ScheduledTaskPrincipal -UserId (whoami) -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName ${WindowsDesk.#task} -Action $action -Principal $who -Force | Out-Null
-Start-ScheduledTask -TaskName ${WindowsDesk.#task}`,
-      );
-    else await this.powershell(`& "${file}" ${request}`);
-    await until(`the answer to "${act} ${one}"`, () => existsSync(answer), 60_000);
-    const { result, error } = (await Bun.file(answer).json()) as { result?: string; error?: string };
-    if (error) throw new Error(error);
-    return result ?? "";
+  /** Answers what Windows asks at a first start, which covers the screen until then. */
+  async closeFirstQuestions(): Promise<void> {
+    console.info(`   ${await this.person("closeFirstQuestions", "", "", 150_000)}`);
+  }
+
+  async person(act: string, one = "", two = "", timeout = 60_000): Promise<string> {
+    this.doing = `a person for "${act} ${one}"`;
+    return await this.#person.ask(act, one, two, timeout);
+  }
+
+  /** Changes the user's environment variables; who starts an app from now on has them as they are. */
+  async setEnv(values: Record<string, string | null>): Promise<void> {
+    await this.powershell(
+      Object.entries(values)
+        .map(
+          ([name, value]) =>
+            `[Environment]::SetEnvironmentVariable('${name}', ${value === null ? "$null" : `'${value}'`}, 'User')`,
+        )
+        .join("; "),
+    );
+    await this.#person.leave();
+  }
+
+  async leave(): Promise<void> {
+    await this.#person.leave();
+    await this.#runner.leave();
   }
 
   /** What Windows wrote down about the package, for whoever reads a failed run. */
@@ -88,6 +125,14 @@ Start-ScheduledTask -TaskName ${WindowsDesk.#task}`,
 
 /** The page of the installed app, over the DevTools port a debug build opens. */
 export class PackagedPage extends AppPage {
+  /** The last thing asked of it. */
+  doing = "nothing yet";
+
+  override async call<T>(method: string, params: Record<string, unknown>, what: string, timeout?: number) {
+    this.doing = `${method} (${what})`;
+    return await super.call<T>(method, params, what, timeout);
+  }
+
   /** DevTools lists the page under the app's address before that is loaded: a script may still run in the empty one. */
   async isLoaded(): Promise<boolean> {
     const { value } = await this.evaluate(

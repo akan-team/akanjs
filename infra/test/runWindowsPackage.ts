@@ -50,21 +50,21 @@ class WindowsPackageRun {
         ),
       );
       console.info(await this.#desk.meetPerson());
+      await this.#desk.person("picture", path.join(this.#out, "screen-at-the-start.png"));
+      await this.#desk.closeFirstQuestions();
     });
-    const file = await this.#step("build and sign", () => this.#build());
+    const file = await this.#step("build and sign", () => this.#build(), 20);
     if (file) await this.#step("install", () => this.#install(file));
     if (this.#package.full) await this.#use();
-    if (this.#problems.length) {
-      await this.#desk.person("picture", path.join(this.#out, "screen-at-the-end.png")).catch(console.error);
-      await this.#desk.keepLogs();
-    }
+    if (this.#problems.length) await this.#desk.keepLogs();
+    await this.#desk.leave();
     for (const problem of this.#problems) console.error(`[windows-package] ${problem}`);
     console.info(`[windows-package] ${this.#problems.length ? "FAILED" : "passed"}`);
     return this.#problems.length ? 1 : 0;
   }
 
   async #use(): Promise<void> {
-    await this.#step("the app's own self-test", () => this.#selftest());
+    await this.#step("the app's own self-test", () => this.#selftest(), 8);
     await this.#step("start with the package's identity", () => this.#start());
     await this.#step("a link opens the running app", () => this.#linkToRunning());
     await this.#step("a link starts the closed app", () => this.#linkStarts());
@@ -77,11 +77,16 @@ class WindowsPackageRun {
     await this.#step("remove", () => this.#remove());
   }
 
-  async #step<Result>(name: string, act: () => Promise<Result>): Promise<Result | undefined> {
+  async #step<Result>(name: string, act: () => Promise<Result>, minutes = 6): Promise<Result | undefined> {
     const started = Date.now();
     console.info(`\n== ${name}`);
+    const late = Promise.withResolvers<never>();
+    const limit = setTimeout(() => {
+      const waited = `the desktop with ${this.#desk.doing}, the page with ${this.#page.doing}`;
+      late.reject(new Error(`no end after ${minutes} minutes. It last asked ${waited}`));
+    }, minutes * 60_000);
     try {
-      const result = await act();
+      const result = await Promise.race([act(), late.promise]);
       console.info(`   ok (${((Date.now() - started) / 1000).toFixed(1)} s)`);
       return result;
     } catch (error) {
@@ -89,9 +94,18 @@ class WindowsPackageRun {
       console.error(`   FAILED: ${said}`);
       this.#problems.push(`${name}: ${said}`);
       const picture = path.join(this.#out, `${name.replace(/\W+/g, "-")}.png`);
-      await this.#desk.person("picture", picture).catch((failed: unknown) => console.error(`   no picture: ${failed}`));
+      await this.#tell("the picture", () => this.#desk.person("picture", picture));
+      await this.#tell("the windows", () => this.#desk.person("windows"));
+      await this.#tell("the processes of this run", () => this.#desk.started());
       return undefined;
+    } finally {
+      clearTimeout(limit);
     }
+  }
+
+  async #tell(what: string, act: () => Promise<string>): Promise<void> {
+    const said = await act().catch((error: unknown) => `none, ${error instanceof Error ? error.message : error}`);
+    console.info(`   ${what}: ${said}`);
   }
 
   static #expect(what: string, got: unknown, wanted: unknown): void {
@@ -163,17 +177,6 @@ $made.Thumbprint`);
     return found.split(",").filter(Boolean).map(Number);
   }
 
-  async #setEnv(values: Record<string, string | null>): Promise<void> {
-    await this.#desk.powershell(
-      Object.entries(values)
-        .map(
-          ([name, value]) =>
-            `[Environment]::SetEnvironmentVariable('${name}', ${value === null ? "$null" : `'${value}'`}, 'User')`,
-        )
-        .join("; "),
-    );
-  }
-
   async #answers(): Promise<void> {
     await until("the app's page over DevTools", () => this.#page.isLoaded(), 60_000);
   }
@@ -187,11 +190,12 @@ $made.Thumbprint`);
   }
 
   async #selftest(): Promise<void> {
-    await this.#setEnv({
+    await this.#desk.setEnv({
       ...WindowsPackageRun.#selftestEnv,
       AKAN_NATIVE_WEBVIEW2_DEBUG_PORT: String(WindowsPackageRun.#port),
     });
     try {
+      await this.#desk.closeFirstQuestions();
       console.info(`   process ${await this.#desk.person("start", `${this.#package.family}!App`)}`);
       await this.#answers();
       let output = "";
@@ -206,7 +210,7 @@ $made.Thumbprint`);
       const problems = [...(late ? [late] : []), ...report.problems("msix")];
       if (problems.length) throw new Error(problems.join("\n     "));
     } finally {
-      await this.#setEnv({ AKAN_NATIVE_PUBLIC_SELFTEST: null });
+      await this.#desk.setEnv({ AKAN_NATIVE_PUBLIC_SELFTEST: null });
       await this.#quit();
     }
   }
@@ -396,4 +400,5 @@ $made.Thumbprint`);
   }
 }
 
-process.exitCode = await new WindowsPackageRun().run();
+//? Not `process.exitCode`: a step past its limit still waits for what never came.
+process.exit(await new WindowsPackageRun().run());

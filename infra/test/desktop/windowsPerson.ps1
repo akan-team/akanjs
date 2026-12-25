@@ -1,9 +1,9 @@
-# What a person does at the screen of a Windows PC, for runWindowsPackage.ts: one act per start, asked for as base64
-# JSON { act, one, two, answer }, answered as JSON { result, error } in the file `answer`.
-param([Parameter(Mandatory)][string]$Request)
+# What a person does at the screen of a Windows PC, for runWindowsPackage.ts (windowsHand.ts). It is asked with the files
+# 1.json, 2.json and so on of $Folder, each JSON { act, one, two }, and answers with JSON { result, error } in
+# 1.answer.json and so on, until it is asked to leave.
+param([Parameter(Mandatory)][string]$Folder)
 
 $ErrorActionPreference = 'Stop'
-$asked = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Request)) | ConvertFrom-Json
 
 Add-Type -TypeDefinition @'
 using System;
@@ -72,23 +72,35 @@ public static class Person {
 }
 '@
 
+function Get-Windows {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $everything = [Windows.Automation.Condition]::TrueCondition
+  $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, $everything)
+  return ($windows | ForEach-Object {
+    $owner = (Get-Process -Id $_.Current.ProcessId -ErrorAction SilentlyContinue).ProcessName
+    $line = "$($_.Current.Name) [$($_.Current.ClassName), $owner]"
+    # The app's own window says a whole page; a question of Windows, or of a program, says why it is there.
+    if ($_.Current.ClassName -match 'CoreWindow|ControlCenter|#32770|Shell_Dialog|ApplicationFrame') {
+      $window = $_
+      $said = try { $window.FindAll([Windows.Automation.TreeScope]::Descendants, $everything) | ForEach-Object { $_.Current.Name } } catch { "$_" }
+      $line += ': ' + (($said | Where-Object { $_ } | Select-Object -First 60) -join ' | ')
+    }
+    $line
+  }) -join "`n     "
+}
+
 function Find-OnScreen([string]$text, [int]$seconds) {
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
   $root = [Windows.Automation.AutomationElement]::RootElement
   $named = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $text)
   $until = (Get-Date).AddSeconds($seconds)
   do {
-    $found = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $named)
+    # A window that goes away while it is read is an error of the whole search.
+    try { $found = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $named) } catch { $found = $null }
     if ($found) { return $found }
     Start-Sleep -Milliseconds 200
   } while ((Get-Date) -lt $until)
-  $windows = $root.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)
-  $names = ($windows | ForEach-Object { "$($_.Current.Name) [$($_.Current.ClassName)]" }) -join '; '
-  $everything = [Windows.Automation.Condition]::TrueCondition
-  $shell = ($windows | Where-Object { $_.Current.ClassName -match 'CoreWindow|ControlCenter' } | ForEach-Object {
-    $_.FindAll([Windows.Automation.TreeScope]::Descendants, $everything) | ForEach-Object { $_.Current.Name }
-  } | Where-Object { $_ } | Select-Object -First 60) -join ' | '
-  throw "nothing on the screen says '$text' after $seconds s. The windows: $names. In Windows' own: $shell"
+  throw "nothing on the screen says '$text' after $seconds s. The windows:`n     $(Get-Windows)"
 }
 
 # Do Not Disturb, which is on at a hosted runner, shows no banner: the notification is in the notification center then.
@@ -100,8 +112,45 @@ function Find-Notification([string]$text) {
   return Find-OnScreen $text 10
 }
 
+# A PC that nobody used yet asks for its owner's privacy settings, over the whole screen and before there is a taskbar.
+function Close-FirstQuestions {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $root = [Windows.Automation.AutomationElement]::RootElement
+  $isButton = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+  $isTaskbar = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
+  $pressed = @()
+  $until = (Get-Date).AddSeconds(120)
+  do {
+    $button = $null
+    foreach ($name in 'Accept', 'Next') {
+      $isNamed = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)
+      $isIt = New-Object Windows.Automation.AndCondition($isButton, $isNamed)
+      if (-not $button) { try { $button = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $isIt) } catch { } }
+    }
+    if ($button) {
+      $pressed += $button.Current.Name
+      try { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Click-Middle $button | Out-Null }
+      Start-Sleep -Milliseconds 1500
+      continue
+    }
+    $taskbar = $root.FindFirst([Windows.Automation.TreeScope]::Children, $isTaskbar)
+    if ($taskbar -and -not $taskbar.Current.IsOffscreen) { return "a taskbar; pressed before it: $($pressed -join ', ')" }
+    Start-Sleep -Milliseconds 500
+  } while ((Get-Date) -lt $until)
+  throw "no taskbar after 120 s; pressed: $($pressed -join ', '). The windows:`n     $(Get-Windows)"
+}
+
+function Click-Middle($element) {
+  $box = $element.Current.BoundingRectangle
+  $x = [int]($box.X + $box.Width / 2)
+  $y = [int]($box.Y + $box.Height / 2)
+  [Person]::Click($x, $y)
+  return "clicked at $x, $y"
+}
+
 function Invoke-Act {
   switch ($asked.act) {
+    'run' { return (& $asked.one | Out-String -Width 4000).Trim() }
     'session' {
       $label = (whoami /groups | Select-String 'Mandatory Label' | Out-String).Trim() -replace '\s+', ' '
       $shell = (Get-Process explorer -ErrorAction SilentlyContinue | Measure-Object).Count
@@ -109,21 +158,17 @@ function Invoke-Act {
     }
     'start' { return [Person]::Start($asked.one) }
     'open' { Start-Process $asked.one; return 'opened' }
+    'windows' { return Get-Windows }
+    'closeFirstQuestions' { return Close-FirstQuestions }
     'package' { return [Person]::PackageOf([int]$asked.one) }
     'callToastClass' { [Person]::CallToastClass($asked.one, $asked.two); return 'called' }
     'click' {
-      [Person]::SeePixels()
       Find-Notification $asked.one | Out-Null
       # A banner and the center slide in: it is asked again where it is once it stands still.
       Start-Sleep -Milliseconds 600
-      $box = (Find-OnScreen $asked.one 2).Current.BoundingRectangle
-      $x = [int]($box.X + $box.Width / 2)
-      $y = [int]($box.Y + $box.Height / 2)
-      [Person]::Click($x, $y)
-      return "clicked at $x, $y"
+      return Click-Middle (Find-OnScreen $asked.one 2)
     }
     'picture' {
-      [Person]::SeePixels()
       Add-Type -AssemblyName System.Windows.Forms, System.Drawing
       $screen = [Windows.Forms.SystemInformation]::VirtualScreen
       $picture = New-Object Drawing.Bitmap $screen.Width, $screen.Height
@@ -135,7 +180,19 @@ function Invoke-Act {
   throw "no act $($asked.act)"
 }
 
-try { $answer = @{ result = "$(Invoke-Act)" } } catch { $answer = @{ error = "$($_.Exception.Message)" } }
-# Renamed when it is whole: the asker reads the file as soon as it is there.
-[IO.File]::WriteAllText("$($asked.answer).part", ($answer | ConvertTo-Json -Compress))
-Move-Item -Force "$($asked.answer).part" $asked.answer
+[Person]::SeePixels()
+$next = 1
+$latest = (Get-Date).AddHours(2)
+while ((Get-Date) -lt $latest) {
+  $request = Join-Path $Folder "$next.json"
+  if (-not (Test-Path -LiteralPath $request)) { Start-Sleep -Milliseconds 50; continue }
+  $asked = Get-Content -Raw -Encoding UTF8 -LiteralPath $request | ConvertFrom-Json
+  if ($asked.act -eq 'leave') { break }
+  try { $answer = @{ result = "$(Invoke-Act)" } }
+  catch { $answer = @{ error = "$($_.Exception.Message) $($_.InvocationInfo.PositionMessage)" } }
+  # Renamed when it is whole: the asker reads the file as soon as it is there.
+  $file = Join-Path $Folder "$next.answer.json"
+  [IO.File]::WriteAllText("$file.part", ($answer | ConvertTo-Json -Compress))
+  Move-Item -LiteralPath "$file.part" -Destination $file
+  $next++
+}
