@@ -25,6 +25,7 @@ import {
   writeDesktopResources,
 } from "./desktop.ts";
 import { buildWindowsInstaller } from "./windows-installer.ts";
+import { windowsVersion } from "./windows-version.ts";
 
 /** Characters left for the app id under C:\Users\<name>\AppData\Local\ before WebView2's own paths reach MAX_PATH. */
 const WEBVIEW2_ID_BUDGET = 40;
@@ -33,17 +34,6 @@ const EXTERNAL_VIEW_DEPTH = "\\ev\\".length + 8;
 
 export function webview2IdBudget(pluginIds: readonly string[]): number {
   return WEBVIEW2_ID_BUDGET - (pluginIds.includes("external-view") ? EXTERNAL_VIEW_DEPTH : 0);
-}
-
-/** The version resource wants four numbers: major.minor.patch.build. */
-export function windowsVersion(version: string, build: number): string {
-  const parts = version
-    .split(/[.+-]/)
-    .map((p) => Number.parseInt(p, 10))
-    .filter((n) => Number.isFinite(n) && n >= 0)
-    .slice(0, 3);
-  while (parts.length < 3) parts.push(0);
-  return [...parts, Math.max(0, Math.floor(build))].join(".");
 }
 
 export function windowsVersionInfo(
