@@ -6372,6 +6372,7 @@ Headings:
 - Use In UI
 - Auto-attach To A Model Field
 - Remove The File With Its Owner
+- Large Files
 - Grow Later
 - Tips
 
@@ -6399,7 +6400,7 @@ Every File starts as `uploading` and becomes `active` when storage returns its U
 
 Minimal File Model
 
-[Cut here. 78 more lines and 10 code samples at /llms/pages/cheatsheet/general/file.md]
+[Cut here. 83 more lines and 11 code samples at /llms/pages/cheatsheet/general/file.md]
 
 ## OAuth For Agents
 

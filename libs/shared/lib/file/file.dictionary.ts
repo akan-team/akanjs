@@ -36,6 +36,15 @@ export const dictionary = modelDictionary(["en", "ko"])
     ]),
     status: t(["Status", "상태"]).desc(["Status of the file", "파일의 상태"]),
     uploader: t(["Uploader", "업로더"]).desc(["User whose session uploaded the file", "파일을 올린 세션의 사용자"]),
+    parts: t(["Parts", "조각"]).desc([
+      "What the server keeps of a file sent in parts",
+      "나누어 보낸 파일에 대해 서버가 기억하는 것",
+    ]),
+    partsUntil: t(["Parts Until", "조각 마감"]).desc(["End of the upload key", "업로드 키가 끝나는 시각"]),
+    joiningUntil: t(["Joining Until", "병합 마감"]).desc([
+      "Until when one instance has the parts to itself",
+      "한 인스턴스가 조각을 맡고 있는 시한",
+    ]),
   }))
   .insight<FileInsight>((t) => ({}))
   .query<FileFilter>((fn) => ({
@@ -106,6 +115,39 @@ export const dictionary = modelDictionary(["en", "ko"])
           "requestFileUpload가 발급한 1회용 티켓",
         ]),
       })),
+    startFileUpload: fn(["Start File Upload", "파일 업로드 시작"])
+      .desc([
+        "Make the record of one file that is sent in parts, and the key its parts are sent with",
+        "조각으로 나누어 보낼 파일 하나의 레코드와 조각을 보낼 키를 만든다",
+      ])
+      .arg((t) => ({
+        filename: t(["Filename", "파일 이름"]).desc(["Name of the file", "파일 이름"]),
+        mimetype: t(["Mime Type", "파일 형식"]).desc(["Mime type of the file", "파일의 MIME 형식"]),
+        size: t(["Size", "크기"]).desc(["Size of the whole file in bytes", "파일 전체의 바이트 크기"]),
+        lastModifiedAt: t(["Last Modified At", "마지막 수정 시각"]).desc([
+          "When the file was last changed on the device",
+          "기기에서 파일이 마지막으로 바뀐 시각",
+        ]),
+        type: t(["Parent Type", "상위 타입"]).desc([
+          "Model the file is for; names the storage directory",
+          "파일이 쓰일 모델. 저장 디렉터리 이름이 된다",
+        ]),
+        parentId: t(["Parent Id", "상위 Id"]).desc([
+          "Document the file is for, when it already exists",
+          "파일이 쓰일 문서가 이미 있으면 그 id",
+        ]),
+      })),
+    addFilePart: fn(["Add File Part", "파일 조각 추가"])
+      .desc([
+        "Send one part of a file with the key from startFileUpload instead of a session",
+        "세션 대신 startFileUpload에서 받은 키로 파일의 조각 하나를 보낸다",
+      ])
+      .arg((t) => ({
+        part: t(["Part", "조각"]).desc(["Bytes of this part", "이 조각의 바이트"]),
+        fileId: t(["File Id", "파일 Id"]).desc(["Id of the file's record", "파일 레코드의 id"]),
+        key: t(["Key", "키"]).desc(["Key issued by startFileUpload", "startFileUpload가 발급한 키"]),
+        index: t(["Index", "순서"]).desc(["Place of the part, from 0", "0부터 세는 조각의 순서"]),
+      })),
   }))
   .error({
     invalidUploadTicket: [
@@ -116,6 +158,15 @@ export const dictionary = modelDictionary(["en", "ko"])
       "File streams and file metas are not matched",
       "파일 스트림과 파일 메타의 수가 일치하지 않습니다",
     ],
+    invalidUploadKey: [
+      "The upload key is invalid, expired or its session was signed out; send the file again",
+      "업로드 키가 올바르지 않거나 만료되었거나 세션이 로그아웃되었습니다. 파일을 다시 보내야 합니다",
+    ],
+    filePartMismatch: [
+      "The part has another size than the one its place in the file asks for",
+      "조각의 크기가 파일 안의 자리와 맞지 않습니다",
+    ],
+    fileEmpty: ["{filename} is empty.", "{filename} 파일이 비어 있습니다."],
     fileReadFailed: ["Failed to read the file data of {filename}", "{filename} 파일 데이터를 읽지 못했습니다"],
     fileNotErased: ["The storage did not delete file {fileId}", "저장소가 파일 {fileId}을(를) 지우지 못했습니다"],
     fileTooLarge: [

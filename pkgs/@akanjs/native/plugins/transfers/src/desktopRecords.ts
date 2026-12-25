@@ -13,6 +13,8 @@ export interface TransferRecord extends TransferPlan {
   state: TransferState;
   bytes: number;
   total: number | null;
+  /** Parts that arrived. */
+  sent: number;
   /** The ETag or date of the file a download began with: a server that has another one by now sends it all again. */
   validator: string | null;
   end: Pick<TransferEnd, "result" | "status" | "error" | "body"> | null;
@@ -50,6 +52,7 @@ export class DesktopRecords {
       state: "waiting",
       bytes: 0,
       total: null,
+      sent: 0,
       validator: null,
       end: null,
     };
