@@ -57,7 +57,12 @@ export class SubspaceFiles {
     return files;
   }
 
-  static async versions(repo: Executor, range: string, { firstParent = false }: { firstParent?: boolean } = {}) {
+  // Git lists every file of the commit where a shallow history ends as changed there; `ancestryPath` leaves that one out.
+  static async versions(
+    repo: Executor,
+    range: string,
+    { firstParent = false, ancestryPath = false }: { firstParent?: boolean; ancestryPath?: boolean } = {},
+  ) {
     const log = await repo.spawn("git", [
       "log",
       "--no-show-signature",
@@ -68,6 +73,7 @@ export class SubspaceFiles {
       "--no-abbrev",
       "--no-renames",
       ...(firstParent ? ["--first-parent"] : []),
+      ...(ancestryPath ? ["--ancestry-path"] : []),
       range,
       "--",
     ]);

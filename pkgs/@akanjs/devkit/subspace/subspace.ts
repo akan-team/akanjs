@@ -160,11 +160,14 @@ export class Subspace {
     else await this.#git(["remote", "add", this.#remote, this.#declaration.repo]);
     try {
       await this.#git(["fetch", "--quiet", "--", this.#remote, branch]);
-      return true;
     } catch {
       //? A subspace that has never had this branch is not an error here — `push` refuses it by name.
       return false;
     }
+    //? Git keeps a branch as short as an earlier `--depth` made it, and the last push may lie below its end.
+    if (await this.#history(branch).isCut())
+      await this.#git(["fetch", "--quiet", "--unshallow", "--", this.#remote, branch]);
+    return true;
   }
 
   async anchor(branch: string): Promise<SubspaceAnchor> {
@@ -341,7 +344,10 @@ export class Subspace {
 
     const known = await history.knownState();
     const undone = await this.#undoneBy(clone, history, known);
-    if (undone.length && !SubspaceRefusal.isTip(overwrite, tip)) {
+    const isWanted = SubspaceRefusal.isTip(overwrite, tip);
+    if (!isWanted && (known.missing === "push" || (known.missing && undone.length)))
+      return refuse(SubspaceRefusal.untold({ tip, overwrite }), changedFiles);
+    if (!isWanted && undone.length) {
       const byHand = undone.filter((file) => !this.#isPulled(file));
       const reason = SubspaceRefusal.undoing({ name: this.name, known, undone, byHand, tip, overwrite });
       return { ...refuse(reason, changedFiles), undone };
