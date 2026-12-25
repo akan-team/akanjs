@@ -40,6 +40,8 @@ interface CascadePlan {
 
 interface CascadeContext {
   readonly seen: Set<string>;
+  /** Removed rows below which a repeat has looked. */
+  readonly walked: Set<string>;
   readonly depth: number;
 }
 
@@ -178,33 +180,37 @@ export class CascadeRunner {
     if (!plan || !this.#owns(refName)) return;
     const parent = this.#context.getStore();
     const seen = parent?.seen ?? new Set<string>();
+    const walked = parent?.walked ?? new Set<string>();
     const depth = (parent?.depth ?? 0) + 1;
     const ids = docs.flatMap(({ id }) => (typeof id === "string" ? [id] : []));
-    for (const id of ids) seen.add(keyOf(refName, id));
+    for (const id of ids) {
+      seen.add(keyOf(refName, id));
+      if (isRepeat) walked.add(keyOf(refName, id));
+    }
     if (depth > maxDepth) {
       this.#logger.error(`Cascade from ${refName} exceeded depth ${maxDepth} and was abandoned`);
       return;
     }
     const failures = new RemovalFailures(this.#logger, CascadeRunner.#isInTransaction(this.#service(refName)));
-    const step: CascadeStep = { seen, failures };
     const owner = CascadeRunner.#named(refName, ids);
-    await this.#context.run({ seen, depth }, async () => {
+    await this.#context.run({ seen, walked, depth }, async () => {
       for (const edge of plan.refEdges)
         await failures.attempt(`"${edge.key}" of ${owner}`, async () => {
           const targets = CascadeRunner.#targetsOf(edge, docs);
-          for (let start = 0; isRepeat && start < targets.length; start += drainSize) {
+          await this.#removeRef(edge, targets, { seen, failures });
+          if (!isRepeat) return;
+          for (let start = 0; start < targets.length; start += drainSize) {
             const query = { id: documentQueryHelper.oneOf(targets.slice(start, start + drainSize)) };
-            await this.#finishRemoved(edge.refName, query, step);
+            await this.#finishRemoved(edge.refName, query, { walked, failures });
           }
-          await this.#removeRef(edge, targets, step);
         });
       if (!ids.length) return;
       for (const edge of [...plan.withEdges, ...this.#anyEdges])
         await failures.attempt(`"${edge.refName}" of ${owner}`, async () => {
           const key = ids.length > 1 ? documentQueryHelper.oneOf(ids) : ids[0];
           const query = edge.typeKey ? { [edge.key]: key, [edge.typeKey]: refName } : { [edge.key]: key };
-          if (isRepeat) await this.#finishRemoved(edge.refName, query, step);
-          await this.#removeWith(edge, query, step);
+          await this.#removeWith(edge, query, { seen, failures });
+          if (isRepeat) await this.#finishRemoved(edge.refName, query, { walked, failures });
         });
     });
     failures.throwFirst();
@@ -285,7 +291,11 @@ export class CascadeRunner {
   }
 
   /** An earlier cascade may have stopped below a row it had already removed, so what those rows own is removed too. */
-  async #finishRemoved(refName: string, query: DocumentQuery, { seen, failures }: CascadeStep) {
+  async #finishRemoved(
+    refName: string,
+    query: DocumentQuery,
+    { walked, failures }: Pick<CascadeContext, "walked"> & Pick<CascadeStep, "failures">,
+  ) {
     if (!this.#owns(refName)) return;
     const model = CascadeRunner.#modelOf(this.#service(refName));
     const removed = documentQueryHelper.all(query, documentQueryHelper.exists("removedAt"));
@@ -294,7 +304,7 @@ export class CascadeRunner {
         .find(documentQueryHelper.all(removed, { id: documentQueryHelper.gt(after) }), undefined, { withRemoved: true })
         .sort({ id: 1 })
         .limit(drainSize)) as (Record<string, unknown> & { id: string })[];
-      const isLeft = (key: string) => !seen.has(key) && !this.#running.has(key);
+      const isLeft = (key: string) => !walked.has(key) && !this.#running.has(key);
       const left = docs.filter(({ id }) => isLeft(keyOf(refName, id)));
       const ids = left.map(({ id }) => id);
       //? No index leads with the owner of a removed row, so each such look reads past the removed rows of all others: one

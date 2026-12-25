@@ -327,6 +327,22 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await live()).toEqual(nothing);
     });
 
+    test("a repeat also reaches what is left below a gone row whose own owner it removes only now", async () => {
+      const { post, note, postId, parts, failing, live } = await setupOf(driver);
+      const [{ id: over } = { id: "" }] = await note.__databaseModel.__list({ part: parts[1] });
+      await note.__databaseModel.__create({ name: "answer", part: "0123456789abcdef01234567", over });
+      await note.__databaseModel.__remove(over);
+      failing.set(`pre removalPart ${parts[1]}`, () => {
+        throw new Error("held");
+      });
+      expect(await errorOf(post.__remove(postId))).toMatchObject({ message: "held" });
+      expect(await live()).toEqual({ ...nothing, parts: ["p1"], notes: ["answer"] });
+
+      failing.clear();
+      expect(await errorOf(post.__remove(postId))).toBeInstanceOf(NoDocumentError);
+      expect(await live()).toEqual(nothing);
+    });
+
     test("a repeat while the first call is at work leaves the work to it", async () => {
       const { post, postId, parts, failing, live, ranOf } = await setupOf(driver);
       const repeats: unknown[] = [];
