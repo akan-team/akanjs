@@ -66,7 +66,7 @@ function keepAs(database: string, kept: string): void {
 
 /**
  * Puts back the database as it was before run `session` of the app migrated it, and keeps the newer one beside it as
- * `<database>.rolled-back`. False when that run migrated nothing. A call cut short is finished by the next one. The
+ * `<database>.pre-rollback`. False when that run migrated nothing. A call cut short is finished by the next one. The
  * server must have ended.
  */
 export async function takeBackDatabase(
@@ -79,7 +79,7 @@ export async function takeBackDatabase(
   const { database, copy } = record;
   //? Without a copy the last call got as far as its rename: the database is the older one already.
   if (existsSync(copy)) {
-    const kept = `${database}.rolled-back`;
+    const kept = `${database}.pre-rollback`;
     for (const suffix of ["", ...LOGS]) rmSync(`${kept}${suffix}`, { force: true });
     if (existsSync(database)) {
       await closeDatabase(database, timeout);

@@ -22,7 +22,7 @@ const running: DesktopServer[] = [];
 beforeEach(() => {
   home = mkdtempSync(path.join(tmpdir(), "akan-desktop-migration-"));
   database = path.join(home, "data", "db", "desktopApp-main.db");
-  copy = `${database}.before-migration`;
+  copy = `${database}.pre-migration`;
   record = path.join(home, "data", "migration.json");
   mkdirSync(path.join(home, "Resources", "server"), { recursive: true });
   writeFileSync(path.join(home, "Resources", "server.bunfig.toml"), "");
@@ -158,7 +158,7 @@ describe("the server a desktop app carries migrates its own database", () => {
     expect(await update.status.takeBack(session)).toBe(true);
     expect(update.status.state).toBe("stopped");
     expect(titles()).toEqual(["one", "two"]);
-    expect(titles(`${database}.rolled-back`)).toEqual(["onea", "twoa"]);
+    expect(titles(`${database}.pre-rollback`)).toEqual(["onea", "twoa"]);
     expect(await update.status.takeBack(session)).toBe(false);
 
     const older = await launch([]);
@@ -207,7 +207,7 @@ describe("the server a desktop app carries migrates its own database", () => {
       }
       await launch([], { setup: async (status) => void (await status.takeBack(session)) });
       expect(titles()).toEqual(["one", "two"]);
-      expect(titles(`${database}.rolled-back`)).toEqual(["onea", "three", "twoa"]);
+      expect(titles(`${database}.pre-rollback`)).toEqual(["onea", "three", "twoa"]);
     },
     90_000,
   );
@@ -226,7 +226,7 @@ describe("the server a desktop app carries migrates its own database", () => {
   }, 90_000);
 
   test("the copy from before a migration that failed halfway outlives the starts after it, until one succeeds", async () => {
-    const beforeFailure = `${database}.before-failed-migration`;
+    const beforeFailure = `${database}.pre-failed-migration`;
     await usedApp([]);
     for (const _start of [1, 2, 3]) {
       const update = await launch([FIRST, "202601030000_fails"]);

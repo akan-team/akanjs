@@ -29,12 +29,12 @@ export class DatabaseCopy {
   }
 
   get path() {
-    return `${this.#database}.before-migration`;
+    return `${this.#database}.pre-migration`;
   }
 
   /** The copy from before a run that failed halfway. No shell puts it back: rows may have been written since. */
   get beforeFailure() {
-    return `${this.#database}.before-failed-migration`;
+    return `${this.#database}.pre-failed-migration`;
   }
 
   /** Keeps the copy this run of the app took already: a server its shell restarted may have migrated a part since. */
@@ -63,7 +63,7 @@ export class DatabaseCopy {
     await this.#removeStaged();
     const recorded = await this.#recorded();
     if (!recorded || recorded.session === this.#session) return;
-    for (const file of [this.path, this.beforeFailure, `${this.#database}.rolled-back`, this.#record])
+    for (const file of [this.path, this.beforeFailure, `${this.#database}.pre-rollback`, this.#record])
       await rm(file, { force: true });
   }
 
