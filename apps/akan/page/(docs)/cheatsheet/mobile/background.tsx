@@ -671,16 +671,16 @@ await track.stop();`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>The points are in a file</strong> until the next track starts. <code>point</code> draws
-                      the way on the screen, and <code>points()</code> brings what came while the page slept.{" "}
-                      <code>append: true</code> goes on with the last track.
+                      <strong>The points are in a file</strong> until the next track starts or the user signs out.{" "}
+                      <code>point</code> draws the way on the screen, and <code>points()</code> brings what came while
+                      the page slept. <code>append: true</code> goes on with the last track.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>지점은 파일에 남습니다.</strong> 다음 기록을 시작할 때까지 있습니다. 화면에서는{" "}
-                      <code>point</code>로 그리고, 페이지가 잠든 동안의 지점은 <code>points()</code>로 읽습니다.{" "}
-                      <code>append: true</code>는 지난 기록에 이어서 씁니다.
+                      <strong>지점은 파일에 남습니다.</strong> 다음 기록을 시작하거나 로그아웃할 때까지 있습니다.
+                      화면에서는 <code>point</code>로 그리고, 페이지가 잠든 동안의 지점은 <code>points()</code>로
+                      읽습니다. <code>append: true</code>는 지난 기록에 이어서 씁니다.
                     </span>
                   ),
                 })}
@@ -833,6 +833,23 @@ if (permission.always === "granted")
                 {l.trans({
                   en: (
                     <span>
+                      <strong>An iPhone watches them longer than the app does.</strong> Before you drop{" "}
+                      <code>places</code> from an app, ship a version that calls{" "}
+                      <code>{"places.set({ places: [] })"}</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iPhone은 앱이 그만둔 뒤에도 지켜봅니다.</strong> 앱에서 <code>places</code>를 빼기 전에{" "}
+                      <code>{"places.set({ places: [] })"}</code>를 부르는 버전을 먼저 냅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Both stores ask about it.</strong> Google wants a form, a video, a notice in the app and a
                       privacy policy, and refuses an app that works without it. A release build prints what to prepare.
                     </span>
@@ -841,6 +858,137 @@ if (permission.always === "granted")
                     <span>
                       <strong>두 스토어 모두 이유를 묻습니다.</strong> Google은 양식, 영상, 앱 안의 안내,
                       개인정보처리방침을 요구하고, 없어도 되는 앱이면 거절합니다. 준비할 것은 릴리스 빌드가 알려 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Scroll.Slide id="background-sign-out" title={l.trans({ en: "Signing Out", ko: "로그아웃" })}>
+          <Docs.Title>{l.trans({ en: "Signing Out", ko: "로그아웃" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    What waits on the device belongs to the person who was signed in when it came. It is given to nobody
+                    else, and goes when they sign out or somebody else signs in.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    기기에서 기다리는 것은 들어올 때 로그인해 있던 사람의 것입니다. 다른 사람에게는 가지 않으며, 그
+                    사람이 로그아웃하거나 다른 사람이 로그인하면 지워집니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.Table
+              stacked
+              columns={[
+                { key: "what", label: l.trans({ en: "What waits", ko: "기다리는 것" }) },
+                { key: "whose", label: l.trans({ en: "Whose", ko: "누구 것" }) },
+                { key: "goes", label: l.trans({ en: "At a sign-out", ko: "로그아웃하면" }) },
+                { key: "app", label: l.trans({ en: "What the app does before", ko: "그 전에 앱이 할 일" }) },
+              ]}
+              rows={[
+                {
+                  what: l.trans({ en: "An event no handler took", ko: "핸들러가 받지 못한 이벤트" }),
+                  whose: l.trans({ en: "The person's", ko: "그 사람" }),
+                  goes: l.trans({ en: "Goes", ko: "지워집니다" }),
+                  app: l.trans({ en: "Nothing.", ko: "없습니다." }),
+                },
+                {
+                  what: l.trans({ en: "A download or an upload", ko: "내려받기와 올리기" }),
+                  whose: l.trans({ en: "The person's", ko: "그 사람" }),
+                  goes: l.trans({ en: "Cancelled, no end told", ko: "취소되고 end가 오지 않습니다" }),
+                  app: l.trans({ en: "Asks whether to wait for it.", ko: "끝날 때까지 기다릴지 묻습니다." }),
+                },
+                {
+                  what: l.trans({ en: "A track and its points", ko: "경로 기록과 그 지점" }),
+                  whose: l.trans({ en: "The person's", ko: "그 사람" }),
+                  goes: l.trans({ en: "Ends and goes", ko: "기록이 끝나고 지워집니다" }),
+                  app: l.trans({
+                    en: "Calls stop(), then background.left(), which hands over the rest.",
+                    ko: "stop()을 부르고, 남은 지점을 넘기는 background.left()를 부릅니다.",
+                  }),
+                },
+                {
+                  what: l.trans({ en: "The places to watch", ko: "지켜보는 장소" }),
+                  whose: l.trans({ en: "The person's", ko: "그 사람" }),
+                  goes: l.trans({ en: "No longer watched", ko: "더 지켜보지 않습니다" }),
+                  app: l.trans({
+                    en: "Nothing. It sets them again after a sign-in.",
+                    ko: "없습니다. 로그인한 뒤에 다시 정합니다.",
+                  }),
+                },
+                {
+                  what: l.trans({ en: "A schedule", ko: "정해진 간격으로 하는 일" }),
+                  whose: l.trans({ en: "The app's", ko: "앱" }),
+                  goes: l.trans({ en: "Stays", ko: "남습니다" }),
+                  app: l.trans({
+                    en: "Nothing. The handler asks who is signed in.",
+                    ko: "없습니다. 핸들러가 누가 로그인했는지 확인합니다.",
+                  }),
+                },
+                {
+                  what: l.trans({ en: "Files, preferences, set notifications", ko: "파일, 설정값, 예약한 알림" }),
+                  whose: l.trans({ en: "The app's", ko: "앱" }),
+                  goes: l.trans({ en: "Stays", ko: "남습니다" }),
+                  app: l.trans({ en: "Deletes the person's own.", ko: "그 사람의 것을 지웁니다." }),
+                },
+              ]}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Ask what is left before you sign somebody out, by the names of the handlers. It is empty in a
+                    browser:
+                  </span>
+                ),
+                ko: (
+                  <span>로그아웃하기 전에 무엇이 남았는지 핸들러 이름으로 묻습니다. 브라우저에서는 비어 있습니다:</span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/ui/SignOut.tsx"
+              code={`const left = await background.left(); // { positions: 140, transfer: 2 }
+if (left.positions || left.transfer) return setIsAsking(true); // "2 files are not sent yet"
+await st.do.signoutUser();`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A session that ends by itself deletes nothing.</strong> The same person finds it all when
+                      they sign in again. On a phone people share it waits, and goes on, until somebody signs in: sign
+                      each person out.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>세션이 저절로 끝나면 아무것도 지우지 않습니다.</strong> 같은 사람이 다시 로그인하면 모두
+                      그대로입니다. 여럿이 쓰는 휴대폰에서는 누군가 로그인할 때까지 남아 이어지므로, 쓰던 사람을
+                      로그아웃시킵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>What came while nobody was signed in</strong> goes to whoever signs in next.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>아무도 로그인하지 않은 동안 들어온 것은</strong> 다음에 로그인하는 사람에게 갑니다.
                     </span>
                   ),
                 })}

@@ -14,6 +14,7 @@
 - On a Schedule (#background-schedule)
 - Record the Way (#background-track)
 - At a Place (#background-places)
+- Signing Out (#background-sign-out)
 
 ## Content
 
@@ -206,7 +207,7 @@ export default background({
 });
 ```
 
-**The points are in a file** until the next track starts. `point` draws the way on the screen, and `points()` brings what came while the page slept. `append: true` goes on with the last track.
+**The points are in a file** until the next track starts or the user signs out. `point` draws the way on the screen, and `points()` brings what came while the page slept. `append: true` goes on with the last track.
 
 **`positions` gets the new points** about once a minute while the phone moves, 500 at most, and the rest at `stop()`. What it fails to send comes again with the next ones.
 
@@ -258,7 +259,73 @@ export default background({
 
 **At most 20 places, 100 meters or wider.** `set()` takes the place of the last list. An iPhone notices within minutes. Android looks every half hour, so a short visit may pass unseen there.
 
+**An iPhone watches them longer than the app does.** Before you drop `places` from an app, ship a version that calls `places.set({ places: [] })`.
+
 **Both stores ask about it.** Google wants a form, a video, a notice in the app and a privacy policy, and refuses an app that works without it. A release build prints what to prepare.
+
+### Signing Out
+
+What waits on the device belongs to the person who was signed in when it came. It is given to nobody else, and goes when they sign out or somebody else signs in.
+
+What waits
+
+Whose
+
+At a sign-out
+
+What the app does before
+
+An event no handler took
+
+The person's
+
+Goes
+
+Nothing.
+
+A download or an upload
+
+Cancelled, no end told
+
+Asks whether to wait for it.
+
+A track and its points
+
+Ends and goes
+
+Calls stop(), then background.left(), which hands over the rest.
+
+The places to watch
+
+No longer watched
+
+Nothing. It sets them again after a sign-in.
+
+A schedule
+
+The app's
+
+Stays
+
+Nothing. The handler asks who is signed in.
+
+Files, preferences, set notifications
+
+Deletes the person's own.
+
+Ask what is left before you sign somebody out, by the names of the handlers. It is empty in a browser:
+
+**apps/myapp/ui/SignOut.tsx**
+
+```ts
+const left = await background.left(); // { positions: 140, transfer: 2 }
+if (left.positions || left.transfer) return setIsAsking(true); // "2 files are not sent yet"
+await st.do.signoutUser();
+```
+
+**A session that ends by itself deletes nothing.** The same person finds it all when they sign in again. On a phone people share it waits, and goes on, until somebody signs in: sign each person out.
+
+**What came while nobody was signed in** goes to whoever signs in next.
 
 ## Agent Notes
 

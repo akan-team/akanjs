@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T09:16:28.890Z",
+  "generatedAt": "2026-12-25T14:15:39.194Z",
   "items": [
     {
       "href": "/docs/intro/quickstart",
@@ -7569,11 +7569,18 @@
             "en": "At a Place",
             "ko": "장소에 닿으면"
           }
+        },
+        {
+          "id": "background-sign-out",
+          "title": {
+            "en": "Signing Out",
+            "ko": "로그아웃"
+          }
         }
       ],
       "body": {
-        "en": "Background Native Sound Files Work Without a Window On a Schedule Record the Way At a Place",
-        "ko": "백그라운드 네이티브 소리 파일 창 없이 하는 일 정해진 간격으로 이동 경로 기록 장소에 닿으면"
+        "en": "Background Native Sound Files Work Without a Window On a Schedule Record the Way At a Place Signing Out What waits Whose At a sign-out What the app does before An event no handler took The person's Goes Nothing. A download or an upload Cancelled, no end told Asks whether to wait for it. A track and its points Ends and goes Calls stop(), then background.left(), which hands over the rest. The places to watch No longer watched Nothing. It sets them again after a sign-in. A schedule The app's Stays Nothing. The handler asks who is signed in. Files, preferences, set notifications Deletes the person's own.",
+        "ko": "백그라운드 네이티브 소리 파일 창 없이 하는 일 정해진 간격으로 이동 경로 기록 장소에 닿으면 로그아웃 기다리는 것 누구 것 로그아웃하면 그 전에 앱이 할 일 핸들러가 받지 못한 이벤트 그 사람 지워집니다 없습니다. 내려받기와 올리기 취소되고 end가 오지 않습니다 끝날 때까지 기다릴지 묻습니다. 경로 기록과 그 지점 기록이 끝나고 지워집니다 stop()을 부르고, 남은 지점을 넘기는 background.left()를 부릅니다. 지켜보는 장소 더 지켜보지 않습니다 없습니다. 로그인한 뒤에 다시 정합니다. 정해진 간격으로 하는 일 앱 남습니다 없습니다. 핸들러가 누가 로그인했는지 확인합니다. 파일, 설정값, 예약한 알림 그 사람의 것을 지웁니다."
       }
     },
     {

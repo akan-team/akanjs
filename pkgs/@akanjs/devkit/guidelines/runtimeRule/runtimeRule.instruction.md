@@ -868,6 +868,7 @@ for what came without the page, `stop()`. The `positions` handler gets the new o
 `native.background: ["places"]` wakes the `place` handler (`{ id, event: "enter" | "leave", at }`) at the 20 places of
 `places.set()` (`akanjs/client/native/places`), on Android up to half an hour late. It needs the "always" permission in two steps and the app's
 own `native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`; both stores ask why.
+What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`)

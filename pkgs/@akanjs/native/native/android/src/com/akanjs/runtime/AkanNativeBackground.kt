@@ -27,8 +27,8 @@ interface AkanNativeBackgroundPage {
     /** [run] in a job of its own, for a caller the system leaves no time; what fails is kept. [network]: only with one. */
     fun post(work: AkanNativeBackgroundWork, network: Boolean)
 
-    /** The system wants the app to rest now: what is running or waiting fails. */
-    fun giveUp()
+    /** The system wants back the time it gave for [work], running or waiting: it fails, and nothing else with it. */
+    fun giveUp(work: AkanNativeBackgroundWork)
 
     /** What no handler could take, the last twenty of a kind, for the next page that listens. */
     fun takeKept(kind: String): List<JSONObject>

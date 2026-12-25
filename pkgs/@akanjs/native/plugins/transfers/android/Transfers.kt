@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.util.Log
+import com.akanjs.plugins.account.AccountKeeper
+import com.akanjs.plugins.account.AccountOwner
 import com.akanjs.runtime.AkanNativeBackground
 import com.akanjs.runtime.AkanNativeBackgroundOutcome
 import com.akanjs.runtime.AkanNativeBackgroundWork
@@ -19,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
 
 /** The app's transfers, whatever happens to its activity: a job for each, which also runs in a process that has no page. */
-object Transfers {
+object Transfers : AccountKeeper {
     /** What a page's plugin hears. */
     interface Page {
         /** The activity can be seen; a page behind another app may be gone before it reads anything. */
@@ -47,6 +49,7 @@ object Transfers {
         if (app == null) {
             app = context.applicationContext
             for (record in TransferRecord.all(folder(context))) records[record.id] = record
+            main.post { AccountOwner.keeps(this) }
         }
         return this
     }
@@ -110,6 +113,20 @@ object Transfers {
     fun cancel(context: Context, record: TransferRecord) {
         finish(record, record.ended(TransfersTransferResult.CANCELLED))
         stop(context, record)
+    }
+
+    override fun left(answer: (Map<String, Int>) -> Unit) = answer(mapOf(KIND to records.size))
+
+    /** No page is told of it: whom an end was for has left. */
+    override fun forget() {
+        val context = app ?: return
+        val theirs = ordered()
+        for (record in theirs) {
+            records.remove(record.id)
+            finish(record, record.ended(TransfersTransferResult.CANCELLED))
+            record.forget()
+        }
+        for (record in theirs) stop(context, record)
     }
 
     private fun stop(context: Context, record: TransferRecord) {

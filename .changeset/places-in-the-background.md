@@ -25,6 +25,7 @@ await places.set({ places: [{ id: "shop", latitude: 37.5665, longitude: 126.978,
 - At most 20 places, 100 meters or wider. An iPhone notices within minutes. Android looks every half hour, so a short visit may pass unseen there.
 - It needs the location at all times, so the build stops without your own words for why. Both stores ask for them too, and a release build prints what to prepare.
 - Android watches without a Google library.
+- The places belong to the person signed in: once they sign out none is watched, and the app sets them again after a sign-in.
 - A browser and the desktops answer `UNSUPPORTED`.
 
 An app that does not name it is built as before.

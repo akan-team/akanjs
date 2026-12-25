@@ -22,7 +22,7 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
     },
   },
   location: {
-    plugins: ["geolocation", "track"],
+    plugins: ["account", "geolocation", "track"],
     backgroundModes: [],
     duties: {
       ios: "App Review (2.5.4) asks why the app needs the location background mode: say in the review notes what its user starts, and where.",
@@ -31,7 +31,7 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
     },
   },
   places: {
-    plugins: ["background", "places"],
+    plugins: ["account", "background", "places"],
     backgroundModes: [],
     duties: {
       ios: "App Review asks why the app needs the location at all times: say in the review notes what happens at a place, and show it.",
@@ -39,10 +39,10 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
         "Play Console > App content > Location permissions asks for the background location: a form, a video, a notice in the app before the question, and a privacy policy that names it. Google refuses it where the app works without.",
     },
   },
-  schedule: { plugins: ["background", "schedule"], backgroundModes: [], duties: {} },
+  schedule: { plugins: ["account", "background", "schedule"], backgroundModes: [], duties: {} },
   // http: the URL and header rules its native code shares with transfers. filesystem: the page's way to the files.
   transfers: {
-    plugins: ["http", "filesystem", "transfers"],
+    plugins: ["http", "filesystem", "account", "transfers"],
     backgroundModes: [],
     duties: {
       android:

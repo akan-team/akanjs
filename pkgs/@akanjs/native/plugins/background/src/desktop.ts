@@ -3,6 +3,7 @@ import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { setDesktopBackground } from "../../../packages/desktop/src/background.ts";
 import { resolvePaths } from "../../../packages/desktop/src/ffi.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { keepsForAccount } from "../../account/src/desktopAccount.ts";
 import { DesktopRunner } from "./desktopRunner.ts";
 import type { BackgroundApi } from "./index.ts";
 
@@ -19,6 +20,7 @@ export function createDesktopBackground(appDir = resolvePaths().appDir) {
       const opened = new DesktopRunner(ctx, appDir);
       runner = opened;
       setDesktopBackground(opened);
+      keepsForAccount(opened);
       ctx.onQuit(() => opened.close());
     },
     onDocumentEnd: ({ window }) => void runner?.documentEnded(window),

@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.akanjs.plugins.account.AccountKeeper
+import com.akanjs.plugins.account.AccountOwner
 import com.akanjs.plugins.background.BackgroundRunner
 import com.akanjs.runtime.AkanNativeBackground
 import com.akanjs.runtime.AkanNativeBackgroundWork
@@ -23,7 +25,7 @@ import org.json.JSONObject
  * The places the app watches, as proximity alerts of the system: no Google library, and an alert for each. They are gone
  * after a restart of the phone or an update of the app, and are set anew then. Main thread.
  */
-object PlaceCenter {
+object PlaceCenter : AccountKeeper {
     private const val KIND = "place"
     private lateinit var app: Context
     /** The page on the screen, while it listens. */
@@ -33,6 +35,7 @@ object PlaceCenter {
 
     fun launched(context: Context) {
         app = context
+        AccountOwner.keeps(this)
         Handler(Looper.getMainLooper()).post {
             if (!PlacePermission.isAlways(app)) return@post
             val lost = watched().filter { !isSet(it.place.id) }
@@ -67,6 +70,11 @@ object PlaceCenter {
             watch(place)
         }
     }
+
+    /** Nothing: what no handler took of them waits with the hidden page. */
+    override fun left(answer: (Map<String, Int>) -> Unit) = answer(emptyMap())
+
+    override fun forget() = set(emptyList())
 
     private val manager get() = app.getSystemService(LocationManager::class.java)
 
