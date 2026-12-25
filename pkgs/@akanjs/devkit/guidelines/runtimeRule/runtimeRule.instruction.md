@@ -848,8 +848,8 @@ Team ID signature, any program of the same user can read the store's key through
 `secretStorage`.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
-(`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`)
-and launch at login (`autostart`) are native runtime plugins, each added to `native.plugins`. Every builtin plugin's
+(`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`),
+Touch ID and Windows Hello (`biometric`) and launch at login (`autostart`) are native runtime plugins, each added to `native.plugins`. Every builtin plugin's
 page API is
 `akanjs/client/native/<id>` (`akanjs/client/native/window`, `…/screen`, `…/global-shortcut`), imported in a `webkit/`
 hook; `volume` and `filePicker` also come from `akanjs/client/native` itself. A capability the shell

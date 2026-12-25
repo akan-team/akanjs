@@ -62,6 +62,8 @@ mod activity;
 #[cfg(target_os = "macos")]
 mod autostart;
 #[cfg(target_os = "macos")]
+mod biometric;
+#[cfg(target_os = "macos")]
 mod keychain;
 #[cfg(target_os = "windows")]
 mod win;
@@ -2374,10 +2376,10 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         if windows.external_async(id, &json) {
           return;
         }
-        // notify.*, camera.*, panel.*, alert.* and autostart.* answer later, from completion
-        // handlers or a thread (notify.rs, camera.rs, panels.rs, autostart.rs).
+        // notify.*, camera.*, panel.*, alert.*, autostart.* and biometric.* answer later, from completion
+        // handlers or a thread (notify.rs, camera.rs, panels.rs, autostart.rs, biometric.rs).
         #[cfg(target_os = "macos")]
-        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || keychain::shell_op(id, &json) {
+        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || keychain::shell_op(id, &json) {
           return;
         }
         #[cfg(target_os = "windows")]
