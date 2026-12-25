@@ -374,7 +374,9 @@ The server takes a report only with a signed id it gave that page, good for 30 t
 
 A native app's page loads from `app://localhost` (iOS, macOS, Linux) or `https://app.localhost` (Android, Windows), so it starts without an id. At its first `window.onerror` or unhandled rejection, which covers React's uncaught and recoverable errors and a failed native plugin call, it asks `GET /_akan/client-report` for one. The ask counts against `perAddress` and is drawn against `sampleRate`.
 
-That page also reports, once, an earlier run that ended badly: a native crash, an Android app ended for not answering, or a page process that ended in front. It names the version that ended and its frames, never the exception's message. The release's `symbols` folder turns them into files and lines. Declare crash data in the stores' privacy forms.
+That page also reports, once, an earlier run that ended badly: a native crash, an Android app that stopped answering, or a page process that ended in front. It names the version that ended and its frames, never the exception's message. The release's `symbols` folder turns them into files and lines. Declare crash data in the store forms and `native.ios.privacy`.
+
+Bun, which runs a desktop app, has a crash report of its own. It tells Bun's makers about Bun, whatever `setClientReport` says. Akan turns it off on macOS; on Windows it goes out unless `DO_NOT_TRACK=1` was set before the app started.
 
 - sampleRate (number, default 1): The share of page views, from 0 to 1, that send their errors, drawn from each page view's request id.
 
@@ -392,7 +394,7 @@ The reporter gets a `BrowserError`, with `source: "client"`, whose `data` holds:
 
 - buildId, userAgent: Added by the server: the build it runs, and the request's `User-Agent` cut to 300 characters.
 
-- shell: `ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error`, a crash as `Native <shell> app error`.
+- shell: `ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error`, a crash as `Native <shell> app error`, by name and message alone: the frames are in `stack`.
 
 What the server drops
 
@@ -404,7 +406,7 @@ What the server drops
 
 **An id another deployment signed.** By default an id is good only within one gateway's replicas, or one solo process until restart, and a page that sends another is given a new one. With several gateways or pods, set the secret `AKAN_CLIENT_REPORT_KEY`, 32 characters or more, the same on each.
 
-**What the limits leave.** Each server process counts alone, so N replicas take up to N times `perServer`. Visitors behind one address share its `perAddress`, and all visitors one `perServer`: past it, that minute's reports are dropped.
+**What the limits leave.** Each server process counts alone, so N replicas take up to N times `perServer`. Visitors behind one address share its `perAddress`, and all visitors one `perServer`: past it, that minute's reports are dropped. A native app keeps a crash that was turned away for its next start.
 
 **What leaves the browser.** The page view's id, the route pattern, and the error's name, message, stack and digest, cleaned as above. No cookies, no referrer and no account. The cleaning knows shapes, not meanings, so keep personal data out of error messages, and name the service in your privacy notice when your reporter forwards to one.
 

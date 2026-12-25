@@ -619,11 +619,11 @@ In symbols/
 
 Read a report with it
 
-- iOS — <name>.app.dSYM, Widgets.appex.dSYM — Xcode's Organizer finds a dSYM on the Mac by itself; `atos -o` reads one address.
+- iOS — <name>.app.dSYM, Widgets.appex.dSYM — Xcode's Organizer finds a dSYM on the Mac by itself. For a frame `Shop + 0x460`, run `atos -o <dSYM> -offset 0x460`.
 
-- Android — mapping.txt — An AAB carries it, so Play Console shows names by itself. For an APK, run the SDK's `retrace mapping.txt`.
+- Android — mapping.txt — An AAB carries it, so Play Console shows names by itself. For an APK, run the SDK's `retrace mapping.txt`; until then a frame may name one of Akan's classes for your own lambda.
 
-- macOS, Windows, Linux — .dylib.dSYM, .pdb, .so.debug — `atos` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.
+- macOS, Windows, Linux — .dylib.dSYM, .pdb, .so.debug — `atos -o <dSYM> -offset 0x460` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.
 
 ### Verify Setup
 

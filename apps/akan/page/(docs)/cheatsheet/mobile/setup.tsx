@@ -581,24 +581,24 @@ export default page()
         platform: "iOS",
         file: "<name>.app.dSYM, Widgets.appex.dSYM",
         use: l.trans({
-          en: "Xcode's Organizer finds a dSYM on the Mac by itself; `atos -o` reads one address.",
-          ko: "Mac에 있는 dSYM은 Xcode Organizer가 스스로 찾습니다. 주소 하나는 `atos -o`로 읽습니다.",
+          en: "Xcode's Organizer finds a dSYM on the Mac by itself. For a frame `Shop + 0x460`, run `atos -o <dSYM> -offset 0x460`.",
+          ko: "Mac에 있는 dSYM은 Xcode Organizer가 스스로 찾습니다. `Shop + 0x460` 같은 프레임은 `atos -o <dSYM> -offset 0x460`으로 읽습니다.",
         }),
       },
       {
         platform: "Android",
         file: "mapping.txt",
         use: l.trans({
-          en: "An AAB carries it, so Play Console shows names by itself. For an APK, run the SDK's `retrace mapping.txt`.",
-          ko: "AAB에 들어 있어 Play Console이 이름을 스스로 보여 줍니다. APK는 SDK의 `retrace mapping.txt`로 읽습니다.",
+          en: "An AAB carries it, so Play Console shows names by itself. For an APK, run the SDK's `retrace mapping.txt`; until then a frame may name one of Akan's classes for your own lambda.",
+          ko: "AAB에 들어 있어 Play Console이 이름을 스스로 보여 줍니다. APK는 SDK의 `retrace mapping.txt`로 읽습니다. 그 전에는 앱의 람다가 Akan의 클래스 이름으로 보일 수 있습니다.",
         }),
       },
       {
         platform: l.trans({ en: "macOS, Windows, Linux", ko: "macOS, Windows, Linux" }),
         file: ".dylib.dSYM, .pdb, .so.debug",
         use: l.trans({
-          en: "`atos` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.",
-          ko: "macOS는 `atos`, Windows는 WinDbg, Linux는 `addr2line`이나 `gdb`로 읽습니다.",
+          en: "`atos -o <dSYM> -offset 0x460` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.",
+          ko: "macOS는 `atos -o <dSYM> -offset 0x460`, Windows는 WinDbg, Linux는 `addr2line`이나 `gdb`로 읽습니다.",
         }),
       },
     ];
