@@ -10,7 +10,10 @@ test("a server component hands RecentTime a function of its own and Time a zone,
   expect(JSON.parse(stdout)).toEqual({
     wordings: ["-3 minute 3분 전"],
     drawn: 2,
-    times: [[Date.parse("2026-12-24T15:42:00Z"), "YYYY-MM-DD HH:mm"]],
+    times: [
+      [Date.parse("2026-12-24T15:42:00Z"), "YYYY-MM-DD HH:mm"],
+      [Date.parse("2026-12-24T15:42:00Z"), "HH:mm"],
+    ],
     zoned: ["12월 25일 금요일 00:42"],
     errors: [],
   });

@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import { hydrating, renderOnServer } from "./hydration.fixture";
 import { mount, setTestEnv } from "./testHelpers.fixture";
@@ -132,6 +132,31 @@ describe("Time in a zone of its own", () => {
       expect(written("1880-01-01T12:00:00Z", "America/New_York")).toBe("01-01 07:03 -04:56");
       expect(written("2026-04-04T15:15:00Z", "Australia/Lord_Howe")).toBe("04-05 01:45 +10:30");
     }
+  });
+
+  test("is the visitor's own where a machine does not know the name, which it says once", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    const inZone = (timeZone: string) => (
+      <Time date={new Date("2026-12-24T15:42:00Z")} timeZone={timeZone} className="when" />
+    );
+    process.env.TZ = "Etc/UTC";
+    const [unknown, known] = [await renderOnServer(inZone("KST")), await renderOnServer(inZone("Asia/Seoul"))];
+    expect(unknown).toContain(">2026-12-24 15:42<");
+
+    process.env.TZ = "America/New_York";
+    for (const [html, onPage, expected] of [
+      [unknown, "KST", "2026-12-24 10:42"],
+      [unknown, "Asia/Seoul", "2026-12-25 00:42"],
+      [known, "KST", "2026-12-24 10:42"],
+    ] as const) {
+      const { errors, text, times } = await visit(html, inZone(onPage));
+      expect({ errors, text, times }).toEqual({ errors: [], text: expected, times: 1 });
+    }
+    expect(textOf(inZone("KST"))).toBe("2026-12-24 10:42");
+    const warned = warn.mock.calls.map(([message]) => String(message));
+    warn.mockRestore();
+    expect(warned).toHaveLength(1);
+    expect(warned[0]).toContain('"KST"');
   });
 
   test("writes in the page's language", () => {

@@ -8,21 +8,35 @@ export interface TimeProps {
   date: Date | Dayjs | null;
   /** A dayjs format. */
   format?: string;
-  /** The zone everybody sees it in, by IANA name; the visitor's own when left out. */
+  /** The zone everybody sees it in, by IANA name; the visitor's own when left out or unknown. */
   timeZone?: string | null;
   className?: string;
 }
+
+//? Chrome knows `JST` and Bun does not. The server then drew its own time, which `suppressHydrationWarning` keeps.
+const redrawIn = (text: string) => (time: HTMLTimeElement | null) => {
+  if (!time?.dataset.unknownZone) return;
+  delete time.dataset.unknownZone;
+  time.textContent = text;
+};
 
 export const Time = ({ date, format = "YYYY-MM-DD HH:mm", timeZone, className }: TimeProps) => {
   const { lang } = usePage();
   if (!date) return null;
   const at = dayjs(date).valueOf();
   if (at === -1 || Number.isNaN(at)) return <span className={className}>--:--</span>;
-  if (!timeZone) return <TimeText at={at} lang={lang} format={format} className={className} />;
+  const text = timeZone ? zonedText(at, { timeZone, lang, format }) : null;
+  if (text === null)
+    return <TimeText at={at} lang={lang} format={format} className={className} unknownZone={timeZone || undefined} />;
   return (
     //? Suppressed for a browser that knows the zone by older rules than the server: the server's text stays.
-    <time dateTime={new Date(at).toISOString()} className={className} suppressHydrationWarning>
-      {zonedText(at, { timeZone, lang, format })}
+    <time
+      ref={typeof window === "undefined" ? undefined : redrawIn(text)}
+      dateTime={new Date(at).toISOString()}
+      className={className}
+      suppressHydrationWarning
+    >
+      {text}
     </time>
   );
 };
