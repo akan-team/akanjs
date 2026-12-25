@@ -4,8 +4,10 @@ import type { ConstantCls, ConstantField, FieldInfoObject } from "akanjs/constan
 import type { ClientSignal } from "akanjs/fetch";
 import { act, type ReactNode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { nameOf, roleOf } from "../test/ui/accessible";
 
 export { setTestEnv } from "../store/store.fixture";
+export { nameOf };
 
 export const l = Object.assign((key: string) => key, {
   _: (key: string) => key,
@@ -110,23 +112,6 @@ export const itemFixtureOf = async <RefName extends string>(refName: RefName) =>
   return { Light, Full, Insight, storeMaker };
 };
 
-const nativeRoles: Record<string, string> = {
-  BUTTON: "button",
-  TEXTAREA: "textbox",
-  SELECT: "combobox",
-  NAV: "navigation",
-  TR: "row",
-};
-const inputRoles: Record<string, string> = {
-  checkbox: "checkbox",
-  date: "date",
-  "datetime-local": "date",
-  time: "time",
-};
-const roleOf = (el: Element) =>
-  el.getAttribute("role") ??
-  (el instanceof HTMLInputElement ? (inputRoles[el.type] ?? "textbox") : nativeRoles[el.tagName]);
-
 const textOfIds = (ids: string | null) =>
   (ids ?? "")
     .split(" ")
@@ -134,17 +119,10 @@ const textOfIds = (ids: string | null) =>
     .map((id) => document.getElementById(id)?.textContent?.trim() ?? `missing #${id}`)
     .join(" ");
 
-/** The parts of the accessible name computation the framework's controls use, in its order. */
-export const nameOf = (el: Element) =>
-  textOfIds(el.getAttribute("aria-labelledby")) ||
-  el.getAttribute("aria-label") ||
-  el.getAttribute("placeholder") ||
-  (el instanceof HTMLInputElement ? "" : (el.textContent?.trim() ?? ""));
-
 export const descriptionOf = (el: Element) => textOfIds(el.getAttribute("aria-describedby"));
 
 export const allByRole = (role: string, root: ParentNode = document) =>
-  [...root.querySelectorAll("*")].filter((el): el is HTMLElement => el instanceof HTMLElement && roleOf(el) === role);
+  [...root.querySelectorAll<HTMLElement>("*")].filter((el) => roleOf(el) === role);
 
 export const byRole = (role: string, name: string, root: ParentNode = document) => {
   const found = allByRole(role, root).filter((el) => nameOf(el) === name);

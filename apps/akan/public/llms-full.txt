@@ -5893,6 +5893,7 @@ Headings:
 - Spec File: Building Fixtures
 - Test File: Writing Assertions
 - Outside Services
+- Components And Stores
 - What To Test
 - Command
 - Tips
@@ -5921,7 +5922,7 @@ Reusable fixtures built on `sampleOf(cnst.XInput)`, each with a declared return 
 
 Assertions
 
-[Cut here. 90 more lines and 7 code samples at /llms/pages/cheatsheet/dev/test.md]
+[Cut here. 110 more lines and 9 code samples at /llms/pages/cheatsheet/dev/test.md]
 
 ## Authorization
 
