@@ -38,6 +38,16 @@ export class WatchRootResolver {
     return [...set];
   }
 
+  /** The folders of the app and of the libs it reaches: every one of `libs/` before the first sync. */
+  async resolveScopes(): Promise<string[]> {
+    const libsContainer = path.resolve(this.#app.workspace.workspaceRoot, "libs");
+    const roots = await this.resolve();
+    const libRoots = roots.includes(libsContainer)
+      ? fs.readdirSync(libsContainer).map((name) => path.join(libsContainer, name))
+      : roots.filter((root) => path.dirname(root) === libsContainer);
+    return [path.resolve(this.#app.cwdPath), ...libRoots];
+  }
+
   async #resolveLibDeps(libsContainer: string): Promise<string[] | null> {
     const scanInfo = this.#app.getScanInfo({ allowEmpty: true });
     // Transitive, but only in a process that scanned; the builder and idle watcher read the synced manifests.
