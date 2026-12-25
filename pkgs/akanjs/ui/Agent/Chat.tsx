@@ -1,5 +1,6 @@
 "use client";
 import { cn, isMcpView, usePage } from "akanjs/client";
+import type { AgentVisualOption } from "akanjs/store/agent";
 import {
   type ReactNode,
   type RefObject,
