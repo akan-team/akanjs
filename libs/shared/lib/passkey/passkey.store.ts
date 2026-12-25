@@ -43,9 +43,13 @@ export class PasskeyStore extends store(sig.passkey, () => ({
     if (dayjs().diff(passkeyPromptAt, "minute", true) > passkeyPromptMinutes) await this.startPasskey();
   }
   async addPasskey(ticket: string, answer: unknown) {
-    this.set({ passkeyPrompt: null });
-    await fetch.addPasskey(ticket, answer);
-    this.set({ passkeyAdding: false });
+    try {
+      await fetch.addPasskey(ticket, answer);
+    } catch (error) {
+      this.set({ passkeyPrompt: null });
+      throw error;
+    }
+    this.set({ passkeyAdding: false, passkeyPrompt: null });
     msg.success("passkey.addSuccess");
     await this.refreshPasskeyInSelf();
   }
