@@ -164,7 +164,7 @@ object Transfers {
     private fun tellAway(record: TransferRecord, then: () -> Unit) {
         val end = record.end
         val background = AkanNativeBackground.pageFor(KIND)
-        if (end == null || background == null || record.id !in records || !handed.add(record.id)) return then()
+        if (end == null || background == null || !records.containsKey(record.id) || !handed.add(record.id)) return then()
         background.run(AkanNativeBackgroundWork(KIND, end.toAkanNative())) { outcome ->
             handed.remove(record.id)
             if (outcome != AkanNativeBackgroundOutcome.FAILED) forget(record)
