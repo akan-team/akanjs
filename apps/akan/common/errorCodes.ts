@@ -1048,6 +1048,15 @@ export const errorCodes: ErrorCodeData = {
       file: "signal/exception.ts",
     },
     {
+      codes: ["valueTooLong"],
+      byStatus: false,
+      statusCode: 400,
+      error: "ValueTooLongError",
+      forwarded: true,
+      wire: true,
+      file: "service/valueTooLongError.ts",
+    },
+    {
       codes: ["workerNotConnected", "workerNotDeclared"],
       byStatus: false,
       statusCode: 500,

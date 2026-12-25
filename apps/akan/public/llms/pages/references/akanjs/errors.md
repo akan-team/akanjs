@@ -383,6 +383,8 @@ by status
 
 - Exception.UnsupportedMediaType (415, answers its own JSON without code, signal/exception.ts): unsupportedMediaType
 
+- ValueTooLongError (400, answers its own JSON, service/valueTooLongError.ts): valueTooLong
+
 - AppWorkerError (500, answers code and status, server/appWorkerError.ts): workerNotConnected, workerNotDeclared
 
 - Err (status set when thrown, answers its own JSON, common/err.ts): set when thrown
