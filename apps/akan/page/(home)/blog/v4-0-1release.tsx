@@ -446,8 +446,8 @@ const afterUpdate: UpgradeStep[] = [
   {
     title: { en: "Bring your library edits back", ko: "라이브러리 수정을 되살리세요" },
     desc: {
-      en: "akan install-library replaces the copy and commits it, so your own edits are in the commit before. Many corrections around uploads, mail and push are only in these two.",
-      ko: "akan install-library는 사본을 바꾸고 커밋합니다. 직접 고친 내용은 그 앞 커밋에 있습니다. 업로드, 메일, 푸시의 수정 중 여럿은 이 두 라이브러리에만 있습니다.",
+      en: "akan install-library replaces the copy and commits it, so your own edits are in the commit before. It removes the files 4.0.1 no longer has and names the ones it kept because you edited them: delete those you do not need. Many corrections around uploads, mail and push are only in these two.",
+      ko: "akan install-library는 사본을 바꾸고 커밋합니다. 직접 고친 내용은 그 앞 커밋에 있습니다. 4.0.1에 없는 옛 파일은 지우고, 직접 고쳐서 남긴 것은 이름을 알려 주니 필요 없으면 지웁니다. 업로드, 메일, 푸시의 수정 중 여럿은 이 두 라이브러리에만 있습니다.",
     },
     href: "/references/cli/library",
   },
