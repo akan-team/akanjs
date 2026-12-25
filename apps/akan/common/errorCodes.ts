@@ -160,6 +160,7 @@ export const errorCodes: ErrorCodeData = {
         "plaintextRefused",
         "serverNotExported",
         "unknownJob",
+        "unsupportedDatabaseMode",
         "usage",
       ],
       byStatus: false,
