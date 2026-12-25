@@ -255,7 +255,7 @@ Gateway And Shutdown
 
 - AKAN_UPSTREAM_WAIT_MS (number, default 5000): How long a request waits for a replica to be ready before it gets 503.
 
-- AKAN_CHILD_SHUTDOWN_WAIT_MS (number, default 30000): How long the gateway waits for its replicas to stop before it kills them.
+- AKAN_CHILD_SHUTDOWN_WAIT_MS (number, default 30000): How long the gateway waits for its replicas to stop, their queue jobs included, before it kills them.
 
 - AKAN_FATAL_UNHANDLED_REJECTION (0 | 1, default 0): `1` ends the process on an unhandled rejection. Otherwise it is only logged and reported.
 

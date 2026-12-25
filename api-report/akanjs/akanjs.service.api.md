@@ -407,6 +407,7 @@ export type AkanIpcMessage = {
     wakeAt?: null | number;
 } | {
     type: "leaving";
+    killAt?: number;
 } | {
     type: "live.change";
     change: LiveChange;
@@ -502,6 +503,7 @@ export type AkanIpcMessage = {
 } | {
     type: "shutdown";
     signal?: string;
+    killAt?: number;
 } | {
     type: "ws.closed";
     socketId: string;
