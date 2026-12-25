@@ -229,7 +229,7 @@ export default migration("Move each order's topping into its toppings list")
 
 ### In A Container
 
-The built image carries every migration, so nothing is copied into a container. There, `bun main.js ops migrate` takes the same actions and options as `akan migrate`, without the app name:
+The built image carries every migration, so nothing is copied into a container. There, `bun main.js ops migrate` takes the same actions and options as `akan migrate`, without the app name. `list` opens the database alone, and no action runs a service's `onServe`:
 
 **Terminal**
 
