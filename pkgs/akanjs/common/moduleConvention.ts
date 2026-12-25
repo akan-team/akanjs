@@ -34,7 +34,7 @@ export const internalLibDirs = ["__lib", scalarLibDir, "__client", localeLibDir]
 
 export const isInternalLibDir = (dirname: string) => internalLibDirs.some((dir) => dir === dirname);
 
-/** The language whose texts a file under `lib/__locale/` holds, or `null` for any other file. */
+/** @internal The language whose texts a file under `lib/__locale/` holds, or `null` for any other file. */
 export const localeOfFile = (file: string) =>
   /(?:^|[/\\])lib[/\\]__locale[/\\]([^/\\]+)\.json$/.exec(file)?.[1] ?? null;
 
