@@ -103,6 +103,8 @@ export interface AgentSessionOptions {
    * than at construction, so the text follows a language switched mid-conversation.
    */
   continueAsk?: () => { question: string; keep: string };
+  /** What the chat says when the model ends a turn with neither text nor a call. Read per turn, as `continueAsk` is. */
+  noAnswer?: () => string;
   /**
    * Keeps a long conversation inside the model's window: past `at` estimated tokens the history above the last
    * few messages is replaced by one summary of itself, before the turn that would have overflowed is sent.
@@ -415,8 +417,7 @@ export class AgentSession {
       for (let turn = 0; ; turn += 1) {
         if (controller.signal.aborted) return;
         if (turn >= budget) {
-          // The cap is a guess about when a loop has gone wrong, and the user is the one who can tell. The answer
-          // rides as a user message, so a steer typed instead of the keep-going choice reaches the model as one.
+          // The answer rides as a user message, so a steer typed instead of the keep-going choice reaches the model.
           const answer = await this.#askToContinue(turn, controller.signal);
           if (answer === null) {
             this.#fail(`Stopped after ${turn} assistant turns without a final answer.`);
@@ -427,9 +428,8 @@ export class AgentSession {
         }
         await this.#autoCompact(controller.signal);
         const { toolCalls, stop, failure } = await this.#assistantTurn(controller.signal);
-        // Stop can land after the calls were recorded and before any of them ran. They are answered rather than
-        // dropped: an unanswered call is the one shape every provider dialect refuses, and the transcript this
-        // turn leaves behind is what the next one posts.
+        // Stop can land after the calls were recorded and before any ran. They are answered, not dropped: every
+        // provider dialect refuses an unanswered call, and the next turn posts this transcript.
         if (controller.signal.aborted) {
           this.#unanswered(toolCalls);
           return;
@@ -442,20 +442,21 @@ export class AgentSession {
           recovered = true;
           continue;
         }
-        // A turn the provider cut off is one whose last call may be missing, so the ones that did arrive are
-        // closed rather than run: acting on half an intention is worse than stopping. The user is told because
-        // nothing else can tell them — a truncated answer is otherwise a complete-looking one, and a turn cut off
-        // before its call finished ends the loop looking exactly like a model that decided it was done.
+        // The last call of a turn the provider cut off may be missing, so those that did arrive are closed, not run.
+        // The user is told, as nothing else says that the answer is not a complete one.
         if (stop === "length") {
-          // Marked before the calls are closed, so the error lands on the assistant draft that was cut off rather
-          // than opening a second assistant turn after the tool message.
+          // Before the calls are closed, so the error lands on the draft that was cut off, not on a second one.
           this.#fail(
             "The model ran out of room mid-answer, so this turn is incomplete. Ask again, or raise the answer limit.",
           );
           if (toolCalls.length) this.#unanswered(toolCalls);
           return;
         }
-        if (stop !== "toolUse" || !toolCalls.length) return;
+        if (stop !== "toolUse" || !toolCalls.length) {
+          const told = this.#options.noAnswer?.() ?? "The model gave no answer. Send a message to go on.";
+          if (!toolCalls.length && !this.#messages.at(-1)?.text?.trim()) this.#fail(told, "noAnswer");
+          return;
+        }
         const toolResults: ToolCallResult[] = [];
         for (const call of toolCalls)
           toolResults.push(
@@ -475,9 +476,8 @@ export class AgentSession {
       this.#questions.clear();
       this.#card = null;
       this.#progress = null;
-      // Stop caught before the first delta leaves the draft this turn opened, and the rendered transcript is the
-      // one place it survives — `Transcript` already drops it from the wire and from history. A bubble draws an
-      // assistant message with no text as still being written, so the draft outlives the turn as a live spinner.
+      // Stop caught before the first delta leaves the draft this turn opened. The wire and history drop it, but a
+      // bubble draws an assistant message with no text as still being written, so it would stay as a live spinner.
       const draft = this.#messages[this.#messages.length - 1];
       if (draft?.role === "assistant" && !Transcript.carries(draft)) this.#messages = this.#messages.slice(0, -1);
       this.#options.onTurn?.(false);

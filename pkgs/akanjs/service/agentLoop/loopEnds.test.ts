@@ -108,6 +108,25 @@ describe("AgentLoop waits", () => {
   });
 });
 
+describe("AgentLoop answers that say nothing", () => {
+  test("a run whose last answer has neither text nor a call says so on its done event, and stores nothing", async () => {
+    for (const text of ["", " \n"]) {
+      const stored: AgentWireMessage[] = [];
+      const events: AgentLoopEvent[] = [];
+      const { port, requests } = harness([saying(text), saying("Here.")]);
+      const messages: AgentWireMessage[] = [{ role: "user", text: "go" }];
+      const request = ask({ messages, onMessage: (message) => void stored.push(message) });
+      for await (const event of new AgentLoop(port, request).run()) events.push(event);
+      expect(events.at(-1)).toEqual({ type: "done", stop: "end", rounds: 1, noAnswer: true });
+      expect(stored).toEqual([]);
+
+      for await (const event of new AgentLoop(port, request).run()) events.push(event);
+      expect(events.at(-1)).toEqual({ type: "done", stop: "end", rounds: 1 });
+      expect(requests[1]).toEqual(requests[0] as LlmTurnRequest);
+    }
+  });
+});
+
 describe("AgentLoop answers that were cut", () => {
   const go: AgentWireMessage = { role: "user", text: "go" };
   const streaming =

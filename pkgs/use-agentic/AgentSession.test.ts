@@ -105,6 +105,44 @@ describe("AgentSession", () => {
     expect(session.isRunning).toBe(false);
   });
 
+  test("a turn that ends with neither text nor a call says the model gave no answer, in the host's words", async () => {
+    const surface = new AgenticSurface();
+    surface.registerTool([], { name: "rename", run: () => "ok" });
+    const calling = [
+      { type: "toolCall" as const, id: "c1", name: "rename", args: {} },
+      { type: "done" as const, stop: "toolUse" as const },
+    ];
+    const told = "모델이 답하지 않았습니다.";
+    for (const silent of [[], [{ type: "text" as const, delta: "\n" }]]) {
+      const { runner, requests } = scripted(
+        calling,
+        [...silent, { type: "done", stop: "end" }],
+        [
+          { type: "text", delta: "Renamed." },
+          { type: "done", stop: "end" },
+        ],
+      );
+      const session = new AgentSession(surface, runner, { noAnswer: () => told });
+      await session.send("rename it");
+      expect(session.messages.map((message) => message.role)).toEqual(["user", "assistant", "tool", "assistant"]);
+      expect(session.messages.at(-1)).toMatchObject({ role: "assistant", error: told, errorCode: "noAnswer" });
+      expect(session.isRunning).toBe(false);
+
+      await session.send("and?");
+      expect(requests[2]?.messages.map((message) => message.role)).toEqual([
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "user",
+      ]);
+      expect(session.messages.at(-1)?.text).toBe("Renamed.");
+    }
+    const session = new AgentSession(surface, scripted([{ type: "done", stop: "end" }]).runner);
+    await session.send("hi");
+    expect(session.messages.at(-1)?.error).toBe("The model gave no answer. Send a message to go on.");
+  });
+
   test("a call the cut-off turn did make is closed rather than run, since the next one never arrived", async () => {
     const surface = new AgenticSurface();
     const ran: string[] = [];
@@ -1751,7 +1789,11 @@ describe("AgentSession long tools", () => {
     const { runner } = scripted([{ type: "done", stop: "end" }]);
     const session = new AgentSession(new AgenticSurface(), runner);
     await session.send("go");
-    expect(session.messages.map((message) => message.role)).toEqual(["user"]);
+    // A bubble with neither text, calls nor an error draws as an answer still being written.
+    expect(session.messages.map((message) => [message.role, !!message.error])).toEqual([
+      ["user", false],
+      ["assistant", true],
+    ]);
   });
 
   test("Stop while the calls are still arriving leaves none of them unanswered", async () => {

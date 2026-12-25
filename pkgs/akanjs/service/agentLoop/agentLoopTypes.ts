@@ -279,5 +279,9 @@ export type AgentLoopEvent =
    */
   | { type: "compacted"; replaced: number; summary: AgentWireMessage }
   | { type: "awaiting"; call: AgentWireToolCall; client?: true; question?: true; connect?: string }
-  | { type: "done"; stop: AgentLoopStop; rounds: number }
+  /**
+   * `noAnswer`, beside the stop `end`: the model finished with neither text nor a tool call, so nothing was stored for
+   * that round. Tell the person; the same messages again, or a new one of theirs, go on.
+   */
+  | { type: "done"; stop: AgentLoopStop; rounds: number; noAnswer?: true }
   | { type: "error"; message: string; error: unknown };

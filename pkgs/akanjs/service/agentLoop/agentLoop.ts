@@ -90,6 +90,7 @@ export class AgentLoop {
   #account: unknown = null;
   #round = 0;
   #said = "";
+  #silent: boolean = false;
   #tokens = 0;
   #toolCalls = 0;
   #tainted: boolean = false;
@@ -130,7 +131,7 @@ export class AgentLoop {
       //? Also reached when the consumer stops iterating: a model call still streaming is then billed as aborted.
       this.#halt.abort();
     }
-    yield { type: "done", stop, rounds: this.#round };
+    yield { type: "done", stop, rounds: this.#round, ...(this.#silent ? { noAnswer: true } : {}) };
   }
 
   async *#drive(): Events<AgentLoopStop> {
@@ -175,6 +176,10 @@ export class AgentLoop {
       if (answer.text) await this.#append({ role: "assistant", text: answer.text, ...marks });
       return "length";
     }
+    if (!answer.toolCalls.length && !answer.text.trim()) {
+      this.#silent = true;
+      return "end";
+    }
     const message: AgentWireMessage = {
       role: "assistant",
       ...(answer.text ? { text: answer.text } : {}),
@@ -182,7 +187,7 @@ export class AgentLoop {
       ...(answer.providerContent ? { providerContent: answer.providerContent } : {}),
       ...marks,
     };
-    if (Transcript.carries(message)) await this.#append(message);
+    await this.#append(message);
     if (!answer.toolCalls.length) return "end";
     return yield* this.#runCalls(answer.toolCalls, tools);
   }
