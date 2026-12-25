@@ -72,6 +72,15 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "Stream stalled for {seconds}s: {localPath}",
       "{seconds}초 동안 응답이 없어 전송을 중단했습니다: {localPath}",
     ],
+    storageUnanswered: [
+      "File storage did not answer within {seconds} seconds",
+      "파일 저장소가 {seconds}초 안에 응답하지 않았습니다.",
+    ],
+    storageRequestFailed: ["File storage refused the request: {reason}", "파일 저장소가 요청을 거절했습니다: {reason}"],
+    privateCopyToPublic: [
+      "A private file cannot be copied to a public path",
+      "비공개 파일은 공개 경로로 복사할 수 없습니다.",
+    ],
     filenameRequired: [
       "Filename is required for local path: {localPath}",
       "로컬 경로 {localPath}에 파일 이름이 필요합니다",

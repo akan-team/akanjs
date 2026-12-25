@@ -178,6 +178,25 @@ describe("BlobStorageApi keeps every key under its root", () => {
     expect(await blob.getDataList("test/default")).toEqual([]);
     expect(await new Response(await blob.readData("test/copy.txt")).text()).toBe("source");
   });
+
+  test("copies into and within the private root, and never out of it", async () => {
+    const blob = blobOf();
+    const copyOf = (copyPath: string, pastePath: string) => ({ bucket: "", filename: "", copyPath, pastePath });
+    await Bun.write(sourcePath, "source");
+    await blob.uploadDataFromLocal({ path: "copies/open.txt", localPath: sourcePath });
+    await blob.copyData(copyOf("copies/open.txt", "private/copies/a.txt"));
+    await blob.copyData(copyOf("private/copies/a.txt", "private/copies/b.txt"));
+    await expect(blob.copyData(copyOf("private/copies/a.txt", "copies/a.txt"))).rejects.toThrow(
+      "util.error.privateCopyToPublic",
+    );
+    const filesUnder = async (root: string) =>
+      (await readdir(`${workspace}/confined/${root}`, { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile() && entry.parentPath.includes("copies"))
+        .map(({ name }) => name)
+        .sort();
+    expect(await filesUnder("server-private")).toEqual(["a.txt", "b.txt"]);
+    expect(await filesUnder("backend")).toEqual(["open.txt"]);
+  });
 });
 
 describe("StorageApi streams a body to object storage", () => {

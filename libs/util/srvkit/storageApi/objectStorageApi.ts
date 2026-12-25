@@ -1,9 +1,11 @@
+import { rename, rm } from "node:fs/promises";
 import type { CloudFrontClient } from "@aws-sdk/client-cloudfront";
 import { Logger } from "akanjs/common";
 import { S3Client } from "bun";
 import { Err } from "../../lib/dict";
 import { ensureReadableStreamReady } from "./ensureReadableStreamReady";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
+import { S3Signer } from "./s3Signer";
 import type {
   CopyRequest,
   DownloadRequest,
@@ -15,6 +17,7 @@ import type {
   UploadRequest,
   UploadResult,
 } from "./type";
+import { writeReadableStreamToFile } from "./writeReadableStreamToFile";
 
 type CloudFrontSdk = typeof import("@aws-sdk/client-cloudfront");
 
@@ -26,12 +29,17 @@ function loadCloudFront(): Promise<CloudFrontSdk> {
 }
 
 export class ObjectStorageApi implements StorageBackend {
+  static readonly #quietMs = 20_000;
+  //? The server copies up to 5 GB before it answers, and some of them say nothing until then.
+  static readonly #copyMs = 300_000;
   readonly logger = new Logger("ObjectStorageApi");
   readonly root: string;
   readonly bucket: string;
   readonly urlPrefix: string;
   readonly service: "s3" | "minio" | "r2" | "naver" | (string & {});
   readonly #s3: S3Client;
+  readonly #signer: S3Signer;
+  readonly #credentials: { accessKeyId: string; secretAccessKey: string };
   #cloudFrontLoad: Promise<CloudFrontClient> | null = null;
   readonly distributionId: string | null = null;
   readonly host: string | null;
@@ -55,11 +63,13 @@ export class ObjectStorageApi implements StorageBackend {
               ? (this.endpoint ?? "http://localhost:9000")
               : options.endpoint;
     if (!endpoint && this.service !== "s3") throw new Err("util.error.invalidServiceType");
+    const region = this.service === "r2" ? "auto" : options.region;
+    this.#credentials = { accessKeyId: options.accessKey, secretAccessKey: options.secretAccessKey };
+    this.#signer = new S3Signer({ accessKey: options.accessKey, secretAccessKey: options.secretAccessKey, region });
     this.#s3 = new S3Client({
-      accessKeyId: options.accessKey,
-      secretAccessKey: options.secretAccessKey,
+      ...this.#credentials,
       bucket: options.bucket,
-      region: this.service === "r2" ? "auto" : options.region,
+      region,
       ...(endpoint ? { endpoint } : {}),
     });
     this.distributionId = options.distributionId;
@@ -70,17 +80,45 @@ export class ObjectStorageApi implements StorageBackend {
         : `${protocol}://${this.host}`
       : `${protocol}://${this.bucket}.s3.${this.region}.amazonaws.com`;
   }
+  #urlOf(Key: string) {
+    return `${this.urlPrefix}/${Key.split("/").map(encodeURIComponent).join("/")}`;
+  }
+  //? Bun's S3 client takes no signal and waits five minutes for a server that says nothing, so what ends is the wait: a
+  //? write or a delete may still have been done.
+  async #answered<T>(call: Promise<T>, ms = ObjectStorageApi.#quietMs): Promise<T> {
+    const { promise: silence, reject } = Promise.withResolvers<never>();
+    const timer = setTimeout(() => reject(ObjectStorageApi.#unanswered(ms)), ms);
+    try {
+      return await Promise.race([call, silence]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  static #unanswered(ms: number) {
+    return new Err("util.error.storageUnanswered", { seconds: Math.round(ms / 1000) });
+  }
   async readData(path: string) {
-    const Key = `${this.root}/${path}`;
-    return this.#s3.file(Key).stream();
+    const reader = this.#s3.file(`${this.root}/${path}`).stream().getReader();
+    return new ReadableStream<Uint8Array>(
+      {
+        pull: async (controller) => {
+          const next = await this.#answered(reader.read()).catch((error: unknown) => {
+            void reader.cancel(error).catch(() => undefined);
+            throw error;
+          });
+          if (next.done) controller.close();
+          else controller.enqueue(next.value);
+        },
+        cancel: (reason) => reader.cancel(reason),
+      },
+      { highWaterMark: 0 },
+    );
   }
   async readReadyData(path: string) {
-    const stream = (await this.readData(path)) as ReadableStream<Uint8Array>;
-    return await ensureReadableStreamReady(stream);
+    return await ensureReadableStreamReady(await this.readData(path));
   }
   async readDataAsJson<T>(path: string) {
-    const Key = `${this.root}/${path}`;
-    return (await this.#s3.file(Key).json()) as T;
+    return (await new Response(await this.readData(path)).json()) as T;
   }
   async getDataList(prefix?: string) {
     const fullPrefix = `${this.root}${prefix ? `/${prefix}` : ""}`;
@@ -88,7 +126,7 @@ export class ObjectStorageApi implements StorageBackend {
     let startAfter: string | undefined;
     let hasNextPage = true;
     while (hasNextPage) {
-      const result = await this.#s3.list({ prefix: fullPrefix, startAfter });
+      const result = await this.#answered(this.#s3.list({ prefix: fullPrefix, startAfter }));
       if (result.contents) {
         for (const obj of result.contents) {
           allKeys.push(obj.key ?? "");
@@ -104,7 +142,7 @@ export class ObjectStorageApi implements StorageBackend {
     const objects: StoredObject[] = [];
     let continuationToken: string | undefined;
     do {
-      const result = await this.#s3.list({ prefix: fullPrefix, continuationToken });
+      const result = await this.#answered(this.#s3.list({ prefix: fullPrefix, continuationToken }));
       for (const object of result.contents ?? []) {
         if (!object.key.startsWith(`${this.root}/`) || object.key.endsWith("/")) continue;
         objects.push({
@@ -119,11 +157,11 @@ export class ObjectStorageApi implements StorageBackend {
   }
   async uploadDataFromLocal({ path, localPath, mimetype, meta, access = "public" }: UploadRequest) {
     const Key = `${this.root}/${path}`;
-    await this.#s3.file(Key).write(Bun.file(localPath), {
+    await this.#writeStream(Key, Bun.file(localPath).stream(), {
       type: mimetype ?? this.#getContentType(path),
-      ...this.#getAclOption(access),
+      access,
     });
-    return `${this.urlPrefix}/${Key}`;
+    return this.#urlOf(Key);
   }
   async uploadDataFromStream({
     path,
@@ -141,7 +179,7 @@ export class ObjectStorageApi implements StorageBackend {
         access,
         onChunk: (loaded) => void updateProgress({ loaded }),
       });
-      await uploadSuccess(`${this.urlPrefix}/${Key}`);
+      await uploadSuccess(this.#urlOf(Key));
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : String(error));
       await uploadFail?.(error);
@@ -156,7 +194,7 @@ export class ObjectStorageApi implements StorageBackend {
   }: UploadReadableStreamRequest): Promise<UploadResult> {
     const Key = `${this.root}/${path}`;
     const size = await this.#writeStream(Key, body, { type: mimetype ?? this.#getContentType(path), access });
-    return { url: `${this.urlPrefix}/${Key}`, size };
+    return { url: this.#urlOf(Key), size };
   }
 
   //? Given the whole stream, Bun reads it no faster than its parts leave and aborts the multipart upload when either
@@ -167,58 +205,147 @@ export class ObjectStorageApi implements StorageBackend {
     { type, access, onChunk }: { type?: string; access: "public" | "private"; onChunk?: (loaded: number) => void },
   ) {
     const reader = body.getReader();
+    const { promise: silence, reject } = Promise.withResolvers<never>();
     let loaded = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    //? Bun asks for more only as a part has left and holds up to 25 MB till then, so a slow line is quiet too: one that
+    //? takes 64 KB a second never meets this limit.
+    const awaitStorage = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+      const ms = ObjectStorageApi.#quietMs + Math.min(loaded, 25 * 1024 * 1024) / 64;
+      timer = setTimeout(() => {
+        const error = ObjectStorageApi.#unanswered(ms);
+        reject(error);
+        controller.error(error);
+        void reader.cancel(error).catch(() => undefined);
+      }, ms);
+    };
     const counted = new ReadableStream<Uint8Array>(
       {
         async pull(controller) {
+          clearTimeout(timer);
           const next = await reader.read();
-          if (next.done) return controller.close();
-          loaded += next.value.length;
-          controller.enqueue(next.value);
-          onChunk?.(loaded);
+          if (next.done) controller.close();
+          else {
+            loaded += next.value.length;
+            controller.enqueue(next.value);
+            onChunk?.(loaded);
+          }
+          awaitStorage(controller);
         },
         cancel: (reason) => reader.cancel(reason),
       },
       { highWaterMark: 0 },
     );
-    await this.#s3.file(Key).write(new Response(counted), {
+    const write = this.#s3.file(Key).write(new Response(counted), {
       type,
       ...this.#getAclOption(access),
       partSize: 5 * 1024 * 1024,
     });
+    try {
+      await Promise.race([write, silence]);
+    } finally {
+      clearTimeout(timer);
+    }
     return loaded;
   }
 
   async saveData({ path, localPath, renamePath }: DownloadRequest): Promise<LocalFilePath> {
-    const Key = `${this.root}/${path}`;
     const destPath = renamePath ?? localPath;
-    await Bun.write(destPath, await this.#s3.file(Key).arrayBuffer());
+    const partPath = `${destPath}.${crypto.randomUUID()}.part`;
+    try {
+      await writeReadableStreamToFile(partPath, await this.readData(path));
+      await rename(partPath, destPath);
+    } catch (error) {
+      await rm(partPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
     return { localPath: destPath };
   }
-  async copyData({ copyPath, pastePath, host }: CopyRequest) {
+  async getDataType(path: string) {
+    return (await this.#answered(this.#s3.file(`${this.root}/${path}`).stat())).type;
+  }
+  //? The type goes along by itself and the access does not: the store makes a copy private unless it is told otherwise.
+  async copyData({ copyPath, pastePath }: CopyRequest) {
     const sourceKey = `${this.root}/${copyPath}`;
     const destKey = `${this.root}/${pastePath}`;
-    const data = await this.#s3.file(sourceKey).arrayBuffer();
-    await this.#s3.file(destKey).write(data, {
-      ...(this.service === "s3" ? { acl: "public-read" } : {}),
-    });
-    return `${this.urlPrefix}/${destKey}`;
+    const isPublic = await this.#isPublic(sourceKey);
+    const headers = {
+      "x-amz-copy-source": [this.bucket, ...sourceKey.split("/")].map(encodeURIComponent).join("/"),
+      ...(isPublic ? { "x-amz-acl": "public-read" } : {}),
+    };
+    await this.#request("PUT", destKey, { headers, ms: ObjectStorageApi.#copyMs });
+    return this.#urlOf(destKey);
+  }
+  //? R2 and MinIO open files by bucket, not one by one.
+  get #hasObjectAcl() {
+    return this.service !== "r2" && this.service !== "minio";
+  }
+  async #isPublic(Key: string) {
+    if (!this.#hasObjectAcl) return false;
+    try {
+      const acl = await this.#request("GET", Key, { query: "acl" });
+      return (acl.match(/<Grant>[\s\S]*?<\/Grant>/g) ?? []).some(
+        (grant) => grant.includes("/groups/global/AllUsers") && /<Permission>(READ|FULL_CONTROL)</.test(grant),
+      );
+    } catch (error) {
+      if (error instanceof Err && error.data?.status === 404) throw error;
+      //? Security: whoever cannot read the access of a file must not open a copy of it.
+      this.logger.warn(`The access of ${Key} cannot be read, so its copy is private: ${error}`);
+      return false;
+    }
+  }
+  async #request(
+    method: "GET" | "PUT",
+    Key: string,
+    {
+      query,
+      headers,
+      ms = ObjectStorageApi.#quietMs,
+    }: { query?: string; headers?: Record<string, string>; ms?: number } = {},
+  ) {
+    const [address = ""] = this.#s3.file(Key).presign({ method }).split("?");
+    const url = new URL(query ? `${address}?${query}` : address);
+    //? A URL folds `..` away, so it would ask about another object than the key names.
+    if (!address.endsWith(url.pathname)) throw new Err("util.error.storageRequestFailed", { reason: "InvalidKey" });
+    const signal = AbortSignal.timeout(ms);
+    const failed = (error: unknown): never => {
+      if (signal.aborted) throw ObjectStorageApi.#unanswered(ms);
+      throw error;
+    };
+    const response = await fetch(url, { method, headers: this.#signer.headersOf(method, url, headers), signal }).catch(
+      failed,
+    );
+    const text = await response.text().catch(failed);
+    //? A copy that fails on its way is answered 200 with the error in the body.
+    if (response.ok && !/<Error>/.test(text)) return text;
+    const reason = /<Code>([^<]*)</.exec(text)?.[1] ?? String(response.status);
+    throw new Err("util.error.storageRequestFailed", { status: response.status, reason });
   }
   async deleteData(url: string, host?: string) {
     try {
       if (!url.startsWith(this.urlPrefix)) throw new Err("util.error.invalidBaseUrlForDelete");
-      const Key = url.replace(`${this.urlPrefix}/`, "");
-      await this.#s3.file(Key).delete();
+      const Key = await this.#keyOf(url.slice(this.urlPrefix.length + 1));
+      await this.#answered(this.#s3.file(Key).delete());
       return true;
     } catch (error) {
       this.logger.warn(`deleteData failed: ${error}`);
       return false;
     }
   }
+  //? Addresses were not escaped before, and rows keep them: one that names a stored object as it stands is one of those.
+  async #keyOf(written: string) {
+    try {
+      const Key = decodeURIComponent(written);
+      return Key === written || (await this.#sizeOf(written)) === null ? Key : written;
+    } catch (error) {
+      if (error instanceof URIError) return written;
+      throw error;
+    }
+  }
   async deleteDataByPath(path: string) {
     try {
       const Key = `${this.root}/${path}`;
-      await this.#s3.file(Key).delete();
+      await this.#answered(this.#s3.file(Key).delete());
       return true;
     } catch (error) {
       this.logger.warn(`deleteDataByPath failed: ${error}`);
@@ -254,11 +381,13 @@ export class ObjectStorageApi implements StorageBackend {
   // Listed, not stat()ed: R2 answers HEAD for a compressible type (application/json) gzip-encoded with no
   // Content-Length, so stat() reports 0 for an object that is there.
   async getDataSize(path: string) {
-    const Key = `${this.root}/${path}`;
+    return await this.#sizeOf(`${this.root}/${path}`);
+  }
+  async #sizeOf(Key: string) {
     //? R2 lists "a.json.sig" before "a.json", so a listing capped at one key can miss the exact key.
     let continuationToken: string | undefined;
     do {
-      const result = await this.#s3.list({ prefix: Key, maxKeys: 1000, continuationToken });
+      const result = await this.#answered(this.#s3.list({ prefix: Key, maxKeys: 1000, continuationToken }));
       const found = result.contents?.find((object) => object.key === Key);
       if (found) return found.size ?? null;
       continuationToken = result.isTruncated ? result.nextContinuationToken : undefined;
@@ -266,38 +395,49 @@ export class ObjectStorageApi implements StorageBackend {
     return null;
   }
   #getCloudFront(): Promise<CloudFrontClient> {
-    this.#cloudFrontLoad ??= loadCloudFront().then(({ CloudFrontClient }) => new CloudFrontClient());
+    this.#cloudFrontLoad ??= loadCloudFront().then(
+      ({ CloudFrontClient }) => new CloudFrontClient({ region: this.region, credentials: this.#credentials }),
+    );
     return this.#cloudFrontLoad;
+  }
+  //? CloudFront holds a file under the path it was asked by: as the address here spells it, or with `+`, `@` and their
+  //? like left plain, as addresses were handed out before.
+  #edgePathsOf(Key: string) {
+    const { pathname } = new URL(this.#urlOf(Key));
+    return [pathname, pathname.replace(/%(2[46BC]|3[ABD]|40)/g, decodeURIComponent)];
   }
   async invalidateObjects(keys: string[]) {
     if (!this.distributionId) throw new Err("util.error.cloudFrontNotInitialized");
+    if (!keys.length) return;
     const { CreateInvalidationCommand } = await loadCloudFront();
     const cloudFront = await this.#getCloudFront();
+    const paths = [...new Set(keys.flatMap((key) => this.#edgePathsOf(`${this.root}/${key}`)))];
     await cloudFront.send(
       new CreateInvalidationCommand({
         DistributionId: this.distributionId,
         InvalidationBatch: {
           Paths: {
-            Quantity: keys.length,
-            Items: keys.map((key) => `${this.root}/${key}`),
+            Quantity: paths.length,
+            Items: paths,
           },
-          CallerReference: Date.now().toString(),
+          CallerReference: crypto.randomUUID(),
         },
       }),
+      { abortSignal: AbortSignal.timeout(ObjectStorageApi.#quietMs) },
     );
   }
   async makePublic(path: string) {
-    const Key = `${this.root}/${path}`;
-    const file = this.#s3.file(Key);
-    const data = await file.arrayBuffer();
-    await file.write(data, { acl: "public-read" });
-    return true;
+    return await this.#setAcl(path, "public-read");
   }
   async makePrivate(path: string) {
-    const Key = `${this.root}/${path}`;
-    const file = this.#s3.file(Key);
-    const data = await file.arrayBuffer();
-    await file.write(data, { acl: "private" });
+    return await this.#setAcl(path, "private");
+  }
+  async #setAcl(path: string, acl: "private" | "public-read") {
+    if (!this.#hasObjectAcl) {
+      this.logger.warn(`${this.service} opens files by bucket, so ${path} stays as open as its bucket is`);
+      return false;
+    }
+    await this.#request("PUT", `${this.root}/${path}`, { query: "acl", headers: { "x-amz-acl": acl } });
     return true;
   }
   #getAclOption(access: "public" | "private"): { acl?: "private" | "public-read" } {
