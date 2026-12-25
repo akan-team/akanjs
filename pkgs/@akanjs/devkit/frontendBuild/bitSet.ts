@@ -20,6 +20,11 @@ export class BitSet {
       this.#words[index] = this.#wordAt(index) | other.#wordAt(index);
   }
 
+  keepShared(other: BitSet): void {
+    for (let index = 0; index < this.#words.length; index++)
+      this.#words[index] = this.#wordAt(index) & other.#wordAt(index);
+  }
+
   /** How many members both sets hold. */
   shared(other: BitSet): number {
     let count = 0;

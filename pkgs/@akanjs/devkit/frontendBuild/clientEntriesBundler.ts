@@ -58,6 +58,7 @@ export class ClientEntriesBundler {
   #opaqueEntries: OpaqueEntryAliases | null = null;
   #metafileOutputsByAbs = new Map<string, MetafileOutput>();
   #metafileInputs: Record<string, MetafileInput> = {};
+  #workerChunks: readonly string[] = [];
 
   constructor(options: BundleClientEntriesInternalOptions) {
     this.#app = options.app;
@@ -167,6 +168,7 @@ export class ClientEntriesBundler {
       outputs: this.#metafileOutputsByAbs,
       inputs: this.#metafileInputs,
       absOf: (input) => this.#absFromEntryPoint(input),
+      starts: this.#starts(),
       roots,
       routesByEntry: this.#routesByOutput(),
       minify: this.#buildTarget.minify,
@@ -180,6 +182,15 @@ export class ClientEntriesBundler {
     await fs.promises.rm(this.#builtDir, { recursive: true, force: true });
     this.#metafileOutputsByAbs = linked.outputs;
     return linked;
+  }
+
+  //? A worker runs its chunk alone, also one a page opens with `import()`.
+  #starts(): Set<string> {
+    const named = new Set(this.#opaqueEntries?.entries.map((entry) => path.resolve(entry)));
+    const outputs = [...this.#metafileOutputsByAbs].flatMap(([output, { entryPoint }]) =>
+      entryPoint && named.has(this.#absFromEntryPoint(entryPoint)) ? [output] : [],
+    );
+    return new Set([...outputs, ...this.#workerChunks]);
   }
 
   #routesByOutput(): Map<string, readonly string[]> {
@@ -229,6 +240,7 @@ export class ClientEntriesBundler {
         minify: this.#buildTarget.minify,
       },
     );
+    this.#workerChunks = sealed;
     for (const chunk of sealed) {
       const info = this.#metafileOutputsByAbs.get(chunk);
       if (info) this.#metafileOutputsByAbs.set(chunk, { ...info, imports: [] });
