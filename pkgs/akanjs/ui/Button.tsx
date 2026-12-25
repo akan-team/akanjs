@@ -57,6 +57,8 @@ const DefaultButton = <Result = unknown,>({
     shown: "loading" | "success";
   }>({ mode: "idle", error: null, shown: "loading" });
   const busy = state.mode === "loading" || state.mode === "success";
+  //? At rest it is only out of sight, and a turning icon there has the browser compute styles for every frame.
+  const spinnerClass = cn("animate-spin", !busy && "[animation-play-state:paused]");
   return (
     <>
       <button
@@ -134,7 +136,7 @@ const DefaultButton = <Result = unknown,>({
                 </>
               ) : (
                 <>
-                  <Icon.Loading className="animate-spin" /> {l("base.processing")}
+                  <Icon.Loading className={spinnerClass} /> {l("base.processing")}
                 </>
               )}
             </span>
@@ -155,7 +157,7 @@ const DefaultButton = <Result = unknown,>({
               {state.shown === "success" ? (
                 <Icon.CheckCircleFill className={successIconClass} />
               ) : (
-                <Icon.Loading className="animate-spin" />
+                <Icon.Loading className={spinnerClass} />
               )}
             </span>
           </>
