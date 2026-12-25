@@ -59,9 +59,7 @@ export class SubspaceRefusal {
   }
 
   static #notTip(tip: string, replace?: string | null) {
-    return replace
-      ? [`--replace ${replace} is not the subspace's newest commit, which is ${tip.slice(0, 12)}.`]
-      : [];
+    return replace ? [`--replace ${replace} is not the subspace's newest commit, which is ${tip.slice(0, 12)}.`] : [];
   }
 
   static #list(lines: string[]) {
