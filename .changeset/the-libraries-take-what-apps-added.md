@@ -1,0 +1,44 @@
+---
+"akanjs": patch
+---
+
+`libs/shared` and `libs/util` take over what apps built on them have added.
+
+In `libs/shared`:
+
+- The editor takes files and Notion pages by drag and paste, shows a bar for formats and one for tables and callouts, and
+  counts the uploads under way. An agent can propose an edit, which the person accepts or refuses.
+- Sign-in says what went wrong beside the button that was pressed, instead of in a toast that is gone. `SignStep`,
+  `SignProblemNote` and `SignButton` do the same in screens of your own.
+- `pushLog` keeps a row for each push a person was sent, for 30 days, so somebody who muted pushes can read them. A push
+  passes `isRecorded: false` to leave none.
+- A device whose pushes were turned off stays off until they are turned on again, and one that signs in later is
+  registered then.
+- The device a password is changed on stays signed in. Every other session and connected app ends.
+- Signing out works after the access token ran out, and ends the session and the device's pushes.
+- A restriction without an end lasts until an administrator lifts it.
+- Two role changes to one account at the same moment both hold.
+- A provider's button shows that it is at work until the next page is there, and signing out leads to a sign-in page that does
+  not send the person back to the page they left.
+- New options: `signup.oneAccountPerMailbox`, `signup.memberSso`, `signup.codeLimits.hourlyDomainSignups`,
+  `nativeSso.primaryHostFor`, `oauth.extraResourcePaths`, `oauth.resolveIssuer` and `oauth.consentSpansTeams`.
+- `FileService.eraseUploadsOf` and `PrivFileService.eraseGroup` delete files with their stored objects, and
+  `readFileStream` reads one too large for memory.
+
+In `libs/util`:
+
+- `mailer` takes Amazon SES beside SMTP, told apart by the shape of the option, and a look for the built-in mails.
+- A push fits the 4 KB that Apple and Google take, and Android shows the sender's picture.
+- Calendars (`calendarLanes`, `expandRecurrence`, `IcsCalendar`), color themes a person makes (`appearanceThemesOf`), a
+  record of page faults (`FaultWatch`, `FaultIntake`), chimes, swipes, and hooks such as `useShareSheet` and `useNewWindow`.
+
+What to change in an app that uses these names:
+
+- The store action `verifyPhoneInPrepareUser` takes the phone: `(userId, phone, { redirect })`, or `null` for the draft's own.
+- `PageSession` is `SessionRenewal`: `SessionRenewal.use("user", renew)` for each kind of account.
+- `UserService.renewPageSession` is gone; `SessionRenewal` asks the service itself.
+- The built-in mails are written by `AccountMail`, so `EmailApi.getHtmlContent` and its three neighbours are gone.
+- `RestrictInfo.until` may be empty. Ask `RestrictInfo.isOver` instead of comparing the date.
+
+An app that keeps its own copy of the libraries gets `user.foldedAccountId`, the model `pushLog`, the optional
+`restrictInfo.until` and an index on who uploaded a file with them. No stored row has to be rewritten.

@@ -41,6 +41,10 @@ Owns administrator accounts, their roles and session tokens: the line between an
 - The `me` a user's token carries along is read again with its current roles at every user refresh, and a removed
   administrator drops out. An administrator's refresh reads the `self` it carries again too, and drops one that is gone or may
   not sign in.
+- An administrator's access token lives an hour. A refresh token used again within ten seconds gets a sibling rotation
+  (`browserRefreshGraceMs`), since the renewal before a render and the tab's own may meet, and one that names the same
+  `attemptId` gets it later too. Any other reuse ends every session of the administrator.
+- Two changes to one administrator's roles run one after the other, so neither writes over what the other gave or took.
 - When only the administrator's session ended, `refreshAdminJwt` takes just the administrator's identity and refresh cookie from
   a caller that holds its session in cookies. A live `self` in the token is signed again by itself with its own expiry
   (`dropAdminIdentity`); without one, the session cookie goes too.
