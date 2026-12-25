@@ -8,7 +8,8 @@ url.
 
 - Within the hour of a removal, the row loses its nickname and every secret field, your own included, and the profile pictures
   the member uploaded are deleted from the storage. The survey, a restriction and the agreed policies stay until the row is
-  deleted, the given number of days after the removal. What is kept for good is the keyed record the re-signup limit reads.
+  deleted, the given number of days after the removal. The keyed record the re-signup limit reads has a time of its own,
+  `signup.leaveRecordDays`.
 - It covers whoever is removed, by themselves or by an administrator, and also everybody who left before the option was set.
   None of it can be undone.
 - A picture another record still names in a `File` field stays: a banner, say, or a notification. **One your app points at by an
