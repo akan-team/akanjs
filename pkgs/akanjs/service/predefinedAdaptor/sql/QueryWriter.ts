@@ -28,6 +28,7 @@ import type {
   MutableDocumentRecord,
   SqlDialect,
 } from "./types";
+import type { UniqueKeys } from "./UniqueKeys";
 import { assertStorableJson, invalidField, isLostInJson, jsonStr, quoteIdent, stableJson } from "./values";
 
 export interface QueryWriterOptions {
@@ -37,6 +38,7 @@ export interface QueryWriterOptions {
   scope: QueryScope;
   referee: ListReferee;
   members: MemberReads;
+  unique: UniqueKeys;
 }
 
 export class QueryWriter {
@@ -48,14 +50,16 @@ export class QueryWriter {
   readonly #scope: QueryScope;
   readonly #referee: ListReferee;
   readonly #members: MemberReads;
+  readonly #unique: UniqueKeys;
 
-  constructor({ owner, store, dialect, scope, referee, members }: QueryWriterOptions) {
+  constructor({ owner, store, dialect, scope, referee, members, unique }: QueryWriterOptions) {
     this.#owner = owner;
     this.#store = store;
     this.#dialect = dialect;
     this.#scope = scope;
     this.#referee = referee;
     this.#members = members;
+    this.#unique = unique;
   }
 
   async updateOne(
@@ -78,8 +82,8 @@ export class QueryWriter {
     //? so the condition is repeated there or two racing writes both apply it (READ COMMITTED's EvalPlanQual).
     const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND (${where})`;
     const isUpdated = async () => {
-      const connection = this.#owner.getConnection();
-      const written = await connection.prepare(sql).run(...params, ...newest.args, ...whereParams);
+      const statement = this.#owner.getConnection().prepare(sql);
+      const written = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...whereParams));
       return this.#dialect.affectedRows(written) > 0;
     };
     const updated = { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
@@ -124,11 +128,9 @@ export class QueryWriter {
       found,
     });
     const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${where}`;
+    const statement = this.#owner.getConnection().prepare(sql);
     const changes = this.#dialect.affectedRows(
-      await this.#owner
-        .getConnection()
-        .prepare(sql)
-        .run(...params, ...whereParams),
+      await this.#unique.guard(() => statement.run(...params, ...whereParams)),
     );
     return { acknowledged: true, matchedCount: changes, modifiedCount: changes };
   }

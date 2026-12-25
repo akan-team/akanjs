@@ -42,6 +42,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `derivedStateWrite`, `fieldNotReady`, `invalidStateValue` | 500 | `StoreStateError` | no | yes | `store/storeStateError.ts` |
 | `directoryNotWritable` | 500 | `DirectoryNotWritableError` | no | yes | `service/predefinedAdaptor/directoryNotWritableError.ts` |
 | `documentNotFound` | 404 | `NoDocumentError` | yes | no | `document/noDocumentError.ts` |
+| `duplicateKey` | 409 | `DuplicateKeyError` | yes | yes | `service/duplicateKeyError.ts` |
 | `emptyEnum`, `notInEnum`, `notInList`, `undefinedItem` | 500 | `EnumLookupError` | no | yes | `base/enumLookupError.ts` |
 | `fileGrantRefused` | 403 | `AkanError` | no | yes | `base/akanError.ts` |
 | `filterShadowsCrud`, `handlerAlreadySet`, `notRegistered`, `nullableLastArg`, `untypedFilterArg` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |

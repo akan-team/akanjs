@@ -63,6 +63,7 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     requiredArgument: ["{name} is required.", "{name}은(는) 필수 값입니다."],
     tooManyItems: ["{name} takes at most {max} items.", "{name}에는 최대 {max}개까지 보낼 수 있습니다."],
     invalidField: ["{field} has an invalid value.", "{field} 값이 올바르지 않습니다."],
+    duplicate: ["{field} is already in use.", "{field} 값이 이미 사용 중입니다."],
     documentNotFound: ["The requested item does not exist.", "요청한 항목을 찾을 수 없습니다."],
     relationNotFound: [
       "The {model} that {field} refers to no longer exists.",

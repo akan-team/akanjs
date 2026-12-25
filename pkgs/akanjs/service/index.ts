@@ -7,6 +7,7 @@ export * from "./agentRelayPolicy";
 export * from "./base.service";
 export * from "./databaseUnavailableError";
 export * from "./documentStoreError";
+export * from "./duplicateKeyError";
 export * from "./endpointCacheKeys";
 export * from "./injectError";
 export * from "./injectInfo";

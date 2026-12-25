@@ -56,4 +56,20 @@ describe("PostgresFailure", () => {
     const unique = failing("23505");
     expect(PostgresFailure.of(unique, true)).toBe(unique);
   });
+
+  test("tells what a unique index refused, and not the value its detail quotes", () => {
+    const refused = (constraint: string) =>
+      Object.assign(failing("23505"), {
+        table_name: "user",
+        constraint_name: constraint,
+        detail: "Key (email)=(someone@example.com) already exists.",
+      });
+    expect(PostgresFailure.duplicateOf(refused("user_email_unique"))).toEqual({
+      table: "user",
+      index: "user_email_unique",
+    });
+    expect(PostgresFailure.duplicateOf(refused("user_pkey"))).toEqual({ table: "user", columns: ["id"] });
+    expect(PostgresFailure.duplicateOf(failing("23502"))).toBeNull();
+    expect(PostgresFailure.duplicateOf(null)).toBeNull();
+  });
 });

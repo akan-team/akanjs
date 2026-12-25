@@ -88,6 +88,8 @@ Answered when
 
 - documentNotFound: A read by id, or a query that must find one, found no record. Its `error` is `base.error.documentNotFound`. — Check the id, and treat the record as gone.
 
+- duplicateKey: A write repeats a value a `unique` index allows once. `data.field` names the field. — Ask for another value. Its `error` is `base.error.duplicate`, which already names the field.
+
 - invalidFilter: A list query whose filter argument is missing, has the wrong shape or too many items, or names no filter. — Send the arguments the filter declares.
 
 - unstorableValue: A value to store holds a string with U+0000 (NUL), which no database mode stores. — Remove the NUL character from the text before sending it.
@@ -156,6 +158,8 @@ Codes
 
 - base.error.invalidField: {field} has an invalid value.
 
+- base.error.duplicate: {field} is already in use.
+
 - base.error.documentNotFound: The requested item does not exist.
 
 - base.error.relationNotFound: The {model} that {field} refers to no longer exists.
@@ -219,6 +223,8 @@ Codes
 - DirectoryNotWritableError (500, answers code and status, service/predefinedAdaptor/directoryNotWritableError.ts): directoryNotWritable
 
 - NoDocumentError (404, answers its own JSON without code, document/noDocumentError.ts): documentNotFound
+
+- DuplicateKeyError (409, answers its own JSON, service/duplicateKeyError.ts): duplicateKey
 
 - EnumLookupError (500, answers code and status, base/enumLookupError.ts): emptyEnum, notInEnum, notInList, undefinedItem
 

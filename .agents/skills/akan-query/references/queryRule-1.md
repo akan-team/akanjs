@@ -140,6 +140,7 @@ this is the full contract behind them.
   into it and save it, so the save hooks do run; reach for those when the write has to be seen by them. A third
   argument `{ touch: false }`, like `doc.save({ touch: false })`, keeps `updatedAt` while the hooks and live sync
   still run — a nudge that re-sends a row its rooms must re-read, with no edit to stamp.
+- A `unique` index refuses with 409 `duplicateKey` (`data.field`); `AkanError.is(error, "duplicateKey")` tells it.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.
   With `{ where }` it writes over a stored row only when that row matches, in the same statement, and never over a
@@ -156,6 +157,7 @@ this is the full contract behind them.
   started outside it. A lock another process holds is waited for without stopping the server, up to
   `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
   On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
+  There a refused write also fails the rest of the transaction: catch it outside.
   A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
   0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
   Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.

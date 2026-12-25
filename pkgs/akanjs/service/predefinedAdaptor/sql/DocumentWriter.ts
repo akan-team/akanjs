@@ -24,6 +24,7 @@ import type {
   UpsertByIdOptions,
   WriteHookOptions,
 } from "./types";
+import type { UniqueKeys } from "./UniqueKeys";
 import { jsonStr, quoteIdent } from "./values";
 
 export interface DocumentWriterOptions {
@@ -33,6 +34,7 @@ export interface DocumentWriterOptions {
   codec: DocumentRowCodec;
   rows: StoredRows;
   scope: QueryScope;
+  unique: UniqueKeys;
   prepare: (sql: string) => AkanSqlStatement;
   written: (doc: DocumentRecord, previous?: DocumentRecord) => Promise<void>;
 }
@@ -46,17 +48,19 @@ export class DocumentWriter {
   readonly #codec: DocumentRowCodec;
   readonly #rows: StoredRows;
   readonly #scope: QueryScope;
+  readonly #unique: UniqueKeys;
   readonly #prepare: (sql: string) => AkanSqlStatement;
   readonly #written: (doc: DocumentRecord, previous?: DocumentRecord) => Promise<void>;
   #immutableKeys: string[] | null = null;
 
-  constructor({ owner, store, dialect, codec, rows, scope, prepare, written }: DocumentWriterOptions) {
+  constructor({ owner, store, dialect, codec, rows, scope, unique, prepare, written }: DocumentWriterOptions) {
     this.#owner = owner;
     this.#store = store;
     this.#dialect = dialect;
     this.#codec = codec;
     this.#rows = rows;
     this.#scope = scope;
+    this.#unique = unique;
     this.#prepare = prepare;
     this.#written = written;
   }
@@ -66,7 +70,9 @@ export class DocumentWriter {
     if (runSaveHooks) await this.#runHooks("save", "create", doc, "pre");
     await this.#runHooks("create", "create", doc, "pre");
     const row = this.#rowOf(doc);
-    await this.#insertStmt().run(row.id, row.createdAt, row.updatedAt, row.removedAt, row._doc);
+    await this.#unique.guard(() =>
+      this.#insertStmt().run(row.id, row.createdAt, row.updatedAt, row.removedAt, row._doc),
+    );
     await this.#written(doc);
     await this.#runHooks("create", "create", doc, "post");
     if (runSaveHooks) await this.#runHooks("save", "create", doc, "post");
@@ -85,9 +91,8 @@ export class DocumentWriter {
     const write = async () => {
       for (let start = 0; start < written.length; start += DocumentWriter.#insertBatchRows) {
         const batch = written.slice(start, start + DocumentWriter.#insertBatchRows);
-        await this.#prepare(this.#insertManySql(batch.length)).run(
-          ...batch.flatMap(({ row }) => [row.id, row.createdAt, row.updatedAt, row.removedAt, row._doc]),
-        );
+        const values = batch.flatMap(({ row }) => [row.id, row.createdAt, row.updatedAt, row.removedAt, row._doc]);
+        await this.#unique.guard(() => this.#prepare(this.#insertManySql(batch.length)).run(...values));
       }
       for (const doc of docs) await this.#written(doc);
       for (const doc of docs) {
@@ -134,13 +139,13 @@ export class DocumentWriter {
     const kept = keepsCreatedAt ? `"createdAt" = excluded."createdAt", ` : "";
     const update = `DO UPDATE SET ${kept}"updatedAt" = excluded."updatedAt", "removedAt" = excluded."removedAt", "_doc" = excluded."_doc"`;
     if (where) return await this.#upsertWhere(data.id, row, update, where, { withRemoved });
-    const stored = await this.#owner
-      .getConnection()
-      .prepare(
-        `INSERT INTO ${quoteIdent(this.#store.table)} ("id", "createdAt", "updatedAt", "removedAt", "_doc") VALUES (?, ?, ?, ?, ${this.#dialect.docValuePlaceholder()})
+    const statement = this.#owner.getConnection().prepare(
+      `INSERT INTO ${quoteIdent(this.#store.table)} ("id", "createdAt", "updatedAt", "removedAt", "_doc") VALUES (?, ?, ?, ?, ${this.#dialect.docValuePlaceholder()})
            ON CONFLICT("id") ${update} RETURNING "createdAt"`,
-      )
-      .get<{ createdAt: number | string }>(row.id, row.createdAt, row.updatedAt, row.removedAt, row._doc);
+    );
+    const stored = await this.#unique.guard(() =>
+      statement.get<{ createdAt: number | string }>(row.id, row.createdAt, row.updatedAt, row.removedAt, row._doc),
+    );
     const createdAt = Number(stored?.createdAt ?? row.createdAt);
     return this.#rows.withStoredRow(this.#store.hydrate({ ...prepared, createdAt: dayjs(createdAt) }), {
       ...row,
@@ -156,15 +161,16 @@ export class DocumentWriter {
     const columns = [...baseDocumentColumns, "_doc"].map(
       (column) => `${table}.${quoteIdent(column)} AS ${quoteIdent(column)}`,
     );
-    const written = await this.#owner
+    const statement = this.#owner
       .getConnection()
       .prepare(
         this.#dialect.upsertRow(
           this.#store.table,
           `${update} WHERE EXISTS (SELECT 1 FROM (SELECT ${columns.join(", ")}) AS "stored" WHERE ${condition})`,
         ),
-      )
-      .get<{ inserted: boolean | number }>(id, row.createdAt, row.updatedAt, row.removedAt, row._doc, ...params);
+      );
+    const values = [id, row.createdAt, row.updatedAt, row.removedAt, row._doc, ...params];
+    const written = await this.#unique.guard(() => statement.get<{ inserted: boolean | number }>(...values));
     if (!written) return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
     const inserted = Boolean(Number(written.inserted));
     return {
@@ -261,12 +267,12 @@ export class DocumentWriter {
       assignments.push(`"_doc" = ${merged.sql}`);
       params.push(...merged.params);
     }
-    const stored = await this.#owner
+    const statement = this.#owner
       .getConnection()
       .prepare(
         `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE "id" = ? AND "removedAt" IS NULL RETURNING "createdAt", "updatedAt", "removedAt", "_doc"`,
-      )
-      .get<StoredRow>(...params, id);
+      );
+    const stored = await this.#unique.guard(() => statement.get<StoredRow>(...params, id));
     if (!stored) throw this.#missed(id);
     return stored;
   }

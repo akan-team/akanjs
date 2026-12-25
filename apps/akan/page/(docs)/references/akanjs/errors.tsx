@@ -190,6 +190,17 @@ export default page()
         }),
       },
       {
+        name: ["duplicateKey"],
+        desc: l.trans({
+          en: "A write repeats a value a `unique` index allows once. `data.field` names the field.",
+          ko: "`unique` 인덱스가 하나만 허용하는 값을 다시 쓰려 했습니다. `data.field`가 그 필드입니다.",
+        }),
+        does: l.trans({
+          en: "Ask for another value. Its `error` is `base.error.duplicate`, which already names the field.",
+          ko: "다른 값을 받습니다. `error`는 `base.error.duplicate`이고, 문구에 필드 이름이 들어 있습니다.",
+        }),
+      },
+      {
         name: ["invalidFilter"],
         desc: l.trans({
           en: "A list query whose filter argument is missing, has the wrong shape or too many items, or names no filter.",
