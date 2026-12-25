@@ -2308,6 +2308,26 @@ export class StoryModel extends into(
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Postgres takes a short text only.</strong> Give an indexed or sorted <code>String</code> a{" "}
+                      <code>maxlength</code> of 870 or less. A longer one saves in SQLite, and in <code>cluster</code>{" "}
+                      mode the write is a 400 <code>base.error.tooLong</code>. <code>akan verify</code> lists the fields
+                      without a limit.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Postgres 인덱스에는 짧은 글만 들어갑니다.</strong> 인덱스나 정렬에 쓰는{" "}
+                      <code>String</code>에는 870 이하의 <code>maxlength</code>를 정합니다. 더 긴 글은 SQLite에는
+                      저장되지만 <code>cluster</code> 모드에서는 400 <code>base.error.tooLong</code>으로 거부됩니다.{" "}
+                      <code>akan verify</code>가 제한이 없는 필드를 알려 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>A refused duplicate is a 409.</strong> The write throws <code>base.error.duplicate</code>{" "}
                       with the field's name. For a text of your own, catch it where you write:{" "}
                       <code>{'if (AkanError.is(error, "duplicateKey")) throw new Err("story.error.slugTaken");'}</code>

@@ -86,16 +86,22 @@ export class QueryCompiler {
 
   /** Walks declared scalar models down the path; a path through anything else is one the model does not type. */
   pathKind(path: string): PathKind {
-    const [root, ...rest] = path.split(".");
-    let props: FieldProps | undefined = this.fields[root]?.getProps();
-    for (const segment of rest) {
-      if (!props || props.isArray || !props.isClass || !props.isScalar) return "json";
-      props = props.modelRef[FIELD_META][segment]?.getProps();
-    }
+    const props = this.propsOf(path);
     if (!props || props.isArray || props.isMap) return "json";
     const modelRef: unknown = props.modelRef;
     if (modelRef === String || modelRef === ID) return "text";
     return props.isClass && !props.isScalar ? "text" : "json";
+  }
+
+  /** The declared field a path ends at, or `undefined` for one the model does not type. */
+  propsOf(path: string) {
+    const [root, ...rest] = path.split(".");
+    let props: FieldProps | undefined = this.fields[root]?.getProps();
+    for (const segment of rest) {
+      if (!props || props.isArray || !props.isClass || !props.isScalar) return undefined;
+      props = props.modelRef[FIELD_META][segment]?.getProps();
+    }
+    return props;
   }
 
   /** Whether every segment is a declared single-valued field, so the path names no `Map` key or array element. */
