@@ -395,6 +395,44 @@ describe("AkanAppHost relays the builder to the backend", () => {
     expect(dev.backends[0].signals).toEqual(["SIGTERM"]);
   });
 
+  test.each([
+    ["the save that fixes the pages", ["ready", "starting"] as Boot[], true],
+    ["the return of a builder that had not come up", ["ready", "exit", "exit", "exit", "ready"] as Boot[], false],
+  ])(
+    "a backend a config save restarted while no pages built gets them with %s",
+    async (_how, boots, isFixed) => {
+      const dev = await startedHost(boots);
+      const artifact = path.join(dev.root, "apps/demo/.akan/artifact/base-artifact.json");
+      if (!isFixed) {
+        const create = IncrementalBuilderHost.create;
+        //? The builder that comes back built its pages before it says so; a save would report them, and here is none.
+        IncrementalBuilderHost.create = (async (...args: Parameters<typeof create>) => {
+          if (dev.builders.length === 4) await writeText(artifact, "{}\n");
+          return await create(...args);
+        }) as typeof create;
+      }
+      dev.builder().toHost(invalidate(2, ["restart-dev-host"], [path.join(dev.root, "apps/demo/akan.config.ts")]));
+      expect(await until(() => dev.backends.length === 2)).toBe(true);
+      readyBackend(dev);
+
+      if (isFixed) {
+        dev.builder().toHost({ type: "build-status", data: { ...status(3, true), phase: "css" } });
+        expect(await until(() => statusesOf(dev.backend().sent).some(({ generation }) => generation === 3))).toBe(true);
+        expect(dev.backends).toHaveLength(2);
+        await writeText(artifact, "{}\n");
+        for (const generation of [4, 5]) dev.builder().toHost({ type: "build-status", data: status(generation, true) });
+      }
+
+      expect(await until(() => dev.backends.length === 3)).toBe(true);
+      readyBackend(dev);
+      dev.builder().toHost({ type: "build-status", data: status(6, true) });
+      expect(await until(() => statusesOf(dev.backend().sent).some(({ generation }) => generation === 6))).toBe(true);
+      await Bun.sleep(200);
+      expect(dev.backends.map((backend) => backend.signals.length)).toEqual([1, 1, 0]);
+    },
+    20_000,
+  );
+
   test("brings a backend that gave up back on the next green build", async () => {
     const policy = { ...backendRecoveryPolicy };
     Object.assign(backendRecoveryPolicy, { min: 5, max: 5, maxAttempts: 1 });

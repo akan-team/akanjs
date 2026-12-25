@@ -166,6 +166,7 @@ export class DevRecycler {
     };
     this.#statuses.record(status);
     this.#backend.sendOrQueueStatus(status);
+    this.#backend.reviveAfterGreenBuild(status);
     if (!this.#backend.running && !this.#backend.recovering) {
       this.#backend.start({ generation: reason.generation, files: reason.files });
     }
