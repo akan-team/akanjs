@@ -4,6 +4,7 @@ import { saveRefreshToken } from "@libs/shared/webkit";
 import { dayjs } from "akanjs/base";
 import { router, setAuth } from "akanjs/client";
 import { store } from "akanjs/store";
+import type { PasskeyCreation } from "akanjs/webkit";
 
 import * as cnst from "../cnst";
 import type { RootStore } from "../st";
@@ -28,21 +29,31 @@ export class PasskeyStore extends store(sig.passkey, () => ({
 })) {
   // action
   static silent = ["startPasskeySignin"] satisfies (keyof PasskeyStore)[];
-  async startPasskey(password: string | null = null) {
+  async getPasskeyPrompt() {
     try {
-      this.set({ passkeyPrompt: await fetch.startPasskey(password), passkeyPromptAt: dayjs() });
+      this.set({ passkeyPrompt: await fetch.getPasskeyPrompt(), passkeyPromptAt: dayjs() });
     } catch (error) {
-      if (!password) this.set({ passkeyAdding: false });
+      this.set({ passkeyAdding: false });
       throw error;
     }
   }
+  async startPasskey(password: string) {
+    this.set({ passkeyPrompt: await fetch.startPasskey(password), passkeyPromptAt: dayjs() });
+  }
   //? Asked by the clock on the wall as the button is pressed: a timer stands still while a laptop sleeps, and a device
   //? that makes a passkey from a prompt the server has dropped keeps one that never signs in.
-  async renewPasskeyPrompt() {
+  async addPasskey(create: (options: PublicKeyCredentialCreationOptionsJSON) => Promise<PasskeyCreation | null>) {
     const { passkeyPromptAt } = this.get();
-    if (dayjs().diff(passkeyPromptAt, "minute", true) > passkeyPromptMinutes) await this.startPasskey();
-  }
-  async addPasskey(ticket: string, answer: unknown) {
+    if (dayjs().diff(passkeyPromptAt, "minute", true) > passkeyPromptMinutes) await this.getPasskeyPrompt();
+    const { ticket, options } = this.get().passkeyPrompt ?? {};
+    if (!ticket) return;
+    const answer = await create(options as PublicKeyCredentialCreationOptionsJSON).catch(
+      ({ code }: { code?: string }) => {
+        msg.error(code === "passkeyHeldHere" ? "passkey.heldHere" : "passkey.failed");
+        return null;
+      },
+    );
+    if (!answer) return;
     try {
       await fetch.addPasskey(ticket, answer);
     } catch (error) {

@@ -43,13 +43,24 @@ export class PasskeySlice extends slice(
   }),
 ) {}
 
-export class PasskeyEndpoint extends endpoint(srv.passkey, ({ mutation }) => ({
+export class PasskeyEndpoint extends endpoint(srv.passkey, ({ query, mutation }) => ({
+  // A query, since it writes no record: the challenge it hands out waits in the cache until it is answered or runs out.
+  getPasskeyPrompt: query(cnst.PasskeyPrompt, {
+    guards: [User, Person],
+    mcp: false,
+    rateLimit: { calls: 20, by: "account" },
+  })
+    .with(Self)
+    .with(Account)
+    .exec(async function (self, account) {
+      return await this.passkeyService.startAdding(self.id, account);
+    }),
   startPasskey: mutation(cnst.PasskeyPrompt, {
     guards: [User, Person],
     mcp: false,
     rateLimit: { calls: 20, by: "account" },
   })
-    .body("password", String, { nullable: true })
+    .body("password", String)
     .with(Self)
     .with(Account)
     .with(Ip, { nullable: true })

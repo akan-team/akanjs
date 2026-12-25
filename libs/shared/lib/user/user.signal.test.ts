@@ -690,7 +690,12 @@ describe("Leaving", () => {
       const runs = [];
       for (let run = 0; run < 3; run++)
         runs.push(
-          await oneAtATime.empty({ erasePicture, fieldsNaming: async () => new Map(), revokeApple: async () => {} }),
+          await oneAtATime.empty({
+            erasePicture,
+            fieldsNaming: async () => new Map(),
+            revokeApple: async () => {},
+            purgePasskeys: async () => {},
+          }),
         );
       expect(runs.map(({ emptiedNum, failures }) => [emptiedNum, failures.map(({ userId }) => userId)])).toEqual([
         [0, [stuck.userId]],

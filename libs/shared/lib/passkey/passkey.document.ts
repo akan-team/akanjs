@@ -26,7 +26,7 @@ export class PasskeyModel extends into(Passkey, PasskeyFilter, cnst.passkey, () 
   static readonly maxPerUser = 10;
   static override _onSchema(schema: SchemaOf<PasskeyModel, Passkey>) {
     schema.index({ credentialId: 1 }, { name: "passkey_credentialId", unique: true });
-    schema.index({ removedAt: 1, user: 1, createdAt: -1 }, { name: "passkey_user" });
+    schema.index({ user: 1, removedAt: 1, createdAt: -1 }, { name: "passkey_user" });
   }
   // Only the hash of a ticket is kept, and the first answer takes the challenge out whatever comes of it.
   async openAttempt(attempt: PasskeyAttempt, expireAt = dayjs().add(PasskeyVerifier.attemptMinutes, "minute")) {

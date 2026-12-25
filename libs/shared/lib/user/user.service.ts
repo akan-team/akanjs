@@ -3,6 +3,7 @@ import {
   type AuthTokenMeta,
   browserRefreshGraceMs,
   DepartedMembers,
+  type DepartureHooks,
   emitSecuritySignal,
   isAgentToken,
   type LeavePolicy,
@@ -251,7 +252,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     return await this.userModel.accountIdHolders.exists(accountId);
   }
   // Does nothing unless the app set `leave.purgeAfterDays`.
-  async purgeDepartures() {
+  async purgeDepartures({ purgePasskeys }: Pick<DepartureHooks, "purgePasskeys">) {
     const { purgeAfterDays } = this.leavePolicy;
     if (purgeAfterDays === null) return;
     const departed = new DepartedMembers(this.userModel.User);
@@ -259,6 +260,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       fieldsNaming: async (fileIds) => await this.fileService.fieldsNaming(fileIds),
       erasePicture: async (fileId, userId) => await this.fileService.eraseUpload(fileId, userId),
       revokeApple: async (userId, appleRefreshToken) => await this.revokeAppleSignin(userId, appleRefreshToken),
+      purgePasskeys,
     });
     const purgedNum = await departed.purgeRemovedBefore(dayjs().subtract(purgeAfterDays, "day"));
     if (emptiedNum || purgedNum)
@@ -272,7 +274,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     const [first] = failures;
     if (first)
       this.logger.error(
-        `${failures.length} members who left still have a picture, and the next run tries again; ${first.userId}: ${String(first.error)}`,
+        `${failures.length} members who left still have a picture or a passkey, and the next run tries again; ${first.userId}: ${String(first.error)}`,
       );
   }
   async getAccountId<Throw extends boolean = true>(

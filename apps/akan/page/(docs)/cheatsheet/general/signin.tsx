@@ -342,8 +342,8 @@ export default page()
           ko: "계정을 옮기면 패스키가 삭제됩니다.",
         }),
         body: l.trans({
-          en: "When an administrator changes the address or phone number an account has, its passkeys go, since the account may be another person's now. The console says so first, and the address confirmed before gets a mail.",
-          ko: "관리자가 계정의 이메일이나 전화번호를 바꾸면 계정 주인이 달라질 수 있으므로 패스키를 모두 삭제합니다. 콘솔이 저장 전에 알려 주고, 이전에 인증된 이메일로도 메일을 보냅니다.",
+          en: "When an administrator changes the address or phone number an account has, its passkeys go. The console says so first, and the address confirmed before gets a mail. The member stays signed in, unless the administrator ticks “This account goes to another person”. The password stays either way, so set a new one for the new holder.",
+          ko: "관리자가 계정의 이메일이나 전화번호를 바꾸면 패스키를 모두 삭제합니다. 콘솔이 저장 전에 알려 주고, 이전에 인증된 이메일로도 메일을 보냅니다. 회원은 로그인된 채로 남으며, “이 계정을 다른 사람이 쓰게 됩니다”를 체크하면 모든 기기에서 로그아웃됩니다. 비밀번호는 어느 쪽이든 그대로이니 새로 쓸 사람을 위해 바꿔 주세요.",
         }),
       },
       {
