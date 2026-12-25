@@ -8,7 +8,7 @@ import { createTempApp, isolateEnv, tempRoots, writeText } from "../test/testHel
 import { ApplicationBuildRunner } from "./applicationBuildRunner";
 
 const track = tempRoots();
-isolateEnv(["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"]);
+isolateEnv({ AKAN_PUBLIC_REPO_NAME: "repo", AKAN_PUBLIC_SERVE_DOMAIN: "localhost", AKAN_PUBLIC_ENV: "local" });
 
 const react = { react: "19.9.0", "react-dom": "19.9.0", "react-server-dom-webpack": "19.9.0" };
 const exported = {
