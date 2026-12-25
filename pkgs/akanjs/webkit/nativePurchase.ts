@@ -107,7 +107,11 @@ export class NativePurchase {
       const type = this.typeOf(transaction.productId);
       await (type === "subscription" ? this.options.onSubscribe : this.options.onPay)?.(transaction, verified.body);
       const { iap } = await loadIap();
-      await iap.finish({ transactionId: transaction.id, consume: type === "consumable" });
+      //? Accepted and handed over, so a store that refuses this call is no error to the buyer: the server may have told
+      //? Google Play first, and what is still unfinished comes back at the next launch.
+      await iap
+        .finish({ transactionId: transaction.id, consume: type === "consumable" })
+        .catch(() => NativePurchase.#claimed.delete(transaction.id));
       return "finished";
     } catch (error) {
       NativePurchase.#claimed.delete(transaction.id);

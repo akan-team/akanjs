@@ -9,7 +9,7 @@
 ## Headings
 
 - In-App Purchase (#overview)
-- What The Store Signed (#check)
+- What The Store Says (#check)
 - Give It Out Once (#once)
 - Sell It In The App (#app)
 
@@ -17,20 +17,26 @@
 
 ### In-App Purchase
 
-`usePurchase` sells in the app, and your server decides whether a purchase counts: `StorePurchaseApi.verify` answers what the store signed, and a unique index gives it out once.
+`usePurchase` sells in the app, and your server decides whether a purchase counts: `StorePurchaseApi.verify` answers what the store says of it, and a unique index gives it out once.
 
-The example sells coins on iOS. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.
+The example sells coins on iOS and Android. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.
 
-### What The Store Signed
+### What The Store Says
 
-Name the bundle id your app is sold under in `env.server.*`. A receipt of another app is refused:
+Name your app as each store knows it in `env.server.*`, and leave out a store you do not sell in. A purchase made in another app is refused:
 
 **apps/myapp/env/env.server.debug.ts**
 
 ```ts
 export const env = {
   // ...the other settings
-  storePurchase: { apple: { bundleId: "com.myapp.app" } },
+  storePurchase: {
+    apple: { bundleId: "com.myapp.app" },
+    google: {
+      packageName: "com.myapp.app",
+      account: { client_email: "store@myapp.iam.gserviceaccount.com", private_key: "<from the JSON key file>" },
+    },
+  },
 };
 ```
 
@@ -52,25 +58,29 @@ Field
 
 - environment: `"production"`, or `"sandbox"` when nobody paid.
 
-Nothing is asked of Apple.
+Apple is not asked.
 
 The receipt carries Apple's signature and its certificates, and the check runs on your server. There is no key to keep.
 
+Google Play is asked every time.
+
+`account` is the JSON key file of a service account. Invite its address under Users and permissions in the Play Console, with "View financial data, orders, and cancellation survey responses" and "Manage orders and subscriptions".
+
+A store that does not answer is not a no.
+
+`util.error.storeUnreachable` leaves the purchase unfinished, and the app sends it again when it next opens. The log says why, such as a service account without the permission.
+
 Testers get real goods for nothing.
 
-Whoever has your TestFlight build buys free of charge on your real server, as often as they like. Their sale has `environment: "sandbox"`: leave it out of your revenue, and cap what it gives if the link is public. Do not refuse them all, because Apple's reviewers buy the same way.
+Whoever has your TestFlight build buys free of charge on your real server, as often as they like. Their sale has `environment: "sandbox"`: leave it out of your revenue, and cap what it gives if the link is public. Do not refuse them all: Apple's reviewers buy like that. On Google Play only the licence testers you name pay nothing.
 
 A later refund is not told yet.
 
-The app does not pass it on, so your server never hears of it and what was given stays. Look for refunds in App Store Connect, or take Apple's server notifications yourself.
+The app does not pass it on, so your server never hears of it and what was given stays. Look for refunds in App Store Connect and the Play Console, or take the stores' notifications yourself.
 
 Xcode's own store is refused.
 
 A StoreKit configuration file signs with a key of your Mac. Test with a sandbox account instead.
-
-Google Play is not checked yet.
-
-A receipt from Android is refused with `util.error.receiptStoreUnsupported`. Ask Google's Play Developer API yourself for those.
 
 ### Give It Out Once
 
@@ -155,13 +165,13 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
         await this.createPurchase({ user: userId, store, key, productId, quantity, environment });
         await this.walletService.addCoins(userId, coins * quantity);
       });
-      return true;
     } catch (error) {
       const owner = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.ownerOf(sale) : null;
       if (!owner) throw error;
       if (owner !== userId) throw new Err("purchase.error.otherAccount");
-      return true;
     }
+    await this.storePurchaseApi.finish(sale, { consume: true });
+    return true;
   }
 }
 ```
@@ -173,6 +183,14 @@ If the coins fail, the row is taken back too, and the app sends the receipt agai
 A second try is a yes.
 
 The phone may lose the first answer. The unique index refuses the second row, and the buyer still hears that all is well.
+
+Google Play is told last.
+
+`finish` says that the coins were given, and `consume` lets the pack be bought again. Google pays back what nobody told it about within three days. If the call fails, the phone tells Google itself, and a purchase still untold is sent again when the app next opens.
+
+Moving from another server?
+
+An old purchase still checks out. Write the keys you already gave coins for into the table first, or an old receipt gives them again.
 
 A sale without an account is accepted once.
 
@@ -240,7 +258,7 @@ interface BuyCoinsProps {
 }
 export const BuyCoins = ({ className, userId }: BuyCoinsProps) => {
   const { products, purchaseProduct } = usePurchase({
-    platform: "ios",
+    platform: "all",
     productInfo: [
       { id: "coins_100", type: "consumable" },
       { id: "coins_500", type: "consumable" },
@@ -276,9 +294,9 @@ Give nothing out in the app.
 
 The server did it in the same step. Use `onPay` to read the new balance.
 
-A renewal waits for the app.
+A renewal does not come by itself.
 
-Each renewal is a sale with its own `key`, sent when the app is next open. Unlock until `expiresAt`, with a day or two to spare.
+On iOS each renewal is a sale with its own `key`, sent when the app next opens. On Google Play the `key` stays, so call `verify` with it again once `expiresAt` has passed. Unlock a day or two longer than that.
 
 Related pages
 

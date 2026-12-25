@@ -37,5 +37,5 @@ The camera, contacts, location, push-notification and speech plugins in `plugin/
 | `mailer` | SMTP server: `address`, `auth`, `from`, and `port` (587 unless set), `secure` (`true` on 465), `requireTLS` (`false` only for a mail catcher on your machine) |
 | `message`, `pushNoti`, `discord` | SMS, push (FCM/APNs) and Discord webhook settings |
 | `githubAppInfo`, `ipfs` | GitHub App, IPFS gateway |
-| `storePurchase` | in-app purchases `StorePurchaseApi` checks: `apple.bundleId`, the app they are sold in |
+| `storePurchase` | in-app purchases `StorePurchaseApi` checks: `apple.bundleId`; `google.packageName` and `google.account`, the key file of a service account |
 | `hostname` | public host name; unset, derived from the app and environment |

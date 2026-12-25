@@ -4,15 +4,22 @@ import { adapt } from "akanjs/service";
 import { Err } from "../lib/dict";
 import type { ModulesOptions } from "../lib/option";
 import { AppleReceipt } from "./appleReceipt.helper";
+import { GooglePlay, type GooglePlayOptions } from "./googlePlay.helper";
+import { PreviewMode } from "./previewMode";
 
 export interface StorePurchaseOptions {
   /** The bundle id the app is sold under. Apple signs what it sold, so no secret goes here. */
   apple?: { bundleId: string };
+  /** Google Play is asked about each purchase, as the app's own service account. */
+  google?: GooglePlayOptions;
 }
 
 export interface StoreSale {
-  store: "apple";
-  /** The store's own id of this purchase: under a unique index it is given out once. */
+  store: "apple" | "google";
+  /**
+   * The store's own id of this purchase: under a unique index it is given out once. Google Play's is the purchase token,
+   * which a subscription keeps when it renews.
+   */
   key: string;
   /** The `key` of a subscription's first sale, which all its renewals repeat; its own `key` for any other sale. */
   originalKey: string;
@@ -24,19 +31,52 @@ export interface StoreSale {
   state: "purchased" | "expired" | "revoked";
   purchasedAt: Dayjs;
   expiresAt: Dayjs | null;
-  /** `sandbox` is TestFlight, a test account or Apple's reviewer: nobody paid. */
+  /** `sandbox` is TestFlight, a test account or a store's reviewer: nobody paid. */
   environment: "production" | "sandbox";
 }
 
 export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
   apple: env((options: ModulesOptions) => options.storePurchase?.apple),
+  google: env((options: ModulesOptions) => options.storePurchase?.google),
 })) {
+  #googlePlay?: GooglePlay;
+
   /** What the store says of the `platform` and `receipt` that `usePurchase` hands to `verify`. */
   async verify({ platform, receipt }: { platform: string; receipt: string }): Promise<StoreSale> {
-    if (platform !== "apple") throw new Err("util.error.receiptStoreUnsupported", { store: platform });
+    if (platform === "apple") return await this.#verifyApple(receipt);
+    if (platform === "google") return await this.#verifyGoogle(receipt);
+    throw new Err("util.error.receiptStoreUnsupported", { store: platform });
+  }
+
+  /**
+   * Tells the store that a sale was given out: call it once the sale is stored, with `consume` for what can be bought
+   * again. Google Play pays back what nobody told it about within three days. `false` when it could not be told; the phone
+   * tells it too, and an untold purchase is sent again when the app next opens. Apple is told by the phone alone.
+   */
+  async finish(
+    sale: Pick<StoreSale, "store" | "key" | "productId" | "expiresAt">,
+    { consume = false }: { consume?: boolean } = {},
+  ): Promise<boolean> {
+    if (sale.store === "apple") return true;
+    const googlePlay = this.#requireGoogle();
+    if (PreviewMode.isOn()) {
+      this.logger.info(`Google Play is not told of a sale of ${sale.productId} in a preview`);
+      return false;
+    }
+    try {
+      await googlePlay.finish(sale, consume);
+      return true;
+    } catch (error) {
+      this.logger.error(`Google Play was not told of a sale of ${sale.productId}: ${StorePurchaseApi.#whyOf(error)}`);
+      return false;
+    }
+  }
+
+  async #verifyApple(receipt: string): Promise<StoreSale> {
     const { bundleId } = this.#requireApple();
-    const transaction = await AppleReceipt.read(receipt).catch((error: unknown) => this.#refuse(String(error)));
-    if (transaction.bundleId !== bundleId) return this.#refuse(`it was bought in ${transaction.bundleId}`);
+    const refuse = (why: string) => this.#refuse("An App Store receipt", why);
+    const transaction = await AppleReceipt.read(receipt).catch((error: unknown) => refuse(String(error)));
+    if (transaction.bundleId !== bundleId) return refuse(`it was bought in ${transaction.bundleId}`);
     const { transactionId, productId, quantity = 1, purchaseDate, expiresDate } = transaction;
     const isPaidBack = !!transaction.revocationDate || !!transaction.isUpgraded;
     return {
@@ -52,6 +92,35 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
       environment: transaction.environment === "Production" ? "production" : "sandbox",
     };
   }
+
+  async #verifyGoogle(receipt: string): Promise<StoreSale> {
+    const googlePlay = this.#requireGoogle();
+    const refuse = (why: string) => this.#refuse("A Google Play purchase", why);
+    //? Either would name another address: a URL drops a path segment of one dot, and climbs at two.
+    if (/^\.{0,2}$/.test(receipt)) return refuse("it is not a purchase token");
+    const { body, refusal } = await googlePlay.read(receipt).catch((error: unknown) => {
+      this.logger.error(`A Google Play purchase could not be checked: ${StorePurchaseApi.#whyOf(error)}`);
+      throw error;
+    });
+    if (!body) return refuse(refusal);
+    const { productIds, quantity, accountId, state, purchasedAt, expiresAt, isTest } = body;
+    const [productId] = productIds;
+    if (!productId || productIds.length > 1) return refuse(`it holds ${productIds.length} products`);
+    if (!purchasedAt) return refuse("nobody has paid for it");
+    return {
+      store: "google",
+      key: receipt,
+      originalKey: receipt,
+      productId,
+      quantity,
+      accountId,
+      state,
+      purchasedAt: dayjs(purchasedAt),
+      expiresAt: expiresAt ? dayjs(expiresAt) : null,
+      environment: isTest ? "sandbox" : "production",
+    };
+  }
+
   #requireApple() {
     if (!this.apple)
       throw new Err("util.error.adaptorNotConfigured", {
@@ -60,8 +129,22 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
       });
     return this.apple;
   }
-  #refuse(why: string): never {
-    this.logger.warn(`An App Store receipt was refused: ${why}`);
+
+  #requireGoogle() {
+    if (!this.google)
+      throw new Err("util.error.adaptorNotConfigured", {
+        adaptor: "StorePurchaseApi",
+        option: "storePurchase.google",
+      });
+    return (this.#googlePlay ??= new GooglePlay(this.google));
+  }
+
+  #refuse(what: string, why: string): never {
+    this.logger.warn(`${what} was refused: ${why}`);
     throw new Err("util.error.receiptInvalid");
+  }
+
+  static #whyOf(error: unknown) {
+    return String(error instanceof Error ? (error.cause ?? error.message) : error);
   }
 }

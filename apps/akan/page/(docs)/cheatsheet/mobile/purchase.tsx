@@ -14,8 +14,8 @@ export default page()
     const title = lang === "ko" ? "Native: 인앱 구매 | Akan.js" : "Native: In-App Purchase | Akan.js";
     const description =
       lang === "ko"
-        ? "앱 안에서 상품을 팔고, 서버에서 Apple의 서명을 확인하고, 구매마다 한 번만 지급하기."
-        : "Sell a product in the app, check Apple's signature on your server, and give each purchase out once.";
+        ? "앱 안에서 상품을 팔고, 서버에서 스토어에 확인하고, 구매마다 한 번만 지급하기."
+        : "Sell a product in the app, check it with the store on your server, and give each purchase out once.";
     return (
       <>
         <title>{title}</title>
@@ -92,10 +92,27 @@ export default page()
 
     const checkNotes: Note[] = [
       {
-        lead: l.trans({ en: "Nothing is asked of Apple.", ko: "Apple에 묻지 않습니다." }),
+        lead: l.trans({ en: "Apple is not asked.", ko: "Apple에는 묻지 않습니다." }),
         body: l.trans({
           en: "The receipt carries Apple's signature and its certificates, and the check runs on your server. There is no key to keep.",
           ko: "영수증에 Apple의 서명과 인증서가 들어 있어서 서버 안에서 확인이 끝납니다. 보관할 키도 없습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Google Play is asked every time.", ko: "Google Play에는 매번 묻습니다." }),
+        body: l.trans({
+          en: '`account` is the JSON key file of a service account. Invite its address under Users and permissions in the Play Console, with "View financial data, orders, and cancellation survey responses" and "Manage orders and subscriptions".',
+          ko: '`account`는 서비스 계정의 JSON 키 파일입니다. Play Console의 사용자 및 권한에서 그 주소를 초대하고 "View financial data, orders, and cancellation survey responses"와 "Manage orders and subscriptions" 권한을 주세요.',
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "A store that does not answer is not a no.",
+          ko: "스토어가 응답하지 않는 것은 거절이 아닙니다.",
+        }),
+        body: l.trans({
+          en: "`util.error.storeUnreachable` leaves the purchase unfinished, and the app sends it again when it next opens. The log says why, such as a service account without the permission.",
+          ko: "`util.error.storeUnreachable`이면 구매는 끝나지 않은 채로 남고, 앱이 다음에 열릴 때 다시 보냅니다. 권한 없는 서비스 계정 같은 원인은 로그에 남습니다.",
         }),
       },
       {
@@ -104,15 +121,15 @@ export default page()
           ko: "테스터는 돈을 내지 않고 실제 상품을 받습니다.",
         }),
         body: l.trans({
-          en: 'Whoever has your TestFlight build buys free of charge on your real server, as often as they like. Their sale has `environment: "sandbox"`: leave it out of your revenue, and cap what it gives if the link is public. Do not refuse them all, because Apple\'s reviewers buy the same way.',
-          ko: 'TestFlight 빌드를 받은 사람은 실제 서버에서 돈을 내지 않고 몇 번이든 살 수 있습니다. 이런 판매는 `environment`가 `"sandbox"`입니다. 매출에서 빼고, 공개 링크라면 지급량을 제한하세요. Apple 심사자도 이렇게 사므로 모두 거절하면 안 됩니다.',
+          en: 'Whoever has your TestFlight build buys free of charge on your real server, as often as they like. Their sale has `environment: "sandbox"`: leave it out of your revenue, and cap what it gives if the link is public. Do not refuse them all: Apple\'s reviewers buy like that. On Google Play only the licence testers you name pay nothing.',
+          ko: 'TestFlight 빌드를 받은 사람은 실제 서버에서 돈을 내지 않고 몇 번이든 살 수 있습니다. 이런 판매는 `environment`가 `"sandbox"`입니다. 매출에서 빼고, 공개 링크라면 지급량을 제한하세요. Apple 심사자도 이렇게 사므로 모두 거절하면 안 됩니다. Google Play에서는 직접 지정한 라이선스 테스터만 돈을 내지 않습니다.',
         }),
       },
       {
         lead: l.trans({ en: "A later refund is not told yet.", ko: "나중에 환불되어도 아직 알 수 없습니다." }),
         body: l.trans({
-          en: "The app does not pass it on, so your server never hears of it and what was given stays. Look for refunds in App Store Connect, or take Apple's server notifications yourself.",
-          ko: "앱이 환불을 전하지 않으므로 서버는 알지 못하고, 지급한 것은 그대로 남습니다. App Store Connect에서 환불을 확인하거나 Apple의 서버 알림을 직접 받으세요.",
+          en: "The app does not pass it on, so your server never hears of it and what was given stays. Look for refunds in App Store Connect and the Play Console, or take the stores' notifications yourself.",
+          ko: "앱이 환불을 전하지 않으므로 서버는 알지 못하고, 지급한 것은 그대로 남습니다. App Store Connect와 Play Console에서 환불을 확인하거나 스토어의 알림을 직접 받으세요.",
         }),
       },
       {
@@ -120,13 +137,6 @@ export default page()
         body: l.trans({
           en: "A StoreKit configuration file signs with a key of your Mac. Test with a sandbox account instead.",
           ko: "StoreKit configuration 파일은 내 Mac의 키로 서명합니다. 대신 샌드박스 계정으로 테스트하세요.",
-        }),
-      },
-      {
-        lead: l.trans({ en: "Google Play is not checked yet.", ko: "Google Play는 아직 확인하지 않습니다." }),
-        body: l.trans({
-          en: "A receipt from Android is refused with `util.error.receiptStoreUnsupported`. Ask Google's Play Developer API yourself for those.",
-          ko: "Android 영수증은 `util.error.receiptStoreUnsupported`로 거절합니다. 직접 Google의 Play Developer API에 물어야 합니다.",
         }),
       },
     ];
@@ -144,6 +154,20 @@ export default page()
         body: l.trans({
           en: "The phone may lose the first answer. The unique index refuses the second row, and the buyer still hears that all is well.",
           ko: "휴대폰이 첫 응답을 못 받을 수 있습니다. 유니크 인덱스가 두 번째 행을 막고, 구매자에게는 성공으로 답합니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Google Play is told last.", ko: "Google Play에는 마지막에 알립니다." }),
+        body: l.trans({
+          en: "`finish` says that the coins were given, and `consume` lets the pack be bought again. Google pays back what nobody told it about within three days. If the call fails, the phone tells Google itself, and a purchase still untold is sent again when the app next opens.",
+          ko: "`finish`는 코인을 지급했다고 알리고, `consume`은 같은 상품을 다시 살 수 있게 합니다. 사흘 안에 아무도 알리지 않은 구매는 Google이 환불합니다. 호출이 실패하면 휴대폰이 직접 알리고, 그래도 남은 구매는 앱을 다시 열 때 다시 옵니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Moving from another server?", ko: "다른 서버에서 옮겨 오나요?" }),
+        body: l.trans({
+          en: "An old purchase still checks out. Write the keys you already gave coins for into the table first, or an old receipt gives them again.",
+          ko: "예전 구매도 여전히 확인됩니다. 이미 지급한 `key`를 먼저 테이블에 넣어 두세요. 그러지 않으면 옛 영수증으로 코인을 또 받습니다.",
         }),
       },
       {
@@ -188,10 +212,10 @@ export default page()
         }),
       },
       {
-        lead: l.trans({ en: "A renewal waits for the app.", ko: "구독 갱신은 앱을 열어야 옵니다." }),
+        lead: l.trans({ en: "A renewal does not come by itself.", ko: "구독 갱신은 저절로 오지 않습니다." }),
         body: l.trans({
-          en: "Each renewal is a sale with its own `key`, sent when the app is next open. Unlock until `expiresAt`, with a day or two to spare.",
-          ko: "갱신마다 `key`가 다른 판매이고, 앱을 다시 열 때 옵니다. `expiresAt`보다 하루이틀 여유를 두고 열어 두세요.",
+          en: "On iOS each renewal is a sale with its own `key`, sent when the app next opens. On Google Play the `key` stays, so call `verify` with it again once `expiresAt` has passed. Unlock a day or two longer than that.",
+          ko: "iOS에서는 갱신마다 `key`가 다른 판매이고, 앱을 다시 열 때 옵니다. Google Play에서는 `key`가 그대로이니 `expiresAt`이 지나면 그 값으로 `verify`를 다시 부르세요. 하루이틀 여유를 두고 열어 두면 됩니다.",
         }),
       },
     ];
@@ -204,16 +228,16 @@ export default page()
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "`usePurchase` sells in the app, and your server decides whether a purchase counts: `StorePurchaseApi.verify` answers what the store signed, and a unique index gives it out once.",
-                  ko: "`usePurchase`가 앱에서 팔고, 구매를 인정할지는 서버가 정합니다. `StorePurchaseApi.verify`가 스토어가 서명한 내용을 알려 주고, 유니크 인덱스가 한 번만 지급하게 합니다.",
+                  en: "`usePurchase` sells in the app, and your server decides whether a purchase counts: `StorePurchaseApi.verify` answers what the store says of it, and a unique index gives it out once.",
+                  ko: "`usePurchase`가 앱에서 팔고, 구매를 인정할지는 서버가 정합니다. `StorePurchaseApi.verify`가 스토어가 확인한 내용을 알려 주고, 유니크 인덱스가 한 번만 지급하게 합니다.",
                 })}
               </Docs.CodeText>
             </div>
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "The example sells coins on iOS. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.",
-                  ko: "예제는 iOS에서 코인을 팝니다. service에 `addCoins(userId, count)`가 있고, `inc`로 한 번에 더하는 `wallet` 모듈이 있다고 가정합니다.",
+                  en: "The example sells coins on iOS and Android. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.",
+                  ko: "예제는 iOS와 Android에서 코인을 팝니다. service에 `addCoins(userId, count)`가 있고, `inc`로 한 번에 더하는 `wallet` 모듈이 있다고 가정합니다.",
                 })}
               </Docs.CodeText>
             </div>
@@ -221,14 +245,14 @@ export default page()
         </Scroll.Slide>
         <Divider />
 
-        <Scroll.Slide id="check" title={l.trans({ en: "What The Store Signed", ko: "스토어가 서명한 내용" })}>
-          <Docs.Title>{l.trans({ en: "What The Store Signed", ko: "스토어가 서명한 내용" })}</Docs.Title>
+        <Scroll.Slide id="check" title={l.trans({ en: "What The Store Says", ko: "스토어가 확인해 주는 내용" })}>
+          <Docs.Title>{l.trans({ en: "What The Store Says", ko: "스토어가 확인해 주는 내용" })}</Docs.Title>
           <Docs.Description>
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Name the bundle id your app is sold under in `env.server.*`. A receipt of another app is refused:",
-                  ko: "앱이 팔리는 bundle id를 `env.server.*`에 적습니다. 다른 앱의 영수증은 거절합니다:",
+                  en: "Name your app as each store knows it in `env.server.*`, and leave out a store you do not sell in. A purchase made in another app is refused:",
+                  ko: "각 스토어에 등록된 앱 이름을 `env.server.*`에 적고, 팔지 않는 스토어는 뺍니다. 다른 앱에서 산 구매는 거절합니다:",
                 })}
               </Docs.CodeText>
             </div>
@@ -238,7 +262,13 @@ export default page()
             title="apps/myapp/env/env.server.debug.ts"
             code={`export const env = {
   // ...the other settings
-  storePurchase: { apple: { bundleId: "com.myapp.app" } },
+  storePurchase: {
+    apple: { bundleId: "com.myapp.app" },
+    google: {
+      packageName: "com.myapp.app",
+      account: { client_email: "store@myapp.iam.gserviceaccount.com", private_key: "<from the JSON key file>" },
+    },
+  },
 };`}
           />
           <Docs.Description>
@@ -353,13 +383,13 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
         await this.createPurchase({ user: userId, store, key, productId, quantity, environment });
         await this.walletService.addCoins(userId, coins * quantity);
       });
-      return true;
     } catch (error) {
       const owner = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.ownerOf(sale) : null;
       if (!owner) throw error;
       if (owner !== userId) throw new Err("purchase.error.otherAccount");
-      return true;
     }
+    await this.storePurchaseApi.finish(sale, { consume: true }); // [!code highlight]
+    return true;
   }
 }`}
           />
@@ -431,7 +461,7 @@ interface BuyCoinsProps {
 }
 export const BuyCoins = ({ className, userId }: BuyCoinsProps) => {
   const { products, purchaseProduct } = usePurchase({
-    platform: "ios",
+    platform: "all",
     productInfo: [
       { id: "coins_100", type: "consumable" },
       { id: "coins_500", type: "consumable" },

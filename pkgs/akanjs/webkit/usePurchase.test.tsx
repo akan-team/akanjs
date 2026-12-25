@@ -3,6 +3,7 @@ import { AkanNativeError } from "@akanjs/native/core";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import type { IapProduct, IapPurchaseArgs, IapTransaction } from "@akanjs/native/plugins/iap";
 
+import { until } from "../test/until";
 import { fakeReact, hooks } from "./hookHarness.fixture";
 
 const product: IapProduct = {
@@ -31,6 +32,7 @@ const state = {
   finished: [] as string[],
   unfinished: [] as IapTransaction[],
   purchase: null as AkanNativeError | IapTransaction | null,
+  finish: null as AkanNativeError | null,
 };
 let host: MockHost | null = null;
 const originalFetch = globalThis.fetch;
@@ -77,6 +79,7 @@ const installShell = (platform: "ios" | "android" = "ios") => {
             return { status: "purchased", transaction: state.purchase };
           },
           finish: ({ transactionId }: { transactionId: string }) => {
+            if (state.finish) throw state.finish;
             state.finished.push(transactionId);
           },
         },
@@ -109,7 +112,7 @@ const closeShell = () => {
 afterEach(() => {
   closeShell();
   globalThis.fetch = originalFetch;
-  Object.assign(state, { calls: [], sent: [], accounts: [], finished: [], unfinished: [], purchase: null });
+  Object.assign(state, { calls: [], sent: [], accounts: [], finished: [], unfinished: [], purchase: null, finish: null });
 });
 
 describe("usePurchase", () => {
@@ -162,6 +165,22 @@ describe("usePurchase", () => {
       { productId: "pro_yearly", offerToken: "offer-2", replaces },
     ]);
     expect(state.finished).toEqual(["with-an-offer", "new-plan"]);
+  });
+
+  test("a purchase the server finished first is purchased all the same, and one left unfinished can come back", async () => {
+    const shell = installShell("android");
+    const purchase = await hookOf();
+    await until(() => state.calls.includes("getUnfinished"));
+
+    state.purchase = purchaseOf("consumed-by-the-server");
+    state.finish = new AkanNativeError("INVALID_ARGS", "Google Play billing ITEM_NOT_OWNED (8)");
+    expect(await purchase.purchaseProduct(product)).toBe("purchased");
+    expect(state.finished).toEqual([]);
+
+    state.finish = null;
+    shell.emit("iap", "transaction", purchaseOf("consumed-by-the-server"));
+    await until(() => state.finished.length > 0);
+    expect(state.finished).toEqual(["consumed-by-the-server"]);
   });
 
   test("the purchase carries whose it is: as a UUID to the App Store, as it is to Google Play", async () => {
