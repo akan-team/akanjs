@@ -45,7 +45,6 @@ export class PostgresFailure {
   static readonly #unwritable = new Set(["53100", "58030", "25006"]);
   //* lock_not_available: a `lock_timeout` the connection URL sets.
   static readonly #lockTimeout = "55P03";
-
   //* deadlock_detected.
   static readonly #deadlock = "40P01";
   //* query_canceled.
@@ -70,6 +69,11 @@ export class PostgresFailure {
   /** The connection that carried the statement is over, and with it any transaction open on it. */
   static isCut(error: unknown) {
     return PostgresFailure.#cut.has(PostgresFailure.#codeOf(error));
+  }
+
+  /** Two waited for each other and Postgres ended this one, so that the other goes on. */
+  static isDeadlock(error: unknown) {
+    return PostgresFailure.#codeOf(error) === PostgresFailure.#deadlock;
   }
 
   /** The pool threw the connection away. */
@@ -101,11 +105,6 @@ export class PostgresFailure {
   static unwritable(cause: unknown) {
     const text = "The database saves nothing at the moment, so nothing was written";
     return new DatabaseUnavailableError("databaseUnwritable", text, { cause, seconds: 5 });
-  }
-
-  /** Postgres ended the statement as one of several that waited for each other. */
-  static isDeadlock(error: unknown) {
-    return PostgresFailure.#codeOf(error) === PostgresFailure.#deadlock;
   }
 
   static isCanceled(error: unknown) {

@@ -205,6 +205,7 @@ export interface DocumentIndexDescriptor {
     fields: Record<string, "text" | -1 | 1 | boolean>;
     unique?: boolean;
     where?: DocumentQuery;
+    directed?: true;
 }
 
 export type DocumentOperatorNode = Extract<DocumentQueryNode, {
@@ -289,7 +290,7 @@ export declare class DocumentSchema<Doc = unknown> {
     post<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePre<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePost<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
-    index(fields: DocumentIndexDescriptor["fields"], options?: Omit<DocumentIndexDescriptor, "fields">): this;
+    index(fields: DocumentIndexDescriptor["fields"], options?: Omit<DocumentIndexDescriptor, "directed" | "fields">): this;
     createIndex(name: string): DocumentIndexBuilder<this>;
 }
 

@@ -143,7 +143,7 @@ export class SqliteDialect implements SqlDialect {
     return name;
   }
   createIndex({ name, table, unique, columns, where }: CreateIndexProps) {
-    return `CREATE ${unique ? "UNIQUE " : ""}INDEX IF NOT EXISTS ${quoteIdent(name)} ON ${quoteIdent(table)} (${columns.map(({ expr }) => expr).join(", ")})${where ? ` WHERE ${where}` : ""}`;
+    return `CREATE ${unique ? "UNIQUE " : ""}INDEX IF NOT EXISTS ${quoteIdent(name)} ON ${quoteIdent(table)} (${columns.map(({ expr, descending }) => `${expr}${descending ? " DESC" : ""}`).join(", ")})${where ? ` WHERE ${where}` : ""}`;
   }
   // An index SQLite makes for a UNIQUE or PRIMARY KEY constraint has no `sql`.
   indexesOf(table: string): SqlFrag {

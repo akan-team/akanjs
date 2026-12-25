@@ -11,6 +11,8 @@ export interface DocumentIndexDescriptor {
   fields: Record<string, 1 | -1 | "text" | boolean>;
   unique?: boolean;
   where?: DocumentQuery;
+  // Set where a declared sort mixes directions: the index is written in those of `fields`, any other ascending.
+  directed?: true;
 }
 
 export interface DocumentIndexBuilder<Schema> {
@@ -68,7 +70,7 @@ export class DocumentSchema<Doc = unknown> {
     return this;
   }
 
-  index(fields: DocumentIndexDescriptor["fields"], options: Omit<DocumentIndexDescriptor, "fields"> = {}) {
+  index(fields: DocumentIndexDescriptor["fields"], options: Omit<DocumentIndexDescriptor, "fields" | "directed"> = {}) {
     this.indexes.push({ ...options, fields });
     return this;
   }

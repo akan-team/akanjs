@@ -115,6 +115,86 @@ for (const way of ["postgres", "pooler"] as const)
         expect(PostgresIndexLock.times.look * 4).toBeLessThan(Number(row?.ms));
       });
 
+      const replacing = () => {
+        const declared = [`${table}_by_id`, `${table}_by_title`];
+        const built: string[] = [];
+        const replaceAll = async (database: PostgresDatabase, hash: string) => {
+          for (const name of declared)
+            await database.buildIndexConcurrently({
+              name,
+              next: `${name}_next`,
+              create: (index) => {
+                built.push(name);
+                return `CREATE INDEX CONCURRENTLY "${index}" ON "${table}" ("title", "id")`;
+              },
+              replace: true,
+              table,
+              declared,
+              record: { key: `index:${table}:${name}`, hash },
+            });
+        };
+        return { declared, built, replaceAll };
+      };
+
+      test("is replaced by one of them, though the table has another to replace", async () => {
+        const { declared, built, replaceAll } = replacing();
+        let isBuilding = true;
+        const writers = [0, 100].map(async (ms) => {
+          await Bun.sleep(ms);
+          while (isBuilding)
+            await first.transaction(async () => {
+              await first.getConnection().execute(`UPDATE "${table}" SET "title" = "title" WHERE false`);
+              await Bun.sleep(200);
+            });
+        });
+        const ended = await Promise.allSettled(
+          [first, second].map(async (database) => await replaceAll(database, "new")),
+        );
+        isBuilding = false;
+        await Promise.all(writers);
+        expect(ended.filter(({ status }) => status === "rejected")).toEqual([]);
+        expect(built).toEqual(declared);
+        for (const name of declared) expect(await first.getMeta(`index:${table}:${name}`)).toBe("new");
+        await replaceAll(first, "newer");
+        expect(built).toEqual([...declared, ...declared]);
+      }, 30_000);
+
+      test("gives way to a server of 4.0.0 that waits for one of the table's indexes, and builds them all once more", async () => {
+        const { declared, built, replaceAll } = replacing();
+        const earlier = postgres(through, { max: 1, prepare: false });
+        let ends: Promise<unknown>[] = [];
+        await holdingBack(async () => {
+          ends = [replaceAll(second, "again")];
+          await Bun.sleep(300);
+          ends.push(
+            earlier.begin(async (session) => {
+              //? It looks for a deadlock once, before the build waits for it, so that Postgres does not end this one.
+              if (way === "postgres") await session.unsafe(`SET LOCAL deadlock_timeout = '10ms'`);
+              await session.unsafe(`SELECT pg_advisory_lock(${lockOf(declared[1] as string)})`);
+              await session.unsafe(`SELECT pg_advisory_unlock(${lockOf(declared[1] as string)})`);
+            }),
+          );
+          await Bun.sleep(300);
+        });
+        await Promise.all(ends);
+        await earlier.end();
+        expect(built).toEqual([declared[0] as string, ...declared]);
+      }, 30_000);
+
+      test("waits for a server of 4.0.0, which locks only the one of the table's indexes it builds", async () => {
+        const { declared, built, replaceAll } = replacing();
+        let replaced: Promise<void> | undefined;
+        await first.transaction(async () => {
+          const lock = `hashtext(current_schema() || 'akan:index:${declared[1]}')`;
+          await first.getConnection().execute(`SELECT pg_advisory_xact_lock(${lock})`);
+          replaced = Bun.sleep(0).then(async () => await replaceAll(second, "newest"));
+          await Bun.sleep(300);
+          expect(built).toEqual([]);
+        });
+        await replaced;
+        expect(built).toEqual(declared);
+      });
+
       test("gives way to a server of 4.0.0, whose wait for the lock is what the build waits for", async () => {
         const name = `${table}_beside`;
         const { built, build } = building(name, { replace: true });
