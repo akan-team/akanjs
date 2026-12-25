@@ -7,7 +7,6 @@ import {
   ENDPOINT_META,
   type EnumInstance,
   getNonArrayModel,
-  isEnum,
   type PromiseOrObject,
 } from "akanjs/base";
 import { trimSlashes } from "akanjs/common";
@@ -24,6 +23,7 @@ import type {
   UploadableClientArg,
 } from "akanjs/constant";
 import type { ServiceModel } from "akanjs/service";
+import { isEnumRef } from "../constant/refKind";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { type InternalArgCls, Ws } from "./internalArg";
@@ -123,14 +123,13 @@ export class EndpointInfo<
         "invalidArgOption",
         `"${name}": maxItems is a positive number of items, for a list argument such as [ID]`,
       );
-    const isArgEnum = isEnum(singleArg);
-    const argRef = isArgEnum ? (singleArg as EnumInstance).type : singleArg;
+    const enumRef = isEnumRef(singleArg) ? singleArg : undefined;
     return {
       type,
       name,
-      argRef: argRef as ConstantFieldType,
+      argRef: enumRef ? enumRef.type : (singleArg as ConstantFieldType),
       arrDepth,
-      enum: isArgEnum ? (singleArg as EnumInstance) : undefined,
+      enum: enumRef,
       option,
     };
   }
@@ -139,12 +138,11 @@ export class EndpointInfo<
     Nullable extends boolean = false,
   >(modelRef: Returns, signalOption: SignalOption<Returns, Nullable> = {}): ReturnInfo<Returns, Nullable> {
     const [singleReturn, arrDepth] = getNonArrayModel(modelRef as Cls);
-    const isReturnEnum = isEnum(singleReturn);
-    const returnRef = isReturnEnum ? (singleReturn as EnumInstance).type : singleReturn;
+    const enumRef = isEnumRef(singleReturn) ? singleReturn : undefined;
     return {
-      returnRef: returnRef as Returns,
+      returnRef: (enumRef ? enumRef.type : singleReturn) as Returns,
       arrDepth,
-      enum: isReturnEnum ? (singleReturn as EnumInstance) : undefined,
+      enum: enumRef,
       nullable: (signalOption.nullable ?? false) as Nullable,
     };
   }

@@ -1,5 +1,6 @@
-import { type EnumInstance, isEnum, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { PrimitiveRegistry } from "akanjs/base";
 import { deserialize, type FieldToValue, type ParamFieldType } from "akanjs/constant";
+import { isEnumRef, isScalarRef } from "../../constant/refKind";
 import { MigrationError } from "./migrationError";
 import { MigrationScriptError } from "./migrationScriptError";
 
@@ -106,21 +107,20 @@ export class MigrationParams {
   }
 
   static #deserialize(info: MigrationParamInfo, value: unknown) {
-    const enumRef = isEnum(info.type) ? (info.type as EnumInstance) : undefined;
-    const scalar = (enumRef ? enumRef.type : info.type) as typeof PrimitiveScalar;
-    return deserialize(scalar, 0, value, { key: info.name, enum: enumRef });
+    const { type } = info;
+    return isEnumRef(type)
+      ? deserialize(type.type, 0, value, { key: info.name, enum: type })
+      : deserialize(type, 0, value, { key: info.name });
   }
 
   static #choices(info: MigrationParamInfo): readonly (string | number)[] | undefined {
-    if (isEnum(info.type)) return (info.type as EnumInstance).values;
+    if (isEnumRef(info.type)) return info.type.values;
     return info.enum;
   }
 
   static #typeName(info: MigrationParamInfo) {
     const choices = MigrationParams.#choices(info);
     if (choices) return `one of ${choices.join(", ")}`;
-    return PrimitiveRegistry.has(info.type)
-      ? PrimitiveRegistry.getName(info.type as typeof PrimitiveScalar)
-      : "a value";
+    return isScalarRef(info.type) ? PrimitiveRegistry.getName(info.type) : "a value";
   }
 }

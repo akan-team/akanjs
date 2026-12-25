@@ -1,6 +1,7 @@
-import { AkanError, type Cls, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { AkanError, type Cls, PrimitiveRegistry } from "akanjs/base";
 import { isMcpDescribableArg } from "akanjs/common";
 import { InputParser, InvalidInputError, serialize } from "akanjs/constant";
+import { isScalarRef } from "../../constant/refKind";
 import { ArgItems } from "../../signal/argItems";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import { HttpExecutionContext } from "../../signal/httpExecutionContext";
@@ -71,9 +72,7 @@ export class McpExecutionContext extends HttpExecutionContext {
 
   // The same rule `McpDocument` builds `properties` from, so what is refused is exactly what was not published.
   static #describable(arg: McpArg) {
-    const refName = PrimitiveRegistry.has(arg.argRef)
-      ? PrimitiveRegistry.getName(arg.argRef as typeof PrimitiveScalar)
-      : "";
+    const refName = isScalarRef(arg.argRef) ? PrimitiveRegistry.getName(arg.argRef) : "";
     return isMcpDescribableArg({ refName });
   }
 
@@ -84,9 +83,7 @@ export class McpExecutionContext extends HttpExecutionContext {
   static #argumentMessage(arg: McpArg, value: unknown) {
     if (value === null) return `Missing required argument "${arg.name}".`;
     if (arg.enum) return `Invalid argument "${arg.name}": expected one of ${arg.enum.values.join(", ")}.`;
-    const primitive = PrimitiveRegistry.has(arg.argRef)
-      ? PrimitiveRegistry.getName(arg.argRef as typeof PrimitiveScalar)
-      : undefined;
+    const primitive = isScalarRef(arg.argRef) ? PrimitiveRegistry.getName(arg.argRef) : undefined;
     const expected = primitive ? `${primitive}${"[]".repeat(arg.arrDepth)}` : undefined;
     return `Invalid argument "${arg.name}"${expected ? `: expected ${expected}` : ""}.`;
   }

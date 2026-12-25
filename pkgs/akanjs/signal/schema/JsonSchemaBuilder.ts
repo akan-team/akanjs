@@ -1,4 +1,4 @@
-import { type Cls, getNonArrayModel, ID, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { type Cls, getNonArrayModel, ID, PrimitiveRegistry } from "akanjs/base";
 import {
   type ConstantCls,
   ConstantRegistry,
@@ -8,6 +8,7 @@ import {
   type FieldPlanEntry,
   fieldValueSchema,
 } from "akanjs/constant";
+import { isScalarRef } from "../../constant/refKind";
 import type { SerializedArg, SerializedReturns } from "../types";
 
 export type JsonSchema = Record<string, unknown>;
@@ -164,8 +165,8 @@ export class JsonSchemaBuilder {
   }
 
   #modelRef(modelRef: Cls, { relations = "inline", idPattern = true }: JsonSchemaModelOptions = {}): JsonSchema {
-    if (PrimitiveRegistry.has(modelRef))
-      return JsonSchemaBuilder.primitive(PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar), {
+    if (isScalarRef(modelRef))
+      return JsonSchemaBuilder.primitive(PrimitiveRegistry.getName(modelRef), {
         idPattern,
         face: this.#face,
       });

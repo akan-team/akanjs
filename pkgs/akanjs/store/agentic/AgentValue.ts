@@ -11,6 +11,7 @@ import {
   type UnCls,
 } from "akanjs/base";
 import { agentRead, type ConstantModelRef, mask, maskFieldsOf } from "akanjs/constant";
+import { isScalarRef } from "../../constant/refKind";
 import { AgentToolError } from "./agentToolError";
 
 // eslint-disable-next-line typescript/no-explicit-any -- enum values are arbitrary string/number literal unions.
@@ -76,8 +77,8 @@ export class AgentValue {
   static #kindOf(type: AgentSingleType): ValueKind {
     if (isEnum(type)) return "enum";
     if (PrimitiveRegistry.agentOf(type)) return "agent";
-    if (PrimitiveRegistry.has(type)) {
-      const refName = PrimitiveRegistry.getName(type as typeof PrimitiveScalar);
+    if (isScalarRef(type)) {
+      const refName = PrimitiveRegistry.getName(type);
       switch (refName) {
         case "Any":
           return "any";

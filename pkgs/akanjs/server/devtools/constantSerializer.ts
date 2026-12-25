@@ -1,13 +1,7 @@
-import {
-  type Cls,
-  type EnumInstance,
-  getNonArrayModel,
-  isEnum,
-  PrimitiveRegistry,
-  type PrimitiveScalar,
-} from "akanjs/base";
+import { type Cls, type EnumInstance, getNonArrayModel, PrimitiveRegistry } from "akanjs/base";
 import { type ConstantCls, ConstantRegistry, type ConstantType, FieldPlan, type FieldPlanEntry } from "akanjs/constant";
 import { DatabaseRegistry, type FilterInfo, getFilterMeta } from "akanjs/document";
+import { isEnumRef, isScalarRef } from "../../constant/refKind";
 import { DevtoolsJson } from "./devtoolsJson";
 import type {
   ConstantData,
@@ -132,9 +126,8 @@ export class ConstantSerializer {
   }
 
   static #resolveModelRef(modelRef: Cls): FieldType {
-    if (isEnum(modelRef)) return ConstantSerializer.#enumType(modelRef as EnumInstance);
-    if (PrimitiveRegistry.has(modelRef))
-      return { kind: "primitive", refName: PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar) };
+    if (isEnumRef(modelRef)) return ConstantSerializer.#enumType(modelRef);
+    if (isScalarRef(modelRef)) return { kind: "primitive", refName: PrimitiveRegistry.getName(modelRef) };
     const refName = ConstantRegistry.getRefName(modelRef, { allowEmpty: true });
     if (!refName) return { kind: "unknown", refName: modelRef.name || "Unknown" };
     return {

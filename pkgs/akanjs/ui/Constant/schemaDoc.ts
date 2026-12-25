@@ -1,4 +1,4 @@
-import { type Cls, type EnumInstance, getNonArrayModel, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { type Cls, type EnumInstance, getNonArrayModel, PrimitiveRegistry } from "akanjs/base";
 import { capitalize } from "akanjs/common";
 import {
   type ConstantCls,
@@ -12,6 +12,7 @@ import {
 } from "akanjs/constant";
 import { ownerOf, ownerOrderOf } from "../Reference/origin";
 import "../modelRuntime";
+import { isScalarRef } from "../../constant/refKind";
 
 export const databaseModelVariants = ["input", "object", "full", "light", "insight"] as const;
 export type DatabaseModelVariant = (typeof databaseModelVariants)[number];
@@ -263,10 +264,10 @@ const getTypeInfo = (
     return { typeKind: "map", typeLabel: `Map<String, ${mapValue.label}>`, typeRefName: mapValue.refName };
   }
   const refName = ConstantRegistry.getRefName(modelRef, { allowEmpty: true });
-  if (PrimitiveRegistry.has(modelRef)) {
+  if (isScalarRef(modelRef)) {
     return {
       typeKind: "primitive",
-      typeLabel: formatArrayType(PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar), arrDepth),
+      typeLabel: formatArrayType(PrimitiveRegistry.getName(modelRef), arrDepth),
     };
   }
   if (refName && ConstantRegistry.database.has(refName)) {
