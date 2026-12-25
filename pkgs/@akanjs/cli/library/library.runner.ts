@@ -2,6 +2,7 @@ import { type Lib, runner, type Workspace } from "@akanjs/devkit/command";
 import { CommandExecutionError, LibExecutor } from "@akanjs/devkit/executors";
 import { compareSemver } from "@akanjs/devkit/util/semver";
 import { LibSource } from "@akanjs/devkit/workspace/libSource";
+import { type LeftFiles, OutgrownFiles } from "./outgrownFiles";
 
 export class LibraryRunner extends runner("library") {
   static readonly libraryRepository = "https://github.com/akan-team/akanjs.git";
@@ -25,7 +26,8 @@ export class LibraryRunner extends runner("library") {
     const installedPackageJson = `node_modules/akanjs/libs/${libName}/package.json`;
     if (!(await workspace.exists(installedPackageJson))) return null;
     await workspace.cp(`node_modules/akanjs/libs/${libName}`, `libs/${libName}`);
-    return { origin: "akanjs", sha: await this.#installedAkanVersion(workspace) };
+    const left: LeftFiles = { removed: [], edited: [], unknown: [] };
+    return { origin: "akanjs", sha: await this.#installedAkanVersion(workspace), left };
   }
 
   async #installedAkanVersion(workspace: Workspace) {
@@ -59,7 +61,7 @@ export class LibraryRunner extends runner("library") {
     }
     if (await workspace.exists(LibraryRunner.#cloneDir)) await workspace.removeDir(LibraryRunner.#cloneDir);
     await workspace.spawn("git", ["clone", "--depth", "1", ...branch, repository, LibraryRunner.#cloneDir]);
-    const sha = await workspace.spawn("git", ["-C", LibraryRunner.#cloneDir, "rev-parse", "HEAD"]);
+    const sha = await workspace.spawn("git", [`--git-dir=${LibraryRunner.#cloneDir}/.git`, "rev-parse", "HEAD"]);
     return { origin: repository, sha: sha.trim().slice(0, 12) };
   }
 
@@ -72,8 +74,11 @@ export class LibraryRunner extends runner("library") {
       const names = (await workspace.readdir(`${LibraryRunner.#cloneDir}/libs`)).join(" and ");
       throw new Error(`Akan.js has no library ${JSON.stringify(libName)}; it has ${names}.`);
     }
+    const left = await OutgrownFiles.of(workspace, libName, { dir: LibraryRunner.#cloneDir, sha: source.sha });
+    //? Before the copy: where a file system ignores case, a file the release only respelled is both at once.
+    await OutgrownFiles.remove(workspace, left.removed);
     await workspace.cp(`${LibraryRunner.#cloneDir}/libs/${libName}`, `libs/${libName}`);
-    return source;
+    return { ...source, left };
   }
 
   async #refuseOwnEdits(workspace: Workspace, libName: string) {
@@ -94,10 +99,10 @@ export class LibraryRunner extends runner("library") {
       );
   }
 
-  // Re-runnable: the source is overwritten, and the testing env (the installer's own values) is kept.
+  // Re-runnable: the library becomes the release's, and the testing env (the installer's own values) is kept.
   async installLibrary(workspace: Workspace, libName: string) {
     await this.#refuseOwnEdits(workspace, libName);
-    const source =
+    const { left, ...source } =
       (await this.#copyInstalledLibrary(workspace, libName)) ??
       (await this.#copyLibraryFromRepository(workspace, libName));
     const testingEnv = `libs/${libName}/env/env.server.testing.ts`;
@@ -105,7 +110,7 @@ export class LibraryRunner extends runner("library") {
       await workspace.cp(`libs/${libName}/env/env.server.example.ts`, testingEnv);
     const lib = LibExecutor.from(workspace, libName);
     await new LibSource(lib).write(source);
-    return lib;
+    return { lib, left };
   }
 
   async commitLibrary(lib: Lib) {

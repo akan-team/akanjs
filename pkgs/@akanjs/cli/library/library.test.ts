@@ -55,7 +55,7 @@ describe("LibraryScript", () => {
     };
     script.libraryRunner.installLibrary = async (...args) => {
       recorder.record("installLibrary", ...args);
-      return lib as never;
+      return { lib: lib as never, left: { removed: [], edited: [], unknown: [] } };
     };
     script.libraryRunner.mergeLibraryDependencies = async (...args) =>
       recorder.record("mergeLibraryDependencies", ...args);
@@ -257,7 +257,7 @@ describe("LibraryRunner", () => {
     const testingEnv = path.join(root, "libs/stamped/env/env.server.testing.ts");
     const runner = new LibraryRunner();
 
-    const lib = await runner.installLibrary(workspace, "stamped");
+    const { lib } = await runner.installLibrary(workspace, "stamped");
     await workspace.commit("stamped", { paths: ["libs/stamped"], identity: { name: "a", email: "a@b.c" } });
     const stamp = await new LibSource(lib).read();
     expect(stamp?.origin).toBe("akanjs");
@@ -289,7 +289,10 @@ describe("LibraryRunner", () => {
     const { workspace, clones, warn } = await createRepositoryInstall("3.1.0", async () => "");
     const runner = new LibraryRunner();
 
-    const libs = [await runner.installLibrary(workspace, "util"), await runner.installLibrary(workspace, "shared")];
+    const libs = [
+      (await runner.installLibrary(workspace, "util")).lib,
+      (await runner.installLibrary(workspace, "shared")).lib,
+    ];
 
     expect(clones).toEqual([["clone", "--depth", "1", "--branch", "v3.1.0", repository, "node_modules/.akan/akanjs"]]);
     for (const lib of libs)
@@ -300,7 +303,7 @@ describe("LibraryRunner", () => {
   test("falls back to the default branch with a warning when the installed version has no tag", async () => {
     const { workspace, clones, warn } = await createRepositoryInstall("3.1.0-rc.20", failWith(2));
 
-    const lib = await new LibraryRunner().installLibrary(workspace, "util");
+    const { lib } = await new LibraryRunner().installLibrary(workspace, "util");
 
     expect(clones).toEqual([["clone", "--depth", "1", repository, "node_modules/.akan/akanjs"]]);
     expect(await new LibSource(lib).read()).toMatchObject({ origin: repository, sha: "0123456789ab" });
@@ -336,7 +339,7 @@ describe("LibraryRunner", () => {
     });
     const runner = new LibraryRunner();
 
-    const lib = await runner.installLibrary(workspace, "nogit");
+    const { lib } = await runner.installLibrary(workspace, "nogit");
     const left = [await runner.commitLibrary(lib)];
     await runner.mergeLibraryDependencies(lib);
     left.push(await runner.commitDependencies(lib, await runner.rootPackageChanges(workspace)));

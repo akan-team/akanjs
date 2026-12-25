@@ -89,7 +89,7 @@ class GateRun {
         const baseline = row.baseline === null ? "" : `  baseline ${GateRun.#format(row.baseline, row.unit)}`;
         const limit = row.limit === null ? "" : `  limit ${GateRun.#format(row.limit, row.unit)}`;
         console.info(
-          `  ${over ? "FAIL" : "ok  "} ${row.metric.padEnd(24)} ${GateRun.#format(row.value, row.unit).padStart(10)}${baseline}${limit}`,
+          `  ${over ? "FAIL" : "ok  "} ${row.metric.padEnd(24)} ${GateRun.#format(row.value, row.unit).padStart(10)}${baseline}${limit}${row.note ? `  (${row.note})` : ""}`,
         );
         if (over && gate instanceof BundleSizeGate)
           for (const { input, bytes } of await gate.contributors(row.metric))

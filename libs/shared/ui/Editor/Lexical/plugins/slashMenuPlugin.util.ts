@@ -1,4 +1,23 @@
 import type { usePage } from "@libs/shared/client";
+import { createElement } from "react";
+import {
+  BiChevronDownSquare,
+  BiCodeBlock,
+  BiImage,
+  BiInfoCircle,
+  BiListCheck,
+  BiListOl,
+  BiListUl,
+  BiMinus,
+  BiPaperclip,
+  BiPencil,
+  BiSitemap,
+  BiSolidQuoteAltLeft,
+  BiTable,
+  BiText,
+  BiVideo,
+  BiWindowAlt,
+} from "react-icons/bi";
 
 import {
   formatBulletList,
@@ -21,8 +40,10 @@ import type { EditorUpload } from "../UploadContext";
 import { openMentionSource } from "./mentionPlugin.command";
 import { SlashOption } from "./slashMenuPlugin.option";
 
+const headingMark = (level: string) => createElement("span", { className: "font-semibold text-[0.8em]" }, level);
+
 /** Opens a transient file picker and forwards the chosen file. */
-const openFilePicker = (accept: string, onPick: (file: File) => void) => {
+export const openFilePicker = (accept: string, onPick: (file: File) => void) => {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = accept;
@@ -57,6 +78,7 @@ export const buildOptions = ({
 }: BuildOptionsInput): SlashOption[] => {
   const options: SlashOption[] = [
     new SlashOption("paragraph", {
+      icon: createElement(BiText),
       label: l("shared.editor-paragraph"),
       description: l("shared.editor-paragraphDesc"),
       group: "text",
@@ -64,6 +86,7 @@ export const buildOptions = ({
       run: formatParagraph,
     }),
     new SlashOption("h1", {
+      icon: headingMark("H1"),
       feature: "heading",
       label: l("shared.editor-heading1"),
       description: l("shared.editor-heading1Desc"),
@@ -72,6 +95,7 @@ export const buildOptions = ({
       run: (editor) => formatHeading(editor, "h1"),
     }),
     new SlashOption("h2", {
+      icon: headingMark("H2"),
       feature: "heading",
       label: l("shared.editor-heading2"),
       description: l("shared.editor-heading2Desc"),
@@ -80,6 +104,7 @@ export const buildOptions = ({
       run: (editor) => formatHeading(editor, "h2"),
     }),
     new SlashOption("h3", {
+      icon: headingMark("H3"),
       feature: "heading",
       label: l("shared.editor-heading3"),
       description: l("shared.editor-heading3Desc"),
@@ -88,6 +113,7 @@ export const buildOptions = ({
       run: (editor) => formatHeading(editor, "h3"),
     }),
     new SlashOption("bulleted", {
+      icon: createElement(BiListUl),
       feature: "list",
       label: l("shared.editor-bulletedList"),
       description: l("shared.editor-bulletedListDesc"),
@@ -96,6 +122,7 @@ export const buildOptions = ({
       run: formatBulletList,
     }),
     new SlashOption("numbered", {
+      icon: createElement(BiListOl),
       feature: "list",
       label: l("shared.editor-numberedList"),
       description: l("shared.editor-numberedListDesc"),
@@ -104,6 +131,7 @@ export const buildOptions = ({
       run: formatNumberedList,
     }),
     new SlashOption("todo", {
+      icon: createElement(BiListCheck),
       feature: "list",
       label: l("shared.editor-todoList"),
       description: l("shared.editor-todoListDesc"),
@@ -116,6 +144,7 @@ export const buildOptions = ({
   if (upload.canUpload) {
     options.push(
       new SlashOption("image", {
+        icon: createElement(BiImage),
         feature: "image",
         label: l("shared.editor-image"),
         description: l("shared.editor-imageDesc"),
@@ -124,6 +153,7 @@ export const buildOptions = ({
         run: (editor) => openFilePicker("image/*", (file) => void insertUploaded(editor, upload, file, "image")),
       }),
       new SlashOption("video", {
+        icon: createElement(BiVideo),
         feature: "video",
         label: l("shared.editor-video"),
         description: l("shared.editor-videoDesc"),
@@ -132,6 +162,7 @@ export const buildOptions = ({
         run: (editor) => openFilePicker("video/*", (file) => void insertUploaded(editor, upload, file, "video")),
       }),
       new SlashOption("file", {
+        icon: createElement(BiPaperclip),
         feature: "file",
         label: l("shared.editor-file"),
         description: l("shared.editor-fileDesc"),
@@ -145,6 +176,7 @@ export const buildOptions = ({
 
   options.push(
     new SlashOption("embed", {
+      icon: createElement(BiWindowAlt),
       feature: "embed",
       label: l("shared.editor-embed"),
       description: l("shared.editor-embedDesc"),
@@ -153,6 +185,7 @@ export const buildOptions = ({
       run: (editor) => insertEmbed(editor, {}),
     }),
     new SlashOption("excalidraw", {
+      icon: createElement(BiPencil),
       feature: "excalidraw",
       label: l("shared.editor-excalidraw"),
       description: l("shared.editor-excalidrawDesc"),
@@ -161,6 +194,7 @@ export const buildOptions = ({
       run: (editor) => insertExcalidraw(editor, {}),
     }),
     new SlashOption("mermaid", {
+      icon: createElement(BiSitemap),
       feature: "mermaid",
       label: l("shared.editor-mermaid"),
       description: l("shared.editor-mermaidDesc"),
@@ -169,6 +203,7 @@ export const buildOptions = ({
       run: (editor) => insertMermaid(editor),
     }),
     new SlashOption("table", {
+      icon: createElement(BiTable),
       feature: "table",
       label: l("shared.editor-table"),
       description: l("shared.editor-tableDesc"),
@@ -177,6 +212,7 @@ export const buildOptions = ({
       run: (editor) => insertTable(editor),
     }),
     new SlashOption("accordion", {
+      icon: createElement(BiChevronDownSquare),
       feature: "collapsible",
       label: l("shared.editor-toggle"),
       description: l("shared.editor-toggleDesc"),
@@ -185,6 +221,7 @@ export const buildOptions = ({
       run: (editor) => insertCollapsible(editor),
     }),
     new SlashOption("callout", {
+      icon: createElement(BiInfoCircle),
       feature: "callout",
       label: l("shared.editor-callout"),
       description: l("shared.editor-calloutDesc"),
@@ -193,6 +230,7 @@ export const buildOptions = ({
       run: (editor) => formatCallout(editor, "info"),
     }),
     new SlashOption("quote", {
+      icon: createElement(BiSolidQuoteAltLeft),
       feature: "quote",
       label: l("shared.editor-quote"),
       description: l("shared.editor-quoteDesc"),
@@ -201,6 +239,7 @@ export const buildOptions = ({
       run: formatQuote,
     }),
     new SlashOption("code", {
+      icon: createElement(BiCodeBlock),
       feature: "code",
       label: l("shared.editor-code"),
       description: l("shared.editor-codeDesc"),
@@ -209,6 +248,7 @@ export const buildOptions = ({
       run: formatCode,
     }),
     new SlashOption("divider", {
+      icon: createElement(BiMinus),
       feature: "divider",
       label: l("shared.editor-divider"),
       description: l("shared.editor-dividerDesc"),
@@ -218,10 +258,11 @@ export const buildOptions = ({
     }),
   );
 
-  for (const source of mentionSources) {
+  for (const source of mentionSources.filter((one) => one.showInSlash !== false)) {
     options.push(
       new SlashOption(`mention:${source.refName}`, {
         feature: "mention",
+        icon: source.icon,
         label: source.label,
         description: l("shared.editor-mentionDesc", { label: source.label }),
         group: "reference",
@@ -234,6 +275,7 @@ export const buildOptions = ({
   for (const option of extraOptions) {
     options.push(
       new SlashOption(option.key, {
+        icon: option.icon,
         label: option.label,
         description: option.description,
         group: option.group ?? "structure",

@@ -1,5 +1,5 @@
 import { Database, type Statement } from "bun:sqlite";
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -359,6 +359,60 @@ describe("SolidQueue leases", () => {
       expect(claimRowOf(filePath, id)).toMatchObject({ attempts: 1, lastError: null });
     },
   );
+
+  test.each([1, 2])(
+    "finds the job of a dead server and leaves that of a living one, though the clock jumps at every look, with %i attempt(s)",
+    async (attempts) => {
+      const filePath = newFilePath();
+      let jumps = 0;
+      const now = () => Date.now() + 3_600_000 * jumps++;
+      const [dead, living, other] = [await openServer("dead"), await openServer("living"), await openServer("other")];
+      async function openServer(workerId: string) {
+        const queue = await openQueue(filePath, { queueLeaseMs: 300, queuePollIntervalMs: 20 });
+        return Object.assign(queue, { workerId, now });
+      }
+      const lost = await dead.registerProcessQueue("mail", ["lost"], { attempts });
+      expect(await dead.claimJob("mail")).toMatchObject({ id: lost.id });
+
+      const seen: string[] = [];
+      const work = (queue: SolidQueue, run: () => Promise<void>) =>
+        queue.registerProcessWorker(
+          "mail",
+          async (job) => {
+            seen.push(`${queue.workerId} runs ${String(job.data)}`);
+            await run();
+          },
+          { onFailed: (job) => void seen.push(`${queue.workerId} fails ${String(job.data)}`) },
+        );
+      const mayEnd = Promise.withResolvers<void>();
+      const held = await living.registerProcessQueue("mail", ["held"], { attempts });
+      const worker = work(living, () => mayEnd.promise);
+      await until(() => claimRowOf(filePath, held.id)?.status === "running");
+      work(other, async () => undefined);
+      await until(() => seen.length > 1);
+      expect(seen).toEqual(["living runs held", attempts === 1 ? "other fails lost" : "other runs lost"]);
+      await until(() => jumps > 200);
+      mayEnd.resolve();
+      await worker.close();
+      expect(seen).toHaveLength(2);
+      expect(claimRowOf(filePath, held.id)).toBeNull();
+    },
+  );
+
+  test("leaves a lease that began in the very millisecond another server read its clock", async () => {
+    const filePath = newFilePath();
+    const at = Date.now();
+    setSystemTime(at);
+    try {
+      const [living, other] = [await openQueue(filePath), await openQueue(filePath)];
+      await living.registerProcessQueue("mail", ["held"], { attempts: 2 });
+      expect(await living.claimJob("mail")).not.toBeNull();
+      setSystemTime(at + 3_600_000);
+      expect(await other.claimJob("mail")).toBeNull();
+    } finally {
+      setSystemTime();
+    }
+  });
 
   test("drops the outcome of a run that lost its lease to a later claim, leaving that claim's row alone", async () => {
     const filePath = newFilePath();
