@@ -255,8 +255,14 @@ const nativeFields = [
   {
     key: "incoming",
     type: "{ page, share: { text?, links?, files?, maxFiles? } }",
-    en: "What other apps may share with this one, and the route that shows it. Android.",
-    ko: "다른 앱이 이 앱에 공유할 수 있는 것과 그것을 보여 줄 경로입니다. Android에서 동작합니다.",
+    en: "What other apps may share with this one, and the route that shows it. iPhone and Android.",
+    ko: "다른 앱이 이 앱에 공유할 수 있는 것과 그것을 보여 줄 경로입니다. iPhone과 Android에서 동작합니다.",
+  },
+  {
+    key: "appGroup",
+    type: "string",
+    en: "The iOS App Group the app shares with its widgets and its share sheet entry. Default group.<appId>.",
+    ko: "iOS 앱이 위젯, 공유 목록 항목과 함께 쓰는 App Group입니다. 기본값은 group.<appId>입니다.",
   },
   {
     key: "updates",
