@@ -83,7 +83,7 @@ export const DefaultPagination = ({
       {displayNumbers.map((pageNum, index) => {
         if (pageNum === "...")
           return (
-            <span className="flex size-9 items-center justify-center text-foreground/30" key={index}>
+            <span className="flex size-9 items-center justify-center text-foreground/60" key={index}>
               {ellipsis ?? <BiDotsHorizontalRounded />}
             </span>
           );
