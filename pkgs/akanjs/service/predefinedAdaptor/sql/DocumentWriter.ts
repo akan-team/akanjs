@@ -337,14 +337,16 @@ export class DocumentWriter {
   // Another write that landed after the read is in the stored row alone, and hooks and live rooms are told of `doc`.
   #adoptConcurrent(doc: DocumentRecord, written: StoredRow, stored: SqliteDocumentRow, left: ReadonlySet<string>) {
     const [ours, kept] = [StoredRows.encodedFields(written), StoredRows.encodedFields(stored)];
-    const isStillUnset = (key: string) => left.has(key) && (kept.get(key) ?? "null") === "null";
-    const fields = [...new Set([...ours.keys(), ...kept.keys()])].filter(
-      (key) => ours.get(key) !== kept.get(key) && !isStillUnset(key),
-    );
+    const unset = new Set([...left].filter((key) => (kept.get(key) ?? "null") === "null"));
+    const isAnothers = (key: string) => !unset.has(key) && (left.has(key) || ours.get(key) !== kept.get(key));
+    const fields = [...new Set([...ours.keys(), ...kept.keys()])].filter(isAnothers);
     if (Number(stored.updatedAt) !== Number(written.updatedAt)) fields.push("updatedAt");
-    if (!fields.length) return;
-    const fresh = this.#codec.fromRow(stored) as DocumentRecord;
-    for (const field of fields) doc[field] = fresh[field];
+    if (fields.length) {
+      const fresh = this.#codec.fromRow(stored) as DocumentRecord;
+      for (const field of fields) doc[field] = fresh[field];
+    }
+    //? Still noted as assigned, a field stored by now would be written again by the next save, over another's change.
+    DocumentWriter.#holdUnset(doc, doc, unset);
   }
 
   // The document path only, as mongoose exempts `bulkWrite`; checked before save hooks so the error names the

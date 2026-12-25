@@ -128,6 +128,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       for (const doc of [saved, again, await again.set({ prints: 4 }).save()]) expect(doc).toMatchObject(refused);
       expect(await stored(id)).toMatchObject({ title: "kept", heading: "h", prints: 4 });
       for (const field of Object.keys(refused)) expect(await stored(id)).not.toHaveProperty(field);
+      expect(DocumentQueryEvaluator.rowViewOf(again).doc).toMatchObject({ grade: null, street: null });
     });
 
     test("a null a required field was stored as stays null", async () => {
@@ -192,6 +193,30 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await stored(id)).not.toHaveProperty("isHidden");
       await store.update(id, { isHidden: true });
       expect((await doc.refresh()).isHidden).toBe(true);
+    });
+
+    test("the document a save returns writes nothing again that was stored by then", async () => {
+      const filled = await insert({ title: "kept", tags: [] });
+      beforeSave = function () {
+        this.heading ||= "from the hook";
+      };
+      const first = await (await read(filled)).set({ prints: 1 }).save();
+      beforeSave = null;
+      await store.update(filled, { heading: "from another" });
+      await first.set({ prints: 2 }).save();
+      expect(await stored(filled)).toMatchObject({ heading: "from another", prints: 2 });
+
+      const overtaken = await insert({ title: "kept", tags: [] });
+      beforeSave = async () => {
+        beforeSave = null;
+        await store.update(overtaken, { priority: 7, isHidden: false });
+      };
+      const second = await (await read(overtaken)).set({ prints: 1 }).save();
+      expect(second).toMatchObject({ priority: 7, isHidden: false });
+      await store.update(overtaken, { priority: 9, isHidden: true });
+      await second.set({ prints: 2 }).save();
+      expect(await stored(overtaken)).toMatchObject({ priority: 9, isHidden: true, prints: 2 });
+      expect(await stored(overtaken)).not.toHaveProperty("heading");
     });
 
     test("a projected document leaves unset what it read as unset, and writes what it is assigned", async () => {
