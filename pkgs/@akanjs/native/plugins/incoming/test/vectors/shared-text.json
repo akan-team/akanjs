@@ -1,0 +1,43 @@
+{
+  "$comment": "What a shared text becomes: a link that stands alone or at its end is told apart from the words before it. src/sharedText.ts and android/SharedText.kt both answer these.",
+  "texts": [
+    { "in": "", "text": null, "url": null },
+    { "in": "  \n ", "text": null, "url": null },
+    { "in": "Buy milk", "text": "Buy milk", "url": null },
+    { "in": "https://example.com/a?b=1#c", "text": null, "url": "https://example.com/a?b=1#c" },
+    { "in": "  https://example.com/a \n", "text": null, "url": "https://example.com/a" },
+    { "in": "HTTPS://Example.com", "text": null, "url": "HTTPS://Example.com" },
+    { "in": "A good read https://example.com/a", "text": "A good read", "url": "https://example.com/a" },
+    { "in": "[News] A title\nhttps://example.com/a", "text": "[News] A title", "url": "https://example.com/a" },
+    { "in": "두 줄짜리\n설명\n\nhttps://example.com/가", "text": "두 줄짜리\n설명", "url": "https://example.com/가" },
+    { "in": "https://example.com/a is a good read", "text": "https://example.com/a is a good read", "url": null },
+    {
+      "in": "https://example.com/a https://example.com/b",
+      "text": "https://example.com/a https://example.com/b",
+      "url": null
+    },
+    {
+      "in": "https://example.com/?u=https://example.org/b",
+      "text": null,
+      "url": "https://example.com/?u=https://example.org/b"
+    },
+    { "in": "See https://example.com/a.", "text": "See https://example.com/a.", "url": null },
+    { "in": "See https://example.com/wiki/A_(b)", "text": "See", "url": "https://example.com/wiki/A_(b)" },
+    { "in": "See (https://example.com/a)", "text": "See (https://example.com/a)", "url": null },
+    { "in": "https://", "text": "https://", "url": null },
+    { "in": "https:///a", "text": "https:///a", "url": null },
+    { "in": "javascript:alert(1)", "text": "javascript:alert(1)", "url": null },
+    { "in": "Call tel:123", "text": "Call tel:123", "url": null },
+    { "in": "intent://example.com#Intent;end", "text": "intent://example.com#Intent;end", "url": null }
+  ],
+  "types": [
+    { "accepts": ["image/*"], "mime": "image/png", "taken": true },
+    { "accepts": ["image/*"], "mime": "IMAGE/PNG", "taken": true },
+    { "accepts": ["image/*"], "mime": "imagery/png", "taken": false },
+    { "accepts": ["image/*", "application/pdf"], "mime": "application/pdf", "taken": true },
+    { "accepts": ["application/pdf"], "mime": "application/pdfx", "taken": false },
+    { "accepts": ["text/csv"], "mime": "text/csv; charset=utf-8", "taken": true },
+    { "accepts": ["*/*"], "mime": "application/octet-stream", "taken": true },
+    { "accepts": [], "mime": "image/png", "taken": false }
+  ]
+}

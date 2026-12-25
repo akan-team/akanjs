@@ -23,6 +23,7 @@ export interface AppFeatures {
   updates: boolean;
   widgets: boolean;
   liveActivities: boolean;
+  incoming?: boolean;
 }
 
 // deepLinks: Windows and Linux open a link by starting the app again; without the hand-over it runs as a second app
@@ -54,6 +55,7 @@ export function appPlugins(
       ...(features.updates ? ["updates"] : []),
       ...(features.widgets ? ["widget"] : []),
       ...(features.liveActivities ? ["live-activity"] : []),
+      ...(features.incoming ? ["incoming"] : []),
       ...listed,
     ]),
   ];

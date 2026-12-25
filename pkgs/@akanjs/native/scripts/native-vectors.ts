@@ -237,9 +237,50 @@ ${cases
   );
 }
 
+/** The incoming plugin's reading of a shared text (SharedText.kt) over plugins/incoming/test/vectors/shared-text.json. */
+async function kotlinSharedText(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const { texts, types } = (await Bun.file(join(REPO, "plugins/incoming/test/vectors/shared-text.json")).json()) as {
+    texts: { in: string; text: string | null; url: string | null }[];
+    types: { accepts: string[]; mime: string; taken: boolean }[];
+  };
+  const k = (v: string | null) => (v === null ? "null" : JSON.stringify(v).replace(/\$/g, "\\$"));
+  const main = join(work, "incoming", "SharedTextMain.kt");
+  mkdirSync(join(work, "incoming"), { recursive: true });
+  writeFileSync(
+    main,
+    `import com.akanjs.plugins.incoming.SharedText
+import kotlin.system.exitProcess
+
+fun main() {
+    val texts = listOf<Pair<String, Pair<String?, String?>>>(
+${texts.map((c) => `        ${k(c.in)} to (${k(c.text)} to ${k(c.url)}),`).join("\n")}
+    )
+    val types = listOf<Triple<List<String>, String, Boolean>>(
+${types.map((c) => `        Triple(listOf(${c.accepts.map(k).join(", ")}), ${k(c.mime)}, ${c.taken}),`).join("\n")}
+    )
+    val wrong = texts.filter { (shared, parts) -> SharedText.split(shared) != parts }.map { "$it, not \${SharedText.split(it.first)}" } +
+        types.filter { (accepts, mime, taken) -> SharedText.takesType(accepts, mime) != taken }.map { it.toString() }
+    wrong.forEach { println("FAIL shared text $it") }
+    println("kotlin shared text: \${texts.size + types.size - wrong.size}/\${texts.size + types.size}")
+    exitProcess(if (wrong.isEmpty()) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "incoming", "incoming.jar");
+  return (
+    run([kotlinc, "-nowarn", join(REPO, "plugins/incoming/android/SharedText.kt"), main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "SharedTextMainKt"], env)
+  );
+}
+
 const which = process.argv[2];
 let ok = true;
 try {
+  if (!which || which === "kotlin") ok = (await kotlinSharedText()) && ok;
   if (!which || which === "ts") ok = typescript() && ok;
   if (!which || which === "swift") ok = swift() && swiftHttp() && ok;
   if (!which || which === "kotlin") ok = (await kotlin()) && (await kotlinHttp()) && (await kotlinSeries()) && ok;
