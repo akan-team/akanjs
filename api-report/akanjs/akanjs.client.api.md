@@ -70,6 +70,7 @@ export interface ContainerTransition {
 export type CsrContextType = RouteState & UseCsrTransition;
 
 export declare class CsrLocation {
+    constructor();
     view(href: string): void;
     get href(): string;
     get pathname(): string;
@@ -92,6 +93,8 @@ export declare class CsrLocation {
     replace(state: unknown, href?: string): void;
     static idxOf(state: unknown): number | undefined;
     onBack(listener: (idx: number) => void): void;
+    onPop(listener: (event: PopStateEvent) => void): void;
+    go(steps: number): void;
     leaving(moving: unknown): void;
     isLeaving(): boolean;
     back(): Promise<void>;
@@ -112,7 +115,9 @@ export interface CsrStackAccount {
     leaving?: {
         key: string;
         generation: number;
+        entryId?: string;
     };
+    server?: null | string;
 }
 
 export interface CsrStackEntry {
@@ -936,6 +941,9 @@ export declare class RouteHead {
         tags: ReactNode[];
         rest: ReactNode;
     };
+    static namesAlternates(head: ResolveHeadResult): boolean;
+    static lacksTitle(head: ResolveHeadResult): boolean;
+    static isNoindex(head: ResolveHeadResult): boolean;
     static noindexOver(node: ReactNode): ReactElement;
     static keyOf(tag: string, props: TagProps): null | string;
     static mergeNodes(nodes: ReactNode[]): ReactNode;
@@ -1055,6 +1063,8 @@ export interface RouterInstance {
     refresh: (options?: RefreshOptions) => void;
     canGoBack?: () => boolean;
     prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
+    noteMove?: () => void;
+    makeRedirect?: (href: string, options: RouteOptions, make: () => void) => void;
 }
 
 export interface RouterProps {
@@ -1083,6 +1093,9 @@ export declare class ScreenBreakpoint {
 }
 
 export interface SetServerOriginOption {
+    jwt?: null | string;
+    sessionEnded?: boolean;
+    href?: string;
     persist?: boolean;
 }
 
@@ -1471,7 +1484,7 @@ export declare const removeCookie: (key: string, options?: {
     path: string;
 }) => void;
 
-export declare const resetAuth: () => void;
+export declare const resetAuth: ({ sessionEnded }?: ResetAuthOption) => void;
 
 export declare const resolvePageState: ({ configChain, path, basePath, platform, deviceSafeArea, cssSafeArea, width, }: ResolvePageStateOptions) => PageState;
 
@@ -1589,6 +1602,10 @@ type NativeControls = Pick<NativeModule, "haptics" | "keyboard"> & Partial<Pick<
 type NativeModule = typeof import("./native");
 
 type RedrawScope = NonNullable<RefreshOptions["scope"]>;
+
+interface ResetAuthOption {
+    sessionEnded?: boolean;
+}
 
 declare class Router {
     isInitialized: boolean;

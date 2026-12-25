@@ -156,6 +156,13 @@ export const isolateEnv = (env: Record<string, string> = {}) => {
   });
 };
 
+/** The processor time `run` took of this process: what an input costs, where the clock also counts who else is busy. */
+export const cpuMsOf = (run: () => unknown) => {
+  const started = process.cpuUsage();
+  run();
+  return process.cpuUsage(started).user / 1000;
+};
+
 export const writeText = async (filePath: string, content: string) => {
   await mkdir(path.dirname(filePath), { recursive: true });
   await writeFile(filePath, content);

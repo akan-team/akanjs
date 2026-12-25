@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { cpuMsOf } from "../test/testHelpers";
 import { ThemeValidator } from "./themeValidator";
 
 const validator = new ThemeValidator();
@@ -92,11 +93,8 @@ describe("ThemeValidator.parseThemeTokens", () => {
       `:root{---:${" ".repeat(100_000)}`,
       ":root{--background:#fff}".repeat(100_000),
       `${"@media x{".repeat(100_000)}:root{--background:#fff}`,
-    ]) {
-      const started = performance.now();
-      ThemeValidator.parseThemeTokens(css);
-      expect(performance.now() - started).toBeLessThan(1000);
-    }
+    ])
+      expect(cpuMsOf(() => ThemeValidator.parseThemeTokens(css))).toBeLessThan(1000);
   });
 });
 

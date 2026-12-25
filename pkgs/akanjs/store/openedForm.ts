@@ -1,0 +1,82 @@
+import { type ChangedFields, deepObjectify, isRecord } from "akanjs/common";
+import { type ConstantCls, FieldPlan } from "akanjs/constant";
+import { stableStringify } from "../common/stableHash";
+
+type Fields = Record<string, unknown>;
+
+export const openedFormsKey = Symbol("akan.store.openedForms");
+
+export interface OpenedFormsHolder {
+  [openedFormsKey]: Map<string, OpenedForm>;
+}
+
+/** A form as it was opened, so a save or a draft can name the fields that changed since. */
+export class OpenedForm {
+  static #idOf(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map((item) => OpenedForm.#idOf(item));
+    return isRecord(value) && "id" in value ? value.id : value;
+  }
+
+  /** The part of a draft record that says which fields a restore brings back; none for a new form, restored whole. */
+  static draftedIn(opened: OpenedForm | undefined, form: object): { changed?: string[] } {
+    return opened && (form as { id?: string }).id ? { changed: opened.changedIn(form) } : {};
+  }
+
+  readonly form: object;
+  readonly #modelRef: ConstantCls;
+  //? Named even when a field is back at the value it opened with: what is stored by now, only the server knows.
+  readonly #unanswered = new Set<string>();
+  readonly #written = new Set<string>();
+  #isTold = false;
+
+  constructor(form: object, modelRef: ConstantCls) {
+    this.form = form;
+    this.#modelRef = modelRef;
+  }
+
+  /** The app set the whole form at once, perhaps to a newer read of the record: what it moved is no longer as opened. */
+  setWhole(prev: object, next: object) {
+    if (next === this.form) this.#written.clear();
+    else for (const field of this.#movedBetween(prev, next)) this.#written.add(field);
+  }
+
+  /** For a field no reader is given, whose empty value in the form does not say whether it is being cleared. */
+  wrote(field: string) {
+    this.#written.add(field);
+  }
+
+  changedIn(form: object): string[] {
+    return [...new Set([...this.#movedBetween(this.form, form), ...this.#written, ...this.#unanswered])];
+  }
+
+  /** The changed fields of a save; with `refuseOverwrite` each with the value it opened with, until one refusal. */
+  namedIn(form: object, { refuseOverwrite }: { refuseOverwrite?: boolean }): ChangedFields {
+    const changed = this.changedIn(form);
+    if (!refuseOverwrite || this.#isTold) return changed;
+    return Object.fromEntries(changed.map((field) => [field, (this.form as Fields)[field]]));
+  }
+
+  failed(sent: readonly string[], { isOverwrite }: { isOverwrite: boolean }) {
+    if (isOverwrite) this.#isTold = true;
+    else for (const field of sent) this.#unanswered.add(field);
+  }
+
+  #movedBetween(prev: object, next: object) {
+    const [before, after] = [prev as Fields, next as Fields];
+    return Object.keys(after).filter(
+      (field) =>
+        !Object.is(before[field], after[field]) &&
+        this.#textOf(field, before[field]) !== this.#textOf(field, after[field]),
+    );
+  }
+
+  //? A relation counts by its id, which is all an input carries: its record may have been read again meanwhile.
+  #textOf(field: string, value: unknown) {
+    const isRelation = FieldPlan.of(this.#modelRef).entryOf(field)?.isRelationRef;
+    const plain: unknown = deepObjectify(isRelation ? OpenedForm.#idOf(value) : value, {
+      serializable: true,
+      convertDate: "string",
+    });
+    return stableStringify(plain ?? null);
+  }
+}

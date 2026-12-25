@@ -1,7 +1,7 @@
 import { type Cls, FIELD_META, type GetActionObject } from "akanjs/base";
 import { applyMixins } from "akanjs/common";
 import { ConstantRegistry, type DocumentConstantModelRef, type DocumentModel, type FieldObject } from "akanjs/constant";
-import type { DocumentTouchOptions } from "./documentQuery";
+import type { DocumentSaveOptions } from "./documentQuery";
 
 export type DatabaseCls<Schema = unknown> = Cls<Schema, { refName: string; [FIELD_META]: FieldObject }>;
 export type DatabaseInstanceOf<DatabaseRef extends DatabaseCls> = DatabaseRef extends new (
@@ -15,7 +15,7 @@ export interface DefaultDocMtds<TDocument> {
   refresh(): Promise<this>;
   isModified(field?: keyof TDocument & string): boolean;
   set(data: Partial<TDocument>): this;
-  save(options?: DocumentTouchOptions): Promise<this>;
+  save(options?: DocumentSaveOptions): Promise<this>;
   toJSON(): DocumentModel<TDocument>;
   toObject(): DocumentModel<TDocument>;
 }
@@ -26,7 +26,7 @@ type HydratedDocumentMethods<TDocument, Self> = Omit<
   refresh(): Promise<Self>;
   isModified(field?: keyof TDocument & string): boolean;
   set(data: Partial<TDocument>): Self;
-  save(options?: DocumentTouchOptions): Promise<Self>;
+  save(options?: DocumentSaveOptions): Promise<Self>;
 };
 type HydratedDocumentWithId<TDocument> = TDocument & { id: string } & HydratedDocumentMethods<TDocument, TDocument>;
 interface ChainableHydratedMethods<TDocument> extends Omit<
@@ -36,7 +36,7 @@ interface ChainableHydratedMethods<TDocument> extends Omit<
   refresh(): Promise<this>;
   isModified(field?: keyof TDocument & string): boolean;
   set(data: Partial<TDocument>): this;
-  save(options?: DocumentTouchOptions): Promise<this>;
+  save(options?: DocumentSaveOptions): Promise<this>;
 }
 type ChainableHydratedDocument<TDocument> = TDocument & {
   id: string;

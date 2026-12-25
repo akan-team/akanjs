@@ -21,11 +21,16 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR tab turns under a kept, guarded lay
     await csr?.close();
   }, 60_000);
 
-  //? Taps on the page's own clock through the app's router, as a tab bar does, and reads every frame: which tab shows,
-  //? and whether the layout shows its fallback in place of every tab.
-  const tapAndWatch = async (tabs: string[], gapMs: number, watchMs: number): Promise<TurnFrame[]> => {
+  //? Taps on the page's own clock, on the tab bar's links or through the app's router, and reads every frame: which tab
+  //? shows, and whether the layout shows its fallback in place of every tab.
+  const tapAndWatch = async (
+    tabs: string[],
+    gapMs: number,
+    watchMs: number,
+    by: "link" | "router" = "link",
+  ): Promise<TurnFrame[]> => {
     await csr.evaluate(
-      (hrefs: string[], gap: number, watch: number) => {
+      (names: string[], gap: number, watch: number, isByLink: boolean) => {
         const frames: { at: number; shown: string[]; isBlank: boolean }[] = [];
         (window as unknown as { __turnFrames: typeof frames }).__turnFrames = frames;
         const start = performance.now();
@@ -42,17 +47,25 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR tab turns under a kept, guarded lay
           if (performance.now() - start < watch) requestAnimationFrame(sample);
         };
         requestAnimationFrame(sample);
-        hrefs.forEach((href, idx) => {
-          setTimeout(() => {
-            (globalThis as unknown as { __AKAN_ROUTER__: { replace: (to: string) => void } }).__AKAN_ROUTER__.replace(
-              href,
-            );
-          }, idx * gap);
-        });
+        const tap = (name: string) => {
+          if (!isByLink) {
+            const { __AKAN_ROUTER__: router } = globalThis as unknown as {
+              __AKAN_ROUTER__: { replace: (to: string) => void };
+            };
+            router.replace(`/e2e/turn/${name}`);
+            return;
+          }
+          const links = [...document.querySelectorAll<HTMLElement>(`[data-e2e="tab-${name}"]`)];
+          const shown = links.find((link) => link.checkVisibility());
+          if (!shown) throw new Error(`no tab ${name} on screen`);
+          shown.click();
+        };
+        names.forEach((name, idx) => void setTimeout(() => tap(name), idx * gap));
       },
-      tabs.map(turn),
+      tabs,
       gapMs,
       watchMs,
+      by === "link",
     );
     await Bun.sleep(watchMs + 300);
     return await csr.evaluate(() => (window as unknown as { __turnFrames: TurnFrame[] }).__turnFrames);
@@ -69,6 +82,16 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR tab turns under a kept, guarded lay
     //? The guards wait 300ms and the page 300ms: drawn from the first tap, b shows near 600ms; started over at the
     //? second tap on it (240ms), it shows past 840ms.
     expect(firstShown(frames, "turn-b")).toBeLessThan(780);
+    expect(frames.some((frame) => frame.shown.includes("turn-c"))).toBe(false);
+  }, 60_000);
+
+  //? The router alone cannot tell such a move from a refusal of the guard still running, which it asks once more.
+  test("a tab passed over and come back to by the app's own router draws too", async () => {
+    await csr.open(turn("a"));
+    await csr.waitForText('[data-e2e-probe="turn-a"] [data-e2e="item-id"]', [""], { timeout: 10_000 });
+    const frames = await tapAndWatch(["b", "c", "b"], 120, 1_900, "router");
+    expect(frames.filter((frame) => frame.isBlank)).toEqual([]);
+    expect(frames.at(-1)?.shown).toEqual(["turn-b"]);
     expect(frames.some((frame) => frame.shown.includes("turn-c"))).toBe(false);
   }, 60_000);
 

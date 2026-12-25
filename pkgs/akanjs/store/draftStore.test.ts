@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { dayjs, Int, resetEnvCache } from "akanjs/base";
+import { registerClientRuntime, resetAuth, setAuth } from "akanjs/client";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { hash8, stableStringify } from "../common/stableHash";
 import { DraftStore } from "./draftStore";
@@ -324,5 +325,58 @@ describe("DraftStore.reconcileIdentity", () => {
     await DraftStore.reconcileIdentity();
     expect(await keptFor("0badf00d")).toBeNull();
     expect(await keptFor(DraftStore.identity())).not.toBeNull();
+  });
+
+  describe("once nobody is signed in", () => {
+    beforeEach(() => {
+      registerClientRuntime({ fetch: { setJwt: () => undefined } });
+      Object.assign(window, { dispatchEvent: () => true });
+    });
+    //? A sign-out goes on forgetting the stored token after it returned, and needs the storage for that.
+    afterEach(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const keptAfter = async (leave: () => void) => {
+      setCookie(jwtOf({ self: { id: "u1", nickname: "Mina" }, sid: "s1", selfSid: "s1" }));
+      await DraftStore.reconcileIdentity();
+      const identity = DraftStore.identity();
+      await write(identity);
+      leave();
+      setCookie("");
+      await DraftStore.reconcileIdentity();
+      return async () => await DraftStore.read(DraftStore.keyOf("draftTestItem", "id:a", identity));
+    };
+
+    test("keeps the drafts of a session that ended by itself for the same person, and from the next one", async () => {
+      for (const lapse of [() => undefined, () => resetAuth({ sessionEnded: true })]) {
+        const kept = await keptAfter(lapse);
+        expect(await kept()).not.toBeNull();
+        setCookie(jwtOf({ self: { id: "u1", nickname: "Mina" }, iat: 9, sid: "s2", selfSid: "s2" }));
+        await DraftStore.reconcileIdentity();
+        expect(await kept()).not.toBeNull();
+        expect(await DraftStore.read(DraftStore.keyOf("draftTestItem", "id:a"))).not.toBeNull();
+        setCookie(jwtOf({ self: { id: "u2", nickname: "Mina" }, sid: "s3", selfSid: "s3" }));
+        await DraftStore.reconcileIdentity();
+        expect(await kept()).toBeNull();
+      }
+    });
+
+    test("clears the drafts of a person who signed out, whoever signs in next", async () => {
+      for (const leave of [() => resetAuth(), () => setAuth({ jwt: "" })]) {
+        const kept = await keptAfter(leave);
+        expect(await kept()).toBeNull();
+      }
+    });
+
+    test("clears them at a new sign-in when no form was opened in between", async () => {
+      setCookie(jwtOf({ sub: "u1" }));
+      await DraftStore.reconcileIdentity();
+      await write(DraftStore.identity());
+      resetAuth();
+      setCookie(jwtOf({ sub: "u1" }));
+      await DraftStore.reconcileIdentity();
+      expect(await DraftStore.read(DraftStore.keyOf("draftTestItem", "id:a"))).toBeNull();
+    });
   });
 });

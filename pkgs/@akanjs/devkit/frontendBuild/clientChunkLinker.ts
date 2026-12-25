@@ -1,6 +1,7 @@
 import path from "node:path";
 import { BundledChunk, type ChunkBinding, type ChunkImport } from "./bundledChunk";
 import { ChunkJoiner } from "./chunkJoiner";
+import { ChunkLoads } from "./chunkLoads";
 import { ChunkMergePlan } from "./chunkMergePlan";
 import { ChunkRoutes, type LoadedRoutes } from "./chunkRoutes";
 import type { MetafileInput, MetafileOutput } from "./clientBuildTypes";
@@ -15,6 +16,8 @@ export interface ClientChunkLinkerInput {
   outputs: ReadonlyMap<string, MetafileOutput>;
   inputs: Record<string, MetafileInput>;
   absOf: (input: string) => string;
+  /** The entry outputs something starts from: any other is only ever opened by a file that has run. */
+  starts: ReadonlySet<string>;
   /** The entry output each root was written to. */
   roots: ReadonlyMap<string, ClientBundleRoot>;
   /** The routes loading each entry output that is not a root. */
@@ -42,7 +45,6 @@ interface BuiltChunk {
   info: MetafileOutput;
   /** What its code takes from other chunks: of a root, only what the code left in the root's own file uses. */
   imports: ChunkImport[];
-  loaders: Set<string>;
   /** Every chunk that has to run before this one, in the order they run. */
   first: string[];
 }
@@ -61,6 +63,7 @@ export class ClientChunkLinker {
   readonly #input: ClientChunkLinkerInput;
   readonly #built = new Map<string, BuiltChunk>();
   readonly #graph: ModuleGraph;
+  readonly #loads: ChunkLoads;
   readonly #linked = new Map<string, LinkedChunk>();
   /** The linked chunk each built one went into, and the name each of its exports has there. */
   readonly #home = new Map<string, ChunkHome>();
@@ -69,6 +72,15 @@ export class ClientChunkLinker {
   private constructor(input: ClientChunkLinkerInput) {
     this.#input = input;
     this.#graph = new ModuleGraph(input.inputs, input.absOf, input.outputs);
+    const files = [...input.outputs.keys()].filter((file) => file.endsWith(".js"));
+    this.#loads = new ChunkLoads({
+      files,
+      closures: new Map(
+        files.filter((file) => input.outputs.get(file)?.entryPoint).map((entry) => [entry, this.#staticClosure(entry)]),
+      ),
+      opensOf: (file) => this.#opensOf(input.outputs.get(file)),
+      isStart: (entry) => input.starts.has(entry),
+    });
   }
 
   static async link(input: ClientChunkLinkerInput): Promise<LinkedClientChunks> {
@@ -85,9 +97,6 @@ export class ClientChunkLinker {
   async #read(): Promise<void> {
     const { outputs, roots } = this.#input;
     const files = [...outputs.keys()].filter((file) => file.endsWith(".js"));
-    const loaders = new Map(files.map((file) => [file, new Set<string>()]));
-    for (const entry of files.filter((file) => outputs.get(file)?.entryPoint))
-      for (const file of this.#staticClosure(entry)) loaders.get(file)?.add(entry);
     const sources = await Promise.all(files.map((file) => Bun.file(file).text()));
     files.forEach((file, index) => {
       const info = outputs.get(file);
@@ -99,16 +108,16 @@ export class ClientChunkLinker {
         : read.imports
             .map(({ chunk, bindings }) => ({ chunk, bindings: bindings.filter(({ local }) => read.uses(local)) }))
             .filter(({ bindings }) => bindings.length > 0);
-      this.#built.set(file, { file, source, read, info, imports, loaders: loaders.get(file) ?? new Set(), first: [] });
+      this.#built.set(file, { file, source, read, info, imports, first: [] });
     });
     for (const built of this.#built.values()) {
       const { file, info, read } = built;
       const inBunOrder = info.entryPoint && !roots.has(file) ? read.imports.map(({ chunk }) => chunk) : [];
       const entry = info.entryPoint && !roots.has(file) ? this.#graph.inputsOf(info.entryPoint) : [];
       const needed = this.#graph.neededBy([...this.#graph.codeIn(file), ...entry], file);
-      built.first = [...new Set([...needed, ...inBunOrder])].filter((chunk) =>
-        this.#isLoadedWith(chunk, built.loaders),
-      );
+      const loaders = this.#loads.loadersOf(file);
+      //? Bun left a chunk out of an entry's files when nothing in it is used there, whatever the module graph says.
+      built.first = [...new Set([...needed, ...inBunOrder])].filter((chunk) => this.#loads.isThereFor(chunk, loaders));
       if (read.preloadTable && !this.#preload) this.#preload = ClientChunkLinker.#preloadHelper(file, read);
     }
   }
@@ -139,11 +148,6 @@ export class ClientChunkLinker {
     if (!specifier.startsWith(".")) return null;
     const file = path.resolve(path.dirname(from), specifier);
     return this.#input.outputs.has(file) ? file : null;
-  }
-
-  //? Bun left a chunk out of an entry's files when nothing in it is used there, whatever the module graph says.
-  #isLoadedWith(chunk: string, loaders: Set<string>): boolean {
-    return loaders.isSubsetOf(this.#built.get(chunk)?.loaders ?? new Set());
   }
 
   #mustRunBefore(file: string): string[] {
@@ -179,10 +183,11 @@ export class ClientChunkLinker {
       const loaded = this.#reached(reference.chunk);
       reference.missing = this.#graph
         .neededBy(this.#graph.inputsOf(key.slice(0, key.lastIndexOf("#"))), "")
-        .filter((chunk) => !loaded.has(chunk) && this.#isLoadedWith(chunk, reference.roots));
+        .filter((chunk) => !loaded.has(chunk) && this.#loads.isThereFor(chunk, reference.roots));
       const holder = this.#built.get(reference.chunk);
       if (!holder) continue;
-      const everywhere = reference.missing.filter((chunk) => this.#isLoadedWith(chunk, holder.loaders));
+      const loaders = this.#loads.loadersOf(reference.chunk);
+      const everywhere = reference.missing.filter((chunk) => this.#loads.isThereFor(chunk, loaders));
       holder.first.push(...everywhere.filter((chunk) => !holder.first.includes(chunk)));
       reference.missing = reference.missing.filter((chunk) => !everywhere.includes(chunk));
     }
@@ -203,17 +208,22 @@ export class ClientChunkLinker {
     };
     const built = [...this.#built.values()];
     return ChunkRoutes.of({
-      loaders: new Map(built.map(({ file, loaders }) => [file, loaders])),
+      loaders: new Map(built.map(({ file }) => [file, this.#loads.loadersOf(file)])),
       opens: new Map(built.map(({ file, info }) => [file, this.#opensOf(info)])),
       firstOf: (entry) => routesByEntry?.get(entry) ?? rootRoutes(entry, false),
       laterOf: (entry) => rootRoutes(entry, true),
     });
   }
 
-  #opensOf({ imports }: MetafileOutput): string[] {
-    return imports
+  #opensOf(info: MetafileOutput | undefined): string[] {
+    return (info?.imports ?? [])
       .filter(({ kind, path: imported }) => kind === "dynamic-import" && imported.endsWith(".js"))
       .map(({ path: imported }) => this.#absFromBuilt(imported));
+  }
+
+  //? Bun does not list a file among its own imports, though a part opened late can hold what opens it again.
+  static #opensItself({ file, source }: BuiltChunk): string[] {
+    return source.includes(`/${path.basename(file)}"`) ? [file] : [];
   }
 
   async #join(): Promise<void> {
@@ -223,7 +233,7 @@ export class ClientChunkLinker {
         chunk: file,
         key: this.#graph.firstIn(file) ?? path.basename(file),
         bytes: info.bytes ?? source.length,
-        ...(routes.get(file) ?? { first: new Set<string>(), all: new Set<string>() }),
+        ...(routes.get(file) ?? { first: new Set<string>(), later: new Map<string, Set<string>>() }),
         joins: !info.entryPoint && !source.includes("import.meta"),
       })),
       (chunk) => this.#mustRunBefore(chunk),
@@ -281,7 +291,9 @@ export class ClientChunkLinker {
     const base = path.relative(this.#input.builtDir, file).split(path.sep).join("/");
     const imports = new Map<string, ChunkBinding[]>();
     for (const { chunk, bindings } of taken) imports.getOrInsert(chunk, []).push(...bindings);
-    const lazy = new Set(infos.flatMap(({ info }) => this.#opensOf(info)));
+    const lazy = new Set(
+      infos.flatMap((built) => [...this.#opensOf(built.info), ...ClientChunkLinker.#opensItself(built)]),
+    );
     this.#linked.set(key, {
       key,
       //? A root is named after the folders its files are in, which another machine has elsewhere.

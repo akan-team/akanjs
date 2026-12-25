@@ -3,9 +3,11 @@ import fs from "node:fs";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
+import { ModuleParts } from "../transforms/moduleParts";
 import { BuildTarget } from "./buildTarget";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 import { ClientRouteRoots } from "./clientRouteRoots";
+import { RouteRuntimeCheck } from "./routeRuntimeCheck";
 
 const makeTempRoot = tempDirs("akan-client-entries-");
 //? Bun's metafile names real paths, and macOS's temp dir sits behind the /var symlink.
@@ -285,5 +287,78 @@ describe("ClientEntriesBundler worker chunks", () => {
     const { chunks } = await drawApp();
     const lazy = chunks.find((chunk) => chunk.text.includes("own"));
     expect(lazy && staticImportsOf(lazy.text).length).toBeGreaterThan(0);
+  }, 30_000);
+});
+
+describe("ClientEntriesBundler cut by route", () => {
+  const bannerApp = async () => {
+    const root = await realTempRoot();
+    const at = (file: string) => path.join(root, "apps/demo", file);
+    const from = (file: string) => JSON.stringify(at(file));
+    const store = "lib/__client/memo.st.ts";
+    const files = {
+      [store]: 'globalThis.ran = [...(globalThis.ran ?? []), "store"];\nexport const loaded = 1;\n',
+      "ui/Banner.tsx?akan-part=rest": `import ${from(store)};\n`,
+      "ui/Banner.tsx?akan-part=p0": `import ${from("ui/Banner.tsx?akan-part=rest")};\nexport const Banner = () => "banner";\n`,
+      "ui/Home.tsx": `export { Banner } from ${from("ui/Banner.tsx?akan-part=p0")};\n`,
+      "ui/words.ts": 'export const words = () => "words";\n',
+      "ui/Live.tsx": `import { words } from ${from("ui/words.ts")};\nexport const Live = async () => words() + (await import(${from("ui/Card.tsx")})).Card();\n`,
+      "ui/Card.tsx": `import { words } from ${from("ui/words.ts")};\nexport const Card = () => words();\n`,
+      "ui/Memo.tsx": `import ${from(store)};\nexport const Memo = 1;\n`,
+      "ui/Extra.tsx": `import { loaded } from ${from(store)};\nexport const Extra = loaded;\n`,
+    };
+    const sources = new Map(Object.entries(files).map(([file, source]) => [at(file), source]));
+    await Promise.all(
+      [...sources].filter(([file]) => !ModuleParts.specifier.test(file)).map(([file, text]) => writeText(file, text)),
+    );
+    const partOf = (name: string) => ({ entry: at(`ui/${name}.tsx`), file: at(`ui/${name}.tsx`), names: [name] });
+    const home = { ...partOf("Home"), names: ["Banner"] };
+    const parts = [home, partOf("Live"), partOf("Memo"), partOf("Extra")];
+    const app = {
+      name: "demo",
+      cwdPath: path.join(root, "apps/demo"),
+      dist: { cwdPath: path.join(root, "dist/apps/demo") },
+      workspace: { workspaceRoot: root },
+      getConfig: async () => ({ optimizeImports: [] }),
+      getPublicEnv: () => ({}),
+    } as never;
+    const { graph } = await new ClientEntriesBundler({
+      app,
+      entries: parts.map(({ entry }) => entry),
+      buildTarget: BuildTarget.production(app),
+      roots: ClientRouteRoots.plan(parts, {
+        first: new Map([
+          ["/home", [at("ui/Home.tsx"), at("ui/Live.tsx")]],
+          ["/more", [at("ui/Home.tsx"), at("ui/Live.tsx"), at("ui/Extra.tsx")]],
+          ["/memo", [at("ui/Memo.tsx")]],
+        ]),
+      }),
+      plugins: [
+        {
+          name: "parts",
+          setup: (build) => {
+            build.onResolve({ filter: ModuleParts.specifier }, ({ path: asked }) => ({ path: asked }));
+            build.onLoad({ filter: ModuleParts.specifier }, ({ path: asked }) => ({
+              contents: sources.get(asked) ?? "",
+              loader: "tsx",
+            }));
+          },
+        },
+      ],
+    }).bundle();
+    return { root, graph, banner: at("ui/Banner.tsx") };
+  };
+
+  test("the order check passes the bundle, and names a part whose chunk no longer loads the store its file imports", async () => {
+    const { root, graph, banner } = await bannerApp();
+    const [holding = ""] = graph.chunksByModule.get(banner) ?? [];
+
+    expect(new RouteRuntimeCheck(root, graph).failures).toEqual([]);
+    expect(
+      new RouteRuntimeCheck(root, { ...graph, importsByChunk: new Map([...graph.importsByChunk, [holding, []]]) })
+        .failures,
+    ).toEqual([
+      `apps/demo/ui/Banner.tsx needs apps/demo/lib/__client/memo.st.ts loaded first, but its chunk ${path.basename(holding)} does not import the chunk holding that piece`,
+    ]);
   }, 30_000);
 });

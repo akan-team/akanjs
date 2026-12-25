@@ -4,6 +4,8 @@ import { heldToken } from "./cookie";
 
 //? Rewritten by every silent token refresh, which would make one account look like another.
 const volatileClaims = ["iat", "exp", "nbf", "jti"] as const;
+//? Another at every sign-in: `sid` is OpenID Connect's name for it, the other two are `libs/shared`'s.
+const sessionClaims = ["sid", "selfSid", "meSid"] as const;
 
 /**
  * A mark of the signed-in account that a token refresh leaves alone, `anon` when signed out. It hashes the whole JWT
@@ -14,16 +16,25 @@ export const sessionIdentity = (): string => identityOf(pageToken());
 /** Who is signed in, `anon` when nobody is: unlike `sessionIdentity`, one mark for all a person's nicknames and roles. */
 export const sessionAccount = (): string => accountOf(pageToken());
 
+/** The same mark whichever session the person is signed in with. */
+export const sessionPerson = (): string => personOf(pageToken());
+
 const pageToken = () => (typeof window === "undefined" ? undefined : heldToken());
 
 export const identityOf = (jwt: string | undefined): string => markOf(jwt, (payload) => payload);
 
 /** Who a token names: a claim that carries an `id` counts by it alone, as a new nickname or role leaves the person. */
-export const accountOf = (jwt: string | undefined): string =>
-  markOf(jwt, (payload) =>
-    Object.fromEntries(
-      Object.entries(payload).map(([claim, value]) => [claim, isRecord(value) && "id" in value ? value.id : value]),
-    ),
+export const accountOf = (jwt: string | undefined): string => markOf(jwt, idsOf);
+
+export const personOf = (jwt: string | undefined): string =>
+  markOf(jwt, (payload) => {
+    for (const claim of sessionClaims) delete payload[claim];
+    return idsOf(payload);
+  });
+
+const idsOf = (payload: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(payload).map(([claim, value]) => [claim, isRecord(value) && "id" in value ? value.id : value]),
   );
 
 const markOf = (

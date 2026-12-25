@@ -80,6 +80,7 @@ export class DiLifecycle {
   readonly #service = new Map<string, ServiceModule>();
   readonly #scalar = new Map<string, ScalarModule>();
   readonly #adaptor = new Map<string, AdaptorCls>();
+  readonly #modelStores: string[] = [];
   readonly #middleware = new Map<string, MiddlewareCls>();
   readonly webProxies: WebProxyRegistration[] = [];
   readonly disabledModules = new Map<string, string>();
@@ -217,6 +218,7 @@ export class DiLifecycle {
     this.#database.forEach((mod) => {
       const { adaptor, schema } = DatabaseResolver.resolveDatabase(mod.constant, mod.database);
       this.#adaptor.set(adaptor.refName, adaptor);
+      this.#modelStores.push(adaptor.refName);
       claimAdaptor(adaptor, `database module "${mod.constant.refName}"`);
       this.#cascade.register(mod.constant, schema, mod.service.srv);
     });
@@ -240,10 +242,27 @@ export class DiLifecycle {
     }).problems();
   }
 
-  // Unwinds on failure: stage siblings that succeeded are live, and a retrying caller would accumulate them.
   async initializeAll(): Promise<SignalRoutes> {
+    return await this.#unwound(() => this.#initializeAll());
+  }
+
+  /**
+   * The database and the adaptors it is built on, and nothing else: no service, no signal and no other adaptor starts.
+   * `models` opens each model's store beside it.
+   */
+  async initializeDatabase({ models = false }: { models?: boolean } = {}) {
+    await this.#unwound(async () => {
+      this.initTimings.clear();
+      await this.#initStage("uses", () => this.#initializeUses());
+      const wanted = [this.#predefinedAdaptor.database.refName, ...(models ? this.#modelStores : [])];
+      await this.#initStage("adaptors", () => this.#initializeAdaptor(wanted));
+    });
+  }
+
+  // Unwinds on failure: stage siblings that succeeded are live, and a retrying caller would accumulate them.
+  async #unwound<T>(run: () => Promise<T>): Promise<T> {
     try {
-      return await this.#initializeAll();
+      return await run();
     } catch (error) {
       await this.destroyAll().catch((destroyError: unknown) => {
         this.logger.warn(`Failed to unwind a partial init: ${reasonMessage(destroyError)}`);
@@ -279,6 +298,21 @@ export class DiLifecycle {
       routeOptions: { ...(sliceRouteOptions ?? {}), ...(endpointRouteOptions ?? {}) },
     };
   }
+
+  /** Each service's `onServe`, in the order `onInit` ran in. */
+  async serveAll() {
+    await this.#initStage("serve", async () => {
+      for (const [stageIdx, stage] of this.hierarchy.serviceStages.entries())
+        await runStage(
+          `serve[stage=${stageIdx}]`,
+          stage.map((refName) => ({
+            label: `service:${refName}`,
+            run: async () => await this.live.service.get(refName)?._libsOnServe(),
+          })),
+        );
+    });
+  }
+
   async settleJobs(budgetMs: number) {
     try {
       this.#ofRole<ScheduleAdaptor>("schedule")?.halt?.();
@@ -520,13 +554,13 @@ export class DiLifecycle {
     );
   }
 
-  async #initializeAdaptor() {
+  async #initializeAdaptor(wanted?: string[]) {
     const adaptorMap = this.#declaredAdaptors();
     for (const [roleCls, adaptorCls] of this.#declaredRoles()) {
       this.registry.adaptorRole.set(roleCls, adaptorCls);
       this.registry.adaptorCls.set(roleCls.refName, roleCls);
     }
-    const { stages: adaptorStages } = resolveAdaptorHierarchy(adaptorMap, this.registry.adaptorRole);
+    const { stages: adaptorStages } = resolveAdaptorHierarchy(adaptorMap, this.registry.adaptorRole, wanted);
     this.hierarchy.adaptorStages = adaptorStages;
 
     for (const [stageIdx, stage] of adaptorStages.entries()) {

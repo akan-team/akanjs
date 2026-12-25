@@ -9,10 +9,12 @@ interface AskedRefresh {
 export class RscRefreshRetry {
   #isOwed = false;
   #asked: AskedRefresh = {};
+  readonly #refresh: (asked: AskedRefresh) => void;
   readonly #line: LineReturn;
   readonly #bodies = new WeakMap<object, Promise<void>>();
 
   constructor(refresh: (asked: AskedRefresh) => void) {
+    this.#refresh = refresh;
     this.#line = new LineReturn(() => refresh(this.#asked));
   }
 
@@ -30,6 +32,11 @@ export class RscRefreshRetry {
   /** A page change that went unanswered leaves the page on screen, and with it the refresh the change cut short. */
   moveFailed() {
     if (this.#isOwed) this.#line.owe();
+  }
+
+  /** A change that keeps the page on screen cut the refresh, or gave up the page change that had. */
+  cutShort() {
+    if (this.#isOwed && !this.#line.owed) this.#refresh(this.#asked);
   }
 
   noteBody(page: object, whole: Promise<void>) {

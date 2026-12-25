@@ -154,8 +154,21 @@ export class CsrE2eHarness {
     }
     this.#csr = csr;
     this.#console.length = 0;
-    await this.#view.navigate(url.toString());
+    await this.#navigateOnceServed(url.toString());
     await this.#markBoot();
+  }
+
+  //? The edits a test undoes as it ends may restart the backend once more, and its port is closed while it does.
+  async #navigateOnceServed(url: string) {
+    for (const until = Date.now() + 30_000; ;) {
+      try {
+        await this.#view.navigate(url);
+        return;
+      } catch (error) {
+        if (!/ERR_(CONNECTION|EMPTY)|Could not connect/.test(String(error)) || Date.now() > until) throw error;
+        await Bun.sleep(200);
+      }
+    }
   }
 
   /**

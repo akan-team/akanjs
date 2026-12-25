@@ -33,6 +33,7 @@ const isTyped = (field: HTMLElement) =>
   field instanceof HTMLTextAreaElement ||
   (field instanceof HTMLInputElement && !untypedInputs.has(field.type));
 const KEPT_HEIGHT_KEY = "akan:keyboard-height";
+const KEPT_DURATION_KEY = "akan:keyboard-duration";
 
 /**
  * Moves the page with a phone keyboard the shell left to it. A layout change on every frame drops frames on a phone, so
@@ -61,17 +62,22 @@ export class KeyboardRide {
   static #caret: { field: HTMLElement; color: string } | null = null;
   static #movedAt = 0;
   static #measured = new WeakMap<HTMLElement, { height: number; laid: number; settled: number }>();
-  static #kept: number | null = null;
+  static #kept = new Map<string, number>();
   static #isWatching = false;
 
   static watchFocus() {
     if (KeyboardRide.#isWatching) return;
     KeyboardRide.#isWatching = true;
-    document.addEventListener("focusin", (event) => {
-      const field = event.target;
+    //? A finger focuses a field as it lifts, and the keys set off right then; measured as it lands, the layout is over.
+    document.addEventListener("pointerdown", ({ target: field }) => {
+      if (field instanceof HTMLElement && isTyped(field)) setTimeout(() => KeyboardRide.#prepare(field), 0);
+    });
+    document.addEventListener("focusin", ({ target: field }) => {
       if (!(field instanceof HTMLElement) || !isTyped(field)) return;
       //? After the page's own focus handlers laid it out; the shell reports the keys a frame or more later.
-      setTimeout(() => KeyboardRide.#prepare(field), 0);
+      setTimeout(() => {
+        if (document.activeElement === field) KeyboardRide.#prepare(field);
+      }, 0);
     });
   }
 
@@ -80,10 +86,8 @@ export class KeyboardRide {
     KeyboardRide.#movedAt = performance.now();
     KeyboardRide.#target = height;
     const root = document.documentElement;
-    if (durationMs > 0) {
-      root.style.setProperty("--akan-keyboard-duration", `${durationMs}ms`);
-      root.style.setProperty("--akan-keyboard-easing", nativeKeyboardEasing());
-    }
+    KeyboardRide.#time(durationMs);
+    if (durationMs > 0) KeyboardRide.#keep(KEPT_DURATION_KEY, durationMs);
     const isOverlay =
       height > 0
         ? document.activeElement instanceof Element && !!document.activeElement.closest(OVERLAY_SELECTOR)
@@ -118,7 +122,7 @@ export class KeyboardRide {
     const { settled, laid, listsSettled } =
       known ?? KeyboardRide.#measure({ riders, listBoxes, height, previous, isHeld, isOverlay });
     if (isRising && !known) KeyboardRide.#remember(riders, height, laid, settled);
-    if (height > 0) KeyboardRide.#keep(height);
+    if (height > 0) KeyboardRide.#keep(KEPT_HEIGHT_KEY, height);
     //? A list keeps its distance to the field it sits above; its own box can run on under a bar the keys cover.
     const leadRise = lead < 0 ? null : (laid[lead] ?? 0) - (settled[lead] ?? 0);
     //? WebKit on iOS draws the caret where a transitioned field lands, ahead of the field, until the field gets there.
@@ -193,6 +197,9 @@ export class KeyboardRide {
     //? A list rises by what its scroller loses at the bottom, read without scrolling it: two programmatic scrolls in a
     //? layout pass left WebKit on iOS restoring a stale offset on the next frame, a jump of the whole list.
     const scrollers = KeyboardRide.#scrollersAtEnd(riders);
+    //? Every element inherits what the root sets, so the timing goes with the cover: set alone, as the keys rise, it
+    //? restyles the whole page once more.
+    KeyboardRide.#time(KeyboardRide.#keptOf(KEPT_DURATION_KEY));
     KeyboardRide.#commit(height, scrollers);
     const settled = riders.map(bottomOf);
     const listsSettled = listBoxes.map(bottomOf);
@@ -219,8 +226,8 @@ export class KeyboardRide {
   }
 
   static #prepare(field: HTMLElement) {
-    const height = KeyboardRide.#keptHeight();
-    if (!height || KeyboardRide.#target > 0 || KeyboardRide.#timer || document.activeElement !== field) return;
+    const height = KeyboardRide.#keptOf(KEPT_HEIGHT_KEY);
+    if (!height || KeyboardRide.#target > 0 || KeyboardRide.#timer) return;
     if (!field.closest(OVERLAY_SELECTOR)) return;
     const riders = KeyboardRide.#shown().filter((rider) => !isInset(rider));
     if (!riders.some((rider) => rider.contains(field))) return;
@@ -243,22 +250,30 @@ export class KeyboardRide {
   }
 
   //? Kept across launches: the first field an app opens on would otherwise wait for a whole page layout behind the keys.
-  static #keep(height: number) {
-    if (height === KeyboardRide.#kept) return;
-    KeyboardRide.#kept = height;
+  static #keep(key: string, value: number) {
+    if (value === KeyboardRide.#kept.get(key)) return;
+    KeyboardRide.#kept.set(key, value);
     try {
-      localStorage.setItem(KEPT_HEIGHT_KEY, String(height));
+      localStorage.setItem(key, String(value));
     } catch {}
   }
 
-  static #keptHeight() {
-    if (KeyboardRide.#kept === null)
-      try {
-        KeyboardRide.#kept = Number(localStorage.getItem(KEPT_HEIGHT_KEY)) || 0;
-      } catch {
-        KeyboardRide.#kept = 0;
-      }
-    return KeyboardRide.#kept;
+  static #keptOf(key: string) {
+    const known = KeyboardRide.#kept.get(key);
+    if (known !== undefined) return known;
+    let kept = 0;
+    try {
+      kept = Number(localStorage.getItem(key)) || 0;
+    } catch {}
+    KeyboardRide.#kept.set(key, kept);
+    return kept;
+  }
+
+  static #time(durationMs: number) {
+    if (durationMs <= 0) return;
+    const root = document.documentElement;
+    root.style.setProperty("--akan-keyboard-duration", `${durationMs}ms`);
+    root.style.setProperty("--akan-keyboard-easing", nativeKeyboardEasing());
   }
 
   static #hideCaret(field: HTMLElement | null) {

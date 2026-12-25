@@ -23,6 +23,7 @@ import {
 } from "../frontendBuild";
 import { BuildMetafile } from "../frontendBuild/buildMetafile";
 import { BuildTarget } from "../frontendBuild/buildTarget";
+import { NativePackageGuard } from "../frontendBuild/nativePackageGuard";
 import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
 import { DateLocales } from "../transforms/dateLocales";
 import { RouteRuntimeCosts, type RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
@@ -573,6 +574,7 @@ export class ApplicationBuildRunner {
     const serverEnvPlugin = this.#serverEnvPlugin(baseDevEnv.env, branches);
     const backendConfig = {
       ...sharedConfig,
+      metafile: true,
       plugins: [...sharedConfig.plugins, this.#createExternalSpecifiersPlugin(externalLibs), serverEnvPlugin],
     };
     const buildEnvResult = await this.#buildOrThrow("build-env", {
@@ -596,6 +598,8 @@ export class ApplicationBuildRunner {
           ...backendConfig,
           entrypoints: [this.#resolveRscWorkerBuildEntry()],
           conditions: ["react-server"],
+          //? The server has checked every model by the time it starts this worker, which leaves the checks out as a page does.
+          define: { ...sharedConfig.define, "process.env.AKAN_BUNDLE_COMMAND": JSON.stringify("build") },
         })
       : null;
     const consoleRuntimeResult = await this.#buildOrThrow("console-runtime", {
@@ -609,6 +613,10 @@ export class ApplicationBuildRunner {
     );
     await this.#writeConsoleShim();
     const workerResults = await this.#buildWorkers(backendConfig);
+    await NativePackageGuard.assert(
+      [mainResult, serverResult, rscWorkerResult, ...workerResults].map((result) => result?.metafile),
+      this.#app,
+    );
     const results = [buildEnvResult, mainResult, serverResult, rscWorkerResult, consoleRuntimeResult, ...workerResults];
     return {
       entrypoints: backendEntryPoints.length + (rscWorkerResult ? 2 : 1) + workerResults.length,

@@ -488,7 +488,10 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
           syncHref(href);
           return navigateRscWithFallback(href, { ...routeOptions, replace: true }, () => window.location.replace(href));
         },
-        back: () => csrLocation.back(),
+        back: () => {
+          const drop = PendingNavigation.entry()?.drop;
+          return drop ? drop() : csrLocation.back();
+        },
         refresh: () => {
           syncHref(PendingNavigation.target() ?? window.location.href);
           void refreshRsc();
@@ -559,4 +562,3 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
   }, [lang, prefix]);
   return null;
 };
-Client.SsrBridge = ClientSsrBridge;

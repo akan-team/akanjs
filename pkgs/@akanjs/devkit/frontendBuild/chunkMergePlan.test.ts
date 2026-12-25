@@ -5,20 +5,21 @@ describe("ChunkMergePlan", () => {
   interface Chunk {
     bytes?: number;
     first?: string[];
-    later?: string[];
+    /** By the part a page opens later: the pages that may. */
+    later?: Record<string, string[]>;
     joins?: boolean;
     imports?: string[];
   }
   const { pieceBytes, joinedBytes, requestBytes, unusedShare } = ChunkMergePlan;
   const plan = (chunks: Record<string, Chunk>): string[][] =>
     ChunkMergePlan.of(
-      Object.entries(chunks).map(([chunk, { bytes = 100, first = ["/a"], later = [], joins = true }]) => ({
+      Object.entries(chunks).map(([chunk, { bytes = 100, first = ["/a"], later = {}, joins = true }]) => ({
         chunk,
         key: chunk,
         bytes,
         joins,
         first: new Set(first),
-        all: new Set([...first, ...later]),
+        later: new Map(Object.entries(later).map(([part, pages]) => [part, new Set(pages)])),
       })),
       (chunk) => chunks[chunk]?.imports ?? [],
     )
@@ -32,8 +33,8 @@ describe("ChunkMergePlan", () => {
       plan({
         a: {},
         b: {},
-        lazy: { first: [], later: ["/a"] },
-        lazy2: { first: [], later: ["/a"] },
+        lazy: { first: [], later: { part: ["/a"] } },
+        lazy2: { first: [], later: { part: ["/a"] } },
         c: { joins: false },
       }),
     ).toEqual([["a", "b"]]);
@@ -108,21 +109,44 @@ describe("ChunkMergePlan", () => {
   });
 
   test("keeps a common piece other pages open later apart from an app's code, unless that code is next to nothing", () => {
-    const units = { bytes: 2000, later: ["/b", "/c"] };
+    const units = { bytes: 2000, later: { part: ["/b", "/c"] } };
+    const page = { bytes: 100 * 1024, first: ["/b", "/c"], joins: false };
 
-    expect(plan({ units, app: { bytes: requestBytes } })).toEqual([]);
-    expect(plan({ units, app: { bytes: requestBytes / 4 } })).toEqual([["app", "units"]]);
-    expect(plan({ units, app: {}, app2: { bytes: requestBytes }, units2: units })).toEqual([
+    expect(plan({ page, units, app: { bytes: requestBytes } })).toEqual([]);
+    expect(plan({ page, units, app: { bytes: requestBytes / 4 } })).toEqual([["app", "units"]]);
+    expect(plan({ page, units, app: {}, app2: { bytes: requestBytes }, units2: units })).toEqual([
       ["app", "app2"],
       ["units", "units2"],
     ]);
   });
 
+  test("weighs what pages could open later against the requests saved, a tenth of what they load at once", () => {
+    const pages = Array.from({ length: 40 }, (_, index) => `/p${index}`);
+    const page = { bytes: 1024 * 1024, first: pages, joins: false };
+    const app = { bytes: 2048 };
+    const openedBy = (count: number) => ({ bytes: 2000, later: { part: pages.slice(0, count) } });
+
+    expect(plan({ page, app, units: openedBy(20) })).toEqual([["app", "units"]]);
+    expect(plan({ page, app, units: openedBy(40) })).toEqual([]);
+  });
+
+  test("a large part may bring more unused code than a small one, up to half of its own", () => {
+    const routes = Array.from({ length: 40 }, (_, index) => `/heavy${index}`);
+    const page = { bytes: 100 * 1024, first: ["/light"], joins: false };
+    const heavy = { bytes: 16 * 1024, first: routes };
+    const shared = { bytes: 200, first: routes, later: { part: ["/light"] } };
+    const part = (bytes: number) => ({ bytes, first: [], later: { part: ["/light"] } });
+
+    expect(plan({ page, heavy, shared, part: part(4 * 1024) })).toEqual([]);
+    expect(plan({ page, heavy, shared, part: part(40 * 1024) })).toEqual([["heavy", "shared"]]);
+    expect(plan({ heavy: { bytes: 4096, first: routes }, shared, part: part(100) })).toEqual([["heavy", "shared"]]);
+  });
+
   test("counts what a small file imports, which a page opening the piece would load too", () => {
-    const units = { bytes: 2000, later: ["/b"] };
+    const units = { bytes: 2000, later: { part: ["/b"] } };
 
     expect(plan({ units, app: { imports: ["large"] }, large })).toEqual([]);
-    expect(plan({ units, app: { imports: ["large"] }, large: { ...large, later: ["/b"] } })).toEqual([
+    expect(plan({ units, app: { imports: ["large"] }, large: { ...large, later: { part: ["/b"] } } })).toEqual([
       ["app", "units"],
     ]);
   });

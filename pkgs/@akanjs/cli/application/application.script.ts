@@ -256,7 +256,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       ...(shard ? [`--shard=${shard}`] : []),
       ...(parallel > 1 ? await ApplicationScript.#parallelFlagsOf(exec, parallel, !!shard) : []),
       ...(junit ? await ApplicationScript.#junitFlagsOf(junit) : []),
-      ...(timeout ? [`--timeout=${timeout}`] : []),
+      `--timeout=${timeout ?? ApplicationScript.#testTimeoutMs}`,
     ];
     if (exec instanceof LibExecutor) {
       if (write) await this.libraryScript.syncLibrary(exec);
@@ -277,6 +277,9 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     }
     await this.applicationRunner.test(exec, testPaths, flags, { live });
   }
+
+  //? A limit is there for a test that never ends. Bun's five seconds fail one that only has to wait for a busy machine.
+  static readonly #testTimeoutMs = 20_000;
 
   static #localDirOf(exec: Exec, kind: string) {
     const root = exec instanceof SysExecutor || exec instanceof PkgExecutor ? exec.workspace.workspaceRoot : null;

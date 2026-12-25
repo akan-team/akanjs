@@ -312,6 +312,11 @@ export class RouteElementComposer {
     ).node;
   }
 
+  //? Loading a root layout puts the texts its pages read in place, and a head may read them before anything renders.
+  static async #loadRootLayouts({ renderRootLayouts }: Pick<PathRoute, "renderRootLayouts">) {
+    await Promise.all(renderRootLayouts.map((rootLayout) => rootLayout.resolveLoading?.()));
+  }
+
   static async resolveHeadWithSnapshot({
     pathRoute,
     params,
@@ -321,6 +326,7 @@ export class RouteElementComposer {
     params: Record<string, string>;
     searchParams: Record<string, string[] | string>;
   }): Promise<ResolvedHead> {
+    await RouteElementComposer.#loadRootLayouts(pathRoute);
     return resolveHeadResult(await pathRoute.resolveHead?.({ params, searchParams }));
   }
 
@@ -333,6 +339,7 @@ export class RouteElementComposer {
     params: Record<string, string>;
     searchParams: Record<string, string[] | string>;
   }): Promise<{ head: ResolvedHead; layouts: ResolveHeadResult; page: ResolveHeadResult }> {
+    await RouteElementComposer.#loadRootLayouts(pathRoute);
     if (!pathRoute.resolveLayoutsHead) {
       const page = await pathRoute.resolveHead?.({ params, searchParams });
       return { head: resolveHeadResult(page), layouts: undefined, page };

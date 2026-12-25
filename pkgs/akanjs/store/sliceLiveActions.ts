@@ -2,8 +2,8 @@ import type { DynamicRecord } from "akanjs/common";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import { applyLiveActionOf, type LiveRereadSlot } from "./applyLiveAction";
-import { liveCatchUp } from "./liveCatchUp";
 import { LiveReread } from "./liveReread";
+import { type OwedRead, owedRead } from "./owedRead";
 import type { SliceListContext } from "./sliceListActions";
 import type { SetGet } from "./types";
 
@@ -12,7 +12,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
   const reread: LiveRereadSlot = { open: null };
   let liveWatchers = 0;
   let liveClosed: { signature: string; at: Date } | null = null;
-  let catchUp: ReturnType<typeof liveCatchUp> | null = null;
+  let catchUp: OwedRead | null = null;
   const closeLiveWatch = () => {
     catchUp?.stop();
     reread.open?.stop();
@@ -60,7 +60,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
           Math.max(requests.readAt, (this.get() as { [key: string]: Date })[namesOfSlice.modelInitAt].getTime()),
         isLoading: () => requests.isOpen,
       });
-      const missed = liveCatchUp(
+      const missed = owedRead(
         namesOfSlice.modelList,
         () => refresh({ invalidate: true, untilAnswered: true, signal: again.signal }),
         () => {

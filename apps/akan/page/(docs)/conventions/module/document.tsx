@@ -1552,6 +1552,29 @@ export class Ticket extends by(cnst.Ticket) {
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Two saves at once.</strong> A save writes only the fields it changed. One made from its
+                      old value, a list with one more, still undoes another save of it.{" "}
+                      <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
+                      <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: call{" "}
+                      <code>refresh()</code>, change it again and save.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>동시에 저장할 때.</strong> 저장은 바뀐 필드만 씁니다. 하지만 배열에 하나를 더하듯 이전
+                      값으로 만든 필드는 그 사이의 다른 저장을 되돌립니다.{" "}
+                      <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는 대신{" "}
+                      <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
+                      <code>refresh()</code>
+                      한 뒤 다시 바꿔 저장하세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         Several fields at once: <code>{"this.set({ … })"}</code>.
                       </strong>{" "}

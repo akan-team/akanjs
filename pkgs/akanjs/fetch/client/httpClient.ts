@@ -13,6 +13,7 @@ import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
 import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
+import { keepBody } from "./keptBodies";
 import { LiveReads } from "./liveReads";
 import {
   type ErrorConstructor,
@@ -36,6 +37,8 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
   /** The endpoint's own `timeout`, before which none of its answers is late. */
   declaredTimeout?: number;
   idempotencyKey?: string;
+  /** Goes on once the page is gone; a query ignores it. */
+  keepalive?: boolean;
   signal?: AbortSignal;
 }
 
@@ -76,6 +79,7 @@ const transportDetailLimit = 200;
 //* A timer set past 2^31 - 1 ms fires at once.
 const maxTimerMs = 0x7fffffff;
 const defaultAttempts = 4;
+const reachTimeoutMs = 5_000;
 //? An endpoint that declares a longer `timeout` is slow to begin its answer, never to go on with one.
 const bodySilenceMs = DEFAULT_TRY_TIMEOUT_MS;
 export class HttpClient {
@@ -93,6 +97,15 @@ export class HttpClient {
   /** Abandons every request this client has out, and refuses each one it is asked for after. */
   abort(reason?: unknown) {
     this.#sent.abort(reason);
+  }
+  //? A call aimed at another server by name has nothing to do with the one the app leaves: a sign-in there goes on.
+  #leftSignal({ baseUrl }: FetchOptions): AbortSignal | null {
+    if (!baseUrl) return this.#sent.signal;
+    try {
+      return new URL(baseUrl).origin === new URL(this.baseUrl).origin ? this.#sent.signal : null;
+    } catch {
+      return this.#sent.signal;
+    }
   }
   /** The budget every call that names none takes. `false` waits as long as the runtime will. */
   setTimeout(timeout?: number | false) {
@@ -139,10 +152,24 @@ export class HttpClient {
       options,
     );
   }
-  #makeReqContent(data: FormData | Record<string, unknown>): { body: BodyInit; headers: Record<string, string> } {
+  #makeReqContent(
+    data: FormData | Record<string, unknown>,
+    options: FetchOptions,
+  ): { body: BodyInit; headers: Record<string, string> } {
     // No Content-Type: fetch adds the boundary, and a bare "multipart/form-data" throws ERR_FORMDATA_PARSE_ERROR.
     if (data instanceof FormData) return { body: data, headers: {} };
+    const type = new Headers({ ...this.#headers, ...options.headers }).get("content-type");
+    if (type?.startsWith("application/x-www-form-urlencoded"))
+      return { body: HttpClient.#formBodyOf(data), headers: {} };
     return { body: JSON.stringify(data), headers: { "Content-Type": "application/json" } };
+  }
+  static #formBodyOf(data: Record<string, unknown>) {
+    const form = new URLSearchParams();
+    for (const [key, value] of Object.entries(data))
+      for (const item of Array.isArray(value) ? (value as unknown[]) : [value])
+        if (item !== null && item !== undefined)
+          form.append(key, typeof item === "object" ? JSON.stringify(item) : String(item));
+    return form.toString();
   }
   async send<Returns = unknown>(
     method: HttpMutationMethod,
@@ -150,7 +177,7 @@ export class HttpClient {
     data: FormData | Record<string, unknown>,
     options: FetchOptions = {},
   ): Promise<Returns> {
-    const { body, headers } = this.#makeReqContent(data);
+    const { body, headers } = this.#makeReqContent(data, options);
     return await this.#request<Returns>(
       this.#resolveUrl(url, options),
       { method, body, headers: this.#makeHeaders(headers, options) },
@@ -184,12 +211,12 @@ export class HttpClient {
    * a mutation is sent once, since no key can replay a stream.
    */
   async open(url: string, sent: SentRequest | null, options: FetchOptions = {}): Promise<Response> {
-    const { body, headers } = sent ? this.#makeReqContent(sent.body) : { body: undefined, headers: {} };
+    const { body, headers } = sent ? this.#makeReqContent(sent.body, options) : { body: undefined, headers: {} };
     const init: RequestInit = {
       ...(sent ? { method: sent.method, body } : {}),
       headers: this.#makeHeaders({ ...headers, Accept: "application/json, */*" }, options),
     };
-    const joined = AbortSignals.join([options.signal, this.#sent.signal]);
+    const joined = AbortSignals.join([options.signal, this.#leftSignal(options)]);
     if (sent) EarlyReadsSlot.get()?.drop();
     const deadline = this.#deadlineOf(init, options);
     const retry = sent ? null : (options.retry ?? this.#retry) || null;
@@ -261,17 +288,26 @@ export class HttpClient {
     const mutation = !!init.method && init.method !== "GET";
     const retry = options.retry ?? this.#retry;
     const idempotencyKey = options.idempotencyKey ?? (retry && mutation ? HttpClient.#uuid() : undefined);
-    const sent: RequestInit = idempotencyKey
-      ? { ...init, headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey } }
-      : init;
+    const release = mutation && options.keepalive ? keepBody(init.body) : null;
+    const sent: RequestInit = {
+      ...init,
+      ...(release ? { keepalive: true } : {}),
+      ...(idempotencyKey
+        ? { headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey } }
+        : {}),
+    };
     const policy = retry && !(init.body instanceof FormData) ? retry : null;
     const unanswered =
       policy && "untilAnswered" in policy
-        ? unansweredRead(policy, HttpClient.retryWait, options.declaredTimeout)
+        ? unansweredRead(policy, {
+            retryWait: HttpClient.retryWait,
+            isReached: () => HttpClient.#isReached(url),
+            declaredTimeout: options.declaredTimeout,
+          })
         : undefined;
     //? The budget is the call's, not each try's: every try and every wait between them share one deadline.
     const deadline = this.#deadlineOf(init, options);
-    const joined = AbortSignals.join([options.signal, this.#sent.signal]);
+    const joined = AbortSignals.join([options.signal, this.#leftSignal(options)]);
     const { signal } = joined;
     const early = EarlyReadsSlot.get();
     if (mutation) early?.drop();
@@ -291,6 +327,7 @@ export class HttpClient {
         });
       return await this.#retrying(send, { deadline, retry: policy, signal, unanswered });
     } finally {
+      release?.();
       settled?.();
       joined.dispose();
     }
@@ -316,11 +353,26 @@ export class HttpClient {
       } catch (error) {
         if (signal?.aborted) throw this.abortError(signal);
         const wait = unanswered
-          ? unanswered.waitAfter(error, attempt)
+          ? await unanswered.waitAfter(error, attempt)
           : retry && HttpClient.retryWait(error, attempt, retry);
+        if (signal?.aborted) throw this.abortError(signal);
         if (wait === null || Date.now() + wait >= deadline) throw error;
         if (await this.#wait(wait, { signal, isTimed: isRateLimited(error) })) unanswered?.lineIsBack();
       }
+    }
+  }
+
+  //? Any answer will do, even an opaque one or another server's 404; a gateway gives this one without the app.
+  static async #isReached(url: string) {
+    const limit = HttpClient.#silenceLimit(reachTimeoutMs);
+    try {
+      const target = new URL("/_akan/app/health", new URL(url, window.location.href));
+      await fetch(target.href, { method: "HEAD", mode: "no-cors", cache: "no-store", signal: limit.signal });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      limit.lift();
     }
   }
 
@@ -506,7 +558,10 @@ export class HttpClient {
   #transportError(url: string, res: Response, detail: string): RestoredError {
     const { status } = res;
     const error = transportErrorKeyMap[status as keyof typeof transportErrorKeyMap] ?? unexpectedResponseKey;
-    const data = status === 429 ? { status, seconds: HttpClient.#retryAfterSeconds(res) } : { status };
+    //? A proxy's own 429 may name no wait at all; a minute is what the message then promises.
+    const seconds =
+      status === 429 || status === 503 ? (HttpClient.#namedWaitOf(res) ?? (status === 429 ? 60 : null)) : null;
+    const data = seconds === null ? { status } : { status, seconds };
     return this.#transportFailure(url, { error, data, details: detail.slice(0, transportDetailLimit) }, status);
   }
 
@@ -533,11 +588,6 @@ export class HttpClient {
     } catch {
       return url.split("?")[0];
     }
-  }
-
-  // A proxy's own 429 may name no wait at all; a minute is what the message then promises.
-  static #retryAfterSeconds(res: Response): number {
-    return HttpClient.#namedWaitOf(res) ?? 60;
   }
 
   static #namedWaitOf(res: Response): number | null {

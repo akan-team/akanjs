@@ -1,3 +1,5 @@
+import { csrLocation } from "../../client/csrLocation";
+
 const RESTORE_WINDOW_MS = 2000;
 const FRAGMENT_WAIT_MS = 10_000;
 const PERSIST_DELAY_MS = 200;
@@ -73,7 +75,7 @@ export class RscScrollRestoration {
     const isGoing = !!steps && !this.#isReturning;
     this.#isReturning = isGoing;
     if (!isGoing) return false;
-    window.history.go(steps);
+    csrLocation.go(steps);
     return true;
   }
 

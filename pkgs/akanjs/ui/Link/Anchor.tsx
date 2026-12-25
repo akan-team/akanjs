@@ -14,6 +14,7 @@ import {
 import { Logger } from "akanjs/common";
 import type { AnchorHTMLAttributes } from "react";
 import { PendingNavigation } from "../../client/pendingNavigation";
+import { VisitorMove } from "../../client/visitorMove";
 import { isActiveHref, useCurrentPathname } from "./activePath";
 import { type LinkPrefetch, usePrefetchIntent } from "./prefetchIntent";
 
@@ -85,8 +86,7 @@ export const CsrLink = ({
             if (!(error instanceof Error && "code" in error && error.code === "NOT_ALLOWED"))
               window.open(target, "_blank", "noopener,noreferrer");
           });
-        } else if (replace) router.replace(url, { scrollToTop });
-        else router.push(url, { scrollToTop });
+        } else VisitorMove.make(() => router[replace ? "replace" : "push"](url, { scrollToTop }));
       }}
     >
       {children}

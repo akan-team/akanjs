@@ -392,6 +392,8 @@ async open(ticketId: string, userId: string) {
 
 **Never `save()` inside.** The caller saves once, so chains compose: `org.removeUser(id).removeInvite(id).save()`.
 
+**Two saves at once.** A save writes only the fields it changed. One made from its old value, a list with one more, still undoes another save of it. `save({ refuseOverwrite: true })` throws `base.error.changedMeanwhile` instead: call `refresh()`, change it again and save.
+
 **Several fields at once: `this.set({ … })`.** It returns `this`, so it can be the method's return value.
 
 **Clear an optional field with `undefined`:** `this.closedAt = undefined`. Its type here has no `null`, but a stored empty field reads back as `null`, so test it by `if (this.closedAt)`.

@@ -1,66 +1,27 @@
 import "../test/registerDom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
-import type { CsrContextType, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import type { CsrContextType, TransitionType } from "akanjs/client";
 import { Logger } from "akanjs/common";
-import { act, Activity, type ReactNode, useEffect, useState } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { PendingNavigation } from "../client/pendingNavigation";
-import { setTestEnv } from "../ui/testHelpers.fixture";
+import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
 
-let useCsrValues: typeof import("./useCsrValues").useCsrValues;
 let CsrSlide: typeof import("./csrSlide").CsrSlide;
 let NativeNavigation: typeof import("./nativeNavigation").NativeNavigation;
-let RenderLayer: typeof import("./RenderLayer").RenderLayer;
-let client: typeof import("akanjs/client");
-let defaultPageState: typeof import("akanjs/client").defaultPageState;
+let { client, drawnWithin, elapse, guideOf, mountFrame, pathRouteOf, useCsrValues } = {} as CsrFrame;
 
+const loadFrame = csrFrameOf((frame) => {
+  ({ client, drawnWithin, elapse, guideOf, mountFrame, pathRouteOf, useCsrValues } = frame);
+});
 beforeAll(async () => {
-  //? Before the imports: react-spring keeps the requestAnimationFrame it finds as it loads.
-  jest.useFakeTimers();
-  setTestEnv("csrvaluestest");
-  ({ useCsrValues } = await import("./useCsrValues"));
+  await loadFrame();
   ({ CsrSlide } = await import("./csrSlide"));
   ({ NativeNavigation } = await import("./nativeNavigation"));
-  ({ RenderLayer } = await import("./RenderLayer"));
-  client = await import("akanjs/client");
-  ({ defaultPageState } = client);
-  const sent = { jwt: null as string | null };
-  client.registerClientRuntime({
-    fetch: {
-      instance: sent,
-      setJwt: (jwt: string | null) => {
-        sent.jwt = jwt;
-      },
-    },
-  } as never);
 });
 
-afterAll(() => void jest.useRealTimers());
-
-const pathRouteOf = (
-  segment: string,
-  transition: TransitionType = "none",
-  cache = false,
-  gesture = defaultPageState.gesture,
-): PathRoute =>
-  ({
-    path: `/:lang/${segment}`,
-    pathSegments: ["/", "/:lang", `/${segment}`],
-    pageState: { ...defaultPageState, transition, cache, gesture },
-    renderPage: {},
-    renderRootLayouts: [],
-    renderLayouts: [],
-  }) as unknown as PathRoute;
-
-const guideOf = (pathRoutes: PathRoute[]): RouteGuide => {
-  const children = Object.fromEntries(
-    pathRoutes.map((pathRoute) => {
-      const segment = pathRoute.pathSegments[2];
-      return [segment, { pathSegment: segment, pathRoute, children: {} }];
-    }),
-  );
-  return { pathSegment: "/", children: { "/:lang": { pathSegment: "/:lang", children } } };
-};
+//? The visitor's own press, which ends any round of redirects counted so far.
+beforeEach(() => void window.dispatchEvent(new Event("pointerdown")));
 
 const routesOf = (segments: string[], transition?: TransitionType, cached: string[] = []) => {
   const pathRoutes = segments.map((segment) => pathRouteOf(segment, transition, cached.includes(segment)));
@@ -247,151 +208,6 @@ describe("useCsrValues across an account change", () => {
     unmount();
   });
 });
-
-interface Screen {
-  segment: string;
-  transition?: TransitionType;
-  guard?: () => void | Promise<void>;
-  /** Runs in the page's own render, before it draws. */
-  body?: () => unknown;
-  layout?: () => Promise<void>;
-  cache?: boolean;
-  gesture?: boolean;
-  sync?: boolean;
-  drawsAfterMs?: number;
-}
-
-const layoutRenderOf = (load: () => Promise<void>) => ({
-  kind: "layout",
-  isAsync: true,
-  render: async ({ children }: { children: ReactNode }) => {
-    await load();
-    return <section>{children}</section>;
-  },
-});
-
-const screenRouteOf = ({
-  segment,
-  transition = "none",
-  guard,
-  body,
-  layout,
-  cache,
-  gesture,
-  sync,
-  drawsAfterMs,
-}: Screen): PathRoute => {
-  const view = () => <main>{segment}</main>;
-  if (sync)
-    return { ...pathRouteOf(segment, transition, cache, gesture), renderPage: { kind: "page", render: view } } as never;
-  const slowView = async () => {
-    await new Promise((resolve) => setTimeout(resolve, drawsAfterMs));
-    body?.();
-    return view();
-  };
-  const drawn = drawsAfterMs || body ? slowView : view;
-  const mod = (
-    guard ? client.page().guard(guard).render(drawn).toRouteModule() : client.page().render(drawn).toRouteModule()
-  ) as { default: unknown; guard?: unknown };
-  return {
-    ...pathRouteOf(segment, transition, cache, gesture),
-    renderPage: { kind: "page", isAsync: true, render: mod.default, guard: mod.guard },
-    ...(layout ? { renderLayouts: [layoutRenderOf(layout)] } : {}),
-  } as unknown as PathRoute;
-};
-
-const notFoundRouteOf = (pathname: string) =>
-  ({
-    ...pathRouteOf("*"),
-    renderPage: { kind: "page", isAsync: true, render: async () => <main>{`missing ${pathname}`}</main> },
-  }) as unknown as PathRoute;
-
-let unmountFrame: (() => void) | null = null;
-afterEach(async () => {
-  unmountFrame?.();
-  unmountFrame = null;
-  await jest.runOnlyPendingTimersAsync();
-  //? A test ending on the path the next one opens on would hand it its stack, as a reload does.
-  sessionStorage.clear();
-  //? A guard still awaiting when its frame unmounts would otherwise redirect the next test's frame.
-  const nowhere = () => undefined;
-  client.router.init({
-    type: "csr",
-    lang: "en",
-    router: { push: nowhere, replace: nowhere, back: nowhere, refresh: nowhere },
-  });
-});
-
-//? Draws each stack entry's page through RenderLayer as CSR.tsx does, so a pending page's guard runs and moves the router.
-const mountFrame = (path: string, screens: Screen[], { tabBarOn }: { tabBarOn?: string } = {}) => {
-  (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`http://localhost${path}`);
-  const tabLayout = { render: () => null };
-  const pathRoutes = screens
-    .map(screenRouteOf)
-    .map((pathRoute) =>
-      tabBarOn ? ({ ...pathRoute, renderLayouts: [tabLayout] } as unknown as PathRoute) : pathRoute,
-    );
-  const routeGuide = guideOf(pathRoutes);
-  const langGuide = routeGuide.children["/:lang"];
-  if (langGuide) langGuide.notFoundRouteOf = notFoundRouteOf;
-  const seen: { latest?: CsrContextType; shown: string[] } = { shown: [] };
-  const Frame = () => {
-    const values = useCsrValues(routeGuide, pathRoutes);
-    seen.latest = values;
-    //? As CSR.Wrapper, which draws the stack once the router is initialized: a first page's guard then moves this frame.
-    const [isLoaded, setIsLoaded] = useState(false);
-    useEffect(() => {
-      const canGoBack = () => values.history.current.idx > 0;
-      client.router.init({ type: "csr", lang: "en", router: { ...values.router, canGoBack } });
-      setIsLoaded(true);
-    }, []);
-    useEffect(() => void seen.shown.push(values.location.pathname), [values.location.pathname]);
-    //? What `Layout.BottomTab` registers: every page under its layout then reads `cache` in its resolved page state.
-    useEffect(() => {
-      if (!tabBarOn) return;
-      return values.registerFrameSlot(`/:lang/${tabBarOn}`, {
-        type: "bottomInset",
-        scope: "layout",
-        source: "bottomTab",
-        cache: true,
-        height: 64,
-      });
-    }, []);
-    if (!isLoaded) return null;
-    return values.stackEntries.map(({ key, location, pageType }) => {
-      const activity = pageType === "cached" ? "hidden" : pageType;
-      return (
-        <Activity key={key} mode={activity === "hidden" ? "hidden" : "visible"}>
-          <client.pageActivityContext.Provider value={{ activity, focused: activity === "current" }}>
-            <client.pathContext.Provider value={{ location } as never}>
-              <RenderLayer
-                renders={[
-                  ...location.pathRoute.renderLayouts.filter(({ isAsync }) => isAsync),
-                  location.pathRoute.renderPage,
-                ]}
-                index={0}
-                params={location.params}
-                searchParams={location.searchParams}
-              />
-            </client.pathContext.Provider>
-          </client.pageActivityContext.Provider>
-        </Activity>
-      );
-    });
-  };
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  act(() => root.render(<Frame />));
-  unmountFrame = () => act(() => root.unmount());
-  return { seen, container, stack: () => seen.latest?.history.current.locations.map(({ pathname }) => pathname) };
-};
-
-const elapse = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
-
-//? `act` holds every render until it returns, so a page drawn ahead reports drawn only between two waits.
-const drawnWithin = async (ms: number) => {
-  for (let waited = 0; waited < ms; waited += 25) await elapse(25);
-};
 
 describe("useCsrValues when a page is refused as it slides in", () => {
   const toSignin = () => client.router.redirect("/signin");
@@ -658,6 +474,119 @@ describe("useCsrValues when the page on screen sends a signed-out visitor on", (
     await drawnWithin(900);
     expect(frame.seen.latest?.location.pathname).toBe("/en/home");
     expect(frame.container.textContent).toContain("home");
+  });
+});
+
+describe("useCsrValues when a guard goes on after its redirect", () => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  for (const [name, between] of [
+    ["at once", async () => undefined],
+    ["after a request", async () => await wait(120)],
+  ] as const)
+    test(`two pages that each redirect twice, the second time ${name}, send the visitor where the first says`, async () => {
+      const asked: string[] = [];
+      const sendingTwice = (segment: string, second: string) => async () => {
+        asked.push(segment);
+        client.router.redirect("/signin");
+        await between();
+        client.router.redirect(second);
+      };
+      const frame = mountFrame("/en/feed", [
+        { segment: "feed" },
+        { segment: "home", guard: sendingTwice("home", "/start") },
+        { segment: "start", guard: sendingTwice("start", "/home") },
+        { segment: "signin" },
+      ]);
+
+      await act(async () => void client.router.push("/home"));
+      await drawnWithin(1500);
+
+      expect(asked).toEqual(["home"]);
+      expect(frame.stack()).toEqual(["/en/feed", "/en/signin"]);
+      expect(frame.container.textContent).toContain("signin");
+    });
+
+  test("a catch around a redirect is not run, and a not-found asked for after it does not take its place", async () => {
+    const caught: unknown[] = [];
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      {
+        segment: "home",
+        guard: () => {
+          try {
+            client.router.redirect("/signin");
+          } catch (error) {
+            caught.push(error);
+          }
+          client.router.notFound();
+        },
+      },
+      { segment: "signin" },
+    ]);
+
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(600);
+
+    expect(caught).toEqual([]);
+    expect(frame.stack()).toEqual(["/en/feed", "/en/signin"]);
+  });
+
+  test("its redirect is made at once, however long the guard goes on, and a page left asks for no other", async () => {
+    let goesOnFor: Promise<unknown> | null = null;
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      {
+        segment: "home",
+        guard: async () => {
+          client.router.redirect("/signin");
+          await (goesOnFor ?? wait(300));
+          client.router.redirect("/news");
+        },
+      },
+      { segment: "signin" },
+      { segment: "news" },
+    ]);
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(100);
+    expect(frame.text()).toBe("signin");
+    await drawnWithin(600);
+    expect(frame.stack()).toEqual(["/en/feed", "/en/signin"]);
+
+    goesOnFor = new Promise(() => undefined);
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(100);
+    expect(frame.text()).toBe("signin");
+    await elapse(3000);
+    await act(async () => void client.router.redirect("/feed"));
+    await drawnWithin(100);
+    expect(frame.text()).toBe("feed");
+  });
+
+  test("the page it leads to may redirect in its turn while the guard still goes on", async () => {
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      {
+        segment: "home",
+        guard: async () => {
+          client.router.redirect("/signin");
+          await wait(900);
+          client.router.redirect("/feed");
+        },
+      },
+      {
+        segment: "signin",
+        guard: async () => {
+          await wait(200);
+          client.router.redirect("/news");
+        },
+      },
+      { segment: "news" },
+    ]);
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(2000);
+    expect(frame.stack()).toEqual(["/en/feed", "/en/news"]);
+    expect(frame.text()).toBe("news");
   });
 });
 

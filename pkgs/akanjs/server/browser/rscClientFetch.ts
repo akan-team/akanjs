@@ -1,4 +1,5 @@
 import { AkanError } from "../../base/akanError";
+import { RedirectCircle } from "../../client/redirectCircle";
 import {
   AKAN_RSC_IMPORT_MAP_HEADER,
   AKAN_RSC_NOT_FOUND_HEADER,
@@ -9,7 +10,7 @@ import {
   readAkanRscPatchMetadataResponseHeaders,
 } from "../shared/routeState";
 import type { RscSilence } from "./rscBody";
-import { RscFetchFailed } from "./rscMoveErrors";
+import { redirectCircleAt, RscFetchFailed } from "./rscMoveErrors";
 
 export type RscClientFetchResponseResult =
   | { type: "response"; response: Response; notFound?: boolean }
@@ -83,6 +84,8 @@ export async function fetchRscNavigationResponse(
     replaceOnRedirect?: () => boolean;
     sendRouterState?: boolean;
     shouldApplyNavigation?: () => boolean;
+    /** The server sent the visitor elsewhere or found no page, whether or not the answer still applies. */
+    onRefused?: () => void;
     prefetched?: Response;
   } & PageRequest,
 ): Promise<RscClientFetchResponseResult> {
@@ -111,10 +114,16 @@ export async function fetchRscNavigationResponse(
     const statusHeader = response.headers.get("X-Akan-Redirect-Status");
     const status = statusHeader ? Number(statusHeader) : undefined;
     const replace = method !== "push" && (options.replaceOnRedirect?.() ?? true);
-    if (shouldApplyNavigation()) await options.navigate?.(redirect, { replace, scrollToTop: true });
+    options.onRefused?.();
+    if (shouldApplyNavigation()) {
+      RedirectCircle.sentOn();
+      if (RedirectCircle.ends()) throw redirectCircleAt(href);
+      await options.navigate?.(redirect, { replace, scrollToTop: true });
+    }
     return { type: "redirected", status };
   }
   if (response.status === 404) {
+    options.onRefused?.();
     // A view is a whole document whatever patch its trace names; a bare 404 carries `0:null`, a Flight root of null
     // that would commit an empty tree over the document if decoded.
     if (response.headers.get(AKAN_RSC_NOT_FOUND_HEADER) === "view")

@@ -9,6 +9,7 @@ import { DevSurfacePolicy } from "../routing/devSurfacePolicy";
 import { SessionRefresh } from "../sessionRefresh";
 import { ArtifactRouting } from "./artifactRouting";
 import { CsrHeadWriter } from "./csrHead";
+import { FileNamePath } from "./fileNamePath";
 import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
 import { WebCsrSurface } from "./webCsrSurface";
@@ -103,8 +104,7 @@ export class WebCsrRouter {
   //? under a locale and a route matches it. Without the locale `/:lang` alone would match `/missing.js`.
   #asksForPage(req: Request, url: URL): boolean {
     if (!WebCsrRouter.#reads(req)) return false;
-    const dest = req.headers.get("sec-fetch-dest");
-    if (dest) return dest === "document" || dest === "iframe" || dest === "frame";
+    if (req.headers.get("sec-fetch-dest")) return FileNamePath.isNavigation(req);
     //? `extname` reads no extension in a dot file (`/.env`), which is a file all the same.
     if (!path.basename(url.pathname).includes(".")) return true;
     const [, first = ""] = url.pathname.split("/");

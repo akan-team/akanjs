@@ -30,6 +30,8 @@ declare global {
           shallow?: boolean;
           /** Back or Forward: the history entry is already the target's. */
           traversal?: boolean;
+          /** The page an entry whose query was changed in place was written over. */
+          rendered?: string;
         },
       ) => Promise<void>)
     | undefined;

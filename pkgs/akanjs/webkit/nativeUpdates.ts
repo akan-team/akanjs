@@ -36,7 +36,8 @@ export class NativeUpdates {
   static #broken = false;
   #lastCheckAt = 0;
   #checking = false;
-  //? A shell gives a lost line and a broken bundle the same code, so only the look at the small manifest is owed.
+  //? A shell built before `retryable` gives a lost line and a broken bundle the same error, so of one that does not say
+  //? so only the look at the small manifest is owed.
   readonly #line = new LineReturn(() => void this.check(), { timedAttempts: 0 });
 
   //? A dev build loads its pages through the dev gateway, where a downloaded bundle would only shadow the edited one.
@@ -115,7 +116,8 @@ export class NativeUpdates {
       //? NOT_FOUND is a channel nothing was published to yet, which is not a failure worth a line.
       if (isAkanNativeError(error, "NOT_FOUND")) return;
       debugFrame("updates.check.failed", { error: String(error) });
-      if (isDownloading) this.#lastCheckAt = Date.now();
+      const isLineLost = isAkanNativeError(error) && error.retryable;
+      if (isDownloading && !isLineLost) this.#lastCheckAt = Date.now();
       else this.#line.owe();
     } finally {
       this.#checking = false;

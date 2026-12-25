@@ -2,6 +2,7 @@ import { ID, PrimitiveRegistry } from "akanjs/base";
 import { crudEndpointsOf, type CrudVerb, type McpShelf, modelNames, moduleNames, slicePageArgs } from "akanjs/common";
 import { ByIdRead } from "../../signal/byIdRead";
 import type { EndpointInfo } from "../../signal/endpointInfo";
+import { ModelUpdate, UntouchedFields } from "../../signal/modelUpdate";
 import type { SliceCls } from "../../signal/slice";
 
 export class SliceCrud {
@@ -28,8 +29,8 @@ export class SliceCrud {
         async create(this: any, data: any) {
           return await this[serviceName].__create(data);
         },
-        async update(this: any, id: string, data: any) {
-          return await this[serviceName].__update(id, data);
+        async update(this: any, id: string, data: any, untouched?: string[]) {
+          return await this[serviceName].__update(id, data, ...(untouched?.length ? [{ untouched }] : []));
         },
         async remove(this: any, id: string) {
           return await this[serviceName].__remove(id);
@@ -44,8 +45,12 @@ export class SliceCrud {
           ...SliceCrud.#shelf(sliceCls.mcp[verb]),
         }),
       );
-      const endpointInfo: EndpointInfo = declared.exec(execOf(verb));
-      endpointObj[key] = verb === "get" ? ByIdRead.mark(refName, endpointInfo) : endpointInfo;
+      const endpointInfo: EndpointInfo = (verb === "update" ? declared.with(UntouchedFields) : declared).exec(
+        execOf(verb),
+      );
+      if (verb === "get") ByIdRead.mark(refName, endpointInfo);
+      if (verb === "update") ModelUpdate.mark({ refName, input: cnst.input }, endpointInfo);
+      endpointObj[key] = endpointInfo;
     }
     return endpointObj;
   }

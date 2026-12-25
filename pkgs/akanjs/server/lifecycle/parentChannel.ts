@@ -15,7 +15,7 @@ export class ParentChannel {
   readonly #logger: Logger;
   readonly #logging: Pick<ServerLogging, "setMinSev">;
   readonly #webRouter: () => WebRouter | null;
-  readonly #rscWorker: () => AkanRscWorkerStatus;
+  readonly rscWorker: () => AkanRscWorkerStatus;
   readonly #parentLeaving = Promise.withResolvers<void>();
   #parentGone: boolean = false;
   #orphanExiting = false;
@@ -30,7 +30,7 @@ export class ParentChannel {
     this.#logger = owner.logger;
     this.#logging = logging;
     this.#webRouter = webRouter;
-    this.#rscWorker = rscWorker;
+    this.rscWorker = rscWorker;
   }
 
   get gone() {
@@ -91,7 +91,7 @@ export class ParentChannel {
       nonce: ping.nonce,
       sentAt: ping.sentAt,
       pid: process.pid,
-      rscWorker: this.#rscWorker(),
+      rscWorker: this.rscWorker(),
       holds: ServerHold.count,
       ...(wakeAt === undefined ? {} : { wakeAt }),
     } satisfies AkanIpcMessage);

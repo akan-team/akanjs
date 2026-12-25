@@ -377,12 +377,12 @@ describe("DatabaseResolver declaration contracts", () => {
   test("names the table and id a by-id read missed, from __get, the generated get and the model's pickById", async () => {
     await withSqliteModel(async (instance) => {
       const misses = [
-        instance.__get(validId),
-        instance.getServerResolverTestItem(validId),
-        instance.ServerResolverTestItem.pickById(validId),
+        () => instance.__get(validId),
+        () => instance.getServerResolverTestItem(validId),
+        () => instance.ServerResolverTestItem.pickById(validId),
       ];
       for (const miss of misses) {
-        const error = await miss.catch((thrown: unknown) => thrown);
+        const error = await miss().catch((thrown: unknown) => thrown);
         expect(error).toBeInstanceOf(NoDocumentError);
         expect((error as NoDocumentError).lookup).toEqual({ refName: "serverResolverTestItem", id: validId });
       }

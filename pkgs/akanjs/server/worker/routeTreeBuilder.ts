@@ -16,6 +16,7 @@ import {
   getRouteExports,
   Logger,
   matchRoutePattern,
+  parseAkanI18nEnv,
   parseRouteModuleKey,
   type RouteLayer,
   RouteLayering,
@@ -31,6 +32,7 @@ import {
 import { RouteHead } from "../../client/route/RouteHead";
 import { ScreenBreakpoint } from "../../client/screenBreakpoint";
 import { matchRoutePrefix } from "../../common/routeConvention";
+import { isServedLang } from "../shared/servedLang";
 import type { LevelBoundary, LevelBoundaryOwner } from "./routeElementComposer";
 import type { McpAppRoot, McpAppRootOwner } from "./rscStaticApp";
 
@@ -130,7 +132,7 @@ export class RouteTreeBuilder {
   ): { pathRoute: PathRoute; params: Record<string, string> } | null {
     for (const pathRoute of pathRoutes) {
       const params = matchRoutePattern(pathRoute.path, pathname);
-      if (params) return { pathRoute, params };
+      if (params) return isServedLang(params.lang) ? { pathRoute, params } : null;
     }
     return null;
   }
@@ -154,7 +156,9 @@ export class RouteTreeBuilder {
         if (lengthDelta !== 0) return lengthDelta;
         return compareRouteSpecificity(a.fallbackRoute.path, b.fallbackRoute.path);
       });
-    return candidates[0] ?? null;
+    const nearest = candidates[0];
+    if (!nearest || isServedLang(nearest.params.lang)) return nearest ?? null;
+    return { ...nearest, params: { ...nearest.params, lang: parseAkanI18nEnv().defaultLocale } };
   }
 
   #addRouteModule(filePath: string, loader: () => Promise<RouteModuleSource>) {

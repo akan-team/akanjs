@@ -28,7 +28,8 @@ const serverOf = (name: string, port: number, Service = RowItemService) =>
     new AkanLib(name, { databases: [rowItemModuleOf(Service)], services: [], scalars: [], option: new AkanOption() }),
     { port },
   );
-const port = 20000 + (process.pid % 9000) * 2;
+//? Under `TestPort`'s, and under the ports from 32768 that Linux hands to outgoing connections.
+const port = 10_000 + (process.pid % 7_000) * 2;
 const server = serverOf("testRowAnswer", port);
 const find = spyOn(SqlDocumentStore.prototype, "find");
 const listOf = async (key: string, at = port) => {

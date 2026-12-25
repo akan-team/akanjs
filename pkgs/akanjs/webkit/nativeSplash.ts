@@ -10,21 +10,27 @@ export class NativeSplash {
   static readonly drawTimeoutMs = 4_000;
   static #hidden = false;
 
+  static get #isUp() {
+    return !NativeSplash.#hidden && isNativeShell() && splashScreen.isSupported("hide");
+  }
+
+  static hide() {
+    if (!NativeSplash.#isUp) return;
+    NativeSplash.#hidden = true;
+    void splashScreen.hide().catch((error: unknown) => debugFrame("splash.hide.failed", { error: String(error) }));
+  }
+
   static hideOnceDrawn(location: Location) {
-    if (NativeSplash.#hidden || !isNativeShell() || !splashScreen.isSupported("hide")) return () => undefined;
+    if (!NativeSplash.#isUp) return () => undefined;
     const startedAt = Date.now();
     let frame = 0;
     const isDrawn = () =>
       !CsrPageReadiness.drawsLater(location) ||
       CsrPageReadiness.isDrawn(location.entryId) ||
       Date.now() - startedAt >= NativeSplash.drawTimeoutMs;
-    const hide = () => {
-      NativeSplash.#hidden = true;
-      void splashScreen.hide().catch((error: unknown) => debugFrame("splash.hide.failed", { error: String(error) }));
-    };
     //? One frame more once drawn, so the page is painted under the splash before it fades.
     const check = () => {
-      frame = requestAnimationFrame(isDrawn() ? hide : check);
+      frame = requestAnimationFrame(isDrawn() ? NativeSplash.hide : check);
     };
     frame = requestAnimationFrame(check);
     return () => cancelAnimationFrame(frame);

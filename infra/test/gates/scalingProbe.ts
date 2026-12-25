@@ -11,10 +11,17 @@ import { DiLifecycle } from "../../../pkgs/akanjs/server/di/diLifecycle";
 import { AgentTools } from "../../../pkgs/akanjs/server/mcp/AgentTools";
 import { McpRouter } from "../../../pkgs/akanjs/server/mcp/McpRouter";
 import { SignalRegistry } from "../../../pkgs/akanjs/signal/signalRegistry";
+import { WorkMeter } from "./workMeter";
+
+//? The processor's time, not the clock's: a stage is not charged for the time it waits on a busy machine.
+const spent = () => {
+  const { user, system } = process.cpuUsage();
+  return { steps: WorkMeter.steps, ms: (user + system) / 1000 };
+};
 
 /**
  * Boots one lib holding `--modules` database modules, each with the generated CRUD, a named slice and two custom
- * endpoints, and prints how long declaring, wiring and cataloguing them took as JSON. Run in a process of its own per
+ * endpoints, and prints the steps and the time declaring, wiring and cataloguing them took as JSON. Run in a process of its own per
  * size: every registry here is module-global, so a second size in the same process would count the first one's models.
  */
 const benchEnv = {
@@ -117,28 +124,31 @@ class ScalingProbe {
     };
     let di: DiLifecycle | null = null;
     try {
-      const startedAt = performance.now();
+      const started = spent();
       const databases = Array.from({ length: this.#modules }, (_, idx) => ScalingProbe.#module(idx));
-      const declaredAt = performance.now();
+      const declared = spent();
       const lib = new AkanLib("scalingProbe", { databases, services: [], scalars: [], option: new AkanOption() });
       di = new DiLifecycle({ env } as never, lib);
       AgentTools.provide(di, { env: env as never, mcpOption: {}, mcpReadOnly: false });
       await di.initializeAll();
-      const wiredAt = performance.now();
+      const wired = spent();
       new McpRouter({
         registry: di.registry,
         live: di.live,
         middleware: new Map(di.modules.middleware),
         env,
       } as never).report();
-      const cataloguedAt = performance.now();
+      const catalogued = spent();
       console.info(
         JSON.stringify({
           modules: this.#modules,
-          declareMs: declaredAt - startedAt,
-          wireMs: wiredAt - declaredAt,
-          catalogueMs: cataloguedAt - wiredAt,
-          totalMs: cataloguedAt - startedAt,
+          declareSteps: declared.steps - started.steps,
+          wireSteps: wired.steps - declared.steps,
+          catalogueSteps: catalogued.steps - wired.steps,
+          declareMs: declared.ms - started.ms,
+          wireMs: wired.ms - declared.ms,
+          catalogueMs: catalogued.ms - wired.ms,
+          totalMs: catalogued.ms - started.ms,
         }),
       );
     } finally {
@@ -148,5 +158,6 @@ class ScalingProbe {
   }
 }
 
+WorkMeter.install();
 await new ScalingProbe(process.argv.slice(2)).run();
 process.exit(0);

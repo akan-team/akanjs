@@ -106,6 +106,8 @@ afterEach(() => {
 });
 const track = tempRoots();
 
+const noLimitNamed = "--timeout=20000";
+
 describe("ApplicationCommand", () => {
   test("exposes command metadata and delegates normalized app creation", async () => {
     const metas = Object.fromEntries(
@@ -717,6 +719,7 @@ describe("ApplicationScript", () => {
       "--coverage-reporter=text",
       "--coverage-reporter=lcov",
       `--coverage-dir=${path.join(root, "local", "coverage", ...dirs)}`,
+      noLimitNamed,
     ];
 
     await script.test(app, { write: false, coverage: true });
@@ -728,7 +731,7 @@ describe("ApplicationScript", () => {
       ["demo", coverageOf("apps", "demo")],
       ["shared", coverageOf("libs", "shared")],
       ["@sample/tool", coverageOf("pkgs", "@sample", "tool")],
-      ["@sample/tool", []],
+      ["@sample/tool", [noLimitNamed]],
     ]);
   });
 
@@ -756,8 +759,9 @@ describe("ApplicationScript", () => {
         "--parallel=2",
         `--timings=${path.join(root, "local", "test-timings", "pkgs", "@sample", "tool", "timings.json")}`,
         "--update-timings",
+        noLimitNamed,
       ],
-      [],
+      [noLimitNamed],
     ]);
   });
 
@@ -780,7 +784,10 @@ describe("ApplicationScript", () => {
         message: expect.stringContaining("--shard takes a part and the number of parts"),
       });
 
-    expect(flagsOf).toEqual([["--shard=2/3"], ["--shard=3/3", "--parallel=2"]]);
+    expect(flagsOf).toEqual([
+      ["--shard=2/3", noLimitNamed],
+      ["--shard=3/3", "--parallel=2", noLimitNamed],
+    ]);
   });
 
   test("with --parallel, drops a timings file bun would refuse, so the run records it again instead of failing", async () => {
@@ -826,11 +833,11 @@ describe("ApplicationScript", () => {
 
     await script.test(pkg, { write: false, junit: path.relative(process.cwd(), outfile) });
 
-    expect(flagsOf).toEqual([["--reporter=junit", `--reporter-outfile=${outfile}`]]);
+    expect(flagsOf).toEqual([["--reporter=junit", `--reporter-outfile=${outfile}`, noLimitNamed]]);
     expect(existsSync(path.dirname(outfile))).toBe(true);
   });
 
-  test("with --timeout, hands bun the limit, and refuses one that is no whole number of milliseconds", async () => {
+  test("hands bun the limit of --timeout, or 20 s where bun would take 5, and refuses one that is no whole number of milliseconds", async () => {
     const script = CommandContainer.get(ApplicationScript);
     const { pkg } = track(await createTempPackage());
     pkg.scan = (async () => undefined) as never;
@@ -840,11 +847,12 @@ describe("ApplicationScript", () => {
       flagsOf.push(flags ?? []);
     };
 
-    await script.test(pkg, { write: false, timeout: 20_000 });
+    await script.test(pkg, { write: false, timeout: 60_000 });
+    await script.test(pkg, { write: false });
     for (const timeout of [0, 1.5, Number.NaN])
       await expect(script.test(pkg, { write: false, timeout })).rejects.toThrow("--timeout takes a whole number");
 
-    expect(flagsOf).toEqual([["--timeout=20000"]]);
+    expect(flagsOf).toEqual([["--timeout=60000"], [noLimitNamed]]);
   });
 
   test("tests a library with --write false by scanning it, not syncing it", async () => {

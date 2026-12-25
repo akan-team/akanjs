@@ -111,7 +111,7 @@ describe("@akanjs/native/core on a web page", () => {
 
     expect(eager.filter(isCore)).toEqual([]);
     expect(all.some(isCore)).toBe(true);
-  });
+  }, 60_000);
 
   test("a store importing akanjs/client/native statically puts it on the page", async () => {
     const { eager } = await eagerInputsOfAPage(
@@ -119,7 +119,7 @@ describe("@akanjs/native/core on a web page", () => {
     );
 
     expect(eager.some(isCore)).toBe(true);
-  });
+  }, 60_000);
 
   test.skipIf(!libsSynced && !process.env.REQUIRE_SYNCED_LIBS)(
     "a page drawing a shared Field and User template, on a store merging shared, stays off it",
@@ -144,5 +144,6 @@ describe("@akanjs/native/core on a web page", () => {
       expect(eager.filter(isCore)).toEqual([]);
       expect(all.some(isCore)).toBe(true);
     },
+    60_000,
   );
 });

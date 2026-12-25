@@ -117,6 +117,14 @@ export interface DocumentTouchOptions {
   touch?: boolean;
 }
 
+export interface DocumentSaveOptions extends DocumentTouchOptions {
+  /**
+   * Refused with a 409 `base.error.changedMeanwhile` when a field this save changes is stored no longer as the document
+   * read it. Nothing is written: `refresh()` the document, make the change on what it holds now and save again.
+   */
+  refuseOverwrite?: boolean;
+}
+
 export interface DocumentPurgeOptions {
   limit?: number;
 }

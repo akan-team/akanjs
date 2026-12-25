@@ -12,6 +12,7 @@ import { type ConstantReference, ConstantReferenceIndex } from "./constantRefere
 import type { FieldObject } from "./fieldInfo";
 import type { PurifiedModel } from "./purify";
 import { RefNameClaims, type RefNameOwner } from "./refNameClaims";
+import { RefNameClashes } from "./refNameClashes";
 import { deserializeValue, serializeValue } from "./serialize";
 import type { ConstantType, DefaultOf, DocumentModel, QueryOf } from "./types";
 import type { ConstantCls, ConstantModelRef } from "./via";
@@ -24,9 +25,8 @@ export class ConstantRegistry {
   static modelRefNameMap = new Map<Cls, string>();
   //? The app or lib that registered each entry, first registrant first: an app extending a lib model reads `["shared", "shop"]`.
   static origin = new Map<`${ConstantOriginKind}:${string}`, string[]>();
-  static readonly #claims = new RefNameClaims((ref) =>
-    PrimitiveRegistry.has(ref) || ConstantRegistry.has(ref) ? ConstantRegistry.getModelName(ref) : undefined,
-  );
+  //? Only a server's start asks about these, so a page's bundle and the page worker's, which have this set, leave them out.
+  static readonly #claims = process.env.AKAN_BUNDLE_COMMAND ? null : new RefNameClaims();
   //? A registration piece and the whole `cnst.ts` can both run in one tab; a repeat must not displace an app's extension.
   //? One exports object can register several names, and a name can come again with other classes: neither is a repeat.
   static readonly #built = new WeakMap<object, Map<string, { [modelType: string]: unknown }>>();
@@ -41,6 +41,15 @@ export class ConstantRegistry {
     if (!origin) return;
     const chain = ConstantRegistry.getOrigin(kind, key);
     if (chain.at(-1) !== origin) ConstantRegistry.origin.set(`${kind}:${key}`, [...chain, origin]);
+  }
+  static #claim(
+    kind: ConstantOriginKind,
+    key: string,
+    refs: Cls[],
+    { origin, modulePath }: { origin?: string; modulePath: string },
+  ) {
+    if (!process.env.AKAN_BUNDLE_COMMAND)
+      ConstantRegistry.#claims?.claim(kind, key, refs, ConstantRegistry.#ownerOf(origin, modulePath));
   }
   //? Generated `cnst.ts` passes its app or lib; any other registrant is named by the file that called.
   static #ownerOf(origin: string | undefined, modulePath: string): RefNameOwner {
@@ -57,7 +66,10 @@ export class ConstantRegistry {
       : { key: "", label: "a registrant naming no origin" };
   }
   static assertConsistentRefNames(skippedOrigins: readonly string[] = []) {
-    ConstantRegistry.#claims.assertConsistent(new Set(skippedOrigins));
+    if (!process.env.AKAN_BUNDLE_COMMAND)
+      new RefNameClashes((ref) =>
+        PrimitiveRegistry.has(ref) || ConstantRegistry.has(ref) ? ConstantRegistry.getModelName(ref) : undefined,
+      ).assertConsistent(ConstantRegistry.#claims?.entries.values() ?? [], new Set(skippedOrigins));
   }
   static has(modelRef: Cls): boolean {
     return ConstantRegistry.modelRefNameMap.has(modelRef);
@@ -216,9 +228,9 @@ export class ConstantRegistry {
     >;
     ConstantRegistry.setDatabase(refName, cnst as unknown as ConstantModel);
     ConstantRegistry.#addOrigin("database", refName, origin);
-    const owner = ConstantRegistry.#ownerOf(origin, `lib/${refName}`);
-    ConstantRegistry.#claims.claim("database", refName, [fullRef, lightRef, inputRef, objectRef, insightRef], owner);
-    ConstantRegistry.#registerExports(constExports, modelRefSet, origin, owner);
+    const owner = { origin, modulePath: `lib/${refName}` };
+    ConstantRegistry.#claim("database", refName, [fullRef, lightRef, inputRef, objectRef, insightRef], owner);
+    ConstantRegistry.#registerExports(constExports, modelRefSet, owner);
     ConstantRegistry.#remember(constExports, refName, cnst);
     return cnst;
   }
@@ -240,26 +252,25 @@ export class ConstantRegistry {
     >;
     ConstantRegistry.#addOrigin("scalar", refName, origin);
     ConstantRegistry.setScalar(refName, cnst as unknown as ScalarConstantModel);
-    const owner = ConstantRegistry.#ownerOf(origin, `lib/__scalar/${refName}`);
-    ConstantRegistry.#claims.claim("scalar", refName, [Model], owner);
-    ConstantRegistry.#registerExports(constExports, new Set([Model]), origin, owner);
+    const owner = { origin, modulePath: `lib/__scalar/${refName}` };
+    ConstantRegistry.#claim("scalar", refName, [Model], owner);
+    ConstantRegistry.#registerExports(constExports, new Set([Model]), owner);
     ConstantRegistry.#remember(constExports, refName, cnst);
     return cnst;
   }
   static #registerExports(
     constExports: Record<string, unknown>,
     modelRefs: Set<unknown>,
-    origin: string | undefined,
-    owner: RefNameOwner,
+    owner: { origin?: string; modulePath: string },
   ) {
     for (const [key, value] of Object.entries(constExports)) {
       if (modelRefs.has(value)) continue;
       if (typeof value === "function" && isEnum(value as Cls)) {
         const enumKey = lowerlize(key);
         //? A module re-exporting another's enum hands over the same class, which is not a new registrant.
-        if (ConstantRegistry.enum.get(enumKey) !== value) ConstantRegistry.#addOrigin("enum", enumKey, origin);
+        if (ConstantRegistry.enum.get(enumKey) !== value) ConstantRegistry.#addOrigin("enum", enumKey, owner.origin);
         ConstantRegistry.enum.set(enumKey, value as EnumInstance);
-        ConstantRegistry.#claims.claim("enum", (value as EnumInstance).refName, [value as Cls], owner);
+        ConstantRegistry.#claim("enum", (value as EnumInstance).refName, [value as Cls], owner);
       } else ConstantRegistry.value.set(key, value);
     }
   }
