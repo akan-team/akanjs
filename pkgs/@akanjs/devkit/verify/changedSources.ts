@@ -13,7 +13,7 @@ export interface VerifiedApp {
 export interface ChangedSides {
   base: ReadonlyMap<string, string>;
   working: ReadonlyMap<string, string>;
-  /** `owners` are the app's folder and those of the libs it uses, the app's first. */
+  /** `owners` are the app's folder and those of the libs it uses: the app's first, then each lib after those it uses. */
   apps: { name: string; owners: string[] }[];
 }
 
@@ -36,6 +36,14 @@ export class ChangedSources {
     const git = new GitRevision(root);
     const { sha } = await git.forkPointOf(null, { strict: true });
     return sha ? new ChangedSources(root, git, sha, await git.changedFilesSince(sha)) : null;
+  }
+
+  /** One file on both sides; null unless both have it and it changed. */
+  async textsOf(file: string): Promise<{ base: string; working: string } | null> {
+    if (!this.files.some((changed) => changed.file === file && changed.change === "changed")) return null;
+    const base = (await this.#git.filesAt(this.#sha, (listed) => listed === file, [file])).get(file);
+    const working = await readFile(path.join(this.#root, file), "utf8").catch(() => null);
+    return base === undefined || working === null ? null : { base, working };
   }
 
   /** Null where none of the apps' files of that role changed; no file is read for that answer. */

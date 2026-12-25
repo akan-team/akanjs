@@ -43,7 +43,8 @@ export const createCallShapeReader = (ts: Ts, ast: AkanAst, { unwrap }: ShapeRea
     return item && `[${item}]`;
   };
 
-  //? Options kept elsewhere or spread in may hold `nullable`, so such an argument is not said to be required.
+  //? Options kept elsewhere or spread in may hold `nullable`, and one worked out may be true: such an argument is not
+  //? said to be required.
   const isNullable = (option: TS.Expression | undefined) => {
     const object = option && unwrap(option);
     if (!object) return false;
@@ -51,9 +52,8 @@ export const createCallShapeReader = (ts: Ts, ast: AkanAst, { unwrap }: ShapeRea
     return object.properties.some(
       (property) =>
         ts.isSpreadAssignment(property) ||
-        (ts.isPropertyAssignment(property) &&
-          ast.nodeName(property.name) === "nullable" &&
-          property.initializer.kind === ts.SyntaxKind.TrueKeyword),
+        (ast.propertyName(property) === "nullable" &&
+          !(ts.isPropertyAssignment(property) && property.initializer.kind === ts.SyntaxKind.FalseKeyword)),
     );
   };
 

@@ -3,13 +3,14 @@ import ts from "typescript";
 import { createAst } from "./ast";
 import { createFactReader } from "./moduleFacts";
 
-const constantsOf = (text: string) =>
+const factsOf = (text: string, role = "constant") =>
   createFactReader(ts, createAst(ts)).read(
-    ts.createSourceFile("apps/demo/lib/memo/memo.constant.ts", text, ts.ScriptTarget.Latest, true),
+    ts.createSourceFile(`apps/demo/lib/memo/memo.${role}.ts`, text, ts.ScriptTarget.Latest, true),
     "apps/demo",
-  ).constants;
+  );
+const constantsOf = (text: string) => factsOf(text).constants;
 
-describe("the facts of a constant class", () => {
+describe("the facts of a module's classes", () => {
   it.each([
     ["field(String)", true],
     ["field([String])", true],
@@ -64,6 +65,20 @@ export class NoteObject extends via(NoteInput, (field) => ({}), ...mixins) {}
       ["MemoInsight", true, false],
       ["NoteInput", false, false],
       ["NoteObject", false, true],
+    ]);
+  });
+
+  it("tells a slice and an endpoint class that take over what a library's module declares", () => {
+    const { slices, endpoints } = factsOf(
+      `
+export class MemoSlice extends slice(srv.memo, { guards: {} }, (init) => ({}), ...memo.slices) {}
+export class MemoEndpoint extends endpoint(srv.memo, ({ query }) => ({ ...rest })) {}
+`,
+      "signal",
+    );
+    expect([...slices, ...endpoints].map(({ name, extendsLibs, partial }) => [name, extendsLibs, partial])).toEqual([
+      ["MemoSlice", true, false],
+      ["MemoEndpoint", false, true],
     ]);
   });
 });

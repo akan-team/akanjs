@@ -301,8 +301,15 @@ export default page()
       {
         name: l.trans({ en: "Breaks: address", ko: "깨짐: 주소" }),
         desc: l.trans({
-          en: "An endpoint moved to another model's module. Its `prefix` option can keep the old address.",
-          ko: "다른 모델의 모듈로 옮긴 endpoint입니다. `prefix` 옵션으로 옛 주소를 지킬 수 있습니다.",
+          en: "An endpoint moved to another model's module without its old `prefix`, or a new `api.prefix` in `akan.config.ts`.",
+          ko: "옛 `prefix`를 남기지 않고 다른 모델의 모듈로 옮긴 endpoint, `akan.config.ts`에서 바꾼 `api.prefix`입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Breaks: library", ko: "깨짐: 라이브러리" }),
+        desc: l.trans({
+          en: "A module of your own in place of a library's, without spreading the library's `...user.endpoints`.",
+          ko: "`...user.endpoints`를 펼쳐 넣지 않은 채 라이브러리의 모듈을 대신하는 앱의 모듈입니다.",
         }),
       },
       {
@@ -1262,14 +1269,16 @@ export const Publish = ({ className, postId }: PublishProps) => {
                   <span>
                     In an app that declares <code>native</code>, <code>akan verify</code> warns of each break as{" "}
                     <code>akan.endpoint.old-build</code>. It compares your branch with the one it left, and is silent
-                    for an endpoint that was marked <code>@deprecated</code> there.
+                    for an endpoint that was marked <code>@deprecated</code> there. Once the change is committed, name
+                    the app: <code>akan verify myapp</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>native</code>를 선언한 앱이라면 <code>akan verify</code>가 깨지는 변경을{" "}
                     <code>akan.endpoint.old-build</code>로 경고합니다. 작업 브랜치를 갈라져 나온 브랜치와 비교하며,
-                    거기서 이미 <code>@deprecated</code>였던 endpoint를 지울 때는 알리지 않습니다.
+                    거기서 이미 <code>@deprecated</code>였던 endpoint를 지울 때는 알리지 않습니다. 변경을 커밋한 뒤에는{" "}
+                    <code>akan verify myapp</code>처럼 앱 이름을 붙입니다.
                   </span>
                 ),
               })}
