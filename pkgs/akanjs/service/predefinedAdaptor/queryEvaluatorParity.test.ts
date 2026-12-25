@@ -236,6 +236,12 @@ const cases: { name: string; query: DocumentQuery }[] = [
   { name: "null on a list", query: { marks: null } },
   { name: "has null", query: { marks: q.has(null) } },
   { name: "not has null", query: q.not({ marks: q.has(["x", null]) }) },
+  { name: "a path below a list", query: { "places.city": "Busan" } },
+  { name: "null below a list", query: { "places.city": null } },
+  { name: "not a path below a list", query: q.not({ "places.city": "Busan" }) },
+  { name: "oneOf below a list", query: { "places.city": q.oneOf(["Busan", "Seoul"]) } },
+  { name: "not oneOf below a list", query: q.not({ "places.city": q.oneOf(["Busan", "Seoul"]) }) },
+  { name: "notOneOf below a list", query: { "places.city": q.notOneOf(["Jeju"]) } },
 ];
 
 const describeDriver = (kind: SqlDriverKind) => {
