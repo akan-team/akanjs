@@ -1,15 +1,9 @@
-import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import { BUILD_ENV_FILE } from "./buildEnv";
 import { FetchCap } from "./fetchCap";
-
-const tempRoots: string[] = [];
-
-afterAll(() => {
-  for (const root of tempRoots) rmSync(root, { recursive: true, force: true });
-});
 
 describe("FetchCap", () => {
   test("reads what Bun reads: its own 256 for a number it does not take", () => {
@@ -27,8 +21,7 @@ describe("FetchCap", () => {
   test.skipIf(process.platform === "win32")(
     "a build started by hand begins again as the same process, and then sends more than 256 fetches at once",
     async () => {
-      const dir = mkdtempSync(path.join(os.tmpdir(), "akan-fetch-cap-"));
-      tempRoots.push(dir);
+      const { dir } = TestFolders.make("akan-fetch-cap");
       writeFileSync(path.join(dir, BUILD_ENV_FILE), JSON.stringify({ [FetchCap.key]: "65535", GREETING: "hi" }));
       const entry = path.join(dir, "main.ts");
       writeFileSync(
