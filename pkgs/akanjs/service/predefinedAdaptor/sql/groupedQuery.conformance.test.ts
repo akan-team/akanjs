@@ -232,24 +232,22 @@ const describeDriver = (kind: SqlDriverKind) => {
         const insert = `INSERT INTO "groupPost" ("id", "createdAt", "updatedAt", "removedAt", "_doc") VALUES (?, ?, ?, ?, ${driver.dialect.docValuePlaceholder()})`;
         await driver.database.transaction(async () => {
           for (const [idx, at] of times.entries())
-            await driver.database
-              .getConnection()
-              .execute(insert, [
-                idOf("d", idx),
-                at,
-                at,
-                null,
-                JSON.stringify({
-                  org,
-                  status: "change",
-                  pinned: false,
-                  stars: 1,
-                  price: 0,
-                  sentAt: at,
-                  tags: [],
-                  text: "",
-                }),
-              ]);
+            await driver.database.getConnection().execute(insert, [
+              idOf("d", idx),
+              at,
+              at,
+              null,
+              JSON.stringify({
+                org,
+                status: "change",
+                pinned: false,
+                stars: 1,
+                price: 0,
+                sentAt: at,
+                tags: [],
+                text: "",
+              }),
+            ]);
         });
       });
       afterAll(async () => {
