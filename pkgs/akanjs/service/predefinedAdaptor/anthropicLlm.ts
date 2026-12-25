@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { FailureCode } from "akanjs/common";
 import { adapt } from "../adapt";
-import { AnthropicTools } from "./anthropicTools";
+import { AnthropicCache } from "./anthropicCache";
+import { type AnthropicTool, AnthropicTools } from "./anthropicTools";
 import type {
   AnthropicAnswer,
   AnthropicAnswerBlock,
@@ -54,6 +55,12 @@ export interface AnthropicLlmOption extends LlmOption {
   body?: (body: AnthropicRequestBody, request: LlmTurnRequest) => AnthropicSentBody;
   /** `anthropic-beta` values what `body` adds needs, sent beside the ones a retry adds. */
   betas?: string[];
+  /**
+   * Whether requests ask the API to keep the conversation so far (`cache_control`), which bills the next one within
+   * five minutes at a tenth of the input price or less, and what is newly kept at 1.25 times it. On when left out,
+   * except on a named `host`, which may refuse the field, and beside a `body`, which may set breakpoints of its own.
+   */
+  cache?: boolean;
 }
 
 /** Anthropic's Messages API, which reads images and PDFs. `model` is required and has no default. */
@@ -63,6 +70,7 @@ export class AnthropicLlm
   }))
   implements LlmAdaptor
 {
+  static readonly defaultHost = "https://api.anthropic.com/v1";
   /** Pinned rather than read from a header the API might move: a revision change is a mapping change, not config. */
   static readonly version = "2023-06-01";
   /** The API refuses a request with no ceiling; a reasoning model may spend all of it thinking, hence `maxTokens`. */
@@ -96,7 +104,7 @@ export class AnthropicLlm
   }
 
   get #host() {
-    return this.llmOption.host ?? "https://api.anthropic.com/v1";
+    return this.llmOption.host ?? AnthropicLlm.defaultHost;
   }
 
   get limits(): LlmLimits {
@@ -106,6 +114,11 @@ export class AnthropicLlm
 
   get accepts(): LlmAccepts {
     return this.llmOption.accepts ?? { image: true, document: true };
+  }
+
+  get #cache(): boolean {
+    const { cache, body, host } = this.llmOption;
+    return cache ?? (!body && (!host || llmProviderOf(host) === llmProviderOf(AnthropicLlm.defaultHost)));
   }
 
   async chat(
@@ -134,6 +147,7 @@ export class AnthropicLlm
             maxTokens,
             thinking,
             toolChanges,
+            cache: this.#cache,
           });
           return body ? body(built, request) : built;
         },
@@ -293,6 +307,7 @@ export class AnthropicLlm
   /**
    * `thinking: "drop"` needs `thinkingBindingBeta` in the `anthropic-beta` header, and a body that declares tools
    * ahead (`AnthropicTools.engaged`) needs `AnthropicTools.beta`; `toolChanges: false` lists `request.tools` alone.
+   * `cache: true` marks what the next request will send again.
    */
   static requestBody(
     model: string,
@@ -303,12 +318,14 @@ export class AnthropicLlm
       maxTokens,
       thinking,
       toolChanges = true,
+      cache = false,
     }: {
       accepts?: LlmAccepts;
       stream?: boolean;
       maxTokens?: number;
       thinking?: AnthropicThinkingReplay;
       toolChanges?: boolean;
+      cache?: boolean;
     } = {},
   ) {
     const messages =
@@ -317,7 +334,7 @@ export class AnthropicLlm
             message.providerContent ? { ...message, providerContent: undefined } : message,
           )
         : request.messages;
-    const { tools, turns } = AnthropicLlm.#listing(request, messages, { accepts, toolChanges });
+    const { tools, turns } = AnthropicLlm.#listing(request, messages, { accepts, toolChanges, cache });
     return {
       model,
       max_tokens: maxTokens ?? AnthropicLlm.defaultMaxTokens,
@@ -336,14 +353,16 @@ export class AnthropicLlm
   static #listing(
     request: LlmTurnRequest,
     messages: AgentWireMessage[],
-    { accepts, toolChanges }: { accepts?: LlmAccepts; toolChanges: boolean },
+    { accepts, toolChanges, cache }: { accepts?: LlmAccepts; toolChanges: boolean; cache: boolean },
   ) {
-    const placed = (turns: AnthropicTurn[]) =>
-      AnthropicLlm.contextual(turns as AnthropicMessage[], request.context) as AnthropicTurn[];
-    const plain = () => ({
-      tools: request.tools.map((tool) => AnthropicTools.definition(tool)),
-      turns: placed(AnthropicLlm.providerMessages(messages, accepts)),
-    });
+    const placed = (tools: AnthropicTool[], turns: AnthropicTurn[]) => {
+      if (cache) AnthropicCache.mark(tools, turns, { moving: !!request.context.length });
+      return AnthropicLlm.contextual(turns as AnthropicMessage[], request.context) as AnthropicTurn[];
+    };
+    const plain = () => {
+      const tools = request.tools.map((tool) => AnthropicTools.definition(tool));
+      return { tools, turns: placed(tools, AnthropicLlm.providerMessages(messages, accepts)) };
+    };
     if (!toolChanges || (!request.deferred?.length && !messages.some((message) => message.listed))) return plain();
     const declared = AnthropicTools.declared(request);
     const shown = request.tools.map((tool) => tool.name);
@@ -359,7 +378,7 @@ export class AnthropicLlm
       (a, b) => rank(a.name) - rank(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
     );
     const tools = ordered.map((tool) => AnthropicTools.definition(tool, !first.includes(tool.name)));
-    const sent = placed(turns);
+    const sent = placed(tools, turns);
     if (announced) AnthropicLlm.#announce(sent, announced, new Set(shown), names);
     return { tools, turns: sent };
   }

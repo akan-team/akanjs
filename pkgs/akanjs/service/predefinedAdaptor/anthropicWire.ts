@@ -1,18 +1,23 @@
+import type { AnthropicCacheMarked } from "./anthropicCache";
 import type { AnthropicToolMessage } from "./anthropicTools";
 
 export type AnthropicSource = { type: "base64"; media_type: string; data: string } | { type: "url"; url: string };
-export type AnthropicContentBlock =
+export type AnthropicContentBlock = (
   | { type: "text"; text: string }
   | { type: "image"; source: AnthropicSource }
-  | { type: "document"; source: AnthropicSource };
+  | { type: "document"; source: AnthropicSource }
+) &
+  AnthropicCacheMarked;
 export type AnthropicThinkingBlock =
   | { type: "thinking"; thinking: string; signature: string }
   | { type: "redacted_thinking"; data: string };
-export type AnthropicBlock =
+export type AnthropicBlock = (
   | AnthropicContentBlock
   | AnthropicThinkingBlock
   | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }
-  | { type: "tool_result"; tool_use_id: string; content: string | AnthropicContentBlock[] };
+  | { type: "tool_result"; tool_use_id: string; content: string | AnthropicContentBlock[] }
+) &
+  AnthropicCacheMarked;
 export interface AnthropicMessage {
   role: "user" | "assistant";
   content: AnthropicBlock[];
