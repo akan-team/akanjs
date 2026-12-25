@@ -1,6 +1,7 @@
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import { RedirectCircle } from "../../client/redirectCircle";
 import { RscSilence } from "./rscBody";
+import { pageKeyOf } from "./rscClientCache";
 import { isBuildBundle } from "./rscClientChunks";
 import { RscDocumentLoad } from "./rscDocumentLoad";
 import type { RscRefreshRetry } from "./rscRefreshRetry";
@@ -49,6 +50,12 @@ export class RscMoveLine {
     return !!RscMoveLine.#undrawn;
   }
 
+  /** The page still on screen, which a move laid and not drawn has taken the address of. */
+  static shownHref(rendered: string): string {
+    const undrawn = RscMoveLine.#undrawn;
+    return (undrawn && undrawn.#pending.from) ?? rendered;
+  }
+
   /** A refresh laid `page` over the one a move laid and React has not drawn: the move ends with this one. */
   static laidOver(page: object) {
     if (RscMoveLine.#undrawn) RscMoveLine.#awaited = { line: RscMoveLine.#undrawn, page };
@@ -65,14 +72,24 @@ export class RscMoveLine {
   /** The page of `href` is never drawn; its address stays while another move, which writes its own, is in flight. */
   static lose(href: string) {
     const undrawn = RscMoveLine.#undrawn;
-    if (undrawn && undrawn.#pending.href === href) undrawn.#isLost = true;
+    if (undrawn && pageKeyOf(undrawn.#pending.href) === pageKeyOf(href)) undrawn.#isLost = true;
     RscMoveLine.leaveLost();
   }
 
-  /** One that is only slow keeps its address: it is drawn once its files are in. */
+  /**
+   * One that is only slow keeps its address: it is drawn once its files are in. So does one under a document load, which a
+   * step in the history calls off, in Chromium when it comes a moment later and in WebKit when it comes at once.
+   */
   static leaveLost() {
+    if (RscDocumentLoad.isUnderWay) return;
     const undrawn = RscMoveLine.#undrawn;
     if (undrawn && undrawn.#isLost && !PendingNavigation.entry()) RscMoveLine.giveUp();
+  }
+
+  /** The address of a lost page before it, kept while this move was in flight, goes back. */
+  static endedWithoutPage(pending: PendingNavigationEntry) {
+    PendingNavigation.end(pending);
+    RscMoveLine.leaveLost();
   }
 
   drawnWith(page: object) {

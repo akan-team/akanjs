@@ -1,4 +1,5 @@
 import { claimChunkReload } from "../../client/goneChunk";
+import { Href } from "../../client/href";
 import { asksReload } from "../../client/pageNotices";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { normalizeHref } from "./rscClientCache";
@@ -48,6 +49,17 @@ export class RscDocumentLoad {
       (globalThis.__AKAN_DEV_RELOAD__ ?? (() => window.location.reload()))();
     else if (replace) window.location.replace(target);
     else window.location.assign(target);
+  }
+
+  /** Leaves for a redirect's target on another origin, where this one has no page to ask for; `false` for any other. */
+  static leavesFor(target: string, replace = false): boolean {
+    if (!Href.leavesOrigin(target, window.location.href)) return false;
+    //? A press ends a load before it, so this one is of the same page: its document redirects there by itself.
+    if (RscDocumentLoad.isUnderWay) return true;
+    RscDocumentLoad.isUnderWay = true;
+    if (replace) window.location.replace(target);
+    else window.location.assign(target);
+    return true;
   }
 
   //? A page restored from the back-forward cache outlived the document load its fallback started.
