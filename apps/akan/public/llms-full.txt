@@ -5305,6 +5305,7 @@ Headings:
 - Display UI
 - Data
 - RecentTime
+- Time
 - Loading
 - Badge
 - Empty
@@ -5321,6 +5322,8 @@ Component
 
 - RecentTime: A time shown as "3 minutes ago", with the exact date in a tooltip.
 
+- Time: A date in the visitor's time zone, or in the one you name.
+
 - Loading: Six waiting indicators: spinner, skeleton, progress bar and three placeholders.
 
 - Badge: A status pill: a `<span>` styled by `badgeRecipe`.
@@ -5333,9 +5336,7 @@ Component
 
 Words used on this page
 
-Term
-
-[Cut here. 200 more lines and 7 code samples at /llms/pages/references/ui/display.md]
+[Cut here. 211 more lines and 8 code samples at /llms/pages/references/ui/display.md]
 
 ## Forms
 
@@ -5436,13 +5437,13 @@ Open the page for the layer you are working in. Each component there gets its ow
 
 - Core — Link, Image, Layout, Load, Model — The parts most pages are built from: routing, images, page shells, data loading, model CRUD.
 
-- Display — Data, RecentTime, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
+- Display — Data, RecentTime, Time, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
 
 - Forms — Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Button — Form controls and buttons for templates, filters and admin screens.
 
 - Overlays — Modal, Dialog, Popconfirm, Dropdown, BottomSheet, Tooltip, Menu, Portal, Copy — What opens over the page: modals, confirmations, sheets, menus, hints and copy buttons.
 
-[Cut here. 87 more lines at /llms/pages/references/ui/overview.md]
+[Cut here. 88 more lines at /llms/pages/references/ui/overview.md]
 
 ## System
 

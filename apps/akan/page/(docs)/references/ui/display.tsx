@@ -9,8 +9,8 @@ export default page()
     const title = lang === "ko" ? "UI 레퍼런스: Display | Akan.js" : "UI Reference: Display | Akan.js";
     const description =
       lang === "ko"
-        ? "Data와 RecentTime, Loading, Badge, Empty, Table, Pagination."
-        : "Data, RecentTime, Loading, Badge, Empty, Table and Pagination.";
+        ? "Data와 RecentTime, Time, Loading, Badge, Empty, Table, Pagination."
+        : "Data, RecentTime, Time, Loading, Badge, Empty, Table and Pagination.";
     return (
       <>
         <title>{title}</title>
@@ -38,6 +38,13 @@ export default page()
         desc: l.trans({
           en: 'A time shown as "3 minutes ago", with the exact date in a tooltip.',
           ko: '시간을 "3분 전"처럼 보여 주고, 정확한 날짜는 툴팁으로 띄웁니다.',
+        }),
+      },
+      {
+        name: "Time",
+        desc: l.trans({
+          en: "A date in the visitor's time zone, or in the one you name.",
+          ko: "날짜를 방문자의 시간대나 지정한 시간대로 보여 줍니다.",
         }),
       },
       {
@@ -612,6 +619,37 @@ export default page()
       },
     ];
 
+    const timeProps = [
+      {
+        key: "date",
+        type: "Date | Dayjs | null",
+        desc: l.trans({
+          en: "`null` draws nothing; a `Date` field nobody has set prints `--:--`.",
+          ko: "`null`이면 아무것도 그리지 않습니다. 값을 준 적 없는 `Date` 필드는 `--:--`로 찍힙니다.",
+        }),
+      },
+      {
+        key: "format",
+        type: "string",
+        default: '"YYYY-MM-DD HH:mm"',
+        desc: l.trans({ en: "A dayjs format, in the page's language.", ko: "dayjs 형식이며, 페이지의 언어로 씁니다." }),
+      },
+      {
+        key: "timeZone",
+        type: "string",
+        default: l.trans({ en: "the visitor's", ko: "방문자의 시간대" }),
+        desc: l.trans({
+          en: 'The zone everybody sees it in, as `"Asia/Seoul"`.',
+          ko: '모두에게 보여 줄 시간대입니다. 예: `"Asia/Seoul"`.',
+        }),
+      },
+      {
+        key: "className",
+        type: "string",
+        desc: l.trans({ en: "Classes for the `<time>` element.", ko: "`<time>` 요소에 줄 class입니다." }),
+      },
+    ];
+
     const recentTimeFormats = [
       {
         when: l.trans({ en: "Past the break, same day", ko: "상대 표기 이후, 같은 날" }),
@@ -1065,7 +1103,7 @@ export default page()
                 ),
               })}
               <code className={chip}>
-                {'import { Badge, Data, Empty, Loading, Pagination, RecentTime, Table } from "akanjs/ui";'}
+                {'import { Badge, Data, Empty, Loading, Pagination, RecentTime, Table, Time } from "akanjs/ui";'}
               </code>
             </div>
             <Docs.IntroTable type={l.trans({ en: "Component", ko: "컴포넌트" })} items={componentRows} />
@@ -1461,6 +1499,80 @@ export const Meta = ({ story }: ModelProps<"story", cnst.LightStory>) => {
                         <code>breakUnit</code>은 날짜로 찍히기 시작하는 단위입니다.
                       </strong>{" "}
                       <code>"week"</code>면 일주일 미만은 상대 표기로, 그보다 오래된 시간은 날짜로 찍힙니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="Time" title="Time">
+          <Docs.Title>Time</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "`<Time>` shows a moment in the visitor's time zone, or in the one you name. A date written with `dayjs(at).format()` is in the server's zone instead.",
+                ko: "`<Time>`은 시각을 방문자의 시간대나 지정한 시간대로 보여 줍니다. `dayjs(at).format()`으로 쓴 날짜는 서버의 시간대입니다.",
+              })}
+            </div>
+            <Docs.SubSubTitle>Props</Docs.SubSubTitle>
+            <Docs.OptionTable items={timeProps} />
+            <Docs.SubSubTitle>{l.trans({ en: "Example", ko: "예시" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "When an order was placed, by the visitor's clock and by the shop's:",
+                ko: "주문한 시각을 방문자의 시계와 가게의 시계로 보여 줍니다:",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/koyo/lib/order/Order.View.tsx"
+              code={`import type { cnst } from "@apps/koyo/client";
+import type { ModelProps } from "akanjs/client";
+import { Time } from "akanjs/ui";
+
+export const Times = ({ order }: ModelProps<"order", cnst.LightOrder>) => {
+  return (
+    <div className="text-foreground/60 text-sm">
+      <Time date={order.createdAt} />
+      <Time date={order.createdAt} format="HH:mm" timeZone="Asia/Seoul" />
+    </div>
+  );
+};`}
+            />
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Without a zone the text changes once.</strong> The server writes its own time, and the
+                      visitor's replaces it when the page hydrates. A crawler reads the exact moment from{" "}
+                      <code>dateTime</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>시간대를 지정하지 않으면 글자가 한 번 바뀝니다.</strong> 서버는 자기 시간으로 쓰고,
+                      hydration이 끝나면 방문자의 시간으로 바뀝니다. 크롤러는 <code>dateTime</code>에서 정확한 시각을
+                      읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>With a zone everybody reads the same text,</strong> in the first HTML already. Name it for
+                      opening hours, bookings and events that happen somewhere.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>시간대를 지정하면 모두가 같은 글자를 봅니다.</strong> 첫 HTML부터 같습니다. 영업시간,
+                      예약, 행사처럼 장소가 있는 시각에 지정하세요.
                     </span>
                   ),
                 })}

@@ -32,7 +32,7 @@ Open the page for the layer you are working in. Each component there gets its ow
 
 - Core — Link, Image, Layout, Load, Model — The parts most pages are built from: routing, images, page shells, data loading, model CRUD.
 
-- Display — Data, RecentTime, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
+- Display — Data, RecentTime, Time, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
 
 - Forms — Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Button — Form controls and buttons for templates, filters and admin screens.
 
@@ -191,6 +191,8 @@ Export
 - Tab: Tabs split into parts so the panels stay on the server.
 
 - Table: Draws rows you already have, with columns and an optional pager.
+
+- Time: A date in the visitor's time zone, or in the one you name.
 
 - Toast: The toast stack `System.Provider` mounts; you write into it with `msg.*`.
 
