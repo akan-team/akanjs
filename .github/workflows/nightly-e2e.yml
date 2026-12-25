@@ -13,7 +13,7 @@ on:
         required: false
         default: ""
       against:
-        description: "For speed and speed-since-release: a branch, tag or commit to measure this one against"
+        description: "For speed and speed-since-release: a branch, a tag or a whole commit id to measure this one against"
         required: false
         default: ""
 
@@ -435,7 +435,7 @@ jobs:
         timeout-minutes: 15
       - run: >-
           bun infra/test/runSpeed.ts "$RELEASE=local/release/dist/apps/minimal" "this commit=dist/apps/minimal"
-          --servers=direct --cases=json,find,list,page --rounds=16 --seconds=3 --limit=1.15
+          --servers=direct --cases=json,find,list,page --rounds=32 --seconds=3 --limit=1.15
           --write=local/speed/ratios.json
         timeout-minutes: 25
         env:
