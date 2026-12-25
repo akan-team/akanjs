@@ -306,7 +306,7 @@ export async function iosAppInfo(
   // The launch screen names assets in Assets.car; the shell covers the WebView with the same
   // picture until the first page load (AkanNativeViewController splash).
   return {
-    ...languagePlist(config.app.locales),
+    ...languagePlist(config.app.locales, config.native?.ios?.infoPlist),
     CFBundleExecutable: module,
     CFBundleIdentifier: iosAppId(ctx),
     CFBundleName: module,
