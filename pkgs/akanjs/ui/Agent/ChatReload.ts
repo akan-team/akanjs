@@ -39,15 +39,6 @@ export class ChatReload {
   static async #helps(message: string): Promise<boolean> {
     const status = await statusOf(namedChunkOf(message) ?? window.location.href);
     if (message.startsWith("Failed to fetch ")) return status === 404;
-    if (status === null || status >= 500) return false;
-    await ChatReload.#forgetFailedPreloads();
-    return true;
-  }
-
-  //? WebKit's memory cache hands a failed `modulepreload`, which Bun adds before an `import()`, to the next document too,
-  //? until the same address is fetched as something else.
-  static async #forgetFailedPreloads() {
-    const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')];
-    await Promise.all(links.map((link) => fetch(link.href).catch(() => undefined)));
+    return status !== null && status < 500;
   }
 }
