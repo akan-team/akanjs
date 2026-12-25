@@ -29,8 +29,9 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
     @Volatile private var connection: HttpURLConnection? = null
     private var told = 0L
 
-    /** The system moved the job to another network: the connection on the old one is dead. */
+    /** The system moved the job to another network: the connection on the old one is dead. It also calls for news of the same one. */
     fun moveTo(next: Network?) {
+        if (next == network) return
         network = next
         drop()
     }
