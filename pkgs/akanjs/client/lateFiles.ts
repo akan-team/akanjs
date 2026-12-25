@@ -1,3 +1,4 @@
+import { ClientRuntimeError } from "./clientRuntimeError";
 import { isNativeShell } from "./nativeShell";
 
 /** A file a chunk opens late, and which other rows stand for the files it needs besides. */
@@ -19,7 +20,7 @@ const ask = (href: string): Promise<void> => {
     link.onerror = () => {
       asked.delete(href);
       link.remove();
-      reject(new TypeError(`Failed to fetch dynamically imported module: ${href}`));
+      reject(new ClientRuntimeError("scriptNotLoaded", `Failed to fetch dynamically imported module: ${href}`));
     };
   });
   asked.set(href, answer);

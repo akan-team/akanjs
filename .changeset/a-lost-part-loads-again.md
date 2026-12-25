@@ -10,6 +10,7 @@ elsewhere on it stays. Without an error boundary around it a lost part still tak
 
 A build has the page ask for all files of a late `import()` first and runs the `import()` once they are there, because Safari
 and Firefox never fetch a module again that an `import()` failed to get. This holds for any `import()` in client code whose
-failure the app catches.
+failure the app catches. The error it catches then has the code `scriptNotLoaded`, so an app can say that there is no
+connection: `AkanError.is(error, "scriptNotLoaded")`. Its message is Chrome's own, as before.
 
-API-compatible: no declaration changed.
+API-compatible: `ClientRuntimeErrorCode` gains `scriptNotLoaded`.

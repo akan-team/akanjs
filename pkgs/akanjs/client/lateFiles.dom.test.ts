@@ -1,5 +1,7 @@
 import "../test/registerDom";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { AkanError } from "akanjs/base";
+import { goneChunkKeyOf, isFailedScript } from "./goneChunk";
 import { serveLateFiles } from "./lateFiles";
 
 const chunk = { url: "http://localhost/_akan/client/page.js" };
@@ -47,8 +49,9 @@ describe("a late import", () => {
     const [link] = links();
     expect(link.nonce).toBe("n1");
     answer("error");
-    expect(await lost.catch(String)).toBe(
-      "TypeError: Failed to fetch dynamically imported module: http://localhost/_akan/client/chunks/lost.js",
+    const error = await lost.catch((failure: unknown) => failure as Error);
+    expect(AkanError.is(error, "scriptNotLoaded") && error.message).toBe(
+      "Failed to fetch dynamically imported module: http://localhost/_akan/client/chunks/lost.js",
     );
     expect([imports, links().length]).toEqual([0, 0]);
 
@@ -57,6 +60,19 @@ describe("a late import", () => {
     expect(links()[0]).not.toBe(link);
     answer("load");
     expect(await again).toBe("module 1");
+  });
+
+  test("a file a deploy took is known as gone by the error the page is told", async () => {
+    (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL("http://localhost/");
+    const probe = spyOn(globalThis, "fetch").mockImplementation(
+      (async () => new Response(null, { status: 404 })) as never,
+    );
+    const lost = open("./chunks/gone.js");
+    answer("error");
+    const error = await lost.catch((failure: unknown) => failure as Error);
+    const key = await goneChunkKeyOf(error);
+    probe.mockRestore();
+    expect([isFailedScript(error), key]).toEqual([true, `import() ${(error as Error).message}`]);
   });
 
   test("asks for nothing where a link cannot tell, and in a shell, whose files lie beside its page", async () => {
