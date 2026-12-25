@@ -466,6 +466,55 @@ describe("SearchIndex reconcile", () => {
     expect((db.query(`SELECT count(*) AS n FROM "search_doc"`).get() as { n: number }).n).toBe(5001);
   });
 
+  test("takes out the rows that no longer belong, wherever their ids lie, and keeps the others in place", async () => {
+    const index = await build();
+    for (let idx = 0; idx < 5001; idx += 1) insert(`b${String(idx).padStart(5, "0")}`, { headline: "bulk row" });
+    const placeOf = (id: string) => (mirror(id) as unknown as { fid: number } | undefined)?.fid;
+    const [first, last] = [placeOf("b00000"), placeOf("b05000")];
+    await index.suspend(searchTestDatabase as never);
+    db.run(`DELETE FROM "${TABLE}" WHERE "id" = 'b00007'`);
+    db.run(`UPDATE "${TABLE}" SET "removedAt" = 1 WHERE "id" = 'b05000'`);
+    for (const id of ["a1", "b00002x", "z1"])
+      db.query(`INSERT INTO "search_doc"("ref", "refId", "title") VALUES (?, ?, 'ghost row')`).run(TABLE, id);
+    db.run(`INSERT INTO "search_doc"("ref", "refId", "title") VALUES ('another', 'z1', 'ghost row')`);
+
+    await index.resume(searchTestConstant as never, searchTestDatabase as never);
+
+    expect(first).toBeDefined();
+    expect(placeOf("b00000")).toBe(first);
+    expect(last).toBeDefined();
+    for (const id of ["a1", "b00002x", "z1", "b00007", "b05000"]) expect(mirror(id)).toBeUndefined();
+    const kept = db.query(`SELECT "ref", count(*) AS "n" FROM "search_doc" GROUP BY "ref" ORDER BY "ref"`).all();
+    expect(kept).toEqual([
+      { ref: "another", n: 1 },
+      { ref: TABLE, n: 4999 },
+    ]);
+    db.run(`INSERT INTO "search_fts"("search_fts", rank) VALUES('integrity-check', 1)`);
+  });
+
+  test("writes no row again that reads as before", async () => {
+    const index = await build();
+    for (const id of ["a1", "a2", "a3"]) insert(id, { headline: `Kenny ${id}` });
+    await index.suspend(searchTestDatabase as never);
+    insert("a4", { headline: "Imported" });
+    db.query(`UPDATE "${TABLE}" SET "_doc" = json_set("_doc", '$.headline', 'Changed') WHERE "id" = 'a2'`).run();
+    db.run(`CREATE TABLE "written" ("refId" TEXT)`);
+    for (const event of ["INSERT", "UPDATE"])
+      db.run(
+        `CREATE TRIGGER "seen_${event}" AFTER ${event} ON "search_doc" BEGIN INSERT INTO "written" VALUES (NEW."refId"); END`,
+      );
+
+    await index.resume(searchTestConstant as never, searchTestDatabase as never);
+
+    expect(db.query(`SELECT "refId" FROM "written" ORDER BY "refId"`).values().flat()).toEqual(["a2", "a4"]);
+    expect([mirror("a1")?.title, mirror("a2")?.title, mirror("a4")?.title]).toEqual([
+      "Kenny a1",
+      "Changed",
+      "Imported",
+    ]);
+    expect(matchIds('"changed"')).toEqual(["a2"]);
+  });
+
   test("stops the backfill when the claim is taken over mid-flight", async () => {
     const index = await build();
     await index.suspend(searchTestDatabase as never);
@@ -477,7 +526,7 @@ describe("SearchIndex reconcile", () => {
       async () => false,
     );
 
-    // Carrying on would write rows underneath the new owner's `DELETE FROM search_doc WHERE ref = ?`.
+    // Two rebuilds at once would write every row twice.
     expect(completed).toBe(false);
   });
 
