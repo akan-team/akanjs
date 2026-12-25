@@ -54,7 +54,7 @@ export interface PrintApi {
    * switched off keeps it waiting in its queue. Rejects NOT_FOUND when there is no such printer.
    */
   send(options?: SendOptions): Promise<void>;
-  /** Writes the page or the element as a PDF. The file lasts until the app starts again. */
+  /** Writes the page or the element as a PDF. The file lasts until `releaseFile(file)`, else until the app starts again. */
   toPdf(options?: PdfOptions): Promise<{ file: FileRef }>;
 }
 

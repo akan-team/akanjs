@@ -2,24 +2,20 @@ import { mkdirSync } from "node:fs";
 import { aptInstall, type Fixture, run } from "../fixture.ts";
 
 const PRINTER = "akan-selftest";
-const LINUX_PAPER = "/var/spool/akan-selftest/out.pdf";
 const WINDOWS_PAPER = "C:\\akan-selftest\\out.pdf";
 
-/** A CUPS queue whose device is a file: what the app sends arrives in it unchanged. */
+const received: Uint8Array[] = [];
+
+/** A CUPS queue for a network printer, which is this process: what the app sends arrives here unchanged. */
 async function linuxPrinter(): Promise<string> {
-  await aptInstall("cups", "poppler-utils");
-  //? AppArmor confines cupsd to its own spool, and cupsd refuses a file as a device unless it is told otherwise.
-  return run([
-    "bash",
-    "-c",
-    `set -e
-sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.cupsd || true
-sudo install -d -m 755 /var/spool/akan-selftest
-echo "FileDevice Yes" | sudo tee -a /etc/cups/cups-files.conf
-sudo systemctl restart cups
-sudo lpadmin -p ${PRINTER} -E -v file:${LINUX_PAPER}
-lpstat -p ${PRINTER}`,
-  ]);
+  await aptInstall("cups", "cups-client", "poppler-utils");
+  const printer = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: { data: (_, bytes) => void received.push(new Uint8Array(bytes)) },
+  });
+  await run(["sudo", "lpadmin", "-p", PRINTER, "-E", "-v", `socket://127.0.0.1:${printer.port}`]);
+  return run(["lpstat", "-v", "-p", PRINTER]);
 }
 
 /** Microsoft's PDF printer on a port that is a file, so it asks for no name. A server edition may lack its driver. */
@@ -42,15 +38,16 @@ Get-Printer | Format-Table Name, DriverName, PortName`,
   ]);
 }
 
-const paper = async (): Promise<Uint8Array> => {
-  if (process.platform === "win32") {
-    const file = Bun.file(WINDOWS_PAPER);
-    return (await file.exists()) ? file.bytes() : new Uint8Array();
-  }
-  //? cupsd writes it as root, for root alone.
-  const proc = Bun.spawn(["sudo", "cat", LINUX_PAPER], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
-  return new Response(proc.stdout).bytes();
-};
+async function paper(): Promise<Uint8Array> {
+  if (process.platform !== "win32") return Buffer.concat(received);
+  const file = Bun.file(WINDOWS_PAPER);
+  return (await file.exists()) ? file.bytes() : new Uint8Array();
+}
+
+const queue = () =>
+  process.platform === "win32"
+    ? run(["powershell", "-NoProfile", "-Command", `Get-PrintJob -PrinterName '${PRINTER}' | Format-List`])
+    : run(["bash", "-c", "lpstat -W all -o; lpstat -p; sudo tail -n 40 /var/log/cups/error_log"]);
 
 /** The page only hears that the queue took the job, and the queue writes on its own. */
 async function printed(): Promise<Uint8Array> {
@@ -61,7 +58,7 @@ async function printed(): Promise<Uint8Array> {
     before = bytes.length;
     await Bun.sleep(1000);
   }
-  throw new Error("nothing was printed within a minute");
+  throw new Error(`nothing was printed within a minute\n${await queue()}`);
 }
 
 export default {
