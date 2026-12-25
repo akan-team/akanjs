@@ -26,6 +26,7 @@ final class PushPlugin: PushPluginSpec {
     /// A token change no page heard yet: delivered to the first "token" listener (C2), the latest only.
     private var pendingToken: PushToken?
     private var listening: Set<String> = []
+    private var front: (any NSObjectProtocol)?
 
     /// A push while no page is in front goes to the app's background page, if that has a handler for it.
     static func launched() {
@@ -145,8 +146,9 @@ final class PushPlugin: PushPluginSpec {
     func startListening(_ event: String) {
         listening.insert(event)
         if event == "received" {
-            for kept in AkanNativeBackground.page?.takeKept(Self.id) ?? [] {
-                events.received(PushMessage(id: nil, title: kept["title"] as? String, body: kept["body"] as? String, data: kept["data"] as? [String: Any] ?? [:], late: true))
+            tellKept()
+            front = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tellKept() }
             }
         }
         if event == "action" { AkanNativeNotifications.shared.replay(Self.id) }
@@ -158,6 +160,17 @@ final class PushPlugin: PushPluginSpec {
 
     func stopListening(_ event: String) {
         listening.remove(event)
+        guard event == "received", let front else { return }
+        NotificationCenter.default.removeObserver(front)
+        self.front = nil
+    }
+
+    /// The system may start the app, and with it the page, for a transfer nobody sees: such a page may be gone before it reads them.
+    private func tellKept() {
+        guard UIApplication.shared.applicationState != .background else { return }
+        for kept in AkanNativeBackground.page?.takeKept(Self.id) ?? [] {
+            events.received(PushMessage(id: nil, title: kept["title"] as? String, body: kept["body"] as? String, data: kept["data"] as? [String: Any] ?? [:], late: true))
+        }
     }
 
     // MARK: JSON
