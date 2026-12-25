@@ -19,6 +19,51 @@ updates:
     ignore:
       # Six packages pinned to one version, by an override each, which Dependabot does not write.
       - dependency-name: "@earendil-works/*"
+      # Its schemas are handed to those six, so it moves with them.
+      - dependency-name: "typebox"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # Says how old an editor the extension still runs in: moves with `engines.vscode`.
+      - dependency-name: "@types/vscode"
+      # Before 1.0 a minor breaks: 0.54 reads stored Markdown differently and changes the JSON of a stored document.
+      - dependency-name: "lexical"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@lexical/*"
+        update-types: ["version-update:semver-minor"]
+      # 7 has no compiler API, which the CLI, the scanners and the editor tools are built on (#1198).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # On its way out of libs/util.
+      - dependency-name: "firebase-admin"
+        update-types: ["version-update:semver-major"]
+      # 6 drops Worker.client and Job.discard, which the queue adaptor calls.
+      - dependency-name: "bullmq"
+        update-types: ["version-update:semver-major"]
+      # Goes with bullmq 6: bullmq 5 brings its own ioredis 5.
+      - dependency-name: "ioredis"
+        update-types: ["version-update:semver-major"]
+      # 4 holds a query while Postgres gives out no connection; the driver sends it to an open one instead.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      # 8 keeps the mouse wheel and the paste marks from useInput, by which the terminal agent reads them.
+      - dependency-name: "ink"
+        update-types: ["version-update:semver-major"]
+      # The terminal agent measures text as ink draws it, so it stays on ink's copy.
+      - dependency-name: "string-width"
+        update-types: ["version-update:semver-major"]
+      # Drawn by libs/shared and libs/util, which are kept the same as in another workspace: they move there first.
+      - dependency-name: "mermaid"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "swiper"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-pdf"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-chartjs-2"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-easy-crop"
+        update-types: ["version-update:semver-major"]
+      # Types every recipe of an app, and 4 refuses keys that 3 let pass.
+      - dependency-name: "tailwind-variants"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         patterns:
