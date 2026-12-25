@@ -300,6 +300,54 @@ describe("RscWorker collaborator wiring", () => {
     test("stays as written in AKAN_RSC_WORKER_MAX_RSS_MB", async () => {
       expect(await replacedAt(890, { AKAN_REPLICA: "4,0,0", AKAN_RSC_WORKER_MAX_RSS_MB: "900" })).toBeUndefined();
     }, 20_000);
+
+    const reporting = async (overrides: Partial<Record<EnvKey, string>>) => {
+      const { rsc } = await startWorker({ AKAN_MEMORY_LIMIT: "1000mb", ...overrides });
+      const warnings: string[] = [];
+      const removeSink = Logger.addSink(({ record }) => {
+        if (record.name === "RscWorker" && record.level === "warn") warnings.push(record.message);
+      });
+      cleanups.push(async () => removeSink());
+      const count = () => rsc.getMetrics().rscWorkerRecycleCount ?? 0;
+      /** How often the worker was replaced in all, once it has reported this much, which it has not before. */
+      const report = async (rssMb: number) => {
+        const [pid, before] = [rsc.getMetrics().rscWorkerPid, count()];
+        await rsc.renderWithMeta(new Request(`http://localhost/metrics?rssMb=${rssMb}`));
+        const sampled = () => rsc.getMetrics().rscWorkerRssBytes === rssMb * 1024 * 1024;
+        await until(() => count() > before || sampled(), "a sample");
+        if (count() > before) await until(() => rsc.getMetrics().rscWorkerPid !== pid && rsc.status === "ready", "the next one");
+        return count();
+      };
+      return { report, warnings };
+    };
+
+    test("grows with a worker that needs more than its share, which is replaced once and named once in the log", async () => {
+      const { report, warnings } = await reporting({ AKAN_REPLICA: "1,1,1" });
+      expect(await report(290)).toBe(1);
+      expect(warnings).toEqual([]);
+      for (const rssMb of [300, 310, 440, 500]) expect(await report(rssMb)).toBe(1);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("back at 300 MiB, above its share of 275 MiB, so it may take up to 450 MiB");
+      expect(warnings[0]).toContain("AKAN_RSC_WORKER_MAX_RSS_MB");
+      expect(await report(560)).toBe(2);
+    }, 20_000);
+
+    test("still ends a worker that takes hours to reach it, which is a leak", async () => {
+      const { report, warnings } = await reporting({ AKAN_REPLICA: "1,1,1" });
+      expect(await report(300)).toBe(1);
+      const now = performance.now.bind(performance);
+      const clock = spyOn(performance, "now").mockImplementation(() => now() + 61 * 60_000);
+      cleanups.push(async () => clock.mockRestore());
+      expect(await report(310)).toBe(2);
+      expect(warnings).toEqual([]);
+    }, 20_000);
+
+    test("does not grow past what somebody set", async () => {
+      const { report, warnings } = await reporting({ AKAN_REPLICA: "1,1,1", AKAN_RSC_WORKER_MAX_RSS_MB: "275" });
+      expect(await report(300)).toBe(1);
+      expect(await report(310)).toBe(2);
+      expect(warnings).toEqual([]);
+    }, 20_000);
   });
 
   test("kill() during a rolling recycle also stops the worker being replaced", async () => {
