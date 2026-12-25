@@ -8,6 +8,7 @@ import { SearchMirror } from "./sql/search/mirror";
 import { SearchScope } from "./sql/search/scope";
 import {
   DOC_TABLE,
+  REF_META_PREFIX,
   type SearchColumns,
   type SearchEngine,
   type SearchIndexOwner,
@@ -23,7 +24,6 @@ export const DEFAULT_TOKENIZER = "unicode61 remove_diacritics 2";
 
 const SCHEMA_META_KEY = "search:schema";
 const DISABLED_META_KEY = "search:disabled";
-const REF_META_PREFIX = "search:ref:";
 const LOCK_META_PREFIX = "search:lock:";
 // A crashed process's claim is reclaimed after this; a live backfill renews its own.
 const LOCK_TTL_MS = 10 * 60 * 1000;

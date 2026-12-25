@@ -4,6 +4,7 @@ import type { AkanSqlClient, SearchFound } from "../types";
 
 export const DOC_TABLE = "search_doc";
 export const FTS_TABLE = "search_fts";
+export const REF_META_PREFIX = "search:ref:";
 
 export type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
   /** What tells one tenant's rows from another's; absent where the planner picks them out by itself. */
