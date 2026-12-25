@@ -7,6 +7,7 @@ import { type WireClient, wireServerOf } from "./wireServer.fixture";
 class AddressRange extends via((f) => ({ from: f(Date), sizes: f([Int]) })) {}
 ConstantRegistry.buildScalar("addressRange", AddressRange, { AddressRange });
 
+let runs = 0;
 const rows = [100, 400, 700].map((ms) => dayjs(1_767_225_600_000 + ms));
 const { server, open } = wireServerOf("testAddressArgs", {
   endpoints: ({ query }) => {
@@ -36,6 +37,10 @@ const { server, open } = wireServerOf("testAddressArgs", {
       idList: query([ID], guards)
         .search("ids", [ID])
         .exec((ids) => (ids ?? []) as never),
+      keptSince: query(Int, { ...guards, cache: 60_000 })
+        .search("at", Date)
+        .search("items", [Any])
+        .exec(() => (runs += 1)),
       inRange: query(AddressRange, guards)
         .search("range", AddressRange)
         .exec((range) => range as never),
@@ -79,14 +84,16 @@ describe("a date in an address", () => {
     expect(await client.after?.(rows[2])).toEqual([]);
     expect(isoOf(await client.until?.(rows[0]))).toEqual(isoOf([rows[0]]));
     expect(isoOf(await client.among?.(rows))).toEqual(isoOf(rows));
-    expect(isoOf(((await client.dateGrid?.([rows])) as unknown[])[0])).toEqual(isoOf(rows));
+    const grid = (await client.dateGrid?.([rows])) as unknown[];
+    expect(isoOf(grid[0])).toEqual(isoOf(rows));
   });
 
   test("moves a list read by a date on by one row at a time", async () => {
     const seen: string[] = [];
     let at = dayjs(0);
     for (let page = 0; page < 5; page += 1) {
-      const [next] = (await client.after?.(at)) as (typeof at)[];
+      const later = (await client.after?.(at)) as (typeof at)[];
+      const next = later[0];
       if (!next) break;
       seen.push(next.toISOString());
       at = next;
@@ -163,6 +170,17 @@ describe("a list in an address", () => {
     expect(await client.idList?.(ids)).toEqual(ids);
     expect(lastAddress().searchParams.getAll("ids")).toEqual(ids);
   });
+});
+
+test("a cached answer is kept by value, however an address spells it", async () => {
+  const since = async (at: string, ...items: string[]) => {
+    const search = new URLSearchParams([["at", at], ...items.map((item) => ["items", item])]);
+    return (await byHand(`keptSince?${search}`)).body;
+  };
+  const first = await since("2026-01-01T00:00:00.000Z", "1", "2");
+  expect(await since("Thu Jan 01 2026 09:00:00 GMT+0900 (Korean Standard Time)", "[1,2]")).toBe(first);
+  expect(await since("2026-01-01T00:00:00.400Z", "1", "2")).not.toBe(first);
+  expect(await since("2026-01-01T00:00:00.000Z", " [1,2]")).not.toBe(first);
 });
 
 test("a scalar in a query arrives as it was sent", async () => {

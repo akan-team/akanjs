@@ -779,7 +779,12 @@ export interface RestClientOptions {
     timeout?: number;
 }
 
-export declare class RestRequestError extends AkanError<"requestFailed"> {
+export interface RestRefusal {
+    status: number;
+    body: string;
+}
+
+export declare class RestRequestError extends AkanError<"requestFailed", RestRefusal> {
 }
 
 export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers" | "method"> {

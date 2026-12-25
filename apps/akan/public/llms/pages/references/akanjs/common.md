@@ -220,7 +220,7 @@ A client with shared headers and a timeout, plus a header on one call only:
 
 **Response.** A JSON content type is parsed, and anything else resolves as text. `204` and an empty body resolve `undefined`.
 
-**Failure.** A non-2xx status rejects with a plain `Error` whose message is the response body. In an adapter, catch it, `logger.error` it and return `null`.
+**Failure.** A non-2xx status rejects with a `RestRequestError`. Its `data.status` and `data.body` are what the service answered, and its own `statusCode` is 502: an endpoint that lets it pass never tells a visitor 401 for a key of yours. In an adapter, catch it, `logger.error` it and return `null`.
 
 **Four verbs only.** There is no `patch`. `options` also takes other `fetch` settings such as `credentials` or `cache`.
 

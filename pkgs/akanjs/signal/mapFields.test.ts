@@ -170,6 +170,7 @@ const expectWhole = (answer: Shop, name: string) => {
   expect(answer.hours).toEqual(shopOf(name).hours);
   expect(answer.opened.get("seoul")?.toISOString()).toBe(day);
 };
+const readOf = async <Row>(key: string, id: string) => (await client[key]?.(id)) as Row;
 const listOf = async (key: string) => (await client[key]?.("any", {}, 0, 100, "latest")) as unknown[];
 
 describe("a model with a Map field", () => {
@@ -188,7 +189,7 @@ describe("a model with a Map field", () => {
   test("answers its update", async () => {
     const changed = await client.updateMapShop?.(shop.id, { ...shopOf("changed"), prices: new Map([["milk", 7]]) });
     expect((changed as Shop).prices).toEqual(new Map([["milk", 7]]));
-    expect(((await client.mapShop?.(shop.id)) as Shop).prices).toEqual(new Map([["milk", 7]]));
+    expect((await readOf<Shop>("mapShop", shop.id)).prices).toEqual(new Map([["milk", 7]]));
   });
 
   test("is read through a record that points at it, alone and in a list", async () => {
@@ -196,7 +197,7 @@ describe("a model with a Map field", () => {
     const order = (await client.createMapOrder?.(data)) as Order;
     expectWhole(order.shop, "kept");
     expect(order.stat.byDay).toEqual(new Map([["mon", 1]]));
-    expectWhole(((await client.mapOrder?.(order.id)) as Order).shop, "kept");
+    expectWhole((await readOf<Order>("mapOrder", order.id)).shop, "kept");
     const listed = (await listOf("mapOrderList")) as Order[];
     expectWhole((listed.find(({ id }) => id === order.id) as Order).shop, "kept");
   });
@@ -234,7 +235,7 @@ describe("a scalar with a Map field, as an argument", () => {
       ["tue", 2],
       ["mon", 1],
     ]);
-    expect(((await client.echoStat?.(statOf(byDay))) as { byDay: unknown }).byDay).toEqual(byDay);
+    expect(await client.echoStat?.(statOf(byDay))).toMatchObject({ byDay });
   });
 
   test("names one room whatever the order of its entries, the room an earlier server names", () => {
