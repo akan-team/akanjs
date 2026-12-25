@@ -29,7 +29,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@inquirer/prompts": "^8.7.3",
+    "@inquirer/prompts": "^10.0.1",
     "@tailwindcss/node": "^4.3.3",
     "akanjs": "4.0.0",
     "chalk": "^6.0.1",
@@ -40,7 +40,7 @@
     "fontverter": "^2.0.0",
     "ignore": "^7.0.12",
     "ink": "^6.8.0",
-    "ora": "^9.4.1",
+    "ora": "^10.0.0",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "subset-font": "^2.9.0",
