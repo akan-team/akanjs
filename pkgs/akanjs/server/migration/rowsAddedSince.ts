@@ -8,20 +8,18 @@ export interface MigrationAddedRows {
   since: number;
 }
 
-/** What a rollback leaves: rows the app stored once a migration had begun, which neither it nor the rollback wrote. */
+/** What a rollback leaves: rows the app stored once a migration had begun, which neither it nor a rollback of it wrote. */
 export class RowsAddedSince {
   static async of(
     connection: () => AkanSqlClient,
     dialect: SqlDialect,
     applies: MigrationRun[],
-    rollbacks: { runId: string }[],
   ): Promise<MigrationAddedRows[]> {
     if (!applies.length) return [];
     const since = Math.min(...applies.map(({ startedAt }) => startedAt));
-    const applyIds = applies.map(({ id }) => id);
-    const runIds = [...applyIds, ...rollbacks.map(({ runId }) => runId)];
+    const runIds = applies.map(({ id }) => id);
     const added: MigrationAddedRows[] = [];
-    for (const table of await RowsAddedSince.#reshaped(connection(), applyIds)) {
+    for (const table of await RowsAddedSince.#reshaped(connection(), runIds)) {
       if (!(await new RawDocumentTable(table, connection, dialect).exists())) continue;
       const rows = await RowsAddedSince.#count(connection(), table, runIds, since);
       if (rows) added.push({ table, rows, since });
@@ -42,11 +40,12 @@ export class RowsAddedSince {
   //? The upper bound leaves out a date SQLite kept as text, which sorts after every number. `EXCEPT` reads the log
   //? once, where a subquery for each row would read it once a row.
   static async #count(connection: AkanSqlClient, table: string, runIds: string[], since: number) {
+    const those = `IN (${runIds.map(() => "?").join(", ")})`;
     const row = await connection
       .prepare(
-        `SELECT COUNT(*) AS "count" FROM (SELECT "id" FROM "${table}" WHERE "createdAt" BETWEEN ? AND ? EXCEPT SELECT "docId" FROM "${MigrationTables.change}" WHERE "runId" IN (${runIds.map(() => "?").join(", ")}) AND "tableName" = ?) AS "added"`,
+        `SELECT COUNT(*) AS "count" FROM (SELECT "id" FROM "${table}" WHERE "createdAt" BETWEEN ? AND ? EXCEPT SELECT "docId" FROM "${MigrationTables.change}" WHERE "runId" IN (SELECT "id" FROM "${MigrationTables.run}" WHERE "id" ${those} OR "target" ${those}) AND "tableName" = ?) AS "added"`,
       )
-      .get<{ count: number | string }>(since, Number.MAX_SAFE_INTEGER, ...runIds, table);
+      .get<{ count: number | string }>(since, Number.MAX_SAFE_INTEGER, ...runIds, ...runIds, table);
     return Number(row?.count ?? 0);
   }
 }

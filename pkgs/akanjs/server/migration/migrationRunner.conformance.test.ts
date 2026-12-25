@@ -540,10 +540,12 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await table.count({ title: { $ne: null } })).toBe(2);
     });
 
-    test("a rollback of its own that reshapes an added row does not call it left", async () => {
+    test("a rollback of its own that reshapes an added row does not call it left, nor when it is run again", async () => {
       const { table, runnerOf } = await open();
       await seed(table, [["a1", { title: "One" }]]);
+      let isCut = true;
       const renamed = migration("title becomes heading")
+        .config({ transaction: false })
         .apply(async ({ table }) => {
           await table(tableName).rewrite(({ _doc }) => ({ heading: _doc.title, title: undefined }));
         })
@@ -555,6 +557,7 @@ const describeDriver = (kind: SqlDriverKind) => {
               where: { heading: { $ne: null } },
             },
           );
+          if (isCut) throw new Error("cut off");
         });
       const runner = runnerOf([entryOf("m1", renamed)]);
       await runner.apply("m1");
@@ -570,6 +573,8 @@ const describeDriver = (kind: SqlDriverKind) => {
           _doc: { heading: "Newer", keeps },
         });
 
+      expect(await codeOf(runner.rollback("m1"))).toBe("failed");
+      isCut = false;
       expect(await runner.rollback("m1")).toMatchObject({ added: [{ table: tableName, rows: 1 }] });
       expect((await table.find({ heading: { $ne: null } })).map(({ id }) => id)).toEqual(["a3"]);
     });
