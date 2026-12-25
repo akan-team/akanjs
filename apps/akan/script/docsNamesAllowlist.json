@@ -1,4 +1,5 @@
 {
+  "mock.module": "bun:test API, not an Akan name",
   "ts.createSourceFile": "TypeScript compiler API, not an Akan name",
   "ts.createProgram": "TypeScript compiler API, not an Akan name",
   "InternalInfo.exec": "declaration formatting only; no behaviour change",
