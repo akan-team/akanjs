@@ -1746,8 +1746,8 @@ akan test util --coverage`,
                 </div>
                 <div className="mt-2">
                   {l.trans({
-                    en: "A second number stands beside it: what the route opens by itself with `import()` once it has started, such as a lazy part it draws at once or a module an effect loads. The build reads it from the source, so a part behind a condition or an event handler is not in it, and neither is one a third-party package opens.",
-                    ko: "그 옆에는 라우트가 시작한 뒤 `import()`로 스스로 여는 양이 따로 나옵니다. 바로 그려지는 지연 로딩 부품이나 이펙트가 불러오는 모듈이 여기에 듭니다. 빌드가 소스를 읽어 구하므로 조건이나 이벤트 핸들러 뒤에 있는 부품, 서드파티 패키지가 여는 파일은 빠집니다.",
+                    en: "A second number stands beside it: what the route opens by itself with `import()` once it has started, such as a lazy part it draws at once or a module an effect loads. The build reads it from the source: what stands behind an `if` stays out of the number, and so does what an event handler or a third-party package opens.",
+                    ko: "그 옆에는 라우트가 시작한 뒤 `import()`로 스스로 여는 양이 따로 나옵니다. 바로 그려지는 지연 로딩 부품이나 이펙트가 불러오는 모듈이 여기에 듭니다. 빌드가 소스를 읽어 구하므로 `if` 뒤에 있는 것은 이 수치에 들지 않고, 이벤트 핸들러나 서드파티 패키지가 여는 것도 빠집니다.",
                   })}
                 </div>
                 <div className="mt-2">

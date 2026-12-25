@@ -47,10 +47,10 @@ export class BuiltApp {
 
   static async untilReady(origin: string, exitCode: () => number | null = () => null): Promise<number> {
     const from = performance.now();
-    while (!(await BuiltApp.#isReady(origin))) {
+    for (let refusal = await BuiltApp.#refusalOf(origin); refusal; refusal = await BuiltApp.#refusalOf(origin)) {
       if (exitCode() !== null) throw new Error(`the server ended with ${exitCode()} before it was ready`);
       if (performance.now() - from > BuiltApp.#bootMs)
-        throw new Error(`the server was not ready within ${BuiltApp.#bootMs / 1000} s`);
+        throw new Error(`the server was not ready within ${BuiltApp.#bootMs / 1000} s: ${refusal}`);
       await Bun.sleep(200);
     }
     return (performance.now() - from) / 1000;
@@ -63,10 +63,10 @@ export class BuiltApp {
     return port;
   }
 
-  static async #isReady(origin: string) {
-    return await fetch(new URL("/_akan/app/ready", origin)).then(
-      ({ ok }) => ok,
-      () => false,
+  static async #refusalOf(origin: string): Promise<string | null> {
+    return await fetch(new URL("/_akan/app/ready", origin), { signal: AbortSignal.timeout(10_000) }).then(
+      async (res) => (res.ok ? null : `${res.status} ${(await res.text()).slice(0, 300)}`),
+      (error) => String(error),
     );
   }
 
