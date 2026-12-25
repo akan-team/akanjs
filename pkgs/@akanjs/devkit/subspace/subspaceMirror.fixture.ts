@@ -1,48 +1,57 @@
-import { afterAll } from "bun:test";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { Executor, WorkspaceExecutor } from "../executors";
-import { isolateEnv, tempDirs, writeText as write } from "../test/testHelpers";
+import { isolateEnv, tempDirs } from "../test/testHelpers";
 import { Subspace } from "./subspace";
 import { SubspaceConfig } from "./subspaceConfig";
 
-export const git = async (cwd: string, args: string[]) =>
-  await new Executor("fixture", cwd).spawn("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args]);
+export interface Files {
+  [file: string]: string | Uint8Array | null;
+}
 
-const wsGitignore = [
-  "node_modules",
-  "**/.akan",
-  "**/bun.lock",
-  "apps/*/lib/cnst.ts",
-  "**/env.server.local.ts",
-  "**/akan.app.json",
-  "",
-  "# akan:secrets (managed by akan.config.ts — do not edit)",
-  "apps/served/secrets/**/*",
-  "apps/private/secrets/**",
-  "# akan:secrets:end",
-].join("\n");
+export const git = async (cwd: string, args: string[]) => await new Executor("fixture", cwd).spawn("git", args);
 
-const wsAgents = [
-  "# Workspace",
-  "",
-  "## Workspace",
-  "",
-  "- Repo: workspace",
-  "- Apps: private, served",
-  "- Libraries: kit",
-  "",
-].join("\n");
-
-const makeSys = async (root: string, member: "apps" | "libs", name: string, extra: Record<string, string> = {}) => {
-  await write(path.join(root, member, name, "akan.config.ts"), "export default {};\n");
-  await write(path.join(root, member, name, "tsconfig.json"), "{}\n");
-  await write(path.join(root, member, name, "package.json"), `{ "name": "@${name}", "version": "0.0.1" }\n`);
-  await mkdir(path.join(root, member, name, "lib"), { recursive: true });
-  for (const [relative, content] of Object.entries(extra))
-    await write(path.join(root, member, name, relative), content);
+/** Writes each file, or removes the one given as null. */
+export const change = async (root: string, files: Files) => {
+  for (const [file, content] of Object.entries(files)) {
+    const target = path.join(root, file);
+    await mkdir(path.dirname(target), { recursive: true });
+    if (content === null) await Bun.file(target).delete();
+    else await Bun.write(target, content);
+  }
 };
+
+export const commit = async (root: string, subject: string, files: Files = {}) => {
+  await change(root, files);
+  await git(root, ["add", "-A"]);
+  await git(root, ["commit", "--quiet", "-m", subject]);
+};
+
+const systemOf = (dir: string, extra: { [file: string]: string }) =>
+  Object.fromEntries(
+    Object.entries({
+      "akan.config.ts": "export default {};\n",
+      "tsconfig.json": "{}\n",
+      "package.json": `{ "name": "@${path.basename(dir)}", "version": "0.0.1" }\n`,
+      ...extra,
+    }).map(([file, content]) => [`${dir}/${file}`, content]),
+  );
+
+const workspaceFiles = (name: string) => ({
+  "package.json": '{ "name": "workspace", "version": "0.0.1", "dependencies": { "ioredis": "5.0.0" } }\n',
+  ".gitignore": "node_modules\n**/.akan\n**/env.server.local.ts\n**/akan.app.json\n",
+  "AGENTS.md": "# Workspace\n\n- Repo: workspace\n- Apps: served\n- Libraries: kit\n",
+  "bunfig.toml": "[fmt]\n",
+  "benchmarks/bench.ts": "export {};\n",
+  "node_modules/akanjs/package.json":
+    '{ "name": "akanjs", "version": "3.0.0", "peerDependencies": { "ioredis": "5.0.0" } }\n',
+  ...systemOf(`apps/${name}-served`, {
+    "lib/task/task.constant.ts": `export { helper } from "@libs/${name}-kit/common";\n`,
+    "env/env.server.ts": "export const env = {};\n",
+  }),
+  ...systemOf(`apps/${name}-private`, { "lib/task/task.constant.ts": "export const task = 1;\n" }),
+  ...systemOf(`libs/${name}-kit`, { "common/helper.ts": "export const helper = 1;\n" }),
+});
 
 /** Registers the hooks of the test file that calls it: git's identity, and the removal of what each case made. */
 export const subspaceMirrors = () => {
@@ -58,98 +67,46 @@ export const subspaceMirrors = () => {
   });
   const makeTempRoot = tempDirs("akan-subspace-");
 
-  let seedDir = "";
-  let seededBare: Promise<string> | null = null;
-  /** The subspace before its first push, made once: each case starts from a copy. */
-  const seedBare = async () => {
-    seedDir = await mkdtemp(path.join(tmpdir(), "akan-subspace-seed-"));
-    const [bareRoot, seedRoot] = [path.join(seedDir, "subspace.git"), path.join(seedDir, "seed")];
-    await git(seedDir, ["init", "--bare", "--quiet", "--initial-branch=develop", bareRoot]);
-    await git(seedDir, ["clone", "--quiet", bareRoot, seedRoot]);
-    await write(path.join(seedRoot, "README.md"), "subspace\n");
-    await git(seedRoot, ["checkout", "--quiet", "-B", "develop"]);
-    await git(seedRoot, ["add", "-A"]);
-    await git(seedRoot, ["commit", "--quiet", "-m", "seed"]);
-    await git(seedRoot, ["push", "--quiet", "origin", "develop"]);
-    return bareRoot;
-  };
-  afterAll(async () => {
-    if (seedDir) await rm(seedDir, { recursive: true, force: true });
-  });
-
-  const makeMirror = async (servedApp: string, privateApp: string, libName: string) => {
-    const workRoot = await makeTempRoot();
-    const wsRoot = path.join(workRoot, "workspace");
-    const bareRoot = path.join(workRoot, "subspace.git");
-    await mkdir(wsRoot, { recursive: true });
-
-    await write(
-      path.join(wsRoot, "package.json"),
-      `${JSON.stringify(
-        {
-          name: "workspace",
-          version: "0.0.1",
-          description: "workspace",
-          dependencies: { lodash: "4.0.0", "another-app-dep": "1.0.0", ioredis: "5.0.0" },
-          devDependencies: { typescript: "6.0.0" },
-        },
-        null,
-        2,
-      )}\n`,
-    );
-    await write(path.join(wsRoot, ".gitignore"), `${wsGitignore}\n`);
-    await write(path.join(wsRoot, "AGENTS.md"), wsAgents);
-    await write(path.join(wsRoot, "bunfig.toml"), "[fmt]\n");
-    await write(
-      path.join(wsRoot, "node_modules/akanjs/package.json"),
-      '{ "name": "akanjs", "version": "3.0.0", "peerDependencies": { "ioredis": "5.0.0" } }\n',
-    );
-    await write(path.join(wsRoot, "benchmarks/bench.ts"), "export {};\n");
-    await write(
-      path.join(wsRoot, "akan.config.ts"),
-      `export default { subspace: { pushableBranches: ["develop"], exclude: ["benchmarks"], subspaces: [{ name: "acme", repo: ${JSON.stringify(bareRoot)}, apps: ["${servedApp}"] }] } };\n`,
-    );
-    await write(path.join(wsRoot, "Jenkinsfile"), "pipeline { agent any }\n");
-
-    await makeSys(wsRoot, "apps", servedApp, {
-      "lib/task/task.constant.ts": [
-        `import { helper } from "@libs/${libName}/common";`,
-        'import lodash from "lodash";',
-        "",
-        "export { helper, lodash };",
-        "",
-      ].join("\n"),
-      "lib/cnst.ts": "export {};\n",
-      "env/env.server.local.ts": "export const env = { from: 'workspace' };\n",
-      "env/env.server.ts": "export const env = {};\n",
+  const subspaceOf = (workspaceRoot: string, repo: string, name: string) => {
+    const declaration = { name: "acme", repo, apps: [`${name}-served`] };
+    const config = new SubspaceConfig({
+      ...{ pushableBranches: ["develop"], exclude: ["benchmarks"], subspaces: [declaration] },
     });
-    await makeSys(wsRoot, "apps", privateApp, { "lib/task/task.constant.ts": "export const task = 1;\n" });
-    await makeSys(wsRoot, "libs", libName, { "common/helper.ts": "export const helper = 1;\n" });
-
-    await git(wsRoot, ["init", "--quiet", "--initial-branch=develop"]);
-    await git(wsRoot, ["add", "-A"]);
-    await git(wsRoot, ["commit", "--quiet", "-m", "workspace"]);
-
-    seededBare ??= seedBare();
-    await cp(await seededBare, bareRoot, { recursive: true });
-
-    const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot: wsRoot, repoName: `workspace-${servedApp}` });
-    const config = await SubspaceConfig.from(workspace);
-    if (!config) throw new Error("fixture config missing");
-    const declaration = config.subspaces[0];
-    if (!declaration) throw new Error("fixture subspace missing");
-    const subspace = new Subspace(workspace, config, declaration);
-    const clonePath = path.join(wsRoot, ".akan/subspace/acme");
-    return { workRoot, wsRoot, bareRoot, workspace, subspace, clonePath };
+    const repoName = `${path.basename(workspaceRoot)}-${name}`;
+    return new Subspace(WorkspaceExecutor.fromRoot({ workspaceRoot, repoName }), config, declaration);
   };
 
   /** A working copy of the subspace, as a customer developer would have. */
-  const cloneSubspace = async (workRoot: string, bareRoot: string, name: string) => {
-    const root = path.join(workRoot, name);
+  const cloneSubspace = async (workRoot: string, bareRoot: string) => {
+    const root = path.join(workRoot, "customer");
     await git(workRoot, ["clone", "--quiet", bareRoot, root]);
-    await git(root, ["checkout", "--quiet", "develop"]);
+    await git(root, ["checkout", "--quiet", "-B", "develop"]);
     return root;
   };
 
-  return { makeMirror, cloneSubspace };
+  /** A workspace, the empty repository of its customer but for a README, and the customer's checkout of it. */
+  const makeMirror = async (name: string) => {
+    const workRoot = await makeTempRoot();
+    const wsRoot = path.join(workRoot, "workspace");
+    const bareRoot = path.join(workRoot, "subspace.git");
+    await git(workRoot, ["init", "--quiet", "--initial-branch=develop", wsRoot]);
+    await commit(wsRoot, "workspace", workspaceFiles(name));
+    await git(workRoot, ["init", "--bare", "--quiet", "--initial-branch=develop", bareRoot]);
+    const customer = await cloneSubspace(workRoot, bareRoot);
+    await commit(customer, "seed", { "README.md": "subspace\n" });
+    await git(customer, ["push", "--quiet", "origin", "develop"]);
+    return { workRoot, wsRoot, bareRoot, customer, subspace: subspaceOf(wsRoot, bareRoot, name) };
+  };
+
+  /** A second checkout of the workspace at `revision`, as another developer would have it. */
+  const otherCheckout = async (workRoot: string, name: string, revision: string) => {
+    const root = path.join(workRoot, "other");
+    await git(workRoot, ["clone", "--quiet", path.join(workRoot, "workspace"), root]);
+    await git(root, ["checkout", "--quiet", "-B", "develop", revision]);
+    const manifest = "node_modules/akanjs/package.json";
+    await change(root, { [manifest]: workspaceFiles(name)[manifest] });
+    return { root, subspace: subspaceOf(root, path.join(workRoot, "subspace.git"), name) };
+  };
+
+  return { makeMirror, otherCheckout, subspaceOf };
 };

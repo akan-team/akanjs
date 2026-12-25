@@ -1,74 +1,35 @@
 import { describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { chmod, mkdir, readlink, rename, rm, stat, symlink } from "node:fs/promises";
+import { chmod, readlink, rename, stat, symlink } from "node:fs/promises";
 import path from "node:path";
 import { keepsModeBits } from "akanjs/server/lifecycle/hostPlatform";
-import { WorkspaceExecutor } from "../executors";
 import { FileSys } from "../util/fileSys";
-import { Subspace } from "./subspace";
 import { SubspaceClone } from "./subspaceClone";
-import { SubspaceConfig } from "./subspaceConfig";
-import { git, subspaceMirrors } from "./subspaceMirror.fixture";
+import { change, commit, type Files, git, subspaceMirrors } from "./subspaceMirror.fixture";
 import { SubspaceReport } from "./subspaceReport";
 
 setDefaultTimeout(60_000);
 
-const { makeMirror, cloneSubspace } = subspaceMirrors();
-
-type Files = { [file: string]: string | Uint8Array | null };
-
-const change = async (root: string, files: Files) => {
-  for (const [file, content] of Object.entries(files)) {
-    const target = path.join(root, file);
-    if (content === null) await rm(target);
-    else {
-      await mkdir(path.dirname(target), { recursive: true });
-      await Bun.write(target, content);
-    }
-  }
-};
-
-const commit = async (root: string, subject: string, files: Files = {}) => {
-  await change(root, files);
-  await git(root, ["add", "-A"]);
-  await git(root, ["commit", "--quiet", "-m", subject]);
-};
+const { makeMirror, otherCheckout, subspaceOf } = subspaceMirrors();
 
 const headOf = async (root: string, rev = "HEAD") => (await git(root, ["rev-parse", rev])).trim();
 const showOf = async (bareRoot: string, file: string) => await git(bareRoot, ["show", `develop:${file}`]);
 
-/** A workspace that has pushed once, the customer's checkout of what it pushed, and the app the subspace carries. */
+/** A workspace that has pushed once, and the customer's checkout of what it pushed. */
 const makeServed = async (name: string) => {
-  const mirror = await makeMirror(`${name}-served`, `${name}-private`, `${name}-kit`);
+  const mirror = await makeMirror(name);
+  const { customer, subspace } = mirror;
   const app = `apps/${name}-served`;
-  const lib = `libs/${name}-kit`;
-  await commit(mirror.wsRoot, "three lines", { [`${app}/lib/task/task.service.ts`]: "one\ntwo\nthree\nfour\nfive\n" });
-  const push = async (overwrite?: string) =>
-    await mirror.subspace.push("develop", { verify: false, ...(overwrite ? { overwrite } : {}) });
+  const service = `${app}/lib/task/task.service.ts`;
+  await commit(mirror.wsRoot, "five lines", { [service]: "one\ntwo\nthree\nfour\nfive\n" });
+  const push = async (overwrite?: string) => await subspace.push("develop", { verify: false, overwrite });
   expect((await push()).outcome).toBe("pushed");
-  const customer = await cloneSubspace(mirror.workRoot, mirror.bareRoot, "customer");
-  const customerPush = async (subject: string, files: Files = {}, args: string[] = []) => {
+  await git(customer, ["pull", "--quiet", "origin", "develop"]);
+  const customerPush = async (subject: string, files: Files) => {
     await commit(customer, subject, files);
-    await git(customer, ["push", "--quiet", ...args, "origin", "develop"]);
+    await git(customer, ["push", "--quiet", "origin", "develop"]);
     return await headOf(customer);
   };
-  return { ...mirror, app, lib, customer, customerPush, push, service: `${app}/lib/task/task.service.ts` };
-};
-
-/** A second checkout of the workspace, as another developer would have it. */
-const otherCheckout = async (workRoot: string, wsRoot: string, revision: string) => {
-  const root = path.join(workRoot, "other");
-  await git(workRoot, ["clone", "--quiet", wsRoot, root]);
-  await git(root, ["checkout", "--quiet", "-B", "develop", revision]);
-  await mkdir(path.join(root, "node_modules/akanjs"), { recursive: true });
-  await Bun.write(
-    path.join(root, "node_modules/akanjs/package.json"),
-    Bun.file(path.join(wsRoot, "node_modules/akanjs/package.json")),
-  );
-  const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot: root, repoName: `other-${path.basename(workRoot)}` });
-  const config = await SubspaceConfig.from(workspace);
-  const declaration = config?.subspaces[0];
-  if (!config || !declaration) throw new Error("fixture config missing");
-  return { root, subspace: new Subspace(workspace, config, declaration) };
+  return { ...mirror, app, lib: `libs/${name}-kit`, customerPush, push, service };
 };
 
 describe("a push never undoes what the customer committed", () => {
@@ -137,7 +98,7 @@ describe("a push never undoes what the customer committed", () => {
     expect((await push()).outcome).toBe("pushed");
     const tip = await headOf(bareRoot, "develop");
 
-    const other = await otherCheckout(workRoot, wsRoot, before);
+    const other = await otherCheckout(workRoot, "behind", before);
     await commit(other.root, "elsewhere", { [service]: "ONE\ntwo\nthree\nfour\nfive\n" });
     const result = await other.subspace.push("develop", { verify: false });
 
@@ -308,15 +269,13 @@ describe("a push never undoes what the customer committed", () => {
   });
 
   test("goes to the repository the workspace declares now, not to the one its clone was made from", async () => {
-    const { workRoot, wsRoot, workspace, bareRoot, service } = await makeServed("moving");
+    const { workRoot, wsRoot, bareRoot, service } = await makeServed("moving");
     const movedRoot = path.join(workRoot, "moved.git");
     await git(workRoot, ["clone", "--quiet", "--bare", bareRoot, movedRoot]);
     const before = await headOf(bareRoot, "develop");
     await commit(wsRoot, "our own work", { [service]: "ONE\ntwo\nthree\nfour\nfive\n" });
 
-    const declaration = { name: "acme", repo: "../moved.git", apps: ["moving-served"] };
-    const config = new SubspaceConfig({ pushableBranches: ["develop"], subspaces: [declaration] });
-    const result = await new Subspace(workspace, config, declaration).push("develop", { verify: false });
+    const result = await subspaceOf(wsRoot, "../moved.git", "moving").push("develop", { verify: false });
 
     expect(result.outcome).toBe("pushed");
     expect(await showOf(movedRoot, service)).toBe("ONE\ntwo\nthree\nfour\nfive\n");
@@ -324,8 +283,7 @@ describe("a push never undoes what the customer committed", () => {
   });
 
   test("a first push names the files it would replace, and none when it would replace none", async () => {
-    const { workRoot, bareRoot, subspace } = await makeMirror("first-served", "first-private", "first-kit");
-    const customer = await cloneSubspace(workRoot, bareRoot, "customer");
+    const { bareRoot, customer, subspace } = await makeMirror("first");
     await commit(customer, "an app of their own", {
       "bunfig.toml": "ours\n",
       "apps/first-served/lib/own.ts": "export {};\n",
