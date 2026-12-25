@@ -15,10 +15,12 @@ Members:
 - The id fields ask a phone for the email keyboard and no capital first letter.
 - `updateUser` refuses a nickname of spaces alone, as `setNicknameOfSelf` does.
 - One restriction that cannot be lifted no longer keeps the later ones in place; it is logged and the rest go on.
-- A sign-up nobody finished is deleted a day after its last token ended, by an hourly job (`purgeEndedSignups`). It goes
-  by a new secret field, `user.signupEndsAt`, so a `prepare` row an operator or your own code made is never deleted, and
-  neither is a draft opened before this version. `userModel.purgeByStatuses(["prepare"])` deletes those old drafts too,
-  along with every other `prepare` row.
+- A sign-up that was opened and left empty is deleted a day after its last token ended, by an hourly job
+  (`purgeEndedSignups`). One with anything entered stays, since an administrator may still activate it; its account ID and
+  phone number stay free for another sign-up, as before. The job goes by a new secret field, `user.signupEndsAt`, so a
+  `prepare` row an operator or your own code made is never deleted, and neither is a draft opened before this version. If
+  your app stores what a person enters at sign-up only in a model of its own, override `purgeEndedSignups` in your user
+  service: the user row looks empty then.
 - Active-user counts (`hau`, `dau`, `wau`, `mau`) leave out sign-ups nobody finished, so they drop on the first count.
 
 Console:

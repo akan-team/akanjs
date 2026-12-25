@@ -6,14 +6,15 @@ A server in trouble gets out of it by itself in more cases, and its logs keep wh
 
 - One page whose code never ends, such as a loop without an exit, no longer takes every page with it. The server asks
   its page worker for a sign of life; one that gives none for 60 seconds is replaced, and the log names the pages it was
-  rendering. Those answer an error, the ones that came later are rendered by the next worker. A page that really
-  computes that long needs a higher `AKAN_RSC_WORKER_HUNG_SECONDS`; `0` turns the check off. `akan start` never does it.
+  rendering. Those answer an error, also to everyone who waited for the same path, whatever the query. All other pages
+  that waited are rendered by the next worker. A page that really computes that long needs a higher
+  `AKAN_RSC_WORKER_HUNG_SECONDS`; `0` turns the check off. `akan start` never does it.
 - A page asked for in the moment its page worker ends comes from the next worker. It answered 500 when it was asked for
   after the worker's channel had closed and before its exit was noticed.
 - Several replicas in one container share the 55% of its memory at which a page worker is replaced. Each took all of it
-  as its own measure, so with two the container ran out first. A worker is left 256 MB at least, and
-  `AKAN_RSC_WORKER_MAX_RSS_MB` still counts for each worker alone. With several replicas in a small container, expect
-  workers to be replaced earlier than before.
+  as its own measure, so with two the container ran out first. A worker is left 256 MB at least. One that is back at its
+  share within an hour of being replaced needs more: it may then take half as much again as it uses, up to the 55%, and
+  one warning in the log names the setting, `AKAN_RSC_WORKER_MAX_RSS_MB`, which still counts for each worker alone.
 - `akan logs` shows every record again when the log holds Korean, Japanese, Chinese or emoji. Records went missing, and
   `akan logs --follow false` could wait for ever.
 - The log files take about a million lines a second instead of 16,000. A folder that could not be made, or was removed, is

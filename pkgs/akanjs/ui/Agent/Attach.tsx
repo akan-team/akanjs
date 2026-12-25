@@ -38,6 +38,17 @@ export const Attach = ({ className, label, onPick }: AttachProps) => {
   );
 };
 
+interface RemoveChipProps {
+  label?: string;
+  onClick: () => void;
+}
+
+const RemoveChip = ({ label, onClick }: RemoveChipProps) => (
+  <button aria-label={label} className="text-foreground/40 hover:text-foreground" onClick={onClick} type="button">
+    <AiOutlineClose />
+  </button>
+);
+
 export interface ChipsProps {
   className?: string;
   // Host-supplied, so the preview is read defensively: a chip that throws takes the whole transcript down.
@@ -48,9 +59,18 @@ export interface ChipsProps {
   /** Files still being read, drawn as placeholders beside the staged ones. */
   pending?: number;
   pendingLabel?: string;
+  onRemovePending?: (index: number) => void;
 }
 
-export const Chips = ({ className, attachments, onRemove, removeLabel, pending = 0, pendingLabel }: ChipsProps) => (
+export const Chips = ({
+  className,
+  attachments,
+  onRemove,
+  removeLabel,
+  pending = 0,
+  pendingLabel,
+  onRemovePending,
+}: ChipsProps) => (
   <div className={cn("flex flex-wrap gap-1", className)}>
     {attachments.map((attachment, idx) => (
       <span
@@ -69,16 +89,7 @@ export const Chips = ({ className, attachments, onRemove, removeLabel, pending =
           />
         ) : null}
         <span className="max-w-32 truncate">{attachment.name}</span>
-        {onRemove ? (
-          <button
-            aria-label={removeLabel}
-            className="text-foreground/40 hover:text-foreground"
-            onClick={() => onRemove(idx)}
-            type="button"
-          >
-            <AiOutlineClose />
-          </button>
-        ) : null}
+        {onRemove ? <RemoveChip label={removeLabel} onClick={() => onRemove(idx)} /> : null}
       </span>
     ))}
     {Array.from({ length: pending }, (_, idx) => (
@@ -88,6 +99,7 @@ export const Chips = ({ className, attachments, onRemove, removeLabel, pending =
       >
         <AiOutlinePaperClip />
         <span className="max-w-32 truncate">{pendingLabel}</span>
+        {onRemovePending ? <RemoveChip label={removeLabel} onClick={() => onRemovePending(idx)} /> : null}
       </span>
     ))}
   </div>

@@ -18,6 +18,14 @@ export class SubspaceRefusal {
     return !!commit && commit.length >= 7 && tip.startsWith(commit);
   }
 
+  static untold({ tip, overwrite }: Pick<UndoingPush, "tip" | "overwrite">) {
+    return [
+      "this checkout is shallow, and lacks the history that would tell whether the push undoes a customer's change:",
+      "  `git fetch --unshallow` brings it, or `fetch-depth: 0` where actions/checkout made the checkout. Then push again.",
+      ...SubspaceRefusal.#notTip(tip, overwrite),
+    ].join("\n");
+  }
+
   static undoing({ name, known, undone, byHand, tip, overwrite }: UndoingPush) {
     const isFirst = !known.commit && !known.isRewritten;
     const pulled = undone.filter((file) => !byHand.includes(file));
@@ -45,11 +53,15 @@ export class SubspaceRefusal {
       ...(byHand.length && !isFirst && known.commit
         ? ["`pull` leaves these alone, so carry them over by hand:", ...SubspaceRefusal.#list(byHand)]
         : []),
-      ...(overwrite
-        ? [`--overwrite ${overwrite} is not the subspace's newest commit, which is ${tip.slice(0, 12)}.`]
-        : []),
+      ...SubspaceRefusal.#notTip(tip, overwrite),
       `Settled another way, or not wanted: \`akan subspace push ${name} --overwrite ${tip.slice(0, 12)}\``,
     ].join("\n");
+  }
+
+  static #notTip(tip: string, overwrite?: string | null) {
+    return overwrite
+      ? [`--overwrite ${overwrite} is not the subspace's newest commit, which is ${tip.slice(0, 12)}.`]
+      : [];
   }
 
   static #list(lines: string[]) {

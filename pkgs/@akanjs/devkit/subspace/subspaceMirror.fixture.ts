@@ -99,14 +99,23 @@ export const subspaceMirrors = () => {
     return { workRoot, wsRoot, bareRoot, customer, subspace: subspaceOf(wsRoot, bareRoot, name) };
   };
 
-  const otherCheckout = async (workRoot: string, name: string, revision: string) => {
-    const root = path.join(workRoot, "other");
-    await git(workRoot, ["clone", "--quiet", path.join(workRoot, "workspace"), root]);
-    await git(root, ["checkout", "--quiet", "-B", "develop", revision]);
+  const checkoutOf = async (workRoot: string, name: string, dir: string, options: string[]) => {
+    const root = path.join(workRoot, dir);
+    await git(workRoot, ["clone", "--quiet", ...options, path.join(workRoot, "workspace"), root]);
     const manifest = "node_modules/akanjs/package.json";
     await change(root, { [manifest]: workspaceFiles(name)[manifest] });
     return { root, subspace: subspaceOf(root, path.join(workRoot, "subspace.git"), name) };
   };
 
-  return { makeMirror, otherCheckout, subspaceOf };
+  const otherCheckout = async (workRoot: string, name: string, revision: string) => {
+    const other = await checkoutOf(workRoot, name, "other", []);
+    await git(other.root, ["checkout", "--quiet", "-B", "develop", revision]);
+    return other;
+  };
+
+  /** A checkout as CI makes it. Git takes no notice of `--depth` for a folder unless it is told `--no-local`. */
+  const shallowCheckout = async (workRoot: string, name: string, depth: number) =>
+    await checkoutOf(workRoot, name, `shallow-${depth}`, ["--no-local", `--depth=${depth}`]);
+
+  return { makeMirror, otherCheckout, shallowCheckout, subspaceOf };
 };
