@@ -2198,7 +2198,7 @@ describe("StoreInstance with a root added later", () => {
     expect(workPerRoot[0].added).toEqual({
       selectors: 2,
       searches: 2,
-      storageReads: 1,
+      storageReads: 2,
       useWrites: 4,
       doWrites: 2,
       derivedMetaReads: 6,

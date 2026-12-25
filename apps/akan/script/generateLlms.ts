@@ -62,7 +62,7 @@ interface Line {
 
 const appRoot = path.resolve(import.meta.dir, "..");
 const docsRoot = path.join(appRoot, "page", "(docs)");
-const publicRoot = path.join(appRoot, "public");
+const publicRoot = path.resolve(Bun.argv[2] ?? path.join(appRoot, "public"));
 const pagesOutputRoot = path.join(publicRoot, "llms", "pages");
 const llmsTxtPath = path.join(publicRoot, "llms.txt");
 const llmsFullPath = path.join(publicRoot, "llms-full.txt");

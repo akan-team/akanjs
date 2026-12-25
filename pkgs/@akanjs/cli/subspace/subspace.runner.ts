@@ -72,12 +72,12 @@ export class SubspaceRunner extends runner("subspace") {
   async push(
     workspace: Workspace,
     names: string[],
-    { verify, overwrite }: { verify?: boolean; overwrite?: string | null } = {},
+    { verify, replace }: { verify?: boolean; replace?: string | null } = {},
   ) {
     const { config, subspaces, branch } = await this.subspaces(workspace, names);
     config.assertPushable(branch);
     const results = [];
-    for (const subspace of subspaces) results.push(await subspace.push(branch, { verify, overwrite }));
+    for (const subspace of subspaces) results.push(await subspace.push(branch, { verify, replace }));
     return results;
   }
 

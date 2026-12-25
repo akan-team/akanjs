@@ -10,7 +10,11 @@ export class ApiNameUse {
   static readonly #generator = /^pkgs\/(?:@akanjs\/(?:cli|devkit)|create-akan-workspace)\/(?!.*\.test\.tsx?$).+\.tsx?$/;
   static readonly #scaffold = /^pkgs\/@akanjs\/devkit\/(?:templates\/|workflow\/|frontendBuild\/autoImport)/;
   static readonly #page =
-    /^apps\/akan\/(?:page\/.+\.tsx|common\/errorCodes\.ts)$|^pkgs\/@akanjs\/devkit\/(?:guidelines|codeAgent\/skills)\/|^\.agents\/skills\/|(?:^|\/)README(?:\.ko)?\.md$/;
+    /^apps\/akan\/(?:page\/.+\.tsx|common\/errorCodes\.ts)$|^pkgs\/@akanjs\/devkit\/(?:guidelines|codeAgent\/skills)\/|^\.agents\/skills\/|^pkgs\/.+\.md$|(?:^|\/)README(?:\.ko)?\.md$/;
+  //? Read by whoever changes the framework: `api.md` is the contract of the native build with the devkit, and the plugin
+  //? survey quotes other frameworks' names.
+  static readonly #record =
+    /(?:^|\/)(?:ARCHITECTURE|CHANGELOG|CODE_OF_CONDUCT|CONTRIBUTING)\.md$|^pkgs\/@akanjs\/native\/docs\/(?:(?:api|architecture|plugins|requirements)\.md$|research\/)/;
   static readonly #plainWord = /^[A-Z]?[a-z]+$/;
   static readonly #word = /[A-Za-z_$][\w$]*/g;
   static readonly #code = /```[\s\S]*?```|`[^`]*`|<code>[\s\S]*?<\/code>|["'][A-Za-z_$][\w$]*(?=["'(.<])/g;
@@ -29,7 +33,8 @@ export class ApiNameUse {
       use.addImports(file, await textOf(file));
     for (const file of files.filter((name) => ApiNameUse.#generator.test(name)))
       use.addTemplates(file, await textOf(file), ApiNameUse.#scaffold.test(file));
-    for (const file of files.filter((name) => ApiNameUse.#page.test(name))) use.addPage(await textOf(file));
+    for (const file of files.filter((name) => ApiNameUse.#page.test(name) && !ApiNameUse.#record.test(name)))
+      use.addPage(await textOf(file));
     return use;
   }
 
