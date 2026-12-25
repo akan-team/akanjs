@@ -98,6 +98,9 @@ this is the full contract behind them.
   entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
 - **An object in a filter is the whole object.** `{ place: { city, floor } }` and `q.has({ … })` match one with those
   keys and values and no other, in any key order, and read no index on SQLite: for a part, name it (`"place.city"`).
+- **A path to a `Map` of single values takes any key**, dots included. In a `Map` of objects, set a key that has a dot on
+  the document and `save()` it. In a filter a number below a list is a place: `{ "tags.0": "new" }`; a name there finds
+  nothing (`"items.kind"`), and no write takes either.
 - **"Has no value" is `q.empty`, never `q.missing`.** `q.exists` is the key being present, `q.missing` is the key
   being *absent from the stored JSON*, and `q.empty` is either — absent, or present and null. An optional field is
   written both ways over its life: an insert that omits it leaves the key out, while a document read back and saved
@@ -160,7 +163,8 @@ this is the full contract behind them.
   started outside it. A lock another process holds is waited for without stopping the server, up to
   `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
   On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
-  There a refused write also fails the rest of the transaction: catch it outside.
+  There a refused write also fails the rest of the transaction: catch it outside. A row it only read can be written
+  by another request before the save: `save({ refuseOverwrite: true })`.
   A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
   0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
   Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.

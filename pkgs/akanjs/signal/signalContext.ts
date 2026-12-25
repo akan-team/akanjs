@@ -2,6 +2,7 @@ import { Any, type BackendEnv } from "akanjs/base";
 import { clientPortFromHeaders, normalizeIpAddress, TrustedProxy } from "akanjs/common";
 import type { Adaptor, AdaptorCls, InjectRegistry, LiveRegistry } from "akanjs/service";
 import { websocketRoomContract } from "../common/websocketContract";
+import { CallEnd } from "../service/callEnd";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { carriedClientIps } from "./carriedClientIps";
 import { CrossSiteGuard } from "./CrossSiteGuard";
@@ -243,8 +244,11 @@ export class SignalContext<
   }
   async #exec() {
     const handler = { hasBegun: false };
+    const answer = () => this.#answer(handler);
     try {
-      return await this.#answer(handler);
+      return await (this.transport === "http"
+        ? CallEnd.within(() => this.getHttpContext().req.signal, answer)
+        : answer());
     } catch (error) {
       if (handler.hasBegun && this.endpointInfo.type === "mutation") SignalFailure.notePartlyDone(error);
       throw error;

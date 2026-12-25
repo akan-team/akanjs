@@ -38,8 +38,7 @@ export class AggregateQuery {
   sumOf(path: string) {
     if (baseDocumentColumns.has(path) || path.startsWith("_"))
       throw new DocumentStoreError("invalidQuery", `sum reads a model field, not "${path}"`);
-    this.#compiler.fieldExpr(path);
-    return this.#dialect.sumOf(path);
+    return this.#dialect.sumOf(this.#compiler.placeOf(path));
   }
 
   count(query: DocumentQuery | undefined, options: AggregateOptions): AggregateSql {

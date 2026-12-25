@@ -156,7 +156,7 @@ export class GroupedQuery {
 
   #number(path: string) {
     if (baseDocumentColumns.has(path)) return quoteIdent(path);
-    const number = this.#dialect.numberOf?.(path);
+    const number = this.#dialect.numberOf?.(this.#compiler.placeOf(path));
     if (!number) throw this.#refused(`${this.#dialect.name} cannot group rows`);
     return number;
   }

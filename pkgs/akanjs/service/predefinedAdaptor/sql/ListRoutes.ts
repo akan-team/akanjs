@@ -69,6 +69,16 @@ export class ListRoutes {
     return isUncertain && !this.#isSingle(held) ? { walks, narrow } : null;
   }
 
+  /**
+   * The index of the sort alone, for a filter no index is known to narrow; null for any other. One may answer it all the
+   * same, as for a field left out or an element of a list. It gives every match to be sorted, and those can be most rows.
+   */
+  unserved(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
+    const routes = this.besides(query ?? {}, new Set(), sort);
+    const [walk] = routes?.walks ?? [];
+    return routes && walk && !routes.narrow.length && !walk.paths.size ? routes : null;
+  }
+
   /** The indexes that narrow a filter by a condition on none of `paths`, and those in the order of its sort. */
   besides(query: DocumentQuery, paths: ReadonlySet<string>, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query);

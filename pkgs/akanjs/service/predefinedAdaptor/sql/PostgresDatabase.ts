@@ -7,7 +7,7 @@ import type { Sql, TransactionSql } from "postgres";
 import { adapt } from "../../adapt";
 import { InsightQueryError } from "../../insightQueryError";
 import { ScheduleAdaptorRole } from "../role.adaptor";
-import { PostgresSearchEngine, RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, SearchIndex } from "../searchIndex";
+import { PostgresSearchEngine, SearchIndex } from "../searchIndex";
 import { PostgresDialect } from "./dialect/postgres";
 import { DocumentStores } from "./DocumentStores";
 import { PostgresAkanClient, type PostgresSessionLink } from "./driver/postgres";
@@ -20,7 +20,7 @@ import { PostgresIndexLock } from "./PostgresIndexLock";
 import { PostgresInsightSession } from "./PostgresInsightSession";
 import { PostgresStatistics } from "./PostgresStatistics";
 import { PostgresSteadyCounts, type SteadyAnswer } from "./PostgresSteadyCounts";
-import { PostgresTransaction } from "./PostgresTransaction";
+import { type PostgresSend, PostgresTransaction } from "./PostgresTransaction";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import { PostgresPlans } from "./statementPlans";
@@ -105,9 +105,6 @@ export class PostgresDatabase
       new PostgresSearchEngine(this, { tokenizer: this.config.search.tokenizer, schema: this.#schema }),
     );
     await this.#searchIndex.ensureSchema();
-    this.scheduler.registerInterval(RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, async () => {
-      await this.#searchIndex.retryPending();
-    });
   }
 
   async #reopenPooled() {
@@ -233,7 +230,7 @@ export class PostgresDatabase
   }
 
   override async onDestroy() {
-    this.scheduler.unregisterInterval(RETRY_INTERVAL_KEY);
+    await this.#searchIndex?.close();
     await this.#stores.settle();
     await this.#client?.close();
   }
@@ -388,7 +385,7 @@ export class PostgresDatabase
   // `CREATE INDEX` blocks writes; `CONCURRENTLY` cannot run in a transaction, and a failed build leaves an invalid
   // index `IF NOT EXISTS` keeps. Session locks replace the schema lock, which would stall other schemas.
   async buildIndexConcurrently({ name, next, create, replace, table, declared = [], record }: ConcurrentIndexBuild) {
-    await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name, ...declared], table), async (send) => {
+    const build = async (send: PostgresSend) => {
       const valid = async (index: string) =>
         (
           await send(`SELECT indisvalid AS "valid" FROM pg_index WHERE indexrelid = to_regclass($1)`, [
@@ -421,7 +418,10 @@ export class PostgresDatabase
       );
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${built}`);
       await recorded();
-    });
+    };
+    //? A server of 4.0.0 may leave the lock behind with the index built.
+    const isNeedless = async () => !replace && (await this.hasValidIndex(name));
+    await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name, ...declared], table), build, isNeedless);
     StatementProbe.schemaChanged();
   }
 

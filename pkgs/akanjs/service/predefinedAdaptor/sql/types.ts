@@ -14,6 +14,7 @@ import type {
   GroupOptions,
   LatestPerOptions,
 } from "akanjs/document";
+import type { ModelPathRef } from "../../../document/modelPath";
 import type { SearchIndex } from "../searchIndex";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 
@@ -317,6 +318,12 @@ export interface DuplicateKey {
   columns?: string[];
 }
 
+/** What Postgres tells of a value too long for an index: the index, unless it did not get as far as asking which. */
+export interface LongValue {
+  table?: string;
+  index?: string;
+}
+
 export interface SearchJoin extends SqlFrag {
   alias: string;
 }
@@ -380,28 +387,28 @@ export interface SqlDialect {
   docColumnType(): string;
   docColumn(): string;
   docValuePlaceholder(): string;
-  extract(path: string, kind?: PathKind): string;
+  extract(path: ModelPathRef, kind?: PathKind): string;
   /** The aggregate summing a stored number at `path`; a value that is not a number counts as nothing. */
-  sumOf(path: string): string;
+  sumOf(path: ModelPathRef): string;
   /** The stored number at `path`, NULL for any other value; absent where rows cannot be grouped. */
-  numberOf?(path: string): string;
-  projectExpr(path: string): string;
+  numberOf?(path: ModelPathRef): string;
+  projectExpr(path: ModelPathRef): string;
   decodeProjected(value: unknown): unknown;
   /** The stored values at `paths` as one JSON array, a missing one `null`; absent where a list always reads documents. */
   packExpr?(paths: readonly string[]): string;
-  eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
-  ne(path: string, value: unknown, kind?: PathKind): SqlFrag;
-  compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
-  between(path: string, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
-  inList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-  notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-  exists(path: string): SqlFrag;
-  missing(path: string): SqlFrag;
-  empty(path: string, kind?: PathKind): SqlFrag;
-  arrayHas(path: string, value: unknown): SqlFrag;
+  eq(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+  ne(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+  compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
+  between(path: ModelPathRef, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
+  inList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+  notInList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+  exists(path: ModelPathRef): SqlFrag;
+  missing(path: ModelPathRef): SqlFrag;
+  empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
+  arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
   /** `arrayHas` of any of `values`, all plain or all objects, in one test; null where each is a test of its own. */
-  arrayHasAny?(path: string, values: unknown[]): SqlFrag | null;
-  contains(path: string, value: unknown): SqlFrag;
+  arrayHasAny?(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+  contains(path: ModelPathRef, value: unknown): SqlFrag;
   orderTerm(expr: string, direction: 1 | -1): string;
   indexName(name: string): string;
   createIndex(props: CreateIndexProps): string;
@@ -412,12 +419,12 @@ export interface SqlDialect {
   indexesOf(table: string): SqlFrag;
   /** The `definition` `indexesOf` reads back for `createIndex(props)`; absent where only the database can tell. */
   indexDefinition?(props: CreateIndexProps): string;
-  applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
   /**
    * The stored document with an empty object for each `null` at `parents`, outermost first; it binds nothing. Absent
    * where `applyUpdate` writes below a `null` itself.
    */
-  openParents?(parents: string[]): string;
+  openParents?(parents: ModelPathRef[]): string;
   /**
    * One row's `INSERT … ON CONFLICT("id") <conflict>`, binding the id, `createdAt`, `updatedAt`, `removedAt` and
    * `_doc` before the conflict clause's own values. Each row it wrote returns `"inserted"`, true when no row held the id.

@@ -1,5 +1,6 @@
 "use client";
 import { st, usePage } from "@libs/shared/client";
+import { SignNext } from "@libs/shared/ui";
 import { useAutoSubmit } from "@libs/shared/webkit";
 import { buttonRecipe } from "@libs/util/ui";
 import { cn } from "akanjs/client";
@@ -60,13 +61,32 @@ export const ChangePassword = () => {
         }
       >
         {fields.map(({ name, ...field }) => (
-          <div key={name} className="mb-2 flex items-baseline justify-center">
-            <div className="w-32">{l(`user.${name}`)}</div>
-            <Input.Password {...field} aria-label={l(`user.${name}`)} validate={(value) => true} />
-          </div>
+          <label key={name} className="mb-2 flex items-baseline justify-center">
+            <span className="w-32">{l(`user.${name}`)}</span>
+            <Input.Password {...field} validate={(value) => true} />
+          </label>
         ))}
       </Modal>
     </>
+  );
+};
+
+interface ResendCodeProps {
+  className?: string;
+  children: React.ReactNode;
+  onResend: () => void;
+}
+const ResendCode = ({ className, children, onResend }: ResendCodeProps) => {
+  return (
+    <div className={cn("mt-2 flex justify-center", className)}>
+      <button
+        type="button"
+        className="tap-44 cursor-pointer border-b border-dashed text-sm opacity-60 duration-300 hover:opacity-100"
+        onClick={onResend}
+      >
+        {children}
+      </button>
+    </div>
   );
 };
 
@@ -81,17 +101,9 @@ export const ResendPhoneCodeForSignin = ({ className, phone, hash }: ResendPhone
     .desc("Send the sign-in code to this phone number again by SMS.")
     .exec(() => st.do.requestPhoneCodeForSignin(phone, hash));
   return (
-    <div className={cn("mt-2 flex justify-center", className)}>
-      <button
-        type="button"
-        className="cursor-pointer border-b border-dashed text-sm opacity-60 duration-300 hover:opacity-100"
-        onClick={() => {
-          void st.do.requestPhoneCodeForSignin(phone, hash);
-        }}
-      >
-        {l("user.resendCode")}
-      </button>
-    </div>
+    <ResendCode className={className} onResend={() => void st.do.requestPhoneCodeForSignin(phone, hash)}>
+      {l("user.resendCode")}
+    </ResendCode>
   );
 };
 
@@ -109,17 +121,9 @@ export const ResendPhoneCodeForSetPhoneInPrepareUser = ({
 }: ResendPhoneCodeForSetPhoneInPrepareUserProps) => {
   const { l } = usePage();
   return (
-    <div className={cn("mt-2 flex justify-center", className)}>
-      <button
-        type="button"
-        className="cursor-pointer border-b border-dashed text-sm opacity-60 duration-300 hover:opacity-100"
-        onClick={() => {
-          void st.do.setPhoneInPrepareUser(userId, phone, { hash });
-        }}
-      >
-        {l("user.resendCode")}
-      </button>
-    </div>
+    <ResendCode className={className} onResend={() => void st.do.setPhoneInPrepareUser(userId, phone, { hash })}>
+      {l("user.resendCode")}
+    </ResendCode>
   );
 };
 
@@ -130,17 +134,9 @@ interface ResendEmailCodeInPrepareUserProps {
 export const ResendEmailCodeInPrepareUser = ({ className, userId }: ResendEmailCodeInPrepareUserProps) => {
   const { l } = usePage();
   return (
-    <div className={cn("mt-2 flex justify-center", className)}>
-      <button
-        type="button"
-        className="cursor-pointer border-b border-dashed text-sm opacity-60 duration-300 hover:opacity-100"
-        onClick={() => {
-          void st.do.requestEmailCodeInPrepareUser(userId);
-        }}
-      >
-        {l("user.resendEmailCode")}
-      </button>
-    </div>
+    <ResendCode className={className} onResend={() => void st.do.requestEmailCodeInPrepareUser(userId)}>
+      {l("user.resendEmailCode")}
+    </ResendCode>
   );
 };
 
@@ -150,7 +146,6 @@ interface VerifyEmailInPrepareUserProps {
   className?: string;
 }
 export const VerifyEmailInPrepareUser = ({ userId, redirect, className = "" }: VerifyEmailInPrepareUserProps) => {
-  const { l } = usePage();
   const emailCode = st.use.emailCode();
   const { run: handleClick } = useAutoSubmit(emailCode, async () => {
     await st.do.verifyEmailInPrepareUser(userId, { redirect });
@@ -161,27 +156,32 @@ export const VerifyEmailInPrepareUser = ({ userId, redirect, className = "" }: V
     .desc("Confirm the email address with the six-digit code that was mailed to it, once it is typed in.")
     .exec(handleClick);
   return (
-    <button
-      type="button"
-      className={cn(buttonRecipe({ variant: "primary" }), className)}
+    <SignNext
+      className={className}
+      step="emailCode"
+      problemSteps={["emailCode", "resendCode"]}
       disabled={emailCode.length !== 6}
       onClick={handleClick}
-    >
-      {l("util.next")}
-    </button>
+    />
   );
 };
 
 interface VerifyPhoneInPrepareUserProps {
   userId: string;
+  phone: string;
   redirect: string;
   className?: string;
 }
-export const VerifyPhoneInPrepareUser = ({ userId, redirect, className = "" }: VerifyPhoneInPrepareUserProps) => {
+export const VerifyPhoneInPrepareUser = ({
+  userId,
+  phone,
+  redirect,
+  className = "",
+}: VerifyPhoneInPrepareUserProps) => {
   const { l } = usePage();
   const phoneCode = st.use.phoneCode();
   const { run: handleClick } = useAutoSubmit(phoneCode, async () => {
-    await st.do.verifyPhoneInPrepareUser(userId, { redirect });
+    await st.do.verifyPhoneInPrepareUser(userId, phone, { redirect });
   });
   st.tool("verifyPhoneCode", {
     guard: () => (phoneCode.length === 6 ? true : "The six-digit code from the text goes in first."),
@@ -303,27 +303,23 @@ export const SubmitPhone = ({ className = "", userId, redirect, hash }: SubmitPh
 };
 
 interface GeneratePrepareUserWithAccountIdProps {
+  className?: string;
   redirect: string;
   requestEmailCode?: boolean;
 }
 export const GeneratePrepareUserWithAccountId = ({
+  className,
   redirect,
   requestEmailCode,
 }: GeneratePrepareUserWithAccountIdProps) => {
-  const { l } = usePage();
   const accountId = st.use.accountId();
   return (
-    <button
-      type="button"
-      className={buttonRecipe({ variant: "primary" })}
+    <SignNext
+      className={className}
+      step="accountId"
       disabled={!accountId || !isEmail(accountId)}
-      onClick={() => {
-        if (!accountId || !isEmail(accountId)) return;
-        void st.do.generatePrepareUserWithAccountId({ redirect, requestEmailCode });
-      }}
-    >
-      {l("util.next")}
-    </button>
+      onClick={() => void st.do.generatePrepareUserWithAccountId({ redirect, requestEmailCode })}
+    />
   );
 };
 
@@ -350,24 +346,20 @@ export const SubmitAccountId = ({ userId, redirect }: SubmitAccountIdProps) => {
 };
 
 interface SubmitPasswordProps {
+  className?: string;
   userId: string;
   redirect: string;
 }
-export const SubmitPassword = ({ userId, redirect }: SubmitPasswordProps) => {
-  const { l } = usePage();
+export const SubmitPassword = ({ className, userId, redirect }: SubmitPasswordProps) => {
   const password = st.use.password();
   const passwordConfirm = st.use.passwordConfirm();
   return (
-    <button
-      type="button"
-      className={buttonRecipe({ variant: "primary" })}
+    <SignNext
+      className={className}
+      step="password"
       disabled={!password || !passwordConfirm || password !== passwordConfirm}
-      onClick={() => {
-        void st.do.setPasswordInPrepareUser(userId, { redirect });
-      }}
-    >
-      {l("util.next")}
-    </button>
+      onClick={() => void st.do.setPasswordInPrepareUser(userId, { redirect })}
+    />
   );
 };
 

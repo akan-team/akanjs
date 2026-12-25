@@ -29,6 +29,13 @@ const MAX_SCOPE_TESTS = 8;
 /** The SQLite index: an fts5 table with `search_doc` as its external content. */
 export class Fts5SearchEngine implements SearchEngine {
   readonly backfillLock = "";
+  readonly unindexed = "+";
+  //? `length` loads each text to count it: 200 long ones take 70 ms. `octet_length` reads the head of the row alone, but
+  //? came with SQLite 3.43, and on macOS Bun takes the SQLite of the system.
+  rowSize = `length("_doc")`;
+  sizesAtOnce = 200;
+  //? A process that waits in SQLite's own `busy_timeout`, as one of 4.0.0 does, looks every 100 ms.
+  readonly backfillRestMs = 100;
   readonly merges = true;
   readonly #owner: SearchIndexOwner;
   readonly #tokenizer: string;
@@ -75,12 +82,16 @@ export class Fts5SearchEngine implements SearchEngine {
         UNIQUE("ref", "refId")
       )`,
     );
+    if (await this.#hasFunction("octet_length")) {
+      this.rowSize = `octet_length("_doc")`;
+      this.sizesAtOnce = 5000;
+    }
     // A matching hash is no proof the table exists: a boot that failed on the create keeps the previous hash.
     if (current && (await this.#ftsExists())) {
       await this.#ensureMirrorTriggers();
       return [];
     }
-    const added = await this.#addMissingDocColumns();
+    const gained = [...new Set([...(await this.#addMissingDocColumns()), ...(await this.#missingFtsColumns())])];
     // A tokenizer swap only rebuilds from `search_doc`; a new column reconciles every ref. Mirror triggers drop first:
     // left up, a failed create makes every indexed write raise "no such table"; down, `rebuild` still recovers it all.
     await this.#dropMirrorTriggers();
@@ -100,9 +111,30 @@ export class Fts5SearchEngine implements SearchEngine {
         { cause: error },
       );
     }
-    await this.#ensureMirrorTriggers({ resync: false });
-    await conn.execute(`INSERT INTO ${quoteIdent(FTS_TABLE)}(${quoteIdent(FTS_TABLE)}) VALUES('rebuild')`);
-    return added;
+    //? `rebuild` holds the only writer until all of it is read. The reconcile a new column brings writes every row
+    //? anyway, a few at a time, so there it is left to that.
+    await this.#ensureMirrorTriggers({ resync: false, isFilling: gained.length > 0 });
+    if (!gained.length)
+      await conn.execute(`INSERT INTO ${quoteIdent(FTS_TABLE)}(${quoteIdent(FTS_TABLE)}) VALUES('rebuild')`);
+    return gained;
+  }
+
+  async indexRows(ref: string, after: string, upTo: string | null) {
+    const cols = FTS_COLUMNS.map(quoteIdent).join(", ");
+    try {
+      await this.#owner.getConnection().execute(
+        `INSERT INTO ${quoteIdent(FTS_TABLE)}(rowid, ${cols}) SELECT "fid", ${cols} FROM ${quoteIdent(DOC_TABLE)}
+         WHERE "ref" = ? AND "refId" > ? ${upTo === null ? "" : `AND "refId" <= ?`} AND NOT ${Fts5SearchEngine.#isIndexed(quoteIdent(DOC_TABLE))}`,
+        upTo === null ? [ref, after] : [ref, after, upTo],
+      );
+    } catch (error) {
+      //? An earlier release that starts meanwhile puts its own index there, whole and with triggers that keep it so.
+      if (await this.holdsScope()) throw error;
+    }
+  }
+
+  async holdsScope() {
+    return !(await this.#missingFtsColumns()).length;
   }
 
   columns(
@@ -110,9 +142,10 @@ export class Fts5SearchEngine implements SearchEngine {
     database: DatabaseModel,
     alias: "NEW" | "OLD",
     scopePaths: readonly string[] = [],
+    isForTable = false,
   ): SearchColumns | null {
     const columns = SearchMirror.columns(constant, database, (segments, path, role) =>
-      this.#roleExpression(segments, path, role, alias),
+      this.#roleExpression(segments, path, role, { alias, isForTable }),
     );
     return columns && { ...columns, scope: this.#scopeExpression(database.refName, scopePaths, alias) };
   }
@@ -142,8 +175,18 @@ export class Fts5SearchEngine implements SearchEngine {
     return triggers;
   }
 
-  async createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean) {
-    if (replace) await this.dropModelTriggers(ref);
+  async holdsModelTriggers(ref: string, triggers: ModelTriggers) {
+    const rows = await this.#owner
+      .getConnection()
+      .prepare(`SELECT "sql" FROM "sqlite_master" WHERE "type" = 'trigger' AND "tbl_name" = ?`)
+      .all<{ sql: string }>(ref);
+    const held = new Set(rows.map(({ sql }) => sql));
+    //? SQLite keeps the text as it was sent, without `IF NOT EXISTS`.
+    return triggers.every(([name, sql]) => held.has(`CREATE TRIGGER ${quoteIdent(name)} ${sql}`));
+  }
+
+  async createModelTriggers(ref: string, triggers: ModelTriggers) {
+    await this.dropModelTriggers(ref);
     await this.#createTriggers(triggers);
   }
 
@@ -229,12 +272,28 @@ export class Fts5SearchEngine implements SearchEngine {
     return missing;
   }
 
-  #mirrorTriggers(): ModelTriggers {
+  /** Columns the index of an earlier release lacks; none where there is no index at all. */
+  async #missingFtsColumns() {
+    const rows = await this.#owner
+      .getConnection()
+      .prepare(`PRAGMA table_info(${quoteIdent(FTS_TABLE)})`)
+      .all<{ name: string }>();
+    const existing = new Set(rows.map(({ name }) => name));
+    return existing.size ? FTS_COLUMNS.filter((column) => !existing.has(column)) : [];
+  }
+
+  static #isIndexed(row: string) {
+    return `EXISTS (SELECT 1 FROM "${FTS_TABLE}_docsize" WHERE "id" = ${row}."fid")`;
+  }
+
+  /** `isFilling` has them pass over a row the index does not hold yet, whose removal fts5 takes for a broken index. */
+  #mirrorTriggers(isFilling = false): ModelTriggers {
     const cols = FTS_COLUMNS.map(quoteIdent).join(", ");
     const fts = quoteIdent(FTS_TABLE);
     const doc = quoteIdent(DOC_TABLE);
     const values = (alias: "new" | "old") => FTS_COLUMNS.map((col) => `${alias}.${quoteIdent(col)}`).join(", ");
-    const remove = `INSERT INTO ${fts}(${fts}, rowid, ${cols}) VALUES('delete', old."fid", ${values("old")})`;
+    const removed = `'delete', old."fid", ${values("old")}`;
+    const remove = `INSERT INTO ${fts}(${fts}, rowid, ${cols}) ${isFilling ? `SELECT ${removed} WHERE ${Fts5SearchEngine.#isIndexed("old")}` : `VALUES(${removed})`}`;
     const insert = `INSERT INTO ${fts}(rowid, ${cols}) VALUES(new."fid", ${values("new")})`;
     return [
       [`${DOC_TABLE}_ai`, `AFTER INSERT ON ${doc} BEGIN ${insert}; END`],
@@ -245,12 +304,13 @@ export class Fts5SearchEngine implements SearchEngine {
 
   /**
    * Replaced only when changed: a write while `search_doc_au` is missing leaves ghost hits `integrity-check` passes.
-   * Replacing resyncs the index, unless the caller is about to rebuild it.
+   * Replacing resyncs the index, unless the caller is about to rebuild it. Those of a filling index stay, and go by the
+   * hash of the others: on an index that is whole both do the same.
    */
-  async #ensureMirrorTriggers({ resync = true } = {}) {
+  async #ensureMirrorTriggers({ resync = true, isFilling = false } = {}) {
     const conn = this.#owner.getConnection();
-    const triggers = this.#mirrorTriggers();
-    const hash = await descriptorHash(triggers);
+    const triggers = this.#mirrorTriggers(isFilling);
+    const hash = await descriptorHash(this.#mirrorTriggers());
     if ((await this.#owner.getMeta(MIRROR_META_KEY)) === hash) {
       await this.#createTriggers(triggers);
       return;
@@ -264,6 +324,13 @@ export class Fts5SearchEngine implements SearchEngine {
   async #dropMirrorTriggers() {
     const conn = this.#owner.getConnection();
     for (const [name] of this.#mirrorTriggers()) await conn.execute(`DROP TRIGGER IF EXISTS ${quoteIdent(name)}`);
+  }
+
+  async #hasFunction(name: string) {
+    return !!(await this.#owner
+      .getConnection()
+      .prepare(`SELECT 1 FROM pragma_function_list WHERE "name" = ?`)
+      .get(name));
   }
 
   async #ftsExists() {
@@ -282,7 +349,12 @@ export class Fts5SearchEngine implements SearchEngine {
     }
   }
 
-  #roleExpression(segments: MirrorSegment[], path: string, role: string, alias: "NEW" | "OLD") {
+  #roleExpression(
+    segments: MirrorSegment[],
+    path: string,
+    role: string,
+    { alias, isForTable }: { alias: "NEW" | "OLD"; isForTable: boolean },
+  ) {
     const doc = `${alias}.${quoteIdent("_doc")}`;
     const arrayAt = segments.findIndex((segment) => segment.arrDepth > 0);
     // `filter` stores slugified `key_value` pairs: unicode61 splits on punctuation, which would break the pair.
@@ -301,11 +373,15 @@ export class Fts5SearchEngine implements SearchEngine {
     const tree = `json_tree(${doc}, ${array})`;
     // json_tree walks the subtree, so the leaf key selects `works[*].name`; an array leaf (`works[*].tags`) has no atom
     // of its own and is reached by parent link, or it would index as empty.
+    const byParent = `t."parent" IN (SELECT p."id" FROM ${tree} AS p WHERE p."key" = '${leaf}')`;
+    //? SQLite asks for the parents once in a trigger, but once for every node of the list where the document is a row
+    //? of a table: 300 entries take 22 ms. There the parent is told by the path, which quotes a key unless it is plain.
+    const byPath = [`.${leaf}`, `."${leaf}"`].map((end) => `substr(t."path", ${-end.length}) = '${end}'`).join(" OR ");
     return rows(
       `t."atom"`,
       `${tree} AS t`,
       ` WHERE t."atom" IS NOT NULL AND (t."key" = '${leaf}'
-         OR t."parent" IN (SELECT p."id" FROM ${tree} AS p WHERE p."key" = '${leaf}'))`,
+         OR ${isForTable ? byPath : byParent})`,
     );
   }
 }

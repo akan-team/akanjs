@@ -13,14 +13,14 @@ export class VerifyServerStart {
     if (!(await app.exists("server.ts"))) return [];
     const root = app.workspace.workspaceRoot;
     const libs = await app.workspace.getLibs();
-    return (await VerifyServerStart.#problems(app, timeoutMs)).map(({ message, source }) => ({
+    return (await VerifyServerStart.#problems(app, timeoutMs)).map(({ message, source, isWarning }) => ({
       step: "server",
       file: source ? VerifyServerStart.#fileOf(root, app.name, libs, source) : `apps/${app.name}/server.ts`,
       line: 0,
       col: 0,
-      code: "akan.server.start",
-      severity: "error",
-      message: `The server of ${app.name} would not start: ${message}`,
+      code: isWarning ? "akan.server.long-index" : "akan.server.start",
+      severity: isWarning ? "warning" : "error",
+      message: isWarning ? message : `The server of ${app.name} would not start: ${message}`,
     }));
   }
 
