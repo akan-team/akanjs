@@ -48,7 +48,7 @@ describe("a page that comes without a document load", () => {
   });
 
   test("is said by its heading where the title stays the app's, and again on the next one of that heading", async () => {
-    press("#one");
+    press("#docs");
     await goTo("/one", "List", "<h1>Item</h1>");
     expect(said()).toBe("Item");
     PageArrival.leave();
@@ -57,6 +57,46 @@ describe("a page that comes without a document load", () => {
     PageArrival.say();
     await settle();
     expect(said()).toBe("Item");
+  });
+
+  test("is said once where the heading that takes the focus has the same words", async () => {
+    press("#one");
+    await goTo("/one", "One", '<h1 id="heading"> One </h1>');
+    expect([focused(), said()]).toEqual(["heading", ""]);
+    press("#docs");
+    await goTo("/docs", "Docs", "<h1>Docs</h1>");
+    expect([focused(), said()]).toEqual(["docs", "Docs"]);
+  });
+
+  test("is said, and takes the focus, though the page left has its title only on the way", async () => {
+    press("#one");
+    PageArrival.leave();
+    document.title = "List of all";
+    PageArrival.say();
+    pageOf('<h1 id="heading">The first</h1>');
+    PageArrival.arrive("/one");
+    document.title = "One";
+    PageArrival.say();
+    await settle();
+    expect([focused(), said()]).toEqual(["heading", "One"]);
+  });
+
+  test("starts at no heading of the frame around it", async () => {
+    find("nav").insertAdjacentHTML("beforebegin", "<header><h1>Shop</h1></header>");
+    document.body.insertAdjacentHTML("beforeend", "<footer><section><h3>Company</h3></section></footer>");
+    press("#one");
+    await goTo("/one", "List", "<p>Loading</p>");
+    expect([document.activeElement?.localName, said()]).toEqual(["body", "List"]);
+
+    pageOf('<a id="two" href="/two">Two</a>');
+    press("#two");
+    await goTo("/two", "List", '<article><header><h1 id="heading">Red shoes</h1></header></article>');
+    expect(focused()).toBe("heading");
+
+    pageOf('<a id="three" href="/three">Three</a>');
+    press("#three");
+    await goTo("/three", "List", '<h2 id="second">Blue shoes</h2>');
+    expect(focused()).toBe("second");
   });
 
   test("leaves the focus on a link that is still there, focused or, as in Safari, only pressed", async () => {
