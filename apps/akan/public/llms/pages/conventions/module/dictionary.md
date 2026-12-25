@@ -416,6 +416,8 @@ A word in braces is a placeholder, filled from the data passed along with the ke
 
 **Numbers:** `#` is the count, `other` is required, and `=0 {…}` matches one number. The other forms are `zero`, `one`, `two`, `few` and `many`, as the language counts. `{price, number}` writes 1,234.5 the way the language does.
 
+**Quotes:** in a text with such a number, `'#'` and `'{'` are the characters themselves, and `''` is an apostrophe right before a brace. `don't` needs nothing.
+
 **How labels are written:** English in Title Case, Korean as the plain domain term, and every Korean `.error()` sentence ends in `다.`
 
 The language list
