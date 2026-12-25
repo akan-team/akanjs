@@ -129,6 +129,12 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
   globalPrefix?: false;
   /** HTTP verb of a `mutation`, `POST` unless named; every other endpoint type ignores it. */
   method?: HttpMutationMethod;
+  /**
+   * Lets another site's page post a form to a `mutation`, also one whose browser names no origin, as a payment page's
+   * return is. No cookie reaches it, from any caller, so there is no session to ride: what it does must rest on a
+   * signature in the call, not on who the browser belongs to or where it calls from. Other endpoint types ignore it.
+   */
+  crossSite?: true;
   fileUpload?: boolean;
   /**
    * `false` keeps it out of the MCP catalogue (default `true`), and `"agent"` keeps it off `/mcp` while the in-process

@@ -29,8 +29,12 @@ export interface JsonSchemaModelOptions {
   /**
    * Response schemas only: drops `hidden`/`secret` (stripped from every response, and on `user` the names alone
    * leak) and `visual` (stripped for AI callers, so listing it `required` would make a client refuse the result).
+   * `"http"` is what every other caller is answered: a `visual` field is there, and the object is open, since the
+   * answer has a `hidden` field's key with `null`.
    */
-  readable?: boolean;
+  readable?: boolean | "http";
+  /** Request schemas only: drops a `resolve` field, which the server fills in and never reads from a body. */
+  writable?: boolean;
   /**
    * A database-model field: `inline` (default) follows the `$ref`, `id` is what a request body carries, `named` is
    * `{ type: "object" }` with the model name. An embedded scalar always stays inline.
@@ -79,11 +83,12 @@ export class JsonSchemaBuilder {
   }
 
   model(modelRef: ConstantCls, options: JsonSchemaModelOptions = {}): JsonSchema {
-    const { readable = false } = options;
+    const { readable = false, writable = false } = options;
     const properties: Record<string, JsonSchema> = {};
     const required: string[] = [];
     for (const entry of FieldPlan.find(modelRef)?.entries ?? []) {
-      if (readable && (entry.kind === "masked" || entry.visual)) continue;
+      if (readable && (entry.kind === "masked" || (entry.visual && readable !== "http"))) continue;
+      if (writable && entry.kind === "computed") continue;
       properties[entry.key] = this.#field(entry, options);
       if (!entry.field.nullable) required.push(entry.key);
     }
@@ -91,7 +96,7 @@ export class JsonSchemaBuilder {
       type: "object",
       properties,
       ...(required.length ? { required } : {}),
-      additionalProperties: false,
+      ...(readable === "http" ? {} : { additionalProperties: false }),
     };
   }
 

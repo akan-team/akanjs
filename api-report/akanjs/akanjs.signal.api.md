@@ -306,6 +306,7 @@ export declare class CrossSiteGuard {
     static reset(): void;
     static assertJsonBody(contentType: null | string): void;
     static assertOrigin(req: Request, url: URL, key: string): void;
+    static leaveSession(req: Request): void;
     static isFromOwnHost(req: Request, url: URL): boolean;
     static corsOrigin(req: Request): null | string;
     static preflight(req: Request, methods: string[]): Response;
@@ -807,7 +808,8 @@ export interface JsonSchemaBuilderOptions {
 export type JsonSchemaFace = "agent" | "wire";
 
 export interface JsonSchemaModelOptions {
-    readable?: boolean;
+    readable?: "http" | boolean;
+    writable?: boolean;
     relations?: JsonSchemaRelations;
     idPattern?: boolean;
     constraints?: boolean;
@@ -1172,6 +1174,10 @@ export interface OpenApiDocumentOptions {
     title?: string;
     version?: string;
     servers?: {
+        url: string;
+        description?: string;
+    }[];
+    rootServers?: {
         url: string;
         description?: string;
     }[];
@@ -1629,6 +1635,7 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
     prefix?: false | string;
     globalPrefix?: false;
     method?: HttpMutationMethod;
+    crossSite?: true;
     fileUpload?: boolean;
     mcp?: McpShelf;
     destructive?: boolean;

@@ -469,6 +469,16 @@ export default page()
         }),
       },
       {
+        key: "crossSite",
+        type: "true",
+        default: l.trans({ en: "refused", ko: "거절" }),
+        tags: ["mutation"],
+        desc: l.trans({
+          en: "Takes a form from any other site, such as a payment page. No cookie reaches the handler, so check a signature.",
+          ko: "결제창처럼 다른 사이트에서 온 form을 받습니다. 핸들러에 쿠키가 오지 않으므로 서명을 확인하세요.",
+        }),
+      },
+      {
         key: "path",
         type: "string",
         default: l.trans({ en: "the endpoint key", ko: "endpoint 키" }),

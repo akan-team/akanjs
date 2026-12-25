@@ -353,6 +353,17 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - The federation gateway relays a binary frame unchanged, and Bun IPC carries bytes as bytes, so the only hop
   that needed teaching was the socket itself. A cross-server (Redis) fan-out encodes it as protobuf `bytes`.
 
+## Calls From Another Service
+
+- **A webhook's signature covers the raw body**, so its mutation declares no `.body()`, which would have read it:
+  `.with(Req)`, `await req.text()`, then a `srvkit/` adapter checks the signature (`timingSafeEqual`), the time and that
+  the secret is set before anything is parsed.
+- **It is delivered twice, at once and out of order**: one row whose id derives from the event's id
+  (`upsertById(row, { where: { status: "received" } })`), then a queued job closes the row and does the work in one
+  `this.transaction`.
+- **`{ crossSite: true }` lets another site's page post a form to one mutation**, a payment page's return. No cookie
+  reaches it from any caller, so what it changes rests on a signature. `option.setCrossSite` trusts an origin app-wide.
+
 ## Mutation HTTP Verb
 
 - A `mutation` is `POST`. `{ method: "PATCH" | "PUT" | "DELETE" }` moves it, and one path may carry several verbs

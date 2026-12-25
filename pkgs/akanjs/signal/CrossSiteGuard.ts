@@ -60,6 +60,12 @@ export class CrossSiteGuard {
     throw new Exception.Forbidden("This request was not permitted.");
   }
 
+  //? Security: for an endpoint any site may post to. Dropped whatever the origin says and before the first middleware,
+  //? so a session the browser attached can never answer for the call, also where the endpoint's guards ask for one.
+  static leaveSession(req: Request) {
+    req.headers.delete("cookie");
+  }
+
   static isFromOwnHost(req: Request, url: URL): boolean {
     const origin = req.headers.get("origin");
     return origin !== null && origin !== "null" && CrossSiteGuard.#isSameSite(origin, req, url);

@@ -294,7 +294,7 @@ export class McpDocument {
     if (cached) return cached;
     const schemas =
       side === "input"
-        ? this.#schema.allModelSchemas({ relations: "id", idPattern: false })
+        ? this.#schema.allModelSchemas({ writable: true, relations: "id", idPattern: false })
         : this.#schema.allModelSchemas({
             // `resolveReturn` strips hidden/secret fields, and on a model like `user` their names alone are the leak.
             readable: true,

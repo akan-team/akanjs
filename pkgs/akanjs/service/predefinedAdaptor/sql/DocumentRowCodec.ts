@@ -38,7 +38,7 @@ export class DocumentRowCodec {
       if (value === undefined) {
         if (hasMissingFieldValue(declared, key)) {
           doc[key] = missingFieldValue(declared, key, data);
-        } else if (!props.nullable && !["removedAt"].includes(key)) {
+        } else if (!props.nullable && entry.kind !== "computed" && !["removedAt"].includes(key)) {
           if (["id", "createdAt", "updatedAt"].includes(key)) continue;
           throw new DocumentStoreError("invalidDocument", `Missing required field: ${key}`);
         }

@@ -157,6 +157,42 @@ describe("createOpenApiDocument", () => {
     expect(document.components.schemas.AccessToken).toBeUndefined();
   });
 
+  test("asks for a query value with a structure as JSON text, each item of a list on its own", () => {
+    const text = { type: "string", contentMediaType: "application/json", description: "The value as JSON text." };
+    const document = createOpenApiDocument({
+      openApiItem: {
+        prefix: "openApiItem",
+        endpoint: {
+          findOpenApiItems: {
+            type: "query",
+            args: [
+              { type: "search", name: "where", refName: "Any", nullable: true },
+              { type: "search", name: "each", refName: "Any", arrDepth: 1, nullable: true },
+              { type: "search", name: "cells", refName: "Int", arrDepth: 2, nullable: true },
+              { type: "search", name: "like", refName: "openApiItem", modelType: "input", nullable: true },
+              { type: "search", name: "tags", refName: "String", arrDepth: 1 },
+            ],
+            returns: { refName: "Boolean" },
+            guards: ["Public"],
+          },
+        },
+      },
+    });
+
+    const parameters = document.paths["/openApiItem/findOpenApiItems"].get.parameters as {
+      name: string;
+      schema: unknown;
+    }[];
+    expect(Object.fromEntries(parameters.map(({ name, schema }) => [name, schema]))).toEqual({
+      where: text,
+      each: { type: "array", items: text },
+      cells: { type: "array", items: { ...text, contentSchema: { type: "array", items: { type: "integer" } } } },
+      like: { ...text, contentSchema: { $ref: "#/components/schemas/OpenApiItemInput" } },
+      tags: { type: "array", items: { type: "string" } },
+    });
+    expect(document.components.schemas.OpenApiItemInput).toBeDefined();
+  });
+
   test("documents a mutation under the verb it declares", () => {
     const document = createOpenApiDocument({
       openApiItem: {

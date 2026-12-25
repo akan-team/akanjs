@@ -76,6 +76,11 @@ export default layout()
             href: "/cheatsheet/interface/endpoint",
             audience: "both",
           },
+          {
+            name: l.trans({ en: "Webhook", ko: "Webhook" }),
+            href: "/cheatsheet/interface/webhook",
+            audience: "both",
+          },
           { name: l.trans({ en: "MCP Server", ko: "MCP 서버" }), href: "/cheatsheet/interface/mcp", audience: "both" },
           {
             name: l.trans({ en: "Server Agent Loop", ko: "서버 에이전트 루프" }),
