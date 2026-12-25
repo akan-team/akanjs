@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { BiX } from "react-icons/bi";
 import { buttonRecipe } from "../Button";
 import { FieldNamingProvider, noFieldNaming } from "../controlName";
-import { keepTabInside, useOpenedFrom } from "../focusables";
+import { keepTabInside, useFocusInside } from "../focusables";
 import { OverlayPortalProvider, overlayZ, useOverlayLayerProps, useOverlayPortal } from "../overlayLayer";
 import { SheetHandle } from "../SheetHandle";
 import { useKeyboardInset } from "../useKeyboardInset";
@@ -69,7 +69,6 @@ export const Modal = ({
   const { open, isHeld, setOpen, registerDismiss, title, action } = useContext(DialogContext);
   const { l } = usePage();
   const ref = useRef<HTMLDivElement>(null);
-  const openedFrom = useOpenedFrom(open);
   const titleId = useId();
   const contentId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -98,14 +97,10 @@ export const Modal = ({
   useBodyScrollLock(isActive);
   useEscapeKey(isActive, requestClose);
 
+  useFocusInside(open && !!portalElement, ref);
+
   useEffect(() => {
-    if (!open || !portalElement) return;
-    setIsPlain(!contentRef.current?.querySelector(WORKED_IN));
-    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
-    return () => {
-      const from = openedFrom.current;
-      if (from instanceof HTMLElement && document.contains(from)) from.focus();
-    };
+    if (open && portalElement) setIsPlain(!contentRef.current?.querySelector(WORKED_IN));
   }, [open, portalElement]);
 
   const latestClose = useRef(requestClose);
