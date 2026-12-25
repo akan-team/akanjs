@@ -4,6 +4,7 @@ export * from "./agentAccounts";
 export * from "./agentLoop/agentLoopTypes";
 export * from "./agentMeter";
 export * from "./agentRelayPolicy";
+export { AgentSecret } from "./agentSecret";
 export * from "./base.service";
 export * from "./databaseUnavailableError";
 export * from "./documentStoreError";

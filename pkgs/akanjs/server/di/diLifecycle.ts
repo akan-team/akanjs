@@ -6,10 +6,12 @@ import { FetchClient } from "akanjs/fetch";
 import {
   type Adaptor,
   type AdaptorCls,
+  AgentSecret,
   getDefaultInjectRegistry,
   getDefaultLiveRegistry,
   InjectError,
   InjectInfo,
+  type LlmOption,
   type Scheduler,
   type Service,
   type ServiceCls,
@@ -469,12 +471,10 @@ export class DiLifecycle {
 
   async #initializeUses() {
     // `llmOption` is seeded first so the predefined LLM adaptor always resolves its `use`, with or without an app.
-    const entries = [
-      {
-        key: "llmOption",
-        owner: "the framework",
-        value: Object.assign({}, ...this.#libs.map((lib) => lib.option.getLlm(this.#env))) as unknown,
-      },
+    const llmOption = Object.assign({}, ...this.#libs.map((lib) => lib.option.getLlm(this.#env))) as LlmOption;
+    AgentSecret.use(llmOption.apiKey);
+    const entries: { key: string; owner: string; value: unknown }[] = [
+      { key: "llmOption", owner: "the framework", value: llmOption },
       ...this.#libs.flatMap((lib) =>
         lib.option.getUses(this.#env).map(([key, value]) => ({ key, owner: `lib "${lib.name}"`, value })),
       ),
