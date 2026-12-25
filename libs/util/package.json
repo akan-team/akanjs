@@ -13,7 +13,7 @@
     "firebase": "^13.0.0",
     "firebase-admin": "^13.10.0",
     "jose": "^6.2.3",
-    "nodemailer": "^10.1.4",
+    "nodemailer": "^10.6.7",
     "pigeon-maps": "^0.22.1",
     "qrcode.react": "^4.2.0",
     "react": "19.3.1",
