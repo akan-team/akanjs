@@ -449,6 +449,9 @@ jobs:
       - name: The same for two pages of akan
         if: ${{ !cancelled() }}
         run: bun infra/test/runPageScripts.ts akan /en/docs/arch/overview /en/references/ui/core
+      - name: Every name a built script uses is there, in both apps
+        if: ${{ !cancelled() }}
+        run: bun run testGates --only=names
       - name: Browser floor
         if: ${{ !cancelled() }}
         run: bun run testBrowserFloor
