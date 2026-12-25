@@ -14,6 +14,7 @@ export class PostgresTransaction {
   static readonly #begin = StatementProbe.fixed("BEGIN");
   static readonly #commit = StatementProbe.fixed("COMMIT");
   static readonly #lockRetryMs = { least: 50, most: 250 };
+  static readonly #deadlocksAtMost = 5;
 
   static async run<T>(
     pool: PostgresPool,
@@ -81,20 +82,25 @@ export class PostgresTransaction {
     return await new Promise<never>(() => undefined);
   }
 
-  /** Runs `work` on one connection while no other process runs work under `key`. */
-  static async underLock(pool: PostgresPool, key: string, work: (send: PostgresSend) => Promise<void>) {
-    const lock = `hashtext(current_schema() || '${key.replaceAll("'", "''")}')`;
+  /** Runs `work` on one connection while no other process runs work under any of `keys`; again after a deadlock. */
+  static async underLock(pool: PostgresPool, keys: string[], work: (send: PostgresSend) => Promise<void>) {
+    const locks = keys.map((key) => `hashtext(current_schema() || '${key.replaceAll("'", "''")}')`);
     const holder = pool.pooled ? pool.lone() : null;
     const { least, most } = PostgresTransaction.#lockRetryMs;
     try {
       //? Asked for again rather than waited for: a statement that waits keeps its snapshot, and the holder's
       //? `CREATE INDEX CONCURRENTLY` waits for that. Postgres ends one of the two as a deadlock, or neither when a
       //? pooled transaction holds the lock, which waits for nothing Postgres knows of.
-      for (let wait = least; ; wait = Math.min(wait * 2, most)) {
-        const held = holder
-          ? await PostgresTransaction.#besideLock(pool, holder, lock, work)
-          : await PostgresTransaction.#withLock(pool, lock, work);
-        if (held) return;
+      for (let wait = least, deadlocks = 0; ; wait = Math.min(wait * 2, most)) {
+        try {
+          const held = holder
+            ? await PostgresTransaction.#besideLock(pool, holder, locks, work)
+            : await PostgresTransaction.#withLock(pool, locks, work);
+          if (held) return;
+        } catch (error) {
+          //? A server of 4.0.0 does wait inside Postgres, and gets the lock now that this one has let it go.
+          if (!PostgresFailure.isDeadlock(error) || ++deadlocks === PostgresTransaction.#deadlocksAtMost) throw error;
+        }
         await Bun.sleep(wait);
       }
     } finally {
@@ -102,17 +108,21 @@ export class PostgresTransaction {
     }
   }
 
-  /** False, with nothing done, when another holds the lock. */
-  static async #withLock(pool: PostgresPool, lock: string, work: (send: PostgresSend) => Promise<void>) {
+  static #taking(locks: string[], take: string) {
+    return `SELECT ${locks.map((lock) => `${take}(${lock})`).join(" AND ")} AS "held"`;
+  }
+
+  /** False, with nothing done, when another holds one of the locks. */
+  static async #withLock(pool: PostgresPool, locks: string[], work: (send: PostgresSend) => Promise<void>) {
     return await PostgresTransaction.#onOne(pool, async (send, isCut) => {
-      const [answer] = await send(`SELECT pg_try_advisory_lock(${lock}) AS "held"`);
-      if (!answer?.held) return false;
       try {
+        const [answer] = await send(PostgresTransaction.#taking(locks, "pg_try_advisory_lock"));
+        if (!answer?.held) return false;
         await work(send);
+        return true;
       } finally {
-        if (!isCut()) await send(`SELECT pg_advisory_unlock(${lock})`);
+        if (!isCut()) await send(`SELECT pg_advisory_unlock_all()`);
       }
-      return true;
     });
   }
 
@@ -122,11 +132,11 @@ export class PostgresTransaction {
   static async #besideLock(
     pool: PostgresPool,
     holder: PostgresPool,
-    lock: string,
+    locks: string[],
     work: (send: PostgresSend) => Promise<void>,
   ) {
     return await PostgresTransaction.run(holder, { afterCommit: [] }, async (transaction) => {
-      const [answer] = await transaction.unsafe(`SELECT pg_try_advisory_xact_lock(${lock}) AS "held"`);
+      const [answer] = await transaction.unsafe(PostgresTransaction.#taking(locks, "pg_try_advisory_xact_lock"));
       if (!answer?.held) return false;
       await PostgresTransaction.#onOne(pool, work);
       return true;

@@ -238,6 +238,11 @@ export interface ConcurrentIndexBuild {
   create: (name: string) => string;
   /** The index exists under a different descriptor and is rebuilt; otherwise it is built only if missing. */
   replace: boolean;
+  table?: string;
+  /** Every index declared on `table`: whichever process builds one of them, the others wait for it. */
+  declared?: string[];
+  /** Where the index is recorded once it is built. A process that waited for the same build finds it there. */
+  record?: { key: string; hash: string };
 }
 
 export interface UndeclaredIndex {
@@ -289,7 +294,7 @@ export interface DocumentDatabaseOwner {
   /** Builds an index on a table that already holds rows without blocking its writes; never inside a transaction. */
   buildIndexConcurrently?(build: ConcurrentIndexBuild): Promise<void>;
   /** Drops an index without blocking its table's reads and writes; never inside a transaction. */
-  dropIndexConcurrently?(name: string): Promise<void>;
+  dropIndexConcurrently?(name: string, table?: string): Promise<void>;
 }
 
 /** A page far down a list, read from the time its first row was written instead of past every row above it. */
