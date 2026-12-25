@@ -175,6 +175,7 @@ export class CsrLazyRoute {
       default: marked(async (props: never) => {
         return await atCall((loaded) => loaded.default(props));
       }) as never,
+      generateHead: async (props) => await atCall((loaded) => loaded.generateHead?.(props) ?? loaded.head),
       ...(declaration.pageConfig ? { pageConfig: declaration.pageConfig } : {}),
     };
     if (module.default) CsrLazyRoute.#loads.set(module.default, load);

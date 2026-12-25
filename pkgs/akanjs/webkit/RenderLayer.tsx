@@ -29,6 +29,7 @@ import { isServerSwitched } from "../fetch/client/serverSwitched";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
+import { CsrHead } from "./CsrHead";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
@@ -201,6 +202,10 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   });
   const isDrawnInFront = activity === "current" && routeRender?.kind === "page" && !isLoading && !isRefusedHere;
   useEffect(() => (isDrawnInFront ? RedirectCircle.drawn() : undefined), [isDrawnInFront, locationId]);
+  useEffect(
+    () => (isDrawnInFront && location ? CsrHead.follow(location, renderPath) : undefined),
+    [isDrawnInFront, locationId, refresh.epoch, location?.pathRoute.renderPage],
+  );
   if (!routeRender) return null;
   if (isUndrawn) return Translator.renderAt(renderPath, () => composeLoadingFallback(renders.slice(index), params));
   if (isSyncDrawn) return createElement(routeRender.render as never, { children, params, searchParams } as never);

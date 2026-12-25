@@ -1005,15 +1005,15 @@ Heads merge from the root down: a deeper .head() replaces the <title>, a meta wi
 
 With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows no description or picture; the root layout's .head() gives them to every page. A path in og:image, og:url or twitter:image goes out as a full address. A page that exists in some locales only names them itself, with hreflang links in its own .head().
 
+A CSR app reads only the <title> of a .head(), once the page is drawn, and keeps the last page's until a .head() that waits for data answers. A title the app writes to document.title itself stands over it.
+
 Chain Stages
 
 There are eighteen stages, and the three chains share most of them. page() adds .prompt() and .app(); layout() adds .notFound() and .error(); rootLayout() is a layout that also carries the app-wide stages. The three columns mark which builder each stage is legal on.
 
 Stage
 
-- Every chain
-
-[Cut here. 63 more lines and 15 code samples at /llms/pages/docs/core/routing.md]
+[Cut here. 64 more lines and 15 code samples at /llms/pages/docs/core/routing.md]
 
 ## Akan Runtime
 
@@ -3912,7 +3912,7 @@ signal — *.signal.ts
 
 - Running a business action
 
-[Cut here. 183 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
+[Cut here. 184 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
 
 ## model.signal.ts
 
