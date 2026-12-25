@@ -12,6 +12,7 @@ afterEach(async () => await rm(out, { recursive: true, force: true }));
 
 const start = (...command: string[]) =>
   Bun.spawn(command, {
+    cwd: import.meta.dir,
     env: {
       ...process.env,
       CHILD_COVERAGE_DIR: out,
@@ -33,6 +34,24 @@ describe("the coverage of a child process", () => {
     const children = [start("bun", fixture), start("bun", fixture)];
     expect(await Promise.all(children.map(async (child) => await child.exited))).toEqual([0, 0]);
     expect(await missedLines()).toEqual(["4-5,9-10,12-17"]);
+  });
+
+  test("is written for a module imported with a query, and beside one that has no source", async () => {
+    const child = start("bun", "-e", 'await import("./child.fixture.ts?v=1"); await import("../../../package.json");');
+    expect(await child.exited).toBe(0);
+    expect(await missedLines()).toEqual(["4-5,9-10,12-17"]);
+  });
+
+  test("lets a child that asks for its exit twice call every listener of its own", async () => {
+    const child = start(
+      "bun",
+      "-e",
+      `process.on("exit", () => console.info("tidied"));
+      const stopped = Bun.sleep(1);
+      for (const code of [0, 0]) void stopped.then(() => process.exit(code));`,
+    );
+    expect(await child.stdout.text()).toBe("tidied\n");
+    expect(await child.exited).toBe(0);
   });
 
   test.skipIf(process.platform === "win32")("is written before a SIGTERM ends it, which still does", async () => {

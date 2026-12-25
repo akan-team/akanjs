@@ -1,8 +1,7 @@
-import { codeCoverageForFile, drainMicrotasks } from "bun:jsc";
+import { codeCoverageForFile } from "bun:jsc";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Session } from "node:inspector";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 //? Left out of Bun's types. It answers with the row the text reporter prints: the file, two shares, the lines not run.
 declare module "bun:jsc" {
@@ -15,22 +14,29 @@ declare module "bun:jsc" {
 const out = process.env.CHILD_COVERAGE_DIR;
 const root = path.resolve(import.meta.dir, "../../..");
 
-const isSource = (file: string) => /^(pkgs|libs|infra)\//.test(file) && !/(^|\/)(node_modules|dist)\//.test(file);
+const isSource = (file: string) =>
+  /^(pkgs|libs|infra)\/.+\.[cm]?[jt]sx?$/.test(file) && !/(^|\/)(node_modules|dist)\//.test(file);
 
-const missedLines = (session: Session) => {
+const rowOf = (filePath: string) => {
+  try {
+    return codeCoverageForFile(filePath);
+  } catch {
+    //? It throws for a module that has no source, as one that could not be read.
+    return null;
+  }
+};
+
+//? The profiler names the loaded files too, but in a microtask. To let microtasks run inside the exit would run whatever
+//? else waits there, a second `process.exit` for one, which skips the listeners the child has left.
+const missedLines = () => {
   const missed: { [file: string]: string } = {};
-  session.post("Profiler.takePreciseCoverage", (_, { result }) => {
-    for (const { url } of result) {
-      if (!url.startsWith("file:")) continue;
-      const filePath = fileURLToPath(url);
-      const file = path.relative(root, filePath).replaceAll(path.sep, "/");
-      if (!isSource(file) || filePath === import.meta.path) continue;
-      const row = String(codeCoverageForFile(filePath));
-      missed[file] = row.slice(row.lastIndexOf("|") + 1).trim();
-    }
-  });
-  //? The callback is a microtask, and none runs once the process is in its exit event.
-  drainMicrotasks();
+  for (const loaded of Object.keys(require.cache)) {
+    const [filePath = ""] = loaded.split("?");
+    const file = path.relative(root, filePath).replaceAll(path.sep, "/");
+    if (!isSource(file) || filePath === import.meta.path) continue;
+    const row = rowOf(filePath);
+    if (row) missed[file] = row.slice(row.lastIndexOf("|") + 1).trim();
+  }
   return missed;
 };
 
@@ -43,7 +49,7 @@ if (out && !isRunner) {
   session.post("Profiler.enable");
   session.post("Profiler.startPreciseCoverage", { callCount: false, detailed: true });
   const write = () => {
-    const missed = missedLines(session);
+    const missed = missedLines();
     if (!Object.keys(missed).length) return;
     const text = JSON.stringify(missed);
     mkdirSync(out, { recursive: true });
