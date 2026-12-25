@@ -389,6 +389,8 @@ const config: AppConfig = {
 
 - deepLinks.domains (string[]): App-link and universal-link hosts, normalized to the bare host.
 
+- incoming ({ page, share: { text?, links?, files?, maxFiles? } }): What other apps may share with this one, and the route that shows it. Android.
+
 - updates ({ url, publicKeys, revokedKeys?, channel?, readyTimeout?, report?, automatic? }): Where installed apps find new releases. Each updates itself: a phone from its next start, a desktop app as it quits.
 
 - updates.url (string): A static base URL, such as a storage bucket, holding what akan publish-update writes; https in a release build.

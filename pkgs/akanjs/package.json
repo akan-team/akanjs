@@ -62,6 +62,7 @@
     "./client/native/haptics": "./client/native/haptics.ts",
     "./client/native/http": "./client/native/http.ts",
     "./client/native/iap": "./client/native/iap.ts",
+    "./client/native/incoming": "./client/native/incoming.ts",
     "./client/native/keep-awake": "./client/native/keep-awake.ts",
     "./client/native/keyboard": "./client/native/keyboard.ts",
     "./client/native/live-activity": "./client/native/live-activity.ts",

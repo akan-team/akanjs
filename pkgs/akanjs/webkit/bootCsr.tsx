@@ -164,7 +164,13 @@ function initializeMobileTargetFromSearch() {
 
   const basePath = params.get("akanMobileBasePath")?.replace(/^\/+|\/+$/g, "") ?? "";
   const indexPath = params.get("akanMobileIndexPath") ?? undefined;
-  window.__AKAN_MOBILE_TARGET__ = { name, basePath, ...(indexPath ? { indexPath } : {}) };
+  const incomingPage = params.get("akanMobileIncomingPage") ?? undefined;
+  window.__AKAN_MOBILE_TARGET__ = {
+    name,
+    basePath,
+    ...(indexPath ? { indexPath } : {}),
+    ...(incomingPage ? { incomingPage } : {}),
+  };
 }
 
 type PageAddress = Pick<Location, "pathname" | "search" | "hash">;

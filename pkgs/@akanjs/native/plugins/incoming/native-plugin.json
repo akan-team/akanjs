@@ -1,0 +1,14 @@
+{
+  "id": "incoming",
+  "apiVersion": 1,
+  "methods": ["list", "done", "setAccount", "takeArrived"],
+  "events": ["changed"],
+  "codegen": true,
+  "web": "./src/web.ts",
+  "desktop": null,
+  "ios": null,
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.incoming.IncomingPlugin"
+  }
+}

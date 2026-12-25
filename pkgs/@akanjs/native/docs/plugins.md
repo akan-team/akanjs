@@ -345,10 +345,15 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `share` | P1 ✓ | `share({ title, text, url, files: [url] }) → { completed, target? }`, `canShare()` | ✓ | `web` | ✓ | ✓ |
+| `incoming` | P2 ✓ | `list() → { items, receiving }`, `done({ id })`, 이벤트 `changed`. `setAccount`·`takeArrived`는 akanjs가 부른다. 설정은 `incoming.share` | ✓ (GET) | – | – | ✓ |
 | `opener` | P1 ✓ | `openUrl(url)`, `canOpenUrl(url)`, `openSettings()`. 데스크톱은 `openPath`, `revealInFolder`, `moveToTrash` 추가(이후) | ✓ | ✓ | ✓ | △ (`canOpenUrl` UNSUPPORTED) |
 | `browser` (인앱 브라우저) | P2 ✓ | `open({ url, toolbarColor })`, `close()`, 이벤트 `finished` | ✓ | – | ✓ | ✓ |
 | `auth-session`† | P2 ✓ | `start({ url, callbackScheme }) → { url }` | △ | ✓ | ✓ | ✓ |
 
+- **incoming** (다른 앱이 보낸 것)
+  - Android: `incoming.share`가 액티비티의 `ACTION_SEND`·`ACTION_SEND_MULTIPLE` 필터와 `com.akanjs.incoming.share` meta-data가 된다. 보낸 앱의 URI는 잠깐만 읽히므로 받자마자 `noBackupFilesDir/akan-native-inbox/<id>/`에 복사한다. `tmp-` 폴더에 쓰고 이름을 바꾸므로 반만 복사된 항목은 읽히지 않는다.
+  - 이 앱 자신의 provider를 가리키는 URI(`0@authority` 꼴 포함)와 `file:`은 받지 않는다. 다른 앱이 이 앱의 비공개 파일을 끌어내는 길이 된다.
+  - 텍스트에서 링크를 나누는 규칙은 TS와 Kotlin이 `test/vectors/shared-text.json`으로 함께 검사된다.
 - **share**
   - 플랫폼별 구현
     - iOS: `UIActivityViewController`

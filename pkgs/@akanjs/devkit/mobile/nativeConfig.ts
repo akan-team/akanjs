@@ -88,6 +88,7 @@ export class NativeConfig {
         updates: !!updates,
         widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
         liveActivities: !!target.widgets?.liveActivities,
+        incoming: !!target.incoming,
       },
       granted.plugins,
       [...background.plugins, ...listed, ...nativePlugins.map((plugin) => plugin.dir)],
@@ -154,6 +155,7 @@ export class NativeConfig {
         : {}),
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
+      ...(target.incoming ? { incoming: { share: target.incoming.share } } : {}),
       ...(updates ? { updates } : {}),
       ...(pushAndroid
         ? {

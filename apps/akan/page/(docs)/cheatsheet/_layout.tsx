@@ -179,6 +179,11 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "Receiving Shares", ko: "공유 받기" }),
+            href: "/cheatsheet/mobile/incoming",
+            audience: "agent",
+          },
+          {
             name: l.trans({ en: "UI & Keyboard", ko: "UI & Keyboard" }),
             href: "/cheatsheet/mobile/ui",
             audience: "agent",

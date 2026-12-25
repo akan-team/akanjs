@@ -1,6 +1,8 @@
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeAndroidWidgets } from "../lib/android-widgets.ts";
+import { androidIncoming } from "../lib/incoming.ts";
+import { log } from "../lib/log.ts";
 import { type NativePlugin, pluginFile } from "../lib/native-plugins.ts";
 import type { AndroidManifest, ResolvedConfig } from "../lib/project.ts";
 
@@ -24,7 +26,10 @@ const DEV_NETWORK_SECURITY = `<?xml version="1.0" encoding="utf-8"?>
 </network-security-config>
 `;
 
-export function writePluginResources({ res, kotlin, dev, config, plugins }: PluginResourcesInput): string[] {
+export function writePluginResources({ res, kotlin, dev, config, plugins }: PluginResourcesInput): {
+  application: string[];
+  activity: string[];
+} {
   if (dev) {
     // Dev builds may use plain http to the Mac (akan-native update serve, local APIs): only these hosts.
     // Android blocks cleartext by default; release builds keep that.
@@ -36,10 +41,17 @@ export function writePluginResources({ res, kotlin, dev, config, plugins }: Plug
   const has = (id: string) => plugins.some(({ plugin }) => plugin.manifest.id === id);
   const kinds = config.widgets?.kinds ?? [];
   const activities = config.widgets?.liveActivities?.kinds ?? [];
-  return [
-    ...(kinds.length && has("widget") ? writeAndroidWidgets(res, kotlin, kinds) : []),
-    ...(activities.length && has("live-activity")
-      ? [`<meta-data android:name="${ACTIVITY_KINDS_META}" android:value="${activities.join(",")}" />`]
-      : []),
-  ];
+  const incoming = androidIncoming(has("incoming") ? config.incoming?.share : undefined);
+  if (config.incoming?.share && !has("incoming"))
+    log.warn("incoming.share is set, but the incoming plugin is not in plugins");
+  return {
+    application: [
+      ...(kinds.length && has("widget") ? writeAndroidWidgets(res, kotlin, kinds) : []),
+      ...(activities.length && has("live-activity")
+        ? [`<meta-data android:name="${ACTIVITY_KINDS_META}" android:value="${activities.join(",")}" />`]
+        : []),
+      ...incoming.application,
+    ],
+    activity: incoming.activity,
+  };
 }

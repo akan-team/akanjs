@@ -203,6 +203,10 @@ export interface AkanNativeSettings {
     csp?: Record<string, string | string[]> | false | string;
     openUrls?: string[];
     widgets?: AkanNativeConfig["widgets"];
+    incoming?: {
+        page: string;
+        share: NonNullable<NonNullable<AkanNativeConfig["incoming"]>["share"]>;
+    };
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
     desktop?: AkanNativeDesktopConfig;
