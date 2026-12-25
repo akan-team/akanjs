@@ -1,5 +1,14 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -1160,6 +1169,46 @@ describe("the checkpoints of a session", () => {
       await removeOnceReleased(root);
     }
   }, 30_000);
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "/undo names what it could not take back",
+    async () => {
+      const root = workspace();
+      const at = (file: string) => path.join(root, file);
+      writeFileSync(at("big.bin"), "x".repeat(3 * 1024 * 1024));
+      mkdirSync(at("held"));
+      writeFileSync(at("held/a.ts"), "1\n");
+      const harness = mount(root);
+      try {
+        await harness.ready();
+        const edited = Promise.withResolvers<void>();
+        harness.agent.tool = () => {
+          writeFileSync(at("big.bin"), "small now\n");
+          writeFileSync(at("held/a.ts"), "2\n");
+          chmodSync(at("held"), 0o555);
+          edited.resolve();
+        };
+        await harness.press("change it");
+        await harness.press("\r");
+        await edited.promise;
+        await harness.press("/undo");
+        await harness.press("\r");
+        await harness.drawn("left alone, the checkpoint has no copy: big.bin", 10_000);
+        await harness.drawn("may be locked: held/a.ts · /rewind snap-1");
+        chmodSync(at("held"), 0o755);
+        await harness.press("/rewind snap-1");
+        await harness.press("\r");
+        await harness.drawn("restored: held/a.ts", 10_000);
+        expect(readFileSync(at("big.bin"), "utf8")).toBe("small now\n");
+      } finally {
+        chmodSync(at("held"), 0o755);
+        harness.tui.close();
+        await harness.done;
+        await removeOnceReleased(root);
+      }
+    },
+    30_000,
+  );
 
   test.skipIf(process.platform === "win32")(
     "a slow first checkpoint holds the tools, so it has none of the agent's edits",
