@@ -282,8 +282,17 @@ export default page()
         type: "{ name: string; namespace?: string; sectionName?: string }[]",
         default: "[]",
         desc: l.trans({
-          en: "The Gateways an HTTPRoute with every host of the app attaches to. Empty renders none.",
-          ko: "앱의 모든 호스트를 담은 HTTPRoute를 연결할 Gateway입니다. 비어 있으면 만들지 않습니다.",
+          en: "The Gateways' HTTPS listeners, by `sectionName`, for an HTTPRoute with every host of the app. Empty renders none.",
+          ko: "앱의 모든 호스트를 담은 HTTPRoute를 연결할 Gateway의 HTTPS listener입니다(`sectionName`). 비어 있으면 만들지 않습니다.",
+        }),
+      },
+      {
+        key: "httpRoute.redirectRefs",
+        type: "{ name: string; namespace?: string; sectionName?: string }[]",
+        default: "[]",
+        desc: l.trans({
+          en: "The Gateways' plain HTTP listeners, which send every request on to HTTPS.",
+          ko: "Gateway의 일반 HTTP listener입니다. 모든 요청을 HTTPS로 돌려보냅니다.",
         }),
       },
       {
@@ -1309,14 +1318,16 @@ volumePermissions: { enabled: false }`}
               {l.trans({
                 en: (
                   <span>
-                    With the Gateway API, name the Gateway instead. Its listener holds the TLS certificate and has to
-                    admit routes from the app's namespace.
+                    With the Gateway API, name the Gateway's listeners instead. The HTTPS one holds the TLS certificate
+                    and serves the app; the plain HTTP one sends visitors there. Both have to admit routes from the
+                    app's namespace.
                   </span>
                 ),
                 ko: (
                   <span>
-                    Gateway API를 쓴다면 대신 Gateway를 적습니다. TLS 인증서는 그 Gateway의 listener가 갖고, listener는
-                    앱의 네임스페이스에서 오는 route를 허용해야 합니다.
+                    Gateway API를 쓴다면 대신 Gateway의 listener를 적습니다. HTTPS listener가 TLS 인증서를 갖고 앱을
+                    서비스하며, 일반 HTTP listener는 방문자를 그쪽으로 보냅니다. 둘 다 앱의 네임스페이스에서 오는
+                    route를 허용해야 합니다.
                   </span>
                 ),
               })}
@@ -1328,7 +1339,12 @@ volumePermissions: { enabled: false }`}
               code={`httpRoute:
   parentRefs:
     - name: public
-      namespace: gateway`}
+      namespace: gateway
+      sectionName: https
+  redirectRefs:
+    - name: public
+      namespace: gateway
+      sectionName: http`}
             />
             <div>
               {l.trans({

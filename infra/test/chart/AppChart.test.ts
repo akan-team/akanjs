@@ -305,6 +305,24 @@ describe.skipIf(!helm && !process.env.CI)("infra/app chart", () => {
     expect(entriesOf({ ingress: { enabled: false } })).toEqual([]);
   });
 
+  it("sends plain HTTP on to HTTPS where the values name the Gateway's listener for it", () => {
+    const hosts = { subRoutes: ["admin"], main: { domains: ["example.org"] } };
+    const listener = (sectionName: string) => [{ name: "public", namespace: "gateway", sectionName }];
+    const httpRoute = { parentRefs: listener("https"), redirectRefs: listener("http") };
+    const routes = chart.render({ values: { ...hosts, httpRoute } }).filter(({ kind }) => kind === "HTTPRoute");
+    const [redirect, route] = ["app-redirect", "app-route"].map((name) =>
+      routes.find(({ metadata }) => metadata.name === name),
+    );
+
+    expect(routes).toHaveLength(2);
+    expect(route?.spec as unknown).toMatchObject({ parentRefs: httpRoute.parentRefs });
+    expect(redirect?.spec as unknown).toEqual({
+      parentRefs: httpRoute.redirectRefs,
+      hostnames: (route?.spec as { hostnames?: string[] } | undefined)?.hostnames,
+      rules: [{ filters: [{ type: "RequestRedirect", requestRedirect: { scheme: "https", statusCode: 301 } }] }],
+    });
+  });
+
   it("adds, replaces and drops ingress annotations from a values file", () => {
     const annotationsOf = (annotations?: Record<string, unknown>) =>
       AppChart.find(chart.render({ values: { ingress: { annotations } } }), "Ingress").metadata.annotations ?? {};

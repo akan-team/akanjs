@@ -29,10 +29,13 @@ ingress:
   # The app answers CORS itself; ingress-nginx's answer to a preflight and its headers would replace the app's.
   cors:
     enabled: false
-# The Gateway API: with a Gateway named here, such as `{ name: public, namespace: gateway }`, an HTTPRoute for every host of
-# the app is rendered beside the Ingress.
+# The Gateway API: with a Gateway's HTTPS listener named here, such as
+# `{ name: public, namespace: gateway, sectionName: https }`, an HTTPRoute for every host of the app is rendered beside the
+# Ingress. Without `sectionName` the route joins every listener, and one for plain HTTP then serves the app unencrypted.
 httpRoute:
   parentRefs: []
+  # The plain HTTP listeners, whose requests get a redirect to HTTPS, as ingress-nginx gives one by itself.
+  redirectRefs: []
 # Single mode: before the app starts, a root init container hands the sqlite-data claim to runAsUser:runAsGroup.
 volumePermissions:
   enabled: true

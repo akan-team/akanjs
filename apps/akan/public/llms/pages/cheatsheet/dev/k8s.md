@@ -251,7 +251,9 @@ A key that starts with `<branch>` goes under a branch block such as `main:`, and
 
 - ingress.cors.enabled (boolean, default false): Off, the app answers CORS itself: its native shells and the origins in `option.setCrossSite({ allowedOrigins })`, and `Access-Control-Allow-Origin: *` on fonts only. `true` has ingress-nginx answer every preflight and add that header to every response.
 
-- httpRoute.parentRefs ({ name: string; namespace?: string; sectionName?: string }[], default []): The Gateways an HTTPRoute with every host of the app attaches to. Empty renders none.
+- httpRoute.parentRefs ({ name: string; namespace?: string; sectionName?: string }[], default []): The Gateways' HTTPS listeners, by `sectionName`, for an HTTPRoute with every host of the app. Empty renders none.
+
+- httpRoute.redirectRefs ({ name: string; namespace?: string; sectionName?: string }[], default []): The Gateways' plain HTTP listeners, which send every request on to HTTPS.
 
 - <branch>.domains (string[], default []): Extra hosts and TLS names for that branch, such as a production domain.
 
@@ -308,7 +310,7 @@ ingress:
   className: traefik
 ```
 
-With the Gateway API, name the Gateway instead. Its listener holds the TLS certificate and has to admit routes from the app's namespace.
+With the Gateway API, name the Gateway's listeners instead. The HTTPS one holds the TLS certificate and serves the app; the plain HTTP one sends visitors there. Both have to admit routes from the app's namespace.
 
 **infra/app/values/_common-values.yaml**
 
@@ -317,6 +319,11 @@ httpRoute:
   parentRefs:
     - name: public
       namespace: gateway
+      sectionName: https
+  redirectRefs:
+    - name: public
+      namespace: gateway
+      sectionName: http
 ```
 
 The HTTPRoute comes beside the Ingress, so a running app can move without an outage: deploy, point your DNS at the Gateway, then set `ingress.enabled: false`.
