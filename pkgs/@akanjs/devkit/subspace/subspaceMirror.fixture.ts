@@ -11,7 +11,6 @@ export interface Files {
 
 export const git = async (cwd: string, args: string[]) => await new Executor("fixture", cwd).spawn("git", args);
 
-/** Writes each file, or removes the one given as null. */
 export const change = async (root: string, files: Files) => {
   for (const [file, content] of Object.entries(files)) {
     const target = path.join(root, file);
@@ -80,7 +79,6 @@ export const subspaceMirrors = () => {
     return new Subspace(WorkspaceExecutor.fromRoot({ workspaceRoot, repoName }), config, declaration);
   };
 
-  /** A working copy of the subspace, as a customer developer would have. */
   const cloneSubspace = async (workRoot: string, bareRoot: string) => {
     const root = path.join(workRoot, "customer");
     await git(workRoot, ["clone", "--quiet", bareRoot, root]);
@@ -88,7 +86,6 @@ export const subspaceMirrors = () => {
     return root;
   };
 
-  /** A workspace, the empty repository of its customer but for a README, and the customer's checkout of it. */
   const makeMirror = async (name: string) => {
     const workRoot = await makeTempRoot();
     const wsRoot = path.join(workRoot, "workspace");
@@ -102,7 +99,6 @@ export const subspaceMirrors = () => {
     return { workRoot, wsRoot, bareRoot, customer, subspace: subspaceOf(wsRoot, bareRoot, name) };
   };
 
-  /** A second checkout of the workspace at `revision`, as another developer would have it. */
   const otherCheckout = async (workRoot: string, name: string, revision: string) => {
     const root = path.join(workRoot, "other");
     await git(workRoot, ["clone", "--quiet", path.join(workRoot, "workspace"), root]);

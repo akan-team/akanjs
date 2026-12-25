@@ -25,7 +25,6 @@ export class SubspaceFiles {
     return SubspaceFiles.#parse(await repo.spawn("git", ["ls-files", "-s", "-z"]));
   }
 
-  /** Digest of everything `revision` holds beside the root file `except`. */
   static async digest(repo: Executor, revision: string, { except }: { except: string }) {
     const listing = await repo.spawn("git", ["ls-tree", "-z", "--full-tree", revision]);
     const entries = listing.split("\0").filter((entry) => entry && !entry.endsWith(`\t${except}`));
@@ -58,7 +57,6 @@ export class SubspaceFiles {
     return files;
   }
 
-  /** Every version the commits of `range` gave each file, newest first. */
   static async versions(repo: Executor, range: string, { firstParent = false }: { firstParent?: boolean } = {}) {
     const log = await repo.spawn("git", [
       "log",
@@ -93,7 +91,6 @@ export class SubspaceFiles {
     return versions;
   }
 
-  /** Whether `git apply --3way` can bring `after` over a file that is no longer `before` here. */
   static canMerge(mine: FileVersion, { before, after }: FileChange) {
     if (mine === before) return true;
     return [mine, after, before ?? after].every((version) => version?.startsWith("100"));

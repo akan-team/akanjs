@@ -12,12 +12,9 @@ export type SupervisorScenario =
   | "shareEnds";
 
 export interface SupervisorOutcome {
-  /** Children alive once the scenario had acted, by app. */
   running: { [app: string]: number };
-  /** Children alive once the session had ended. */
   left: number;
   exitCodes: (number | null)[];
-  /** Each public URL the view was given for the first app, in order. */
   shareUrls: (string | null)[];
   notes: string[];
 }

@@ -94,12 +94,10 @@ export class SubspaceClone {
     return { libs, pruned };
   }
 
-  /** The subspace commit the clone stands on. */
   async tip() {
     return (await this.#clone.spawn("git", ["rev-parse", "HEAD"])).trim();
   }
 
-  /** The subspace's files as the push would leave them. */
   async stagedFiles() {
     await this.#clone.spawn("git", ["add", "-A"]);
     return await SubspaceFiles.staged(this.#clone);

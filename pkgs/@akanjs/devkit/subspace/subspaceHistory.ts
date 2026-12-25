@@ -15,9 +15,7 @@ export interface SubspaceAnchor {
   incoming: SubspaceIncomingCommit[];
 }
 
-/** The state of the subspace that this checkout knows, and what the subspace gained on top of it. */
 export interface SubspaceKnownState extends SubspaceAnchor {
-  /** Workspace commit `commit` was pushed from, or null when there is none. */
   hubSha: string | null;
   /** Workspace commit of the last push, where this checkout's history does not hold it. */
   missingHubSha: string | null;
@@ -41,7 +39,6 @@ interface SubspacePush {
   isIntact: boolean;
 }
 
-/** The subspace's branch as the workspace fetched it, read against what this checkout has of it. */
 export class SubspaceHistory {
   static readonly #commitName = /^[0-9a-f]{4,64}$/;
 
@@ -95,7 +92,6 @@ export class SubspaceHistory {
     };
   }
 
-  /** What the customer changed since `start` in the files `among`, less what this checkout has or once had. */
   async pendingSince(start: string | null, among?: (file: string) => boolean) {
     const none = new Map<string, string>();
     const [before, after, ours] = await Promise.all([

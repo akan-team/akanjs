@@ -366,7 +366,6 @@ export class Subspace {
     };
   }
 
-  /** Files the customer changed that the staged push would change back, and this checkout never had that way. */
   async #undoneBy(clone: SubspaceClone, history: SubspaceHistory, known: SubspaceKnownState) {
     if (!known.incoming.length) return [];
     const [theirs, staged] = await Promise.all([history.files(), clone.stagedFiles()]);

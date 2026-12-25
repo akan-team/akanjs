@@ -1,6 +1,5 @@
 import { Logger } from "akanjs/common";
 
-/** The public URLs `akan start --share` opened, and what became of them since. */
 export class DevShares {
   readonly #urls = new Map<string, string>();
   #tell = (text: string) => Logger.rawLog(text, undefined, "error");
@@ -13,7 +12,6 @@ export class DevShares {
     return this.#urls.get(app) ?? null;
   }
 
-  /** The full-screen view owns the terminal, so a session tells through it. */
   tellThrough(tell: (text: string) => void) {
     this.#tell = tell;
   }

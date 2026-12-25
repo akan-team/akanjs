@@ -6,7 +6,6 @@ export interface UndoingPush {
   undone: string[];
   /** Those of `undone` that `akan subspace pull` leaves alone. */
   byHand: string[];
-  /** The subspace's newest commit. */
   tip: string;
   overwrite?: string | null;
 }

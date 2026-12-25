@@ -1,6 +1,5 @@
 import type { Logger } from "akanjs/common";
 
-/** Another server that answers `localhost` on a port this process holds on 127.0.0.1 alone. */
 export class LocalhostHolder {
   static readonly #waitMs = 1_000;
 
