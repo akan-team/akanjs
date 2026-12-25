@@ -397,8 +397,9 @@ export class PostgresDatabase
       };
       const state = await valid(name);
       if (!replace) {
+        if (state) return;
         if (state === false) await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
-        if (!state) await send(create(name));
+        await send(create(name));
         await recorded();
         return;
       }
@@ -420,7 +421,9 @@ export class PostgresDatabase
       await recorded();
     };
     //? A server of 4.0.0 may leave the lock behind with the index built.
-    const isNeedless = async () => !replace && (await this.hasValidIndex(name));
+    const isNeedless = async () =>
+      (!replace || (!!record && (await this.#meta.get(record.key)) === record.hash)) &&
+      (await this.hasValidIndex(name));
     await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name, ...declared], table), build, isNeedless);
     StatementProbe.schemaChanged();
   }

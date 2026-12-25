@@ -327,6 +327,87 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.findIds({}, { sort: board, limit: 20 })).toEqual(inOrder(ids, board).slice(0, 20));
     });
 
+    const room = "boardConf_removedAt_room_createdAt";
+    const bootWith = async (schema: DocumentSchema) => {
+      const next = await driver.sibling();
+      await bootOn(next, schema).finally(() => next.close());
+    };
+    //? Postgres keeps an option for each column: 2 for one that ascends, 1 for one that descends.
+    const isDown = kind === "postgres" ? /"2 2 1"/ : /"createdAt" DESC/;
+    const roomIndexes = async () => {
+      const { sql, params } = driver.dialect.indexesOf("boardConf");
+      const found = await driver.database
+        .getConnection()
+        .prepare(sql)
+        .all<{ name: string; definition: string }>(...params);
+      return found
+        .filter(({ name }) => name.startsWith(room))
+        .map(({ name, definition }) => `${name}${isDown.test(definition) ? " down" : ""}`)
+        .sort();
+    };
+
+    test("takes the place of the one an earlier release built and was stopped before it recorded", async () => {
+      await open(earlierSchema());
+      await driver.database.deleteMeta(`index:boardConf:${room}`);
+      expect(await roomIndexes()).toEqual([room]);
+      await bootWith(modelSchemaOf(boardConstant, boardDatabase));
+      expect(await roomIndexes()).toEqual([`${room} down`]);
+    });
+
+    test("ends the start as the only one, whichever of two releases built its own beside the other's", async () => {
+      await open();
+      await driver.database.deleteMeta(`index:boardConf:${room}`);
+      await bootWith(earlierSchema());
+      expect(await roomIndexes()).toEqual([`${room} down`, expect.stringMatching(/_createdAt_[0-9a-f]{8}$/)]);
+      await bootWith(modelSchemaOf(boardConstant, boardDatabase));
+      expect(await roomIndexes()).toEqual([`${room} down`]);
+
+      const { compiler } = await bootOn(driver, modelSchemaOf(boardConstant, boardDatabase));
+      const declared = await new DeclaredIndexes({
+        table: "boardConf",
+        schema: modelSchemaOf(boardConstant, boardDatabase),
+        dialect: driver.dialect,
+        compiler,
+      }).read();
+      const index = declared.find(({ name }) => name === room);
+      const aside = index?.aside ?? "";
+      await bootWith(earlierSchema());
+      await driver.database.getConnection().execute(index?.create(aside, false) ?? "");
+      await driver.database.setMeta(`index:boardConf:${aside}`, index?.hash ?? "");
+      expect(await roomIndexes()).toEqual([room, `${aside} down`]);
+      await bootWith(modelSchemaOf(boardConstant, boardDatabase));
+      expect(await roomIndexes()).toEqual([`${room} down`]);
+    });
+
+    test.if(kind === "postgres")(
+      "is not taken for the one that an earlier release built while this start waited for it",
+      async () => {
+        await open();
+        await driver.database.getConnection().execute(`DROP INDEX "${room}"`);
+        await driver.database.deleteMeta(`index:boardConf:${room}`);
+        const { compiler } = await bootOn(await driver.sibling(), new DocumentSchema());
+        const schema = earlierSchema();
+        const earlier = await new DeclaredIndexes({
+          table: "boardConf",
+          schema,
+          dialect: driver.dialect,
+          compiler,
+        }).read();
+        const create = earlier.find(({ name }) => name === room)?.create(room, false) ?? "";
+        let started: Promise<void> | undefined;
+        await driver.database.transaction(async () => {
+          const holder = driver.database.getConnection();
+          await holder.execute(`SELECT pg_advisory_xact_lock(hashtext(current_schema() || 'akan:index:${room}'))`);
+          started = bootWith(modelSchemaOf(boardConstant, boardDatabase));
+          await Bun.sleep(700);
+          await holder.execute(create);
+        });
+        await started;
+        expect(await roomIndexes()).toEqual([`${room} down`]);
+      },
+      20_000,
+    );
+
     test.if(kind === "postgres")(
       "has each index replaced once by servers that start together",
       async () => {
