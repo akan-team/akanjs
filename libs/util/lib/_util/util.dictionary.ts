@@ -63,6 +63,10 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "문자 서비스가 응답하지 않아 문자가 발송되었는지 알 수 없습니다. 문자가 오지 않으면 새로 요청하면 됩니다.",
     ],
     receiptInvalid: ["The store does not confirm this purchase", "스토어에서 확인되지 않는 구매입니다."],
+    storeUnreachable: [
+      "The store does not answer right now. The purchase is not lost and is checked again when the app next opens",
+      "지금 스토어가 응답하지 않습니다. 구매는 사라지지 않으며, 앱을 다시 열 때 다시 확인합니다.",
+    ],
     receiptStoreUnsupported: [
       "This server cannot check a purchase of the store {store}",
       "이 서버는 {store} 스토어의 구매를 확인할 수 없습니다.",

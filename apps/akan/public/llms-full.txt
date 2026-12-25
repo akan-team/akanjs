@@ -6744,19 +6744,19 @@ Priority: P2
 
 Headings:
 - In-App Purchase
-- What The Store Signed
+- What The Store Says
 - Give It Out Once
 - Sell It In The App
 
 In-App Purchase
 
-`usePurchase` sells in the app, and your server decides whether a purchase counts: `StorePurchaseApi.verify` answers what the store signed, and a unique index gives it out once.
+`usePurchase` sells in the app, and your server decides whether a purchase counts: `StorePurchaseApi.verify` answers what the store says of it, and a unique index gives it out once.
 
-The example sells coins on iOS. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.
+The example sells coins on iOS and Android. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.
 
-What The Store Signed
+What The Store Says
 
-Name the bundle id your app is sold under in `env.server.*`. A receipt of another app is refused:
+Name your app as each store knows it in `env.server.*`, and leave out a store you do not sell in. A purchase made in another app is refused:
 
 `StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`:
 
@@ -6772,7 +6772,7 @@ Field
 
 - state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.
 
-[Cut here. 37 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
+[Cut here. 43 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
 
 ## Push Notifications
 
