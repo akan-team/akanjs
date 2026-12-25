@@ -11,6 +11,7 @@ interface WorkflowStep {
   uses?: string;
   run?: string;
   env?: Record<string, string>;
+  "timeout-minutes"?: number;
 }
 interface WorkflowJob {
   needs?: string | string[];
@@ -19,6 +20,7 @@ interface WorkflowJob {
   environment?: string;
   permissions?: Record<string, string>;
   steps?: WorkflowStep[];
+  "timeout-minutes"?: number;
 }
 interface Workflow {
   on: { workflow_dispatch?: { inputs?: Record<string, { type?: string; default?: unknown }> } };
@@ -288,6 +290,16 @@ describe("nightly-e2e workflow", () => {
       expression("always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'"),
     );
     expect(Object.keys(nightlyJobs).filter((job) => nightlyJobs[job]?.permissions)).toEqual(["report"]);
+  });
+
+  test("a step that runs a suite has a limit below its job's, so that a hang fails there with its log", () => {
+    const unlimited = Object.entries(nightlyJobs).flatMap(([job, { steps = [], "timeout-minutes": limit = 0 }]) =>
+      steps
+        .filter(({ run = "" }) => /bun test |bun run test[A-Z]|runAkan test /.test(run))
+        .filter((step) => (step["timeout-minutes"] ?? limit) >= limit)
+        .map(({ name, run }) => `${job}: ${name ?? run}`),
+    );
+    expect(unlimited).toEqual([]);
   });
 
   test.skipIf(!hasShellTools)("a run by hand that names no such suite fails", async () => {
