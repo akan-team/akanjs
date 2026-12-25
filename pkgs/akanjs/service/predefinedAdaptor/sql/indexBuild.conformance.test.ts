@@ -114,6 +114,7 @@ for (const way of ["postgres", "pooler"] as const)
           `SELECT "setting"::int AS "ms" FROM pg_settings WHERE "name" = 'deadlock_timeout'`,
         );
         expect(PostgresIndexLock.times.look * 4).toBeLessThan(Number(row?.ms));
+      });
 
       const replacing = () => {
         const declared = [`${table}_by_id`, `${table}_by_title`];
