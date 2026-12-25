@@ -721,9 +721,9 @@ await track.stop();`}
               title="apps/myapp/webkit/useShopPlaces.tsx"
               code={`import { places } from "akanjs/client/native/places";
 
-let { location } = await places.requestPermission();
-if (location === "while-in-use") location = (await places.requestPermission()).location;
-if (location === "always")
+let permission = await places.requestPermission();
+if (permission.location === "granted") permission = await places.requestPermission();
+if (permission.always === "granted")
   await places.set({ places: [{ id: shop.id, latitude: 37.5665, longitude: 126.978, radius: 150 }] });`}
             />
             <Code.Snippet

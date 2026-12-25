@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
-import { type PlaceEvent, places } from "../src/index.ts";
+import { type PlaceEvent, places, type PlacesPermission } from "../src/index.ts";
 
 let host: MockHost | null = null;
 afterEach(() => {
@@ -21,19 +21,20 @@ describe("places", () => {
   });
 
   test("a page sets them and hears what happened, also earlier", async () => {
+    const allowed: PlacesPermission = { location: "granted", precise: true, always: "granted" };
     const set: unknown[] = [];
     host = installMockHost({
       platform: "android",
       plugins: {
         places: {
-          methods: { requestPermission: () => ({ location: "always" }), set: (args: unknown) => void set.push(args) },
+          methods: { requestPermission: () => allowed, set: (args: unknown) => void set.push(args) },
           events: ["place"],
         },
       },
     });
     const heard: PlaceEvent[] = [];
     const stop = places.listen("place", (event) => heard.push(event));
-    expect(await places.requestPermission()).toEqual({ location: "always" });
+    expect(await places.requestPermission()).toEqual(allowed);
     await places.set({ places: [shop] });
     const event: PlaceEvent = { id: "shop", event: "enter", at: 1_798_000_000_000, late: true };
     host.emit("places", "place", event);

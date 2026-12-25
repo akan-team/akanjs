@@ -17,11 +17,12 @@ final class PlacesPlugin: PlacesPluginSpec {
     }
 
     private var state: PlacesPermission {
-        switch PlaceCenter.shared.status {
-        case .authorizedAlways: PlacesPermission(location: .always)
-        case .authorizedWhenInUse: PlacesPermission(location: .whileInUse)
-        case .notDetermined: PlacesPermission(location: .prompt)
-        default: PlacesPermission(location: .denied)
+        let center = PlaceCenter.shared
+        switch center.status {
+        case .authorizedAlways: return PlacesPermission(location: .granted, precise: center.precise, always: .granted)
+        case .authorizedWhenInUse: return PlacesPermission(location: .granted, precise: center.precise, always: center.askedAlways ? .denied : .prompt)
+        case .notDetermined: return PlacesPermission(location: .prompt, precise: nil, always: .prompt)
+        default: return PlacesPermission(location: .denied, precise: nil, always: .denied)
         }
     }
 
@@ -29,17 +30,21 @@ final class PlacesPlugin: PlacesPluginSpec {
 
     func requestPermission(_ reply: AkanNativeReply<PlacesPermission>) {
         guard context.hasWindow else { return reply.reject(.unsupported, "a permission question needs a window") }
-        switch state.location {
-        case .prompt: PlaceCenter.shared.requestOnScreen { [self] in reply.resolve(state) }
-        case .whileInUse: PlaceCenter.shared.requestAlways { [self] in reply.resolve(state) }
-        default: reply.resolve(state)
+        let now = state
+        if now.location == .prompt {
+            PlaceCenter.shared.requestOnScreen { [self] in reply.resolve(state) }
+        } else if now.location == .granted, now.always == .prompt {
+            PlaceCenter.shared.requestAlways { [self] in reply.resolve(state) }
+        } else {
+            reply.resolve(now)
         }
     }
 
     func set(_ args: PlacesSetArgs, _ reply: AkanNativeReply<Void>) {
         if let wrong = problem(args.places) { return reply.reject(.invalidArgs, wrong) }
-        guard args.places.isEmpty || state.location == .always else {
-            return reply.reject(.permissionDenied, "places need the location permission \"always\", and it is \"\(state.location.rawValue)\"")
+        let now = state
+        guard args.places.isEmpty || (now.always == .granted && now.precise == true) else {
+            return reply.reject(.permissionDenied, "places need the precise location at all times: see requestPermission()")
         }
         PlaceCenter.shared.set(args.places)
         reply.resolve()

@@ -27,6 +27,11 @@ final class PlaceCenter: NSObject, CLLocationManagerDelegate {
     }
 
     var status: CLAuthorizationStatus { manager.authorizationStatus }
+    var precise: Bool { manager.accuracyAuthorization == .fullAccuracy }
+    private(set) var askedAlways: Bool {
+        get { UserDefaults.standard.bool(forKey: "\(Self.key).asked") }
+        set { UserDefaults.standard.set(newValue, forKey: "\(Self.key).asked") }
+    }
 
     // MARK: permission
 
@@ -37,6 +42,7 @@ final class PlaceCenter: NSObject, CLLocationManagerDelegate {
 
     /// iOS asks once and says nothing when it does not ask: a question takes the app out of "active" until it is answered.
     func requestAlways(_ then: @escaping @MainActor () -> Void) {
+        askedAlways = true
         manager.requestAlwaysAuthorization()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(700))
