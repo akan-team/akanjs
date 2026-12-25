@@ -1166,10 +1166,24 @@ export const env: ModulesOptions = {
                 }),
               },
               {
-                name: "env.*.type.ts",
+                name: "env.server.ts",
                 desc: l.trans({
-                  en: "The shape of env values, so a missing or misspelled setting is caught while coding.",
-                  ko: "env 값의 형태를 정의해, 빠지거나 이름이 틀린 설정을 코딩 중에 잡습니다.",
+                  en: "Picks the current environment's file. Git tracks it: options every environment shares go here, secrets never.",
+                  ko: "현재 환경의 파일을 고릅니다. git이 추적하므로 모든 환경이 함께 쓰는 옵션은 여기에 두되, 비밀 값은 두지 않습니다.",
+                }),
+              },
+              {
+                name: "env.client.type.ts",
+                desc: l.trans({
+                  en: "The shape of the client values, so a missing or misspelled one is caught while coding.",
+                  ko: "클라이언트 값의 형태를 정의해, 빠지거나 이름이 틀린 값을 코딩 중에 잡습니다.",
+                }),
+              },
+              {
+                name: "env.server.type.ts",
+                desc: l.trans({
+                  en: "Generated: the libraries' own defaults, as `libEnv`. `akan sync` writes it, so put nothing here.",
+                  ko: "생성되는 파일이며, 라이브러리들의 기본값을 `libEnv`로 담습니다. `akan sync`가 쓰므로 여기에는 아무것도 적지 않습니다.",
                 }),
               },
             ]}
@@ -1180,12 +1194,23 @@ export const env: ModulesOptions = {
               ko: "client env와 publicEnv는 다릅니다. env.client.*는 환경별 앱 값을 저장하고, publicEnv는 process.env 중 어떤 이름을 브라우저 빌드에 노출할지 허용하는 목록입니다.",
             })}
           </Docs.Alert>
-          <Docs.Alert type="info">
-            {l.trans({
-              en: "Server env can also include options from shared libraries through env.server.type.ts. This lets an app keep one final server env object while reusing library-level defaults.",
-              ko: "server env는 env.server.type.ts를 통해 shared library의 옵션을 함께 포함할 수 있습니다. 덕분에 앱은 라이브러리 기본값을 재사용하면서 최종 서버 env 객체 하나를 유지할 수 있습니다.",
-            })}
-          </Docs.Alert>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "Git ignores every other server env file, so a team mate's clone never sees an option you set there. Spread one that all environments share over the chosen file:",
+                ko: "나머지 server env 파일은 모두 git이 무시하므로, 거기에 적은 옵션은 팀원의 clone에 없습니다. 모든 환경이 함께 쓰는 옵션은 고른 파일 위에 펼쳐 둡니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="env/env.server.ts"
+            code={`// …the imports and envConfigs the file already has
+export const env = {
+  ...envConfigs[currentEnv as keyof typeof envConfigs],
+  signup: { activateVerifies: [] },
+};`}
+          />
         </Scroll.Slide>
         <Divider />
 

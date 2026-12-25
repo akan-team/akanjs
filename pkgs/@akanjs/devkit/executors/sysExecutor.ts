@@ -19,6 +19,7 @@ import {
 import { CodegenLock } from "../workspace/codegenLock";
 import { EnvSeed } from "../workspace/envSeed";
 import { IgnoredLayerPaths } from "../workspace/ignoredLayerPaths";
+import { LibEnvFile } from "../workspace/libEnvFile";
 import { ManifestDependencies } from "../workspace/manifestDependencies";
 import { ModuleLayout } from "../workspace/moduleLayout";
 import { AppInfo, isAkanFrameworkDependency, LibInfo } from "../workspace/scanInfo";
@@ -274,9 +275,9 @@ export class SysExecutor extends Executor {
     if (write)
       await CodegenLock.run(this.workspace.workspaceRoot, `scan:${this.name}`, async () => {
         const libInfos = writeLib ? [...scanInfo.getLibInfos().values()] : [];
-        await Promise.all(
-          [this, ...libInfos.map((libInfo) => libInfo.exec)].map((e) => e.#removeLeftoverModuleIndexes()),
-        );
+        const written = [this, ...libInfos.map((libInfo) => libInfo.exec)];
+        await Promise.all(written.map((e) => LibEnvFile.assertUnedited(e)));
+        await Promise.all(written.map((e) => e.#removeLeftoverModuleIndexes()));
         await Promise.all(this.#getScanTemplateTasks(scanInfo));
         await this.writeJson(`akan.${this.type}.json`, scanInfo.getScanResult());
         await this.#updateDependencies(scanInfo);
