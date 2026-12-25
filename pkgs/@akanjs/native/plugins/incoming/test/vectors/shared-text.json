@@ -10,6 +10,7 @@
     { "in": "A good read https://example.com/a", "text": "A good read", "url": "https://example.com/a" },
     { "in": "[News] A title\nhttps://example.com/a", "text": "[News] A title", "url": "https://example.com/a" },
     { "in": "두 줄짜리\n설명\n\nhttps://example.com/가", "text": "두 줄짜리\n설명", "url": "https://example.com/가" },
+    { "in": "\u3000제목\u3000https://example.com/a", "text": "제목", "url": "https://example.com/a" },
     { "in": "https://example.com/a is a good read", "text": "https://example.com/a is a good read", "url": null },
     {
       "in": "https://example.com/a https://example.com/b",
