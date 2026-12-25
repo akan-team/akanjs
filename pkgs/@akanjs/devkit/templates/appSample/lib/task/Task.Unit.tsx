@@ -46,10 +46,8 @@ export const Empty = () => {
   return (
     <div className="flex flex-col items-center gap-4 py-16 text-center">
       <div className="text-lg text-foreground/40">{l("task.taskNoTasks")}</div>
-      <Link href="/task/new">
-        <button type="button" className={jellyButtonRecipe({ variant: "primary", size: "sm" })}>
-          {l("task.taskCreateFirst")}
-        </button>
+      <Link href="/task/new" className={jellyButtonRecipe({ variant: "primary", size: "sm" })}>
+        {l("task.taskCreateFirst")}
       </Link>
     </div>
   );
