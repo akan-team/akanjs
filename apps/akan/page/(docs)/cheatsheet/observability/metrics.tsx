@@ -404,8 +404,8 @@ export default page()
       {
         name: ["akan_outside_calls_total", "akan_outside_call_duration_seconds"],
         desc: l.trans({
-          en: "Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout`, or `canceled` by your own signal. Counted where the code runs a call in `outsideCall(name, fn)` or gives `RestClient` a `name`.",
-          ko: "다른 서비스를 부른 횟수와 시간입니다. `service`와 `outcome`(`ok`, `failed`, `timeout`, 내 signal이 끊은 `canceled`) label이 붙습니다. `outsideCall(name, fn)`으로 감싸거나 `RestClient`에 `name`을 준 호출만 셉니다.",
+          en: 'Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout`, or `canceled` by `abort()` of your own signal. Watch `outcome=~"failed|timeout"`. Counted where the code runs a call in `outsideCall(name, fn)` or gives `RestClient` a `name`.',
+          ko: '다른 서비스를 부른 횟수와 시간입니다. `service`와 `outcome`(`ok`, `failed`, `timeout`, 내 signal의 `abort()`가 끊은 `canceled`) label이 붙습니다. `outcome=~"failed|timeout"`을 지켜보면 됩니다. `outsideCall(name, fn)`으로 감싸거나 `RestClient`에 `name`을 준 호출만 셉니다.',
         }),
       },
       {
