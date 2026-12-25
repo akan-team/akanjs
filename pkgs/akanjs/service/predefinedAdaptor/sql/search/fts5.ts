@@ -142,8 +142,18 @@ export class Fts5SearchEngine implements SearchEngine {
     return triggers;
   }
 
-  async createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean) {
-    if (replace) await this.dropModelTriggers(ref);
+  async holdsModelTriggers(ref: string, triggers: ModelTriggers) {
+    const rows = await this.#owner
+      .getConnection()
+      .prepare(`SELECT "sql" FROM "sqlite_master" WHERE "type" = 'trigger' AND "tbl_name" = ?`)
+      .all<{ sql: string }>(ref);
+    const held = new Set(rows.map(({ sql }) => sql));
+    //? SQLite keeps the text as it was sent, without `IF NOT EXISTS`.
+    return triggers.every(([name, sql]) => held.has(`CREATE TRIGGER ${quoteIdent(name)} ${sql}`));
+  }
+
+  async createModelTriggers(ref: string, triggers: ModelTriggers) {
+    await this.dropModelTriggers(ref);
     await this.#createTriggers(triggers);
   }
 

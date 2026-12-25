@@ -150,9 +150,9 @@ export class SearchIndex {
     const triggers = this.#engine.modelTriggers(ref, columns, this.#engine.columns(constant, database, "OLD", paths));
     // Hashing the trigger SQL, not just the columns, lets a changed trigger template invalidate it.
     const hash = await descriptorHash(triggers);
-    if ((await this.#owner.getMeta(`${REF_META_PREFIX}${ref}`)) === hash) {
-      // No replace: swapping a live trigger opens a window of missed writes that a matching hash never reconciles.
-      await this.#engine.createModelTriggers(ref, triggers, false);
+    //? The triggers are looked at too: 4.0.0 leaves this hash standing while it puts its own there, or takes them away.
+    const isWritten = (await this.#owner.getMeta(`${REF_META_PREFIX}${ref}`)) === hash;
+    if (isWritten && (await this.#engine.holdsModelTriggers(ref, triggers))) {
       this.#pending.delete(ref);
       return true;
     }
@@ -165,7 +165,7 @@ export class SearchIndex {
     try {
       await this.#clearRefHash(ref);
       // Safe to replace now: the backfill re-reads the model table, catching a write that slips through the window.
-      await this.#engine.createModelTriggers(ref, triggers, true);
+      await this.#engine.createModelTriggers(ref, triggers);
       const reconciled = await StatementProbe.unplanned(
         async () => await this.reconcileRef(ref, columns, () => this.#renewLock(ref)),
       );
