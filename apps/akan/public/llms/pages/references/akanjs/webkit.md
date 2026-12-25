@@ -347,6 +347,8 @@ Returns
 
 - pickImage({ limit }): Picks several images from the library, each as `{ dataUrl }`.
 
+- restored: `{ call, photos }` of a call Android ended the app behind, else `null`.
+
 - permissions: `{ camera }`. Read on mount in the native app, `"prompt"` until then.
 
 - checkPermission(): Asks for the camera and returns the state.
@@ -354,6 +356,8 @@ Returns
 Option
 
 - promptLabels ({ header?, photo?, picture?, cancel? }, default {}): Text of the native picker sheet. A missing one comes from the `base` dictionary.
+
+- restoreKey (string | null, default the page): Names this camera's calls for `restored`. `null` keeps nothing.
 
 A button that takes a photo and previews it:
 
@@ -392,6 +396,10 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
 ```
 
 **Declare the permission.** `"camera"` in `native.permissions` adds the camera plugin and its usage texts. There is no package to install.
+
+**Android may end the app behind the camera.** It then opens again without the waiting call, and the photo arrives as `restored`: use it in an effect. `Upload.Image` does. It goes to the person who took it, on the page the app opens at, when that page has one camera. The files of `useFilePicker` come the same way.
+
+**Name each of two cameras, and one in a modal.** Give it a `restoreKey` that holds the id of what is edited, such as `cover:POST_ID`. Without a hook, `camera.takeRestored` hands out what `takePhoto` left under a name, and `filePicker.takeRestored` the files of `pickFiles` and `pickDirectory`.
 
 **The browser picks from files.** Outside the native app every source becomes the library, so the same call works on the web without a check of your own.
 

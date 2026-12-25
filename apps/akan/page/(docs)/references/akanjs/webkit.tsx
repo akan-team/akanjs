@@ -1379,11 +1379,10 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Android may end the app behind the camera.</strong> The app then opens again without the
-                      call that was waiting, and its photo arrives as <code>restored</code>: use it in an effect.{" "}
+                      <strong>Android may end the app behind the camera.</strong> It then opens again without the
+                      waiting call, and the photo arrives as <code>restored</code>: use it in an effect.{" "}
                       <code>Upload.Image</code> does. It goes to the person who took it, on the page the app opens at,
-                      when that page has one camera. With two, or in a modal, give each a <code>restoreKey</code> that
-                      holds the id of what is edited, such as <code>cover:POST_ID</code>.
+                      when that page has one camera. The files of <code>useFilePicker</code> come the same way.
                     </span>
                   ),
                   ko: (
@@ -1391,8 +1390,28 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                       <strong>Android는 카메라 뒤에 있는 앱을 끝낼 수 있습니다.</strong> 다시 열린 앱에는 기다리던
                       호출이 없으므로 사진은 <code>restored</code>로 옵니다. effect에서 쓰면 됩니다.{" "}
                       <code>Upload.Image</code>는 이미 그렇게 합니다. 사진은 찍은 사람에게만, 앱이 다시 열린 페이지에
-                      카메라가 하나일 때 갑니다. 둘 이상이거나 모달 안이면 각각 <code>cover:POST_ID</code>처럼 편집하는
-                      대상의 id가 든 <code>restoreKey</code>를 줍니다.
+                      카메라가 하나일 때 갑니다. <code>useFilePicker</code>의 파일도 같습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Name each of two cameras, and one in a modal.</strong> Give it a <code>restoreKey</code>{" "}
+                      that holds the id of what is edited, such as <code>cover:POST_ID</code>. Without a hook,{" "}
+                      <code>camera.takeRestored</code> hands out what <code>takePhoto</code> left under a name, and{" "}
+                      <code>filePicker.takeRestored</code> the files of <code>pickFiles</code> and{" "}
+                      <code>pickDirectory</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>카메라가 둘이거나 모달 안이면 이름을 줍니다.</strong> <code>cover:POST_ID</code>처럼
+                      편집하는 대상의 id가 든 <code>restoreKey</code>입니다. 훅 없이는 <code>takePhoto</code>가 그
+                      이름으로 남긴 사진을 <code>camera.takeRestored</code>가, <code>pickFiles</code>와{" "}
+                      <code>pickDirectory</code>의 파일을 <code>filePicker.takeRestored</code>가 돌려줍니다.
                     </span>
                   ),
                 })}

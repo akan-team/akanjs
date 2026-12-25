@@ -15,7 +15,7 @@ const file = { url: "/__akan_native/file/b.pdf", mime: "application/pdf", size: 
 
 /** The phone: a call is left open when the app ends, and its result goes once to the same mark. */
 class Phone {
-  left: { restoreKey?: string; method: string } | null = null;
+  left: { restoreKey?: string; limit?: number; method: string } | null = null;
   touched = false;
   host: MockHost | null = null;
   #asked = Promise.withResolvers<void>();
