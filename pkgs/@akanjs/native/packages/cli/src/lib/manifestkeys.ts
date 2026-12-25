@@ -49,6 +49,7 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "maven",
     "minSdk",
     "res",
+    "pageScript",
   ],
   desktop: ["methods", "events", "web", "module", "unsupported"],
   macos: ["infoPlist"],

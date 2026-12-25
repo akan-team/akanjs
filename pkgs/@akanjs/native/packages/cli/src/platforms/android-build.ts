@@ -16,6 +16,7 @@ import {
   kotlinRegistry,
   writePluginBindings,
 } from "../lib/native-plugins.ts";
+import { writePageScripts } from "../lib/page-scripts.ts";
 import { writeAppPayload } from "../lib/payload.ts";
 import { androidFeaturesFor, androidPermissionsFor } from "../lib/permissions.ts";
 import { type BuildContext, SigningError } from "../lib/prepare.ts";
@@ -120,6 +121,7 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
   };
   const { bindings, services } = writeGeneratedSources(b);
   writeAssets(b);
+  await writePageScripts(plugins, join(assets, "akan-native"));
   const linked = await linkResources(b);
   await compileDex(b, bindings, linked);
   const signed = await assembleAndSign(b, services, linked);

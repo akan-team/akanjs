@@ -371,8 +371,11 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         val engine = "window.__AKAN_NATIVE__.origin=\"${AkanNativeAssetServer.ORIGIN}\";window.__AKAN_NATIVE__.engine=\"android-webview\";window.__AKAN_NATIVE__.engineVersion=$version;\n"
         val keyboard = if (imeResize) "" else "window.__AKAN_NATIVE__.keyboardAvoidance=\"page\";\n"
         // A new document starts with the current safe area (N14); later changes are pushed.
-        return INIT_PREFIX + AkanNativeBridge.jsSafe(pageBoot) + "," + AkanNativeBridge.jsSafe(env) + INIT_SUFFIX + engine + keyboard + cssInsets(currentInsets)
+        return INIT_PREFIX + AkanNativeBridge.jsSafe(pageBoot) + "," + AkanNativeBridge.jsSafe(env) + INIT_SUFFIX + engine + keyboard + cssInsets(currentInsets) + pageScripts
     }
+
+    /** The plugins' `android.pageScript`s, bundled by the build; no plugin has one: no file. */
+    private val pageScripts by lazy { runCatching { readAsset("akan-native/page.js") }.getOrDefault("") }
 
     private fun readAsset(path: String): String = assets.open(path).bufferedReader().use { it.readText() }
 
