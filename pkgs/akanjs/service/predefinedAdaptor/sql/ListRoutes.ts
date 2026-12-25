@@ -7,7 +7,7 @@ import {
   type DocumentSchema,
 } from "akanjs/document";
 import { DeclaredIndexes } from "./DeclaredIndexes";
-import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
+import { type Condition, type Conjunct, FilterParts } from "./FilterParts";
 import { IndexOrder } from "./IndexOrder";
 import { otherValuesOf } from "./otherValues";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
