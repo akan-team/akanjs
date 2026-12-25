@@ -7,7 +7,7 @@ import { PageScripts, type RouteFileLists } from "./builtApp/PageScripts";
  * (`route-files.json`), which the size budget, the bundle gate and the preloads in a page's head are made from: what
  * loads first has to be fetched and nothing else, apart from what the list of opened files names.
  *
- *   bun infra/test/runPageScripts.ts minimal /en/explore
+ *   AKAN_PUBLIC_OPERATION_MODE=edge bun infra/test/runPageScripts.ts minimal /en/explore /en/memo
  *   bun infra/test/runPageScripts.ts akan /en/docs/arch/overview /en/references/ui/core
  */
 class PageScriptsRun {
@@ -30,7 +30,12 @@ class PageScriptsRun {
     if (!app || !pages.length) throw new Error("Name an app that is built, and pages of it.");
     const file = Bun.file(path.join(PageScriptsRun.#root, "apps", app, ".akan/cache/route-files.json"));
     if (!(await file.exists())) throw new Error(`${file.name} is not there: build ${app} first.`);
-    const built = await BuiltApp.start(path.join(PageScriptsRun.#root, "dist/apps", app));
+    //? A page may be open in some modes alone: `minimal` shows its notes in `local` and `edge`.
+    const { AKAN_PUBLIC_OPERATION_MODE: mode } = process.env;
+    const built = await BuiltApp.start(
+      path.join(PageScriptsRun.#root, "dist/apps", app),
+      mode ? { AKAN_PUBLIC_OPERATION_MODE: mode } : {},
+    );
     try {
       const run = new PageScriptsRun((await file.json()) as RouteFileLists, built.origin);
       const wrong: string[] = [];

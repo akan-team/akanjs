@@ -18,7 +18,7 @@ export class BuiltApp {
     this.#data = data;
   }
 
-  static async start(distDir: string): Promise<BuiltApp> {
+  static async start(distDir: string, env: Record<string, string> = {}): Promise<BuiltApp> {
     const cwd = path.resolve(distDir);
     if (!existsSync(path.join(cwd, "main.js"))) throw new Error(`${cwd} holds no main.js: build the app first.`);
     const data = await mkdtemp(path.join(tmpdir(), "akan-built-app-"));
@@ -32,6 +32,7 @@ export class BuiltApp {
         PORT: String(port),
         AKAN_SQLITE_DIR: data,
         JWT_SECRET: crypto.randomUUID() + crypto.randomUUID(),
+        ...env,
       },
       stdio: ["ignore", "inherit", "inherit"],
     });
