@@ -237,7 +237,7 @@ A `null` on an optional field skips them, an update is checked only on the field
 
 - minlength (number): The fewest characters of a `String` (`minLength`), enforced by the server and by `purify`. On an array field it is the fewest items of the list (`minItems`), each nested list too, and never the characters of an item.
 
-- maxlength (number): The most characters or items, enforced the same way as `minlength` (`maxLength`, `maxItems`). A `String` in an index needs one of 870 or less in `cluster` mode.
+- maxlength (number): The most characters or items, enforced as `minlength` is. An indexed `String` needs 870 or less in `cluster` mode.
 
 - type ("email" | "password" | "url"): Makes `sampleOf()` produce a realistic email, password or URL. `email` is also enforced: the server refuses a string that is not an email address and the schema says `format: "email"`. `password` and `url` check nothing.
 
