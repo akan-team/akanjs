@@ -188,8 +188,8 @@ export default page()
         os: "macOS",
         file: "<fileName>-<version>-<arch>.pkg",
         desc: l.trans({
-          en: "With `--package pkg`: what a company's device management installs into /Applications, without asking anybody. The next `.pkg` updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `pkg`. Give people the dmg.",
-          ko: "`--package pkg`로 만듭니다. 회사의 기기 관리가 사용자에게 묻지 않고 /Applications에 설치하는 패키지입니다. 업데이트는 다음 `.pkg`가 하므로 `updates`는 서버에 묻지 않고, `app.getInfo().packagedAs`는 `pkg`입니다. 개인 사용자에게는 dmg를 줍니다.",
+          en: "With `--package pkg`: what a company's device management installs into /Applications, without asking anybody. The next `.pkg` updates it, also while it is open, as a `.deb` does: `updates` asks no server there and `app.getInfo().packagedAs` is `pkg`. Give people the dmg.",
+          ko: "`--package pkg`로 만듭니다. 회사의 기기 관리가 사용자에게 묻지 않고 /Applications에 설치하는 패키지입니다. 업데이트는 `.deb`처럼 다음 `.pkg`가 하며, 앱이 켜져 있어도 설치됩니다. `updates`는 서버에 묻지 않고, `app.getInfo().packagedAs`는 `pkg`입니다. 개인 사용자에게는 dmg를 줍니다.",
         }),
       },
       {

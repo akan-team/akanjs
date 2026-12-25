@@ -60,7 +60,7 @@ An update release must be signed the same way: the updater checks the installed 
 
 - macOS — <fileName>-<version>-<arch>.dmg — The app beside an Applications link, opening on a drag-to-Applications window with the app's icon on the disk. `native.desktop.dmg` replaces the background (`background`, `background2x`) and moves the window and icons. Signed, notarized and stapled like the app.
 
-- macOS — <fileName>-<version>-<arch>.pkg — With `--package pkg`: what a company's device management installs into /Applications, without asking anybody. The next `.pkg` updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `pkg`. Give people the dmg.
+- macOS — <fileName>-<version>-<arch>.pkg — With `--package pkg`: what a company's device management installs into /Applications, without asking anybody. The next `.pkg` updates it, also while it is open, as a `.deb` does: `updates` asks no server there and `app.getInfo().packagedAs` is `pkg`. Give people the dmg.
 
 - Windows — <fileName>-<version>-<arch>-setup.exe — A per-user NSIS setup (`/S` installs silently). The setup and the uninstaller it writes are signed too.
 
