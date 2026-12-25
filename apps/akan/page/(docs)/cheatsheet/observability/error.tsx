@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -295,11 +296,13 @@ export default page()
       {
         name: "shell",
         desc: l.trans({
-          en: "`ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error`, a crash as `Native <shell> app error`.",
-          ko: "네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Native <shell> page error`로, 크래시는 `Native <shell> app error`로 기록합니다.",
+          en: "`ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error`, a crash as `Native <shell> app error`, by name and message alone: the frames are in `stack`.",
+          ko: "네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Native <shell> page error`로, 크래시는 `Native <shell> app error`로 기록합니다. 로그에는 이름과 메시지만 남고, 프레임은 `stack`에 있습니다.",
         }),
       },
     ];
+
+    const bunSwitch = "https://bun.com/docs/runtime/environment-variables#configuring-bun";
 
     const clientSettingItems = [
       {
@@ -1243,18 +1246,44 @@ export const option = new AkanOption<ModulesOptions>()
               {l.trans({
                 en: (
                   <span>
-                    That page also reports, once, an earlier run that ended badly: a native crash, an Android app ended
-                    for not answering, or a page process that ended in front. It names the version that ended and its
+                    That page also reports, once, an earlier run that ended badly: a native crash, an Android app that
+                    stopped answering, or a page process that ended in front. It names the version that ended and its
                     frames, never the exception's message. The release's <code>symbols</code> folder turns them into
-                    files and lines. Declare crash data in the stores' privacy forms.
+                    files and lines. Declare crash data in the store forms and <code>native.ios.privacy</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     그 페이지는 나쁘게 끝난 지난 실행도 한 번 보고합니다. 네이티브 코드의 크래시, 응답이 없어 Android가
                     끝낸 앱, 앞에 있을 때 끝난 페이지 프로세스입니다. 보고에는 끝난 버전과 프레임이 있고 예외 메시지는
-                    없습니다. 프레임의 파일과 줄은 릴리스의 <code>symbols</code> 폴더로 찾습니다. 스토어 개인정보 양식에
-                    크래시 데이터를 적으세요.
+                    없습니다. 프레임의 파일과 줄은 릴리스의 <code>symbols</code> 폴더로 찾습니다. 스토어 개인정보 양식과{" "}
+                    <code>native.ios.privacy</code>에 크래시 데이터를 적으세요.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Bun, which runs a desktop app, has a crash report of its own. It tells Bun's makers about Bun,
+                    whatever <code>setClientReport</code> says. Akan turns it off on macOS; on Windows it goes out
+                    unless{" "}
+                    <Link href={bunSwitch} target="_blank" className="underline">
+                      <code>DO_NOT_TRACK=1</code>
+                    </Link>{" "}
+                    was set before the app started.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    데스크톱 앱을 실행하는 Bun에는 자체 크래시 리포트가 따로 있습니다. <code>setClientReport</code>와
+                    상관없이 Bun 개발팀에 Bun에 대해 알리는 보고입니다. Akan은 macOS에서 이를 끕니다. Windows에서는 앱을
+                    시작하기 전에{" "}
+                    <Link href={bunSwitch} target="_blank" className="underline">
+                      <code>DO_NOT_TRACK=1</code>
+                    </Link>
+                    을 설정해 두지 않으면 전송됩니다.
                   </span>
                 ),
               })}
@@ -1357,7 +1386,8 @@ export const option = new AkanOption<ModulesOptions>()
                     <span>
                       <strong>What the limits leave.</strong> Each server process counts alone, so N replicas take up to
                       N times <code>perServer</code>. Visitors behind one address share its <code>perAddress</code>, and
-                      all visitors one <code>perServer</code>: past it, that minute's reports are dropped.
+                      all visitors one <code>perServer</code>: past it, that minute's reports are dropped. A native app
+                      keeps a crash that was turned away for its next start.
                     </span>
                   ),
                   ko: (
@@ -1365,7 +1395,7 @@ export const option = new AkanOption<ModulesOptions>()
                       <strong>한도가 남기는 것.</strong> 서버 프로세스마다 따로 세므로 replica가 N개면{" "}
                       <code>perServer</code>의 N배까지 받습니다. 한 주소 뒤의 방문자들은 그 주소의{" "}
                       <code>perAddress</code>를, 모든 방문자는 <code>perServer</code> 하나를 나눠 씁니다. 한도를 넘으면
-                      그 분의 나머지 보고는 버립니다.
+                      그 분의 나머지 보고는 버립니다. 네이티브 앱은 거절된 크래시를 다음 시작까지 보관합니다.
                     </span>
                   ),
                 })}

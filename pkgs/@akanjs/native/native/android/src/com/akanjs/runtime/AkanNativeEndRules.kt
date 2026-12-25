@@ -98,7 +98,8 @@ object AkanNativeEndTraces {
             val file = frame.text(6).orEmpty().substringAfterLast('/')
             val function = frame.text(4)?.takeIf { it.isNotEmpty() }?.let { " ($it+${frame.number(5)})" }.orEmpty()
             val build = frame.text(8)?.takeIf { it.isNotEmpty() }?.let { " (BuildId: $it)" }.orEmpty()
-            "at $file 0x${frame.number(1).toString(16)}$function$build"
+            // "<anonymous:7b3c2d1000>" or "<unknown>": code in no file, at another address in every run.
+            if (file.startsWith("<")) "at ?$function" else "at $file 0x${frame.number(1).toString(16)}$function$build"
         }
     }
 

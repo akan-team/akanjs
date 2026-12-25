@@ -104,7 +104,8 @@ enum AkanNativeEndTraces {
         var lines: [String] = []
         while let f = frame, lines.count < frames {
             let offset = (f["offsetIntoBinaryTextSegment"] as? NSNumber)?.uint64Value ?? 0
-            lines.append("at \(f["binaryName"] as? String ?? "?") + 0x\(String(offset, radix: 16)) (\(f["binaryUUID"] as? String ?? "?"))")
+            // Code in no binary is at another address in every run.
+            lines.append((f["binaryName"] as? String).map { "at \($0) + 0x\(String(offset, radix: 16)) (\(f["binaryUUID"] as? String ?? "?"))" } ?? "at ?")
             frame = (f["subFrames"] as? [[String: Any]])?.first
         }
         return lines.joined(separator: "\n")

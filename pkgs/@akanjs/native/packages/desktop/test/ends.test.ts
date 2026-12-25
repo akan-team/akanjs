@@ -115,11 +115,83 @@ describe("ends of a desktop app's runs", () => {
     expect(files()).toEqual([`run-${process.pid}.json`]);
   });
 
+  test("macOS: the same crash is one end, wherever Bun put the code it made for it", async () => {
+    const { start, reports } = machine("darwin");
+    const atRunTime = (pid: number, imageOffset: number) =>
+      report(pid, {
+        faultingThread: 0,
+        threads: [
+          {
+            frames: [
+              { imageIndex: 0, imageOffset: 16 },
+              { imageIndex: 1, imageOffset },
+            ],
+          },
+        ],
+        usedImages: [
+          { name: "libakan_native_desktop.dylib", uuid: "70b89f27", base: 4_300_000_000 },
+          { uuid: "00000000-0000-0000-0000-000000000000", base: 0 },
+        ],
+      });
+    for (const [i, address] of [4_569_293_180, 4_569_915_772].entries()) {
+      start({ pid: GONE + i });
+      writeFileSync(join(reports, `Shop-${i}.ips`), atRunTime(GONE + i, address));
+    }
+    expect(await told(start())).toEqual([
+      [
+        "crash",
+        "EXC_BAD_ACCESS (SIGSEGV)",
+        "(Namespace SIGNAL, Code 11)\nat libakan_native_desktop.dylib + 0x10 (70b89f27)\nat ?",
+        "1.4.0",
+        2,
+      ],
+    ]);
+  });
+
+  test("a damaged record holds up no other", async () => {
+    const kept = {
+      kind: "page",
+      name: "PageProcessEnded",
+      stack: "(oom)",
+      version: "1.3.0",
+      build: "56",
+      bundle: null,
+    };
+    for (const damaged of [null, 7, { ...kept, stack: null, at: 1, count: 1, sentAt: null }, { ...kept, at: "x" }]) {
+      const { start, dir } = machine("linux");
+      start({ pid: GONE });
+      const whole = { ...kept, at: Date.now(), count: 1, sentAt: null };
+      writeFileSync(join(dir, "ends.json"), JSON.stringify([damaged, whole]));
+      writeFileSync(join(dir, "run-7.json"), JSON.stringify(damaged));
+      expect((await told(start())).map(([, name]) => name)).toEqual(["PageProcessEnded", "EndedWithoutQuitting"]);
+      expect(readdirSync(dir).sort()).toEqual(["ends.json", `run-${process.pid}.json`]);
+    }
+  });
+
+  test("a panic of a run that had quit says nothing of a later run with its number", async () => {
+    const { start, dir, files } = machine("linux");
+    start({ pid: GONE }).quit();
+    writeFileSync(join(dir, `run-${GONE}.panic`), "tao-0.37.1/src/window.rs:12:5");
+    start().quit();
+    expect(files()).toEqual([]);
+  });
+
+  test("Windows: the browser process all windows had is one end, and so is the run that ends with it", async () => {
+    const { start } = machine("win32");
+    const ends = start({ pid: GONE });
+    for (let window = 1; window <= 3; window++) ends.pageEnded("browserExited");
+    expect(await told(start())).toEqual([["page", "PageProcessEnded", "(browserExited)", "1.4.0", 1]]);
+  });
+
   test("a page process that ended is told of in the same run", async () => {
     const { start } = machine("darwin");
     const ends = start();
     ends.pageEnded("oom");
-    expect(await told(ends)).toEqual([["page", "PageProcessEnded", "(oom)", "1.4.0", 1]]);
+    ends.pageEnded("unresponsive");
+    expect(await told(ends)).toEqual([
+      ["page", "PageProcessEnded", "(oom)", "1.4.0", 1],
+      ["page", "PageNotResponding", "(unresponsive)", "1.4.0", 1],
+    ]);
   });
 });
 

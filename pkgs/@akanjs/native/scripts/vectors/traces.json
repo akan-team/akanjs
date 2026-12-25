@@ -27,11 +27,13 @@
               "file": "/data/app/~~x==/com.example.shop-1/lib/arm64/libscan.so",
               "build": "9f3c"
             },
-            { "pc": 7680, "file": "/data/app/~~x==/com.example.shop-1/base.apk!libscan.so" }
+            { "pc": 7680, "file": "/data/app/~~x==/com.example.shop-1/base.apk!libscan.so" },
+            { "pc": 7680, "file": "<anonymous:7b3c2d1000>" },
+            { "pc": 3735928559, "file": "<unknown>" }
           ]
         }
       ],
-      "frames": "at libscan.so 0x66668 (decode_frame+24) (BuildId: 9f3c)\nat base.apk!libscan.so 0x1e00"
+      "frames": "at libscan.so 0x66668 (decode_frame+24) (BuildId: 9f3c)\nat base.apk!libscan.so 0x1e00\nat ?\nat ?"
     },
     { "tid": 1, "signal": "SIGABRT", "threads": [], "frames": "" }
   ],
@@ -68,7 +70,10 @@
                       "binaryUUID": "11A62F2E-8212-30F3-84C1-E8497440ACF8",
                       "offsetIntoBinaryTextSegment": 16,
                       "address": 7170808612,
-                      "sampleCount": 1
+                      "sampleCount": 1,
+                      "subFrames": [
+                        { "offsetIntoBinaryTextSegment": 4569293180, "address": 4569293180, "sampleCount": 1 }
+                      ]
                     }
                   ]
                 }
@@ -77,7 +82,7 @@
           ]
         }
       },
-      "frames": "at Shop + 0x285b8 (70B89F27-1634-3580-A695-57CDB41D7743)\nat UIKitCore + 0x10 (11A62F2E-8212-30F3-84C1-E8497440ACF8)"
+      "frames": "at Shop + 0x285b8 (70B89F27-1634-3580-A695-57CDB41D7743)\nat UIKitCore + 0x10 (11A62F2E-8212-30F3-84C1-E8497440ACF8)\nat ?"
     },
     { "tree": {}, "frames": "" }
   ],

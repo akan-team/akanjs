@@ -21,14 +21,15 @@ export class RscClientErrorSender {
     this.#target = target;
   }
 
-  /** Resolves true once the server answered, whether it took the report or not. */
+  /** Resolves true once the server took the report or wants none of it, and false when a limit or a failure turned it away. */
   async send(error: unknown, kind: BrowserErrorKind, routeId: string | null): Promise<boolean> {
     if (typeof error === "object" && error !== null) {
       if (this.#seen.has(error)) return false;
       this.#seen.add(error);
     }
     const { name, message, stack, digest } = RscClientErrorSender.#fields(error, kind);
-    const signature = `${kind}\n${name}\n${message}`;
+    //? What ended a run is told by its frames alone: the name is often just SIGSEGV, and the message the app's version.
+    const signature = [kind, name, message, ...(kind === "crash" ? [stack] : [])].join("\n");
     if (this.#sent.size >= RscClientErrorSender.#idLimit || this.#sent.has(signature)) return false;
     this.#sent.add(signature);
     const shell = this.#target ? { shell: this.#target.shell } : {};
@@ -41,10 +42,10 @@ export class RscClientErrorSender {
     //? The server takes this id no longer: signed too long ago, or before it was started again. It answers with one it
     //? takes, and the report goes once more, never a third time.
     const requestId = res?.status === 200 ? await res.text() : "";
-    if (!requestId) return !!res && res.status < 500;
+    if (!requestId) return !!res?.ok;
     this.#requestId = requestId;
-    const again = await this.#post(report, stack);
-    return !!again && again.status < 500;
+    //? Another id is no taking: a replica with a key of its own answers so.
+    return (await this.#post(report, stack))?.status === 204;
   }
 
   async #post(report: object, stack: string | null): Promise<Response | null> {
