@@ -7,7 +7,7 @@ import type { SliceMeta } from "akanjs/fetch";
 import { formUploadOf, useFieldTool, useFileFieldTool } from "akanjs/store";
 import { Field as AkanField } from "akanjs/ui";
 import { useInterval } from "akanjs/webkit";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useReducer, useRef } from "react";
 
 import { filesOf, uploaderOf } from "./field.util";
 import { fieldFilesOf, type FileHolder } from "./fieldFiles";
@@ -20,9 +20,18 @@ interface FieldUploadOptions<T extends cnst.LightFile> {
   /** The field's `onChange`: a generated setter uploads through its form. */
   setter: unknown;
   isSingle?: boolean;
+  maxlength?: number;
 }
-const useFieldUpload = <T extends cnst.LightFile>({ slice, held, hold, setter, isSingle }: FieldUploadOptions<T>) => {
-  const holder = useRef<FileHolder<T>>({ held, hold }).current;
+const useFieldUpload = <T extends cnst.LightFile>({
+  slice,
+  held,
+  hold,
+  setter,
+  isSingle,
+  maxlength,
+}: FieldUploadOptions<T>) => {
+  const [, drawAgain] = useReducer((draws: number) => draws + 1, 0);
+  const holder = useRef<FileHolder<T>>({ held, hold, drawAgain }).current;
   Object.assign(holder, { held, hold });
   const files = useRef(fieldFilesOf(holder)).current;
   const upload = uploaderOf<T>(slice);
@@ -36,14 +45,22 @@ const useFieldUpload = <T extends cnst.LightFile>({ slice, held, hold, setter, i
     if (formUpload) formUpload.refresh(updatedFiles);
     else files.refresh(updatedFiles);
   }, 1000);
-  return async (picked: File | File[] | FileList) => {
-    if (formUpload) return await formUpload.upload(filesOf(picked));
+  const send = async (picked: File[]) => {
+    if (formUpload) return await formUpload.upload(picked);
     try {
       await (isSingle ? files.replace(upload(picked)) : files.add(upload(picked)));
     } catch (error) {
       showUploadError(error);
       throw error;
     }
+  };
+  return async (picked: File | File[] | FileList) => {
+    const pickedFiles = filesOf(picked);
+    if (maxlength !== undefined && !files.hasRoomFor(pickedFiles.length, maxlength)) {
+      msg.warning("file.maxFilesExceeded", { data: { max: maxlength } });
+      return;
+    }
+    await files.sending(pickedFiles.length, () => send(pickedFiles));
   };
 };
 
@@ -153,7 +170,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
 }: ImgsProps<T>) => {
   useFieldTool(onChange, { disabled });
   useFileFieldTool(onChange, { read, label: (file) => file.filename, min: minlength, max: maxlength, disabled });
-  const upload = useFieldUpload<T>({ slice, held: value, hold: onChange, setter: onChange });
+  const upload = useFieldUpload<T>({ slice, held: value, hold: onChange, setter: onChange, maxlength });
   return (
     <AkanField.Shell
       group
@@ -173,14 +190,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
         onRemove={(file: File | FileList) => {
           onChange(value.filter((f) => f.id !== (file as unknown as ProtoLightFile).id));
         }}
-        onSave={async (file) => {
-          const files = filesOf(file);
-          if (maxlength !== undefined && value.length + files.length > maxlength) {
-            msg.warning("file.maxFilesExceeded", { data: { max: maxlength } });
-            return;
-          }
-          await upload(files);
-        }}
+        onSave={upload}
       />
     </AkanField.Shell>
   );
@@ -274,7 +284,7 @@ export const Files = <T extends cnst.LightFile = cnst.File>({
   disabled,
 }: FilesProps<T>) => {
   useFieldTool(onChange, { disabled });
-  const upload = useFieldUpload<T>({ slice, held: value, hold: onChange, setter: onChange });
+  const upload = useFieldUpload<T>({ slice, held: value, hold: onChange, setter: onChange, maxlength });
   return (
     <AkanField.Shell
       group
@@ -293,14 +303,7 @@ export const Files = <T extends cnst.LightFile = cnst.File>({
         onRemove={(file: ProtoLightFile) => {
           onChange(value.filter((f) => f.id !== file.id));
         }}
-        onChange={async (file) => {
-          const files = filesOf(file);
-          if (value.length + files.length > maxlength) {
-            msg.warning("file.maxFilesExceeded", { data: { max: maxlength } });
-            return;
-          }
-          await upload(files);
-        }}
+        onChange={upload}
       />
     </AkanField.Shell>
   );
