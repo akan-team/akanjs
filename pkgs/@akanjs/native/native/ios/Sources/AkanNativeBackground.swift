@@ -8,7 +8,7 @@ struct AkanNativeBackgroundWork {
     let kind: String
     var name: String?
     let data: [String: Any]
-    /// How long the handler may take, in seconds.
+    /// How long the handler may take, in seconds. Past 25 the caller has a task of the system that lasts as long.
     var limit: TimeInterval = 25
 }
 
@@ -20,8 +20,12 @@ enum AkanNativeBackgroundOutcome: String {
 protocol AkanNativeBackgroundPage: AnyObject {
     /// Whether the web bundle that would run has a handler for `kind`.
     func handles(_ kind: String) -> Bool
+    /// Its `schedule` handlers: by name, `every` in minutes and `charging`.
+    func schedule() -> [String: [String: Any]]
     /// Runs it once the work before it is done. `done` is called in any case.
     func run(_ work: AkanNativeBackgroundWork, _ done: @escaping @MainActor (AkanNativeBackgroundOutcome) -> Void)
+    /// The system wants the app to rest now: what is running or waiting fails.
+    func giveUp()
     /// Keeps what no handler could take, the last twenty of a kind, for the next page that listens.
     func keep(_ kind: String, _ data: [String: Any])
     func takeKept(_ kind: String) -> [[String: Any]]

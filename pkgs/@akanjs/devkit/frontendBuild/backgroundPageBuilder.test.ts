@@ -57,6 +57,31 @@ describe("BackgroundSource", () => {
   });
 });
 
+describe("BackgroundSource of a schedule", () => {
+  const listed = async (schedule: string) => {
+    const { app } = await appWith({ "background.ts": source(`{ schedule: ${schedule} }`) });
+    return (await BackgroundSource.of(app))?.listed;
+  };
+
+  test("reads each name's time in minutes, and what waits for a charger", async () => {
+    const run = "run: async () => undefined";
+    expect(
+      await listed(`{ news: { every: "15m", ${run} }, "read-ahead": { every: "6h", charging: false, ${run} }, tidy: { every: "1d", charging: true, ${run} } }`),
+    ).toEqual({
+      handlers: ["schedule"],
+      schedule: { news: { every: 15 }, "read-ahead": { every: 360 }, tidy: { every: 1440, charging: true } },
+    });
+  });
+
+  test("refuses a time no phone keeps, and what is not written out", async () => {
+    await expect(listed('{ news: { every: "5m", run } }')).rejects.toThrow('`every` of `news` is written as "15m" or more');
+    await expect(listed("{ news: { every: often, run } }")).rejects.toThrow("`every` of `news`");
+    await expect(listed('{ news: { every: "1h", charging: isBig, run } }')).rejects.toThrow("`charging` of `news`");
+    await expect(listed("{ ...others }")).rejects.toThrow("`...others` is not");
+    await expect(listed("jobs")).rejects.toThrow("`schedule` is written out");
+  });
+});
+
 describe("BackgroundPageBuilder", () => {
   test("puts background.ts into one page, with its handlers beside it", async () => {
     const { build, dir, logs } = await appWith({

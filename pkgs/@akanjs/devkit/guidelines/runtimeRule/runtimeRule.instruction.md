@@ -859,6 +859,9 @@ page in front listens to. One event at a time, 25 seconds, the `signal` of the s
 says there was nothing to do. `fetch`, `storage` and the plugins that need no window work; the build refuses a component
 or a store. Phones drop such pushes at will, so what the app shows is read again when it opens. Call
 `refreshSession` before a signed-in `fetch`, and try a handler with `background.run("push", { data })` in a debug build.
+With `native.background: ["schedule"]`, `schedule: { news: { every: "6h", run } }` runs again and again, never sooner than
+`every` (`"15m"` at least) and on a phone often much later; `charging: true` waits for a charger and gets five minutes. A
+desktop app keeps the time while it runs, with `native.desktop.quitOnLastWindowClosed: false` after its window is closed.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`)

@@ -8,6 +8,8 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
     /// Left of the system's time for the answers, and for putting away what did not get its turn.
     private static let reserve: TimeInterval = 3
     private static let kept = 20
+    /// The system's time for a woken app holds a handler of this many seconds.
+    private static let ordinary: TimeInterval = 25
 
     private final class Item {
         let id = UUID().uuidString
@@ -37,11 +39,15 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
         #endif
     }
 
-    func handles(_ kind: String) -> Bool {
+    private func listed() -> [String: Any] {
         let list = (bundle ?? AkanNativeResources.url("app")).appendingPathComponent("_akan/background.json")
-        guard let data = try? Data(contentsOf: list), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-        return (object["handlers"] as? [String])?.contains(kind) == true
+        guard let data = try? Data(contentsOf: list) else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
     }
+
+    func handles(_ kind: String) -> Bool { (listed()["handlers"] as? [String])?.contains(kind) == true }
+
+    func schedule() -> [String: [String: Any]] { listed()["schedule"] as? [String: [String: Any]] ?? [:] }
 
     func run(_ work: AkanNativeBackgroundWork, _ done: @escaping @MainActor (AkanNativeBackgroundOutcome) -> Void) {
         waiting.append(Item(work, done))
@@ -49,7 +55,7 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
     }
 
     private func open(_ work: AkanNativeBackgroundWork) {
-        if awake == .invalid {
+        if awake == .invalid, work.limit <= Self.ordinary {
             awake = UIApplication.shared.beginBackgroundTask(withName: "akan.background") { MainActor.assumeIsolated { BackgroundRunner.shared.giveUp() } }
         }
         loading = true
@@ -59,7 +65,7 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
 
     private func allow(_ limit: TimeInterval) {
         timer?.invalidate()
-        let time = max(0, min(limit, UIApplication.shared.backgroundTimeRemaining - Self.reserve))
+        let time = limit > Self.ordinary ? limit : max(0, min(limit, UIApplication.shared.backgroundTimeRemaining - Self.reserve))
         deadline = Date(timeIntervalSinceNow: time)
         timer = Timer.scheduledTimer(withTimeInterval: time, repeats: false) { _ in MainActor.assumeIsolated { BackgroundRunner.shared.broken("its time was over") } }
     }
@@ -99,8 +105,7 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
         if UIApplication.shared.backgroundTimeRemaining > 2 * Self.reserve { open(next.work) } else { giveUp() }
     }
 
-    /// The system wants the app to rest now.
-    private func giveUp() {
+    func giveUp() {
         let left = [running].compactMap { $0 } + waiting
         running = nil
         waiting = []

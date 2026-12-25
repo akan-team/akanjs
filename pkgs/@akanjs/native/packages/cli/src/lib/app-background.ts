@@ -6,7 +6,7 @@ export interface AppBackground {
   duties: Readonly<Partial<Record<"ios" | "android", string>>>;
 }
 
-export type AppBackgroundName = "audio" | "transfers";
+export type AppBackgroundName = "audio" | "schedule" | "transfers";
 
 export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> = {
   // The web views play on by themselves where they may; Android's has no media session, and no service to play in.
@@ -19,6 +19,7 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
         "Play Console > App content > Foreground service permissions asks for the media playback service: what it plays, and a video of a user who starts it.",
     },
   },
+  schedule: { plugins: ["background", "schedule"], backgroundModes: [], duties: {} },
   // http: the URL and header rules its native code shares with transfers.
   transfers: {
     plugins: ["http", "transfers"],

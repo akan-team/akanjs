@@ -8,8 +8,16 @@ export interface DesktopBackgroundWork {
 
 export type DesktopBackgroundOutcome = "new" | "none" | "failed";
 
+/** Of one `schedule` handler, as the build read it: minutes. */
+export interface DesktopScheduleEntry {
+  every: number;
+  charging?: boolean;
+}
+
 /** The app's page without a window (background plugin), for the plugins with something to tell when no page listens. */
 export interface DesktopBackground {
+  /** The names of its `schedule` handlers. */
+  readonly schedule: Readonly<Record<string, DesktopScheduleEntry>>;
   handles(kind: string): boolean;
   run(work: DesktopBackgroundWork): Promise<DesktopBackgroundOutcome>;
 }

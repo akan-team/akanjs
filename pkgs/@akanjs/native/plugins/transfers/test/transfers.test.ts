@@ -220,6 +220,7 @@ describe("a download", () => {
     const told: DesktopBackgroundWork[] = [];
     const outcomes: DesktopBackgroundOutcome[] = ["new", "failed"];
     setDesktopBackground({
+      schedule: {},
       handles: (kind) => kind === "transfer",
       run: async (work) => {
         told.push(work);

@@ -152,7 +152,7 @@ export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";
 export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
-export type NativeBackground = "audio" | "transfers";
+export type NativeBackground = "audio" | "schedule" | "transfers";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -296,6 +296,11 @@ export interface AkanNativeDesktopConfig {
    */
   server?: boolean | AkanNativeDesktopServerConfig;
   /**
+   * `false`: closing the last window hides it and the app goes on, with its `schedule` and its server, until it quits.
+   * Give Windows and Linux a tray icon to bring it back with; on macOS a click on the Dock does. Default true.
+   */
+  quitOnLastWindowClosed?: boolean;
+  /**
    * `"reload"`: a window whose page's process ends (a crash, a hang) loads it again every time, waiting
    * longer after each end in a row, and the app relaunches when the webview's browser process ends — for an
    * app nobody attends. `"errorPage"` (default): one reload, then an error page, and a quit for the browser.
@@ -406,7 +411,7 @@ export interface AkanNativeSettings {
    * the sound of an `<audio>` plays on, with the controls of the lock screen that `navigator.mediaSession` fills in.
    * On Android it also lets media play without a tap first, as the next track of a list does (`android.autoplay`).
    * `"transfers"`: downloads and uploads of files with `transfers` (`akanjs/client/native/transfers`), from and to the
-   * servers the page itself may reach (`csp`).
+   * servers the page itself may reach (`csp`). `"schedule"`: the `schedule` handlers of `background.ts`.
    */
   background?: NativeBackground[];
   /** Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`) or a folder, from the app's. */

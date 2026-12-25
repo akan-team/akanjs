@@ -52,11 +52,16 @@ object BackgroundRunner : AkanNativeBackgroundPage {
 
     private fun open(bundle: File?, path: String): InputStream = if (bundle == null) app.assets.open("app/$path") else File(bundle, path).inputStream()
 
+    private fun listed(): JSONObject = runCatching {
+        JSONObject(open(AkanNativeApp.confirmedRoot(), "_akan/background.json").bufferedReader().use { it.readText() })
+    }.getOrDefault(JSONObject())
+
     override fun handles(kind: String): Boolean {
-        val text = runCatching { open(AkanNativeApp.confirmedRoot(), "_akan/background.json").bufferedReader().use { it.readText() } }.getOrNull() ?: return false
-        val handlers = runCatching { JSONObject(text).getJSONArray("handlers") }.getOrNull() ?: return false
+        val handlers = listed().optJSONArray("handlers") ?: return false
         return (0 until handlers.length()).any { handlers.optString(it) == kind }
     }
+
+    override fun schedule(): JSONObject = listed().optJSONObject("schedule") ?: JSONObject()
 
     override fun run(work: AkanNativeBackgroundWork, done: (AkanNativeBackgroundOutcome) -> Unit) {
         waiting.addLast(Item(work, done))
@@ -122,8 +127,7 @@ object BackgroundRunner : AkanNativeBackgroundPage {
         if (page == null) load(next.work)
     }
 
-    /** The system wants the app to rest now. */
-    fun giveUp() {
+    override fun giveUp() {
         val left = listOfNotNull(running) + waiting
         running = null
         waiting.clear()

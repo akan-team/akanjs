@@ -59,7 +59,7 @@ export class BackgroundPageBuilder {
     await Bun.write(path.join(this.outputDir, BackgroundPageBuilder.page), this.#htmlOf(script));
     await Bun.write(
       path.join(this.outputDir, BackgroundPageBuilder.handlers),
-      `${JSON.stringify({ handlers: source.handlers })}\n`,
+      `${JSON.stringify(source.listed)}\n`,
     );
     const kb = Math.round(Buffer.byteLength(script) / 1024);
     this.#app.log(`${BackgroundSource.fileName}: ${source.handlers.join(", ")} in a page of ${kb} KB`);

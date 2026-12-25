@@ -58,6 +58,7 @@ export class NativeConfig {
   static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
     push: ["push", '`native.permissions: ["push"]`'],
     transfer: ["transfers", '`native.background: ["transfers"]`'],
+    schedule: ["schedule", '`native.background: ["schedule"]`'],
   };
   static build({
     appPath,
@@ -316,6 +317,7 @@ export class NativeConfig {
     abs: (relative: string) => string,
   ) {
     return NativeConfig.#compact<NonNullable<AkanNativeConfig["desktop"]>>({
+      quitOnLastWindowClosed: desktop?.quitOnLastWindowClosed,
       recovery: desktop?.recovery,
       screenCapture: desktop?.screenCapture,
       webview2: desktop?.webview2,
