@@ -1,7 +1,8 @@
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 import path from "node:path";
-import { type LoadPlan, type LoadSeen, speedCases } from "./speed/speedCases";
+import { type LoadPlan, type LoadSeen, speedCases, storedCases } from "./speed/speedCases";
+import { type SpeedPair, SpeedRatio } from "./speed/SpeedRatio";
 import { SpeedReport, type SpeedRound } from "./speed/SpeedReport";
 import { type SpeedMode, SpeedServer } from "./speed/SpeedServer";
 
@@ -16,8 +17,10 @@ import { type SpeedMode, SpeedServer } from "./speed/SpeedServer";
  *     --cases=json,page        which of infra/test/speed/speedCases.ts
  *     --rounds=5 --seconds=8   how many counted rounds, and how long a case runs in one
  *     --write=<file>           every round as JSON
+ *     --limit=1.15             of two builds: also what the second costs in times the first
  *
- * It judges nothing: it exits non-zero only when a server fails to start or an answer fails.
+ * It exits non-zero when a server fails to start or an answer fails and, given a limit, when the p50 or the CPU time of
+ * a case is beyond it in the middle round. Without one it judges nothing.
  */
 class SpeedRun {
   static readonly #warmupMs = 500;
@@ -28,6 +31,7 @@ class SpeedRun {
   readonly #rounds: number;
   readonly #seconds: number;
   readonly #write: string | null;
+  readonly #limit: number | null;
 
   constructor(args: string[]) {
     const option = (name: string) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -44,27 +48,29 @@ class SpeedRun {
     this.#rounds = Number(option("rounds") ?? 5);
     this.#seconds = Number(option("seconds") ?? 8);
     this.#write = option("write") ?? null;
+    this.#limit = option("limit") ? Number(option("limit")) : null;
   }
 
   async run() {
     if (!this.#builds.length) throw new Error("Name a build's folder: dist/apps/minimal, or before=<folder>.");
+    if (this.#limit && (this.#builds.length !== 2 || this.#builds.some(({ name }) => !name)))
+      throw new Error("A limit is between two builds, each with a name: before=<folder> after=<folder>.");
     const servers = new Map<string, SpeedServer>();
+    const memoIds = new Map<SpeedServer, string>();
     const rounds: SpeedRound[] = [];
     try {
       for (const { name, folder } of this.#builds)
         for (const mode of this.#servers) {
-          const side = mode === "direct" ? "direct" : `gateway, ${mode} replica${mode === 1 ? "" : "s"}`;
-          servers.set(
-            name ? `${name}: ${side}` : side,
-            await SpeedServer.start(folder, mode, SpeedRun.#cores().servers),
-          );
+          const server = await SpeedServer.start(folder, mode, SpeedRun.#cores().servers);
+          servers.set(SpeedRun.#sideOf(name, mode), server);
+          if (this.#cases.some((suite) => storedCases.has(suite))) memoIds.set(server, await server.fill());
         }
       for (let round = 0; round <= this.#rounds; round += 1) {
         const sides = [...servers];
         if (round && round % 2 === 0) sides.reverse();
         for (const suite of this.#cases)
           for (const [side, server] of sides) {
-            const seen = await this.#measure(suite, server);
+            const seen = await this.#measure(suite, server, memoIds.get(server) ?? "");
             if (round) rounds.push({ suite, side, round, ...seen });
           }
         console.info(`[speed] ${round ? `round ${round} of ${this.#rounds}` : "warm-up round"} is done`);
@@ -76,12 +82,20 @@ class SpeedRun {
     if (rounds.some(({ failed }) => failed)) process.exitCode = 1;
   }
 
-  async #measure(suite: string, server: SpeedServer) {
+  static #serverOf(mode: SpeedMode) {
+    return mode === "direct" ? "direct" : `gateway, ${mode} replica${mode === 1 ? "" : "s"}`;
+  }
+
+  static #sideOf(build: string, mode: SpeedMode) {
+    return build ? `${build}: ${SpeedRun.#serverOf(mode)}` : SpeedRun.#serverOf(mode);
+  }
+
+  async #measure(suite: string, server: SpeedServer, memoId: string) {
     const planOf = speedCases.get(suite);
     if (!planOf) throw new Error(`No case is named ${suite}: ${[...speedCases.keys()].join(", ")}`);
     const before = await server.cpu();
     const seen = await SpeedRun.#load(
-      planOf(server.origin, { warmupMs: SpeedRun.#warmupMs, measureMs: this.#seconds * 1000 }),
+      planOf(server.origin, { warmupMs: SpeedRun.#warmupMs, measureMs: this.#seconds * 1000 }, memoId),
     );
     const after = await server.cpu();
     //? Milliseconds for one answer are seconds for a thousand.
@@ -97,12 +111,28 @@ class SpeedRun {
 
   async #tell(rounds: SpeedRound[]) {
     const head = `${cpus().length} × ${cpus()[0]?.model.trim()}, Bun ${Bun.version}, ${process.platform}. Each cell: the median round (lowest–highest) of ${this.#rounds}.`;
-    const text = `${head}\n\n${SpeedReport.of(rounds)}\n`;
+    const judged = this.#limit ? this.#judge(rounds, this.#limit) : null;
+    const text = `${[judged?.text, head, SpeedReport.of(rounds)].filter(Boolean).join("\n\n")}\n`;
     console.info(text);
     if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, text);
     if (!this.#write) return;
     await mkdir(path.dirname(path.resolve(this.#write)), { recursive: true });
-    await writeFile(this.#write, `${JSON.stringify({ head, rounds }, null, 2)}\n`);
+    await writeFile(this.#write, `${JSON.stringify({ head, ...judged?.kept, rounds }, null, 2)}\n`);
+  }
+
+  #judge(rounds: SpeedRound[], limit: number) {
+    const [before = "", after = ""] = this.#builds.map(({ name }) => name);
+    const pairs = this.#servers.map((mode): SpeedPair => ({
+      server: SpeedRun.#serverOf(mode),
+      before: SpeedRun.#sideOf(before, mode),
+      after: SpeedRun.#sideOf(after, mode),
+    }));
+    const ratios = SpeedRatio.of(rounds, pairs);
+    const beyond = SpeedRatio.beyond(ratios, limit);
+    for (const what of beyond) console.error(`[speed] ${what} what it was at ${before}, beyond ${limit}`);
+    if (beyond.length) process.exitCode = 1;
+    const title = `What ${after} costs, in times ${before}. Each cell: the median round (lowest–highest); beyond ${limit} is in bold and fails.`;
+    return { text: `${title}\n\n${SpeedRatio.table(ratios, limit)}`, kept: { before, after, limit, ratios } };
   }
 
   static async #load(plan: LoadPlan): Promise<LoadSeen> {
