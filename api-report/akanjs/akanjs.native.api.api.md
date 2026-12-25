@@ -606,6 +606,7 @@ export interface UpdateManifest {
         size: number;
     }[];
     server?: boolean;
+    minimumOs?: string;
     target?: string;
     revokeKeys?: string[];
     resetSequence?: boolean;
