@@ -125,7 +125,7 @@ export default background({
   push: async ({ data }) => {
     if (data.kind !== "chat") return false;
     await refreshSession("user", fetch.refreshJwt);
-    await badge.set({ count: await fetch.countUnreadChats() });
+    if (badge.isSupported("set")) await badge.set({ count: await fetch.countUnreadChats() });
   },
   transfer: async (end) => {
     if (end.result === "done") await fetch.markMapSaved(end.id);

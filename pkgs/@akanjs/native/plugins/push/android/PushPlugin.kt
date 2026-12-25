@@ -1,7 +1,9 @@
 package com.akanjs.plugins.push
 
 import android.Manifest
+import android.app.Activity
 import android.app.ActivityManager
+import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -46,6 +48,21 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
     private val events = PushEvents(context)
     private val manager = app.getSystemService(NotificationManager::class.java)
     private val listening = HashSet<String>()
+    private var visible = true // the shell creates plugins while the activity is being resumed
+
+    private val lifecycle = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            visible = true
+            tellKept()
+        }
+
+        override fun onActivityStopped(activity: Activity) { visible = false }
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+        override fun onActivityResumed(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+        override fun onActivityDestroyed(activity: Activity) {}
+    }
 
     /** push.android from the app config (N13), as the build put it into the manifest's meta-data. */
     @Suppress("DEPRECATION") // getApplicationInfo(String, ApplicationInfoFlags) is API 33+
@@ -63,6 +80,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         Router.plugin = WeakReference(this)
         tapOf(context.activity.intent)?.let(Router.pendingActions::add)
         createConfiguredChannel()
+        context.activity.registerActivityLifecycleCallbacks(lifecycle)
     }
 
     /**
@@ -83,6 +101,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
     }
 
     override fun destroy() {
+        context.activity.unregisterActivityLifecycleCallbacks(lifecycle)
         if (Router.plugin?.get() === this) Router.plugin = null
     }
 
@@ -162,12 +181,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
 
     override fun startListening(event: String) {
         listening.add(event)
-        if (event == "received") {
-            for (kept in AkanNativeBackground.page?.takeKept(PUSH).orEmpty()) {
-                val data = kept.optJSONObject("data") ?: JSONObject()
-                events.received(PushMessage(id = text(kept, "id"), title = text(kept, "title"), body = text(kept, "body"), data = data.keys().asSequence().associateWith { data.get(it) }, late = true))
-            }
-        }
+        if (event == "received") tellKept()
         if (event == "action") {
             for (action in Router.pendingActions) events.action(action)
             Router.pendingActions.clear()
@@ -178,6 +192,14 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
 
     override fun stopListening(event: String) {
         listening.remove(event)
+    }
+
+    private fun tellKept() {
+        if (!visible || "received" !in listening) return
+        for (kept in AkanNativeBackground.page?.takeKept(PUSH).orEmpty()) {
+            val data = kept.optJSONObject("data") ?: JSONObject()
+            events.received(PushMessage(id = text(kept, "id"), title = text(kept, "title"), body = text(kept, "body"), data = data.keys().asSequence().associateWith { data.get(it) }, late = true))
+        }
     }
 
     private fun tokenChanged(token: String) {
