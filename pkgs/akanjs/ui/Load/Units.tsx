@@ -5,7 +5,7 @@ import { lowerlize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { usePageTool, useScreenScope } from "akanjs/webkit";
-import { memo, type ReactNode, type RefObject, useMemo, useState } from "react";
+import { memo, type ReactNode, type RefObject, useLayoutEffect, useMemo, useState } from "react";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { More } from "../More";
@@ -43,17 +43,25 @@ interface DefaultProps<L extends { id: string }> {
 const keepAll = () => true;
 const keepOrder = () => 0;
 
+const rowsMaxAgeMs = 60_000;
+
 /**
- * Counts the lists that hold the very rows of the one before. A store that changes a row in place and commits the list
- * says so by nothing else, and then every row is drawn anew.
+ * Counts the changes of a list after which every row is drawn again, not only those whose record is a new one: a store
+ * changed a row in place, or what a row reads by itself, such as the clock, may have moved on.
  */
-const useCommittedInPlace = <L extends { id: string }>(list: DataList<L>): number => {
-  //? A copy: `set` and `delete` change the list a store commits next, which is the one held here.
-  const [seen, setSeen] = useState(() => ({ list, rows: [...list], count: 0 }));
+const useRowsCount = <L extends { id: string }>(list: DataList<L>): number => {
+  const seenNow = () => ({ list, values: list.values, rows: [...list], drawnAt: Date.now() });
+  const [seen, setSeen] = useState(() => ({ ...seenNow(), count: 0 }));
+  //? React does not follow the store for a page it keeps hidden, so what changed there meanwhile is not known.
+  useLayoutEffect(() => () => setSeen((seen) => ({ ...seen, drawnAt: 0 })), []);
   if (seen.list === list) return seen.count;
+  //? The framework's own actions copy a list before they change it. A store that writes `list.set(row).save()` changes
+  //? the one held here, often with the very row it already had.
+  const isHeldChanged = seen.list.values !== seen.values || seen.list.length !== seen.rows.length;
   const isSame = list.length === seen.rows.length && list.every((row, idx) => row === seen.rows[idx]);
-  const count = seen.count + (isSame ? 1 : 0);
-  setSeen({ list, rows: [...list], count });
+  const isAll = isHeldChanged || isSame || Date.now() - seen.drawnAt > rowsMaxAgeMs;
+  const count = seen.count + (isAll ? 1 : 0);
+  setSeen({ ...seenNow(), drawnAt: isAll ? Date.now() : seen.drawnAt, count });
   return count;
 };
 
@@ -92,31 +100,31 @@ const useMoreProps = (
     [total, page, limit, hasMore, reverse, loadMore, setPage],
   );
 
-function Render<RefName extends string, Light extends { id: string }>({
-  containerRef,
-  className,
-  style,
-  init,
-  noDiv,
-  from,
-  to,
-  loading = <Loading.Area />,
-  empty,
-  renderItem,
-  renderList,
-  renderEmpty = noDiv
-    ? () => null
-    : () => (
-        <div className="flex size-full items-center justify-center">
-          <Empty />
-        </div>
-      ),
-  filter = keepAll,
-  sort = keepOrder,
-  reverse,
-  pagination,
-  staleTime,
-}: RenderProps<RefName, Light>) {
+function Render<RefName extends string, Light extends { id: string }>(props: RenderProps<RefName, Light>) {
+  const {
+    containerRef,
+    className,
+    init,
+    noDiv,
+    from,
+    to,
+    loading = <Loading.Area />,
+    empty,
+    renderItem,
+    renderList,
+    renderEmpty = noDiv
+      ? () => null
+      : () => (
+          <div className="flex size-full items-center justify-center">
+            <Empty />
+          </div>
+        ),
+    filter = keepAll,
+    sort = keepOrder,
+    reverse,
+    pagination,
+    staleTime,
+  } = props;
   const { refName, sliceName } = init;
   const modelName = lowerlize(refName);
   const cnst = ConstantRegistry.getDatabase(refName);
@@ -136,7 +144,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   });
 
   const shownList = loaded ? modelList : modelInitList;
-  const committed = useCommittedInPlace(shownList);
+  const count = useRowsCount(shownList);
   const modelDataList = useMemo(() => shownList.filter(filter).sort(sort), [shownList, filter, sort]);
   const orderedList = useMemo(() => (reverse ? [...modelDataList].reverse() : modelDataList), [modelDataList, reverse]);
   const scopePath = useScreenScope({
@@ -192,7 +200,8 @@ function Render<RefName extends string, Light extends { id: string }>({
                   renderItem={renderItem as (item: { id: string }, idx: number) => ReactNode}
                   model={model}
                   idx={idx}
-                  committed={committed}
+                  props={props}
+                  count={count}
                 />
               ))
           : empty !== undefined
@@ -253,16 +262,19 @@ interface RenderItemProps {
   renderItem: (item: { id: string }, idx: number) => ReactNode;
   model: { id: string };
   idx: number;
-  committed: number;
+  props: object;
+  count: number;
 }
 const RenderItem = memo(
   ({ renderItem, model, idx }: RenderItemProps) => renderItem(model, idx),
   (drawn, next) =>
-    drawn.renderItem === next.renderItem &&
+    //? The same object only while the list alone changed: whoever draws the list hands it new ones, and may do so for
+    //? something a row reads by itself, such as the language of the page.
+    drawn.props === next.props &&
     drawn.model === next.model &&
-    drawn.committed === next.committed &&
-    //? Rows loaded above a `reverse` list move every index, which a `renderItem` of one parameter does not read.
-    (drawn.idx === next.idx || next.renderItem.length === 1),
+    drawn.count === next.count &&
+    //? A row that takes its index may look at its neighbours or at the end of the list, which moved.
+    next.renderItem.length === 1,
 );
 
 interface MoreProps {
