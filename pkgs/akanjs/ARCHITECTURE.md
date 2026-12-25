@@ -126,6 +126,7 @@ Declared in [service/ipcTypes.ts](service/ipcTypes.ts).
 | `live.change` | `SolidPubSub` | `AkanApp`, `SolidPubSub` |
 | `live.mark` | `GatewayRooms`, `SolidPubSub` | `AkanApp`, `SolidPubSub` |
 | `ws.revoke` | `SolidPubSub` | `AkanApp`, `SolidPubSub` |
+| `pages.drop` | `SolidPubSub` | `AkanApp`, `SolidPubSub` |
 | `live.models` | `SolidPubSub` | `AkanApp` |
 | `queue.enqueued` | `SolidQueue` | `AkanApp` |
 | `queue.wake` | `AkanApp` | `SolidQueue` |
