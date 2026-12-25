@@ -665,7 +665,6 @@ pkgs/akanjs/server/nativeSecret.test.ts
 pkgs/akanjs/server/ops/ageMlKem768X25519.ts
   casts 1
 pkgs/akanjs/server/otlp/otlpBatcher.test.ts
-  waits 1 -- held when the count came in
   clocks 2 -- held when the count came in
 pkgs/akanjs/server/otlp/otlpExporter.test.ts
   waits 1 -- held when the count came in
