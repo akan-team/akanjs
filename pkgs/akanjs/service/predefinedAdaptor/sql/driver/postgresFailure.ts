@@ -47,6 +47,8 @@ export class PostgresFailure {
   static readonly #lockTimeout = "55P03";
   //* deadlock_detected.
   static readonly #deadlock = "40P01";
+  //* query_canceled.
+  static readonly #canceled = "57014";
 
   //* unique_violation. Security: its `detail` quotes the value.
   static readonly #duplicate = "23505";
@@ -103,6 +105,10 @@ export class PostgresFailure {
   static unwritable(cause: unknown) {
     const text = "The database saves nothing at the moment, so nothing was written";
     return new DatabaseUnavailableError("databaseUnwritable", text, { cause, seconds: 5 });
+  }
+
+  static isCanceled(error: unknown) {
+    return PostgresFailure.#codeOf(error) === PostgresFailure.#canceled;
   }
 
   /** It came from Postgres, not from the way there. */

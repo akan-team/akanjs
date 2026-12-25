@@ -2,10 +2,9 @@
 "akanjs": patch
 ---
 
-An `untilAnswered` read goes on over a line that only loses its packets. No request fails on such a line, so each try ran
-out of time like one sent to a slow server, and after two or three minutes the read gave up a server it had never
-reached. A try that hears nothing is now followed by one small request to `/_akan/app/health`: only when that is
-answered does the try count as one of the three late ones.
+An `untilAnswered` read goes on over a line that only loses its packets. No request fails on such a line, so a try runs
+out of time like one sent to a slow server. A try that hears nothing is therefore followed by one small request to
+`/_akan/app/health`: only when that is answered does the try count as one of the three late ones.
 
 A store action called with `untilAnswered: true` shows no error message when it fails, since nobody asked for it; the
 failure is logged, and the action rejects as before. `Load.Units` reading a stale list again, or taking its list back

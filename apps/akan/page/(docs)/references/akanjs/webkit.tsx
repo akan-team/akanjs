@@ -478,7 +478,6 @@ export default page()
       {
         key: "restoreKey",
         type: "string",
-        default: "-",
         desc: l.trans({
           en: "Names this camera for `restored`. Without it nothing is kept.",
           ko: "`restored`가 찾을 이 카메라의 이름입니다. 없으면 남기지 않습니다.",

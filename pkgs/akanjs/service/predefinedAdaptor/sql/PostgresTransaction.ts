@@ -13,8 +13,6 @@ export type PostgresSend = (text: string, params?: string[]) => Promise<Record<s
 export class PostgresTransaction {
   static readonly #begin = StatementProbe.fixed("BEGIN");
   static readonly #commit = StatementProbe.fixed("COMMIT");
-  static readonly #lockRetryMs = { least: 50, most: 250 };
-  static readonly #deadlocksAtMost = 5;
 
   static async run<T>(
     pool: PostgresPool,
@@ -82,69 +80,8 @@ export class PostgresTransaction {
     return await new Promise<never>(() => undefined);
   }
 
-  /** Runs `work` on one connection while no other process runs work under any of `keys`; again after a deadlock. */
-  static async underLock(pool: PostgresPool, keys: string[], work: (send: PostgresSend) => Promise<void>) {
-    const locks = keys.map((key) => `hashtext(current_schema() || '${key.replaceAll("'", "''")}')`);
-    const holder = pool.pooled ? pool.lone() : null;
-    const { least, most } = PostgresTransaction.#lockRetryMs;
-    try {
-      //? Asked for again rather than waited for: a statement that waits keeps its snapshot, and the holder's
-      //? `CREATE INDEX CONCURRENTLY` waits for that. Postgres ends one of the two as a deadlock, or neither when a
-      //? pooled transaction holds the lock, which waits for nothing Postgres knows of.
-      for (let wait = least, deadlocks = 0; ; wait = Math.min(wait * 2, most)) {
-        try {
-          const held = holder
-            ? await PostgresTransaction.#besideLock(pool, holder, locks, work)
-            : await PostgresTransaction.#withLock(pool, locks, work);
-          if (held) return;
-        } catch (error) {
-          //? A server of 4.0.0 does wait inside Postgres, and gets the lock now that this one has let it go.
-          if (!PostgresFailure.isDeadlock(error) || ++deadlocks === PostgresTransaction.#deadlocksAtMost) throw error;
-        }
-        await Bun.sleep(wait);
-      }
-    } finally {
-      await holder?.end();
-    }
-  }
-
-  static #taking(locks: string[], take: string) {
-    return `SELECT ${locks.map((lock) => `${take}(${lock})`).join(" AND ")} AS "held"`;
-  }
-
-  /** False, with nothing done, when another holds one of the locks. */
-  static async #withLock(pool: PostgresPool, locks: string[], work: (send: PostgresSend) => Promise<void>) {
-    return await PostgresTransaction.#onOne(pool, async (send, isCut) => {
-      try {
-        const [answer] = await send(PostgresTransaction.#taking(locks, "pg_try_advisory_lock"));
-        if (!answer?.held) return false;
-        await work(send);
-        return true;
-      } finally {
-        if (!isCut()) await send(`SELECT pg_advisory_unlock_all()`);
-      }
-    });
-  }
-
-  //? A pooler gives each statement any connection to Postgres, so a session's lock would stay on one nobody has. A
-  //? transaction keeps its own. Sent without parameters, as one with them keeps its snapshot until the next statement
-  //? and `CREATE INDEX CONCURRENTLY` waits for it.
-  static async #besideLock(
-    pool: PostgresPool,
-    holder: PostgresPool,
-    locks: string[],
-    work: (send: PostgresSend) => Promise<void>,
-  ) {
-    return await PostgresTransaction.run(holder, { afterCommit: [] }, async (transaction) => {
-      const [answer] = await transaction.unsafe(PostgresTransaction.#taking(locks, "pg_try_advisory_xact_lock"));
-      if (!answer?.held) return false;
-      await PostgresTransaction.#onOne(pool, work);
-      return true;
-    });
-  }
-
   /** A connection that ends takes its session's locks with it and is not given back. */
-  static async #onOne<T>(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<T>) {
+  static async onOne<T>(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<T>) {
     const reserving: PostgresWork<T> = async (sql, taken, line) => {
       //? postgres.js never settles a reservation that has to open the connection when `fetch_types` is off.
       await sql.unsafe("SELECT 1");

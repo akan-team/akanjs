@@ -263,21 +263,27 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
       ["a part of a text", { note: q.contains("1") }, true],
       ["a value few rows leave out", { note: q.ne("n2") }, true],
       ["either of two, one of them without an index", q.any({ owner: "u7" }, { note: "n1" }), true],
+      ["a field few rows leave out", q.missing("nextAt"), true],
+      ["a field most rows have", { nextAt: q.ne(null) }, true],
+      ["either of two, both with an index, that few rows meet", q.any({ owner: "u7" }, { phase: "stuck" }), false],
       ["a condition only older rows meet", { note: q.contains("n"), code: q.contains("c1") }, false],
       ["a condition no row meets", { note: "none" }, false],
     ];
-    test.each(unserved)("%s, answered by no index, is looked for along the sort", async (_, query, isSoon) => {
-      const page = { sort: latest, limit: 20 };
-      const sent = await sentQueries(driver, async () => await store.find(query, page));
-      if (kind === "sqlite") return expect(sent).toHaveLength(1);
-      expect(sent).toHaveLength(2);
-      //? Led by `removedAt` the planner may walk the index of the sort, and does on a table that is not this small.
-      expect(sent[1].sql.includes(`ORDER BY "removedAt"`)).toBe(isSoon);
-      for (const skip of [0, 20, 120, 400])
-        expect(await store.findIds(query, { ...page, skip })).toEqual(
-          await unraced(async () => await store.findIds(query, { ...page, skip })),
-        );
-    });
+    test.each(unserved)(
+      "%s, not known to be answered by an index, is looked for along the sort",
+      async (_, query, isSoon) => {
+        const page = { sort: latest, limit: 20 };
+        const sent = await sentQueries(driver, async () => await store.find(query, page));
+        if (kind === "sqlite") return expect(sent).toHaveLength(1);
+        expect(sent).toHaveLength(2);
+        //? Led by `removedAt` the planner may walk the index of the sort, and does on a table that is not this small.
+        expect(sent[1].sql.includes(`ORDER BY "removedAt"`)).toBe(isSoon);
+        for (const skip of [0, 20, 120, 400])
+          expect(await store.findIds(query, { ...page, skip })).toEqual(
+            await unraced(async () => await store.findIds(query, { ...page, skip })),
+          );
+      },
+    );
 
     if (kind === "postgres") {
       test("a page of a range most rows meet reads the index of its sort, and one of few is found and sorted", async () => {

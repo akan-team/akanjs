@@ -48,15 +48,15 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
     const { dir, remove } = await ConformanceEnv.tempDir("akan-job-at-stop-process");
     cleanups.push(remove);
     const log = path.join(dir, "log");
+    const textOf = async (file: string) =>
+      await Bun.file(file)
+        .text()
+        .catch(() => "");
     return {
       dir,
       env: { ...publicEnv, ...storageIn(dir), JOB_AT_STOP_LOG: log },
-      said: async () => {
-        const text = await Bun.file(log)
-          .text()
-          .catch(() => "");
-        return text.split("\n").filter(Boolean);
-      },
+      said: async () => (await textOf(log)).split("\n").filter(Boolean),
+      wayOut: async () => await textOf(`${log}.way-out`),
       job: () => {
         const db = new Database(path.join(dir, "solid.db"), { readonly: true });
         try {
@@ -171,7 +171,7 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
   );
 
   const replica = async (ownMs: string) => {
-    const { dir, env, said, job } = await place();
+    const { dir, env, said, wayOut, job } = await place();
     const ready = Promise.withResolvers<void>();
     const socketPath = path.join(dir, "replica.sock");
     const proc = run(
@@ -183,40 +183,40 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
     );
     await ready.promise;
     await until(async () => (await said()).includes("run 1"));
-    const left = async () => {
+    const expectLeftByItself = async () => {
       await proc.exited;
-      return { said: await said(), job: job(), code: proc.exitCode, signal: proc.signalCode };
+      const left = { said: await said(), job: job(), code: proc.exitCode, signal: proc.signalCode };
+      expect(left, await wayOut()).toEqual({ ...ended, code: 0, signal: null });
     };
-    return { proc, left, job, socketPath };
+    return { proc, expectLeftByItself, job, socketPath };
   };
-  const leftByItself = { ...ended, code: 0, signal: null };
 
   test("told ahead of the stop, while it goes on answering", async () => {
-    const { proc, left, job, socketPath } = await replica("30000");
+    const { proc, expectLeftByItself, job, socketPath } = await replica("30000");
     proc.send({ type: "leaving", killAt: Date.now() + 1_000 } satisfies AkanIpcMessage);
     await until(() => (job() as { status: string }).status === "pending", 3_000);
     const answered = await fetch("http://replica/api/crossItem/crossHostRoleOrNone", { unix: socketPath });
     expect(await answered.json()).toBe("none");
     proc.send({ type: "shutdown", killAt: Date.now() + 1_000 } satisfies AkanIpcMessage);
-    expect(await left()).toEqual(leftByItself);
+    await expectLeftByItself();
   }, 60_000);
 
   test("told all at once and twice, the second time with less time", async () => {
-    const { proc, left } = await replica("30000");
+    const { proc, expectLeftByItself } = await replica("30000");
     const since = performance.now();
     for (const ms of [20_000, 1_000])
       for (const type of ["leaving", "shutdown"] as const)
         proc.send({ type, killAt: Date.now() + ms } satisfies AkanIpcMessage);
-    expect(await left()).toEqual(leftByItself);
+    await expectLeftByItself();
     expect(performance.now() - since).toBeLessThan(2_000);
   }, 60_000);
 
   test("by a parent that names no time, within its own timeout", async () => {
-    const { proc, left, job } = await replica("1600");
+    const { proc, expectLeftByItself, job } = await replica("1600");
     proc.send({ type: "leaving" } satisfies AkanIpcMessage);
     await Bun.sleep(900);
     expect(job()).toEqual({ status: "running", attempts: 1 });
     proc.send({ type: "shutdown", signal: "SIGTERM" } satisfies AkanIpcMessage);
-    expect(await left()).toEqual(leftByItself);
+    await expectLeftByItself();
   }, 60_000);
 });
