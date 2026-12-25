@@ -9,9 +9,8 @@ A route parameter reads the same in every app, and four small clients no longer 
   apps alike. A parameter is now decoded once wherever the page was opened from, so a value with `%`, `/` or `+` in it
   arrives as it was written. A page that decodes its parameter itself should stop.
 - An address whose escapes are no text, such as `/user/%E0%A4%A`, is a page that does not exist: 404 from the server, the
-  not-found page in a CSR app. The server answered 500, logged an error and reported it, so any scanner could fill an
-  error log. A `%` that starts no escape is a percent sign, as in a query, so a link written `/tag/50% off` opens on the
-  server too.
+  not-found page in a CSR app. The server answered 500 and logged an error. A `%` that starts no escape is a percent
+  sign, as in a query, so a link written `/tag/50% off` opens on the server too.
 - `getAccount()` reads a token it cannot decode as signed out. A damaged session cookie, or an opaque bearer token of a
   monitor, failed the page with a 500. The token box of `Signal.Doc` stays open while a token is typed into it.
 - `RestClient` ends a request at the caller's `signal`, beside its `timeout`, and sends a `Uint8Array`, a `Buffer`, a

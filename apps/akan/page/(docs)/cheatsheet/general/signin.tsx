@@ -87,10 +87,10 @@ export default page()
 
     const installNotes: Note[] = [
       {
-        lead: l.trans({ en: "Commit your own work first.", ko: "하던 작업을 먼저 커밋하세요." }),
+        lead: l.trans({ en: "The copy is yours to edit.", ko: "가져온 코드는 고쳐 써도 됩니다." }),
         body: l.trans({
-          en: "`install-library` commits everything in the working tree along with the library.",
-          ko: "`install-library`는 작업 트리에 있는 것을 모두 라이브러리와 함께 커밋합니다.",
+          en: "Commit your edits, and `akan update-library shared` keeps them when it brings a newer release in.",
+          ko: "수정을 커밋해 두면 `akan update-library shared`가 새 릴리스를 가져올 때 그대로 지켜 줍니다.",
         }),
       },
       {

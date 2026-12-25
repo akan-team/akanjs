@@ -617,7 +617,19 @@ const typedWorkspace = await createWorkspace(
     `export default akan.compose(akan.base, akan.typeAware, { rules: { "akan/no-throw-raw-error": "off" } });`,
     "",
   ].join("\n"),
-  sources,
+  {
+    ...sources,
+    "libs/kit/bunTest.d.ts": `declare module "bun:test" {
+  export const mock: { module(id: string, factory: () => unknown): void | Promise<void> };
+}
+`,
+    "libs/kit/common/settle.test.ts": `import { mock } from "bun:test";
+
+mock.module("node:os", () => ({}));
+const settle = async () => 1;
+settle();
+`,
+  },
 );
 
 const workspaceScopeTable = { ...workspaceScopesOf, ...templateScopesOf };
@@ -707,6 +719,10 @@ describe("akan lint preset", () => {
     expect(typed.exitCode).toBe(1);
     expect(typed.reported).toEqual({
       "libs/kit/common/settle.ts": ["4 typescript/no-floating-promises warn", "8 typescript/no-misused-promises error"],
+    });
+    const mocked = await lintFiles(typedWorkspace, ["--type-aware", "libs/kit/common/settle.test.ts"]);
+    expect(mocked.reported).toEqual({
+      "libs/kit/common/settle.test.ts": ["5 typescript/no-floating-promises warn"],
     });
   }, 60_000);
 });
