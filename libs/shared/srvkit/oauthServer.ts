@@ -25,7 +25,8 @@ export interface OAuthOptions {
   enabled?: boolean;
   /** Public origin of this server when the derived one is wrong — a tunnel in front of a laptop, an edge that renames the host. */
   issuer?: string;
-  /** The MCP endpoint's canonical URL and every token's `aud`; set it when the app moved `mcp.path` off `/mcp`. */
+  /** The MCP endpoint's canonical URL and every token's `aud`; set it when the app moved `mcp.path` off `/mcp`.
+   * Apps connected before a change stay connected: their next refresh is for the new one. */
   resource?: string;
   /** Route of the consent page, basePath included when the app has one: `/office/oauth/consent`. */
   consentPath?: string;
@@ -108,7 +109,7 @@ export const resolveOAuthIssuer = async (option: ResolvedOAuthOptions, req?: Req
 };
 
 export const issuerForOAuthResource = (option: ResolvedOAuthOptions, resource: string): string => {
-  if (!option.resolveIssuer) return option.issuer;
+  if (!option.resolveIssuer || OAuthAuthorize.sameResource(resource, option.resource)) return option.issuer;
   try {
     return new URL(resource).origin;
   } catch {

@@ -594,13 +594,16 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     const refreshes = client.grantTypes.includes("refresh_token");
     const expiresAt = refreshes ? refreshTokenExpiresAt : this.accessExpiry().toDate();
     const model = subject.type === "user" ? this.userService.userModel : this.adminService.adminModel;
+    //? The main resource goes unnamed, so a connected app follows the option when it changes; another one is what the
+    //? person agreed to, and falls back to nothing wider.
+    const isMain = OAuthAuthorize.sameResource(resource, this.oauthOption.resource);
     const session = await model.createRefreshSession(
       subject.id,
       refreshTokenHash,
       expiresAt,
       userAgent,
       client.clientId,
-      { resource },
+      isMain ? {} : { resource },
     );
     return await this.mint(client, subject, identity, session.id, refreshes ? refreshToken : undefined, resource);
   }

@@ -11,7 +11,8 @@ In `libs/shared`:
   block that was changed since is refused, and its words stay to read.
 - A press on a mention with the command or control key opens a new tab in read-only content.
 - Sign-in says what went wrong beside the button that was pressed, instead of in a toast that is gone. `SignStep`,
-  `SignProblemNote` and `SignButton` do the same in screens of your own.
+  `SignProblemNote` and `SignButton` do the same in screens of your own. A screen without the note goes on saying it in a
+  toast.
 - `pushLog` keeps a row for each push a person was sent, for 30 days, so somebody who muted pushes can read them. A push
   passes `isRecorded: false` to leave none.
 - A device whose pushes were turned off stays off until they are turned on again, and one that signs in later is
@@ -44,6 +45,8 @@ What to change in an app that uses these names:
   gone.
 - `EmailApiOptions` may hold keys of Amazon SES. Code that reads its `auth` or `address` takes `SmtpMailerOptions`.
 - `RestrictInfo.until` may be empty. Ask `RestrictInfo.isOver` instead of comparing the date.
+- `restrictUser` without an end lasts until it is lifted, where it lasted a year. Set none while a 4.0.0 server still runs:
+  that server lifts it when the person signs in.
 - `User.Util.VerifyPhoneInPrepareUser` takes the prop `phone`, and `refreshBeforeMs` comes from `@libs/shared/common`.
 - `useYjsRelay().providerFactory` is `null` until the document is joined.
 - `SsoMainButton` and `SsoSubButton` submit the form they stand in, so give each a form of its own.
