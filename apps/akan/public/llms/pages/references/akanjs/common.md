@@ -166,7 +166,7 @@ Result
 
 **Why 10 and 13.** One more digit typed after `010-123-4567` makes 13 characters, which re-splits it as `010-1234-5678`.
 
-**Seoul's `02` numbers keep the dashes they are typed with.** Without any, `formatPhone("0212345678")` gives `021-234-5678`.
+**Seoul's `02` and the relay numbers of `050x` are the exception.** They split after the area code: `formatPhone("0212345678")` gives `02-1234-5678`, and `0507` numbers end as `0507-1234-5678`.
 
 In a form, bind `Field.Phone`. It formats while the user types and shows an error for an invalid number:
 

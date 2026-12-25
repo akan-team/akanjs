@@ -490,7 +490,7 @@ const DefaultNumber = ({
       onPressEscape?.(e);
     } else if (bounded === null) setIsLeft(true);
     else {
-      keep(textOf(bounded));
+      settle();
       onPressEnter?.(bounded, e);
     }
   };

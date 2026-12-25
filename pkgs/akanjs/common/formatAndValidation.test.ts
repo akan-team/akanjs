@@ -34,17 +34,6 @@ describe("format and validation helpers", () => {
     expect(formatPhone("")).toBe("");
   });
 
-  test("a 02 or 050x number ends in its own groups, typed with dashes or without, and gives up a dash", () => {
-    const typed = (keys: string) => [...keys].reduce((text, key) => formatPhone(`${text}${key}`), "");
-    for (const phone of ["02-123-4567", "02-1234-5678", "0505-123-4567", "0507-1234-5678"]) {
-      const digits = phone.replaceAll("-", "");
-      for (const written of [typed(phone), typed(digits), formatPhone(phone), formatPhone(digits)])
-        expect([written, isPhoneNumber(written)]).toEqual([phone, true]);
-      for (const oneDashDeleted of [phone.replace("-", ""), phone.replace(/-(?=\d+$)/, "")])
-        expect(formatPhone(oneDashDeleted)).toBe(oneDashDeleted);
-    }
-  });
-
   test("validates email and phone strings", () => {
     expect(isEmail("user@example.com")).toBe(true);
     expect(isEmail("user.name@example.co.kr")).toBe(true);
@@ -86,6 +75,17 @@ describe("format and validation helpers", () => {
     for (const text of [...none, "010-12345678", "010-1234-567"])
       expect([text, isPhoneNumber(text)]).toEqual([text, false]);
     expect(isPhoneNumber(undefined)).toBe(false);
+  });
+
+  test("a 02 or 050x number ends in its own groups, typed with dashes or without, and gives up a dash", () => {
+    const typed = (keys: string) => [...keys].reduce((text, key) => formatPhone(`${text}${key}`), "");
+    for (const phone of ["02-123-4567", "02-1234-5678", "0505-123-4567", "0507-1234-5678"]) {
+      const digits = phone.replaceAll("-", "");
+      for (const written of [typed(phone), typed(digits), formatPhone(phone), formatPhone(digits)])
+        expect([written, isPhoneNumber(written)]).toEqual([phone, true]);
+      for (const oneDashDeleted of [phone.replace("-", ""), phone.replace(/-(?=\d+$)/, "")])
+        expect(formatPhone(oneDashDeleted)).toBe(oneDashDeleted);
+    }
   });
 
   test("validates dates from strings and Date instances", () => {
