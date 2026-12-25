@@ -887,6 +887,18 @@ describe("RscWorker route head", () => {
     });
   }, 20_000);
 
+  test("a transition by width takes the kept layouts only where the back button turns into a cross at some width", async () => {
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
+      const from = (name: string) => stateOf(name, `http://localhost/en/${name}`);
+      const sliding = await render("http://localhost/en/sliding", from("safe"));
+      expect(sliding.trace).toMatchObject({ partial: "patch", patchHeadSafe: true });
+      const rising = await render("http://localhost/en/rising", from("sliding"));
+      expect(rising.trace).toMatchObject({ partial: "full", partialReason: "page-state-changed" });
+      const faded = await render("http://localhost/en/faded", from("rising"));
+      expect(faded.trace).toMatchObject({ partial: "full", partialReason: "page-state-changed" });
+    });
+  }, 20_000);
+
   test("never keeps one route group's layout around another group's page at the same URL prefix", async () => {
     await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
       const sameGroup = await render(

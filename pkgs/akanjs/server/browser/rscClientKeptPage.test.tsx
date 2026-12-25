@@ -23,10 +23,16 @@ import * as outletModule from "./rscSegmentOutlet";
 const origin = "http://localhost";
 const clientId = "kept-page/client";
 const mounts: string[] = [];
-const Mounted = ({ name, shows, children }: { name: string; shows?: string; children?: ReactNode }) => {
+interface MountedProps {
+  name: string;
+  shows?: string;
+  draw?: number;
+  children?: ReactNode;
+}
+const Mounted = ({ name, shows, draw, children }: MountedProps) => {
   useEffect(() => void mounts.push(name), [name]);
   return (
-    <div data-name={name} data-shows={shows}>
+    <div data-name={name} data-shows={shows} data-draw={draw}>
       {children}
     </div>
   );
@@ -77,6 +83,7 @@ const answerOf = async (href: string, headers?: HeadersInit) => {
   return response;
 };
 const showsOf = (name: string) => document.querySelector(`[data-name="${name}"]`)?.getAttribute("data-shows");
+const workDraw = () => Number(document.querySelector(`[data-name="work"]`)?.getAttribute("data-draw"));
 const until = async (isDone: () => boolean, what: string) => {
   const deadline = Date.now() + 15_000;
   while (!isDone()) {
@@ -95,7 +102,7 @@ const go = async (href: string, { lines, work }: { lines: string; work: string }
 };
 const firstHtml = [
   `<!--$--><div data-name="root">`,
-  `<!--$--><div data-name="work" data-shows="shut">`,
+  `<!--$--><div data-name="work" data-shows="shut" data-draw="1">`,
   `<!--$--><div data-name="room" data-shows="a -"><div data-name="lines" data-shows="lines of a -"></div></div><!--/$-->`,
   `</div><!--/$-->`,
   `</div><!--/$-->`,
@@ -161,5 +168,14 @@ describe("a page drawn alone and the same page drawn whole", () => {
     expect(mounts).toEqual([]);
     expect(await go("/en/room/a?file=2", { lines: "a 2", work: "shut" })).toBe("whole");
     expect(mounts).toEqual([]);
+  }, 30_000);
+
+  test("are one place whatever the first word of the address: the layouts they share are kept", async () => {
+    mounts.length = 0;
+    const draw = workDraw();
+    expect(await go("/en/hall", { lines: "the hall", work: "shut" })).toBe("patch");
+    expect(await go("/en/room/b", { lines: "b -", work: "shut" })).toBe("patch");
+    expect(mounts.filter((name) => name === "work" || name === "root")).toEqual([]);
+    expect(workDraw()).toBe(draw);
   }, 30_000);
 });

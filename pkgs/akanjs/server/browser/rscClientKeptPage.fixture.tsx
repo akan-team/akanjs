@@ -12,13 +12,15 @@ const clientReference = <Props,>(name: string) =>
     "kept-page/client",
     name,
   );
-const Mounted = clientReference<{ name: string; shows?: string; children?: ReactNode }>("Mounted");
+const Mounted = clientReference<{ name: string; shows?: string; draw?: number; children?: ReactNode }>("Mounted");
 const LevelBoundary = clientReference<{ children?: ReactNode }>("RouteLevelBoundary");
 
 const Late = async ({ name, shows }: { name: string; shows: string }) => {
   await Bun.sleep(5);
   return <Mounted name={name} shows={shows} />;
 };
+
+let workDraws = 0;
 
 export const pages: PagesContext = {
   "./__root_layout.tsx": async () => ({
@@ -33,7 +35,7 @@ export const pages: PagesContext = {
     layout()
       .search("window", String)
       .render(({ children, window }) => (
-        <Mounted name="work" shows={window ?? "shut"}>
+        <Mounted name="work" shows={window ?? "shut"} draw={++workDraws}>
           {children}
         </Mounted>
       )),
@@ -53,5 +55,11 @@ export const pages: PagesContext = {
           </Mounted>
         );
       }),
+  }),
+  "./(work)/hall.tsx": async () => ({
+    default: page()
+      .config({ rscPatchHeadSafe: true, gesture: true, transition: "stack" })
+      .head(() => <title>hall</title>)
+      .render(() => <Late name="lines" shows="lines of the hall" />),
   }),
 };
