@@ -6820,7 +6820,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 204 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 205 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 
