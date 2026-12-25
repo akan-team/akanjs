@@ -384,6 +384,90 @@ const describeDriver = (kind: SqlDriverKind) => {
       });
     });
 
+    describe("changed alone", () => {
+      type Changed = { id: string; title: string; score: number; set: (patch: object) => Changed };
+      const change = async (on: SqlDocumentStore, id: string, make: (doc: Changed) => unknown) =>
+        await on.change(id, make as (doc: object) => unknown);
+
+      test("every one of many that raise a count at once is counted, and none is asked for twice", async () => {
+        const { id } = await store.create({ title: "Draft", score: 0 });
+        let asked = 0;
+        const raise = (doc: Changed) => {
+          asked += 1;
+          return doc.set({ score: doc.score + 1 });
+        };
+        await Promise.all(
+          Array.from({ length: 30 }, async (_, idx) => await change(idx % 2 ? other : store, id, raise)),
+        );
+        expect([(await storedOf(id)).score, asked]).toEqual([30, 30]);
+      });
+
+      test("of two that check one field and change another the later meets what the first left, its hooks unrun", async () => {
+        const saved: string[] = [];
+        schema.pre("save", function (this: { title: string }) {
+          saved.push(this.title);
+        });
+        const { id } = await store.create({ title: "Draft", tags: ["a"] });
+        const place = async () => await change(store, id, (doc) => doc.set({ title: "Placed" }));
+        const add = async () =>
+          await change(store, id, (doc) => {
+            if (doc.title !== "Draft") throw new Error("not a draft");
+            return doc.set({ tags: ["a", "b"] });
+          });
+        const [placed, added] = await Promise.allSettled([place(), add()]);
+        expect([placed.status, added.status]).toEqual(["fulfilled", "rejected"]);
+        expect((added as PromiseRejectedResult).reason).toMatchObject({ message: "not a draft" });
+        expect(await storedOf(id)).toMatchObject({ title: "Placed", tags: ["a"] });
+        expect(saved).toEqual(["Draft", "Placed"]);
+      });
+
+      test("another write to the row waits for it and is not undone", async () => {
+        const { id } = await store.create({ title: "Draft", score: 1 });
+        let isDone = false;
+        let writing: Promise<unknown> | undefined;
+        schema.pre("save", async () => {
+          writing = other.updateOneByQuery({ id }, { score: 9 }).then(() => (isDone = true));
+          await Bun.sleep(40);
+          expect(isDone).toBe(false);
+        });
+        const changed = await change(store, id, (doc) => doc.set({ title: "Published", score: 2 }));
+        expect(changed).toMatchObject({ title: "Published", score: 2 });
+        await writing;
+        expect(await storedOf(id)).toMatchObject({ title: "Published", score: 9 });
+      });
+
+      test("transactions that take from one row and add to another all land, and one that fails leaves nothing", async () => {
+        const [from, to] = [await store.create({ title: "From", score: 10 }), await store.create({ title: "To" })];
+        const move = async (on: SqlDriver, rows: SqlDocumentStore, amount: number) =>
+          await on.database.transaction(async () => {
+            await change(rows, to.id, (doc) => doc.set({ score: doc.score + amount }));
+            await change(rows, from.id, (doc) => {
+              if (doc.score < amount) throw new Error("too little");
+              return doc.set({ score: doc.score - amount });
+            });
+          });
+        const moves = [
+          move(driver, store, 3),
+          move(elsewhere, other, 4),
+          move(driver, store, 20),
+          move(elsewhere, other, 1),
+        ];
+        const settled = await Promise.allSettled(moves);
+        expect(settled.map(({ status }) => status)).toEqual(["fulfilled", "fulfilled", "rejected", "fulfilled"]);
+        expect([(await storedOf(from.id)).score, (await storedOf(to.id)).score]).toEqual([2, 8]);
+      });
+
+      test("one that awaits, forgets to return the document or finds none writes nothing", async () => {
+        const { id } = await store.create({ title: "Draft" });
+        const awaiting = async (doc: Changed) => await Promise.resolve(doc.set({ title: "Late" }));
+        await expect(change(store, id, awaiting)).rejects.toThrow("returns the document it was given");
+        await expect(change(store, id, (doc) => void doc.set({ title: "Lost" }))).rejects.toThrow("at once");
+        expect((await storedOf(id)).title).toBe("Draft");
+        await store.remove(id);
+        await expect(change(store, id, (doc) => doc)).rejects.toThrow(NoDocumentError);
+      });
+    });
+
     test("upserts by one filter at the same moment store one row, and each of them counts", async () => {
       const hits: unknown[] = [];
       schema.post("create", function (this: { title: string }) {

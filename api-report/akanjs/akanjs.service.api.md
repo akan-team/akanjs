@@ -947,6 +947,7 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     __create: (data: _DataInputOfDoc) => Promise<Doc>;
     __createMany: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
     __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
+    __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
     __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
@@ -990,6 +991,8 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     [K in `create${_CapitalizedRefName}Many`]: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
 } & {
     [K in `update${_CapitalizedRefName}`]: (id: string, data: Partial<Doc>) => Promise<Doc>;
+} & {
+    [K in `change${_CapitalizedRefName}`]: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
 } & {
     [K in `remove${_CapitalizedRefName}`]: (id: string) => Promise<Doc>;
 } & DatabaseQueryMethods<_Query, _Sort, Obj, Doc, Insight, _FindQueryOption, _ListQueryOption, _QueryOfDoc> & MixedLibServiceMethods<_MixedLibSrv, Doc, _DocObjectOfDoc>;
@@ -1039,6 +1042,7 @@ export interface DocumentStore {
         id: string;
     }, options?: UpsertByIdOptions): Promise<any>;
     update(id: string, patch: DocumentRecord): Promise<any>;
+    change?(id: string, change: (doc: any) => unknown): Promise<any>;
     remove(id: string): Promise<any>;
     updateOneByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentUpdateOptions): Promise<{
         acknowledged: boolean;
@@ -1918,7 +1922,7 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
     with<SrvModules extends ServiceModel[]>(...srvs: SrvModules): ServiceModel<Srv, CnstModel, DbModel, SrvMap & MergeAllKeyOfObjects<SrvModules, "srvMap">>;
     static listDocuments(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption): Promise<any>;
     static getDefaultDbServiceMethods(className: string): {
-        [x: string]: ((this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any) | typeof ServiceModel.listDocuments;
+        [x: string]: ((this: DatabaseService, id: string, change: (doc: Doc) => Doc) => Promise<Doc>) | ((this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any) | typeof ServiceModel.listDocuments;
         __get(this: DatabaseService, id: string): Promise<any>;
         __load(this: DatabaseService, id?: string): Promise<any>;
         __loadMany(this: DatabaseService, ids: string[]): Promise<any>;
@@ -1941,6 +1945,7 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
         listenPost(this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>): any;
         __create(this: DatabaseService, data: DataInputOf): Promise<any>;
         __update(this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption): Promise<any>;
+        __change(this: DatabaseService, id: string, change: (doc: Doc) => Doc): Promise<Doc>;
         __remove(this: DatabaseService, id: string): Promise<Doc>;
     };
     static getFilterServiceMethods(queryKey: string, filterInfo: FilterInfo): {
@@ -2091,6 +2096,7 @@ export declare class SqlDocumentStore {
         id: string;
     }, { preserveTimestamps, where, withRemoved }?: UpsertByIdOptions): Promise<any>;
     update(id: string, patch: DocumentRecord, options?: WriteHookOptions): Promise<any>;
+    change(id: string, change: (doc: DocumentRecord) => unknown): Promise<DocumentRecord>;
     remove(id: string): Promise<any>;
     exportRows(after: string, limit: number): Promise<TransferRow[]>;
     importRows(rows: TransferRow[]): Promise<void>;

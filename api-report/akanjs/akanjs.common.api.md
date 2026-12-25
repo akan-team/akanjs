@@ -1341,6 +1341,7 @@ export declare const modelNames: (refName: string) => {
     createModel: string;
     createModelMany: string;
     updateModel: string;
+    changeModel: string;
     removeModel: string;
     modelModel: string;
     modelLoader: string;

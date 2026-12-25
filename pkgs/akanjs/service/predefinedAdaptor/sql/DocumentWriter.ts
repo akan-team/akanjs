@@ -208,20 +208,36 @@ export class DocumentWriter {
     return await this.#writeUpdatedDocument(id, { ...current, ...patch, id }, current, unset, options);
   }
 
-  async #findForWrite(query?: DocumentQuery, options: FindManyOptions = {}) {
+  /** `change` runs once, on what is stored: from this read to the commit no other write reaches the row. */
+  async change(id: string, change: (doc: DocumentRecord) => unknown) {
+    const write = async () => {
+      const doc = await this.#pickByIdForWrite(id, { isLocked: true });
+      if (change(doc) !== doc)
+        throw new DocumentStoreError(
+          "invalidDocument",
+          `a change of a ${this.#store.table} returns the document it was given, at once: load what it needs before it`,
+        );
+      return await (doc as { save: () => Promise<DocumentRecord> }).save();
+    };
+    return this.#owner.transaction ? await this.#owner.transaction(write) : await write();
+  }
+
+  //? A transaction on SQLite is the only writer; one on Postgres shares a row it only read, so that read locks it.
+  async #findForWrite(query?: DocumentQuery, { isLocked, ...options }: FindManyOptions & { isLocked?: boolean } = {}) {
     const { star, tail, args } = this.#scope.listQuery(query, options);
-    const rows = await this.#prepare(`SELECT ${star} ${tail}`).all<SqliteDocumentRow>(...args);
+    const lock = isLocked && this.#dialect.name === "postgres" ? " FOR UPDATE" : "";
+    const rows = await this.#prepare(`SELECT ${star} ${tail}${lock}`).all<SqliteDocumentRow>(...args);
     return rows.map((row) => this.#rows.withStoredRow(this.#store.hydrate(this.#codec.fromRow(row)), row));
   }
 
-  async #findOneForWrite(query?: DocumentQuery, options: FindOneOptions = {}) {
+  async #findOneForWrite(query?: DocumentQuery, options: FindOneOptions & { isLocked?: boolean } = {}) {
     return (
       (await this.#findForWrite(query, { ...options, limit: 1, sample: options.sample ? 1 : undefined })).at(0) ?? null
     );
   }
 
-  async #pickByIdForWrite(id: string) {
-    const doc = await this.#findOneForWrite({ id } as DocumentQuery);
+  async #pickByIdForWrite(id: string, options: { isLocked?: boolean } = {}) {
+    const doc = await this.#findOneForWrite({ id } as DocumentQuery, options);
     if (!doc) throw this.#missed(id);
     return doc;
   }
