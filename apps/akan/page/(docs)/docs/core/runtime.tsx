@@ -389,7 +389,7 @@ AKAN_PUBLIC_LOG_LEVEL=info`}
                   type: "URL",
                   default: l.trans({ en: "unset", ko: "없음" }),
                   desc: l.trans({
-                    en: "Sends the server's own fetches, a remote image's included, by name through this proxy, which then has to refuse private addresses.",
+                    en: "Sends the server's own fetches, remote images too, by name through this proxy, which has to refuse private addresses.",
                     ko: "원격 이미지를 포함해 서버가 보내는 fetch를 이름 그대로 이 프록시로 보냅니다. 사설 주소는 그 프록시가 거절해야 합니다.",
                   }),
                 },
