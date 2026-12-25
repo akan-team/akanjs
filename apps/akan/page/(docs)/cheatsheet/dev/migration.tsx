@@ -81,6 +81,13 @@ export default page()
         }),
       },
       {
+        action: "check",
+        desc: l.trans({
+          en: "Counts, per model, stored rows without a field this release requires. Run the new release's `check` before the deploy.",
+          ko: "이번 릴리스가 필수로 읽는 필드에 값이 없는 저장된 행을 모델별로 셉니다. 배포하기 전에 새 릴리스의 `check`를 실행합니다.",
+        }),
+      },
+      {
         action: "indexes",
         desc: l.trans({
           en: "Lists the indexes an earlier release built that this one no longer declares. A boot keeps them for the instances still running that release, and a unique one keeps refusing duplicates.",
@@ -176,6 +183,12 @@ export default page()
               {l.trans({
                 en: "A code change that renames, moves or splits a field leaves the documents already stored in the old shape. A migration is a file in `script/migration/` that reshapes them, and the same file runs on your machine and in a deployed container.",
                 ko: "필드 이름을 바꾸거나, 옮기거나, 나누는 코드 변경은 이미 저장된 문서를 옛 모양으로 남겨 둡니다. 마이그레이션은 그 문서를 새 모양으로 고치는 `script/migration/` 속 파일이고, 같은 파일이 내 컴퓨터에서도 배포된 컨테이너에서도 실행됩니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "You need not remember when one is due. Rename a stored field, change its type or add a required one, and `akan verify` names it until the same change carries a migration.",
+                ko: "언제 필요한지 외울 필요는 없습니다. 저장된 필드의 이름이나 타입을 바꾸거나 필수 필드를 더하면, 같은 변경에 마이그레이션이 들어올 때까지 `akan verify`가 그 필드를 알려 줍니다.",
               })}
             </div>
             <ul className="my-4 list-disc space-y-2 pl-5">

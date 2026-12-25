@@ -1138,6 +1138,10 @@ describe("ops migrate beside the server that serves", () => {
     });
   });
 
+  test("check opens the database alone as well", async () => {
+    expect(await ranOn(["check"])).toMatchObject({ result: { ok: true, fields: [] }, inits: 0, status: "stopped" });
+  });
+
   test("indexes and prune-indexes open the model stores as well, and still no service", async () => {
     const leftByAnEarlierBuild = (dbFile: string) => {
       const db = new Database(dbFile, { strict: true });

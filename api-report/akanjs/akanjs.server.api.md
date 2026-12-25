@@ -929,6 +929,13 @@ export declare class MigrationLock {
     release(): Promise<void>;
 }
 
+export interface MigrationMissingField {
+    table: string;
+    field: string;
+    missing: number;
+    rows: number;
+}
+
 export interface MigrationParamInfo extends MigrationParamOption {
     name: string;
     type: ParamFieldType;
@@ -1049,6 +1056,7 @@ export declare class MigrationRunner {
     pruneIndexes({ actor }?: {
         actor?: null | string;
     }): Promise<MigrationPruneResult>;
+    missingFields(): Promise<MigrationMissingField[]>;
     plan(id: string, raw?: Record<string, string>, { actor, items }?: {
         actor?: null | string;
         items?: number;
@@ -1939,6 +1947,7 @@ export declare const migrationActions: readonly [
     "apply",
     "verify",
     "rollback",
+    "check",
     "indexes",
     "prune-indexes"
 ];
