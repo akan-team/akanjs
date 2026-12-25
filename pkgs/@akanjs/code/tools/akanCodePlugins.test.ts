@@ -955,6 +955,25 @@ describe("WebToolPack", () => {
     }
   });
 
+  test("a search the provider refuses is an error with its status, not an empty result", async () => {
+    const had = process.env.BRAVE_API_KEY;
+    const answered = spyOn(globalThis, "fetch");
+    try {
+      process.env.BRAVE_API_KEY = "expired";
+      const search = toolsOf(new WebToolPack({ profile: codeAgentPresets.local(root) }).extension()).get("web_search");
+      answered.mockResolvedValueOnce(Response.json({ type: "ErrorResponse", error: { status: 422 } }, { status: 422 }));
+      const refused = await search?.("1", { query: "akan" } as never);
+      expect(refused).toMatchObject({ isError: true, content: [{ text: "brave answered 422" }] });
+      answered.mockResolvedValueOnce(Response.json({ web: {} }));
+      const empty = await search?.("1", { query: "akan" } as never);
+      expect(empty?.content[0]?.text).toBe("(no results)");
+    } finally {
+      answered.mockRestore();
+      if (had === undefined) delete process.env.BRAVE_API_KEY;
+      else process.env.BRAVE_API_KEY = had;
+    }
+  });
+
   test("searches through DeepSeek when no key-named provider is set, and a key-named one wins", async () => {
     const had = { brave: process.env.BRAVE_API_KEY, tavily: process.env.TAVILY_API_KEY };
     const counts: number[] = [];

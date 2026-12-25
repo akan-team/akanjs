@@ -53,6 +53,7 @@ export class WebToolPack {
       search: async (key, query, count) => {
         const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${count}`;
         const response = await fetch(url, { headers: { "x-subscription-token": key, accept: "application/json" } });
+        if (!response.ok) throw new Error(`brave answered ${response.status}`);
         const body = (await response.json()) as {
           web?: { results?: { title: string; url: string; description: string }[] };
         };
@@ -68,6 +69,7 @@ export class WebToolPack {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ api_key: key, query, max_results: count }),
         });
+        if (!response.ok) throw new Error(`tavily answered ${response.status}`);
         const body = (await response.json()) as { results?: { title: string; url: string; content: string }[] };
         return (body.results ?? []).map((r) => `- ${r.title}\n  ${r.url}\n  ${r.content}`).join("\n");
       },
