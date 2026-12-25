@@ -1233,13 +1233,17 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
                   en: (
                     <span>
                       <strong>The file wins over a dictionary.</strong> It also rewords a text of the framework or of a
-                      library, in any language. <code>akan sync</code> refuses a key no dictionary has.
+                      library, in any language. <code>akan sync</code> refuses a key no dictionary has. The default 404
+                      and error pages have none: show your own with <code>.notFound()</code> and <code>.error()</code>{" "}
+                      of the root layout.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>파일이 dictionary보다 앞섭니다.</strong> 그래서 프레임워크나 라이브러리의 문구도 어느
-                      언어로든 바꿔 쓸 수 있습니다. dictionary에 없는 key는 <code>akan sync</code>가 거부합니다.
+                      언어로든 바꿔 쓸 수 있습니다. dictionary에 없는 key는 <code>akan sync</code>가 거부합니다. 기본
+                      404 페이지와 오류 페이지의 문구에는 key가 없으므로, 루트 layout의 <code>.notFound()</code>와{" "}
+                      <code>.error()</code>로 직접 만든 화면을 보여 줍니다.
                     </span>
                   ),
                 })}

@@ -439,7 +439,7 @@ The array passed to the builder is the language list, and every tuple follows it
 
 **The app decides which languages it serves.** `i18n: { defaultLocale, locales }` in `akan.config.ts` lists them; the default is `en` out of `["en", "ko"]`.
 
-**The file wins over a dictionary.** It also rewords a text of the framework or of a library, in any language. `akan sync` refuses a key no dictionary has.
+**The file wins over a dictionary.** It also rewords a text of the framework or of a library, in any language. `akan sync` refuses a key no dictionary has. The default 404 and error pages have none: show your own with `.notFound()` and `.error()` of the root layout.
 
 **A missing text falls back.** It reads as the default language's, and a key no language has shows as the key itself. `akan export-locale` writes the ones a language still lacks.
 
