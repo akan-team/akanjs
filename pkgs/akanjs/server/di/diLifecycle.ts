@@ -32,6 +32,7 @@ import { SignalRegistry } from "../../signal/signalRegistry";
 import type { AkanLib, DatabaseModule, ScalarModule, ServiceModule } from "../akanLib";
 import { createDefaultAkanOption } from "../akanOption";
 import { MachineAccount } from "../machine/machineAccount";
+import type { JobQueue } from "../metrics/queueGauges";
 import type { WebProxyRegistration } from "../proxy";
 import { CascadeRunner, DatabaseResolver, ServiceResolver, SignalResolver } from "../resolver";
 import { UnmountedRoutes } from "../resolver/unmountedRoutes";
@@ -311,6 +312,13 @@ export class DiLifecycle {
           })),
         );
     });
+  }
+
+  /** Jobs another server mode runs are named too: they go to the same queue. */
+  jobQueue(): JobQueue {
+    const metas = this.#allModules().map(({ signal: { internal } }) => Object.entries(internal[INTERNAL_META]));
+    const names = metas.flat().flatMap(([key, { type }]) => (type === "process" ? [key] : []));
+    return { queue: this.#ofRole<QueueAdaptor>("queue"), names };
   }
 
   async settleJobs(budgetMs: number) {

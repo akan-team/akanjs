@@ -257,6 +257,8 @@ Series
 
 - akan_db_statements_total, akan_db_statement_seconds_total, akan_db_statement_wait_seconds_total, akan_db_statement_rows_total, akan_db_statement_duration_seconds: SQL statements' runs, run time, wait, rows and latency (16 buckets, 0.1 ms to 10 s), labelled `model` and `op` only; the per-statement detail is in Find Slow Statements below.
 
+- akan_queue_jobs, akan_queue_oldest_waiting_seconds: Jobs per `queue` (the `process`) and `state`: `waiting`, `delayed`, `running`, `failed`; and how long the first has been due. Read every 15 seconds. Hosts that share a queue each report all of it, so take their `max`, not the `sum`. On SQLite a count stops at 100,000.
+
 - akan_live_rooms: Live-query rooms a process holds, one per room id. Behind a gateway the sum counts a room once per replica holding it, not distinct rooms; the gateway's `rooms` counts distinct pubsub rooms.
 
 - akan_room_replay_bytes, akan_pubsub_buffered_messages: Frame bytes kept to send a reconnecting socket what it missed (at most 64 MiB a process), and publishes waiting for the Redis link (at most 10,000); one total each, next to `rooms`.

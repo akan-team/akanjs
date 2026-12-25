@@ -827,6 +827,7 @@ export declare class BullQueue extends BullQueue_base implements QueueAdaptor {
     drain(budgetMs?: number): Promise<void>;
     getQueue(key: string): QueueLike;
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): WorkerLike;
+    stats(names: string[]): Promise<QueueStats[]>;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     static cappedBackoff(attemptsMade: number, type?: string, _error?: Error, job?: Pick<AkanJob, "opts">): number;
     static failedForGood(job: BullJob): boolean;
@@ -1606,9 +1607,19 @@ export interface QueueAdaptor {
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     drain?(budgetMs?: number): Promise<void>;
+    stats?(names: string[]): Promise<QueueStats[]>;
 }
 
 export declare const QueueAdaptorRole: AdaptorCls<QueueAdaptor>;
+
+export interface QueueStats {
+    name: string;
+    waiting: number;
+    delayed: number;
+    running: number;
+    failed: number;
+    oldestWaitingMs: number;
+}
 
 export interface RateBudget {
     calls: number;
@@ -1949,6 +1960,7 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     drain(budgetMs?: number): Promise<void>;
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
+    stats(names: string[]): Promise<import("./queue.adaptor").QueueStats[]>;
     wake(name?: string): void;
     claimJob(name: string): Promise<AkanJob | null>;
     runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): Promise<void>;
@@ -3032,7 +3044,7 @@ declare class QueryCompiler {
     projectExpr(path: string): string;
 }
 
-interface QueueLike extends BullEmitter {
+interface QueueLike extends BullEmitter, ReportedQueue {
     add(name: string, args: unknown[], options?: AkanJobOptions & {
         jobId: string;
     }): Promise<unknown>;
@@ -3063,6 +3075,19 @@ declare class RedisLink {
     constructor(client: Redis, logger: Logger);
     read<T>(command: () => Promise<T>): Promise<T>;
     write<T>(command: () => Promise<T>): Promise<T>;
+}
+
+type ReportedJob = AkanJob & {
+    timestamp: number;
+    processedOn?: null | number;
+};
+
+interface ReportedQueue {
+    readonly client: Promise<Redis>;
+    toKey(type: string): string;
+    getJobCounts(...states: string[]): Promise<Record<string, number>>;
+    getJobs(states: string[], start: number, end: number, isOldestFirst: boolean): Promise<(ReportedJob | undefined)[]>;
+    getJob(id: string): Promise<ReportedJob | undefined>;
 }
 
 declare const Scheduler_base: import("..").AdaptorCls<{}, {

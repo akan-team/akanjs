@@ -96,6 +96,7 @@ export {
   pageContentInstruction,
   type QueueAdaptor,
   QueueAdaptorRole,
+  type QueueStats,
   RateLimit,
   RawDocumentTable,
   type RawFilter,
