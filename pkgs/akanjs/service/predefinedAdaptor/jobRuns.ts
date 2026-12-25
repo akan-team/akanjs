@@ -7,7 +7,8 @@ export class JobRuns {
   static readonly takenBack: unique symbol = Symbol("takenBack");
   static readonly #takeBackMs = 1_000;
   readonly #running = new Map<(takenBack: typeof JobRuns.takenBack) => void, AkanJob>();
-  #stopping = false;
+  #workersEnd: Promise<unknown> | null = null;
+  #endsAt = Number.POSITIVE_INFINITY;
 
   static stalled() {
     return new AkanError(
@@ -17,7 +18,7 @@ export class JobRuns {
   }
 
   async outcomeOf<T>(job: AkanJob, run: () => Promise<T>): Promise<T | typeof JobRuns.takenBack> {
-    if (this.#stopping) return JobRuns.takenBack;
+    if (this.#workersEnd) return JobRuns.takenBack;
     const { promise, resolve } = Promise.withResolvers<typeof JobRuns.takenBack>();
     this.#running.set(resolve, job);
     try {
@@ -27,11 +28,14 @@ export class JobRuns {
     }
   }
 
-  async settle(workersEnd: () => Promise<unknown>, budgetMs: number, logger: Pick<Logger, "warn">) {
-    this.#stopping = true;
-    const ended = workersEnd();
-    const takeBackMs = Math.min(JobRuns.#takeBackMs, budgetMs / 4);
-    if (await JobRuns.#endsWithin(ended, budgetMs - takeBackMs)) return;
+  /** Called again as a stop learns more: the workers are ended once, and the least time any call gave counts. */
+  async settle(endWorkers: () => Promise<unknown>, budgetMs: number, logger: Pick<Logger, "warn">) {
+    this.#workersEnd ??= endWorkers();
+    const ended = this.#workersEnd;
+    this.#endsAt = Math.min(this.#endsAt, performance.now() + budgetMs);
+    const leftMs = Math.max(0, this.#endsAt - performance.now());
+    const takeBackMs = Math.min(JobRuns.#takeBackMs, leftMs / 4);
+    if (await JobRuns.#endsWithin(ended, leftMs - takeBackMs)) return;
     const names = [...this.#running.values()].map(({ name, id }) => `${name}/${id}`);
     if (names.length) logger.warn(`Stopping with jobs still running, which go back to the queue: ${names.join(", ")}`);
     for (const takeBack of this.#running.keys()) takeBack(JobRuns.takenBack);
