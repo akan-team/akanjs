@@ -8,6 +8,12 @@ import { readCssSafeAreaInsets } from "./frameConfig";
 import { KeptLang } from "./keptLang";
 import type { DeviceInfo } from "./native";
 
+declare global {
+  interface Window {
+    __AKAN_MOBILE_TARGET__?: { name: string; basePath?: string; indexPath?: string; allowedServerOrigins?: string[] };
+  }
+}
+
 type NativeModule = typeof import("./native");
 type KeyboardRideClass = typeof import("./keyboardRide").KeyboardRide;
 type NativeControls = Pick<NativeModule, "haptics" | "keyboard"> & Partial<Pick<NativeModule, "appState">>;
