@@ -363,7 +363,7 @@ export const Times = ({ order }: ModelProps<"order", cnst.LightOrder>) => {
 
 **Without a zone the text changes once.** The server writes its own time, and the visitor's replaces it when the page hydrates. A crawler reads the exact moment from `dateTime`.
 
-**With a zone everybody reads the same text,** in the first HTML already. Name it for opening hours, bookings and events that happen somewhere.
+**With a zone everybody reads the same text,** in the first HTML already. Name it for opening hours, bookings and events that happen somewhere. Write `Asia/Seoul`, not `KST`: a name the browser does not know counts as none, with a warning in development.
 
 ### Loading
 

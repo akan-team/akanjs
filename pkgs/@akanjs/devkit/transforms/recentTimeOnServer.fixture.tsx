@@ -40,6 +40,7 @@ const stream = await renderToReadableStream(
     />
     <Time date={dayjs("2026-12-24T15:42:00Z")} />
     <Time date={dayjs("2026-12-24T15:42:00Z")} timeZone="Asia/Seoul" format="MMMM D일 dddd HH:mm" />
+    <Time date={dayjs("2026-12-24T15:42:00Z")} timeZone="KST" format="HH:mm" />
   </main>,
   clientManifest,
   { onError: (error: unknown) => void errors.push(String(error)) },

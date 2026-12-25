@@ -1566,13 +1566,15 @@ export const Times = ({ order }: ModelProps<"order", cnst.LightOrder>) => {
                   en: (
                     <span>
                       <strong>With a zone everybody reads the same text,</strong> in the first HTML already. Name it for
-                      opening hours, bookings and events that happen somewhere.
+                      opening hours, bookings and events that happen somewhere. Write <code>Asia/Seoul</code>, not{" "}
+                      <code>KST</code>: a name the browser does not know counts as none, with a warning in development.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>시간대를 지정하면 모두가 같은 글자를 봅니다.</strong> 첫 HTML부터 같습니다. 영업시간,
-                      예약, 행사처럼 장소가 있는 시각에 지정하세요.
+                      예약, 행사처럼 장소가 있는 시각에 지정하세요. <code>KST</code>가 아니라 <code>Asia/Seoul</code>로
+                      씁니다. 브라우저가 모르는 이름은 지정하지 않은 것과 같고, 개발 중에는 콘솔에 경고가 나옵니다.
                     </span>
                   ),
                 })}

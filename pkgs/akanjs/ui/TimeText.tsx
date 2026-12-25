@@ -8,11 +8,13 @@ export interface TimeTextProps {
   lang: string;
   format: string;
   className?: string;
+  /** The zone that was named and that the machine drawing this does not know. */
+  unknownZone?: string;
 }
 
 const follow = () => () => undefined;
 
-export const TimeText = ({ at, lang, format, className }: TimeTextProps) => {
+export const TimeText = ({ at, lang, format, className, unknownZone }: TimeTextProps) => {
   //? False on the server, and while React hydrates what it drew there in its own time zone.
   const isOwn = useSyncExternalStore(
     follow,
@@ -25,6 +27,7 @@ export const TimeText = ({ at, lang, format, className }: TimeTextProps) => {
       key={isOwn ? "own" : "server"}
       dateTime={new Date(at).toISOString()}
       className={className}
+      data-unknown-zone={unknownZone}
       suppressHydrationWarning
     >
       {dayjs(at).locale(lang).format(format)}
