@@ -228,7 +228,7 @@ Moving data between modes
 
 **Sessions, queued jobs and files stay behind.** Sessions and jobs live in the cache and the queue, so users sign in again; copy `local/` to the shared volume or object storage yourself.
 
-**From a deployed single app, copy the data first and change the mode last.** Copy its SQLite file, point `SQLITE_DATABASE_PATH` at the copy, and run `db-export`. The chart leaves the old `sqlite-data` claim in place; delete it once the new mode has everything.
+**From a deployed single app, move the data first and change the mode last.** Take a `bun main.js ops snapshot` on its server, unpack it, point `SQLITE_DATABASE_PATH` at that file, and run `db-export`. A copied `.db` file lacks its newest rows. The chart keeps the old `sqlite-data` claim until you delete it.
 
 **Nothing else runs.** Both boot the app without listening and without cron or init jobs, and use `local/transfer` unless `--dir` names another directory.
 

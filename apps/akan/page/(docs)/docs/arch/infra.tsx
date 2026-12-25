@@ -1216,9 +1216,9 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                     <span>
                       <strong>From a deployed single app, move the data first and change the mode last.</strong> Take a{" "}
                       <code>bun main.js ops snapshot</code> on its server, unpack it, point{" "}
-                      <code>SQLITE_DATABASE_PATH</code> at that file, and run <code>db-export</code>. A copy of the
-                      running app's <code>.db</code> file lacks its newest rows. The chart leaves the old{" "}
-                      <code>sqlite-data</code> claim in place; delete it once the new mode has everything.
+                      <code>SQLITE_DATABASE_PATH</code> at that file, and run <code>db-export</code>. A copied{" "}
+                      <code>.db</code> file lacks its newest rows. The chart keeps the old <code>sqlite-data</code>{" "}
+                      claim until you delete it.
                     </span>
                   ),
                   ko: (
