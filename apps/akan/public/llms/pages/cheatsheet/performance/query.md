@@ -468,7 +468,7 @@ q.when(false, { user })
 
 - Paths And Raw SQL
 
-  - nested path: A dotted key reaches into a nested object.
+  - nested path: A dotted key reaches into a nested object, a `Map` or a list, where `tags.0` is the first element. In a `Map` of single values, the key may hold dots itself.
 
 **nested path**
 
