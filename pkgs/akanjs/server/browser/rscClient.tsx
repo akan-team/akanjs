@@ -394,14 +394,19 @@ const settleOwedRefresh = () => void owedRefresh.settle({ dropped: RscDocumentLo
 
 const showsPageOf = ({ navId, href }: ChunkNavigation) =>
   navId === refreshNavId || pageKeyOf(entries.renderedHref) === pageKeyOf(href);
+const forgetKeptPage = (href: string) => {
+  caches.forgetPatch(href);
+  caches.pages.delete(href);
+};
 watchMoveChunks({
   isCurrent: (navId) => navId === navigationSeq,
   isAwaited: (navigation) => pendingRequest?.navId === navigation.navId && !showsPageOf(navigation),
-  isOnScreen: (navigation) => navigation.navId === latestPageNavId && showsPageOf(navigation),
+  isShown: showsPageOf,
+  isLatest: (navId) => navId === latestPageNavId,
+  forget: forgetKeptPage,
   keepPage: keepAskedPage,
   giveUp: (href) => {
-    caches.forgetPatch(href);
-    if (shownNode) deleteRscCacheEntryIfCurrent(caches.pages, shownNode.href, shownNode);
+    forgetKeptPage(href);
     supersedeNavigation();
     RscMoveLine.giveUp();
   },

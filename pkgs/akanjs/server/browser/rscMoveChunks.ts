@@ -18,7 +18,11 @@ interface MoveChunkOptions {
   isCurrent: (navId: number) => boolean;
   /** Whether the page of a move is still asked for, and has written no entry yet. */
   isAwaited: (navigation: ChunkNavigation) => boolean;
-  isOnScreen: (navigation: ChunkNavigation) => boolean;
+  /** Whether the address on screen is that page's, drawn or not. */
+  isShown: (navigation: ChunkNavigation) => boolean;
+  isLatest: (navId: number) => boolean;
+  /** Drops the kept page: replayed, it names its held chunk to nobody. */
+  forget: (href: string) => void;
   /** Ends a move whose reader is asked first, and which has written no entry. */
   keepPage: () => void;
   /** Ends one that has: its kept page, which names the chunk again, goes, and the address goes back. */
@@ -30,7 +34,8 @@ interface MoveChunkOptions {
  * deploy has not reached can send a page whose chunks import a name this document's narrowed vendors lack, and the
  * client keeps a failed load; one reload per chunk keeps a chunk that always fails from looping.
  */
-export const watchMoveChunks = ({ isCurrent, isAwaited, isOnScreen, keepPage, giveUp }: MoveChunkOptions): void => {
+export const watchMoveChunks = (options: MoveChunkOptions): void => {
+  const { isCurrent, isAwaited, isShown, isLatest, forget, keepPage, giveUp } = options;
   const load = globalThis.__webpack_chunk_load__;
   if (!load) return;
 
@@ -45,12 +50,15 @@ export const watchMoveChunks = ({ isCurrent, isAwaited, isOnScreen, keepPage, gi
     if (!isBuildBundle()) return false;
     if (RscDocumentLoad.isUnderWay) return true;
     if (isAwaited(navigation)) return asksFor(navigation, false, error, chunkId);
-    const isLaid = () => isCurrent(navigation.navId) && RscMoveLine.isUndrawn();
-    if (isLaid()) {
+    //? A page names several files, and the first one that is gone gives it up; a later move replaces one that is still
+    //? undrawn. React may hold that page all the same, and the failure of its next file would empty the document.
+    const isOver = () => !isCurrent(navigation.navId) && (RscMoveLine.isUndrawn() || !isShown(navigation));
+    if (isOver() || RscMoveLine.isUndrawn()) {
       const isGone = isLinkFailure(error) || !!(await goneChunkKeyOf(error));
-      return isGone && isLaid() && asksFor(navigation, true, error, chunkId);
+      if (!isGone || isOver()) return isGone;
+      if (RscMoveLine.isUndrawn()) return asksFor(navigation, true, error, chunkId);
     }
-    if (isOnScreen(navigation) && navigator.onLine && isLinkFailure(error))
+    if (isLatest(navigation.navId) && isShown(navigation) && navigator.onLine && isLinkFailure(error))
       RscDocumentLoad.start(null, true, error, chunkId);
     return false;
   };
@@ -69,6 +77,7 @@ export const watchMoveChunks = ({ isCurrent, isAwaited, isOnScreen, keepPage, gi
     if (!navigation) return loading;
     return loading.catch(async (error: unknown) => {
       if (!(await isGivenUp(chunkId, navigation, error))) throw error;
+      forget(navigation.href);
       return heldChunk(chunkId, (again) => onNamedAgain(again, error));
     });
   };

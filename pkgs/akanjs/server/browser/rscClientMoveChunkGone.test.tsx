@@ -23,9 +23,12 @@ const reloadedAt: string[] = [];
 const assigned: string[] = [];
 const asked: (() => void)[] = [];
 const words: string[] = [];
+const probed: string[] = [];
 let takenBack = 0;
 let rest: Promise<unknown> = Promise.resolve();
 const restorers: (() => void)[] = [];
+const go = window.history.go.bind(window.history);
+const reactEnv = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let status = 404;
 let isTyped = true;
 
@@ -46,15 +49,18 @@ beforeAll(async () => {
     __RSC_CHUNKS__: [[1, htmlOf("/writing")]],
     __RSC_CLOSED__: true,
     fetch: async (input: string | URL, init?: RequestInit) => {
-      if (init?.method === "HEAD") return new Response(null, { status });
+      if (init?.method === "HEAD") {
+        probed.push(String(input));
+        return new Response(null, { status });
+      }
       const { pathname } = new URL(new URL(String(input)).searchParams.get("url") ?? "/", origin);
-      const chunk = chunkOf(pathname.slice(1));
+      const names = [pathname.slice(1), ...(pathname.startsWith("/gone-both") ? [`${pathname.slice(1)}-too`] : [])];
       const page = pathname.startsWith("/gone")
-        ? `1:I${JSON.stringify([chunk, [chunk, chunk], "Host", 1])}\n${htmlOf(["$", "$L1", null, {}])}`
+        ? `1:I${JSON.stringify([chunkOf(names[0]), names.flatMap((name) => [chunkOf(name), chunkOf(name)]), "Host", 1])}\n${htmlOf(["$", "$L1", null, {}])}`
         : htmlOf(pathname);
       const failed = failures[pathname];
       if (failed) return failed();
-      const cut = page.indexOf("\n") + 1;
+      const cut = pathname === "/slow" ? 0 : page.indexOf("\n") + 1;
       const body = new ReadableStream<Uint8Array>({
         start: async (controller) => {
           controller.enqueue(new TextEncoder().encode(page.slice(0, cut)));
@@ -112,6 +118,17 @@ const fail = (name: string) => {
   const chunk = chunkOf(name);
   loads.get(chunk)?.(new TypeError(`Failed to fetch dynamically imported module: ${origin}${chunk}`));
 };
+//? A browser goes back in its history a task later, and React draws by itself meanwhile.
+const asBrowser = async (run: () => Promise<void>) => {
+  const goes = spyOn(window.history, "go").mockImplementation((delta) => void setTimeout(() => go(delta), 40));
+  reactEnv.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    await run();
+  } finally {
+    reactEnv.IS_REACT_ACT_ENVIRONMENT = true;
+    goes.mockRestore();
+  }
+};
 const lose = async (name: string) =>
   await act(async () => {
     fail(name);
@@ -160,6 +177,45 @@ describe("rscClient move to a page whose chunk is gone once its answer is in", (
       await moving;
       expect([shown(), asked.length, PendingNavigation.target()]).toEqual([["/writing", "/writing"], times, null]);
     }
+  });
+
+  test("two files of a page that are gone ask once and leave the page before it alone, together or one after the other", async () => {
+    await move("/writing");
+    for (const [index, name] of ["gone-both-at-once", "gone-both-in-turn"].entries()) {
+      asked.splice(0);
+      await move(`/${name}`);
+      await asBrowser(async () => {
+        fail(name);
+        if (index) await until(() => asked.length > 0);
+        fail(`${name}-too`);
+        await until(() => window.location.pathname === "/writing");
+        await sleep(20);
+      });
+      expect([name, shown(), asked.length]).toEqual([name, ["/writing", "/writing"], 1]);
+      await move(`/${name}`);
+      expect([name, shown(), asked.length]).toEqual([name, ["/writing", "/writing"], 2]);
+    }
+  });
+
+  test("a file that is gone after another link was pressed leaves that one alone, and its own link asks later", async () => {
+    await move("/writing");
+    await move("/gone-left");
+    await asBrowser(async () => {
+      let arrive = () => {};
+      rest = new Promise<void>((resolve) => void (arrive = resolve));
+      const moving = globalThis.__AKAN_RSC_NAVIGATE__?.("/slow");
+      await until(() => PendingNavigation.target()?.endsWith("/slow") === true);
+      fail("gone-left");
+      await until(() => probed.some((url) => url.endsWith(chunkOf("gone-left"))));
+      await sleep(20);
+      arrive();
+      await moving;
+      await until(() => shown()[0] === "/slow");
+    });
+    expect(asked.length).toBe(0);
+    await move("/gone-left");
+    expect([shown(), asked.length]).toEqual([["/slow", "/slow"], 1]);
+    await move("/writing");
   });
 
   test("a move that took the place of its entry gives the address back too", async () => {
