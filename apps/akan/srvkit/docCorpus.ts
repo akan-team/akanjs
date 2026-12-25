@@ -31,8 +31,7 @@ export class DocCorpus extends adapt("docCorpus" as const, () => ({})) {
     const files = await this.#walk(root);
     const entries = await Promise.all(files.map(async (file) => this.#parse(await readFile(file, "utf8"))));
     const found = entries.filter((entry): entry is DocCorpusEntry => !!entry);
-    if (!found.length)
-      this.logger.warn(`No documentation pages under ${root}; run \`bun run docs:files\`.`);
+    if (!found.length) this.logger.warn(`No documentation pages under ${root}; run \`bun run docs:files\`.`);
     return found.sort((a, b) => a.href.localeCompare(b.href));
   }
 
