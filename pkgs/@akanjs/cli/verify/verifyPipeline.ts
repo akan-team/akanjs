@@ -21,9 +21,11 @@ import { VerifyMigrations } from "@akanjs/devkit/verify/verifyMigrations";
 import { VerifyOldBuilds } from "@akanjs/devkit/verify/verifyOldBuilds";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
 import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
+import { recordGeneratedSync } from "@akanjs/devkit/workflow/artifacts";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
+import { VerifyLibraries } from "./verifyLibraries";
 import { VerifyPagesLoad } from "./verifyPagesLoad";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
 import { VerifyScope, type VerifyTarget } from "./verifyScope";
@@ -72,7 +74,10 @@ export class VerifyPipeline {
     const scope = lintOnly ? changed : await this.#withDependents(changed);
     const systems = scope.targets.filter((target) => target.type !== "pkg");
     const edited = scope.targets.filter((target) => !target.dependent);
-    if (!lintOnly) await this.#each("sync", systems, (target) => this.#sync(target));
+    if (!lintOnly)
+      await this.#each("sync", systems, (target) =>
+        recordGeneratedSync(this.#workspace, target, () => this.#sync(target)),
+      );
     const synced = !this.#failed("sync");
     //? Before typecheck starts, so it reads the renamed files: a rename can clash with an inherited member.
     const renames = new Map<VerifyTarget, Map<string, string>>();
@@ -93,6 +98,7 @@ export class VerifyPipeline {
         ? null
         : this.#each("typecheck", scope.targets, (target) => this.#typecheck(target), VerifyPipeline.#concurrency),
     ]);
+    if (!lintOnly && !synced) this.#skip("typecheck");
     if (!lintOnly)
       this.#diagnostics.push(
         ...(await VerifyCommentLedger.settle(
@@ -143,7 +149,7 @@ export class VerifyPipeline {
       while (next < items.length) {
         const idx = next++;
         outcomes[idx] = await step(items[idx] as T).catch((error: unknown): StepOutcome => ({
-          diagnostics: [VerifyDiagnostics.fromMessage(name, ApplicationBuildReporter.formatError(error, this.#root))],
+          diagnostics: VerifyDiagnostics.fromMessages(name, ApplicationBuildReporter.formatError(error, this.#root)),
         }));
       }
     };
@@ -212,6 +218,9 @@ export class VerifyPipeline {
   ): Promise<StepOutcome> {
     Linter.assertConfigured(this.#root);
     FmtConfig.assertConfigured(this.#root);
+    //? Asked before the formatter writes. A warning in a library as its release left it is not this workspace's to mend,
+    //? and an edit made for it would be a conflict in the next update.
+    const isReleased = target.type === "lib" && (await VerifyLibraries.isAsReleased(this.#workspace, target.name));
     const files = target.files.length
       ? target.files.filter((file) => existsSync(path.join(this.#root, file)))
       : [target.dir];
@@ -222,15 +231,17 @@ export class VerifyPipeline {
     const formattedAfter = await this.#changedSince(rewritten);
     const exec = this.#execOf(target);
     const gates = await this.#workspaceRunner.lintGateFailures(exec, true);
-    if (full && target.files.length) this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    if (full && target.files.length && !isReleased)
+      this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    const diagnostics = [
+      ...formatted.diagnostics,
+      ...found,
+      ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
+      ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
+      ...(full ? await this.#unreadSignals(target) : []),
+    ];
     return {
-      diagnostics: [
-        ...formatted.diagnostics,
-        ...found,
-        ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
-        ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
-        ...(full ? await this.#unreadSignals(target) : []),
-      ],
+      diagnostics: isReleased ? diagnostics.filter(({ severity }) => severity === "error") : diagnostics,
       fixed: (formatted.fixed ?? 0) + rewritten.size - formattedAfter,
     };
   }
@@ -305,7 +316,13 @@ export class VerifyPipeline {
       }
       return { diagnostics: [] };
     } catch (error) {
-      if (error instanceof TypecheckFailure) return { diagnostics: VerifyDiagnostics.fromTypecheck(error.records) };
+      if (error instanceof TypecheckFailure)
+        return {
+          diagnostics: await VerifyLibraries.withUpdates(
+            this.#workspace,
+            VerifyDiagnostics.fromTypecheck(error.records),
+          ),
+        };
       throw error;
     }
   }

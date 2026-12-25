@@ -11,6 +11,7 @@
 package com.akanjs.runtime
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.AtomicFile
 import android.util.Log
 import java.io.File
@@ -21,7 +22,7 @@ import java.security.spec.X509EncodedKeySpec
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** [keyId]: the key whose envelope the bundle came in. */
+/** [keyId]: the key whose envelope the bundle came in; [attempts]: the starts it had on trial. */
 data class AkanNativeUpdateEntry(val bundle: String, val sequence: Double, val nativeApi: String, val keyId: String, val attempts: Int = 0) {
     fun toJson(): JSONObject =
         JSONObject().put("bundle", bundle).put("sequence", sequence).put("nativeApi", nativeApi).put("keyId", keyId).put("attempts", attempts)
@@ -150,6 +151,17 @@ object AkanNativeUpdates {
     /** The served bundle has not confirmed yet (notifyReady), so the ready timer runs. */
     var onTrial = false
         private set
+    private var clock = AkanNativeTrialClock(0)
+
+    /** The page on trial is in front: the ms it has left to confirm itself, null without a trial. */
+    fun runTrial(): Long? {
+        if (!onTrial) return null
+        val now = SystemClock.uptimeMillis()
+        clock.run(now)
+        return clock.left(now)
+    }
+
+    fun pauseTrial() = clock.stop(SystemClock.uptimeMillis())
 
     fun isBundleId(s: String): Boolean = AkanNativeKernel.isBundleId(s)
 
@@ -267,25 +279,28 @@ object AkanNativeUpdates {
         state.current = drop(state.current, config, state.revokedKeys, AkanNativeUpdateEvent.ROLLED_BACK)
         state.pending = drop(state.pending, config, state.revokedKeys, AkanNativeUpdateEvent.FAILED)
         state.trial = drop(state.trial, config, state.revokedKeys, AkanNativeUpdateEvent.ROLLED_BACK)
-        state.trial?.let {
-            // Launched again without notifyReady(): the trial crashed or hung.
-            state.failed.add(it.bundle)
-            state.rolledBack = it.bundle
-            state.trial = null
-            Log.w(TAG, "bundle ${it.bundle} did not confirm; rolled back")
-            AkanNativeUpdateReports.record(AkanNativeUpdateEvent.ROLLED_BACK, it, AkanNativeUpdateReason.RELAUNCH)
-        }
-        state.pending?.let {
-            if (!state.failed.contains(it.bundle)) {
-                state.trial = it.copy(attempts = 1)
-                state.pending = null
+        val last = state.trial
+        val pending = state.pending?.takeIf { it.bundle !in state.failed }
+        // Launched again without notifyReady(): closed, or ended by the system, before its first page was up, or broken.
+        if (last != null) when (AkanNativeKernel.trialVerdict(last.attempts, newer = pending != null && pending.bundle != last.bundle)) {
+            AkanNativeTrialVerdict.AGAIN -> Log.w(TAG, "bundle ${last.bundle} ended before it confirmed; on trial again")
+            AkanNativeTrialVerdict.SUPERSEDED -> Log.i(TAG, "bundle ${last.bundle} did not confirm; a newer one takes its place")
+            AkanNativeTrialVerdict.FAILED -> {
+                state.failed.add(last.bundle)
+                state.rolledBack = last.bundle
+                Log.w(TAG, "bundle ${last.bundle} did not confirm in ${last.attempts} starts; rolled back")
+                AkanNativeUpdateReports.record(AkanNativeUpdateEvent.ROLLED_BACK, last, AkanNativeUpdateReason.RELAUNCH)
             }
         }
-        // Not on record: the pending bundle waits for a launch that can record it.
+        val next = (pending ?: last)?.takeIf { it.bundle !in state.failed }
+        state.trial = next?.copy(attempts = if (next.bundle == last?.bundle) last.attempts + 1 else 1)
+        if (next != null && next === pending) state.pending = null
+        // Not on record: the bundle waits for a launch that can record its trial.
         if (!writeState(state)) state.trial = null
         state.trial?.let { AkanNativeUpdateReports.record(AkanNativeUpdateEvent.APPLIED, it) }
         active = state.trial ?: state.current
         onTrial = state.trial != null
+        clock = AkanNativeTrialClock(config.readyTimeoutMs)
         return active?.let { bundleDirectory(it.bundle) }
     }
 
@@ -307,6 +322,7 @@ object AkanNativeUpdates {
         if (!writeState(state)) return null
         active = pending
         onTrial = true
+        clock = AkanNativeTrialClock(config.readyTimeoutMs)
         AkanNativeUpdateReports.record(AkanNativeUpdateEvent.APPLIED, pending)
         return bundleDirectory(pending.bundle)
     }

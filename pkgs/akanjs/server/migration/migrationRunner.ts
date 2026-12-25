@@ -55,6 +55,16 @@ export interface MigrationListItem {
   error?: string;
 }
 
+/** Written to this database, and in no `script/migration/` of this build: a newer build ran it, or its file was deleted. */
+export interface UncarriedMigration {
+  id: string;
+  /** `partial` when its apply was cut off, or has been in one batch for longer than the lock lasts. */
+  status: "applied" | "partial";
+  runId: string;
+  startedAt: number;
+  buildId: string | null;
+}
+
 export interface MigrationPlanResult {
   id: string;
   runId: string;
@@ -132,10 +142,14 @@ export class MigrationRunner {
   }
 
   async list(): Promise<MigrationListItem[]> {
+    const isHeld = (await this.#lock().heldFor()) > 0;
     const runs = await this.#ledger.runsOf();
     return await Promise.all(
       this.#entries.map(async (entry) => {
-        const state = await this.#ledger.state(runs.filter((run) => run.migrationId === entry.id));
+        const state = await this.#ledger.state(
+          runs.filter((run) => run.migrationId === entry.id),
+          { isHeld },
+        );
         const status: MigrationStatus = state.applied ? "applied" : state.partial.length ? "partial" : "pending";
         const item: MigrationListItem = {
           id: entry.id,
@@ -159,6 +173,22 @@ export class MigrationRunner {
         return item;
       }),
     );
+  }
+
+  /** What an older build cannot tell from its own files, newest first; `rollback` undoes one without its script. */
+  async uncarried(): Promise<UncarriedMigration[]> {
+    const carried = new Set(this.#entries.map(({ id }) => id));
+    const isHeld = (await this.#lock().heldFor()) > 0;
+    const runs = (await this.#ledger.runsOf()).filter(({ migrationId }) => !carried.has(migrationId));
+    const uncarried: UncarriedMigration[] = [];
+    for (const [id, own] of Map.groupBy(runs, ({ migrationId }) => migrationId)) {
+      const { applied, partial } = await this.#ledger.state(own, { isHeld });
+      const run = applied ?? partial[0];
+      if (!run) continue;
+      const { id: runId, startedAt, buildId } = run;
+      uncarried.push({ id, status: applied ? "applied" : "partial", runId, startedAt, buildId });
+    }
+    return uncarried.sort((a, b) => (a.id < b.id ? 1 : -1));
   }
 
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {
@@ -519,14 +549,25 @@ export class MigrationRunner {
     this.#logger.warn(`${id} committed, but what ran after the commit failed: ${MigrationError.messageOf(error)}`);
   }
 
+  #lock() {
+    return new MigrationLock(() => this.#database.getConnection(), {
+      inBand: this.#database.dialect?.name === "sqlite",
+    });
+  }
+
+  static async #lockedBy(lock: MigrationLock) {
+    const left = Math.ceil((await lock.heldFor()) / 1000);
+    return new MigrationError(
+      "locked",
+      `Another migration run holds the lock; try again once it finishes${left ? `. Or, if none is at work, one was killed: try again in ${left}s` : ""}`,
+    );
+  }
+
   //? A migration reads every row on purpose, so the dev query-plan check leaves what it sends alone.
   async #locked<T>(fn: (lock: MigrationLock) => Promise<T>) {
     return await StatementProbe.unplanned(async () => {
-      const lock = new MigrationLock(() => this.#database.getConnection(), {
-        inBand: this.#database.dialect?.name === "sqlite",
-      });
-      if (!(await lock.acquire()))
-        throw new MigrationError("locked", "Another migration run holds the lock; try again once it finishes");
+      const lock = this.#lock();
+      if (!(await lock.acquire())) throw await MigrationRunner.#lockedBy(lock);
       try {
         await this.#ledger.interruptRunning();
         return await fn(lock);
