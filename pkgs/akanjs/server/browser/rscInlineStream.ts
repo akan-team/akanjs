@@ -42,8 +42,11 @@ export function createInitialRscStream(): ReadableStream<Uint8Array> {
 
 /** The document's own Flight rows, which keep coming while the page is live, and the end of them. */
 export function readInitialRsc(): { rows: FlightRowPass; streamed: Promise<void> } {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  return { rows: flightRowPassOf(createInitialRscStream(), flightRowsEndWatcher(resolve)), streamed: promise };
+  let end: () => void = () => undefined;
+  const streamed = new Promise<void>((resolve) => {
+    end = resolve;
+  });
+  return { rows: flightRowPassOf(createInitialRscStream(), flightRowsEndWatcher(end)), streamed };
 }
 
 //? Firefox ends a document that is still arriving as soon as the page starts to leave it, and React then reports each

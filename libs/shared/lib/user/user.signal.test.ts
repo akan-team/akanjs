@@ -7,7 +7,14 @@ import { dayjs, getApiPrefix } from "akanjs/base";
 import { sessionTokenContract } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { OAuthPkce } from "akanjs/server";
-import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, sample, until } from "akanjs/test";
+import {
+  configureSignalTest,
+  getLiveService,
+  getOrSetupSignalTestFetch,
+  runInternal,
+  sample,
+  until,
+} from "akanjs/test";
 
 import * as cnst from "../cnst";
 import type * as option from "../option";
@@ -16,6 +23,7 @@ import type { fetch as sharedFetch } from "../useServer";
 
 //? The harness sends no mail, but the mail adaptor still refuses a server that names no mailer, as it does deployed.
 configureSignalTest({
+  holdJobs: true,
   env: {
     mailer: { address: "smtp.invalid", auth: { user: "sender@smtp.invalid", pass: "" } },
   } satisfies option.ModulesOptions,
@@ -311,6 +319,17 @@ describe("User Credentials", () => {
     await adminAgent.fetch.restrictUser(userId, "spam", dayjs().subtract(1, "minute"));
     expect((await fetch.signinWithPassword(accountId, password)).jwt).toBeTruthy();
     expect((await fetch.user(userId)).status).toBe("active");
+  });
+
+  it("releases a restriction that has ended although nobody signs in, and only that one", async () => {
+    const endedId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    const runningId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    await adminAgent.fetch.restrictUser(endedId, "spam", dayjs().subtract(1, "minute"));
+    await adminAgent.fetch.restrictUser(runningId, "spam", dayjs().add(1, "day"));
+    expect((await fetch.user(endedId)).status).toBe("restricted");
+    await runInternal("user", "releaseExpiredRestrictions");
+    expect((await fetch.user(endedId)).status).toBe("active");
+    expect((await fetch.user(runningId)).status).toBe("restricted");
   });
 
   it("tells when a member was last here, which the active-user counts read", async () => {
@@ -769,6 +788,65 @@ describe("Removing a Verified Email", () => {
     await expect(anonFetch.verifiedEmailsOfSelf()).rejects.toThrow();
     expect(await userService.listVerifiedEmails(owner.user.id)).toContain(address);
     expect((await listedOf(other)).map(({ email }) => email)).not.toContain(address);
+  });
+});
+
+describe("Two at the same moment", () => {
+  let fetch: typeof sharedFetch;
+  let adminAgent: adminSpec.AdminAgent;
+  let userService: srv.UserService;
+  let userModel: srv.UserService["userModel"];
+  beforeAll(async () => {
+    fetch = await getOrSetupSignalTestFetch<typeof sharedFetch>();
+    adminAgent = await adminAgentOnce();
+    userService = await liveUserService(await userSpec.getUserAgentWithPassword());
+    ({ userModel } = userService);
+  });
+
+  it("activates one of two drafts that hold the same id or the same number, sent at the same moment", async () => {
+    const taken = { accountId: userSpec.testEmail(), phone: "010-7777-0001" };
+    const draftsWith = async (keys: Partial<typeof taken>) =>
+      await Promise.all(
+        ["a", "b", "c"].map(async () => {
+          const person = fetch.clone() as typeof sharedFetch;
+          const { userId, signupToken } = await person.generatePrepareUser(null);
+          await userModel.User.updateById(userId, { accountId: userSpec.testEmail(), verifies: ["email"], ...keys });
+          return { userId, activate: async () => await person.activateUser(userId, signupToken) };
+        }),
+      );
+    for (const [keys, refusal] of [
+      [{ accountId: taken.accountId }, "accountIdAlreadyExists"],
+      [{ phone: taken.phone }, "phoneAlreadyExists"],
+    ] as const) {
+      const drafts = await draftsWith(keys);
+      const answers = await Promise.allSettled(drafts.map(async ({ activate }) => await activate()));
+      expect(answers.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+      for (const answer of answers) if (answer.status === "rejected") expect(String(answer.reason)).toContain(refusal);
+      const [late] = await draftsWith(keys);
+      await expect(adminAgent.fetch.activateUserByAdmin(late?.userId ?? "")).rejects.toThrow(refusal);
+    }
+  });
+
+  it("moves one of two accounts onto an id or a number both ask for at the same moment", async () => {
+    const agents = [await userSpec.getUserAgentWithPassword(), await userSpec.getUserAgentWithPassword()];
+    const [accountId, phone] = [userSpec.testEmail(), "010-7777-0002"];
+    for (const move of [
+      async (userId: string) => await userModel.setAccountIdInActiveUser(userId, accountId),
+      async (userId: string) => await userModel.setPhoneInActiveUser(userId, phone),
+    ]) {
+      const answers = await Promise.allSettled(agents.map(async ({ user }) => await move(user.id)));
+      expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    }
+  });
+
+  it("counts every badge added or taken away at the same moment, and none below zero", async () => {
+    const { user } = await userSpec.getUserAgentWithPassword();
+    const countAfter = async (times: number, change: (userId: string) => Promise<unknown>) => {
+      await Promise.all(Array.from({ length: times }, async () => await change(user.id)));
+      return (await userModel.User.pickById(user.id)).badgeCount;
+    };
+    expect(await countAfter(10, async (userId) => await userService.addBadgeCount(userId))).toBe(10);
+    expect(await countAfter(12, async (userId) => await userService.subBadgeCount(userId))).toBe(0);
   });
 });
 

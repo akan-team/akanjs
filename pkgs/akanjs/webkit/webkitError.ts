@@ -8,6 +8,7 @@ export type WebkitErrorCode =
   | "noRootElement"
   | "invalidPath"
   | "guardNotBuilt"
+  | "redirectCircle"
   | "invalidAppModule"
   | "invalidToolCall"
   | "appNotStarted"

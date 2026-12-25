@@ -26,6 +26,9 @@ metadata, authorization with PKCE and a consent page, client registration, token
 - Registration is open (RFC 7591) and rate-limited per address (10 a minute, 20 an hour); a client may register as public or with a secret. A `client_id` that is an HTTPS URL is
   read as a Client ID Metadata Document — resolved first and refused when it points into a private range, never fetched
   from the server's own network — unless configuration turns the feature off.
+- `/oauth/token` and `/oauth/revoke` count no address for a token its client holds: a hosted client refreshes for all its
+  people from one. A token nobody holds, or another client's, counts on the address (120 a minute), and a held one on
+  itself (10 a minute), which ends trying client secrets with it. Past either the answer is 429 `too_many_requests`.
 - A grant is revoked as a whole (RFC 7009 `/oauth/revoke` by the client, or the account's owner disconnecting it): its
   refresh lineage is closed and the lineage id is denylisted for `RevokedSessions.deniedSeconds`, which is how a
   stateless token dies early. A denylist entry's expiry only grows: a later, shorter mark never ends a longer one.

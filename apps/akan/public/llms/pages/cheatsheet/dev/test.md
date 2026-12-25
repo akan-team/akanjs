@@ -72,6 +72,8 @@ akanjs/test helper
 
 - until: Polls a read until it returns something other than `undefined`, `null` or `false`, and returns that value; it fails after `timeoutMs` (5,000 by default). — Example: `await until(async () => (await fetch.job(jobId)).status === "done", 30_000)`
 
+- joined: Subscribes to a room and waits until the server accepts it, so the next publish is heard. Returns what leaves it. — Example: `await joined((policy) => fetch.subscribeChat(roomId, onChat, policy))`
+
 - getLiveService: The test server's instance of a service by its refName, the one endpoints and jobs reach; import its type with `import type`, so nothing loads before the server boots. — Example: `await getLiveService<TaskService>("task").countStale()`
 
 - runInternal: Runs one cron, interval, timeout, init or destroy job of a module's internal now and resolves once it is done, whatever its `serverMode` or `operationMode`. — Example: `await runInternal("task", "expireStale")`
@@ -128,6 +130,8 @@ For that, each transaction first copies the database, about 0.02 ms at test size
 
 - enableModules (string[], default []): Modules to mount whatever their `serve()` says with `enabled` or `operationMode`, with the gated modules they depend on. `"@edge"` names every module that lists that mode.
 
+- holdJobs (boolean, default false): Keeps cron, interval and timeout jobs from running by themselves; `runInternal` runs one.
+
 - env (Record<string, unknown>, default {}): Server options laid over `env.server.testing.ts`, kept as written: what this file needs and that env does not name.
 
 **Call it before any fixture runs.** Once the test server has started, `configureSignalTest` throws.
@@ -139,6 +143,8 @@ A signal test runs in a sandbox. Every secret-named value in `env.server.testing
 - A stub answers `fetch` only. — A client on `node:http` or a raw socket is refused whatever you stub, so replace that adaptor, or run the file with `--live`.
 
 - `--live` turns the sandbox off. — `akan test <target> --live` boots on the real testing env and lets every connection out, as before 4.0. Keep it for a check you run by hand against a real provider.
+
+- `AKAN_TEST_INTERLEAVE=1` finds what two callers break. — Set it before `akan test`, and every database, cache and queue statement lets the other callers go first, as one that crosses a network does. A read and a write that belong together then fail here, not in production. A test that reads work still running in the background fails too: wait for it with `until`.
 
 - Localhost stays open. — So do this machine's own interface addresses and the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.
 

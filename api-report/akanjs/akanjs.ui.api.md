@@ -140,6 +140,7 @@ export interface AgentSessionOptions {
     buildContext?: (surface: SurfaceView) => ContextBlock[];
     maxTurns?: number;
     history?: SessionHistory;
+    onLeave?: LeaveListener;
     settle?: () => Promise<void> | void;
     continueAsk?: () => {
         question: string;
@@ -508,6 +509,7 @@ export interface EnumSchema {
 
 export declare const Field: (({ className, containerClassName, labelClassName, label, desc, nullable, children, "aria-label": ariaLabel, }: FieldProps) => import("react").JSX.Element) & {
     Label: ({ className, id, label, desc, unit, nullable, mode }: import("./Label").LabelProps) => import("react").JSX.Element;
+    Shell: ({ className, labelClassName, label, desc, unit, nullable, required, group, attrs, children, "aria-label": ariaLabel, }: import("./FieldShell").FieldShellProps) => import("react").JSX.Element;
     List: <Item>({ className, labelClassName, label, desc, value, onChange, onAdd, nullable, renderItem, "aria-label": ariaLabel, }: import("./Collection").ListProps<Item>) => import("react").JSX.Element;
     Text: import("react").MemoExoticComponent<({ maxlength, ...props }: import("./Text").TextProps) => import("react").JSX.Element>;
     TextArea: import("react").MemoExoticComponent<({ rows, maxlength, ...props }: import("./Text").TextAreaProps) => import("react").JSX.Element>;
@@ -1942,6 +1944,13 @@ interface FieldNameProps {
     "aria-label"?: string;
 }
 
+interface FieldNamingSetup extends FieldNameProps {
+    label?: ReactNode;
+    desc?: ReactNode;
+    unit?: ReactNode;
+    required?: boolean;
+}
+
 interface FieldProps extends FieldNameProps {
     className?: string;
     containerClassName?: string;
@@ -1975,6 +1984,15 @@ interface FieldSchema {
     text?: TextFieldRole;
     meta: Record<string, unknown>;
     raw: ConstantField;
+}
+
+interface FieldShellProps extends FieldNamingSetup {
+    className?: string;
+    labelClassName?: string;
+    nullable?: boolean;
+    group?: boolean;
+    attrs?: ReturnType<typeof agentAttrs>;
+    children?: ReactNode;
 }
 
 interface FontFaceProps {
@@ -2131,6 +2149,8 @@ interface LangProps extends ActionProps {
 interface LazyPreload {
     preload: () => Promise<void>;
 }
+
+type LeaveListener = (write: () => void) => () => void;
 
 interface LeftProps {
     children: ReactNode;

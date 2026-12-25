@@ -313,6 +313,50 @@ describe("KeyboardRide", () => {
     composer.remove();
   });
 
+  test("a finger landing on a field has it measured, so neither its focus nor the keys' report costs a layout", async () => {
+    KeyboardRide.watchFocus();
+    const warm = riderOf();
+    warm.setAttribute("data-akan-keyboard-overlay", "");
+    const warmField = document.createElement("textarea");
+    warm.append(warmField);
+    warmField.focus();
+    KeyboardRide.move(300, 20);
+    await wait(40);
+    KeyboardRide.move(0, 20);
+    await wait(40);
+    warm.remove();
+
+    const root = document.documentElement;
+    root.style.removeProperty("--akan-keyboard-duration");
+    const composer = riderOf();
+    composer.setAttribute("data-akan-keyboard-overlay", "");
+    const coversSeen: number[] = [];
+    const measure = composer.getBoundingClientRect;
+    composer.getBoundingClientRect = () => {
+      coversSeen.push(coverOf());
+      return measure();
+    };
+    const field = document.createElement("textarea");
+    composer.append(field);
+    field.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await wait(10);
+    expect(coversSeen).toContain(300);
+    expect(coverOf()).toBe(0);
+    expect(root.hasAttribute("data-akan-keyboard")).toBe(false);
+    expect(root.style.getPropertyValue("--akan-keyboard-duration")).toBe("20ms");
+
+    coversSeen.length = 0;
+    field.focus();
+    await wait(10);
+    KeyboardRide.move(300, 20);
+    expect(coversSeen).not.toContain(300);
+    expect(composer.style.transform).toBe("translateY(-300px)");
+    await wait(40);
+    KeyboardRide.move(0, 20);
+    await wait(40);
+    composer.remove();
+  });
+
   test("keys going down lower a rider the keys lifted in a page kept hidden since, so it shows again where it was laid", async () => {
     const overlay = document.createElement("div");
     overlay.setAttribute("data-akan-keyboard-overlay", "");

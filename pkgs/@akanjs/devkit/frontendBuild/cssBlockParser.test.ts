@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { cpuMsOf } from "../test/testHelpers";
 import { type CssBlock, CssBlockParser, type CssNode } from "./cssBlockParser";
 
 const blocksOf = (block: CssBlock) => block.nodes.filter((node): node is CssBlock => node.kind === "block");
@@ -6,9 +7,7 @@ const declarationsOf = (block: CssBlock) =>
   block.nodes.flatMap((node) => (node.kind === "declaration" ? [[node.property, node.value]] : []));
 
 const expectLinear = (run: () => unknown) => {
-  const started = performance.now();
-  run();
-  expect(performance.now() - started).toBeLessThan(1000);
+  expect(cpuMsOf(run)).toBeLessThan(1000);
 };
 
 describe("CssBlockParser.parse", () => {

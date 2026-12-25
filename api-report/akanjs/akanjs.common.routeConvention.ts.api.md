@@ -51,7 +51,7 @@ export declare function getRouteExports(kind: "layout" | "page", { rootLayout }?
 
 export declare function isRouteSourceFile(filePath: string): boolean;
 
-export declare function matchParts(patternParts: readonly string[], pathParts: readonly string[], decode?: (value: string) => string): Record<string, string> | null;
+export declare function matchParts(patternParts: readonly string[], pathParts: readonly string[], decode?: (value: string) => null | string): Record<string, string> | null;
 
 export declare function matchRoutePattern(pattern: string, pathname: string): Record<string, string> | null;
 

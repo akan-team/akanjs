@@ -9,6 +9,10 @@ declare global {
   var __AKAN_EARLY_INPUT__: EarlyInputState | undefined;
 }
 
+/** What a person presses by itself, whichever of its pixels is hit. */
+export const pressedControls =
+  "a[href],area[href],button,input,select,textarea,label,summary,audio,video,[contenteditable]";
+
 //* Part of the document's bootstrap script. Until React listens, it keeps a press the browser does nothing for, a field
 //* that changed, and a submit of a form that names no `action`: the browser would answer that one by loading the page
 //* again with every typed value in its URL. A link, a summary or a form with an `action` is left to the browser, and a
@@ -23,7 +27,8 @@ export const earlyInputSource = `
     if (e.type === "input" && !/^(?:INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
     if (e.type === "submit") form = t;
     if (e.type === "click") {
-      var control = t.closest("a[href],area[href],button,input,select,textarea,label,summary,audio,video,[contenteditable]");
+      var control = t.closest("${pressedControls}");
+      by = t.closest('[tabindex="0"]') || t;
       if (control) {
         if (!/^(?:button|submit|image)$/.test(control.type) || control.hasAttribute("popovertarget")) return;
         by = control;

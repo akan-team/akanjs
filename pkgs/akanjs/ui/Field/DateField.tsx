@@ -1,5 +1,6 @@
 "use client";
 import { type Dayjs, dayjs } from "akanjs/base";
+import { usePage } from "akanjs/client";
 import { actionTagOf, tagAction, useFieldTool } from "akanjs/store";
 import { type InputHTMLAttributes, type ReactNode, useId } from "react";
 import { agentAttrs } from "../agentAttrs";
@@ -117,6 +118,7 @@ export const DateRange = <Nullable extends boolean>({
   showTime,
   "aria-label": ariaLabel,
 }: DateRangeProps<Nullable>) => {
+  const { l } = usePage();
   // The wrapper really runs the setter, so carrying its tag keeps the endpoint's agent tool and `data-akan-action`.
   const withPair = (setter: (value: Dayjs) => void, pair: (value: Dayjs) => [Dayjs | null, Dayjs | null]) => {
     if (!onChange) return setter;
@@ -141,7 +143,10 @@ export const DateRange = <Nullable extends boolean>({
       nullable={nullable}
     >
       <div className="relative flex w-full flex-col items-start gap-2 pt-2 text-center md:flex-row md:items-center">
-        <RangeEnd className="relative flex w-full flex-col items-start justify-start" word="From">
+        <RangeEnd
+          className="relative flex w-full flex-col items-start justify-start"
+          word={l.trans({ en: "From", ko: "시작" })}
+        >
           <Date
             nullable={nullable}
             className="w-full"
@@ -155,7 +160,7 @@ export const DateRange = <Nullable extends boolean>({
         </RangeEnd>
         <RangeEnd
           className="relative flex w-full flex-col items-start gap-2 text-center md:flex-row md:items-center"
-          word="To"
+          word={l.trans({ en: "To", ko: "끝" })}
         >
           <Date
             nullable={nullable}

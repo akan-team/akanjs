@@ -1,4 +1,5 @@
 import {
+  CacheLock,
   createRefreshSession,
   hashPassword,
   revokeRefreshSessionBySid,
@@ -59,6 +60,11 @@ export class AdminModel extends into(Admin, AdminFilter, cnst.admin, ({ byField 
       this.password = await hashPassword(this.password);
     });
     schema.index({ accountId: 1 });
+  }
+  //? No unique index on `accountId`: two rows an earlier version let in would refuse it, and the server its start.
+  /** Runs `create` alone, so that of two that found no admin yet one makes it. */
+  async holdSignup<T>(create: () => Promise<T>) {
+    return await new CacheLock(this.adminCache, "adminSignupLock").hold(["admin"], create);
   }
   async hasAnotherAdmin(accountId: string) {
     const q = documentQueryHelper;

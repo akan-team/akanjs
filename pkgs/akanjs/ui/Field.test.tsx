@@ -30,7 +30,11 @@ beforeAll(async () => {
   const Insight = via(Full, (f) => ({ count: f(Int, { default: 0 }) }));
   ConstantRegistry.buildModel("fieldListItem", Input, Obj, Full, Light, Insight, {});
   registerClientRuntime({
-    usePage: () => ({ path: "/", lang: "en", l: Object.assign((key: string) => key, { _: (key: string) => key }) }),
+    usePage: () => ({
+      path: "/",
+      lang: "en",
+      l: Object.assign((key: string) => key, { _: (key: string) => key, trans: ({ en }: { en: string }) => en }),
+    }),
     fetch: { sortKeyMap: new Map() },
   } as never);
   class ListStore extends store("fieldList" as const, () => ({

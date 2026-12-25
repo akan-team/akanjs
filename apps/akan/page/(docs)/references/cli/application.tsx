@@ -871,8 +871,8 @@ akan script myapp seed.ts`,
         signature:
           "akan migrate <app> [action] [target] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <name>] [--json <boolean>]",
         desc: l.trans({
-          en: "Sync the app, then boot its server without a port or schedules and run one action on the migrations in `apps/<app>/script/migration/`. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
-          ko: "앱을 sync한 뒤 포트와 스케줄 없이 서버를 띄워 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
+          en: "Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
+          ko: "앱을 sync한 뒤 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. `list`, `indexes`, `prune-indexes`는 데이터베이스만 열고, 나머지는 포트와 스케줄 없이 서버를 띄웁니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
         }),
         args: [
           {
@@ -1465,7 +1465,7 @@ akan typecheck myapp --clean true --incremental false`,
       {
         name: "test",
         signature:
-          "akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>] [--timeout <ms>]",
+          "akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--shard <part/parts>] [--junit <path>] [--timeout <ms>]",
         desc: l.trans({
           en: "Prepare an app, library or package, then run its tests with `bun test --isolate` in that folder.",
           ko: "앱, 라이브러리, 패키지를 준비한 뒤 그 폴더에서 `bun test --isolate`로 테스트를 실행합니다.",
@@ -1508,6 +1508,14 @@ akan typecheck myapp --clean true --incremental false`,
             }),
           },
           {
+            name: "--shard",
+            type: "String",
+            desc: l.trans({
+              en: "Run one part of the test files: `1/3` is the first of three. Several CI jobs share one suite this way.",
+              ko: "테스트 파일의 한 부분만 실행합니다. `1/3`은 셋 중 첫 번째입니다. 여러 CI 작업이 스위트 하나를 나눌 때 씁니다.",
+            }),
+          },
+          {
             name: "--junit",
             type: "String",
             desc: l.trans({
@@ -1518,6 +1526,7 @@ akan typecheck myapp --clean true --incremental false`,
           {
             name: "--timeout",
             type: "Number",
+            defaultValue: "20000",
             desc: l.trans({
               en: "Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.",
               ko: "테스트 하나에 허용할 시간(밀리초)입니다. 자체 제한이 있는 테스트는 그대로입니다. 느린 CI에서 늘리세요.",
@@ -1636,13 +1645,20 @@ akan test util --coverage`,
             }),
           },
           {
+            name: l.trans({ en: "page files", ko: "페이지 파일" }),
+            desc: l.trans({
+              en: "Small files that nearly the same pages load are joined into shared ones, up to 128 KB of minified code each.",
+              ko: "거의 같은 페이지들이 불러오는 작은 파일은 최소화한 코드 기준 128KB까지 공유 파일로 합칩니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "route JS budget", ko: "라우트 JS 예산" }),
             desc: (
               <>
                 <div>
                   {l.trans({
-                    en: "The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes.",
-                    ko: "빌드는 서버 라우트마다 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 보여 줍니다.",
+                    en: "The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes and their file counts.",
+                    ko: "빌드는 서버 라우트마다 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 불러오는 파일 수와 함께 보여 줍니다.",
                   })}
                 </div>
                 <div className="mt-2">

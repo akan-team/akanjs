@@ -1,7 +1,10 @@
-import { csrLocation, type PathRoute, RouteDefinition, RouteGuards, router } from "akanjs/client";
+import { type PathRoute, RouteDefinition, type RouteGuard, RouteGuards, router } from "akanjs/client";
+import { RedirectCircle } from "../client/redirectCircle";
 import { sessionIdentity } from "../client/sessionIdentity";
+import { isServerSwitched } from "../fetch/client/serverSwitched";
 import { CsrDeparture, type CsrDepartureEnd } from "./CsrDeparture";
-import { CsrPendingNavigation } from "./csrPendingNavigation";
+import { CsrServer } from "./CsrServer";
+import { WebkitError } from "./webkitError";
 
 interface GuardedLocation {
   entryId?: string;
@@ -14,15 +17,16 @@ interface GuardedLocation {
 
 /**
  * A CSR navigation's route guards, run before any of its layers draws. On the client a guard refuses by moving the
- * router — `router.redirect` and `getSelf`'s `router.replace` return there instead of throwing — so a move made while
- * one ran ends the chain, unless the router stays on or heads to the guarded entry: a guard sends the visitor away,
- * and a tap made while it waited on the network may as well come back.
+ * router — `router.redirect` and `getSelf`'s `router.replace` return there instead of throwing — so its verdict waits
+ * for where the visitor ends up. A location is refused only once they have left it. One they are still on after a
+ * move, given up or led back, is asked again: nothing would draw it otherwise.
  */
 export class CsrGuards {
   //? Keyed, not tied to the location object: the path context makes a new one on every render, so a layer mounting
   //? after its parent drew would run the chain again.
   static readonly #runs = new Map<string, Promise<boolean>>();
-  static readonly #admitted = new Set<string>();
+  //? With the server they let the visitor in on: who may see a page is each server's own to say.
+  static readonly #admitted = new Map<string, string | null>();
   static readonly #holds = new Map<string, number>();
   //? Keys whose last layer let go while their run was in flight: the run forgets itself as it settles.
   static readonly #released = new Set<string>();
@@ -46,6 +50,7 @@ export class CsrGuards {
   /** `false` when a guard sent the visitor elsewhere: the location's layers draw nothing. */
   static of(location: GuardedLocation): Promise<boolean> {
     const key = CsrGuards.keyOf(location);
+    CsrGuards.#forgetOfLastServer(key);
     const kept = CsrGuards.#runs.get(key);
     if (kept) return kept;
     const run = CsrGuards.#run(location);
@@ -60,7 +65,7 @@ export class CsrGuards {
       if (CsrGuards.#runs.get(key) !== run) return;
       if (admitted) CsrGuards.#remember(key, sessionIdentity());
       else CsrGuards.#lastAdmitted.delete(key);
-      if (admitted && !CsrGuards.#released.has(key)) CsrGuards.#admitted.add(key);
+      if (admitted && !CsrGuards.#released.has(key)) CsrGuards.#admitted.set(key, CsrServer.active);
       else CsrGuards.#forget(key);
     };
     run.then(settle, () => settle(false));
@@ -69,6 +74,7 @@ export class CsrGuards {
 
   /** Whether the guards of the location `key` names let the visitor in, known without waiting. */
   static admitted(key: string): boolean {
+    CsrGuards.#forgetOfLastServer(key);
     return CsrGuards.#admitted.has(key);
   }
 
@@ -89,6 +95,7 @@ export class CsrGuards {
 
   /** Whether a verdict for `key` is held or on its way. */
   static asked(key: string): boolean {
+    CsrGuards.#forgetOfLastServer(key);
     return CsrGuards.#runs.has(key);
   }
 
@@ -127,6 +134,11 @@ export class CsrGuards {
     }
   }
 
+  static #forgetOfLastServer(key: string) {
+    const server = CsrGuards.#admitted.get(key);
+    if (server !== undefined && server !== CsrServer.active) CsrGuards.#forget(key);
+  }
+
   static #forget(key: string) {
     CsrGuards.#runs.delete(key);
     CsrGuards.#admitted.delete(key);
@@ -135,50 +147,58 @@ export class CsrGuards {
 
   static async #run(location: GuardedLocation): Promise<boolean> {
     const { pathRoute, params, searchParams, pathname, search } = location;
-    const redirects = router.redirectCount();
-    let navigations = router.navigationCount();
     //? The target's own, language too: a pushed entry's guards run before the browser's URL moves to it, and an older
     //? history entry keeps the language it was visited in.
     const path =
       pathname === undefined ? undefined : `${router.routeOf(pathname, params.lang)}${search ? `?${search}` : ""}`;
     const guards = CsrGuards.#rendersOf(pathRoute).flatMap((render) => render?.guard ?? []);
     for (let at = 0; at < guards.length;) {
-      let failure: { error: unknown } | null = null;
-      try {
-        await guards[at]({ params, searchParams, path });
-      } catch (error) {
-        failure = { error };
-      }
-      const end = router.navigationCount() === navigations ? "here" : await CsrGuards.#endOf(location, redirects);
+      if (RedirectCircle.ends()) throw CsrGuards.circleAt(path ?? pathRoute.path);
+      const { end, failure, answeredOn } = await CsrGuards.#ask(guards[at], { params, searchParams, path }, location);
       if (end === "left") return false;
-      navigations = router.navigationCount();
+      //? The app changed its server once the guard had answered, not the guard as it ran.
+      if (answeredOn !== undefined && answeredOn !== CsrServer.active) {
+        at = 0;
+        continue;
+      }
       //? The move given up may have been this guard's refusal, which only it can tell from a tap: it is asked again.
       if (end === "again") continue;
-      if (failure) {
-        const refusal = RouteGuards.refusalOf(failure.error);
-        if ((refusal as { digest?: unknown } | null)?.digest !== "AKAN_NOT_FOUND") throw refusal;
-        router.notFound();
-        return false;
-      }
+      if (failure) throw failure.error;
       at += 1;
     }
     return true;
   }
 
-  //? A move none of the guards made, such as a tab tapped while one waited on the network, leaves the router on or
-  //? heading to the entry; a refusal's never does. A move still under way from the entry is waited out, since a
-  //? guard's own move may be drawn ahead before it lands.
-  static async #endOf({ entryId }: GuardedLocation, redirects: number): Promise<CsrDepartureEnd> {
-    if (!entryId || router.redirectCount() !== redirects) return "left";
-    const { href } = csrLocation;
-    await CsrDeparture.moveBegun();
-    for (let isLeaving = false; ; isLeaving = true) {
-      const targetId = CsrPendingNavigation.targetId();
-      if (targetId === entryId) return "here";
-      if ((csrLocation.state as { akanEntryId?: string } | null)?.akanEntryId !== entryId) return "left";
-      if (!targetId) return isLeaving && csrLocation.href === href ? "again" : "here";
-      await new Promise((resolve) => setTimeout(resolve, 16));
-    }
+  static circleAt(path: string): WebkitError {
+    return new WebkitError(
+      "redirectCircle",
+      `[csr] ${path} was not opened: ${RedirectCircle.limit} pages in a row redirected, each to the next. Give one of them a condition under which it stays`,
+    );
+  }
+
+  static async #ask(guard: RouteGuard, props: Parameters<RouteGuard>[0], location: GuardedLocation) {
+    const run = CsrDeparture.runOf(location.entryId);
+    let answeredOn: string | null | undefined;
+    const answered = run.call(async () => {
+      try {
+        await guard(props);
+        answeredOn = CsrServer.active;
+        return null;
+      } catch (error) {
+        const refusal = RouteGuards.refusalOf(error);
+        if ((refusal as { digest?: unknown } | null)?.digest !== "AKAN_NOT_FOUND") return { error: refusal };
+        router.notFound();
+        return null;
+      }
+    });
+    //? A guard may go on after its redirect for long, or stop itself there with a promise that never settles.
+    const sentAway = run.sentOn.then(async () => {
+      await CsrDeparture.endOf(location, run);
+      return null;
+    });
+    const failure = await Promise.race([answered, sentAway]);
+    const end: CsrDepartureEnd = await CsrDeparture.endOf(location, run, isServerSwitched(failure?.error));
+    return { end, failure, answeredOn };
   }
 
   static #rendersOf(pathRoute: PathRoute) {

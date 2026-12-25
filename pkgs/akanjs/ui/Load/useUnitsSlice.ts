@@ -9,6 +9,7 @@ import { st } from "akanjs/store";
 import { usePageActivity } from "akanjs/webkit";
 import { useEffect, useMemo, useState } from "react";
 import { LiveReads } from "../../fetch/client/liveReads";
+import { owedRead } from "../../store/owedRead";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { SliceClaim } from "./sliceClaim";
 import { useSlicePaging } from "./useSlicePaging";
@@ -99,11 +100,19 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   useEffect(() => {
     // The navigation cache replays an earlier visit's payload with no TTL, and no live room kept those rows current.
     const seededFromReplay = !loaded && isRscNavigationFromCache();
-    const modelStaleAt = storeGet<Date>()[namesOfSlice.modelStaleAt];
-    const staleThreshold = Math.max(modelStaleAt.getTime(), staleTime === undefined ? 0 : Date.now() - staleTime);
-    if (!seededFromReplay && storeGet<Date>()[namesOfSlice.modelInitAt].getTime() >= staleThreshold) return;
-    if (storeGet<boolean>()[namesOfSlice.modelListLoading]) return;
-    void storeDo[namesOfSlice.refreshModel]({ invalidate: true });
+    const initAt = storeGet<Date>()[namesOfSlice.modelInitAt];
+    const isOwed = () => {
+      const modelStaleAt = storeGet<Date>()[namesOfSlice.modelStaleAt];
+      const staleThreshold = Math.max(modelStaleAt.getTime(), staleTime === undefined ? 0 : Date.now() - staleTime);
+      const modelInitAt = storeGet<Date>()[namesOfSlice.modelInitAt];
+      const isStale = modelInitAt.getTime() < staleThreshold || (seededFromReplay && modelInitAt === initAt);
+      return isStale && !storeGet<boolean>()[namesOfSlice.modelListLoading];
+    };
+    if (!isOwed()) return;
+    const refresh = () => storeDo[namesOfSlice.refreshModel]({ invalidate: true, untilAnswered: true });
+    const stale = owedRead(namesOfSlice.modelList, refresh, isOwed);
+    void stale.run();
+    return stale.stop;
   }, [initSignature]);
 
   return { paging, modelList, modelListLoading, isRefreshing, modelInitList };

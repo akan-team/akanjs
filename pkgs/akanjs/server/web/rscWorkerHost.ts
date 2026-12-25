@@ -11,9 +11,11 @@ import type {
 } from "../../signal/mcp/pagePrompt";
 import type { ClientManifest } from "../artifact";
 import type { BaseBuildArtifact, CssAsset } from "../buildArtifact";
+import type { ContentEncoding } from "../contentEncoding";
 import { MetricAggregate } from "../metrics/metricAggregate";
 import type { RouteCacheInvalidation, RouteCacheRenderState } from "../shared/cachePolicy";
 import { ForwardedError, type SerializedError } from "../shared/forwardedError";
+import { PackedChunk } from "../shared/packedChunk";
 import type { RscRenderOptions, RscTraceMetadata } from "../shared/ssrTypes";
 import type { RscPagePromptDrawn } from "../worker/rscStaticApp";
 import { type RscAdoptedBundle, RscHostReloads, type RscWorkerReloadInput } from "./rscHostReloads";
@@ -113,10 +115,17 @@ type RscInMsg =
   | { type: "hello" }
   | { type: "ready" }
   | { type: "reloaded"; buildId: number; reloadId?: number; pagesBundlePath?: string }
-  | { type: "meta"; requestId: string; theme?: AkanTheme; status?: number; trace?: RscTraceMetadata }
+  | {
+      type: "meta";
+      requestId: string;
+      theme?: AkanTheme;
+      status?: number;
+      trace?: RscTraceMetadata;
+      encoding?: ContentEncoding;
+    }
   | { type: "theme"; requestId: string; theme?: AkanTheme }
   | { type: "cache-state"; requestId: string; state: RouteCacheRenderState }
-  | { type: "chunk"; requestId: string; data: Uint8Array }
+  | { type: "chunk"; requestId: string; data: Uint8Array; packed?: boolean }
   | { type: "end"; requestId: string }
   | { type: "redirect"; requestId: string; location: string; method?: RscRedirectMethod; status?: RscRedirectStatus }
   | {
@@ -142,6 +151,7 @@ type RscInMsg =
   | { type: "page-prompt.draw.result"; requestId: string; result: RscPagePromptDrawn }
   | { type: "page-prompts.visible.result"; requestId: string; result: string[] }
   | { type: "web-manifest.result"; requestId: string; result: unknown }
+  | { type: "public-routes.result"; requestId: string; result: string[] }
   | {
       type: "error";
       requestId: string;
@@ -238,6 +248,11 @@ export class RscWorker {
   /** The root layout's `.manifest()` for `basePath`, in the browser's keys; `null` when it declares none. */
   webManifest(basePath: string | null): Promise<unknown> {
     return this.#requests.call<unknown>((requestId) => ({ type: "web-manifest", requestId, basePath }));
+  }
+
+  /** The patterns of the pages a visitor with no session can open and a search engine may keep. */
+  publicRoutes(): Promise<string[]> {
+    return this.#requests.call<string[]>((requestId) => ({ type: "public-routes", requestId }));
   }
 
   invalidateRouteResultCache(invalidation?: string | RouteCacheInvalidation): void {
@@ -357,12 +372,15 @@ export class RscWorker {
         this.#reloads.onReloaded(message, proc);
         return;
       case "chunk":
-        this.#requests.pending.get(message.requestId)?.onChunk(message.data);
+        this.#requests.pending.get(message.requestId)?.onChunk(PackedChunk.bytesOf(message));
         return;
       case "meta":
-        this.#requests.pending
-          .get(message.requestId)
-          ?.onMeta?.({ theme: message.theme, status: message.status, trace: message.trace });
+        this.#requests.pending.get(message.requestId)?.onMeta?.({
+          theme: message.theme,
+          status: message.status,
+          trace: message.trace,
+          encoding: message.encoding,
+        });
         return;
       case "theme":
         this.#requests.pending.get(message.requestId)?.onTheme?.(message.theme);
@@ -407,6 +425,7 @@ export class RscWorker {
       case "page-prompt.draw.result":
       case "page-prompts.visible.result":
       case "web-manifest.result":
+      case "public-routes.result":
         this.#requests.settleCall(message.requestId, (call) => call.resolve(message.result));
         return;
       case "error":

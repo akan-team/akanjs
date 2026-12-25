@@ -1,6 +1,10 @@
 "use client";
 import { getAuthToken, router as clientRouter, type UseCsrTransition } from "akanjs/client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PendingNavigation } from "../client/pendingNavigation";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
+import { CsrRefresh } from "./csrRefresh";
+import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
 import { type NativeBackProgress, NativeNavigation } from "./nativeNavigation";
@@ -101,7 +105,17 @@ export const useCsrStackLifecycle = ({
     return () => window.removeEventListener("akan:auth", redraw);
   }, []);
   useEffect(() => {
-    if (phase === "idle") CsrStack.leave(history.current, location);
+    //? A move off a page of the server just left was given up, before React drew the one it led to or after, so the
+    //? visitor is on it after all: it is asked again there.
+    const askAgain = () => {
+      const shown = getCurrentLocation();
+      if (CsrServer.isElsewhere(shown.entryId) && !CsrPendingNavigation.target()) CsrRefresh.request(shown);
+    };
+    if (phase === "idle") {
+      CsrStack.leave(history.current, location);
+      askAgain();
+    }
+    return PendingNavigation.subscribe(askAgain);
   }, [phase, location]);
 
   useEffect(() => {

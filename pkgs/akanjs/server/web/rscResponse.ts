@@ -1,3 +1,4 @@
+import { nameEncoding } from "../contentEncoding";
 import {
   AKAN_RSC_NOT_FOUND_HEADER,
   AKAN_RSC_PATCH_HEAD_SAFE_HEADER,
@@ -74,6 +75,7 @@ export async function createRscNavigationStreamResponse(
   if (result.status === 204) return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
   // A redirect found after Flight bytes left the worker stays in-stream: an Akan digest the client strips before RSDW.
   const response = createRscStreamResponse(result.stream, result.status ?? 200);
+  if (result.encoding) nameEncoding(response.headers, result.encoding);
   appendRscTraceHeaders(response.headers, result.trace, explain);
   if (result.status === 404) response.headers.set(AKAN_RSC_NOT_FOUND_HEADER, "view");
   return response;

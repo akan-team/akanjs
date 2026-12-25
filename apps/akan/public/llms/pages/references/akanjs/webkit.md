@@ -144,7 +144,7 @@ A search box that reloads a slice 300 ms after the last keystroke:
 
 useInterval
 
-`useInterval` runs a callback every `delay` ms and clears the timer on unmount. Use it to poll a dashboard, a game state or a build log.
+`useInterval` runs a callback every `delay` ms and clears the timer on unmount. A turn is left out while the promise of the last one is pending. Use it to poll a dashboard, a game state or a build log.
 
 - callback (() => void | Promise<void>): Runs on every tick. The callback from the latest render is the one that runs.
 
@@ -402,9 +402,7 @@ interface BoardProps {
   init: ClientInit<"order", cnst.LightOrder>;
 }
 export const Board = ({ className, init }: BoardProps) => {
-  useInterval(() => {
-    void st.do.refreshOrderInShop();
-  }, 3000);
+  useInterval(() => st.do.refreshOrderInShop(), 3000);
   return (
     <Load.Units
       className={className}

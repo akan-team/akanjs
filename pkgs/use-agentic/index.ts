@@ -9,6 +9,7 @@ export * from "./AgentProvider";
 export * from "./AgentScope";
 export * from "./AgentSession";
 export * from "./httpRunner";
+export * from "./LateWrite";
 export * from "./sharedContext";
 export * from "./surfaceContext";
 export * from "./ToolReturn";

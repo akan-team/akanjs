@@ -191,8 +191,8 @@ export default page()
       {
         name: "redirect(href, { method, status, external })",
         desc: l.trans({
-          en: "On the server, answers with a redirect (307 by default). In the browser, navigates. A URL on another origin goes to the index path instead unless `external: true`.",
-          ko: "서버에서는 redirect로 응답하고(기본 307), 브라우저에서는 그냥 이동합니다. 다른 origin의 URL은 `external: true`가 없으면 대신 index 경로로 갑니다.",
+          en: "On the server, answers with a redirect (307 by default). In the browser, navigates: a guard's or a render's first one counts, and 20 in a row that end nowhere show an error page. A URL on another origin goes to the index path instead unless `external: true`.",
+          ko: "서버에서는 redirect로 응답하고(기본 307), 브라우저에서는 이동합니다. 이때 guard나 render가 처음 부른 것만 유효하며, 20번을 이어 가도 끝나지 않으면 오류 화면을 보여 줍니다. 다른 origin의 URL은 `external: true`가 없으면 대신 index 경로로 갑니다.",
         }),
       },
       {
@@ -1276,17 +1276,17 @@ export default page()
         }),
       },
       {
-        name: "resetAuth()",
+        name: "resetAuth({ sessionEnded? })",
         desc: l.trans({
-          en: "Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.",
-          ko: "`fetch`, cookie, 클라이언트 storage에서 token을 모두 지웁니다. 세션을 완전히 버릴 때 씁니다.",
+          en: "Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely. The person's form drafts go with it, unless `sessionEnded` says nobody signed out.",
+          ko: "`fetch`, cookie, 클라이언트 storage에서 token을 모두 지웁니다. 세션을 완전히 버릴 때 씁니다. 그 사람의 폼 draft도 함께 지우며, 로그아웃이 아니라 세션이 끝난 것이면 `sessionEnded`를 줘서 남깁니다.",
         }),
       },
       {
-        name: "setServerOrigin(origin, { persist? })",
+        name: "setServerOrigin(origin, { jwt?, sessionEnded?, href?, persist? })",
         desc: l.trans({
-          en: "Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built for); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Pending requests, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.",
-          ko: "네이티브 CSR 앱이 target의 `allowedServerOrigins`에 있는 서버를 호출하게 합니다(`null`은 빌드가 호출하던 서버). 그 밖의 서버는 `serverOriginRefused`로 거절합니다. `fetch`, socket, `getEnv()`가 따라가고, 진행 중인 요청·room·token은 이전 서버에 남으며 새 서버에 저장해 둔 token이 돌아옵니다. 데이터는 `akan:origin`에서 다시 불러오고, `persist`면 다음 실행도 그 서버에서 시작합니다.",
+          en: "Points a native CSR app at a server in `allowedServerOrigins` (`null`: its home), else rejects with `serverOriginRefused`. Open requests end; each server keeps its token. To sign in there, call it with that `origin`, then switch with the `jwt` and `href`, the page to open. `jwt: null` signs out; `sessionEnded` keeps form drafts. `persist` includes the next launch.",
+          ko: "네이티브 CSR 앱이 target의 `allowedServerOrigins`에 있는 서버를 호출하게 합니다(`null`은 빌드가 호출하던 서버). 그 밖의 서버는 `serverOriginRefused`로 거절합니다. 진행 중인 요청과 room은 끝나고 token은 서버마다 따로 남습니다. 로그인은 호출의 `origin` 옵션으로 세션부터 받은 뒤, 그 token을 `jwt`(`null`은 로그아웃, 저절로 끝난 세션이면 `sessionEnded`도 함께)로, 열 페이지를 `href`로 넘겨 옮깁니다. `persist`면 다음 실행도 그 서버에서 시작합니다.",
         }),
       },
       {
@@ -1485,10 +1485,10 @@ export class ProjectStore extends store(sig.project, () => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A page visited before shows at once.</strong> A link or Back to it on an SSR page draws
-                      the last render from memory. If that is over 15 seconds old, or this tab has written through{" "}
-                      <code>fetch</code> since, the page is asked for again behind it and swapped in, keeping the
-                      scroll, open forms and component state.
+                      <strong>A page visited before shows at once.</strong> A link or Back on an SSR page draws it from
+                      memory, which holds the last 16 until the account changes or one refuses the visitor. After 15
+                      seconds, or a write through <code>fetch</code>, it is asked for again behind and swapped in,
+                      keeping scroll, open forms and component state.
                     </span>
                   ),
                   ko: (
@@ -1496,7 +1496,7 @@ export class ProjectStore extends store(sig.project, () => ({
                       <strong>한 번 본 페이지는 바로 보입니다.</strong> SSR 페이지에서 링크나 뒤로 가기로 다시 가면
                       메모리에 있는 마지막 화면을 먼저 그립니다. 15초가 지났거나 그 뒤로 이 탭이 <code>fetch</code>로
                       무언가를 썼으면, 페이지를 뒤에서 다시 받아 바꿔 그립니다. 스크롤, 열린 폼, 컴포넌트 상태는 그대로
-                      남습니다.
+                      남습니다. 최근 16개 페이지를 보관하며, 계정이 바뀌거나 그중 하나가 접근을 거절하면 모두 버립니다.
                     </span>
                   ),
                 })}

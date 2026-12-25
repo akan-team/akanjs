@@ -8,6 +8,9 @@ import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Formatter } from "@akanjs/devkit/lint/formatter";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";
+import { RuntimeModuleFacts } from "@akanjs/devkit/routeAnalysis/runtimeModuleFacts";
+import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
+import type { RouteRuntimeWarning } from "@akanjs/devkit/transforms/routeRuntimeCosts";
 import { ProjectTypecheck } from "@akanjs/devkit/typecheck/projectTypecheck";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
@@ -192,9 +195,26 @@ export class VerifyPipeline {
         ...found,
         ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
         ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
+        ...(full ? await this.#unreadSignals(target) : []),
       ],
       fixed: (formatted.fixed ?? 0) + rewritten.size - formattedAfter,
     };
+  }
+
+  //? A lib is built by no verify of its own, so its signal files are read here; an app's build names the rest.
+  async #unreadSignals({ dir, files }: VerifyTarget): Promise<VerifyDiagnostic[]> {
+    const signals = files.length
+      ? files
+      : [...new Bun.Glob(`${dir}/lib/*/*.signal.ts`).scanSync({ cwd: this.#root })].sort();
+    const sources = await Promise.all(
+      signals
+        .filter((file) => RuntimeModuleFacts.moduleFileOf(dir, file)?.role === "signal")
+        .filter((file) => existsSync(path.join(this.#root, file)))
+        .map(async (file) => ({ file, text: await Bun.file(path.join(this.#root, file)).text() })),
+    );
+    return sources
+      .flatMap((source) => UnreadSignalNames.inText(source))
+      .map((warning) => VerifyDiagnostics.fromRouteRuntime(warning, "lint"));
   }
 
   static #cssDirsOf(target: VerifyTarget) {
@@ -265,10 +285,16 @@ export class VerifyPipeline {
       AppExecutor.from(this.#workspace, target.name),
       { verify: true },
     );
+    const isSaid = ({ file, line }: RouteRuntimeWarning) =>
+      this.#diagnostics.some(
+        (said) => said.code === VerifyDiagnostics.wholeRuntime && said.file === file && said.line === line,
+      );
     return {
       diagnostics: [
         ...routeJsWarnings.map((warning) => VerifyDiagnostics.fromRouteJsBudget(warning)),
-        ...runtimeWarnings.map((warning) => VerifyDiagnostics.fromRouteRuntime(warning)),
+        ...runtimeWarnings
+          .filter((warning) => !isSaid(warning))
+          .map((warning) => VerifyDiagnostics.fromRouteRuntime(warning)),
       ],
     };
   }

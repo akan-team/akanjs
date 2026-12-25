@@ -444,8 +444,22 @@ export default page()
       {
         name: "retry.tryTimeout",
         desc: l.trans({
-          en: "How long one try waits for its answer to begin: 15 s for a query, or its endpoint's longer `timeout`.",
-          ko: "시도 하나가 응답이 시작되기를 기다리는 시간입니다. query는 15초이고, endpoint의 `timeout`이 더 길면 그만큼입니다.",
+          en: "How long one try waits for an answer, or a query's next byte: 15 s for a query, or its endpoint's longer `timeout`.",
+          ko: "시도 하나가 응답을, query라면 본문의 다음 바이트까지 기다리는 시간입니다. query는 15초이고, endpoint의 `timeout`이 더 길면 그만큼입니다.",
+        }),
+      },
+      {
+        name: "{ untilAnswered: true }",
+        desc: l.trans({
+          en: "For what a page reads by itself: sent until the server is reached, given up after three late answers.",
+          ko: "페이지가 스스로 읽는 값에 주는 호출 옵션입니다. 서버에 닿을 때까지 다시 보내고, 응답이 세 번 늦으면 멈춥니다.",
+        }),
+      },
+      {
+        name: "{ keepalive: true }",
+        desc: l.trans({
+          en: "For a mutation sent as its page is left: the browser goes on with it, 64 KB of these at once, files not.",
+          ko: "페이지를 떠나며 보내는 mutation에 씁니다. 브라우저가 마저 보냅니다. 한 번에 64 KB까지이고 파일은 빠집니다.",
         }),
       },
       {

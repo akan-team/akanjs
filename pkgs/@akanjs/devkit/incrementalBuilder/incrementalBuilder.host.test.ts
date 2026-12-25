@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, mock, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -8,9 +8,14 @@ import { IncrementalBuilderHost } from "./incrementalBuilder.host";
 
 const originalSpawn = Bun.spawn;
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+  jest.useFakeTimers();
+});
 
 afterEach(() => {
+  jest.useRealTimers();
   (Bun as unknown as { spawn: typeof Bun.spawn }).spawn = originalSpawn;
   mock.restore();
 });

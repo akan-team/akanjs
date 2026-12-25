@@ -346,7 +346,7 @@ export class CsrDevModuleCompiler {
       this.#signals ??= new SignalDescriptors(this.#app.workspace.workspaceRoot, routeRuntime.scopes, {
         onUnread: (reason) => this.#app.logger.warn(`[csr-dev] ${reason}, so their pieces run the macro`),
       });
-    const descriptors = this.#signals?.plugin;
+    const descriptors = this.#signals?.pluginOf();
     const outputs = await Promise.all(
       importers.map(async ([file]) => {
         const result = await Bun.build({

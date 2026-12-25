@@ -2,7 +2,7 @@
 
 > 작성 2026-09-25 · 대상: [architecture.md](../architecture.md) §3.3·§4·§5·§9, [requirements.md](../requirements.md) Q2·Q3·Q4
 > 환경: macOS 26.6.2 (Apple Silicon), Bun 1.4.2, rustc 1.98.1, crates.io `wry 0.57.0`·`tao 0.37.0` (클론 소스의 `Cargo.toml` 버전과 같다. crates.io 최신도 이 버전)
-> 프로토타입: `/private/tmp/claude-501/-Users-kangminseon-github-study/a6137b94-0c15-4f44-a151-6d5bde136a1d/scratchpad/proto-desktop/` (scratchpad라 지워질 수 있어서 코드 전문을 §2에 넣었다)
+> 프로토타입: `/tmp/proto-desktop/` (scratchpad라 지워질 수 있어서 코드 전문을 §2에 넣었다)
 > 표기: **[실행]** 이번에 직접 돌려서 확인 · **[코드]** 소스를 읽어서 확인 · **[추정]** 관찰·코드에서 추론 · **[미확인]** 확인하지 못함
 
 ## 1. 결론 요약
@@ -62,7 +62,7 @@ proto-desktop/
 └─ run*.log, open*.log                    실행 기록
 ```
 ```sh
-P=/private/tmp/claude-501/-Users-kangminseon-github-study/a6137b94-0c15-4f44-a151-6d5bde136a1d/scratchpad/proto-desktop
+P=/tmp/proto-desktop
 source ~/.cargo/env
 (cd $P/native && cargo build --release)             # 첫 빌드 약 1분, 이후 증분
 # 1) 개발 실행: bun이 ts를 바로 실행 (.app 없음)

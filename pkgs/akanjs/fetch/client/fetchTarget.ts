@@ -1,6 +1,7 @@
 import { HttpClient } from "./httpClient";
 import type { ErrorConstructor } from "./remoteError";
 import { makeWsUri, normalizeOrigin, sameOrigin } from "./requestScope";
+import { serverSwitched } from "./serverSwitched";
 import { WsClient, type WsClientOptions } from "./wsClient";
 
 //* The server a `FetchClient` calls, its socket there, and one more socket per `FetchPolicy.origin` it was asked for.
@@ -53,7 +54,7 @@ export class FetchTarget {
     const http = new HttpClient(origin);
     http.setTimeout(this.http.timeout);
     http.setRetry(this.http.retry);
-    this.http.abort(new DOMException("The app switched to another server.", "AbortError"));
+    this.http.abort(serverSwitched());
     this.http = http;
     this.origin = origin;
     this.ws.retarget(makeWsUri(origin));

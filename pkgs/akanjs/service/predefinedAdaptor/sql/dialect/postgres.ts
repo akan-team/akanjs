@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DocumentUpdateOperator } from "akanjs/document";
 import type { CreateIndexProps, PathKind, SqlDialect, SqlFrag } from "../types";
-import { jsonStr, likePattern, quoteIdent } from "../values";
+import { holdsObject, jsonStr, likePattern, quoteIdent } from "../values";
 
 export class PostgresDialect implements SqlDialect {
   readonly name = "postgres" as const;
@@ -150,10 +150,18 @@ export class PostgresDialect implements SqlDialect {
   }
   // `@>` on a missing value is NULL where SQLite's `EXISTS` says false; the `AND` fixes that and keeps the GIN index.
   arrayHas(path: string, value: unknown): SqlFrag {
+    const list = this.#jsonb(path);
+    const items = Array.isArray(value) ? value : [value];
+    if (!items.some(holdsObject))
+      return { sql: `(${list} @> ?::text::jsonb AND ${list} IS NOT NULL)`, params: [jsonStr(value)] };
     return {
-      sql: `(${this.#jsonb(path)} @> ?::text::jsonb AND ${this.#jsonb(path)} IS NOT NULL)`,
-      params: [jsonStr(value)],
+      sql: `(${[`${list} @> ?::text::jsonb`, `${list} IS NOT NULL`, ...items.map(() => PostgresDialect.#isElementOf(list))].join(" AND ")})`,
+      params: [jsonStr(items), ...items.map(jsonStr)],
     };
+  }
+  // `@>` alone takes `{ a: 1 }` for a part of `{ a: 1, b: 2 }`.
+  static #isElementOf(list: string) {
+    return `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${list}) = 'array' THEN ${list} ELSE '[]'::jsonb END) "held" WHERE "held" = ?::text::jsonb)`;
   }
   // SQLite's LIKE folds ASCII letters only. ILIKE and lower() follow the locale and would also fold "É" into "é".
   contains(path: string, value: unknown): SqlFrag {
@@ -222,7 +230,7 @@ export class PostgresDialect implements SqlDialect {
       case "addToSet":
         return {
           sql: set(
-            `CASE WHEN ${arr} @> jsonb_build_array(?::text::jsonb) THEN ${arr} ELSE ${arr} || jsonb_build_array(?::text::jsonb) END`,
+            `CASE WHEN ${holdsObject(value) ? PostgresDialect.#isElementOf(arr) : `${arr} @> jsonb_build_array(?::text::jsonb)`} THEN ${arr} ELSE ${arr} || jsonb_build_array(?::text::jsonb) END`,
           ),
           params: [jsonStr(value), jsonStr(value)],
         };
@@ -260,5 +268,8 @@ export class PostgresDialect implements SqlDialect {
     const row = result as { count?: number } | Array<unknown> | null;
     if (Array.isArray(row)) return (row as { count?: number }).count ?? row.length;
     return Number(row?.count ?? 0);
+  }
+  lockInTransaction(key: string): SqlFrag {
+    return { sql: `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ?))`, params: [key] };
   }
 }

@@ -119,6 +119,8 @@ export interface BackoffPolicy {
     jitter?: number;
 }
 
+export type ChangedFields = Readonly<Record<string, unknown>> | readonly string[];
+
 export declare class CommonValueError extends AkanError<CommonValueErrorCode> {
 }
 
@@ -263,9 +265,12 @@ export interface FetchPolicy<_Returns = unknown> {
     onJoined?: () => void;
     onRefused?: (error: unknown) => void;
     retry?: RetryPolicy | false;
+    untilAnswered?: boolean;
+    changed?: ChangedFields;
     idempotencyKey?: string;
     duringRender?: boolean;
     keepsReads?: boolean;
+    keepalive?: boolean;
     forwardVisitor?: boolean;
 }
 
@@ -353,6 +358,17 @@ export declare class LangChoice {
     static readonly maxAgeSeconds: number;
     static known(value: null | string | undefined, locales: readonly string[]): string | undefined;
     static cookieLine(lang: string): string;
+}
+
+export declare class LineReturn {
+    constructor(run: () => void, { timedAttempts, ...backoff }?: BackoffPolicy & {
+        timedAttempts?: number;
+    });
+    get owed(): boolean;
+    owe(): void;
+    hold(): void;
+    settle(): void;
+    static after(ms: null | number, run: (isBack: boolean) => void): () => void;
 }
 
 export declare class LocalePath {
@@ -1103,6 +1119,8 @@ export declare const isRecord: (value: unknown) => value is Record<string, unkno
 export declare function isRouteSourceFile(filePath: string): boolean;
 
 export declare const isThenable: (value: unknown) => value is PromiseLike<unknown>;
+
+export declare const isUnreachable: (error: unknown) => boolean;
 
 export declare const isValidDate: (d: Date | Dayjs | string) => boolean;
 

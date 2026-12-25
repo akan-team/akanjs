@@ -17,7 +17,7 @@ interface Insight {
 export const formSaveActionsOf = (ctx: ModelActionContext) => {
   const { cnst, modelRef, names, isUploadingIn, defaultKeyOf, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, openModelPatchOf } = ctx;
-  const { clearDraft, savingDraft, createdListPatchOf, applyLiveCreate, updatedListPatchOf } = ctx;
+  const { clearDraft, savingDraft, namingChanges, createdListPatchOf, applyLiveCreate, updatedListPatchOf } = ctx;
   return {
     [names.createModelInForm]: async function (
       this: SetGet,
@@ -55,7 +55,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
     },
     [names.updateModelInForm]: async function (
       this: SetGet,
-      { path, modal, sliceName = names.model, onError, onSuccess }: CreateOption<Full> = {},
+      { path, modal, sliceName = names.model, refuseOverwrite, onError, onSuccess }: CreateOption<Full> = {},
     ) {
       const currentState = this.get() as { [key: string]: any };
       const model = currentState[names.model] as Full | null;
@@ -69,7 +69,11 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
         flag: model?.id === modelForm.id ? { key: names.modelLoading, value: modelForm.id } : null,
         onError,
         request: () =>
-          savingDraft(this, draft, modelForm, () => servedFetch<Full>(names.updateModel)(modelForm.id, modelInput)),
+          savingDraft(this, draft, modelForm, () =>
+            namingChanges(this, modelForm, { refuseOverwrite }, (named) =>
+              servedFetch<Full>(names.updateModel)(modelForm.id, modelInput, ...named),
+            ),
+          ),
         land: (updatedModel, ownsFlag) => {
           const latest = this.get() as StateRecord;
           this.set({

@@ -18,7 +18,7 @@ const r2 = (bucket: string): ObjectStorageOptions => ({
   host: null,
 });
 const bucketOf = (url: string | null) => new URL(url ?? "").pathname.split("/")[1];
-const envArchive = "private/akasys-build/main/devProject/1/env.tar";
+const envArchive = "private/portal-build/main/devProject/1/env.tar";
 
 const workspace = `${Bun.env.TMPDIR ?? Bun.env.TEMP ?? "/tmp"}/storage-api-${crypto.randomUUID()}`;
 afterAll(async () => {

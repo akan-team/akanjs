@@ -1,4 +1,5 @@
 import { type Dayjs, dayjs } from "akanjs/base";
+import type { FetchPolicy } from "akanjs/common";
 import { MAX_PAGE_SIZE } from "akanjs/constant";
 import { store } from "akanjs/store";
 
@@ -14,8 +15,8 @@ export class SummaryStore extends store(sig.summary, () => ({
   fromByDaily: dayjs().subtract(7, "day"),
   toByDaily: dayjs(),
 })) {
-  async getActiveSummary() {
-    this.set({ summary: await fetch.getActiveSummary(), summaryLoading: false });
+  async getActiveSummary(policy?: FetchPolicy) {
+    this.set({ summary: await fetch.getActiveSummary(policy), summaryLoading: false });
   }
   async recountSummary() {
     this.set({ summaryLoading: true });

@@ -10,7 +10,7 @@ const routes: AkanRouteConfig[] = [
   { domains: { main: ["portal.example.com"] } },
   { basePath: "/admin/", domains: { main: ["*.admin.example.com", "admin.example.com"], develop: [] } },
 ];
-const inlined = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "akamir.com" };
+const inlined = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "acme.example" };
 const resolve = (over: Partial<Parameters<typeof NativeServerUrl.resolve>[0]> = {}) =>
   NativeServerUrl.resolve({
     env: "main",
@@ -33,7 +33,7 @@ describe("NativeServerUrl", () => {
     expect(
       resolve({ target: { name: "admin", basePath: "admin", serverUrl: { main: "https://api.example.com/" } } }),
     ).toEqual({ url: "https://api.example.com", source: "target" });
-    expect(resolve({ env: "develop" })).toEqual({ url: "https://portal-develop.akamir.com", source: "fallback" });
+    expect(resolve({ env: "develop" })).toEqual({ url: "https://portal-develop.acme.example", source: "fallback" });
   });
 
   test("the servers a build may switch to are its env's https origins, a wildcard only as the first label", () => {
@@ -106,13 +106,13 @@ describe("NativeServerUrl", () => {
     const pinned = await bundle("pinned", {
       publicEnv: { ...inlined, AKAN_PUBLIC_SERVER_URL: "https://a.example.com/" },
     });
-    const same = await bundle("same", { serverUrl: "https://portal-main.akamir.com" });
+    const same = await bundle("same", { serverUrl: "https://portal-main.acme.example" });
     const moved = await bundle("moved", { serverUrl: "https://portal.example.com" });
     const unknown = await bundle("unknown", {});
 
     expect(await NativeServerUrl.problemAgainst(legacy, same, "portal")).toBeNull();
     expect(await NativeServerUrl.problemAgainst(legacy, moved, "portal")).toBe(
-      "it calls https://portal.example.com, the store build https://portal-main.akamir.com (name https://portal-main.akamir.com in the target's serverUrl or AKAN_PUBLIC_SERVER_URL)",
+      "it calls https://portal.example.com, the store build https://portal-main.acme.example (name https://portal-main.acme.example in the target's serverUrl or AKAN_PUBLIC_SERVER_URL)",
     );
     expect(await NativeServerUrl.problemAgainst(pinned, moved, "portal")).toContain(
       "the store build https://a.example.com",

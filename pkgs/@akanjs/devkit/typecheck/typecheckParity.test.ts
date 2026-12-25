@@ -50,7 +50,7 @@ const injected: { [name: string]: { file: string; text: string; at: [line: numbe
   },
 };
 
-const project = async (broken: string[] = []) => {
+const project = async () => {
   const root = await makeTempRoot();
   const dir = path.join(root, "apps/demo");
   await writeJson(path.join(dir, "tsconfig.json"), {
@@ -83,10 +83,6 @@ const project = async (broken: string[] = []) => {
       "",
     ].join("\n"),
   );
-  for (const name of broken) {
-    const { file, text } = injected[name] ?? { file: "", text: "" };
-    await writeText(path.join(root, file), text);
-  }
   return { root, dir };
 };
 
@@ -102,31 +98,26 @@ const recordsOf = async (root: string, dir: string, checker: (typeof checkers)[n
 const positions = (records: TypecheckRecord[]) =>
   records.map(({ file, line, col, code, severity }) => `${file}:${line}:${col} ${code} ${severity}`).toSorted();
 
+const messages = (records: TypecheckRecord[]) => records.map(({ file, message }) => `${file}: ${message}`).toSorted();
+
 describe("the two typecheckers", () => {
   test("both pass a clean project", async () => {
     const { root, dir } = await project();
     for (const checker of checkers) expect(await recordsOf(root, dir, checker)).toEqual([]);
   }, 120_000);
 
-  test.each(Object.keys(injected))(
-    "report %s at the same place, with the same code and message",
-    async (name) => {
-      const { root, dir } = await project([name]);
-      const { file, at } = injected[name] ?? { file: "", at: [0, 0, ""] };
-      const [tsc, bun] = [await recordsOf(root, dir, "tsc"), await recordsOf(root, dir, "bun")];
-
-      expect(positions(tsc)).toEqual([`${file}:${at[0]}:${at[1]} ${at[2]} error`]);
-      expect(positions(bun)).toEqual(positions(tsc));
-      expect(bun.map(({ message }) => message)).toEqual(tsc.map(({ message }) => message));
-    },
-    120_000,
-  );
-
-  test("report every injected error at once in the same places", async () => {
-    const { root, dir } = await project(Object.keys(injected));
+  test("report every injected error at the same place, with the same code and message", async () => {
+    const { root, dir } = await project();
+    for (const { file, text } of Object.values(injected)) await writeText(path.join(root, file), text);
     const [tsc, bun] = [await recordsOf(root, dir, "tsc"), await recordsOf(root, dir, "bun")];
-    expect(positions(tsc)).toHaveLength(Object.keys(injected).length);
+
+    expect(positions(tsc)).toEqual(
+      Object.values(injected)
+        .map(({ file, at: [line, col, code] }) => `${file}:${line}:${col} ${code} error`)
+        .toSorted(),
+    );
     expect(positions(bun)).toEqual(positions(tsc));
+    expect(messages(bun)).toEqual(messages(tsc));
   }, 120_000);
 
   test.each(checkers)(

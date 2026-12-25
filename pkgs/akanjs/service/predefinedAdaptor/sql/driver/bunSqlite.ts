@@ -1,12 +1,15 @@
 import type { Changes, Database, SQLQueryBindings, Statement } from "bun:sqlite";
+import { LoopTurn } from "../../../loopTurn";
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
-import type { AkanSqlClient, AkanSqlStatement, TransactionContext } from "../types";
+import type { AkanSqlClient, AkanSqlStatement, PrepareOptions, TransactionContext } from "../types";
 import { SqliteFailure } from "./sqliteFailure";
 import { SqliteWriteLine } from "./sqliteWriteLine";
 
 /** The open transaction the calling context runs in, which holds the write line. */
-export type SqliteWriter = () => Pick<TransactionContext, "failure"> | undefined;
+export type SqliteWriter = () =>
+  | (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>)
+  | undefined;
 
 /** The connection a read from the calling context runs on; `null` for the one the statement was prepared on. */
 export type SqliteReader = () => Database | null;
@@ -32,6 +35,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     private readonly readerOf: SqliteReader = ownConnection,
     private readonly readerLasts = true,
     readonly planner: StatementPlanner | null = null,
+    private readonly isForWrite = false,
   ) {
     // SQLite reports `BEGIN`, `COMMIT` and `ATTACH` read-only too, so a read must also return rows to skip its turn.
     this.#reads = statement.readonly && statement.reader;
@@ -55,8 +59,15 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     );
   }
 
+  readonly #isInTransaction = () => {
+    const writer = this.writerOf();
+    return !!writer && !writer.closed;
+  };
+
   // Checked in the step that runs the write: a transaction begun after an earlier check would take the write in.
   async #execute<T>(params: unknown[], use: (statement: Statement) => T, rowsOf: (result: T) => number) {
+    const turn = LoopTurn.before(this.#reads && !this.isForWrite ? "read" : "write", this.#isInTransaction);
+    if (turn) await turn;
     const askedAt = performance.now();
     const owner = this.#reads ? undefined : this.writerOf();
     if (owner?.failure) throw owner.failure;
@@ -128,7 +139,7 @@ export class BunSqliteClient implements AkanSqlClient {
     const values = Array.isArray(params) ? params : Object.values(params);
     return await this.prepare(sql).run(...values);
   }
-  prepare(sql: string): AkanSqlStatement {
+  prepare(sql: string, { isForWrite }: PrepareOptions = {}): AkanSqlStatement {
     return new BunSqliteStatement(
       sql,
       this.db,
@@ -138,6 +149,7 @@ export class BunSqliteClient implements AkanSqlClient {
       this.readerOf,
       this.readerLasts,
       this.planner,
+      isForWrite,
     );
   }
   async close() {

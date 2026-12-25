@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import path from "node:path";
+import { TestFolders } from "./testFolders";
 
 const ownerEnvName = "AKAN_TEST_DATA_OWNER";
 const dirsUnder = (dir: string): Record<string, string> => ({
@@ -18,19 +18,20 @@ export class TestDataDir {
   /** One folder for this process, for what nobody chose for it: a server a test starts inherits that test's own. */
   static ensure() {
     const [pid, inherited] = process.env[ownerEnvName]?.split("\n") ?? [];
-    if (inherited && pid === String(process.pid)) return;
+    //? The files of one `bun test` share this process and its env, and each file's folder goes with the file.
+    if (inherited && pid === String(process.pid) && existsSync(inherited)) return;
     const theirs = inherited ? dirsUnder(inherited) : {};
     const unchosen = Object.keys(dirsUnder("")).filter(
       (name) => !process.env[name] || process.env[name] === theirs[name],
     );
-    if (unchosen.length) process.once("exit", TestDataDir.#take(unchosen));
+    if (unchosen.length) TestDataDir.#take(unchosen);
   }
 
   static #take(names: string[]) {
-    const dir = mkdtempSync(path.join(tmpdir(), "akan-data-"));
+    const { dir, removeNow } = TestFolders.make("akan-data");
     const dirs = dirsUnder(dir);
     for (const name of names) process.env[name] = dirs[name];
     process.env[ownerEnvName] = `${process.pid}\n${dir}`;
-    return () => rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    return removeNow;
   }
 }

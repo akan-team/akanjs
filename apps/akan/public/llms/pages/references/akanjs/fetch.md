@@ -264,7 +264,11 @@ Member
 
 - setTimeout(ms): Budget for calls whose endpoint and caller name none: 30 seconds by default, `false` for no limit. A retried call's tries and the waits between them share that one deadline.
 
-- retry.tryTimeout: How long one try waits for its answer to begin: 15 s for a query, or its endpoint's longer `timeout`.
+- retry.tryTimeout: How long one try waits for an answer, or a query's next byte: 15 s for a query, or its endpoint's longer `timeout`.
+
+- { untilAnswered: true }: For what a page reads by itself: sent until the server is reached, given up after three late answers.
+
+- { keepalive: true }: For a mutation sent as its page is left: the browser goes on with it, 64 KB of these at once, files not.
 
 - connect(), disconnect(): Open or close the WebSocket that `pubsub` and `message` endpoints use.
 

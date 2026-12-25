@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "./testFolders";
 
 const probe = async (env: Record<string, string>, fixture = "slowSetupProbe") => {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("AKAN_TEST_")));
@@ -31,7 +32,7 @@ describe("signalTest.preload", () => {
   }, 30_000);
 
   test("gives a test file, and each server it starts, a data folder nobody else uses", async () => {
-    const developer = mkdtempSync(path.join(tmpdir(), "akan-developer-"));
+    const { dir: developer } = TestFolders.make("akan-developer");
     const env = { AKAN_TEST_SIGNAL: "1", AKAN_SQLITE_DIR: developer, PROBE_DEVELOPER_DIR: developer };
     const { text, exitCode } = await probe(env, "dataDirProbe");
     const used = text.match(/DATA_DIR (.+)/)?.[1] ?? "";

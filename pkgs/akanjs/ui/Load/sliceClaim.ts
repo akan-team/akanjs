@@ -3,6 +3,7 @@ import type { PageActivity } from "akanjs/client";
 import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
+import { type OwedRead, owedRead } from "../../store/owedRead";
 import { sliceNamesOf } from "../sliceNamesOf";
 
 type SliceNames = ReturnType<typeof sliceNamesOf>["namesOfSlice"];
@@ -47,6 +48,7 @@ export class SliceClaim {
   #seen = "";
   #hidden: boolean = false;
   #activity: PageActivity = "current";
+  #owed: OwedRead | null = null;
 
   readonly sliceName: string;
   readonly names: SliceNames;
@@ -69,6 +71,7 @@ export class SliceClaim {
     shown.add(this);
     return () => {
       this.#hidden = true;
+      this.#owed?.stop();
       shown.delete(this);
       //? A tick later, as StrictMode or a remount lets go and shows again within one commit.
       queueMicrotask(() => SliceClaim.#settle(this.sliceName));
@@ -123,14 +126,28 @@ export class SliceClaim {
   #restore(view: SliceView) {
     const holder = this.#holder();
     const target = SliceClaim.#signatureOf(view);
-    if (!holder || target === holder.restoring || target === SliceClaim.#signatureOf(this.#viewOfStore())) return;
-    holder.restoring = target;
+    const inPlace = SliceClaim.#signatureOf(this.#viewOfStore());
+    if (!holder || target === holder.restoring || target === inPlace) return;
     const { queryArgs, page, limit, sort, insight } = view;
     const storeDo = st.do as unknown as { [key: string]: (form: object) => Promise<void> };
     st.set({ [this.names.isCumulativeOfModel]: false });
-    void storeDo[this.names.refreshModel]({ invalidate: true, queryArgs, page, limit, sort, insight }).finally(() => {
-      if (holder.restoring === target) holder.restoring = null;
-    });
+    const form = { invalidate: true, untilAnswered: true, queryArgs, page, limit, sort, insight };
+    const read = async () => {
+      holder.restoring = target;
+      try {
+        await storeDo[this.names.refreshModel](form);
+      } finally {
+        if (holder.restoring === target) holder.restoring = null;
+      }
+    };
+    const isOwed = () =>
+      this.#holder() === holder &&
+      this.#activity === "current" &&
+      SliceClaim.#signatureOf(this.#viewOfStore()) === inPlace &&
+      !(st.get() as unknown as Record<string, unknown>)[this.names.modelListLoading];
+    this.#owed?.stop();
+    this.#owed = owedRead(this.names.modelList, read, isOwed);
+    void this.#owed.run();
   }
 
   #hold(queryArgs: object[]) {

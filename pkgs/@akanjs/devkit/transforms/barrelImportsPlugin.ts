@@ -3,6 +3,7 @@ import type { BunPlugin } from "bun";
 import ts from "typescript";
 import type { App } from "../command";
 import { BarrelAnalyzer, type BarrelExportMap, type PackageEntry } from "./barrelAnalyzer";
+import { KeptFiles } from "./keptFiles";
 import { ModuleParts } from "./moduleParts";
 import {
   hasModuleExt,
@@ -31,11 +32,17 @@ export interface BarrelImportsPluginOptions {
   modelRuntime?: string;
   /** Gives each client module the runtime pieces of the modules it names, in a build loading only the page runtime. */
   routeRuntime?: RouteRuntime | null;
-  /** Takes each workspace file apart by export, so a chunk holds the exports asked for; holds the parts read so far. */
-  parts?: Map<string, ModuleParts | null>;
+  /** Takes each workspace file apart by export, so a chunk holds the exports asked for. */
+  inParts?: boolean;
+  /** Keeps what each file reads as for the other plugins made with it: only while no file changes. */
+  files?: KeptFiles;
 }
 
-export const createBarrelImportsPlugin = async (
+export const createBarrelImportsPlugin = async (app: App, options: BarrelImportsPluginOptions = {}) =>
+  (await barrelImportsPlugins(app, options))(options.routeRuntime);
+
+/** One plugin per runtime over the same files, for a build that bundles them several times. */
+export const barrelImportsPlugins = async (
   app: App,
   {
     skipPath = isNodeModule,
@@ -43,10 +50,10 @@ export const createBarrelImportsPlugin = async (
     external = [],
     barrels: only,
     modelRuntime,
-    routeRuntime,
-    parts,
-  }: BarrelImportsPluginOptions = {},
-): Promise<BunPlugin> => {
+    inParts = false,
+    files,
+  }: Omit<BarrelImportsPluginOptions, "routeRuntime">,
+): Promise<(routeRuntime?: RouteRuntime | null) => BunPlugin> => {
   const barrels = [...new Set(only ?? (await app.getConfig()).barrelImports)].filter(
     (barrel) => barrel && !external.includes(barrel),
   );
@@ -59,29 +66,16 @@ export const createBarrelImportsPlugin = async (
   const resolve = ObjectMemberImports.resolverOf(resolvePackage);
   const objects = route ? new ObjectMemberImports({ resolve, barrels: { names: barrels, analyzer } }) : null;
 
-  const read = async (realPath: string): Promise<PartSource | null> => {
-    const file = Bun.file(realPath);
-    //? A build's `files` entry has no copy on disk: Bun loads it itself.
-    if (!(await file.exists())) return null;
-    if (modelRuntime !== undefined && StoreBootstrap.modelRuntimeFilter.test(realPath))
-      return { source: modelRuntime, settled: true };
-    const whole = routeRuntime?.redirectOf(realPath);
-    if (whole) return { source: whole, settled: true };
-    let source = readModuleSource(realPath);
-    if (skipPath(realPath)) return { source, settled: true };
-
-    // Bun's macro evaluator races when a rewritten module holds `with { type: "macro" }` imports while another
-    // macro host evaluates (a macro identifier ends up undefined), so macro hosts keep their barrel imports.
-    const macroHost = hasMacroImport(source);
+  const rewrite = async (
+    routed: string,
+    realPath: string,
+    { perModule, macroHost }: { perModule: boolean; macroHost: boolean },
+  ): Promise<PartSource> => {
+    let source = routed;
     if (!macroHost) {
-      const routed = routeRuntime?.transform(source, realPath);
-      if (routed) source = routed.source;
       const rewritten =
         barrels.length > 0
-          ? await rewriteBarrelImports(source, barrels, analyzer, {
-              perModule: routed?.perModule,
-              reexports: route,
-            })
+          ? await rewriteBarrelImports(source, barrels, analyzer, { perModule, reexports: route })
           : null;
       if (rewritten !== null) source = rewritten;
       const narrowed = await objects?.rewrite(source, realPath);
@@ -95,14 +89,37 @@ export const createBarrelImportsPlugin = async (
 
     return { source, settled: macroHost };
   };
-  const partModules =
-    parts && route
-      ? new PartModules({ workspaceRoot: app.workspace.workspaceRoot, resolve, read, cache: parts })
-      : null;
 
-  return {
+  const read = async (realPath: string, routeRuntime?: RouteRuntime | null): Promise<PartSource | null> => {
+    const source = await (files ? files.source(realPath) : KeptFiles.read(realPath));
+    if (source === null) return null;
+    if (modelRuntime !== undefined && StoreBootstrap.modelRuntimeFilter.test(realPath))
+      return { source: modelRuntime, settled: true };
+    const whole = routeRuntime?.redirectOf(realPath);
+    if (whole) return { source: whole, settled: true };
+    if (skipPath(realPath)) return { source, settled: true };
+
+    // Bun's macro evaluator races when a rewritten module holds `with { type: "macro" }` imports while another
+    // macro host evaluates (a macro identifier ends up undefined), so macro hosts keep their barrel imports.
+    const macroHost = hasMacroImport(source);
+    const routed = macroHost ? null : routeRuntime?.transform(source, realPath);
+    const read = { source: routed?.source ?? source, perModule: routed?.perModule ?? false };
+    const make = () => rewrite(read.source, realPath, { perModule: read.perModule, macroHost });
+    return files ? files.rewrite(realPath, read, make) : make();
+  };
+
+  return (routeRuntime) => ({
     name: "barrel-imports",
     setup(build) {
+      const partModules =
+        inParts && route
+          ? new PartModules({
+              workspaceRoot: app.workspace.workspaceRoot,
+              resolve,
+              read: (file) => read(file, routeRuntime),
+              files: files ?? new KeptFiles(),
+            })
+          : null;
       if (partModules) build.onResolve({ filter: ModuleParts.specifier }, ({ path: asked }) => ({ path: asked }));
       // node_modules/akanjs stays in: framework `"use client"` modules still need RSC stubbing in generated workspaces.
       // The optional `?v=N` tail matches HMR cache-busted paths; it is stripped before reading.
@@ -118,12 +135,12 @@ export const createBarrelImportsPlugin = async (
             const contents = await partModules.load(realPath);
             return contents === null ? undefined : { contents, loader };
           }
-          const loaded = await read(realPath);
+          const loaded = await read(realPath, routeRuntime);
           return loaded ? { contents: loaded.source, loader } : undefined;
         },
       );
     },
-  };
+  });
 };
 
 /** Resolves a package specifier to its barrel entry via tsconfig `paths`, falling back to node_modules. */

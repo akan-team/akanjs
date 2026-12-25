@@ -19,6 +19,11 @@ import { TypePerfGate } from "./gates/TypePerfGate";
 class GateRun {
   static readonly #root = path.resolve(import.meta.dir, "../..");
   static readonly #baselinePath = path.join(import.meta.dir, "gates", "baselines.json");
+  //? A fresh clone has nothing `akan sync` writes, and two gates read some of it: an app's entries, a library's barrel.
+  static readonly #generated = new Map([
+    ["type", { scope: "minimal", file: "apps/minimal/client.ts" }],
+    ["heap", { scope: "shared", file: "libs/shared/srvkit/index.ts" }],
+  ]);
   readonly #only: Set<string> | null;
   readonly #build: boolean;
   readonly #update: boolean;
@@ -50,20 +55,29 @@ class GateRun {
     return String(Math.round(value));
   }
 
-  async #buildApp() {
-    const proc = Bun.spawn(["bun", "run", "akan", "build", "minimal"], {
+  static async #akan(...args: string[]) {
+    const proc = Bun.spawn(["bun", "run", "akan", ...args], {
       cwd: GateRun.#root,
       env: { ...process.env, AKAN_BUILD_METAFILE: "1" },
       stdout: "inherit",
       stderr: "inherit",
     });
-    if ((await proc.exited) !== 0) throw new Error("akan build minimal failed");
+    if ((await proc.exited) !== 0) throw new Error(`akan ${args.join(" ")} failed`);
+  }
+
+  async #generateMissing() {
+    for (const [key] of this.#gates()) {
+      const generated = GateRun.#generated.get(key);
+      if (generated && !(await Bun.file(path.join(GateRun.#root, generated.file)).exists()))
+        await GateRun.#akan("sync", generated.scope);
+    }
   }
 
   async run() {
     const baselineFile = Bun.file(GateRun.#baselinePath);
     const baselines = ((await baselineFile.exists()) ? await baselineFile.json() : {}) as Record<string, Measurements>;
-    if (this.#build && (!this.#only || this.#only.has("bundle"))) await this.#buildApp();
+    await this.#generateMissing();
+    if (this.#build && (!this.#only || this.#only.has("bundle"))) await GateRun.#akan("build", "minimal");
     let failed = false;
     for (const [, gate] of this.#gates()) {
       const measured = await gate.measure();

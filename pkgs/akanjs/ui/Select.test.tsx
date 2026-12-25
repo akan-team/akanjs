@@ -81,7 +81,8 @@ const clickOutside = async () => {
   });
 };
 
-const triggerOf = (container: HTMLElement) => container.querySelector("[role=combobox]") as HTMLElement;
+const triggerOf = (container: HTMLElement) => container.querySelector("div[data-dropdown-keep-open]") as HTMLElement;
+const comboboxOf = (container: HTMLElement) => container.querySelector("[role=combobox]") as HTMLElement;
 
 const press = async (container: HTMLElement, key: string) => {
   await act(async () => {
@@ -324,11 +325,11 @@ describe("Select keyboard", () => {
       <Select<"a" | "b"> value="a" options={["a", "b"]} onChange={(value) => void writes.push(value)} />,
     );
     await press(container, "ArrowDown");
-    expect(triggerOf(container).getAttribute("aria-expanded")).toBe("true");
+    expect(comboboxOf(container).getAttribute("aria-expanded")).toBe("true");
     await press(container, "ArrowDown");
     await press(container, "Enter");
     expect(writes).toEqual(["b"]);
-    expect(triggerOf(container).getAttribute("aria-expanded")).toBe("false");
+    expect(comboboxOf(container).getAttribute("aria-expanded")).toBe("false");
     unmount();
   });
 
@@ -342,7 +343,7 @@ describe("Select keyboard", () => {
         new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }),
       );
     });
-    expect(triggerOf(container).getAttribute("aria-expanded")).toBe("true");
+    expect(comboboxOf(container).getAttribute("aria-expanded")).toBe("true");
     unmount();
   });
 
@@ -353,7 +354,7 @@ describe("Select keyboard", () => {
     );
     await press(container, "ArrowDown");
     await press(container, "Escape");
-    expect(triggerOf(container).getAttribute("aria-expanded")).toBe("false");
+    expect(comboboxOf(container).getAttribute("aria-expanded")).toBe("false");
     expect(writes).toEqual([]);
     unmount();
   });
@@ -369,7 +370,7 @@ describe("Select keyboard", () => {
       await press(document.body, "ArrowDown");
       await press(document.body, "Escape");
       expect(onCancel).not.toHaveBeenCalled();
-      expect(triggerOf(document.body).getAttribute("aria-expanded")).toBe("false");
+      expect(comboboxOf(document.body).getAttribute("aria-expanded")).toBe("false");
 
       await press(document.body, "Escape");
       expect(onCancel).toHaveBeenCalledTimes(1);
@@ -383,7 +384,9 @@ describe("Select keyboard", () => {
     await press(container, "ArrowDown");
     await press(container, "ArrowUp");
     await press(container, "ArrowUp");
-    expect(triggerOf(container).getAttribute("aria-activedescendant")).toBe(rowsOf()[0]?.firstElementChild?.id ?? null);
+    expect(comboboxOf(container).getAttribute("aria-activedescendant")).toBe(
+      rowsOf()[0]?.firstElementChild?.id ?? null,
+    );
     unmount();
   });
 });

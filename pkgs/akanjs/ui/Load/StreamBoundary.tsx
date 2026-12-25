@@ -1,6 +1,6 @@
 "use client";
-import { isMcpView, isRouteControl, router, Translator } from "akanjs/client";
-import { Component, type ReactNode } from "react";
+import { isMcpView, isRouteControl, router, Translator, usePageActivityState } from "akanjs/client";
+import { Component, type ReactNode, useEffect, useRef } from "react";
 import { pageLocale } from "../../client/makePageProto";
 
 export type StreamError = ReactNode | ((error: unknown, retry: () => void) => ReactNode);
@@ -34,13 +34,35 @@ export class StreamBoundary extends Component<StreamBoundaryProps, StreamBoundar
     const { failure } = this.state;
     if (!failure) return this.props.children;
     if (isRouteControl(failure.error)) return null;
+    return (
+      <>
+        {process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? <AskOnReturn /> : null}
+        {this.#notice(failure.error)}
+      </>
+    );
+  }
+
+  #notice(failure: unknown) {
     const { error } = this.props;
-    if (typeof error === "function") return error(failure.error, retry);
-    return error === undefined ? <LoadFailed error={failure.error} /> : error;
+    if (typeof error === "function") return error(failure, retry);
+    return error === undefined ? <LoadFailed error={failure} /> : error;
   }
 }
 
 const retry = () => router.refresh();
+
+/** A page of a phone app stays in the stack with what failed in it: it is asked again as the visitor comes back. */
+const AskOnReturn = () => {
+  const { activity } = usePageActivityState();
+  const hasLeftRef = useRef(false);
+  if (activity !== "current") hasLeftRef.current = true;
+  useEffect(() => {
+    if (activity !== "current" || !hasLeftRef.current) return;
+    hasLeftRef.current = false;
+    retry();
+  }, [activity]);
+  return null;
+};
 
 const LoadFailed = ({ error }: { error: unknown }) => {
   const lang = pageLocale();

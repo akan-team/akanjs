@@ -92,17 +92,17 @@ describe("resolveJwtSecret", () => {
 
   test("prefers JWT_SECRET env over configured and generated secrets", () => {
     process.env.JWT_SECRET = "from-env";
-    expect(resolveJwtSecret("akasys", "local", "from-config", "repo")).toBe("from-env");
+    expect(resolveJwtSecret("portal", "local", "from-config", "repo")).toBe("from-env");
   });
 
   test("uses configured secret when JWT_SECRET is unset", () => {
     delete process.env.JWT_SECRET;
-    expect(resolveJwtSecret("akasys", "local", "from-config", "repo")).toBe("from-config");
+    expect(resolveJwtSecret("portal", "local", "from-config", "repo")).toBe("from-config");
   });
 
   test("falls back to generateJwtSecret with the same seed", () => {
     delete process.env.JWT_SECRET;
-    expect(resolveJwtSecret("akasys", "local", undefined, "repo")).toBe(generateJwtSecret("akasys", "local", "repo"));
+    expect(resolveJwtSecret("portal", "local", undefined, "repo")).toBe(generateJwtSecret("portal", "local", "repo"));
   });
 });
 

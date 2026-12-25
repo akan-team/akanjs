@@ -24,7 +24,7 @@ interface Echo {
 }
 
 const fixture = { dir: import.meta.dir, entry: "hostedApp.fixture.ts" };
-const stops: (() => Promise<void>)[] = [];
+const stops: { dir?: string; stop: () => Promise<void> }[] = [];
 
 const host = (
   option: Partial<HostedAppsOption> & Pick<HostedAppsOption, "apps">,
@@ -48,9 +48,12 @@ const host = (
       close: (ws, code, reason) => HostedAppSocket.close(ws, code, reason),
     },
   });
-  stops.push(async () => {
-    await hosted.stop();
-    await server.stop(true);
+  stops.push({
+    dir: runtimeDir,
+    stop: async () => {
+      await hosted.stop();
+      await server.stop(true);
+    },
   });
   return { hosted, origin: `http://localhost:${server.port}`, ws: `ws://localhost:${server.port}` };
 };
@@ -61,9 +64,15 @@ const until = async (met: () => boolean, ms = 5_000) => {
   return met();
 };
 
-afterEach(async () => {
-  for (const stop of stops.splice(0)) await stop();
-});
+//? By folder: the tests with one of their own run side by side, and each ends only its own hosts.
+const stopHosts = async (dir?: string) => {
+  for (const host of stops.filter((host) => host.dir === dir)) {
+    stops.splice(stops.indexOf(host), 1);
+    await host.stop();
+  }
+};
+
+afterEach(() => stopHosts());
 
 describe("HostedApps", () => {
   test("starts an app on its first request and hands it the path under its mount", async () => {
@@ -377,7 +386,7 @@ describe("HostedApps", () => {
   test("answers 503 while an app cannot start, without starting it on every request", async () => {
     const logged: string[] = [];
     const unsink = Logger.addSink(({ message }) => void logged.push(message));
-    stops.push(async () => void unsink());
+    stops.push({ stop: async () => void unsink() });
     const { origin } = host({
       apps: { ticket: { ...fixture, env: { HOSTED_FIXTURE_FAIL: "1" } }, gone: { dir: "/nowhere" } },
     });
@@ -421,7 +430,7 @@ describe("HostedApps", () => {
     expect([...hosted.running].sort((a, b) => a.localeCompare(b))).toEqual(["forever", "month"]);
   }, 20_000);
 
-  test("starts a stopped app again for the work it named, and leaves one up whose work is near", async () => {
+  test.concurrent("starts a stopped app again for the work it named, and leaves one up whose work is near", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-wake-"));
     const boots = path.join(dir, "boots");
     const waking = (wakeInMs: number) => ({
@@ -440,13 +449,13 @@ describe("HostedApps", () => {
       expect(await bootCount()).toBe(3);
       expect(hosted.running).toContain("near");
     } finally {
-      for (const stop of stops.splice(0)) await stop();
+      await stopHosts(dir);
       await rm(dir, { recursive: true, force: true });
     }
   }, 20_000);
 
   //? Windows has no signal that freezes a process, which is how the app is kept from answering here.
-  test.skipIf(process.platform === "win32")(
+  test.concurrent.skipIf(process.platform === "win32")(
     "keeps the wake time an app named while running when the app no longer answers at the stop",
     async () => {
       const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-silent-"));
@@ -467,14 +476,14 @@ describe("HostedApps", () => {
         expect(saved.wakeAt).toBeGreaterThan(before + 50_000);
         expect(saved.startMs).toBeGreaterThan(0);
       } finally {
-        for (const stop of stops.splice(0)) await stop();
+        await stopHosts(dir);
         await rm(dir, { recursive: true, force: true });
       }
     },
     20_000,
   );
 
-  test("starts an app that exited for the work it had named, with no request", async () => {
+  test.concurrent("starts an app that exited for the work it had named, with no request", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-crash-"));
     const boots = path.join(dir, "boots");
     try {
@@ -487,10 +496,147 @@ describe("HostedApps", () => {
       expect(await until(() => hosted.running.length === 1, 6_000)).toBe(true);
       expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
     } finally {
-      for (const stop of stops.splice(0)) await stop();
+      await stopHosts(dir);
       await rm(dir, { recursive: true, force: true });
     }
   }, 30_000);
+
+  test.concurrent("starts an app once more when it exits after the time it had named, to learn its next", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-late-"));
+    const boots = path.join(dir, "boots");
+    try {
+      const env = { HOSTED_FIXTURE_WAKE_IN_MS: "300", HOSTED_FIXTURE_BOOT_FILE: boots };
+      const { hosted, origin } = host({ apps: { ticket: { ...fixture, idleMs: 0, env } } }, [], dir);
+      await fetch(`${origin}/apps/ticket/a`);
+      await Bun.sleep(700);
+      await fetch(`${origin}/apps/ticket/exit`);
+      expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
+      expect(await until(() => hosted.running.length === 1, 8_000)).toBe(true);
+      expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
+    } finally {
+      await stopHosts(dir);
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test.concurrent("a wake record whose app the lookup throws on leaves the other apps restored", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-throw-"));
+    try {
+      for (const name of ["broken", "ticket"])
+        await Bun.write(
+          path.join(dir, `akan-hosted-${name === "broken" ? "0a" : "0b"}.wake`),
+          JSON.stringify({ mount: `/apps/${name}`, tenant: null, wakeAt: Date.now() + 500, startMs: 100 }),
+        );
+      const { hosted } = host(
+        {
+          apps: (name) => {
+            if (name === "broken") throw new Error("lookup failed");
+            return fixture;
+          },
+        },
+        [],
+        dir,
+      );
+      await hosted.restore();
+      expect(await until(() => hosted.running.includes("ticket"), 5_000)).toBe(true);
+    } finally {
+      await stopHosts(dir);
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  test.concurrent("a restarted host starts an app ahead of its wake time by what its last start took, or by the most it allows", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-lead-"));
+    const record = async (id: string, mount: string, startMs?: number) =>
+      await Bun.write(
+        path.join(dir, `akan-hosted-${id}.wake`),
+        JSON.stringify({ mount, tenant: null, wakeAt: Date.now() + 5_000, ...(startMs ? { startMs } : {}) }),
+      );
+    try {
+      await record("0000000001", "/apps/timed", 200);
+      await record("0000000002", "/apps/untimed");
+      await record("0000000003", "/apps-sub/nested");
+      const { hosted } = host(
+        { apps: { timed: fixture, untimed: fixture } },
+        [{ path: "/apps-sub", apps: { nested: fixture } }],
+        dir,
+      );
+      await hosted.restore();
+      expect(await until(() => hosted.running.length === 2, 2_000)).toBe(true);
+      expect([...hosted.running].sort((a, b) => a.localeCompare(b))).toEqual(["nested", "untimed"]);
+      expect(await until(() => hosted.running.includes("timed"), 5_000)).toBe(true);
+    } finally {
+      await stopHosts(dir);
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test.concurrent("a host that starts over a tenant's recorded wake time starts that tenant's copy", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-tenant-"));
+    const boots = path.join(dir, "boots");
+    const option = {
+      apps: (name: string, tenant: string | null) =>
+        name === "ticket" && tenant
+          ? {
+              ...fixture,
+              idleMs: 100,
+              env: { HOSTED_FIXTURE_WAKE_IN_MS: "3500", HOSTED_FIXTURE_BOOT_FILE: `${boots}-${tenant}` },
+            }
+          : null,
+      admit: () => ({ tenant: "acme" }),
+    };
+    try {
+      const first = host(option, [], dir);
+      expect((await fetch(`${first.origin}/apps/ticket/api`)).status).toBe(200);
+      await stopHosts(dir);
+
+      const second = host(option, [], dir);
+      await second.hosted.restore();
+      expect(second.hosted.running).toEqual([]);
+      expect(await until(() => second.hosted.running.includes("ticket@acme"), 5_000)).toBe(true);
+      expect((await Bun.file(`${boots}-acme`).text()).trim().split("\n")).toHaveLength(2);
+    } finally {
+      await stopHosts(dir);
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test.concurrent("a host that starts over an app's recorded wake time starts the app for it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-restore-"));
+    const boots = path.join(dir, "boots");
+    const apps = {
+      ticket: {
+        ...fixture,
+        idleMs: 100,
+        env: { HOSTED_FIXTURE_WAKE_IN_MS: "3500", HOSTED_FIXTURE_BOOT_FILE: boots },
+      },
+    };
+    const wakeFiles = async () => (await readdir(dir)).filter((file) => file.endsWith(".wake"));
+    try {
+      const first = host({ apps }, [], dir);
+      await fetch(`${first.origin}/apps/ticket/a`);
+      await stopHosts(dir);
+      expect(await wakeFiles()).toHaveLength(1);
+
+      const second = host({ apps }, [], dir);
+      expect(second.hosted.running).toEqual([]);
+      await second.hosted.restore();
+      expect(await until(() => second.hosted.running.length === 1, 5_000)).toBe(true);
+      expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
+      //? Kept while the app runs, as the time it named next: a host that is killed has no stop to write it at.
+      const [kept = "none"] = await wakeFiles();
+      await Bun.sleep(300);
+      const saved = (await Bun.file(path.join(dir, kept)).json()) as { wakeAt: number };
+      expect(saved.wakeAt).toBeGreaterThan(Date.now() + 1_000);
+
+      await Bun.write(path.join(dir, "akan-hosted-0123456789.wake"), JSON.stringify({ mount: "/gone/x", wakeAt: 1 }));
+      await second.hosted.restore();
+      expect(await wakeFiles()).toEqual([kept]);
+    } finally {
+      await stopHosts(dir);
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
 
   test("records work an app took on while running, where a kill leaves it", async () => {
     const refreshMs = HostedAppWake.refreshMs;
@@ -513,144 +659,7 @@ describe("HostedApps", () => {
       expect(await wakeFiles()).toEqual([file]);
     } finally {
       HostedAppWake.refreshMs = refreshMs;
-      for (const stop of stops.splice(0)) await stop();
-      await rm(dir, { recursive: true, force: true });
-    }
-  }, 20_000);
-
-  test("starts an app once more when it exits after the time it had named, to learn its next", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-late-"));
-    const boots = path.join(dir, "boots");
-    try {
-      const env = { HOSTED_FIXTURE_WAKE_IN_MS: "300", HOSTED_FIXTURE_BOOT_FILE: boots };
-      const { hosted, origin } = host({ apps: { ticket: { ...fixture, idleMs: 0, env } } }, [], dir);
-      await fetch(`${origin}/apps/ticket/a`);
-      await Bun.sleep(700);
-      await fetch(`${origin}/apps/ticket/exit`);
-      expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
-      expect(await until(() => hosted.running.length === 1, 8_000)).toBe(true);
-      expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
-    } finally {
-      for (const stop of stops.splice(0)) await stop();
-      await rm(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
-
-  test("a wake record whose app the lookup throws on leaves the other apps restored", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-throw-"));
-    try {
-      for (const name of ["broken", "ticket"])
-        await Bun.write(
-          path.join(dir, `akan-hosted-${name === "broken" ? "0a" : "0b"}.wake`),
-          JSON.stringify({ mount: `/apps/${name}`, tenant: null, wakeAt: Date.now() + 500, startMs: 100 }),
-        );
-      const { hosted } = host(
-        {
-          apps: (name) => {
-            if (name === "broken") throw new Error("lookup failed");
-            return fixture;
-          },
-        },
-        [],
-        dir,
-      );
-      await hosted.restore();
-      expect(await until(() => hosted.running.includes("ticket"), 5_000)).toBe(true);
-    } finally {
-      for (const stop of stops.splice(0)) await stop();
-      await rm(dir, { recursive: true, force: true });
-    }
-  }, 20_000);
-
-  test("a restarted host starts an app ahead of its wake time by what its last start took, or by the most it allows", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-lead-"));
-    const record = async (id: string, mount: string, startMs?: number) =>
-      await Bun.write(
-        path.join(dir, `akan-hosted-${id}.wake`),
-        JSON.stringify({ mount, tenant: null, wakeAt: Date.now() + 5_000, ...(startMs ? { startMs } : {}) }),
-      );
-    try {
-      await record("0000000001", "/apps/timed", 200);
-      await record("0000000002", "/apps/untimed");
-      await record("0000000003", "/apps-sub/nested");
-      const { hosted } = host(
-        { apps: { timed: fixture, untimed: fixture } },
-        [{ path: "/apps-sub", apps: { nested: fixture } }],
-        dir,
-      );
-      await hosted.restore();
-      expect(await until(() => hosted.running.length === 2, 2_000)).toBe(true);
-      expect([...hosted.running].sort((a, b) => a.localeCompare(b))).toEqual(["nested", "untimed"]);
-      expect(await until(() => hosted.running.includes("timed"), 5_000)).toBe(true);
-    } finally {
-      for (const stop of stops.splice(0)) await stop();
-      await rm(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
-
-  test("a host that starts over a tenant's recorded wake time starts that tenant's copy", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-tenant-"));
-    const boots = path.join(dir, "boots");
-    const option = {
-      apps: (name: string, tenant: string | null) =>
-        name === "ticket" && tenant
-          ? {
-              ...fixture,
-              idleMs: 100,
-              env: { HOSTED_FIXTURE_WAKE_IN_MS: "3500", HOSTED_FIXTURE_BOOT_FILE: `${boots}-${tenant}` },
-            }
-          : null,
-      admit: () => ({ tenant: "acme" }),
-    };
-    try {
-      const first = host(option, [], dir);
-      expect((await fetch(`${first.origin}/apps/ticket/api`)).status).toBe(200);
-      for (const stop of stops.splice(0)) await stop();
-
-      const second = host(option, [], dir);
-      await second.hosted.restore();
-      expect(second.hosted.running).toEqual([]);
-      expect(await until(() => second.hosted.running.includes("ticket@acme"), 5_000)).toBe(true);
-      expect((await Bun.file(`${boots}-acme`).text()).trim().split("\n")).toHaveLength(2);
-    } finally {
-      for (const stop of stops.splice(0)) await stop();
-      await rm(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
-
-  test("a host that starts over an app's recorded wake time starts the app for it", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-restore-"));
-    const boots = path.join(dir, "boots");
-    const apps = {
-      ticket: {
-        ...fixture,
-        idleMs: 100,
-        env: { HOSTED_FIXTURE_WAKE_IN_MS: "3500", HOSTED_FIXTURE_BOOT_FILE: boots },
-      },
-    };
-    const wakeFiles = async () => (await readdir(dir)).filter((file) => file.endsWith(".wake"));
-    try {
-      const first = host({ apps }, [], dir);
-      await fetch(`${first.origin}/apps/ticket/a`);
-      for (const stop of stops.splice(0)) await stop();
-      expect(await wakeFiles()).toHaveLength(1);
-
-      const second = host({ apps }, [], dir);
-      expect(second.hosted.running).toEqual([]);
-      await second.hosted.restore();
-      expect(await until(() => second.hosted.running.length === 1, 5_000)).toBe(true);
-      expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
-      //? Kept while the app runs, as the time it named next: a host that is killed has no stop to write it at.
-      const [kept = "none"] = await wakeFiles();
-      await Bun.sleep(300);
-      const saved = (await Bun.file(path.join(dir, kept)).json()) as { wakeAt: number };
-      expect(saved.wakeAt).toBeGreaterThan(Date.now() + 1_000);
-
-      await Bun.write(path.join(dir, "akan-hosted-0123456789.wake"), JSON.stringify({ mount: "/gone/x", wakeAt: 1 }));
-      await second.hosted.restore();
-      expect(await wakeFiles()).toEqual([kept]);
-    } finally {
-      for (const stop of stops.splice(0)) await stop();
+      await stopHosts(dir);
       await rm(dir, { recursive: true, force: true });
     }
   }, 20_000);

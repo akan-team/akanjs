@@ -1,11 +1,16 @@
 import { getEnv } from "akanjs/base";
 import { deepObjectify, isDayjs, Logger } from "akanjs/common";
 import { ConstantRegistry, immerify, stripSecrets } from "akanjs/constant";
-import { sessionIdentity } from "../client/sessionIdentity";
+import { sessionIdentity, sessionPerson } from "../client/sessionIdentity";
+import { signedOutKeyOf } from "../client/storageKeys";
+import { pageStorage } from "../common/pageStorage";
 import { hash8, stableStringify } from "../common/stableHash";
 
 const DRAFT_PREFIX = "akan.draft";
-/** Deliberately not under `DRAFT_PREFIX`, so the sweep's own prefix walk never picks this bookkeeping key up. */
+/** Deliberately not under `DRAFT_PREFIX`, so the sweep's own prefix walk never picks these bookkeeping keys up. */
+const ACCOUNT_PREFIX = "akan.draft-account";
+//? What releases before 4.0.1 marked, with a hash of the whole token. A page of one that is still open clears the
+//? drafts of any other mark it finds there, so the mark of today is kept beside it.
 const IDENTITY_PREFIX = "akan.draft-identity";
 const DRAFT_VERSION = 1;
 const MAX_DRAFT_CHARS = 256_000;
@@ -21,6 +26,8 @@ export interface DraftRecord {
   /** The `updatedAt` the edited record carried when the draft was taken, or null for a new form. */
   baseUpdatedAt: string | null;
   form: Record<string, unknown>;
+  /** The fields that differ from the opened form, for a draft of a stored record; a restore brings back these alone. */
+  changed?: string[];
 }
 
 interface NewScopeInput {
@@ -35,16 +42,6 @@ interface NewScopeInput {
 export class DraftStore {
   static #warnedKeys = new Set<string>();
   static #persistenceRequested = false;
-
-  static #storage(): Storage | null {
-    if (typeof window === "undefined") return null;
-    try {
-      return window.localStorage;
-    } catch {
-      // Private browsing and "block site data" throw on the property itself, not on the call.
-      return null;
-    }
-  }
 
   // Dates are dropped (a date default would rotate the key) and relations collapse to ids (the rest is display data).
   static #canonicalSeed(value: unknown, depth = 0): unknown {
@@ -63,7 +60,7 @@ export class DraftStore {
   }
 
   static identity(): string {
-    return sessionIdentity();
+    return sessionPerson();
   }
 
   static editScope(modelId: string): string {
@@ -101,7 +98,7 @@ export class DraftStore {
   }
 
   static async read(key: string): Promise<DraftRecord | null> {
-    const storage = DraftStore.#storage();
+    const storage = pageStorage("localStorage");
     if (!storage) return null;
     let raw: string | null = null;
     try {
@@ -125,7 +122,7 @@ export class DraftStore {
   }
 
   static async write(key: string, record: DraftRecord): Promise<void> {
-    const storage = DraftStore.#storage();
+    const storage = pageStorage("localStorage");
     if (!storage) return;
     const raw = JSON.stringify(record);
     if (raw.length > MAX_DRAFT_CHARS) {
@@ -148,7 +145,7 @@ export class DraftStore {
   }
 
   static async remove(key: string): Promise<void> {
-    const storage = DraftStore.#storage();
+    const storage = pageStorage("localStorage");
     if (!storage) return;
     try {
       storage.removeItem(key);
@@ -164,7 +161,7 @@ export class DraftStore {
   }
 
   static async sweep(): Promise<void> {
-    const storage = DraftStore.#storage();
+    const storage = pageStorage("localStorage");
     if (!storage) return;
     const appPrefix = `${DRAFT_PREFIX}.${getEnv().appName}.`;
     const now = Date.now();
@@ -187,21 +184,35 @@ export class DraftStore {
     }
   }
 
-  /** Removes the previous identity's drafts once the signed-in identity changes; `anon`'s are never removed. */
+  /**
+   * Removes the previous identity's drafts once another signs in or it signed out; `anon`'s are never removed. A session
+   * that ended by itself leaves them: a refused save is often what tells its person.
+   */
   static async reconcileIdentity(): Promise<void> {
-    const storage = DraftStore.#storage();
+    const storage = pageStorage("localStorage");
     if (!storage) return;
-    const key = `${IDENTITY_PREFIX}.${getEnv().appName}`;
+    const { appName } = getEnv();
+    const signedOutKey = signedOutKeyOf(appName);
     const current = DraftStore.identity();
-    let last: string | null = null;
     try {
-      last = storage.getItem(key);
-      if (last === current) return;
-      storage.setItem(key, current);
+      const hasSignedOut = storage.getItem(signedOutKey) !== null;
+      if (current === "anon" && !hasSignedOut) return;
+      for (const mark of [IDENTITY_PREFIX, ACCOUNT_PREFIX]) {
+        const last = storage.getItem(`${mark}.${appName}`);
+        if (!last || last === "anon" || (last === current && !hasSignedOut)) continue;
+        const isOwn = !hasSignedOut && last === sessionIdentity();
+        for (const draftKey of DraftStore.#keysUnder(`${DRAFT_PREFIX}.${appName}.${last}.`)) {
+          const raw = isOwn && storage.getItem(draftKey);
+          storage.removeItem(draftKey);
+          if (raw) storage.setItem(draftKey.replace(last, current), raw);
+        }
+      }
+      storage.removeItem(`${IDENTITY_PREFIX}.${appName}`);
+      storage.setItem(`${ACCOUNT_PREFIX}.${appName}`, current);
+      storage.removeItem(signedOutKey);
     } catch {
-      return;
+      // Storage refused partway: the marks stay, and the next form that opens starts over.
     }
-    if (last && last !== "anon") await DraftStore.removeIdentity(last);
   }
 
   // WKWebView evicts best-effort storage under pressure; asked after a real write, since asking can prompt.
@@ -222,7 +233,7 @@ export class DraftStore {
   }
 
   static #keysUnder(prefix: string): string[] {
-    const storage = DraftStore.#storage();
+    const storage = pageStorage("localStorage");
     if (!storage) return [];
     const keys: string[] = [];
     try {
@@ -248,7 +259,7 @@ export class DraftStore {
   }
 
   static async #evictOldest(exceptKey: string): Promise<boolean> {
-    const storage = DraftStore.#storage();
+    const storage = pageStorage("localStorage");
     if (!storage) return false;
     const appPrefix = `${DRAFT_PREFIX}.${getEnv().appName}.`;
     let oldest: { key: string; savedAt: number } | null = null;

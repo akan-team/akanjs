@@ -106,7 +106,7 @@ export interface SignalTestContext<Fetch = FetchProxy> {
     terminate: () => Promise<void>;
 }
 
-export type SignalTestOptions = Pick<TestServerOptions, "enableModules" | "port" | "serverMode" | "storage" | "workerId"> & {
+export type SignalTestOptions = Pick<TestServerOptions, "enableModules" | "holdJobs" | "port" | "serverMode" | "storage" | "workerId"> & {
     env?: Record<string, unknown>;
 };
 
@@ -157,6 +157,7 @@ export interface TestServerOptions {
     storage?: TestStorage;
     serverMode?: "all" | "batch" | "federation";
     enableModules?: string[];
+    holdJobs?: boolean;
     listen?: boolean;
     web?: boolean;
 }
@@ -180,6 +181,8 @@ export declare const getSignalTestContext: <Fetch = FetchProxy>() => SignalTestC
 export declare const getSignalTestFetch: <Fetch = FetchProxy>() => Fetch;
 
 export declare const hasSignalTestContext: () => boolean;
+
+export declare const joined: <Leave extends () => unknown>(subscribe: (policy: RoomPolicy) => Leave, timeoutMs?: number) => Promise<Leave>;
 
 export declare const outboundCalls: () => readonly OutboundCall[];
 
@@ -220,6 +223,8 @@ The declarations above name these, and no entry point exports them.
 
 ```ts
 type ConformanceBackend = "pooler" | "postgres" | "redis";
+
+type RoomPolicy = Pick<FetchPolicy, "onJoined" | "onRefused">;
 
 type SampleOf<Model> = DocumentModel<{
     [K in keyof Model as Model[K] extends BaseObject ? never : K]: NonNullable<Model[K]>;

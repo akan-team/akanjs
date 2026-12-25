@@ -4,6 +4,7 @@ import { LiveReads } from "./liveReads";
 
 // A solo process has no gateway to answer a dead upstream with a 504, and a severed connection answers nothing at all.
 export const DEFAULT_TIMEOUT_MS = 30_000;
+export const DEFAULT_TRY_TIMEOUT_MS = 15_000;
 
 export const makeRequestQueryCacheKey = (
   origin: string,

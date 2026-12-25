@@ -3,7 +3,7 @@
 import { isFinalRefreshError } from "@libs/shared/common";
 import { persistAuthCookie, refreshBeforeMs, SessionClock, sessionTokenOf } from "@libs/shared/webkit";
 import { getStoredAuthToken, resetAuth, router } from "akanjs/client";
-import { decodeJwtPayload, Logger } from "akanjs/common";
+import { decodeJwtPayload, isUnreachable, LineReturn, Logger } from "akanjs/common";
 import { useEffect } from "react";
 import { SocketCredential } from "./socketCredential";
 import type { AuthScope, TokenPayload } from "./tokenRefresh.type";
@@ -22,7 +22,8 @@ export const TokenRefresh = ({ scope, onRefresh }: TokenRefreshProps) => {
     let refreshing = false;
     let disposed = false;
     let failures = 0;
-    let restoreTried = false;
+    let isRestoring = false;
+    const restoring = new LineReturn(() => void restore(), { min: retryDelayOf(1) });
     let held = false;
     //* Set while a failed refresh is retried: the other scope's refresh may leave a token that no longer names this one.
     let owed: number | null = null;
@@ -37,8 +38,8 @@ export const TokenRefresh = ({ scope, onRefresh }: TokenRefreshProps) => {
     // The access cookie is gone — a phone dropped it with the app process — while this browser still holds a signed-in
     // token and, maybe, the 30-day refresh cookie. One refresh answers which; the route re-renders on the new cookie.
     const restore = async () => {
-      if (restoreTried) return;
-      restoreTried = true;
+      if (isRestoring || restoring.owed) return;
+      isRestoring = true;
       const stored = await getStoredAuthToken();
       if (!stored || disposed) return;
       try {
@@ -50,6 +51,9 @@ export const TokenRefresh = ({ scope, onRefresh }: TokenRefreshProps) => {
         Logger.warn(
           `Could not restore the ${scope} session: ${error instanceof Error ? error.message : String(error)}`,
         );
+        if (disposed || !isUnreachable(error)) return;
+        isRestoring = false;
+        restoring.owe();
       }
     };
 
@@ -93,7 +97,7 @@ export const TokenRefresh = ({ scope, onRefresh }: TokenRefreshProps) => {
           //? A token without this scope is the other identity's renewed session, which this scope's end leaves alone.
           const isOthers = !holdsScope();
           if (!wasExpired && !isOthers) return;
-          if (!isOthers) resetAuth();
+          if (!isOthers) resetAuth({ sessionEnded: true });
           router.refresh();
           return;
         }
@@ -156,6 +160,7 @@ export const TokenRefresh = ({ scope, onRefresh }: TokenRefreshProps) => {
       disposed = true;
       unmountSocketCredential();
       clearTimeout(start);
+      restoring.settle();
       clearRefreshTimeout();
       document.removeEventListener("visibilitychange", refreshWhenVisible);
       window.removeEventListener("pagehide", persistAuthCookie);

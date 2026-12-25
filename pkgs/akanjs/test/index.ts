@@ -1,4 +1,5 @@
 export { type ConformanceCacheKind, ConformanceEnv, type SqlDriver, type SqlDriverKind } from "./conformance";
+export { joined } from "./joined";
 export { ServedMcpCatalogue } from "./ServedMcpCatalogue";
 export { sample, sampleOf } from "./sampleOf";
 export {

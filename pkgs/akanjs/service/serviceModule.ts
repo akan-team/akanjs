@@ -16,7 +16,8 @@ import {
   type UpdateChain,
 } from "akanjs/document";
 import type { ServiceCls } from "./serve";
-import type { DatabaseService } from "./types";
+import type { DatabaseService, ServiceUpdateOption } from "./types";
+import { UntouchedData } from "./untouchedData";
 
 export class ServiceModel<
   Srv extends ServiceCls = ServiceCls,
@@ -138,9 +139,10 @@ export class ServiceModel<
       async [names.createModelMany](this: DatabaseService, data: DataInputOf[]) {
         return this.__createMany(data);
       },
-      async __update(this: DatabaseService, id: string, data: DataInputOf) {
+      async __update(this: DatabaseService, id: string, data: DataInputOf, { untouched }: ServiceUpdateOption = {}) {
+        const untouchedData = new UntouchedData(data, untouched);
         const input = this.__libsPreUpdate ? await this.__libsPreUpdate(id, data) : await this._preUpdate?.(id, data);
-        const doc = await this.__databaseModel.__update(id, input);
+        const doc = await this.__databaseModel.__update(id, untouchedData.leaveOutOf(input));
         return (this.__libsPostUpdate ? await this.__libsPostUpdate(doc) : await this._postUpdate?.(doc)) ?? doc;
       },
       async [names.updateModel](this: DatabaseService, id: string, data: DataInputOf) {

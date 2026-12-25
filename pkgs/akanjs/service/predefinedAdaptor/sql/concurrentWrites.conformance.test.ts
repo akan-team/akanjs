@@ -233,6 +233,113 @@ const describeDriver = (kind: SqlDriverKind) => {
       await saved.set({ note: "seen" }).save();
       expect((await storedOf(id)).score).toBe(8);
     });
+
+    describe("saved with refuseOverwrite", () => {
+      const refusal = { statusCode: 409, message: "base.error.changedMeanwhile" };
+      const save = { refuseOverwrite: true };
+
+      test("of two that add to one list the later is refused, and adds to what is stored once it is refreshed", async () => {
+        const { id } = await store.create({ title: "Draft", tags: ["a"] });
+        const [first, second] = [await store.pickById(id), await other.pickById(id)];
+        await first.set({ tags: [...first.tags, "b"] }).save(save);
+        const add = async () => await second.set({ title: "Published", tags: [...second.tags, "c"] }).save(save);
+        await expect(add()).rejects.toMatchObject({ ...refusal, data: { field: "tags" } });
+        expect(await storedOf(id)).toMatchObject({ title: "Draft", tags: ["a", "b"] });
+        await second.refresh();
+        await add();
+        expect(await storedOf(id)).toMatchObject({ title: "Published", tags: ["a", "b", "c"] });
+      });
+
+      test("a count two raise to the same number is counted once more, not lost", async () => {
+        const { id } = await store.create({ title: "Draft", score: 1 });
+        const [first, second] = [await store.pickById(id), await other.pickById(id)];
+        await first.set({ score: first.score + 1 }).save(save);
+        await expect(second.set({ score: second.score + 1 }).save(save)).rejects.toMatchObject(refusal);
+      });
+
+      test("a write to another field, before the save or while its hooks run, refuses nothing and stays", async () => {
+        const { id } = await store.create({ title: "Draft", score: 1 });
+        const doc = await store.pickById(id);
+        await other.updateOneByQuery({ id }, { note: "before" });
+        meanwhile("save", async () => await other.updateOneByQuery({ id }, { score: 9 }));
+        const saved = await doc.set({ title: "Published" }).save(save);
+        expect(await storedOf(id)).toMatchObject({ title: "Published", score: 9, note: "before" });
+        expect([saved.score, saved.note]).toEqual([9, "before"]);
+      });
+
+      test("a write to the same field while its hooks run refuses it", async () => {
+        const { id } = await store.create({ title: "Draft", tags: ["a"] });
+        const doc = await store.pickById(id);
+        meanwhile("save", async () => await other.updateOneByQuery({ id }, { tags: ["a", "b"] }));
+        await expect(doc.set({ tags: [...doc.tags, "c"] }).save(save)).rejects.toMatchObject(refusal);
+        expect((await storedOf(id)).tags).toEqual(["a", "b"]);
+      });
+
+      test("a document saved again goes by what its last save stored, a hook's value included", async () => {
+        schema.pre("save", function (this: { title: string }) {
+          this.title = this.title.trim();
+        });
+        const { id } = await store.create({ title: "Draft", score: 1 });
+        const doc = await store.pickById(id);
+        await doc.set({ title: " Final " }).save(save);
+        await doc.set({ title: "Published" }).save(save);
+        expect((await storedOf(id)).title).toBe("Published");
+        await other.updateOneByQuery({ id }, { score: 5 });
+        await doc.set({ title: "Again" }).save(save);
+        await expect(doc.set({ score: 2 }).save(save)).rejects.toMatchObject(refusal);
+        expect(await storedOf(id)).toMatchObject({ title: "Again", score: 5 });
+      });
+
+      test("a field its read left out is written, and a document never read is refused before anything is", async () => {
+        const { id } = await store.create({ title: "Draft", note: "first" });
+        const doc = await store.findOne({ id }, { select: { title: true } });
+        await doc.set({ note: "second" }).save(save);
+        expect((await storedOf(id)).note).toBe("second");
+        const built = store.hydrate({ id, title: "Built" });
+        await expect(built.save(save)).rejects.toThrow("never read");
+        expect((await storedOf(id)).title).toBe("Draft");
+      });
+
+      test("every one of many that raise a count at once is counted, each trying until it is let through", async () => {
+        const { id } = await store.create({ title: "Draft", score: 0 });
+        const raise = async (on: SqlDocumentStore) => {
+          const doc = await on.pickById(id);
+          for (;;) {
+            try {
+              return await doc.set({ score: doc.score + 1 }).save(save);
+            } catch (error) {
+              if ((error as Error).message !== refusal.message) throw error;
+              await doc.refresh();
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: 12 }, async (_, idx) => await raise(idx % 2 ? other : store)));
+        expect((await storedOf(id)).score).toBe(12);
+      });
+    });
+
+    test("upserts by one filter at the same moment store one row, and each of them counts", async () => {
+      const hits: unknown[] = [];
+      schema.post("create", function (this: { title: string }) {
+        hits.push(this.title);
+      });
+      const results = await Promise.all(
+        Array.from({ length: 12 }, (_, idx) =>
+          (idx % 2 ? other : store).updateOneByQuery(
+            { title: idx % 3 ? "Visits" : "Sales" },
+            ({ inc }) => ({ score: inc(1) }),
+            { upsert: true },
+          ),
+        ),
+      );
+      const rows = (await store.find({}, { sort: { title: 1 } })) as { title: string; score: number }[];
+      expect(rows.map(({ title, score }) => [title, score])).toEqual([
+        ["Sales", 4],
+        ["Visits", 8],
+      ]);
+      expect(results.filter(({ upsertedId }) => upsertedId)).toHaveLength(2);
+      expect(new Set(hits).size).toBe(hits.length);
+    });
   });
 };
 

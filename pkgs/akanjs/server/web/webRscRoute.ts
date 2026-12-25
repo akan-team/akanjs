@@ -3,6 +3,7 @@ import { SCRIPT_NONCE_HEADER } from "akanjs/fetch";
 import { SignalContext } from "../../signal/signalContext";
 import { type RouteSeedIndex, RouteSeedIndexStore } from "../artifact";
 import { applySecurityHeaders } from "../assetHeaders";
+import { encodingOfStreamFor } from "../contentEncoding";
 import { PageCall } from "../metrics/requestMetrics";
 import type { HttpRoutes } from "../routeTypes";
 import { DevRoutes } from "../routing/devRoutes";
@@ -141,6 +142,7 @@ export class WebRscRoute {
         signal: req.signal,
         clientIp: SignalContext.clientIpOf(req),
         prefetch,
+        encoding: encodingOfStreamFor(req) ?? undefined,
       });
     const result = await PageRedraw.once(req, targetUrl, context.logger, draw);
     if (result.type === "redirect") return createRscRedirectResponse(result.location, result.method, result.status);

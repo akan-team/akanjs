@@ -5,6 +5,7 @@ import path from "node:path";
 import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
+import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
 import { createTempApp, createTempPackage, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
@@ -259,6 +260,32 @@ describe("VerifyPipeline", () => {
       "apps/demo/akan.budget.json warning akan.budget /:lang loads 128,000 bytes brotli, over its limit of 126,976; akan build --check-budget fails on it fix: shrink what the route loads, or raise its entry with akan build demo --raise-budget",
       "apps/demo/akan.budget.json warning akan.budget /:lang/new has no entry; akan build --check-budget fails on it fix: record it with akan build demo --update-budget",
       "apps/demo/lib/note/note.store.ts:12 warning akan.runtime.whole 85 of 90 pages load every module's code and texts for this line, 226 KB more each: `patch` fix: spread it",
+    ]);
+  }, 60_000);
+
+  test("names a changed signal file no build can read the names of once, whether or not a build says it too", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    const changed = "apps/demo/lib/note/note.signal.ts";
+    await writeText(
+      path.join(root, changed),
+      "const list = () => ({});\nexport class NoteSlice extends slice(srv.note, { guards: {} }, list) {}\n",
+    );
+    const [warning] = UnreadSignalNames.inText({
+      file: changed,
+      text: await Bun.file(path.join(root, changed)).text(),
+    });
+    const applicationRunner = {
+      typecheck: async () => undefined,
+      build: async () => ({ runtimeWarnings: [warning] }),
+    } as unknown as ApplicationRunner;
+    const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
+
+    const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner).run(scope);
+
+    expect(result.diagnostics.filter(({ code }) => code === "akan.runtime.whole")).toMatchObject([
+      { step: "lint", file: changed, line: 2, severity: "warning", message: expect.stringContaining("kept in `list`") },
     ]);
   }, 60_000);
 

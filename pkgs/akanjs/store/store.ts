@@ -26,6 +26,7 @@ import type {
 } from "akanjs/signal";
 import { type DefaultAction, makeActions, makeFormSetter } from "./action";
 import type { ActionOwner } from "./actionTag";
+import { generatorsOf } from "./generatedNames";
 import { createDatabaseState, createSliceState, type DefaultState } from "./state";
 import {
   createDerivedStateBuilder,
@@ -44,6 +45,7 @@ import {
   type WritableStateOf,
 } from "./stateBuilder";
 import { StoreDeclarationError } from "./storeDeclarationError";
+import { type StoreLayer, StoreLayers } from "./storeLayers";
 import type { InternalSlice, SetGet, SetGetWritable, StoreSliceMap, StoreSliceName, StoreSliceSuffix } from "./types";
 
 type _SliceMap<S extends SliceCls> = StoreSliceMap<S>;
@@ -197,18 +199,14 @@ export function store<Sig extends ClientSignal<any, any, any> | string, State>(
     args.length && typeof args[0] === "function" && !isStoreCls(args[0]) ? [args[0], args.slice(1)] : [null, args];
   const storeCls = class Store {
     static refName = refName;
-    static [STATE_META] = {};
-    static [STATE_INIT_META] = {};
     static [STATE_DERIVED_META] = createEmptyDerivedMeta();
-    static [ACTION_META] = {};
-    static [ACTION_OWNER_META] = {};
     static slice = {};
-  } as StoreCls;
-  const writableStateRaw = stateFactory(createWritableStateBuilder());
-  const writable = resolveWritableState(refName, writableStateRaw as Record<string, any>);
-  Object.assign(storeCls[STATE_META], ...libStores.map((libStore: StoreCls) => libStore[STATE_META]), writable.shape);
+  } as unknown as StoreCls;
+  const own = StoreLayers.empty();
+  const writable = resolveWritableState(refName, stateFactory(createWritableStateBuilder()) as Record<string, any>);
+  Object.assign(own[STATE_META], ...libStores.map((libStore: StoreCls) => libStore[STATE_META]), writable.shape);
   Object.assign(
-    storeCls[STATE_INIT_META],
+    own[STATE_INIT_META],
     ...libStores.map(
       (libStore: StoreCls) => libStore[STATE_INIT_META] ?? createStateInitializerMap(libStore[STATE_META]),
     ),
@@ -218,45 +216,72 @@ export function store<Sig extends ClientSignal<any, any, any> | string, State>(
     ...libStores.map((libStore: StoreCls) => libStore[STATE_DERIVED_META]),
     writable.meta,
   );
-  Object.assign(storeCls[ACTION_META], ...libStores.map((libStore) => libStore[ACTION_META]));
-  Object.assign(storeCls[ACTION_OWNER_META], ...libStores.map((libStore) => libStore[ACTION_OWNER_META] ?? {}));
+  Object.assign(own[ACTION_META], ...libStores.map((libStore) => libStore[ACTION_META]));
+  Object.assign(own[ACTION_OWNER_META], ...libStores.map((libStore) => libStore[ACTION_OWNER_META] ?? {}));
   applyMixins(storeCls, libStores);
+  const derivedState = (derivedStateFactory?.(createDerivedStateBuilder()) ?? {}) as Record<string, unknown>;
+  let generated: (() => StoreLayer) | null = null;
   if (signal) {
-    const signalState = {
-      ...createDatabaseState(refName),
-      ...createSliceState(refName, signal.serializedSignal.slice ?? {}),
-    };
-    Object.assign(storeCls[STATE_META], signalState);
-    Object.assign(storeCls[STATE_INIT_META], createStateInitializerMap(signalState));
+    const slices = signal.serializedSignal.slice ?? {};
     const draftMeta = draftMetaOf(refName);
     storeCls[STATE_DERIVED_META].drafts[draftMeta.formKey] = draftMeta;
-    const actions = {
-      ...makeFormSetter(refName, signal.fetch),
-      ...makeActions(refName, signal.serializedSignal.slice ?? {}, signal.fetch),
-    };
-    Object.assign(storeCls.prototype, actions);
-    Object.assign(storeCls[ACTION_META], actions);
-    Object.assign(
-      storeCls[ACTION_OWNER_META],
-      Object.fromEntries(Object.keys(actions).map((key) => [key, { ...storeCls[ACTION_OWNER_META][key], refName }])),
-    );
-    Object.assign(storeCls.slice, signal.serializedSignal.slice ?? {});
+    Object.assign(storeCls.slice, slices);
+    generated = generatedLayerOf(signal, storeCls);
+    if (typeof window === "undefined" || libStores.length || readsGenerated(signal, own, derivedState)) {
+      const { [ACTION_OWNER_META]: owners, ...layer } = generated();
+      for (const key of Object.keys(owners)) owners[key] = { ...own[ACTION_OWNER_META][key], ...owners[key] };
+      Object.assign(own, StoreLayers.merge(own, { ...layer, [ACTION_OWNER_META]: owners }));
+      generated = null;
+    } else generateOnSuper(storeCls, generated);
   }
   if (derivedStateFactory) {
-    const writableKeys = new Set(Object.keys(storeCls[STATE_META]));
-    const derivedState = derivedStateFactory(createDerivedStateBuilder());
-    const derived = resolveDerivedState(derivedState, writableKeys);
-    Object.assign(storeCls[STATE_META], derived.shape);
+    const derived = resolveDerivedState(derivedState, new Set(Object.keys(own[STATE_META])));
+    Object.assign(own[STATE_META], derived.shape);
     storeCls[STATE_DERIVED_META] = mergeDerivedMeta(storeCls[STATE_DERIVED_META], derived.meta);
   }
-  return storeCls as any; // the declared return is a generic instantiation built from this call's own type arguments, so there is no `T` to name
+  return new StoreLayers(own, generated).on(storeCls) as any; // the declared return is a generic instantiation built from this call's own type arguments, so there is no `T` to name
 }
 
-const isStoreCls = (value: unknown): value is StoreCls =>
-  Boolean(
-    value &&
-    typeof value === "function" &&
-    (value as StoreCls)[STATE_META] &&
-    (value as StoreCls)[ACTION_META] &&
-    "refName" in (value as StoreCls),
+/** Everything a store gets from its model, built once: on the prototype too, where an override's `super` finds it. */
+const generatedLayerOf = ({ refName, fetch, serializedSignal }: ClientSignal<any, any, any>, storeCls: StoreCls) => {
+  let layer: StoreLayer | null = null;
+  const build = (): StoreLayer => {
+    const slices = serializedSignal.slice ?? {};
+    const state = { ...createDatabaseState(refName), ...createSliceState(refName, slices) };
+    const actions = { ...makeFormSetter(refName, fetch), ...makeActions(refName, slices, fetch) };
+    Object.assign(storeCls.prototype, actions);
+    return {
+      [STATE_META]: state,
+      [STATE_INIT_META]: createStateInitializerMap(state),
+      [ACTION_META]: actions,
+      [ACTION_OWNER_META]: Object.fromEntries(Object.keys(actions).map((key) => [key, { refName }])),
+    };
+  };
+  return () => (layer ??= build());
+};
+
+//? An override calls the generated action it replaces with `super`, which reads the prototype and nothing else.
+const generateOnSuper = (storeCls: StoreCls, generated: () => StoreLayer) =>
+  Object.setPrototypeOf(
+    storeCls.prototype,
+    new Proxy(Object.prototype, {
+      get: (target, key) =>
+        typeof key === "string" && !(key in target) ? generated()[ACTION_META][key] : Reflect.get(target, key),
+    }),
+  ) as object;
+
+//? A state of the store's own under a generated name, and a computed value over a generated one, are settled at once.
+const readsGenerated = (
+  { refName, serializedSignal }: ClientSignal<any, any, any>,
+  own: StoreLayer,
+  derivedState: Record<string, unknown>,
+) => {
+  const suffixesOf = new Map([[refName as string, Object.keys(serializedSignal.slice ?? {})]]);
+  const deps = Object.values(derivedState).flatMap((marker) => (marker as { deps?: string[] }).deps ?? []);
+  return [...Object.keys(own[STATE_META]), ...Object.keys(derivedState), ...deps].some(
+    (key) => generatorsOf(key, suffixesOf).length > 0,
   );
+};
+
+const isStoreCls = (value: unknown): value is StoreCls =>
+  Boolean(value && typeof value === "function" && StoreLayers.has(value) && "refName" in value);

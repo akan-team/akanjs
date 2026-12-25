@@ -1,3 +1,5 @@
+import { RemoteLink } from "@libs/shared/common";
+
 export interface RemoteWindow {
   go: (url: string) => void;
   close: () => void;
@@ -30,11 +32,11 @@ export class RemoteHandshake {
 
   /** Calls back for every connection made to `url`'s host, until the returned function is called. */
   static listen(url: string, onConnected: () => void): () => void {
-    const host = URL.parse(url)?.host ?? url;
+    const host = RemoteLink.hostOf(url);
     const channel = new BroadcastChannel(RemoteHandshake.#channel);
     channel.onmessage = (event: MessageEvent<{ url?: unknown }>) => {
-      const announced = typeof event.data?.url === "string" ? URL.parse(event.data.url)?.host : undefined;
-      if (announced === host) onConnected();
+      const announced = event.data?.url;
+      if (typeof announced === "string" && RemoteLink.hostOf(announced) === host) onConnected();
     };
     return () => channel.close();
   }

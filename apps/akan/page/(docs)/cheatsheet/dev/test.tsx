@@ -91,6 +91,14 @@ export default page()
         example: 'await until(async () => (await fetch.job(jobId)).status === "done", 30_000)',
       },
       {
+        name: "joined",
+        desc: l.trans({
+          en: "Subscribes to a room and waits until the server accepts it, so the next publish is heard. Returns what leaves it.",
+          ko: "room을 구독하고 서버가 받아들일 때까지 기다립니다. 그 뒤에 publish한 것은 모두 들립니다. room을 나가는 함수를 돌려줍니다.",
+        }),
+        example: "await joined((policy) => fetch.subscribeChat(roomId, onChat, policy))",
+      },
+      {
         name: "getLiveService",
         desc: l.trans({
           en: "The test server's instance of a service by its refName, the one endpoints and jobs reach; import its type with `import type`, so nothing loads before the server boots.",
@@ -178,6 +186,15 @@ export default page()
         }),
       },
       {
+        key: "holdJobs",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "Keeps cron, interval and timeout jobs from running by themselves; `runInternal` runs one.",
+          ko: "cron·interval·timeout 작업이 저절로 실행되지 않습니다. `runInternal`로 하나씩 실행합니다.",
+        }),
+      },
+      {
         key: "env",
         type: "Record<string, unknown>",
         default: "{}",
@@ -201,6 +218,16 @@ export default page()
         body: l.trans({
           en: "`akan test <target> --live` boots on the real testing env and lets every connection out, as before 4.0. Keep it for a check you run by hand against a real provider.",
           ko: "`akan test <target> --live`는 실제 testing env로 부팅하고 모든 연결을 내보냅니다. 4.0 이전과 같습니다. 실제 provider에 대고 손으로 돌리는 점검에만 씁니다.",
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "`AKAN_TEST_INTERLEAVE=1` finds what two callers break.",
+          ko: "`AKAN_TEST_INTERLEAVE=1`은 동시에 온 두 호출이 깨뜨리는 곳을 찾습니다.",
+        }),
+        body: l.trans({
+          en: "Set it before `akan test`, and every database, cache and queue statement lets the other callers go first, as one that crosses a network does. A read and a write that belong together then fail here, not in production. A test that reads work still running in the background fails too: wait for it with `until`.",
+          ko: "`akan test` 앞에 붙이면 database, cache, queue 문장마다 다른 호출이 먼저 지나갑니다. 네트워크를 건너는 문장과 같습니다. 함께 묶여야 할 읽기와 쓰기가 운영이 아니라 여기서 실패합니다. 아직 뒤에서 도는 일을 읽는 테스트도 실패하므로 `until`로 기다립니다.",
         }),
       },
       {

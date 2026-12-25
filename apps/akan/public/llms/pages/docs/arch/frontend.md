@@ -87,7 +87,13 @@ How soon the user can type, click or filter. Only hydrated islands move this, an
 
 **What a person does in between is kept.** Once the page responds, the last press on each control runs, `onChange` runs for a field that was changed, and a form with `onSubmit` and no `action` is submitted. A link works all along.
 
+**A press on a part still to come waits for it.** It is dropped once another press is answered, or after 30 seconds.
+
+**A disabled button hears nothing.** One that waits for its fields to be filled stays disabled until the page responds. In a short form such as a sign-in, leave it enabled and check the fields in `onSubmit`.
+
 **A replayed press is no user gesture.** The browser may refuse a file picker, a popup or a clipboard write it asks for, so keep the control on screen for a second press.
+
+A page runs in Safari 16.4, Chrome 111, Firefox 128 and later, the browsers Tailwind CSS 4 needs.
 
 Send the shell first, stream the rest
 

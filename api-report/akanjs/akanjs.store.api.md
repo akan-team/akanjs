@@ -125,6 +125,7 @@ export interface CreateOption<Full extends {
     path?: string;
     modal?: string;
     sliceName?: string;
+    refuseOverwrite?: boolean;
     onSuccess?: (model: Full) => Promise<void> | void;
 }
 
@@ -173,6 +174,7 @@ export interface DraftRecord {
     savedAt: string;
     baseUpdatedAt: null | string;
     form: Record<string, unknown>;
+    changed?: string[];
 }
 
 export interface DraftState {
@@ -182,6 +184,7 @@ export interface DraftState {
     pending: null | {
         savedAt: Date;
         form: object;
+        changed?: string[];
     };
     appliedAt: Date | null;
 }
@@ -295,6 +298,10 @@ export interface NewOption {
     setDefault?: boolean;
     sliceName?: string;
     draftScope?: string;
+}
+
+export declare class PageLeave {
+    static readonly on: (write: () => void) => (() => void);
 }
 
 export interface PersistSessionMeta {

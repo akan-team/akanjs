@@ -410,7 +410,7 @@ Rule
 
   - Restores into an untouched chat only: Mounted with the zone, it restores; mounted later, it only saves from then on.
 
-  - Saves after every change: Debounced and one save at a time; a failed save is silent.
+  - Saves after every change: Debounced, one save at a time, and at once when a turn ends or the page is left; a failed save is silent.
 
 - Web storage only
 

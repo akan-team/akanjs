@@ -482,7 +482,7 @@ describe("GithubApp", () => {
         ...status,
         state: "pending",
         description: "Building web",
-        targetUrl: "https://akasys.example/build/1",
+        targetUrl: "https://portal.example/build/1",
       });
       expect(calls.map(({ method, url }) => `${method} ${url.pathname}`)).toEqual([
         `POST /repos/acme/shop/statuses/${sha}`,
@@ -492,7 +492,7 @@ describe("GithubApp", () => {
         state: "pending",
         context: "akan/build",
         description: "Building web",
-        target_url: "https://akasys.example/build/1",
+        target_url: "https://portal.example/build/1",
       });
     });
 
@@ -575,7 +575,7 @@ describe("GithubApp", () => {
   });
 
   describe("ensureWebhook", () => {
-    const webhookUrl = "https://akasys.example/akanci/webhook";
+    const webhookUrl = "https://portal.example/ci/webhook";
     const target = { owner: "acme", repo: "shop", accessToken: "ghs_admin", webhookUrl, webhookSecret: "fake-secret" };
     const routeOf = ({ method, url }: Call) => `${method} ${url.pathname}`;
     const hooksAnswer = (hooks: unknown[]) => (call: Call) =>
@@ -903,7 +903,7 @@ describe("GithubApp in a pull request preview", () => {
       () => app.closePullRequest({ ...repoRef, number: 7 }),
       () => app.squashMergePullRequest({ ...repoRef, number: 7, sha, title: "x" }),
       () => app.createCommitStatus({ ...repoRef, sha, state: "success", context: "akan/preview", description: "d" }),
-      () => app.registerWebhook({ ...repoRef, webhookUrl: "https://akasys.example/hook", webhookSecret: "s" }),
+      () => app.registerWebhook({ ...repoRef, webhookUrl: "https://portal.example/hook", webhookSecret: "s" }),
     ];
 
     for (const write of writes) await expect(write()).rejects.toThrow("util.error.githubWriteInPreview");

@@ -574,4 +574,74 @@ describe("Oauth Signal", () => {
     expect(cut.status).toBe(403);
     await expect(owner.fetch.revokeOAuthConnection(connection.sessionId)).resolves.toBe(true);
   });
+
+  it("ends trying client secrets with one token, and leaves the client that holds another alone", async () => {
+    const secretive = await json(
+      await register({ redirect_uris: [redirectUri], token_endpoint_auth_method: "client_secret_post" }),
+    );
+    const { client_id, client_secret } = secretive;
+    const code = await approvedCode(client_id);
+    const tried = async (secret: string) =>
+      await token({
+        grant_type: "authorization_code",
+        code,
+        code_verifier: verifier,
+        redirect_uri: redirectUri,
+        client_id,
+        client_secret: secret,
+      });
+    const statuses: number[] = [];
+    while (statuses.at(-1) !== 429 && statuses.length < 30)
+      statuses.push((await tried(`guess-${statuses.length}`)).status);
+    expect(statuses.slice(0, 10)).toEqual(Array.from({ length: 10 }, () => 401));
+    expect(statuses.at(-1)).toBe(429);
+    const own = { code_verifier: verifier, redirect_uri: redirectUri, client_id, client_secret };
+    const behaving = await token({ ...own, grant_type: "authorization_code", code: await approvedCode(client_id) });
+    expect(behaving.status).toBe(200);
+  });
+
+  it("refuses an address that keeps guessing tokens, and no client behind it that holds one", async () => {
+    const fresh = await grant();
+    const another = await grant();
+    const waitingCode = await approvedCode();
+    const guesses = [
+      async (idx: number) =>
+        await token({ grant_type: "refresh_token", refresh_token: `r${idx}`, client_id: clientId }),
+      async (idx: number) =>
+        await token({
+          grant_type: "authorization_code",
+          code: `c${idx}`,
+          code_verifier: verifier,
+          client_id: clientId,
+        }),
+      async (idx: number) => await revoke({ token: `t${idx}`, client_id: clientId }),
+      async () => await revoke({ token: fresh.refresh_token, client_id: "dcr_nobody" }),
+    ];
+    const refused: Response[] = [];
+    for (let idx = 0; refused.length < guesses.length && idx < 400; idx++) {
+      const answer = await guesses[refused.length](idx);
+      if (answer.status === 429) refused.push(answer);
+    }
+    expect(refused).toHaveLength(guesses.length);
+    for (const answer of refused) {
+      expect(Number(answer.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect((await json(answer)).error).toBe("too_many_requests");
+    }
+    const rotated = await token({
+      grant_type: "refresh_token",
+      refresh_token: fresh.refresh_token,
+      client_id: clientId,
+    });
+    expect(rotated.status).toBe(200);
+    const exchanged = await token({
+      grant_type: "authorization_code",
+      code: waitingCode,
+      code_verifier: verifier,
+      redirect_uri: redirectUri,
+      client_id: clientId,
+    });
+    expect(exchanged.status).toBe(200);
+    expect((await revoke({ token: another.refresh_token, client_id: clientId })).status).toBe(200);
+    expect((await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" }, another.access_token)).status).toBe(401);
+  });
 });

@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { ClientBundleGraph } from "./clientBuildTypes";
+import type { ClientBundleGraph, ClientLinkedInput } from "./clientBuildTypes";
 
 export interface RouteRuntimeNarrowed {
   //? Build entry to the source entry it wraps, for each entry built to load only the modules its code names.
@@ -38,11 +38,21 @@ export class RouteRuntimeCheck {
   readonly #graph: ClientBundleGraph;
   readonly #narrowed: RouteRuntimeNarrowed | null;
   readonly #reached = new Map<string, Set<string>>();
+  readonly #inputs: ReadonlyMap<string, ClientLinkedInput>;
 
   constructor(workspaceRoot: string, graph: ClientBundleGraph, narrowed: RouteRuntimeNarrowed | null = null) {
     this.#workspaceRoot = workspaceRoot;
     this.#graph = graph;
     this.#narrowed = narrowed;
+    const linked =
+      graph.linked ??
+      [...graph.chunksByModule].map(([module, chunks]) => ({
+        input: module,
+        module,
+        needs: this.#staticImportsOf(module),
+        chunks,
+      }));
+    this.#inputs = new Map(linked.map((input) => [input.input, input]));
   }
 
   get failures(): string[] {
@@ -118,27 +128,35 @@ export class RouteRuntimeCheck {
   }
 
   #unordered(): string[] {
-    const failures: string[] = [];
-    const linked =
-      this.#graph.linked ??
-      [...this.#graph.chunksByModule].map(([module, chunks]) => ({
-        module,
-        chunks,
-        imports: this.#graph.importsByModule.get(module) ?? [],
-      }));
-    for (const { module, chunks, imports } of linked)
-      for (const { path: piece, lazy } of imports) {
-        if (lazy || !this.#isPiece(piece)) continue;
-        const holdersOf = this.#loadedFirstFor(piece).map((first) => this.#graph.chunksByModule.get(first) ?? []);
-        const unlinked = chunks.find((chunk) =>
-          holdersOf.some((holders) => !holders.some((holder) => this.#reachedBy(chunk).has(holder))),
+    const failures = new Set<string>();
+    for (const { input, module, chunks } of this.#inputs.values()) {
+      const lacking = new Map<string, string>();
+      for (const chunk of chunks)
+        for (const piece of this.#piecesNotLoadedWith(chunk, input)) lacking.getOrInsert(piece, chunk);
+      for (const [piece, chunk] of lacking)
+        failures.add(
+          `${this.#nameOf(module)} needs ${this.#nameOf(piece)} loaded first, but its chunk ${path.basename(chunk)} does not import the chunk holding that piece`,
         );
-        if (!unlinked) continue;
-        failures.push(
-          `${this.#nameOf(module)} needs ${this.#nameOf(piece)} loaded first, but its chunk ${path.basename(unlinked)} does not import the chunk holding that piece`,
-        );
+    }
+    return [...failures];
+  }
+
+  //? What the chunk loads is asked for its own needs in its turn. What it does not load is followed on: an import the
+  //? bundler left nothing of, or one the chunk should load and does not, may lead to a piece.
+  #piecesNotLoadedWith(chunk: string, input: string): Set<string> {
+    const loaded = this.#reachedBy(chunk);
+    const isLoaded = (chunks: readonly string[] = []) => chunks.some((holder) => loaded.has(holder));
+    const lacking = new Set<string>();
+    const followed = new Set([input]);
+    for (const at of followed)
+      for (const need of this.#inputs.get(at)?.needs ?? []) {
+        const { module = need, chunks } = this.#inputs.get(need) ?? {};
+        if (!this.#isPiece(module)) {
+          if (!isLoaded(chunks)) followed.add(need);
+        } else if (!this.#loadedFirstFor(module).every((first) => isLoaded(this.#graph.chunksByModule.get(first))))
+          lacking.add(module);
       }
-    return failures;
+    return lacking;
   }
 
   #cycles(): string[] {

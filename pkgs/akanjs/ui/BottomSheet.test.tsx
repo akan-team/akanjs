@@ -101,7 +101,7 @@ describe("BottomSheet", () => {
 
       const backdrop = [...document.body.querySelectorAll<HTMLElement>(".backdrop-blur-sm")].at(-1);
       act(() => backdrop?.click());
-      await springTo(() => panel.style.visibility === "hidden");
+      await springTo(() => panel.style.visibility === "hidden" && panel.style.transform.includes("translateY(100%)"));
       expect(panel.style.transform).toContain("translateY(100%)");
       expect(panel.style.visibility).toBe("hidden");
     } finally {

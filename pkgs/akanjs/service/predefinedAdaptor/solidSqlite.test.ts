@@ -19,6 +19,7 @@ import {
 import { buildEndpoint } from "../../signal/endpointInfo";
 import { SignalContext } from "../../signal/signalContext";
 import { adapt } from "../adapt";
+import { LoopClock } from "../loopTurn.fixture";
 import {
   type AkanSqlClient,
   type AkanSqlStatement,
@@ -387,6 +388,24 @@ describe("solid sqlite utilities", () => {
     } finally {
       holder.close();
       for (const suffix of ["", "-journal"]) rmSync(`${filePath}${suffix}`, { force: true });
+    }
+  });
+
+  test("answers a read and a write that wait for their turn as the file closes", async () => {
+    const filePath = path.join(tmpdir(), `solid-closing-${crypto.randomUUID()}.db`);
+    const config = { ...getSolidConfig({ solid: { filePath } }), filePath };
+    try {
+      const file = await SolidDatabase.open(config, ["CREATE TABLE kept (x)"]);
+      await LoopClock.start();
+      await file.read((db) => db.query("SELECT 1").get());
+      LoopClock.hold(60);
+      const written = file.write((db) => db.run("INSERT INTO kept VALUES (1)").changes);
+      const read = file.read((db) => db.query("SELECT 2 AS two").get());
+      await file.close();
+      expect(await Promise.all([written, read])).toEqual([1, { two: 2 }]);
+    } finally {
+      LoopClock.stop();
+      for (const suffix of ["", "-wal", "-shm"]) rmSync(`${filePath}${suffix}`, { force: true });
     }
   });
 

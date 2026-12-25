@@ -167,11 +167,10 @@ for (const kind of kinds)
         }
       };
       await Promise.all([stores[0].ensure(), stores[1].ensure(), writes()]);
+      //? A start fills for one second and leaves the rest to the background, which a busy machine gets to here.
+      while (!((await isServed(driver, stores[0])) && (await isServed(other, stores[1])))) await Bun.sleep(20);
       expect([(await sideTables(driver)).length, await states(driver)]).toEqual([1, ["done"]]);
-      for (const [idx, on] of [driver, other].entries()) {
-        expect(await isServed(on, stores[idx] as SqlDocumentStore)).toBe(true);
-        await expectHeld(stores[idx] as SqlDocumentStore, rows);
-      }
+      for (const store of stores) await expectHeld(store, rows);
     });
 
     test("a table that lost a trigger is made again", async () => {

@@ -973,11 +973,11 @@ describe("signal serialization and registry", () => {
         origin,
       );
     const lib = register(LibEndpoint, "shared");
-    const app = register(AppEndpoint as unknown as typeof LibEndpoint, "sceny");
+    const app = register(AppEndpoint as unknown as typeof LibEndpoint, "shop");
 
     expect(lib.serializedSignal.origin).toEqual(["shared"]);
     const merged = FetchClient.from(lib, app).serializedSignal.signalTestAux;
-    expect(merged?.origin).toEqual(["shared", "sceny"]);
+    expect(merged?.origin).toEqual(["shared", "shop"]);
     expect(Object.keys(merged?.endpoint ?? {}).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(["ping", "pong"]);
   });
 

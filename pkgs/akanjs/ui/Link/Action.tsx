@@ -1,6 +1,7 @@
 "use client";
 import { cn, router } from "akanjs/client";
 import type { ReactNode } from "react";
+import { VisitorMove } from "../../client/visitorMove";
 
 export interface ActionProps {
   className?: string;
@@ -17,7 +18,7 @@ export const Back = ({ className, children, fallback }: BackProps) => (
   <button
     type="button"
     className={cn("cursor-pointer", className)}
-    onClick={() => (fallback === undefined ? router.back() : router.backOrFallback(fallback))}
+    onClick={() => VisitorMove.make(() => (fallback === undefined ? router.back() : router.backOrFallback(fallback)))}
   >
     {children}
   </button>

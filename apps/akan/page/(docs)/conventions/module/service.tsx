@@ -215,8 +215,11 @@ export default page()
             marks: bothShapes,
           },
           {
-            name: "onInit · onDestroy",
-            desc: l.trans({ en: "Run once at boot and once at shutdown.", ko: "부팅 때 한 번, 종료 때 한 번 실행." }),
+            name: "onInit · onServe · onDestroy",
+            desc: l.trans({
+              en: "Run once at boot, once before a serving process opens, and once at shutdown.",
+              ko: "부팅 때 한 번, 서비스하는 프로세스가 열리기 전에 한 번, 종료 때 한 번 실행.",
+            }),
             marks: bothShapes,
           },
           {
@@ -714,10 +717,18 @@ keys() · entries() · forEach(fn)`,
       {
         name: "onInit()",
         desc: l.trans({
-          en: "Runs once at boot, after this service's injections are filled in.",
-          ko: "부팅 때 이 service의 주입이 채워진 뒤 한 번 실행됩니다.",
+          en: "Runs once at boot, in an `ops` command, a console and a script too, so keep it to wiring and caches.",
+          ko: "부팅 때 한 번 실행됩니다. `ops` 명령, 콘솔, 스크립트에서도 실행되므로 연결과 캐시만 둡니다.",
         }),
         example: 'override async onInit() { this.logger.info("service is ready"); }',
+      },
+      {
+        name: "onServe()",
+        desc: l.trans({
+          en: "Runs only in a process that serves, before its port opens. Take over what a stopped server left open here.",
+          ko: "서비스하는 프로세스에서만, 포트를 열기 전에 실행됩니다. 멈춘 서버가 열어 둔 것을 여기서 넘겨받습니다.",
+        }),
+        example: "override async onServe() { await this.closeLeftLeases(); }",
       },
       {
         name: "onDestroy()",

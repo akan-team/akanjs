@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import { tempDirs, writeText as write } from "../test/testHelpers";
+import { cpuMsOf, tempDirs, writeText as write } from "../test/testHelpers";
 import { CssCompiler, declaredCustomProperties } from "./cssCompiler";
 import { StyleAssets } from "./styleAssets";
 
@@ -174,11 +174,8 @@ describe("declaredCustomProperties", () => {
       `:root{${"--".repeat(100_000)}`,
       " --a".repeat(100_000),
       "@media x{".repeat(100_000),
-    ]) {
-      const started = performance.now();
-      declaredCustomProperties(css);
-      expect(performance.now() - started).toBeLessThan(1000);
-    }
+    ])
+      expect(cpuMsOf(() => declaredCustomProperties(css))).toBeLessThan(1000);
   });
 });
 

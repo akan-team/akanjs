@@ -57,18 +57,20 @@ const link = async ({ files, routes, late = [], minify = true, under = "" }: Lin
     ]),
   );
   const absOf = (input: string) => path.resolve(process.cwd(), input);
+  const rootOutputs = new Map(
+    [...outputs].flatMap(([file, { entryPoint }]) => {
+      const held = entryPoint ? rootFiles.get(absOf(entryPoint)) : undefined;
+      return held ? [[file, held] as const] : [];
+    }),
+  );
   const linked = await ClientChunkLinker.link({
     builtDir,
     outdir,
     outputs,
     inputs: result.metafile?.inputs ?? {},
     absOf,
-    roots: new Map(
-      [...outputs].flatMap(([file, { entryPoint }]) => {
-        const held = entryPoint ? rootFiles.get(absOf(entryPoint)) : undefined;
-        return held ? [[file, held] as const] : [];
-      }),
-    ),
+    starts: new Set(rootOutputs.keys()),
+    roots: rootOutputs,
     minify,
   });
   const referenceOf = (reference: string) => {
@@ -281,6 +283,66 @@ describe("ClientChunkLinker", () => {
     expect(asked).toEqual([Bun.pathToFileURL(sharedOf(linked.outputs)).href, "one,two"]);
   });
 
+  test("a component's needs load first also where a lazy file takes from the chunk holding the component", async () => {
+    const { run } = await link({
+      files: {
+        "store.js": says("store"),
+        "banner.js": 'import "./store.js";\nexport const Banner = () => "banner";\n',
+        "page.js": 'export { Banner } from "./banner.js";\n',
+        "words.js": 'export const words = () => "words";\n',
+        "live.js":
+          'import { words } from "./words.js";\nexport const Live = async () => words() + (await import("./card.js")).card();\n',
+        "card.js": 'import { words } from "./words.js";\nexport const card = () => " card " + words();\n',
+        "other.js": 'import "./store.js";\nexport const Other = 1;\n',
+        "extra.js": "export const Extra = 1;\n",
+      },
+      routes: {
+        "/a": ["page.js#Banner", "live.js#Live"],
+        "/b": ["page.js#Banner", "live.js#Live", "extra.js#Extra"],
+        "/c": ["other.js#Other"],
+      },
+    });
+
+    expect(await run(["page.js#Banner"], "log.push(m0());")).toEqual(["store", "banner"]);
+    expect(await run(["page.js#Banner", "live.js#Live"], "log.push(await m1());")).toEqual([
+      "store",
+      "words card words",
+    ]);
+  });
+
+  //? `both.js` is why: Bun leaves a lazy file out of a chunk's entries only where that puts the chunk in with another.
+  test("a component's needs load first also where what it needs opens it with import() and has run by then", async () => {
+    const { run } = await link({
+      files: {
+        "store.js": says("store", [], 'export const open = async () => (await import("./card.js")).Card();'),
+        "card.js": says("card", ["./store.js"], 'export const Card = () => "card shown";'),
+        "both.js": "export const both = 1;\n",
+        "list.js":
+          'import { open } from "./store.js";\nimport "./both.js";\nexport const List = async () => "list, " + (await open());\n',
+        "page.js":
+          'import { Card } from "./card.js";\nimport "./both.js";\nexport const Page = async () => Card() + ", " + (await (await import("./store.js")).open());\n',
+      },
+      routes: { "/list": ["list.js#List"], "/page": ["page.js#Page"] },
+    });
+
+    expect(await run(["page.js#Page"], "log.push(await m0());")).toEqual(["store", "card", "card shown, card shown"]);
+    expect(await run(["list.js#List"], "log.push(await m0());")).toEqual(["store", "card", "list, card shown"]);
+  });
+
+  test("a lazy file holding what opens it again opens itself under the name it is written by", async () => {
+    const { run } = await link({
+      files: {
+        "page.js": 'export const Page = async () => (await import("./thread.js")).Thread(2);\n',
+        "thread.js": 'import { reply } from "./reply.js";\nexport const Thread = (depth) => reply(depth);\n',
+        "reply.js":
+          'export const reply = async (depth) => depth ? "in " + (await (await import("./thread.js")).Thread(depth - 1)) : "end";\n',
+      },
+      routes: { "/a": ["page.js#Page"] },
+    });
+
+    expect(await run(["page.js#Page"], "log.push(await m0());")).toEqual(["in in end"]);
+  });
+
   test("records a file that only re-exports under the chunk that serves it", async () => {
     const { linked, referenceOf } = await link({
       files: {
@@ -380,6 +442,7 @@ describe("ClientChunkLinker", () => {
       outputs,
       inputs: result.metafile?.inputs ?? {},
       absOf: (input) => path.resolve(process.cwd(), input),
+      starts: new Set(Object.keys(routes).map(entryOf)),
       roots: new Map(),
       routesByEntry: new Map(Object.entries(routes).map(([name, held]) => [entryOf(name), held])),
       minify: true,

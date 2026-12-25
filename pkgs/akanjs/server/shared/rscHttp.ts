@@ -40,10 +40,14 @@ export function decodeAkanRedirectDigest(digest: unknown): Omit<RscRedirectRow, 
   return out;
 }
 
+/** A 200 of any other type comes from a proxy or a sign-in page in front of the app. */
+export const isFlightResponse = (res: Response): boolean =>
+  (res.headers.get("Content-Type") ?? "").toLowerCase().startsWith("text/x-component");
+
 export function isRscPayloadResponse(res: Response): boolean {
   if (!res.body) return false;
   if (res.ok) return true;
-  return res.status === 404 && (res.headers.get("Content-Type") ?? "").toLowerCase().startsWith("text/x-component");
+  return res.status === 404 && isFlightResponse(res);
 }
 
 export function getRscPayloadStream(res: Response): ReadableStream<Uint8Array> | null {

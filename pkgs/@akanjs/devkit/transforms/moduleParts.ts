@@ -56,6 +56,7 @@ export class ModuleParts {
   #partOfLocal = new Map<string, string>();
   #partOfPublic = new Map<string, string>();
   #lent = new Set<string>();
+  readonly #sources = new Map<string, string | null>();
 
   private constructor(sourceFile: ts.SourceFile) {
     this.#tree = sourceFile;
@@ -111,6 +112,10 @@ export class ModuleParts {
   }
 
   sourceOf(id: string, self: string): string | null {
+    return this.#sources.getOrInsertComputed(`${self}\n${id}`, () => this.#sourceNow(id, self));
+  }
+
+  #sourceNow(id: string, self: string): string | null {
     const part = this.#parts.find((candidate) => candidate.id === id);
     if (!part) return null;
     const reads = new Set(part.units.flatMap((unit) => [...unit.reads]));

@@ -25,6 +25,8 @@ import type { FetchClientType, FetchSignalInput, MergeAllFetchTypes, SliceMeta }
 import { RenderScope } from "../renderScope";
 import { cookieJar as requestCookieJar, headers as requestHeaders, recordRequestQuery } from "../requestStorage";
 import type { GetSliceMetaObjFromDatabaseSignals } from "../types";
+import { budgetOf } from "./callBudget";
+import { ChangedInput } from "./changedInput";
 import { ClientHandlers } from "./clientHandlers";
 import { FetchClaims } from "./fetchClaims";
 import { FetchClientError } from "./fetchClientError";
@@ -346,8 +348,14 @@ export class FetchClient {
     const requestOf = (argData: unknown[]) => {
       const args = argData.slice(0, argLength);
       const option = argData[argLength] as FetchPolicy | undefined;
-      const argMap = new Map(serializerMap.entries().map(([key, serializer], idx) => [key, serializer(args[idx])]));
-      return { option, argMap, url: FetchClient.makeHttpUrl(key, endpoint, prefix, argMap) };
+      const changed = ChangedInput.of(endpoint, option);
+      const argMap = new Map(
+        [...serializerMap].map(([name, serializer], idx) => [
+          name,
+          changed?.serialize(name, args[idx]) ?? serializer(args[idx]),
+        ]),
+      );
+      return { option, argMap, changed, url: FetchClient.makeHttpUrl(key, endpoint, prefix, argMap) };
     };
     const streams = endpoint.returns.refName === ByteStream.refName;
     const openStream = async (argData: unknown[], method?: HttpMutationMethod) => {
@@ -377,7 +385,10 @@ export class FetchClient {
           }
           const headers = this.#makeRequestHeaders(option);
           const baseUrl = this.#baseUrlOf(endpoint, option?.origin);
-          const timeout = option?.timeout ?? endpoint.timeout;
+          const { timeout, retry } = budgetOf(
+            { ...option, timeout: option?.timeout ?? endpoint.timeout },
+            this.http.retry,
+          );
           // An origin override targets another server, so it bypasses the request-query cache keyed by this origin.
           const requestQuery = (requestSignal?: AbortSignal) =>
             this.http.get(url, {
@@ -385,12 +396,12 @@ export class FetchClient {
               baseUrl,
               timeout,
               declaredTimeout: endpoint.timeout,
-              retry: option?.retry,
+              retry,
               signal: requestSignal,
             });
           // A caller that did not start the request parses a copy: the memo hands one response to every caller in
           // the request, and a parsed model can hold references into it.
-          const budget = { timeout: timeout ?? this.http.timeout, retry: option?.retry ?? this.http.retry };
+          const budget = { timeout: timeout ?? this.http.timeout, retry: retry ?? this.http.retry };
           const claim = baseUrl
             ? { value: requestQuery(signal), owned: true }
             : this.#inflight.claimQuery(
@@ -406,13 +417,20 @@ export class FetchClient {
       case "mutation": {
         const send = async (...argData: unknown[]) => {
           if (streams) return await openStream(argData, endpoint.method ?? "POST");
-          const { option, argMap, url } = requestOf(argData);
+          const { option, argMap, changed, url } = requestOf(argData);
           const bridge = this.#bridgeOf(option?.origin);
-          if (bridge)
-            return parseReturn(await this.#viaBridge(bridge, { key, type: "mutation", endpoint, option, argMap }), {
-              crystalize: option?.crystalize ?? true,
-            });
-          const body = HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
+          if (bridge) {
+            const call = {
+              key,
+              type: "mutation",
+              endpoint,
+              option,
+              argMap: changed?.narrowed(argMap) ?? argMap,
+            } as const;
+            return parseReturn(await this.#viaBridge(bridge, call), { crystalize: option?.crystalize ?? true });
+          }
+          const whole = HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
+          const body = changed && !(whole instanceof FormData) ? changed.named(whole) : whole;
           const response = await this.http.send(endpoint.method ?? "POST", url, body, {
             headers: this.#makeRequestHeaders(option),
             baseUrl: this.#baseUrlOf(endpoint, option?.origin),
@@ -420,6 +438,7 @@ export class FetchClient {
             declaredTimeout: endpoint.timeout,
             retry: option?.retry,
             idempotencyKey: option?.idempotencyKey,
+            keepalive: option?.keepalive,
           });
           return parseReturn(response, { crystalize: option?.crystalize ?? true });
         };
@@ -608,7 +627,8 @@ export class FetchClient {
         () =>
           ((modelOrId: string | { id: string }, data: UnknownRecord, option?: FetchPolicy) => {
             const id = typeof modelOrId === "string" ? modelOrId : modelOrId.id;
-            return this.#handlers.require(names.updateModel, names.mergeModel)(id, data, option);
+            const changed = Object.keys(data).filter((field) => data[field] !== undefined);
+            return this.#handlers.require(names.updateModel, names.mergeModel)(id, data, { ...option, changed });
           }) as FetchHandler,
         refName,
       );

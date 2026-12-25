@@ -64,7 +64,7 @@ export class SolidCache
   override async onDestroy() {
     this.#closed = true;
     if (this.#cleanupTimer) clearInterval(this.#cleanupTimer);
-    this.#file?.close();
+    await this.#file?.close();
   }
 
   async set(topic: string, key: string, value: CacheValue, option: CacheSetOptions = {}) {

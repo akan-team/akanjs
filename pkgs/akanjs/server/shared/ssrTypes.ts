@@ -1,6 +1,7 @@
 import type { AkanRequestStore, AkanTheme } from "akanjs/fetch";
 import type { ClientManifest } from "../artifact";
 import type { ModulePreloadPlan } from "../artifact/modulePreloadPlan";
+import type { ContentEncoding } from "../contentEncoding";
 import type { SsrBootstrapData } from "./ssrInlineScripts";
 
 export interface SsrManifestEntry {
@@ -61,6 +62,8 @@ export interface RscRenderOptions {
   clientIp?: string | null;
   /** A Link prefetch through `/__rsc`, never taken from a header a document request could carry. */
   prefetch?: boolean;
+  /** What the worker writes the bytes in, for a caller who hands them on as they are and never reads them. */
+  encoding?: ContentEncoding;
 }
 
 /** The trace a render belongs to, beside its `requestId`, which only names the render to cancel or answer. */

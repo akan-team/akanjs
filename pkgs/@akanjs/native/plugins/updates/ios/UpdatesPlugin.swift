@@ -32,6 +32,8 @@ final class UpdatesPlugin: UpdatesPluginSpec {
         /// The release it reports; for a refused envelope, what its manifest claims, read without trusting it.
         var bundle: String? = nil
         var sequence: Double? = nil
+        /// The line was lost, so the same call may work later.
+        var retryable = false
     }
 
     /// The state a call decides against, read once. The envelope is opened against the same revocations, so the
@@ -107,9 +109,9 @@ final class UpdatesPlugin: UpdatesPluginSpec {
                 ))
             } catch let f as Failure {
                 Self.record(f)
-                reply.reject(f.code, f.message)
+                reply.reject(f.code, f.message, retryable: f.retryable)
             } catch {
-                reply.reject(.internalError, "update check failed: \(error.localizedDescription)")
+                reply.reject(.internalError, "update check failed: \(error.localizedDescription)", retryable: error is URLError)
             }
         }
     }
@@ -132,9 +134,9 @@ final class UpdatesPlugin: UpdatesPluginSpec {
                 reply.resolve(UpdatesDownloadResult(bundle: release.bundle))
             } catch let f as Failure {
                 Self.record(f)
-                reply.reject(f.code, f.message)
+                reply.reject(f.code, f.message, retryable: f.retryable)
             } catch {
-                reply.reject(.internalError, "update download failed: \(error.localizedDescription)")
+                reply.reject(.internalError, "update download failed: \(error.localizedDescription)", retryable: error is URLError)
             }
         }
         reply.onCancel { task.cancel() }
@@ -240,7 +242,12 @@ final class UpdatesPlugin: UpdatesPluginSpec {
                 if failure.code == .notFound || attempt >= fileTries { throw Failure(code: failure.code, message: failure.message, report: .download) }
             } catch {
                 if cancelled(error) { throw error }
-                if attempt >= fileTries { throw Failure(code: .internalError, message: "\(file.path): \(error.localizedDescription)", report: .download) }
+                if attempt >= fileTries {
+                    throw Failure(
+                        code: .internalError, message: "\(file.path): \(error.localizedDescription)", report: .download,
+                        retryable: error is URLError
+                    )
+                }
             }
             try await Task.sleep(nanoseconds: 500_000_000 << UInt64(attempt))
             attempt += 1
@@ -370,7 +377,10 @@ final class UpdatesPlugin: UpdatesPluginSpec {
         do {
             try await place(release, config)
         } catch let failure as Failure {
-            throw Failure(code: failure.code, message: failure.message, report: failure.report, bundle: release.bundle, sequence: release.sequence)
+            throw Failure(
+                code: failure.code, message: failure.message, report: failure.report, bundle: release.bundle, sequence: release.sequence,
+                retryable: failure.retryable
+            )
         } catch {
             if Self.cancelled(error) { throw error }
             throw Failure(

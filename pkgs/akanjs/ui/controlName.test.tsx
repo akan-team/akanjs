@@ -4,6 +4,7 @@ import type { AkanUiOverrides } from "akanjs/ui";
 import { act, type ReactNode, useState } from "react";
 import { allByRole, byRole, descriptionOf, mount, nameOf, pressKey, setTestEnv } from "./testHelpers.fixture";
 
+let lang: "en" | "ko" = "en";
 let Field: typeof import("./Field").Field;
 let Input: typeof import("./Input").Input;
 let Switch: typeof import("./Switch").Switch;
@@ -21,11 +22,11 @@ beforeAll(async () => {
     (key: string, param: Record<string, unknown> = {}) => [key, ...Object.values(param)].join(" "),
     {
       _: (key: string) => key,
-      trans: (text: { en: string }) => text.en,
+      trans: (text: { en: string; ko: string }) => text[lang],
     },
   );
   registerClientRuntime({
-    usePage: () => ({ path: "/", lang: "en", l }),
+    usePage: () => ({ path: "/", lang, l }),
     msg: { warning: () => undefined },
     fetch: { sortKeyMap: new Map() },
   } as never);
@@ -112,6 +113,41 @@ describe("a control inside a Field", () => {
         byRole("button", "base.addModel members");
         byRole("button", "base.removeItem x");
         byRole("button", "base.removeItem aliases 2");
+      },
+    );
+  });
+
+  test("draws its own words in the language of the page", () => {
+    const day = dayjs("2026-01-01");
+    lang = "ko";
+    try {
+      shown(
+        <>
+          <Field.DateRange label="기간" from={day} to={day} onChangeFrom={none} onChangeTo={none} />
+          <Field.Tags label="태그" value={[]} onChange={none} />
+        </>,
+        () => {
+          byRole("date", "기간 시작");
+          byRole("date", "기간 끝");
+          byRole("button", "태그 추가");
+        },
+      );
+    } finally {
+      lang = "en";
+    }
+  });
+
+  test("a select searched by typing is one combobox, the box typed in", () => {
+    shown(
+      <Field label="owner">
+        <Select searchable value="a" options={[{ label: "A", value: "a" }]} onChange={none} />
+      </Field>,
+      () => {
+        const [box, ...others] = allByRole("combobox");
+        expect(others).toEqual([]);
+        expect(box?.tagName).toBe("INPUT");
+        expect(box && nameOf(box)).toBe("Owner");
+        expect(box?.getAttribute("aria-expanded")).toBe("false");
       },
     );
   });

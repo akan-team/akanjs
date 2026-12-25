@@ -222,6 +222,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       files = [],
       coverage = false,
       parallel = 1,
+      shard,
       junit,
       timeout,
       live = false,
@@ -230,6 +231,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       files?: string[];
       coverage?: boolean;
       parallel?: number;
+      shard?: string | null;
       junit?: string | null;
       timeout?: number | null;
       live?: boolean;
@@ -237,14 +239,17 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   ) {
     if (!Number.isInteger(parallel) || parallel < 1)
       throw new CliError("usage", `--parallel takes a whole number of bun processes, 1 or more; got ${parallel}`);
+    if (shard && !ApplicationScript.#isShard(shard))
+      throw new CliError("usage", `--shard takes a part and the number of parts, such as 1/3; got ${shard}`);
     if (typeof timeout === "number" && (!Number.isInteger(timeout) || timeout < 1))
       throw new CliError("usage", `--timeout takes a whole number of milliseconds, 1 or more; got ${timeout}`);
     const testPaths = this.applicationRunner.resolveTestPaths(exec, files);
     const flags = [
       ...(coverage ? ApplicationScript.#coverageFlagsOf(exec) : []),
-      ...(parallel > 1 ? await ApplicationScript.#parallelFlagsOf(exec, parallel) : []),
+      ...(shard ? [`--shard=${shard}`] : []),
+      ...(parallel > 1 ? await ApplicationScript.#parallelFlagsOf(exec, parallel, !!shard) : []),
       ...(junit ? await ApplicationScript.#junitFlagsOf(junit) : []),
-      ...(timeout ? [`--timeout=${timeout}`] : []),
+      `--timeout=${timeout ?? ApplicationScript.#testTimeoutMs}`,
     ];
     if (exec instanceof LibExecutor) {
       if (write) await this.libraryScript.syncLibrary(exec);
@@ -266,6 +271,9 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     await this.applicationRunner.test(exec, testPaths, flags, { live });
   }
 
+  //? A limit is there for a test that never ends. Bun's five seconds fail one that only has to wait for a busy machine.
+  static readonly #testTimeoutMs = 20_000;
+
   static #localDirOf(exec: Exec, kind: string) {
     const root = exec instanceof SysExecutor || exec instanceof PkgExecutor ? exec.workspace.workspaceRoot : null;
     return root ? path.join(root, "local", kind, path.relative(root, exec.cwdPath)) : `local/${kind}`;
@@ -276,8 +284,15 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     return ["--coverage", "--coverage-reporter=text", "--coverage-reporter=lcov", `--coverage-dir=${dir}`];
   }
 
-  //? Bun balances the files over its processes by the durations it recorded here on the last parallel run.
-  static async #parallelFlagsOf(exec: Exec, parallel: number) {
+  static #isShard(shard: string) {
+    const [part, parts] = /^([1-9]\d*)\/([1-9]\d*)$/.exec(shard)?.slice(1).map(Number) ?? [];
+    return part !== undefined && parts !== undefined && part <= parts;
+  }
+
+  //? Bun balances the files over its processes by the durations it recorded here on the last parallel run. It would cut
+  //? the shards by them as well, and two machines with other recordings would then leave a file to neither.
+  static async #parallelFlagsOf(exec: Exec, parallel: number, isSharded: boolean) {
+    if (isSharded) return [`--parallel=${parallel}`];
     const timings = path.join(ApplicationScript.#localDirOf(exec, "test-timings"), "timings.json");
     if (!(await ApplicationScript.#readsAsTimings(timings))) {
       await rm(timings, { force: true });

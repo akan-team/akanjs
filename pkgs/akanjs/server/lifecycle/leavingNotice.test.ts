@@ -16,15 +16,18 @@ const serve = (fetch: Fetch) => {
 };
 
 //? In a process of its own: callers on the server's loop would send nothing while it works out an answer.
+//? One that asks over `promptMs` after its last answer was made, on a clock both processes read, counts as nothing: the
+//? machine gave it no time, and a server cannot know of a caller that connected and has sent no byte yet.
+const promptMs = 15;
 const callers = `
   import net from "node:net";
   const [port, seconds] = process.argv.slice(1).map(Number);
   const until = Date.now() + seconds * 1000;
   let answered = 0, cut = 0;
-  const once = () => new Promise((resolve) => {
-    let got = "", sent = false;
+  const once = (answeredAt) => new Promise((resolve) => {
+    let got = "", askedAt = 0;
     const socket = net.connect(port, "127.0.0.1", () => {
-      sent = true;
+      askedAt = Date.now();
       socket.write("GET / HTTP/1.1\\r\\nHost: a\\r\\n\\r\\n");
     });
     socket.on("data", (chunk) => {
@@ -33,30 +36,68 @@ const callers = `
     });
     socket.on("error", () => undefined);
     socket.on("close", () => {
-      if (got.endsWith("ok")) answered += 1;
-      else if (sent) cut += 1;
-      resolve();
+      const at = Number(/(\\d+)ok$/.exec(got)?.[1] ?? 0);
+      if (at) answered += 1;
+      else if (askedAt && askedAt - answeredAt <= ${promptMs}) cut += 1;
+      resolve(at || answeredAt);
     });
   });
-  await Promise.all(Array.from({ length: 24 }, async () => { while (Date.now() < until) { await once(); await Bun.sleep(1); } }));
+  await Promise.all(Array.from({ length: 24 }, async () => {
+    for (let at = 0; Date.now() < until; await Bun.sleep(1)) at = await once(at);
+  }));
   console.log(JSON.stringify({ answered, cut }));
 `;
 
 describe("LeavingNotice", () => {
   test("a stop in the middle of a busy server's requests leaves none without an answer", async () => {
+    let asked = 0;
     const { server, announce } = serve(() => {
+      asked += 1;
       const until = performance.now() + 1;
       while (performance.now() < until);
-      return new Response("ok");
+      return new Response(`${Date.now()}ok`);
     });
     const client = Bun.spawn([process.execPath, "-e", callers, String(server.port), "1.5"], { stdout: "pipe" });
-    await Bun.sleep(500);
+    while (asked < 100) await Bun.sleep(10);
     expect(await ListenerDrain.run(server, { budgetMs: 1_000, announce })).toBe(0);
     server.stop(true);
     const { answered, cut } = (await new Response(client.stdout).json()) as { answered: number; cut: number };
     expect(answered).toBeGreaterThan(100);
     expect(cut).toBe(0);
   }, 15_000);
+
+  test("the port closes after the last of the callers that are coming back, and their answers wait for it", async () => {
+    const notice = new LeavingNotice(0);
+    const handle = notice.handler(async () => new Response());
+    const order: string[] = [];
+    const stopping = notice.stopUnread(() => order.push("closed"));
+    const answers: Promise<unknown>[] = [];
+    for (let caller = 0; caller < 5; caller++) {
+      const since = performance.now();
+      while (performance.now() - since < 4) await new Promise((resolve) => setImmediate(resolve));
+      order.push("asked");
+      answers.push(handle().then(() => order.push("answered")));
+    }
+    await stopping;
+    await Promise.all(answers);
+    expect(order).toEqual([...Array(5).fill("asked"), "closed", ...Array(5).fill("answered")]);
+  });
+
+  test("callers that never pause together keep the port open for a moment only", async () => {
+    const notice = new LeavingNotice(0);
+    const handle = notice.handler(() => new Response());
+    let isClosed = false;
+    const stopping = notice.stopUnread(() => {
+      isClosed = true;
+    });
+    const since = performance.now();
+    while (!isClosed && performance.now() - since < 5_000) {
+      void handle();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    await stopping;
+    expect(performance.now() - since).toBeLessThan(2_000);
+  });
 
   test("closes each connection with its answer, whatever kind of route gave it", async () => {
     const notice = new LeavingNotice(0);

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import type { AkanJob } from "../ipcTypes";
+import { LoopClock } from "../loopTurn.fixture";
 import { ServerHold } from "../serverHold";
 import { ServerWake } from "../serverWake";
 import { SolidQueue } from "./solidQueue.adaptor";
@@ -86,9 +87,22 @@ const fail = async () => {
 };
 
 afterEach(async () => {
+  LoopClock.stop();
   for (const queue of [...openQueues]) await closeQueue(queue);
   for (const filePath of filePaths.splice(0))
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${filePath}${suffix}`, { force: true });
+});
+
+describe("SolidQueue backlog", () => {
+  test("lets the loop go round while jobs that wait for nothing run one after another", async () => {
+    const queue = await openQueue(newFilePath());
+    for (let job = 0; job < 1000; job++) await queue.registerProcessQueue("mail", [job]);
+    await LoopClock.start({ step: 0.1 });
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let run = 0;
+    queue.registerProcessWorker("mail", async () => void (++run === 1000 && resolve()));
+    expect(await LoopClock.roundsDuring(() => promise)).toBeGreaterThan(4);
+  });
 });
 
 describe("SolidQueue job retention", () => {

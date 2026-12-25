@@ -153,8 +153,13 @@ export class VerifyDiagnostics {
     return { step: "build", file, line: 0, col: 0, code: "akan.budget", severity: "warning", message, fix };
   }
 
-  static fromRouteRuntime({ file, line, message, fix }: RouteRuntimeWarning): VerifyDiagnostic {
-    return { step: "build", file, line, col: 0, code: "akan.runtime.whole", severity: "warning", message, fix };
+  static readonly wholeRuntime = "akan.runtime.whole";
+
+  static fromRouteRuntime(
+    { file, line, message, fix }: RouteRuntimeWarning,
+    step: VerifyStepName = "build",
+  ): VerifyDiagnostic {
+    return { step, file, line, col: 0, code: VerifyDiagnostics.wholeRuntime, severity: "warning", message, fix };
   }
 
   static readonly #prefix = /^\[([\w.-]+)\]\s*/;

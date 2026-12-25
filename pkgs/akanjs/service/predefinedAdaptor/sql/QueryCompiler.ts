@@ -13,8 +13,9 @@ import {
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
+import { nestedListOf } from "./nestedList";
 import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect, SqlFrag } from "./types";
-import { BASE_COLUMN_LEAF, isJsonRecord, isUnstorable, quoteIdent } from "./values";
+import { BASE_COLUMN_LEAF, holdsObject, isJsonRecord, isUnstorable, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
 
@@ -224,9 +225,10 @@ export class QueryCompiler {
     const field = this.fields[path]?.getProps();
     const leaf = this.#leaf(path);
     const kind = this.pathKind(path);
-    const problem = fieldValueProblem(path, value);
+    const problem = fieldValueProblem(path, value) ?? (ctx.writtenLists ? null : this.#nestedListProblem(path, value));
     if (problem) throw new DocumentStoreError("invalidQuery", `${problem} (on "${this.ref}")`);
     if (isDocumentQueryNode(value) && value.kind === "op") {
+      this.#assertNoWholeObject(path, value.value, ctx);
       if (value.op === "eq" || value.op === "ne") this.#assertNoList(path, value.value, field);
       switch (value.op) {
         case "eq":
@@ -297,8 +299,21 @@ export class QueryCompiler {
         `Query value at "${path}" on "${this.ref}" is an object, but the field holds a single value`,
       );
     this.#assertNoList(path, value, field);
+    this.#assertNoWholeObject(path, value, ctx);
     if (field?.isArray && !Array.isArray(value)) return this.#arrayHas(leaf, path, value, ctx);
     return isUnstorable(value) ? { sql: "0 = 1", params: [] } : leaf.eq(path, value, kind);
+  }
+
+  //? Both read as NULL or as a whole list in SQL, so they match no row, and the opposite condition every row.
+  #nestedListProblem(path: string, value: unknown) {
+    const { through, at } = nestedListOf(this.fields, path);
+    if (through)
+      return `"${path}" goes through the list "${through}", which no filter can look into: keep the values to filter by in a list field of their own and ask it with q.has()`;
+    if (!at || value === null) return null;
+    const isSingle = isDocumentQueryNode(value) ? value.kind === "op" && value.op === "oneOf" : !isJsonRecord(value);
+    return isSingle && !Array.isArray(value)
+      ? `"${at}" is a list inside an object, which a single value never equals: use q.has()`
+      : null;
   }
 
   #assertNoList(path: string, value: unknown, field: FieldProps | undefined) {
@@ -306,6 +321,15 @@ export class QueryCompiler {
       throw new DocumentStoreError(
         "invalidQuery",
         `Query value at "${path}" on "${this.ref}" is a list, but the field holds a single value; q.oneOf() matches any of a list`,
+      );
+  }
+
+  // SQLite compares an object in a subquery, which it takes in no index predicate; one app boots in every mode.
+  #assertNoWholeObject(path: string, value: unknown, ctx: CompileContext) {
+    if (ctx.writtenLists && holdsObject(value))
+      throw new DocumentStoreError(
+        "invalidSchema",
+        `An index on "${this.ref}" compares "${path}" with a whole object, which an index predicate cannot hold: name its fields one by one ("${path}.<field>")`,
       );
   }
 

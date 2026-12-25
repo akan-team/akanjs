@@ -210,18 +210,32 @@ export function compareRouteSpecificity(a: string, b: string): number {
 
 export const routeParts = (pathOrPattern: string): string[] => pathOrPattern.split("/").filter(Boolean);
 
+//? No page has an address that does not decode (`/%E0%A4%A`), so it matches nothing rather than failing the request.
+const decodeSegment = (value: string): string | null => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+};
+
 export function matchParts(
   patternParts: readonly string[],
   pathParts: readonly string[],
-  decode: (value: string) => string = decodeURIComponent,
+  decode: (value: string) => string | null = decodeSegment,
 ): Record<string, string> | null {
   if (patternParts.length > pathParts.length) return null;
   const params: Record<string, string> = {};
   for (let i = 0; i < patternParts.length; i++) {
     const pat = patternParts[i] ?? "";
     const val = pathParts[i] ?? "";
-    if (pat.startsWith(":")) params[pat.slice(1)] = decode(val);
-    else if (pat !== val) return null;
+    if (!pat.startsWith(":")) {
+      if (pat !== val) return null;
+      continue;
+    }
+    const decoded = decode(val);
+    if (decoded === null) return null;
+    params[pat.slice(1)] = decoded;
   }
   return params;
 }

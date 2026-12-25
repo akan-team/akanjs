@@ -918,8 +918,8 @@ export const Search = ({ className, shopId }: SearchProps) => {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "`useInterval` runs a callback every `delay` ms and clears the timer on unmount. Use it to poll a dashboard, a game state or a build log.",
-                ko: "`useInterval`은 `delay` ms마다 콜백을 실행하고, 언마운트되면 타이머를 정리합니다. 대시보드, 게임 상태, 빌드 로그를 주기적으로 다시 불러올 때 씁니다.",
+                en: "`useInterval` runs a callback every `delay` ms and clears the timer on unmount. A turn is left out while the promise of the last one is pending. Use it to poll a dashboard, a game state or a build log.",
+                ko: "`useInterval`은 `delay` ms마다 콜백을 실행하고, 언마운트되면 타이머를 정리합니다. 지난번에 반환한 promise가 끝나지 않았으면 그 차례는 건너뜁니다. 대시보드, 게임 상태, 빌드 로그를 주기적으로 다시 불러올 때 씁니다.",
               })}
             </div>
             <code className={chip}>useInterval(callback, delay)</code>
@@ -946,9 +946,7 @@ interface BoardProps {
   init: ClientInit<"order", cnst.LightOrder>;
 }
 export const Board = ({ className, init }: BoardProps) => {
-  useInterval(() => {
-    void st.do.refreshOrderInShop();
-  }, 3000);
+  useInterval(() => st.do.refreshOrderInShop(), 3000);
   return (
     <Load.Units
       className={className}

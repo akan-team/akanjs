@@ -96,6 +96,8 @@ this is the full contract behind them.
   databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or
   sort. One list of plain values or ids per index, never `unique`, and no list of embedded documents. Each element is an
   entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
+- **An object in a filter is the whole object.** `{ place: { city, floor } }` and `q.has({ … })` match one with those
+  keys and values and no other, in any key order, and read no index on SQLite: for a part, name it (`"place.city"`).
 - **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
   key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
   or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
@@ -138,6 +140,7 @@ this is the full contract behind them.
   into it and save it, so the save hooks do run; reach for those when the write has to be seen by them. A third
   argument `{ touch: false }`, like `doc.save({ touch: false })`, keeps `updatedAt` while the hooks and live sync
   still run — a nudge that re-sends a row its rooms must re-read, with no edit to stamp.
+  `doc.save({ refuseOverwrite: true })` throws `base.error.changedMeanwhile` over a field written since it was read.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.
   With `{ where }` it writes over a stored row only when that row matches, in the same statement, and never over a

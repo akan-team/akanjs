@@ -18,7 +18,6 @@ import {
 } from "akanjs/base";
 import type { CascadeAction } from "./cascadePaths";
 import { ConstantDeclarationError } from "./constantDeclarationError";
-import { ConstantRegistry } from "./constantRegistry";
 import type { TextFieldRole } from "./textFieldPaths";
 import type { BaseObject } from "./types";
 import type { ConstantModelRef } from "./via";
@@ -294,7 +293,8 @@ export class ConstantField<
     return !PrimitiveRegistry.has(this.modelRef) && !this.isMap;
   }
   get isScalar() {
-    return ConstantRegistry.isScalar(this.modelRef) || PrimitiveRegistry.has(this.modelRef);
+    //? An input class is a scalar until its model is registered; it has no id, so a field of one stays embedded.
+    return /^(scalar|input)$/.test(this.modelRef.modelType) || PrimitiveRegistry.has(this.modelRef);
   }
   get isArray() {
     return this.arrDepth > 0;

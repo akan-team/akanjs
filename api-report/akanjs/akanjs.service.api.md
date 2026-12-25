@@ -659,7 +659,7 @@ export type AkanRscWorkerStatus = "ready" | "restarting" | "starting" | "stopped
 
 export interface AkanSqlClient {
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<unknown>;
-    prepare(sql: string): AkanSqlStatement;
+    prepare(sql: string, options?: PrepareOptions): AkanSqlStatement;
     close(): Promise<void>;
 }
 
@@ -885,7 +885,7 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     __loadMany: (ids: string[]) => Promise<Doc[]>;
     __create: (data: _DataInputOfDoc) => Promise<Doc>;
     __createMany: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
-    __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
+    __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
     __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
@@ -1503,6 +1503,7 @@ export declare class PostgresDialect implements SqlDialect {
     ][], removed: string[]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
+    lockInTransaction(key: string): SqlFrag;
 }
 
 export interface ProcessWorkerOptions {
@@ -1727,6 +1728,8 @@ export interface Service {
     readonly logger: Logger;
     onInit(): Promise<void> | void;
     _libsOnInit(): Promise<void>;
+    onServe(): Promise<void> | void;
+    _libsOnServe(): Promise<void>;
     onDestroy(): Promise<void> | void;
     _libsOnDestroy(): Promise<void>;
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
@@ -1762,7 +1765,7 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
     with<SrvModules extends ServiceModel[]>(...srvs: SrvModules): ServiceModel<Srv, CnstModel, DbModel, SrvMap & MergeAllKeyOfObjects<SrvModules, "srvMap">>;
     static listDocuments(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption): Promise<any>;
     static getDefaultDbServiceMethods(className: string): {
-        [x: string]: ((this: DatabaseService, id: string, data: DataInputOf) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any) | typeof ServiceModel.listDocuments;
+        [x: string]: ((this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any) | typeof ServiceModel.listDocuments;
         __get(this: DatabaseService, id: string): Promise<any>;
         __load(this: DatabaseService, id?: string): Promise<any>;
         __loadMany(this: DatabaseService, ids: string[]): Promise<any>;
@@ -1784,7 +1787,7 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
         listenPre(this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>): any;
         listenPost(this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>): any;
         __create(this: DatabaseService, data: DataInputOf): Promise<any>;
-        __update(this: DatabaseService, id: string, data: DataInputOf): Promise<any>;
+        __update(this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption): Promise<any>;
         __remove(this: DatabaseService, id: string): Promise<Doc>;
     };
     static getFilterServiceMethods(queryKey: string, filterInfo: FilterInfo): {
@@ -1793,6 +1796,10 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
 }
 
 export type ServiceType = "database" | "plain";
+
+export interface ServiceUpdateOption {
+    untouched?: readonly string[];
+}
 
 export declare class SolidCache extends SolidCache_base implements CacheAdaptor {
     onInit(): Promise<void>;
@@ -1897,6 +1904,7 @@ export interface SqlDialect {
         json: string
     ][], removed: string[]): SqlFrag;
     affectedRows(result: unknown): number;
+    lockInTransaction?(key: string): SqlFrag;
 }
 
 export declare class SqlDocumentStore {
@@ -2575,7 +2583,7 @@ declare class BunSqliteClient implements AkanSqlClient {
     readonly db: Database;
     constructor(db: Database, line?: SqliteWriteLine, writerOf?: SqliteWriter, readerOf?: SqliteReader, readerLasts?: boolean, planner?: StatementPlanner | null);
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<unknown>;
-    prepare(sql: string): AkanSqlStatement;
+    prepare(sql: string, { isForWrite }?: PrepareOptions): AkanSqlStatement;
     close(): Promise<void>;
 }
 
@@ -2884,6 +2892,10 @@ interface PostgresSessionLink {
 
 type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
 
+interface PrepareOptions {
+    isForWrite?: boolean;
+}
+
 type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 
 declare const ProtobufCompressor_base: import("..").AdaptorCls<{}, {}>;
@@ -2911,6 +2923,8 @@ interface QueueLike extends BullEmitter {
 declare const RateLimit_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
+
+type ReadValues = Map<string, string | undefined>;
 
 declare const RedisCache_base: import("..").AdaptorCls<{}, {
     redis: import("..").InjectInfo<"env", Redis, RedisEnv, never>;
@@ -2982,7 +2996,7 @@ interface SentQuery {
     params: readonly unknown[];
 }
 
-type ServiceMixinOmitKey = "_libsOnDestroy" | "_libsOnInit" | "_libsPostCreate" | "_libsPostRemove" | "_libsPostUpdate" | "_libsPreCreate" | "_libsPreRemove" | "_libsPreUpdate" | "_postCreate" | "_postRemove" | "_postUpdate" | "_preCreate" | "_preRemove" | "_preUpdate" | "afterCommit" | "onDestroy" | "onInit" | "transaction";
+type ServiceMixinOmitKey = "_libsOnDestroy" | "_libsOnInit" | "_libsOnServe" | "_libsPostCreate" | "_libsPostRemove" | "_libsPostUpdate" | "_libsPreCreate" | "_libsPreRemove" | "_libsPreUpdate" | "_postCreate" | "_postRemove" | "_postUpdate" | "_preCreate" | "_preRemove" | "_preUpdate" | "afterCommit" | "onDestroy" | "onInit" | "onServe" | "transaction";
 
 interface ServiceOptions {
     enabled?: (() => boolean) | boolean;
@@ -3068,7 +3082,7 @@ interface SqliteWriteLineOptions {
     onLongWait?: (waitedMs: number) => void;
 }
 
-type SqliteWriter = () => Pick<TransactionContext, "failure"> | undefined;
+type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>) | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;
@@ -3130,6 +3144,7 @@ type WorkerLike = AkanWorker & BullEmitter & {
 type WriteHookOptions = DocumentTouchOptions & {
     runSaveHooks?: boolean;
     crudType?: "remove" | "update";
+    expected?: ReadValues;
 };
 
 type WsRedisEventHandler = (roomId: string, data: unknown) => void;

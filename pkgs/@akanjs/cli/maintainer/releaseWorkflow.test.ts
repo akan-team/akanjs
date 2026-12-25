@@ -81,6 +81,7 @@ describe("npm-publish workflow", () => {
       Object.entries(jobs).flatMap(([name, job]) => (job.permissions ? [[name, job.permissions]] : [])),
     );
     expect(granted).toEqual({
+      ci: { contents: "read", actions: "read" },
       publish: { "id-token": "write" },
       tag: { contents: "write" },
       release: { contents: "write" },

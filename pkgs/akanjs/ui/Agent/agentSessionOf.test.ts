@@ -13,11 +13,12 @@ import { mount, setTestEnv } from "../testHelpers.fixture";
 
 let sessionView: typeof import("./agentSessionOf").sessionView;
 let sessionHistoryOf: typeof import("./agentSessionOf").sessionHistoryOf;
+let agentSessionOf: typeof import("./agentSessionOf").agentSessionOf;
 let identity: () => string;
 
 beforeAll(async () => {
   setTestEnv("historytest");
-  ({ sessionView, sessionHistoryOf } = await import("./agentSessionOf"));
+  ({ agentSessionOf, sessionView, sessionHistoryOf } = await import("./agentSessionOf"));
   const { DraftStore } = await import("akanjs/store");
   identity = () => DraftStore.identity();
 });
@@ -260,6 +261,33 @@ describe("sessionHistoryOf", () => {
     signIn(null);
   });
 
+  test("a new nickname keeps the transcripts, those an earlier release kept under the whole token included", async () => {
+    const { sessionIdentity } = await import("../../client/sessionIdentity");
+    const tokenOf = (nickname: string) => jwtOf({ self: { id: "u1", nickname } });
+    const holding = (token: string) =>
+      Object.defineProperty(document, "cookie", { get: () => `__Host-jwt:historytest=${token}`, configurable: true });
+    holding(tokenOf("Mina"));
+    const former = sessionIdentity();
+    const said = [{ role: "user", text: "u1 said" }];
+    const transcript = JSON.stringify({ v: 1, owner: former, messages: said });
+    for (const key of [`akan.agent.historytest.${former}`, `akan.agent.historytest.${former}.notes`, "own-chat"])
+      window.sessionStorage.setItem(key, transcript);
+    const histories = () => [
+      sessionHistoryOf(true),
+      sessionHistoryOf(true, "notes"),
+      sessionHistoryOf({ key: "own-chat" }),
+    ];
+    for (const history of histories()) expect(stored(history)).toEqual(said as ChatMessage[]);
+    sessionHistoryOf({ key: "own-chat" })?.save(said as ChatMessage[]);
+
+    holding(tokenOf("Mina Kim"));
+    for (const history of histories()) {
+      expect(stored(history)).toEqual(said as ChatMessage[]);
+      history?.clear();
+    }
+    signIn(null);
+  });
+
   test("an app-chosen key is dropped, not restored, once another account loads it", () => {
     signIn("u1");
     sessionHistoryOf({ key: "app-chat" })?.save([{ role: "user", text: "u1 said" }]);
@@ -384,5 +412,39 @@ describe("sessionHistoryOf", () => {
     expect(answers.every((id) => calls.includes(id))).toBe(true);
     expect(calls.every((id) => answers.includes(id))).toBe(true);
     history.clear();
+  });
+});
+
+describe("agentSessionOf page leave", () => {
+  test("a page left in the middle of an answer finds what had arrived in web storage", async () => {
+    signIn("user-1");
+    const key = "leave-chat";
+    window.localStorage.removeItem(key);
+    let goOn: () => void = () => undefined;
+    const session = agentSessionOf({
+      l: (word) => word,
+      persist: { storage: "local", key },
+      runner: {
+        async *run() {
+          yield { type: "text", delta: "half an answer" };
+          await new Promise<void>((resolve) => {
+            goOn = resolve;
+          });
+          yield { type: "done", stop: "end" };
+        },
+      },
+    });
+    const turn = session.send("question");
+    for (let tick = 0; tick < 50 && session.messages.at(-1)?.text !== "half an answer"; tick += 1)
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(window.localStorage.getItem(key)).toBeNull();
+
+    window.dispatchEvent(new Event("pagehide"));
+    await Promise.resolve();
+    const reopened = stored(sessionHistoryOf({ storage: "local", key }));
+    expect(reopened?.map((message) => message.text)).toEqual(["question", "half an answer"]);
+    goOn();
+    await turn;
+    signIn(null);
   });
 });

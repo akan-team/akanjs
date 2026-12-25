@@ -639,6 +639,40 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A press on a part still to come waits for it.</strong> It is dropped once another press is
+                      answered, or after 30 seconds.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>아직 준비되지 않은 부분을 누르면 준비될 때까지 기다립니다.</strong> 그 사이 다른 누름이
+                      처리되거나 30초가 지나면 버려집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A disabled button hears nothing.</strong> One that waits for its fields to be filled stays
+                      disabled until the page responds. In a short form such as a sign-in, leave it enabled and check
+                      the fields in <code>onSubmit</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>비활성화된 버튼은 누름을 듣지 못합니다.</strong> 필드가 채워지기를 기다리는 버튼은
+                      페이지가 반응할 때까지 비활성 상태입니다. 로그인처럼 짧은 폼에서는 버튼을 켜 두고{" "}
+                      <code>onSubmit</code>에서 필드를 확인하세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>A replayed press is no user gesture.</strong> The browser may refuse a file picker, a
                       popup or a clipboard write it asks for, so keep the control on screen for a second press.
                     </span>
@@ -652,6 +686,12 @@ export default page()
                 })}
               </li>
             </ul>
+            <div>
+              {l.trans({
+                en: "A page runs in Safari 16.4, Chrome 111, Firefox 128 and later, the browsers Tailwind CSS 4 needs.",
+                ko: "페이지는 Tailwind CSS 4가 요구하는 Safari 16.4, Chrome 111, Firefox 128 이상에서 동작합니다.",
+              })}
+            </div>
 
             <Docs.SubSubTitle>
               {l.trans({ en: "Send the shell first, stream the rest", ko: "셸을 먼저 보내고, 나머지는 스트리밍" })}

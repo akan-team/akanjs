@@ -14,10 +14,44 @@ permissions:
   contents: read
 
 jobs:
+  # Merging a pull request that is up to date with main pushes the very tree its green run tested, as four pushes in ten
+  # do. Every job below asks this one first, and runs when it names no such run or was skipped itself.
+  tested:
+    name: Look for a green run of the same tree
+    # Not for a pull request, which would wait on a runner for it, nor for a release, which rests on a run of its own.
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The marker says that a run took the tree, and that run says whether it passed. A fork can leave a marker under
+        # any name, so only a run of this repository's own branch, by this file, counts.
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) || exit 0
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-tree-$tree&per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id') || exit 0
+          for run in $runs; do
+            verdict=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.path) \(.conclusion)"') || continue
+            if [ "$verdict" = ".github/workflows/ci.yml success" ]; then
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              echo "::notice::Run $run was green on this tree, so its jobs are not run again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+              break
+            fi
+          done
+
   # A job spends about 28 s on setup, and waits for a runner before it: the checks that take seconds share one. Each step
   # runs whatever the one before it did, so a red one hides no other.
   lint:
     name: Lint
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -25,6 +59,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Name the tree this run tests
+        id: tree
+        run: |
+          git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/tested-tree"
+          echo "sha=$(cat "$RUNNER_TEMP/tested-tree")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-tree-${{ steps.tree.outputs.sha }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
       - uses: ./.github/actions/setup
       - name: Format, import order and class order
         # bun fmt has no GitHub reporter: each file it lists becomes an annotation. Naming the shell turns pipefail
@@ -37,7 +82,7 @@ jobs:
         run: bun lint --no-script --type-aware --quiet -f github .
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/audit && bun run audit:deps
+        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/browserFloor && bun run audit:deps
       - name: Helm chart
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/chart
@@ -52,6 +97,8 @@ jobs:
 
   typecheck:
     name: Typecheck
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -78,6 +125,8 @@ jobs:
 
   packages:
     name: Packed packages
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -113,6 +162,8 @@ jobs:
 
   test:
     name: Test (${{ matrix.package }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -123,7 +174,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
-      - run: bun run runAkan test "$PACKAGE" --parallel=2 --coverage --junit local/junit/report.xml
+      - run: bun run runAkan test "$PACKAGE" --parallel=4 --coverage --junit local/junit/report.xml
         env:
           PACKAGE: ${{ matrix.package }}
       - name: Name the coverage artifact
@@ -150,6 +201,8 @@ jobs:
 
   test-small-packages:
     name: Test the small packages
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -157,17 +210,17 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/code --parallel=2 --coverage --junit local/junit/code.xml
+        run: bun run runAkan test @akanjs/code --parallel=4 --coverage --junit local/junit/code.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/native --parallel=2 --coverage --junit local/junit/native.xml
+        run: bun run runAkan test @akanjs/native --parallel=4 --coverage --junit local/junit/native.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/language --parallel=2 --coverage --junit local/junit/language.xml
+        run: bun run runAkan test @akanjs/language --parallel=4 --coverage --junit local/junit/language.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/vscode --parallel=2 --coverage --junit local/junit/vscode.xml
+        run: bun run runAkan test @akanjs/vscode --parallel=4 --coverage --junit local/junit/vscode.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test create-akan-workspace --parallel=2 --coverage --junit local/junit/create-akan-workspace.xml
+        run: bun run runAkan test create-akan-workspace --parallel=4 --coverage --junit local/junit/create-akan-workspace.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test use-agentic --parallel=2 --coverage --junit local/junit/use-agentic.xml
+        run: bun run runAkan test use-agentic --parallel=4 --coverage --junit local/junit/use-agentic.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -184,7 +237,8 @@ jobs:
   test-libs-apps:
     name: Test libs and apps
     # Skips the run npm-publish.yml calls, as route-js-budget does: no lib or app is among the packages an rc publishes.
-    if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -196,7 +250,7 @@ jobs:
       # the defaults `akan test` seeds, the tracked example for a lib.
       - run: bun run runAkan test util --junit local/junit/util.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test shared --parallel=2 --junit local/junit/shared.xml
+        run: bun run runAkan test shared --parallel=4 --junit local/junit/shared.xml
       - if: ${{ !cancelled() }}
         run: bun run runAkan test minimal --junit local/junit/minimal.xml
       - if: ${{ !cancelled() }}
@@ -211,7 +265,8 @@ jobs:
   test-terminal:
     name: Test under a terminal (@akanjs/devkit)
     # Skips the run npm-publish.yml calls: it is the suite of Test (@akanjs/devkit) a second time, and a release waits on that one.
-    if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -220,8 +275,22 @@ jobs:
       - run: bun run buildAkan
       # A step has no terminal, so code that reads isTTY or picks colours for one takes the other branch in every
       # other job and fails first on a developer's machine. script(1) runs the suite on a pty sized as a terminal
-      # is, and `test -t 1` fails the step should it ever not. Without --parallel: bun pipes each worker's output.
-      - run: script -qefc 'test -t 1 && stty cols 120 rows 40 && bun run runAkan test @akanjs/devkit --junit local/junit/report.xml' /dev/null
+      # is, and `test -t 1` fails the step should it ever not. Not --parallel, whose workers write to pipes: each shard
+      # has a terminal of its own.
+      - run: |
+          suite() {
+            script -qefc "test -t 1 && stty cols 120 rows 40 && bun run runAkan test @akanjs/devkit --shard=$1 --junit local/junit/report-${1%/*}.xml" "$RUNNER_TEMP/terminal-${1%/*}.log" > /dev/null
+          }
+          shards=(1/4 2/4 3/4 4/4) pids=() status=0
+          for shard in "${shards[@]}"; do suite "$shard" & pids+=($!); done
+          for index in "${!shards[@]}"; do
+            wait "${pids[$index]}" || status=1
+            echo "::group::Shard ${shards[$index]}"
+            cat "$RUNNER_TEMP/terminal-$((index + 1)).log"
+            echo "::endgroup::"
+          done
+          exit "$status"
+        shell: bash
         env:
           TERM: xterm-256color
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -232,14 +301,23 @@ jobs:
           if-no-files-found: warn
 
   test-windows:
-    name: Test on Windows (${{ matrix.package }})
+    name: Test on Windows (${{ matrix.package }}${{ matrix.shard && format(', {0}', matrix.shard) }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        # Setup takes about four minutes here, so the short suite of @akanjs/code follows that of @akanjs/cli.
-        package: [akanjs, "@akanjs/devkit", "@akanjs/cli"]
+        # The devkit suite computes on all four processors, so only a second runner makes it shorter. Setup is most of a
+        # short job here, so the suite of @akanjs/code follows that of @akanjs/cli.
+        include:
+          - package: akanjs
+          - package: "@akanjs/devkit"
+            shard: 1/2
+          - package: "@akanjs/devkit"
+            shard: 2/2
+          - package: "@akanjs/cli"
     defaults:
       run:
         shell: bash
@@ -252,19 +330,21 @@ jobs:
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - run: bun run buildAkan
-      - run: bun run runAkan test "$PACKAGE" --parallel=2 --junit local/junit/report.xml
+      - run: bun run runAkan test "$PACKAGE" --parallel=4 ${SHARD:+"--shard=$SHARD"} --junit local/junit/report.xml
         env:
           PACKAGE: ${{ matrix.package }}
+          SHARD: ${{ matrix.shard }}
       - if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
-        run: bun run runAkan test @akanjs/code --parallel=2 --junit local/junit/code.xml
+        run: bun run runAkan test @akanjs/code --parallel=4 --junit local/junit/code.xml
       - name: Name the junit artifact
         id: junit
         if: ${{ !cancelled() }}
         run: |
-          name="${PACKAGE#@}"
+          name="${PACKAGE#@}${SHARD:+-$SHARD}"
           echo "name=junit-windows-${name//\//-}" >> "$GITHUB_OUTPUT"
         env:
           PACKAGE: ${{ matrix.package }}
+          SHARD: ${{ matrix.shard }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -274,6 +354,9 @@ jobs:
 
   native-desktop:
     name: Native desktop shell and notices
+    needs: tested
+    # On main always: a cache a pull request saves reaches no other, so main's runs fill the ones every branch starts from.
+    if: ${{ !cancelled() && (needs.tested.outputs.run == '' || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -309,7 +392,8 @@ jobs:
   route-js-budget:
     name: Route JS budget and bundle size
     # A called workflow sees its caller's `github` context, so this skips the run npm-publish.yml calls: an app's budget never holds a release.
-    if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -326,9 +410,35 @@ jobs:
         run: bun run testGates --only=bundle
       - if: ${{ !cancelled() }}
         run: bun run runAkan build akan --fast --check-budget
+      - name: Browser floor
+        if: ${{ !cancelled() }}
+        run: bun run testBrowserFloor
+
+  browser:
+    name: Tab turns and form keys in a browser
+    # Two suites of nightly-e2e.yml, for what no test without a browser sees: when a tab draws, and what a screen reader
+    # is told. One of them reads the clock, so like route-js-budget they skip the run npm-publish.yml calls.
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun test --isolate ./ui/formKeys.e2e.test.ts
+        working-directory: pkgs/akanjs
+        env:
+          AKAN_BROWSER_E2E: "1"
+      - if: ${{ !cancelled() }}
+        run: bun test --isolate "$PWD/csrE2e/csrTabTurn.e2e.test.ts"
+        working-directory: pkgs/@akanjs/devkit
+        env:
+          AKAN_CSR_E2E: "1"
 
   sync:
     name: Sync is clean
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -387,6 +497,8 @@ jobs:
 
   conformance:
     name: Conformance (Postgres ${{ matrix.postgres }}, Redis ${{ matrix.redis }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -420,11 +532,11 @@ jobs:
           --health-interval 1s
           --health-timeout 3s
           --health-retries 30
+      # No DB_NAME, so it takes every database: the suites run in several processes, each on its own.
       pooler:
         image: edoburu/pgbouncer:v1.24.1-p1
         env:
           DB_HOST: postgres
-          DB_NAME: akan
           DB_USER: akan
           DB_PASSWORD: akan
           AUTH_TYPE: scram-sha-256
@@ -449,7 +561,5 @@ jobs:
       # A service container cannot mount infra/test/postgres-init.sql, so the same file is piped into the container.
       - name: Create the Postgres extensions the search engine needs
         run: docker exec -i ${{ job.services.postgres.id }} psql -U akan -d akan -v ON_ERROR_STOP=1 < infra/test/postgres-init.sql
-      # The suites and their order mirror ConformanceRun in infra/test/runConformance.ts.
       - name: Framework conformance suites
-        working-directory: pkgs/akanjs
-        run: bun test --isolate conformance queryEvaluatorParity insightQuery server/di/predefinedAdaptor
+        run: bun run testConformance --given

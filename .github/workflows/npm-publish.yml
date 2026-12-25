@@ -57,6 +57,10 @@ jobs:
   ci:
     name: CI
     needs: plan
+    # What a job of that file asks for, though a release skips it: a caller has to grant it, or the run does not start.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ci.yml
 
   pack:

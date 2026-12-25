@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { type BootReadRecord, BootReads } from "./bootReads";
 import { HttpClient } from "./httpClient";
 
@@ -49,6 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   BootReads.forget(storageKey);
   globalThis.fetch = originals.fetch;
   Object.defineProperty(globalThis, "window", { value: originals.window, configurable: true });
@@ -59,14 +60,15 @@ const recordOf = () => BootReads.stored(storageKey);
 
 describe("BootReads, recording a start", () => {
   test("keeps the GETs sent until none is out for a moment, without the token", async () => {
+    jest.useFakeTimers();
     BootReads.record({ storageKey, jwt });
     const self = BootReads.sent(`${origin}/api/self`, signed);
     const orgs = BootReads.sent(`${origin}/api/orgs`, { ...signed, traceparent: "00-a-b-01" });
     self?.();
-    await Bun.sleep(700);
+    await jest.advanceTimersByTimeAsync(700);
     expect(recordOf()).toBeNull();
     orgs?.();
-    await Bun.sleep(700);
+    await jest.advanceTimersByTimeAsync(700);
 
     expect(recordOf()).toEqual({
       v: 1,
@@ -163,6 +165,22 @@ describe("BootReads, replaying it at the next start", () => {
 
     expect(sent[0]?.signal?.aborted).toBe(true);
     expect(BootReads.take(`${origin}/api/self`, { headers: signed })).toBeNull();
+  });
+
+  test("keeps what no request took until the app has started, however long that takes, and ten seconds more", async () => {
+    jest.useFakeTimers();
+    BootReads.replay(record(), { jwt, origins: [origin] });
+    await jest.advanceTimersByTimeAsync(30_000);
+    BootReads.booted();
+    await jest.advanceTimersByTimeAsync(9_000);
+    expect(sent[0]?.signal?.aborted).toBe(false);
+    await jest.advanceTimersByTimeAsync(1_500);
+    expect(sent[0]?.signal?.aborted).toBe(true);
+    expect(BootReads.take(`${origin}/api/self`, { headers: signed })).toBeNull();
+
+    BootReads.replay(record(), { jwt, origins: [origin] });
+    await jest.advanceTimersByTimeAsync(61_000);
+    expect(sent[1]?.signal?.aborted).toBe(true);
   });
 
   test("rejects a taker whose own signal aborts, and aborts the read", async () => {

@@ -148,6 +148,8 @@ Codes
 
 - base.error.immutableField: {field} cannot be changed after creation.
 
+- base.error.changedMeanwhile: Someone else changed {field} while you were editing. Save again to replace it.
+
 - base.error.invalidArgument: {name} has an invalid value.
 
 - base.error.requiredArgument: {name} is required.
@@ -176,9 +178,9 @@ Codes
 
 - SnapshotCaptureError (500, answers code and status, server/ops/snapshotCaptureError.ts): alreadyExists, captureFailed, databaseMissing, invalidId, noUploadUrl, unsupportedDatabaseMode, uploadFailed
 
-- AkanError (500, answers code and status, base/akanError.ts): alreadyInitialized, artifactMissing, buildFailed, circularDependency, clientComponentOnServer, compressorNotInitialized, consoleDisabled, desktopAppRequired, duplicateRegistration, envProfileUnbuilt, invalidArtifact, invalidCascade, invalidConfig, invalidIdentity, invalidKey, invalidMetric, invalidRoute, invalidRscResponse, invalidSignal, ipcRequired, jobStalled, listFailed, liveRoomTaken, missingFilterQuery, nonErrorThrown, notInitialized, notRegistered, redisUriMissing, routeConflict, routerNotReady, rpcDisposed, rscQueueOverflow, rscWorkerFailed, rscWorkerStopped, secretEnvInvalid, secretEnvMissing, secretRefused, shutdownTimeout, storageNotShared, transferUnsupported, unencodableValue, unguardedEndpoint, unroutableLiveQuery
+- AkanError (500, answers code and status, base/akanError.ts): alreadyInitialized, artifactMissing, buildFailed, circularDependency, clientComponentOnServer, compressorNotInitialized, consoleDisabled, desktopAppRequired, duplicateRegistration, envProfileUnbuilt, invalidArtifact, invalidCascade, invalidConfig, invalidIdentity, invalidKey, invalidMetric, invalidRoute, invalidRscResponse, invalidSignal, ipcRequired, jobStalled, listFailed, liveRoomTaken, missingFilterQuery, nonErrorThrown, notInitialized, notRegistered, redirectCircle, redisUriMissing, routeConflict, routerNotReady, rpcDisposed, rscQueueOverflow, rscWorkerFailed, rscWorkerStopped, secretEnvInvalid, secretEnvMissing, secretRefused, shutdownTimeout, storageNotShared, transferUnsupported, unencodableValue, unguardedEndpoint, unroutableLiveQuery
 
-- WebkitError (500, answers code and status, webkit/webkitError.ts): appNotStarted, downloadUnsupported, guardNotBuilt, hostDeclined, hostFailed, hostTimeout, invalidAppModule, invalidPath, invalidRouteModule, invalidToolCall, noRootElement, noRootLayout, noRootRoute, purchaseNotConfigured, routeNotFound, toolFailed
+- WebkitError (500, answers code and status, webkit/webkitError.ts): appNotStarted, downloadUnsupported, guardNotBuilt, hostDeclined, hostFailed, hostTimeout, invalidAppModule, invalidPath, invalidRouteModule, invalidToolCall, noRootElement, noRootLayout, noRootRoute, purchaseNotConfigured, redirectCircle, routeNotFound, toolFailed
 
 - OpsCommandError (500, answers code and status, server/ops/opsCommandError.ts): appRunning, manifestRequired, noIdentity, noMigrateResult, noMigrations, notInMainJs, plaintextRefused, serverNotExported
 
@@ -330,7 +332,7 @@ Codes
 
 - RscRouteNotFound (404, answers code and status, server/browser/rscMoveErrors.ts): routeNotFound
 
-- AkanError (502, answers code and status, base/akanError.ts): rscFetchFailed
+- RscFetchFailed (502, answers code and status, server/browser/rscMoveErrors.ts): rscFetchFailed
 
 - RscRedirectNavigationStarted (303, answers code and status, server/browser/rscMoveErrors.ts): rscRedirectStarted
 

@@ -36,8 +36,7 @@ export class ErrorCodeReference {
     return new ErrorCodeScan(akanjsDir).rows();
   }
 
-  static data(akanjsDir: string): ErrorCodeData {
-    const scan = new ErrorCodeScan(akanjsDir);
+  static data(akanjsDir: string, scan = new ErrorCodeScan(akanjsDir)): ErrorCodeData {
     const groups = new Map<string, ErrorCodeGroup>();
     for (const { code, ...row } of scan.rows()) {
       const key = `${row.error}|${row.statusCode}|${row.forwarded}|${row.wire}|${row.file}|${row.byStatus}`;
@@ -52,8 +51,7 @@ export class ErrorCodeReference {
     };
   }
 
-  static render(akanjsDir: string): string {
-    const scan = new ErrorCodeScan(akanjsDir);
+  static render(akanjsDir: string, scan = new ErrorCodeScan(akanjsDir)): string {
     const rows = scan.rows();
     const yesNo = (value: boolean) => (value ? "yes" : "no");
     return [

@@ -11,7 +11,7 @@ interface UpdatePackUploadOptions {
   commitLimitMs?: number;
 }
 
-//* akasys sits behind Cloudflare's 100 s request cut, so the pack goes straight to its staging bucket and akasys
+//* Akan Cloud sits behind Cloudflare's 100 s request cut, so the pack goes straight to its staging bucket and it
 //* only sees small calls: request a presigned PUT, then commit the object, or register a binary with it as its
 //* embedded pack; either re-hashes it, and an upload is used once, one way.
 export class UpdatePackUpload {

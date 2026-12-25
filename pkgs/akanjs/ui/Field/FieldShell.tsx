@@ -46,7 +46,7 @@ export const useFieldLabel = ({ label, desc, unit, required, "aria-label": ariaL
   };
 };
 
-interface FieldShellProps extends FieldNamingSetup {
+export interface FieldShellProps extends FieldNamingSetup {
   className?: string;
   labelClassName?: string;
   nullable?: boolean;
@@ -55,6 +55,7 @@ interface FieldShellProps extends FieldNamingSetup {
   attrs?: ReturnType<typeof agentAttrs>;
   children?: ReactNode;
 }
+/** Draws a field's label and description, and names whichever control is in it with them. */
 export const FieldShell = ({
   className,
   labelClassName,
