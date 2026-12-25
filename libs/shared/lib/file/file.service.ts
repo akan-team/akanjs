@@ -287,13 +287,32 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   private isInStorage(url: string) {
     return FileService.addressOf(url).startsWith(`${this.storageApi.urlPrefix}/`);
   }
-  //? A disk refuses to delete what is already gone, so a retried erasure asks it whether the file still exists. A bucket
-  //? agrees to that, and may not let itself be listed.
+  //? A local store refuses to delete what is already gone, so a retried erasure asks whether the object still exists.
   private async eraseObject(url: string) {
     if (!url || (await this.storageApi.deleteData(url))) return true;
-    const { prefix } = StoredFileUrl;
-    const path = this.storageApi.urlPrefix === prefix ? StoredFileUrl.pathOf(url) : null;
-    return path !== null && (await this.storageApi.getDataSize(path.slice(prefix.length + 1))) === null;
+    const path = await this.storedPathOf(url);
+    return path !== null && (await this.storageApi.getDataSize(path)) === null;
+  }
+  //? A bucket's address holds the app's root, which its storage puts before every path itself, and is escaped. Addresses
+  //? were not escaped before, and rows keep them: one that names a stored object as it stands is one of those.
+  private async storedPathOf(url: string) {
+    const address = FileService.addressOf(url);
+    const prefix = `${this.storageApi.urlPrefix}/`;
+    if (!address.startsWith(prefix)) return null;
+    const key = address.slice(prefix.length);
+    if (!URL.canParse(prefix)) return key;
+    const root = `${this.storageApi.root}/`;
+    if (!key.startsWith(root)) return null;
+    const written = key.slice(root.length);
+    const path = FileService.unescaped(written);
+    return path === written || (await this.storageApi.getDataSize(written)) === null ? path : written;
+  }
+  private static unescaped(written: string) {
+    try {
+      return decodeURIComponent(written);
+    } catch {
+      return written;
+    }
   }
   async addFileFromUri(
     uri: string,
@@ -379,10 +398,9 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   }
 
   async readFileStream(file: db.File): Promise<ReadableStream<Uint8Array>> {
+    const path = await this.storedPathOf(file.url);
+    if (path !== null) return await this.storageApi.readReadyData(path);
     const url = FileService.addressOf(file.url);
-    const urlPrefix = `${this.storageApi.urlPrefix}/`;
-    if (url.startsWith(urlPrefix))
-      return (await this.storageApi.readReadyData(url.replace(urlPrefix, ""))) as ReadableStream<Uint8Array>;
     if (!url.startsWith("http://") && !url.startsWith("https://"))
       throw new Err("file.error.fileReadFailed", { filename: file.filename });
     const response = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });

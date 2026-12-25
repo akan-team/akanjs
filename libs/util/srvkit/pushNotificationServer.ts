@@ -62,7 +62,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   #fcmSender: FcmSender | null = null;
   readonly #fcmClient = new FcmClient();
 
-  //? A browser hands a push to the worker of the host it subscribed on, which opens a bare path on that host.
+  //? Google fetches a picture from outside, so a path of the app needs its host in front.
   static webUrlOf(url: string | undefined, origin: string | null) {
     if (!url || !origin || !url.startsWith("/") || url.startsWith("//")) return url;
     return new URL(url, origin).href;
@@ -111,15 +111,13 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     this.logger.warn(`${provider} push failed for ${failedNum}/${batchSize} tokens: ${summary}`);
   }
 
-  //? Only main's server talks to store builds, whose tokens are production ones; any other server leaves an unset
-  //? environment in the sandbox, so one handed main's key and a copy of its tokens never reaches a member's phone.
-  static apnsOf(apns: ApnsCredentials, environment: string): ApnsCredentials {
-    return apns.environment || environment === "main" ? apns : { ...apns, environment: "sandbox" };
-  }
-
   override async onInit() {
     if (SignalTestHarness.isRunning()) return;
-    if (this.apns) this.#apnsClient = new ApnsClient(PushNotificationServer.apnsOf(this.apns, getEnv().environment));
+    if (this.apns) this.#apnsClient = new ApnsClient(this.apns);
+    if (this.apns && !this.apns.environment && getEnv().environment !== "main")
+      this.logger.warn(
+        "iOS pushes go to both of Apple's environments, so to store builds too; pushNoti.apns.environment names one.",
+      );
     if (!this.firebase) return;
     const { FcmSender } = await import("./fcmSender.helper");
     this.#fcmSender = new FcmSender(this.firebase);
@@ -167,7 +165,8 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     const subtitle = ApnsClient.secondLineOf(message);
     const leftMs = expireAt && Math.max(1_000, expireAt.getTime() - Date.now());
     const displayBody = PushNotificationServer.displayBodyOf(body, subtitle);
-    const androidImageUrl = imageUrl ?? sender?.avatarUrl;
+    //? Firebase refuses the whole message over a picture without a host, which is what a path stays on a local server.
+    const androidImageUrl = [imageUrl, sender?.avatarUrl].find((picture) => picture && URL.canParse(picture));
     const messageData = {
       ...(data ?? {}),
       ...(url ? { url } : {}),
@@ -185,7 +184,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
         : {}),
       ...(subtitle ? { rawBody: body } : {}),
     };
-    const webUrl = message.webUrl ?? PushNotificationServer.webUrlOf(url, origin);
+    const { webUrl } = message;
     return {
       notification: { title, body: displayBody, imageUrl: androidImageUrl },
       android: {
@@ -211,6 +210,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
           renotify: !!tag,
         },
         headers: { TTL: String(Math.min(webTtlSec, Math.ceil((leftMs ?? Infinity) / 1000))) },
+        // The browser's worker opens a bare path on the host the person subscribed on, so only a named address goes here.
         // FCM replaces the message's data with this one for a browser instead of merging the two.
         ...(webUrl && webUrl !== url ? { data: { ...messageData, url: webUrl } } : {}),
       },
@@ -338,7 +338,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
       }
       result.failureCount += 1;
       const token = tokens[idx];
-      if (token && ApnsClient.isGone(response)) result.invalidTokens.push(token);
+      if (token && ApnsClient.isGone(response, this.apns?.environment)) result.invalidTokens.push(token);
       else {
         const key = `${response.status} ${response.reason}`;
         failureCounts.set(key, (failureCounts.get(key) ?? 0) + 1);

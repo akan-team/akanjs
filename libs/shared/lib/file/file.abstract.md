@@ -61,8 +61,9 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 - The purpose and group of a storage path keep only letters, digits, `_` and `-`.
 - When a fetch by URI or a JSON read fails, the log holds the URI's origin and the cause without the query, so no presigned
   token ends up in it.
-- `readFileBuffer` answers a stored file whole and `readFileStream` as a stream, for one too large to hold in memory. An
-  address that is not of this storage is followed only over http and https.
+- `readFileBuffer` answers a stored file whole and `readFileStream` as a stream from its first byte to its last, for one too
+  large to hold in memory. A caller who leaves the stream ends the download. An address that is not of this storage is
+  followed only over http and https, for ten minutes at most.
 - A remote URI is fetched through `UntrustedFetch` only: http and https, no private or loopback address, a bound on size and
   time.
 

@@ -23,7 +23,8 @@ In `libs/shared`:
 - New options: `signup.oneAccountPerMailbox`, `signup.memberSso`, `signup.codeLimits.hourlyDomainSignups`,
   `nativeSso.primaryHostFor`, `oauth.extraResourcePaths`, `oauth.resolveIssuer` and `oauth.consentSpansTeams`.
 - `FileService.eraseUploadsOf` and `PrivFileService.eraseGroup` delete files with their stored objects, and
-  `readFileStream` reads one too large for memory.
+  `readFileStream` reads one too large for memory. A private file keeps the purpose and group it was stored under, and
+  `eraseGroup` goes by these. An older file without them is erased only where the group is a document id.
 
 In `libs/util`:
 
@@ -41,4 +42,5 @@ What to change in an app that uses these names:
 - `RestrictInfo.until` may be empty. Ask `RestrictInfo.isOver` instead of comparing the date.
 
 An app that keeps its own copy of the libraries gets `user.foldedAccountId`, the model `pushLog`, the optional
-`restrictInfo.until` and an index on who uploaded a file with them. No stored row has to be rewritten.
+`restrictInfo.until`, the optional `privFile.purpose` and `privFile.group`, and an index on who uploaded a file with
+them. No stored row has to be rewritten.

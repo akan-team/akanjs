@@ -8,17 +8,19 @@ Sends push notifications per user and keeps the ones an administrator wrote.
 - `NotificationService.accepts` is the one place that decides whether a person gets it: `block` and `disagree` take nothing,
   `fewer` takes `actionRequired` and `essential` alone, a `pauseUntil` in the future takes nothing, and nobody without a token
   is sent to. An announcement to everybody (`type: all`) passes the same judgement.
-- A token APNs answers with 410 or `BadDeviceToken`, or FCM with `registration-token-not-registered`, is dropped from its user
-  there and then; the dead tokens of one send are written once per user. A signed-out device's token goes too. Without this,
-  tokens killed by a reinstall pile up, and whoever is handed a device gets the last person's notifications.
+- A token APNs answers with 410, or both its environments with `BadDeviceToken`, or FCM with
+  `registration-token-not-registered`, is dropped from its user there and then; the dead tokens of one send are written once
+  per user. A signed-out device's token goes too. Without this, tokens killed by a reinstall pile up, and whoever is handed a
+  device gets the last person's notifications.
 - `push()` makes no Notification document; those are kept for what an administrator writes (`sendPushNotification`). It writes
   one `pushLog` row for each recipient instead, before the settings are judged, so somebody who muted pushes or has no device
   can still read what they were told. The rows are deleted after 30 days. A caller whose own row is already the record passes
   `isRecorded: false`.
 - A push of the level `advertise` goes to those `UserService.pickAdvertisable` names alone. It names everybody; an app that
   records consent to advertising overrides it.
-- Only the main server tries the production APNs first. Any other sends to the sandbox alone unless its env names an
-  `environment` (`PushNotificationServer.apnsOf`), so a copy of main's key and tokens cannot reach the phones of real users.
+- An iOS push tries the production APNs and then the sandbox, on every server. An env that names an `environment` keeps to that
+  one: name `sandbox` on a server that holds a copy of main's key and tokens, or its pushes reach the phones of real users. A
+  server other than main without it says so once in the log at its start.
 - Only a push that APNs or FCM called busy, or whose connection did not open, is sent again, up to three times in 7 seconds
   (`ApnsClient`, `FcmClient`). An APNs push that may have arrived is not, nor is one to a device that got a newer notification
   of the same `tag` in the meantime.

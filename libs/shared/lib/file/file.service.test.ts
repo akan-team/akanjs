@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ObjectStorageApi } from "@libs/util/srvkit";
+import { BlobStorageApi, ObjectStorageApi } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
+import { StoredFileUrl } from "akanjs/common";
 import type { LocalFile } from "akanjs/server";
 
 import "../cnst";
@@ -117,6 +118,165 @@ describe("FileService.readFileBuffer", () => {
     } finally {
       delete process.env.AKAN_API_PREFIX;
     }
+  });
+});
+
+describe("FileService.readFileStream", () => {
+  const whole = new Uint8Array(12 * 1024 * 1024).map((_, idx) => idx * 31);
+  const objects = new Map<string, Uint8Array<ArrayBuffer>>();
+  const downloads: { sent: number; hasEnded: boolean }[] = [];
+  let bucketServer: ReturnType<typeof Bun.serve>;
+  let localDir: string;
+
+  const answerSlowly = (body: Uint8Array<ArrayBuffer>) => {
+    const download = { sent: 0, hasEnded: false };
+    downloads.push(download);
+    return new Response(
+      new ReadableStream<Uint8Array>(
+        {
+          async pull(controller) {
+            const part = body.subarray(download.sent, download.sent + 64 * 1024);
+            if (!part.length) {
+              download.hasEnded = true;
+              controller.close();
+              return;
+            }
+            download.sent += part.length;
+            controller.enqueue(part);
+            await Bun.sleep(1);
+          },
+          cancel() {
+            download.hasEnded = true;
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+    );
+  };
+  const listing = (prefix: string) =>
+    [...objects]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, { length }]) => `<Contents><Key>${key}</Key><Size>${length}</Size></Contents>`)
+      .join("");
+  const serviceWith = (storageApi: unknown) => {
+    const service = new FileService();
+    Object.defineProperty(service, "storageApi", { value: storageApi });
+    return service;
+  };
+  const bucketService = () =>
+    serviceWith(
+      new ObjectStorageApi("shop", {
+        service: "minio",
+        region: "us-east-1",
+        accessKey: "standin",
+        secretAccessKey: "standin",
+        distributionId: null,
+        bucket: "files",
+        host: `127.0.0.1:${bucketServer.port}`,
+        protocol: "http",
+        endpoint: `http://127.0.0.1:${bucketServer.port}`,
+      }),
+    );
+  const localService = () => {
+    const storage = new BlobStorageApi();
+    Object.assign(storage, { root: localDir, privateRoot: `${localDir}-private`, urlPrefix: StoredFileUrl.prefix });
+    return serviceWith(storage);
+  };
+  const upload = async (service: FileService, path: string, body: Uint8Array<ArrayBuffer>) =>
+    await service.storageApi.uploadDataFromReadableStream({ path, body: new Blob([body]).stream() });
+  const fileAt = (url: string) => docOf({ id: "f1", filename: "a.bin", url });
+
+  beforeAll(async () => {
+    localDir = await mkdtemp(join(tmpdir(), "file-stream-"));
+    bucketServer = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const url = new URL(req.url);
+        const key = decodeURIComponent(url.pathname).slice("/files/".length);
+        if (url.searchParams.has("list-type"))
+          return new Response(
+            `<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>${listing(url.searchParams.get("prefix") ?? "")}</ListBucketResult>`,
+          );
+        if (req.method === "PUT") {
+          objects.set(key, new Uint8Array(await req.arrayBuffer()));
+          return new Response(null, { headers: { etag: '"standin"' } });
+        }
+        const body = objects.get(key);
+        if (!body) return new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
+        return answerSlowly(body);
+      },
+    });
+  });
+  afterAll(async () => {
+    await bucketServer.stop(true);
+    await rm(localDir, { recursive: true, force: true });
+  });
+
+  test("reads from a bucket and from the local disk by the address each gave out, one with letters to escape too", async () => {
+    for (const service of [bucketService(), localService()])
+      for (const path of ["note/default/f1.txt", "note/계약 1팀/100% #1.txt"]) {
+        const body = new TextEncoder().encode(path);
+        const { url } = await upload(service, path, body);
+        expect(await new Response(await service.readFileStream(fileAt(url))).text()).toBe(path);
+      }
+  });
+
+  test("reads an object by an address from before they were escaped", async () => {
+    const service = bucketService();
+    const body = new TextEncoder().encode("old");
+    objects.set("shop/backend/note/100% 계약.txt", body);
+    objects.set("shop/backend/note/50%25.txt", body);
+    for (const name of ["100% 계약.txt", "50%25.txt"]) {
+      const file = fileAt(`${service.storageApi.urlPrefix}/shop/backend/note/${name}`);
+      expect(await new Response(await service.readFileStream(file)).text()).toBe("old");
+    }
+  });
+
+  test("hands over a long file whole", async () => {
+    const service = localService();
+    const { url } = await upload(service, "note/default/long.bin", whole);
+    objects.set("shop/backend/note/default/long.bin", whole);
+    const bucket = bucketService();
+    const bucketUrl = `${bucket.storageApi.urlPrefix}/shop/backend/note/default/long.bin`;
+    for (const stream of [await service.readFileStream(fileAt(url)), await bucket.readFileStream(fileAt(bucketUrl))])
+      expect(Bun.hash(await new Response(stream).arrayBuffer())).toBe(Bun.hash(whole));
+  });
+
+  test("ends the download of a caller who leaves", async () => {
+    objects.set("shop/backend/note/default/long.bin", whole);
+    objects.set("other/backend/long.bin", whole);
+    const service = bucketService();
+    for (const key of ["shop/backend/note/default/long.bin", "other/backend/long.bin"]) {
+      const stream = await service.readFileStream(fileAt(`${service.storageApi.urlPrefix}/${key}`));
+      const reader = stream.getReader();
+      await reader.read();
+      await reader.cancel();
+      const download = downloads.at(-1);
+      for (let waited = 0; !download?.hasEnded && waited < 100; waited++) await Bun.sleep(20);
+      expect(download?.hasEnded).toBe(true);
+      expect(download?.sent).toBeLessThan(whole.length);
+    }
+  });
+
+  test("counts a file the bucket did not delete as still stored, whatever its address escapes", async () => {
+    const service = bucketService();
+    const { url } = await upload(service, "note/계약 1팀.txt", new TextEncoder().encode("kept"));
+    const purged: string[][] = [];
+    Object.defineProperty(service, "fileModel", { value: { listUploadsOf: async () => [fileAt(url)] } });
+    Object.defineProperty(service, "purgeByIds", { value: async (ids: string[]) => void purged.push(ids) });
+    const deletion = spyOn(service.storageApi, "deleteData").mockResolvedValue(false);
+    expect(await service.eraseUploadsOf("u1")).toBe(1);
+    expect(purged).toEqual([]);
+    objects.delete("shop/backend/note/계약 1팀.txt");
+    expect(await service.eraseUploadsOf("u1")).toBe(0);
+    expect(purged).toEqual([["f1"]]);
+    deletion.mockRestore();
+  });
+
+  test("refuses an address that is neither stored nor on the web", async () => {
+    await expect(bucketService().readFileStream(fileAt("file:///etc/hosts"))).rejects.toThrow(
+      "file.error.fileReadFailed",
+    );
   });
 });
 
@@ -314,7 +474,10 @@ describe("FileService.eraseSomeUploadsOf on object storage", () => {
           objects.delete(asked);
           return new Response(null, { status: 204 });
         }
-        return new Response("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>");
+        const listed = [...objects].map(
+          (path) => `<Contents><Key>${path.slice("/bucket/".length)}</Key><Size>4</Size></Contents>`,
+        );
+        return new Response(`<ListBucketResult><IsTruncated>false</IsTruncated>${listed.join("")}</ListBucketResult>`);
       },
     });
   });

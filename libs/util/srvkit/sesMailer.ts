@@ -60,7 +60,8 @@ export class SesMailer implements MailCarrier {
     const CcAddresses = SesMailer.#headerAddressesOf(cc);
     const BccAddresses = SesMailer.#headerAddressesOf(bcc);
     const ReplyToAddresses = SesMailer.#headerAddressesOf(mail.replyTo);
-    const [FromEmailAddress] = SesMailer.#headerAddressesOf(mail.from);
+    const from = typeof mail.from === "string" ? MailRecipient.senderOf(mail.from) : mail.from;
+    const [FromEmailAddress] = SesMailer.#headerAddressesOf(from);
     const Content = await SesMailer.#contentOf(mail);
     return {
       FromEmailAddress,

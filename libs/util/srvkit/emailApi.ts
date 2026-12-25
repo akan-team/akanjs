@@ -27,8 +27,8 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
   get configured() {
     if (!this.options) return false;
     if ("address" in this.options) return true;
-    const { accessKeyId, secretAccessKey, from } = this.options;
-    return !!(accessKeyId && secretAccessKey && from);
+    const { region, accessKeyId, secretAccessKey, from } = this.options;
+    return !!(region && accessKeyId && secretAccessKey && from);
   }
   get sender() {
     if (!this.options) return undefined;
@@ -41,7 +41,10 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
   }
   #defaultFrom() {
     const { fromName } = this.options ?? {};
-    return fromName ? { name: fromName, address: this.sender ?? "" } : this.sender;
+    return fromName ? this.#senderNamed(fromName) : this.sender;
+  }
+  #senderNamed(name: string) {
+    return { name, address: MailRecipient.senderOf(this.sender ?? "").address };
   }
   async sendMail(mail: SendMailOptions) {
     return (await this.deliverMail(mail)).isSent;
@@ -93,7 +96,7 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
       subject,
       html,
       text,
-      from: { name, address: this.sender ?? "" },
+      from: this.#senderNamed(name),
       replyTo: { name, address },
     });
   }
