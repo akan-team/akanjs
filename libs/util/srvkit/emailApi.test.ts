@@ -323,6 +323,9 @@ describe("EmailApi on the wire", () => {
     expect(code).toContain("인증번호");
     expect(reset).toContain("ann@client.test");
     expect(reset).toContain("p&<w>");
+    expect(EmailApi.getTextContent("a", "b", "svc.test", "https://svc.test/signin?a=1&b=2")).toContain(
+      "Sign in: https://svc.test/signin?a=1&b=2\n",
+    );
     for (const mail of mails) expect(mail).toContain("Content-Type: text/html");
   });
 });

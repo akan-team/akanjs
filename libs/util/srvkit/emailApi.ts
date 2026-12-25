@@ -141,12 +141,12 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
 </html>
       `;
   }
-  static getTextContent(id: string, password: string, serviceName: string) {
+  static getTextContent(id: string, password: string, serviceName: string, signinUrl?: string) {
     return `You requested a password reset for your ${serviceName} account.
 
 Email: ${id}
 Temporary password: ${password}
-
+${signinUrl ? `Sign in: ${signinUrl}\n` : ""}
 This password works once and expires in 30 minutes. Your current password keeps working until you sign in with this one, so you can ignore this mail if you did not ask for it.
 
 Please change your password immediately after logging in. This is an automated message, so please do not reply to it.

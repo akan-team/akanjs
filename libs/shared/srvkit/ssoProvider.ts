@@ -57,14 +57,15 @@ interface FacebookProfile {
 }
 
 export class SsoProvider {
+  static readonly #timeoutMs = 20_000;
+  static readonly #credentials = new Map<SsoType, SsoCredential>();
+  static #appleKeys: JWTVerifyGetKey | null = null;
+
   //? GitHub names the last day of a version. Meta's rule is two years after the next one, and v27.0 came on 2026-11-04.
   static readonly apiVersions = {
     facebook: { name: "v26.0", supportedUntil: "2028-11-04" },
     github: { name: "2022-11-28", supportedUntil: "2028-03-10" },
   };
-  static readonly #timeoutMs = 20_000;
-  static readonly #credentials = new Map<SsoType, SsoCredential>();
-  static #appleKeys: JWTVerifyGetKey | null = null;
 
   static readonly #specs: { [type in OAuthSsoType]: OAuthSpec } = {
     kakao: {
