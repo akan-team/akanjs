@@ -312,6 +312,12 @@ export interface DuplicateKey {
   columns?: string[];
 }
 
+/** What Postgres tells of a value too long for an index: the index, unless it did not get as far as asking which. */
+export interface LongValue {
+  table?: string;
+  index?: string;
+}
+
 export interface SearchJoin extends SqlFrag {
   alias: string;
 }

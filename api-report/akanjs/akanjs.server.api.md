@@ -1814,6 +1814,7 @@ export interface StartProblem {
         refName: string;
         layer: "constant" | "document" | "service" | "signal";
     };
+    isWarning?: boolean;
 }
 
 export interface WebProxy {
