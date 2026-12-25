@@ -1100,7 +1100,7 @@ export declare const internalLibDirs: readonly [
     "__client"
 ];
 
-export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined) => string;
+export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined, lang?: string) => string;
 
 export declare const isAuthTokenKey: (key: string) => boolean;
 
