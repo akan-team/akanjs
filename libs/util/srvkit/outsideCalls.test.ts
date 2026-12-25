@@ -212,7 +212,7 @@ describe("what the metrics say of a call to an outside service", () => {
       answer = () => new Response(null, { headers: { etag: '"standin"' } });
       expect(await upload(bytes())).toEqual({ ok: 1 });
       const gone = new ReadableStream<Uint8Array>({ pull: () => Promise.reject(new Error("the sender went away")) });
-      expect(await upload(gone)).toEqual({ canceled: 1 });
+      expect(await upload(gone)).toEqual({ cancelled: 1 });
       answer = () => refusal("AccessDenied", 403);
       expect(await upload(bytes())).toEqual({ failed: 1 });
       answer = silent;
