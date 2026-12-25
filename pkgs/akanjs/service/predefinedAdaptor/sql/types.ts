@@ -293,8 +293,8 @@ export interface DocumentDatabaseOwner {
   grantInsight?(table: string): Promise<void>;
   /** Builds an index on a table that already holds rows without blocking its writes; never inside a transaction. */
   buildIndexConcurrently?(build: ConcurrentIndexBuild): Promise<void>;
-  /** Drops an index without blocking its table's reads and writes; never inside a transaction. */
-  dropIndexConcurrently?(name: string, table?: string): Promise<void>;
+  /** Drops an index without blocking its table's reads and writes; never inside a transaction. `declared`: its table's. */
+  dropIndexConcurrently?(name: string, table?: string, declared?: string[]): Promise<void>;
 }
 
 /** A page far down a list, read from the time its first row was written instead of past every row above it. */
