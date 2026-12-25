@@ -7,6 +7,7 @@ import { ClientErrorSession } from "../client/clientErrorSession";
 import { BrowserError } from "../signal/browserError";
 import { type ErrorReportContext, ErrorReporting } from "../signal/errorReporting";
 import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 import { AkanServer } from "./akanServer";
@@ -49,16 +50,9 @@ afterEach(async () => {
   setEnv(saved);
 });
 
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response(null) });
-  const { port } = probe;
-  probe.stop(true);
-  return port;
-};
-
 const serve = async (option: AkanOption, extra: Record<string, string> = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "akan-client-report-"));
-  const port = freePort();
+  const port = TestPort.next();
   setEnv({ ...env, ...extra, AKAN_RUNTIME_DIR: join(dir, "runtime"), PORT: String(port) });
   const listeners = new Map(processEvents.map((event) => [event, [...process.listeners(event)]]));
   const lib = new AkanLib("clientReportTest", {

@@ -8,6 +8,7 @@ import { AkanError } from "../base/akanError";
 import { resetEnvCache } from "../base/baseEnv";
 import { TrustedProxy } from "../common/TrustedProxy";
 import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import { AkanApp } from "./akanApp";
 import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "./akanAppHeaders";
 import { GatewayConfig } from "./gateway/gatewayConfig";
@@ -2851,9 +2852,7 @@ describe("AkanApp solo", () => {
   test("publishes the resolved port to a spawned child, which proxies its own fetches back here", async () => {
     const { serverPath, reportPath, runtimeDir } = await makeSoloRoot("akan-app-child-port-");
     //? Replicas spawn before the gateway listens and are handed the configured port, so this one needs a free port by number.
-    const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-    const port = Number(probe.url.port);
-    probe.stop(true);
+    const port = TestPort.next();
     await withSoloEnv({ AKAN_SOLO: "false", AKAN_REPLICA: undefined, PORT: "8282" }, async () => {
       const app = new AkanApp(serverPath, { runtimeDir, port });
       const running = app.start();

@@ -15,6 +15,7 @@ import { ServiceSignal } from "../signal/signalRegistry";
 import { setCanonicalLineMode } from "../signal/trace";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 import { makeSqliteEnv } from "./resolver/resolver.contract.fixture";
@@ -49,10 +50,9 @@ let api: string;
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "akan-installed-app-"));
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  api = `http://localhost:${probe.port}/api`;
-  process.env.PORT = String(probe.port);
-  await probe.stop(true);
+  const port = TestPort.next();
+  api = `http://localhost:${port}/api`;
+  process.env.PORT = String(port);
   const service = { service: planService, signal: new ServiceSignal(PlanInternal, PlanEndpoint, PlanSignal) };
   const option = new AkanOption();
   const lib = new AkanLib("installedAppTest", { databases: [], services: [service], scalars: [], option });
