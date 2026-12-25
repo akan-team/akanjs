@@ -468,13 +468,15 @@ export class McpRouter {
 
   async #acquire(call: McpCall): Promise<{ refused: Response } | { release: () => void }> {
     if (!this.#limiter) return { release: () => {} };
-    const verdict = await this.#limiter.acquire(this.#auth.callerKey(call.req));
+    const verdict = await this.#limiter.acquire(this.#auth.callerKey(call.req), Date.now(), call.req.signal);
     if (verdict.ok) return { release: verdict.release };
     const seconds = Math.max(1, Math.ceil(verdict.retryAfterMs / 1000));
-    const message =
-      verdict.reason === "calls"
-        ? `Rate limit exceeded: ${this.#limiter.calls} calls per ${Math.round(this.#limiter.windowMs / 1000)}s. Retry in ${seconds}s.`
-        : `Too many calls in flight: at most ${this.#limiter.concurrent} at once. Retry in ${seconds}s.`;
+    const { calls, windowMs, concurrent, running } = this.#limiter;
+    const message = {
+      calls: `Rate limit exceeded: ${calls} calls per ${Math.round(windowMs / 1000)}s. Retry in ${seconds}s.`,
+      concurrent: `Too many calls in flight: at most ${concurrent} at once. Retry in ${seconds}s.`,
+      running: `Too many calls still running after their client hung up: at most ${running} in all. Retry in ${seconds}s.`,
+    }[verdict.reason];
     return {
       refused: McpWire.error(call.id, McpErrorCode.rateLimited, message, {
         ...McpWire.coded(AkanError.codeOfStatus(429)),

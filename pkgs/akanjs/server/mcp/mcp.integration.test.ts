@@ -2544,6 +2544,49 @@ describe("MCP as each published revision defines it", () => {
     return JSON.parse(events.length ? (events.at(-1) as string).slice(6) : text);
   };
 
+  test("answers a caller again once the clients of eight calls that never end have hung up", async () => {
+    let running = 0;
+    const hanging = {
+      ...pagePromptsOf(okRun()),
+      run: async () => {
+        running += 1;
+        return await new Promise<PagePromptRun>(() => undefined);
+      },
+    };
+    const routes = mcpRoutes({ apps: true, pagePrompts: hanging, rateLimit: { calls: 0 } });
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", routes });
+    const send = async (body: object, signal?: AbortSignal) =>
+      await fetch(`${server.url.origin}/mcp`, {
+        method: "POST",
+        body: JSON.stringify(body),
+        ...(signal ? { signal } : {}),
+      });
+    try {
+      const client = new AbortController();
+      const args = { serverResolverTestItemId: itemId };
+      const calls = Array.from({ length: 8 }, async () => {
+        await send(rpc("tools/call", { name: "briefItem", arguments: args }), client.signal);
+      });
+      while (running < 8) await Bun.sleep(2);
+      const full = await send(rpc("tools/list"));
+      expect([full.status, (await full.json()).error.message]).toEqual([
+        429,
+        "Too many calls in flight: at most 8 at once. Retry in 1s.",
+      ]);
+      client.abort();
+      await Promise.allSettled(calls);
+      let next = await send(rpc("tools/list"));
+      for (let tries = 0; next.status === 429 && tries < 100; tries += 1) {
+        await Bun.sleep(10);
+        next = await send(rpc("tools/list"));
+      }
+      expect(next.status).toBe(200);
+      expect(running).toBe(8);
+    } finally {
+      await server.stop(true);
+    }
+  });
+
   test("throws for an answer without a field its revision requires", async () => {
     const answers = (body: object) =>
       schemas.routes({ "/mcp": { POST: async () => Response.json(body) } })["/mcp"].POST(
