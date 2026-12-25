@@ -1200,15 +1200,16 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                 {l.trans({
                   en: (
                     <span>
-                      <strong>From a deployed single app,</strong> copy its SQLite file, point{" "}
-                      <code>SQLITE_DATABASE_PATH</code> at the copy, and run <code>db-export</code>.
+                      <strong>From a deployed single app,</strong> take a <code>bun main.js ops snapshot</code> on its
+                      server, unpack it, point <code>SQLITE_DATABASE_PATH</code> at that file, and run{" "}
+                      <code>db-export</code>. A copy of the running app's <code>.db</code> file lacks its newest rows.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>배포된 single 앱에서 옮길 때는</strong> SQLite 파일을 복사하고,{" "}
-                      <code>SQLITE_DATABASE_PATH</code>가 그 복사본을 가리키게 한 뒤 <code>db-export</code>를
-                      실행합니다.
+                      <strong>배포된 single 앱에서 옮길 때는</strong> 서버에서 <code>bun main.js ops snapshot</code>을
+                      떠서 풀고, <code>SQLITE_DATABASE_PATH</code>가 그 파일을 가리키게 한 뒤 <code>db-export</code>를
+                      실행합니다. 실행 중인 앱의 <code>.db</code> 파일만 복사하면 가장 최근의 행이 빠집니다.
                     </span>
                   ),
                 })}
