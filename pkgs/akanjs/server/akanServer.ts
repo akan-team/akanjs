@@ -12,27 +12,22 @@ import { Logger } from "akanjs/common";
 import {
   type Adaptor,
   type AdaptorCls,
-  type AkanRscWorkerStatus,
   type DatabaseConfig,
-  ServerHold,
   type Service,
   type ServiceCls,
   type SolidConfig,
 } from "akanjs/service";
 import type { ServerSignal, ServerSignalCls } from "akanjs/signal";
-import { replicaIdxOf } from "../common/replicaIdx";
-import { CrossSiteGuard } from "../signal/CrossSiteGuard";
 import type { AkanLib, AkanLibProps } from "./akanLib";
 import { getWebConfigFromEnv } from "./buildArtifact";
 import { ConfiguredSingletons } from "./configuredSingletons";
 import { DiLifecycle } from "./di/diLifecycle";
 import type { StartProblem } from "./di/startCheck";
 import { HostedApps } from "./hosted/hostedApps";
-import { ListenerDrain } from "./lifecycle/listenerDrain";
+import { HeldWork } from "./lifecycle/heldWork";
 import { ParentChannel } from "./lifecycle/parentChannel";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
 import { StartGuard } from "./lifecycle/startGuard";
-import { type StopMessage, StopTime } from "./lifecycle/stopTime";
 import { ServerLogging } from "./logging/serverLogging";
 import { AgentTools, type McpAuthOption, type McpRouter } from "./mcp";
 import { type McpEnvOption, McpServerEnv, type McpServerOption } from "./mcp/mcpServerOption";
@@ -124,13 +119,12 @@ export class AkanServer {
   #di: DiLifecycle;
   readonly #initTimings = new Map<string, number>();
   readonly #logging: ServerLogging;
-  readonly #hosted: HostedApps | null;
   readonly #listener: ServerListener;
+  readonly #heldWork: HeldWork;
   readonly #metrics: ServerMetrics;
   readonly #parent: ParentChannel;
   readonly #builtinRoutes: BuiltinRoutes;
   readonly #start: StartGuard;
-  readonly #time = new StopTime(() => this.shutdownTimeoutMs);
   #schedules = true;
   constructor(
     name = "AkanServer",
@@ -180,13 +174,16 @@ export class AkanServer {
       ...libs,
     );
     const webRouter = () => this.#webRouter;
-    this.#hosted = HostedApps.from(
+    const hosted = HostedApps.from(
       libs.flatMap((lib) => lib.option.getHostedApps()),
       this.logger,
     );
-    this.#listener = new ServerListener(this, this.#di, solo, this.#hosted);
+    this.#listener = new ServerListener(this, this.#di, solo, hosted);
+    this.#heldWork = new HeldWork(this, this.#di, this.#listener, this.#logging);
     this.#metrics = new ServerMetrics(this, this.#listener, webRouter);
-    this.#parent = new ParentChannel(this, this.#logging, webRouter, () => this.#rscWorkerStatus());
+    this.#parent = new ParentChannel(this, this.#logging, webRouter, () =>
+      this.#webHold?.hold.pending ? "starting" : (this.#webRouter?.rscWorkerStatus ?? null),
+    );
     this.#builtinRoutes = new BuiltinRoutes({
       owner: this,
       di: this.#di,
@@ -433,11 +430,20 @@ export class AkanServer {
       this.logger.verbose(
         `🚀 ${this.name} is running on ${bound.unix ? `unix://${bound.unix}` : `port ${bound.port}`}`,
       );
-    this.#sendReady(bound);
-    if (bound) void this.#hosted?.restore();
+    const sendReady = () =>
+      this.#parent.ready(
+        bound && {
+          ...bound,
+          wsPort: this.#listener.wsPort,
+          webPending: this.#webHold?.hold.pending,
+          hostedPaths: this.#listener.hosted?.paths,
+        },
+      );
+    sendReady();
+    if (bound) void this.#listener.hosted?.restore();
     if (bound && this.#webHold) {
       if (await this.#start.stoppedDuring(() => this.#attachWeb())) return this;
-      this.#sendReady(bound);
+      sendReady();
     }
     if (this.#schedules && this.status === "running") await this.#di.runSchedulerInit();
     ShutdownManager.register(this.logger, async (signal) => {
@@ -470,32 +476,6 @@ export class AkanServer {
     this.logger.debug(`Web surface attached in ${(performance.now() - start).toFixed(1)}ms (${stages.join(" · ")})`);
   }
 
-  #rscWorkerStatus(): AkanRscWorkerStatus {
-    if (this.#webHold?.hold.pending) return "starting";
-    return this.#webRouter?.rscWorkerStatus ?? null;
-  }
-
-  #sendReady(bound: { unix?: string; port?: number } | null) {
-    const self = {
-      pid: process.pid,
-      replicaIdx: replicaIdxOf(process.env.AKAN_REPLICA_IDX) ?? 0,
-      role: this.serverMode,
-    };
-    if (!bound) return this.#parent.sendReady({ type: "ready", ...self });
-    const { unix, port } = bound;
-    const wsPort = this.#listener.wsPort;
-    this.#parent.sendReady({
-      type: "ready",
-      ...self,
-      upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
-      wsUpstream: typeof wsPort === "number" ? { type: "tcp", host: "127.0.0.1", port: wsPort } : undefined,
-      crossSite: CrossSiteGuard.option(),
-      rscWorker: this.#rscWorkerStatus(),
-      ...(this.#webHold?.hold.pending ? { webPending: true } : {}),
-      ...(this.#hosted ? { hostedPaths: this.#hosted.paths } : {}),
-    });
-  }
-
   /**
    * `listen: false` serves no HTTP and still runs the internals, as a batch replica does; `schedules: false` runs
    * none of them (init, interval, cron, queue workers), as a test or a script wants.
@@ -505,7 +485,7 @@ export class AkanServer {
     const isNoListenCommand = process.env.AKAN_COMMAND_TYPE === "script" || process.env.AKAN_COMMAND_TYPE === "console";
     const shouldListen = (listen ?? !isNoListenCommand) && this.serverMode !== "batch";
     //? Before init: once an adaptor listens for `message`, Bun emits `disconnect` at the close only to listeners there.
-    if (shouldListen || !isNoListenCommand) this.#parent.register((message) => this.#stopTold(message));
+    if (shouldListen || !isNoListenCommand) this.#parent.register(this.#heldWork.stopTold);
     await this.#initialize({ routes: shouldListen, web }, shouldListen);
     if (this.#parent.gone || this.status !== "initialized") return this;
     if (shouldListen) return this.listen();
@@ -528,36 +508,10 @@ export class AkanServer {
     return this.#start.stop(() => this.status === "running" || this.status === "initialized");
   }
 
-  //? Ahead of the stop: until the parent asks for it, what it still answers may use up all the time a job could have.
-  #stopTold(message: StopMessage) {
-    if (!this.#time.told(message)) return;
-    if (this.status === "running") this.#time.begin();
-    if (this.status === "running" || this.status === "stopping") void this.#leave();
-  }
-
-  //? Not left to `destroyAll`, which closes the database before the queue: neither depends on the other.
-  #leave(): Promise<void> {
-    this.#hosted?.leaving(this.#time.hostedMs);
-    return this.#di.settleJobs(this.#time.workMs);
-  }
-
-  async #settleHeldWork() {
-    const jobsSettled = this.#leave();
-    await this.#listener.drain(
-      Math.min(ListenerDrain.budgetOf(this.shutdownTimeoutMs), this.#time.workMs),
-      () => this.#logging.stream?.following ?? 0,
-    );
-    this.#listener.close();
-    await this.#hosted?.stop(this.#time.hostedMs);
-    if (!(await ServerHold.settled(this.#time.workMs)))
-      this.logger.warn(`Stopping with work still held: ${ServerHold.reasons.join(", ")}`);
-    await jobsSettled;
-  }
-
   async #teardown() {
     if (this.status === "stopped") return;
     const now = Date.now();
-    this.#time.begin();
+    this.#heldWork.begin();
     try {
       this.logger.info("Shutting down gracefully...");
       this.status = "stopping";
@@ -565,12 +519,12 @@ export class AkanServer {
       this.#di.getWebsocketAdaptor()?.clearEventHandler();
       await this.#webHold?.hold.settle("the server stopped before the first base build finished");
       this.#webHold = null;
-      await this.#settleHeldWork();
+      await this.#heldWork.settle();
 
       this.#webRouter?.dispose();
       this.#webRouter = null;
       await statementMetrics.planCheck?.flush();
-      await withShutdownTimeout(this.#di.destroyAll(), this.#time);
+      await this.#heldWork.cleanUp();
       this.#prepared = null;
       this.status = "stopped";
       this.logger.info(`Shutdown completed successfully in ${Date.now() - now}ms`);
@@ -580,7 +534,7 @@ export class AkanServer {
       this.status = "stopped";
       throw error;
     } finally {
-      const flushMs = Math.min(OtlpExporter.shutdownBudgetMs, this.#time.flushMs);
+      const flushMs = Math.min(OtlpExporter.shutdownBudgetMs, this.#heldWork.flushMs);
       await OtlpExporter.shutdown(ServerConfig.exportFlushBudgetMs(now, flushMs));
       // Last, so the lines above still have a hub — and in ndjson mode a stdout — to reach.
       await this.#logging.stop();
@@ -606,21 +560,4 @@ const assertCanGet = (status: AkanServer["status"], type = "Dependency", refName
     `${target} is not initialized while AkanServer status is "${status}". ` +
       "Call server.start() or server.init() first.",
   );
-};
-
-const withShutdownTimeout = async <T>(promise: Promise<T>, { wholeMs, cleanupMs }: StopTime) => {
-  let timeout: Timer | null = null;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timeout = setTimeout(
-          () => reject(new AkanError("shutdownTimeout", `Shutdown timed out after ${wholeMs}ms`)),
-          cleanupMs,
-        );
-      }),
-    ]);
-  } finally {
-    if (timeout) clearTimeout(timeout);
-  }
 };

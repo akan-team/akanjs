@@ -1,12 +1,22 @@
 import type { Logger } from "akanjs/common";
 import { type AkanIpcMessage, type AkanRscWorkerStatus, ServerHold, ServerWake } from "akanjs/service";
+import { replicaIdxOf } from "../../common/replicaIdx";
+import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import type { AkanServer } from "../akanServer";
 import type { ServerLogging } from "../logging/serverLogging";
 import type { WebRouter } from "../web/webRouter";
 import { OrphanGroup } from "./orphanGroup";
 import type { StopMessage } from "./stopTime";
 
-type ParentChannelOwner = Pick<AkanServer, "logger" | "shutdownTimeoutMs" | "stop" | "status">;
+type ParentChannelOwner = Pick<AkanServer, "logger" | "serverMode" | "shutdownTimeoutMs" | "stop" | "status">;
+
+interface BoundServer {
+  unix?: string;
+  port?: number;
+  wsPort?: number;
+  webPending?: boolean;
+  hostedPaths?: string[];
+}
 
 export class ParentChannel {
   static readonly #parentLeadsWithinMs = 500;
@@ -15,7 +25,7 @@ export class ParentChannel {
   readonly #logger: Logger;
   readonly #logging: Pick<ServerLogging, "setMinSev">;
   readonly #webRouter: () => WebRouter | null;
-  readonly #rscWorker: () => AkanRscWorkerStatus;
+  readonly rscWorker: () => AkanRscWorkerStatus;
   readonly #parentLeaving = Promise.withResolvers<void>();
   #parentGone: boolean = false;
   #orphanExiting = false;
@@ -30,7 +40,7 @@ export class ParentChannel {
     this.#logger = owner.logger;
     this.#logging = logging;
     this.#webRouter = webRouter;
-    this.#rscWorker = rscWorker;
+    this.rscWorker = rscWorker;
   }
 
   get gone() {
@@ -59,8 +69,28 @@ export class ParentChannel {
     if (process.send && !process.connected) this.#handleParentDisconnect();
   }
 
+  ready(bound: BoundServer | null) {
+    const self = {
+      type: "ready",
+      pid: process.pid,
+      replicaIdx: replicaIdxOf(process.env.AKAN_REPLICA_IDX) ?? 0,
+      role: this.#owner.serverMode,
+    } as const;
+    if (!bound) return this.#send(self);
+    const { unix, port, wsPort, webPending, hostedPaths } = bound;
+    this.#send({
+      ...self,
+      upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
+      wsUpstream: typeof wsPort === "number" ? { type: "tcp", host: "127.0.0.1", port: wsPort } : undefined,
+      crossSite: CrossSiteGuard.option(),
+      rscWorker: this.rscWorker(),
+      ...(webPending ? { webPending } : {}),
+      ...(hostedPaths ? { hostedPaths } : {}),
+    });
+  }
+
   //? Bun answers a send on a closed channel with false and throws nothing.
-  sendReady(message: AkanIpcMessage) {
+  #send(message: AkanIpcMessage) {
     if (process.send?.(message) === false) this.#handleParentDisconnect();
   }
 
@@ -92,7 +122,7 @@ export class ParentChannel {
       nonce: ping.nonce,
       sentAt: ping.sentAt,
       pid: process.pid,
-      rscWorker: this.#rscWorker(),
+      rscWorker: this.rscWorker(),
       holds: ServerHold.count,
       ...(wakeAt === undefined ? {} : { wakeAt }),
     } satisfies AkanIpcMessage);
