@@ -18,7 +18,7 @@ const built = async (files: Record<string, string>) => {
   const root = await mkdtemp(path.join(tmpdir(), "bundle-size-"));
   roots.push(root);
   const dist = path.join(root, "dist/apps/minimal");
-  for (const entry of ["main.js", "main.bundle.js", "rscWorker.js", "console-runtime.js"])
+  for (const entry of ["main.js", "main.bundle.js", "ops.bundle.js", "rscWorker.js", "console-runtime.js"])
     await Bun.write(path.join(dist, entry), code(10));
   for (const [name, text] of Object.entries(files)) await Bun.write(path.join(dist, name), text);
   await Bun.write(path.join(root, "apps/minimal/.akan/cache/route-files.json"), `{"files":[],"routes":{}}`);
