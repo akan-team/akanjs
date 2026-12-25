@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
+import { Logger } from "akanjs/common";
 import type { AkanChildRole, AkanUpstream } from "akanjs/service";
 import { getApiPrefix, getWsPrefix, normalizeRoutePrefix } from "../../base/baseEnv";
 import type { RestartPolicy } from "../../common/restartSchedule";
@@ -55,7 +56,7 @@ export class GatewayConfig {
     max: 30_000,
     ...(this.devHosted ? { maxAttempts: GatewayConfig.devMaxChildBootFailures - 1 } : {}),
   };
-  readonly healthTimeoutMs = GatewayConfig.#parseHealthTimeoutMs();
+  readonly healthTimeoutMs = GatewayConfig.#allowedHealthTimeoutMs();
   readonly upstreamWaitMs = GatewayConfig.#parseUpstreamWaitMs();
   /** Child stderr is mostly bundler/runtime noise, kept to the log file; with none it may be a crash's only trace. */
   readonly printChildStderr = process.env.AKAN_CHILD_STDERR === "1";
@@ -146,6 +147,17 @@ export class GatewayConfig {
     const configured = Number(process.env.AKAN_HEALTH_TIMEOUT_MS);
     if (Number.isFinite(configured) && configured > 0) return configured;
     return isDevHosted() ? 15_000 : 5_000;
+  }
+
+  //? Below two pings a replica is given up before the pong of the ping just sent can be read, whatever its state.
+  static #allowedHealthTimeoutMs() {
+    const least = 2 * GatewayConfig.healthPingMs;
+    const asked = GatewayConfig.#parseHealthTimeoutMs();
+    if (asked >= least) return asked;
+    new Logger("GatewayConfig").warn(
+      `AKAN_HEALTH_TIMEOUT_MS=${asked} is shorter than two health pings; using ${least} ms`,
+    );
+    return least;
   }
 
   static #parseUpstreamWaitMs() {
