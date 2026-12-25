@@ -13,5 +13,6 @@ also removes the files the release dropped, which it used to leave behind, and n
 it is.
 
 `akan library-status` and the last line of `akan update` name the libraries that are of an older release than `akanjs`.
-A checkout with CRLF line endings reads `clean`, and the stamp in the library's `package.json` holds the whole commit id
-and the version.
+A checkout with CRLF line endings reads `clean`, and so does a copy whose `akan.baseline.json` git begins or stops to
+keep: that file records the code and is no edit of its own. The stamp in the library's `package.json` holds the whole
+commit id and the version.

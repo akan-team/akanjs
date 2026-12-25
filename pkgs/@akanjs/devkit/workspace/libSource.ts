@@ -34,6 +34,8 @@ export class LibSource {
   static readonly manifestKey = "akan";
   // `env/` holds the installing workspace's per-deployment values, so an env edit is not drift.
   static readonly unhashedDirs = ["env"];
+  //? It records the code the hash already covers, and whether git keeps it is up to a workspace's `.gitignore`.
+  static readonly #baselineFile = "akan.baseline.json";
 
   #lib: LibExecutor;
   constructor(lib: LibExecutor) {
@@ -59,6 +61,10 @@ export class LibSource {
 
   static isKept(relative: string) {
     return LibSource.unhashedDirs.includes(relative.split("/")[0] ?? "");
+  }
+
+  static isHashed(relative: string) {
+    return !LibSource.isKept(relative) && relative !== LibSource.#baselineFile;
   }
 
   //? Git writes a text file with CRLF on Windows, and a copy nobody edited has to hash the same there.
@@ -97,19 +103,31 @@ export class LibSource {
     return listed.filter((file, idx) => isThere[idx] && !LibSource.isKept(file.slice(this.#prefix.length)));
   }
 
-  async computeHash(textOf = LibSource.asCommitted, manifestOf = LibSource.unversioned) {
-    const files = await this.ownFiles();
+  async computeHash({
+    textOf = LibSource.asCommitted,
+    isHashed = LibSource.isHashed,
+    manifestOf = LibSource.unversioned,
+  } = {}) {
+    const files = (await this.ownFiles()).filter((file) => isHashed(file.slice(this.#prefix.length)));
     const read = async (file: string) => await this.#lib.workspace.readFile(file);
     return await LibSource.hashFiles(files, `${this.#prefix}package.json`, read, textOf, manifestOf);
   }
 
   async #isAsStamped(stamp: LibSourceStamp, hash: string) {
     if (stamp.hash === hash) return true;
-    //? Before 4.0.1 a stamp was the hash of the files as they lay on disk, CRLF and the packages' versions included.
-    const asItLay = (content: string) => content;
-    for (const textOf of [asItLay, LibSource.asCommitted])
-      if (stamp.hash === (await this.computeHash(textOf, LibSource.unstamped))) return true;
-    return false;
+    if (stamp.version) return false;
+    //? Before 4.0.1 a stamp was the hash of the files as they lay on disk: CRLF, a baseline git kept and the packages'
+    //? versions included.
+    const asTheyLay = (content: string) => content;
+    const everyFile = () => true;
+    const manifestOf = LibSource.unstamped;
+    const older = await Promise.all([
+      this.computeHash({ textOf: asTheyLay, manifestOf }),
+      this.computeHash({ textOf: asTheyLay, isHashed: everyFile, manifestOf }),
+      this.computeHash({ isHashed: everyFile, manifestOf }),
+      this.computeHash({ manifestOf }),
+    ]);
+    return older.includes(stamp.hash);
   }
 
   async read(): Promise<LibSourceStamp | null> {

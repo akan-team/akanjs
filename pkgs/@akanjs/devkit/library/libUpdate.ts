@@ -227,7 +227,7 @@ export class LibUpdate {
 
   /** The hash `LibSource.computeHash` finds on a copy of the release that nobody edited. */
   async #hashOf(tree: string, files: Tree) {
-    const isHashed = (file: string) => files.has(file) && !LibSource.isKept(file);
+    const isHashed = (file: string) => files.has(file) && LibSource.isHashed(file);
     const texts = await new GitRevision(this.#top.cwdPath).filesAt(tree, isHashed, []);
     const folder = `libs/${this.#lib.name}/`;
     const named = [...texts.keys()].map((file) => `${folder}${file}`).sort();

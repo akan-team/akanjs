@@ -526,8 +526,8 @@ akan update-library shared --from 4.0.0`,
           {
             name: l.trans({ en: "compared files", ko: "비교 대상" }),
             desc: l.trans({
-              en: "Every file in `libs/<lib>/`, committed or not, except gitignored files and `env/`.",
-              ko: "`libs/<lib>/`에서 gitignore된 파일과 `env/`를 뺀 모든 파일이며, 아직 커밋하지 않은 파일도 들어갑니다.",
+              en: "Every file in `libs/<lib>/`, committed or not, except gitignored files, `env/` and `akan.baseline.json`.",
+              ko: "`libs/<lib>/`에서 gitignore된 파일, `env/`, `akan.baseline.json`을 뺀 모든 파일이며, 커밋 전 파일도 들어갑니다.",
             }),
           },
           {
