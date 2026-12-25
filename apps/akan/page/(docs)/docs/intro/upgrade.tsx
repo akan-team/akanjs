@@ -462,6 +462,13 @@ export default page()
         }),
       },
       {
+        name: ["SQLITE_CONSTRAINT_UNIQUE", "23505"],
+        desc: l.trans({
+          en: '`AkanError.is(error, "duplicateKey")`. A `DuplicateKeyError` names its `index` and `fields`, never the value.',
+          ko: '`AkanError.is(error, "duplicateKey")`를 씁니다. `DuplicateKeyError`에 `index`와 `fields`가 있고 값은 없습니다.',
+        }),
+      },
+      {
         name: "PostgresDatabase.getConnection().client",
         desc: l.trans({
           en: "The connection's `execute` and `prepare`. The server keeps one postgres.js instance per connection.",
