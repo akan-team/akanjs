@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, type Mock, spyOn, test } from "bun:test";
 import { type Device, type Head, layout, page, RouteHead } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { act } from "react";
@@ -383,6 +383,71 @@ describe("the title of a CSR page", () => {
     expect(document.title).toBe("Home");
     await push("/cart");
     expect(document.title).toBe("Cart");
+  });
+});
+
+describe("the page a CSR app draws in front", () => {
+  const regions: ShadowRoot[] = [];
+  const { attachShadow } = Element.prototype;
+  const said = () => regions.at(-1)?.textContent;
+  const focused = () => document.activeElement?.id;
+  let shadows: Mock<typeof attachShadow>;
+  beforeAll(() => {
+    shadows = spyOn(Element.prototype, "attachShadow").mockImplementation(function (this: Element, init) {
+      const root = attachShadow.call(this, init);
+      regions.push(root);
+      return root;
+    });
+  });
+  afterAll(() => shadows.mockRestore());
+
+  const slowHead = async () => {
+    await wait(1500);
+    return <title>Order 42</title>;
+  };
+  const screens: Screen[] = [
+    {
+      segment: "home",
+      head: <title>Home</title>,
+      draw: () => (
+        <button type="button" id="open">
+          open
+        </button>
+      ),
+    },
+    { segment: "order", transition: "stack", head: slowHead, draw: () => <h1 id="order">Order</h1> },
+    { segment: "cart", head: <title>Cart</title>, draw: () => <input id="coupon" /> },
+  ];
+
+  const openInDocument = async () => {
+    document.body.replaceChildren((await open("/en/home", screens)).container);
+    act(() => document.getElementById("open")?.focus());
+  };
+
+  test("takes the focus as it is drawn, is said once its head has answered, and gives the focus back on a Back", async () => {
+    await openInDocument();
+
+    await push("/order");
+    expect(focused()).toBe("order");
+    expect(said()).toBe("");
+    await drawnWithin(1500);
+    expect(said()).toBe("Order 42");
+
+    await back();
+    expect(focused()).toBe("open");
+    expect(said()).toBe("Home");
+  });
+
+  test("is not said once the visitor has moved on, nor again as it is refreshed", async () => {
+    await openInDocument();
+    await push("/order");
+    await push("/cart");
+    expect(said()).toBe("Cart");
+    await drawnWithin(2000);
+    expect(said()).toBe("Cart");
+    act(() => client.router.refresh());
+    await drawnWithin(600);
+    expect(said()).toBe("Cart");
   });
 });
 

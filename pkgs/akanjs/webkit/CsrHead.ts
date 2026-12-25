@@ -1,6 +1,7 @@
 import { csrLocation, type Location, RouteDefinition, type RouteRender, Translator } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import { PageArrival } from "../client/pageArrival";
 import { sessionIdentity } from "../client/sessionIdentity";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrRefresh } from "./csrRefresh";
@@ -37,6 +38,7 @@ export class CsrHead {
   /** Takes the document as it came, before the first page draws; one never handed over here keeps its title. */
   static begin() {
     const { title } = document;
+    PageArrival.watch();
     CsrHead.#asked.clear();
     CsrHead.#written = title;
     CsrHead.#standing = process.env.AKAN_PUBLIC_APP_NAME ?? title;
@@ -55,6 +57,7 @@ export class CsrHead {
   /** Titles the document for the page drawn in front once its heads have answered; the call it returns gives that up. */
   static follow(location: Location, renderPath: string | undefined): () => void {
     if (CsrHead.#written === null) return () => undefined;
+    PageArrival.arrive(location.pathname, location.entryId);
     const id = CsrRefresh.idOf(location);
     CsrHead.#show(id, CsrHead.#titleOf(location, renderPath, true));
     return () => {
@@ -65,7 +68,11 @@ export class CsrHead {
   static #show(id: string, title: Promise<string | undefined>) {
     const front = { id };
     CsrHead.#front = front;
-    void title.then((text) => CsrHead.#front === front && CsrHead.#write(text));
+    void title.then((text) => {
+      if (CsrHead.#front !== front) return;
+      CsrHead.#write(text);
+      PageArrival.say();
+    });
   }
 
   static async #titleOf(

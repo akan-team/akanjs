@@ -177,7 +177,7 @@ export const loadCsrFrame = async () => {
         const activity = pageType === "cached" ? "hidden" : pageType;
         return (
           <Activity key={key} mode={activity === "hidden" ? "hidden" : "visible"}>
-            <div data-page-type={pageType}>
+            <div data-page-type={pageType} inert={pageType !== "current"}>
               <client.pageActivityContext.Provider value={{ activity, focused: activity === "current" }}>
                 <client.pathContext.Provider value={{ location } as never}>
                   <CsrPageBoundary location={location} isWanted={activity === "current" || activity === "pending"}>
