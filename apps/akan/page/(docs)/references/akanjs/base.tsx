@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, type MatrixGroup, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -1475,15 +1476,22 @@ export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("H
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A page writes dates in its own language, but in the server's time zone.</strong> Set{" "}
-                      <code>TZ</code> to your visitors' zone, or show the time with <code>RecentTime</code>, which moves
-                      to theirs.
+                      <strong>A page writes dates in its own language, but in the server's time zone.</strong> Show a
+                      time with{" "}
+                      <Link href="/references/ui/display#Time" className="text-primary">
+                        Time
+                      </Link>{" "}
+                      or <code>RecentTime</code>, which move to the visitor's.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>페이지는 날짜를 자기 언어로 쓰지만, 시간대는 서버의 것입니다.</strong> <code>TZ</code>를
-                      방문자의 시간대로 맞추거나, 방문자의 시간대로 바꿔 보여 주는 <code>RecentTime</code>을 쓰세요.
+                      <strong>페이지는 날짜를 자기 언어로 쓰지만, 시간대는 서버의 것입니다.</strong> 방문자의 시간대로
+                      바꿔 보여 주는{" "}
+                      <Link href="/references/ui/display#Time" className="text-primary">
+                        Time
+                      </Link>
+                      이나 <code>RecentTime</code>을 쓰세요.
                     </span>
                   ),
                 })}

@@ -401,7 +401,7 @@ export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("H
 
 **"Now" is a function.** `default: () => dayjs()` runs for each record; `default: dayjs()` would freeze the time the module loaded.
 
-**A page writes dates in its own language, but in the server's time zone.** Set `TZ` to your visitors' zone, or show the time with `RecentTime`, which moves to theirs.
+**A page writes dates in its own language, but in the server's time zone.** Show a time with Time or `RecentTime`, which move to the visitor's.
 
 ### TimeZone
 
