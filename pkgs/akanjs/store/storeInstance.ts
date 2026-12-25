@@ -9,6 +9,7 @@ import { type ActionOwner, actionTagOf, tagAction } from "./actionTag";
 import { useFormTools } from "./agentic/useFormTools";
 import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import { useEffect, useRef, useSyncExternalStore } from "./hooks";
+import { type OpenedFormsHolder, openedFormsKey } from "./openedForm";
 import type { RootStoreCls } from "./rootStore";
 import { sliceKeysOf } from "./sliceKeys";
 import type { SliceActionKey, SliceActionRole, SliceStateRole } from "./sliceRole";
@@ -92,6 +93,7 @@ export class StoreInstance {
       if (!Object.is(prev[key], patch[key])) changedKeys.add(key);
       const draft = this.#persistence.draftOf(key);
       if (draft?.formKey !== key || draft.uploadingKey in patch) continue;
+      this.#persistence.openedForms.get(key)?.setWhole(prev[key] as object, patch[key] as object);
       const uploading = prev[draft.uploadingKey] as object | undefined;
       if (!uploading || !Object.keys(uploading).length) continue;
       next[draft.uploadingKey] = {};
@@ -111,11 +113,12 @@ export class StoreInstance {
     return ret;
   };
 
-  #ctx = Object.assign(this.#waiting.holder<Record<string, unknown> & DraftFlushing>(), {
+  #ctx = Object.assign(this.#waiting.holder<Record<string, unknown> & DraftFlushing & OpenedFormsHolder>(), {
     set: this.set,
     get: this.get,
     pick: this.#pick,
     [flushDraftsKey]: () => this.flushDrafts(),
+    [openedFormsKey]: this.#persistence.openedForms,
   });
 
   subscribe = (listener: () => void) => {

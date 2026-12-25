@@ -1409,12 +1409,14 @@ export const View = ({ className, view }: ViewProps) => {
                   <span>
                     <code>Load.Edit</code>, <code>Model.EditModal</code>, <code>Model.New</code> and{" "}
                     <code>Model.Edit</code> save the form as the user types and offer it back the next time it opens.
+                    For a stored record only the fields the user changed come back.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>Load.Edit</code>, <code>Model.EditModal</code>, <code>Model.New</code>,{" "}
                     <code>Model.Edit</code>는 사용자가 입력하는 대로 폼을 저장해 두고, 다음에 열 때 복구를 제안합니다.
+                    저장된 레코드라면 사용자가 바꾼 필드만 돌아옵니다.
                   </span>
                 ),
               })}

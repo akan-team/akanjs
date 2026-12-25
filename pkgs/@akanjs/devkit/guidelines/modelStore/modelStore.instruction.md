@@ -21,7 +21,10 @@ Generate client state coordination for a module. Store connects generated fetch 
 - Do not perform persistence logic in React components when a store action can own it.
 - Do not call private or internal signal operations from UI state.
 
-## Form Draft Recovery
+## Form Saves And Drafts
+- A form save writes only the fields that changed since the form opened, so it undoes nobody else's change: do not read
+  the record again before a save, or write a patch endpoint for that. `submit<Model>({ refuseOverwrite: true })` refuses
+  once, with `base.error.changedMeanwhile`, when another changed the same field.
 - `Load.Edit`, `Model.EditModal` and `Model.New` save the whole `<model>Form` as the user types and offer it back on
   the next open, so a modal closed by accident, a route change, or a killed app costs nothing. The scope is the
   record id for an edit and the seed plus the route for a new form, both keyed to the signed-in user, so another

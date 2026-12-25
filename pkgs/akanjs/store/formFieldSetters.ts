@@ -17,6 +17,7 @@ import type { FetchProxy } from "akanjs/fetch";
 import type { SerializedSignal } from "akanjs/signal";
 import { produce } from "immer";
 import { tagAction } from "./actionTag";
+import { type OpenedFormsHolder, openedFormsKey } from "./openedForm";
 import { ownPostSetHook } from "./postSetHook";
 import type { SetGet } from "./types";
 import { pollUploadedFiles, releasedUpload, type Uploading, type UploadPoll } from "./uploadPoll";
@@ -61,6 +62,8 @@ const valueSetterOf = (
         value === null ? null : field.isClass ? immerify<object>(field.modelRef, value as object) : (value as object);
       // An explicit write wins over a single field's upload in flight; an array keeps its uploads.
       const uploading = state[names.modelFormUploading] as Uploading;
+      if (field.fieldType === "secret" || field.fieldType === "hidden")
+        (this as SetGet & Partial<OpenedFormsHolder>)[openedFormsKey]?.get(names.modelForm)?.wrote(namesOfField.field);
       this.set(
         formPatchOf(
           state,

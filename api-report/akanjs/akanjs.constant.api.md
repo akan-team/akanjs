@@ -358,6 +358,7 @@ export declare class HydrationPlan {
 
 export declare class InputParser {
     static parse(argRef: Cls, arrDepth: number, value: unknown, option: ParseOption): unknown;
+    static isRequired(field: ConstantField): boolean;
 }
 
 export declare class InvalidInputError extends AkanError<"invalidInput" | "missingInput"> {
@@ -594,6 +595,10 @@ export declare const serialize: (argRef: ConstantModelRef | PrimitiveScalar, arr
     nullable?: boolean;
     key?: string;
 }) => null | object[];
+
+export declare const serializeCarried: (inputRef: ConstantCls, value: Record<string, unknown>) => {
+    [k: string]: unknown;
+};
 
 export declare const serializeValue: <Value>(modelRef: Cls | Cls[], value: Value, nullable?: boolean, of?: Cls | Cls[]) => Value;
 

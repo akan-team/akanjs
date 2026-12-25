@@ -14,7 +14,7 @@ import { ConstantDeclarationError } from "./constantDeclarationError";
 import { ConstantRegistry } from "./constantRegistry";
 import { ConstantValueError } from "./constantValueError";
 import { withSharedInstances } from "./crystalize";
-import { FieldPlan } from "./fieldPlan";
+import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
 import { mapEntriesOf } from "./mapEntries";
 import type { ConstantCls, ConstantModelRef } from "./via";
 
@@ -60,19 +60,34 @@ const serializeInput = <Input = unknown>(
     ) as Input;
   } else {
     const serialized: Record<string, unknown> = {};
-    for (const { key, field, isRelationRef, primitive, serializeOption } of FieldPlan.of(inputRef as ConstantCls)
-      .entries) {
-      const fieldValue = (value as Record<string, unknown> | null | undefined)?.[key];
-      serialized[key] =
-        primitive && !field.arrDepth
-          ? serializePrimitive(primitive, fieldValue, serializeOption, serializeType)
-          : serializeType === "input" && isRelationRef
-            ? serialize(ID, field.arrDepth, getRelationId(fieldValue), serializeType, serializeOption)
-            : serialize(field.modelRef, field.arrDepth, fieldValue, serializeType, serializeOption);
-    }
+    for (const entry of FieldPlan.of(inputRef as ConstantCls).entries)
+      serialized[entry.key] = serializeField(
+        entry,
+        (value as Record<string, unknown> | null | undefined)?.[entry.key],
+        serializeType,
+      );
     return serialized as unknown as Input;
   }
 };
+
+const serializeField = (
+  { field, isRelationRef, primitive, serializeOption }: FieldPlanEntry,
+  value: unknown,
+  serializeType: "input" | "object",
+) =>
+  primitive && !field.arrDepth
+    ? serializePrimitive(primitive, value, serializeOption, serializeType)
+    : serializeType === "input" && isRelationRef
+      ? serialize(ID, field.arrDepth, getRelationId(value), serializeType, serializeOption)
+      : serialize(field.modelRef, field.arrDepth, value, serializeType, serializeOption);
+
+/** `serialize` for an input that carries some of its model's fields: one it lacks is left out, not sent as `null`. */
+export const serializeCarried = (inputRef: ConstantCls, value: Record<string, unknown>) =>
+  Object.fromEntries(
+    FieldPlan.of(inputRef)
+      .entries.filter(({ key }) => value[key] !== undefined)
+      .map((entry) => [entry.key, serializeField(entry, value[entry.key], "input")]),
+  );
 
 const getRelationId = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map((item) => getRelationId(item));

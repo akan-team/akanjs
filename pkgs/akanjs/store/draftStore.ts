@@ -21,6 +21,8 @@ export interface DraftRecord {
   /** The `updatedAt` the edited record carried when the draft was taken, or null for a new form. */
   baseUpdatedAt: string | null;
   form: Record<string, unknown>;
+  /** The fields that differ from the opened form, for a draft of a stored record; a restore brings back these alone. */
+  changed?: string[];
 }
 
 interface NewScopeInput {
