@@ -24,6 +24,7 @@ import {
   ConstantField,
   ConstantRegistry,
   deserialize,
+  deserializeValue,
   type DocumentModel,
   type ExtractFieldInfoObject,
   type FieldBuilder,
@@ -33,6 +34,7 @@ import {
   type NonFunctionalKeys,
   type PurifiedModel,
   serialize,
+  serializeValue,
   via,
 } from ".";
 
@@ -509,11 +511,35 @@ describe("serialize, deserialize, purify, and immerify", () => {
     const serialized = serialize(String, 1, ["a", "b"], "object", {});
     expect(serialized).toEqual(["a", "b"] as never);
     expect(serialize(String, 0, null, "object", { nullable: true })).toBeNull();
-    expect(() => serialize(String, 0, null, "object", { key: "name" })).toThrow("Invalid Value (Nullable)");
+    expect(() => serialize(String, 0, null, "object", { key: "name" })).toThrow('Missing value for "name" (String)');
 
     expect(deserialize(String, 1, ["a", "b"], {})).toEqual(["a", "b"] as never);
     expect(deserialize(String, 0, null, { nullable: true })).toBeNull();
-    expect(() => deserialize(String, 0, null, { key: "name" })).toThrow("Invalid Value (Nullable)");
+    expect(() => deserialize(String, 0, null, { key: "name" })).toThrow('Missing value for "name" (String)');
+    expect(() => deserialize(Int, 0, undefined, {})).toThrow(/^Missing value \(Int\)$/);
+  });
+
+  test("a message names a type, never its source", () => {
+    const NamedPlace = via((f) => ({ city: f(String) }));
+    const NamedInput = via((f) => ({ avg: f(Float), place: f(NamedPlace), rates: f(Map, { of: Float }) }));
+    ConstantRegistry.buildScalar("constantTestNamedPlace", NamedPlace, { NamedPlace });
+    ConstantRegistry.buildScalar("constantTestNamed", NamedInput, { NamedInput });
+    const whole = { avg: 1, place: { city: "Seoul" }, rates: new Map() };
+    const messageOf = (patch: object) => {
+      try {
+        serialize(NamedInput, 0, { ...whole, ...patch }, "object", {});
+        return "";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    expect(messageOf({})).toBe("");
+    expect(messageOf({ avg: null })).toBe('Missing value for "avg" (Float)');
+    expect(messageOf({ place: null })).toBe('Missing value for "place" (ConstantTestNamedPlace)');
+    expect(messageOf({ rates: undefined })).toBe('Missing value for "rates" (Map)');
+    class Unregistered {}
+    for (const run of [serializeValue, deserializeValue])
+      expect(() => run(Unregistered as never, 1)).toThrow(/function for Unregistered$/);
   });
 
   test("answers a model's primitive fields as serialize answers a lone primitive", () => {
@@ -532,8 +558,7 @@ describe("serialize, deserialize, purify, and immerify", () => {
       payload: { x: 1 },
       count: 2,
     } as never);
-    expect(() => serializeFields({ name: null, payload: 1, count: 2 })).toThrow("Invalid Value (Nullable)");
-    expect(() => serializeFields({ name: null, payload: 1, count: 2 })).toThrow("in name");
+    expect(() => serializeFields({ name: null, payload: 1, count: 2 })).toThrow('Missing value for "name"');
     expect(() => serializeFields({ name: "a", payload: null, count: 2 })).toThrow("Required Any value");
     expect(() => serialize(Any, 0, null, "object", {})).toThrow("Required Any value");
     expect(() => serializeFields({ name: "a", payload: 1, count: 1.5 })).toThrow("Invalid Int value: 1.5");
