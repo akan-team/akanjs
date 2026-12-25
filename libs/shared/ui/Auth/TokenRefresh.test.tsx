@@ -55,8 +55,8 @@ beforeAll(async () => {
     setAuth: ({ jwt }: { jwt?: string | null }) => {
       session.token = jwt || undefined;
     },
-    resetAuth: () => {
-      seen.resets += 1;
+    resetAuth: ({ sessionEnded }: { sessionEnded?: boolean } = {}) => {
+      if (sessionEnded) seen.resets += 1;
     },
     router: {
       refresh: () => {
@@ -73,13 +73,13 @@ beforeAll(async () => {
     },
   }));
   Object.assign(globalThis, page);
-  mock.module("@libs/shared/client", () => ({
-    fetch: { ws: { configure: (options: WsClientOptions) => socketOptions.push(options) } },
-  }));
   const refreshToken = await import("../../webkit/refreshToken");
   ({ SessionClock } = await import("../../webkit/sessionClock"));
   ({ refreshSession } = refreshToken);
   mock.module("@libs/shared/webkit", () => ({ ...refreshToken, SessionClock }));
+  mock.module("@libs/shared/client", () => ({
+    fetch: { ws: { configure: (options: WsClientOptions) => socketOptions.push(options) } },
+  }));
   ({ TokenRefresh } = await import("./TokenRefresh"));
 });
 
@@ -126,17 +126,6 @@ const refreshCounting = (answer: (call: number) => void = () => undefined) => {
 };
 
 describe("TokenRefresh", () => {
-  test("a socket the server closed at its token's end is given a renewed session, as long as the page shows one", async () => {
-    session.token = tokenOf(3600, { self });
-    const { calls, onRefresh } = refreshCounting();
-    await mount("user", onRefresh);
-    await socketOptions[0]?.onCredentialExpired?.();
-    expect(calls.num).toBe(1);
-    unmount();
-    await socketOptions[0]?.onCredentialExpired?.();
-    expect(calls.num).toBe(1);
-  });
-
   test("a tab whose device slept past the token's expiry refreshes within a minute of waking, with no event at all", async () => {
     session.token = tokenOf(3600, { self });
     const { calls, onRefresh } = refreshCounting(() => {
@@ -172,7 +161,7 @@ describe("TokenRefresh", () => {
     }
   });
 
-  test("a refresh that failed is tried again three seconds later, then half a minute after that", async () => {
+  test("a refresh that failed is tried again twice within the ten seconds an older server forgives, then ever later", async () => {
     session.token = tokenOf(60, { self });
     const { calls, onRefresh } = refreshCounting(() => {
       throw new Error("Failed to fetch");
@@ -180,14 +169,17 @@ describe("TokenRefresh", () => {
     await mount("user", onRefresh);
     expect(calls.num).toBe(1);
 
-    await pass(2_900);
-    expect(calls.num).toBe(1);
-    await pass(100);
-    expect(calls.num).toBe(2);
-    await pass(29_900);
-    expect(calls.num).toBe(2);
-    await pass(100);
-    expect(calls.num).toBe(3);
+    for (const [waitMs, num] of [
+      [1_900, 1],
+      [100, 2],
+      [5_900, 2],
+      [100, 3],
+      [17_900, 3],
+      [100, 4],
+    ] as const) {
+      await pass(waitMs);
+      expect(calls.num).toBe(num);
+    }
   });
 
   test("an admin refresh that failed is still retried after the user's refresh left a token naming only the user", async () => {
@@ -298,6 +290,77 @@ describe("TokenRefresh", () => {
     await pass(5 * 60 * 1000);
     expect({ calls: calls.num, cookieWrites: seen.cookieWrites }).toEqual({ calls: 1, cookieWrites });
   });
+
+  test("a socket the server closed at its token's end is given a renewed session, as long as the page shows one", async () => {
+    session.token = tokenOf(3600, { self });
+    const { calls, onRefresh } = refreshCounting();
+    await mount("user", onRefresh);
+    await socketOptions[0]?.onCredentialExpired?.();
+    expect(calls.num).toBe(1);
+    unmount();
+    await socketOptions[0]?.onCredentialExpired?.();
+    expect(calls.num).toBe(1);
+  });
+});
+
+describe("TokenRefresh across sign-ins and servers", () => {
+  test("a person who signs in on an open page is renewed before the hour ends, without leaving the page once", async () => {
+    const { calls, onRefresh } = refreshCounting(() => {
+      session.token = tokenOf(3600, { self });
+    });
+    await mount("user", onRefresh);
+    session.token = tokenOf(3600, { self });
+    page.window.dispatchEvent(new Event("akan:auth"));
+    for (let minute = 1; minute <= 57; minute++) await pass(60 * 1000);
+    expect(calls.num).toBe(0);
+    for (let minute = 58; minute <= 59; minute++) await pass(60 * 1000);
+    expect(calls.num).toBe(1);
+  });
+
+  test("signing out asks for nothing", async () => {
+    session.token = tokenOf(3600, { self });
+    const { calls, onRefresh } = refreshCounting();
+    await mount("user", onRefresh);
+    session.token = undefined;
+    page.window.dispatchEvent(new Event("akan:auth"));
+    await pass(2 * 3600 * 1000);
+    expect({ calls: calls.num, ...seen }).toMatchObject({ calls: 0, resets: 0, pageRefreshes: 0 });
+  });
+
+  test("what the last server refuses after the app switched neither signs out nor redraws the next one", async () => {
+    session.token = tokenOf(-60, { self });
+    const refusals: Array<(error: Error) => void> = [];
+    const calls = { num: 0 };
+    await mount("user", async () => {
+      calls.num += 1;
+      if (calls.num > 1) return;
+      await new Promise<void>((_, reject) => refusals.push(reject));
+    });
+    expect(calls.num).toBe(1);
+    session.token = tokenOf(60, { self });
+    page.window.dispatchEvent(new Event("akan:origin"));
+    page.window.dispatchEvent(new Event("akan:auth"));
+    await pass(1);
+    refusals[0]?.(new Error("shared.error.revokedRefreshToken"));
+    await settle();
+    expect(seen).toMatchObject({ resets: 0, pageRefreshes: 0 });
+    await pass(1);
+    expect(calls.num).toBe(2);
+  });
+
+  test("a switch right after a renewal does not leave the next server's expired token waiting out the minute", async () => {
+    session.token = tokenOf(60, { self });
+    const { calls, onRefresh } = refreshCounting(() => {
+      session.token = tokenOf(3600, { self });
+    });
+    await mount("user", onRefresh);
+    expect(calls.num).toBe(1);
+    session.token = tokenOf(-60, { self });
+    page.window.dispatchEvent(new Event("akan:origin"));
+    await pass(1);
+    await pass(1);
+    expect(calls.num).toBe(2);
+  });
 });
 
 describe("TokenRefresh of a page opened with its cookie gone", () => {
@@ -378,6 +441,14 @@ describe("TokenRefresh on a device whose clock is off", () => {
 
   test("two hours fast: the token that reads long expired is renewed once, not in a loop", async () => {
     expect(await watching(2 * 3600 * 1000, 180)).toEqual({ calledAt: [0, 58, 116, 174], refused: 0 });
+  });
+
+  test("five minutes slow: one refresh measures the clock, and no minute is spent signed out", async () => {
+    expect(await watching(-5 * 60 * 1000, 180)).toEqual({ calledAt: [0, 58, 116, 174], refused: 0 });
+  });
+
+  test("five minutes fast: each refresh comes five minutes early", async () => {
+    expect(await watching(5 * 60 * 1000, 180)).toEqual({ calledAt: [53, 106, 159], refused: 0 });
   });
 
   test("20 minutes fast: the clock is taken as it reads, so each refresh comes 20 minutes early", async () => {

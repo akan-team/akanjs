@@ -1,7 +1,7 @@
 import { AkanError } from "akanjs/base";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { DocumentStoreError } from "../../../documentStoreError";
-import type { DuplicateKey } from "../types";
+import type { DuplicateKey, LongValue } from "../types";
 
 //* Ours, for a Postgres that answers nothing: no connection can be made, and those open are as good as cut.
 const silent = "postgresSilent";
@@ -46,8 +46,18 @@ export class PostgresFailure {
   //* lock_not_available: a `lock_timeout` the connection URL sets.
   static readonly #lockTimeout = "55P03";
 
+  //* deadlock_detected.
+  static readonly #deadlock = "40P01";
+  //* query_canceled.
+  static readonly #canceled = "57014";
+
   //* unique_violation. Security: its `detail` quotes the value.
   static readonly #duplicate = "23505";
+
+  //* program_limit_exceeded, which is told of other limits too: a row over a third of a page names its index as the
+  //* constraint, and one over a whole page is refused as it is formed, before the index is known.
+  static readonly #limit = "54000";
+  static readonly #formed = "index_form_tuple";
 
   //* character_not_in_repertoire and untranslatable_character: a NUL bound as text, or written `\u0000` in jsonb.
   static readonly #unstorableText = new Set(["22021", "22P05"]);
@@ -93,6 +103,15 @@ export class PostgresFailure {
     return new DatabaseUnavailableError("databaseUnwritable", text, { cause, seconds: 5 });
   }
 
+  /** Postgres ended the statement as one of several that waited for each other. */
+  static isDeadlock(error: unknown) {
+    return PostgresFailure.#codeOf(error) === PostgresFailure.#deadlock;
+  }
+
+  static isCanceled(error: unknown) {
+    return PostgresFailure.#codeOf(error) === PostgresFailure.#canceled;
+  }
+
   /** It came from Postgres, not from the way there. */
   static isAnswer(error: unknown) {
     return (error as { name?: unknown } | null)?.name === "PostgresError";
@@ -135,6 +154,14 @@ export class PostgresFailure {
     const { table_name: table, constraint_name: index } = error as { table_name?: string; constraint_name?: string };
     //* The constraint a `PRIMARY KEY` column makes, however much of the table's name was cut.
     return index?.endsWith("_pkey") ? { table, columns: ["id"] } : { table, index };
+  }
+
+  /** What an index could not take for its length, or `null` for any other error. */
+  static longValueOf(error: unknown): LongValue | null {
+    if (PostgresFailure.#codeOf(error) !== PostgresFailure.#limit) return null;
+    const { table_name, constraint_name, routine } = error as Partial<Record<string, string>>;
+    if (constraint_name) return { table: table_name, index: constraint_name };
+    return routine?.startsWith(PostgresFailure.#formed) ? {} : null;
   }
 
   static #codeOf(error: unknown) {

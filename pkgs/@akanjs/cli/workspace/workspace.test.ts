@@ -604,7 +604,7 @@ describe("WorkspaceRunner", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "has the devcontainer and the README install the CLI at the akanjs version package.json holds then",
+    "has the devcontainer install the CLI at the akanjs version package.json holds then, and the README any release",
     async () => {
       const runner = new WorkspaceRunner();
       stubNpmLatest();
@@ -634,7 +634,8 @@ describe("WorkspaceRunner", () => {
           .find((line) => line.includes("@akanjs/cli")) ?? "";
 
       expect(await installedBy(devcontainer.onCreateCommand)).toBe("@akanjs/cli@2.0.0-beta.0");
-      expect(await installedBy(readmeInstall)).toBe("@akanjs/cli@2.0.0-beta.0");
+      //? Pinned, it would serve this workspace alone: a global CLI of any release runs the one package.json lists.
+      expect(readmeInstall).toBe("bun install -g @akanjs/cli");
       const packageJson = (await Bun.file(`${workspaceRoot}/package.json`).json()) as PackageJson;
       await writeJson(`${workspaceRoot}/package.json`, {
         ...packageJson,
@@ -652,7 +653,6 @@ describe("WorkspaceRunner", () => {
         const { expected, ...fields } = edited;
         await writeJson(`${workspaceRoot}/package.json`, { ...packageJson, devDependencies: undefined, ...fields });
         expect(await installedBy(devcontainer.onCreateCommand)).toBe(expected);
-        expect(await installedBy(readmeInstall)).toBe(expected);
       }
     },
   );

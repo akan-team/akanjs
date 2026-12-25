@@ -2,7 +2,5 @@
 "akanjs": patch
 ---
 
-In `libs/shared`, a password typed into a sign-up draft no longer survives when a provider sign-in takes the draft over.
-Someone could open a draft, type a password, have another person finish it with Google or GitHub in the same browser, and
-then sign in to that person's account with the password. The draft now loses the password together with the proof that it
-had one.
+In `libs/shared`, a provider sign-in that takes over a sign-up draft clears a password typed into it before. An app
+has nothing to do.

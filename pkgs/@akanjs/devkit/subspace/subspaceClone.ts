@@ -384,8 +384,14 @@ export class SubspaceClone {
       candidates.map(async (file) => await FileSys.entryExists(path.join(this.#clonePath, file))),
     );
     const files = candidates.filter((_, index) => present[index]);
-    return await LibSource.hashFiles(files, `libs/${lib}/package.json`, (file) =>
-      FileSys.readText(path.join(this.#clonePath, file)),
+    const read = (file: string) => FileSys.readText(path.join(this.#clonePath, file));
+    //? The form its stamps are in: with another, the next push would rewrite the manifest of every library.
+    return await LibSource.hashFiles(
+      files,
+      `libs/${lib}/package.json`,
+      read,
+      LibSource.asCommitted,
+      LibSource.unstamped,
     );
   }
 }

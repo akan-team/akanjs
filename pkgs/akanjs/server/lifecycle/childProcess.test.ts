@@ -40,6 +40,17 @@ describe("ChildProcess", () => {
     }
   });
 
+  test("hands a child what this server was told about reports of a crashed Bun", () => {
+    const before = process.env.BUN_ENABLE_CRASH_REPORTING;
+    process.env.BUN_ENABLE_CRASH_REPORTING = "0";
+    try {
+      expect(ChildProcess.env().BUN_ENABLE_CRASH_REPORTING).toBe("0");
+    } finally {
+      if (before === undefined) delete process.env.BUN_ENABLE_CRASH_REPORTING;
+      else process.env.BUN_ENABLE_CRASH_REPORTING = before;
+    }
+  });
+
   test("relays whole lines, a line split across chunks and a last line without a newline, skipping blank ones", async () => {
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({

@@ -15,6 +15,7 @@ export interface ChunkImport {
 export class BundledChunk {
   static readonly #importStatement = /\bimport\s*(?:\{([^{}]*)\}\s*from\s*)?"([^"\n]+)"\s*;?/g;
   static readonly #importOutside = /\bimport\b[\w$*\s,]*(?:\{[^{}]*\}\s*)?from\s*"[^"\n]+"/g;
+  static readonly #outsideName = /(?<![\w$.])import\b(?:[\w$*\s,]*(?:\{[^{}]*\}\s*)?from)?\s*"([^".\/\n][^"\n]*)"/g;
   static readonly #exportStatement = /\bexport\s*\{([^{}]*)\}\s*;?\s*$/;
   //? Bun registers here, for `import()`, the files each lazy chunk imports, so they are asked for together.
   static readonly #preloadTable =
@@ -25,6 +26,7 @@ export class BundledChunk {
   readonly exports: ChunkBinding[];
   readonly preloadTable: string | null;
   #ownCode?: string;
+  #outside?: string[];
 
   private constructor(imports: ChunkImport[], code: string, exports: ChunkBinding[], preloadTable: string | null) {
     this.imports = imports;
@@ -52,6 +54,14 @@ export class BundledChunk {
       BundledChunk.#bindings(exported?.[1] ?? "", "export"),
       table?.[1] ?? null,
     );
+  }
+
+  /** The names it imports that the bundle left as they were: files of another bundle. */
+  get outside(): readonly string[] {
+    this.#outside ??= [
+      ...new Set([...this.code.matchAll(BundledChunk.#outsideName)].flatMap(([, name]) => name ?? [])),
+    ].sort();
+    return this.#outside;
   }
 
   /** Whether the code may name the variable: a property or a string of that name only keeps an import too many. */
