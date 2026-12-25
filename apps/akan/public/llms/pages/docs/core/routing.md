@@ -135,6 +135,8 @@ export default page()
 
 Heads merge from the root down: a deeper .head() replaces the <title>, a meta with the same name or property, and a canonical, manifest or icon link, and keeps everything else. A canonical link and og:url each name one URL, so a page carries them only from its own .head(), never from a layout's. A level that writes og:image or twitter:image drops the og:image:* or twitter:image:* tags it inherits, and a viewport themeColor gives way to a theme-color meta a .head() writes. Only .head() merges: a <title> or <meta> written inside a component renders as it is, beside the merged ones, so a second <title> can reach the document. Give <title> one string child, a template literal when it includes a value, and skip the hreflang alternates since Akan adds one per locale. A page() chain must be the module's only export, and the names in .param(), .prompt() and .app() are string literals.
 
+With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows no description or picture; the root layout's .head() gives them to every page. A path in og:image, og:url or twitter:image goes out as a full address. A page that exists in some locales only names them itself, with hreflang links in its own .head().
+
 ### Chain Stages
 
 There are eighteen stages, and the three chains share most of them. page() adds .prompt() and .app(); layout() adds .notFound() and .error(); rootLayout() is a layout that also carries the app-wide stages. The three columns mark which builder each stage is legal on.
@@ -375,20 +377,24 @@ Every page renders on the server, and a crawler — a search engine, an AI crawl
 
 Path
 
-- /robots.txt: Opens public pages to every crawler, AI crawlers included, and closes the API and admin paths.
+- /robots.txt: Opens public pages to every crawler, AI ones included, closes the API and admin pages, and names the sitemap.
 
-- /sitemap.xml: Lists every static page once per locale; a page with a [param] segment is left out.
+- /sitemap.xml: Lists every static page a signed-out visitor can open, once per locale, except noindex and closed ones.
 
 **/robots.txt**
 
 ```yaml
 User-agent: *
 Allow: /
-Disallow: /api
-Disallow: /_akan
-Disallow: /admin
-Disallow: /manager
-Disallow: /private
+Allow: /_akan/client/
+# … styles, fonts and images the same way
+Disallow: /api/
+Disallow: /_akan/
+Disallow: /en/admin$
+Disallow: /en/admin/
+# … /manager and /private, and every locale, the same way
+
+Sitemap: https://example.com/sitemap.xml
 ```
 
 To change either file, put your own `robots.txt` or `sitemap.xml` in `public/`, and it is served instead. A sitemap that has to list `[param]` pages can come from an endpoint, as in Serving a fixed path.
