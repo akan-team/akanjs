@@ -8,63 +8,42 @@ interface LateTextsFile {
   default: [url: string, groups: string[]][] | string;
 }
 
+//? A request that never ends must not keep the part away: it is drawn then, and a key it shows loads its own file.
+export const waitMs = 10_000;
+const opened = new Set<string>();
+
 //* The texts of a part a page opens by `import()`: the build leaves them off the page's own files, and that `import()`
 //* gives the part once they are in, so it is never drawn with its keys for texts.
-export class LateTexts {
-  //? A request that never ends must not keep the part away: it is drawn then, and a key it shows loads its own file.
-  static readonly waitMs = 10_000;
-  static readonly #opened = new Set<string>();
-  //? By the snapshot the texts were merged onto: another locale's, or another build's, holds none of them yet.
-  static readonly #loads = new WeakMap<object, Map<string, Promise<void>>>();
+export const install = (onLoaded: () => void): void => {
+  (globalThis as Record<string, unknown>)[lateTextsGlobal] ??= async (part: string) => {
+    opened.add(part);
+    const { activeLocale, tableByLang } = TranslatorState.get();
+    await load(activeLocale ? [activeLocale] : tableByLang.keys(), [part]);
+    onLoaded();
+  };
+};
 
-  static install(onLoaded: () => void): void {
-    (globalThis as Record<string, unknown>)[lateTextsGlobal] ??= async (part: string) => {
-      LateTexts.#opened.add(part);
-      const { activeLocale = "", tableByLang } = TranslatorState.get();
-      const langs = tableByLang.has(activeLocale) ? [activeLocale] : [...tableByLang.keys()];
-      const loads = langs.flatMap((lang) => LateTexts.#load(lang, part) ?? []);
-      if (!loads.length) return;
-      await LateTexts.#within(loads);
-      onLoaded();
-    };
-  }
+/** The texts a navigation's response names, with those of the parts already open where its locale lacks them. */
+export const loadPage = async (urls: string | null): Promise<void> => {
+  await DictionaryAsset.load(urls);
+  const [url] = urls?.split(",") ?? [];
+  if (url && opened.size) await load([(await importDictionaryModule(url)).lang], opened);
+};
 
-  /** After a navigation's texts: a locale or a build new to the page needs those of the parts already open too. */
-  static async renew(urls: string | null | undefined): Promise<void> {
-    const [url] = (urls ?? "").split(",");
-    if (!url || !LateTexts.#opened.size) return;
-    const { lang } = await importDictionaryModule(url);
-    await LateTexts.#within([...LateTexts.#opened].flatMap((part) => LateTexts.#load(lang, part) ?? []));
-  }
+//? What does not come is not told here: a key the part shows without its text asks for its file, and that is reported.
+const load = async (langs: Iterable<string>, parts: Iterable<string>): Promise<void> => {
+  const loads = [...langs].flatMap((lang) => [...parts].map((part) => read(lang, part)));
+  await Promise.race([Promise.allSettled(loads), new Promise((resolve) => setTimeout(resolve, waitMs))]);
+};
 
-  static #load(lang: string, part: string): Promise<void> | null {
-    const { replacedByLang, tableByLang } = TranslatorState.get();
-    const table = tableByLang.get(lang);
-    const snapshot = replacedByLang.get(lang);
-    if (!table || !snapshot || DictionaryAsset.holdsEveryGroup(lang)) return null;
-    const loads = LateTexts.#loads.get(snapshot) ?? new Map<string, Promise<void>>();
-    LateTexts.#loads.set(snapshot, loads);
-    const known = loads.get(part);
-    if (known) return known;
-    //? Not told here: a key the part shows without its text asks for its file again, and that failure is reported.
-    const loading = LateTexts.#read(lang, table, part).catch(() => void loads.delete(part));
-    loads.set(part, loading);
-    return loading;
-  }
-
-  static async #read(lang: string, table: string, part: string): Promise<void> {
-    const { default: files } = await importDictionaryModule<LateTextsFile>(lateTextsUrlOf(table, part));
-    if (typeof files === "string") return await DictionaryAsset.load(files);
-    const lacking = files.filter(([, groups]) => groups.some((group) => !DictionaryAsset.holdsGroup(lang, group)));
-    await Promise.all(lacking.map(([url]) => DictionaryAsset.add(url)));
-  }
-
-  static async #within(loads: readonly Promise<void>[]): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const over = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, LateTexts.waitMs);
-    });
-    await Promise.race([Promise.all(loads), over]);
-    clearTimeout(timer);
-  }
-}
+const read = async (lang: string, part: string): Promise<unknown> => {
+  const table = TranslatorState.get().tableByLang.get(lang);
+  if (!table || DictionaryAsset.holdsEveryGroup(lang)) return;
+  const { default: files } = await importDictionaryModule<LateTextsFile>(lateTextsUrlOf(table, part));
+  if (typeof files === "string") return await DictionaryAsset.load(files);
+  return await Promise.all(
+    files.map(
+      ([url, groups]) => groups.every((group) => DictionaryAsset.holdsGroup(lang, group)) || DictionaryAsset.add(url),
+    ),
+  );
+};

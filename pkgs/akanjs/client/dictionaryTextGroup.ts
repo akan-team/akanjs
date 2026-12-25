@@ -16,5 +16,4 @@ export const dictionaryTextGroupOf = (key: string): string => {
 export const lateTextsGlobal = "__AKAN_LATE_TEXTS__";
 
 /** Beside a build's group table: the text files of one part opened by `import()`, with the groups it needs of each. */
-export const lateTextsUrlOf = (tableUrl: string, part: string): string =>
-  tableUrl.replace("-groups-", "-late-").replace(/\.js$/, `-${part}.js`);
+export const lateTextsUrlOf = (tableUrl: string, part: string): string => tableUrl.replace(".js", `-${part}.js`);

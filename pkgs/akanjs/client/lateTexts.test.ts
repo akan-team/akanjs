@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DictionaryAsset } from "./dictionaryAsset";
 import { lateTextsGlobal, lateTextsUrlOf } from "./dictionaryTextGroup";
-import { LateTexts } from "./lateTexts";
+import * as LateTexts from "./lateTexts";
 import { Translator } from "./translator";
 import { TranslatorState } from "./translatorState";
 
@@ -93,9 +93,7 @@ describe("LateTexts", () => {
       ["lc", "2"],
     ] as const) {
       const urlOf = writeBuild(lang, build, files);
-      await DictionaryAsset.load(urlOf("base"));
-      expect(DictionaryAsset.holdsGroup(lang, "user")).toBe(false);
-      await LateTexts.renew(urlOf("base"));
+      await LateTexts.loadPage(urlOf("base"));
       expect(shown(lang, "user.title")).toBe(`user ${lang} ${build}`);
     }
   });
@@ -106,9 +104,12 @@ describe("LateTexts", () => {
     await DictionaryAsset.load(urlOf("base"));
     await open("unknownPart");
     await DictionaryAsset.load(urlOf("whole"));
-    onLoaded.mockClear();
+    const asked = [spyOn(DictionaryAsset, "load"), spyOn(DictionaryAsset, "add")];
     await open("otherPart");
-    expect(onLoaded).not.toHaveBeenCalled();
+    for (const ask of asked) {
+      expect(ask).not.toHaveBeenCalled();
+      ask.mockRestore();
+    }
   });
 
   test("a text file that does not come lets the part through, and the next page asks for it again", async () => {
@@ -120,7 +121,7 @@ describe("LateTexts", () => {
 
     fs.copyFileSync(urlOf("memo"), urlOf("missing"));
     const added = spyOn(DictionaryAsset, "add");
-    await LateTexts.renew(urlOf("base"));
+    await LateTexts.loadPage(urlOf("base"));
     expect(added.mock.calls.map(([url]) => url)).toContain(urlOf("missing"));
     added.mockRestore();
   });

@@ -67,7 +67,7 @@ export default { memo: { signal: { createMemo: { desc: { t: "Creates a memo" } }
         .readFileSync(base, "utf8")
         .replace("export const groups", `export const parts = ${JSON.stringify({ api })};\nexport const groups`),
     );
-    await DictionaryAsset.load([base, api]);
+    await DictionaryAsset.load(`${base},${api}`);
 
     expect(Translator.translateByLocale("yh", "memo.signal.createMemo.desc")).toBe("Creates a memo");
     const ready = Translator.ready("yh", "memo.modelName");

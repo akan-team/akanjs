@@ -2,45 +2,27 @@ import { type DictionaryModule, importDictionaryModule } from "./dictionaryModul
 import { DictionaryPart } from "./dictionaryPart";
 import { TranslatorState } from "./translatorState";
 
-interface DictionaryAssetState {
-  loads: Map<string, Promise<DictionaryModule>>;
-  appliedSeqByLang: Map<string, number>;
-  seq: number;
-  //? The snapshots a page file replaced its locale with, which hold every group: a route's file adds nothing to one.
-  wholes: WeakSet<object>;
-  //? Keyed by the locale's snapshot, as `wholes` is: read from the files merged, since a part file (the API descriptions) puts `signal` under modules whose texts it does not hold.
-  groupsBySnapshot: WeakMap<object, Set<string>>;
-  later: Set<string>;
-}
+//? What a page file's snapshot is marked with: it holds every group, and a route's file adds nothing to it.
+const everyGroup = "*";
+//? By the locale's snapshot: read from the files merged, since a part file (the API descriptions) puts `signal` under
+//? modules whose texts it does not hold.
+const groupsBySnapshot = new WeakMap<object, Set<string>>();
+const appliedSeqByLang = new Map<string, number>();
+const laterUrls = new Set<string>();
+let loadSeq = 0;
 
-const dictionaryAssetStateKey = "__AKAN_DICTIONARY_ASSET__";
-
-//? On `globalThis`, as `TranslatorState` is: the RSC client entry and a page's `akanjs/client` may each bundle a copy.
+//? Its state is this module's: only the entry of a page or of a CSR bundle holds a copy.
 export class DictionaryAsset {
-  static #state(): DictionaryAssetState {
-    const globalScope = globalThis as typeof globalThis & { [dictionaryAssetStateKey]?: DictionaryAssetState };
-    globalScope[dictionaryAssetStateKey] ??= {
-      loads: new Map(),
-      appliedSeqByLang: new Map(),
-      seq: 0,
-      wholes: new WeakSet(),
-      groupsBySnapshot: new WeakMap(),
-      later: new Set(),
-    };
-    return globalScope[dictionaryAssetStateKey];
-  }
-
   //? One page file, or a route's files, comma-separated as the document and the RSC response name them.
-  static async load(urls: string | readonly string[] | null | undefined): Promise<void> {
-    const list = (typeof urls === "string" ? urls.split(",") : (urls ?? [])).filter(Boolean);
-    if (!list.length) return;
-    const state = DictionaryAsset.#state();
-    const seq = ++state.seq;
+  static async load(urls: string | null | undefined): Promise<void> {
+    if (!urls) return;
+    const seq = ++loadSeq;
     TranslatorState.get().loadSeq = seq;
-    const loaded = await Promise.allSettled(list.map((url) => DictionaryAsset.#loading(url)));
-    loaded.forEach((result, idx) => {
-      const url = list[idx];
-      if (result.status === "fulfilled" && url) DictionaryAsset.#apply(url, result.value, seq);
+    const list = urls.split(",");
+    const loaded = await Promise.allSettled(list.map((url) => importDictionaryModule(url)));
+    list.forEach((url, idx) => {
+      const result = loaded[idx];
+      if (result?.status === "fulfilled") DictionaryAsset.#apply(url, result.value, seq);
     });
     const failed = loaded.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
@@ -48,29 +30,26 @@ export class DictionaryAsset {
 
   //? A route file asked for by a key the build did not count: merged only onto the build its locale already holds.
   static async add(url: string): Promise<boolean> {
-    const dictionaryModule = await DictionaryAsset.#loading(url);
+    const dictionaryModule = await importDictionaryModule(url);
     return DictionaryAsset.#apply(url, dictionaryModule, null);
   }
 
   static takeLater(): string[] {
-    const { later } = DictionaryAsset.#state();
-    const urls = [...later];
-    later.clear();
+    const urls = [...laterUrls];
+    laterUrls.clear();
     return urls;
   }
 
   static holdsEveryGroup(lang: string): boolean {
-    const replaced = TranslatorState.get().replacedByLang.get(lang);
-    return !!replaced && DictionaryAsset.#state().wholes.has(replaced);
+    return DictionaryAsset.holdsGroup(lang, everyGroup);
   }
 
   static holdsGroup(lang: string, group: string): boolean {
     const replaced = TranslatorState.get().replacedByLang.get(lang);
-    return !!replaced && !!DictionaryAsset.#state().groupsBySnapshot.get(replaced)?.has(group);
+    return !!replaced && !!groupsBySnapshot.get(replaced)?.has(group);
   }
 
   static #markGroups(snapshot: object, groups: readonly string[]) {
-    const { groupsBySnapshot } = DictionaryAsset.#state();
     const marked = groupsBySnapshot.get(snapshot) ?? new Set<string>();
     for (const group of groups) marked.add(group);
     groupsBySnapshot.set(snapshot, marked);
@@ -83,24 +62,23 @@ export class DictionaryAsset {
     { lang, default: dictionary, parts, table, groups, later = [], part }: DictionaryModule,
     seq: number | null,
   ) {
-    const state = DictionaryAsset.#state();
     const translator = TranslatorState.get();
     const replaced = translator.replacedByLang.get(lang);
     if (part)
       return (
         !!replaced && DictionaryPart.urlOf(lang, part) === url && DictionaryPart.merge(lang, url, dictionary, replaced)
       );
-    for (const file of later) state.later.add(file);
+    for (const file of later) laterUrls.add(file);
     const sameBuild = !!table && !!replaced && translator.tableByLang.get(lang) === table;
     if (groups && sameBuild) {
-      if (!state.wholes.has(replaced) && DictionaryPart.merge(lang, url, dictionary, replaced))
+      if (!DictionaryAsset.holdsEveryGroup(lang) && DictionaryPart.merge(lang, url, dictionary, replaced))
         DictionaryAsset.#markGroups(replaced, groups);
       return true;
     }
-    if (seq === null || (state.appliedSeqByLang.get(lang) ?? 0) > seq) return false;
-    state.appliedSeqByLang.set(lang, seq);
+    if (seq === null || (appliedSeqByLang.get(lang) ?? 0) > seq) return false;
+    appliedSeqByLang.set(lang, seq);
     if (!groups) {
-      state.wholes.add(dictionary);
+      DictionaryAsset.#markGroups(dictionary, [everyGroup]);
       TranslatorState.replace(lang, dictionary, parts, table);
       return true;
     }
@@ -109,17 +87,5 @@ export class DictionaryAsset {
     const merged = DictionaryPart.merge(lang, url, dictionary, base);
     if (merged) DictionaryAsset.#markGroups(base, groups);
     return merged;
-  }
-
-  static #loading(url: string): Promise<DictionaryModule> {
-    const { loads } = DictionaryAsset.#state();
-    const known = loads.get(url);
-    if (known) return known;
-    const loading = importDictionaryModule(url).catch((error: unknown) => {
-      loads.delete(url);
-      throw error;
-    });
-    loads.set(url, loading);
-    return loading;
   }
 }
