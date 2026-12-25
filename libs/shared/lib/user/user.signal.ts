@@ -85,9 +85,13 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     }),
   signoutUser: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
     .body("pushDeviceId", String, { nullable: true })
+    .body("refreshToken", String, { nullable: true })
     .with(Account)
-    .exec(async function (pushDeviceId, account) {
-      return makeSignoutResponse(await this.userService.signoutUser(account, pushDeviceId)) as never;
+    .with(Req)
+    .exec(async function (pushDeviceId, refreshToken, account, request) {
+      const held = refreshToken ?? readRefreshTokenCookie(request, "user") ?? null;
+      const leaving = await this.userService.signingOut(account, held);
+      return makeSignoutResponse(await this.userService.signoutUser(leaving, pushDeviceId)) as never;
     }),
   activateUser: mutation(cnst.util.AccessToken, { guards: [SignupHolder], mcp: false })
     .param("userId", ID)
@@ -141,13 +145,14 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     .exec(async function (leaveInfo, self) {
       return await this.userService.setLeaveInfo(self.id, leaveInfo);
     }),
-  leaveSelf: mutation(cnst.User, { guards: [User, Person] })
+  //? A leave preparer may reach outside the database, which runs past the client's default 30s.
+  leaveSelf: mutation(cnst.User, { guards: [User, Person], timeout: 10 * 60_000 })
     .body("leaveInfo", cnst.LeaveInfo, { nullable: true })
     .with(Self)
     .exec(async function (leaveInfo, self) {
       return await this.userService.leave(self.id, leaveInfo);
     }),
-  leaveAndSignoutSelf: mutation(cnst.util.AccessToken, { guards: [User, Person], mcp: false })
+  leaveAndSignoutSelf: mutation(cnst.util.AccessToken, { guards: [User, Person], mcp: false, timeout: 10 * 60_000 })
     .body("leaveInfo", cnst.LeaveInfo, { nullable: true })
     .body("pushDeviceId", String, { nullable: true })
     .with(Self)
@@ -203,8 +208,10 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     .body("password", String)
     .body("prevPassword", String)
     .with(Self)
-    .exec(async function (password, prevPassword, self) {
-      await this.signService.changePassword(self.id, password, prevPassword);
+    .with(Account)
+    .exec(async function (password, prevPassword, self, account) {
+      const keptSessionIds = await this.userService.sessionIdsHereOf(account);
+      await this.signService.changePassword(self.id, password, prevPassword, keptSessionIds);
       return true;
     }),
   requestPhoneCodeForSetPassword: mutation(Boolean, {
@@ -230,8 +237,10 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     .body("password", String)
     .body("signToken", String)
     .with(Self)
-    .exec(async function (password, signToken, self) {
-      await this.signService.setPasswordWithSignToken(self.id, password, signToken);
+    .with(Account)
+    .exec(async function (password, signToken, self, account) {
+      const keptSessionIds = await this.userService.sessionIdsHereOf(account);
+      await this.signService.setPasswordWithSignToken(self.id, password, signToken, keptSessionIds);
       return true;
     }),
   resetPassword: mutation(Boolean, { guards: [Public], mcp: false, rateLimit: { calls: 20 } })

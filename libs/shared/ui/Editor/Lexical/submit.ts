@@ -1,8 +1,9 @@
 "use client";
-import { createElement } from "react";
-
+import { LazyEditorPlugin } from "./lazyEditorPlugin";
 import type { EditorPlugin } from "./plugin";
-import { SubmitPlugin, type SubmitPluginProps } from "./plugins/SubmitPlugin";
+import type { SubmitPluginProps } from "./plugins/SubmitPlugin";
+
+const submit = new LazyEditorPlugin(() => import("./plugins/SubmitPlugin").then(({ SubmitPlugin }) => SubmitPlugin));
 
 /**
  * Turns "⌘↩ sends this field" — or, with `submitKey: "enter"`, "↩ sends it" — into an editor `plugins` entry.
@@ -12,6 +13,7 @@ import { SubmitPlugin, type SubmitPluginProps } from "./plugins/SubmitPlugin";
  *
  * `"use client"` is load-bearing here for the same reason as `focus.ts` — see the note there.
  */
-export const submitEditorPlugin = ({ onSubmit, onReady, submitKey }: SubmitPluginProps): EditorPlugin => ({
-  render: () => createElement(SubmitPlugin, { onSubmit, onReady, submitKey }),
-});
+export const submitEditorPlugin = ({ onSubmit, onReady, submitKey }: SubmitPluginProps): EditorPlugin => {
+  void submit.preload();
+  return { render: () => submit.render({ onSubmit, onReady, submitKey }) };
+};

@@ -28,8 +28,8 @@ interface TableElement {
  * instead: `<th>` is Lexical's header-row state and `data-header` names the other two.
  */
 export class RichMarkdownTable {
-  //? Security: short rows are filled up to the header's width, and half a megabyte of `|` asks for ten billion cells.
-  static readonly #maxFilledCells = 100_000;
+  // Security: short rows are filled up to the header's width, and half a megabyte of `|` asks for ten billion cells.
+  static readonly paddedCellMaxNum = 100_000;
   static readonly #row = /^\s*\|.*\|\s*$/;
   static readonly #htmlStart = /^\s*<table(?:\s[^>]*)?>\s*$/i;
   static readonly #htmlEnd = /^\s*<\/table>\s*$/i;
@@ -59,11 +59,11 @@ export class RichMarkdownTable {
       next += 1;
     }
     const columns = rows[0].length;
-    const isFilled = columns * rows.length <= RichMarkdownTable.#maxFilledCells;
+    const isPadded = columns * rows.length <= RichMarkdownTable.paddedCellMaxNum;
     const tableRows = rows.map((cells, rowIdx) =>
       RichNode.block(
         "tablerow",
-        Array.from({ length: isFilled ? columns : Math.min(columns, cells.length) }, (_, column) =>
+        Array.from({ length: isPadded ? columns : Math.min(columns, cells.length) }, (_, column) =>
           RichMarkdownTable.#cell([RichMarkdownTable.#paragraph(cells[column] ?? "", {})], {
             headerState: rowIdx === 0 ? 1 : 0,
           }),

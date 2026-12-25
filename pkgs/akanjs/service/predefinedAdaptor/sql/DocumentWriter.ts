@@ -225,14 +225,15 @@ export class DocumentWriter {
     const prepared = this.#codec.prepareDocument({ ...data, id, updatedAt }, originalData);
     this.#assertImmutableUnchanged(prepared, originalData, data);
     const doc = this.#store.hydrate(prepared, originalData);
-    if (unset.length) UnsetFields.hold(doc, Object.fromEntries(unset.map((field) => [field, prepared[field]])));
+    const refused = DocumentWriter.#refusedDefaults(data, prepared);
+    DocumentWriter.#holdUnset(doc, originalData, new Set([...unset, ...refused]));
     // `update()` re-read the row rather than trusting the caller's document, so this is the stored pre-state.
     const previous = originalData;
     if (runSaveHooks) await this.#runHooks("save", crudType, doc, "pre", previous);
     await this.#runHooks(crudType, crudType, doc, "pre", previous);
     //? Stored, a stand-in would pass for a value: a migration that fills the field in where it is empty skips the row,
-    //? and one that moves the field moves that instead.
-    const left = new Set(UnsetFields.of(doc));
+    //? and one that moves the field moves that instead. One its own field refuses would refuse the next save as well.
+    const left = new Set([...UnsetFields.of(doc), ...refused.filter((field) => doc[field] === originalData[field])]);
     const row = this.#rowOf(doc, originalData);
     const read = (originalData as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
     const stored = await this.#writeChanges(
@@ -250,11 +251,20 @@ export class DocumentWriter {
     return this.#rows.withStoredRow(doc, stored);
   }
 
+  static #holdUnset(doc: DocumentRecord, read: DocumentRecord, fields: ReadonlySet<string>) {
+    UnsetFields.hold(doc, fields.size ? Object.fromEntries([...fields].map((key) => [key, read[key]])) : undefined);
+  }
+
+  /** The fields read as a default they do not take themselves, such as `""` for an enum, which `prepared` holds as null. */
+  static #refusedDefaults(data: DocumentRecord, prepared: DocumentRecord) {
+    return Object.keys(prepared).filter((field) => prepared[field] === null && data[field] != null);
+  }
+
   /**
    * Merges only the fields that changed into the stored `_doc`, so a concurrent write to another field survives. A key
    * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by,
-   * except the stand-in of a field in `left`. Answers the row as it is then stored; one removed since the read is no longer there to
-   * write.
+   * except the stand-in of a field in `left`: the row goes on without a value there.
+   * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
   async #writeChanges(
     id: string,

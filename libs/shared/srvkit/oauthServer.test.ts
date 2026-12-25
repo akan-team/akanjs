@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { resolveOAuthOptions } from "./oauthServer";
+import { oauthResourceResolver, resolveOAuthOptions } from "./oauthServer";
 
 type Options = Parameters<typeof resolveOAuthOptions>[0];
 
@@ -36,5 +36,32 @@ describe("resolveOAuthOptions", () => {
     delete process.env.AKAN_PUBLIC_BASE_PATHS;
     expect(resolve("/office/oauth/consent").consentRoute).toBe("/office/oauth/consent");
     expect(resolve("/oauth/consent").consentRoute).toBe("/oauth/consent");
+  });
+});
+
+describe("oauthResourceResolver", () => {
+  const ofHost = (resolveIssuer?: (req: Request) => string | null) =>
+    oauthResourceResolver(
+      resolveOAuthOptions({
+        oauth: { issuer: "https://example.com", resource: "https://example.com/tools/mcp", resolveIssuer },
+      } as unknown as Options),
+    );
+
+  test("names the /mcp and the sign-in of the host the app looked up", async () => {
+    const resolver = ofHost((req) => (req.url.includes("acme") ? "https://acme.example.com/" : null));
+    expect(await resolver?.(new Request("https://acme.example.com/mcp"))).toEqual({
+      resource: "https://acme.example.com/mcp",
+      authorizationServers: ["https://acme.example.com"],
+    });
+    expect(await resolver?.(new Request("https://unknown.example.com/mcp"))).toBeNull();
+  });
+
+  test("keeps the configured resource on the issuer's own host", async () => {
+    const resolver = ofHost(() => "https://example.com");
+    expect((await resolver?.(new Request("https://example.com/mcp")))?.resource).toBe("https://example.com/tools/mcp");
+  });
+
+  test("leaves a server with one host to its fixed resource", () => {
+    expect(ofHost()).toBeUndefined();
   });
 });

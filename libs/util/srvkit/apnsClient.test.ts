@@ -106,6 +106,40 @@ describe("ApnsClient", () => {
     });
   });
 
+  test("includes subtitle, conversationTitle, and sender profile for communication notifications", () => {
+    expect(
+      ApnsClient.payloadOf({
+        title: "마케팅",
+        subtitle: "ann",
+        body: "@도우미",
+        url: "/channel/c1",
+        tag: "channel:c1",
+        conversationTitle: "마케팅",
+        sender: {
+          id: "user:u1",
+          name: "ann",
+          avatarUrl: "https://koyo.example/notice-avatar/initial/62.png?t=1",
+          kind: "user",
+        },
+      }),
+    ).toEqual({
+      aps: {
+        alert: { title: "마케팅", subtitle: "ann", body: "@도우미" },
+        sound: "default",
+        "mutable-content": 1,
+        "thread-id": "channel:c1",
+      },
+      url: "/channel/c1",
+      conversationTitle: "마케팅",
+      sender: {
+        id: "user:u1",
+        name: "ann",
+        avatarUrl: "https://koyo.example/notice-avatar/initial/62.png?t=1",
+        kind: "user",
+      },
+    });
+  });
+
   test("names the sender under the title, unless the message has a second line of its own", () => {
     const sender = { name: "Mina", avatarUrl: "https://example.com/mina.png" };
     const named = ApnsClient.payloadOf({

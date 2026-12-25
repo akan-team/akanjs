@@ -1,5 +1,5 @@
 import { safeRedirectPath } from "@libs/shared/common";
-import { saveRefreshToken } from "@libs/shared/webkit";
+import { forgetHomeSession, loadRefreshToken, saveRefreshToken, SignOutPress } from "@libs/shared/webkit";
 import { loadPushDeviceId } from "@libs/util/webkit";
 import { router, setAuth } from "akanjs/client";
 import { Logger } from "akanjs/common";
@@ -27,12 +27,19 @@ export class SharedStore extends store("shared" as const, () => ({
       if (unauthorize) router.push(unauthorize);
     }
   }
-  async logout() {
-    const { jwt } = await fetch.signoutUser(await loadPushDeviceId());
-    setAuth({ jwt });
-    await saveRefreshToken("user", null);
-    (this as unknown as RootStore).set({ me: new cnst.Admin(), self: new cnst.User() });
-    void (this as unknown as RootStore).getSelf({ jwt });
-    router.refresh();
+  async logout({ redirect }: { redirect?: string } = {}) {
+    const press = redirect ? SignOutPress.start() : null;
+    try {
+      const { jwt } = await fetch.signoutUser(await loadPushDeviceId(), await loadRefreshToken("user"));
+      setAuth({ jwt });
+      await saveRefreshToken("user", null);
+      await forgetHomeSession("user");
+      (this as unknown as RootStore).set({ me: new cnst.Admin(), self: new cnst.User() });
+      void (this as unknown as RootStore).getSelf({ jwt });
+      if (redirect) router.push(safeRedirectPath(redirect));
+      else router.refresh();
+    } finally {
+      press?.moved();
+    }
   }
 }

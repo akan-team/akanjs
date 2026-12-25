@@ -28,7 +28,7 @@ const adminRefreshTokenLegacyKey = "adminRefreshToken";
 // A plain-http local server cannot keep a Secure cookie, so only local drops it.
 const cookieAttrs = () => `Path=/; SameSite=Lax${getEnv().operationMode === "local" ? "" : "; Secure"}`;
 
-type RefreshKind = "user" | "admin";
+export type RefreshKind = "user" | "admin";
 
 const refreshTokenKeys = (kind: RefreshKind) => {
   const legacy = kind === "user" ? userRefreshTokenLegacyKey : adminRefreshTokenLegacyKey;
@@ -56,28 +56,30 @@ export const expireCookie = (key: string, httpOnly = false) =>
 export const setHttpOnlyCookie = (key: string, value: string, maxAgeSec?: number) =>
   `${key}=${encodeURIComponent(value)}; ${cookieAttrs()}; HttpOnly${maxAgeSec ? `; Max-Age=${maxAgeSec}` : ""}`;
 
-const appendSessionCookies = (headers: Headers, jwt: string) => {
-  for (const setCookie of SessionCookie.issue(jwt, { maxAge: sessionCookieMaxAgeSec }))
-    headers.append("Set-Cookie", setCookie);
-};
-
-const appendRefreshTokenCookies = (headers: Headers, kind: RefreshKind, refreshToken?: string) => {
+const refreshTokenSetCookies = (kind: RefreshKind, refreshToken: string | null) => {
   const { scoped, retired } = refreshTokenKeys(kind);
-  headers.append(
-    "Set-Cookie",
+  return [
     refreshToken ? setHttpOnlyCookie(scoped, refreshToken, sessionCookieMaxAgeSec) : expireCookie(scoped, true),
-  );
-  for (const key of retired) headers.append("Set-Cookie", expireCookie(key, true));
+    ...retired.map((key) => expireCookie(key, true)),
+  ];
 };
 
-export const renewedSessionCookies = (jwt: string, refreshTokens: { [kind in RefreshKind]?: string }) => {
-  const headers = new Headers();
-  appendSessionCookies(headers, jwt);
-  for (const kind of ["user", "admin"] as const) {
-    const refreshToken = refreshTokens[kind];
-    if (refreshToken) appendRefreshTokenCookies(headers, kind, refreshToken);
-  }
-  return headers.getSetCookie();
+export interface SessionSetCookieParts {
+  jwt?: string | null;
+  refreshToken?: string | null;
+}
+
+export const sessionSetCookies = (kind: RefreshKind, { jwt, refreshToken }: SessionSetCookieParts): string[] => [
+  ...(jwt === undefined
+    ? []
+    : jwt
+      ? SessionCookie.issue(jwt, { maxAge: sessionCookieMaxAgeSec })
+      : SessionCookie.expire()),
+  ...(refreshToken === undefined ? [] : refreshTokenSetCookies(kind, refreshToken)),
+];
+
+const appendSetCookies = (headers: Headers, setCookies: string[]) => {
+  for (const setCookie of setCookies) headers.append("Set-Cookie", setCookie);
 };
 
 export const makeSsoRedirectResponse = (
@@ -93,7 +95,8 @@ export const makeSsoRedirectResponse = (
 
   if (cookie) {
     for (const [key, value] of Object.entries(cookie)) {
-      if (key === authTokenKey()) appendSessionCookies(headers, value);
+      if (key === authTokenKey())
+        appendSetCookies(headers, SessionCookie.issue(value, { maxAge: sessionCookieMaxAgeSec }));
       else headers.append("Set-Cookie", setHttpOnlyCookie(key, value, sessionCookieMaxAgeSec));
     }
     for (const key of retiredAuthTokenKeys()) headers.append("Set-Cookie", expireCookie(key));
@@ -120,8 +123,11 @@ const makeTokenResponse = (
   const headers = new Headers({ "Content-Type": "application/json" });
   const inBody = WebSession.handsTokensTo(req);
   if (!inBody || !WebSession.cookieOnly) {
-    if (accessToken.jwt) appendSessionCookies(headers, accessToken.jwt);
-    if (accessToken.refreshToken) appendRefreshTokenCookies(headers, kind, accessToken.refreshToken);
+    const { jwt, refreshToken } = accessToken;
+    appendSetCookies(
+      headers,
+      sessionSetCookies(kind, { jwt: jwt || undefined, refreshToken: refreshToken || undefined }),
+    );
   }
   if (endsSignup) headers.append("Set-Cookie", expireCookie(SignupToken.cookieKey(), true));
   //? The field stays, empty as in a sign-out answer: a client's return parser refuses an answer without it.
@@ -131,8 +137,7 @@ const makeTokenResponse = (
 
 const makeTokenEndResponse = (accessToken: AccessTokenResponse, kind: RefreshKind) => {
   const headers = new Headers({ "Content-Type": "application/json" });
-  for (const setCookie of SessionCookie.expire()) headers.append("Set-Cookie", setCookie);
-  appendRefreshTokenCookies(headers, kind);
+  appendSetCookies(headers, sessionSetCookies(kind, { jwt: accessToken.jwt || null, refreshToken: null }));
   return new Response(JSON.stringify(accessToken), { headers });
 };
 
@@ -165,7 +170,7 @@ export const makeAdminSignoutResponse = (accessToken: AccessTokenResponse) =>
 export const makeAdminSessionEndResponse = (survivor: AccessTokenResponse, option: AccessTokenResponseOption = {}) => {
   if (!survivor.jwt) return makeTokenEndResponse(survivor, "admin");
   const response = makeTokenResponse(survivor, "user", option);
-  appendRefreshTokenCookies(response.headers, "admin");
+  appendSetCookies(response.headers, sessionSetCookies("admin", { refreshToken: null }));
   return response;
 };
 

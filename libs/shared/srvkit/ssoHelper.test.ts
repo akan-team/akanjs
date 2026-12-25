@@ -156,6 +156,15 @@ describe("ssoHelper auth cookies", () => {
       `__Host-signupToken=draft; Path=/; SameSite=Lax; Secure; HttpOnly; Max-Age=${sessionCookieMaxAgeSec}`,
     );
   });
+
+  test("an admin session's end keeps the user who is left signed in, and drops only the admin's refresh cookie", () => {
+    const cookies = cookieValues(makeAdminSignoutResponse({ jwt: "header.user.signature" }));
+    expect(cookies).toContain(
+      `__Host-jwt:${appName}=header.user.signature; Path=/; SameSite=Lax; Secure; HttpOnly; Max-Age=${sessionCookieMaxAgeSec}`,
+    );
+    expect(expired(cookies, adminRefreshTokenKey())).toBe(true);
+    expect(cookies.some((cookie) => cookie.includes("userRefreshToken"))).toBe(false);
+  });
 });
 
 describe("ssoHelper cookie-only web sessions", () => {

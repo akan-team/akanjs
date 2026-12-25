@@ -16,6 +16,7 @@ import { PostgresReach } from "./driver/postgresReach";
 import { PostgresUrl } from "./driver/postgresUrl";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
+import { PostgresIndexLock } from "./PostgresIndexLock";
 import { PostgresInsightSession } from "./PostgresInsightSession";
 import { PostgresStatistics } from "./PostgresStatistics";
 import { PostgresSteadyCounts, type SteadyAnswer } from "./PostgresSteadyCounts";
@@ -75,6 +76,7 @@ export class PostgresDatabase
     const [answer] = await this.#client.askFor<SteadyAnswer>({ sql, params }, text, [at, ...params]);
     return answer;
   });
+  readonly #indexLock = new PostgresIndexLock({ pool: () => this.#pool, warn: (text) => this.logger.warn(text) });
   #schemaTurn: Promise<void> = Promise.resolve();
   #schema = "public";
   #insightRole: string | null = null;
@@ -379,7 +381,7 @@ export class PostgresDatabase
   // `CREATE INDEX` blocks writes; `CONCURRENTLY` cannot run in a transaction, and a failed build leaves an invalid
   // index `IF NOT EXISTS` keeps. A per-index session lock replaces the schema lock, which would stall other schemas.
   async buildIndexConcurrently({ name, next, create, replace }: ConcurrentIndexBuild) {
-    await PostgresTransaction.underLock(this.#pool, `akan:index:${name}`, async (send) => {
+    await this.#indexLock.hold(name, async (send) => {
       const valid = async (index: string) =>
         (
           await send(`SELECT indisvalid AS "valid" FROM pg_index WHERE indexrelid = to_regclass($1)`, [
@@ -401,15 +403,18 @@ export class PostgresDatabase
         await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(next)}`);
         throw error;
       }
+      //? A plain DROP INDEX locks the whole table: behind one report that reads it, every read and write would wait.
+      const [now, was, built] = [name, this.dialect.indexName(`${next}_was`), next].map(quoteIdent);
       await send(
-        `DROP INDEX IF EXISTS ${quoteIdent(name)}; ALTER INDEX ${quoteIdent(next)} RENAME TO ${quoteIdent(name)}`,
+        `ALTER INDEX IF EXISTS ${now} RENAME TO ${was}; ALTER INDEX ${built} RENAME TO ${now}; ALTER INDEX IF EXISTS ${was} RENAME TO ${built}`,
       );
+      await send(`DROP INDEX CONCURRENTLY IF EXISTS ${built}`);
     });
     StatementProbe.schemaChanged();
   }
 
   async dropIndexConcurrently(name: string) {
-    await PostgresTransaction.underLock(this.#pool, `akan:index:${name}`, async (send) => {
+    await this.#indexLock.hold(name, async (send) => {
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
     });
     StatementProbe.schemaChanged();

@@ -1,6 +1,6 @@
 import { FileManager, StorageApi } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
-import { createDocumentId } from "akanjs/document";
+import { createDocumentId, documentQueryHelper } from "akanjs/document";
 import type { LocalFile } from "akanjs/server";
 import { serve } from "akanjs/service";
 
@@ -135,10 +135,43 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
     return await this.removePrivFile(privFile.id);
   }
 
+  /** Throws while the row still names the object the storage did not delete, so the caller can try again. */
+  async erasePrivFile(privFileId: string) {
+    const privFile = await this.loadPrivFile(privFileId);
+    if (!privFile) return;
+    if (privFile.privatePath) {
+      if (!(await this._eraseObject(privFile.privatePath))) throw new Err("privFile.error.eraseFailed");
+      await privFile.set({ privatePath: undefined }).save();
+    }
+    await this.removePrivFile(privFile.id);
+  }
+
+  /**
+   * Deletes for good every private file kept under one purpose and group, object and row, removed rows included.
+   * Answers how many are still stored: an upload in flight, or an object the storage did not delete.
+   */
+  async eraseGroup(purpose: string, group: string) {
+    const privFiles = await this.privFileModel.listInFolder(PrivFileService.folderOf(purpose, group));
+    const erased = await Promise.all(
+      privFiles.map(async ({ id, status, removedAt, privatePath }) => {
+        const isUploading = status === "uploading" && !removedAt;
+        return !isUploading && privatePath && (await this._eraseObject(privatePath)) ? id : null;
+      }),
+    );
+    const erasedIds = erased.filter((id) => id !== null);
+    if (erasedIds.length) await this.privFileModel.PrivFile.purgeMany({ id: documentQueryHelper.oneOf(erasedIds) });
+    return privFiles.length - erasedIds.length;
+  }
+
   async removeStaleUploads() {
     const staleFiles = await this.privFileModel.listStaleUploads(dayjs().subtract(1, "day"));
     for (const privFile of staleFiles) await this._discardUpload(privFile.id);
     return staleFiles.length;
+  }
+
+  private async _eraseObject(privatePath: string) {
+    if (await this.privStorageApi.deleteDataByPath(privatePath)) return true;
+    return (await this.privStorageApi.getDataSize(privatePath)) === null;
   }
 
   private async _createUploading(
@@ -167,9 +200,12 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
     });
   }
 
-  static privatePathOf(id: string, filename: string, purpose: string, group: string | null) {
+  static folderOf(purpose: string, group: string | null) {
     const segmentOf = (value: string | null) => value?.replace(/[^A-Za-z0-9_-]/g, "") || "default";
+    return `private/${segmentOf(purpose)}/${segmentOf(group)}/`;
+  }
+  static privatePathOf(id: string, filename: string, purpose: string, group: string | null) {
     const ext = /\.([A-Za-z0-9]{1,10})$/.exec(filename)?.[1];
-    return `private/${segmentOf(purpose)}/${segmentOf(group)}/${id}${ext ? `.${ext}` : ""}`;
+    return `${PrivFileService.folderOf(purpose, group)}${id}${ext ? `.${ext}` : ""}`;
   }
 }

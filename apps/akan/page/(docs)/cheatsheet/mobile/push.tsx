@@ -1889,7 +1889,7 @@ export class OrderService extends serve(db.order, ({ service }) => ({
 })) {
   async shipOrder(orderId: string) {
     const order = await this.orderModel.pickById(orderId);
-    await order.ship().save();
+    await order.ship().save({ refuseOverwrite: true });
     void this.notificationService.push([order.buyerId], {
       title: order.title,
       contentKey: "order.pushShipped",

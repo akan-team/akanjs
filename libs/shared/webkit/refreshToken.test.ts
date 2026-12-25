@@ -1,18 +1,19 @@
-import { afterEach, beforeAll, describe, expect, jest, mock, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, setSystemTime, test } from "bun:test";
 
-const homeServer = "https://shop.test/api";
+const homeServer = "https://shop.test";
+const teamServer = "https://acme.shop.test";
 const envState = {
   side: "client" as "client" | "server",
   renderMode: "csr" as "csr" | "ssr",
-  serverHttpUri: homeServer,
+  origin: homeServer,
 };
 const stored = new Map<string, string>();
 const reading: { hook: () => void } = { hook: () => undefined };
-const cookies = new Map<string, string>();
 const kept = new Map<string, string>();
+const cookies = new Map<string, string>();
 const authToken = { value: null as string | null };
 const sessionClaims = { value: undefined as string | undefined };
-const authAnswers: Array<string | null | undefined> = [];
+const resets: number[] = [];
 const jwtExpiringIn = (seconds: number, claims: Record<string, unknown> = { self: { id: "u1" } }) =>
   `h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds, ...claims })).toString("base64url")}.s`;
 
@@ -28,11 +29,19 @@ beforeAll(async () => {
     getCookie: (key: string) => cookies.get(key),
     setCookie: (key: string, value: string) => void cookies.set(key, value),
     removeCookie: (key: string) => void cookies.delete(key),
-    serverKeyOf: (key: string) =>
-      envState.serverHttpUri === homeServer ? key : `${key}@${new URL(envState.serverHttpUri).origin}`,
+    serverKeyOf: (key: string, origin: string | null = envState.origin) =>
+      origin === null || origin === homeServer ? key : `${key}@${origin}`,
+    getStoredAuthToken: async (origin: string | null = envState.origin) =>
+      stored.get(origin === null || origin === homeServer ? "auth_token:shop" : `auth_token:shop@${origin}`),
+    clearStoredAuthToken: async (origin: string | null) => {
+      stored.delete(origin === null ? "auth_token:shop" : `auth_token:shop@${origin}`);
+    },
     setAuth: ({ jwt }: { jwt?: string | null }) => {
-      authAnswers.push(jwt);
       authToken.value = jwt || null;
+    },
+    resetAuth: ({ sessionEnded }: { sessionEnded?: boolean } = {}) => {
+      authToken.value = null;
+      if (sessionEnded) resets.push(1);
     },
     secretStorage: {
       getItem: async (key: string) => {
@@ -48,26 +57,24 @@ beforeAll(async () => {
     },
     storage: {
       getItem: async (key: string) => kept.get(key) ?? null,
-      setItem: async (key: string, value: string) => {
-        kept.set(key, value);
-      },
+      setItem: async (key: string, value: string) => void kept.set(key, value),
     },
   }));
 });
 
 afterEach(async () => {
   (await import("./sessionClock")).SessionClock.reset();
-  jest.useRealTimers();
+  setSystemTime();
   kept.clear();
+  envState.origin = homeServer;
+  reading.hook = () => undefined;
   envState.side = "client";
   envState.renderMode = "csr";
-  envState.serverHttpUri = homeServer;
-  reading.hook = () => undefined;
   stored.clear();
   cookies.clear();
   authToken.value = null;
   sessionClaims.value = undefined;
-  authAnswers.length = 0;
+  resets.length = 0;
 });
 
 describe("refresh token keeping", () => {
@@ -94,16 +101,15 @@ describe("refresh token keeping", () => {
     expect(await loadRefreshToken("admin")).toBeNull();
   });
 
-  test("each server the app switches to keeps its own, the home server's under the key it always had", async () => {
-    const { loadRefreshToken, saveRefreshToken } = await import("./refreshToken");
-
-    await saveRefreshToken("user", "r-home");
-    envState.serverHttpUri = "https://acme.shop.test/api";
-    expect(await loadRefreshToken("user")).toBeNull();
-    await saveRefreshToken("user", "r-acme");
-
-    expect(stored.get("userRefreshToken:shop")).toBe("r-home");
-    expect(stored.get("userRefreshToken:shop@https://acme.shop.test")).toBe("r-acme");
+  test("a sign-out in a team drops what the app kept for the home server, and no other team's", async () => {
+    const { forgetHomeSession, saveRefreshToken } = await import("./refreshToken");
+    await saveRefreshToken("user", "home-refresh");
+    stored.set("auth_token:shop", "home-token");
+    envState.origin = teamServer;
+    await saveRefreshToken("user", "team-refresh");
+    stored.set(`auth_token:shop@${teamServer}`, "team-token");
+    await forgetHomeSession("user");
+    expect([...stored.values()]).toEqual(["team-refresh", "team-token"]);
   });
 
   test("an SSR tab leaves the refresh token to its HttpOnly cookie", async () => {
@@ -157,6 +163,17 @@ describe("refreshSession", () => {
     expect(calls).toHaveLength(1);
   });
 
+  test("a token about to expire is refreshed and the rotated one is kept", async () => {
+    const { refreshSession, loadRefreshToken } = await import("./refreshToken");
+    const { calls, refresh } = refreshCounting();
+    authToken.value = jwtExpiringIn(30);
+    await refreshSession("user", refresh);
+    expect(calls).toHaveLength(1);
+    expect(await loadRefreshToken("user")).toBe("r-1");
+  });
+});
+
+describe("a session whose token no script can read", () => {
   test("a tab holding only the claims of an expired session renews it from the refresh cookie, token or no token in the answer", async () => {
     envState.renderMode = "ssr";
     const { refreshSession } = await import("./refreshToken");
@@ -169,100 +186,252 @@ describe("refreshSession", () => {
     sessionClaims.value = jwtExpiringIn(-3600).split(".").slice(0, 2).join(".");
     await refreshSession("user", refresh);
     expect(calls).toEqual([null]);
-    expect(authAnswers).toEqual([""]);
     expect(stored.size).toBe(0);
     await refreshSession("user", refresh);
     expect(calls).toHaveLength(1);
   });
 
-  test("a user and an admin refresh started together past expiry go out in turn, the later with the token the first brought", async () => {
+  test("an answer that leaves the held session as it was measures nothing", async () => {
+    envState.renderMode = "ssr";
     const { refreshSession } = await import("./refreshToken");
-    const both = { self: { id: "u1" }, me: { id: "a1" } };
+    sessionClaims.value = jwtExpiringIn(60).split(".").slice(0, 2).join(".");
+
+    await refreshSession("user", async () => ({ jwt: "" }));
+
+    expect(kept.size).toBe(0);
+  });
+});
+
+describe("a user and an admin session in one browser", () => {
+  const both = { self: { id: "u1" }, me: { id: "a1" } };
+
+  test("refreshes started together past expiry go out in turn, the later with the token the first brought", async () => {
+    const { refreshSession } = await import("./refreshToken");
     const expired = jwtExpiringIn(-60, both);
     const userOnly = jwtExpiringIn(3600);
     const sentWith: Array<string | null> = [];
     const answering = (jwt: string) => async () => {
       sentWith.push(authToken.value);
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await Bun.sleep(5);
       return { jwt };
     };
     authToken.value = expired;
-
     await Promise.all([
       refreshSession("user", answering(userOnly)),
       refreshSession("admin", answering(jwtExpiringIn(3600, both))),
     ]);
-
     expect(sentWith).toEqual([expired, userOnly]);
   });
 
-  test("a refresh that failed does not hold up the other scope's", async () => {
+  test("a refresh that failed does not hold up the other session's", async () => {
     const { refreshSession } = await import("./refreshToken");
-    const { calls, refresh } = refreshCounting();
+    const calls: string[] = [];
     const failing = refreshSession("user", async () => {
       throw new Error("Failed to fetch");
     });
-    const next = refreshSession("admin", refresh);
-
+    const next = refreshSession("admin", async () => {
+      calls.push("admin");
+      return { jwt: jwtExpiringIn(600, both) };
+    });
     await expect(failing).rejects.toThrow("Failed to fetch");
     await next;
-    expect(calls).toHaveLength(1);
+    expect(calls).toEqual(["admin"]);
   });
+});
 
-  test("both scopes wait on one lock, so two tabs never send the two refreshes together either", async () => {
-    const { refreshSession } = await import("./refreshToken");
-    const { refresh } = refreshCounting();
+describe("two tabs of one browser", () => {
+  const withLocks = async (run: (names: string[]) => Promise<void>) => {
     const names: string[] = [];
+    let last: Promise<unknown> = Promise.resolve();
     const locks = {
-      request: (name: string, run: () => Promise<void>) => {
+      request: (name: string, hold: () => Promise<void>) => {
         names.push(name);
-        return run();
+        const next = last.then(hold);
+        last = next.catch(() => undefined);
+        return next;
       },
     };
     Object.defineProperty(navigator, "locks", { value: locks, configurable: true });
     try {
-      await refreshSession("user", refresh);
-      await refreshSession("admin", refresh);
+      await run(names);
     } finally {
       Object.defineProperty(navigator, "locks", { value: undefined, configurable: true });
     }
+  };
 
-    expect(names).toEqual(["akan:refresh:shop", "akan:refresh:shop"]);
+  test("both sessions wait on one lock, so two tabs never send the two refreshes together", async () => {
+    const { refreshSession } = await import("./refreshToken");
+    await withLocks(async (names) => {
+      await refreshSession("user", async () => ({ jwt: jwtExpiringIn(600) }));
+      await refreshSession("admin", async () => ({ jwt: jwtExpiringIn(600) }));
+      expect(names).toEqual(["akan:refresh:shop", "akan:refresh:shop"]);
+    });
   });
 
-  test("a refresh the app switched servers during reaches neither the next server nor its session", async () => {
+  test("the tab that waited for the other's refresh finds the renewed session and spends no refresh token", async () => {
+    envState.renderMode = "ssr";
+    const { refreshSession } = await import("./refreshToken");
+    await withLocks(async () => {
+      sessionClaims.value = jwtExpiringIn(30);
+      const otherTab = navigator.locks.request("akan:refresh:shop", async () => {
+        await Bun.sleep(5);
+        sessionClaims.value = jwtExpiringIn(3600);
+      });
+      const calls: number[] = [];
+      await refreshSession("user", async () => {
+        calls.push(1);
+        return { jwt: jwtExpiringIn(3600) };
+      });
+      await otherTab;
+      expect(calls).toHaveLength(0);
+    });
+  });
+});
+
+describe("a switch to another server while a refresh is under way", () => {
+  const answer = (jwt: string, refreshToken: string) => async () => ({ jwt, refreshToken });
+
+  test("a refresh token read for the server the app left is not sent to the next one", async () => {
     const { refreshSession } = await import("./refreshToken");
     stored.set("userRefreshToken:shop", "r-home");
     const asked: Array<string | null> = [];
     reading.hook = () => {
-      envState.serverHttpUri = "https://acme.shop.test/api";
+      envState.origin = teamServer;
     };
     await refreshSession("user", async (refreshToken) => {
       asked.push(refreshToken);
       return { jwt: jwtExpiringIn(600), refreshToken: "r-next" };
     });
     expect(asked).toEqual([]);
-
-    reading.hook = () => undefined;
-    envState.serverHttpUri = homeServer;
-    await refreshSession("user", async (refreshToken) => {
-      asked.push(refreshToken);
-      envState.serverHttpUri = "https://acme.shop.test/api";
-      return { jwt: jwtExpiringIn(600), refreshToken: "r-next" };
-    });
-    expect(asked).toEqual(["r-home"]);
-    expect(authAnswers).toEqual([]);
     expect(stored.get("userRefreshToken:shop")).toBe("r-home");
-    expect([...stored.keys()].sort()).toEqual(["userRefreshAttempt:shop", "userRefreshToken:shop"]);
   });
 
-  test("a token about to expire is refreshed and the rotated one is kept", async () => {
+  test("a late answer signs nobody in on the next server, and its refresh token waits for the return", async () => {
     const { refreshSession, loadRefreshToken } = await import("./refreshToken");
-    const { calls, refresh } = refreshCounting();
-    authToken.value = jwtExpiringIn(30);
-    await refreshSession("user", refresh);
+    stored.set("userRefreshToken:shop", "r-home");
+    stored.set("userRefreshToken:shop@https://acme.shop.test", "r-acme");
+    const teamToken = jwtExpiringIn(3600);
+    await refreshSession("user", async () => {
+      envState.origin = teamServer;
+      authToken.value = teamToken;
+      return { jwt: jwtExpiringIn(600), refreshToken: "r-home-next" };
+    });
+    expect(authToken.value).toBe(teamToken);
+    expect(await loadRefreshToken("user")).toBe("r-acme");
+    envState.origin = homeServer;
+    expect(await loadRefreshToken("user")).toBe("r-home-next");
+    expect([...stored.keys()].filter((key) => key.includes("RefreshAttempt"))).toEqual([]);
+  });
+
+  test("the next server's own refresh does not wait for, or ride on, the one still out to the last server", async () => {
+    const { refreshSession } = await import("./refreshToken");
+    let finishHome = () => undefined as void;
+    const home = refreshSession("user", async () => {
+      await new Promise<void>((resolve) => {
+        finishHome = resolve;
+      });
+      return { jwt: jwtExpiringIn(600), refreshToken: "r-home-next" };
+    });
+    await Bun.sleep(1);
+    envState.origin = teamServer;
+    const teamToken = jwtExpiringIn(3600);
+    await refreshSession("user", answer(teamToken, "r-acme-next"));
+    expect(authToken.value).toBe(teamToken);
+    finishHome();
+    await home;
+    expect(authToken.value).toBe(teamToken);
+    expect(stored.get("userRefreshToken:shop")).toBe("r-home-next");
+    expect(stored.get("userRefreshToken:shop@https://acme.shop.test")).toBe("r-acme-next");
+  });
+
+  test("the last server's final refusal does not sign the app out of the next one", async () => {
+    const { renewExpiredSession } = await import("./refreshToken");
+    authToken.value = jwtExpiringIn(-60);
+    const teamToken = jwtExpiringIn(3600);
+    await renewExpiredSession("user", async () => {
+      envState.origin = teamServer;
+      authToken.value = teamToken;
+      throw new Error("shared.error.revokedRefreshToken");
+    });
+    expect(resets).toHaveLength(0);
+    expect(authToken.value).toBe(teamToken);
+  });
+
+  test("each server's clock is measured by itself", async () => {
+    const { refreshSession } = await import("./refreshToken");
+    const signed = (aheadMs: number) => {
+      const iat = Math.floor((Date.now() - aheadMs) / 1000);
+      return `h.${Buffer.from(JSON.stringify({ iat, exp: iat + 3600, self: { id: "u1" } })).toString("base64url")}.s`;
+    };
+    await refreshSession("user", answer(signed(-600_000), "r1"), { force: true });
+    envState.origin = teamServer;
+    await refreshSession("user", answer(signed(0), "r2"), { force: true });
+    expect(Number(kept.get("serverClockAheadMs:shop"))).toBeLessThan(-590_000);
+    expect(Number(kept.get("serverClockAheadMs:shop@https://acme.shop.test"))).toBeGreaterThan(-5_000);
+  });
+});
+
+describe("a device whose clock is off", () => {
+  const minuteMs = 60_000;
+  const serverNow = Date.now();
+  const signedAt = (serverMs: number) => {
+    const iat = Math.floor(serverMs / 1000);
+    return `h.${Buffer.from(JSON.stringify({ iat, exp: iat + 3600, self: { id: "u1" } })).toString("base64url")}.s`;
+  };
+  const deviceAt = (serverMs: number, aheadMs: number) => setSystemTime(new Date(serverMs + aheadMs));
+
+  test("five minutes slow: once measured, the token is renewed before the server refuses it, on the next launch too", async () => {
+    const { refreshSession } = await import("./refreshToken");
+    const { SessionClock } = await import("./sessionClock");
+    const aheadMs = -5 * minuteMs;
+    const calls: number[] = [];
+    const refreshAt = async (serverMs: number) => {
+      deviceAt(serverMs, aheadMs);
+      await refreshSession("user", async () => {
+        calls.push((serverMs - serverNow) / minuteMs);
+        return { jwt: signedAt(serverMs), refreshToken: "r" };
+      });
+    };
+    await refreshAt(serverNow);
+    SessionClock.reset();
+    await SessionClock.ready();
+    for (const minute of [30, 57, 59]) await refreshAt(serverNow + minute * minuteMs);
+    expect(calls).toEqual([0, 59]);
+  });
+
+  test("a guard that opens a page renews what the server already refuses, and lets a fast clock's live token pass", async () => {
+    const { renewExpiredSession } = await import("./refreshToken");
+    for (const [aheadMs, ageMinutes, expected] of [
+      [-5 * minuteMs, 62, 1],
+      [-5 * minuteMs, 50, 0],
+      [120 * minuteMs, 30, 0],
+    ] as const) {
+      kept.set("serverClockAheadMs:shop", String(aheadMs));
+      (await import("./sessionClock")).SessionClock.reset();
+      deviceAt(serverNow, aheadMs);
+      authToken.value = signedAt(serverNow - ageMinutes * minuteMs);
+      const calls: number[] = [];
+      await renewExpiredSession("user", async () => {
+        calls.push(1);
+        return { jwt: signedAt(serverNow) };
+      });
+      expect({ aheadMs, ageMinutes, calls: calls.length }).toEqual({ aheadMs, ageMinutes, calls: expected });
+    }
+  });
+
+  test("an app two hours fast is asked for one refresh, then reads its token as live", async () => {
+    const { renewExpiredSession } = await import("./refreshToken");
+    deviceAt(serverNow, 120 * minuteMs);
+    authToken.value = signedAt(serverNow - minuteMs);
+    const calls: number[] = [];
+    const open = () =>
+      renewExpiredSession("user", async () => {
+        calls.push(1);
+        return { jwt: signedAt(serverNow) };
+      });
+    await open();
+    await open();
     expect(calls).toHaveLength(1);
-    expect(await loadRefreshToken("user")).toBe("r-1");
   });
 });
 
@@ -328,59 +497,170 @@ describe("the id a refresh attempt keeps", () => {
   });
 });
 
-describe("refreshSession on a device whose clock is off", () => {
-  const hourMs = 3600 * 1000;
-  const signedBy = (serverAheadMs: number, ageSec = 0) => {
-    const iat = Math.floor((Date.now() + serverAheadMs) / 1000) - ageSec;
-    return `h.${Buffer.from(JSON.stringify({ iat, exp: iat + 3600, jti: crypto.randomUUID(), self: { id: "u1" } })).toString("base64url")}.s`;
-  };
-  const keptAheadMs = () => Number(kept.get("serverClockAheadMs:shop"));
+describe("a phone that wakes after two days", () => {
+  test("sends the refresh whose answer it lost before it slept with the same id, and is signed in", async () => {
+    const { renewExpiredSession, saveRefreshToken, loadRefreshToken } = await import("./refreshToken");
+    await saveRefreshToken("user", "r-0");
+    const sent: string[] = [];
+    let answers = false;
+    const open = () =>
+      renewExpiredSession("user", async (refreshToken, attemptId) => {
+        sent.push(`${refreshToken} ${attemptId}`);
+        if (!answers) throw new Error("Failed to fetch");
+        return { jwt: jwtExpiringIn(3600), refreshToken: "r-1" };
+      });
+    authToken.value = jwtExpiringIn(-60);
+    await open();
+    setSystemTime(new Date(Date.now() + 2 * 24 * 3600 * 1000));
+    answers = true;
+    await open();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toBe(sent[0]);
+    expect(resets).toHaveLength(0);
+    expect(await loadRefreshToken("user")).toBe("r-1");
+  });
+});
 
-  test("a token that reads two hours from expiry on a clock an hour slow is renewed once, and judged by the server's hour after that", async () => {
-    const { refreshSession } = await import("./refreshToken");
-    const calls = { num: 0 };
-    const refresh = async () => {
-      calls.num += 1;
-      return { jwt: signedBy(hourMs) };
+describe("renewExpiredSession", () => {
+  const renewing = (answer: () => Promise<{ jwt: string; refreshToken?: string | null }>) => {
+    const calls: Array<string | null> = [];
+    const refresh = async (refreshToken: string | null) => {
+      calls.push(refreshToken);
+      return await answer();
     };
-    authToken.value = signedBy(hourMs);
+    return { calls, refresh };
+  };
 
-    await refreshSession("user", refresh);
-    expect(calls.num).toBe(1);
-    expect(Math.abs(keptAheadMs() + hourMs)).toBeLessThan(2000);
-
-    await refreshSession("user", refresh);
-    expect(calls.num).toBe(1);
-
-    authToken.value = signedBy(hourMs, 59 * 60);
-    await refreshSession("user", refresh);
-    expect(calls.num).toBe(2);
+  test("an app opened on an expired token renews it before the route reads the account", async () => {
+    const { renewExpiredSession } = await import("./refreshToken");
+    const fresh = jwtExpiringIn(600);
+    const { calls, refresh } = renewing(async () => ({ jwt: fresh, refreshToken: "r-next" }));
+    authToken.value = jwtExpiringIn(-60);
+    await renewExpiredSession("user", refresh);
+    expect(calls).toHaveLength(1);
+    expect(authToken.value).toBe(fresh);
   });
 
-  test("a slow answer is timed from the asking, so the token is never read as living longer than it does", async () => {
-    const { refreshSession } = await import("./refreshToken");
-    jest.useFakeTimers();
-    authToken.value = signedBy(0, 59 * 60);
+  test("a live token, or none, sends no refresh", async () => {
+    const { renewExpiredSession } = await import("./refreshToken");
+    const { calls, refresh } = renewing(async () => ({ jwt: jwtExpiringIn(600) }));
+    await renewExpiredSession("user", refresh);
+    authToken.value = jwtExpiringIn(30);
+    await renewExpiredSession("user", refresh);
+    expect(calls).toHaveLength(0);
+  });
 
-    await refreshSession("user", async () => {
-      const jwt = signedBy(0);
-      jest.setSystemTime(Date.now() + 30 * 1000);
-      return { jwt };
+  test("a server render leaves renewal to the request's own session refresh", async () => {
+    envState.side = "server";
+    const { renewExpiredSession } = await import("./refreshToken");
+    const { calls, refresh } = renewing(async () => ({ jwt: jwtExpiringIn(600) }));
+    authToken.value = jwtExpiringIn(-60);
+    await renewExpiredSession("user", refresh);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("a refresh token the server will never take again signs the page out", async () => {
+    const { renewExpiredSession } = await import("./refreshToken");
+    const { refresh } = renewing(async () => {
+      throw new Error("user.error.revokedRefreshToken");
     });
-
-    expect(Math.abs(keptAheadMs())).toBeLessThan(2000);
+    authToken.value = jwtExpiringIn(-60);
+    await renewExpiredSession("user", refresh);
+    expect(resets).toHaveLength(1);
+    expect(authToken.value).toBeNull();
   });
 
-  test("an answer that leaves the held session as it was measures nothing", async () => {
-    envState.renderMode = "ssr";
-    const { refreshSession } = await import("./refreshToken");
-    sessionClaims.value = signedBy(0, 59 * 60)
-      .split(".")
-      .slice(0, 2)
-      .join(".");
+  test("a refresh that fails for a passing reason keeps the session for the next try", async () => {
+    const { renewExpiredSession } = await import("./refreshToken");
+    const { refresh } = renewing(async () => {
+      throw new Error("network down");
+    });
+    const expired = jwtExpiringIn(-60);
+    authToken.value = expired;
+    await renewExpiredSession("user", refresh);
+    expect(resets).toHaveLength(0);
+    expect(authToken.value).toBe(expired);
+  });
+});
 
-    await refreshSession("user", async () => ({ jwt: "" }));
+describe("the home session, renewed while the app still stands at a team's server", () => {
+  const asking = (answer: () => Promise<{ jwt: string; refreshToken?: string | null }>) => {
+    const calls: Array<string | null> = [];
+    const refresh = async (refreshToken: string | null) => {
+      calls.push(refreshToken);
+      return await answer();
+    };
+    return { calls, refresh };
+  };
+  const inTeam = (homeToken: string | null) => {
+    if (homeToken) stored.set("auth_token:shop", homeToken);
+    stored.set("userRefreshToken:shop", "r-home");
+    envState.origin = teamServer;
+    authToken.value = jwtExpiringIn(-60);
+    stored.set(`userRefreshToken:shop@${teamServer}`, "r-team");
+  };
 
-    expect(kept.size).toBe(0);
+  test("an ended one is renewed once for all who ask, and the team's session is left as it is", async () => {
+    const { renewedHomeToken } = await import("./refreshToken");
+    const fresh = jwtExpiringIn(600);
+    const { calls, refresh } = asking(async () => ({ jwt: fresh, refreshToken: "r-home-next" }));
+    inTeam(jwtExpiringIn(-60));
+    const teamToken = authToken.value;
+    expect(await Promise.all([renewedHomeToken("user", refresh), renewedHomeToken("user", refresh)])).toEqual([
+      fresh,
+      fresh,
+    ]);
+    expect(calls).toEqual(["r-home"]);
+    expect([stored.get("userRefreshToken:shop"), stored.get(`userRefreshToken:shop@${teamServer}`)]).toEqual([
+      "r-home-next",
+      "r-team",
+    ]);
+    expect([authToken.value, resets.length]).toEqual([teamToken, 0]);
+  });
+
+  test("a live one, or none, is not asked about, though the team's own has ended", async () => {
+    const { renewedHomeToken } = await import("./refreshToken");
+    const { calls, refresh } = asking(async () => ({ jwt: jwtExpiringIn(600) }));
+    inTeam(null);
+    expect(await renewedHomeToken("user", refresh)).toBeUndefined();
+    inTeam(jwtExpiringIn(600));
+    expect(await renewedHomeToken("user", refresh)).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  test("home refusing it for good signs out there, and a passing failure keeps it for the next try", async () => {
+    const { renewedHomeToken } = await import("./refreshToken");
+    const refusal = { key: "user.error.revokedRefreshToken" };
+    const { refresh } = asking(async () => {
+      throw new Error(refusal.key);
+    });
+    inTeam(jwtExpiringIn(-60));
+    expect(await renewedHomeToken("user", refresh)).toBeUndefined();
+    expect(stored.has("auth_token:shop")).toBe(false);
+    refusal.key = "network down";
+    inTeam(jwtExpiringIn(-60));
+    expect(await renewedHomeToken("user", refresh)).toBeUndefined();
+    expect([stored.has("auth_token:shop"), stored.get("userRefreshToken:shop")]).toEqual([true, "r-home"]);
+  });
+
+  test("it waits for a renewal sent before the app left home, and finds what that one brought", async () => {
+    const { refreshSession, renewedHomeToken } = await import("./refreshToken");
+    const { calls, refresh } = asking(async () => ({ jwt: jwtExpiringIn(600), refreshToken: "r-second" }));
+    inTeam(jwtExpiringIn(-60));
+    envState.origin = homeServer;
+    const answered = Promise.withResolvers<void>();
+    const first = refreshSession("user", async () => {
+      await answered.promise;
+      stored.set("auth_token:shop", jwtExpiringIn(600));
+      return { jwt: jwtExpiringIn(600), refreshToken: "r-first" };
+    });
+    await Bun.sleep(1);
+    envState.origin = teamServer;
+    const renewed = renewedHomeToken("user", refresh);
+    answered.resolve();
+    await first;
+    expect(await renewed).toBeUndefined();
+    expect(calls).toEqual([]);
+    expect(stored.get("userRefreshToken:shop")).toBe("r-first");
   });
 });

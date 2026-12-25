@@ -1,8 +1,10 @@
 "use client";
-import { AutoFocusPlugin } from "@lexical/react/LexicalAutoFocusPlugin";
-import { createElement } from "react";
-
+import { LazyEditorPlugin } from "./lazyEditorPlugin";
 import type { EditorPlugin } from "./plugin";
+
+const autoFocus = new LazyEditorPlugin(() =>
+  import("@lexical/react/LexicalAutoFocusPlugin").then(({ AutoFocusPlugin }) => AutoFocusPlugin),
+);
 
 /**
  * Focuses the field as it mounts, caret after the text already in it.
@@ -17,6 +19,7 @@ import type { EditorPlugin } from "./plugin";
  * then fails to boot with `Export named 'createContext' not found`. Deferring the import is not enough:
  * the server bundler inlines a dynamic import, so only the directive stops it.
  */
-export const focusEditorPlugin = (): EditorPlugin => ({
-  render: () => createElement(AutoFocusPlugin, { defaultSelection: "rootEnd" }),
-});
+export const focusEditorPlugin = (): EditorPlugin => {
+  void autoFocus.preload();
+  return { render: () => autoFocus.render({ defaultSelection: "rootEnd" }) };
+};

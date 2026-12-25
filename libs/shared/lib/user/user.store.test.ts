@@ -139,3 +139,21 @@ describe("a page that asks for the number and leaves the code to the next one", 
     }
   });
 });
+
+describe("UserStore.requestEmailCodeInPrepareUser", () => {
+  test("empties the box of the old code, and keeps the new one typed before the answer came", async () => {
+    st.set({ emailCode: "111111" });
+    answerWith("requestEmailCodeInPrepareUser", async () => true);
+    await st.do.requestEmailCodeInPrepareUser("u1");
+    expect(st.get().emailCode).toBe("");
+
+    st.set({ emailCode: "11" });
+    const answer = Promise.withResolvers<boolean>();
+    answerWith("requestEmailCodeInPrepareUser", () => answer.promise);
+    const slow = st.do.requestEmailCodeInPrepareUser("u1");
+    st.set({ emailCode: "222222" });
+    answer.resolve(true);
+    await slow;
+    expect(st.get().emailCode).toBe("222222");
+  });
+});
