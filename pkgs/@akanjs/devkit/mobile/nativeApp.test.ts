@@ -37,6 +37,7 @@ const fakeApp = (plugins: AkanPlugin[] = [], routes: AkanRouteConfig[] = [], web
     getConfig: async () => ({
       i18n: { locales: ["en", "ko"] },
       api: { prefix: "/api", websocketPrefix: "/ws" },
+      images: { remotePatterns: [] },
       routes,
       assets: { pruneFonts: true, keepFonts: [], webOnly },
     }),
