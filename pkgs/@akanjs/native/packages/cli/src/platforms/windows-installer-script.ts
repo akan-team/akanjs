@@ -24,7 +24,7 @@
 // - The shortcut and the started app work in %LOCALAPPDATA%, not the app folder: Windows cannot rename a
 //   folder that is some process's working directory, which is what an update does.
 
-import { windowsVersion } from "./windows.ts";
+import { windowsVersion } from "./windows-version.ts";
 
 /** The WebView2 Runtime's EdgeUpdate client id; its `pv` value is the installed version. */
 const WEBVIEW2_CLIENT = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
