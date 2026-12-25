@@ -2,7 +2,7 @@
 import { Admin, type cnst, st, usePage } from "@libs/shared/client";
 import { cn, type DataMenuItem } from "akanjs/client";
 import { Link } from "akanjs/ui";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useEffect, useRef } from "react";
 
 interface AdministratorProps {
   pageMenus: { key: string; title: string; menus: DataMenuItem[] | DataMenuItem }[];
@@ -13,6 +13,39 @@ interface AdministratorProps {
   toolMenuExtra?: ReactNode;
   themes?: string[];
 }
+
+interface TopNavProps {
+  pageMenus: AdministratorProps["pageMenus"];
+  activeKey: string;
+}
+const TopNav = ({ pageMenus, activeKey }: TopNavProps) => {
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    navRef.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [activeKey]);
+  return (
+    <nav
+      ref={navRef}
+      className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-full bg-muted p-1 max-md:[scrollbar-width:none] max-md:mask-r-from-[calc(100%-3rem)] max-md:pr-10"
+    >
+      {pageMenus.map((menu) => (
+        <Link
+          key={menu.key}
+          href={`/admin?topMenu=${menu.key}`}
+          aria-current={menu.key === activeKey ? "page" : undefined}
+          className={cn(
+            "rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap duration-200",
+            menu.key === activeKey
+              ? "bg-foreground text-background"
+              : "text-foreground/60 hover:bg-foreground/10 hover:text-foreground",
+          )}
+        >
+          {menu.title}
+        </Link>
+      ))}
+    </nav>
+  );
+};
 
 export const Administrator = ({
   password,
@@ -44,24 +77,11 @@ export const Administrator = ({
           {logo}
           <span className="hidden text-sm text-foreground/40 lg:block">{l("admin.modelName")}</span>
         </div>
-        <nav className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-full bg-muted p-1">
-          {pageMenus.map((menu) => (
-            <Link
-              key={menu.key}
-              href={`/admin?topMenu=${menu.key}`}
-              className={cn(
-                "rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap duration-200",
-                menu.key === pageMenu.key
-                  ? "bg-foreground text-background"
-                  : "text-foreground/60 hover:bg-foreground/10 hover:text-foreground",
-              )}
-            >
-              {menu.title}
-            </Link>
-          ))}
-        </nav>
+        <TopNav pageMenus={pageMenus} activeKey={pageMenu.key} />
         <div className="ml-auto flex shrink-0 items-center gap-4">
-          <Admin.View.General admin={me} />
+          <div className="hidden md:block">
+            <Admin.View.General admin={me} />
+          </div>
           <Admin.Util.ToolMenu themes={themes} extra={toolMenuExtra} />
         </div>
       </header>
