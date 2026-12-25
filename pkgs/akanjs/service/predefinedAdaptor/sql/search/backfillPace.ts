@@ -6,8 +6,7 @@ export class BackfillPace {
   static readonly #sizes = { first: 256 * 1024, most: 4 * 1024 * 1024 };
   //? A short row costs its lookups, not its text.
   static readonly #rowSize = 1024;
-  //? SQLite loads a text to tell its length, so not many more rows are looked at than the next steps take.
-  static readonly #pages = { least: 4, most: 200, steps: 2 };
+  static readonly #pages = { least: 4, steps: 2 };
   readonly #restMs: number;
   #size = BackfillPace.#sizes.first;
   #heldMs = 0;
@@ -18,7 +17,7 @@ export class BackfillPace {
     this.#restMs = restMs;
   }
 
-  /** How many rows to read the sizes of. */
+  /** How many rows to read the sizes of: what the next steps take, as far as the last one tells. */
   get page() {
     return this.#page;
   }
@@ -40,8 +39,8 @@ export class BackfillPace {
       const fits = (size * BackfillPace.#aimMs) / Math.max(1, ms);
       this.#size = Math.min(fits, this.#size * 2, BackfillPace.#sizes.most);
     }
-    const { least, most, steps } = BackfillPace.#pages;
-    this.#page = Math.min(most, Math.max(least, sizes.length * steps));
+    const { least, steps } = BackfillPace.#pages;
+    this.#page = Math.max(least, sizes.length * steps);
     this.#heldMs += ms;
     if (this.#heldMs < BackfillPace.#aimMs / 2) return 0;
     this.#heldMs = 0;
