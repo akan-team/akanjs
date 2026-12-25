@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadAcl, type ResolvedAcl } from "../../core/src/acl.ts";
 import { renderInitScript } from "../../core/src/protocol.ts";
+import { keepCrashesHere } from "./crashUpload.ts";
 import { GATE_TIMEOUT_MS, SETUP_TIMEOUT_MS } from "./dispatcher.ts";
 import { ABI_MAJOR, cstr, lastError, launchUrls, openNative, resolvePaths } from "./ffi.ts";
 import { appLocalDataDir, webviewDataDir } from "./paths.ts";
@@ -102,6 +103,7 @@ function fail(message: string, error?: unknown): never {
 }
 
 export async function startMain(workerUrl: string): Promise<never> {
+  keepCrashesHere();
   const paths = resolvePaths();
   let shell: ShellConfig;
   let boot: string;

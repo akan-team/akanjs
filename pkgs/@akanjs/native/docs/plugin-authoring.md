@@ -36,6 +36,7 @@ plugins/<id>/
 ```
 - 플랫폼 값이 `null`이거나 없으면 그 플랫폼에서 `UNSUPPORTED`다. `"web"`이면 WebView 안에서 web 구현을 쓴다.
 - 네이티브 구현이 manifest의 메서드 일부만 지원하면 플랫폼 항목에 `"methods": [...]`를 적는다. 데스크톱은 `"desktop": { "module": "./src/desktop.ts", "methods": [...] }` 형식을 쓴다. 적지 않은 메서드는 그 플랫폼에서 `UNSUPPORTED`이고 `isSupported()`도 false다. 데스크톱 OS 하나만 갖추지 못한 메서드는 `"unsupported": { "macos": ["sendKey"] }`처럼 그 OS의 선언에서만 뺀다. OS마다 구현이 다르면 `desktop`에 OS별 항목을 적고, 적지 않은 OS는 미지원이다(`plugins/geolocation`: Windows·Linux는 web, macOS는 없음). 이미 나간 폰 앱의 `methods`에 있던 메서드가 사실 그 OS에서 불가능하면 `methods`에서 지우지 말고 `"ios": { …, "unsupported": ["exit"] }`에 적는다. 페이지에는 없는 것으로 알리고(`isSupported()` false), 지문 `nativeApi`는 그대로라 설치된 앱이 웹 업데이트를 계속 받는다.
+- 이미 스토어에 나간 플러그인에 메서드를 더하면 `"optional": ["changePlan"]`에도 적는다. 지문에서 빠지므로 전 바이너리가 새 웹 번들을 계속 받고, 그 메서드가 없는 바이너리에서는 `isSupported()`가 false이고 호출은 `UNSUPPORTED`다. 페이지는 부르기 전에 `isSupported()`로 묻는다. 인자만 더하면 전 바이너리가 조용히 무시하므로, 무시되면 안 되는 인자는 새 메서드로 보낸다(iap의 `replaces`).
 - 일부만 네이티브이고 나머지는 web 구현으로 충분하면 `"web": true`를 더한다. 예: macOS camera는 `"desktop": { "module": "./src/desktop.ts", "methods": ["checkPermission", "requestPermission"], "events": [], "web": true }` — 권한 상태는 셸(AVFoundation), 촬영은 getUserMedia. manifest에 `web` 항목이 있어야 한다.
 - macOS에서 셸이 실행 직후 `UNUserNotificationCenter`의 delegate가 되어야 하는 플러그인(알림 클릭으로 앱이 켜져도 받으려면)은 `"macos": { "infoPlist": { "AkanNativeUserNotifications": true } }`를 둔다(`plugins/local-notifications`).
 - 빌드가 거절하는 것(아키텍처 검토 6단계, 2026-09-27)
@@ -247,7 +248,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
 ```
 - 모든 진입점은 main 스레드에서 불린다. 오래 걸리는 일은 스레드로 옮기고 `call.resolve`는 아무 스레드에서나 부른다.
 - 결과는 `JSONObject`/`JSONArray`/기본 값. `context.activity`, `context.webView`, `context.startActivityForResult(key, intent, cb)`, `context.requestPermissions(perms, cb)`, `context.permissionState(perm)`, `context.captureTarget(name)`(다른 앱에 넘길 content:// URI), `context.registerFile(file, mime)`, `context.file(ref)`(FileRef → 파일), `context.insets`/`onInsetsChanged`, `context.setBackInterceptor(cb)`, `context.hideSplash(fadeOutMs)`(시스템 스플래시를 놓는다, 이미 걷혔으면 아무 일도 없음).
-- 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과), `destroy`. 처음 띄운 인텐트는 `context.activity.intent`로 읽되 `context.isReplay(intent)`가 true면 하지 않는다. 백그라운드에서 끝난 앱이 다시 열리면 Android가 예전 인텐트를 한 번 더 준다.
+- 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과. 페이지가 가져갈 때까지 `AkanNativeRestored`에 둔다), `destroy`. 처음 띄운 인텐트는 `context.activity.intent`로 읽되 `context.isReplay(intent)`가 true면 하지 않는다. 백그라운드에서 끝난 앱이 다시 열리면 Android가 예전 인텐트를 한 번 더 준다.
 - 취소와 문서 범위: `call.onCancel { }`(main 스레드), `call.isCancelled`, `call.document?.own { }` / `disown(token)`, 플러그인의 `documentEnded(document)`. `reject(code, message, data, retryable)`.
 - manifest의 `android.applicationXml`은 `<application>` 안에, `android.manifestXml`은 `<manifest>` 바로 아래(예: `<queries>`)에 들어간다. `${applicationId}`는 앱 id로 바뀐다. `applicationXml`에 적은 컴포넌트 클래스(receiver 등)는 release(R8)에서 자동으로 keep된다. 리플렉션처럼 추가 규칙이 필요하면 `android.proguard: ["-keep ..."]`.
 - 매니페스트에 권한을 선언하면 앱 매니페스트에 합쳐진다. 선언이 동작을 바꾸는 경우가 있다(예: CAMERA를 선언하면 캡처 intent가 권한을 요구한다).

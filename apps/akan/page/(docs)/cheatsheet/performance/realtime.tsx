@@ -1079,7 +1079,7 @@ import * as db from "../db";
 export class ChatService extends serve(db.chat, () => ({})) {
   async removeMember(chatId: string, userId: string) {
     const chat = await this.getChat(chatId);
-    const left = await chat.subMember(userId).save();
+    const left = await chat.subMember(userId).save({ refuseOverwrite: true });
     WsCredentialRevocation.recheckRooms({ "self.id": [userId] }); // [!code highlight]
     return left;
   }

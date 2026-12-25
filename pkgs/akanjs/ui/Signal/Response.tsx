@@ -31,7 +31,7 @@ export const ResponseResult = ({ status, data }: ResponseResultProps) => {
       overlay={
         status === "loading" ? (
           <div className="absolute inset-0 flex animate-fadeIn items-center justify-center bg-background/60 backdrop-blur-sm">
-            <AiOutlineLoading className="animate-spin text-2xl text-foreground/40" />
+            <AiOutlineLoading className="animate-spin text-2xl text-foreground/60" />
           </div>
         ) : null
       }

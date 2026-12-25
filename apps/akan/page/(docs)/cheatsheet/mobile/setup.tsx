@@ -498,6 +498,14 @@ export default page()
             marks: byName,
           },
           {
+            name: "sqlite",
+            desc: l.trans({
+              en: "A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.",
+              ko: "기기 안의 데이터베이스입니다. SQL은 OS의 SQLite를 따릅니다. Android 10은 3.22, 12·13은 3.32, 15는 3.44입니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "share · biometric · …",
             desc: l.trans({
               en: "The runtime's other plugins, by id, or a plugin folder by its absolute path.",
@@ -537,6 +545,22 @@ export default page()
             <strong>lib가 권한을 맡을 수 있습니다.</strong> <code>native</code> 블록을 가진{" "}
             <code>{"<name>.plugin.ts"}</code>가 권한, 그 플러그인, 사용 안내 문구, Android 권한을 적으면 그 lib를 쓰는
             모든 앱이 이를 받고, 그 권한의 기본 항목을 대신합니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>SQLite is the phone&apos;s own.</strong> SQL its version lacks is refused with{" "}
+            <code>INVALID_ARGS</code>, and so is a query of more than 64 MB of rows on Android 10 to 14. An app from an
+            older store build has no SQLite there at all, which <code>sqlite.isSupported()</code> tells.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>SQLite는 폰에 있는 것을 씁니다.</strong> 그 버전에 없는 SQL은 <code>INVALID_ARGS</code>로 거절하고,
+            Android 10~14에서는 64MB가 넘는 결과도 거절합니다. 이전 스토어 빌드의 앱은 그 버전들에서 SQLite를 쓸 수
+            없으며, <code>sqlite.isSupported()</code>로 알 수 있습니다.
           </>
         ),
       }),
@@ -2356,6 +2380,26 @@ export const useAppUpdates = () => {
               rows={symbolRows}
               stacked
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The Bun runtime in a desktop app sends a crash report of its own to Bun's service. Akan turns that
+                    off on macOS and for the carried server; on Windows the app still sends it unless{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code> was set before it started. Set{" "}
+                    <code>1</code> to turn it on again.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    데스크톱 앱에 든 Bun 런타임은 크래시가 나면 Bun의 서비스로 따로 리포트를 보냅니다. Akan은 macOS 앱과
+                    함께 싣는 서버에서 이것을 끕니다. Windows 앱은 시작하기 전에{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code>이 설정되어 있지 않으면 여전히
+                    보냅니다. 다시 켜려면 <code>1</code>로 두세요.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

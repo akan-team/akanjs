@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { Err } from "akanjs/common";
 import type { SerializedArg } from "akanjs/signal";
 import { act, useState } from "react";
 import { itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
@@ -181,13 +182,29 @@ describe("Data.RefPicker rows", () => {
     expect(modalButton("Next")?.disabled).toBe(true);
   });
 
+  test("a refused list is tried again", async () => {
+    answer = async () => {
+      throw new Err("base.error.serverUnreachable");
+    };
+    const container = await render();
+    await click(trigger(container));
+    const alert = () => dialog()?.querySelector('[role="alert"]');
+    expect(alert()).toBeTruthy();
+
+    answer = async () => undefined;
+    await click(alert()?.querySelector("button"));
+    expect(alert()).toBeNull();
+    expect(rowButton("@ada")).toBeDefined();
+  });
+
   test("shows a refused list's message in place of the rows", async () => {
     answer = async () => {
       throw new Error("list refused");
     };
     const container = await render();
     await click(trigger(container));
-    expect(dialog()?.textContent).toContain("list refused");
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain("list refused");
+    expect(dialog()?.textContent).not.toContain("base.noData");
     expect(rowButton("@")).toBeUndefined();
     expect(modalButton("Next")?.disabled).toBe(true);
   });

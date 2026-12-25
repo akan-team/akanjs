@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { createTempApp, tempRoots, writeText } from "../test/testHelpers";
+import { checkoutTempDir, createTempApp, tempRoots, writeText } from "../test/testHelpers";
 import type { BuildBatchMessage, BuildBatchRequest, BuildBatchResult } from "./buildBatchProtocol";
 import { BuildBatchRunner } from "./buildBatchRunner";
 
@@ -18,7 +18,7 @@ const isAlive = (pid: number) => {
 describe("BuildBatchRunner", () => {
   test("reports a boot build the bundler refuses with where each reason sits in the workspace", async () => {
     // Inside the checkout so `akanjs/server` resolves to its source: from the OS temp dir Bun auto-installs npm's 2.x.
-    const { root } = track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+    const { root } = track(await createTempApp("demo", checkoutTempDir));
     const appDir = path.join(root, "apps/demo");
     await writeText(path.join(appDir, "env/env.client.ts"), "export const env = {} as const;\n");
     await writeText(
@@ -140,7 +140,7 @@ setTimeout(() => process.exit(0), 5_000);
   }, 30_000);
 
   test("the build worker stays up after reporting its result until its runner releases it", async () => {
-    const { root } = track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+    const { root } = track(await createTempApp("demo", checkoutTempDir));
     const appDir = path.join(root, "apps/demo");
     const request = {
       appName: "demo",

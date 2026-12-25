@@ -427,9 +427,9 @@ export interface AndroidManifest extends PhoneSubset {
    */
   maven?: string[];
   /**
-   * The lowest Android API the plugin runs on, when it is above the app's (e.g. 35 for sqlite, built on
-   * SQLiteRawStatement). Below it the plugin is not created and every call is UNSUPPORTED; its package
-   * may use APIs up to this level without version checks (apilevel.ts).
+   * The lowest Android API the plugin runs on, when it is above the app's (e.g. 35 for one built on
+   * SQLiteRawStatement alone). Below it the plugin is not created and every call is UNSUPPORTED; its
+   * package may use APIs up to this level without version checks (apilevel.ts).
    */
   minSdk?: number;
   /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */
@@ -450,6 +450,11 @@ export interface PluginManifest {
   apiVersion: 1;
   /** The JS API surface. Native implementations must handle all of them. */
   methods: string[];
+  /**
+   * Methods added after apps with the plugin were in the stores, which a page asks `isSupported()` for first.
+   * They are left out of the native API a web update is compared by, so those apps go on taking updates.
+   */
+  optional?: string[];
   events: string[];
   web?: string | null;
   /**
@@ -583,6 +588,9 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
       throw new CliError(`plugin ${spec}: methods and events must be arrays`);
     const [desktopProblem] = desktopEntryProblems(manifest);
     if (desktopProblem) throw new CliError(`plugin ${spec}: ${desktopProblem}`);
+    const { methods, optional = [] } = manifest;
+    if (!Array.isArray(optional) || !optional.every((name) => methods.includes(name)))
+      throw new CliError(`plugin ${spec}: optional must list methods of the plugin`);
     for (const platform of ["ios", "android"] as const) {
       const entry = manifest[platform];
       if (typeof entry !== "object" || entry?.unsupported === undefined) continue;

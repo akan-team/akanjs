@@ -155,6 +155,15 @@ describe("plugin manifests", () => {
     expect(() => resolvePlugins(dir, [plugin("one-system", oneSystem)])).toThrow(refused);
   });
 
+  test("optional lists methods of the plugin", () => {
+    expect(resolvePlugins(dir, [plugin("later", { optional: ["go"] })])[0]?.manifest.optional).toEqual(["go"]);
+    for (const [id, optional] of [
+      ["later-name", ["went"]],
+      ["later-list", "go"],
+    ] as const)
+      expect(() => resolvePlugins(dir, [plugin(id, { optional })])).toThrow(/optional must list methods of the plugin/);
+  });
+
   test("a phone's unsupported lists methods of its entry", () => {
     const ios = (unsupported: unknown) => ({ ios: { sources: [], class: "Lacks", methods: ["go"], unsupported } });
     expect(resolvePlugins(dir, [plugin("phone-lacks", ios(["go"]))])[0]?.manifest.id).toBe("phone-lacks");
