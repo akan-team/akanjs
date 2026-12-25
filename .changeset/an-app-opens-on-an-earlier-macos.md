@@ -15,3 +15,5 @@ A Mac app you build opens on macOS 15.4 and later. It needed macOS 26 until now,
   takes the version of the Mac it runs on unless it is told another: build yours with `MACOSX_DEPLOYMENT_TARGET=15.4`.
 - On a Mac, `device.getInfo().webViewVersion` names the engine your pages run in: macOS's own WebKit. It named the
   installed Safari, which can be newer than that, and was empty for some copies of Safari.
+
+API-compatible: `UpdateManifest` gains the optional `minimumOs`; a manifest without it is read as before.
