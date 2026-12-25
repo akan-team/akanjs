@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { CommandExecutionError, Executor, LibExecutor, WorkspaceExecutor } from "../executors";
 import { tempDirs, writeText as write } from "../test/testHelpers";
@@ -75,6 +76,33 @@ describe("LibSource", () => {
     await write(path.join(root, "libs/env-lib/env/env.server.testing.ts"), "export const env = { key: 999 };\n");
 
     expect((await source.status()).drift).toBe("clean");
+  });
+
+  test("a checkout with CRLF is no edit, under a stamp of today and under one that hashed the files as they lay", async () => {
+    const { root, lib, source } = await makeLib("crlf-lib");
+    const helper = path.join(root, "libs/crlf-lib/common/helper.ts");
+    await source.write({ origin: "akanjs", sha: "4.0.1", version: "4.0.1" });
+    await write(helper, "export const helper = 1;\r\n");
+    expect((await source.status()).drift).toBe("clean");
+
+    const { version: _version, ...stamp } = await source.write({ origin: "akanjs", sha: "4.0.0" });
+    const older = { ...stamp, hash: await source.computeHash((content) => content) };
+    expect(older.hash).not.toBe(stamp.hash);
+    await lib.setPackageJson({ ...(await lib.getPackageJson()), akan: { source: older } });
+    expect((await source.status()).drift).toBe("clean");
+    await write(helper, "export const helper = 2;\r\n");
+    expect((await source.status()).drift).toBe("drifted");
+  });
+
+  test("a file deleted and not committed is drift, and an older release is named behind", async () => {
+    const { root, source } = await makeLib("behind-lib");
+    await source.write({ origin: "akanjs", sha: "4.0.0", version: "4.0.0" });
+    await new Executor("fixture", root).spawn("git", ["add", "."]);
+    await rm(path.join(root, "libs/behind-lib/common/helper.ts"));
+    const status = await source.status("4.0.1");
+    expect(status).toMatchObject({ drift: "drifted", behind: "4.0.1" });
+    expect(formatLibStatuses([status])).toContain("4.0.0, behind akanjs 4.0.1: akan update-library behind-lib");
+    expect((await source.status("4.0.0")).behind).toBeUndefined();
   });
 
   test("hashes and stamps outside a git repository, matching git ls-files once git init runs", async () => {
