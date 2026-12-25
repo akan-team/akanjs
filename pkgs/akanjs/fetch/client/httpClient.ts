@@ -9,6 +9,7 @@ import {
   sessionTokenContract,
 } from "akanjs/common";
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
+import { appBuildContract } from "../../common/appBuild";
 import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
 import { EarlyReadsSlot } from "./earlyReads";
@@ -22,6 +23,7 @@ import {
   restoreRemoteError,
 } from "./remoteError";
 import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS } from "./requestScope";
+import { shellAppBuild } from "./shellAppBuild";
 import { unansweredRead } from "./unansweredRead";
 
 export interface HttpClientOptions {
@@ -99,12 +101,15 @@ export class HttpClient {
     this.#sent.abort(reason);
   }
   //? A call aimed at another server by name has nothing to do with the one the app leaves: a sign-in there goes on.
-  #leftSignal({ baseUrl }: FetchOptions): AbortSignal | null {
-    if (!baseUrl) return this.#sent.signal;
+  #leftSignal(options: FetchOptions): AbortSignal | null {
+    return this.#isOwnServer(options) ? this.#sent.signal : null;
+  }
+  #isOwnServer({ baseUrl }: FetchOptions): boolean {
+    if (!baseUrl) return true;
     try {
-      return new URL(baseUrl).origin === new URL(this.baseUrl).origin ? this.#sent.signal : null;
+      return new URL(baseUrl).origin === new URL(this.baseUrl).origin;
     } catch {
-      return this.#sent.signal;
+      return true;
     }
   }
   /** The budget every call that names none takes. `false` waits as long as the runtime will. */
@@ -143,7 +148,9 @@ export class HttpClient {
   }
   // Without `Accept: application/json` a proxy takes this call for a navigation and answers with its own HTML page.
   #makeHeaders(headers: Record<string, string>, options: FetchOptions) {
-    return { Accept: "application/json", ...this.#headers, ...headers, ...options.headers };
+    const named = { Accept: "application/json", ...this.#headers, ...headers, ...options.headers };
+    const app = this.#isOwnServer(options) ? shellAppBuild() : null;
+    return app ? { ...named, Accept: appBuildContract.acceptOf(named.Accept, app) } : named;
   }
   async get<Returns = unknown>(url: string, options: FetchOptions = {}): Promise<Returns> {
     return await this.#request<Returns>(

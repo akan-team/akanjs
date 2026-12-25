@@ -397,7 +397,7 @@ export class NativeApp {
     const distribution = await this.#distribution(api, platform, "release", { sign, notarize }, server);
     const calls = await this.server(server);
     const published = await api.publishUpdate({
-      ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
+      ...this.#task(platform, config, { env: this.#updateEnv(calls) }),
       platform,
       out: this.updatesDir,
       ...(channel ? { channel } : {}),
@@ -665,7 +665,7 @@ export class NativeApp {
       publicEnv,
       calls,
       api.packUpdate({
-        ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
+        ...this.#task(platform, config, { env: this.#updateEnv(calls) }),
         platform,
         out: dir,
       }),
@@ -689,6 +689,12 @@ export class NativeApp {
       out: packed.out,
     };
     return { ...packed, channel, pack };
+  }
+
+  //? An installed binary keeps its own version, so the page it downloads carries the one its calls are to name.
+  #updateEnv(calls: NativeServer) {
+    const { version, buildNum } = this.target.config;
+    return { ...NativeServerUrl.runtimeEnv(calls), PUBLIC_AKAN_APP_BUILD: `${version}+${buildNum}` };
   }
 
   //* Checked before anything is built or signed: a target with updates would ship a binary Akan Cloud cannot update.
