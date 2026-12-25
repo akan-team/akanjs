@@ -1,5 +1,4 @@
 import type { TransferRow } from "akanjs/service";
-import type { RawRowWrite } from "../../service/predefinedAdaptor/sql/RawRowWrites";
 import { DocPath, type DocSlot } from "./docPath";
 import type { MigrationChange, MigrationChangeOp } from "./migrationChangeLog";
 import { MigrationScriptError } from "./migrationScriptError";
@@ -8,7 +7,8 @@ import type { MigrationPatch, MigrationRevertOutcome } from "./migrationTable";
 /** What a write leaves of a row, and the line of the change log that says so. */
 export interface MigrationEdit {
   op: MigrationChangeOp;
-  write: RawRowWrite;
+  /** The row as it is to be; `_doc: null` deletes it. */
+  write: { id: string; _doc: Record<string, unknown> | null; removedAt: number | null };
   before: Record<string, DocSlot>;
   after: Record<string, DocSlot>;
 }
@@ -58,7 +58,10 @@ export class MigrationRow {
       if (!row) return { outcome: "reverted" };
       if (!MigrationRow.#holds(row, change.after)) return { outcome: "changed" };
       const before: Record<string, DocSlot> = { $doc: [row._doc], $removedAt: [row.removedAt] };
-      return { outcome: "reverted", edit: { op: "delete", write: { id: row.id, _doc: null }, before, after: {} } };
+      return {
+        outcome: "reverted",
+        edit: { op: "delete", write: { id: row.id, _doc: null, removedAt: null }, before, after: {} },
+      };
     }
     if (!row) return { outcome: "missing" };
     if (MigrationRow.#holds(row, change.before)) return { outcome: "reverted" };

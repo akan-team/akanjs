@@ -1,81 +1,74 @@
-import type { RawDocumentTable } from "./RawDocumentTable";
 import type { AkanSqlClient, SqlDialect } from "./types";
-import { arrayLiteral, quoteIdent, storableDoc } from "./values";
+import { arrayLiteral, quoteIdent } from "./values";
 
-/** A stored row as it is to be, or one to delete. */
-export type RawRowWrite =
-  | { id: string; _doc: Record<string, unknown>; removedAt: number | null }
-  | { id: string; _doc: null };
+/** A stored row as it is to be, `doc` as the JSON to store, or `null` for one to delete. */
+export interface RawRowWrite {
+  id: string;
+  doc: string | null;
+  removedAt: number | null;
+}
 
-type StoredWrite = Exclude<RawRowWrite, { _doc: null }>;
-
-/** Many rows of one table written at once, where the database answers a statement a row slower than one for them all. */
+/** Many rows of one table at once, where a statement for each is mostly the way there and back. */
 export class RawRowWrites {
-  //* Postgres takes no value past 1 GB, and rows of a few megabytes each would come near it.
-  static readonly maxChars = 8_000_000;
-  readonly #raw: RawDocumentTable;
+  //* Larger rows gain nothing: a megabyte takes far longer than its way there, and twice as long out of an array.
+  static readonly maxChars = 1_000_000;
+  readonly #table: string;
   readonly #connection: () => AkanSqlClient;
   readonly #dialect: SqlDialect;
 
-  constructor(raw: RawDocumentTable, connection: () => AkanSqlClient, dialect: SqlDialect) {
-    this.#raw = raw;
+  constructor(table: string, connection: () => AkanSqlClient, dialect: SqlDialect) {
+    this.#table = table;
     this.#connection = connection;
     this.#dialect = dialect;
   }
 
-  /** `fields`: what the writes change, as roots of `_doc` or `removedAt`. A row written twice ends as its last write. */
+  /** How long the stored `_doc` of each row is; a row that is gone is not in it. */
+  async sizesOf(ids: string[]) {
+    const [size, those, bound] =
+      this.#dialect.name === "postgres"
+        ? [`octet_length("_doc"::text)`, `= ANY(?::text[])`, arrayLiteral(ids)]
+        : [`length("_doc")`, `IN (SELECT "value" FROM json_each(?))`, JSON.stringify(ids)];
+    const rows = await this.#connection()
+      .prepare(`SELECT "id", ${size} AS "size" FROM ${quoteIdent(this.#table)} WHERE "id" ${those}`)
+      .all<{ id: string; size: number | string }>(bound);
+    return new Map(rows.map(({ id, size }) => [id, Number(size)]));
+  }
+
+  /**
+   * Of Postgres alone. `fields`: what the writes change, as roots of `_doc` or `removedAt`. A row written twice ends as
+   * its last write.
+   */
   async write(writes: RawRowWrite[], fields: ReadonlySet<string>) {
-    if (this.#dialect.name !== "postgres" || writes.length < 2 || (await this.#dependsOnOrder(fields)))
-      return await this.#oneByOne(writes);
-    const last = [...new Map(writes.map((write) => [write.id, write])).values()];
-    await this.#delete(last.filter((write) => write._doc === null).map(({ id }) => id));
-    let docs: string[] = [];
-    let rows: StoredWrite[] = [];
-    let chars = 0;
-    for (const row of last) {
-      if (row._doc === null) continue;
-      const doc = storableDoc(row._doc, this.#raw.name);
-      if (rows.length && chars + doc.length > RawRowWrites.maxChars) {
-        await this.#update(rows, docs);
-        [docs, rows, chars] = [[], [], 0];
-      }
-      rows.push(row);
-      docs.push(doc);
-      chars += doc.length;
+    if (await this.#dependsOnOrder(fields)) {
+      for (const row of writes) await this.#send([row]);
+      return;
     }
-    if (rows.length) await this.#update(rows, docs);
+    await this.#send([...new Map(writes.map((row) => [row.id, row])).values()]);
   }
 
-  async #oneByOne(writes: RawRowWrite[]) {
-    for (const row of writes) {
-      if (row._doc === null) await this.#raw.delete(row.id);
-      else await this.#raw.write(row.id, row);
-    }
-  }
-
-  async #update(rows: StoredWrite[], docs: string[]) {
-    await this.#connection()
-      .prepare(
-        `UPDATE ${quoteIdent(this.#raw.name)} AS "stored" SET "_doc" = "next"."_doc"::jsonb, "removedAt" = "next"."removedAt" FROM unnest(?::text[], ?::text[], ?::bigint[]) AS "next"("id", "_doc", "removedAt") WHERE "stored"."id" = "next"."id"`,
-      )
-      .run(
-        arrayLiteral(rows.map(({ id }) => id)),
-        arrayLiteral(docs),
-        arrayLiteral(rows.map(({ removedAt }) => (removedAt === null ? null : String(removedAt)))),
-      );
-  }
-
-  async #delete(ids: string[]) {
-    if (!ids.length) return;
-    await this.#connection()
-      .prepare(`DELETE FROM ${quoteIdent(this.#raw.name)} WHERE "id" = ANY(?::text[])`)
-      .run(arrayLiteral(ids));
+  async #send(writes: RawRowWrite[]) {
+    const gone = writes.filter(({ doc }) => doc === null);
+    const rows = writes.filter(({ doc }) => doc !== null);
+    if (gone.length)
+      await this.#connection()
+        .prepare(`DELETE FROM ${quoteIdent(this.#table)} WHERE "id" = ANY(?::text[])`)
+        .run(arrayLiteral(gone.map(({ id }) => id)));
+    if (rows.length)
+      await this.#connection()
+        .prepare(
+          `UPDATE ${quoteIdent(this.#table)} AS "stored" SET "_doc" = "next"."_doc"::jsonb, "removedAt" = "next"."removedAt" FROM unnest(?::text[], ?::text[], ?::bigint[]) AS "next"("id", "_doc", "removedAt") WHERE "stored"."id" = "next"."id"`,
+        )
+        .run(
+          arrayLiteral(rows.map(({ id }) => id)),
+          arrayLiteral(rows.map(({ doc }) => doc)),
+          arrayLiteral(rows.map(({ removedAt }) => (removedAt === null ? null : String(removedAt)))),
+        );
   }
 
   //? A unique index is checked row by row in an order Postgres chooses: a row given the value the next one gives up is
   //? refused in one order and stored in the other.
   async #dependsOnOrder(fields: ReadonlySet<string>) {
-    const { sql, params } = this.#dialect.indexesOf(this.#raw.name);
+    const { sql, params } = this.#dialect.indexesOf(this.#table);
     const indexes = await this.#connection()
       .prepare(sql)
       .all<{ definition: string; unique: unknown }>(...params);

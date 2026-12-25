@@ -44,6 +44,18 @@ const describeDriver = (kind: SqlDriverKind) => {
       };
       return { driver, connection, table, runnerOf };
     };
+    const sentBy = async (run: () => Promise<unknown>) => {
+      const sent: { sql: string; rows: number }[] = [];
+      StatementProbe.install({
+        sent: ({ sql }, _site, _params, _durationMs, _waitMs, rows) => void sent.push({ sql, rows }),
+      });
+      try {
+        await run();
+      } finally {
+        StatementProbe.install(null);
+      }
+      return sent;
+    };
     const statementsOf = async <T>(run: () => Promise<T>) => {
       const call = StatementProbe.call("", "");
       const value = await StatementProbe.within(call, run);
@@ -54,13 +66,18 @@ const describeDriver = (kind: SqlDriverKind) => {
       "a batch of rows, its lines of the log and a page of a rollback take a few statements each",
       async () => {
         const docs = Array.from({ length: 1_200 }, (_, idx) => ({ rank: idx }));
-        for (const transaction of [true, false]) {
+        for (const [transaction, isAsync] of [
+          [true, false],
+          [false, false],
+          [true, true],
+        ]) {
           const { table, runnerOf } = await open(docs);
+          const tierOf = ({ _doc }: { _doc: Doc }) => ({ tier: Number(_doc.rank) % 3 });
           const runner = runnerOf(
             migration("Give each a tier")
               .config({ transaction })
               .apply(async ({ table }) => {
-                await table(tableName).rewrite(({ _doc }) => ({ tier: Number(_doc.rank) % 3 }));
+                await table(tableName).rewrite(isAsync ? async (row) => tierOf(row) : tierOf);
               }),
           );
 
@@ -181,20 +198,119 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await table.count({ tier: { $exists: false } })).toBe(10);
     });
 
-    test("rows of some megabytes are sent a few at a time", async () => {
-      const { driver, table, connection } = await open(Array.from({ length: 5 }, (_, idx) => ({ rank: idx })));
-      const text = "x".repeat(RawRowWrites.maxChars / 2 - 100);
-      const writes = Array.from({ length: 5 }, (_, idx) => ({ id: idOf(idx), _doc: { idx, text }, removedAt: idx }));
-      const { sent } = await statementsOf(
-        async () => await new RawRowWrites(table, connection, driver.dialect).write(writes, new Set(["idx", "text"])),
+    test("large rows are sent, and read again to be undone, a few at a time", async () => {
+      const text = "x".repeat(RawRowWrites.maxChars / 4);
+      const docs = Array.from({ length: 10 }, (_, idx) => ({ rank: idx, text }));
+      for (const transaction of [true, false]) {
+        const { table, runnerOf } = await open(docs);
+        const runner = runnerOf(
+          migration("A small field on large rows")
+            .config({ transaction, batchSize: 5 })
+            .apply(async ({ table }) => {
+              await table(tableName).rewrite(({ _doc }) => ({ rank: undefined, "place.nth": _doc.rank }));
+              await table(tableName).rewrite(({ _doc }) => (_doc.text ? { read: true } : null));
+            }),
+        );
+        const applied = await sentBy(async () => await runner.apply("m1"));
+        if (kind === "postgres")
+          expect(applied.filter(({ sql }) => sql.startsWith(`UPDATE "${tableName}"`)).map(({ rows }) => rows)).toEqual([
+            4, 1, 4, 1, 4, 1, 4, 1,
+          ]);
+        const undone = await sentBy(async () => {
+          expect((await runner.rollback("m1")).runs[0]).toMatchObject({ reverted: 20, skipped: [] });
+        });
+        const read = undone.filter(({ sql }) => sql.includes(`"_doc" FROM "${tableName}"`)).map(({ rows }) => rows);
+        expect(Math.max(...read)).toBeLessThanOrEqual(4);
+        expect(read.reduce((sum, rows) => sum + rows, 0)).toBeGreaterThanOrEqual(20);
+        expect((await table.find()).map(({ _doc }) => _doc)).toEqual(docs);
+      }
+    }, 60_000);
+
+    test("a script that goes on after a refused value has a line for every row it changed", async () => {
+      const large = "x".repeat(RawRowWrites.maxChars / 3);
+      for (const { uniqueRank = false, text = "" } of [{}, { uniqueRank: true }, { text: large }]) {
+        const docs = Array.from({ length: 8 }, (_, idx) => ({ rank: idx, count: idx === 5 ? 0 : 2, text }));
+        const { table, runnerOf } = await open(docs, { uniqueRank });
+        let refused = "";
+        const runner = runnerOf(
+          migration("A price for each").apply(async ({ table }) => {
+            await table(tableName)
+              .rewrite(({ _doc }) => ({ rank: Number(_doc.count) ? 100 + Number(_doc.rank) : 0 / 0, unit: 1 }))
+              .catch((error: Error) => {
+                refused = error.message;
+              });
+            await table(tableName).set(idOf(7), { note: "goes on" });
+          }),
+        );
+
+        expect((await runner.apply("m1")).changes).toBe(6);
+        expect(refused).toBe("base.error.invalidField");
+        expect((await table.find({ unit: 1 })).map(({ id }) => id)).toEqual([0, 1, 2, 3, 4].map(idOf));
+        expect((await runner.rollback("m1")).runs[0]).toMatchObject({ reverted: 6, skipped: [] });
+        expect((await table.find()).map(({ _doc }) => _doc)).toEqual(docs);
+      }
+    }, 60_000);
+
+    test.skipIf(kind === "postgres")("so has one that goes on after a value another row holds", async () => {
+      const docs = Array.from({ length: 6 }, (_, idx) => ({ rank: idx }));
+      const { table, runnerOf } = await open(docs, { uniqueRank: true });
+      const runner = runnerOf(
+        migration("Ranks from a hundred").apply(async ({ table }) => {
+          await table(tableName)
+            .rewrite(({ _doc }) => ({ rank: Number(_doc.rank) === 4 ? 101 : 100 + Number(_doc.rank) }))
+            .catch(() => undefined);
+        }),
       );
 
-      if (kind === "postgres") expect(sent).toBe(4);
-      const stored = await table.find();
-      expect(stored.map(({ removedAt, _doc }) => [removedAt, _doc.idx, String(_doc.text).length])).toEqual(
-        writes.map(({ removedAt }) => [removedAt, removedAt, text.length]),
+      expect((await runner.apply("m1")).changes).toBe(4);
+      expect((await runner.rollback("m1")).runs[0]).toMatchObject({ reverted: 4, skipped: [] });
+      expect((await table.find()).map(({ _doc }) => _doc)).toEqual(docs);
+    });
+
+    test("a function that asks the database for some rows alone meets the rows before as they are to be", async () => {
+      const docs = Array.from({ length: 6 }, (_, idx) => ({ rank: idx, text: "as before" }));
+      const { driver, table, runnerOf } = await open(docs);
+      const seen: unknown[] = [];
+      const runner = runnerOf(
+        migration("Folds three of them into others").apply(async ({ table, sql }) => {
+          const cards = table(tableName);
+          const byTable = async () => {
+            await Promise.all([cards.set(idOf(0), { merged: "by table" }), cards.set(idOf(1), { merged: "by table" })]);
+            return { state: "folded" };
+          };
+          const bySql = async () => {
+            seen.push(
+              await sql.prepare(`SELECT "id" FROM "${tableName}" WHERE CAST("_doc" AS TEXT) LIKE '%kept%'`).all(),
+            );
+            return { state: "folded" };
+          };
+          // As a service writes: through the adaptor, with nothing of the migration in between.
+          const byService = async () => {
+            const stored = new RawDocumentTable(tableName, () => driver.database.getConnection(), driver.dialect);
+            const row = await stored.get(idOf(3));
+            await stored.write(idOf(3), { _doc: { ...row?._doc, merged: "by service" }, removedAt: null });
+            return { state: "folded" };
+          };
+          const own = new Map([
+            [idOf(2), byTable],
+            [idOf(4), bySql],
+            [idOf(5), byService],
+          ]);
+          await cards.rewrite(({ id }) => own.get(id)?.() ?? { state: "kept" });
+        }),
       );
-    }, 60_000);
+
+      expect((await runner.apply("m1")).changes).toBe(8);
+      expect(seen).toEqual([[{ id: idOf(0) }, { id: idOf(1) }, { id: idOf(3) }]]);
+      expect((await table.find()).map(({ _doc }) => [_doc.state, _doc.merged])).toEqual([
+        ["kept", "by table"],
+        ["kept", "by table"],
+        ["folded", undefined],
+        ["kept", "by service"],
+        ["folded", undefined],
+        ["folded", undefined],
+      ]);
+    });
   });
 };
 

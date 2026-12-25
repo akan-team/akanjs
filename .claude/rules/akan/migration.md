@@ -22,7 +22,7 @@ docs page).
 - Past about five seconds on SQLite, an apply's one transaction makes the live server's writes fail. Take
   `.config({ transaction: false })`, which commits each `rewrite` batch and resumes a `partial` run from the top of
   `apply` — so a second run must change nothing (a `where` the new shape no longer matches). On Postgres a batch is
-  one statement unless `fn` is `async`.
+  one statement unless `fn` asks the database.
 - `$ne` leaves out rows whose path is missing or `null` (match them with `{ path: null }`; `$exists: false` misses a
   stored `null`); `find`, `count` and `rewrite` include removed rows unless `{ withRemoved: false }`; a `table()` write
   leaves `updatedAt` alone.

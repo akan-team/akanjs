@@ -68,10 +68,11 @@ export class MigrationChangeLog {
    * `together` it may be sent with later ones, before the transaction is over.
    */
   async append(change: Omit<MigrationChange, "runId" | "seq">) {
-    const seq = this.#seq + 1;
+    //? Taken before the line is sent: two writes at once would get the same, and one of them stay without its line.
+    this.#seq++;
     const row: MigrationChangeRow = {
       runId: this.runId,
-      seq,
+      seq: this.#seq,
       tableName: change.table,
       docId: change.id,
       op: change.op,
@@ -80,7 +81,6 @@ export class MigrationChangeLog {
     };
     const held = this.#lines();
     if (held) {
-      this.#seq = seq;
       held.rows.push(row);
       held.chars += row.before.length + row.after.length;
       if (held.rows.length >= MigrationChangeLog.#heldLines || held.chars >= RawRowWrites.maxChars)
@@ -92,7 +92,6 @@ export class MigrationChangeLog {
         `INSERT INTO "${MigrationTables.change}" (${MigrationChangeLog.#columnList}) VALUES (${MigrationChangeLog.#columns.map(() => "?").join(", ")})`,
       )
       .run(...MigrationChangeLog.#columns.map((column) => row[column]));
-    this.#seq = seq;
   }
 
   /** Runs `fn` inside its transaction, and has every line it appended sent by the time it returns or throws. */
@@ -120,15 +119,16 @@ export class MigrationChangeLog {
   }
 
   async #send(held: HeldLines) {
-    const rows = held.rows.splice(0);
-    held.chars = 0;
-    if (!rows.length) return;
     const columns = MigrationChangeLog.#columns;
-    await this.#connection()
-      .prepare(
-        `INSERT INTO "${MigrationTables.change}" (${MigrationChangeLog.#columnList}) SELECT * FROM unnest(${columns.map((column) => (column === "seq" ? "?::int[]" : "?::text[]")).join(", ")})`,
-      )
-      .run(...columns.map((column) => arrayLiteral(rows.map((row) => String(row[column])))));
+    while (held.rows.length) {
+      const rows = held.rows.splice(0);
+      held.chars = 0;
+      await this.#connection()
+        .prepare(
+          `INSERT INTO "${MigrationTables.change}" (${MigrationChangeLog.#columnList}) SELECT * FROM unnest(${columns.map((column) => (column === "seq" ? "?::int[]" : "?::text[]")).join(", ")})`,
+        )
+        .run(...columns.map((column) => arrayLiteral(rows.map((row) => String(row[column])))));
+    }
   }
 
   static async count(connection: AkanSqlClient, runId: string) {

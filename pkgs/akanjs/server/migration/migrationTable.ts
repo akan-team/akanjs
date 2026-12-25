@@ -9,7 +9,7 @@ import {
 } from "akanjs/service";
 import type { MigrationChange } from "./migrationChangeLog";
 import { MigrationEdits } from "./migrationEdits";
-import { type MigrationEdit, MigrationRow } from "./migrationRow";
+import { MigrationRow } from "./migrationRow";
 import { MigrationScope } from "./migrationScope";
 import { MigrationScriptError } from "./migrationScriptError";
 
@@ -118,22 +118,22 @@ export class MigrationTable {
     for (;;) {
       const rows = await this.#transaction(async () => {
         const batch = await this.#raw.find(where, { after, limit: batchSize, withRemoved, lock: true });
-        const edits: MigrationEdit[] = [];
+        const edits = this.#edits.batch();
         try {
           for (const row of batch) {
             scanned++;
-            const returned = fn(structuredClone(row));
-            const patch = await returned;
+            const patch = await fn(structuredClone(row));
             const edit = patch ? MigrationRow.edit(row, patch) : null;
             if (!edit) continue;
+            await edits.add(edit);
             changed++;
-            edits.push(edit);
-            //? An async one may read what it wrote to the rows before, so only a plain one's writes wait for the batch.
-            if (returned instanceof Promise) await this.#edits.store(edits.splice(0));
           }
-        } finally {
-          await this.#edits.store(edits);
+        } catch (error) {
+          //* The rows before stay written, as a script may go on. What refuses them ends the transaction by itself.
+          await edits.settle().catch(() => undefined);
+          throw error;
         }
+        await edits.settle();
         const last = batch.at(-1);
         if (last) await this.#scope.reach(key, last.id);
         await this.#scope.beat();
@@ -172,7 +172,7 @@ export class MigrationTable {
 
   async #update(row: TransferRow, patch: MigrationPatch, removedAt?: number | null) {
     const edit = MigrationRow.edit(row, patch, removedAt);
-    if (edit) await this.#edits.store([edit]);
+    if (edit) await this.#edits.store(edit);
     return !!edit;
   }
 
