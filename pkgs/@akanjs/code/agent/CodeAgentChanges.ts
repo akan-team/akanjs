@@ -3,10 +3,15 @@ import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-ag
 import { FILE_WRITE_TOOLS, isCommandTool } from "./CodeToolKind";
 import { stringArg } from "./stringArg";
 
+export interface CodeCommandWatchOptions {
+  /** `akan verify` after a turn: it fixes what the session wrote and what Akan generates, and touches nothing else. */
+  isCheck?: boolean;
+}
+
 export interface CodeChangeRecorder {
   //? Each returns what to call once the write is over. Nothing has to wait for the end of a command.
   watchFile(file: string): () => void;
-  watchCommand(): Promise<() => Promise<void>>;
+  watchCommand(options?: CodeCommandWatchOptions): Promise<() => Promise<void>>;
 }
 
 export class CodeAgentChanges {
@@ -46,8 +51,8 @@ export class CodeAgentChanges {
     };
   }
 
-  async during<Result>(run: () => Promise<Result>): Promise<Result> {
-    const ended = await this.recorder?.watchCommand();
+  async duringCheck<Result>(run: () => Promise<Result>): Promise<Result> {
+    const ended = await this.recorder?.watchCommand({ isCheck: true });
     try {
       return await run();
     } finally {

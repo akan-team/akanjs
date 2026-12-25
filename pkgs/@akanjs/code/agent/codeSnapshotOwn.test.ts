@@ -1,45 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import path from "node:path";
-import { isolateEnv, tempDirs } from "@akanjs/devkit/test/testHelpers";
-import { CodeSnapshotStore } from "./CodeSnapshotStore";
-
-isolateEnv({ GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_GLOBAL: "/dev/null" });
-const makeTempRoot = tempDirs("akan-code-own-");
-
-const large = "x".repeat(CodeSnapshotStore.maxUntrackedBytes + 1);
-
-const session = async () => {
-  const root = await makeTempRoot();
-  const at = (file: string) => path.join(root, "work", file);
-  const write = (file: string, text: string) => {
-    mkdirSync(path.dirname(at(file)), { recursive: true });
-    writeFileSync(at(file), text);
-  };
-  const read = (file: string) => (existsSync(at(file)) ? readFileSync(at(file), "utf8") : undefined);
-  const git = (...args: string[]) => {
-    const identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
-    const { exitCode, stderr } = Bun.spawnSync(["git", ...identity, ...args], { cwd: at("."), env: process.env });
-    if (exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${stderr.toString()}`);
-  };
-  write(".gitignore", ".env\nlocal/\n");
-  for (const file of ["agent.ts", "mine.ts", "both.ts", "old.ts"]) write(file, "first\n");
-  git("init", "-q");
-  git("add", "-A");
-  git("commit", "-qm", "first");
-  const store = new CodeSnapshotStore(at("."), path.join(root, "stores"));
-  const edit = (file: string, text: string) => {
-    const written = store.watchFile(at(file));
-    write(file, text);
-    written();
-  };
-  const command = async (run: () => unknown) => {
-    const ended = await store.watchCommand();
-    await run();
-    await ended();
-  };
-  return { at, write, read, edit, command, store };
-};
+import { chmodSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { large, snapshotSession as session } from "./codeSnapshotSession.fixture";
 
 describe("/undo", () => {
   test("takes back what the session did and leaves what the person did", async () => {
@@ -54,6 +15,7 @@ describe("/undo", () => {
       checkpointId: "snap-1",
       restored: ["agent.ts"],
       deleted: ["lib/new.ts"],
+      putBack: [],
       leftOut: [],
       failed: [],
       kept: ["mine-new.ts", "mine.ts"],
@@ -83,12 +45,12 @@ describe("/undo", () => {
   }, 60_000);
 
   test.each([
-    ["after", ["agent", "me"]],
-    ["before", ["me", "agent"]],
-    ["between", ["agent", "me", "agent"]],
+    ["after", ["agent", "me"], []],
+    ["before", ["me", "agent"], ["agent"]],
+    ["between", ["agent", "me", "agent"], ["agent"]],
   ])(
-    "leaves a file the person changed too: %s the agent",
-    async (_, hands) => {
+    "gives a file the person changed too as the person left it: %s the agent",
+    async (_, hands, undone) => {
       const { write, read, edit, store } = await session();
       await store.captureAsync("one");
       let text = "first\n";
@@ -97,8 +59,12 @@ describe("/undo", () => {
         if (hand === "agent") edit("both.ts", text);
         else write("both.ts", text);
       }
-      expect(await store.stageRevertAsync()).toMatchObject({ restored: [], kept: ["both.ts"] });
-      expect(read("both.ts")).toBe(text);
+      expect(await store.stageRevertAsync()).toMatchObject({
+        restored: [],
+        putBack: undone.length ? ["both.ts"] : [],
+        kept: undone.length ? [] : ["both.ts"],
+      });
+      expect(read("both.ts")).toBe(["first", ...hands.slice(0, hands.length - undone.length), ""].join("\n"));
       expect(await store.stageRevertAsync(undefined, { all: true })).toMatchObject({
         checkpointId: "snap-1",
         restored: ["both.ts"],
@@ -166,8 +132,8 @@ describe("/undo", () => {
     write("both.ts", "by me\n");
     await store.captureAsync("three");
     edit("both.ts", "by me, then the agent\n");
-    expect(await store.stageRevertAsync("snap-1")).toMatchObject({ restored: ["agent.ts"], kept: ["both.ts"] });
-    expect(read("agent.ts")).toBe("first\n");
+    expect(await store.stageRevertAsync("snap-1")).toMatchObject({ restored: ["agent.ts"], putBack: ["both.ts"] });
+    expect([read("agent.ts"), read("both.ts")]).toEqual(["first\n", "by me\n"]);
     await store.dispose();
   }, 60_000);
 

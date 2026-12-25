@@ -202,15 +202,15 @@ test("what the check after a turn fixes is the session's work", async () => {
     const changes = new CodeAgentChanges();
     changes.recorder = {
       watchFile: () => () => undefined,
-      watchCommand: async () => {
-        seen.push("before");
+      watchCommand: async ({ isCheck } = {}) => {
+        seen.push(isCheck ? "before a check" : "before a command");
         return async () => void seen.push("after");
       },
     };
     const feedback = new VerifyFeedback({ cwd: "/repo", changes });
     const scope = { paths: ["apps/a/b.ts"], apps: ["a"], libs: [], pkgs: [], needsSync: false, touchesTsx: false };
     await expect(feedback.observe(scope)).rejects.toThrow("the check broke");
-    expect(seen).toEqual(["before", "fixed", "after"]);
+    expect(seen).toEqual(["before a check", "fixed", "after"]);
   } finally {
     verify.mockRestore();
   }
