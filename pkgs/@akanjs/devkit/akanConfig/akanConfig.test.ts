@@ -1252,6 +1252,14 @@ describe("AkanAppConfig", () => {
     expect(config.native.targets.desk?.desktop?.infoPlist).toEqual(infoPlist);
   });
 
+  test("native.audit is the app's, not a target's", () => {
+    const nativeOf = (native: object) =>
+      new AkanAppConfig(app, [], packageJson, { native } as never, baseDevEnv).native;
+    expect(nativeOf({ audit: false }).audit).toBe(false);
+    expect(nativeOf({}).audit).toBeUndefined();
+    expect(() => nativeOf({ targets: { desk: { audit: false } } })).toThrow("native.targets.desk.audit");
+  });
+
   test("derives a repo-scoped default appId and records an explicit native section", () => {
     const withoutNative = new AkanAppConfig(app, [], packageJson, {}, baseDevEnv);
     expect(withoutNative.native.appId).toBe("com.akanjs.portal");

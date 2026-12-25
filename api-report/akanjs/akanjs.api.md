@@ -76,6 +76,7 @@ export interface AkanNativeAndroidConfig {
 
 export interface AkanNativeAppConfig extends AkanNativeSettings {
     targets?: Record<string, AkanNativeSettings>;
+    audit?: boolean;
 }
 
 export type AkanNativeAppId = string | {
@@ -93,6 +94,7 @@ export interface AkanNativeAppResult {
     fileName?: string;
     version: string;
     buildNum: number;
+    audit?: boolean;
     targets: Record<string, AkanNativeTarget>;
 }
 

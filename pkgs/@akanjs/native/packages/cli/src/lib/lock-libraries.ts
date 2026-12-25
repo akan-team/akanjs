@@ -7,7 +7,7 @@ import { MIN_SDK } from "../platforms/android.ts";
 import { atMost } from "./at-most.ts";
 import { exposedBy, featuresNeededBy } from "./library-exposes.ts";
 import { abiProblem } from "./library-files.ts";
-import { CliError } from "./log.ts";
+import { CliError, log, printable } from "./log.ts";
 import { mergeRepositories } from "./maven-manifest.ts";
 import { MavenMetadata, PUBLIC_REPOSITORIES } from "./maven-metadata.ts";
 import { type ResolvedLibrary, resolveMaven } from "./maven-resolve.ts";
@@ -30,6 +30,7 @@ import type { AndroidManifest, ResolvedPlugin } from "./project.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { attr, parseXml } from "./xml.ts";
 
+/** @internal */
 export interface LockReport {
   path: string;
   /** "outdated" only when asked to check: the file does not say what the plugins need. */
@@ -52,8 +53,8 @@ export interface LockReport {
   raised: { library: string; from: string; to: string }[];
   licenses: { name: string; libraries: number }[];
   unlicensed: string[];
-  /** What osv.dev lists for the libraries from the public repositories; null when it was not asked or did not answer. */
-  vulnerabilities: KnownProblem[] | null;
+  /** What osv.dev lists for the libraries from the public repositories; null when it did not answer, none when not asked. */
+  vulnerabilities?: KnownProblem[] | null;
 }
 
 export interface LockOptions {
@@ -61,6 +62,8 @@ export interface LockOptions {
   /** The plugins of each target of the app. */
   targets: ResolvedPlugin[][];
   check?: boolean;
+  /** Ask osv.dev, which is sent names and versions. Never with `check`. */
+  audit?: boolean;
   framework?: MavenLock;
   cache?: string;
   fetcher?: typeof fetch;
@@ -149,11 +152,11 @@ function readAar(coordinate: string, archive: Uint8Array): AarNeeds {
   const abis = [...new Set(entries.flatMap((e) => /^jni\/([^/]+)\/[^/]+\.so$/.exec(e.name)?.[1] ?? []))].sort();
   const lacking = abiProblem(coordinate, abis);
   if (lacking) throw new CliError(lacking);
-  const [exposes, features] = [exposedBy(manifest), featuresNeededBy(manifest)];
+  const [exposes, features] = [exposedBy(manifest), featuresNeededBy(manifest)].map((names) => names.map(printable));
   return {
-    ...(permissions.length ? { permissions: [...new Set(permissions)].sort() } : {}),
-    ...(exposes.length ? { exposes } : {}),
-    ...(features.length ? { features } : {}),
+    ...(permissions.length ? { permissions: [...new Set(permissions.map(printable))].sort() } : {}),
+    ...(exposes?.length ? { exposes } : {}),
+    ...(features?.length ? { features } : {}),
     ...(abis.length ? { abis } : {}),
   };
 }
@@ -241,6 +244,7 @@ export async function lockNativeLibraries({
   appDir,
   targets,
   check = false,
+  audit = true,
   framework = loadMavenLock(),
   cache = mavenCache(),
   fetcher = fetch,
@@ -258,8 +262,13 @@ export async function lockNativeLibraries({
   const lock = await resolveTargets(targets, framework, pins, fetcher);
   //? A name from a company's own repository may be private, so only what the public ones serve is asked about.
   const asked = Object.entries(lock?.android.artifacts ?? {}).flatMap(([c, artifact]) => (isPublic(artifact) ? c : []));
-  const vulnerabilities = check ? null : await knownProblems(asked, fetcher);
-  const report = { path, ...reportOf(lock, before, framework), vulnerabilities };
+  const isAsked = audit && !check && asked.length > 0;
+  if (isAsked)
+    log.info(
+      `asking osv.dev about known vulnerabilities of ${asked.length} libraries, by name and version (--no-audit or native.audit: false leaves it out)`,
+    );
+  const vulnerabilities = isAsked ? { vulnerabilities: await knownProblems(asked, fetcher) } : {};
+  const report = { path, ...reportOf(lock, before, framework), ...vulnerabilities };
   if (JSON.stringify(lock) === JSON.stringify(before)) return { ...report, state: lock ? "current" : "unneeded" };
   if (check) return { ...report, state: "outdated" };
   if (!lock) {
