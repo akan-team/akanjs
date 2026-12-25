@@ -49,8 +49,11 @@ export const BUILD_FLAGS = [
 /** Flags of launching a build (web server, simulators, emulators). */
 export const LAUNCH_FLAGS = ["port", "host", "open", "headless", "device", "avd"];
 
-export const BUILD_USAGE = `akan-native build <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--package <deb|pkg>] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize]`;
+export const BUILD_USAGE = `akan-native build <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--package <deb|pkg|msix>] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize]`;
 export const RUN_USAGE = `akan-native run <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--release] [--skip-web-build] [--port <n>] [--open] [--headless] [--device <name>] [--avd <name>] [--start <path>]`;
+
+/** What `--package` makes on each platform. */
+const PACKAGES: Partial<Record<TargetPlatform, string>> = { linux: "deb", macos: "pkg", windows: "msix" };
 
 export interface BuildDefaults {
   /** .env.<mode>, unless --mode */
@@ -117,9 +120,9 @@ export async function buildOptionsFromArgs(
       2,
     );
   const packageAs = stringFlag(args, "package");
-  if (packageAs !== undefined && packageAs !== (platform === "linux" ? "deb" : platform === "macos" ? "pkg" : null))
+  if (packageAs !== undefined && packageAs !== PACKAGES[platform])
     throw new CliError(
-      "--package is deb for linux (Debian and Ubuntu) and pkg for macos (what device management installs)",
+      "--package is deb for linux (Debian and Ubuntu), pkg for macos (what device management installs) and msix for windows (the Microsoft Store and device management)",
       2,
     );
   const distribution = requestedDistribution(platform, profile, {
@@ -157,7 +160,13 @@ export async function buildOptionsFromArgs(
           }
         : {}),
       ...(platform === "windows"
-        ? { windows: { ...(args.flags.installer === true ? { installer: true } : {}), ...distribution.windows } }
+        ? {
+            windows: {
+              ...(args.flags.installer === true ? { installer: true } : {}),
+              ...(packageAs === "msix" ? { msix: true } : {}),
+              ...distribution.windows,
+            },
+          }
         : {}),
       ...(platform === "macos"
         ? {

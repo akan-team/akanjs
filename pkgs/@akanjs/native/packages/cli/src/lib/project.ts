@@ -15,6 +15,7 @@ import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
 import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
+import { checkMsix, type MsixIdentity } from "./msix.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
@@ -43,6 +44,7 @@ export interface ResolvedConfig extends Omit<
     screenCapture: "picker" | "auto";
     webview2: "bootstrapper" | "standalone";
     publisher?: string;
+    msix?: MsixIdentity;
     server?: DesktopServerConfig;
     /** Absolute. */
     bin?: string;
@@ -186,6 +188,7 @@ function checkDesktop(desktop: AkanNativeConfig["desktop"], problems: string[]):
   const publisher = desktop?.publisher;
   if (publisher !== undefined && (typeof publisher !== "string" || !publisher.trim() || /["\r\n]/.test(publisher)))
     problems.push("desktop.publisher must be a name on one line, without a double quote");
+  checkMsix(desktop?.msix, problems);
 }
 
 function checkPushAndroid(
@@ -305,6 +308,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
       screenCapture: raw.desktop?.screenCapture === "auto" ? "auto" : "picker",
       webview2: raw.desktop?.webview2 === "standalone" ? "standalone" : "bootstrapper",
       ...(typeof raw.desktop?.publisher === "string" ? { publisher: raw.desktop.publisher.trim() } : {}),
+      ...(raw.desktop?.msix ? { msix: raw.desktop.msix } : {}),
       window: {
         fullscreen: raw.desktop?.window?.fullscreen === true,
         skipTaskbar: raw.desktop?.window?.skipTaskbar === true,
