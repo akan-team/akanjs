@@ -14,8 +14,8 @@ export default page()
     const title = lang === "ko" ? "Development: 백업과 복원 | Akan.js" : "Development: Back Up And Restore | Akan.js";
     const description =
       lang === "ko"
-        ? "SQLite 앱의 스냅샷과 업로드 파일 사본을 뜨고, 복원하고, 그 백업이 쓸 만한지 연습으로 확인하는 방법."
-        : "Snapshot a SQLite app and its uploads, restore them, and run the drill that proves the backup works.";
+        ? "SQLite 앱의 스냅샷과 업로드 파일 사본을 직접 또는 매일 밤 뜨고, 복원하고, 연습으로 확인하는 방법."
+        : "Snapshot a SQLite app and its uploads, by hand or every night, restore them, and run the drill that proves it.";
     return (
       <>
         <title>{title}</title>
@@ -59,8 +59,8 @@ export default page()
         data: l.trans({ en: "Uploads", ko: "업로드 파일" }),
         where: "local/",
         how: l.trans({
-          en: "Copy the folder. A snapshot does not hold it. In object storage, use the bucket's own copies.",
-          ko: "폴더를 복사합니다. 스냅샷에는 들어 있지 않습니다. 오브젝트 스토리지라면 버킷의 복제 기능을 씁니다.",
+          en: "Copy the folder. A snapshot only lists its files. In object storage, use the bucket's own copies.",
+          ko: "폴더를 복사합니다. 스냅샷에는 파일 목록만 들어갑니다. 오브젝트 스토리지라면 버킷의 복제 기능을 씁니다.",
         }),
       },
       {
@@ -138,10 +138,17 @@ export default page()
         }),
       },
       {
-        lead: l.trans({ en: "Nothing runs this for you.", ko: "저절로 실행되지 않습니다." }),
+        lead: l.trans({ en: "`--uploads` names the files.", ko: "`--uploads`는 파일 이름을 남깁니다." }),
         body: l.trans({
-          en: "Put the lines in a script that opens with `set -e`, let the host's own scheduler call it every night, and run it before a deploy that migrates data. What you can lose is what was written since the last one. An id is used once, so a second snapshot on one day needs another.",
-          ko: "이 명령들을 `set -e`로 시작하는 스크립트로 만들어 호스트의 스케줄러가 매일 밤 부르게 하고, 데이터를 마이그레이션하는 배포 전에도 실행하세요. 잃을 수 있는 것은 마지막 백업 뒤에 쓴 데이터입니다. id는 한 번만 쓸 수 있으니 같은 날 두 번째 스냅샷에는 다른 id를 주세요.",
+          en: "The snapshot then lists every uploaded file with its hash, sealed like the database, and a restore can say which are missing. It reads them all once, so leave it out where they are too many for that.",
+          ko: "업로드한 파일마다 이름과 해시를 데이터베이스처럼 암호화해 적어 두므로, 복원할 때 빠진 파일을 알 수 있습니다. 모든 파일을 한 번 읽으니, 그러기에 너무 많다면 빼세요.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Run it before you migrate data.", ko: "데이터를 마이그레이션하기 전에 뜨세요." }),
+        body: l.trans({
+          en: "What you can lose is what was written since the last one. An id is used once, so a second snapshot on one day needs another. In a script, open with `set -e`.",
+          ko: "잃을 수 있는 것은 마지막 백업 뒤에 쓴 데이터입니다. id는 한 번만 쓸 수 있으니 같은 날 두 번째 스냅샷에는 다른 id를 주세요. 스크립트로 만든다면 `set -e`로 시작합니다.",
         }),
       },
       {
@@ -156,12 +163,57 @@ export default page()
       },
     ];
 
+    const scheduleNotes: Note[] = [
+      {
+        lead: l.trans({ en: "The uploads are listed, not copied.", ko: "업로드 파일은 목록만 남습니다." }),
+        body: l.trans({
+          en: "Keep copying `local/` as above, after the backup. Without that copy a restore can only name the files you lost.",
+          ko: "`local/`은 위에서처럼 백업 뒤에 따로 복사하세요. 그 사본이 없으면 복원은 잃어버린 파일의 이름만 알려 줍니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Name another disk, or a bucket.", ko: "다른 디스크나 버킷을 고르세요." }),
+        body: l.trans({
+          en: "Without a target the backups stay beside the database and go when it goes. A folder that is not there is refused, so a disk nobody mounted does not fill the server's own.",
+          ko: "대상을 정하지 않으면 백업이 데이터베이스 옆에 놓여 함께 사라집니다. 없는 폴더는 거절하므로, 마운트하지 않은 디스크 대신 서버의 디스크가 차는 일은 없습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "The newest seven stay.", ko: "최근 일곱 개가 남습니다." }),
+        body: l.trans({
+          en: "`AKAN_BACKUP_KEEP` sets another number. An older one goes only after the new one was read back from the target and matched. `0` removes none, for a key that may not delete.",
+          ko: "`AKAN_BACKUP_KEEP`으로 개수를 바꿉니다. 새 백업을 대상에서 다시 읽어 같은지 확인한 뒤에만 오래된 것을 지웁니다. `0`이면 지우지 않으며, 삭제 권한이 없는 키에 맞습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "A failure keeps the old ones.", ko: "실패해도 이전 백업은 남습니다." }),
+        body: l.trans({
+          en: "A full disk, a damaged database or a bucket that refuses is an error in the log, and reaches `option.setErrorReporter` as `internal:akan:backup`. Watch for it: a backup that fails every night looks like none.",
+          ko: "디스크가 차거나, 데이터베이스가 손상됐거나, 버킷이 거절하면 로그에 에러가 남고 `option.setErrorReporter`에도 `internal:akan:backup`으로 전해집니다. 꼭 지켜보세요. 매일 밤 실패하는 백업은 없는 것과 같습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "One backup, at the server's time.", ko: "서버 시각에 한 번만 뜹니다." }),
+        body: l.trans({
+          en: "Of several replicas one takes it, and `TZ` names the zone, Korea's in the image. A server that was off at three, or stopped halfway, makes up for it an hour after its start.",
+          ko: "레플리카가 여럿이어도 그중 하나만 뜨고, 시간대는 `TZ`를 따릅니다(이미지에서는 한국 시간). 세 시에 꺼져 있었거나 도중에 멈춘 서버는 시작하고 한 시간 뒤에 채웁니다.",
+        }),
+      },
+    ];
+
     const restoreNotes: Note[] = [
       {
         lead: l.trans({ en: "Read the line it prints.", ko: "출력된 줄을 확인하세요." }),
         body: l.trans({
           en: "`restored main → …/myapp-main.db (previous kept at …)` says the app's own database was replaced. Without the bracket there was none at that path. That is right in a new folder. Anywhere else the app still has its old data: look for another folder, volume, `AKAN_PUBLIC_ENV` or `AKAN_SQLITE_DIR`.",
           ko: "`restored main → …/myapp-main.db (previous kept at …)`는 앱이 쓰던 데이터베이스를 바꿨다는 뜻입니다. 괄호가 없으면 그 자리에 데이터베이스가 없었던 것입니다. 새 폴더라면 맞지만, 아니라면 앱에는 옛 데이터가 그대로 있으니 폴더, 볼륨, `AKAN_PUBLIC_ENV`, `AKAN_SQLITE_DIR`이 다른지 확인하세요.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Then read what it says of the uploads.", ko: "업로드 파일에 대한 줄도 보세요." }),
+        body: l.trans({
+          en: "`uploads: 1204 of 1204 are here` is what you want. If not, it names what is missing. Once you have brought those files, `bun main.js ops uploads <manifest>` reads every one and compares it.",
+          ko: "`uploads: 1204 of 1204 are here`가 나와야 합니다. 아니면 빠진 파일을 알려 줍니다. 그 파일을 가져온 뒤 `bun main.js ops uploads <manifest>`를 실행하면 모두 읽어 비교합니다.",
         }),
       },
       {
@@ -235,8 +287,8 @@ export default page()
           <Docs.Description>
             <div>
               {l.trans({
-                en: "A backup of an app is two things taken together: a snapshot of the database and a copy of the uploads. Nothing makes them by itself. When they run, where they go and whether they work is yours to arrange, and this page is the shortest way to all three.",
-                ko: "앱의 백업은 두 가지를 함께 뜬 것입니다. 데이터베이스의 스냅샷과 업로드 파일의 사본입니다. 저절로 만들어지지는 않습니다. 언제 뜨고, 어디에 두고, 정말 쓸 수 있는지는 직접 챙겨야 하며, 이 페이지가 그 셋을 가장 짧게 안내합니다.",
+                en: "A backup of an app is two things taken together: a snapshot of the database and a copy of the uploads. The server takes the first every night once you name a time and a place. The second, and whether both can be restored, is yours to see to.",
+                ko: "앱의 백업은 두 가지를 함께 뜬 것입니다. 데이터베이스의 스냅샷과 업로드 파일의 사본입니다. 스냅샷은 시각과 장소만 정하면 서버가 매일 밤 뜹니다. 업로드 파일의 사본, 그리고 둘 다 정말 복원되는지는 직접 챙겨야 합니다.",
               })}
             </div>
             <Docs.Table columns={dataColumns} rows={dataRows} stacked />
@@ -307,7 +359,7 @@ export default page()
 export AKAN_BACKUP_RECIPIENT=age1…
 id=$(date +%Y-%m-%d)
 
-bun main.js ops snapshot --id "$id"
+bun main.js ops snapshot --id "$id" --uploads
 mkdir -p ../backup
 cp -R "sqlite/snapshots/$id" ../backup/
 cp -R local "../backup/$id/local"`}
@@ -327,12 +379,67 @@ cp -R local "../backup/$id/local"`}
             showLineNumbers={false}
             code={`id=$(date +%Y-%m-%d)
 
-docker exec -e AKAN_BACKUP_RECIPIENT=age1… myapp bun main.js ops snapshot --id "$id"
+docker exec -e AKAN_BACKUP_RECIPIENT=age1… myapp bun main.js ops snapshot --id "$id" --uploads
 mkdir -p backup
 docker cp "myapp:/workspace/sqlite/snapshots/$id" backup/
 docker cp myapp:/workspace/local "backup/$id/local"`}
           />
           <Docs.Description>{notes(snapshotNotes)}</Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="schedule" title={l.trans({ en: "Every Night By Itself", ko: "매일 밤 저절로" })}>
+          <Docs.Title>{l.trans({ en: "Every Night By Itself", ko: "매일 밤 저절로" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "With these in its environment the server takes the snapshot itself, here at three each night, and puts it into a folder of another disk, which a container needs mounted there:",
+                  ko: "환경 변수를 이렇게 주면 서버가 스스로 스냅샷을 뜹니다. 여기서는 매일 밤 세 시에 떠서 다른 디스크의 폴더에 둡니다. 컨테이너라면 그 폴더를 마운트해 두세요:",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title=".env"
+            language="bash"
+            showLineNumbers={false}
+            code={`AKAN_BACKUP_SCHEDULE="0 3 * * *"
+AKAN_BACKUP_RECIPIENT=age1…
+AKAN_BACKUP_TARGET=/backup`}
+          />
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The target may also be an S3 bucket, at R2, MinIO or AWS. For AWS, set `AKAN_BACKUP_S3_REGION` instead of the endpoint. Give the key rights to this bucket only:",
+                  ko: "대상은 R2, MinIO, AWS 같은 S3 버킷이어도 됩니다. AWS라면 endpoint 대신 `AKAN_BACKUP_S3_REGION`을 줍니다. 키에는 이 버킷의 권한만 주세요:",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title=".env"
+            language="bash"
+            showLineNumbers={false}
+            code={`AKAN_BACKUP_TARGET=s3://my-backups/nightly
+AKAN_BACKUP_S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com
+AKAN_BACKUP_S3_ACCESS_KEY_ID=…
+AKAN_BACKUP_S3_SECRET_ACCESS_KEY=…`}
+          />
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Do not wait for the night to learn whether it works. `bun main.js ops backup` takes one now, with the same settings, and says where it is. In the chart's pod the variables go into the Secret that `app.secretName` names. A restore takes `myapp-main/backup-<time>/manifest.json` from the folder, or from a copy of it that you downloaded.",
+                  ko: "되는지 보려고 밤까지 기다리지 마세요. `bun main.js ops backup`은 같은 설정으로 지금 하나를 뜨고 어디에 두었는지 알려 줍니다. 차트의 파드에서는 `app.secretName`이 가리키는 Secret에 변수를 넣습니다. 복원할 때는 폴더나 버킷에서 내려받은 사본의 `myapp-main/backup-<time>/manifest.json`을 씁니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            {notes(scheduleNotes)}
+          </Docs.Description>
         </Scroll.Slide>
         <Divider />
 
@@ -355,8 +462,8 @@ docker cp myapp:/workspace/local "backup/$id/local"`}
             showLineNumbers={false}
             code={`cd myapp
 
-PORT=8282 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt &&
-  cp -R ../backup/2026-12-25/local .`}
+cp -R ../backup/2026-12-25/local .
+PORT=8282 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt`}
           />
           <Docs.Description>
             <div>
@@ -378,8 +485,8 @@ PORT=8282 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity 
 docker run --rm --volumes-from myapp \\
   -v "$PWD/backup:/backup:ro" -v "$PWD/backup-key.txt:/backup-key.txt:ro" \\
   registry.mydomain.com/myorg/myapp:latest \\
-  sh -c 'bun main.js ops restore /backup/2026-12-25/manifest.json --identity /backup-key.txt &&
-    cp -R /backup/2026-12-25/local /workspace/'
+  sh -c 'cp -R /backup/2026-12-25/local /workspace/ &&
+    bun main.js ops restore /backup/2026-12-25/manifest.json --identity /backup-key.txt'
 
 docker start myapp`}
           />
@@ -408,8 +515,8 @@ docker start myapp`}
 tar -C ../myapp --exclude ./sqlite --exclude ./local --exclude ./runtime -cf - . | tar -xf -
 
 export PORT=8383 AKAN_PREVIEW=1 AKAN_REPLICA=1,0,0 JWT_SECRET=drill
-bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt &&
-  cp -R ../backup/2026-12-25/local . &&
+cp -R ../backup/2026-12-25/local . &&
+  bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt &&
   bun main.js`}
           />
           <Docs.Description>
@@ -431,8 +538,8 @@ bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-
   -e AKAN_PREVIEW=1 -e AKAN_REPLICA=1,0,0 -e JWT_SECRET=drill \\
   -v "$PWD/backup:/backup:ro" -v "$PWD/backup-key.txt:/backup-key.txt:ro" \\
   registry.mydomain.com/myorg/myapp:latest \\
-  sh -c 'bun main.js ops restore /backup/2026-12-25/manifest.json --identity /backup-key.txt &&
-    cp -R /backup/2026-12-25/local /workspace/ && bun main.js'`}
+  sh -c 'cp -R /backup/2026-12-25/local /workspace/ &&
+    bun main.js ops restore /backup/2026-12-25/manifest.json --identity /backup-key.txt && bun main.js'`}
           />
           <Docs.Description>
             {notes(drillNotes)}

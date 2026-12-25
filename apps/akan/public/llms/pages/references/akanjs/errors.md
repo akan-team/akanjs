@@ -233,6 +233,8 @@ by status
 
 - Exception.Conflict (409, answers its own JSON without code, signal/exception.ts): conflict
 
+- BackupError (500, answers code and status, server/ops/backupError.ts): databaseDamaged, invalidConfig, noSpace, notProven, runFailed, targetFailed, targetRefused, unsupportedDatabaseMode
+
 - DatabaseUnavailableError (503, answers code and status, service/databaseUnavailableError.ts): databaseLocked, databaseUnanswered, databaseUnreachable, databaseUnwritable
 
 - ConfigValueError (500, answers code and status, base/configValueError.ts): databaseModeNotBuilt, databaseModeUnset, invalidDatabaseMode, invalidUrl, missingPublicEnv, noDatabaseMode
