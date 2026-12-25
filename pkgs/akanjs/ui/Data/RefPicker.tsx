@@ -7,6 +7,7 @@ import { AiOutlineClose, AiOutlineSearch } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
 import { joinIds, useControlName } from "../controlName";
 import { useRelationWindow } from "../Field/useRelationWindow";
+import { LoadFailed } from "../Load/LoadFailed";
 import { Modal } from "../Modal";
 import { dictLabel } from "./dataText";
 import { isReadyQuery, QueryMakerArgs, QueryMakerKey, type ResolvedQuerySetting, useQueryMaker } from "./QueryMaker";
@@ -39,7 +40,8 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
   const [applied, setApplied] = useState<ResolvedQuerySetting>(initialQuery);
   const [page, setPage] = useState(1);
   const { list, hasNext, loading, load } = useRelationWindow<{ id: string }>(slice);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+  const [tries, setTries] = useState(0);
   const [picked, setPicked] = useState<RefRow | null>(null);
 
   const state = useQueryMaker({
@@ -55,22 +57,22 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
   useEffect(() => {
     if (!open || !ready) return;
     let cancelled = false;
-    setError(null);
+    setFailure(null);
     void load(
       { queryArgs: [applied.queryKey, applied.args], limit: pageSize, sort: "latest", page },
       { again: true },
-    ).catch((reason: unknown) => {
-      if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
+    ).catch((error: unknown) => {
+      if (!cancelled) setFailure({ error });
     });
     return () => {
       cancelled = true;
     };
-  }, [open, applied, page, refName]);
+  }, [open, applied, page, refName, tries]);
   const rows = useMemo<RefRow[]>(() => {
-    if (!ready || error) return [];
+    if (!ready || failure) return [];
     const cnst = ConstantRegistry.getDatabase(refName);
     return [...list].map((row) => ({ id: String(row.id), label: labelOf(cnst.full, row) }));
-  }, [list, ready, error, refName]);
+  }, [list, ready, failure, refName]);
 
   const modelLabel = dictLabel(l._, `${refName}.modelName`, refName);
   const selectLabel = l.trans({ en: `Select ${modelLabel}`, ko: `${modelLabel} 선택` });
@@ -119,11 +121,6 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
         <div className="flex flex-col gap-2">
           <QueryMakerKey slice={slice} state={state} />
           <QueryMakerArgs className="mb-0" slice={slice} state={state} />
-          {error ? (
-            <div className="rounded-box border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {error}
-            </div>
-          ) : null}
           {unlabeled ? (
             <div className="rounded-box border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground/70">
               {l.trans({
@@ -132,16 +129,20 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
               })}
             </div>
           ) : null}
-          <RefPickerRows
-            loading={loading}
-            onPick={(row) => {
-              setPicked(row);
-              onChange(row.id);
-              setOpen(false);
-            }}
-            rows={rows}
-            value={value}
-          />
+          {failure ? (
+            <LoadFailed error={failure.error} onRetry={() => setTries(tries + 1)} />
+          ) : (
+            <RefPickerRows
+              loading={loading}
+              onPick={(row) => {
+                setPicked(row);
+                onChange(row.id);
+                setOpen(false);
+              }}
+              rows={rows}
+              value={value}
+            />
+          )}
           <div className="flex items-center justify-between gap-2 pt-1">
             <button
               className={buttonRecipe({ variant: "ghost", size: "sm" })}
@@ -156,7 +157,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
             <span className="text-xs text-foreground/45">{page}</span>
             <button
               className={buttonRecipe({ variant: "ghost", size: "sm" })}
-              disabled={!hasNext || !!error || !ready}
+              disabled={!hasNext || !!failure || !ready}
               onClick={() => {
                 setPage(page + 1);
               }}

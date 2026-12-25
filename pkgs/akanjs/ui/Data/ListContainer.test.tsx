@@ -17,6 +17,7 @@ import {
 
 let ListContainer: typeof import("./ListContainer").default;
 let TableList: typeof import("./TableList").default;
+let CardList: typeof import("./CardList").default;
 let makeStore: (state?: Record<string, unknown>) => void;
 let calls: Record<string, ReturnType<typeof mock>>;
 let st: typeof import("akanjs/store").st;
@@ -43,6 +44,7 @@ beforeAll(async () => {
   ({ st } = await import("akanjs/store"));
   ({ default: ListContainer } = await import("./ListContainer"));
   ({ default: TableList } = await import("./TableList"));
+  ({ default: CardList } = await import("./CardList"));
 });
 
 beforeEach(() => {
@@ -191,6 +193,40 @@ describe("Data.ListContainer", () => {
     await waitFor(() => list?.mock.calls.length === 2);
     expect(list?.mock.lastCall?.slice(0, 2)).toEqual(["byTitle", ["Ada"]]);
     unmount();
+  });
+
+  test("cards or a table on their own say that their first load failed, and are tried again", async () => {
+    const row = { id: "aaaaaaaaaaaaaaaaaaaaaaaa", title: "Ada" };
+    const list = calls.listContainerTestItemList;
+    for (const [view, asked] of [
+      [
+        <CardList key="cards" slice={slice} columns={["title"]} init={{ limit: 5 }} renderItem={() => <i>Ada</i>} />,
+        undefined,
+      ],
+      [<TableList key="table" slice={slice} columns={["title"]} init={{ limit: 5 }} queryArgs={["any", []]} />, "any"],
+    ] as const) {
+      makeStore();
+      st.set({ listContainerTestItemOperation: "sleep", listContainerTestItemList: new DataList() } as never);
+      list?.mockClear();
+      list?.mockImplementation(async () => {
+        throw new Err("base.error.serverUnreachable");
+      });
+      const { container, unmount } = await mountSuspense(view);
+      const retry = () => container.querySelector<HTMLElement>('[role="alert"] button');
+      await waitFor(() => retry() !== null);
+      expect(container.textContent).not.toContain("base.noData");
+
+      list?.mockImplementation(async () => [row]);
+      await act(async () => retry()?.click());
+      await waitFor(() => container.textContent?.includes("Ada") ?? false);
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      expect(list?.mock.calls.map(([queryKey, , , limit]) => [queryKey, limit])).toEqual([
+        [asked, 5],
+        [asked, 5],
+      ]);
+      unmount();
+    }
+    list?.mockImplementation(async () => []);
   });
 
   test("a row that opens on a click is not opened by its own actions, nor by their confirmation", async () => {
