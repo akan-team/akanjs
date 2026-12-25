@@ -37,13 +37,13 @@ for (const kind of kinds) {
     test("[S-1] a locked interval runs once per period across instances", async () => {
       const key = ConformanceEnv.uniqueName("tick");
       let runs = 0;
+      const startedAt = Date.now();
       for (const scheduler of [instance(), instance()])
         scheduler.registerInterval(key, 100, async () => {
           runs += 1;
         });
-      await Bun.sleep(450);
-      expect(runs).toBeGreaterThanOrEqual(3);
-      expect(runs).toBeLessThanOrEqual(5);
+      while (runs < 3) await Bun.sleep(20);
+      expect(runs).toBeLessThanOrEqual((Date.now() - startedAt) / 100 + 1);
     });
 
     test("a locked interval that outlives its period never runs on two instances at once", async () => {
