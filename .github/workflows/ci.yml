@@ -94,6 +94,11 @@ jobs:
       - name: Akan lint
         if: ${{ !cancelled() }}
         run: bun run runAkan lint-all --no-fix
+      - name: Unchecked casts, suppressions, skipped tests and import cycles only shrink
+        if: ${{ !cancelled() }}
+        run: bun test --isolate ./infra/test/health && bun run health --check ${BASE_REF:+--base "origin/$BASE_REF"}
+        env:
+          BASE_REF: ${{ github.base_ref }}
 
   typecheck:
     name: Typecheck

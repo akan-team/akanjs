@@ -40,6 +40,7 @@
     "audit:deps": "bun infra/test/runDependencyAudit.ts",
     "error:codes": "bun pkgs/@akanjs/devkit/docs/errorCodeReference.ts && bun apps/akan/script/generateErrorCodes.ts && bun run akan agent install",
     "agent:budget": "bun run akan agent install && bun pkgs/@akanjs/cli/agent/agentDocBudget.ts",
+    "health": "bun infra/test/runHealth.ts",
     "akan": "bun pkgs/@akanjs/cli/build.ts && bun dist/pkgs/@akanjs/cli/index.js",
     "testPkgs": "bun run buildAkan && for p in akanjs @akanjs/devkit @akanjs/cli @akanjs/code @akanjs/native @akanjs/language @akanjs/vscode create-akan-workspace use-agentic; do printf '\\n== %s\\n' \"$p\" && bun run runAkan test \"$p\" --parallel=4 || exit 1; done",
     "typecheckPkgs": "for p in tsconfig.pkgs.json pkgs/@akanjs/native/tsconfig.json pkgs/@akanjs/language/tsconfig.json pkgs/@akanjs/vscode/tsconfig.json pkgs/use-agentic/tsconfig.json; do printf '\\n== %s\\n' \"$p\" && bun check --no-script -p \"$p\" || exit 1; done",
