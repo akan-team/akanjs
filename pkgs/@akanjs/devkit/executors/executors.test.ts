@@ -91,6 +91,13 @@ describe("Executor filesystem helpers", () => {
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 20_000);
 
+  test("reads output longer than one chunk without breaking the characters its ends cut", async () => {
+    const exec = new Executor("fixture", await makeTempRoot());
+    const text = "안녕".repeat(200_000);
+    const written = await exec.spawn(process.execPath, ["--eval", 'process.stdout.write("안녕".repeat(200_000));']);
+    expect(written === text).toBe(true);
+  });
+
   test("reports inherited stdio command failures with a fallback message", async () => {
     const root = await makeTempRoot();
     const exec = new Executor("fixture", root);
