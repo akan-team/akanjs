@@ -101,6 +101,8 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
 
 **`transfers.upload` sends a file of the app** as the body, or as a field of a form with `form`. A download goes on where it stopped, an upload starts over.
 
+**Send no key to a server that may redirect elsewhere.** Android and a desktop refuse a redirect out of `native.csp`. iOS follows it first and refuses it after.
+
 **Swiping the app away stops a transfer on iOS.** It goes on when the app is opened again. `list()`, `pause()`, `resume()` and `cancel()` are there for a screen of your own.
 
 **A desktop app moves files while it runs.** A browser cannot: `transfers.isSupported("download")` is false there.
