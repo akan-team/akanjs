@@ -119,6 +119,11 @@ export class QueryScope {
     return { order, looks: QueryScope.#ledRows * QueryScope.#passedPerLed };
   }
 
+  /** The order that has the newest match first, read from an index of the filter where one has it. */
+  newestOrder(query: DocumentQuery, { withRemoved }: DocumentScopeOptions = {}) {
+    return this.#pageOrder(query, { limit: 1, withRemoved }, []);
+  }
+
   page(limit: number, skip: number): SqlFrag {
     return this.#page(limit, skip);
   }

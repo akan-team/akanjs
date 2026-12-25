@@ -211,12 +211,18 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
     });
 
     test("an update of the newest match reaches that row alone", async () => {
-      for (const query of [{ nextAt: q.lte(30) }, { nextAt: q.gte(0) }]) {
+      for (const query of [{ nextAt: q.lte(30) }, { nextAt: q.gte(0) }, { owner: "u7" }, { note: q.ne("n2") }]) {
         const newest = await store.exists(query);
         await store.updateOneByQuery(query, { note: "claimed" });
         expect(await store.findIds({ note: "claimed" })).toEqual([newest ?? ""]);
         await store.updateOneByQuery({ note: "claimed" }, { note: "n1" });
       }
+    });
+
+    test("an update of the newest match reads the index that holds its filter in order", async () => {
+      const sent = await sentQueries(driver, async () => await store.updateOneByQuery({ owner: "u7" }, { dueAt: 1 }));
+      expect(sent).toHaveLength(1);
+      expect(sent[0].sql.includes(`ORDER BY "removedAt"`)).toBe(kind === "postgres");
     });
 
     test("a filter one index is known to serve best is read by its one statement", async () => {
