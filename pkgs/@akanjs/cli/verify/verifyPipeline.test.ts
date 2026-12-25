@@ -312,6 +312,55 @@ describe("VerifyPipeline", () => {
     ]);
   }, 60_000);
 
+  test("warns of a stored field that changed with no migration, for a lib's model once per app that uses it", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    const constantOf = (fields: string) => `import { via } from "akanjs/constant";
+
+export class MemberInput extends via((field) => ({
+  ${fields}
+})) {}
+
+export class MemberObject extends via(MemberInput, (field) => ({})) {}
+
+export class LightMember extends via(MemberObject, ["id"] as const, (resolve) => ({})) {}
+
+export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
+`;
+    const changed = "libs/util/lib/member/member.constant.ts";
+    await writeText(path.join(root, changed), constantOf("nick: field(String),"));
+    await writeText(path.join(root, "apps/demo/main.ts"), 'import { util } from "@libs/util";\nutil();\n');
+    await writeText(path.join(root, "libs/util/index.ts"), "export const util = () => undefined;\n");
+    await writeJson(path.join(root, "libs/util/package.json"), { name: "util", version: "1.0.0", dependencies: {} });
+    await writeJson(path.join(root, "libs/util/tsconfig.json"), {});
+    await writeText(path.join(root, "libs/util/akan.config.ts"), "export default {};\n");
+    const git = (...args: string[]) =>
+      Bun.spawnSync(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", ...args], { cwd: root });
+    git("init", "-q", "-b", "main");
+    git("add", "apps", "libs");
+    expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
+    await writeText(path.join(root, changed), constantOf("alias: field(String),"));
+    const runner = { typecheck: async () => undefined, typecheckLibrary: async () => undefined };
+    const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: ["util"], pkgs: [] });
+    const linesOf = async (lintOnly: boolean) =>
+      VerifyReport.text(
+        await new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner).run(scope, {
+          lintOnly,
+        }),
+      )
+        .split("\n")
+        .filter((line) => line.includes("akan.migration"));
+
+    expect(await linesOf(false)).toEqual([
+      `${changed}:4 warning akan.migration.missing Member.nick is gone and alias is new: stored rows keep the old name fix: if renamed, akan create-migration renameMemberNick demo`,
+    ]);
+    expect(await linesOf(true)).toEqual([]);
+
+    await writeText(path.join(root, "apps/demo/script/migration/202601010000_renameMemberNick.ts"), "export {};\n");
+    expect(await linesOf(false)).toEqual([]);
+  }, 60_000);
+
   test("fails a lib change through an unchanged app that uses the lib, even when its synced manifest is stale, typechecking that app without a build", async () => {
     const { root, workspace } = await createTempApp("demo");
     await linted(root);

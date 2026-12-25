@@ -50,11 +50,17 @@ export interface FieldFact extends NamedFact {
   type: string | null;
   array: boolean;
   optional: boolean;
+  /** The declaration names no value for a row without it: it is neither nullable nor defaulted. */
+  required: boolean;
 }
 
 export interface ConstantClassFact extends NamedFact {
   fields: FieldFact[];
   parents: string[];
+  /** Its own fields are a light or full model's `resolve(…)`, which no row stores. */
+  derived: boolean;
+  /** Some of its own fields cannot be read here: a spread, a computed key, a builder that returns no literal. */
+  partial: boolean;
 }
 
 export interface EnumClassFact extends NamedFact {
@@ -544,6 +550,23 @@ const constantReaderOf = (
     return { type: value ? ast.expressionName(value) : null, array: false };
   };
 
+  const nullableBuilders = new Set(["hidden", "secret"]);
+  const isEmptyValue = (value: TS.Expression) =>
+    value.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(value) && value.text === "undefined");
+
+  const namesNoValue = (root: TS.CallExpression, methods: string[]) => {
+    if (methods.includes("optional")) return false;
+    if (ts.isPropertyAccessExpression(root.expression) && nullableBuilders.has(root.expression.name.text)) return false;
+    const option = root.arguments[1] && unwrap(root.arguments[1]);
+    if (!option) return true;
+    if (!ts.isObjectLiteralExpression(option)) return false;
+    return option.properties.every((property) => {
+      const name = ast.propertyName(property);
+      if (name !== "default") return name !== null;
+      return ts.isPropertyAssignment(property) && isEmptyValue(property.initializer);
+    });
+  };
+
   const fieldsOf = (source: TS.SourceFile, object: TS.ObjectLiteralExpression | null) =>
     (object?.properties ?? []).flatMap((property): FieldFact[] => {
       const name = ast.propertyName(property);
@@ -559,6 +582,7 @@ const constantReaderOf = (
           extent: extentOf(source, property),
           ...typeOf(root?.arguments[0]),
           optional: methods.includes("optional"),
+          required: !!root && namesNoValue(root, methods),
         },
       ];
     });
@@ -569,8 +593,15 @@ const constantReaderOf = (
       .filter((arg) => ts.isIdentifier(arg) || ts.isPropertyAccessExpression(arg))
       .map((arg) => ast.expressionName(arg))
       .filter((parent) => parent !== null);
-    const fields = call.arguments.flatMap((arg) => fieldsOf(source, ast.firstObjectReturnedByArrow(arg)));
-    return { ...name, parents, fields };
+    const builder = call.arguments.findIndex((arg) => ts.isArrowFunction(arg) || ts.isFunctionExpression(arg));
+    const object = call.arguments[builder] ? ast.firstObjectReturnedByArrow(call.arguments[builder]) : null;
+    return {
+      ...name,
+      parents,
+      fields: fieldsOf(source, object),
+      derived: builder === 2,
+      partial: !object?.properties.every((property) => ast.propertyName(property) !== null),
+    };
   };
 
   const enumValuesOf = (call: TS.CallExpression) => {

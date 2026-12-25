@@ -24,6 +24,8 @@
 
 A code change that renames, moves or splits a field leaves the documents already stored in the old shape. A migration is a file in `script/migration/` that reshapes them, and the same file runs on your machine and in a deployed container.
 
+You need not remember when one is due. Rename a stored field, change its type or add a required one, and `akan verify` names it until the same change carries a migration.
+
 **It plans before it writes.** `plan` changes none of your data and reports what would change, and `apply` can refuse when the data moved since that report.
 
 **Every run is recorded.** The app's own database keeps which migration ran, when, with which params and, given `--actor`, by whom, so each environment knows what it still owes.
@@ -67,6 +69,8 @@ What it does
 - verify <id> — Runs `verify` alone.
 
 - rollback <id> — Undoes the apply from its change log.
+
+- check — Counts, per model, the stored rows with no value in a field this release requires, removed rows too. Run the new release's `check` before the deploy. It reads every table once.
 
 - indexes — Lists the indexes an earlier release built that this one no longer declares. A boot keeps them for the instances still running that release, and a unique one keeps refusing duplicates.
 

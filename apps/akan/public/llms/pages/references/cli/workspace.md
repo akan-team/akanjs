@@ -136,6 +136,8 @@ Check a change in one run: sync, lint with fixes, typecheck, whether each app's 
 
 - akan.comment.added: A warning per code comment added since the last commit, so each one gets a second look. A later run leaves out the ones already reported, counting them on one `akan.comment.kept` line only beside a new one, and `--comments` lists them again. `--lint-only` skips it.
 
+- akan.migration.missing: A warning per stored field the branch renamed, gave another type or newly requires, compared with where it left the default branch. A migration added to the app's `script/migration/` ends it. A field that is only removed is not named, since nothing reads it. `--lint-only` skips the check.
+
 - server: Loads each app's `server.ts` without starting it, an app that only uses a changed library included, and says what would refuse the start: two different indexes of one name, an injected service the app does not mount, a cycle of injections, a cascade to a model that is not mounted. It opens no database or port and runs no `onInit`.
 
 - build: Skipped while lint, typecheck or the server check reports an error. It writes to `dist/verify/<app>`, so a build in `dist/apps/<app>` stays as `akan build` left it.

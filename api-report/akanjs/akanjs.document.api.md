@@ -156,6 +156,7 @@ export declare class DatabaseRegistry {
     static getDatabase<AllowEmpty extends boolean = false>(refName: string, { allowEmpty }?: {
         allowEmpty?: AllowEmpty;
     }): AllowEmpty extends true ? DatabaseModel | undefined : DatabaseModel;
+    static getDatabases(): DatabaseModel[];
     static setScalar(refName: string, Model: DatabaseCls): void;
     static getScalar<AllowEmpty extends boolean = false>(refName: string, { allowEmpty }?: {
         allowEmpty?: AllowEmpty;

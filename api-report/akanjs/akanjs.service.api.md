@@ -1682,6 +1682,10 @@ export declare class RawDocumentTable {
     exists(): Promise<boolean>;
     find(filter?: RawFilter, options?: RawFindOptions): Promise<TransferRow[]>;
     count(filter?: RawFilter, options?: Omit<RawFindOptions, "limit">): Promise<number>;
+    countMissing(paths: string[]): Promise<{
+        rows: number;
+        missing: Record<string, number>;
+    }>;
     get(id: string, { lock }?: Pick<RawFindOptions, "lock">): Promise<TransferRow | null>;
     insert(row: TransferRow): Promise<void>;
     write(id: string, { _doc, removedAt }: Pick<TransferRow, "_doc" | "removedAt">): Promise<boolean>;

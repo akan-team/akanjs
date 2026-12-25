@@ -120,6 +120,7 @@ export {
   type MigrationGet,
   MigrationLedger,
   type MigrationListItem,
+  type MigrationMissingField,
   MigrationLock,
   type MigrationParamInfo,
   type MigrationParamOption,

@@ -45,6 +45,18 @@ export const hasMissingFieldValue = (plan: DefaultPlan, key: string) =>
   plan.perCall.has(key) || Object.hasOwn(plan.shared, key);
 
 /** @internal */
+/** Those a row must hold: not nullable, with no default of their own or of the scalar they embed. */
+export const requiredFieldsOf = (fieldObj: FieldObject) => {
+  const plan = defaultPlanOf(fieldObj, "write");
+  return Object.entries(fieldObj)
+    .filter(
+      ([key, field]) =>
+        !field.nullable && !field.isMap && field.fieldType !== "resolve" && !hasMissingFieldValue(plan, key),
+    )
+    .map(([key]) => key);
+};
+
+/** @internal */
 export const missingFieldValue = (plan: DefaultPlan, key: string, thunkArg?: unknown): unknown => {
   const make = plan.perCall.get(key);
   return make ? make(thunkArg) : plan.shared[key];

@@ -1,14 +1,17 @@
+import { FIELD_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
-import { createDocumentId, sanitizeJson } from "akanjs/document";
+import { createDocumentId, DatabaseRegistry, sanitizeJson } from "akanjs/document";
 import {
   type DatabaseAdaptor,
   descriptorHash,
   type PrunedIndex,
+  RawDocumentTable,
   type SqlDocumentStore,
   stableJson,
   StatementProbe,
   type UndeclaredIndex,
 } from "akanjs/service";
+import { requiredFieldsOf } from "../../constant/getDefault";
 import { MigrationChangeLog } from "./migrationChangeLog";
 import { MigrationChanges, type MigrationSkip } from "./migrationChanges";
 import { MigrationContext, type MigrationGet } from "./migrationContext";
@@ -93,6 +96,14 @@ export interface MigrationRollbackResult {
 export interface MigrationPruneResult {
   dropped: UndeclaredIndex[];
   failed: PrunedIndex[];
+}
+
+export interface MigrationMissingField {
+  table: string;
+  field: string;
+  /** Rows without the field or with `null` in it, removed ones too, of the `rows` the table holds. */
+  missing: number;
+  rows: number;
 }
 
 export class MigrationRunner {
@@ -194,6 +205,23 @@ export class MigrationRunner {
       `prune-indexes${actor ? ` for ${actor}` : ""}: ${dropped.length} dropped, ${failed.length} failed to drop`,
     );
     return { dropped, failed };
+  }
+
+  /**
+   * The fields this release requires and names no value for, where a stored row has none. Reads each table once, and
+   * opens no store, which would build this release's indexes beside the server that serves the app.
+   */
+  async missingFields(): Promise<MigrationMissingField[]> {
+    const { dialect } = this.#database;
+    if (!dialect) throw new MigrationError("failed", "This database adaptor names no SQL dialect to read rows with");
+    const found: MigrationMissingField[] = [];
+    for (const { refName: table, doc } of DatabaseRegistry.getDatabases()) {
+      const fields = requiredFieldsOf(doc[FIELD_META]);
+      const raw = new RawDocumentTable(table, () => this.#database.getConnection(), dialect);
+      const { rows, missing } = await raw.countMissing(fields);
+      for (const [field, num] of Object.entries(missing)) if (num) found.push({ table, field, missing: num, rows });
+    }
+    return found;
   }
 
   #stores(): SqlDocumentStore[] {
