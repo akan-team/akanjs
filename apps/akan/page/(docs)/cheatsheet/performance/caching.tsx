@@ -317,8 +317,8 @@ keys() · entries() · forEach(fn)`,
       {
         name: "…_TTL",
         desc: l.trans({
-          en: "Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl` goes first.",
-          ko: "페이지를 보관하는 초이며 기본 30초입니다. 배포할 때만 바뀌는 사이트라면 몇 시간으로 늘립니다. 페이지의 `pageCache.ttl`이 먼저입니다.",
+          en: "Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl`, in milliseconds, goes first.",
+          ko: "페이지를 보관하는 초이며 기본 30초입니다. 배포할 때만 바뀌는 사이트라면 몇 시간으로 늘립니다. 페이지의 `pageCache.ttl`(밀리초)이 먼저입니다.",
         }),
       },
       {
@@ -745,15 +745,15 @@ keys() · entries() · forEach(fn)`,
             </Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "A page that names its own time can be kept for an hour, and dropped by the write that changes it. The nearest `ttl` counts, in seconds; the tags of a page and its layouts add up.",
-                ko: "페이지에 보관 시간을 직접 적으면 한 시간씩 들고 있다가, 내용을 바꾸는 쓰기가 버리게 할 수 있습니다. `ttl`은 초이며 가장 가까운 값을 쓰고, tag는 페이지와 layout의 것을 모두 합칩니다.",
+                en: "A page that names its own time can be kept for an hour, and dropped by the write that changes it. The nearest `ttl` counts, in milliseconds; the tags of a page and its layouts add up.",
+                ko: "페이지에 보관 시간을 직접 적으면 한 시간씩 들고 있다가, 내용을 바꾸는 쓰기가 버리게 할 수 있습니다. `ttl`은 밀리초이며 가장 가까운 값을 쓰고, tag는 페이지와 layout의 것을 모두 합칩니다.",
               })}
             </div>
             <Code.Snippet
               className="w-full"
               title="apps/blog/page/blog/_index.tsx"
               code={`export default page()
-  .config({ pageCache: { ttl: 3600, tags: ["blog"] } })
+  .config({ pageCache: { ttl: 60 * 60 * 1000, tags: ["blog"] } })
   .render(async () => {
     const articles = await fetch.latestArticles({ forwardVisitor: false });
     return <Article.Zone.Cards articles={articles} />;

@@ -181,8 +181,8 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   endpoint receives it, `null` for an omitted search one. A slice list also carries `skip` / `limit` / `sort`, so
   drop it with the endpoint-wide form. A mismatched list misses silently and still answers `true`.
 - **The pages made of them go last**, by the tags a page or layout names in
-  `.config({ pageCache: { ttl: 3600, tags: ["banner"] } })`, or by `{ paths: ["/banner"] }`: no language, and all under
-  it. In a transaction both wait for the commit.
+  `.config({ pageCache: { ttl: 3_600_000, tags: ["banner"] } })`, or by `{ paths: ["/banner"] }`: no language, and all
+  under it. In a transaction both wait for the commit.
 - **How it is keyed:** every entry key carries its endpoint's generation, a token the endpoint-wide form replaces, so a
   miss already running then writes where nobody reads. **A `{ cache }` TTL is capped at one day**, the generation's
   life. Entries under an old token stay in the cache until their own TTL, and a Redis that BullMQ shares has to run

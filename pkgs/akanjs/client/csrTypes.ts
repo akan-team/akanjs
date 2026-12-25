@@ -35,7 +35,7 @@ export interface ResponsiveInset extends Partial<{ [name in TailwindBreakpoint]:
   base: number;
 }
 export interface PageCacheConfig {
-  /** Seconds the page is kept, in place of the server's own time (30 by default). */
+  /** Milliseconds the page is kept, in place of the server's own time (30 seconds by default). */
   ttl?: number;
   /** Names `PageCacheControl.invalidate({ tags })` drops the page by, beside those its layouts give. */
   tags?: readonly string[];

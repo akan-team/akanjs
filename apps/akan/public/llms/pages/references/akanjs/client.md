@@ -462,7 +462,7 @@ export default layout()
 
 - prefetch (boolean, default true): `false` answers a Link's prefetch of the page without rendering it; the click renders it. On a layout, it covers every page below.
 
-- pageCache ({ ttl?, tags? }): Seconds the server keeps the page, and the `tags` by which `PageCacheControl` drops it. A layout's tags add up.
+- pageCache ({ ttl?, tags? }): How long the server keeps the page, in milliseconds, and the `tags` by which `PageCacheControl` drops it. A layout's tags add up.
 
 - canonicalQuery (boolean, default true): `false` keys the page in the RSC and HTML result caches on its query exactly as requested, instead of sorted and without the `AKAN_ROUTE_CACHE_TRACKING_PARAMS`. On a layout, it covers every page below.
 

@@ -24,7 +24,7 @@ export interface AkanRequestPolicy {
     routeId?: string;
     cacheable?: boolean;
     revalidate?: false | number;
-    ttl?: number;
+    ttlSeconds?: number;
     tags: Set<string>;
 }
 

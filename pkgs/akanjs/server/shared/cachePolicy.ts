@@ -17,8 +17,8 @@ export interface RouteCacheRenderState {
   cacheable: boolean;
   routeId?: string;
   revalidate?: number | false;
-  /** Seconds the page asked to be kept, in place of the server's. */
-  ttl?: number;
+  /** The time the page asked to be kept, in place of the server's. */
+  ttlSeconds?: number;
   tags?: string[];
   dynamicUsage?: AkanDynamicUsage;
   reason?: string;
@@ -190,11 +190,11 @@ export function resolvePublicRouteCacheEntryDecision(input: PublicRouteCacheEntr
 }
 
 export function resolveRouteCacheStoreTtl(serverTtl: number, state: RouteCacheRenderState): number | null {
-  const { cacheable, revalidate, ttl = serverTtl } = state;
+  const { cacheable, revalidate, ttlSeconds = serverTtl } = state;
   if (!cacheable || revalidate === false) return null;
-  if (typeof revalidate !== "number") return ttl;
+  if (typeof revalidate !== "number") return ttlSeconds;
   if (!Number.isFinite(revalidate) || revalidate <= 0) return null;
-  return Math.min(ttl, revalidate);
+  return Math.min(ttlSeconds, revalidate);
 }
 
 export function shouldStoreRouteCache(input: {
@@ -206,17 +206,17 @@ export function shouldStoreRouteCache(input: {
   const dynamicUsage = input.dynamicUsage ? { ...input.dynamicUsage } : undefined;
   const routeId = input.policy?.routeId;
   const tags = input.policy ? [...input.policy.tags] : undefined;
-  const { revalidate, ttl } = input.policy ?? {};
+  const { revalidate, ttlSeconds } = input.policy ?? {};
   if (input.renderControlType) {
     const reason =
       input.renderControlType === "redirect" && input.lateRedirect
         ? "late-redirect"
         : `render-${input.renderControlType}`;
-    return { cacheable: false, routeId, revalidate, ttl, tags, dynamicUsage, reason };
+    return { cacheable: false, routeId, revalidate, ttlSeconds, tags, dynamicUsage, reason };
   }
   if (dynamicUsage?.headers || dynamicUsage?.cookies)
-    return { cacheable: false, routeId, revalidate, ttl, tags, dynamicUsage, reason: "dynamic-request-api" };
-  return { cacheable: input.policy?.cacheable !== false, routeId, revalidate, ttl, tags, dynamicUsage };
+    return { cacheable: false, routeId, revalidate, ttlSeconds, tags, dynamicUsage, reason: "dynamic-request-api" };
+  return { cacheable: input.policy?.cacheable !== false, routeId, revalidate, ttlSeconds, tags, dynamicUsage };
 }
 
 export interface LruTtlCacheOptions<T> {

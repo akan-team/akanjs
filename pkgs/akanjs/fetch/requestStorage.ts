@@ -10,8 +10,8 @@ export interface AkanRequestPolicy {
   routeId?: string;
   cacheable?: boolean;
   revalidate?: number | false;
-  /** Seconds the page asked to be kept, in place of the server's. */
-  ttl?: number;
+  /** The time the page asked to be kept, in place of the server's. */
+  ttlSeconds?: number;
   tags: Set<string>;
 }
 

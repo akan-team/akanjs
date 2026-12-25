@@ -9,7 +9,7 @@ export const pages: PagesContext = {
   "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
   "./blog.tsx": async () => ({
     default: page()
-      .config({ pageCache: { ttl: 3600, tags: ["blog"] } })
+      .config({ pageCache: { ttl: 3_600_000, tags: ["blog"] } })
       .render(async () => <p>{`title:${await titleOf()};`}</p>),
   }),
 };
