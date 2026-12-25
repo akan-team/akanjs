@@ -5,7 +5,7 @@ import { Compaction, ToolOutput, Transcript } from "use-agentic/wire";
 import { AgentAccounts } from "../agentAccounts";
 import { AgentMeter } from "../agentMeter";
 import { AgentRelayPolicy, type AgentTurnContext } from "../agentRelayPolicy";
-import type { AgentTool, AgentToolsAdaptor, AgentToolsCaller } from "../predefinedAdaptor/agentTools.adaptor";
+import type { AgentTool, AgentToolsAdaptor } from "../predefinedAdaptor/agentTools.adaptor";
 import type {
   AgentWireMessage,
   AgentWireProviderContent,
@@ -26,6 +26,8 @@ import type {
 import { DeltaStream } from "./deltaStream";
 import { LoopAnswer, type LoopPark } from "./loopAnswer";
 import { LoopAsk } from "./loopAsk";
+import { LoopBudget } from "./loopBudget";
+import { LoopClaim } from "./loopClaim";
 import { LoopCompaction } from "./loopCompaction";
 import { LoopContext } from "./loopContext";
 import { LoopLent } from "./loopLent";
@@ -86,13 +88,11 @@ export class AgentLoop {
   readonly #toolkits: LoopToolkits;
   readonly #askUser: LoopAsk;
   readonly #lent = new LoopLent();
-  readonly #caller: AgentToolsCaller;
+  readonly #budget: LoopBudget;
   #account: unknown = null;
   #round = 0;
   #said = "";
   #silent: boolean = false;
-  #tokens = 0;
-  #toolCalls = 0;
   #tainted: boolean = false;
   #storedJudged: boolean = false;
   #compactFloor = 0;
@@ -106,8 +106,7 @@ export class AgentLoop {
     this.#remotes = new LoopRemotes(request.remotes);
     this.#toolkits = new LoopToolkits(request, this.#remotes.kits);
     this.#askUser = new LoopAsk(request.ask);
-    const { allow, headers, ip } = request;
-    this.#caller = { allow, ...(headers ? { headers } : {}), ...(ip ? { ip } : {}) };
+    this.#budget = new LoopBudget(request.budget);
   }
 
   async *run(): Events<void> {
@@ -147,7 +146,7 @@ export class AgentLoop {
       if (stop) return stop;
     }
     for (;;) {
-      const stop = this.#haltStop() ?? this.#idleStop() ?? this.#budgetStop();
+      const stop = this.#haltStop() ?? this.#idleStop() ?? this.#budget.roundStop();
       if (stop) return stop;
       if (this.#round >= (this.#request.maxRounds ?? AgentLoop.maxRounds)) return "maxRounds";
       if (!(await this.#authorize())) return "unauthorized";
@@ -169,7 +168,10 @@ export class AgentLoop {
       //? Also reached when the consumer stops iterating: it was shown this text, and the account paid for it.
       if (!asked) await this.#keepSaid(compacted ?? listed);
     }
-    const { answer, tools } = asked;
+    const { answer: said, tools } = asked;
+    const answer = this.#request.claim
+      ? { ...said, toolCalls: LoopClaim.distinct(said.toolCalls, this.#messages) }
+      : said;
     const marks = this.#marksOf(tools);
     if (answer.stop === "length") {
       //? Calls in an answer the provider cut off may be cut mid-argument, so only its text is kept.
@@ -220,7 +222,9 @@ export class AgentLoop {
   }
 
   async #listTools() {
-    const visible = await this.#untilHalted(this.#port.tools.listAs(this.#account, this.#caller));
+    const visible = await this.#untilHalted(
+      this.#port.tools.listAs(this.#account, LoopRequest.callerOf(this.#request)),
+    );
     const remote = await this.#untilHalted(this.#remotes.listed(this.#toolkits.opened));
     for (const kit of remote.lost) this.#toolkits.close(kit);
     const listed = this.#toolkits.listed(visible);
@@ -236,7 +240,7 @@ export class AgentLoop {
     });
     this.#lent.lend(client, this.#messages, free);
     this.#judgeStored(visible);
-    return [...listed, ...remote.tools, ...client.map(AgentLoop.#clientTool), ...this.#askUser.listed()];
+    return [...listed, ...remote.tools, ...client.map(LoopLent.asWrite), ...this.#askUser.listed()];
   }
 
   //? Security: once, at the first listing, which is what says whose result a stored one is. A person's answer is their
@@ -259,17 +263,6 @@ export class AgentLoop {
       if (result) this.#taintBy(result);
       else this.#tainted = true;
     }
-  }
-
-  //? Security: `readOnly` is the page's own claim, and it lifts the write rules, so a client tool always counts as a write.
-  static #clientTool({ name, description, parameters, needsConfirm }: AgentTool): AgentTool {
-    return {
-      name,
-      ...(description ? { description } : {}),
-      ...(parameters ? { parameters } : {}),
-      readOnly: false,
-      needsConfirm: needsConfirm === true,
-    };
   }
 
   //? Stored where it was first sent, and again only once it differs: riding the newest turn, it would edit an earlier
@@ -333,7 +326,7 @@ export class AgentLoop {
 
   async *#metered(request: LlmTurnRequest, preamble: string | false, streamed: boolean): Events<AgentLoopAnswer> {
     const { meta, clientTools, remotes } = this.#request;
-    const { headers, ip } = this.#caller;
+    const { headers, ip } = LoopRequest.callerOf(this.#request);
     const turn: AgentTurnContext = {
       ...AgentMeter.turnOf(this.#account, { headers: new Headers(headers), ip }),
       loop: {
@@ -364,7 +357,7 @@ export class AgentLoop {
     if (streamed && !deltas && answer.text) yield toText(answer.text);
     const usage = answer.estimate ?? answer.usage;
     if (usage) {
-      this.#tokens += usage.inputTokens + usage.outputTokens;
+      this.#budget.spend(usage);
       const estimated = answer.estimate ? { estimated: true as const } : {};
       yield { type: "usage", usage, ...estimated, ...(answer.model ? { model: answer.model } : {}), round };
     }
@@ -432,7 +425,7 @@ export class AgentLoop {
         }
         const asked = this.#askUser.isMeta(call.name);
         const meta = asked || this.#toolkits.isMeta(call.name);
-        stop = this.#haltStop() ?? (verdict === "allow" && !meta ? this.#callBudgetStop() : null);
+        stop = this.#haltStop() ?? (verdict === "allow" && !meta ? this.#budget.callStop() : null);
         if (stop) break;
         const unasked = asked ? LoopAsk.refusalOf(call) : null;
         //? The calls after it wait too: the model wrote them in order, possibly against what this one changes.
@@ -441,8 +434,16 @@ export class AgentLoop {
           break;
         }
         if (verdict === "allow" && this.#lent.has(call.name)) {
-          this.#toolCalls += 1;
+          this.#budget.call();
           park = { type: "awaiting", call, client: true };
+          break;
+        }
+        if (
+          verdict === "allow" &&
+          !meta &&
+          !(await this.#untilHalted(LoopClaim.isGranted(this.#request.claim, call, byName.get(call.name))))
+        ) {
+          park = { type: "awaiting", call, claimed: true };
           break;
         }
         const kit = this.#toolkits.externalOf(call);
@@ -572,10 +573,13 @@ export class AgentLoop {
     const { id, name } = call;
     if (verdict === "defer") return { id, name, error: AgentLoop.unjudged };
     if (verdict !== "allow") return { id, name, error: verdict.deny, ...(verdict.code ? { code: verdict.code } : {}) };
-    this.#toolCalls += 1;
+    this.#budget.call();
     try {
       const remote = this.#remotes.ownerOf(name);
-      if (!remote) return await this.#untilHalted(this.#port.tools.callAs(this.#account, call, this.#caller));
+      if (!remote)
+        return await this.#untilHalted(
+          this.#port.tools.callAs(this.#account, call, LoopRequest.callerOf(this.#request)),
+        );
       const result = await this.#untilHalted(this.#remotes.call(call));
       if (result.code === LoopRemotes.disconnected) {
         this.#toolkits.close(remote);
@@ -643,16 +647,6 @@ export class AgentLoop {
   #idleStop(): AgentLoopStop | null {
     const last = this.#messages.at(-1);
     return !last || (last.role === "assistant" && !last.toolCalls?.length && !last.cut) ? "end" : null;
-  }
-
-  #budgetStop(): AgentLoopStop | null {
-    const { tokens } = this.#request.budget ?? {};
-    return tokens !== undefined && this.#tokens >= tokens ? "budget" : null;
-  }
-
-  #callBudgetStop(): AgentLoopStop | null {
-    const { toolCalls } = this.#request.budget ?? {};
-    return toolCalls !== undefined && this.#toolCalls >= toolCalls ? "budget" : null;
   }
 
   #haltedBy(error: unknown): AgentLoopStop | null {

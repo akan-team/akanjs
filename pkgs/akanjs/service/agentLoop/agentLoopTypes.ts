@@ -23,6 +23,12 @@ export type AgentLoopApprove = (
 ) => PromiseOrObject<AgentLoopApproval>;
 
 /**
+ * Whether this run may run the call: `true` runs it, anything else leaves it to the run that has it. `tool` is the
+ * tool as it was listed.
+ */
+export type AgentLoopClaim = (call: AgentWireToolCall, state: { tool: AgentTool }) => PromiseOrObject<boolean>;
+
+/**
  * What answers a parked call: a page's `run(call)` result, the member's reply, or their refusal to connect a remote,
  * of which only the fact is taken: its `error` text is not stored. Its `name` is the call's, never sent.
  */
@@ -114,7 +120,7 @@ export interface AgentLoopBudget {
 /**
  * `awaiting`: `approve` deferred a call, or a remote needs connecting, and a resume with the messages `onMessage`
  * stored runs it again; or a client tool or `askUser` was called, and a resume with those messages and its `answer`
- * runs on from it.
+ * runs on from it; or `claim` left a call to another run, which stores its result and carries on.
  */
 export type AgentLoopStop =
   | "end"
@@ -228,6 +234,16 @@ export interface AgentLoopOptions {
    */
   approve?: AgentLoopApprove;
   /**
+   * Asked right before the run runs a call, an endpoint's or a remote's, for the app to say that no other run has it:
+   * write one row per call under a unique index, and answer whether this run wrote it. The loop knows of no other run,
+   * so without `claim` two resumes from the same messages, an approval pressed twice, both run the call. A call it does
+   * not answer `true` for is left as it is: the run runs nothing after it and ends as `awaiting` with `claimed`.
+   * A run that died or was stopped after its claim left a row and no result, and the call may have landed: have
+   * `approve` answer such a call with a `deny`, which goes on without running it. With `claim`, a call whose id the messages
+   * already hold gets an id of its own, as some models use one id for several calls.
+   */
+  claim?: AgentLoopClaim;
+  /**
    * Says which endpoint results carry text someone else wrote. Left out, every result of a call that ran taints the
    * run, an error included, so with no `approve` only the batch written before any result may write; `() => false`
    * trusts them all. A client tool's answer always taints and is never shown to it, as a page may name a tool after
@@ -278,7 +294,7 @@ export type AgentLoopEvent =
    * whole: its `tainted` carries the run's taint across a resume.
    */
   | { type: "compacted"; replaced: number; summary: AgentWireMessage }
-  | { type: "awaiting"; call: AgentWireToolCall; client?: true; question?: true; connect?: string }
+  | { type: "awaiting"; call: AgentWireToolCall; client?: true; question?: true; connect?: string; claimed?: true }
   /**
    * `noAnswer`, beside the stop `end`: the model finished with neither text nor a tool call, so nothing was stored for
    * that round. Tell the person; the same messages again, or a new one of theirs, go on.

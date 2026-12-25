@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { AgentService } from "./agent.service";
 import type { AgentLoopEvent } from "./agentLoop/agentLoopTypes";
 import { AgentMeter, type AgentUsageReport } from "./agentMeter";
-import { AgentService } from "./agent.service";
 import { AnthropicLlm } from "./predefinedAdaptor/anthropicLlm";
 import {
   type AgentWireToolCall,
