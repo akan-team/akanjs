@@ -65,7 +65,7 @@ const buildCsr = async (indexPage: string) => {
     getConfig: async () => ({
       basePaths: [],
       optimizeImports: [],
-      barrelImports: [],
+      barrelImports: ["akanjs/ui"],
       i18n: { defaultLocale: "en", locales: ["en"] },
     }),
     getTsConfig: async () => ({ compilerOptions: { paths: { "@apps/*": ["./apps/*"] } } }),
