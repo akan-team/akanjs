@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,8 +18,8 @@ import { hasOwnCode } from "../src/lib/swift-packages.ts";
 import { filesOf, xcframeworksIn } from "../src/lib/xcframework.ts";
 import { NO_FRAMEWORK } from "./fixtures/made-up-maven.ts";
 import { type MadeUpFramework, madeUpXcframeworks } from "./fixtures/made-up-xcframework.ts";
+import { codesign, type Signature, standInTools } from "./fixtures/stand-in-tools.ts";
 
-const onMac = process.platform === "darwin";
 const hashOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 const plugin = (id: string, ios: Partial<IosManifest>): ResolvedPlugin => ({
@@ -76,7 +76,7 @@ const app = () => {
       cache: join(appDir, "maven"),
       framework: NO_FRAMEWORK,
       fetcher,
-      ...(elsewhere ? { canLockIos: async () => false } : {}),
+      canLockIos: async () => !elsewhere,
       ...rest,
     });
   };
@@ -273,23 +273,28 @@ describe("the iOS part of an app's lock", () => {
     expect(read({ binaries: {} })).toThrow("lacks packages, products or binaries");
   });
 
-  test.skipIf(!onMac)("pins a binary, and asks before another signer's takes its place", async () => {
-    const { lock, need, read, write } = app();
+  const signedBy = (signature: Signature) =>
+    standInTools((command) => (command[0]?.endsWith("tar") ? {} : codesign(command, signature)));
+  afterEach(() => mock.restore());
+
+  test("pins a binary, and asks before another signer's takes its place", async () => {
+    const { lock, need, read } = app();
     const first = plugin("linked", { xcframeworks: [need("linked-1", LINKED)] });
+    signedBy({ by: "Apple Distribution: Example (ABCDE12345)", team: "ABCDE12345", isProven: true });
     const report = await lock([first]);
     expect(report).toMatchObject({ state: "written", ios: { open: [], removed: [] } });
-    expect(report.ios?.binaries[0]?.frameworks).toEqual([{ name: "Linked", linkage: "static" }]);
+    expect(report.ios?.binaries[0]?.frameworks).toEqual([
+      { name: "Linked", linkage: "static", signedBy: "Example (ABCDE12345)" },
+    ]);
     expect(await lock([first])).toMatchObject({ state: "current" });
-    const { ios } = read();
-    if (!ios) throw new Error("no iOS part");
-    const signed = {
-      ...ios.binaries["https://ios.example.com/linked-1.zip"],
-      frameworks: [{ name: "Linked", linkage: "static" as const, signedBy: "Example (ABCDE12345)" }],
-    };
-    write({ ...ios, binaries: { "https://ios.example.com/linked-1.zip": signed as never } });
-    expect(String(await lock([first]).catch(String))).toContain("is not signed, and the locked one was signed by");
+    signedBy({ by: "Apple Distribution: Example Ltd. (ABCDE12345)", team: "ABCDE12345", isProven: true });
     const next = plugin("linked", { xcframeworks: [need("linked-2", LINKED)] });
-    expect(String(await lock([next]).catch(String))).toContain("--accept-signer");
+    expect(await lock([next], { check: true })).toMatchObject({ state: "outdated" });
+    signedBy({ by: "nobody" });
+    const refusal = String(await lock([next]).catch(String));
+    expect(refusal).toContain("is not signed, and the locked one was signed by Example (ABCDE12345)");
+    expect(refusal).toContain("--accept-signer");
+    expect(Object.keys(read().ios?.binaries ?? {})).toEqual(["https://ios.example.com/linked-1.zip"]);
     expect(await lock([next], { acceptSigner: true })).toMatchObject({
       state: "written",
       ios: { added: ["https://ios.example.com/linked-2.zip"], removed: ["https://ios.example.com/linked-1.zip"] },
@@ -297,8 +302,9 @@ describe("the iOS part of an app's lock", () => {
     expect(await lock([])).toMatchObject({ state: "removed" });
   });
 
-  test.skipIf(!onMac)("a file that is not the locked one stops, and so do two hashes for one address", async () => {
+  test("a file that is not the locked one stops, and so do two hashes for one address", async () => {
     const { lock, need } = app();
+    signedBy({ by: "nobody" });
     const old = need("linked", LINKED);
     await lock([plugin("linked", { xcframeworks: [old] })]);
     const now = need("linked", LINKED, PHONE);
