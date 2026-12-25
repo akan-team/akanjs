@@ -472,7 +472,7 @@ q.when(false, { user })
 
 - Paths And Raw SQL
 
-  - nested path: A dotted key reaches into a nested object, a `Map` or a list, where `tags.0` is the first element. In a `Map` of single values, the key may hold dots itself.
+  - nested path: A dotted key reaches into a nested object, a `Map` or a list. The next table says how far.
 
 **nested path**
 
@@ -502,6 +502,20 @@ q.raw("json_extract(_doc, '$.score') > ?", [minScore])
 Helper
 
 Meaning and SQL
+
+What A Path Reaches
+
+Path
+
+- profile.city: A field of an object. A filter and a write reach it.
+
+- tags.0: The first element of a list, for a filter, a sort or a sum. A write is refused with `invalidQuery`.
+
+- items.kind: Below a list, an id or a single value a filter finds nothing. A write or an upsert's filter is `invalidQuery`.
+
+- votes.a.b: In a `Map` of single values, all after `votes` is one key, dots included.
+
+- prices.kr.amount: In a `Map` of objects, a field of the object under `kr`. One it does not declare is `invalidQuery`.
 
 Why A JSON Document?
 

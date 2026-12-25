@@ -164,7 +164,9 @@ describe("FcmSender", () => {
       other: refusal(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH"),
       often: refusal(429, "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED"),
       proxy: { status: 500, body: "<html>upstream</html>" },
+      balancer: { status: 503, headers: { "retry-after": "30" }, body: "no healthy upstream" },
       odd: { status: 418, body: "teapot" },
+      nowhere: refusal(404, "NOT_FOUND"),
     };
     const { at } = await google((token) => answers[token] ?? { status: 200, body: { name: "m" } });
     const responses = await new FcmSender(account, at).send(["ok", ...Object.keys(answers)], payload);
@@ -176,6 +178,8 @@ describe("FcmSender", () => {
       "messaging/mismatched-credential",
       "messaging/message-rate-exceeded",
       "messaging/internal-error",
+      "messaging/server-unavailable",
+      "messaging/unknown-error",
       "messaging/unknown-error",
     ]);
     expect(responses.map(({ error }) => error?.retryAfterMs)).toEqual([
@@ -183,8 +187,41 @@ describe("FcmSender", () => {
       undefined,
       undefined,
       7_000,
-      ...Array(4).fill(undefined),
+      ...Array(3).fill(undefined),
+      30_000,
+      undefined,
+      undefined,
     ]);
+  });
+
+  test("a 404 that names no phone removes none", async () => {
+    const { at } = await google(() => refusal(404, "NOT_FOUND"));
+    const tokens = Array.from({ length: 300 }, (_, idx) => `phone-${idx}`);
+    const responses = await new FcmSender(account, at).send(tokens, payload);
+    const { goneTokens, failureCounts } = PushNotificationServer.classifyFcmBatch(tokens, responses);
+    expect([goneTokens, ...failureCounts]).toEqual([[], ["messaging/unknown-error", 300]]);
+  });
+
+  test("asks no further on a line that answers nobody, and goes on beside one phone without an answer", async () => {
+    const tokens = Array.from({ length: 400 }, (_, idx) => `phone-${idx}`);
+    const codesOf = async (at: { origin: string; tokenUrl: string }) => {
+      const responses = await new FcmSender(account, { ...at, requestTimeoutMs: 400 }).send(tokens, payload);
+      return Object.fromEntries(
+        [...Map.groupBy(responses, ({ error }) => error?.code ?? "sent")].map(([code, { length }]) => [code, length]),
+      );
+    };
+    const dead = await google(() => null);
+    expect(await codesOf(dead.at)).toEqual({ [FcmSender.slowCode]: 100, [FcmSender.unsentCode]: 300 });
+    expect(dead.received).toHaveLength(100);
+    const slow = await google((token, stream) => {
+      if (token === "phone-0") return null;
+      setTimeout(() => {
+        stream.respond({ ":status": 200 });
+        stream.end("{}");
+      }, 150);
+      return null;
+    });
+    expect(await codesOf(slow.at)).toEqual({ [FcmSender.slowCode]: 1, sent: 399 });
   });
 
   test("tells a push FCM never had from one it may have", async () => {
@@ -232,5 +269,7 @@ describe("FcmSender", () => {
       expect([response?.error?.code, received.length]).toEqual(["messaging/invalid-payload", 0]);
     }
     expect(() => new FcmSender({ ...account, private_key: "x" })).toThrow("util.error.serviceAccountKeyUnreadable");
+    for (const field of ["project_id", "client_email"])
+      expect(() => new FcmSender({ ...account, [field]: undefined })).toThrow("util.error.serviceAccountIncomplete");
   });
 });

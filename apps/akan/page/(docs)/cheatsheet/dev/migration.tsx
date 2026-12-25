@@ -1002,15 +1002,16 @@ export default config;`}
                     <span>
                       <strong>An update that is rolled back takes the data back too.</strong> The database is copied
                       before the first migration, so the disk needs room for it twice. Rows saved during the trial stay
-                      beside it in <code>.rolled-back</code>. Publishing an earlier release again moves no data back.
+                      beside it in <code>.pre-rollback</code>, until the next rollback replaces it. Publishing an
+                      earlier release again moves no data back.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>업데이트가 되돌아가면 데이터도 함께 되돌아갑니다.</strong> 첫 마이그레이션 전에
                       데이터베이스를 복사하므로 디스크에 그만큼 자리가 더 필요합니다. 시험 실행 동안 저장한 행은 옆의{" "}
-                      <code>.rolled-back</code> 파일에 남습니다. 이전 릴리스를 다시 게시하는 것은 데이터를 되돌리지
-                      않습니다.
+                      <code>.pre-rollback</code> 파일에 남고, 다음 롤백이 이 파일을 바꿉니다. 이전 릴리스를 다시
+                      게시하는 것은 데이터를 되돌리지 않습니다.
                     </span>
                   ),
                 })}

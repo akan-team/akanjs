@@ -1400,7 +1400,7 @@ File
 
 - .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
 
-[Cut here. 104 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 137 more lines and 2 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -7241,7 +7241,7 @@ Term
 
 - service account: The Firebase service account the server sends to FCM with. It never reaches the client.
 
-[Cut here. 160 more lines and 9 code samples at /llms/pages/cheatsheet/mobile/push.md]
+[Cut here. 161 more lines and 9 code samples at /llms/pages/cheatsheet/mobile/push.md]
 
 ## Setup
 
@@ -7735,7 +7735,7 @@ Basic Filter
 
 Start from the list your screen needs. A project page, for example, shows the tasks of one project that are not archived.
 
-[Cut here. 106 more lines and 32 code samples at /llms/pages/cheatsheet/performance/query.md]
+[Cut here. 113 more lines and 32 code samples at /llms/pages/cheatsheet/performance/query.md]
 
 ## Queueing
 

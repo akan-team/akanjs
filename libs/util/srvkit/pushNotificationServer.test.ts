@@ -50,6 +50,23 @@ describe("PushNotificationServer.classifyFcmBatch", () => {
   });
 });
 
+describe("PushNotificationServer.failuresOf", () => {
+  test("says each code's count and its first reason, short and without the phone's token", () => {
+    const responses = ["Invalid JWT Signature.", "another", `phone-1 ${"x".repeat(300)}`].map((message, idx) => ({
+      success: false,
+      error: { code: idx < 2 ? "app/invalid-credential" : "messaging/unknown-error", message },
+    }));
+    const batch = ["phone-3", "phone-2", "phone-1", "phone-0"];
+    const { failureCounts, reasons } = PushNotificationServer.classifyFcmBatch(batch, [
+      ...responses,
+      failed("app/unsent"),
+    ]);
+    expect(PushNotificationServer.failuresOf(failureCounts, reasons)).toBe(
+      `app/invalid-credential x2 (Invalid JWT Signature.), messaging/unknown-error x1 (<token> ${"x".repeat(191)}…), app/unsent x1`,
+    );
+  });
+});
+
 describe("PushNotificationServer.fcmPayloadOf", () => {
   const sender = { name: "Mina", avatarUrl: "https://example.com/mina.png" };
 

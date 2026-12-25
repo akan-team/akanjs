@@ -13,7 +13,7 @@ let copy = "";
 beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), "akan-native-server-data-"));
   database = join(dataDir, "app.db");
-  copy = `${database}.before-migration`;
+  copy = `${database}.pre-migration`;
   fill(copy, "older");
   fill(database, "newer");
   writeFileSync(join(dataDir, "migration.json"), JSON.stringify({ session: "s1", database, copy }));
@@ -39,7 +39,7 @@ const rowsOf = (file: string) => {
   }
 };
 const files = () =>
-  [database, copy, `${database}.rolled-back`, join(dataDir, "migration.json")].map((file) => existsSync(file));
+  [database, copy, `${database}.pre-rollback`, join(dataDir, "migration.json")].map((file) => existsSync(file));
 
 test("only the run that migrated the database is taken back, and the newer rows stay beside it", async () => {
   expect(await takeBackDatabase(dataDir, "s2")).toBe(false);
@@ -47,16 +47,16 @@ test("only the run that migrated the database is taken back, and the newer rows 
   expect(rowsOf(database)).toEqual(["newer"]);
   expect(await takeBackDatabase(dataDir, "s1")).toBe(true);
   expect(rowsOf(database)).toEqual(["older"]);
-  expect(rowsOf(`${database}.rolled-back`)).toEqual(["newer"]);
+  expect(rowsOf(`${database}.pre-rollback`)).toEqual(["newer"]);
   expect(files()).toEqual([true, false, true, false]);
   expect(await takeBackDatabase(dataDir, "s1")).toBe(false);
 });
 
 test("a call cut short between any two of its steps is finished by the next one", async () => {
-  linkSync(database, `${database}.rolled-back`);
+  linkSync(database, `${database}.pre-rollback`);
   expect(await takeBackDatabase(dataDir, "s1")).toBe(true);
   expect(rowsOf(database)).toEqual(["older"]);
-  expect(rowsOf(`${database}.rolled-back`)).toEqual(["newer"]);
+  expect(rowsOf(`${database}.pre-rollback`)).toEqual(["newer"]);
 
   fill(copy, "older still");
   writeFileSync(join(dataDir, "migration.json"), JSON.stringify({ session: "s1", database, copy }));
@@ -80,7 +80,7 @@ process.kill(process.pid, "SIGKILL");`,
   expect(await takeBackDatabase(dataDir, "s1")).toBe(true);
   expect(existsSync(`${database}-wal`)).toBe(false);
   expect(rowsOf(database)).toEqual(["older"]);
-  expect(rowsOf(`${database}.rolled-back`)).toEqual(["newer", "unsaved"]);
+  expect(rowsOf(`${database}.pre-rollback`)).toEqual(["newer", "unsaved"]);
 });
 
 test("a database another process still has open is waited for, then left as it is", async () => {
@@ -99,7 +99,7 @@ test("a database too damaged to open is put aside as it is", async () => {
   writeFileSync(database, "not a database");
   expect(await takeBackDatabase(dataDir, "s1")).toBe(true);
   expect(rowsOf(database)).toEqual(["older"]);
-  expect(readFileSync(`${database}.rolled-back`, "utf8")).toBe("not a database");
+  expect(readFileSync(`${database}.pre-rollback`, "utf8")).toBe("not a database");
 });
 
 test("the server ends before its database is taken back, and only an app whose server migrates has any", async () => {

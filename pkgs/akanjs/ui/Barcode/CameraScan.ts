@@ -40,7 +40,7 @@ export class CameraScan {
   #track: MediaStreamTrack | null = null;
   #isStopped = false;
 
-  static async isSupported() {
+  static async hasCamera() {
     const devices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
     if (!devices?.getUserMedia) return false;
     return (await devices.enumerateDevices()).some(({ kind }) => kind === "videoinput");

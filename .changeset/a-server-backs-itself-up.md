@@ -5,11 +5,12 @@
 
 A SQLite app backs itself up. With `AKAN_BACKUP_SCHEDULE="0 3 * * *"` in its environment, the server takes a snapshot
 every night in a process of its own, puts it into the folder or the `s3://` bucket that `AKAN_BACKUP_TARGET` names, and
-keeps the newest seven, or as many as `AKAN_BACKUP_KEEP` says. Of several replicas one takes it. An older backup is
-removed only after the new one was read back from that place and matched, so a full disk, a damaged database or a bucket
-that refuses costs none. Such a failure is an error in the log and reaches `option.setErrorReporter` as
-`internal:akan:backup`. `bun main.js ops backup` takes one at once with the same settings. Without the variable nothing
-changes.
+keeps the newest seven of these backups, or as many as `AKAN_BACKUP_KEEP` says. The hour is the server's own: Korean
+time in the image `akan build` writes, unless `docker: { env: { TZ: "UTC" } }` says otherwise. Of several replicas one
+takes it. An older backup is removed only after the new one was read back from that place and matched, so a full disk, a
+damaged database or a bucket that refuses costs none. Such a failure is an error in the log and reaches
+`option.setErrorReporter` as `internal:akan:backup`. `bun main.js ops backup` takes one at once with the same settings.
+Without the variable nothing changes.
 
 Several servers may share a target: each writes to a folder of its own there, such as `myapp-main-1a2b3c4d`, and removes
 only what it made itself. A database that was restored, copied or moved begins a new folder, and the backups from before

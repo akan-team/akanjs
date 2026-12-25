@@ -1275,7 +1275,7 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
             }),
           },
           {
-            name: "useBarcode().isSupported",
+            name: "useBarcode().hasCamera",
             type: "() => Promise<boolean>",
             desc: l.trans({
               en: "Whether this device has a camera the page can ask for, to hide a scan button that could not work.",

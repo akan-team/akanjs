@@ -14,7 +14,7 @@ export const pages: PagesContext = {
   "./plain.tsx": async () => ({ default: page().render(() => body("plain")) }),
   "./blog/_layout.tsx": async () => ({
     default: layout()
-      .config({ pageCache: { ttl: 3600, tags: ["blog"] } })
+      .config({ pageCache: { ttl: 3_600_000, tags: ["blog"] } })
       .render(({ children }) => children),
   }),
   "./blog/_index.tsx": async () => ({ default: page().render(() => body("blog")) }),
@@ -26,7 +26,7 @@ export const pages: PagesContext = {
   }),
   "./blogger.tsx": async () => ({
     default: page()
-      .config({ pageCache: { ttl: 3600 } })
+      .config({ pageCache: { ttl: 3_600_000 } })
       .render(() => body("blogger")),
   }),
 };

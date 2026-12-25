@@ -22,5 +22,4 @@ so do rows that hold `/api/localFile/getBlob/…` in an app with another prefix,
 other endpoint goes to the browser as it is. A remote image on a private address is refused with a message
 that names `images.dangerouslyAllowLocalIP`.
 
-API-compatible: `LiveEventPayload.viewers` is optional and `StoredFileUrl` is a new export, so existing code keeps
-compiling.
+API-compatible: `StoredFileUrl` is a new export.

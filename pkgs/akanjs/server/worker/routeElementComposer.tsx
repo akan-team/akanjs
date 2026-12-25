@@ -3,7 +3,6 @@ import type {
   LayoutErrorRender,
   LayoutFallbackRoute,
   LayoutNotFoundRender,
-  PageCacheConfig,
   PageConfig,
   PathRoute,
   ResolvedHead,
@@ -211,10 +210,11 @@ export class RouteElementComposer {
     return reads.some(mayReadTracking) ? "exact" : "canonical";
   }
 
-  static async pageCacheOf(pathRoute: PathRoute): Promise<Required<Pick<PageCacheConfig, "tags">> & PageCacheConfig> {
+  static async pageCacheOf(pathRoute: PathRoute) {
     const configs = await RouteElementComposer.#resolvePageConfigChain(pathRoute);
     const chain = configs.flatMap(({ pageCache }) => pageCache ?? []);
-    return { ttl: chain.findLast(({ ttl }) => ttl !== undefined)?.ttl, tags: chain.flatMap(({ tags = [] }) => tags) };
+    const ttlMs = chain.findLast(({ ttl }) => ttl !== undefined)?.ttl;
+    return { ttlSeconds: ttlMs && ttlMs / 1000, tags: chain.flatMap(({ tags = [] }) => tags) };
   }
 
   static async #layoutsRefusePrefetch(route: PathRoute | LayoutFallbackRoute): Promise<boolean> {

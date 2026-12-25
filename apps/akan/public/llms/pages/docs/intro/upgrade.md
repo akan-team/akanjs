@@ -203,9 +203,19 @@ What changed
 
 ### From 4.0.0 To 4.0.1
 
-4.0.1 drops the switches and shapes that kept an older release's behaviour. `akan verify` reports a removed name. It cannot see an environment variable, an error matched by its text, or a list that grows too long.
+**Terminal**
+
+```bash
+akan update
+akan agent install
+akan verify
+```
+
+A workspace with `libs/util` or `libs/shared` holds its own copy of them, which `akan update` leaves as it is. Bring that copy to 4.0.1 before you verify, with the library commands. A copy of 4.0.0 fails the typecheck at `Try`.
 
 Removed
+
+`akan verify` reports a removed name. It cannot see an environment variable, an error matched by its text, or a list that grows too long: search your code for those.
 
 Instead
 
@@ -239,7 +249,7 @@ Instead
 
 In libs/shared and libs/util
 
-Only an app that calls these itself, or keeps its own copy of the library, changes anything.
+The copy of 4.0.1 has these changes. What is left is your own code that calls one, and a library file you edited.
 
 Before
 
@@ -278,6 +288,70 @@ What changed
 - The page cache: A visitor with only analytics cookies is served from it. `AKAN_ROUTE_CACHE_TRACKING_COOKIES=off` undoes that.
 
 - An outside service's refusal: Let past an endpoint, `RestClient`'s error answers 502, not its 401 or 404. What your code catches is the same.
+
+Refused now
+
+4.0.0 took each of these and did something else, or nothing.
+
+What
+
+What to do
+
+- NaN, infinity or an invalid date: A write answers 400 `base.error.invalidField`. It was stored as `null`. Guard the sum: `count ? total / count : 0`.
+
+- q.gt(), q.gte(), q.lt(), q.lte(), q.between(): Throw for `null`, `undefined` and `NaN`. Leave the condition out: `q.when(cursor != null, { score: q.gt(cursor) })`.
+
+- { "parts.file": fileId }: A filter through a list of objects never found a row. Keep the values in their own list field and ask with `q.has()`.
+
+- An index where with a whole object: Refused at boot. Name its fields one by one: `"place.city"`.
+
+- A misspelled setting in akan.config.ts: Stops every command, and names the closest setting. `web: { ssr: false }` is one: write `web: false`.
+
+- from "akanjs/devkit": `AppConfig` and `LibConfig` in `akan.config.ts` come from `akanjs`.
+
+- .fonts(files.map(…)): The build stops at a font list it cannot read. Write it out, or keep it in a `const` of the same file.
+
+- env/env.server.type.ts: Generated, so `akan sync` stops at an edited one. Follow its message: move your lines, then delete the file.
+
+- akan lint --fix no: A flag takes `true` or `false` only. In scripts, change `yes`, `no`, `on`, `off`, `1` and `0`.
+
+Works differently
+
+No check finds these. Search your code for the names you use.
+
+- <Modal open onCancel>, <Dialog open onCancel>: Stays open until you pass `open={false}`. Set it in `onCancel`.
+
+- A working Button: `aria-disabled`, no longer `disabled`. A style or a test that looks for `:disabled` takes `[aria-busy="true"]`.
+
+- Model.ViewWrapper, Model.EditWrapper, Model.NewWrapper: Laid out as an inline button when they hold no control. In a flex or grid parent, add a class such as `flex-1`.
+
+- format("dddd"): Follows the language of the page on the server too. Code that reads the English text adds `.locale("en")`.
+
+- .param() of a CSR page: Arrives decoded, as on the server. Drop your own `decodeURIComponent`.
+
+- A Map in an argument: The handler gets a real `Map`: `byDay.get("mon")`, not `byDay["mon"]`.
+
+- An [Any] argument of a query: Arrives as sent. A handler that unwrapped it with `items[0]` takes `items`.
+
+- job.attemptsMade: On Redis too, `1` during the first run. A handler that adds one stops doing so.
+
+- attempts: On Redis, counts a run whose process was killed. Give a job `attempts: 2` if it should run again after a crash.
+
+- The timeout of a cron, an interval or a job: Kept now, where it was ignored: past it the run fails. Check that the work fits.
+
+- onServe(): A service method of this name runs whenever a server starts. Rename one of your own.
+
+Once, as you deploy
+
+- akan migrate <app> prune-indexes: Drops the indexes that only 4.0.0 used. Run it once no server of 4.0.0 is left.
+
+- ProtobufCompressor: Cannot read what 4.0.0 wrote for a type with a `Float`. Clear the cache that holds it, or write it again.
+
+- solapi: `libs/util` no longer uses it. Remove the package unless your own code imports it.
+
+- s3:GetObjectAcl: The storage key needs it for `copyData` to keep a public file public. Without it, the copy is private.
+
+- service: "minio": New uploads go under `<app>/backend/`. Open that path too where a bucket policy or a proxy names paths.
 
 Names marked @internal
 

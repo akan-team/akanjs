@@ -21,5 +21,4 @@ A route parameter reads the same in every app, and four small clients no longer 
   The caret of `Field.Phone` stays where the person is typing when the dashes move, and another country's number is left
   as it is.
 
-API-compatible: `matchParts` takes a `decode` that may also answer `null`, for a segment that matches no parameter; one
-that answers a string keeps compiling.
+API-compatible: only names marked `@internal` changed.

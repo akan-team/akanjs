@@ -184,10 +184,10 @@ describe.skipIf(process.platform === "win32")("the plugin host", () => {
 const { AKAN_WORKSPACE_ROOT, AKAN_SHELL_SESSION, AKAN_MIGRATE_AT_START } = process.env;
 const database = AKAN_WORKSPACE_ROOT + "/app.db";
 writeFileSync(database, "newer " + AKAN_MIGRATE_AT_START);
-writeFileSync(database + ".before-migration", "older");
+writeFileSync(database + ".pre-migration", "older");
 writeFileSync(
   AKAN_WORKSPACE_ROOT + "/migration.json",
-  JSON.stringify({ session: AKAN_SHELL_SESSION, database, copy: database + ".before-migration" }),
+  JSON.stringify({ session: AKAN_SHELL_SESSION, database, copy: database + ".pre-migration" }),
 );
 process.on("message", () => process.exit(0));
 process.send({ type: "ready" });`,
@@ -206,7 +206,7 @@ process.send({ type: "ready" });`,
     expect(readFileSync(database, "utf8")).toBe("newer all");
     expect(await status?.takeBack("the trial's first start")).toBe(true);
     expect(status?.state).toBe("stopped");
-    expect([database, `${database}.rolled-back`].map((file) => readFileSync(file, "utf8"))).toEqual([
+    expect([database, `${database}.pre-rollback`].map((file) => readFileSync(file, "utf8"))).toEqual([
       "older",
       "newer all",
     ]);

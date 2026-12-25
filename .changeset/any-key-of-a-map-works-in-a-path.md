@@ -20,7 +20,7 @@ await this.pollModel.updateOne({ id }, ({ inc }) => ({ [`votes.${option}`]: inc(
 - A number below a list field is a place in the list for a filter, a sort or a sum, on SQLite and in a live list as on
   Postgres: `{ "tags.0": "news" }`, `{ "places.1.city": "Busan" }`. SQLite had no value there, so it found nothing for these
   and every row for `{ "tags.0": null }`. Below a `Map` a number is the key, or a part of it, also where the `Map` holds
-  lists.
+  lists. The docs name what each kind of path reaches, in a filter and in a write: "What A Path Reaches", under Querying.
 
 **If your app writes keys that people or other systems choose** into a `Map` by such a path, values written until now stay
 where they are and the path no longer finds them. A migration moves them. This one is for a `Map` of numbers; it adds up what

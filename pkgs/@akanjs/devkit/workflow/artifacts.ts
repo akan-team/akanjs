@@ -235,6 +235,17 @@ export const writeGeneratedSyncState = async (workspace: Workspace, state: Gener
   return statePath;
 };
 
+/** `akan doctor` tells from it when the generated files of an app or a library were last written. */
+export const recordGeneratedSync = async (workspace: Workspace, { type, name }: { type: string; name: string }) =>
+  await writeGeneratedSyncState(workspace, {
+    schemaVersion: 1,
+    target: name,
+    status: "passed",
+    syncedAt: new Date().toISOString(),
+    command: `akan sync ${name}`,
+    generatedFiles: generatedFilePathsForTarget(`${type}s/${name}`),
+  });
+
 export const readWorkflowRunArtifact = async (workspace: Workspace, runId: string) => {
   const artifactPath = workflowRunArtifactPath(runId);
   if (!(await workspace.exists(artifactPath))) throw new Error(`Workflow run artifact does not exist: ${artifactPath}`);

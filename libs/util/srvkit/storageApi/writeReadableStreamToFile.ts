@@ -42,7 +42,7 @@ export async function writeReadableStreamToFile(
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      writer.write(value);
+      await writer.write(value);
       loaded += value.length;
       restartStallTimer();
       onChunk?.(loaded);

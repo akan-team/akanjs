@@ -39,8 +39,9 @@ describe("ObjectStorageApi", () => {
       return errorOf("AccessDenied", 403);
     if (url.searchParams.has("list-type")) {
       const prefix = `/${key.split("/")[1]}/${url.searchParams.get("prefix")}`;
+      const delimiter = url.searchParams.get("delimiter");
       const contents = [...objects]
-        .filter(([each]) => each.startsWith(prefix))
+        .filter(([each]) => each.startsWith(prefix) && !(delimiter && each.slice(prefix.length).includes(delimiter)))
         .map(([each, { body }]) => {
           const name = each.split("/").slice(2).join("/").replaceAll("&", "&amp;");
           return `<Contents><Key>${name}</Key><Size>${body.length}</Size></Contents>`;
@@ -90,7 +91,7 @@ describe("ObjectStorageApi", () => {
     });
   });
   afterAll(async () => {
-    server?.stop(true);
+    await server?.stop(true);
     await Bun.$`rm -rf ${workspace}`.quiet();
   });
   beforeEach(() => {
@@ -115,6 +116,33 @@ describe("ObjectStorageApi", () => {
     return (await storage.uploadDataFromReadableStream({ path, body, mimetype: "image/svg+xml", access })).url;
   };
   const copyOf = (copyPath: string, pastePath: string) => ({ bucket: "", filename: "", copyPath, pastePath });
+
+  describe("a list of what is stored", () => {
+    test("names the files directly under a prefix by the addresses that delete them", async () => {
+      const storage = storageOf();
+      const urls = [await uploadTo(storage, "reports/2026/a b.svg"), await uploadTo(storage, "reports/2026/c.svg")];
+      for (const path of ["reports/2026/old/d.svg", "reports/20260/e.svg", "top.svg"]) await uploadTo(storage, path);
+      objects.set("/bucket/shop/backend/reports/2026/", { body: bytesOf(""), type: null, isPublic: false });
+      expect((await storage.getDataList("reports/2026")).sort()).toEqual(urls);
+      expect(await storage.getDataList("reports/2026/")).toEqual(await storage.getDataList("reports/2026"));
+      expect(await storage.getDataList("reports")).toEqual([]);
+      expect(await storage.getDataList()).toEqual(["https://cdn.example.com/shop/backend/top.svg"]);
+      for (const url of urls) expect(await storage.deleteData(url)).toBe(true);
+      expect(await storage.getDataList("reports/2026")).toEqual([]);
+    });
+
+    test("goes on after a page that holds nothing but folders", async () => {
+      const pageOf = (content: string) =>
+        new Response(`<?xml version="1.0"?><ListBucketResult>${content}</ListBucketResult>`);
+      const [folders, file] = [
+        "<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken><CommonPrefixes><Prefix>shop/backend/a/</Prefix></CommonPrefixes>",
+        "<IsTruncated>false</IsTruncated><Contents><Key>shop/backend/z.svg</Key><Size>6</Size></Contents>",
+      ];
+      intercept = (_req, { searchParams }) =>
+        pageOf(searchParams.get("continuation-token") === "next" ? file : folders);
+      expect(await storageOf().getDataList()).toEqual(["https://cdn.example.com/shop/backend/z.svg"]);
+    });
+  });
 
   describe("a copy", () => {
     test("is made inside the store and keeps its type and its access, public or private", async () => {

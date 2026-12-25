@@ -16,10 +16,10 @@ that it says it keeps back. The one exception is a wrong type in `akan.config.ts
 - **A server file re-exported** by `common/`, `ui/`, `webkit/` or a page (`export { x } from "../srvkit/y"`), or loaded
   there with `import()`, reached the browser unseen. The lint rule and the build now treat it as the import it is.
 - **A misspelled setting in `akan.config.ts`** kept its default and nobody said so. It now stops every command that
-  reads the file, with the closest known name. `web: { ssr: false }` is one: it never turned pages off, `web: false`
-  does. `akan verify` and `akan typecheck` now check the file's types too, so one that loads can still fail there:
-  `AppConfig` and `LibConfig` come from `"akanjs"`, and a file that imports them from `"akanjs/devkit"`, which does not
-  exist, needs that one line changed.
+  starts with the file, with the closest known name; an `akan start` that runs goes on with the last good one.
+  `web: { ssr: false }` is one: it never turned pages off, `web: false` does. `akan verify` and `akan typecheck` now
+  check the file's types too, so one that loads can still fail there: `AppConfig` and `LibConfig` come from `"akanjs"`,
+  and a file that imports them from `"akanjs/devkit"`, which does not exist, needs that one line changed.
 - **`devOnly`** was read in one spelling only, so `.config({ devOnly })`, a shared config object or a second
   `.config()` put a dev-only page in production. It is now also read through a `const` of the same file, and a config
   the build cannot read is refused. Where settings come from another file, end with it:
@@ -30,4 +30,4 @@ that it says it keeps back. The one exception is a wrong type in `akan.config.ts
 - **A page file named in Korean, or with a space** (`page/소개.tsx`, `page/about us/_index.tsx`), was built and always
   answered 404. It now opens, on the server and in a CSR app, and links to it light up as active.
 
-API-compatible: `akanjs/common` gains `encodeRoutePath` and `isSameRouteSegment`; nothing that was there changes.
+API-compatible: only names marked `@internal` changed.

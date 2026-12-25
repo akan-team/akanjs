@@ -21,7 +21,7 @@ export interface EmailApiOptions {
 
 export interface MailDelivery {
   isSent: boolean; // the server took the mail for one recipient at least
-  isUnknown: boolean; // the server went silent or away and may have had the mail by then, so it may still arrive
+  isUnanswered: boolean; // the server went silent or away and may have had the mail by then, so it may still arrive
   accepted: string[];
   refused: string[];
 }
@@ -194,7 +194,7 @@ Please change your password immediately after logging in. This is an automated m
   //? Handed over once and never again: a mail whose answer was lost may be on its way.
   async deliverMail(mail: SendMailOptions): Promise<MailDelivery> {
     EmailApi.#assertRecipients(mail);
-    const suppressed = { isSent: true, isUnknown: false, accepted: EmailApi.#recipientsOf(mail), refused: [] };
+    const suppressed = { isSent: true, isUnanswered: false, accepted: EmailApi.#recipientsOf(mail), refused: [] };
     if (PreviewMode.isOn()) {
       this.logger.info(`sendMail skipped in a preview: ${EmailApi.#maskRecipients(mail.to)}`);
       return suppressed;
@@ -217,13 +217,13 @@ Please change your password immediately after logging in. This is an automated m
         this.logger.warn(
           `sendMail: ${refused.length} of ${accepted.length + refused.length} recipients refused: ${EmailApi.#maskRecipients(refused)} (${rejectedErrors.map(({ responseCode }) => responseCode)})`,
         );
-      return { isSent: !!accepted.length, isUnknown: false, accepted, refused };
+      return { isSent: !!accepted.length, isUnanswered: false, accepted, refused };
     } catch (error) {
-      const isUnknown = EmailApi.#mayHaveGone(error);
+      const isUnanswered = EmailApi.#mayHaveGone(error);
       const why = EmailApi.#maskText(error instanceof Error ? error.message : String(error));
-      this.logger.error(isUnknown ? `sendMail: the mail may or may not have gone: ${why}` : why);
+      this.logger.error(isUnanswered ? `sendMail: the mail may or may not have gone: ${why}` : why);
       const { rejected: refused = [] } = error as { rejected?: string[] };
-      return { isSent: false, isUnknown, accepted: [], refused };
+      return { isSent: false, isUnanswered, accepted: [], refused };
     }
   }
   //? One bare address and nothing else: nodemailer's addressparser expands "a@x.com, b@y.com", "a@x.com; b@y.com",

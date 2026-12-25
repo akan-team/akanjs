@@ -57,7 +57,7 @@ describe("outsideCall", () => {
       [undefined, "failed"],
       [mail, "timeout"],
       [named, "timeout"],
-      [new DOMException("The operation was aborted.", "AbortError"), "canceled"],
+      [new DOMException("The operation was aborted.", "AbortError"), "cancelled"],
     ] as const) {
       const before: Record<string, number> = outcomesOf("test-throws");
       expect(await failing("test-throws", error)).toBe(error);
@@ -107,9 +107,9 @@ describe("outsideCall", () => {
     const signal = AbortSignal.abort(left);
     const call = async () => await fetch("http://127.0.0.1:9", { signal });
     await expect(outsideCall("test-left", call)).rejects.toBe(left);
-    const outcomeOfError = (error: unknown) => (error === left ? ("canceled" as const) : undefined);
+    const outcomeOfError = (error: unknown) => (error === left ? ("cancelled" as const) : undefined);
     await expect(outsideCall("test-left", call, { outcomeOfError })).rejects.toBe(left);
-    expect(outcomesOf("test-left")).toEqual({ failed: 1, canceled: 1 });
+    expect(outcomesOf("test-left")).toEqual({ failed: 1, cancelled: 1 });
   });
 
   test("counts a fetch that ran into its limit as a timeout", async () => {
@@ -177,7 +177,7 @@ describe("a RestClient with a name", () => {
         resolve(new Response());
       },
     );
-    expect(outcomesOf("test-slow")).toEqual({ timeout: 1, canceled: 1 });
+    expect(outcomesOf("test-slow")).toEqual({ timeout: 1, cancelled: 1 });
   });
 });
 

@@ -22,6 +22,7 @@ const titleMaxChars = 100;
 const fcmMaxBytes = 4_096;
 
 const webTtlSec = 86_400;
+const reasonMaxChars = 200;
 
 // FCM v1 sends this for a bad token and a bad payload alike: only a batch that also succeeded blames the token.
 const ambiguousTokenCode = "messaging/invalid-argument";
@@ -57,21 +58,42 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     const isPayloadAccepted = responses.some(({ success }) => success);
     const goneTokens: string[] = [];
     const failureCounts = new Map<string, number>();
+    const reasons = new Map<string, string>();
     responses.forEach(({ error }, idx) => {
       if (!error) return;
       const token = batch[idx];
       const isGone =
         FcmClient.goneCodes.includes(error.code) || (isPayloadAccepted && error.code === ambiguousTokenCode);
       if (token && isGone) goneTokens.push(token);
-      else failureCounts.set(error.code, (failureCounts.get(error.code) ?? 0) + 1);
+      else {
+        failureCounts.set(error.code, (failureCounts.get(error.code) ?? 0) + 1);
+        if (error.message && !reasons.has(error.code))
+          reasons.set(error.code, PushNotificationServer.#reasonOf(error.message, token));
+      }
     });
-    return { goneTokens, failureCounts };
+    return { goneTokens, failureCounts, reasons };
   }
 
-  #warnFailures(provider: string, failureCounts: Map<string, number>, batchSize: number) {
+  //? A token is the address of somebody's phone, so the log holds none, whatever words FCM answers with.
+  static #reasonOf(message: string, token: string | undefined) {
+    return PushNotificationServer.#cut(token ? message.replaceAll(token, "<token>") : message, reasonMaxChars);
+  }
+
+  static failuresOf(failureCounts: Map<string, number>, reasons: Map<string, string> = new Map()) {
+    return [...failureCounts]
+      .map(([key, count]) => `${key} x${count}${reasons.has(key) ? ` (${reasons.get(key)})` : ""}`)
+      .join(", ");
+  }
+
+  #warnFailures(
+    provider: string,
+    failureCounts: Map<string, number>,
+    batchSize: number,
+    reasons?: Map<string, string>,
+  ) {
     if (!failureCounts.size) return;
     const failedNum = [...failureCounts.values()].reduce((sum, count) => sum + count, 0);
-    const summary = [...failureCounts].map(([key, count]) => `${key} x${count}`).join(", ");
+    const summary = PushNotificationServer.failuresOf(failureCounts, reasons);
     this.logger.warn(`${provider} push failed for ${failedNum}/${batchSize} tokens: ${summary}`);
   }
 
@@ -220,12 +242,12 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     await Promise.all(
       batches.map(async (batch) => {
         const responses = await this.#fcmClient.send(sender, batch, payload, message.tag);
-        const { goneTokens, failureCounts } = PushNotificationServer.classifyFcmBatch(batch, responses);
+        const { goneTokens, failureCounts, reasons } = PushNotificationServer.classifyFcmBatch(batch, responses);
         const successNum = responses.filter(({ success }) => success).length;
         result.successCount += successNum;
         result.failureCount += batch.length - successNum;
         result.invalidTokens.push(...goneTokens);
-        this.#warnFailures("FCM", failureCounts, batch.length);
+        this.#warnFailures("FCM", failureCounts, batch.length, reasons);
       }),
     );
   }

@@ -1520,7 +1520,7 @@ export interface OutsideCallOptions<T> {
     outcomeOfError?: (error: unknown) => OutsideOutcome | undefined;
 }
 
-export type OutsideOutcome = "canceled" | "failed" | "ok" | "timeout";
+export type OutsideOutcome = "cancelled" | "failed" | "ok" | "timeout";
 
 /** @internal */
 export interface PagesBundlePayload {

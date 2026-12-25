@@ -27,10 +27,6 @@ What a page or a server sends arrives as it was sent, and a call that failed is 
   throws an `Err` of its own with it. The log line and the report name the method, the host and the status, as in
   `GET api.example.com answered 404`; where the body is wanted there too, catch the error and log its `message`. Every JSON
   type is parsed (`application/vnd.api+json` came as text), and an empty JSON body is `undefined`.
-- **A mutation of a visitor with no session is sent once**, whatever `retry` says: a 4.0.0 server keeps no `Idempotency-Key`
-  for a caller it cannot name, so a second try could run the handler twice. A server that calls another one gives its
-  clone a `jwt`, or the call a `token`, to have its mutations retried. A key of more than 256 characters answers 400; it
-  was dropped, and the call ran every time.
 - **`ProtobufCompressor`** keeps a `Float` and an `Int` exact, and takes a list of lists; `JsonCompressor` keeps the entries of
   a `Map`. What an earlier `ProtobufCompressor` wrote for a type with a `Float` cannot be read by this one, nor the other
   way round: the read throws, and a list of `Float` can come back as other numbers. An app that stores such bytes writes

@@ -262,18 +262,18 @@ describe("EmailApi on the wire", () => {
   });
 
   it("says a mail may have gone once its server fell silent with it, and hands it over a single time", async () => {
-    for (const [silentAt, isUnknown] of [
+    for (const [silentAt, isUnanswered] of [
       ["GREETING", false],
       ["BODY", true],
     ] as const) {
       const { port, mails, connectionNumOf } = await smtpStandIn((line) => (line === silentAt ? null : undefined));
       const { api, lines } = apiOn(port);
       const mail = { to: "ann@client.test", subject: "s", html };
-      expect(await api.deliverMail(mail)).toEqual({ isSent: false, isUnknown, accepted: [], refused: [] });
+      expect(await api.deliverMail(mail)).toEqual({ isSent: false, isUnanswered, accepted: [], refused: [] });
       expect(await api.sendMail(mail)).toBe(false);
-      expect([mails.length, connectionNumOf()]).toEqual([isUnknown ? 2 : 0, 2]);
+      expect([mails.length, connectionNumOf()]).toEqual([isUnanswered ? 2 : 0, 2]);
       expect(lines).toHaveLength(2);
-      expect(lines[0]?.includes("may or may not have gone")).toBe(isUnknown);
+      expect(lines[0]?.includes("may or may not have gone")).toBe(isUnanswered);
       expect(lines.join("\n")).not.toContain("ann@");
     }
   });
@@ -284,8 +284,8 @@ describe("EmailApi on the wire", () => {
       return undefined;
     });
     const mail = { to: "ann@client.test", subject: "s", html };
-    expect(await apiOn(port).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnknown: true });
-    expect(await apiOn(1).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnknown: false });
+    expect(await apiOn(port).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnanswered: true });
+    expect(await apiOn(1).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnanswered: false });
   });
 
   it("counts in the metrics how the mail server answered", async () => {
@@ -322,7 +322,7 @@ describe("EmailApi on the wire", () => {
     const mail = { to: ["ann@client.test", "no@client.test"], cc: "gone@other.test", subject: "s", html };
     expect(await some.api.deliverMail(mail)).toEqual({
       isSent: true,
-      isUnknown: false,
+      isUnanswered: false,
       accepted: ["ann@client.test"],
       refused: ["no@client.test", "gone@other.test"],
     });
@@ -335,7 +335,7 @@ describe("EmailApi on the wire", () => {
     const refusedMail = { ...mail, to: "no@client.test", cc: undefined };
     expect(await none.api.deliverMail(refusedMail)).toEqual({
       isSent: false,
-      isUnknown: false,
+      isUnanswered: false,
       accepted: [],
       refused: ["no@client.test"],
     });

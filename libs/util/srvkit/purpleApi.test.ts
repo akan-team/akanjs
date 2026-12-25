@@ -46,8 +46,8 @@ describe("PurpleApi", () => {
       },
     });
   });
-  afterAll(() => {
-    provider.stop(true);
+  afterAll(async () => {
+    await provider.stop(true);
     cutter.stop(true);
   });
   beforeEach(() => {

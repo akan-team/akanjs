@@ -273,7 +273,7 @@ export default config;
 
 **What is left is applied before the server answers,** oldest first, with each param at its default. A new installation starts with all of them applied.
 
-**An update that is rolled back takes the data back too.** The database is copied before the first migration, so the disk needs room for it twice. Rows saved during the trial stay beside it in `.rolled-back`. Publishing an earlier release again moves no data back.
+**An update that is rolled back takes the data back too.** The database is copied before the first migration, so the disk needs room for it twice. Rows saved during the trial stay beside it in `.pre-rollback`, until the next rollback replaces it. Publishing an earlier release again moves no data back.
 
 **A failure, or a problem its verify finds, stops the start.** The run's transaction is undone and an update is rolled back. So is one whose server is not up within two minutes.
 

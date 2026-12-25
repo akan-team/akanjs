@@ -1,4 +1,5 @@
 import { type ClientHttp2Session, type ClientHttp2Stream, connect, constants } from "node:http2";
+import { Err } from "../lib/dict";
 import { GoogleAccessToken, type GoogleServiceAccount } from "./googleAccessToken";
 import type { MessageOptions } from "./pushNotificationServer.type";
 
@@ -24,6 +25,8 @@ export interface FcmSendResponse {
 interface FcmLink {
   session: ClientHttp2Session;
   isOpened: boolean;
+  answeredAt: number;
+  isSilent: boolean;
 }
 
 interface FcmAnswer {
@@ -49,9 +52,9 @@ export class FcmSender {
   static readonly slowCode = "app/network-timeout";
   static readonly refusedKeyCode = "app/invalid-credential";
   //? https://firebase.google.com/docs/reference/fcm/rest/v1/ErrorCode, by the names firebase-admin gives them.
+  //? NOT_FOUND alone is not among them: it may as well mean the project, and a token named gone is deleted.
   static readonly codes: { [status: string]: string } = {
     UNREGISTERED: "messaging/registration-token-not-registered",
-    NOT_FOUND: "messaging/registration-token-not-registered",
     INVALID_ARGUMENT: "messaging/invalid-argument",
     SENDER_ID_MISMATCH: "messaging/mismatched-credential",
     PERMISSION_DENIED: "messaging/mismatched-credential",
@@ -84,6 +87,8 @@ export class FcmSender {
       requestTimeoutMs = FcmSender.requestTimeoutMs as number,
     } = {},
   ) {
+    for (const field of ["project_id", "client_email"] as const)
+      if (!account[field]) throw new Err("util.error.serviceAccountIncomplete", { field });
     this.#path = `/v1/projects/${account.project_id}/messages:send`;
     this.#accessToken = new GoogleAccessToken(account, FcmSender.scope, tokenUrl);
     this.#origin = origin;
@@ -142,7 +147,7 @@ export class FcmSender {
     const session = connect(this.#origin, undefined, () => {
       link.isOpened = true;
     });
-    const link: FcmLink = { session, isOpened: false };
+    const link: FcmLink = { session, isOpened: false, answeredAt: 0, isSilent: false };
     //? Each request tells its own end; without a listener here the process would fall over the connection's.
     session.on("error", () => undefined);
     return link;
@@ -151,6 +156,8 @@ export class FcmSender {
   async #ask(link: FcmLink, accessToken: string, body: string): Promise<FcmSendResponse> {
     const { promise, resolve } = Promise.withResolvers<FcmSendResponse>();
     const lose = (code: string, message: string) => resolve({ success: false, error: { code, message } });
+    if (link.isSilent) return { success: false, error: { code: FcmSender.unsentCode, message: "FCM fell silent" } };
+    const askedAt = performance.now();
     let request: ClientHttp2Stream;
     try {
       request = link.session.request({
@@ -163,6 +170,7 @@ export class FcmSender {
       return { success: false, error: { code: FcmSender.unsentCode, message: String(error) } };
     }
     const timer = setTimeout(() => {
+      if (link.answeredAt < askedAt) link.isSilent = true;
       lose(
         link.isOpened ? FcmSender.slowCode : FcmSender.unsentCode,
         `FCM said nothing for ${this.#requestTimeoutMs} ms`,
@@ -172,6 +180,7 @@ export class FcmSender {
     const answer: FcmAnswer = { status: 0, retryAfter: undefined, text: "" };
     request.setEncoding("utf8");
     request.on("response", (headers) => {
+      link.answeredAt = performance.now();
       answer.status = Number(headers[":status"] ?? 0);
       answer.retryAfter = headers["retry-after"];
     });
@@ -201,16 +210,17 @@ export class FcmSender {
   #read({ status, retryAfter, text }: FcmAnswer): FcmSendResponse {
     if (status === 200) return { success: true };
     const error = FcmSender.#errorOf(text);
+    const retryAfterMs = FcmSender.#retryAfterMsOf(retryAfter);
+    const wait = retryAfterMs ? { retryAfterMs } : {};
     if (!error) {
       const code = FcmSender.codesOfStatus[status] ?? "messaging/unknown-error";
-      return { success: false, error: { code, message: `status ${status}: ${text}` } };
+      return { success: false, error: { code, message: `status ${status} without FCM's JSON`, ...wait } };
     }
     const reason = error.details?.find((detail) => detail["@type"]?.endsWith("fcm.v1.FcmError"))?.errorCode;
     //? A web push whose own key was refused is a 401 as well, but names its reason.
     if (status === 401 && !reason) this.#accessToken.forget();
     const code = FcmSender.codes[reason ?? error.status ?? ""] ?? "messaging/unknown-error";
-    const retryAfterMs = FcmSender.#retryAfterMsOf(retryAfter);
-    return { success: false, error: { code, message: error.message, ...(retryAfterMs ? { retryAfterMs } : {}) } };
+    return { success: false, error: { code, message: error.message, ...wait } };
   }
 
   static #errorOf(text: string) {
