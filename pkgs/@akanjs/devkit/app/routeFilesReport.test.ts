@@ -20,7 +20,10 @@ describe("RouteFilesReport", () => {
     };
 
     const sizeByUrl = await RouteJsBudget.fileSizes(artifactDir, modulesByRoute);
-    const report = RouteFilesReport.build("demo", modulesByRoute, sizeByUrl);
+    const report = RouteFilesReport.build("demo", modulesByRoute, sizeByUrl, {
+      "/:lang/memo": ["/_akan/client/memo.js"],
+      "/:lang": [],
+    });
 
     expect(report.files).toEqual([
       { file: "/_akan/client/chunks/tiny.js", rawBytes: 200, servedBytes: 200 },
@@ -29,6 +32,7 @@ describe("RouteFilesReport", () => {
     ]);
     expect(Object.keys(report.routes)).toEqual(["/:lang", "/:lang/memo"]);
     expect(report.routes).toEqual({ "/:lang": [0, 2], "/:lang/memo": [0, 1, 2] });
+    expect(report.opened).toEqual({ "/:lang/memo": [1] });
     for (const { routeId, brotliBytes, rawBytes } of RouteJsBudget.sizesOf(modulesByRoute, sizeByUrl)) {
       const indexes = report.routes[routeId] ?? [];
       expect(indexes.reduce((sum, index) => sum + (report.files[index]?.servedBytes ?? 0), 0)).toBe(brotliBytes);

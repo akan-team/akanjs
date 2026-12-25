@@ -1,4 +1,11 @@
-import { isDialable, safeRedirectPath, spellAccountId, spellPhone, withRedirectQuery } from "@libs/shared/common";
+import {
+  isDialable,
+  RandomNickname,
+  safeRedirectPath,
+  spellAccountId,
+  spellPhone,
+  withRedirectQuery,
+} from "@libs/shared/common";
 import {
   isBcryptHash,
   isPasswordMatch,
@@ -46,6 +53,15 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   masterPhones: env(() => process.env.MASTER_PHONES?.split(",").map(spellPhone) ?? []),
   masterPhoneCode: env(() => process.env.MASTER_PHONECODE),
   masterEmailCode: env(() => process.env.MASTER_EMAILCODE),
+  storeReviewPhone: env(() => spellPhone(process.env.STORE_REVIEW_PHONE ?? "")),
+  storeReviewPhoneCode: env(() => process.env.STORE_REVIEW_PHONECODE),
+  storeReviewEmails: env(
+    () =>
+      process.env.STORE_REVIEW_EMAILS?.split(",")
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean) ?? [],
+  ),
+  storeReviewEmailCode: env(() => process.env.STORE_REVIEW_EMAILCODE),
 })) {
   //? A master number skips the text and takes a fixed code, so anywhere but a local or testing run it would prove a
   //? phone nobody holds.
@@ -56,6 +72,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   override onInit() {
     if (!SignService.honoursMasterPhones() && (this.masterPhones.some(Boolean) || this.masterPhoneCode))
       this.logger.warn("MASTER_PHONES and MASTER_PHONECODE are set but ignored outside a local or testing run");
+    if (this.storeReviewPhone && this.storeReviewPhoneCode)
+      this.logger.info("STORE_REVIEW_PHONE signs in with STORE_REVIEW_PHONECODE and is never texted");
+    if (this.storeReviewEmails.length && this.storeReviewEmailCode)
+      this.logger.info("STORE_REVIEW_EMAILS sign up with STORE_REVIEW_EMAILCODE and are never mailed");
     this.warnOfUnfinishableSignup();
   }
   private warnOfUnfinishableSignup() {
@@ -87,6 +107,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const accountId = spellAccountId(typedId);
     SignService.assertSignupAccountId(accountId);
     await MemberPolicy.assertSignup({ accountId });
+    await this.userService.assertOneAccountPerMailbox(accountId);
     const setting = await this.settingService.getActiveSetting();
     const user = await this.userService.getPrepareUser(userId);
     await this.userModel.setAccountIdInPrepareUser(user.id, accountId, setting.resignupDays);
@@ -96,6 +117,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const accountId = spellAccountId(typedId);
     SignService.assertSignupAccountId(accountId);
     await MemberPolicy.assertSignup({ accountId });
+    await this.userService.assertOneAccountPerMailbox(accountId);
     const setting = await this.settingService.getActiveSetting();
     const ticket = await this.transaction(async () => {
       const opened = await this.userService.openSignup(null);
@@ -150,11 +172,11 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     if (!isBcryptHash(auth.password)) await this.userModel.storePassword(auth.id, password);
     return await this.userModel.getUser(auth.id);
   }
-  async changePassword(userId: string, password: string, prevPassword: string) {
+  async changePassword(userId: string, password: string, prevPassword: string, keptSessionIds: string[] = []) {
     const accountId = await this.userModel.getAccountId(userId);
     const user = await this.getUserByPassword(accountId, prevPassword);
     await this.userModel.setPasswordInActiveUser(user.id, password);
-    await this.userModel.revokeRefreshSessions(user.id);
+    await this.userModel.revokeRefreshSessionsBut(user.id, (session) => keptSessionIds.includes(session.id));
     this.passkeyService.mailKeptAfterNewPassword(user.id);
     return user;
   }
@@ -189,11 +211,11 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     if (spellPhone(await this.getPhoneOfUser(userId)) !== spellPhone(phone))
       throw new Err("user.error.invalidPhoneNumber");
   }
-  async setPasswordWithSignToken(userId: string, password: string, signToken: string) {
+  async setPasswordWithSignToken(userId: string, password: string, signToken: string, keptSessionIds: string[] = []) {
     if ((await this.challenge.consumeSignToken("password", signToken)) !== userId)
       throw new Err("user.error.invalidSignToken");
     await this.userModel.setPasswordInActiveUser(userId, password);
-    await this.userModel.revokeRefreshSessions(userId);
+    await this.userModel.revokeRefreshSessionsBut(userId, (session) => keptSessionIds.includes(session.id));
     this.passkeyService.mailKeptAfterNewPassword(userId);
   }
   async setPasswordByAdmin(userId: string, password: string) {
@@ -260,8 +282,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   async requestEmailCodeInPrepareUser(userId: string) {
     const user = await this.userService.getPrepareUser(userId);
     const accountId = await this.userModel.getAccountId(user.id);
+    await this.codes.assertDomainSignup(accountId);
     await this.codes.countEmailSend(accountId);
-    if (!(await this.sendEmailCode(user.id, accountId))) throw new Err("user.error.emailCodeMailFailed");
+    const sent = await this.sendEmailCode(user.id, accountId, "accountId", this.storeReviewEmailCodeOf(accountId));
+    if (!sent) throw new Err("user.error.emailCodeMailFailed");
   }
   /*
    * 인증을 통과하면 서명 토큰을 내준다. 다음 단계(비밀번호 설정)가 이 토큰을 되돌려 줘야 통과하므로,
@@ -342,19 +366,35 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.challenge.clearAccountSigninFailures(accountId);
     this.passkeyService.mailKeptAfterNewPassword(userId, accountId);
   }
-  private async sendEmailCode(userId: string, accountId: string, purpose: "accountId" | "address" = "accountId") {
-    return await this.mailEmailCode(accountId, await this.registerEmailCode(userId, accountId, purpose));
+  private async sendEmailCode(
+    userId: string,
+    accountId: string,
+    purpose: "accountId" | "address" = "accountId",
+    fixedCode: string | null = null,
+  ) {
+    const emailCode = await this.registerEmailCode(userId, accountId, purpose, fixedCode);
+    return !!fixedCode || (await this.mailEmailCode(accountId, emailCode));
   }
-  private async registerEmailCode(userId: string, accountId: string, purpose: "accountId" | "address" = "accountId") {
+  private async registerEmailCode(
+    userId: string,
+    accountId: string,
+    purpose: "accountId" | "address" = "accountId",
+    fixedCode: string | null = null,
+  ) {
     if (!isEmail(accountId)) throw new Err("user.error.invalidAccountId");
-    const emailCode =
-      this.isMasterEmail(accountId) && this.masterEmailCode ? this.masterEmailCode : this.generateCode();
+    const masterCode = this.isMasterEmail(accountId) ? this.masterEmailCode : null;
+    const emailCode = fixedCode ?? (masterCode || this.generateCode());
     await this.codes.registerEmailCode(userId, accountId, emailCode, purpose);
     return emailCode;
   }
   private async mailEmailCode(accountId: string, emailCode: string) {
     if (this.isMasterEmail(accountId)) return true;
     return await this.emailApi.sendVerificationCodeMail(accountId, emailCode, this.host);
+  }
+  //? Listed addresses must be mailboxes we hold; reset and adding an address always mail a fresh code.
+  private storeReviewEmailCodeOf(accountId: string) {
+    const address = accountId.trim().toLowerCase();
+    return this.storeReviewEmailCode && this.storeReviewEmails.includes(address) ? this.storeReviewEmailCode : null;
   }
   // Reserved test domains (RFC 2606) cannot receive mail, so the master code can never vouch for a real mailbox.
   private isMasterEmail(accountId: string) {
@@ -449,12 +489,22 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const user = await this.userModel.getUser(userId);
     if (!(await this.challenge.takeSendSlot("phoneCodeSends", phone, SignCode.limits.dailyTexts)))
       throw new Err("user.error.tooManyPhoneCodes");
-    const dryrun = SignService.honoursMasterPhones() && this.masterPhones.includes(phone);
-    const phoneCode = dryrun && this.masterPhoneCode ? this.masterPhoneCode : this.generateCode();
+    const storeReviewCode = this.storeReviewCodeOf(phone, purpose);
+    const dryrun = !!storeReviewCode || (SignService.honoursMasterPhones() && this.masterPhones.includes(phone));
+    const phoneCode = storeReviewCode ?? (dryrun && this.masterPhoneCode ? this.masterPhoneCode : this.generateCode());
     await this.codes.registerPhoneCode(user.id, phone, purpose, phoneCode);
     // `hash` is appended to the text as-is for Android's SMS Retriever, which only ever needs an 11-char app hash.
     const appHash = /^[A-Za-z0-9+/]{1,11}$/.test(hash) ? hash : "";
     if (!dryrun) await this.purpleApi.sendPhoneCode(phone, phoneCode, appHash);
+  }
+  //? App Store review signs in from abroad and cannot take a Korean text, so one number takes a fixed code in every
+  //? environment; it must be a number no SIM holds, or the code would prove a stranger's phone. Sign-up admits it only
+  //? while no account holds the number; moving an account onto it or resetting a password never does.
+  private storeReviewCodeOf(phone: string, purpose: string) {
+    const isReviewPurpose = purpose === "signinWithSignToken" || purpose === "setPhoneInPrepareUser";
+    return isReviewPurpose && this.storeReviewPhone && this.storeReviewPhoneCode && phone === this.storeReviewPhone
+      ? this.storeReviewPhoneCode
+      : null;
   }
   async signinWithSignToken(signToken: string, account?: Account) {
     const userId = await this.challenge.consumeSignToken("signin", signToken);
@@ -486,6 +536,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       cookie: ssoSessionCookies(signin.jwt ?? "", signin.refreshToken ?? "", "user"),
       redirect: safeRedirectPath(ssoCookie.signinRedirect, "/"),
     };
+  }
+  //? A native sign-in keeps no cookie on the host it called, so the provider may send its code to another of the app's hosts.
+  nativeSsoOrigin(ssoType: cnst.SsoType["value"]) {
+    return this.nativeSsoPolicy.primaryHostFor.includes(ssoType) ? `https://${this.host}` : null;
   }
   async startNativeSso(ssoType: cnst.SsoType["value"], start: NativeSsoStart): Promise<string> {
     await MemberPolicy.assertSso(ssoType);
@@ -568,10 +622,12 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const user = await this.userService.getPrepareUser(prepareUserId);
     await this.userModel.setSsoInPrepareUser(user.id, accountId, ssoType, setting.resignupDays);
     if (appleRefreshToken) await this.userModel.setAppleRefreshToken(user.id, appleRefreshToken);
-    // 가입 화면에서 닉네임을 따로 받지 않는다 — SSO 프로필 이름을 그대로 쓰고, 비면 계정 아이디나 SSO 종류에서 만든다.
+    // 가입 화면에서 닉네임을 따로 받지 않는다 — SSO 프로필 이름을 그대로 쓰고, 비면 이메일 아이디에서, 둘 다 없으면(Apple) 무작위 두 단어로 만든다.
     if (!user.nickname)
       await user
-        .rename(await this.userModel.makeUniqueNickname(nickname || (isEmail(accountId) ? accountId : ssoType)))
+        .rename(
+          await this.userModel.makeUniqueNickname(nickname || (isEmail(accountId) ? accountId : RandomNickname.of())),
+        )
         .save();
     return new cnst.SsoSignin().set({ prepareUserId: user.id, signupToken: nextSignupToken });
   }

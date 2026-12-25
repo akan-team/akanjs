@@ -1,13 +1,19 @@
-import type { MigrationLedger } from "./migrationLedger";
+import type { MigrationRun } from "./migrationLedger";
 import type { UncarriedMigration } from "./migrationRunner";
+import { migrationStateOf, type MigrationStateOptions } from "./migrationStateOf";
+
+export type NamedRun = Pick<
+  MigrationRun,
+  "id" | "migrationId" | "kind" | "status" | "target" | "buildId" | "startedAt"
+>;
 
 export class UncarriedRuns {
-  /** Newest first. `isHeld` false when no run holds the lock, so one still `running` was cut off. */
-  static async of(ledger: MigrationLedger, carried: ReadonlySet<string>, { isHeld }: { isHeld: boolean }) {
-    const runs = (await ledger.runsOf()).filter(({ migrationId }) => !carried.has(migrationId));
+  /** Newest first, of runs that come oldest first. */
+  static async of(runs: NamedRun[], carried: ReadonlySet<string>, options: MigrationStateOptions) {
+    const others = runs.filter(({ migrationId }) => !carried.has(migrationId));
     const uncarried: UncarriedMigration[] = [];
-    for (const [id, own] of Map.groupBy(runs, ({ migrationId }) => migrationId)) {
-      const { applied, partial } = await ledger.state(own, { isHeld });
+    for (const [id, own] of Map.groupBy(others, ({ migrationId }) => migrationId)) {
+      const { applied, partial } = await migrationStateOf(own, options);
       const run = applied ?? partial[0];
       if (!run) continue;
       const { id: runId, startedAt, buildId } = run;

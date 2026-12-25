@@ -7,6 +7,7 @@ import { BackupPlan } from "./backupPlan";
 import { BackupRun } from "./backupRun";
 import { BackupScene } from "./backupScene.fixture";
 import { BucketStandIn } from "./bucketStandIn.fixture";
+import { FolderTarget } from "./folderTarget";
 import { SnapshotRestore } from "./snapshotRestore";
 
 let scene: BackupScene;
@@ -84,6 +85,16 @@ describe("a backup to a folder", () => {
     expect(entriesOf(there)).toEqual([idOf(2), idOf(3)]);
     expect(entriesOf(path.join(there, idOf(3)))).toEqual(["manifest.json", "shop-main.db.gz"]);
     expect(entriesOf(scene.local)).toEqual([idOf(3)]);
+  });
+
+  test("keeps nothing of a file added to it that did not arrive whole", async () => {
+    const usb = path.join(scene.root, "usb");
+    mkdirSync(usb);
+    const { dir } = await backUp(1, { AKAN_BACKUP_TARGET: usb });
+    const there = BackupScene.placeIn(usb);
+    const added = new FolderTarget(there).add(idOf(1), dir, [{ name: "shop-main.db.gz", sha256: "of other bytes" }]);
+    expect(await messageOf(added)).toContain("is not what was written there");
+    expect(entriesOf(path.join(there, idOf(1)))).toEqual(["manifest.json", "shop-main.db.gz"]);
   });
 
   test.skipIf(process.platform === "win32")(

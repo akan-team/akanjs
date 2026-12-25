@@ -8,15 +8,17 @@
     "main.js": 58,
     "main.bundle.js": 299110,
     "ops.bundle.js": 151859,
-    "server.js": 1853747,
+    "server.js": 1875046,
     "rscWorker.js": 329216,
     "console-runtime.js": 48684,
-    "chunk-*.js": 2442138,
+    "chunk-*.js": 2466650,
     "public/": 2524262,
     "csr/": 1595802,
     "page files (median)": 21,
     "page files (most)": 34,
     "page JS (median)": 228300,
-    "page JS (most)": 254900
+    "page JS (most)": 254900,
+    "page opens (median)": 0,
+    "page opens (most)": 11073
   }
 }

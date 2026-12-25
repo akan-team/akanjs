@@ -40,12 +40,17 @@ export class RestoreLeftovers {
   }
 
   static async printEarlier(target: string, print: (line: string) => void) {
+    const { count, text } = await RestoreLeftovers.earlier(target);
+    if (count > 1) print(text);
+  }
+
+  static async earlier(target: string) {
     const files = await RestoreLeftovers.#beside(target, RestoreLeftovers.#earlier);
-    const { size } = new Set(files.map((file) => RestoreLeftovers.#earlier.exec(file.path.slice(target.length))?.[1]));
-    if (size > 1)
-      print(
-        `${size} earlier databases are kept beside it, ${RestoreLeftovers.#sizeOf(files)}: ${target}.pre-restore-<time>`,
-      );
+    const times = files.map((file) => RestoreLeftovers.#earlier.exec(file.path.slice(target.length))?.[1]);
+    const count = new Set(times).size;
+    const what = count === 1 ? "1 earlier database is" : `${count} earlier databases are`;
+    const text = `${what} kept beside it, ${RestoreLeftovers.#sizeOf(files)}: ${target}.pre-restore-<time>`;
+    return { count, text };
   }
 
   static async #beside(target: string, pattern: RegExp) {

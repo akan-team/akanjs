@@ -113,7 +113,7 @@ describe("TokenRefresh", () => {
     }
   });
 
-  test("a refresh that failed is tried again three seconds later, then half a minute after that", async () => {
+  test("a refresh that failed is tried again twice within the ten seconds an older server forgives, then ever later", async () => {
     hold(tokenOf(60, { self }));
     const { calls, onRefresh } = refreshCounting(() => {
       throw new Error("Failed to fetch");
@@ -121,14 +121,17 @@ describe("TokenRefresh", () => {
     await open("user", onRefresh);
     expect(calls.num).toBe(1);
 
-    await pass(2_900);
-    expect(calls.num).toBe(1);
-    await pass(100);
-    expect(calls.num).toBe(2);
-    await pass(29_900);
-    expect(calls.num).toBe(2);
-    await pass(100);
-    expect(calls.num).toBe(3);
+    for (const [waitMs, num] of [
+      [1_900, 1],
+      [100, 2],
+      [5_900, 2],
+      [100, 3],
+      [17_900, 3],
+      [100, 4],
+    ] as const) {
+      await pass(waitMs);
+      expect(calls.num).toBe(num);
+    }
   });
 
   test("an admin refresh that failed is still retried after the user's refresh left a token naming only the user", async () => {
@@ -252,6 +255,68 @@ describe("TokenRefresh", () => {
   });
 });
 
+describe("TokenRefresh across sign-ins and servers", () => {
+  const switchTo = (jwt: string) => {
+    hold(jwt);
+    window.dispatchEvent(new Event("akan:origin"));
+  };
+
+  test("a person who signs in on an open page is renewed before the hour ends, without leaving the page once", async () => {
+    hold();
+    const { calls, onRefresh } = refreshCounting(() => {
+      hold(tokenOf(3600, { self }));
+    });
+    await open("user", onRefresh);
+    hold(tokenOf(3600, { self }));
+    for (let minute = 1; minute <= 57; minute++) await pass(60 * 1000);
+    expect(calls.num).toBe(0);
+    for (let minute = 58; minute <= 59; minute++) await pass(60 * 1000);
+    expect(calls.num).toBe(1);
+  });
+
+  test("signing out asks for nothing", async () => {
+    hold(tokenOf(3600, { self }));
+    const { calls, onRefresh } = refreshCounting();
+    await open("user", onRefresh);
+    hold();
+    await pass(2 * 3600 * 1000);
+    expect({ calls: calls.num, pageRefreshes: pageRefreshes.num }).toEqual({ calls: 0, pageRefreshes: 0 });
+  });
+
+  test("what the last server refuses after the app switched neither signs out nor redraws the next one", async () => {
+    hold(tokenOf(-60, { self }));
+    const refusals: Array<(error: Error) => void> = [];
+    const calls = { num: 0 };
+    await open("user", async () => {
+      calls.num += 1;
+      if (calls.num > 1) return;
+      await new Promise<void>((_, reject) => refusals.push(reject));
+    });
+    expect(calls.num).toBe(1);
+    const next = tokenOf(60, { self });
+    switchTo(next);
+    await pass(1);
+    refusals[0]?.(new Error("shared.error.revokedRefreshToken"));
+    await screen.settle();
+    expect({ held: getAuthToken(), pageRefreshes: pageRefreshes.num }).toEqual({ held: next, pageRefreshes: 0 });
+    await pass(1);
+    expect(calls.num).toBe(2);
+  });
+
+  test("a switch right after a renewal does not leave the next server's expired token waiting out the minute", async () => {
+    hold(tokenOf(60, { self }));
+    const { calls, onRefresh } = refreshCounting(() => {
+      hold(tokenOf(3600, { self }));
+    });
+    await open("user", onRefresh);
+    expect(calls.num).toBe(1);
+    switchTo(tokenOf(-60, { self }));
+    await pass(1);
+    await pass(1);
+    expect(calls.num).toBe(2);
+  });
+});
+
 describe("TokenRefresh of a page opened with its cookie gone", () => {
   const lineGone = () => new Err("base.error.serverUnreachable");
 
@@ -331,6 +396,14 @@ describe("TokenRefresh on a device whose clock is off", () => {
 
   test("two hours fast: the token that reads long expired is renewed once, not in a loop", async () => {
     expect(await watching(2 * 3600 * 1000, 180)).toEqual({ calledAt: [0, 58, 116, 174], refused: 0 });
+  });
+
+  test("five minutes slow: one refresh measures the clock, and no minute is spent signed out", async () => {
+    expect(await watching(-5 * 60 * 1000, 180)).toEqual({ calledAt: [0, 58, 116, 174], refused: 0 });
+  });
+
+  test("five minutes fast: each refresh comes five minutes early", async () => {
+    expect(await watching(5 * 60 * 1000, 180)).toEqual({ calledAt: [53, 106, 159], refused: 0 });
   });
 
   test("20 minutes fast: the clock is taken as it reads, so each refresh comes 20 minutes early", async () => {

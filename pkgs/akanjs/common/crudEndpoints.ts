@@ -1,14 +1,10 @@
 import { modelNames } from "./akanNames";
 
-/** @internal */
 export const crudVerbs = ["get", "create", "update", "remove"] as const;
-/** @internal */
 export type CrudVerb = (typeof crudVerbs)[number];
 
-/** @internal */
 export type CrudEndpointArg = { type: "param"; name: string; of: "id" } | { type: "body"; name: string; of: "input" };
 
-/** @internal */
 export interface CrudEndpointShape {
   key: string;
   verb: CrudVerb;
@@ -17,7 +13,6 @@ export interface CrudEndpointShape {
   args: readonly CrudEndpointArg[];
 }
 
-/** @internal */
 export const crudEndpointsOf = (refName: string): CrudEndpointShape[] => {
   const names = modelNames(refName);
   const id = { type: "param", name: names.modelId, of: "id" } as const;

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, spyOn } from "bun:test";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { setMemberPolicy, type SignupCandidate } from "@libs/shared/srvkit";
+import { setMemberPolicy, SignCode, type SignupCandidate } from "@libs/shared/srvkit";
 import { OAuthPkce } from "akanjs/server";
 import { getLiveService, getOrSetupSignalTestFetch, sample, until } from "akanjs/test";
 
@@ -91,6 +91,33 @@ describe("Sign Signal", () => {
     const accountId = await agent.fetch.myAccountId();
     if (!accountId) throw new Error("the agent has no account id");
     await expect(fetch.generatePrepareUserWithAccountId(accountId, false)).rejects.toThrow();
+  });
+
+  it("answers a password reset the same whether or not the address has an account, up to its limits", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const known = (await agent.fetch.myAccountId()) ?? "";
+    const answerOf = async (call: Promise<unknown>) =>
+      await call.then(String, (error: unknown) => (error instanceof Error ? error.message : String(error)));
+    const resetOf = async (accountId: string) => {
+      const answers = [await answerOf(fetch.resetPasswordWithSignToken(accountId, "a-new-password", "none"))];
+      for (let sendNum = 0; sendNum < 6; sendNum++)
+        answers.push(await answerOf(fetch.requestEmailCodeForResetPassword(accountId)));
+      for (let missNum = 0; missNum < 4; missNum++)
+        answers.push(await answerOf(fetch.verifyEmailCodeForResetPassword(accountId, "000000")));
+      return answers;
+    };
+    SignCode.setLimits({ dailyMisses: 3 });
+    try {
+      const answers = await resetOf(known);
+      expect(answers[0]).toMatch(/invalidSignToken/);
+      expect(answers.slice(1, 6)).toEqual(Array.from({ length: 5 }, () => "true"));
+      expect(answers[6]).toMatch(/tooManyEmailCodes/);
+      for (const answer of answers.slice(7, 10)) expect(answer).toMatch(/invalidEmailCode/);
+      expect(answers[10]).toMatch(/tooManyCodeFailures/);
+      expect(await resetOf(userSpec.testEmail())).toEqual(answers);
+    } finally {
+      SignCode.setLimits({ dailyMisses: SignCode.maxDailyCodeMisses });
+    }
   });
 
   it("opens a draft for a new number, then texts a known one a sign-in code that the right code alone spends", async () => {

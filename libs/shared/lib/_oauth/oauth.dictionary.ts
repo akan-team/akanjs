@@ -68,20 +68,25 @@ export const dictionary = serviceDictionary(["en", "ko"])
   .translate({
     consentTitle: ["Authorize access", "접근 허용"],
     consentClient: ["Application", "애플리케이션"],
+    consentResource: ["Resource", "접근 대상"],
     consentRedirect: ["Returns to", "돌아갈 주소"],
     consentLoopbackWarning: [
       "This application runs on your own computer. Continue only if you started this request yourself.",
-      "이 애플리케이션은 내 컴퓨터에서 실행됩니다. 직접 시작한 요청일 때만 계속하세요.",
+      "이 애플리케이션은 내 컴퓨터에서 실행돼요. 직접 시작한 요청일 때만 계속하세요.",
     ],
     consentScope: [
       "It will be able to do everything your account can do until you sign it out.",
-      "로그아웃시키기 전까지 내 계정이 할 수 있는 모든 일을 할 수 있습니다.",
+      "로그아웃시키기 전까지 내 계정이 할 수 있는 모든 일을 할 수 있어요.",
+    ],
+    consentSpansTeams: [
+      "This connection acts as you in every team you belong to, not only the one you are looking at.",
+      "이 연결은 지금 보고 있는 팀만이 아니라 내가 속한 모든 팀에서 나로서 일해요.",
     ],
     approve: ["Allow", "허용"],
     deny: ["Deny", "거부"],
     consentUnavailable: [
       "This request is no longer valid. Start again from your application.",
-      "이 요청은 더 이상 유효하지 않습니다. 애플리케이션에서 다시 시작하세요.",
+      "이 요청은 더 이상 유효하지 않아요. 애플리케이션에서 다시 시작하세요.",
     ],
     connectedApps: ["Connected apps", "연결된 앱"],
     connectedAppsDescription: [

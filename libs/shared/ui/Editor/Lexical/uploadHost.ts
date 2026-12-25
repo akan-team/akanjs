@@ -2,7 +2,7 @@
 import { type cnst, Err } from "@libs/shared/client";
 import { addFileUntilActive } from "@libs/shared/webkit";
 import type { ProtoFile } from "akanjs/constant";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { showUploadError } from "../../showUploadError";
 import type { AddFile } from "./editor.type";
@@ -32,6 +32,7 @@ export const useEditorUploadHost = ({
   addFileRef.current = addFile;
   const onUploadErrorRef = useRef(onUploadError);
   const mountedRef = useRef(false);
+  const [uploadingNum, setUploadingNum] = useState(0);
   useEffect(() => {
     onUploadErrorRef.current = onUploadError;
   }, [onUploadError]);
@@ -48,7 +49,10 @@ export const useEditorUploadHost = ({
     async (file: File, accept?: string) => {
       if (!addFilesGql) throw new Err("shared.error.fileUploadNotConfigured");
       validateUploadFile(file, policy, attachmentsRef.current.length, accept);
-      const uploaded = (await addFileUntilActive(file, addFilesGql)) as cnst.File;
+      setUploadingNum((num) => num + 1);
+      const uploaded = (await addFileUntilActive(file, addFilesGql).finally(() => {
+        if (mountedRef.current) setUploadingNum((num) => num - 1);
+      })) as cnst.File;
       // A form closed while its upload ran must not receive it: `addFile` writes whatever form is open now.
       if (!mountedRef.current) return null;
       if (addFileRef.current) await addFileRef.current(uploaded);
@@ -60,7 +64,7 @@ export const useEditorUploadHost = ({
     [addFilesGql, policy],
   );
 
-  return useMemo<EditorUpload>(
+  const upload = useMemo<EditorUpload>(
     () => ({
       canUpload: editable && !!addFilesGql,
       policy,
@@ -72,4 +76,5 @@ export const useEditorUploadHost = ({
     }),
     [editable, addFilesGql, policy, uploadFile],
   );
+  return { upload, uploadingNum };
 };

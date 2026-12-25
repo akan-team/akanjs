@@ -5,9 +5,15 @@ metadata, authorization with PKCE and a consent page, client registration, token
 
 ## Rules
 
-- Every access token is signed with the app's own secret and names the MCP endpoint as `aud`, so `AccountMiddleware`
-  accepts it unchanged and `McpAuth` verifies it through `option.setMcp`. Guards stay the only authorization decision;
-  no scope narrows what the token may do.
+- Every access token is signed with the app's own secret and names the MCP endpoint (or one of `oauth.extraResourcePaths`, such as a hosted app's `/apps/<name>/mcp`) as `aud`, so `AccountMiddleware`
+  accepts it unchanged and `McpAuth` (or the host's admission check) verifies it. When `oauth.resolveIssuer` is set for
+  multi-tenant hosts, metadata, authorization, and minted tokens bind to the verified tenant origin and carry the
+  granted `resource` across refresh rotations, and that host's own `/mcp` names itself as the resource: a token granted
+  there is a 401 on another host's `/mcp`, one for the configured `oauth.resource` passes on every host, and a host
+  `resolveIssuer` answers `null` for names the configured one. Guards stay the only authorization decision; no scope narrows what the
+  token may do.
+- A session granted for `oauth.resource` keeps no name of it, so an app connected before the option changed refreshes for the
+  new one. A session for any other resource keeps to that one, also after it left the options.
 - An authorization request lives ten minutes, binds to the first signed-in account that opens it, and is decided once.
   A code lives sixty seconds and is consumed on first exchange, whether or not that exchange succeeds.
 - PKCE `S256` is the only method. A redirect URI must be registered and match exactly, except that a loopback address
@@ -17,6 +23,9 @@ metadata, authorization with PKCE and a consent page, client registration, token
   when `oauth.allowAdminSubject` is on (off by default): otherwise authorize sends it to sign in, the consent
   endpoints answer `oauth.error.adminSubjectNotAllowed` (403), and an admin grant issued earlier stops at its next
   refresh.
+- With `oauth.consentSpansTeams` on (off by default), the consent page adds, for a grant on the primary resource or
+  one of its shelves, that the connection acts as the person in every team they belong to; a grant on an
+  `extraResourcePaths` resource does not show it.
 - Refresh tokens rotate on use through `refreshSession`; a token reused within thirty seconds of its rotation is answered with
   a rotation of its own (a client that holds it twice is not a thief), one reused later revokes that grant's lineage only — never
   the account's other sessions. A refresh presented by a client other than the one it was issued to is refused before any
@@ -45,12 +54,12 @@ metadata, authorization with PKCE and a consent page, client registration, token
   stateless token dies early. A denylist entry's expiry only grows: a later, shorter mark never ends a longer one.
   When the denylist cannot answer, a user's token lives and an admin's (`me`) is refused, with a warning each time. Revocation answers 200 whether or not the token was live, so it cannot be used to probe tokens.
 - A token this server minted names its client and the MCP resource; a browser session names neither. That difference is
-  what `isAgentCall` / `Person` read to keep an act a person may take from being taken on a model's say-so. Off `/mcp`,
-  a token of a client this server registers (dynamic, metadata-document or configured) is refused 403
-  `shared.error.agentTokenNotAllowed` at an `mcp: false` or `mcp: "agent"` endpoint (a slice's per-verb value included),
-  at every `pubsub` and `message` (`/mcp` publishes none), or one the app names in `offShelfEndpoints` (the same list it hands `setMcp({ excludeEndpoints })`, which the server
-  keeps private), unless a `Person`-style guard already refuses it; a token an app mints for its own client (a
-  runner) is left to that app's policy.
+  what `isAgentCall` / `Person` read to keep an act a person may take from being taken on a model's say-so. Off `/mcp`, a
+  token of a client this server registers (dynamic, metadata-document or configured) is refused 403
+  `shared.error.agentTokenNotAllowed` at an `mcp: false` or `mcp: "agent"` endpoint (a slice's per-verb value included), at every `pubsub` and `message` (`/mcp` publishes
+  none), or one the app names in `offShelfEndpoints` (the
+  same list it hands `setMcp({ excludeEndpoints })`, which the server keeps private), unless a `Person`-style guard
+  already refuses it; a token an app mints for its own client (a runner) is left to that app's policy.
 - Approving, denying, viewing a consent request and disconnecting an app take `Person`: an agent's own token can never
   grant itself, or another client, access.
 - None of these endpoints is published to MCP: they are the protocol and the account's own controls, not tools.

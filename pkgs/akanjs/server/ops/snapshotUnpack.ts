@@ -4,6 +4,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
+import { errorCodeOf } from "../../common/errorCodeOf";
 import { SnapshotPack } from "./snapshotPack";
 import type { SnapshotDecryptor } from "./snapshotRestore";
 import { SnapshotRestoreError } from "./snapshotRestoreError";
@@ -56,6 +57,8 @@ export class SnapshotUnpack {
         for (const line of lines) yield JSON.parse(line) as ListedUpload;
       }
       await unpacked;
+    } catch (error) {
+      throw SnapshotUnpack.told(error, encryption);
     } finally {
       out.destroy();
     }
@@ -64,6 +67,21 @@ export class SnapshotUnpack {
         "checksumMismatch",
         `${file.name} decompressed to different bytes than the snapshot recorded`,
       );
+  }
+
+  static told(error: unknown, encryption: SnapshotEncryption | null) {
+    if (errorCodeOf(error) !== "noMatchingIdentity" || !encryption) return error;
+    //? A post-quantum recipient has some 2,000 characters, and a manifest can be forged to hold anything.
+    const keys = encryption.recipients.map(
+      (key) =>
+        `${String(key)
+          .slice(0, 24)
+          .replace(/[^a-z0-9]/g, "?")}…`,
+    );
+    return new SnapshotRestoreError(
+      "wrongKey",
+      `the identity given does not open this backup, which is sealed to ${keys.join(" and ")}`,
+    );
   }
 
   static assertBeside(file: PackedFile) {

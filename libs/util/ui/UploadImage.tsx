@@ -1,17 +1,20 @@
 "use client";
 import { usePage } from "@libs/util/client";
-import { cn, Device } from "akanjs/client";
+import { cn } from "akanjs/client";
 import type { ProtoLightFile } from "akanjs/constant";
 import { BottomSheet, type BottomSheetRef } from "akanjs/ui";
-import { useCamera } from "akanjs/webkit";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { lazy } from "akanjs/webkit";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 import { BiLoaderAlt, BiTrash } from "react-icons/bi";
 
 import { useFileDrop } from "../webkit/useFileDrop";
-import { CropImage, type CropRef } from "./CropImage";
+import { usePhotoSource } from "../webkit/usePhotoSource";
+import type { CropRef } from "./cropImage.type";
 import { buttonRecipe } from "./Recipe";
 import { UploadImageRow, UploadImageTile } from "./UploadImageLook";
-import { useSending, warnUploadRejected } from "./UploadParts";
+import { useSending, warnPhotoFailed, warnUploadRejected } from "./UploadParts";
+
+const CropImage = lazy(() => import("./CropImage").then(({ CropImage }) => CropImage), { ssr: false });
 
 const imageAccept = "image/jpeg, image/png, image/gif, image/webp, image/avif";
 
@@ -22,12 +25,6 @@ const readAsDataUrl = (file: Blob) =>
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
-
-const fileFromDataUrl = async (dataUrl: string) => {
-  const blob = await (await fetch(dataUrl)).blob();
-  const extension = blob.type.split("/")[1] ?? "jpeg";
-  return new globalThis.File([blob], `photo-${Date.now()}.${extension}`, { type: blob.type });
-};
 
 interface UploadImageProps {
   className?: string;
@@ -70,7 +67,6 @@ export const UploadImage = ({
   restoreKey,
 }: UploadImageProps) => {
   const { l } = usePage();
-  const { getPhoto, restored } = useCamera({ restoreKey: canReplace && !disabled ? restoreKey : undefined });
   const bottomSheetRef = useRef<BottomSheetRef | null>(null);
   const cropImageRef = useRef<CropRef | null>(null);
   const [image, setImage] = useState<string>();
@@ -93,27 +89,18 @@ export const UploadImage = ({
     },
     onReject: warnUploadRejected,
   });
-
-  const keepPhoto = async (photo?: { dataUrl: string }) => {
-    if (!photo?.dataUrl) return;
-    const { dataUrl } = photo;
-    if (type === "crop") setImage(dataUrl);
-    else await send(async () => await onSave(await fileFromDataUrl(dataUrl)));
-  };
-
-  const onSelectImage = async () => {
-    if (isLocked) return;
-    const device = await Device.getDevice();
-    if (Object.keys(device.info).length === 0 || device.info.platform === "web") {
-      openPicker();
-      return;
-    }
-    await keepPhoto(await getPhoto());
-  };
-
-  useEffect(() => {
-    void keepPhoto(restored?.photos[0]);
-  }, [restored]);
+  const { selectPhoto } = usePhotoSource({
+    promptLabels: {
+      header: l("base.cameraPromptHeader"),
+      photo: l("base.cameraPromptPhoto"),
+      picture: l("base.cameraPromptPicture"),
+      cancel: l("base.cameraPromptCancel"),
+    },
+    openPicker,
+    onPhoto: async (file) => (type === "crop" ? setImage(await readAsDataUrl(file)) : await send(() => onSave(file))),
+    onFail: warnPhotoFailed,
+    restoreKey: canReplace && !disabled ? restoreKey : undefined,
+  });
 
   const onCancel = () => {
     bottomSheetRef.current?.close();
@@ -145,7 +132,7 @@ export const UploadImage = ({
         type="button"
         disabled={isLocked}
         className={buttonRecipe({ variant: "ghost", size: "sm" }, "text-muted-foreground hover:text-foreground")}
-        onClick={() => void onSelectImage()}
+        onClick={(event) => void selectPhoto(event.currentTarget)}
       >
         {l("util.uploadImageChange")}
       </button>
@@ -185,7 +172,7 @@ export const UploadImage = ({
     isLocked,
     failedText: l(canReplace ? "util.uploadFailed" : "util.uploadStatusFailed"),
     dropProps,
-    onSelect: () => void onSelectImage(),
+    onSelect: (anchor: HTMLElement) => void selectPhoto(anchor),
   };
   const actions = (
     <>
@@ -237,6 +224,7 @@ export const UploadImage = ({
 };
 
 interface UploadImagesProps {
+  uploadClassName?: string;
   multiple?: boolean;
   fileList?: ProtoLightFile[];
   disabled?: boolean;
@@ -250,6 +238,7 @@ interface UploadImagesProps {
 }
 
 export const UploadImages = ({
+  uploadClassName,
   multiple,
   fileList = [],
   disabled,
@@ -269,6 +258,7 @@ export const UploadImages = ({
         ) : (
           <UploadImage
             key={file.id}
+            className={uploadClassName}
             type="image"
             styleType={styleType}
             canReplace={false}
@@ -281,6 +271,7 @@ export const UploadImages = ({
       )}
       {!disabled && remaining !== 0 ? (
         <UploadImage
+          className={uploadClassName}
           type="image"
           styleType={styleType}
           protoFile={null}

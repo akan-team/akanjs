@@ -151,4 +151,52 @@ export const dictionary = modelDictionary(["en", "ko"])
       "이미 등록된 값을 바꾸면 이 회원의 패스키 {num}개가 삭제됩니다. 그대로 두면 이전에 계정을 쓰던 사람이 계속 로그인할 수 있기 때문입니다.",
     ],
     empty: ["No passkeys yet", "아직 패스키가 없습니다"],
+    addedMailSubject: ["[{brand}] A passkey was added", "[{brand}] 패스키가 추가되었습니다"],
+    addedMailTitle: ["A passkey was added", "패스키가 추가되었습니다"],
+    addedMailBody: [
+      "This passkey can now sign in to your {brand} account.",
+      "이제 아래 패스키로 {brand} 계정에 로그인할 수 있습니다.",
+    ],
+    addedMailNote: [
+      "If you did not add it, sign in, remove it in your account settings and change your password.",
+      "직접 추가하지 않았다면 로그인해서 계정 설정에서 삭제하고 비밀번호를 바꿔 주세요.",
+    ],
+    removedMailSubject: ["[{brand}] A passkey was removed", "[{brand}] 패스키가 삭제되었습니다"],
+    removedMailTitle: ["A passkey was removed", "패스키가 삭제되었습니다"],
+    removedMailBody: [
+      "This passkey no longer signs in to your {brand} account. Your other ways of signing in still work.",
+      "아래 패스키로는 더 이상 {brand} 계정에 로그인할 수 없습니다. 다른 로그인 방법은 그대로입니다.",
+    ],
+    removedMailNote: [
+      "If you did not remove it, sign in and change your password.",
+      "직접 삭제하지 않았다면 로그인해서 비밀번호를 바꿔 주세요.",
+    ],
+    movedMailSubject: ["[{brand}] Your passkeys were removed", "[{brand}] 패스키가 모두 삭제되었습니다"],
+    movedMailTitle: ["Your passkeys were removed", "패스키가 모두 삭제되었습니다"],
+    movedMailBody: [
+      "An administrator changed the email address or phone number of your {brand} account, so these passkeys no longer sign in.",
+      "관리자가 {brand} 계정의 이메일이나 전화번호를 바꿔서 아래 패스키로는 더 이상 로그인할 수 없습니다.",
+    ],
+    movedMailAddAgain: ["You can add them again in your account settings.", "계정 설정에서 다시 추가할 수 있습니다."],
+    movedMailNote: [
+      "If you did not ask for the change, contact support.",
+      "요청한 적이 없다면 고객센터에 문의해 주세요.",
+    ],
+    keptMailSubject: [
+      "[{brand}] Your password was changed, your passkeys still sign in",
+      "[{brand}] 비밀번호가 변경되었고, 패스키는 그대로입니다",
+    ],
+    keptMailTitle: ["Your passkeys still sign in", "패스키로는 계속 로그인할 수 있습니다"],
+    keptMailBody: [
+      "The password of your {brand} account was changed. These passkeys still sign in.",
+      "{brand} 계정의 비밀번호가 변경되었습니다. 아래 패스키로는 계속 로그인할 수 있습니다.",
+    ],
+    keptMailNote: [
+      "Remove any you do not recognize in your account settings.",
+      "모르는 패스키가 있다면 계정 설정에서 삭제해 주세요.",
+    ],
+    mailFooter: [
+      "{brand} sent this mail because a way to sign in to your account changed.",
+      "계정의 로그인 방법이 바뀌어 {brand}에서 자동으로 보낸 메일입니다.",
+    ],
   });

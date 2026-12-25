@@ -17,6 +17,12 @@ interface IslandNode {
   children?: unknown;
 }
 
+export interface RichBlockSpan {
+  nodes: object[];
+  from: number;
+  to: number;
+}
+
 /**
  * Markdown as a Lexical document, built without an editor.
  *
@@ -36,12 +42,12 @@ export class RichMarkdownReader {
     ...[...RichNode.editorTypes].filter((type) => type !== "root"),
     "akan-page-block",
   ]);
-
   // Each level is two nodes deep, so a list at the limit still fits a document of `RichNode.maxDepth`.
   static readonly #maxListDepth = Math.floor(RichNode.maxDepth / 2) - 5;
+
   static readonly #separator = /^\s*<!--.*-->\s*$/s;
   static readonly #fence = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
-  static readonly #rule = /^ {0,3}([-*_])[ \t]*(\1[ \t]*){2,}$/;
+  static readonly #rule = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
   static readonly #heading = /^ {0,3}(#{1,6})(?:[ \t](.*))?$/;
   static readonly #emptyParagraph = /^\s*<br\s*\/?>\s*$/i;
   static readonly #image = /^ {0,3}!\[((?:\\.|[^\]\\])*)\]\(([^()\s]+)\)\s*$/;
@@ -54,8 +60,16 @@ export class RichMarkdownReader {
     return RichNode.root(blocks.length ? blocks : [RichNode.paragraph([])]);
   }
 
+  //? Lists of two kinds that touch are read in one step, so a span may hold several blocks; `to` is exclusive.
+  static readSpans(markdown: string) {
+    const reader = new RichMarkdownReader(markdown);
+    reader.#run();
+    return reader.#spans;
+  }
+
   readonly #lines: string[];
   readonly #blocks: object[] = [];
+  readonly #spans: RichBlockSpan[] = [];
   #at = 0;
 
   constructor(markdown: string) {
@@ -64,19 +78,27 @@ export class RichMarkdownReader {
 
   #run() {
     while (this.#at < this.#lines.length) {
-      const line = this.#lines[this.#at];
-      if (!line.trim() || RichMarkdownReader.#separator.test(line)) this.#at += 1;
-      else if (RichMarkdownReader.#fence.test(line)) this.#fenced();
-      else if (RichMarkdownReader.#rule.test(line)) this.#take({ type: "horizontalrule", version: 1 });
-      else if (RichMarkdownReader.#heading.test(line)) this.#headingBlock();
-      else if (RichMarkdownReader.#emptyParagraph.test(line)) this.#take(RichMarkdownReader.#paragraph([]));
-      else if (RichMarkdownReader.#image.test(line)) this.#imageBlock();
-      else if (this.#tableAt(this.#at)) this.#table();
-      else if (RichMarkdownReader.#quote.test(line)) this.#quoteBlock();
-      else if (RichMarkdownReader.#listItemOf(line)) this.#list();
-      else this.#paragraphBlock();
+      const from = this.#at;
+      const readNum = this.#blocks.length;
+      this.#step();
+      if (this.#blocks.length > readNum)
+        this.#spans.push({ nodes: this.#blocks.slice(readNum), from, to: Math.min(this.#at, this.#lines.length) });
     }
     return this.#blocks;
+  }
+
+  #step() {
+    const line = this.#lines[this.#at];
+    if (!line.trim() || RichMarkdownReader.#separator.test(line)) this.#at += 1;
+    else if (RichMarkdownReader.#fence.test(line)) this.#fenced();
+    else if (RichMarkdownReader.#rule.test(line)) this.#take({ type: "horizontalrule", version: 1 });
+    else if (RichMarkdownReader.#heading.test(line)) this.#headingBlock();
+    else if (RichMarkdownReader.#emptyParagraph.test(line)) this.#take(RichMarkdownReader.#paragraph([]));
+    else if (RichMarkdownReader.#image.test(line)) this.#imageBlock();
+    else if (this.#tableAt(this.#at)) this.#table();
+    else if (RichMarkdownReader.#quote.test(line)) this.#quoteBlock();
+    else if (RichMarkdownReader.#listItemOf(line)) this.#list();
+    else this.#paragraphBlock();
   }
 
   #take(block: object) {
@@ -182,11 +204,8 @@ export class RichMarkdownReader {
       if (item) {
         while (indents.length && (indents.at(-1) ?? 0) > item.indent) indents.pop();
         if (!indents.length || (indents.at(-1) ?? 0) < item.indent) indents.push(item.indent);
-        items.push({
-          ...item,
-          depth: Math.min(indents.length - 1, RichMarkdownReader.#maxListDepth),
-          lines: [item.text],
-        });
+        const depth = Math.min(indents.length - 1, RichMarkdownReader.#maxListDepth);
+        items.push({ ...item, depth, lines: [item.text] });
         this.#at += 1;
       } else if (/^\s+\S/.test(line) && !this.#startsBlock(this.#at)) {
         items.at(-1)?.lines.push(line.trim());

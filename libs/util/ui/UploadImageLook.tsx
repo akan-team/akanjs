@@ -19,7 +19,7 @@ interface UploadImageLookProps {
   isLocked: boolean;
   failedText: string;
   dropProps: ReturnType<typeof useFileDrop>["dropProps"];
-  onSelect: () => void;
+  onSelect: (anchor: HTMLElement) => void;
 }
 
 interface UploadImageRowProps extends UploadImageLookProps {
@@ -59,7 +59,7 @@ export const UploadImageRow = ({
         ) : isFailed ? (
           <BiImageAdd className="text-xl text-muted-foreground" />
         ) : (
-          <Image className="size-full object-cover" file={file} />
+          <Image className="size-full object-cover" file={file} sizes="48px" />
         )}
       </span>
       <span className="min-w-0 flex-1">
@@ -77,7 +77,7 @@ export const UploadImageRow = ({
       type="button"
       disabled={isLocked}
       aria-busy={isBusy || undefined}
-      onClick={onSelect}
+      onClick={(event) => onSelect(event.currentTarget)}
       {...dropProps}
       className={cn(
         "flex w-full items-center gap-3 rounded-box border border-dashed border-border p-2 text-left transition-colors hover:bg-muted/60",
@@ -137,7 +137,7 @@ export const UploadImageTile = ({
       disabled={isLocked || (isFailed && !canReplace)}
       aria-label={isFailed ? failedText : l(hasImage ? "util.uploadImageChange" : "util.uploadImageClick")}
       aria-busy={isBusy || undefined}
-      onClick={onSelect}
+      onClick={(event) => onSelect(event.currentTarget)}
       {...dropProps}
       className={cn(
         "relative grid size-56 shrink-0 place-items-center overflow-hidden border border-border transition-colors",

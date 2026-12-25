@@ -1,4 +1,4 @@
-import { AkanError } from "akanjs/base";
+import { AkanError } from "../../base/akanError";
 
 export type SnapshotRestoreErrorCode =
   | "invalidManifest"
@@ -8,6 +8,8 @@ export type SnapshotRestoreErrorCode =
   | "fileMissing"
   | "checksumMismatch"
   | "integrityFailed"
+  | "wrongKey"
+  | "noRoom"
   | "newerRelease";
 
 export class SnapshotRestoreError extends AkanError<SnapshotRestoreErrorCode> {}

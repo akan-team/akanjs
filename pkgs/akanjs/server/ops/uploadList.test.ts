@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, rmSync, type Stats, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { Transform } from "node:stream";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { AgeEncryption } from "./ageEncryption";
 import { BackupScene } from "./backupScene.fixture";
 import { opsOutput } from "./opsOutput.fixture";
 import type { SnapshotManifest, SnapshotUploads } from "./snapshotTypes";
+import { UploadIndex } from "./uploadIndex";
 import { type ListedUpload, UploadList } from "./uploadList";
 
 const sha256 = (value: string | Uint8Array) => new Bun.CryptoHasher("sha256").update(value).digest("hex");
@@ -58,6 +60,19 @@ describe("the uploads of a snapshot", () => {
     expect([uploads, readdirSync(dir).sort()]).toEqual([null, ["manifest.json", "shop-main.db.gz"]]);
   });
 
+  test("leave no half list beside the database when the disk fills up", async () => {
+    const { dir } = await snapshot("s1");
+    const transform = () =>
+      new Transform({
+        transform: (chunk, _encoding, callback) => callback(null, chunk),
+        flush: (callback) => callback(Object.assign(new Error("no space left on device"), { code: "ENOSPC" })),
+      });
+    const encryptor = { encryption: { format: "age" as const, recipients: [] }, extension: ".age", transform };
+    const written = UploadIndex.write({ id: "s1", dir, main: scene.main, folders: scene.uploads, encryptor });
+    expect(await written.catch((error: Error) => error.message)).toBe("no space left on device");
+    expect(readdirSync(dir).sort()).toEqual(["manifest.json", "shop-main.db.gz"]);
+  });
+
   test("are named by nobody who has no key, as a file's name may say who it is about", async () => {
     const { recipient, identity } = AgeEncryption.generateIdentity();
     process.env.AKAN_BACKUP_RECIPIENT = recipient;
@@ -106,7 +121,17 @@ describe("a restore", () => {
       "uploads: 1 of 3 are here, 1 missing, 1 of other size",
       `changed ${path.join(scene.uploads.public, "images/c.jpg")}`,
       `missing ${path.join(scene.uploads.private, "private/contract.pdf")}`,
+      expect.stringContaining("Only their sizes were compared"),
     ]);
+  });
+
+  test("does not call an upload of the same size right, but names what reads it", async () => {
+    const { manifestPath } = await snapshot("s1", "--uploads");
+    scene.upload("public", "images/a.jpg", "picture z");
+    const { out } = await restore(manifestPath);
+    expect(out).toEndWith(
+      `uploads: 2 of 2 are here\nOnly their sizes were compared; this reads them all and names every one that differs: bun main.js ops uploads ${manifestPath}\n`,
+    );
   });
 
   test("says where the uploads go when none is here yet", async () => {

@@ -8,7 +8,10 @@ url.
 
 - Within the hour of a removal, the row loses its nickname and every secret field, your own included, and the profile pictures
   the member uploaded are deleted from the storage. The survey, a restriction and the agreed policies stay until the row is
-  deleted, the given number of days after the removal. What is kept for good is the keyed record the re-signup limit reads.
+  deleted, the given number of days after the removal. The keyed record the re-signup limit reads has a time of its own,
+  `signup.leaveRecordDays`.
+- The record of the pushes they were sent (`pushLog`) goes after the same days, or after its own 30 if that is sooner. A push
+  that still names somebody who left is no longer recorded.
 - It covers whoever is removed, by themselves or by an administrator, and also everybody who left before the option was set.
   None of it can be undone.
 - A picture another record still names in a `File` field stays: a banner, say, or a notification. **One your app points at by an
@@ -16,6 +19,6 @@ url.
 - A picture somebody else uploaded, the server fetched, or from before uploaders were recorded stays as well. The log names every
   picture that stays. When the storage refuses a deletion, the next hour goes on with it, and the row waits for it.
 
-API-compatible: `user` has a new optional secret field `emptiedAt`, `FileService.eraseUpload(fileId, uploader)` and
-`FileService.fieldsNaming(fileIds)` are new, and so are `DepartedMembers`, `FileHolders`, `LeaveOptions` and `LeavePolicy` in
-`@libs/shared/srvkit`.
+API-compatible: `user` has a new optional secret field `emptiedAt`, `FileService.fieldsNaming(fileIds)` and
+`FileService.listIdsOfOthers(fileIds, uploader)` are new, and so are `DepartedMembers`, `FileHolders`, `LeaveOptions` and
+`LeavePolicy` in `@libs/shared/srvkit`.

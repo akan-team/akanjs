@@ -68,26 +68,6 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   async fieldsNaming(fileIds: string[]) {
     return await new FileHolders(this.database).fieldsNaming(fileIds);
   }
-  /**
-   * Deletes an upload of `uploader` for good, bytes and row, and answers false for anybody else's file. Where the storage
-   * refuses, it throws with the row still there, so the same call finishes it later.
-   */
-  async eraseUpload(fileId: string, uploader: string) {
-    const file = await this.fileModel.findWithRemoved(fileId);
-    if (!file) return true;
-    if (file.uploader !== uploader) return false;
-    if (!file.removedAt) await this.removeFile(fileId);
-    if (file.url && !(await this.isErased(file.url))) throw new Err("file.error.fileNotErased", { fileId });
-    await this.fileModel.purgeFile(fileId);
-    return true;
-  }
-  //? A disk refuses to delete what is gone, so it is asked for the file first; a bucket agrees, and may not let itself be listed.
-  private async isErased(url: string) {
-    const { prefix } = StoredFileUrl;
-    const path = this.storageApi.urlPrefix === prefix ? StoredFileUrl.pathOf(url) : null;
-    const isGone = path !== null && (await this.storageApi.getDataSize(path.slice(prefix.length + 1))) === null;
-    return isGone || (await this.storageApi.deleteData(url));
-  }
   async failStaleUploads() {
     const failed = await this.fileModel.failStaleUploads(dayjs().subtract(15, "minute"));
     for (const file of await this.fileModel.listDroppedJoins(dayjs(), FileService.stalePerRun)) this._join(file);
@@ -257,6 +237,83 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     if (!ids.length) return true;
     return (await this.fileModel.countUploadedBy(ids, uploader)) === ids.length;
   }
+  //? Hands files uploaded before `uploader` was recorded to the person whose rows name them.
+  async claimFiles(fileIds: string[], uploader: string) {
+    await this.fileModel.claimUnowned([...new Set(fileIds)], uploader);
+  }
+  async listIdsOfOthers(fileIds: string[], uploader: string) {
+    return await this.fileModel.listIdsOfOthers([...new Set(fileIds)], uploader);
+  }
+  async listUnownedIds(fileIds: string[]) {
+    return await this.fileModel.listUnownedIds([...new Set(fileIds)]);
+  }
+  /**
+   * Deletes for good every file one person uploaded, object and row, except `keptIds`. Answers how many are still
+   * stored: an upload in flight, or an object the storage did not delete; calling it again finishes those.
+   */
+  async eraseUploadsOf(uploader: string, keptIds: string[] = []) {
+    const kept = new Set(keptIds);
+    const uploads = await this.fileModel.listUploadsOf(uploader);
+    return await this.eraseFiles(
+      uploader,
+      uploads.filter((file) => !kept.has(file.id)),
+    );
+  }
+  /** The same for the named files alone, passing over any that somebody else uploaded. */
+  async eraseSomeUploadsOf(uploader: string, fileIds: string[]) {
+    const named = new Set(fileIds);
+    const uploads = await this.fileModel.listUploadsOf(uploader);
+    return await this.eraseFiles(
+      uploader,
+      uploads.filter((file) => named.has(file.id)),
+    );
+  }
+  private async eraseFiles(uploader: string, files: db.File[]) {
+    const outside = files.filter((file) => !!file.url && !this.isInStorage(file.url));
+    if (outside.length) {
+      this.logger.warn(`${outside.length} files of ${uploader} are on another storage; delete their objects by hand`);
+      await this.fileModel.disownRemoved(outside.map((file) => file.id));
+    }
+    const outsideIds = new Set(outside.map((file) => file.id));
+    const erased = await Promise.all(
+      files.map(async (file) =>
+        !outsideIds.has(file.id) && file.status !== "uploading" && (await this.eraseObject(file.url)) ? file.id : null,
+      ),
+    );
+    const erasedIds = erased.filter((id) => id !== null);
+    if (erasedIds.length) await this.purgeByIds(erasedIds);
+    return files.length - outside.length - erasedIds.length;
+  }
+  private isInStorage(url: string) {
+    return FileService.addressOf(url).startsWith(`${this.storageApi.urlPrefix}/`);
+  }
+  //? A local store refuses to delete what is already gone, so a retried erasure asks whether the object still exists.
+  private async eraseObject(url: string) {
+    if (!url || (await this.storageApi.deleteData(url))) return true;
+    const path = await this.storedPathOf(url);
+    return path !== null && (await this.storageApi.getDataSize(path)) === null;
+  }
+  //? A bucket's address holds the app's root, which its storage puts before every path itself, and is escaped. Addresses
+  //? were not escaped before, and rows keep them: one that names a stored object as it stands is one of those.
+  private async storedPathOf(url: string) {
+    const address = FileService.addressOf(url);
+    const prefix = `${this.storageApi.urlPrefix}/`;
+    if (!address.startsWith(prefix)) return null;
+    const key = address.slice(prefix.length);
+    if (!URL.canParse(prefix)) return key;
+    const root = `${this.storageApi.root}/`;
+    if (!key.startsWith(root)) return null;
+    const written = key.slice(root.length);
+    const path = FileService.unescaped(written);
+    return path === written || (await this.storageApi.getDataSize(written)) === null ? path : written;
+  }
+  private static unescaped(written: string) {
+    try {
+      return decodeURIComponent(written);
+    } catch {
+      return written;
+    }
+  }
   async addFileFromUri(
     uri: string,
     purpose: string,
@@ -309,8 +366,9 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   async removeLocalFile(localFile: LocalFile) {
     try {
       await FileManager.removeFile(localFile);
-    } catch {
-      this.logger.warn(`Failed to remove local file - ${localFile.localPath}`);
+    } catch (err) {
+      const { code } = err as { code?: unknown };
+      this.logger.warn(`Failed to remove a local file - ${typeof code === "string" ? code : "unknown"}`);
     }
   }
   async getJsonFromUri<T = unknown>(uri: string): Promise<T | undefined> {
@@ -323,8 +381,11 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
       return undefined;
     }
   }
+  private static addressOf(url: string) {
+    return StoredFileUrl.pathOf(url) ?? url;
+  }
   async readFileBuffer(file: db.File): Promise<Buffer> {
-    const url = StoredFileUrl.pathOf(file.url) ?? file.url;
+    const url = FileService.addressOf(file.url);
     if (url.startsWith("http://") || url.startsWith("https://")) {
       const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
       if (!response.ok) throw new Err("file.error.fileReadFailed", { filename: file.filename });
@@ -334,6 +395,17 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     if (!url.startsWith(urlPrefix)) throw new Err("file.error.fileReadFailed", { filename: file.filename });
     const stream = await this.storageApi.readReadyData(url.replace(urlPrefix, ""));
     return Buffer.from(await new Response(stream).arrayBuffer());
+  }
+
+  async readFileStream(file: db.File): Promise<ReadableStream<Uint8Array>> {
+    const path = await this.storedPathOf(file.url);
+    if (path !== null) return await this.storageApi.readReadyData(path);
+    const url = FileService.addressOf(file.url);
+    if (!url.startsWith("http://") && !url.startsWith("https://"))
+      throw new Err("file.error.fileReadFailed", { filename: file.filename });
+    const response = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });
+    if (!response.ok || !response.body) throw new Err("file.error.fileReadFailed", { filename: file.filename });
+    return response.body;
   }
 
   // The parts of one file become the file in the background: the sender need not wait, nor be there at all.

@@ -21,6 +21,8 @@ interface StaleIndex {
   metaKey: string;
   exists: boolean;
   unique: boolean;
+  /** Built beside a declared index that has its name again. */
+  isSpare: boolean;
 }
 
 export interface SqlTableSchemaOptions {
@@ -105,12 +107,12 @@ export class SqlTableSchema {
         `table:${this.#table}`,
         await descriptorHash({ table: this.#table, columns: ["id", "createdAt", "updatedAt", "removedAt", "_doc"] }),
       );
-      const { indexes, adopted, stale } = await this.#reconcileIndexes(declared);
+      const { indexes, adopted, outdated, stale } = await this.#reconcileIndexes(declared);
       const concurrent: (DeclaredIndex & { replace: boolean })[] = [];
       for (const index of indexes) {
         if (adopted.has(index.name)) continue;
         const stored = await this.#owner.getMeta(index.metaKey);
-        const replace = !!stored && !index.hashes.has(stored);
+        const replace = outdated.has(index.name) || (!!stored && !index.hashes.has(stored));
         if (replace)
           this.#logger.warn(
             `Index ${index.name} on ${this.#table} changed its descriptor and is rebuilt; on a large table that is a full index build`,
@@ -129,34 +131,45 @@ export class SqlTableSchema {
         });
         await this.#owner.setMeta(index.metaKey, index.hash);
       }
-      // Never dropped at boot: an instance of the earlier release may still query it, and would rebuild it on restart.
-      const kept: StaleIndex[] = [];
+      // Not dropped at boot, a spare one aside: an instance of the earlier release may still query it, and would rebuild
+      // it on restart.
+      const [kept, spare]: [StaleIndex[], StaleIndex[]] = [[], []];
       for (const index of stale)
-        if (index.exists) kept.push(index);
+        if (index.exists) (index.isSpare ? spare : kept).push(index);
         else await this.#owner.deleteMeta(index.metaKey);
       await this.members.tables.make();
       //? Read here: outside, SQLite may answer from the second connection, which parses the whole schema after a change.
       const undeclared = [...kept, ...(await this.members.tables.undeclared())];
-      return { concurrent, names: indexes.map(({ name }) => name), undeclared };
+      return { concurrent, names: indexes.map(({ name }) => name), spare, undeclared };
     };
-    const { concurrent, names, undeclared } = this.#owner.lockSchema
+    const { concurrent, names, spare, undeclared } = this.#owner.lockSchema
       ? await this.#owner.lockSchema(createSchema)
       : await createSchema();
-    for (const index of concurrent)
+    for (const { replace, ...index } of concurrent)
       await this.#built(index, async () => {
-        await this.#owner.buildIndexConcurrently?.({
-          name: index.name,
-          next: index.next,
-          create: (target) => index.create(target, true),
-          replace: index.replace,
-          table: this.#table,
-          declared: names,
-          record: { key: index.metaKey, hash: index.hash },
-        });
+        await this.#buildConcurrently(index, names, replace);
+        if (replace || (await this.#owner.getMeta(index.metaKey)) === index.hash) return;
+        // Another server built the one that has this name by now, and it may run an earlier release.
+        const holds = await this.#definitionMatcher([index], await this.#physicalIndexes());
+        if (holds(index.name, index)) await this.#owner.setMeta(index.metaKey, index.hash);
+        else await this.#buildConcurrently(index, names, true);
       });
+    for (const index of spare) await this.#dropStaleIndex(index);
     await this.members.tables.fill();
     for (const index of undeclared) this.#warnUndeclared(index);
     await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
+  }
+
+  async #buildConcurrently(index: DeclaredIndex, declared: string[], replace: boolean) {
+    await this.#owner.buildIndexConcurrently?.({
+      name: index.name,
+      next: index.next,
+      create: (target) => index.create(target, true),
+      replace,
+      table: this.#table,
+      declared,
+      record: { key: index.metaKey, hash: index.hash },
+    });
   }
 
   async #built(index: DeclaredIndex, build: () => Promise<unknown>) {
@@ -202,14 +215,7 @@ export class SqlTableSchema {
   // Only an index whose meta key says an earlier boot built it is adopted or pruned; one made by hand has none.
   async #reconcileIndexes(declared: DeclaredIndex[]) {
     const prefix = `index:${this.#table}:`;
-    const { sql, params } = this.#dialect.indexesOf(this.#table);
-    const rows = await this.#owner
-      .getConnection()
-      .prepare(sql)
-      .all<{ name: string; valid: unknown; definition: string; unique: unknown }>(...params);
-    const physical = new Map(
-      rows.map(({ name, valid, definition, unique }) => [name, { valid: !!valid, definition, unique: !!unique }]),
-    );
+    const physical = await this.#physicalIndexes();
     const recorded = (await this.#owner.listMeta(prefix))
       .map(({ key, value }) => ({ name: key.slice(prefix.length), metaKey: key, hash: value }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -218,12 +224,20 @@ export class SqlTableSchema {
       among.filter(({ name, hash }) => index.hashes.has(hash) && physical.get(name)?.valid);
     const unrecorded = declared.filter(({ name }) => !recordedNames.has(name));
     const holds = await this.#definitionMatcher(
-      unrecorded.filter((index) => physical.has(index.name) || copiesOf(index).length),
+      unrecorded
+        .filter((index) => physical.has(index.name) || copiesOf(index).length)
+        .flatMap((index) => (index.earlier ? [index, index.earlier] : [index])),
       physical,
     );
-    // Unrecorded under a declared name, an index is taken only as that very index: a boot may stop before recording it.
+    // Unrecorded under a declared name, an index is taken only as that very index, or as an earlier release wrote it: a
+    // boot records it once it is built, and may stop before that.
+    const outdated = new Set<string>();
     const indexes = declared.map((index) => {
       if (recordedNames.has(index.name) || !physical.has(index.name) || holds(index.name, index)) return index;
+      if (index.earlier && holds(index.name, index.earlier)) {
+        outdated.add(index.name);
+        return index;
+      }
       const aside = { ...index, ...this.#declared.naming(index.aside) };
       this.#logger.warn(
         `Index ${index.name} on ${this.#table} was not built by akan and differs from the declared one, so it is left alone and the declared index is built as ${aside.name}`,
@@ -231,6 +245,12 @@ export class SqlTableSchema {
       return aside;
     });
     const names = new Set(indexes.map(({ name }) => name));
+    const spares = new Set(
+      declared
+        .filter(({ name }) => names.has(name))
+        .flatMap(({ aside, earlier }) => (earlier ? [aside, earlier.aside] : [aside]))
+        .map((aside) => this.#dialect.indexName(aside)),
+    );
     const undeclared = recorded.filter(({ name }) => !names.has(name));
     // SQLite cannot rename an index, so a copy an earlier release built under its positional name serves on unrebuilt.
     const kept = new Set<string>();
@@ -249,17 +269,32 @@ export class SqlTableSchema {
         metaKey,
         exists: physical.has(name),
         unique: !!physical.get(name)?.unique,
+        isSpare: spares.has(name),
       }));
-    return { indexes, adopted, stale };
+    return { indexes, adopted, outdated, stale };
+  }
+
+  async #physicalIndexes() {
+    const { sql, params } = this.#dialect.indexesOf(this.#table);
+    const rows = await this.#owner
+      .getConnection()
+      .prepare(sql)
+      .all<{ name: string; valid: unknown; definition: string; unique: unknown }>(...params);
+    return new Map(
+      rows.map(({ name, valid, definition, unique }) => [name, { valid: !!valid, definition, unique: !!unique }]),
+    );
   }
 
   // A descriptor hash ignores field order, so only the definition the database holds tells two indexes apart.
-  async #definitionMatcher(indexes: DeclaredIndex[], physical: Map<string, { definition: string }>) {
+  async #definitionMatcher(
+    indexes: Pick<DeclaredIndex, "hash" | "props">[],
+    physical: Map<string, { definition: string }>,
+  ) {
     const props = indexes.map((index) => index.props);
     const probed =
       this.#dialect.indexDefinition || !props.length ? [] : await this.#owner.indexDefinitions?.(this.#table, props);
     const definitions = new Map(indexes.map(({ hash }, idx) => [hash, probed?.[idx]]));
-    return (name: string, index: DeclaredIndex) => {
+    return (name: string, index: Pick<DeclaredIndex, "hash" | "props">) => {
       const definition = this.#dialect.indexDefinition?.({ ...index.props, name }) ?? definitions.get(index.hash);
       return definition !== undefined && physical.get(name)?.definition === definition;
     };

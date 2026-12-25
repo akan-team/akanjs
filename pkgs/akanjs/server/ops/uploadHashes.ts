@@ -17,19 +17,21 @@ export interface HashedFile {
 }
 
 //* Beside the database, what each upload hashed to: a file that has not changed is not read again, and one there was
-//* no time for is read by a later run. The names in it are hashes themselves.
+//* no time for is read by a later run. The names in it are hashes themselves. It saves reading and nothing else, so a
+//* disk too full for it, or another process that holds it, costs the list no upload.
 export class UploadHashes {
   static readonly suffix = ".upload-hashes";
   static readonly #flushEvery = 500;
   static readonly #learnMs = 2_000;
-  readonly #db: Database;
+  readonly #db: Database | null;
   readonly #until: number;
   readonly #run = Date.now();
   readonly #pending = new Map<string, string>();
+  #isWritable = true;
   #readBytes = 0;
   #readMs = 0;
 
-  private constructor(db: Database, until: number) {
+  private constructor(db: Database | null, until: number) {
     this.#db = db;
     this.#until = until;
   }
@@ -39,9 +41,13 @@ export class UploadHashes {
     try {
       return new UploadHashes(UploadHashes.#opened(file), until);
     } catch (error) {
-      if (!/^SQLITE_(CORRUPT|NOTADB)/.test(errorCodeOf(error) ?? "")) throw error;
+      if (!/^SQLITE_(CORRUPT|NOTADB)/.test(errorCodeOf(error) ?? "")) return new UploadHashes(null, until);
+    }
+    try {
       await rm(file, { force: true });
       return new UploadHashes(UploadHashes.#opened(file), until);
+    } catch {
+      return new UploadHashes(null, until);
     }
   }
 
@@ -63,7 +69,7 @@ export class UploadHashes {
     const key = createHash("sha256")
       .update(JSON.stringify([name, size, mtimeMs, ctimeMs]))
       .digest("base64url");
-    const known = this.#db.query<{ sha256: string }, [string]>("SELECT sha256 FROM upload WHERE key = ?").get(key);
+    const known = this.#known(key);
     const hashed = known ? { size, sha256: known.sha256 } : await this.#read(file, size);
     if (hashed.sha256 !== null && hashed.size === size) this.#pending.set(key, hashed.sha256);
     if (this.#pending.size >= UploadHashes.#flushEvery) this.#flush();
@@ -73,24 +79,38 @@ export class UploadHashes {
   /** After a walk to the end: what it did not come by is no upload any more. */
   finish() {
     this.#flush();
-    this.#db.run("DELETE FROM upload WHERE run < ?", [this.#run]);
+    this.#write((db) => db.run("DELETE FROM upload WHERE run < ?", [this.#run]));
   }
 
   [Symbol.dispose]() {
+    this.#flush();
+    this.#db?.close();
+  }
+
+  #known(key: string) {
     try {
-      this.#flush();
-    } finally {
-      this.#db.close();
+      return this.#db?.query<{ sha256: string }, [string]>("SELECT sha256 FROM upload WHERE key = ?").get(key);
+    } catch {
+      return null;
+    }
+  }
+
+  #write(act: (db: Database) => void) {
+    if (!this.#db || !this.#isWritable) return;
+    try {
+      act(this.#db);
+    } catch {
+      this.#isWritable = false;
     }
   }
 
   #flush() {
-    const put = this.#db.query(
-      "INSERT INTO upload VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET run = excluded.run",
-    );
-    this.#db.transaction(() => {
-      for (const [key, sha256] of this.#pending) put.run(key, sha256, this.#run);
-    })();
+    this.#write((db) => {
+      const put = db.query("INSERT INTO upload VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET run = excluded.run");
+      db.transaction(() => {
+        for (const [key, sha256] of this.#pending) put.run(key, sha256, this.#run);
+      })();
+    });
     this.#pending.clear();
   }
 

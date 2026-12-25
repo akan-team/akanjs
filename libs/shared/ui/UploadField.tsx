@@ -71,6 +71,7 @@ interface ImgProps<T extends cnst.LightFile> {
   layout?: "stack" | "inline";
   labelClassName?: string;
   uploadClassName?: string;
+  wrapperClassName?: string;
   className?: string;
   nullable?: boolean;
   slice: SliceMeta;
@@ -85,6 +86,7 @@ interface ImgProps<T extends cnst.LightFile> {
   aspectRatio?: number[];
   /** `Upload.Image`'s: names the field, so that a photo Android ended the app for comes back to it. */
   restoreKey?: string;
+  renderEmpty?: () => ReactNode;
 }
 export const Img = <T extends cnst.LightFile = cnst.File>({
   label,
@@ -93,6 +95,7 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
   layout,
   labelClassName,
   uploadClassName,
+  wrapperClassName,
   className,
   nullable,
   value,
@@ -102,6 +105,7 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
   disabled,
   aspectRatio,
   restoreKey,
+  renderEmpty,
 }: ImgProps<T>) => {
   useFieldTool(onChange, { disabled });
   useFileFieldTool(onChange, { read, label: (file) => file.filename, disabled });
@@ -123,6 +127,7 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
     >
       <Upload.Image
         className={uploadClassName}
+        wrapperClassName={wrapperClassName}
         type="image"
         styleType={styleType}
         layout={layout}
@@ -130,6 +135,7 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
         protoFile={value}
         disabled={disabled}
         restoreKey={restoreKey}
+        renderEmpty={renderEmpty}
         onSave={upload}
         onRemove={() => {
           onChange(null);
@@ -143,6 +149,7 @@ interface ImgsProps<T extends cnst.LightFile> {
   label?: string;
   desc?: string;
   labelClassName?: string;
+  uploadClassName?: string;
   className?: string;
   slice: SliceMeta;
   render?: (file: T) => ReactNode;
@@ -165,6 +172,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
   label,
   desc,
   labelClassName,
+  uploadClassName,
   render,
   value,
   onChange,
@@ -188,6 +196,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
       nullable={!minlength}
     >
       <Upload.Images
+        uploadClassName={uploadClassName}
         multiple
         fileList={value}
         disabled={disabled}

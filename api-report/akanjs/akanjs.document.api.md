@@ -776,7 +776,6 @@ export declare const into: <Doc, FilterRef extends FilterCls, T extends string, 
 /** @internal */
 export declare const isBuiltQueryNode: (node: object) => boolean;
 
-/** @internal */
 export declare const isDocumentId: (value: unknown) => value is DocumentId;
 
 /** @internal */

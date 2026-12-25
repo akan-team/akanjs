@@ -16,6 +16,8 @@ export type SecuritySignal =
       subjectId: string;
       revokes: "account" | "lineage";
       clientId?: string; // the OAuth client the reused token was issued to; unset for a first-party session
+      device?: SigninDevice; // caller masked network, kind and user-agent at the time of reuse
+      rotatedAgoMs?: number; // milliseconds since the token was first rotated, when known
     }
   | {
       kind: "newDeviceSignin";

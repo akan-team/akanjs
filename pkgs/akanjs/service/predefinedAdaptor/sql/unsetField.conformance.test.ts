@@ -26,6 +26,7 @@ class UnsetInput extends via((f) => ({
   prints: f(Int, { default: 0 }),
   note: f(String).optional(),
   tags: f([String]),
+  street: f(String, { validate: (street) => String(street).length > 0 }),
 })) {}
 class UnsetObject extends via(UnsetInput, () => ({})) {}
 class UnsetLight extends via(UnsetObject, ["heading"] as const, () => ({})) {}
@@ -73,10 +74,10 @@ const describeDriver = (kind: SqlDriverKind) => {
     let driver: SqlDriver;
     let store: SqlDocumentStore;
     let next = 0;
-    let beforeSave: ((this: DocumentRecord) => void) | null = null;
+    let beforeSave: ((this: DocumentRecord) => void | Promise<void>) | null = null;
     const schema = new DocumentSchema();
-    schema.pre("save", function (this: DocumentRecord) {
-      beforeSave?.call(this);
+    schema.pre("save", async function (this: DocumentRecord) {
+      await beforeSave?.call(this);
     });
 
     beforeAll(async () => {
@@ -108,17 +109,26 @@ const describeDriver = (kind: SqlDriverKind) => {
     test("another field's save writes no value for a required one the row lacks, and the document still reads", async () => {
       const id = await insert({ title: "kept", prints: 1, tags: [] });
       const saved = await (await read(id)).set({ prints: 2 }).save();
-      expect(await stored(id)).toEqual({ title: "kept", prints: 2, tags: [], note: null, grade: null });
+      expect(await stored(id)).toEqual({ title: "kept", prints: 2, tags: [], note: null });
       expect(saved).toMatchObject({ heading: "", priority: 0, prints: 2 });
       await saved.set({ prints: 3 }).save();
-      expect(await stored(id)).toEqual({ title: "kept", prints: 3, tags: [], note: null, grade: null });
+      expect(await stored(id)).toEqual({ title: "kept", prints: 3, tags: [], note: null });
     });
 
-    test("a document whose row lacks a required enum is saved a second time", async () => {
+    test("a stand-in the field itself refuses is stored by nobody, and the document reads and saves on", async () => {
+      const refused = { grade: "", street: "" };
       const id = await insert({ title: "kept", tags: [] });
-      const saved = await (await read(id)).set({ prints: 2 }).save();
-      await saved.set({ prints: 3 }).save();
-      expect(await stored(id)).toMatchObject({ prints: 3, grade: null });
+      const whole = { heading: "h", priority: 1, isHidden: true, dueAt: dayjs(5), owner: "u1" };
+      const saved = (await store.update(id, { ...whole, ...refused })) as unknown as Saved;
+      beforeSave = function () {
+        this.street = String(this.street).trim();
+      };
+      const again = await saved.set({ ...refused, prints: 3 }).save();
+      beforeSave = null;
+      for (const doc of [saved, again, await again.set({ prints: 4 }).save()]) expect(doc).toMatchObject(refused);
+      expect(await stored(id)).toMatchObject({ title: "kept", heading: "h", prints: 4 });
+      for (const field of Object.keys(refused)) expect(await stored(id)).not.toHaveProperty(field);
+      expect(DocumentQueryEvaluator.rowViewOf(again).doc).toMatchObject({ grade: null, street: null });
     });
 
     test("a null a required field was stored as stays null", async () => {
@@ -185,6 +195,30 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect((await doc.refresh()).isHidden).toBe(true);
     });
 
+    test("the document a save returns writes nothing again that was stored by then", async () => {
+      const filled = await insert({ title: "kept", tags: [] });
+      beforeSave = function () {
+        this.heading ||= "from the hook";
+      };
+      const first = await (await read(filled)).set({ prints: 1 }).save();
+      beforeSave = null;
+      await store.update(filled, { heading: "from another" });
+      await first.set({ prints: 2 }).save();
+      expect(await stored(filled)).toMatchObject({ heading: "from another", prints: 2 });
+
+      const overtaken = await insert({ title: "kept", tags: [] });
+      beforeSave = async () => {
+        beforeSave = null;
+        await store.update(overtaken, { priority: 7, isHidden: false });
+      };
+      const second = await (await read(overtaken)).set({ prints: 1 }).save();
+      expect(second).toMatchObject({ priority: 7, isHidden: false });
+      await store.update(overtaken, { priority: 9, isHidden: true });
+      await second.set({ prints: 2 }).save();
+      expect(await stored(overtaken)).toMatchObject({ priority: 9, isHidden: true, prints: 2 });
+      expect(await stored(overtaken)).not.toHaveProperty("heading");
+    });
+
     test("a projected document leaves unset what it read as unset, and writes what it is assigned", async () => {
       const id = await insert({ title: "kept", tags: [] });
       const pick = async () =>
@@ -200,7 +234,16 @@ const describeDriver = (kind: SqlDriverKind) => {
     });
 
     test("a document with unset fields looks, copies and travels as one that holds those values", async () => {
-      const row = { title: "kept", dueAt: 5, owner: "b".repeat(24), grade: "high", prints: 1, note: null, tags: ["a"] };
+      const row = {
+        title: "kept",
+        dueAt: 5,
+        owner: "b".repeat(24),
+        grade: "high",
+        prints: 1,
+        note: null,
+        tags: ["a"],
+        street: "s",
+      };
       const [unset, whole] = [await read(await insert(row)), await read(await insert({ ...row, ...cleared }))];
       const { id: _unsetId, ...copied } = { ...unset };
       const { id: _wholeId, ...expected } = { ...whole };

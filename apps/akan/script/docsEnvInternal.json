@@ -7,6 +7,7 @@
   "AKAN_COMMAND_TYPE": "set by the akan command that starts the server",
   "AKAN_DATABASE_MODES": "set from database.modes of akan.config.ts by the akan command and the image",
   "AKAN_DEV_AWAIT_ARTIFACT": "akan start alone: set for a server that boots beside its first build",
+  "AKAN_DEV_AWAIT_REPLAY": "akan start alone: set for a server that starts after a save's pages were built",
   "AKAN_DEV_CSR_ARMED": "akan start alone: set once a page asked for the CSR bundle",
   "AKAN_EXPOSE_RSC_MANIFEST": "for work on the framework: opens /__rsc/manifest on a built server",
   "AKAN_HOST_TOKEN": "set by a server for each app it hosts",

@@ -219,8 +219,8 @@ export default page()
       {
         lead: l.trans({ en: "Then read what it says of the uploads.", ko: "업로드 파일에 대한 줄도 보세요." }),
         body: l.trans({
-          en: "`uploads: 1204 of 1204 are here` is what you want. If not, it names what is missing. Once you have brought those files, `bun main.js ops uploads <manifest>` reads every one and compares it.",
-          ko: "`uploads: 1204 of 1204 are here`가 나와야 합니다. 아니면 빠진 파일을 알려 줍니다. 그 파일을 가져온 뒤 `bun main.js ops uploads <manifest>`를 실행하면 모두 읽어 비교합니다.",
+          en: "`uploads: 1204 of 1204 are here` is what you want. If not, it names what is missing. A restore compares sizes only. Once you have brought the files, `bun main.js ops uploads <manifest>` reads every one.",
+          ko: "`uploads: 1204 of 1204 are here`가 나와야 합니다. 아니면 빠진 파일을 알려 줍니다. 복원은 크기만 비교하니, 파일을 가져온 뒤 `bun main.js ops uploads <manifest>`로 모두 읽어 비교하세요.",
         }),
       },
       {
@@ -274,8 +274,8 @@ export default page()
       {
         lead: l.trans({ en: "`ops restore: …` is a refusal.", ko: "`ops restore: …`는 거절했다는 뜻입니다." }),
         body: l.trans({
-          en: "Every file is checked before the database is replaced, so the app keeps what it had. `EACCES` from the container means uid 1000 may not read the backup or the key: `sudo chown -R 1000 backup backup-key.txt`.",
-          ko: "데이터베이스를 바꾸기 전에 모든 파일을 확인하므로 앱의 데이터는 그대로입니다. 컨테이너에서 `EACCES`가 나오면 uid 1000이 백업이나 키를 읽지 못하는 것이니 `sudo chown -R 1000 backup backup-key.txt`를 실행하세요.",
+          en: "Every file is checked before the database is replaced, so the app keeps what it had. On a full disk the line says how much room it needs. `EACCES` from the container means uid 1000 may not read the backup or the key: `sudo chown -R 1000 backup backup-key.txt`.",
+          ko: "데이터베이스를 바꾸기 전에 모든 파일을 확인하므로 앱의 데이터는 그대로입니다. 디스크가 차면 얼마나 필요한지 그 줄에 나옵니다. 컨테이너에서 `EACCES`가 나오면 uid 1000이 백업이나 키를 읽지 못하는 것이니 `sudo chown -R 1000 backup backup-key.txt`를 실행하세요.",
         }),
       },
     ];

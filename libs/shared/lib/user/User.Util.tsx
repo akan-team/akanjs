@@ -45,6 +45,7 @@ interface PushNotificationSwitchProps {
 }
 
 export const PushNotificationSwitch = ({ className }: PushNotificationSwitchProps) => {
+  const { l } = usePage();
   const pushNotification = usePushNotification();
   const deviceToken = st.use.deviceToken();
   const pushRegistered = st.use.pushRegistered();
@@ -80,11 +81,7 @@ export const PushNotificationSwitch = ({ className }: PushNotificationSwitchProp
     .desc("Turn push notifications on or off for this device.")
     .arg("on", Boolean)
     .exec(toggle);
-  return (
-    <div className={className}>
-      <Switch checked={checked} onChange={toggle} />
-    </div>
-  );
+  return <Switch className={className} aria-label={l("user.pushNotifications")} checked={checked} onChange={toggle} />;
 };
 
 interface AdminFieldProps {
@@ -95,6 +92,7 @@ interface AdminFieldProps {
   onSave: (value: string, toAnotherPerson: boolean) => Promise<void>;
   isMove?: boolean;
   renderInput: (input: {
+    "aria-label": string;
     value: string;
     disabled: boolean;
     onChange: (value: string) => void;
@@ -121,6 +119,7 @@ const AdminField = ({ className, label, saved, isValid, onSave, isMove, renderIn
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <span className="w-24">{label}</span>
       {renderInput({
+        "aria-label": label,
         value: draft ?? saved ?? "",
         disabled: draft === null || isSaving,
         onChange: setDraft,
@@ -129,6 +128,7 @@ const AdminField = ({ className, label, saved, isValid, onSave, isMove, renderIn
       {draft === null ? (
         <button
           type="button"
+          aria-label={l("base.edit")}
           className={buttonRecipe({ variant: "default" })}
           onClick={() => {
             setDraft(saved ?? "");
@@ -139,11 +139,18 @@ const AdminField = ({ className, label, saved, isValid, onSave, isMove, renderIn
         </button>
       ) : (
         <>
-          <button type="button" className={buttonRecipe({ variant: "primary" })} disabled={!canSave} onClick={save}>
+          <button
+            type="button"
+            aria-label={l("base.save")}
+            className={buttonRecipe({ variant: "primary" })}
+            disabled={!canSave}
+            onClick={save}
+          >
             <AiOutlineSave />
           </button>
           <button
             type="button"
+            aria-label={l("base.cancel")}
             className={buttonRecipe({ variant: "outline" })}
             disabled={isSaving}
             onClick={() => {

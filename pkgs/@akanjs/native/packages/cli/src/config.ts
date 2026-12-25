@@ -106,7 +106,8 @@ export interface AkanNativeConfig {
     /** Lowest-precedence values. Only PUBLIC_ keys are passed to the app. */
     defaults?: Record<string, string>;
     /**
-     * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://10.0.2.2:8787" } }.
+     * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://127.0.0.1:8787" } } after
+     * `adb reverse tcp:8787 tcp:8787` (at `android.targetSdk: 37` the emulator's 10.0.2.2 needs a permission).
      * They win over every shared value; .env.<platform> and .env.<mode>.<platform> win over them.
      */
     platforms?: Partial<Record<Platform, Record<string, string>>>;
@@ -271,8 +272,8 @@ export interface AkanNativeConfig {
     minWebViewVersion?: number;
     /**
      * The Android version whose rules the app follows (targetSdkVersion). Default 36, what Google Play asks for. 37 is
-     * Android 17: a page then reaches a server on the local network only with the ACCESS_LOCAL_NETWORK permission, and
-     * the volume changes in the background only beside a foreground service. On an older Android nothing differs.
+     * Android 17: a page then reaches a server on the local network, the emulator's 10.0.2.2 included, only with the
+     * ACCESS_LOCAL_NETWORK permission. On an older Android nothing differs.
      */
     targetSdk?: 36 | 37;
     /**
