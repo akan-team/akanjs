@@ -44,7 +44,6 @@ type MigrationRunRow = Omit<MigrationRun, "params" | "summary" | "checkpoint" | 
 export class MigrationLedger {
   static readonly #columns: readonly (keyof MigrationRunRow)[] = MigrationTables.runTable.columns;
   readonly #connection: () => AkanSqlClient;
-  readonly changesOf = async (runId: string) => await MigrationChangeLog.count(this.#connection(), runId);
 
   constructor(connection: () => AkanSqlClient) {
     this.#connection = connection;
@@ -129,7 +128,10 @@ export class MigrationLedger {
 
   /** `isHeld` false when no run holds the lock, so one still `running` was cut off. */
   async state(runs: MigrationRun[], { isHeld = true }: { isHeld?: boolean } = {}): Promise<MigrationState> {
-    return await migrationStateOf(runs, { isHeld, changesOf: this.changesOf });
+    return await migrationStateOf(runs, {
+      isHeld,
+      changesOf: async (runId) => await MigrationChangeLog.count(this.#connection(), runId),
+    });
   }
 
   static #toRow(run: MigrationRun): Partial<MigrationRunRow> {

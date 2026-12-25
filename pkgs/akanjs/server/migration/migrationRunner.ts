@@ -213,7 +213,7 @@ export class MigrationRunner {
     const carried = new Set(this.#entries.map(({ id }) => id));
     return await UncarriedRuns.of(await this.#ledger.runsOf(), carried, {
       isHeld: (await this.#lock().heldFor()) > 0,
-      changesOf: this.#ledger.changesOf,
+      changesOf: async (runId) => await MigrationChangeLog.count(this.#database.getConnection(), runId),
     });
   }
 
