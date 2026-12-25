@@ -2,8 +2,7 @@
 "akanjs": patch
 ---
 
-A list argument takes at most 10,000 items. A request could carry hundreds of thousands of ids under the body limit, and
-each was parsed and handed to one query. A longer list is now refused before any item is parsed, with a 400 whose
+A list argument takes at most 10,000 items. A longer list is refused before any item is parsed, with a 400 whose
 `error` is `base.error.tooManyItems` and whose `data` holds the argument's `name` and `max`; an agent's call gets the
 same in words. Items of nested lists count together, the inner lists among them.
 

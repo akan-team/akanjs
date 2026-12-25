@@ -19,6 +19,6 @@ English on every page.
 `RecentTime` shows the visitor's time. It hydrates over the server's text, which is in the server's time zone, without an
 error, then shows its own, and "3 minutes ago" goes on counting. A `relative` function given by a server component still
 runs once, on the server, so that label stays as it was drawn. Every other date is still formatted in the zone of the
-machine that draws it: set `TZ` on the server where that has to be your visitors'.
+machine that draws it; `<Time>` draws one in the visitor's.
 
 API-compatible: `AkanRequestStore` gains the optional `dateLocale`, and `RecentTime` takes what it took.

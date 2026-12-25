@@ -35,10 +35,10 @@ export class NativeStage {
       ? new DesktopServerStage(app)
       : null;
     const server = NativeStage.carriedServer(targets, platform);
-    await stage?.install(arch, server.omit);
+    await stage?.install(arch, server.omit, server.migrate);
     await NativeStage.buildCsr(app, env, stage ? server.profile : undefined, publicEnv);
-    const { modules, env: serverEnv, restart, watchdog } = server;
-    return await stage?.prepare(env, { modules, env: serverEnv, restart, watchdog });
+    const { modules, env: serverEnv, restart, watchdog, migrate } = server;
+    return await stage?.prepare(env, { modules, env: serverEnv, restart, watchdog, migrate });
   }
   static async buildCsr(app: App, env: NativeEnv, envProfile?: string, publicEnv: PublicEnv | null = null) {
     if (publicEnv?.AKAN_PUBLIC_ENV !== undefined && publicEnv.AKAN_PUBLIC_ENV !== env)

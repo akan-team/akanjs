@@ -310,4 +310,28 @@ describe("SsoProvider", () => {
       expect(await SsoProvider.revokeApple("apple-refresh")).toBe(false);
     });
   });
+
+  describe("provider availability", () => {
+    afterEach(() => SsoProvider.configure(providers));
+
+    test("reports only providers with complete credentials as configured", () => {
+      SsoProvider.configure({
+        google: { clientID: "google-id", clientSecret: "" },
+        apple: { clientID: clientId, teamID: "TEAM", keyID: "KEY" },
+      });
+      expect(SsoProvider.isConfigured("google")).toBe(false);
+      expect(SsoProvider.isConfigured("apple")).toBe(false);
+      expect(SsoProvider.configuredTypes()).toEqual([]);
+      expect(() => SsoProvider.assertConfigured("google")).toThrow(/ssoNotConfigured/);
+      expect(() => SsoProvider.assertConfigured("apple")).toThrow(/ssoNotConfigured/);
+
+      SsoProvider.configure({
+        google: { clientID: "google-id", clientSecret: "google-secret" },
+        apple: { clientID: clientId, teamID: "TEAM", keyID: "KEY", privateKey: "pem" },
+      });
+      expect(SsoProvider.isConfigured("google")).toBe(true);
+      expect(SsoProvider.isConfigured("apple")).toBe(true);
+      expect(SsoProvider.configuredTypes()).toEqual(["google", "apple"]);
+    });
+  });
 });

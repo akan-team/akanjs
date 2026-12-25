@@ -133,6 +133,9 @@ export interface AkanNativeDesktopServerConfig {
         intervalMs?: number;
         failures?: number;
     };
+    migrate?: boolean | {
+        from: string;
+    };
 }
 
 export interface AkanNativeDmgConfig {

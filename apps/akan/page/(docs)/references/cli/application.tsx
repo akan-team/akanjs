@@ -930,8 +930,8 @@ akan script myapp seed.ts`,
         signature:
           "akan migrate <app> [action] [target] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <name>] [--json <boolean>]",
         desc: l.trans({
-          en: "Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
-          ko: "앱을 sync한 뒤 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. `list`, `indexes`, `prune-indexes`는 데이터베이스만 열고, 나머지는 포트와 스케줄 없이 서버를 띄웁니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
+          en: "Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `check`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
+          ko: "앱을 sync한 뒤 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. `list`, `check`, `indexes`, `prune-indexes`는 데이터베이스만 열고, 나머지는 포트와 스케줄 없이 서버를 띄웁니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
         }),
         args: [
           {
@@ -939,10 +939,10 @@ akan script myapp seed.ts`,
             type: "String",
             required: "no",
             defaultValue: "list",
-            enumOrFlag: "list | plan | apply | verify | rollback | indexes | prune-indexes",
+            enumOrFlag: "list | plan | apply | verify | rollback | check | indexes | prune-indexes",
             desc: l.trans({
-              en: "What to do; `plan`, `apply`, `verify` and `rollback` take a target. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.",
-              ko: "할 일입니다. `plan`, `apply`, `verify`, `rollback`은 대상을 받습니다. `indexes`는 이전 릴리스가 만들었지만 이번 릴리스가 더는 선언하지 않아 부팅이 남겨 둔 인덱스를 보여 주고, `prune-indexes`는 그 인덱스를 삭제합니다.",
+              en: "What to do; `plan`, `apply`, `verify` and `rollback` take a target. `check` counts the rows with no value in a required field. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.",
+              ko: "할 일입니다. `plan`, `apply`, `verify`, `rollback`은 대상을 받습니다. `check`는 필수 필드에 값이 없는 행을 셉니다. `indexes`는 이전 릴리스가 만들었지만 이번 릴리스가 더는 선언하지 않아 부팅이 남겨 둔 인덱스를 보여 주고, `prune-indexes`는 그 인덱스를 삭제합니다.",
             }),
           },
           {
@@ -1034,6 +1034,7 @@ akan script myapp seed.ts`,
 akan migrate myapp plan 202610211000_orderToppings
 akan migrate myapp apply 202610211000_orderToppings --expect <planHash>
 akan migrate myapp rollback 202610211000_orderToppings
+akan migrate myapp check
 akan migrate myapp indexes
 akan migrate myapp prune-indexes
 kubectl exec -n myapp-main deploy/app-deployment -c app -- \\

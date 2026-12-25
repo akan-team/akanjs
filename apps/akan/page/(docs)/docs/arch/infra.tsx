@@ -913,17 +913,19 @@ volumes:
                   en: (
                     <span>
                       <strong>Postgres may go away and come back.</strong> While it refuses connections, calls that need
-                      it answer 503 <code>databaseUnreachable</code> with <code>Retry-After</code> at once, and the
-                      server finds it again by itself. A write whose connection ended before the answer is{" "}
-                      <code>databaseUnanswered</code>: it may be stored, so look before you send it again.
+                      it answer 503 <code>databaseUnreachable</code> with <code>Retry-After</code> at once, and so does
+                      a page that fails on such a call. The server reconnects by itself. A write whose connection ended
+                      before the answer is <code>databaseUnanswered</code>: it may be stored, so look before you send it
+                      again.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>Postgres는 끊겼다가 돌아올 수 있습니다.</strong> 연결을 거절하는 동안 DB가 필요한 호출은
-                      곧바로 <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로 답하고, 서버가
-                      스스로 다시 연결합니다. 답이 오기 전에 연결이 끊긴 쓰기는 <code>databaseUnanswered</code>입니다.
-                      이미 저장되었을 수 있으니 다시 보내기 전에 확인합니다.
+                      곧바로 <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로 답합니다. 그 호출
+                      없이는 그릴 수 없는 페이지도 같은 503으로 답합니다. 서버는 스스로 다시 연결합니다. 답이 오기 전에
+                      연결이 끊긴 쓰기는 <code>databaseUnanswered</code>입니다. 이미 저장되었을 수 있으니 다시 보내기
+                      전에 확인합니다.
                     </span>
                   ),
                 })}

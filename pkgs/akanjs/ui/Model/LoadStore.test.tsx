@@ -91,7 +91,7 @@ describe("Model.LoadInit", () => {
     await unmount();
   });
 
-  test("loads no further rows on a touch screen", async () => {
+  test("watches for no scroll that would load further rows on a touch screen", async () => {
     const { matchMedia } = window;
     const { IntersectionObserver } = globalThis;
     window.matchMedia = ((query: string) => ({
@@ -99,15 +99,10 @@ describe("Model.LoadInit", () => {
       addEventListener: () => {},
       removeEventListener: () => {},
     })) as unknown as typeof window.matchMedia;
+    let watched = 0;
     globalThis.IntersectionObserver = class {
-      readonly #onChange: IntersectionObserverCallback;
-      constructor(onChange: IntersectionObserverCallback) {
-        this.#onChange = onChange;
-      }
-      observe(target: Element) {
-        setTimeout(() => {
-          this.#onChange([{ isIntersecting: true, target } as IntersectionObserverEntry], this as never);
-        }, 0);
+      observe() {
+        watched += 1;
       }
       disconnect() {}
       unobserve() {}
@@ -115,7 +110,7 @@ describe("Model.LoadInit", () => {
     try {
       makeStore();
       const { unmount } = await mountLoadInit();
-      await waitFor(() => calls.loadInitItemList.mock.calls.length > 0);
+      expect(watched).toBe(0);
       expect(calls.loadInitItemList).not.toHaveBeenCalled();
       await unmount();
     } finally {

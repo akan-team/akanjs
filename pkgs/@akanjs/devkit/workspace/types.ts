@@ -14,6 +14,7 @@ export interface PackageJson {
   overrides?: Record<string, string>;
   resolutions?: Record<string, string>;
   engines?: Record<string, string>;
+  bin?: string | Record<string, string>;
   exports?: Record<string, string | Record<string, string>>;
   bun?: {
     platform?: "node" | "browser" | "bun";

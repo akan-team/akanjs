@@ -23,11 +23,11 @@ describe("AgentDocBudget", () => {
     ]);
   });
 
-  test("the rewrite lowers, adds and drops by itself, and raises only a doc it is told to", () => {
-    const record = { "a.md": 1000, "b.md": 1000, "c.md": 1000, "gone.md": 10 };
-    const sizes = { "a.md": 1100, "b.md": 900, "c.md": 1010, "new.md": 7 };
+  test("the rewrite lowers past the slack, adds and drops by itself, and raises only a doc it is told to", () => {
+    const record = { "a.md": 1000, "b.md": 1000, "c.md": 1000, "d.md": 1000, "gone.md": 10 };
+    const sizes = { "a.md": 1100, "b.md": 900, "c.md": 1010, "d.md": 980, "new.md": 7 };
     expect(AgentDocBudget.next(record, sizes)).toEqual({
-      next: { "a.md": 1000, "b.md": 900, "c.md": 1000, "new.md": 7 },
+      next: { "a.md": 1000, "b.md": 900, "c.md": 1000, "d.md": 1000, "new.md": 7 },
       grown: ["a.md"],
     });
     expect(AgentDocBudget.next(record, sizes, ["a.md"]).next["a.md"]).toBe(1100);

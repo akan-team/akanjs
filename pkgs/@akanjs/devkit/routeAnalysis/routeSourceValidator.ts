@@ -33,6 +33,18 @@ const chainRoots = new Set(["page", "layout", "rootLayout"]);
 // Import dynamically: it pulls in `typescript` (+65MB resident). `Bun.Transpiler.scan()` reports only export names,
 // too little for these checks.
 export class RouteSourceValidator {
+  /** The convention the file breaks comes back as `refusal`, for a caller that goes on to the next file. */
+  static tryRouteSourceExports(
+    ...file: Parameters<typeof RouteSourceValidator.validateRouteSourceExports>
+  ): { info: RouteSourceInfo } | { refusal: string } {
+    try {
+      return { info: RouteSourceValidator.validateRouteSourceExports(...file) };
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("[route-convention]")) return { refusal: error.message };
+      throw error;
+    }
+  }
+
   static validateRouteSourceExports(
     source: string,
     filePath: string,
@@ -92,7 +104,7 @@ export class RouteSourceValidator {
     const chain = RouteSourceValidator.#readChain(sourceFile, filePath);
     if (!chain)
       throw new Error(
-        `[route-convention] ${filePath} has no route chain as its default export; write \`export default ${kind === "layout" ? "layout()" : "page()"}…\` — see the "Migrating page/" recipe`,
+        `[route-convention] ${filePath} has no route chain as its default export; write \`export default ${kind === "layout" ? "layout()" : "page()"}…\` — see "Migrating page/" in \`akan guideline show workspaceRecipes\``,
       );
     const named = [...exported].filter((name) => name !== "default");
     if (named.length)

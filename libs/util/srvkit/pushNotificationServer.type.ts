@@ -1,7 +1,11 @@
+export type PushSenderKind = "user" | "agent" | "system";
+
 export interface PushNotificationSender {
+  id?: string;
   name: string;
-  // An absolute URL: Google and the browser fetch it from outside the app.
+  // An absolute URL, or a path of the app: Google and the browser fetch it from outside.
   avatarUrl?: string;
+  kind?: PushSenderKind;
 }
 
 export interface PushNotificationMessage {
@@ -10,12 +14,17 @@ export interface PushNotificationMessage {
   subtitle?: string;
   body: string;
   imageUrl?: string;
+  // A path opens in the phone app, and in a browser on the host it subscribed on.
   url?: string;
+  // The whole address a browser opens, where the site it subscribed on is not the one the news is from.
+  webUrl?: string;
   // Collapse key. Web notifications with the same tag replace each other; APNs/FCM collapse on the same value.
   tag?: string;
   badge?: number;
   // Past this a phone that was off or out of reach is told nothing; unset, Apple and Google keep it for weeks.
   expireAt?: Date;
+  // Group or channel name for communication notifications; unset in 1:1 talks.
+  conversationTitle?: string;
   // Who a message is from: the name stands in for an unset `subtitle`, the picture for the app's icon on the web.
   sender?: PushNotificationSender;
   data?: Record<string, string>;
@@ -31,18 +40,4 @@ export interface PushSendResult {
   failureCount: number;
   // Tokens APNs or FCM reported as gone. The caller drops them so a device that was reinstalled is not retried forever.
   invalidTokens: string[];
-}
-
-export interface MessageOptions {
-  android: {
-    ttl?: number;
-    notification: {
-      sound: "default";
-      defaultVibrateTimings: true;
-      defaultSound: true;
-      defaultLightSettings: true;
-      imageUrl?: string;
-      tag?: string;
-    };
-  };
 }

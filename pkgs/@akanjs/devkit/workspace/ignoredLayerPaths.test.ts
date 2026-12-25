@@ -111,6 +111,23 @@ describe("IgnoredLayerPaths", () => {
     ]);
   });
 
+  test("reports a record git ignores with one line that brings back every app's, and no manifest sync writes", async () => {
+    const { root, appRoot } = await appOf({ git: true });
+    await writeText(path.join(root, ".gitignore"), "**/akan.*.json\n");
+    for (const file of ["akan.app.json", "akan.baseline.json"]) await writeText(path.join(appRoot, file), "{}\n");
+    const [found, ...others] = await IgnoredLayerPaths.of(root, appRoot);
+    expect(others).toEqual([]);
+    expect(found && IgnoredLayerPaths.hintOf(found)).toBe(
+      "apps/demo/akan.baseline.json is ignored by git (the pattern **/akan.*.json in .gitignore, line 1), so it is never committed and is missing from every other checkout; add !akan.baseline.json as a line of its own at the end of .gitignore, and commit both",
+    );
+
+    await writeText(path.join(root, ".gitignore"), "**/akan.*.json\n!akan.baseline.json\n");
+    expect(await pathsOf(root, appRoot)).toEqual([]);
+    await writeText(path.join(root, ".gitignore"), "**/akan.*.json\n");
+    expect(Bun.spawnSync(["git", "add", "-f", "apps/demo/akan.baseline.json"], { cwd: root }).exitCode).toBe(0);
+    expect(await pathsOf(root, appRoot)).toEqual([]);
+  });
+
   test("reports nothing outside a git repository", async () => {
     const { root, appRoot } = await appOf({ git: false });
     expect(await IgnoredLayerPaths.of(root, appRoot)).toEqual([]);

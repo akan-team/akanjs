@@ -24,7 +24,7 @@ export const ChatHeader = ({ title, running, context, controls, onClear, onClose
       {running ? <span className="size-2 animate-pulse rounded-full bg-primary" data-slot="agent-running" /> : null}
       {context.used ? (
         <span
-          className="shrink-0 text-[10px] whitespace-nowrap text-foreground/40"
+          className="shrink-0 text-[10px] whitespace-nowrap text-foreground/60"
           title={context.compactAt ? l("base.agentCompactsAt", { limit: tokenCount(context.compactAt) }) : undefined}
         >
           {context.compactAt
@@ -37,7 +37,7 @@ export const ChatHeader = ({ title, running, context, controls, onClear, onClose
         {onClear ? (
           <button
             aria-label={l("base.agentClear")}
-            className="text-foreground/50 hover:text-foreground"
+            className="text-foreground/60 hover:text-foreground"
             onClick={onClear}
             type="button"
           >
@@ -47,7 +47,7 @@ export const ChatHeader = ({ title, running, context, controls, onClear, onClose
         {onClose ? (
           <button
             aria-label={l("base.cancel")}
-            className="text-foreground/50 hover:text-foreground"
+            className="text-foreground/60 hover:text-foreground"
             onClick={onClose}
             type="button"
           >

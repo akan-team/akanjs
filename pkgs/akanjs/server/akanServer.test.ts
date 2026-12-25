@@ -10,6 +10,7 @@ import { Logger } from "akanjs/common";
 import type { DatabaseConfig, SolidConfig } from "akanjs/service";
 import { DatabaseSignal } from "../signal/signalRegistry";
 import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import type { AkanServer } from "./akanServer";
 
 type AkanServerStart = AkanServer["start"];
@@ -920,18 +921,11 @@ describe("AkanServer module exclusion", () => {
   });
 });
 
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
-
 const listeningServer = async () => {
   const { AkanServer, createLib } = await loadRuntime();
   const { DiLifecycle } = await import("./di/diLifecycle");
   const tmp = await mkdtemp(join(tmpdir(), "akan-sl-"));
-  const port = freePort();
+  const port = TestPort.next();
   const runtimeDir = join(tmp, "runtime");
   const vars = { PORT: String(port), AKAN_RUNTIME_DIR: runtimeDir };
   const previous = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
@@ -1114,6 +1108,10 @@ describe("ops migrate beside the server that serves", () => {
       inits: 0,
       status: "stopped",
     });
+  });
+
+  test("check opens the database alone as well", async () => {
+    expect(await ranOn(["check"])).toMatchObject({ result: { ok: true, fields: [] }, inits: 0, status: "stopped" });
   });
 
   test("indexes and prune-indexes open the model stores as well, and still no service", async () => {

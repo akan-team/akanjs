@@ -342,8 +342,8 @@ export const General = ({ className }: GeneralProps) => {
               className="w-full"
               title="apps/koyo/lib/inventory/inventory.document.ts"
               code={`
-import { dayjs } from "akanjs/base"; // [!code ++]
-import { by, from, into } from "akanjs/document"; // [!code collapse:3]
+import { dayjs } from "akanjs/base"; // [!code ++:2]
+import { by, from, into, type SchemaOf } from "akanjs/document";
 
 import * as cnst from "../cnst";
 import { Err } from "../dict"; // [!code ++]
@@ -386,7 +386,10 @@ export class Inventory extends by(cnst.Inventory) {
 }
 
 export class InventoryModel extends into(Inventory, InventoryFilter, cnst.inventory, () => ({})) {
-  async generateTodaysInventory() { // [!code ++:6]
+  static override _onSchema(schema: SchemaOf<InventoryModel, Inventory>) { // [!code ++:9]
+    schema.index({ at: 1 }, { unique: true, where: { removedAt: null } });
+  }
+  async generateTodaysInventory() {
     const today = dayjs().set("hour", 0).set("minute", 0).set("second", 0).set("millisecond", 0);
     const latestInventory = await this.findAny({ sort: "latestAt" });
     if (latestInventory?.at.isSame(today)) return latestInventory;
@@ -429,8 +432,8 @@ export class InventoryModel extends into(Inventory, InventoryFilter, cnst.invent
                 </div>
                 <div className="text-sm text-foreground/70">
                   {l.trans({
-                    en: `Automatically creates a new inventory record for today if one doesn't exist. Returns existing inventory if already created - ensuring one record per day.`,
-                    ko: `오늘의 재고 기록이 없으면 자동으로 새로 생성합니다. 이미 생성되어 있으면 기존 재고를 반환합니다 - 하루에 하나의 기록만 보장합니다.`,
+                    en: `Automatically creates a new inventory record for today if one doesn't exist. Returns existing inventory if already created - the unique index on 'at' keeps it to one record per day.`,
+                    ko: `오늘의 재고 기록이 없으면 자동으로 새로 생성합니다. 이미 생성되어 있으면 기존 재고를 반환합니다 - 'at'의 unique 인덱스가 하루에 하나의 기록만 남깁니다.`,
                   })}
                 </div>
               </div>
@@ -456,11 +459,11 @@ export class InventoryService extends serve(db.inventory, ({ use, service }) => 
   }
   async refillTodaysInventory() {
     const inventory = await this.getTodaysInventory();
-    return await inventory.refill().save();
+    return await inventory.refill().save({ refuseOverwrite: true });
   }
   async useStocks(usages: { type: cnst.StockType["value"]; quantity: number }[]) {
     const inventory = await this.getTodaysInventory();
-    return await inventory.useStocks(usages).save();
+    return await inventory.useStocks(usages).save({ refuseOverwrite: true });
   }
 }`}
             />
@@ -507,19 +510,19 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ plug, servi
   }
   async processIcecreamOrder(icecreamOrderId: string) { // [!code collapse:23]
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.process().save();
+    return await icecreamOrder.process().save({ refuseOverwrite: true });
   }
   async serveIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.serve().save();
+    return await icecreamOrder.serve().save({ refuseOverwrite: true });
   }
   async finishIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.finish().save();
+    return await icecreamOrder.finish().save({ refuseOverwrite: true });
   }
   async cancelIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.cancel().save();
+    return await icecreamOrder.cancel().save({ refuseOverwrite: true });
   }
   async warnIcecreamMeltingAll() {
     const servedIcecreamOrders = await this.icecreamOrderModel.listByStatuses(["served"]);
