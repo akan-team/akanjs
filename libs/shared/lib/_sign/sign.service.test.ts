@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { type NativeSsoResult, setMemberPolicy, type SignupCandidate } from "@libs/shared/srvkit";
 import { createOpaqueToken } from "@libs/util/srvkit";
 import * as base from "akanjs/base";
+import { Err } from "akanjs/common";
 import { OAuthPkce } from "akanjs/server";
 import { until } from "akanjs/test";
 
@@ -355,6 +356,57 @@ describe("SignService password reset mail nobody confirmed", () => {
     await until(() => kept.length === 2);
     expect(kept).toEqual(["may ask again", String(mailed[0])]);
     expect(mailed).toHaveLength(1);
+  });
+});
+
+describe("SignService phone sign with a text nobody confirmed", () => {
+  const phone = "010-1234-5678";
+  const serviceTexting = (knownUserId: string | null, failure: string) => {
+    const userModel = new UserModel();
+    const codes: string[][] = [];
+    Object.defineProperty(userModel, "findIdByPhone", { value: async () => knownUserId });
+    Object.defineProperty(userModel, "getUser", { value: async (id: string) => ({ ...user, id }) });
+    Object.defineProperty(userModel, "setPhoneInPrepareUser", { value: async () => true });
+    const userService = new UserService();
+    Object.defineProperty(userService, "openSignup", {
+      value: async () => ({ userId: "draft", signupToken: "signup-token" }),
+    });
+    const service = signServiceOf(userModel, userService);
+    Object.defineProperty(service, "settingService", {
+      value: { getActiveSetting: async () => ({ resignupDays: 0 }) },
+    });
+    Object.defineProperty(service, "masterPhones", { value: [] });
+    Object.defineProperty(service, "challenge", { value: { takeSendSlot: async () => true } });
+    Object.defineProperty(service, "codes", {
+      value: { registerPhoneCode: async (...code: string[]) => void codes.push(code) },
+    });
+    Object.defineProperty(service, "transaction", { value: async (run: () => Promise<unknown>) => await run() });
+    Object.defineProperty(service, "purpleApi", {
+      value: {
+        sendPhoneCode: async () => {
+          throw new Err(failure, undefined, { statusCode: 500 });
+        },
+      },
+    });
+    return { service, codes };
+  };
+
+  test("hands a new number its sign-up, and sends a known one on to its code, which a late text brings", async () => {
+    const signup = serviceTexting(null, "util.error.textUnanswered");
+    expect(await signup.service.startPhoneSign(phone, "sign")).toMatchObject({ signupToken: "signup-token" });
+    expect(signup.codes.map(([userId]) => userId)).toEqual(["draft"]);
+    const signin = serviceTexting(user.id, "util.error.textUnanswered");
+    expect(await signin.service.startPhoneSign(phone, "sign")).toBeNull();
+    expect(signin.codes.map(([userId]) => userId)).toEqual([user.id]);
+  });
+
+  test("says so when no text went, and when a code is asked for again beside its field", async () => {
+    for (const knownUserId of [null, user.id])
+      await expect(
+        serviceTexting(knownUserId, "util.error.textNotSent").service.startPhoneSign(phone, "sign"),
+      ).rejects.toThrow("util.error.textNotSent");
+    const { service } = serviceTexting(user.id, "util.error.textUnanswered");
+    await expect(service.requestPhoneCodeForSignin(phone, "sign")).rejects.toThrow("util.error.textUnanswered");
   });
 });
 

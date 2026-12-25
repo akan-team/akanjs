@@ -11,7 +11,7 @@ import {
 import { loadPushDeviceId } from "@libs/util/webkit";
 import { type Dayjs, dayjs } from "akanjs/base";
 import { router, setAuth } from "akanjs/client";
-import { formatPhone, isEmail, isPhoneNumber } from "akanjs/common";
+import { formatPhone, hasErrKey, isEmail, isPhoneNumber } from "akanjs/common";
 import { store } from "akanjs/store";
 
 import * as cnst from "../cnst";
@@ -286,8 +286,16 @@ export class UserStore extends store(sig.user, () => ({
     if (dayjs().diff(this.get().phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec || !isPhoneNumber(phone))
       return;
     this.set({ phoneCode: "", phoneCodeAt: dayjs() });
-    await fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken());
-    if (redirect) router.push(withRedirectQuery(redirect, { userId, phone, hash }));
+    const goOn = () => {
+      if (redirect) router.push(withRedirectQuery(redirect, { userId, phone, hash }));
+    };
+    try {
+      await fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken());
+    } catch (error) {
+      if (hasErrKey(error, ["util.error.textUnanswered"])) goOn();
+      throw error;
+    }
+    goOn();
   }
   async verifyPhoneInPrepareUser(userId: string, { redirect }: { redirect?: string } = {}) {
     const { phone, phoneCode } = this.pick("phone", "phoneCode");
