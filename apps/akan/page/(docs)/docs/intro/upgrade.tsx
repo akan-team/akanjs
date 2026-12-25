@@ -489,6 +489,13 @@ export default page()
           ko: "메서드 안에서 에러를 잡습니다. `catch (error) { this.logger.warn(…); return null; }`",
         }),
       },
+      {
+        name: '"prompt-with-rationale"',
+        desc: l.trans({
+          en: "A new value of the camera's permission: a type of your own or a `switch` over every value gains it.",
+          ko: "카메라 권한에 새로 생긴 값입니다. 직접 만든 타입이나 모든 값을 다루는 `switch`에 추가합니다.",
+        }),
+      },
     ];
 
     const verifyRows = [
