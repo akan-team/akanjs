@@ -184,8 +184,8 @@ async function harness(options: HarnessOptions = {}) {
 }
 
 /** A carried server the test moves through its states (the plugin host's ctx.server). */
-const fakeServer = () => {
-  const { status, settle, setState } = createServerStatus();
+const fakeServer = (options?: Parameters<typeof createServerStatus>[0]) => {
+  const { status, settle, setState } = createServerStatus(options);
   const up = () => {
     settle(true);
     setState("up");
@@ -486,6 +486,96 @@ describe("desktop updates: the trial of a release that carries a server", () => 
     });
     await until(() => state().trial === undefined);
     expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+  });
+});
+
+describe("desktop updates: a release whose server migrated the database", () => {
+  interface Recorded {
+    session: string;
+    app: string;
+  }
+  /** The status of a server that migrates; what it takes back is noted with the app that stood in place then. */
+  const migratingServer = (app: () => string, { refuses = 0 } = {}) => {
+    const { status, ...server } = fakeServer();
+    const taken: Recorded[] = [];
+    const takeBack = async (session: string | undefined) => {
+      taken.push({ session: session ?? "", app: markerOf(app()) });
+      if (taken.length <= refuses) throw new Error("the database is still open in another process");
+      return true;
+    };
+    return { ...server, taken, status: Object.assign(Object.create(status) as DesktopServerStatus, { takeBack }) };
+  };
+
+  test("a rollback puts its data back before the older app is in place", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed);
+    const { state, quits, app } = await harness({
+      server: server.status,
+      readyTimeout: 5000,
+      serverBootAllowance: 5000,
+      state: (app) => {
+        installed = app;
+        return onTrial(app);
+      },
+    });
+    expect(state()).toMatchObject({ trial: { session: server.status.session } });
+    server.setState("gaveUp");
+    await until(() => quits.length > 0);
+    expect(server.taken).toEqual([{ session: server.status.session, app: "installed" }]);
+    expect(markerOf(app)).toBe("previous");
+  });
+
+  test("a trial that was cut off is taken back by the run after it, for the run that migrated", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed);
+    const { app } = await harness({
+      server: server.status,
+      state: (app) => {
+        installed = app;
+        return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1, pid: 1, session: "the run before" } };
+      },
+    });
+    await until(() => markerOf(app) === "previous");
+    expect(server.taken).toEqual([{ session: "the run before", app: "installed" }]);
+  });
+
+  test("a rollback cut short, or refused by a database still open, is made again at the next start", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed, { refuses: 1 });
+    const { state, app, root } = await harness({
+      server: server.status,
+      state: (app) => {
+        installed = app;
+        return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1, pid: 1, session: "the run before" } };
+      },
+    });
+    await until(() => state().trial === undefined);
+    expect(markerOf(app)).toBe("installed");
+    expect(state()).toMatchObject({ rollback: { attempts: 1, session: "the run before" } });
+
+    const next = migratingServer(() => installed);
+    await harness({ server: next.status, root });
+    expect(next.taken).toEqual([{ session: "the run before", app: "installed" }]);
+    expect(markerOf(app)).toBe("previous");
+  });
+
+  test("an app left without its server by a rollback that failed is started again", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed, { refuses: 1 });
+    const { relaunches, quits, app } = await harness({
+      server: server.status,
+      readyTimeout: 5000,
+      serverBootAllowance: 5000,
+      state: (app) => {
+        installed = app;
+        return onTrial(app);
+      },
+    });
+    server.setState("gaveUp");
+    server.setState("stopped");
+    await until(() => quits.length > 0);
+    expect(relaunches).toEqual([{ exe: join(app, EXE), moves: [] }]);
+    expect(markerOf(app)).toBe("installed");
   });
 });
 

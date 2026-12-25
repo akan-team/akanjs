@@ -437,7 +437,7 @@ const config: AppConfig = {
 
 - android.files (Record<string, string>): Files copied into the app, keyed res/<type>/<file> or assets/<path>; the value is app-relative.
 
-- desktop.server (boolean | { omit?, profile?, modules?, env?, restart?, watchdog? }, default false): Carries the app's server on loopback, the only backend its pages call; switching takes a reinstall. The object form carries it with some changes, the keys below.
+- desktop.server (boolean | { omit?, profile?, modules?, env?, restart?, watchdog?, migrate? }, default false): Carries the app's server on loopback, the only backend its pages call; switching takes a reinstall. The object form carries it with some changes, the keys below.
 
 - desktop.server.omit (string[]): Packages only the image needs, left out with what only they pull in; the server's own bundle must not import them.
 
@@ -450,6 +450,8 @@ const config: AppConfig = {
 - desktop.server.restart ("forever" | number, default 5): Crashes in a row before the app gives up on its server; "forever" for a screen nobody attends.
 
 - desktop.server.watchdog (boolean | { intervalMs?, failures? }, default false): Asks the server's health route every intervalMs (10000) and restarts it after failures (3) missed answers.
+
+- desktop.server.migrate (boolean | { from: string }, default false): Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id. Without it none runs there.
 
 - desktop.recovery ("errorPage" | "reload", default "errorPage"): "reload" reloads a crashed page every time, relaunches the app and opens no dialog, share sheet, download or link for a page; "errorPage" shows an error page.
 

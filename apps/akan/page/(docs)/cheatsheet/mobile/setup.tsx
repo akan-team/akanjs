@@ -966,6 +966,20 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>Stored data is migrated only if you ask for it.</strong> No migration reaches a user's computer
+            until <code>desktop.server.migrate</code> is on, and new code must read every older shape until then.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>저장된 데이터는 켜야만 마이그레이션됩니다.</strong> <code>desktop.server.migrate</code>를 켜기
+            전에는 사용자의 컴퓨터에서 마이그레이션이 돌지 않으므로, 새 코드가 이전 모양을 모두 읽어야 합니다.
+          </>
+        ),
+      }),
     ];
 
     const updateNotes = [

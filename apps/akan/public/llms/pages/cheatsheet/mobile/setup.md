@@ -502,6 +502,8 @@ const config: AppConfig = {
 
 **Switching takes a reinstall.** An installed app refuses an update that adds or drops the server, and the reinstall moves no data.
 
+**Stored data is migrated only if you ask for it.** No migration reaches a user's computer until `desktop.server.migrate` is on, and new code must read every older shape until then.
+
 Executables and files
 
 A desktop app gets none of the image's `docker` steps. An executable its server or a native plugin spawns, such as ffmpeg, goes in `bin`: per platform, a checked download or a local file, which every desktop build puts first on the app's PATH.

@@ -3,10 +3,11 @@ import path from "node:path";
 import { toError } from "akanjs/common";
 import type { ServerPolicy } from "akanjs/native/api";
 import { BUILD_ENV_FILE } from "akanjs/server/lifecycle/buildEnv";
-import type { AkanAppConfig, NativeEnv } from "../akanConfig";
+import type { AkanAppConfig, AkanNativeDesktopServerConfig, NativeEnv } from "../akanConfig";
 import { DOCKER_VARIANT_FILE_PREFIX } from "../akanConfig/dockerImage";
 import { ImageLibs } from "../akanConfig/imageLibs";
 import type { App } from "../command";
+import { AppInfo } from "../workspace/scanInfo";
 import type { PackageJson } from "../workspace/types";
 import { DesktopBin } from "./desktopBin";
 
@@ -21,6 +22,7 @@ export interface DesktopServerBundle extends ServerPolicy {
 export interface DesktopServerRun extends ServerPolicy {
   modules?: string[];
   env?: Record<string, string>;
+  migrate?: AkanNativeDesktopServerConfig["migrate"];
 }
 
 //* A desktop app's carried server is the backend `akan build` wrote into dist, installed on its own as the image's
@@ -64,7 +66,7 @@ export class DesktopServerStage {
   static env(
     config: AkanAppConfig,
     environment: NativeEnv,
-    { modules = [], env = {} }: Pick<DesktopServerRun, "modules" | "env"> = {},
+    { modules = [], env = {}, migrate }: Pick<DesktopServerRun, "modules" | "env" | "migrate"> = {},
   ): Record<string, string> {
     //? The launcher picks the port, and the log file stays on: a user's computer has no log collector.
     const { PORT: _port, AKAN_LOG_TO_FILE: _fileLog, ...image } = config.getProductionEnv(environment);
@@ -82,6 +84,7 @@ export class DesktopServerStage {
       //? Ahead of the launcher's 1.5 s grace before it signals, which sits inside the shell's 2 s quit budget.
       AKAN_SHUTDOWN_TIMEOUT_MS: "1000",
       ...(modules.length ? { AKAN_MODULES: modules.join(",") } : {}),
+      ...(migrate ? { AKAN_MIGRATE_AT_START: migrate === true ? "all" : migrate.from } : {}),
     };
   }
 
@@ -146,9 +149,10 @@ export class DesktopServerStage {
 
   //* The packages come from the config alone, so they install before `akan build` runs: a machine that cannot install
   //* them stops at once instead of after the whole build.
-  async install(arch?: "arm64" | "x64", omit: string[] = []) {
+  async install(arch?: "arm64" | "x64", omit: string[] = [], migrate?: DesktopServerRun["migrate"]) {
     const config = await this.app.getConfig();
     DesktopServerStage.assertCarriable(config);
+    if (typeof migrate === "object") await this.#assertMigration(migrate.from);
     await rm(this.dir, { recursive: true, force: true });
     await mkdir(this.dir, { recursive: true });
     const built = config.getProductionPackageJson();
@@ -169,6 +173,14 @@ export class DesktopServerStage {
     //? Launcher links only: a link out of the app bundle breaks its signature, and the server runs none of them.
     await rm(path.join(this.dir, "node_modules", ".bin"), { recursive: true, force: true });
     await this.#assertOmitted(omit);
+  }
+
+  async #assertMigration(from: string) {
+    const ids = (await AppInfo.scanMigrations(this.app)).map(({ id }) => id);
+    if (ids.includes(from)) return;
+    throw new Error(
+      `desktop.server.migrate.from names ${from}, and apps/${this.app.name}/${AppInfo.migrationDir} holds ${ids.join(", ") || "no migration"}.`,
+    );
   }
 
   //? Leaving a package out of package.json keeps out only what nothing else needs; another dependency still installs it.

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
-import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
+import type { AkanAppConfig, AkanNativeDesktopServerConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
 import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import type { AppExecutor } from "@akanjs/devkit/executors";
 import { NativeApp } from "@akanjs/devkit/mobile";
@@ -530,7 +530,7 @@ describe("NativeRunner mobile", () => {
   });
 
   test("the targets that carry one build's server agree on its packages, env profile and modules", () => {
-    const carrying = (name: string, server: boolean | { omit?: string[]; profile?: string; modules?: string[] }) => ({
+    const carrying = (name: string, server: boolean | AkanNativeDesktopServerConfig) => ({
       name,
       config: { ...target(name), desktop: { server } },
     });
@@ -553,6 +553,10 @@ describe("NativeRunner mobile", () => {
     expect(() =>
       NativeStage.carriedServer([carrying("a", { modules: ["@edge"] }), carrying("b", true)], "macos"),
     ).toThrow("mount different modules (a: @edge; b: none)");
+    expect(NativeStage.carriedServer([carrying("a", { migrate: true })], "macos").migrate).toBe(true);
+    expect(() => NativeStage.carriedServer([carrying("a", { migrate: true }), carrying("b", true)], "macos")).toThrow(
+      "migrate differently (a: true; b: none)",
+    );
   });
 
   test("the targets that carry one build's server agree on an env whatever order its keys are written in", () => {
