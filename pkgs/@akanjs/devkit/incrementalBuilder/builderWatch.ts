@@ -21,7 +21,7 @@ import type { CsrRegistry } from "./csrRegistry";
 import { prepareDevWatchBatch } from "./devWatchBatch";
 import type { PendingMetadata } from "./pendingMetadata";
 import type { SsrRegistry } from "./ssrRegistry";
-import { UnlistedModules } from "./unlistedModules";
+import type { UnlistedModules } from "./unlistedModules";
 
 interface BuilderWatchParts {
   logger: Logger;
@@ -30,6 +30,7 @@ interface BuilderWatchParts {
   ssr: SsrRegistry;
   graphPayloads: BuilderGraphPayloads;
   metadata: PendingMetadata;
+  unlisted: UnlistedModules;
   baseline?: SourceMtimeIndex;
 }
 
@@ -58,7 +59,7 @@ export class BuilderWatch {
 
   constructor(
     app: App,
-    { logger, lanes, csr, ssr, graphPayloads, metadata, baseline }: BuilderWatchParts,
+    { logger, lanes, csr, ssr, graphPayloads, metadata, unlisted, baseline }: BuilderWatchParts,
     links: BuilderWatchLinks,
   ) {
     this.#app = app;
@@ -73,7 +74,7 @@ export class BuilderWatch {
     this.#changePlanner = new DevChangePlanner({ workspaceRoot: app.workspace.workspaceRoot });
     this.#generatedIndexSync = new DevGeneratedIndexSync({ workspaceRoot: app.workspace.workspaceRoot });
     this.#autoImportSync = new AutoImportSync({ workspaceRoot: app.workspace.workspaceRoot });
-    this.#unlisted = new UnlistedModules({ workspaceRoot: app.workspace.workspaceRoot, logger });
+    this.#unlisted = unlisted;
   }
 
   stop(): void {
