@@ -64,7 +64,10 @@ internal class TrackRecorder private constructor(private val app: Context) : Acc
         handOver()
     }
 
-    override fun left(answer: (Map<String, Int>) -> Unit) = handOver { answer(mapOf(KIND to store.count - store.handed)) }
+    override fun left(answer: (Map<String, Int>) -> Unit) {
+        if (AkanNativeBackground.pageFor(KIND) == null) return answer(emptyMap())
+        handOver { answer(mapOf(KIND to store.points(store.handed, limit = Int.MAX_VALUE).size)) }
+    }
 
     override fun forget() {
         silence()
