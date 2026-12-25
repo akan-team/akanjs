@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileEntry, writeZip } from "../src/lib/apk.ts";
 import {
   closureFor,
@@ -118,6 +118,22 @@ describe("fetching and unpacking", () => {
     expect(changed).toContain("com.example:lib:1.0");
     expect(changed).toContain(file);
     expect(readFileSync(file, "utf8")).toBe("something else");
+  });
+
+  test("a file that 4.0.0 kept is taken without network, and only when its hash is the pinned one", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const earlier = join(home, "files", "com", "example", "lib", "1.0", "lib-1.0.aar");
+    mkdirSync(dirname(earlier), { recursive: true });
+    writeFileSync(earlier, aar);
+    const offline = (async () => {
+      throw new Error("Unable to connect");
+    }) as never;
+    const file = await fetchArtifact(artifact, home, offline);
+    expect(file).not.toBe(earlier);
+    expect(sha(new Uint8Array(readFileSync(file)))).toBe(artifact.sha256);
+    expect(existsSync(earlier)).toBe(true);
+    const other = { ...artifact, sha256: "0".repeat(64) };
+    await expect(fetchArtifact(other, home, offline)).rejects.toThrow(/could not be downloaded/);
   });
 
   test("two locks that pin one coordinate to different files each get their own", async () => {

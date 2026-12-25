@@ -10,6 +10,8 @@ export interface PinnedFile {
   fileName: string;
   url: string;
   sha256: string;
+  /** Where 4.0.0 kept the file, under the cache's `files`: a machine without network still builds after the upgrade. */
+  earlier: string;
 }
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -25,7 +27,9 @@ export async function pinnedFile(file: PinnedFile, cache: string, fetcher: typeo
       `${file.label} changed in the cache since it was downloaded: ${path}\n  expected ${file.sha256}\n  got      ${found}\nDelete that file to download it again.`,
     );
   }
-  const bytes = await download(file, fetcher);
+  const earlier = join(cache, "files", file.earlier);
+  const kept = existsSync(earlier) ? new Uint8Array(readFileSync(earlier)) : null;
+  const bytes = kept && sha256(kept) === file.sha256 ? kept : await download(file, fetcher);
   const found = sha256(bytes);
   if (found !== file.sha256)
     throw new CliError(
