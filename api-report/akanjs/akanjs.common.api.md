@@ -1147,6 +1147,7 @@ export declare const legacyAuthTokenKey = "jwt";
 
 export declare const localeLibDir = "__locale";
 
+/** @internal */
 export declare const localeOfFile: (file: string) => null | string;
 
 export declare const logFormats: readonly [

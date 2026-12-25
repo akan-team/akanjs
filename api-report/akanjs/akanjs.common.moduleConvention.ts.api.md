@@ -47,6 +47,7 @@ export declare const isInternalLibDir: (dirname: string) => boolean;
 
 export declare const localeLibDir = "__locale";
 
+/** @internal */
 export declare const localeOfFile: (file: string) => null | string;
 
 export declare const moduleAbstractFileOf: (name: string) => string;
