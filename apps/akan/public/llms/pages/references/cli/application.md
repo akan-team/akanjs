@@ -855,7 +855,9 @@ Pin the Android libraries your native plugins bring. It finds what each library 
 
 - --check (Boolean, default false): Change nothing, and exit with 3 when the file is not right. Made for CI; it needs the network.
 
-Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.
+- when: Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update.
+
+- hashes: A locked version keeps its hash: if the server now gives another file, the command stops and names it.
 
 **lock-native**
 
