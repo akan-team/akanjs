@@ -234,6 +234,7 @@ export class PostgresDatabase
 
   override async onDestroy() {
     this.scheduler.unregisterInterval(RETRY_INTERVAL_KEY);
+    await this.#searchIndex?.close();
     await this.#stores.settle();
     await this.#client?.close();
   }
