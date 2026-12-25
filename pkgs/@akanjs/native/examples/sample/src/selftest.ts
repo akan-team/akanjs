@@ -583,6 +583,32 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     if (platform !== "web") assert(!!navigator.mediaDevices?.getUserMedia, "no navigator.mediaDevices");
     return `${impl}, permission ${permission}`;
   });
+  if (env.PUBLIC_SELFTEST_CAMERA === "1")
+    await check("a video of the page shows the camera (getUserMedia)", async () => {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      const video = document.createElement("video");
+      try {
+        video.muted = true;
+        video.srcObject = stream;
+        await video.play();
+        const canvas = document.createElement("canvas");
+        [canvas.width, canvas.height] = [32, 24];
+        const context = canvas.getContext("2d");
+        assert(context, "no canvas");
+        for (let i = 0; i < 50; i++) {
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+          const colors = new Set(Array.from({ length: data.length / 4 }, (_, p) => data.slice(p * 4, p * 4 + 3).join()))
+            .size;
+          if (colors > 4) return `${video.videoWidth}×${video.videoHeight}, ${colors} colors`;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        throw new Error("the video stays blank");
+      } finally {
+        video.srcObject = null;
+        for (const track of stream.getTracks()) track.stop();
+      }
+    });
   await check("public asset", async () => {
     const res = await fetch("/akan-native.svg");
     assert(res.ok, `status ${res.status}`);
