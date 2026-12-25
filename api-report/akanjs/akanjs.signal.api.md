@@ -830,6 +830,7 @@ export interface LiveEventPayload {
     op: "enter" | "invalidate" | "leave" | "update";
     id: string;
     light?: null | object;
+    viewers?: number;
 }
 
 export interface LiveSliceOption<ArgName extends string = string> {

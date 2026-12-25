@@ -4,10 +4,10 @@ import { HttpClient } from "akanjs/fetch";
 /** Which of a slice's list requests is current: claiming a new one aborts the older, whose answer would be dropped. */
 export class SliceRequest {
   #latest = 0;
-  #open = 0;
-  #readAt = 0;
   #controller: AbortController | null = null;
   readonly #httpOf: () => HttpClient | undefined;
+  #open = 0;
+  #readAt = 0;
 
   constructor(httpOf: () => HttpClient | undefined = () => undefined) {
     this.#httpOf = httpOf;
@@ -17,10 +17,10 @@ export class SliceRequest {
     this.#controller?.abort();
     this.#controller = new AbortController();
     this.#latest += 1;
-    const ticket = this.#latest;
-    this.#open = ticket;
     const ownSignal = this.#controller.signal;
     const joined = AbortSignals.join([ownSignal, callerSignal]);
+    const ticket = this.#latest;
+    this.#open = ticket;
     return {
       ticket,
       signal: joined.signal ?? ownSignal,

@@ -1246,6 +1246,7 @@ export interface LiveRoomTarget {
 export declare class LiveSyncHub {
     get roomCount(): number;
     roomCountOf(refName: string): number;
+    viewersIn(roomIds: Iterable<string>): number;
     models(): string[];
     onModelsChange(listener: (models: string[]) => void): void;
     join({ refName, roomId, query, fallback, payload, fields }: LiveRoomRegistration): LiveRoom;

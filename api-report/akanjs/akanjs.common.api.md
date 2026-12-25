@@ -375,6 +375,7 @@ export declare class LocalePath {
         path: string;
         isPrefixed: boolean;
     };
+    static isStrayFile(pathname: string, { locales }: Pick<LocaleRouting, "locales">): boolean;
     static join(locale: string, path: string, i18n: Omit<LocaleRouting, "locales">): string;
 }
 
@@ -858,6 +859,11 @@ export type SnakeCaseObj<T> = {
 };
 
 export type SnakeMsg<Msg> = SnakeCaseObj<Msg>;
+
+export declare class StoredFileUrl {
+    static get prefix(): string;
+    static pathOf(url: string): null | string;
+}
 
 export interface TableBlock {
     kind: "table";

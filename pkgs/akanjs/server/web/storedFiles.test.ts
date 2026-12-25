@@ -14,7 +14,7 @@ const stored = "/api/localFile/getBlob/memo/a.png";
 const under = (prefix: string) => (route: string) => `${prefix}/${route}`;
 
 let root: string;
-let picture: Uint8Array;
+let picture: Uint8Array<ArrayBuffer>;
 let asked: Request[] = [];
 let answer: () => Response;
 let count = 0;
@@ -45,7 +45,7 @@ const request = (url: string, headers: Record<string, string> = {}) =>
 describe("a stored picture through the image optimizer", () => {
   beforeAll(async () => {
     root = await mkdtemp(path.join(tmpdir(), "stored-files-"));
-    picture = await new Bun.Image(onePixelPng).resize(64).png().bytes();
+    picture = new Uint8Array(await new Bun.Image(onePixelPng).resize(64).png().bytes());
     await Bun.write(path.join(root, "public/photo.png"), picture);
   });
   afterAll(async () => {

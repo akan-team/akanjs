@@ -60,7 +60,7 @@ const firstWait = 200;
 const page = globalThis as { document?: unknown };
 
 const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } = {}) => {
-  const server = { rows: [...rows], hold: null as Promise<void> | null };
+  const server = { rows: [...rows], hold: null as Promise<unknown> | null };
   let tell: (event: LiveEventPayload) => void = () => undefined;
   const inOrder = () => {
     const [[path, direction]] = Object.entries(sorts[sort as keyof typeof sorts]);
@@ -204,10 +204,8 @@ describe("a live list whose rows the page cannot place", () => {
     const { act, enter, instance, names, server } = await arrange("named", rows, { limit: 2 });
     await act.loadMoreOfRereadItemInGroup();
     expect(names()).toHaveLength(4);
-    let release = () => {};
-    server.hold = new Promise((resolve) => {
-      release = resolve;
-    });
+    const { promise, resolve: release } = Promise.withResolvers<void>();
+    server.hold = promise;
     enter(rowOf("Apples"));
     await sleep(firstWait + 50);
     const during = instance.get() as { [key: string]: unknown };
@@ -223,10 +221,8 @@ describe("a live list whose rows the page cannot place", () => {
   test("does not cut off the next rows being loaded", async () => {
     const rows = ["Bread", "Cheese", "Dates", "Eggs"].map((name) => rowOf(name));
     const { act, enter, listOf, names, server, signals } = await arrange("named", rows, { limit: 2 });
-    let release = () => {};
-    server.hold = new Promise((resolve) => {
-      release = resolve;
-    });
+    const { promise, resolve: release } = Promise.withResolvers<void>();
+    server.hold = promise;
     const more = act.loadMoreOfRereadItemInGroup();
     enter(rowOf("Flour"));
     await sleep(firstWait + 100);
