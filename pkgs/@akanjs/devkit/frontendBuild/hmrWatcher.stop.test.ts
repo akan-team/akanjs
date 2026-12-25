@@ -26,10 +26,10 @@ describe("HmrWatcher stopped while a scan runs", () => {
     const batches: ChangeBatch[] = [];
     const watcher = new HmrWatcher({ roots: [root], logger, onBatch: (batch) => void batches.push(batch) });
     const starting = watcher.start();
-    expect(await saveUntil(source, () => held.scans.length > 0)).toBe(true);
-    watcher.stop();
-    held.primes[0].resolve();
+    held.primes[0].resolve([source]);
     await starting;
+    while (held.scans.length === 0) await tick();
+    watcher.stop();
     held.scans[0].resolve([]);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(batches).toEqual([]);
@@ -45,7 +45,7 @@ describe("HmrWatcher stopped while a scan runs", () => {
     const batches: ChangeBatch[] = [];
     const watcher = new HmrWatcher({ roots: [root], logger, onBatch: (batch) => void batches.push(batch) });
     const starting = watcher.start();
-    held.primes[0].resolve();
+    held.primes[0].resolve([]);
     await starting;
     expect(await saveUntil(source, () => held.scans.length > 0)).toBe(true);
     const closing = watcher.close();
@@ -77,7 +77,7 @@ describe("HmrWatcher while a batch is handled", () => {
     };
     const watcher = new HmrWatcher({ roots: [root], logger, pollMs: 1, onBatch });
     const starting = watcher.start();
-    held.primes[0].resolve();
+    held.primes[0].resolve([]);
     await starting;
     while (held.scans.length < 1) await tick();
     expect(await saveUntil(source, () => held.scans.length === 2)).toBe(true);
