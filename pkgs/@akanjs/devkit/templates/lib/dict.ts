@@ -1,5 +1,9 @@
 import type { AppInfo, LibInfo } from "akanjs";
 
+//? What the framework's own dictionaries are written in. An app in another language may lack any of their texts, so it
+//? is told which one to fill; one in these keeps the generated file it had.
+const frameworkLocales = ["en", "ko"];
+
 const capitalize = (str: string) => str.charAt(0).toUpperCase() + str.slice(1);
 export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { [key: string]: string } = {}) {
   if (!scanInfo) return null;
@@ -15,6 +19,13 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { [
   const { localeTexts, defaultLocale } =
     scanInfo.type === "app" ? scanInfo : { localeTexts: {}, defaultLocale: undefined };
   const locales = Object.keys(localeTexts);
+  const isFilled = !!defaultLocale && (!!locales.length || !frameworkLocales.includes(defaultLocale));
+  const options = [
+    ...(locales.length
+      ? [`texts: { ${locales.map((locale, idx) => `${JSON.stringify(locale)}: locale${idx}`).join(", ")} }`]
+      : []),
+    ...(isFilled ? [`defaultLocale: ${JSON.stringify(defaultLocale)}`] : []),
+  ];
   const dictionaryImports = [
     "makeDictionary",
     "makeTrans",
@@ -60,6 +71,6 @@ export const dictionary = makeDictionary(${libs.length ? libs.join(", ") : "base
   ].join(",\n  ")}
 });
  
-export const { Err, translate, msg, getDictionary, getAllDictionary, __Dict_Key__, __Error_Key__ } = makeTrans(dictionary${locales.length ? `, { texts: { ${locales.map((locale, idx) => `${JSON.stringify(locale)}: locale${idx}`).join(", ")} }, defaultLocale: ${JSON.stringify(defaultLocale)} }` : ""});
+export const { Err, translate, msg, getDictionary, getAllDictionary, __Dict_Key__, __Error_Key__ } = makeTrans(dictionary${options.length ? `, { ${options.join(", ")} }` : ""});
 `;
 }
