@@ -10,6 +10,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -109,7 +110,8 @@ export const Menu = ({
 }: MenuProps) => {
   const { id, menu: currentMenu, setMenu, menus, switchTab } = useContext(TabContext);
   const { tabId, panelId } = idsOf(id, menu);
-  useEffect(() => {
+  // Before any effect, so a first menu that is off finds the ones after it.
+  useLayoutEffect(() => {
     menus.current.set(menu, disabled);
     return () => {
       menus.current.delete(menu);

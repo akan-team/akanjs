@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { DocCorpus } from "@apps/akan/srvkit";
+import { writeDocCorpus } from "@apps/akan/srvkit/docCorpus.spec";
 import { DocService } from "./doc.service";
 
-// Built by string rather than with `node:path`, which a module file may not import.
-process.env.AKAN_APP_DIR = `${import.meta.dir}/../..`;
+const corpus = await writeDocCorpus();
+afterAll(corpus.remove);
 
 /**
  * `plug()` is filled by the DI container at boot, so the adapter is handed over directly here. The corpus it reads

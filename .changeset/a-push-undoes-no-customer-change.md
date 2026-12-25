@@ -7,7 +7,7 @@
 `akan subspace push` no longer undoes a customer's commits. It is refused, with the commits and files named, while the
 subspace holds a change this checkout never had: not pulled, pulled and thrown away, pulled by a colleague whose
 workspace commit is missing here, or folded into a rewritten branch. A first push into a repository that already holds
-the same files is refused too. `--overwrite <commit>` puts the workspace's version in their place, and takes only the
+the same files is refused too. `--replace <commit>` puts the workspace's version in their place, and takes only the
 subspace's newest commit, so nothing that arrived since is dropped unseen.
 
 Once the customer has committed, a push needs the workspace's history back to the last push. A shallow checkout that
