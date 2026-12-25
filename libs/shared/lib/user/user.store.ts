@@ -41,6 +41,18 @@ export class UserStore extends store(sig.user, () => ({
   static silent = ["refreshUserSession"] satisfies (keyof UserStore)[];
   // A resend within 20 seconds of the last code is dropped, which also absorbs a double tap on the send button.
   private static readonly resendCooldownSec = 20;
+  //? Counted as sent before the answer, against a double tap; one that failed must not hold back the next press.
+  private static async sendPhoneCode<T>(store: UserStore, send: () => Promise<T>) {
+    const { phoneCodeAt } = store.get();
+    const sentAt = dayjs();
+    store.set({ phoneCode: "", phoneCodeAt: sentAt });
+    try {
+      return await send();
+    } catch (error) {
+      if (store.get().phoneCodeAt?.isSame(sentAt)) store.set({ phoneCodeAt });
+      throw error;
+    }
+  }
 
   async getSelf({ jwt }: { jwt?: string } = {}) {
     this.set({ self: (await fetch.getSelf({ token: jwt })) ?? new cnst.User() });
@@ -144,24 +156,24 @@ export class UserStore extends store(sig.user, () => ({
   }
   async setAccountIdByAdmin(accountId: string) {
     const { user } = this.pick("user");
-    msg.loading("user.changeAccountIdLoading", { key: "changeAccountIdByAdmin" });
+    msg.loading("user.changeAccountIdLoading", { key: "setAccountIdByAdmin" });
     await fetch.setAccountIdByAdmin(user.id, accountId);
-    msg.success("user.changeAccountIdSuccess", { key: "changeAccountIdByAdmin" });
+    msg.success("user.changeAccountIdSuccess", { key: "setAccountIdByAdmin" });
   }
   async setPasswordByAdmin(password: string) {
     const { user } = this.pick("user");
-    msg.loading("user.changePasswordLoading", { key: "changePasswordByAdmin" });
+    msg.loading("user.changePasswordLoading", { key: "setPasswordByAdmin" });
     await fetch.setPasswordByAdmin(user.id, password);
-    msg.success("user.changePasswordSuccess", { key: "changePasswordByAdmin" });
+    msg.success("user.changePasswordSuccess", { key: "setPasswordByAdmin" });
   }
   setPhone(phone: string) {
     this.set({ phone: formatPhone(phone) });
   }
   async setPhoneByAdmin(phone: string) {
     const { user } = this.pick("user");
-    msg.loading("user.changePhoneLoading", { key: "changePhoneByAdmin" });
+    msg.loading("user.changePhoneLoading", { key: "setPhoneByAdmin" });
     await fetch.setPhoneByAdmin(user.id, phone);
-    msg.success("user.changePhoneSuccess", { key: "changePhoneByAdmin" });
+    msg.success("user.changePhoneSuccess", { key: "setPhoneByAdmin" });
   }
 
   async setAccountIdInPrepareUser(userId: string, { redirect }: { redirect: string }) {
@@ -249,8 +261,8 @@ export class UserStore extends store(sig.user, () => ({
     const { phone } = this.get();
     if (dayjs().diff(this.get().phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec || !isPhoneNumber(phone))
       return;
-    this.set({ phoneCode: "", phoneCodeAt: dayjs(), phoneVerifiedAt: null, signToken: null });
-    await fetch.requestPhoneCodeForSetPassword(phone, hash);
+    this.set({ phoneVerifiedAt: null, signToken: null });
+    await UserStore.sendPhoneCode(this, () => fetch.requestPhoneCodeForSetPassword(phone, hash));
   }
   async getSignTokenForSetPassword() {
     const { phone, phoneCode } = this.pick("phone", "phoneCode");
@@ -285,8 +297,7 @@ export class UserStore extends store(sig.user, () => ({
   ) {
     if (dayjs().diff(this.get().phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec || !isPhoneNumber(phone))
       return;
-    this.set({ phoneCode: "", phoneCodeAt: dayjs() });
-    await fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken());
+    await UserStore.sendPhoneCode(this, () => fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken()));
     if (redirect) router.push(withRedirectQuery(redirect, { userId, phone, hash }));
   }
   async verifyPhoneInPrepareUser(userId: string, { redirect }: { redirect?: string } = {}) {
@@ -298,8 +309,7 @@ export class UserStore extends store(sig.user, () => ({
   }
   async requestPhoneCodeForSignin(phone: string, hash = "signin") {
     if (dayjs().diff(this.get().phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec) return;
-    this.set({ phoneCode: "", phoneCodeAt: dayjs() });
-    await fetch.requestPhoneCodeForSignin(phone, hash);
+    await UserStore.sendPhoneCode(this, () => fetch.requestPhoneCodeForSignin(phone, hash));
   }
   async signinWithPhoneCode(phone: string, { redirect }: { redirect: string }) {
     const { phoneCode } = this.pick("phoneCode");
@@ -323,9 +333,10 @@ export class UserStore extends store(sig.user, () => ({
   }) {
     const { phone, phoneCodeAt } = this.get();
     if (dayjs().diff(phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec || !isPhoneNumber(phone)) return;
-    this.set({ phoneCode: "", phoneCodeAt: dayjs() });
     const query = `phone=${encodeURIComponent(phone)}&hash=${hash}`;
-    const ticket = await fetch.startPhoneSign(phone, hash, loadSignupToken() || null);
+    const ticket = await UserStore.sendPhoneCode(this, () =>
+      fetch.startPhoneSign(phone, hash, loadSignupToken() || null),
+    );
     if (!ticket) {
       router.push(`${signinHref}?${query}`);
       return;

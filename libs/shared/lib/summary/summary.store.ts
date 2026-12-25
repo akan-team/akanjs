@@ -20,7 +20,11 @@ export class SummaryStore extends store(sig.summary, () => ({
   }
   async recountSummary() {
     this.set({ summaryLoading: true });
-    this.set({ summary: await fetch.recountSummary(), summaryLoading: false });
+    try {
+      this.set({ summary: await fetch.recountSummary() });
+    } finally {
+      this.set({ summaryLoading: false });
+    }
   }
   //? One request answers at most MAX_PAGE_SIZE rows, one per hour or day here, so a longer range starts that many before `to`.
   async getSummaryListInHourly(from: Dayjs, to: Dayjs) {
