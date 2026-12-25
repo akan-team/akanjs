@@ -2,7 +2,8 @@ import { adapt } from "akanjs/service";
 
 import type { ModulesOptions } from "../lib/option";
 import { ApnsClient, type ApnsCredentials, type ApnsResult } from "./apnsClient";
-import { FcmClient, type FcmSender, type FcmSendResponse } from "./fcmClient";
+import { FcmClient } from "./fcmClient";
+import { FcmSender, type FcmSendResponse } from "./fcmSender";
 import { PreviewMode } from "./previewMode";
 import type {
   MessageOptions,
@@ -14,18 +15,6 @@ import type {
 import { SignalTestHarness } from "./signalTestHarness";
 
 export type { PushNotificationMessage, PushNotificationSender, PushTarget };
-
-type FirebaseAdmin = typeof import("firebase-admin");
-
-let firebaseLoad: Promise<FirebaseAdmin> | null = null;
-
-async function loadFirebase(): Promise<FirebaseAdmin> {
-  firebaseLoad ??= import("firebase-admin").then((mod) => {
-    const loaded = mod as unknown as { default?: FirebaseAdmin } & FirebaseAdmin;
-    return loaded.default ?? loaded;
-  });
-  return await firebaseLoad;
-}
 
 // Apple and Google refuse a payload over 4 KB, and FCM's names each text twice; no screen shows more than this of it.
 const bodyMaxChars = 500;
@@ -61,6 +50,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   webBadge: env((env: ModulesOptions) => env.pushNoti?.webBadge),
 })) {
   #apnsClient: ApnsClient | null = null;
+  #fcmSender: FcmSender | null = null;
   readonly #fcmClient = new FcmClient();
 
   static classifyFcmBatch(batch: string[], responses: FcmSendResponse[]) {
@@ -88,17 +78,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   override async onInit() {
     if (SignalTestHarness.isRunning()) return;
     if (this.apns) this.#apnsClient = new ApnsClient(this.apns);
-    if (!this.firebase) return;
-    const admin = await loadFirebase();
-    if (admin.apps.length === 0) {
-      admin.initializeApp({
-        credential: admin.credential.cert({
-          projectId: this.firebase.project_id,
-          clientEmail: this.firebase.client_email,
-          privateKey: this.firebase.private_key.replace(/\\n/g, "\n"),
-        }),
-      });
-    }
+    if (this.firebase) this.#fcmSender = new FcmSender(this.firebase);
   }
 
   override async onDestroy() {
@@ -227,16 +207,13 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
 
   async #sendFcm(tokens: string[], message: PushNotificationMessage, result: PushSendResult) {
     if (!tokens.length) return;
-    if (!this.firebase) {
+    const sender = this.#fcmSender;
+    if (!sender) {
       result.failureCount += tokens.length;
       this.logger.warn(`Skipped ${tokens.length} FCM tokens: pushNoti.firebase is not configured.`);
       return;
     }
     const payload = PushNotificationServer.fcmPayloadOf(message, this);
-    const admin = await loadFirebase();
-    const sender: FcmSender = {
-      sendEachForMulticast: async (multicast) => await admin.messaging().sendEachForMulticast(multicast),
-    };
     const batches = Array.from({ length: Math.ceil(tokens.length / FcmClient.batchSize) }, (_, idx) =>
       tokens.slice(idx * FcmClient.batchSize, (idx + 1) * FcmClient.batchSize),
     );

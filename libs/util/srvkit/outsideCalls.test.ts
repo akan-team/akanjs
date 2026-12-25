@@ -4,7 +4,8 @@ import { createServer as createHttp2Server, type ServerHttp2Stream } from "node:
 
 import { ApnsClient } from "./apnsClient";
 import { DiscordApi } from "./discordApi";
-import { FcmClient, type FcmSender } from "./fcmClient";
+import { FcmClient } from "./fcmClient";
+import type { FcmSendResponse } from "./fcmSender";
 import { GithubApp } from "./githubApp";
 import { PurpleApi } from "./purpleApi";
 import { ObjectStorageApi } from "./storageApi";
@@ -123,21 +124,18 @@ describe("what the metrics say of a call to an outside service", () => {
   test("a push over FCM, where a phone that is gone is an answer", async () => {
     const error = (code: string) => ({ success: false, error: { code, message: code } });
     const gone = error("messaging/registration-token-not-registered");
-    const push = async (responses: unknown[] | Error) => {
-      const sender = {
-        sendEachForMulticast: async () => (Array.isArray(responses) ? { responses } : await Promise.reject(responses)),
-      } as unknown as FcmSender;
-      return await outcomesOf(
+    const payload = { notification: { title: "t", body: "b" } };
+    const push = async (responses: FcmSendResponse[]) =>
+      await outcomesOf(
         "fcm",
-        async () => await new FcmClient({ retryDelaysMs: [] }).send(sender, ["a", "b"], { notification: {} }),
+        async () =>
+          await new FcmClient({ retryDelaysMs: [] }).send({ send: async () => responses }, ["a", "b"], payload),
       );
-    };
     expect(await push([{ success: true }, error("messaging/internal-error")])).toEqual({ ok: 1 });
     expect(await push([gone, gone])).toEqual({ ok: 1 });
     expect(await push([error("messaging/internal-error"), error("app/network-error")])).toEqual({ failed: 1 });
     expect(await push([error("app/network-timeout"), error("app/network-timeout")])).toEqual({ timeout: 1 });
-    expect(await push(Object.assign(new Error("slow"), { code: "app/network-timeout" }))).toEqual({ timeout: 1 });
-    expect(await push(new Error("GOAWAY"))).toEqual({ failed: 1 });
+    expect(await push([error("app/unsent"), error("app/unsent")])).toEqual({ failed: 1 });
   });
 
   test("a push over APNs, where a phone that is gone is an answer", async () => {

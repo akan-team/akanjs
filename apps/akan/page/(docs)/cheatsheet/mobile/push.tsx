@@ -72,8 +72,8 @@ export default page()
       {
         name: l.trans({ en: "service account", ko: "서비스 계정" }),
         desc: l.trans({
-          en: "The Firebase Admin credential the server sends to FCM with. It never reaches the client.",
-          ko: "서버가 FCM에 발송할 때 쓰는 Firebase Admin 인증 정보입니다. 클라이언트로 가지 않습니다.",
+          en: "The Firebase service account the server sends to FCM with. It never reaches the client.",
+          ko: "서버가 FCM에 발송할 때 쓰는 Firebase 서비스 계정입니다. 클라이언트로 가지 않습니다.",
         }),
       },
       {

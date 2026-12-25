@@ -247,7 +247,7 @@ Series
 
 - akan_page_requests_total, akan_page_request_duration_seconds: Page documents and RSC payloads per `route` id (`/:lang/blog`), timed to the start of the response; a path no route matches counts as `unmatched`.
 
-- akan_outside_calls_total, akan_outside_call_duration_seconds: Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout`, or `canceled` by your own signal. Counted for `outsideCall(name, fn)`, a `RestClient` with a `name`, and the senders, file storage and sign-in of `util` and `shared`.
+- akan_outside_calls_total, akan_outside_call_duration_seconds: Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout`, or `canceled` by your own `abort()`. Counted for `outsideCall(name, fn)`, a `RestClient` with a `name`, and the senders, file storage and sign-in of `util` and `shared`.
 
 - akan_route_cache_lookups_total: Route cache lookups by `cache` (`rsc` in the render worker, `html` in the web server) and `outcome`: a `hit` or `miss` whose `reason` is `requested-query` or `rewritten-query`, or a `bypass` whose `reason` says why the request skipped the cache, such as `request-not-public`.
 
@@ -268,6 +268,8 @@ Series
 - akan_build_info, process_start_time_seconds: The akanjs release and app name as labels, and when the answering process started; a new start time means its counters began again.
 
 **Labels stay bounded.** No label carries a URL, user, account, query or value; each takes at most 2,000 values and counts the rest as `other`. Request latency has 12 buckets from 1 ms to 10 s.
+
+**Watch a provider by `outcome=~"failed|timeout"`, as a share of its calls.** A single `failed` is often a person's: a provider also refuses a wrong phone number or a sign-in code used twice.
 
 **Behind a gateway, one scrape covers every replica.** The gateway adds the replicas' counters and buckets, so take a percentile with `histogram_quantile` over the sum. Replicas report every `AKAN_MEMORY_LOG_INTERVAL_MS`; set it to your scrape interval.
 

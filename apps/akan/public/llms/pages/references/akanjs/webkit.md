@@ -533,7 +533,7 @@ Options
 
 - isLoading: `true` until the products and the unfinished transactions are loaded.
 
-- purchaseProduct(product, offerToken?): Opens the store sheet and answers `"purchased"`, `"pending"`, `"cancelled"` or `"unverified"`.
+- purchaseProduct(product, { offerToken?, replaces? }): Opens the store sheet and answers `"purchased"`, `"pending"`, `"cancelled"` or `"unverified"`.
 
 - restorePurchases(): Returns what the person owns now, finishing an Android purchase still unacknowledged on the way.
 
@@ -580,6 +580,35 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
 **Finished only once it is credited.** A transaction is finished after the server accepted it and your callback resolved. A refusal or a throw leaves it unfinished, and the store hands it over again: iOS at the next launch, while Google refunds an unacknowledged purchase after three days.
 
 **Leftovers settle at mount.** The hook loads the unfinished transactions and listens for later ones (Ask to Buy, a pending payment), and one transaction is credited once even when it arrives twice.
+
+Change a plan
+
+A subscriber who buys another plan names the subscription it replaces, here or in `iap.purchase`. Without `replaces`, Google Play runs both and charges for both. On iOS a subscription group replaces by itself, so `mode` changes nothing there, and a plan of another group is refused with `INVALID_ARGS`.
+
+**apps/myapp/ui/ChangePlan.tsx**
+
+```tsx
+const { iap } = await import("akanjs/client/native/iap");
+const { transactions } = await iap.getEntitlements();
+const current = transactions.find(({ productId }) => productId === "pro_monthly");
+await purchaseProduct("pro_yearly", {
+  replaces: current && { transactionId: current.id, mode: "chargeDifference" },
+});
+```
+
+- "creditTime": Starts now. The money left on the old plan becomes time on the new one. The default.
+
+- "chargeDifference": Starts now and charges the difference until the same renewal date. Upgrades only.
+
+- "chargeFullPrice": Starts now and charges the whole price; what was left is added as time.
+
+- "chargeAtRenewal": Starts now; the new price is charged from the next renewal.
+
+- "startAtRenewal": Starts at the next renewal, the usual downgrade. Until then the purchase carries the old product id.
+
+**The old purchase ends on your server.** Google's answer for the new token names the old one as `linkedPurchaseToken`: stop honouring it, or one person holds two plans.
+
+**An app from an older store build refuses.** The call throws `UNSUPPORTED` and sells nothing. Ask `iap.isSupported("changePlan")` first, and send those people to `iap.manageSubscriptions()`.
 
 ### useStoreReview
 

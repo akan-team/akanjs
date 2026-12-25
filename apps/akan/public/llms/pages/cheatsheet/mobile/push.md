@@ -42,7 +42,7 @@ Term
 
 - VAPID key: The web push key pair. Its public half goes in the client env as `vapidKey`.
 
-- service account: The Firebase Admin credential the server sends to FCM with. It never reaches the client.
+- service account: The Firebase service account the server sends to FCM with. It never reaches the client.
 
 - APNs auth key: The `.p8` key the server signs its APNs requests with. One key serves both APNs environments.
 
