@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { AkanError } from "akanjs/base";
-import { RestClient } from "akanjs/common";
+import { Logger, RestClient } from "akanjs/common";
 import { outsideCall } from "akanjs/server";
 import { runTraced, setTraceEnabled, SignalTrace, type SpanRecord, traceSpan } from "../../signal/trace";
 import { MAX_LABEL_VALUES, metricRegistry, OVERFLOW_LABEL_VALUE } from "./metricRegistry";
@@ -85,6 +85,31 @@ describe("outsideCall", () => {
     await expect(read(missing)).rejects.toBe(missing);
     await expect(read(new DOMException("Too late.", "TimeoutError"))).rejects.toThrow("Too late.");
     expect(outcomesOf("test-told")).toEqual({ failed: 1, ok: 1, timeout: 1 });
+  });
+
+  test("keeps the answer and the error of a call whose outcome function fails, and counts the default", async () => {
+    const warned = spyOn(Logger, "warn").mockImplementation(() => undefined);
+    const fails = () => {
+      throw new TypeError("undefined is not an object");
+    };
+    const paid = { id: 1 };
+    expect(await outsideCall("test-mistake", async () => paid, { outcomeOfAnswer: fails })).toBe(paid);
+    const refused = new Error("Refused.");
+    const call = outsideCall("test-mistake", async () => await Promise.reject(refused), { outcomeOfError: fails });
+    await expect(call).rejects.toBe(refused);
+    expect(outcomesOf("test-mistake")).toEqual({ ok: 1, failed: 1 });
+    expect(warned.mock.calls.map(([line]) => String(line).includes("test-mistake"))).toEqual([true, true]);
+    warned.mockRestore();
+  });
+
+  test("tells a call ended by a reason of the caller's own from a failure once outcomeOfError names it", async () => {
+    const left = new Error("the visitor left");
+    const signal = AbortSignal.abort(left);
+    const call = async () => await fetch("http://127.0.0.1:9", { signal });
+    await expect(outsideCall("test-left", call)).rejects.toBe(left);
+    const outcomeOfError = (error: unknown) => (error === left ? ("canceled" as const) : undefined);
+    await expect(outsideCall("test-left", call, { outcomeOfError })).rejects.toBe(left);
+    expect(outcomesOf("test-left")).toEqual({ failed: 1, canceled: 1 });
   });
 
   test("counts a fetch that ran into its limit as a timeout", async () => {

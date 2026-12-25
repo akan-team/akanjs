@@ -10,9 +10,12 @@ const res = await outsideCall("payment", async () => await fetch(url, { signal: 
 
 It gives back or throws exactly what `fn` does, sets no limit and tries nothing again. The time shows as a span
 `outside:payment` under `AKAN_TRACE=1`, and always as `akan_outside_calls_total{service, outcome}` and
-`akan_outside_call_duration_seconds{service}`. `outcome` is `ok`, `failed`, `timeout`, or `canceled` when your own signal
-ended the call. `fetch` returns a 500 like any answer: throw inside `fn` to have it counted as failed, or name the
-outcome with the options `outcomeOfAnswer` and `outcomeOfError`.
+`akan_outside_call_duration_seconds{service}`. `outcome` is `ok`, `failed`, `timeout`, or `canceled` when `abort()` of your
+own signal ended the call. `outcome=~"failed|timeout"` is what to watch of a provider.
+
+`fetch` returns a 500 like any answer: throw inside `fn` to have it counted as failed, or name the outcome with the option
+`outcomeOfAnswer`. A signal of yours that ends with a reason, `abort(reason)`, counts as `failed` until `outcomeOfError`
+names it `canceled`.
 
 `new RestClient({ baseUrl, name: "billing", timeout: 10_000 })` does the same for every call of that client on the server.
 Without a `name` nothing is measured, and in a browser nothing ever is.

@@ -1,5 +1,6 @@
 import { AbortSignals } from "../../common/abortSignals";
 import { hasErrKey } from "../../common/hasErrKey";
+import { Logger } from "../../common/Logger";
 import { OutsideCalls } from "../../common/OutsideCalls";
 import { traceSpan } from "../../signal/trace";
 import { metricRegistry } from "./metricRegistry";
@@ -21,7 +22,10 @@ export type OutsideOutcome = "ok" | "failed" | "timeout" | "canceled";
 export interface OutsideCallOptions<T> {
   /** For a client that gives a failure back instead of throwing it. Without it every answer is `ok`. */
   outcomeOfAnswer?: (answer: T) => OutsideOutcome;
-  /** For an error that is an answer, such as a file that is not there. `undefined` leaves it to the default. */
+  /**
+   * For an error that is an answer, such as a file that is not there, or for the reason you gave to `abort(reason)`:
+   * only an `abort()` without one is told as `canceled` by itself. `undefined` leaves it to the default.
+   */
   outcomeOfError?: (error: unknown) => OutsideOutcome | undefined;
 }
 
@@ -33,6 +37,16 @@ const isTimeout = (error: unknown) => {
 const outcomeOf = (error: unknown): OutsideOutcome => {
   if (isTimeout(error) || isTimeout((error as { cause?: unknown } | null | undefined)?.cause)) return "timeout";
   return AbortSignals.isAbort(error) ? "canceled" : "failed";
+};
+
+//? The call has ended by now, so a mistake in the caller's own function must not take its answer or its error away.
+const outcomeToldBy = (service: string, tell: () => OutsideOutcome | undefined) => {
+  try {
+    return tell();
+  } catch (error) {
+    Logger.warn(`outsideCall("${service}"): the function that names the outcome failed: ${String(error)}`);
+    return undefined;
+  }
 };
 
 /**
@@ -53,10 +67,10 @@ export const outsideCall = async <T>(
     durations.observe((performance.now() - startedAt) / 1000, { service });
   };
   const answer = await traceSpan(`outside:${service}`, call).catch((error: unknown) => {
-    tell(outcomeOfError?.(error) ?? outcomeOf(error));
+    tell(outcomeToldBy(service, () => outcomeOfError?.(error)) ?? outcomeOf(error));
     throw error;
   });
-  tell(outcomeOfAnswer?.(answer) ?? "ok");
+  tell(outcomeToldBy(service, () => outcomeOfAnswer?.(answer)) ?? "ok");
   return answer;
 };
 
