@@ -143,7 +143,7 @@ export class PackageRunner extends runner("package") {
         pkg.generateTsconfigJson(),
       ]);
     }
-    await this.#copyPackageReadmes(pkg);
+    await this.#copyPackageTexts(pkg);
   }
 
   /** Dist files worth scanning for imports; `.d.ts` is excluded as type-only. */
@@ -270,6 +270,11 @@ export class PackageRunner extends runner("package") {
     for (const readme of ["README.md", "README.ko.md"])
       if (!(await Bun.file(`${pkg.dist.cwdPath}/${readme}`).exists()))
         throw new Error(`[package] ${readme} is missing from dist package ${pkg.name}`);
+    const { license } = pkgJson;
+    if (license && license !== "UNLICENSED" && !(await Bun.file(`${pkg.dist.cwdPath}/LICENSE`).exists()))
+      throw new Error(
+        `[package] ${pkg.name} is ${String(license)} and its dist carries no LICENSE; the build copies the one at the workspace root`,
+      );
     const binEntries =
       typeof pkgJson.bin === "string" ? [pkgJson.bin] : Object.values((pkgJson.bin ?? {}) as Record<string, string>);
     if (binEntries.some((binPath) => binPath.endsWith(".ts"))) {
@@ -348,10 +353,11 @@ export class PackageRunner extends runner("package") {
     return results;
   }
 
-  async #copyPackageReadmes(pkg: Pkg) {
-    await Promise.all(
-      ["README.md", "README.ko.md"].map((fileName) => pkg.cp(fileName, `${pkg.dist.cwdPath}/${fileName}`)),
-    );
+  async #copyPackageTexts(pkg: Pkg) {
+    await Promise.all([
+      ...["README.md", "README.ko.md"].map((fileName) => pkg.cp(fileName, `${pkg.dist.cwdPath}/${fileName}`)),
+      pkg.workspace.cp("LICENSE", `${pkg.dist.cwdPath}/LICENSE`),
+    ]);
   }
 
   async updateWorskpaceRootPackageJson(workspace: Workspace, rootPackageJson: PackageJson) {
