@@ -29,7 +29,12 @@ export class ContextCommand extends command("context", [ContextScript], ({ publi
     .exec(async function (targetName, force, mode, workspace) {
       await this.contextScript.mcpInstall(workspace, targetName, { force, mode });
     }),
-  mcp: target({ desc: "Start the Akan MCP server over stdio", stdio: true, readOnly: ({ mode }) => mode !== "apply" })
+  mcp: target({
+    desc: "Start the Akan MCP server over stdio",
+    stdio: true,
+    protocol: true,
+    readOnly: ({ mode }) => mode !== "apply",
+  })
     .option("mode", String, { desc: "MCP permission mode", default: "readonly", enum: ["readonly", "plan", "apply"] })
     .with(Workspace)
     .exec(async function (mode, workspace) {

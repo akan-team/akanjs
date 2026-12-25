@@ -11,7 +11,6 @@ import {
   createAkanMcpServer,
   type CursorMcpConfig,
   type JsonRpcRequest,
-  type McpFraming,
   renderDoctorText,
   upsertCodexMcpServerBlock,
 } from "@akanjs/devkit/context/akanContext";
@@ -207,20 +206,12 @@ export class ContextRunner extends runner("context") {
   }
 
   async runMcp(workspace: Workspace, { mode = "readonly" }: { mode?: AkanMcpMode } = {}) {
-    const decoder = new TextDecoder();
-    let buffer = "";
-    const writeMessage = (message: unknown, framing: McpFraming) => {
-      const payload = JSON.stringify(message);
-      if (framing === "newline") process.stdout.write(`${payload}\n`);
-      else process.stdout.write(`Content-Length: ${Buffer.byteLength(payload)}\r\n\r\n${payload}`);
-    };
+    const writeMessage = (message: unknown) => void process.stdout.write(`${JSON.stringify(message)}\n`);
     // `id ?? null`: JSON-RPC 2.0 §5 requires the member, and `JSON.stringify` silently drops an undefined one.
-    const respond = (id: JsonRpcRequest["id"], result: unknown, framing: McpFraming) => {
-      writeMessage({ jsonrpc: "2.0", id: id ?? null, result }, framing);
-    };
-    const respondError = (id: JsonRpcRequest["id"], code: number, message: string, framing: McpFraming) => {
-      writeMessage({ jsonrpc: "2.0", id: id ?? null, error: { code, message } }, framing);
-    };
+    const respond = (id: JsonRpcRequest["id"], result: unknown) =>
+      writeMessage({ jsonrpc: "2.0", id: id ?? null, result });
+    const respondError = (id: JsonRpcRequest["id"], code: number, message: string) =>
+      writeMessage({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
     const guidelineNames = await Prompter.listGuidelines();
     const resources = buildResourceList(guidelineNames);
     const readResource = async (uri: string) => {
@@ -250,99 +241,65 @@ export class ContextRunner extends runner("context") {
       }
       throw new Error(`Unknown resource: ${uri}`);
     };
-    // Every throw becomes a JSON-RPC error: an escaping rejection killed the server, printed to stdout (the protocol).
-    const handleRequest = async (request: JsonRpcRequest, framing: McpFraming) => {
+    // Every throw becomes a JSON-RPC error: an escaping rejection killed the server.
+    const handleRequest = async (request: JsonRpcRequest) => {
       const params = request.params ?? {};
       if (request.method === "initialize") {
-        respond(
-          request.id,
-          {
-            protocolVersion: "2024-11-05",
-            capabilities: { tools: {}, resources: {} },
-            serverInfo: { name: "akan", version: process.env.AKAN_VERSION ?? "0.0.0" },
-          },
-          framing,
-        );
+        respond(request.id, {
+          protocolVersion: "2024-11-05",
+          capabilities: { tools: {}, resources: {} },
+          serverInfo: { name: "akan", version: process.env.AKAN_VERSION ?? "0.0.0" },
+        });
       } else if (request.method === "tools/list") {
-        respond(request.id, { tools: this.listMcpTools(mode, { guidelineNames }) }, framing);
+        respond(request.id, { tools: this.listMcpTools(mode, { guidelineNames }) });
       } else if (request.method === "tools/call") {
         const name = params.name as string;
         const args = (params.arguments ?? {}) as Record<string, unknown>;
-        respond(request.id, await this.answerMcpTool(workspace, name, args, { mode }), framing);
+        respond(request.id, await this.answerMcpTool(workspace, name, args, { mode }));
       } else if (request.method === "resources/list") {
-        respond(request.id, { resources }, framing);
+        respond(request.id, { resources });
       } else if (request.method === "resources/read") {
-        respond(request.id, { contents: [await readResource(params.uri as string)] }, framing);
+        respond(request.id, { contents: [await readResource(params.uri as string)] });
       } else {
-        respondError(request.id, -32601, `Unknown method: ${request.method}`, framing);
+        respondError(request.id, -32601, `Unknown method: ${request.method}`);
       }
     };
-    // No `id` is a notification (e.g. `notifications/cancelled`), which JSON-RPC 2.0 §4.1 forbids answering.
-    const handle = async (request: JsonRpcRequest, framing: McpFraming) => {
-      if (request.id === undefined || request.id === null) return;
+    const handle = async (request: JsonRpcRequest) => {
       try {
-        await handleRequest(request, framing);
+        await handleRequest(request);
       } catch (error) {
-        respondError(request.id, -32603, error instanceof Error ? error.message : String(error), framing);
+        respondError(request.id, -32603, error instanceof Error ? error.message : String(error));
       }
     };
-    // Undecodable input is answered with a `null` id (§5), never thrown: a half-written frame must not end the session.
-    const handleFrame = async (payload: string, framing: McpFraming) => {
+    let working = Promise.resolve();
+    const receive = (line: string) => {
+      if (!line.trim()) return;
       let request: JsonRpcRequest;
+      // Undecodable input is answered with a `null` id (§5), never thrown: a broken line must not end the session.
       try {
-        request = JSON.parse(payload) as JsonRpcRequest;
+        request = JSON.parse(line) as JsonRpcRequest;
       } catch (error) {
-        respondError(null, -32700, error instanceof Error ? error.message : String(error), framing);
+        respondError(null, -32700, error instanceof Error ? error.message : String(error));
         return;
       }
       if (!request || typeof request !== "object" || typeof request.method !== "string") {
-        respondError(null, -32600, "Invalid Request: expected a JSON-RPC 2.0 object with a method", framing);
+        respondError(null, -32600, "Invalid Request: expected a JSON-RPC 2.0 object with a method");
         return;
       }
-      await handle(request, framing);
+      // No `id` is a notification (e.g. `notifications/cancelled`), which JSON-RPC 2.0 §4.1 forbids answering.
+      if (request.id === undefined || request.id === null) return;
+      //? MCP wants a ping answered promptly, so it does not wait for the calls before it, which run one at a time.
+      if (request.method === "ping") respond(request.id, {});
+      else working = working.then(async () => await handle(request));
     };
-    const parseContentLengthMessage = async () => {
-      const headerEnd = buffer.indexOf("\r\n\r\n");
-      if (headerEnd < 0) return false;
-      const header = buffer.slice(0, headerEnd);
-      const match = /Content-Length:\s*(\d+)/i.exec(header);
-      if (!match) {
-        buffer = buffer.slice(headerEnd + 4);
-        return true;
-      }
-      const length = Number(match[1]);
-      const bodyStart = headerEnd + 4;
-      const bodyEnd = bodyStart + length;
-      if (buffer.length < bodyEnd) return false;
-      const body = buffer.slice(bodyStart, bodyEnd);
-      buffer = buffer.slice(bodyEnd);
-      await handleFrame(body, "content-length");
-      return true;
-    };
-    const parseLineMessage = async () => {
-      const lineEnd = buffer.indexOf("\n");
-      if (lineEnd < 0) return false;
-      const line = buffer.slice(0, lineEnd).trim();
-      buffer = buffer.slice(lineEnd + 1);
-      if (!line) return true;
-      await handleFrame(line, "newline");
-      return true;
-    };
-    const parse = async () => {
-      for (;;) {
-        buffer = buffer.trimStart();
-        if (/^Content-Length:/i.test(buffer)) {
-          if (await parseContentLengthMessage()) continue;
-          return;
-        }
-        if (buffer.includes("\r\n\r\n") && (await parseContentLengthMessage())) continue;
-        if (await parseLineMessage()) continue;
-        return;
-      }
-    };
+    //? Every MCP revision delimits stdio messages by newlines. A chunk ends anywhere, inside a character too.
+    const decoder = new TextDecoder();
+    let buffer = "";
     for await (const chunk of Bun.stdin.stream()) {
-      buffer += decoder.decode(chunk);
-      await parse();
+      const lines = (buffer + decoder.decode(chunk, { stream: true })).split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) receive(line);
     }
+    await working;
   }
 }

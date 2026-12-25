@@ -421,7 +421,7 @@ export const runCommands = async (...commands: CommandCls[]) => {
           const cmdArgs = args.slice(0, args.length - 2);
           const opt = args[args.length - 2] as Record<string, unknown>;
           const json = asksJson(allArgMetas, opt);
-          failure.stream = json ? "error" : "log";
+          failure.stream = json || targetMeta.targetOption.protocol ? "error" : "log";
           failure.report = failureReporterOf(json, onFailure, {
             usage: false,
             given: givenOptionsOf(allArgMetas, opt),
