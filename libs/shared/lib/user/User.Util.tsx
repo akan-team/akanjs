@@ -84,7 +84,7 @@ export const PushNotificationSwitch = ({ className }: PushNotificationSwitchProp
   return (
     <Switch
       className={className}
-      aria-label={l.trans({ en: "Push notifications", ko: "푸시 알림" })}
+      aria-label={l("user.pushNotifications")}
       checked={checked}
       onChange={toggle}
     />

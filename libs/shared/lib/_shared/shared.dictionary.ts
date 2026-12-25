@@ -78,7 +78,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
     focus: ["Focus", "주시"],
     like: ["Like", "추천"],
     "editor-placeholder": ["Type something", "내용을 입력하세요"],
-    "editor-uploading": ["Uploading {num} file(s)", "파일 {num}개 업로드 중"],
+    "editor-uploading": ["Uploading {num, plural, one {# file} other {# files}}", "파일 {num}개 업로드 중"],
     "editor-groupText": ["Text", "텍스트"],
     "editor-groupList": ["Lists", "목록"],
     "editor-groupMedia": ["Media", "미디어"],
