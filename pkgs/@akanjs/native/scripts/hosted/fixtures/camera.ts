@@ -29,6 +29,8 @@ export default {
     );
     //? exclusive_caps: without it the device says it is an output as well, and WebKitGTK lists cameras only.
     await run(["sudo", "modprobe", "v4l2loopback", "video_nr=9", "card_label=akan-selftest", "exclusive_caps=1"]);
+    //? udev sets the device to its own mode a moment after it appears, over one set before.
+    await run(["sudo", "udevadm", "settle"]);
     await run(["sudo", "chmod", "666", DEVICE]);
     accessSync(DEVICE, constants.R_OK | constants.W_OK);
     const caps = "video/x-raw,format=YUY2,width=640,height=480,framerate=30/1";
