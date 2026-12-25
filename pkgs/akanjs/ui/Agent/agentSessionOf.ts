@@ -1,4 +1,3 @@
-import { getEnv } from "akanjs/base";
 import { AgentConfirm, DraftStore, PageLeave } from "akanjs/store";
 import {
   AgentContext,
@@ -20,9 +19,8 @@ import {
   type SurfaceView,
   Transcript,
 } from "use-agentic";
-import { sessionIdentity } from "../../client/sessionIdentity";
-import { pageStorage } from "../../common/pageStorage";
 import { UiError } from "../uiError";
+import { isOwnHistory, type PersistOption, readTranscript, transcriptPlace } from "./agentTranscripts";
 import { fetchRunner } from "./fetchRunner";
 
 /** A tool the akan runtime contributes to every screen, whatever that screen declares. */
@@ -30,8 +28,6 @@ export type AgentBuiltin = (typeof StoreSurfaceSource.builtins)[number];
 
 /** `true` (the default) takes all of them, `false` none, an array exactly the ones it names. */
 export type BuiltinOption = boolean | AgentBuiltin[];
-
-export type PersistOption = boolean | { storage?: "session" | "local"; key?: string };
 
 export interface AgentSessionSetup {
   /** Read per call, so the session's own text follows a language switched mid-conversation. */
@@ -152,71 +148,24 @@ const withoutContent = (message: ChatMessage): ChatMessage => {
   };
 };
 
-const transcriptPrefix = () => `akan.agent.${getEnv().appName}`;
-
-const ownerSegment = /^(?:[0-9a-f]{8}|anon)$/;
-
-const namesNoOwner = (raw: string | null) => {
-  try {
-    const parsed = JSON.parse(raw ?? "") as { owner?: unknown; messages?: unknown } | null;
-    return !!parsed && typeof parsed === "object" && parsed.owner === undefined && Array.isArray(parsed.messages);
-  } catch {
-    return false;
-  }
-};
-
-//? Default keys read `<prefix>.<owner>[.<zone>]`; another is an app's `persist.key`, dropped only if it predates owners.
-export const forgetOtherAccounts = (owner: string) => {
-  if (typeof window === "undefined") return;
-  const prefix = transcriptPrefix();
-  //? The owner a release before 4.0.1 named this account by: its transcripts are this account's still.
-  const former = sessionIdentity();
-  for (const storage of [pageStorage("localStorage"), pageStorage("sessionStorage")]) {
-    if (!storage) continue;
-    const isStale = (key: string | null): key is string => {
-      if (!key || (key !== prefix && !key.startsWith(`${prefix}.`))) return false;
-      const segment = key.slice(prefix.length + 1).split(".")[0] ?? "";
-      if (ownerSegment.test(segment)) return segment !== owner;
-      return namesNoOwner(storage.getItem(key));
-    };
-    const stale = Array.from({ length: storage.length }, (_, idx) => storage.key(idx)).filter(isStale);
-    for (const key of stale) {
-      const own = key.startsWith(`${prefix}.${former}`) ? storage.getItem(key) : null;
-      storage.removeItem(key);
-      if (own) storage.setItem(key.replace(former, owner), own.replace(former, owner));
-    }
-  }
-};
-
 //? Security: a transcript holds what the agent read on one account's screens, so no other account loads or writes it.
 export const sessionHistoryOf = (
   persist: PersistOption | SessionHistory | undefined,
   pathKey = "",
 ): SessionHistory | undefined => {
   if (!persist) return undefined;
-  if (typeof persist === "object" && typeof (persist as SessionHistory).load === "function")
-    return persist as SessionHistory;
-  if (typeof window === "undefined") return undefined;
-  const option = persist === true ? {} : (persist as Exclude<PersistOption, boolean>);
-  const storage = pageStorage(option.storage === "local" ? "localStorage" : "sessionStorage");
-  if (!storage) return undefined;
-  const keyOf = (owner: string) => option.key ?? `${transcriptPrefix()}.${owner}${pathKey ? `.${pathKey}` : ""}`;
+  if (isOwnHistory(persist)) return persist;
+  const place = transcriptPlace(persist, pathKey);
+  if (!place) return undefined;
+  const { storage, keyOf } = place;
   let owner: string | null = null;
   const version = 1;
   const cap = 50;
   return {
     load: () => {
       owner = DraftStore.identity();
-      forgetOtherAccounts(owner);
-      const key = keyOf(owner);
-      const raw = storage.getItem(key);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as { v?: number; owner?: string; messages?: ChatMessage[] };
-      if (parsed.owner !== owner && parsed.owner !== sessionIdentity()) {
-        storage.removeItem(key);
-        return null;
-      }
-      return parsed.v === version && Array.isArray(parsed.messages) ? parsed.messages : null;
+      const parsed = readTranscript(place, owner);
+      return parsed?.v === version && Array.isArray(parsed.messages) ? parsed.messages : null;
     },
     save: (messages) => {
       const signedIn = DraftStore.identity();
