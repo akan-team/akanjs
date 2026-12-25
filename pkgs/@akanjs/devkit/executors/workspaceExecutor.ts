@@ -5,6 +5,7 @@ import { DevEnv } from "../workspace/devEnv";
 import { resolveRepoName } from "../workspace/repoIdentity";
 import { WorkspaceInfo } from "../workspace/scanInfo";
 import type { TsConfigJson } from "../workspace/types";
+import { unsearchedDirs } from "../workspace/workspaceLayout";
 import { CommandExecutionError } from "./commandExecutionError";
 import { execEmoji, Executor } from "./executor";
 
@@ -179,13 +180,11 @@ export class WorkspaceExecutor extends Executor {
   }
   async #getDirHasFile(basePath: string, targetFilename: string) {
     if (!(await FileSys.dirExists(basePath))) return [];
-    //? `local/` is gitignored scratch: a test's temporary workspace there has a package.json of its own.
-    const AVOID_DIRS = ["node_modules", "dist", "public", "webkit", "local"];
     const getDirs = async (dirname: string, maxDepth = 3, results: string[] = [], prefix = "") => {
       const dirs = await this.readdir(dirname);
       await Promise.all(
         dirs.map(async (dir) => {
-          if (AVOID_DIRS.includes(dir)) return;
+          if (unsearchedDirs.includes(dir)) return;
           const dirPath = path.join(dirname, dir);
           //* Not `stat`: a dangling symlink would throw, and this walk backs `getApps`, i.e. every command.
           if (await FileSys.dirExists(dirPath)) {

@@ -1,5 +1,6 @@
 import type { AppInfo, LibInfo } from "akanjs";
 import { FmtForm } from "../fmtForm";
+import { ownImportOf } from "../ownImport";
 
 interface Dict {
   Model: string;
@@ -9,8 +10,9 @@ interface Dict {
 }
 export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dict) {
   const { Model, model } = dict;
+  const { own, specifier } = ownImportOf(Model, ["Card", "Load"]);
   const card = {
-    tag: `${Model}.Unit.Card`,
+    tag: `${own}.Unit.Card`,
     attrs: [`key={${model}.id}`, `href={\`/${model}/\${${model}.id}\`}`, `${model}={${model}}`],
   };
   const units = {
@@ -21,13 +23,13 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
     tag: "Load.View",
     attrs: [
       "view={view}",
-      { name: "renderView", param: model, body: { tag: `${Model}.View.General`, attrs: [`${model}={${model}}`] } },
+      { name: "renderView", param: model, body: { tag: `${own}.View.General`, attrs: [`${model}={${model}}`] } },
     ],
   };
   return {
     filename: `${Model}.Zone.tsx`,
     content: `"use client";
-${FmtForm.importFrom(["type cnst", Model], `@${dict.sysType}s/${dict.sysName}/client`)}
+${FmtForm.importFrom(["type cnst", specifier], `@${dict.sysType}s/${dict.sysName}/client`)}
 import type { ClientInit, ClientView, SliceMeta } from "akanjs/fetch";
 import { Load } from "akanjs/ui";
 

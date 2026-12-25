@@ -326,8 +326,8 @@ export default page()
           {
             name: l.trans({ en: "refused names", ko: "거절하는 이름" }),
             desc: l.trans({
-              en: "A reserved word, a name the generated files use such as `base`, or one a service, scalar or used library has.",
-              ko: "예약어, `base`처럼 생성 파일이 쓰는 이름, 다른 서비스·스칼라나 쓰고 있는 라이브러리의 이름은 거절합니다.",
+              en: "A reserved word, a name Akan's files use such as `base`, `dict` or `view`, or one another module or library has.",
+              ko: "예약어, `base`·`dict`·`view`처럼 Akan의 파일이 쓰는 이름, 다른 모듈이나 쓰고 있는 라이브러리의 이름은 거절합니다.",
             }),
           },
           {

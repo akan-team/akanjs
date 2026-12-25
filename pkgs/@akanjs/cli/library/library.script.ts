@@ -1,6 +1,5 @@
 import { type Lib, script, type Workspace } from "@akanjs/devkit/command";
 import { NewName } from "@akanjs/devkit/workflow/newName";
-import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
 import { ScaffoldTarget } from "@akanjs/devkit/workflow/scaffoldTarget";
 import { formatLibStatuses } from "@akanjs/devkit/workspace/libSource";
 import { Logger } from "akanjs/common";
@@ -15,7 +14,7 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
   }
 
   async createLibrary(libName: string, workspace: Workspace) {
-    NewName.assert(NewName.libProblem(libName, NewName.sysNames("app", await workspace.getApps())));
+    NewName.assert(NewName.libProblem(libName, await NewName.takenBeside(workspace, "lib")));
     NewName.assert(await ScaffoldTarget.sysProblem(workspace, "lib", libName));
     const spinner = workspace.spinning(`Creating ${libName} library`);
     const lib = await this.libraryRunner.createLibrary(libName, workspace);
@@ -36,7 +35,7 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
     Logger.rawLog(format === "json" ? JSON.stringify(statuses, null, 2) : formatLibStatuses(statuses));
   }
   async installLibrary(workspace: Workspace, libName: string) {
-    assertPlainName("lib", libName);
+    NewName.assert(NewName.libProblem(libName, await NewName.takenBeside(workspace, "lib")));
     const installSpinner = workspace.spinning(`Installing ${libName} library`);
     const lib = await this.libraryRunner.installLibrary(workspace, libName);
     installSpinner.succeed(`${libName} library (libs/${libName}) is installed`);

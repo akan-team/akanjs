@@ -48,7 +48,7 @@ describe("LibraryScript", () => {
     const script = CommandContainer.get(LibraryScript);
     const recorder = createCallRecorder();
     const lib = createFakeExecutor("shared", {}, recorder);
-    const workspace = createFakeExecutor("workspace", { getApps: async () => [] }, recorder);
+    const workspace = createFakeExecutor("workspace", { getExecs: async () => [[], [], []] }, recorder);
     script.libraryRunner.createLibrary = async (...args) => {
       recorder.record("createLibrary", ...args);
       return lib as never;
@@ -72,7 +72,11 @@ describe("LibraryScript", () => {
   test("refuses a library name that is not one plain path segment before writing", async () => {
     const script = CommandContainer.get(LibraryScript);
     const recorder = createCallRecorder();
-    const workspace = createFakeExecutor("workspace", { getApps: async () => ["demo"] }, recorder);
+    const workspace = createFakeExecutor(
+      "workspace",
+      { getExecs: async () => [["demo", "util"], ["shared"], ["tool"]] },
+      recorder,
+    );
     script.libraryRunner.createLibrary = async (...args) => {
       recorder.record("createLibrary", ...args);
       return createFakeExecutor("lib", {}, recorder) as never;
@@ -93,8 +97,11 @@ describe("LibraryScript", () => {
       ["class", "reserved word"],
       ["option", "the generated files already use"],
       ["demo", "is the name of apps/demo"],
+      ["tool", "is the name of pkgs/tool"],
+      ["common", 'a library has a folder "common" inside'],
     ] as const)
       await expect(script.createLibrary(name, workspace as never)).rejects.toThrow(reason);
+    await expect(script.installLibrary(workspace as never, "util")).rejects.toThrow("is the name of apps/util");
 
     expect(recorder.names()).toEqual([]);
   });

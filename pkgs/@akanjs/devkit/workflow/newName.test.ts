@@ -169,6 +169,35 @@ describe("NewName", () => {
     expect(NewName.moduleProblem("scalar", "deMo", taken)).toContain("is the name of apps/demo/lib/_demo");
   });
 
+  test("refuses a module name that a file of the target or a part of the module itself has", () => {
+    for (const [name, reason] of [
+      ["dict", "lib/dict.ts is a file of the app or library"],
+      ["option", "lib/option.ts is a file of the app or library"],
+      ["useClient", "lib/useClient.ts is a file of the app or library"],
+      ["view", "calls its own components Template, Unit, Util, View, Zone"],
+      ["unit", "calls its own components Template, Unit, Util, View, Zone"],
+      ["slice", 'already take a prop "slice"'],
+      ["className", 'already take a prop "className"'],
+    ] as const) {
+      expect(NewName.moduleProblem("module", name)).toContain(reason);
+      expect(NewName.moduleProblem("service", name)).toBeNull();
+      expect(NewName.moduleProblem("scalar", name)).toBeNull();
+    }
+    for (const kind of ["module", "service", "scalar"] as const)
+      expect(NewName.moduleProblem(kind, "constructor")).toContain('every object already has a member "constructor"');
+  });
+
+  test("refuses an app or library named like a folder inside one, or like one that is never searched", () => {
+    for (const name of ["lib", "page", "env", "ui", "common", "srvkit", "webkit", "plugin", "native", "script"]) {
+      expect(NewName.appProblem(name)).toContain(`an app has a folder "${name}" inside`);
+      expect(NewName.libProblem(name)).not.toBeNull();
+    }
+    for (const name of ["dist", "local"])
+      for (const problem of [NewName.appProblem(name), NewName.libProblem(name)])
+        expect(problem).toContain("is never searched for apps and libraries");
+    expect(NewName.appProblem("page-2")).toBeNull();
+  });
+
   test("an app keeps a hyphen, which its own module drops", () => {
     expect(
       ["myapp", "my-app", "app-2-go"].map((name) => [NewName.appProblem(name), NewName.ownModuleOf(name)]),

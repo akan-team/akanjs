@@ -489,6 +489,13 @@ export default page()
             }),
           },
           {
+            name: l.trans({ en: "refused names", ko: "거절하는 이름" }),
+            desc: l.trans({
+              en: "A reserved word, a folder name such as `page` or `local`, or the name of a library or package here.",
+              ko: "예약어, `page`나 `local` 같은 폴더 이름, 이 워크스페이스의 라이브러리나 패키지 이름은 거절합니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "existing app", ko: "이미 있는 앱" }),
             desc: l.trans({
               en: "Refused when `apps/<appName>` holds any file; its env files are in no commit to come back from.",

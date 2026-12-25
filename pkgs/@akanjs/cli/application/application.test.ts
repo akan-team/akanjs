@@ -328,7 +328,11 @@ describe("ApplicationScript", () => {
   test("createApplication refuses an app name that is not one plain path segment before writing", async () => {
     const script = CommandContainer.get(ApplicationScript);
     const recorder = createCallRecorder();
-    const workspace = createFakeExecutor("workspace", { getLibs: async () => ["util"] }, recorder);
+    const workspace = createFakeExecutor(
+      "workspace",
+      { getExecs: async () => [["shop"], ["util"], ["tool"]] },
+      recorder,
+    );
     script.applicationRunner.createApplication = async (...args) => {
       recorder.record("createApplication", ...args);
       return createFakeExecutor("app", { scanSync: async () => undefined }, recorder) as never;
@@ -344,6 +348,9 @@ describe("ApplicationScript", () => {
       ["class", "reserved word"],
       ["base", "the generated files already use"],
       ["util", "is the name of libs/util"],
+      ["tool", "is the name of pkgs/tool"],
+      ["page", 'an app has a folder "page" inside'],
+      ["dist", "is never searched for apps and libraries"],
     ] as const)
       await expect(script.createApplication(name, workspace as never)).rejects.toThrow(reason);
 

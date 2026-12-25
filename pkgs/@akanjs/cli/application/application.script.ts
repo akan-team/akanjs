@@ -57,7 +57,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     workspace: Workspace,
     { start = false, libs = [] }: { start?: boolean; libs?: string[] } = {},
   ) {
-    NewName.assert(NewName.appProblem(appName, NewName.sysNames("lib", await workspace.getLibs())));
+    NewName.assert(NewName.appProblem(appName, await NewName.takenBeside(workspace, "app")));
     NewName.assert(await ScaffoldTarget.sysProblem(workspace, "app", appName));
     const spinner = workspace.spinning("Creating application...");
     const app = await this.applicationRunner.createApplication(appName, workspace, libs);
