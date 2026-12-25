@@ -44,7 +44,13 @@ export type BackgroundEvent<Kind extends BackgroundKind> =
   NonNullable<BackgroundHandlers[Kind]> extends (event: infer Event, run: BackgroundRun) => unknown ? Event : string;
 
 /** The plugin that tells of each kind, which the app's `akan.config.ts` brings. */
-const sources: Record<BackgroundKind, string> = { push: "push", transfer: "transfers", positions: "track", place: "places", schedule: "schedule" };
+const sources: Record<BackgroundKind, string> = {
+  push: "push",
+  transfer: "transfers",
+  positions: "track",
+  place: "places",
+  schedule: "schedule",
+};
 
 /** The default export of `apps/<app>/background.ts`, which the build finds the handlers' names in as they are written. */
 const define = <Handlers extends BackgroundHandlers>(handlers: Handlers): Handlers => handlers;
@@ -59,6 +65,8 @@ export const background = Object.assign(define, {
   /** Debug builds only: hands the background page an event as the system would, and says what came of it and when. Of a `schedule` handler, its name. */
   run: async <Kind extends BackgroundKind>(kind: Kind, event: BackgroundEvent<Kind>) => {
     const { background: plugin } = await import("@akanjs/native/plugins/background");
-    return await plugin.run(typeof event === "string" ? { kind, name: event } : { kind, data: Object.assign({}, event) });
+    return await plugin.run(
+      typeof event === "string" ? { kind, name: event } : { kind, data: Object.assign({}, event) },
+    );
   },
 });

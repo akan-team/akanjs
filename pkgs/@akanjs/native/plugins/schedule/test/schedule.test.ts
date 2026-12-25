@@ -48,8 +48,10 @@ const start = (dir: string, clock: { now: number }, schedule: Record<string, Des
   const plugin = createDesktopSchedule({ now: () => clock.now, startAfter: 1, lookEvery: 1 });
   const ctx = { appLocalDataDir: dir, dev: false, onQuit: (quit: () => void) => quits.push(quit) };
   void plugin.setup?.(ctx as unknown as DesktopContext);
-  const list = async () =>
-    ((await plugin.methods.list?.(undefined as never, {} as DesktopContext)) as { schedules: ScheduleState[] }).schedules;
+  const list = async () => {
+    const answer = await plugin.methods.list?.(undefined as never, {} as DesktopContext);
+    return (answer as { schedules: ScheduleState[] } | undefined)?.schedules;
+  };
   /** Once the clock was looked at a few times more. */
   const looked = async () => {
     const from = looks;

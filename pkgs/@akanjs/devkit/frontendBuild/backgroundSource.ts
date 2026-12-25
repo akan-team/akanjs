@@ -3,7 +3,10 @@ import type { BackgroundKind } from "akanjs/client";
 import type { App } from "../command";
 import { parseSource, ts } from "../util/typescript";
 
-const kinds = { push: true, transfer: true, positions: true, place: true, schedule: true } satisfies Record<BackgroundKind, true>;
+const kinds = { push: true, transfer: true, positions: true, place: true, schedule: true } satisfies Record<
+  BackgroundKind,
+  true
+>;
 
 const isKind = (name: string): name is BackgroundKind => Object.hasOwn(kinds, name);
 
@@ -78,7 +81,8 @@ export class BackgroundSource {
 
   static #scheduleOf(property: ts.ObjectLiteralElementLike): Record<string, BackgroundScheduleEntry> {
     const said = `${BackgroundSource.fileName}: \`schedule\` is written out, \`{ name: { every: "6h", run: … } }\`.`;
-    if (!ts.isPropertyAssignment(property) || !ts.isObjectLiteralExpression(property.initializer)) throw new Error(said);
+    if (!ts.isPropertyAssignment(property) || !ts.isObjectLiteralExpression(property.initializer))
+      throw new Error(said);
     return Object.fromEntries(
       property.initializer.properties.map((each) => {
         const name = BackgroundSource.#nameOf(each);

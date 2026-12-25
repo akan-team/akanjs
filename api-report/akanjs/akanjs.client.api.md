@@ -41,11 +41,16 @@ export interface AllDictionary {
 
 export type AnimatedDivProps = AnimatedComponent<"div"> extends ForwardRefExoticComponent<AnimatedProps<infer P>> ? P : never;
 
-export type BackgroundEvent<Kind extends BackgroundKind> = Parameters<NonNullable<BackgroundHandlers[Kind]>>[0];
+export type BackgroundEvent<Kind extends BackgroundKind> = NonNullable<BackgroundHandlers[Kind]> extends (event: infer Event, run: BackgroundRun) => unknown ? Event : string;
 
 export interface BackgroundHandlers {
     push?: (message: Omit<PushMessage, "late">, run: BackgroundRun) => BackgroundResult;
     transfer?: (end: TransferEnd, run: BackgroundRun) => BackgroundResult;
+    place?: (event: Omit<PlaceEvent, "late">, run: BackgroundRun) => BackgroundResult;
+    positions?: (event: {
+        points: TrackPoint[];
+    }, run: BackgroundRun) => BackgroundResult;
+    schedule?: Record<string, BackgroundSchedule>;
 }
 
 export type BackgroundKind = keyof BackgroundHandlers;
@@ -1585,6 +1590,12 @@ export declare const webManifestHref: (basePath?: null | string) => string;
 The declarations above name these, and no entry point exports them.
 
 ```ts
+interface BackgroundSchedule {
+    every: `${number}${"d" | "h" | "m"}`;
+    charging?: boolean;
+    run: (run: BackgroundRun) => BackgroundResult;
+}
+
 interface BreakpointWatchProps {
     drawn: Partial<Record<TailwindBreakpoint, boolean>>;
     scope: NonNullable<RefreshOptions["scope"]>;
