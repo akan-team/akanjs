@@ -119,6 +119,7 @@ export const ExcalidrawComponent = ({
   };
 
   const saveScene = useCallback(async () => {
+    if (!module) return;
     try {
       const uploadFn = upload.canUpload
         ? async (file: File) => {
@@ -129,7 +130,7 @@ export const ExcalidrawComponent = ({
         : undefined;
       const latest = latestSceneRef.current;
       const sanitized = await sanitizeSceneFiles({ ...latest, files: toStorableFiles(latest.files) }, uploadFn);
-      const nextPreview = module ? await renderPreview(module, sanitized) : null;
+      const nextPreview = await renderPreview(module, sanitized);
       updateNodeByKey(editor, nodeKey, (node) => {
         if ($isExcalidrawNode(node)) {
           node.setScene(sanitized);
@@ -243,7 +244,12 @@ export const ExcalidrawModal = ({ module, scene, onChange, onCancel, onSave }: E
           <button type="button" className={buttonRecipe({ size: "sm", variant: "ghost" })} onClick={onCancel}>
             {l("shared.editor-cancel")}
           </button>
-          <button type="button" className={buttonRecipe({ size: "sm", variant: "primary" })} onClick={onSave}>
+          <button
+            type="button"
+            className={buttonRecipe({ size: "sm", variant: "primary" })}
+            disabled={!module}
+            onClick={onSave}
+          >
             {l("shared.editor-save")}
           </button>
         </div>

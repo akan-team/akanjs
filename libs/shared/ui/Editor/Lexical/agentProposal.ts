@@ -9,6 +9,7 @@ export interface AgentEditProposal {
   markdown: string;
   find: string | null;
   targetRange: () => Range | null;
+  //? Why nothing was written, as when the person changed the blocks since. The proposal keeps its words for them to read.
   apply: () => Promise<string | null>;
   reply: string | null;
 }

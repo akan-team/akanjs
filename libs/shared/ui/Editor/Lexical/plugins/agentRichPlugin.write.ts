@@ -1,8 +1,9 @@
 import { $getNodeByKey, $getRoot, type LexicalEditor } from "lexical";
 
 import { WROTE_AGENT_EDIT_COMMAND } from "../agentProposal";
-import { $restoreRichBlocks, $richShapeOf, type RichBlockSnapshot, type RichTextSpan } from "./agentRichPlugin.command";
+import { $restoreRichBlocks, $richShapeOf, type RichBlockSnapshot } from "./agentRichPlugin.command";
 import { richTargetRangeOf } from "./agentRichPlugin.range";
+import type { RichTextSpan } from "./richTextFinder";
 
 export const richChangedRefusal = "The blocks changed since this edit was made. Read them again.";
 
