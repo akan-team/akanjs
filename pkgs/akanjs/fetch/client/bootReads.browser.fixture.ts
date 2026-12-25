@@ -3,7 +3,12 @@ import path from "node:path";
 //? A phone that needs longer than an early response used to be held to read and run the bundle.
 const BUNDLE_MS = 12_000;
 const bundled = async (file: string) => {
-  const built = await Bun.build({ entrypoints: [path.join(import.meta.dir, file)], target: "browser", format: "esm" });
+  const built = await Bun.build({
+    entrypoints: [path.join(import.meta.dir, file)],
+    target: "browser",
+    format: "esm",
+    define: { "process.env.AKAN_PUBLIC_LOCALES": JSON.stringify("en,ko") },
+  });
   return (await built.outputs[0]?.text()) ?? "";
 };
 const app = await bundled("bootReads.page.fixture.ts");
