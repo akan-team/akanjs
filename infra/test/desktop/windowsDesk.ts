@@ -88,6 +88,15 @@ Start-ScheduledTask -TaskName ${WindowsDesk.#task}`,
 
 /** The page of the installed app, over the DevTools port a debug build opens. */
 export class PackagedPage extends AppPage {
+  /** DevTools lists the page under the app's address before that is loaded: a script may still run in the empty one. */
+  async isLoaded(): Promise<boolean> {
+    const { value } = await this.evaluate(
+      `location.origin === "https://app.localhost" && window.__AKAN_NATIVE__?.__runtime ? "loaded" : ""`,
+      "page",
+    );
+    return value === "loaded";
+  }
+
   /** Notes every link and notification click the page hears from now on, and what waited for a listener. */
   async listen(): Promise<void> {
     const heard = await this.evaluate(

@@ -28,6 +28,7 @@ public static class Person {
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint number, IntPtr value, uint change);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+  [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 
   static object Create(string clsid) { return Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(clsid), true)); }
 
@@ -61,6 +62,13 @@ public static class Person {
     mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
     mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
   }
+
+  public static void PressWindowsAndN() {
+    keybd_event(0x5B, 0, 0, UIntPtr.Zero);
+    keybd_event(0x4E, 0, 0, UIntPtr.Zero);
+    keybd_event(0x4E, 0, 2, UIntPtr.Zero);
+    keybd_event(0x5B, 0, 2, UIntPtr.Zero);
+  }
 }
 '@
 
@@ -76,7 +84,20 @@ function Find-OnScreen([string]$text, [int]$seconds) {
   } while ((Get-Date) -lt $until)
   $windows = $root.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)
   $names = ($windows | ForEach-Object { "$($_.Current.Name) [$($_.Current.ClassName)]" }) -join '; '
-  throw "nothing on the screen says '$text' after $seconds s. The windows: $names"
+  $everything = [Windows.Automation.Condition]::TrueCondition
+  $shell = ($windows | Where-Object { $_.Current.ClassName -match 'CoreWindow|ControlCenter' } | ForEach-Object {
+    $_.FindAll([Windows.Automation.TreeScope]::Descendants, $everything) | ForEach-Object { $_.Current.Name }
+  } | Where-Object { $_ } | Select-Object -First 60) -join ' | '
+  throw "nothing on the screen says '$text' after $seconds s. The windows: $names. In Windows' own: $shell"
+}
+
+# Do Not Disturb, which is on at a hosted runner, shows no banner: the notification is in the notification center then.
+function Find-Notification([string]$text) {
+  try { return Find-OnScreen $text 5 } catch { }
+  Start-Process 'ms-actioncenter:'
+  try { return Find-OnScreen $text 10 } catch { }
+  [Person]::PressWindowsAndN()
+  return Find-OnScreen $text 10
 }
 
 function Invoke-Act {
@@ -90,11 +111,10 @@ function Invoke-Act {
     'open' { Start-Process $asked.one; return 'opened' }
     'package' { return [Person]::PackageOf([int]$asked.one) }
     'callToastClass' { [Person]::CallToastClass($asked.one, $asked.two); return 'called' }
-    'see' { Find-OnScreen $asked.one 20 | Out-Null; return 'seen' }
     'click' {
       [Person]::SeePixels()
-      Find-OnScreen $asked.one 20 | Out-Null
-      # A banner slides in: it is asked again where it is once it stands still.
+      Find-Notification $asked.one | Out-Null
+      # A banner and the center slide in: it is asked again where it is once it stands still.
       Start-Sleep -Milliseconds 600
       $box = (Find-OnScreen $asked.one 2).Current.BoundingRectangle
       $x = [int]($box.X + $box.Width / 2)

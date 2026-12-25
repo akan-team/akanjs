@@ -6,6 +6,7 @@ import { TERMINAL_LOG } from "../../pkgs/@akanjs/native/packages/cli/src/lib/log
 import { loadConfig } from "../../pkgs/@akanjs/native/packages/cli/src/lib/project";
 import { findSdkTool, findSigntool } from "../../pkgs/@akanjs/native/packages/cli/src/lib/windowssigning";
 import { STARTUP_TASK, toastActivator } from "../../pkgs/@akanjs/native/packages/desktop/src/msix";
+import { normalizeSchedule } from "../../pkgs/@akanjs/native/plugins/local-notifications/src/schedule";
 import { until } from "../../pkgs/@akanjs/native/scripts/vm/harness";
 import { SelftestReport } from "./desktop/selftestReport";
 import { PackagedPage, WindowsDesk } from "./desktop/windowsDesk";
@@ -174,11 +175,7 @@ $made.Thumbprint`);
   }
 
   async #answers(): Promise<void> {
-    await until(
-      "the app's page over DevTools",
-      async () => (await this.#page.evaluate("'here'", "page")).value,
-      60_000,
-    );
+    await until("the app's page over DevTools", () => this.#page.isLoaded(), 60_000);
   }
 
   async #quit(): Promise<void> {
@@ -290,9 +287,8 @@ $made.Thumbprint`);
     await this.#running();
     const permission = await this.#page.ask("local-notifications", "requestPermission");
     console.info(`   permission: ${JSON.stringify(permission)}`);
-    await this.#page.ask("local-notifications", "schedule", {
-      notifications: [{ id, title, body: "from the package" }],
-    });
+    const notifications = [{ id, title, body: "from the package" }];
+    await this.#page.ask("local-notifications", "schedule", normalizeSchedule({ notifications }, Date.now()));
     const delivered = () =>
       this.#page.ask<{ notifications: { id: number }[] }>("local-notifications", "getDelivered", {});
     await until("the notification in the notification center", async () =>
@@ -339,7 +335,6 @@ $made.Thumbprint`);
   async #toastStarts(): Promise<void> {
     const title = "Clicked after it quit";
     await this.#notify(13, title);
-    await this.#desk.person("see", title);
     await this.#quit();
     console.info(`   ${await this.#desk.person("click", title)}`);
     await this.#answers();
