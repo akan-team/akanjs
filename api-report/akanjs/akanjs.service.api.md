@@ -3131,11 +3131,16 @@ type PostgresLink = PostgresSessionLink | {
 
 declare class PostgresPool {
     static checkMs: number;
-    constructor(props: PostgresPoolProps);
+    constructor(props: PostgresPoolProps, keeping?: {
+        count: number;
+    });
     run<T>(work: PostgresWork<T>, asks?: PostgresAsks): Promise<T>;
     get pooled(): boolean;
     lone(): PostgresPool;
-    end(): Promise<void>;
+    patiently<T>(work: () => Promise<T>): Promise<T>;
+    end({ atOnce }?: {
+        atOnce?: boolean | undefined;
+    }): Promise<void>;
 }
 
 interface PostgresPoolProps {
