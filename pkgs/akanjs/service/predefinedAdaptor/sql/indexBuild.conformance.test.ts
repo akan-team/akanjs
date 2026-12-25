@@ -69,6 +69,14 @@ for (const way of ["postgres", "pooler"] as const)
         });
       };
 
+      /** Reads the table as a backup does. The last step of a build waits for those that began before that step. */
+      const reporting = async (during: () => Promise<void>) => {
+        await outside.begin("isolation level repeatable read", async (transaction) => {
+          await transaction.unsafe(`SELECT count(*) FROM "${table}"`);
+          await during();
+        });
+      };
+
       const lockOf = (name: string) => `hashtext(current_schema() || 'akan:index:${name}')`;
 
       test("is built by one of them, and the other finds it, though a build waits for every statement begun before", async () => {
@@ -135,6 +143,38 @@ for (const way of ["postgres", "pooler"] as const)
         }
         expect(built).toEqual([name]);
         for (const spy of warned) spy.mockRestore();
+      }, 20_000);
+
+      test("takes the old one's place while a report reads the table, and nobody else waits for that report", async () => {
+        const name = `${table}_swapped`;
+        const { built, build } = building(name, { replace: true });
+        await outside.unsafe(`CREATE INDEX "${name}" ON "${table}" ("id")`);
+        const definition = async () =>
+          (await outside.unsafe(`SELECT pg_get_indexdef('"${name}"'::regclass) AS "is"`))[0]?.is as string;
+        let isBuilt = false;
+        let replaced: Promise<void> | undefined;
+        let reported: Promise<void> | undefined;
+        await reporting(async () => {
+          replaced = build(first).then(() => {
+            isBuilt = true;
+          });
+          await Bun.sleep(300);
+          const { promise: read, resolve: hasRead } = Promise.withResolvers<void>();
+          reported = reporting(async () => {
+            hasRead();
+            while (!(await definition()).includes("title")) await Bun.sleep(20);
+            await Bun.sleep(200);
+            const from = performance.now();
+            await outside.unsafe(`INSERT INTO "${table}" ("title") VALUES ('written meanwhile')`);
+            expect(performance.now() - from).toBeLessThan(1_000);
+            expect(isBuilt).toBe(false);
+          });
+          await read;
+        });
+        await reported;
+        await replaced;
+        expect(built).toEqual([`${name}_next`]);
+        expect(await first.hasValidIndex(name)).toBe(true);
       }, 20_000);
 
       test("is built though its lock stays on a connection that a pooled server of 4.0.0 used", async () => {

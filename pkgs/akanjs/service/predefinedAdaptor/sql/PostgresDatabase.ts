@@ -403,9 +403,12 @@ export class PostgresDatabase
         await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(next)}`);
         throw error;
       }
+      //? A plain DROP INDEX locks the whole table: behind one report that reads it, every read and write would wait.
+      const [now, was, built] = [name, this.dialect.indexName(`${next}_was`), next].map(quoteIdent);
       await send(
-        `DROP INDEX IF EXISTS ${quoteIdent(name)}; ALTER INDEX ${quoteIdent(next)} RENAME TO ${quoteIdent(name)}`,
+        `ALTER INDEX IF EXISTS ${now} RENAME TO ${was}; ALTER INDEX ${built} RENAME TO ${now}; ALTER INDEX IF EXISTS ${was} RENAME TO ${built}`,
       );
+      await send(`DROP INDEX CONCURRENTLY IF EXISTS ${built}`);
     });
     StatementProbe.schemaChanged();
   }
