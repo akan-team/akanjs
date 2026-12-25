@@ -240,12 +240,6 @@ const cases: { name: string; query: DocumentQuery }[] = [
   { name: "null on a list", query: { marks: null } },
   { name: "has null", query: { marks: q.has(null) } },
   { name: "not has null", query: q.not({ marks: q.has(["x", null]) }) },
-  { name: "a path below a list", query: { "places.city": "Busan" } },
-  { name: "null below a list", query: { "places.city": null } },
-  { name: "not a path below a list", query: q.not({ "places.city": "Busan" }) },
-  { name: "oneOf below a list", query: { "places.city": q.oneOf(["Busan", "Seoul"]) } },
-  { name: "not oneOf below a list", query: q.not({ "places.city": q.oneOf(["Busan", "Seoul"]) }) },
-  { name: "notOneOf below a list", query: { "places.city": q.notOneOf(["Jeju"]) } },
 ];
 
 const describeDriver = (kind: SqlDriverKind) => {
@@ -332,11 +326,21 @@ const describeDriver = (kind: SqlDriverKind) => {
       const refusals: [query: DocumentQuery, message: string][] = [
         [{ "places.city": "Seoul" }, '"places.city" goes through the list "places"'],
         [{ "places.city": q.ne("Seoul") }, '"places.city" goes through the list "places"'],
+        [{ "places.city": null }, '"places.city" goes through the list "places"'],
+        [q.not({ "places.city": q.oneOf(["Busan", "Seoul"]) }), '"places.city" goes through the list "places"'],
+        [{ "places.city": q.notOneOf(["Jeju"]) }, '"places.city" goes through the list "places"'],
         [q.any({ title: "alpha" }, q.empty("places.city")), '"places.city" goes through the list "places"'],
         [{ "place.guests": "ann" }, '"place.guests" is a list inside an object'],
         [{ "place.guests": q.oneOf(["ann"]) }, '"place.guests" is a list inside an object'],
       ];
       for (const [query, message] of refusals) await expect(store.find(query)).rejects.toThrow(message);
+    });
+
+    test("the evaluator reads a path below a list as a field without a value", () => {
+      const row = DocumentQueryEvaluator.rowViewOf({ id: "a", places: [{ city: "Busan" }] });
+      expect(evaluator.evaluate({ "places.city": null }, row)).toBe(true);
+      for (const query of [{ "places.city": "Busan" }, { "places.city": q.notOneOf(["Jeju"]) }])
+        for (const asked of [query, q.not(query)]) expect(evaluator.evaluate(asked, row)).toBe(false);
     });
 
     for (const { name, query } of cases) {
