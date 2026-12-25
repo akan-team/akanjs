@@ -305,6 +305,8 @@ Pass an options object, or just a base URL: `new RestClient("https://api.example
 
 - timeout (number (ms)): Aborts a slower request; unset means no limit, and a call's own `timeout` wins.
 
+- name (string): A fixed word for the service. On the server its calls then show in traces and metrics.
+
 Methods
 
 Method
@@ -328,6 +330,7 @@ const api = new RestClient({
   baseUrl: "https://api.example.com",
   headers: { "X-Client": "myapp" },
   timeout: 20_000,
+  name: "example",
 });
 
 const user = await api.get<{ id: string; name: string }>("/users/1");

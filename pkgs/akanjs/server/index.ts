@@ -96,6 +96,7 @@ export {
   type MachineTokenVerdict,
 } from "./machine";
 export type { McpServerOption } from "./mcp/mcpServerOption";
+export { type OutsideCallOptions, type OutsideOutcome, outsideCall } from "./metrics/outsideCall";
 export {
   DocPath,
   DocPathError,

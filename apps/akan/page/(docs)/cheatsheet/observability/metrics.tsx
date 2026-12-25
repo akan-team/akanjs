@@ -402,6 +402,13 @@ export default page()
         }),
       },
       {
+        name: ["akan_outside_calls_total", "akan_outside_call_duration_seconds"],
+        desc: l.trans({
+          en: "Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout`, or `canceled` by your own signal. Counted where the code runs a call in `outsideCall(name, fn)` or gives `RestClient` a `name`.",
+          ko: "다른 서비스를 부른 횟수와 시간입니다. `service`와 `outcome`(`ok`, `failed`, `timeout`, 내 signal이 끊은 `canceled`) label이 붙습니다. `outsideCall(name, fn)`으로 감싸거나 `RestClient`에 `name`을 준 호출만 셉니다.",
+        }),
+      },
+      {
         name: ["akan_route_cache_lookups_total"],
         desc: l.trans({
           en: "Route cache lookups by `cache` (`rsc` in the render worker, `html` in the web server) and `outcome`: a `hit` or `miss` whose `reason` is `requested-query` or `rewritten-query`, or a `bypass` whose `reason` says why the request skipped the cache, such as `request-not-public`.",

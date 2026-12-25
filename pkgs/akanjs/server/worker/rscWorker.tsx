@@ -12,6 +12,7 @@ import type { CssAsset } from "../buildArtifact";
 import type { ContentEncoding } from "../contentEncoding";
 import { LogForwarder } from "../logging/logForwarder";
 import { metricRegistry } from "../metrics/metricRegistry";
+import "../metrics/outsideCall";
 import { OtlpExporter } from "../otlp/otlpExporter";
 import { ProcessMetricsCollector } from "../processMetricsCollector";
 import { isEnvEnabled } from "../serverEnv";
