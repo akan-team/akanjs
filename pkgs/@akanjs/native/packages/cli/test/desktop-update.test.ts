@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -115,6 +116,27 @@ describe("publishing a desktop release", () => {
     );
     expect(manifest.minimumOs).toBe(MACOS_MIN);
     expect((await publish(root, join(root, "linux"), {}, 1000)).manifest.minimumOs).toBeUndefined();
+  });
+
+  test("names the app folder of a Windows release in plain letters, which an older app's tar.exe reads", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
+    roots.push(root);
+    const named = {
+      project: { config: { app: { id: "dev.test.publish", version: "1.0.0", name: "내 앱", fileName: "my-app" } } },
+    } as unknown as BuildContext;
+    const app = join(root, "build", "내 앱");
+    for (const [os, top] of [
+      ["windows", "my-app"],
+      ["linux", "내 앱"],
+    ] as const) {
+      renameSync(builtApp(root), app);
+      const out = join(root, os);
+      const { manifest } = await publishAppUpdate(named, os, app, out, "production", 1000);
+      expect(manifest.files[0]?.path).toBe(top);
+      const names = tarEntryNames(Bun.gunzipSync(readFileSync(join(out, manifest.archive?.url as string))));
+      expect(names).toContain(`${top}/resources/boot.json`);
+      rmSync(app, { recursive: true });
+    }
   });
 
   test("says whether the release carries a server, and leaves only what is uploaded", async () => {
