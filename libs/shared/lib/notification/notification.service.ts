@@ -57,7 +57,7 @@ export class NotificationService extends serve(db.notification, ({ service, plug
 
   /**
    * The one place a recipient's own preference is read, so every caller — a chat message, a ticket transition,
-   * a wiki mention — is spared knowing about it. No Notification document is written; each addressed person gets a
+   * a wiki mention — is spared knowing about it. No Notification document is written; each addressed member gets a
    * `pushLog` row instead, before the gate, so what a muted or deviceless person was told is still theirs to read.
    */
   async push(userIds: (string | null | undefined)[], payload: PushPayload): Promise<PushOutcome> {
@@ -66,12 +66,13 @@ export class NotificationService extends serve(db.notification, ({ service, plug
       payload.level === "advertise" ? await this.userService.pickAdvertisable(addressedIds) : addressedIds;
     const outcome: PushOutcome = { targetUserIds: [], tokenNum: 0, successCount: 0, prunedTokens: [] };
     if (!uniqueIds.length) return outcome;
-    if (payload.isRecorded !== false)
-      await this.pushLogService
-        .logPushes(uniqueIds, payload, this.resolveContent(payload))
-        .catch((error: unknown) => this.logger.warn(`Push log write failed: ${String(error)}`));
-
     const notiInfos = await this.userService.listNotiInfosOfUsers(uniqueIds);
+    if (payload.isRecorded !== false) {
+      const memberIds = notiInfos.map(({ id }) => id);
+      await this.pushLogService
+        .logPushes(memberIds, payload, this.resolveContent(payload))
+        .catch((error: unknown) => this.logger.warn(`Push log write failed: ${String(error)}`));
+    }
     const now = dayjs();
     const tokenOwners = new Map<string, PushTokenOwner>();
     for (const { id, notiInfo } of notiInfos) {

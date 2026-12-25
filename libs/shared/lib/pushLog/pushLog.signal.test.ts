@@ -1,6 +1,10 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { afterEach, beforeAll, describe, expect, it, setSystemTime } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
+import { type Dayjs, dayjs } from "akanjs/base";
+import { getLiveService, runInternal } from "akanjs/test";
+
+import type * as srv from "../srv";
 
 describe("PushLog Signal", () => {
   let adminAgent: userSpec.AdminAgent;
@@ -37,5 +41,63 @@ describe("PushLog Signal", () => {
     expect(await reader.fetch.unreadPushLogNumOfSelf()).toBeGreaterThan(0);
     expect(await reader.fetch.readAllPushLogOfSelf()).toBe(true);
     expect(await reader.fetch.unreadPushLogNumOfSelf()).toBe(0);
+  });
+
+  describe("of a member who left", () => {
+    const rowNumOf = async (userId: string) =>
+      await getLiveService<srv.PushLogService>("pushLog").pushLogModel.PushLog.count(
+        { user: userId },
+        { withRemoved: true },
+      );
+    const setPurgeAfterDays = (purgeAfterDays: number | null) => {
+      getLiveService<srv.UserService>("user").leavePolicy.purgeAfterDays = purgeAfterDays;
+    };
+    const purgeAt = async (at: Dayjs) => {
+      setSystemTime(at.toDate());
+      await runInternal("user", "purgeDepartures");
+      await runInternal("pushLog", "purgeExpiredPushLogs");
+    };
+    const getMemberWithPush = async () => {
+      const agent = await userSpec.getUserAgentWithPassword();
+      await sendTo(agent.user.id, "Before the departure");
+      return agent;
+    };
+    afterEach(() => {
+      setPurgeAfterDays(null);
+      setSystemTime();
+    });
+
+    it("goes with the member's row where that is sooner than its own days, and nobody else's does", async () => {
+      const [left, stayed] = [await getMemberWithPush(), await getMemberWithPush()];
+      await left.fetch.leaveSelf(null);
+      const leftAt = dayjs();
+      const rowNums = async () => [await rowNumOf(left.user.id), await rowNumOf(stayed.user.id)];
+      await purgeAt(leftAt.add(3, "day"));
+      expect(await rowNums()).toEqual([1, 1]);
+
+      setPurgeAfterDays(2);
+      await purgeAt(leftAt.add(47, "hour"));
+      expect(await rowNums()).toEqual([1, 1]);
+      await purgeAt(leftAt.add(49, "hour"));
+      expect(await rowNums()).toEqual([0, 1]);
+    });
+
+    it("goes after its own days where the member's row stays longer", async () => {
+      const left = await getMemberWithPush();
+      await left.fetch.leaveSelf(null);
+      setPurgeAfterDays(90);
+      await purgeAt(dayjs().add(31, "day"));
+      expect(await rowNumOf(left.user.id)).toBe(0);
+      const { User } = getLiveService<srv.UserService>("user").userModel;
+      expect(await User.count({ id: left.user.id }, { withRemoved: true })).toBe(1);
+    });
+
+    it("is not begun again by a push that still names them", async () => {
+      const [left, stayed] = [await getMemberWithPush(), await getMemberWithPush()];
+      await left.fetch.leaveSelf(null);
+      const push = { title: "After the departure", content: "body", level: "notice" } as const;
+      await getLiveService<srv.NotificationService>("notification").push([left.user.id, stayed.user.id], push);
+      expect([await rowNumOf(left.user.id), await rowNumOf(stayed.user.id)]).toEqual([1, 2]);
+    });
   });
 });
