@@ -61,7 +61,8 @@ describe("install-library", () => {
       workspace,
       git,
       printed,
-      install: async (name = "util") => await script.installLibrary(workspace, name),
+      install: async (name = "util", options: { overwrite?: boolean } = {}) =>
+        await script.installLibrary(workspace, name, options),
       committed: async () =>
         (await git("log", "--name-only", "--format=%s", "HEAD", "--not", start))
           .split("\n")
@@ -121,7 +122,7 @@ describe("install-library", () => {
     expect(printed.join("\n")).toContain("git has no user.name and user.email here");
   });
 
-  test("refuses a library with changes in no commit, naming them, and installs again once they are committed", async () => {
+  test("refuses a library with changes in no commit, naming them, and with committed ones until told to overwrite", async () => {
     const { root, git, install, status } = await setup();
     await install();
     const edited = path.join(root, "libs/util/common/a.ts");
@@ -137,7 +138,8 @@ describe("install-library", () => {
 
     await git("add", "libs/util");
     await git("commit", "--quiet", "-m", "own edits");
-    await install();
+    await expect(install()).rejects.toThrow("libs/util was edited since it was installed");
+    await install("util", { overwrite: true });
     expect(await Bun.file(edited).text()).toBe("export const a = 1;\n");
   });
 
@@ -147,7 +149,7 @@ describe("install-library", () => {
     await install();
     await writeText(path.join(root, "libs/util/common/a.ts"), "export const a = 'mine';\n");
 
-    await expect(install()).rejects.toThrow("libs/util differs from the library that was installed");
+    await expect(install()).rejects.toThrow("libs/util was edited since it was installed");
     expect(await Bun.file(path.join(root, "libs/util/common/a.ts")).text()).toContain("mine");
   });
 

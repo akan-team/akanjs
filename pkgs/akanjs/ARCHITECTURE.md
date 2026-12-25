@@ -115,7 +115,7 @@ Declared in [service/ipcTypes.ts](service/ipcTypes.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |
-| `ready` | `AkanServer` | `AkanApp`, `HostedApp` |
+| `ready` | `ParentChannel` | `AkanApp`, `HostedApp` |
 | `pubsub.publish` | `SolidPubSub` | `AkanApp` |
 | `pubsub.deliver` | `GatewayRooms` | `SolidPubSub` |
 | `pubsub.subscribe` | `SolidPubSub` | `AkanApp` |
@@ -196,7 +196,7 @@ Declared in [server/web/rscWorkerHost.ts](server/web/rscWorkerHost.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |
-| `hello` | `RscRenderer` | `RscWorker` |
+| `hello` | `RscRenderer`, `processExit.instance` | `RscWorker` |
 | `ready` | `RscRenderer` | `RscWorker` |
 | `alive` | `RscRenderer` | `RscWorker` |
 | `reloaded` | `RscRenderer` | `RscWorker` |
