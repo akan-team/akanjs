@@ -22,6 +22,8 @@ const pageRuntime = [
   path.join(akanjsRoot, "server/browser/rscClient.tsx"),
   path.join(akanjsRoot, "server/browser/rscSegmentOutlet.tsx"),
   path.join(akanjsRoot, "ui/System/Client.tsx"),
+  //? The root layout `akan sync` generates puts it on every page.
+  path.join(akanjsRoot, "webkit/RouteLevelBoundary.tsx"),
 ];
 
 interface PageBuild {
@@ -118,6 +120,20 @@ describe("@akanjs/native/core on a web page", () => {
       'import { isNativeShell } from "akanjs/client/native";\nexport const st = { isNativeShell };\n',
     );
 
+    expect(eager.some(isCore)).toBe(true);
+  }, 60_000);
+
+  //? An upgrade of the app's package takes the files the page has not loaded yet, a chunk with the restart among them.
+  test("an app's page holds what restarts an upgraded app from its start", async () => {
+    const { eager } = await eagerInputsOf({
+      workspaceRoot: repoRoot,
+      paths: {},
+      barrelImports: frameworkBarrels,
+      entries: [path.join(akanjsRoot, "webkit/bootCsr.tsx")],
+    });
+
+    expect(eager.some((input) => input.endsWith("webkit/AppRestart.ts"))).toBe(true);
+    expect(eager.some((input) => /native\/plugins\/app\//.test(input))).toBe(true);
     expect(eager.some(isCore)).toBe(true);
   }, 60_000);
 
