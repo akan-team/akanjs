@@ -1,6 +1,6 @@
 import { crudEndpointsOf } from "akanjs/common";
 import { FetchClient, GeneratedEndpoints } from "akanjs/fetch";
-import type { JsonSchema } from "../schema";
+import type { JsonSchema, JsonSchemaBuilder } from "../schema";
 import type { EndpointErrors, SerializedArg, SerializedEndpoint, SerializedSignal } from "../types";
 import { ComponentSchemas } from "./componentSchemas";
 
@@ -218,24 +218,28 @@ const createParameter = (
   name: arg.name,
   in: location,
   required: location === "path",
-  schema: arg.refName === "Any" ? createJsonTextArg(arg) : schema.arg(arg),
+  schema: createParameterSchema(arg, schema),
   ...(arg.example !== undefined ? { example: arg.example } : {}),
   ...(options.resolveDescription?.(`${refName}.signal.${endpointKey}.arg.${arg.name}.desc`)
     ? { description: options.resolveDescription(`${refName}.signal.${endpointKey}.arg.${arg.name}.desc`) }
     : {}),
 });
 
-//? OpenAPI's own `content: { "application/json": … }` says the same, but most generators skip it and write an object as
-//? `args[a]=1`, which the server reads as no argument at all; a string is sent as it is by every one.
-const jsonText = (contentSchema?: JsonSchema): JsonSchema => ({
+//? OpenAPI's own `content: { "application/json": … }` says the same, but a generator may skip it, as @hey-api/openapi-ts
+//? does, and write an object as `args[a]=1`, which the server reads as no argument at all. A string is sent as it is.
+const jsonText = (contentSchema: JsonSchema): JsonSchema => ({
   type: "string",
   contentMediaType: "application/json",
-  ...(contentSchema ? { contentSchema } : {}),
+  ...(Object.keys(contentSchema).length ? { contentSchema } : {}),
   description: "The value as JSON text.",
 });
 
-const createJsonTextArg = (arg: SerializedArg): JsonSchema =>
-  arg.arrDepth ? { type: "array", items: jsonText() } : jsonText();
+const createParameterSchema = (arg: SerializedArg, schema: JsonSchemaBuilder): JsonSchema => {
+  const { refName, modelType, arrDepth = 0 } = arg;
+  if (refName !== "Any" && !modelType && arrDepth < 2) return schema.arg(arg);
+  const text = jsonText(schema.arg({ ...arg, nullable: false, arrDepth: Math.max(0, arrDepth - 1) }));
+  return arrDepth ? { type: "array", items: text } : text;
+};
 
 const createRequestBody = (bodyArgs: SerializedArg[], uploadArgs: SerializedArg[], { schema }: ComponentSchemas) => {
   const required = [...bodyArgs, ...uploadArgs].filter((arg) => !arg.nullable).map((arg) => arg.name);
