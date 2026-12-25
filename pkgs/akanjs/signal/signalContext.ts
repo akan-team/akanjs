@@ -114,7 +114,8 @@ export class SignalContext<
     // frame rides a socket whose upgrade route already refused a cross-site Origin (ApiRouter).
     if (this.endpointInfo.type === "mutation" && this.transport === "http") {
       const httpCtx = this.getHttpContext();
-      CrossSiteGuard.assertOrigin(httpCtx.req, httpCtx.url, this.key);
+      if (this.endpointInfo.signalOption.crossSite === true) CrossSiteGuard.leaveSession(httpCtx.req);
+      else CrossSiteGuard.assertOrigin(httpCtx.req, httpCtx.url, this.key);
     }
     // Leaving a room is never refused: a client held there could not get out.
     const admitting = this.#isLeavingRoom() ? undefined : EndpointRateLimit.admit(this, "ip");
