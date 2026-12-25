@@ -1,9 +1,11 @@
 import { FIELD_META } from "akanjs/base";
+import { Logger } from "akanjs/common";
 import { defaultPlanOf, FieldPlan, missingFieldValue } from "akanjs/constant";
 import {
   baseDocumentColumns,
   type DocumentPurgeOptions,
   type DocumentQuery,
+  documentQueryHelper,
   type DocumentScopeOptions,
   type DocumentTouchOptions,
   type DocumentUpdate,
@@ -21,13 +23,7 @@ import type { ListReferee } from "./ListRace";
 import type { MemberReads } from "./members/MemberReads";
 import type { QueryScope } from "./QueryScope";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
-import type {
-  AkanSqlStatement,
-  DocumentDatabaseOwner,
-  DocumentRecord,
-  MutableDocumentRecord,
-  SqlDialect,
-} from "./types";
+import type { DocumentDatabaseOwner, DocumentRecord, MutableDocumentRecord, SqlDialect } from "./types";
 import type { UniqueKeys } from "./UniqueKeys";
 import { assertStorableJson, invalidField, isLostInJson, jsonStr, quoteIdent, stableJson } from "./values";
 
@@ -42,7 +38,11 @@ export interface QueryWriterOptions {
 }
 
 export class QueryWriter {
+  static readonly #logger = new Logger("QueryWriter");
   static readonly #purgeBatchRows = 1000;
+  //? Without an index each look passes the whole table, so one look serves many batches.
+  static readonly #purgeFoundRows = 10_000;
+  static readonly #purgeMisses = 10;
   static readonly #arithmetic = new Set<DocumentUpdateNode["op"]>(["inc", "mul", "min", "max"]);
   readonly #owner: DocumentDatabaseOwner;
   readonly #store: SqlDocumentStore;
@@ -154,30 +154,52 @@ export class QueryWriter {
         `purgeManyByQuery on "${this.#store.table}" takes a whole, non-negative limit, got ${String(limit)}`,
       );
     const table = quoteIdent(this.#store.table);
+    const connection = this.#owner.getConnection();
     const cap = limit ?? Number.POSITIVE_INFINITY;
-    const statements = new Map<number, AkanSqlStatement>();
-    // The outer condition is repeated for Postgres's re-check of a row changed meanwhile, as in `updateOne`.
-    const statementOf = (rows: number) => {
-      const cached = statements.get(rows);
-      if (cached) return cached;
-      const statement = this.#owner
-        .getConnection()
-        .prepare(
-          `DELETE FROM ${table} WHERE ${quoteIdent("id")} IN (SELECT ${quoteIdent("id")} FROM ${table} WHERE ${where} LIMIT ${rows}) AND (${where})`,
-        );
-      statements.set(rows, statement);
-      return statement;
-    };
+    //? Hidden from SQLite's planner, which would rather read every match again through an index than a thousand ids.
+    const tested = this.#dialect.name === "sqlite" ? `+(${where})` : `(${where})`;
     let purged = 0;
+    let misses = 0;
     while (purged < cap) {
-      const batch = Math.min(QueryWriter.#purgeBatchRows, cap - purged);
-      const changes = this.#dialect.affectedRows(await statementOf(batch).run(...params, ...params));
-      purged += changes;
-      if (changes < batch) return purged;
-      //* bun:sqlite deletes synchronously: a timer turn between batches lets this process's other requests write.
-      if (purged < cap) await new Promise((resolve) => setTimeout(resolve, 0));
+      const wanted = Math.min(QueryWriter.#purgeFoundRows, cap - purged);
+      const reach = misses ? QueryWriter.#purgeFoundRows : wanted;
+      const matching = await connection
+        .prepare(`SELECT ${quoteIdent("id")} FROM ${table} WHERE ${where} LIMIT ${reach}`)
+        .all<{ id: string }>(...params);
+      if (!matching.length) return purged;
+      //? Purges at once all find the same first rows: one that came too late takes others, or it stays behind each time.
+      const from = misses ? Math.floor(Math.random() * Math.max(1, matching.length - wanted + 1)) : 0;
+      const found = matching.slice(from, from + wanted);
+      const before = purged;
+      for (let at = 0; at < found.length; at += QueryWriter.#purgeBatchRows) {
+        //* bun:sqlite deletes synchronously: a timer turn between batches lets this process's other requests write.
+        if (purged || misses) await new Promise((resolve) => setTimeout(resolve, 0));
+        const ids = found.slice(at, at + QueryWriter.#purgeBatchRows).map(({ id }) => id);
+        const listed = this.#store.compiler.compile({ id: documentQueryHelper.oneOf(ids) });
+        //* The condition is repeated for a row another write changed since it was found.
+        const written = await connection
+          .prepare(`DELETE FROM ${table} WHERE ${listed.where} AND ${tested}`)
+          .run(...listed.params, ...params);
+        purged += this.#dialect.affectedRows(written);
+      }
+      misses = purged === before ? misses + 1 : 0;
+      if (misses === QueryWriter.#purgeMisses) {
+        await this.#warnOfLeft(purged, where, params);
+        return purged;
+      }
+      if (!misses && matching.length < wanted) return purged;
     }
     return purged;
+  }
+
+  async #warnOfLeft(purged: number, where: string, params: unknown[]) {
+    const row = await this.#owner
+      .getConnection()
+      .prepare(`SELECT count(*) AS "count" FROM ${quoteIdent(this.#store.table)} WHERE ${where}`)
+      .get<{ count: number | string }>(...params);
+    QueryWriter.#logger.warn(
+      `purgeManyByQuery on "${this.#store.table}" deleted ${purged} rows and then none in ${QueryWriter.#purgeMisses} looks: ${Number(row?.count)} rows still match. Either the database keeps them, as a trigger can, or other writes take them first each time.`,
+    );
   }
 
   static #matchesEveryRow(query: DocumentQuery): boolean {
