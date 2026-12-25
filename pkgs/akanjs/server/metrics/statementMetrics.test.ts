@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import path from "node:path";
 import { createDocumentQueryHelper, DocumentSchema } from "akanjs/document";
 import { type AkanMetricFamily, StatementProbe } from "akanjs/service";
@@ -32,7 +32,7 @@ describe("statement metrics", () => {
     statementMetrics.reset();
   });
   afterEach(() => {
-    setSystemTime();
+    mock.restore();
   });
 
   test("names the slowest statement, its model call and the endpoint that sent it", async () => {
@@ -105,10 +105,10 @@ describe("statement metrics", () => {
 
   test("starts a statement's counts and its age over when it is admitted again after being dropped", () => {
     const costly = StatementProbe.fixed(`SELECT "again" FROM "readmitted"`);
-    const admittedAt = Date.now();
-    setSystemTime(admittedAt);
+    const admittedAt = performance.now();
+    const clock = spyOn(performance, "now").mockReturnValue(admittedAt);
     StatementProbe.sent(costly, [], 1, 0, 1);
-    setSystemTime(admittedAt + 30);
+    clock.mockReturnValue(admittedAt + 30);
     const age = () => statementMetrics.top(1000).find((stat) => stat.fingerprint === costly.shape.fingerprint);
     expect(age()?.sinceMs).toBe(30);
 
