@@ -202,8 +202,9 @@ export class PostgresDialect implements SqlDialect {
     // An array field is matched with `@>`, which a btree cannot serve.
     if (!unique && columns.length === 1 && column.isArray)
       return `${create} USING GIN (${this.#jsonb(column.path)} jsonb_path_ops)${predicate}`;
-    // `NULLS FIRST` as `orderTerm` sorts: an ascending sort scans the index forward, a descending one backward.
-    return `${create} (${columns.map(({ expr }) => `${expr} NULLS FIRST`).join(", ")})${predicate}`;
+    // The NULLs as `orderTerm` sorts them: an ascending sort scans the index forward, a descending one backward.
+    const keys = columns.map(({ expr, descending }) => `${expr} ${descending ? "DESC NULLS LAST" : "NULLS FIRST"}`);
+    return `${create} (${keys.join(", ")})${predicate}`;
   }
   // A concurrent build that failed leaves its index behind, marked invalid. Postgres keeps no statement, so `definition`
   // is the catalog's form without the index and table names, a column by name: a copy of the table numbers them afresh.

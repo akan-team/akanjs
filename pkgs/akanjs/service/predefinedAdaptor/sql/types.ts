@@ -354,6 +354,7 @@ export interface IndexColumn {
   path: string;
   expr: string;
   isArray: boolean;
+  descending?: boolean;
 }
 
 export interface CreateIndexProps {
