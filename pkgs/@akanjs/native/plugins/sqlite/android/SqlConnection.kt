@@ -24,9 +24,12 @@ import java.io.File
  *   turns compatibility WAL off (SQLiteDatabaseConfiguration.java:226-229), so there is one.
  * - A statement outside the app's own BEGIN runs in a transaction of its own (BEGIN IMMEDIATE … COMMIT,
  *   what autocommit does anyway), which SQLiteRawStatement needs.
- * - BEGIN / COMMIT / ROLLBACK go to execSQL, which runs them as Android's transaction of this
- *   thread (SQLiteSession.executeSpecial). Statements SQLite refuses inside a transaction
- *   (VACUUM, DETACH, and pragmas such as foreign_keys or journal_mode) run without one when none is open.
+ * - BEGIN / COMMIT / ROLLBACK are Android's transaction of this thread, which SQLiteRawStatement asks for.
+ *   Statements SQLite refuses or ignores inside a transaction (VACUUM, DETACH, and pragmas such as
+ *   foreign_keys or journal_mode) run without one when none is open.
+ * - Android's session does not see SQLite end a transaction itself, nor refuse to: see [commit] and [ended].
+ * - A ";" in front of a statement hides it from the session, which takes some texts for a BEGIN, COMMIT or
+ *   ROLLBACK (DatabaseUtils.getSqlStatementType).
  * - changes and lastInsertId come from `SELECT total_changes()` / `last_insert_rowid()` on the same
  *   connection: SQLiteDatabase.getLastInsertRowId() goes through a native int
  *   (SQLiteConnection.java:182), which would cut rowids above 2^31.
@@ -45,7 +48,11 @@ internal class SqlConnection(file: File, private val engine: SqlEngine = engineO
 
     /** An open BEGIN of this thread would keep the connection: roll it back first. */
     fun close() {
-        while (db.inTransaction()) db.endTransaction()
+        try {
+            if (db.inTransaction()) db.endTransaction()
+        } catch (e: SQLiteException) {
+            // Closing rolls back what is still open, and nobody waits for this answer.
+        }
         db.close()
     }
 
@@ -57,35 +64,88 @@ internal class SqlConnection(file: File, private val engine: SqlEngine = engineO
             else -> throw SqlFailure(AkanNativeErrorCode.INVALID_ARGS, "sql must be one statement; run them one call at a time")
         }
         SqlStatements.refused(sql)?.let { throw SqlFailure(AkanNativeErrorCode.NOT_ALLOWED, it) }
-        val type = DatabaseUtils.getSqlStatementType(sql)
-        if (type == DatabaseUtils.STATEMENT_BEGIN || type == DatabaseUtils.STATEMENT_COMMIT || type == DatabaseUtils.STATEMENT_ABORT) {
+        val text = SqlStatements.fromFirstWord(sql)
+        val kind = SqlStatements.kind(text)
+        if (kind == SqlStatements.Kind.BEGIN || kind == SqlStatements.Kind.COMMIT || kind == SqlStatements.Kind.ROLLBACK) {
             if (values.isNotEmpty()) throw wrongCount(0, values.size)
-            db.execSQL(sql)
+            when (kind) {
+                SqlStatements.Kind.BEGIN -> begin()
+                SqlStatements.Kind.COMMIT -> commit()
+                else -> db.endTransaction()
+            }
             return Outcome(emptyList(), emptyList(), 0, lastInsertId())
         }
-        val refusedInTransaction = type == DatabaseUtils.STATEMENT_UNPREPARED ||
-            sql.trimStart().startsWith("VACUUM", ignoreCase = true) || (type == DatabaseUtils.STATEMENT_PRAGMA && !collect)
-        if (refusedInTransaction && !db.inTransaction()) {
-            SqlCursorEngine.run(db, sql, values, collect = false)
-            return Outcome(emptyList(), emptyList(), 0, lastInsertId())
+        if (kind == SqlStatements.Kind.OUTSIDE && !db.inTransaction()) {
+            val result = SqlCursorEngine.run(db, text, values, collect)
+            return Outcome(result.columns, result.rows, 0, lastInsertId())
         }
+        val type = DatabaseUtils.getSqlStatementType(text)
+        val isMistaken = type == DatabaseUtils.STATEMENT_BEGIN || type == DatabaseUtils.STATEMENT_COMMIT || type == DatabaseUtils.STATEMENT_ABORT
         return transaction {
             val before = totalChanges()
-            val result = engine.run(db, sql, values, collect)
+            val result = engine.run(db, if (isMistaken) ";$text" else text, values, collect)
             Outcome(result.columns, result.rows, totalChanges() - before, lastInsertId())
         }
     }
 
+    /** Android would count a second BEGIN and send nothing, and the next COMMIT would leave the first one open. */
+    private fun begin() {
+        if (db.inTransaction()) throw SqlFailure(AkanNativeErrorCode.INVALID_ARGS, "cannot start a transaction within a transaction")
+        db.beginTransaction()
+    }
+
+    /**
+     * SQLite keeps a transaction open whose COMMIT it refuses (a deferred foreign key), and the session forgets it: then
+     * every later BEGIN fails. So SQLite commits first, unseen, and the session ends an empty transaction.
+     */
+    private fun commit() {
+        if (db.inTransaction()) {
+            try {
+                db.execSQL(";COMMIT")
+            } catch (e: SQLiteException) {
+                if (ended()) db.endTransaction()
+                throw e
+            }
+            db.execSQL(";BEGIN")
+        }
+        db.setTransactionSuccessful()
+        db.endTransaction()
+    }
+
+    /**
+     * Whether SQLite has ended the transaction by itself (INSERT OR ROLLBACK, RAISE(ROLLBACK), a full disk). It then has
+     * an empty one instead, which the session can end.
+     */
+    private fun ended(): Boolean = try {
+        db.execSQL(";BEGIN")
+        true
+    } catch (e: SQLiteException) {
+        false
+    }
+
+    /** After a COMMIT that SQLite refused and the session forgot (see [commit]), or the empty one of [ended]. */
+    private fun rollbackForgotten() = try {
+        db.execSQL(";ROLLBACK")
+    } catch (e: SQLiteException) {
+        // SQLite had ended it by itself.
+    }
+
     /** Runs `block` in the app's open transaction, or in one of its own. */
     private inline fun <T> transaction(block: () -> T): T {
-        if (db.inTransaction()) return block()
-        db.beginTransactionNonExclusive()
+        val isOwn = !db.inTransaction()
+        if (isOwn) db.beginTransactionNonExclusive()
         try {
             val result = block()
-            db.setTransactionSuccessful()
+            if (isOwn) {
+                db.setTransactionSuccessful()
+                db.endTransaction()
+            }
             return result
-        } finally {
-            db.endTransaction()
+        } catch (e: Throwable) {
+            val isEnded = e is SQLiteException && ended()
+            if (db.inTransaction() && (isOwn || isEnded)) db.endTransaction()
+            else if (isOwn) rollbackForgotten()
+            throw e
         }
     }
 
