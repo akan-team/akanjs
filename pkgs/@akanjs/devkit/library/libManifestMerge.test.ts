@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import type { LibSourceStamp } from "../workspace/libSource";
+import type { PackageJson } from "../workspace/types";
 import { LibManifestMerge } from "./libManifestMerge";
-import type { LibSourceStamp } from "./libSource";
-import type { PackageJson } from "./types";
 
 const stampOf = (version: string): LibSourceStamp => ({
   ...{ origin: "https://example.com/akanjs.git", sha: "a".repeat(40), version },

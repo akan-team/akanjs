@@ -1,8 +1,8 @@
 import { type Lib, script, type Workspace } from "@akanjs/devkit/command";
+import { LibUpdate } from "@akanjs/devkit/library/libUpdate";
 import { NewName } from "@akanjs/devkit/workflow/newName";
 import { ScaffoldTarget } from "@akanjs/devkit/workflow/scaffoldTarget";
 import { formatLibStatuses } from "@akanjs/devkit/workspace/libSource";
-import { LibUpdate } from "@akanjs/devkit/workspace/libUpdate";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
 import { Logger } from "akanjs/common";
 import { LibraryRunner } from "./library.runner";
