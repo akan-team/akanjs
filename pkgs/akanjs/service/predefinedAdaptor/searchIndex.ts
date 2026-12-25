@@ -143,6 +143,7 @@ export class SearchIndex {
     const paths = this.#scopePaths.get(ref) ?? [];
     const columns = this.#enabled ? this.#engine.columns(constant, database, "NEW", paths) : null;
     if (!columns) {
+      await this.#clearRefHash(ref);
       await this.#engine.dropModelTriggers(ref);
       return true;
     }
@@ -162,6 +163,7 @@ export class SearchIndex {
       return false;
     }
     try {
+      await this.#clearRefHash(ref);
       // Safe to replace now: the backfill re-reads the model table, catching a write that slips through the window.
       await this.#engine.createModelTriggers(ref, triggers, true);
       const reconciled = await StatementProbe.unplanned(
@@ -288,6 +290,12 @@ export class SearchIndex {
       `Another release changed the search index of ${ref}: until the next start a search reads it whole`,
     );
     return false;
+  }
+
+  //? Before the triggers change: a release that comes back would find its own hash and take this mirror for its own.
+  async #clearRefHash(ref: string) {
+    const key = `${REF_META_PREFIX}${ref}`;
+    if (await this.#owner.getMeta(key)) await this.#owner.setMeta(key, "");
   }
 
   async #clearRefHashes() {
