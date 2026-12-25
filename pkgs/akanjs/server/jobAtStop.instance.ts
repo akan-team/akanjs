@@ -1,3 +1,4 @@
+import { drainMicrotasks } from "bun:jsc";
 import { appendFileSync, openSync, writeSync } from "node:fs";
 import type { BackendEnv } from "akanjs/base";
 import type { AkanJob } from "akanjs/service";
@@ -10,7 +11,7 @@ import { createCrossLib, CrossItemEndpoint, crossItemServiceModel, CrossItemSlic
 const log = process.env.JOB_AT_STOP_LOG as string;
 const say = (line: string) => appendFileSync(log, `${line}\n`);
 
-//? On Linux about one stop in twenty that was told twice ends with code 0 and without its "exit 0": how it left is noted.
+//? A server whose exit listeners were skipped ends with code 0 and says nothing: only these notes tell how it left.
 const wayOut = openSync(`${log}.way-out`, "a");
 const note = (step: string) => writeSync(wayOut, `${performance.now().toFixed(1)} ${step}\n`);
 const leaving = process as unknown as Record<"exit" | "reallyExit", (code?: number) => never>;
@@ -43,6 +44,8 @@ const real = new AkanServer("crossTest", env, "all", lib);
 export const server = {
   start: async () => {
     await real.start({ listen: true, web: false });
+    //? What waits runs inside the exit then, the exit of a second stop too.
+    process.on("exit", () => drainMicrotasks());
     process.on("exit", (code) => {
       note("listener called");
       say(`exit ${code}`);
