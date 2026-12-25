@@ -563,7 +563,7 @@ schedule. A page's `page().app()` tools are left out: `/mcp` `tools/list` shows 
   resolved, never client input, and resolve a stored one again before reusing it: a revoked session is not noticed.
   Its `machine` field is removed, since only a verified machine token may set one.
 - **`headers` are forwarded without `authorization`, `cookie` and `origin`**; `ip` is what `getClientIp()` and an
-  ip-scoped `rateLimit` read, unknown by default.
+  ip-scoped `rateLimit` read. Without it that limit counts the call by its account.
 
 ## A Server Agent Loop — `agentService.loop`
 
@@ -667,23 +667,34 @@ at every event.
   marker counts as tainted. A batch's results reach `onMessage` one tool message a call, as each call finishes, so a
   resume runs only the calls that had not finished, even after a crash mid-batch. It cannot tell a call that was
   running when the run died from one that never started: both go to `approve` again and run again, so a write that
-  must not land twice needs an idempotent endpoint or an `approve` that defers it. A stored result of that batch
+  must not land twice needs an idempotent endpoint, an `approve` that defers it, or a `claim`. An answer that was
+  stopped or broke off is stored with what had arrived and `cut: true`: the next ask sends it with a note, and a run
+  repeated with nothing said after it asks for that answer again. A stored result of that batch
   which `untrusted` marks taints them too: a resume judges on everything stored, where an uninterrupted run judges a
   batch before any of it runs.
-- **Metering.** Each model call, compactions included, is its own turn for the request policy, the quota and the
-  usage hook. It gets a fresh `id`, `loop { id, round }`, a copy of the request's `meta` — server-set, so it may key
-  billing — empty headers and no ip. The relay's default size caps skip loop rounds, except in a run that lists
-  `clientTools` or names `remotes`: its turns carry `loop.client` or `loop.remote`, and one past
-  `AgentRelayPolicy.defaultLimits` ends the run with `agent.error.requestRefused`. A refused quota ends the run as
-  `"quota"`.
+- **Resuming once.** The loop knows of no other run, so two resumes from the same messages, a double click on an
+  approval, both run the call. Pass `claim(call, { tool })`, awaited right before a call runs, where only `true` runs
+  it: insert a row per conversation and call id under a unique index and answer whether this run wrote it. The other
+  run runs nothing and ends `awaiting` with `claimed: true`. A run that died after its claim left a row and no result:
+  once the row is old, have `approve` answer `{ deny }`. An `answer` is not claimed; take it once in your own
+  endpoint.
+- **Metering.** Each model call, compactions included, is its own turn for the request policy, the quota and the usage
+  hook. It gets a fresh `id`, `loop { id, round }`, a copy of the request's `meta` — server-set, so it may key billing
+  — and the request's `ip` and `headers`, empty unless given. A provider that sends no token counts is metered at an
+  estimate, `estimated: true` on the report and the `usage` event. The relay's default size caps skip loop rounds,
+  except in a run that lists `clientTools` or names `remotes`: its turns carry `loop.client` or `loop.remote`, and one
+  past `AgentRelayPolicy.defaultLimits` ends the run with `agent.error.requestRefused`. A refused quota ends the run
+  as `"quota"`; a quota hook with no answer in 30 seconds, as the error `base.error.gatewayTimeout`.
 - **Limits.** `maxRounds` (12), `budget { tokens, toolCalls, wallMs }` (`"budget"`), `signal` (`"aborted"`) and a
-  provider cut (`"length"`). A limit that is not a valid number is an `error` before any model call. `wallMs` and
-  `signal` also end a run waiting on a tool or on `approve`. `callAs` cannot cancel a call, so the run stops waiting
-  and answers it with an error saying it may still finish; a resume does not run it again, and the endpoint runs on
-  with its outcome unreported. There is no preamble unless `preamble` gives one; with no `instructions` either, a
-  short neutral prompt stands in, as each adaptor's own fallback is about a screen. `compact { at, keep }` summarizes
-  the head, and a tool result is capped at 20,000 characters as the browser caps it. Its calls carry no ip, so an
-  ip-scoped `rateLimit` counts them under one unknown address.
+  provider cut (`"length"`). A model that wrote neither text nor a call ends the run as `"end"` with `noAnswer: true`
+  on `done`: tell the person (`l("base.agentNoAnswer")`); a new message of theirs goes on. A limit that is not a valid
+  number is an `error` before any model call. `wallMs` and `signal` also end a run waiting for its turn, on a tool or
+  on a hook; `onMessage` alone is always waited for. `callAs` cannot cancel a call, so the run stops waiting and
+  answers it with an error saying it may still finish; a resume does not run it again, and the endpoint runs on with
+  its outcome unreported. There is no preamble unless `preamble` gives one; with no `instructions` either, a short
+  neutral prompt stands in, as each adaptor's own fallback is about a screen. `compact { at, keep }` summarizes the
+  head, and a tool result is capped at 20,000 characters as the browser caps it. Without `ip`, an ip-scoped
+  `rateLimit` counts its calls by the account.
 - **A refusal for length.** With `compact` set, a round whose call fails as `agent.error.contextOverflow` compacts
   regardless of `at` and asks once more, as one round; a second refusal, or nothing to cut, ends the run with the
   error. An adaptor with its own size cap throws that error with `{ limit, requested }` in its own unit, bytes

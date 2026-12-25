@@ -35,7 +35,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   transcript — so `option.setAgentRequestPolicy((request, { id, headers, account, ip }) => request)` sees each turn
   after the guard, before the quota and the model (tool names as the page published them), and returns what is
   sent, or throws an `Err` (`agent.error.requestRefused`) to refuse it. `setAgentQuota` and `setAgentUsage` get that
-  same `turn`, and usage comes once per turn the quota passed, `failed` and `aborted` ones too. With no policy set, a turn past
+  same `turn`, and usage comes once per turn the quota passed, `failed` and `aborted` ones too, `estimated` where the
+  provider sent no counts. A quota hook with no answer in 30 seconds refuses the turn. With no policy set, a turn past
   `AgentRelayPolicy.defaultLimits` (5,000 messages, 512 tools, 256 context entries, 8M characters, 64 MiB of
   attachments) is refused with 413; a policy of the app's own keeps them by returning
   `AgentRelayPolicy.capped(request, limits)`, and `(request) => request` lifts them. An error that is not an `Err`
@@ -836,9 +837,11 @@ pages declaring one name never clash, and a registry kept outside the surface re
   calls touched appears once, as it finally stands, on the last result that touched it. What each call did is
   still its own `result`; do not compensate by returning the collection from every write.
 - **The turn cap is a question, not a dead end.** At `maxTurns` the session asks whether to keep going through the
-  same card `askUser` uses, and the answer rides as the user's own turn — so a steer typed instead of the
-  keep-going choice reaches the model as guidance. A host that renders no `pendingQuestion` passes no
-  `continueAsk` and keeps the old failure, because asking with nobody listening would hang.
+  same card `askUser` uses, and the answer rides as the user's own turn — so a steer typed instead
+  reaches the model as guidance. A host that renders no `pendingQuestion` passes no
+  `continueAsk` and still fails.
+- **A model that ends with neither text nor a call** gets `base.agentNoAnswer` on that message, `errorCode`
+  `"noAnswer"`.
 - **`askUser` is a fourth built-in the *session* owns, not the surface.** The answer comes from the conversation
   rather than the screen, so it rides on every turn whatever the page declares, and a zone agent asks inside its
   own transcript. `choices` offers a pick (`multiple` for several) and omitting them asks for free text; the card
