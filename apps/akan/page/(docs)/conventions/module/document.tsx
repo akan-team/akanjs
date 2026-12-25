@@ -1551,26 +1551,23 @@ export class Ticket extends by(cnst.Ticket) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two saves at once.</strong> <code>change&lt;Model&gt;</code> lets them in one after the
-                      other. A <code>save()</code> of your own writes only the fields it changed, but one that hangs on
-                      its old value, a status checked first or a list with one more, undoes another save of it.{" "}
-                      <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
-                      <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: call{" "}
-                      <code>refresh()</code>, change it again and save. Name a field the method only checks:{" "}
-                      <code className="wrap-anywhere">{'save({ refuseOverwrite: ["status"] })'}</code>.
+                      <strong>Two saves at once.</strong> <code>change&lt;Model&gt;</code> takes them one by one. A{" "}
+                      <code>save()</code> of your own may undo the other where a value hangs on the old one, such as a
+                      count. <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
+                      <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: <code>refresh()</code>
+                      , change it and save again. Name a field you only check:{" "}
+                      <code className="wrap-anywhere">{'{ refuseOverwrite: ["status"] }'}</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>동시에 저장할 때.</strong> <code>change&lt;Model&gt;</code>은 하나씩 차례로 저장합니다.
-                      직접 부르는 <code>save()</code>는 바뀐 필드만 쓰지만, 먼저 검사한 상태나 하나를 더한 배열처럼 이전
-                      값에 기대는 필드는 그 사이의 다른 저장을 되돌립니다.{" "}
-                      <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는 대신{" "}
-                      <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
+                      직접 부르는 <code>save()</code>는 개수처럼 이전 값에서 나온 값이면 그 사이의 다른 저장을 되돌릴 수
+                      있습니다. <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는
+                      대신 <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
                       <code>refresh()</code>
-                      한 뒤 다시 바꿔 저장하세요. 메서드가 검사만 하는 필드는{" "}
-                      <code className="wrap-anywhere">{'save({ refuseOverwrite: ["status"] })'}</code>처럼 이름을
-                      적습니다.
+                      한 뒤 다시 바꿔 저장하세요. 검사만 하는 필드는{" "}
+                      <code className="wrap-anywhere">{'{ refuseOverwrite: ["status"] }'}</code>처럼 이름을 적습니다.
                     </span>
                   ),
                 })}
