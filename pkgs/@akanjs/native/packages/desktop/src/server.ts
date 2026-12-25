@@ -36,6 +36,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { join } from "node:path";
+import { CRASH_UPLOAD_ENV, NO_CRASH_UPLOAD } from "./crashUpload.ts";
 import { resolveGrant } from "./grants.ts";
 import type { DesktopServerState, DesktopServerStatus } from "./plugin.ts";
 import { createReaper, endGroup, REAP_GRACE } from "./processGroup.ts";
@@ -123,6 +124,7 @@ const SYSTEM_ENV_KEYS = [
   "NODE_EXTRA_CA_CERTS",
   "NODE_USE_SYSTEM_CA",
   "SSL_CERT_FILE",
+  CRASH_UPLOAD_ENV,
 ];
 
 /** How long the window waits for the server; after that it opens and the first calls may fail. */
@@ -330,6 +332,7 @@ export function serverEnv(
     if (platform === "win32" && Object.keys(system).some((k) => k.toUpperCase() === key.toUpperCase())) continue;
     system[key] = value;
   }
+  system[CRASH_UPLOAD_ENV] ||= NO_CRASH_UPLOAD;
   if (platform === "win32")
     for (const key of Object.keys(manifest.env))
       for (const name of Object.keys(system)) if (name.toUpperCase() === key.toUpperCase()) delete system[name];

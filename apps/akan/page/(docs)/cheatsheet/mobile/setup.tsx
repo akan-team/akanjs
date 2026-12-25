@@ -2691,6 +2691,26 @@ export const useAppUpdates = () => {
               rows={symbolRows}
               stacked
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The Bun runtime in a desktop app sends a crash report of its own to Bun's service. Akan turns that
+                    off on macOS and for the carried server; on Windows the app still sends it unless{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code> was set before it started. Set{" "}
+                    <code>1</code> to turn it on again.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    데스크톱 앱에 든 Bun 런타임은 크래시가 나면 Bun의 서비스로 따로 리포트를 보냅니다. Akan은 macOS 앱과
+                    함께 싣는 서버에서 이것을 끕니다. Windows 앱은 시작하기 전에{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code>이 설정되어 있지 않으면 여전히
+                    보냅니다. 다시 켜려면 <code>1</code>로 두세요.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
