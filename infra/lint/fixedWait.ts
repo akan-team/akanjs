@@ -132,14 +132,14 @@ export const fixedWaitsOf = (program: AstNode, sourceCode: SourceCode) => {
   return found;
 };
 
-/** `recorded` is what each file held when the rule came, which only shrinks (`recordFixedWaits.ts`). */
+/** `recorded` is what each file holds from before the rule, of which the total only shrinks (`recordFixedWaits.ts`). */
 export const noFixedWaitBeforeExpect = (recorded: Record<string, number | undefined>) =>
   defineRule(
     "error",
     {
-      wait: "A test waits a fixed moment here and then expects something to have happened. A busy runner is slower than that, and a timer on Windows ticks every 15.6 ms. Wait for the thing itself: `await until(() => …)` of `akanjs/test/until`, or a promise the code under test settles. This file holds more of these than infra/lint/fixedWaits.json records for it.",
+      wait: "A test waits a fixed moment here and then expects something to have happened. A busy runner is slower than that, and a timer on Windows ticks every 15.6 ms. Wait for the thing itself: `await until(() => …)` of `akanjs/test/until`, or a promise the code under test settles. This file holds more of these than infra/lint/fixedWaits.json records for it. Where a move or a split brought them here, run `bun infra/lint/recordFixedWaits.ts`, which writes the record anew as long as its total does not grow, and commit the result.",
       stale:
-        "infra/lint/fixedWaits.json records more fixed waits for this file than it still holds. Run `bun infra/lint/recordFixedWaits.ts`, which only lowers an entry, and commit the result.",
+        "infra/lint/fixedWaits.json records more fixed waits for this file than it still holds. Run `bun infra/lint/recordFixedWaits.ts`, which never raises the total, and commit the result.",
     },
     ({ filename, sourceCode, report }) => ({
       Program: (program) => {

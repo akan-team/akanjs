@@ -291,8 +291,8 @@ export default page()
       {
         name: ["invalidInsightQuery", "insightTimeout"],
         desc: l.trans({
-          en: "An insight query that is not one statement the database accepts, or one that ran past its time limit.",
-          ko: "insight query가 database가 받는 한 개의 문장이 아니거나, 제한 시간을 넘겨 실행됐습니다.",
+          en: "An insight query the database refuses, or one stopped at its time limit. It runs beside the server on both databases.",
+          ko: "database가 insight query를 거부했거나, 제한 시간에 멈췄습니다. 두 database 모두 server 옆에서 실행합니다.",
         }),
         does: l.trans({
           en: "Send one statement without `;`, and narrow a query that times out.",

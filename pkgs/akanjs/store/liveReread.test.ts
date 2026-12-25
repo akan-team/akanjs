@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import { DataList, Int, SLICE_META } from "akanjs/base";
+import { Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
 import type { LiveEventPayload, SerializedSignal } from "akanjs/signal";
 import { LiveReread } from "./liveReread";
+import { SliceRequest } from "./SliceRequest";
 import { store } from "./store";
 import { setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
@@ -72,8 +74,10 @@ afterEach(() => {
 });
 
 const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } = {}) => {
-  const server = { rows: [...rows], hold: null as Promise<unknown> | null, slowMs: 0, open: 0, mostOpen: 0, cut: 0 };
+  const held = { hold: null as Promise<unknown> | null, slowMs: 0, isAway: false };
+  const server = { rows: [...rows], ...held, open: 0, mostOpen: 0, cut: 0 };
   let tell: (event: LiveEventPayload) => void = () => undefined;
+  let resync: () => void = () => undefined;
   const inOrder = () => {
     const [[path, direction]] = Object.entries(sorts[sort as keyof typeof sorts]);
     const keyOf = (row: Row) => (row as unknown as { [key: string]: string | number | Date })[path];
@@ -88,6 +92,7 @@ const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } =
     await server.hold;
     if (server.slowMs) await new Promise((resolve) => setTimeout(resolve, server.slowMs));
     server.open -= 1;
+    if (server.isAway) throw Object.assign(new Error("away"), { error: "base.error.gatewayTimeout" });
     const { signal } = option as { signal: AbortSignal };
     if (signal.aborted) {
       server.cut += 1;
@@ -107,6 +112,7 @@ const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } =
     },
     subscribeRereadItemLiveInGroup: (...args: unknown[]) => {
       tell = args.at(-2) as typeof tell;
+      resync = (args.at(-1) as { onResync: () => void }).onResync;
       return () => undefined;
     },
   };
@@ -134,7 +140,28 @@ const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } =
     server.rows.push(row);
     tell({ op: "enter", id: row.id, light: row, viewers });
   };
-  return { act, enter, instance, listOf, names, server, signals, tell: (event: LiveEventPayload) => tell(event) };
+  /** Puts the rows on screen as a page drawn by a server whose clock is `aheadMs` before this one does. */
+  const draw = (aheadMs: number) => {
+    const list = new DataList(inOrder().map((row) => new RereadLight(row as never) as unknown as Row));
+    const drawnAt = new Date(Date.now() + aheadMs);
+    instance.set({
+      rereadItemListInGroup: list,
+      rereadItemInitListInGroup: list,
+      rereadItemInitAtInGroup: drawnAt,
+    } as never);
+  };
+  return {
+    act,
+    draw,
+    enter,
+    instance,
+    listOf,
+    names,
+    server,
+    signals,
+    tell: (event: LiveEventPayload) => tell(event),
+    resync: () => resync(),
+  };
 };
 
 describe("a live list whose rows the page cannot place", () => {
@@ -270,6 +297,8 @@ describe("a live list whose rows the page cannot place", () => {
     expect(listOf).not.toHaveBeenCalled();
 
     await act.watchLiveRereadItemInGroup(["a"]);
+    await pass(5);
+    listOf.mockClear();
     server.slowMs = 100;
     enter(rowOf("Dates"));
     await pass(firstWait + 20);
@@ -311,18 +340,104 @@ describe("a live list whose rows the page cannot place", () => {
   });
 });
 
+describe.each([
+  ["behind", 60_000],
+  ["ahead of", -60_000],
+])("a live list drawn by a server, on a device whose clock is a minute %s the server's", (_, aheadMs) => {
+  const visit = async () => {
+    const page = await arrange("named", [rowOf("Bread")], { watch: false });
+    page.draw(aheadMs);
+    await page.act.watchLiveRereadItemInGroup(["a"]);
+    await pass(5);
+    return page;
+  };
+
+  test("shows another's new row after a read, and the person's own at once", async () => {
+    const { act, enter, listOf, names } = await visit();
+    await act.createRereadItem({ name: "Apples", place: 0 }, { sliceName: "rereadItemInGroup" });
+    await pass(10);
+    expect(names()).toEqual(["Apples", "Bread"]);
+    enter(rowOf("Dates"));
+    await pass(2 * firstWait);
+    expect(names()).toEqual(["Apples", "Bread", "Dates"]);
+    expect(listOf).toHaveBeenCalledTimes(2);
+  });
+
+  test("makes a read it owes since a reconnect once the server answers again", async () => {
+    const warn = spyOn(Logger, "warn").mockImplementation(() => undefined);
+    const window = new EventTarget();
+    Object.assign(page, { window, document: Object.assign(new EventTarget(), { visibilityState: "visible" }) });
+    try {
+      const { listOf, names, resync, server } = await visit();
+      server.rows.push(rowOf("Apples"));
+      server.isAway = true;
+      resync();
+      await pass(5);
+      expect(names()).toEqual(["Bread"]);
+      server.isAway = false;
+      listOf.mockClear();
+      window.dispatchEvent(new Event("online"));
+      await pass(5);
+      expect(names()).toEqual(["Apples", "Bread"]);
+      window.dispatchEvent(new Event("online"));
+      await pass(5);
+      expect(listOf).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(page, "window");
+      warn.mockRestore();
+    }
+  });
+
+  test("is read once when it is shown again with the rows it was left with, and not when the page drew new ones", async () => {
+    const { act, draw, listOf, names, server } = await visit();
+    await act.watchLiveRereadItemInGroup(null);
+    server.rows.push(rowOf("Apples"));
+    await pass(1_000);
+    await act.watchLiveRereadItemInGroup(["a"]);
+    await pass(5);
+    expect(names()).toEqual(["Apples", "Bread"]);
+    expect(listOf).toHaveBeenCalledTimes(1);
+
+    await act.watchLiveRereadItemInGroup(null);
+    await pass(1_000);
+    draw(aheadMs);
+    await act.watchLiveRereadItemInGroup(["a"]);
+    await pass(10_000);
+    expect(listOf).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a clock that is set right while the page is open", () => {
+  test("does not hold back the rows that come after it was turned back an hour", async () => {
+    const screen = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    page.document = screen;
+    const { enter, listOf, names } = await arrange("named", [rowOf("Bread")]);
+    enter(rowOf("Apples"));
+    await pass(firstWait + 50);
+    expect(listOf).toHaveBeenCalledTimes(1);
+    screen.dispatchEvent(new Event("scroll"));
+    jest.setSystemTime(Date.now() - 3_600_000);
+    enter(rowOf("Dates"));
+    await pass(2_000);
+    expect(names()).toEqual(["Apples", "Bread", "Dates"]);
+    await pass(60_000);
+    expect(listOf).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("the wait before a live list is read again", () => {
   const rereadOf = (slowMs = 0) => {
     const readsAt: number[] = [];
     const start = Date.now();
-    let readAt = 0;
+    const requests = new SliceRequest();
     const read = async () => {
-      const startedAt = Date.now();
-      readsAt.push(startedAt - start);
+      const begun = requests.begin();
+      readsAt.push(Date.now() - start);
       if (slowMs) await new Promise((resolve) => setTimeout(resolve, slowMs));
-      readAt = startedAt;
+      requests.landed(begun);
     };
-    return { again: new LiveReread({ read, readAt: () => readAt, isLoading: () => false }), readsAt };
+    const target = { read, begun: () => requests.begun, hasReadSince: (begun: number) => requests.hasReadSince(begun) };
+    return { again: new LiveReread({ ...target, isLoading: () => false }), readsAt };
   };
   const readsOf = async (count: number, viewers?: number) => {
     const pages = Array.from({ length: count }, () => rereadOf());

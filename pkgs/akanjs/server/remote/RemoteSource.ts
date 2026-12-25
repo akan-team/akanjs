@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { ImageResult, type ImageResultValue } from "akanjs/base";
 import type { AgentLoopRemote, AgentLoopRemoteResult, AgentTool } from "akanjs/service";
+import { imageTypeOf } from "../../common/imageTypeOf";
 import { MCP_APP_META, MCP_STATIC_APP_META, MCP_STRUCTURED_NOTE, MCP_UI_MIME_TYPE } from "../../signal/mcp/mcpProtocol";
 import { RemoteError } from "./remoteError";
 import type { RemoteFetch } from "./RemoteFetch";
@@ -177,9 +178,11 @@ export class RemoteSource implements AgentLoopRemote {
     const attachments: NonNullable<AgentLoopRemoteResult["attachments"]> = [];
     const parts = content.flatMap((part): RemoteMcpContent[] => {
       if (structuredContent && part.text === MCP_STRUCTURED_NOTE) return [];
-      const { type, data, mimeType } = part;
-      //? Checked as this server's own pictures are: a provider refuses the whole request, and each later one, over a bad one.
-      const isPicture = type === "image" && ImageResult.validate({ data, mimeType } as ImageResultValue);
+      const data = part.type === "image" ? part.data : undefined;
+      //? By its bytes, not by the remote's `mimeType`: a provider compares the two and refuses the whole request, and
+      //? each later one, over a picture that is not what it is called.
+      const mimeType = typeof data === "string" ? imageTypeOf(Buffer.from(data.slice(0, 16), "base64")) : null;
+      const isPicture = ImageResult.validate({ data, mimeType } as ImageResultValue);
       if (!isPicture || !data || !mimeType || attachments.length >= RemoteSource.maxPictures) return [part];
       attachments.push({ name: `${tool.slice(0, 64)}-${attachments.length + 1}`, mimeType, data });
       return [{ type: "text", text: "[image attached]" }];

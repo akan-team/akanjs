@@ -135,7 +135,7 @@ export class CodeTuiCommands {
     },
     {
       name: "undo",
-      desc: "take every file back to the last prompt, your own edits too (/redo restores)",
+      desc: "take every file git does not ignore back to the last prompt, your own edits too (/redo restores)",
       run: (ctx) => void ctx.runner.undo(),
     },
     { name: "redo", desc: "restore files undone by /undo or /rewind", run: (ctx) => void ctx.runner.redo() },
