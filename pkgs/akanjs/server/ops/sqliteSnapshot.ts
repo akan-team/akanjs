@@ -1,18 +1,17 @@
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import path from "node:path";
-import { Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { createGzip } from "node:zlib";
+import type { Transform } from "node:stream";
 import { getEnv } from "../../base/baseEnv";
 import { errorCodeOf } from "../../common/errorCodeOf";
 import { envOctalMode } from "../serverEnv";
 import { AppInfo } from "./appInfo";
 import { OpsJobs } from "./opsJobs";
 import { SnapshotCaptureError } from "./snapshotCaptureError";
+import { SnapshotPack } from "./snapshotPack";
 import type {
   SnapshotEncryption,
   SnapshotFile,
@@ -47,6 +46,7 @@ export class SqliteSnapshot {
   static readonly manifestName = "manifest.json";
   static readonly stagingPrefix = ".capture-";
   static staleAfterMs = 60 * 60 * 1000;
+  static readonly #aliveForMs = 24 * 60 * 60 * 1000;
   static readonly #stagingName = /^\.capture-([0-9a-f]{8})\.(\d+)\.([0-9a-z]+)-/;
 
   static fileMode(value = process.env.AKAN_OPS_SNAPSHOT_FILE_MODE) {
@@ -117,9 +117,9 @@ export class SqliteSnapshot {
         integrity: integrity.length ? integrity : "ok",
         encryption: encryptor?.encryption ?? null,
       };
-      await writeFile(path.join(staging, SqliteSnapshot.manifestName), `${JSON.stringify(manifest, null, 2)}\n`, {
-        mode: fileMode,
-      });
+      const manifestFile = path.join(staging, SqliteSnapshot.manifestName);
+      await writeFile(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`, { mode: fileMode });
+      await SnapshotPack.sync(manifestFile);
       //? mkdtemp made it 0700; a wider file mode also opens the directory to whoever may read the files.
       await chmod(staging, fileMode | ((fileMode & 0o444) >> 2));
       await rename(staging, targetDir);
@@ -144,15 +144,16 @@ export class SqliteSnapshot {
     );
   }
 
-  //? Another host's capture is judged by its writes: a capture writes its copy as it goes, and none pauses that long.
+  //? Another host's capture is judged by its writes, which seldom pause that long. A process here that is alive gets a
+  //? day: SQLite checks a large copy without a write, but after a restart the PID may be anybody's.
   static async #abandoned(name: string, staging: string) {
     const [, hostKey, pid, startedAt] = SqliteSnapshot.#stagingName.exec(name) ?? [];
     const [, ownHost, ownPid, ownStart] = SqliteSnapshot.#stagingName.exec(`${SqliteSnapshot.stagingOwner()}-`) ?? [];
-    if (hostKey && hostKey === ownHost) {
-      if (pid === ownPid) return startedAt !== ownStart;
-      if (!SqliteSnapshot.#alive(Number(pid))) return true;
-    }
-    return Date.now() - (await SqliteSnapshot.#lastWrite(staging)) > SqliteSnapshot.staleAfterMs;
+    const isHere = !!hostKey && hostKey === ownHost;
+    if (isHere && pid === ownPid) return startedAt !== ownStart;
+    if (isHere && !SqliteSnapshot.#alive(Number(pid))) return true;
+    const pause = Date.now() - (await SqliteSnapshot.#lastWrite(staging));
+    return pause > (isHere ? SqliteSnapshot.#aliveForMs : SqliteSnapshot.staleAfterMs);
   }
 
   static async #lastWrite(staging: string) {
@@ -182,35 +183,16 @@ export class SqliteSnapshot {
     if (!existsSync(source)) throw new SnapshotCaptureError("databaseMissing", `No ${role} database at ${source}`);
     const baseName = path.basename(source);
     const rawPath = path.join(dir, baseName);
-    const name = `${baseName}.gz${encryptor?.extension ?? ""}`;
-    const sourceHash = createHash("sha256");
-    const uploadHash = createHash("sha256");
-    let problems: string[];
-    let sizeBytes: number;
     try {
       SqliteSnapshot.vacuumInto(source, rawPath);
       await chmod(rawPath, 0o600);
-      problems = SqliteSnapshot.integrityProblems(rawPath);
-      sizeBytes = (await stat(rawPath)).size;
-      const stages: NodeJS.ReadWriteStream[] = [SqliteSnapshot.tap(sourceHash), createGzip()];
-      if (encryptor) stages.push(encryptor.transform());
-      stages.push(SqliteSnapshot.tap(uploadHash));
-      const packed = createWriteStream(path.join(dir, name), { mode: fileMode });
-      await pipeline([createReadStream(rawPath), ...stages, packed]);
+      const problems = SqliteSnapshot.integrityProblems(rawPath);
+      const packed = await SnapshotPack.write(createReadStream(rawPath), dir, baseName, { encryptor, fileMode });
+      const file: SnapshotFile = { role, ...packed };
+      return { file, problems };
     } finally {
       await rm(rawPath, { force: true });
     }
-    const packedPath = path.join(dir, name);
-    const file: SnapshotFile = {
-      role,
-      name,
-      sizeBytes,
-      sha256: sourceHash.digest("hex"),
-      encoding: "gzip",
-      uploadBytes: (await stat(packedPath)).size,
-      uploadSha256: uploadHash.digest("hex"),
-    };
-    return { file, problems, packedPath };
   }
 
   //* Readonly on purpose: a read-write connection gets SQLITE_MISUSE for VACUUM INTO on a WAL db another process holds.
@@ -232,14 +214,5 @@ export class SqliteSnapshot {
     } finally {
       db.close();
     }
-  }
-
-  static tap(hash: ReturnType<typeof createHash>) {
-    return new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        hash.update(chunk);
-        callback(null, chunk);
-      },
-    });
   }
 }
