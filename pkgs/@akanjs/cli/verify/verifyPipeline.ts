@@ -93,6 +93,7 @@ export class VerifyPipeline {
         ? null
         : this.#each("typecheck", scope.targets, (target) => this.#typecheck(target), VerifyPipeline.#concurrency),
     ]);
+    if (!lintOnly && !synced) this.#skip("typecheck");
     if (!lintOnly)
       this.#diagnostics.push(
         ...(await VerifyCommentLedger.settle(
@@ -142,7 +143,7 @@ export class VerifyPipeline {
       while (next < items.length) {
         const idx = next++;
         outcomes[idx] = await step(items[idx] as T).catch((error: unknown): StepOutcome => ({
-          diagnostics: [VerifyDiagnostics.fromMessage(name, ApplicationBuildReporter.formatError(error, this.#root))],
+          diagnostics: VerifyDiagnostics.fromMessages(name, ApplicationBuildReporter.formatError(error, this.#root)),
         }));
       }
     };

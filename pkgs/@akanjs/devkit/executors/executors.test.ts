@@ -1260,6 +1260,22 @@ describe("Workspace and app executor environment contracts", () => {
       await expect(app.getPageKeys({ refresh: true })).resolves.toEqual(["./admin/_layout.tsx"]);
     });
 
+    test("names every file that breaks the convention, by its path in the workspace", async () => {
+      const app = await makeRouteValidationApp("many-old-pages", "export default {};\n", {
+        "_index.tsx": 'import { page } from "akanjs/client";\n\nexport default page().render(() => null);\n',
+        "about.tsx": "export default function Page() {\n  return null;\n}\n",
+        "team/_layout.tsx": "export default function Layout() {\n  return null;\n}\n",
+      });
+
+      const error = await app.getPageKeys({ refresh: true }).catch((thrown: unknown) => thrown);
+      const where = "[route-convention] apps/many-old-pages/page/";
+      const recipe = 'see "Migrating page/" in `akan guideline show workspaceRecipes`';
+      expect((error as Error).message.split("\n")).toEqual([
+        `${where}about.tsx has no route chain as its default export; write \`export default page()…\` — ${recipe}`,
+        `${where}team/_layout.tsx has no route chain as its default export; write \`export default layout()…\` — ${recipe}`,
+      ]);
+    });
+
     test("rejects wsConnect on a nested layout", async () => {
       const app = await makeRouteValidationApp(
         "nested-layout-ws",

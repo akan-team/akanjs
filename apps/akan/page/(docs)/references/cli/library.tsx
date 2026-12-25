@@ -303,8 +303,8 @@ akan sync-library`,
         name: "install-library",
         signature: "akan install-library <lib-name>",
         desc: l.trans({
-          en: "Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`.\nYou can run it again: the copy replaces the library source, and is refused while that source has uncommitted edits.",
-          ko: "`shared`, `util` 같은 미리 만들어 둔 라이브러리 템플릿을 `libs/<lib-name>/`에 설치합니다.\n다시 실행해도 됩니다. 라이브러리 소스를 새로 바꾸며, 커밋하지 않은 수정이 있으면 거절합니다.",
+          en: "Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`.\nYou can run it again: the copy replaces the library source, takes away what the release no longer has, and is refused while that source has uncommitted edits.",
+          ko: "`shared`, `util` 같은 미리 만들어 둔 라이브러리 템플릿을 `libs/<lib-name>/`에 설치합니다.\n다시 실행해도 됩니다. 라이브러리 소스를 새로 바꾸고 그 버전에 없는 옛 파일은 지우며, 커밋하지 않은 수정이 있으면 거절합니다.",
         }),
         args: [
           {

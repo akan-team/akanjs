@@ -1,6 +1,8 @@
 import type { PushNotificationSender } from "@libs/util/srvkit";
 import type * as cnst from "../lib/cnst";
 
+export type { PushNotificationSender };
+
 export interface PushPayload {
   title: string;
   subtitle?: string;
@@ -13,14 +15,18 @@ export interface PushPayload {
   contentKey?: string;
   level: cnst.NotiLevel["value"];
   url?: string;
+  webUrl?: string; // the whole address for a browser, where `url` alone does not say which site
   // Collapse key — a second notification about the same conversation replaces the first instead of stacking.
   tag?: string;
   imageUrl?: string;
-  // Unset, each iPhone gets its owner's own number from the counter `useBadgeCounter` was handed, if the app has one.
   badge?: number;
-  // A device out of reach until then is told nothing.
+  // A device out of reach until then hears nothing of it.
   expireAt?: Date;
+  // Group or channel name for communication notifications; unset in 1:1 talks.
+  conversationTitle?: string;
   sender?: PushNotificationSender;
+  // False for a caller whose own row already records the event (an activity row), so the person's log holds it once.
+  isRecorded?: boolean;
 }
 
 export interface PushOutcome {

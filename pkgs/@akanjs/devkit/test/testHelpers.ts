@@ -101,6 +101,12 @@ export const withExitSeenFirst = async <T>(run: () => Promise<T>): Promise<T> =>
   }
 };
 
+/**
+ * For temporary apps that need this package's `node_modules` above them. A glob passes over a folder whose name begins
+ * with a dot, so the tests beside them that read the package's sources never meet an app that is being removed.
+ */
+export const checkoutTempDir = path.join(import.meta.dir, "../local/.apps");
+
 const killedRunMs = 60 * 60_000;
 
 //? A run that was killed removed nothing, and what it left in a package's own folder is there for every later run.
