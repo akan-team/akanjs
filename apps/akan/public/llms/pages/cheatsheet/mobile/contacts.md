@@ -74,7 +74,7 @@ No
 
 Reading The Whole Address Book
 
-An app about the address book itself, such as a dialer or a backup, takes the `contacts` permission and calls `getContacts`. Names and phone numbers come by default, email addresses with `projection: { emails: true }`.
+An app about the address book itself, such as a dialer or a backup, takes the `contacts` permission and calls `contacts.getContacts()`. Names and phone numbers come by default, email addresses with `projection: { emails: true }`.
 
 That permission is `READ_CONTACTS` on Android, and Google Play asks why the picker is not enough. From January 27, 2027 its rule is mandatory for every app that targets Android 17 or later. An app that only invites, shares or pays should not request it.
 

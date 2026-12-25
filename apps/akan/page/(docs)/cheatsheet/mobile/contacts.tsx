@@ -204,14 +204,14 @@ export const useContactPicker = () => ({
                 en: (
                   <span>
                     An app about the address book itself, such as a dialer or a backup, takes the <code>contacts</code>{" "}
-                    permission and calls <code>getContacts</code>. Names and phone numbers come by default, email
-                    addresses with <code>{"projection: { emails: true }"}</code>.
+                    permission and calls <code>contacts.getContacts()</code>. Names and phone numbers come by default,
+                    email addresses with <code>{"projection: { emails: true }"}</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     전화 앱이나 백업처럼 주소록 자체를 다루는 앱은 <code>contacts</code> 권한을 적고{" "}
-                    <code>getContacts</code>를 부릅니다. 이름과 전화번호는 기본으로 오고, 이메일은{" "}
+                    <code>contacts.getContacts()</code>를 부릅니다. 이름과 전화번호는 기본으로 오고, 이메일은{" "}
                     <code>{"projection: { emails: true }"}</code>로 받습니다.
                   </span>
                 ),
