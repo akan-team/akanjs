@@ -16,6 +16,11 @@ export interface AppInfoResult {
   name: string;
   version: string;
   build: number;
+  /**
+   * The package a package manager installed the app from and updates it by: "deb" for a Debian or Ubuntu package.
+   * Absent for every other install, which `updates` can replace.
+   */
+  packagedAs?: "deb";
 }
 
 export interface AppApi {

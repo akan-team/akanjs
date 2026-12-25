@@ -459,7 +459,7 @@ const config: AppConfig = {
 
 - desktop.webview2 ("bootstrapper" | "standalone", default "bootstrapper"): Windows setup: "bootstrapper" downloads the WebView2 Runtime where none is installed; "standalone" carries the whole runtime (~200 MB) for a PC offline at install.
 
-- desktop.publisher (string, default the app name): Windows: who publishes the app, as the installed app's Publisher and its executable's company name.
+- desktop.publisher (string, default the app name): Who publishes the app: on Windows the installed app's Publisher and its executable's company name, in a .deb its Maintainer.
 
 - desktop.externalView.allowOrigins (string[], default []): The exact origins (scheme://host[:port], no path or wildcard) an external-view may be opened for; a view's own allowOrigins narrow within them. With none, no view opens.
 

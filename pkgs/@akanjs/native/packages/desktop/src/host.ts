@@ -661,6 +661,8 @@ export function startHost(plugins: DesktopPlugin[]): void {
       if (typeof launch.exit === "number") return;
       // A cold start by deep link (Windows, Linux); the app plugin keeps it for the page (C2).
       openLinks(process.argv.slice(2));
+      //? A package's own launcher entry names the schemes, and one in the user's folder would hide it.
+      if (boot.app.packagedAs) return;
       registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png") }).catch((error) =>
         console.warn("[akan-native] cannot register the deep link schemes", error),
       );

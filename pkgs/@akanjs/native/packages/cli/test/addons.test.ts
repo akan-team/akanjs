@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { addonReport, binaryInfo, packageRoot } from "../src/lib/addons.ts";
+import { addonReport, binaryInfo, packageRoot, requiredGlibc } from "../src/lib/addons.ts";
 import { MACOS_MIN, newerThanTheApp } from "../src/platforms/macos.ts";
 
 // CLI-9: the server's native addons must load on a user's computer.
@@ -45,17 +45,58 @@ function builtFor(major: number, minor: number, platform?: number): Buffer {
   return out;
 }
 
-/** A 64-bit little-endian ELF with one PT_LOAD, a PT_DYNAMIC and a DT_RUNPATH of `runpath`. */
-function elf(machine: number, runpath?: string): Buffer {
-  const strtab = Buffer.from(`\0${runpath ?? ""}\0`);
+/** The Verneed records (elf(5)) of one library each, whose versions are at these offsets of the string table. */
+function verneed(libraries: number[][]): Buffer {
+  return Buffer.concat(
+    libraries.map((versions, at) => {
+      const record = Buffer.alloc(16 * (versions.length + 1));
+      record.writeUInt16LE(1, 0);
+      record.writeUInt16LE(versions.length, 2);
+      record.writeUInt32LE(16, 8);
+      record.writeUInt32LE(at < libraries.length - 1 ? record.length : 0, 12);
+      for (const [index, name] of versions.entries()) {
+        record.writeUInt32LE(name, 16 * (index + 1) + 8);
+        record.writeUInt32LE(index < versions.length - 1 ? 16 : 0, 16 * (index + 1) + 12);
+      }
+      return record;
+    }),
+  );
+}
+
+/**
+ * A 64-bit little-endian ELF with one PT_LOAD, a PT_DYNAMIC, a DT_RUNPATH of `runpath` and the symbol versions `needs`
+ * of its libraries.
+ */
+function elf(machine: number, runpath?: string, needs: string[][] = []): Buffer {
+  const names = `\0${runpath ?? ""}\0`;
+  const versions = needs.map((library, before) =>
+    library.map((_, at) =>
+      [...needs.slice(0, before).flat(), ...library.slice(0, at)].reduce(
+        (end, name) => end + name.length + 1,
+        names.length,
+      ),
+    ),
+  );
+  const strtab = Buffer.from(
+    names +
+      needs
+        .flat()
+        .map((name) => `${name}\0`)
+        .join(""),
+  );
   const phoff = 64;
   const dynOff = phoff + 2 * 56;
-  const dynamic = Buffer.alloc(16 * 3);
+  const dynamic = Buffer.alloc(16 * 4);
   dynamic.writeBigInt64LE(5n, 0);
   dynamic.writeBigUInt64LE(BigInt(dynOff + dynamic.length), 8);
   if (runpath) {
     dynamic.writeBigInt64LE(29n, 16);
     dynamic.writeBigUInt64LE(1n, 24);
+  }
+  if (needs.length) {
+    const at = runpath ? 32 : 16;
+    dynamic.writeBigInt64LE(0x6ffffffen, at);
+    dynamic.writeBigUInt64LE(BigInt(dynOff + dynamic.length + strtab.length), at + 8);
   }
   const header = Buffer.alloc(64);
   header.writeUInt32BE(0x7f454c46, 0);
@@ -66,7 +107,8 @@ function elf(machine: number, runpath?: string): Buffer {
   header.writeUInt16LE(56, 54);
   header.writeUInt16LE(2, 56);
   const ph = Buffer.alloc(112);
-  const total = dynOff + dynamic.length + strtab.length;
+  const table = verneed(versions);
+  const total = dynOff + dynamic.length + strtab.length + table.length;
   ph.writeUInt32LE(1, 0);
   ph.writeBigUInt64LE(0n, 8);
   ph.writeBigUInt64LE(0n, 16);
@@ -75,7 +117,7 @@ function elf(machine: number, runpath?: string): Buffer {
   ph.writeBigUInt64LE(BigInt(dynOff), 64);
   ph.writeBigUInt64LE(BigInt(dynOff), 72);
   ph.writeBigUInt64LE(BigInt(dynamic.length), 88);
-  return Buffer.concat([header, ph, dynamic, strtab]);
+  return Buffer.concat([header, ph, dynamic, strtab, table]);
 }
 
 function pe(machine: number): Buffer {
@@ -135,6 +177,25 @@ describe("native addons", () => {
         /^bin.new is built for macOS 26\.5 and later, and the app opens from .*MACOSX_DEPLOYMENT_TARGET=/,
       ),
     ]);
+  });
+
+  test("the newest glibc an app's files ask for is the oldest one it runs on", () => {
+    const addon = elf(0x3e, "/opt/lib", [
+      ["GLIBC_2.9", "GLIBC_2.35"],
+      ["GLIBC_2.4", "GLIBCXX_3.4.30"],
+    ]);
+    expect(binaryInfo(addon)).toMatchObject({ absoluteLinks: ["/opt/lib"], glibc: "2.35" });
+    expect(binaryInfo(elf(0x3e, undefined, [["GLIBC_2.17", "GLIBC_ABI_DT_RELR"]]))?.glibc).toBe("2.36");
+    expect(binaryInfo(elf(0x3e, undefined, [["GLIBC_PRIVATE"]]))?.glibc).toBeUndefined();
+
+    const root = mkdtempSync(join(tmpdir(), "akan-addons-"));
+    put(root, "app", elf(0x3e, undefined, [["GLIBC_2.17"]]));
+    put(root, "resources/server/node_modules/a/a.node", addon);
+    put(root, "resources/server/node_modules/a/other-cpu.node", elf(0xb7, undefined, [["GLIBC_2.39"]]));
+    put(root, "resources/app/index.html", "GLIBC_2.40");
+    expect(requiredGlibc(root, "x64")).toBe("2.35");
+    expect(requiredGlibc(root, "arm64")).toBe("2.39");
+    expect(requiredGlibc(join(root, "resources/app"), "x64")).toBeUndefined();
   });
 
   test("reads this machine's Bun as the executable it is", () => {

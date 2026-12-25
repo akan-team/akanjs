@@ -36,7 +36,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile macos-15-app
+          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e deb-package gates host-bound packages-macos docker-image native-vectors advisories native-compile macos-15-app
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -147,6 +147,28 @@ jobs:
       # --host: a runner missing a package fails here instead of building the container that stands in for one.
       - run: bun run testDesktopE2e --host
         timeout-minutes: 50
+
+  deb-package:
+    name: A Debian package on Debian and Ubuntu
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' deb-package ') }}
+    # The app needs the C library it was built with: this image's is older than Debian 12's.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Install what a Linux desktop build links
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-akan-ci > /dev/null
+          sudo apt-get update
+          sudo xargs -a infra/test/desktop/packages.txt apt-get install -y --no-install-recommends
+        timeout-minutes: 15
+      - name: What the build writes, read by Debian's own tool
+        run: bun test --isolate ./packages/cli/test/linux-deb.test.ts
+        working-directory: pkgs/@akanjs/native
+        timeout-minutes: 5
+      - run: bun infra/test/runDebPackage.ts
+        timeout-minutes: 35
 
   gates:
     name: Type, scaling and heap gates
@@ -397,6 +419,7 @@ jobs:
       - browser-e2e
       - random-plans
       - desktop-e2e
+      - deb-package
       - gates
       - host-bound
       - packages-macos

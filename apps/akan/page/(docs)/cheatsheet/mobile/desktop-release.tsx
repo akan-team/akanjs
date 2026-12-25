@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Docs, DocsToc } from "@apps/akan/ui";
+import { Code, Docs, DocsToc, ExternalLink } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -76,7 +76,7 @@ jobs:
 
       - name: Build and pack (Linux)
         if: runner.os == 'Linux'
-        run: akan build-desktop myapp --env main --installer true --arch \${{ matrix.arch }}
+        run: akan build-desktop myapp --env main --installer true --package deb --arch \${{ matrix.arch }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -86,6 +86,7 @@ jobs:
             dist/native/myapp/*/build/*/*-setup.exe
             dist/native/myapp/*/build/*/*.AppImage
             dist/native/myapp/*/build/*/*.tar.gz
+            dist/native/myapp/*/build/*/*.deb
           if-no-files-found: error`;
 
 export default page()
@@ -200,6 +201,59 @@ export default page()
           ko: "앱 폴더와 `install.sh`입니다. root 없이 사용자의 `~/.local/opt/<app id>`에 설치하고 런처 항목을 만듭니다. `updates`를 받는 설치이며, `uninstall.sh --purge`는 데이터까지 지웁니다.",
         }),
       },
+      {
+        os: "Debian · Ubuntu",
+        file: "<fileName>-<version>-<arch>.deb",
+        desc: l.trans({
+          en: "With `--package deb`: a package for every user of the computer, which brings WebKitGTK and GTK. Its package manager updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `deb`. Remove a tar.gz install first.",
+          ko: "`--package deb`로 만듭니다. 컴퓨터의 모든 사용자가 쓰는 패키지이며 WebKitGTK와 GTK를 함께 설치합니다. 업데이트는 패키지 관리자가 하므로 `updates`는 서버에 묻지 않고, `app.getInfo().packagedAs`는 `deb`입니다. tar.gz로 설치한 앱은 먼저 제거합니다.",
+        }),
+      },
+    ];
+
+    const storeRows = [
+      {
+        name: "/S",
+        desc: l.trans({
+          en: "The silent install parameter. The setup shows no window with it.",
+          ko: "무인 설치 매개변수입니다. 이것을 주면 설치 프로그램이 창을 띄우지 않습니다.",
+        }),
+      },
+      {
+        name: "--sign true",
+        desc: l.trans({
+          en: "Every program file needs a signature from a certificate authority Windows trusts, not a self-signed one.",
+          ko: "모든 프로그램 파일에 Windows가 신뢰하는 인증 기관의 서명이 필요합니다. 자체 서명 인증서는 안 됩니다.",
+        }),
+      },
+      {
+        name: "desktop.publisher",
+        desc: l.trans({
+          en: "The installed app may not show a blank publisher. A signed build warns when this is not set.",
+          ko: "설치된 앱의 게시자가 비어 있으면 안 됩니다. 설정하지 않으면 서명 빌드가 경고합니다.",
+        }),
+      },
+      {
+        name: 'desktop.webview2: "standalone"',
+        desc: l.trans({
+          en: "The setup may download nothing while it installs, so it carries the WebView2 Runtime.",
+          ko: "설치 중에 아무것도 내려받을 수 없으므로 WebView2 Runtime을 함께 싣습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Package URL", ko: "패키지 URL" }),
+        desc: l.trans({
+          en: "An https address with the version in it, on your own server. Its file never changes afterwards.",
+          ko: "버전이 들어간 https 주소이며 직접 호스팅합니다. 제출한 뒤에는 그 파일을 바꾸지 않습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Privacy policy", ko: "개인정보 처리방침" }),
+        desc: l.trans({
+          en: "Its address is asked for in Partner Center, whose account is free.",
+          ko: "Partner Center에서 주소를 묻습니다. 계정은 무료입니다.",
+        }),
+      },
     ];
 
     const envList = (items: { key: string; desc: string }[]) => (
@@ -281,6 +335,35 @@ akan build-desktop myapp --env main --installer true --sign true                
               {l.trans({
                 en: "`--arch arm64` or `--arch x64` builds a Windows or Linux app for that CPU of the OS: the Rust library, Bun's executable, the server's `bun install --cpu` and each `bin` file follow it. A macOS app opens on macOS 15.4 and later, on Apple silicon (arm64) only; Intel Macs are not a target.",
                 ko: "`--arch arm64` 또는 `--arch x64`는 Windows·Linux 앱을 그 OS의 해당 CPU용으로 빌드합니다. Rust 라이브러리, Bun 실행 파일, 서버의 `bun install --cpu`, `bin` 파일이 모두 따릅니다. macOS 앱은 Apple silicon(arm64)의 macOS 15.4 이상에서 열리며, Intel Mac은 대상이 아닙니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "A Linux app runs on systems whose glibc is at least as new as the building computer's: build it on the oldest one you support.",
+                ko: "Linux 앱은 glibc가 빌드한 컴퓨터만큼 새 것인 시스템에서만 돕니다. 지원할 가장 오래된 시스템에서 빌드하세요.",
+              })}
+            </div>
+          </Docs.Description>
+        </Scroll.Slide>
+
+        <Scroll.Slide id="microsoft-store" title="Microsoft Store">
+          <Docs.SubTitle>Microsoft Store</Docs.SubTitle>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "The Store lists the same setup program. In Partner Center make an MSI or EXE app and give the address of the `-setup.exe`. Microsoft's rules ask for:",
+                ko: "Store에는 같은 설치 프로그램을 올립니다. Partner Center에서 MSI 또는 EXE 앱을 만들고 `-setup.exe`의 주소를 적습니다. Microsoft의 규칙이 요구하는 것입니다:",
+              })}
+              <ExternalLink
+                href="https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/app-package-requirements"
+                label={l.trans({ en: "Open Microsoft's package requirements", ko: "Microsoft 패키지 요구 사항 열기" })}
+              />
+            </div>
+            <Docs.IntroTable type={l.trans({ en: "Setting", ko: "항목" })} items={storeRows} />
+            <div>
+              {l.trans({
+                en: "The Store does not update such an app: `updates` goes on doing it. New people get the version whose address you submitted last.",
+                ko: "이렇게 올린 앱은 Store가 업데이트하지 않으므로 `updates`가 계속 맡습니다. 새로 설치하는 사람은 마지막으로 제출한 주소의 버전을 받습니다.",
               })}
             </div>
           </Docs.Description>
