@@ -29,9 +29,20 @@ describe("format and validation helpers", () => {
   test("formats supported phone number lengths", () => {
     expect(formatPhone("0101234567")).toBe("010-123-4567");
     expect(formatPhone("010-1234-5678")).toBe("010-1234-5678");
-    expect(formatPhone("0212345678")).toBe("021-234-5678");
+    expect(formatPhone("0212345678")).toBe("02-1234-5678");
     expect(formatPhone("12345")).toBe("12345");
     expect(formatPhone("")).toBe("");
+  });
+
+  test("a 02 or 050x number ends in its own groups, typed with dashes or without, and gives up a dash", () => {
+    const typed = (keys: string) => [...keys].reduce((text, key) => formatPhone(`${text}${key}`), "");
+    for (const phone of ["02-123-4567", "02-1234-5678", "0505-123-4567", "0507-1234-5678"]) {
+      const digits = phone.replaceAll("-", "");
+      for (const written of [typed(phone), typed(digits), formatPhone(phone), formatPhone(digits)])
+        expect([written, isPhoneNumber(written)]).toEqual([phone, true]);
+      for (const oneDashDeleted of [phone.replace("-", ""), phone.replace(/-(?=\d+$)/, "")])
+        expect(formatPhone(oneDashDeleted)).toBe(oneDashDeleted);
+    }
   });
 
   test("validates email and phone strings", () => {
