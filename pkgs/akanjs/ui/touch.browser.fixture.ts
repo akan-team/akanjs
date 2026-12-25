@@ -103,8 +103,14 @@ try {
 
   await view.evaluate("document.activeElement?.blur()");
   const stops: string[] = [];
+  const isUnmoved = "document.activeElement === (globalThis.lastStop ?? document.body)";
   for (let step = 0; step < 2; step += 1) {
-    await view.press("Tab");
+    //? Chrome on Linux may swallow the first key after a blur, so one that moved nothing is pressed again.
+    for (let press = 0; press < 3 && (press === 0 || (await read(isUnmoved))); press += 1) {
+      await view.press("Tab");
+      for (let wait = 0; wait < 20 && (await read(isUnmoved)); wait += 1) await Bun.sleep(25);
+    }
+    await view.evaluate("void (globalThis.lastStop = document.activeElement)");
     stops.push(await read("document.activeElement?.textContent ?? ''"));
   }
   const afterTab = await screensAt();
