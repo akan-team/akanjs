@@ -254,6 +254,75 @@ describe("UntrustedFetch.fetch", () => {
   });
 });
 
+describe("UntrustedFetch.post", () => {
+  test("posts the body to the checked address with its headers", async () => {
+    dnsOf({ "hooks.example": ["93.184.216.34"] });
+    const bodies: string[] = [];
+    const sent = serverOf(async (_sent, init) => {
+      bodies.push(String(init.body));
+      return new Response("accepted", { status: 202 });
+    });
+    const response = await UntrustedFetch.post("https://hooks.example/in?k=1", {
+      body: '{"a":1}',
+      headers: { "content-type": "application/json", "webhook-id": "msg_1" },
+    });
+    expect([response.status, response.body]).toEqual([202, "accepted"]);
+    expect(sent[0]?.url).toBe("https://93.184.216.34/in?k=1");
+    expect(sent[0]?.headers.get("host")).toBe("hooks.example");
+    expect(sent[0]?.headers.get("webhook-id")).toBe("msg_1");
+    expect(bodies).toEqual(['{"a":1}']);
+  });
+
+  test("answers an error status instead of throwing", async () => {
+    dnsOf({ "hooks.example": ["93.184.216.34"] });
+    serverOf(() => new Response("gone", { status: 410 }));
+    expect((await UntrustedFetch.post("https://hooks.example/in", { body: "{}" })).status).toBe(410);
+  });
+
+  test("refuses a private address, by name or literal, before sending anything", async () => {
+    dnsOf({ "internal.example": ["10.0.0.5"], "split.example": ["93.184.216.34", "127.0.0.1"] });
+    const sent = serverOf(() => new Response("ok"));
+    for (const url of [
+      "https://internal.example/in",
+      "https://split.example/in",
+      "http://169.254.169.254/latest",
+      "http://[::1]:8080/in",
+    ])
+      await expect(UntrustedFetch.post(url, { body: "{}" })).rejects.toThrow("util.error.untrustedUrlRejected");
+    expect(sent).toEqual([]);
+  });
+
+  test("refuses a redirect without following it, to a public host too", async () => {
+    dnsOf({ "hooks.example": ["93.184.216.34"], "other.example": ["93.184.216.35"] });
+    const sent = serverOf(() => redirectTo("https://other.example/in"));
+    await expect(UntrustedFetch.post("https://hooks.example/in", { body: "{}" })).rejects.toThrow(
+      "util.error.untrustedUrlRejected",
+    );
+    expect(sent).toHaveLength(1);
+  });
+
+  test("reads the response body only up to the cap", async () => {
+    dnsOf({ "hooks.example": ["93.184.216.34"] });
+    serverOf(() => new Response("x".repeat(10_000)));
+    const response = await UntrustedFetch.post("https://hooks.example/in", { body: "{}", maxResponseBytes: 16 });
+    expect(response.body).toBe("x".repeat(16));
+  });
+
+  test("gives up when the receiver does not answer in time", async () => {
+    dnsOf({ "slow.example": ["93.184.216.34"] });
+    serverOf(
+      (_sent, { signal }) =>
+        new Promise<Response>((_, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+          setTimeout(() => reject(new Error("the request was never aborted")), 1_000);
+        }),
+    );
+    await expect(UntrustedFetch.post("https://slow.example/in", { body: "{}", timeoutMs: 20 })).rejects.toThrow(
+      "util.error.untrustedFetchTimedOut",
+    );
+  });
+});
+
 describe("FileManager.readUrlAsStream", () => {
   test("no longer reads local files or loopback services through a URL", async () => {
     const sent = serverOf(() => new Response("secret"));

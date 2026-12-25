@@ -229,12 +229,13 @@ export class ClientChunkLinker {
   async #join(): Promise<void> {
     const routes = this.#routesByChunk();
     const groups = ChunkMergePlan.of(
-      [...this.#built.values()].map(({ file, source, info }) => ({
+      [...this.#built.values()].map(({ file, source, read, info }) => ({
         chunk: file,
         key: this.#graph.firstIn(file) ?? path.basename(file),
         bytes: info.bytes ?? source.length,
         ...(routes.get(file) ?? { first: new Set<string>(), later: new Map<string, Set<string>>() }),
         joins: !info.entryPoint && !source.includes("import.meta"),
+        outside: read.outside,
       })),
       (chunk) => this.#mustRunBefore(chunk),
     );

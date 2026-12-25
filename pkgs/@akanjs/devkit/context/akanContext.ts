@@ -14,6 +14,7 @@ import { RecipeDuplicateCheck } from "./doctor/recipeDuplicateCheck";
 import { RecipeIndexCheck } from "./doctor/recipeIndexCheck";
 import { RootShapeCheck } from "./doctor/rootShapeCheck";
 import { loadWorkflowContextPaths } from "./doctor/workflowScope";
+import { WorkspacePathCheck } from "./doctor/workspacePathCheck";
 import { safeReadJson, safeReadText } from "./safeRead";
 
 export type AkanContextFormat = "json" | "markdown";
@@ -440,6 +441,7 @@ export class AkanContextAnalyzer {
     const workflowPaths = await loadWorkflowContextPaths(workspace, runIdOrPlan, changedFiles);
     const systems = [...context.apps, ...context.libs];
     const findings = new DoctorFindings();
+    WorkspacePathCheck.run(workspace.workspaceRoot, findings);
     await RootShapeCheck.run(workspace, systems, findings);
     await AgentGuideCheck.run(workspace, systems, findings);
     await ConfigLeftoverCheck.run(workspace, systems, findings);
