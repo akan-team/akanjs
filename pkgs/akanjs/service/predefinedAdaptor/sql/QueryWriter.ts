@@ -15,6 +15,7 @@ import {
   resolveDocumentUpdate,
   sanitizeJson,
 } from "akanjs/document";
+import { ModelPath } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
 import { FilterParts } from "./FilterParts";
 import type { ListReferee } from "./ListRace";
@@ -219,19 +220,23 @@ export class QueryWriter {
       if (!("path" in part) || part.node.op !== "eq" || part.node.value === undefined) continue;
       const { path, node, query: written } = part;
       const { isList } = this.#store.updateCompiler.placeOf(path);
-      if (!isList || Array.isArray(node.value) || node.value === null) QueryWriter.#setPath(base, path, node.value);
+      const names = this.#namesOf(path);
+      if (!isList || Array.isArray(node.value) || node.value === null) QueryWriter.#setPath(base, names, node.value);
       //? A plain value asks a list for an element, which `q.eq()` does not.
-      else if ((written as DocumentRecord)[path] === node.value) QueryWriter.#setPath(base, path, [node.value]);
+      else if ((written as DocumentRecord)[path] === node.value) QueryWriter.#setPath(base, names, [node.value]);
     }
     return base;
   }
 
+  #namesOf(path: string) {
+    return ModelPath.namesOf(this.#store.updateCompiler.pathOf(path));
+  }
+
   //? What it goes through is copied: the filter an upsert was given is the caller's.
-  static #setPath(doc: MutableDocumentRecord, path: string, value: unknown) {
-    const parts = path.split(".");
-    const last = parts.pop() as string;
+  static #setPath(doc: MutableDocumentRecord, names: readonly string[], value: unknown) {
+    const last = names[names.length - 1];
     let target = doc;
-    for (const part of parts) {
+    for (const part of names.slice(0, -1)) {
       const held = target[part];
       const copy = held instanceof Map ? Object.fromEntries(held) : typeof held === "object" ? { ...held } : {};
       target[part] = copy;
@@ -243,14 +248,13 @@ export class QueryWriter {
   // An upsert's insert applies the update nodes in JS, having no row to mutate; `setOnInsert` applies only here.
   #applyInsertUpdate(base: DocumentRecord, update: DocumentUpdate) {
     const doc: MutableDocumentRecord = { ...base };
-    const setPath = (path: string, value: unknown) => QueryWriter.#setPath(doc, path, value);
-    const getPath = (path: string) =>
-      path
-        .split(".")
-        .reduce<unknown>(
-          (obj, key) => (obj instanceof Map ? obj.get(key) : (obj as DocumentRecord | undefined | null)?.[key]),
-          doc,
-        );
+    const setPath = (path: string, value: unknown) => QueryWriter.#setPath(doc, this.#namesOf(path), value);
+    const held = (from: unknown, name: string): unknown => {
+      if (from instanceof Map) return from.get(name);
+      const isInherited = name in Object.prototype && !Object.hasOwn(Object(from), name);
+      return isInherited ? undefined : (from as DocumentRecord | undefined | null)?.[name];
+    };
+    const getPath = (path: string) => this.#namesOf(path).reduce<unknown>(held, doc);
     for (const [path, raw] of Object.entries(update)) {
       if (raw === undefined) continue;
       const node: DocumentUpdateNode = isDocumentUpdateNode(raw) ? raw : { kind: "update", op: "set", value: raw };

@@ -7,6 +7,7 @@ import {
   type DocumentUpdateOperator,
   isDocumentUpdateNode,
 } from "akanjs/document";
+import { ModelPath, type ModelPathRef } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { SqlDialect } from "./types";
 import { encodeSqlValue, quoteIdent } from "./values";
@@ -25,11 +26,11 @@ export class UpdateCompiler {
     const baseAssignments: string[] = [];
     const baseParams: unknown[] = [];
     const setOnInsert: Record<string, unknown> = {};
-    const jsonOps: { op: DocumentUpdateOperator; path: string; value: unknown }[] = [];
+    const jsonOps: { op: DocumentUpdateOperator; path: string; at: ModelPathRef; value: unknown }[] = [];
     for (const [path, raw] of Object.entries(update)) {
       if (raw === undefined) continue;
       const node: DocumentUpdateNode = isDocumentUpdateNode(raw) ? raw : { kind: "update", op: "set", value: raw };
-      this.#assertPath(path);
+      const at = this.pathOf(path);
       if (node.op === "setOnInsert") {
         this.placeOf(path);
         setOnInsert[path] = node.value;
@@ -49,7 +50,7 @@ export class UpdateCompiler {
         }
         continue;
       }
-      jsonOps.push({ op: node.op, path, value: node.value });
+      jsonOps.push({ op: node.op, path, at, value: node.value });
     }
     const assignments = [...baseAssignments];
     const params = [...baseParams];
@@ -58,9 +59,10 @@ export class UpdateCompiler {
         UpdateCompiler.#adding.has(op) ? this.placeOf(path).parents : [],
       );
       const stored = this.dialect.docColumn();
-      let acc = parents.length ? (this.dialect.openParents?.([...new Set(parents)]) ?? stored) : stored;
-      for (const { op, path, value } of jsonOps) {
-        const frag = this.dialect.applyUpdate(acc, op, path, value);
+      const opened = [...new Map(parents.map((parent) => [JSON.stringify(parent), parent])).values()];
+      let acc = opened.length ? (this.dialect.openParents?.(opened) ?? stored) : stored;
+      for (const { op, at, value } of jsonOps) {
+        const frag = this.dialect.applyUpdate(acc, op, at, value);
         acc = frag.sql;
         params.push(...frag.params);
       }
@@ -71,11 +73,13 @@ export class UpdateCompiler {
 
   /** The paths above `path`, outermost first, and whether a list is declared at `path`. No write gets below one. */
   placeOf(path: string) {
-    const segments = path.split(".");
-    const parents: string[] = [];
+    const at = this.pathOf(path);
+    const names = ModelPath.namesOf(at);
+    const parents: ModelPathRef[] = [];
     let fields: FieldObject | undefined = this.fields;
-    for (const segment of segments.slice(0, -1)) {
-      const parent = [...parents.slice(-1), segment].join(".");
+    for (const [idx, segment] of names.slice(0, -1).entries()) {
+      const above = names.slice(0, idx + 1);
+      const parent = above.join(".");
       const props: FieldProps | undefined = fields?.[segment]?.getProps();
       const holds = props && UpdateCompiler.#closedOf(props);
       if (holds)
@@ -83,10 +87,10 @@ export class UpdateCompiler {
           "invalidQuery",
           `Cannot write "${path}": "${parent}" holds ${holds}, not an object`,
         );
-      parents.push(parent);
+      parents.push(typeof at === "string" ? parent : above);
       fields = props?.isClass && !props.isMap ? props.modelRef[FIELD_META] : undefined;
     }
-    return { parents, isList: !!fields?.[segments.at(-1) ?? ""]?.getProps().isArray };
+    return { parents, isList: !!fields?.[names.at(-1) ?? ""]?.getProps().isArray };
   }
 
   static #closedOf({ isArray, isMap, isClass, isScalar, modelRef }: FieldProps) {
@@ -96,9 +100,12 @@ export class UpdateCompiler {
     return singleValueRefs.has(modelRef) ? "a single value" : null;
   }
 
-  #assertPath(path: string) {
+  pathOf(path: string): ModelPathRef {
     const root = path.split(".")[0];
-    if (baseDocumentColumns.has(root)) return;
+    if (baseDocumentColumns.has(root)) return path;
     if (!this.fields[root]) throw new DocumentStoreError("invalidQuery", `Unknown document field path: ${path}`);
+    const { at, problem } = ModelPath.read(this.fields, path);
+    if (problem) throw new DocumentStoreError("invalidQuery", problem);
+    return at;
   }
 }
