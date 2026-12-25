@@ -221,7 +221,7 @@ describe("NativeConfig.build", () => {
         backgroundHandlers: ["push", "transfer"],
       });
     const all = build({ permissions: ["push"], background: ["transfers"] });
-    expect(all.config.plugins).toEqual([...BASE_PLUGINS, "push", "http", "transfers", "background"]);
+    expect(all.config.plugins).toEqual([...BASE_PLUGINS, "push", "http", "filesystem", "transfers", "background"]);
     expect(all.warnings).toEqual([]);
     expect(build({}).warnings).toEqual([
       'background.ts has a `push` handler, which nothing calls without `native.permissions: ["push"]`',
