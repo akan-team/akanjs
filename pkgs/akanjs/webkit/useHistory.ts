@@ -1,6 +1,7 @@
 "use client";
 import type { History, Location } from "akanjs/client";
 import { useCallback, useRef } from "react";
+import { PageArrival } from "../client/pageArrival";
 
 export interface setForwardOptions {
   type: "push" | "replace" | "popForward";
@@ -36,6 +37,7 @@ export const useHistory = (
   });
   const setHistoryForward = useCallback(({ type, location, scrollTop = 0, scrollToTop = false }: setForwardOptions) => {
     const currentLocation = history.current.locations[history.current.idx] as Location | undefined;
+    PageArrival.leave(type === "replace" ? undefined : currentLocation?.entryId);
     if (currentLocation) history.current.scrollMap.set(currentLocation.href, scrollTop);
     if (scrollToTop) history.current.scrollMap.set(location.href, 0);
     history.current.type = "forward";
@@ -51,6 +53,7 @@ export const useHistory = (
     const prevLocation = history.current.locations[history.current.idx - 1] as Location | undefined;
     //? Two backs in one leave may both arrive here, and a frame with no page under it to draw is a blank app.
     if (!prevLocation) return;
+    PageArrival.leave(location.entryId);
     if (scrollToTop) history.current.scrollMap.set(prevLocation.href, 0);
     history.current.type = "back";
     history.current.scrollMap.set(location.href, scrollTop);
@@ -61,6 +64,7 @@ export const useHistory = (
   //? A popstate that skips entries — a long-press back menu, history.go(-n) — lands several entries away at once.
   const setHistoryJump = useCallback((idx: number, scrollTop = 0) => {
     const currentLocation = history.current.locations[history.current.idx] as Location | undefined;
+    PageArrival.leave(currentLocation?.entryId);
     if (currentLocation) history.current.scrollMap.set(currentLocation.href, scrollTop);
     history.current.type = idx < history.current.idx ? "back" : "forward";
     history.current.idx = idx;

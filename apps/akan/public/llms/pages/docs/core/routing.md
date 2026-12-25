@@ -139,6 +139,8 @@ With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows
 
 A CSR app reads only the <title> of a .head(), once the page is drawn, and keeps the last page's until a .head() that waits for data answers. A title the app writes to document.title itself stands over it.
 
+Give every page a <title> and one <h1>. After a move inside the app a screen reader says the title, and where the pressed link is gone the keyboard goes on from the <h1>, or from <main>. Going back returns the focus to that link. A field the page focuses itself, and an open dialog, keep it.
+
 ### Chain Stages
 
 There are eighteen stages, and the three chains share most of them. page() adds .prompt() and .app(); layout() adds .notFound() and .error(); rootLayout() is a layout that also carries the app-wide stages. The three columns mark which builder each stage is legal on.

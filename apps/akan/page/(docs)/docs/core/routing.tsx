@@ -478,6 +478,12 @@ export default page()
               ko: "CSR 앱은 .head()에서 <title>만 읽습니다. 페이지가 그려진 뒤에 바꾸며, 데이터를 기다리는 .head()가 답할 때까지는 앞 페이지의 제목을 둡니다. 앱이 document.title에 직접 적은 제목이 있으면 그 제목을 그대로 둡니다.",
             })}
           </Docs.Alert>
+          <Docs.Alert type="info">
+            {l.trans({
+              en: "Give every page a <title> and one <h1>. After a move inside the app a screen reader says the title, and where the pressed link is gone the keyboard goes on from the <h1>, or from <main>. Going back returns the focus to that link. A field the page focuses itself, and an open dialog, keep it.",
+              ko: "모든 페이지에 <title>과 <h1> 하나를 두세요. 앱 안에서 페이지를 옮기면 스크린 리더가 제목을 읽고, 누른 링크가 사라졌으면 키보드 포커스는 <h1>이나 <main>에서 이어집니다. 뒤로 가면 누른 링크로 돌아옵니다. 페이지가 직접 포커스를 준 입력란이나 열린 대화 상자가 있으면 그대로 둡니다.",
+            })}
+          </Docs.Alert>
         </Scroll.Slide>
         <Divider />
 

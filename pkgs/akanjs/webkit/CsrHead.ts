@@ -1,6 +1,7 @@
 import { csrLocation, type Location, RouteDefinition, type RouteRender, Translator } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import { PageArrival } from "../client/pageArrival";
 import { sessionIdentity } from "../client/sessionIdentity";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrRefresh } from "./csrRefresh";
@@ -33,6 +34,7 @@ export class CsrHead {
   /** Takes the document as it came, before the first page draws; one never handed over here keeps its title. */
   static begin() {
     const { title } = document;
+    PageArrival.watch();
     CsrHead.#asked.clear();
     CsrHead.#written = title;
     CsrHead.#standing = process.env.AKAN_PUBLIC_APP_NAME ?? title;
@@ -43,7 +45,13 @@ export class CsrHead {
   /** Titles the document for the page drawn in front once its heads have answered; the call it returns gives that up. */
   static follow(location: Location, renderPath: string | undefined): () => void {
     let isInFront = CsrHead.#written !== null;
-    if (isInFront) void CsrHead.#titleOf(location, renderPath).then((title) => isInFront && CsrHead.#write(title));
+    PageArrival.arrive(location.pathname, location.entryId);
+    if (isInFront)
+      void CsrHead.#titleOf(location, renderPath).then((title) => {
+        if (!isInFront) return;
+        CsrHead.#write(title);
+        PageArrival.say();
+      });
     return () => {
       isInFront = false;
     };
