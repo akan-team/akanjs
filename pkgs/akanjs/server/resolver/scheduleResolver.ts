@@ -1,9 +1,9 @@
 import { getEnv, INTERNAL_META } from "akanjs/base";
-import { deserialize } from "akanjs/constant";
 import type { AkanJob } from "akanjs/service";
 import type { Internal, InternalCls } from "../../signal/internal";
 import { InternalInfo } from "../../signal/internalInfo";
 import { invalidSignal as invalid } from "./invalidSignal";
+import { JobArgs } from "./jobArgs";
 import { JobTrace } from "./jobTrace";
 import { signalResolverLogger } from "./signalResolverLogger";
 
@@ -154,12 +154,6 @@ export class ScheduleResolver {
   }
 
   static #getJobArgs(key: string, internalInfo: InternalInfo, job: AkanJob): unknown[] {
-    const data = Array.isArray(job.data) ? (job.data as unknown[]) : job.data === undefined ? [] : [job.data];
-    return internalInfo.args.map((arg, idx) =>
-      deserialize(arg.argRef, arg.arrDepth, data[idx], {
-        key: `${key}.${arg.name}`,
-        nullable: arg.option?.nullable,
-      }),
-    );
+    return JobArgs.of(key, internalInfo.args, job);
   }
 }

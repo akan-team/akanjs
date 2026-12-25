@@ -48,13 +48,13 @@ const crossItemDatabase = DatabaseRegistry.buildModel(
   CrossItemFilter,
 );
 
-class CrossItemService extends serve(crossItemDatabase, ({ plug }) => ({
+export class CrossItemService extends serve(crossItemDatabase, ({ plug }) => ({
   endpointCache: plug(EndpointCacheControl),
 })) {}
-const crossItemServiceModel = ServiceModel.fromModel(CrossItemService, crossItemConstant, crossItemDatabase);
+export const crossItemServiceModel = ServiceModel.fromModel(CrossItemService, crossItemConstant, crossItemDatabase);
 
 class CrossItemInternal extends internal(crossItemServiceModel, () => ({})) {}
-class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder) => ({
+export class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder) => ({
   revokeCrossSession: builder
     .mutation(Boolean, { guards: [Public] })
     .body("sid", String)
@@ -86,7 +86,7 @@ class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder) => ({
     .with(HostContext, { nullable: true })
     .exec((host) => (host as { role: string } | null)?.role ?? "none"),
 })) {}
-class CrossItemSlice extends slice(
+export class CrossItemSlice extends slice(
   crossItemServiceModel,
   { guards: { root: Public, get: Public, cru: Public } },
   (init) => ({
@@ -107,14 +107,14 @@ export const crossItemSignal = new DatabaseSignal(
   CrossItemServerSignal,
 );
 
-export const createCrossLib = () =>
+export const createCrossLib = (signal: DatabaseSignal = crossItemSignal) =>
   new AkanLib("crossTest", {
     databases: [
       {
         constant: crossItemConstant,
         database: crossItemDatabase,
         service: crossItemServiceModel,
-        signal: crossItemSignal,
+        signal,
       },
     ],
     services: [],

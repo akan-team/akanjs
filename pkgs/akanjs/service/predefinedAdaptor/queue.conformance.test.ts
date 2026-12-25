@@ -1,22 +1,15 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
-import type { Redis } from "ioredis";
+import { AkanError } from "akanjs/base";
 import { ConformanceEnv } from "../../test/conformance";
 import type { AkanJob } from "../ipcTypes";
-import { BullQueue, type QueueAdaptor } from "./queue.adaptor";
-import { RedisLink } from "./redisLink";
+import { openQueue, type QueueKind } from "./queue.conformance.fixture";
 import { SolidQueue } from "./solidQueue.adaptor";
-import { getSolidConfig } from "./solidSqlite";
 
 // Solid's answers are the contract, except where `PLAN.md` decided otherwise (D9: priority reads the way bullmq reads
 // it). A known divergence is `test.failingIf(<kind>)` with its id from `local/database-modes/01-multiple-redis.md`.
 
-type QueueKind = "solid" | "bull";
-
-interface OpenedQueue {
-  queue: QueueAdaptor;
-  close: () => Promise<void>;
-}
+const instanceEntry = path.join(import.meta.dir, "queue.conformance.instance.ts");
 
 /** One place both instances of a test meet: a SQLite file for Solid, a key prefix on the shared Redis for bullmq. */
 const newBackend = async (kind: QueueKind) => {
@@ -30,33 +23,22 @@ const newBackend = async (kind: QueueKind) => {
   };
 };
 
-const openQueue = async (kind: QueueKind, location: string, { leaseMs = 30_000 } = {}): Promise<OpenedQueue> => {
-  if (kind === "solid") {
-    const queue = new SolidQueue();
-    Object.assign(queue, {
-      config: getSolidConfig({
-        solid: { filePath: location, queuePollIntervalMs: 20, cleanupIntervalMs: 60_000, queueLeaseMs: leaseMs },
-      }),
-      queueName: "queue-conformance",
-      workerId: ConformanceEnv.uniqueName("worker"),
-      logger: { error: () => undefined, warn: () => undefined, verbose: () => undefined },
-    });
-    await queue.onInit();
-    return { queue, close: async () => await queue.onDestroy() };
+/** Has another process take the next "mail" job and kills it while the job runs, as a container out of memory is. */
+const killedMidRun = async (kind: QueueKind, location: string, leaseMs: number) => {
+  const child = Bun.spawn(["bun", instanceEntry], {
+    cwd: path.join(import.meta.dir, "../.."),
+    env: { ...ConformanceEnv.isolatedProcessEnv(), AKAN_TEST_QUEUE: JSON.stringify({ kind, location, leaseMs }) },
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  let said = "";
+  for await (const chunk of child.stdout) {
+    said += new TextDecoder().decode(chunk);
+    if (said.includes("\n")) break;
   }
-  const { Redis } = await import("ioredis");
-  const client: Redis = new Redis(ConformanceEnv.url("redis") as string, { lazyConnect: true });
-  await client.connect();
-  const queue = new BullQueue();
-  Object.assign(queue, { redis: client, link: new RedisLink(client, queue.logger), prefix: location });
-  await queue.onInit();
-  return {
-    queue,
-    close: async () => {
-      await (queue as unknown as { onDestroy(): Promise<void> | void }).onDestroy();
-      client.disconnect();
-    },
-  };
+  child.kill("SIGKILL");
+  await child.exited;
+  return said.trim();
 };
 
 const until = async (condition: () => boolean, timeoutMs = 3_000) => {
@@ -96,15 +78,14 @@ const steppedTimeline = (queue: SolidQueue): Timeline => {
 const kinds: QueueKind[] = ["solid", ...(ConformanceEnv.has("queue conformance", "redis") ? (["bull"] as const) : [])];
 
 for (const kind of kinds) {
-  const onBull = kind === "bull";
-
   describe(`queue conformance (${kind})`, () => {
     const cleanups: (() => Promise<void>)[] = [];
-    const open = async (location: string, options?: { leaseMs?: number }) => {
+    const openHeard = async (location: string, options?: { leaseMs?: number }) => {
       const opened = await openQueue(kind, location, options);
       cleanups.push(opened.close);
-      return opened.queue;
+      return opened;
     };
+    const open = async (location: string, options?: { leaseMs?: number }) => (await openHeard(location, options)).queue;
     const backend = async () => {
       const created = await newBackend(kind);
       cleanups.push(created.remove);
@@ -243,19 +224,203 @@ for (const kind of kinds) {
       expect(second - first).toBeGreaterThanOrEqual(90);
     });
 
-    test.skipIf(onBull)("a job whose worker died mid-run is picked up once its lease runs out", async () => {
-      const location = await backend();
-      const dead = await open(location, { leaseMs: 100 });
-      const rescuer = await open(location, { leaseMs: 100 });
-      const rescued: string[] = [];
-      await dead.registerProcessQueue("mail", ["stuck"], { attempts: 2 });
-      //? A claim nothing runs is what a dead process leaves: a live one renews the lease for as long as its job runs.
-      if (!(dead instanceof SolidQueue) || !(await dead.claimJob("mail"))) throw new Error("the job was not claimed");
-      rescuer.registerProcessWorker("mail", async (job: AkanJob) => {
-        rescued.push(job.id);
+    test("a job reads the number of its run, the first being 1, in the worker and in onFailed", async () => {
+      const queue = await open(await backend());
+      const seen: string[] = [];
+      queue.registerProcessWorker(
+        "mail",
+        async (job) => {
+          seen.push(`run ${job.attemptsMade} of ${job.opts?.attempts}`);
+          throw new Error("refused");
+        },
+        { onFailed: (job) => void seen.push(`failed after ${job.attemptsMade}`) },
+      );
+      await queue.registerProcessQueue("mail", [], { attempts: 3 });
+      await until(() => seen.length === 4);
+      expect(seen).toEqual(["run 1 of 3", "run 2 of 3", "run 3 of 3", "failed after 3"]);
+    });
+
+    test("a job that fails for good is logged with its stack, one that is tried again is not", async () => {
+      const { queue, lines } = await openHeard(await backend());
+      let runs = 0;
+      const sendMail = async () => {
+        runs++;
+        throw new TypeError(`refused ${runs}`);
+      };
+      queue.registerProcessWorker("mail", sendMail);
+      const { id } = await queue.registerProcessQueue("mail", [], { attempts: 2 });
+      await until(() => lines.length > 0);
+      await Bun.sleep(50);
+      expect(lines).toEqual([
+        expect.stringMatching(new RegExp(`^error .*mail/${id}: TypeError: refused 2\\n.*sendMail`)),
+      ]);
+    });
+
+    describe("a job whose process is killed", () => {
+      //? A lease long enough that a busy machine never lets a living worker's lapse.
+      const leaseMs = 1_500;
+      const rescue = async (location: string, run: (job: AkanJob) => Promise<unknown>) => {
+        const seen: string[] = [];
+        const queue = await open(location, { leaseMs });
+        queue.registerProcessWorker(
+          "mail",
+          async (job) => {
+            seen.push(`run ${job.attemptsMade}`);
+            await run(job);
+          },
+          {
+            onFailed: (job, error) =>
+              void seen.push(
+                `failed after ${job.attemptsMade}: ${AkanError.is(error, "jobStalled") ? "jobStalled" : String(error)}`,
+              ),
+          },
+        );
+        return seen;
+      };
+
+      test("runs no more once its attempts are spent, and reaches onFailed as jobStalled", async () => {
+        const location = await backend();
+        const producer = await open(location, { leaseMs });
+        const { id } = await producer.registerProcessQueue("mail", ["pay"]);
+        expect(await killedMidRun(kind, location, leaseMs)).toBe("running 1");
+        const seen = await rescue(location, async () => undefined);
+        await until(() => seen.length > 0, 20_000);
+        await Bun.sleep(100);
+        expect({ id, seen }).toEqual({ id, seen: ["failed after 1: jobStalled"] });
+      }, 40_000);
+
+      test("runs again while an attempt is left, and never more often than its attempts in all", async () => {
+        const location = await backend();
+        const producer = await open(location, { leaseMs });
+        await producer.registerProcessQueue("mail", ["pay"], { attempts: 2 });
+        expect(await killedMidRun(kind, location, leaseMs)).toBe("running 1");
+        const seen = await rescue(location, async () => {
+          throw new Error("refused");
+        });
+        await until(() => seen.length === 2, 20_000);
+        await Bun.sleep(300);
+        expect(seen).toEqual(["run 2", "failed after 2: Error: refused"]);
+      }, 40_000);
+
+      test("runs as often as its attempts say when each run is killed", async () => {
+        const location = await backend();
+        const producer = await open(location, { leaseMs });
+        await producer.registerProcessQueue("mail", ["pay"], { attempts: 3 });
+        expect(await killedMidRun(kind, location, leaseMs)).toBe("running 1");
+        expect(await killedMidRun(kind, location, leaseMs)).toBe("running 2");
+        const seen = await rescue(location, async () => undefined);
+        await until(() => seen.length > 0, 20_000);
+        expect(seen).toEqual(["run 3"]);
+      }, 60_000);
+    });
+
+    describe("a queue that is drained", () => {
+      test("ends its running job and starts no other, which the next instance finds", async () => {
+        const location = await backend();
+        const queue = await open(location);
+        const started: unknown[] = [];
+        const running = Promise.withResolvers<void>();
+        const paid = Promise.withResolvers<void>();
+        queue.registerProcessWorker("mail", async (job) => {
+          started.push(job.data);
+          running.resolve();
+          await paid.promise;
+        });
+        await queue.registerProcessQueue("mail", ["first"]);
+        await queue.registerProcessQueue("mail", ["second"]);
+        await running.promise;
+        const drained = queue.drain(20_000);
+        //? What still runs of a server, an endpoint or a `destroy` internal, may queue a job meanwhile.
+        await queue.registerProcessQueue("mail", ["third"]);
+        await Bun.sleep(50);
+        paid.resolve();
+        await drained;
+        expect(started).toEqual([["first"]]);
+
+        const next = await open(location);
+        next.registerProcessWorker("mail", async (job) => void started.push(job.data));
+        await until(() => started.length === 3);
+        await Bun.sleep(50);
+        expect(started).toEqual([["first"], ["second"], ["third"]]);
+      }, 30_000);
+
+      test("puts a job back that runs on past the budget, ahead of the others and its attempt not spent", async () => {
+        const location = await backend();
+        const { queue, lines } = await openHeard(location);
+        const seen: string[] = [];
+        const running = Promise.withResolvers<void>();
+        const late = Promise.withResolvers<void>();
+        const onFailed = (job: AkanJob) => void seen.push(`${(job.data as string[])[0]} failed`);
+        queue.registerProcessWorker(
+          "mail",
+          async (job) => {
+            seen.push(`${(job.data as string[])[0]} ${job.attemptsMade}`);
+            running.resolve();
+            await late.promise;
+            throw new Error("the database is closed by now");
+          },
+          { onFailed },
+        );
+        const { id } = await queue.registerProcessQueue("mail", ["long"]);
+        await queue.registerProcessQueue("mail", ["next"]);
+        await running.promise;
+        const since = performance.now();
+        await queue.drain(400);
+        expect(performance.now() - since).toBeWithin(250, 1_000);
+        expect(lines).toEqual([`warn Stopping with jobs still running, which go back to the queue: mail/${id}`]);
+
+        const next = await open(location);
+        next.registerProcessWorker(
+          "mail",
+          async (job) => {
+            seen.push(`${(job.data as string[])[0]} ${job.attemptsMade}`);
+          },
+          { onFailed },
+        );
+        await until(() => seen.length === 3);
+        late.resolve();
+        await Bun.sleep(100);
+        expect(seen).toEqual(["long 1", "long 1", "next 1"]);
+        expect(lines).toHaveLength(1);
+      }, 30_000);
+
+      test("waits for the onFailed of its last job", async () => {
+        const queue = await open(await backend());
+        const running = Promise.withResolvers<void>();
+        let told = false;
+        queue.registerProcessWorker(
+          "mail",
+          async () => {
+            running.resolve();
+            await Bun.sleep(50);
+            throw new Error("refused");
+          },
+          {
+            onFailed: async () => {
+              await Bun.sleep(100);
+              told = true;
+            },
+          },
+        );
+        await queue.registerProcessQueue("mail", []);
+        await running.promise;
+        await queue.drain(20_000);
+        expect(told).toBe(true);
+      }, 30_000);
+
+      test("is done at once with no job running", async () => {
+        const queue = await open(await backend());
+        let ran = false;
+        queue.registerProcessWorker("mail", async () => {
+          ran = true;
+        });
+        await queue.registerProcessQueue("mail", []);
+        await until(() => ran);
+        await Bun.sleep(50);
+        const since = performance.now();
+        await queue.drain(20_000);
+        expect(performance.now() - since).toBeLessThan(500);
       });
-      await until(() => rescued.length === 1);
-      expect(rescued).toHaveLength(1);
     });
   });
 }

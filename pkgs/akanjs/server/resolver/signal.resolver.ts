@@ -34,6 +34,7 @@ import type { HttpRoutes, LocalPublish, SignalRoutes, WebsocketRoutes } from "..
 import type { RoomReplay } from "../routing/roomReplay";
 import { httpEndpointHandler } from "./httpEndpointHandler";
 import { invalidSignal as invalid } from "./invalidSignal";
+import { JobArgs } from "./jobArgs";
 import { JobTrace } from "./jobTrace";
 import { LiveReads } from "./liveReads";
 import { PendingSubscribes } from "./PendingSubscribes";
@@ -166,9 +167,9 @@ export class SignalResolver {
       const argLength = internalInfo.args.length;
       Object.assign(serverSignalCls.prototype, {
         [key]: async function (this: ServerSignal, ...args: [...args: any, jobOptions?: AkanJobOptions]) {
-          const serverArgs = args.slice(0, argLength);
+          const jobArgs = JobArgs.queued(key, internalInfo.args, args.slice(0, argLength));
           const jobOptions = args.at(argLength) as AkanJobOptions | undefined;
-          return await this.queue.registerProcessQueue(key, serverArgs, JobTrace.linked(jobOptions));
+          return await this.queue.registerProcessQueue(key, jobArgs, JobTrace.linked(jobOptions));
         },
       });
     });
