@@ -16,7 +16,8 @@ export interface StoreSale {
   key: string;
   /**
    * What all sales of one subscription share: the one with the latest `purchasedAt` counts, since an upgrade pays back the
-   * rest of what it replaced. The same as `key` for any other sale.
+   * rest of what it replaced. A plan that waited for the renewal comes up to a day early: it starts at the older one's
+   * `expiresAt`. The same as `key` for any other sale.
    */
   originalKey: string;
   productId: string;

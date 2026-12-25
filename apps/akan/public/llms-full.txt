@@ -6773,7 +6773,7 @@ Field
 
 - state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.
 
-[Cut here. 41 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
+[Cut here. 43 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
 
 ## Push Notifications
 

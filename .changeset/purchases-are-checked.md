@@ -6,8 +6,8 @@ The server can check an in-app purchase from the App Store. `StorePurchaseApi` i
 its certificates, and answers what was sold, to which account, and whether anybody paid. Set
 `storePurchase: { apple: { bundleId } }` in `env.server.*`. The answer has a `key` that a restored purchase shares with the
 sale it restores, and that a renewal does not. All sales of one subscription share their `originalKey`, and the newest of
-them counts: Apple pays back the rest of what an upgrade replaced. The recipe _In-App Purchase_ has a module that keeps the
-`key` and gives each purchase out once.
+them counts: Apple pays back the rest of what an upgrade replaced. Only a plan that waited for the renewal starts at the older
+one's `expiresAt`. The recipe _In-App Purchase_ has a module that keeps the `key` and gives each purchase out once.
 
 Two things to know before you sell. Whoever has your TestFlight build buys free of charge on your real server. Such a sale
 says `environment: "sandbox"`, and the recipe's module gives an account ten of them in 30 days. And a refund after the

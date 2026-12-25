@@ -198,6 +198,13 @@ export default page()
         }),
       },
       {
+        lead: l.trans({ en: "A plan can start later.", ko: "나중에 시작되는 요금제도 있습니다." }),
+        body: l.trans({
+          en: "A plan of a lower level, or of the same level with another length, starts at the renewal and comes as a sale of its own, up to a day early. Leave the older one open until its `expiresAt`.",
+          ko: "등급이 낮은 요금제나 등급은 같고 기간이 다른 요금제는 갱신일에 시작되며, 길게는 하루 먼저 별개의 판매로 옵니다. 이전 판매는 그 `expiresAt`까지 열어 두세요.",
+        }),
+      },
+      {
         lead: l.trans({ en: "A renewal waits for the app.", ko: "구독 갱신은 앱을 열어야 옵니다." }),
         body: l.trans({
           en: "Each renewal is a sale with its own `key`, sent when the app is next open. Leave a day or two to spare after `expiresAt`.",

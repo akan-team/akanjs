@@ -295,6 +295,10 @@ The newest sale counts.
 
 The sales of one subscription share their `originalKey`. After an upgrade Apple pays back the rest of the older one, so end every sale but the one with the latest `purchasedAt`.
 
+A plan can start later.
+
+A plan of a lower level, or of the same level with another length, starts at the renewal and comes as a sale of its own, up to a day early. Leave the older one open until its `expiresAt`.
+
 A renewal waits for the app.
 
 Each renewal is a sale with its own `key`, sent when the app is next open. Leave a day or two to spare after `expiresAt`.

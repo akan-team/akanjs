@@ -50,6 +50,21 @@ describe("StorePurchaseApi", () => {
     }
   });
 
+  test("a plan that waits for the renewal changes nothing, and comes as a sale of its own", async () => {
+    const plan = { transactionId: "2000000001", webOrderLineItemId: "7000", expiresDate: Date.now() + 60_000 };
+    const waiting = { productId: "pro", autoRenewProductId: "basic", autoRenewStatus: 1 };
+    const open = await verify({ ...plan, ...waiting });
+    expect(open).toMatchObject({ productId: "pro", state: "purchased" });
+    expect(open.expiresAt?.valueOf()).toBe(plan.expiresDate);
+    await expect(verify({ ...waiting, transactionId: undefined, bundleId: undefined })).rejects.toThrow(
+      "receiptInvalid",
+    );
+    const next = { transactionId: "2000000009", webOrderLineItemId: "7001", expiresDate: plan.expiresDate + 60_000 };
+    const renewal = await verify({ ...next, productId: "basic" });
+    expect(renewal).toMatchObject({ productId: "basic", originalKey: open.originalKey });
+    expect(renewal.key).not.toBe(open.key);
+  });
+
   test("tells a refund, a subscription that ran out and a purchase nobody paid for", async () => {
     const expiresDate = Date.now() + 60_000;
     expect(await verify({ expiresDate })).toMatchObject({ state: "purchased" });
