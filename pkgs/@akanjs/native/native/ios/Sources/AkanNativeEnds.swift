@@ -64,18 +64,18 @@ final class AkanNativeEnds: NSObject, MXMetricManagerSubscriber {
     }
 
     nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
-        let crashes = payloads.flatMap { payload in
-            (payload.crashDiagnostics ?? []).enumerated().map { index, crash in
-                Crash(
-                    // The class of an Objective-C exception, never its message.
-                    name: crash.exceptionReason?.exceptionName ?? AkanNativeEndTraces.name(exception: crash.exceptionType?.intValue, signal: crash.signal?.intValue),
-                    stack: [AkanNativeEndTraces.reason(crash.terminationReason), AkanNativeEndTraces.callStack(crash.callStackTree.jsonRepresentation())]
-                        .compactMap { $0 }.joined(separator: "\n"),
-                    version: crash.applicationVersion, build: crash.metaData.applicationBuildVersion,
-                    // Ends are told apart by their time, and one report may hold two.
-                    at: Int64(payload.timeStampEnd.timeIntervalSince1970 * 1000) + Int64(index)
-                )
-            }
+        let reports = payloads.flatMap { payload in (payload.crashDiagnostics ?? []).map { (until: payload.timeStampEnd, crash: $0) } }
+        let crashes = reports.enumerated().map { index, report in
+            let crash = report.crash
+            return Crash(
+                // The class of an Objective-C exception, never its message.
+                name: crash.exceptionReason?.exceptionName ?? AkanNativeEndTraces.name(exception: crash.exceptionType?.intValue, signal: crash.signal?.intValue),
+                stack: [AkanNativeEndTraces.reason(crash.terminationReason), AkanNativeEndTraces.callStack(crash.callStackTree.jsonRepresentation())]
+                    .compactMap { $0 }.joined(separator: "\n"),
+                version: crash.applicationVersion, build: crash.metaData.applicationBuildVersion,
+                // Ends are told apart by their time, and reports handed over together may name the same one.
+                at: Int64(report.until.timeIntervalSince1970 * 1000) + Int64(index)
+            )
         }
         Task { @MainActor in self.received(crashes) }
     }
