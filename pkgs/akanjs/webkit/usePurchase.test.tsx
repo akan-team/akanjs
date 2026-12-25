@@ -112,7 +112,15 @@ const closeShell = () => {
 afterEach(() => {
   closeShell();
   globalThis.fetch = originalFetch;
-  Object.assign(state, { calls: [], sent: [], accounts: [], finished: [], unfinished: [], purchase: null, finish: null });
+  Object.assign(state, {
+    calls: [],
+    sent: [],
+    accounts: [],
+    finished: [],
+    unfinished: [],
+    purchase: null,
+    finish: null,
+  });
 });
 
 describe("usePurchase", () => {
