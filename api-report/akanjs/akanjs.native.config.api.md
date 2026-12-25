@@ -3,7 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.18.0";
+export declare const API_VERSION = "0.19.0";
 
 export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
 
@@ -161,6 +161,7 @@ export interface AkanNativeConfig {
     };
     android?: {
         minWebViewVersion?: number;
+        targetSdk?: 36 | 37;
         autoplay?: boolean;
         debugAppIdSuffix?: string;
         debugAppNameSuffix?: string;

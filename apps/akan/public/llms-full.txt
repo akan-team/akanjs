@@ -626,7 +626,7 @@ CLI commands, production builds, and native app commands all read this file.
 
 Config Shape
 
-[Cut here. 241 more lines and 18 code samples at /llms/pages/docs/core/config.md]
+[Cut here. 242 more lines and 18 code samples at /llms/pages/docs/core/config.md]
 
 ## Data Layer
 

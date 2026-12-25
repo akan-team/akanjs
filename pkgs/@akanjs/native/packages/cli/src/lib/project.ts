@@ -19,6 +19,7 @@ import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
 import { PACKAGE_ROOT } from "./root.ts";
+import { TOOLCHAIN } from "./toolchains.ts";
 import { type UpdatesConfig, validateUpdates } from "./updates.ts";
 import { widgetConfigProblems } from "./widgets.ts";
 
@@ -254,6 +255,11 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
       `android.minWebViewVersion must be a Chromium major version, at least 122 (got ${JSON.stringify(minWebView)})`,
     );
   }
+  const targetSdk = raw.android?.targetSdk;
+  if (targetSdk !== undefined && !TOOLCHAIN.android.targetSdks.some((sdk) => sdk === targetSdk))
+    problems.push(
+      `android.targetSdk must be ${TOOLCHAIN.android.targetSdks.join(" or ")} (got ${JSON.stringify(targetSdk)})`,
+    );
   const env = validateEnvConfig(raw.env, problems);
   const updates = validateUpdates(raw.updates, problems);
   checkDesktop(raw.desktop, problems);
