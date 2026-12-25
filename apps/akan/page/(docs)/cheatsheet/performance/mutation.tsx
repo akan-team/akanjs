@@ -138,8 +138,8 @@ export default page()
           {
             name: "purge<Filter> · purgeMany",
             desc: l.trans({
-              en: "Delete every match for good, removed rows too, 1,000 rows a statement.",
-              ko: "맞는 행을 삭제된 행까지 영구히 지웁니다. 한 문장에 1,000행씩 지웁니다.",
+              en: "Delete every match for good, removed rows too, up to 1,000 rows a statement.",
+              ko: "맞는 행을 삭제된 행까지 영구히 지웁니다. 한 문장에 1,000행까지 지웁니다.",
             }),
             marks: { schema: false, service: false, cascade: false },
           },
@@ -372,6 +372,71 @@ export default page()
       }),
     ];
 
+    const batchNotes = [
+      l.trans({
+        en: (
+          <>
+            <strong>
+              <code>removeMany</code> takes it too,
+            </strong>{" "}
+            and so do <code>{"remove<Filter>(…, { batches: true })"}</code> and{" "}
+            <code>{"update<Filter>(…).set(patch, { batches: true })"}</code>. A purge always works this way.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>
+              <code>removeMany</code>에도 쓸 수 있습니다.
+            </strong>{" "}
+            <code>{"remove<Filter>(…, { batches: true })"}</code>와{" "}
+            <code>{"update<Filter>(…).set(patch, { batches: true })"}</code>도 같습니다. purge는 늘 이렇게 지웁니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Each batch is stored by itself.</strong> When a crash or a failed batch stops the write, run it
+            again: it goes on with the rows that still match. A write whose rows stay in the filter, such as an{" "}
+            <code>inc</code>, starts over. The error&apos;s <code>writtenRows</code> tells how many were stored.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>묶음마다 따로 저장됩니다.</strong> 서버가 죽거나 한 묶음이 실패해 멈췄다면 다시 실행하세요. 아직
+            조건에 맞는 행부터 이어서 처리합니다. <code>inc</code>처럼 고친 뒤에도 조건에 맞는 쓰기는 처음부터 다시
+            합니다. 에러의 <code>writtenRows</code>는 이미 저장된 행 수입니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Other writes go on meanwhile.</strong> A row that stopped matching before its batch stays as it is
+            and is not counted; one that begins to match may be left for the next run.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>그동안 다른 쓰기도 계속됩니다.</strong> 자기 차례가 오기 전에 조건에서 벗어난 행은 그대로 두고 세지
+            않습니다. 새로 조건에 맞게 된 행은 다음 실행에 남을 수 있습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>It is refused inside a transaction,</strong> which holds every other write until it commits.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>트랜잭션 안에서는 거절됩니다.</strong> 트랜잭션은 커밋할 때까지 다른 쓰기를 모두 기다리게 합니다.
+          </>
+        ),
+      }),
+    ];
+
     const upsertRows = [
       {
         part: `{ key: "daily-visits" }`,
@@ -410,7 +475,7 @@ export default page()
             <strong>
               Only <code>updateOne</code>, <code>updateById</code> and <code>bulkWrite</code> upsert.
             </strong>{" "}
-            <code>updateMany</code> takes no options.
+            <code>updateMany</code> changes what it finds and inserts nothing.
           </>
         ),
         ko: (
@@ -418,7 +483,7 @@ export default page()
             <strong>
               upsert는 <code>updateOne</code>, <code>updateById</code>, <code>bulkWrite</code>에서만 됩니다.
             </strong>{" "}
-            <code>updateMany</code>는 옵션을 받지 않습니다.
+            <code>updateMany</code>는 찾은 행만 고치고 새로 넣지 않습니다.
           </>
         ),
       }),
@@ -911,6 +976,40 @@ export default page()
                 ),
               })}
             </Docs.Alert>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="batches" title={l.trans({ en: "Very Many Rows", ko: "아주 많은 행" })}>
+          <Docs.Title>{l.trans({ en: "Very Many Rows", ko: "아주 많은 행" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "On SQLite a statement runs on the server's only thread, so changing a hundred thousand rows at once keeps every request waiting for seconds. With `{ batches: true }` the write goes up to 1,000 rows at a time and lets other requests in between:",
+                ko: "SQLite의 SQL 문은 서버의 하나뿐인 스레드에서 실행됩니다. 십만 행을 한 번에 고치면 모든 요청이 몇 초씩 기다립니다. `{ batches: true }`를 넘기면 1,000행 이하로 나눠 쓰고, 그 사이에 다른 요청을 처리합니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/post/post.document.ts"
+            code={`export class PostModel extends into(Post, PostFilter, cnst.post, () => ({})) {
+  async archiveDrafts() {
+    const { modifiedCount } = await this.Post.updateMany(
+      { status: "draft" },
+      { status: "archived" },
+      { batches: true },
+    );
+    return modifiedCount;
+  }
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {batchNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

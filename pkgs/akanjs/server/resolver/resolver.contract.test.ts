@@ -220,7 +220,7 @@ const makeFakeStore = () => {
     updateOneByQuery: async (query: unknown, update: unknown, options?: unknown) =>
       rec("updateOneByQuery", [query, update, options], written()),
     updateManyByQuery: async (...args: unknown[]) => rec("updateManyByQuery", args, written()),
-    removeManyByQuery: async (query: unknown) => rec("removeManyByQuery", [query], written()),
+    removeManyByQuery: async (...args: unknown[]) => rec("removeManyByQuery", args, written()),
     removeOneByQuery: async (query: unknown) => rec("removeOneByQuery", [query], written()),
     purgeManyByQuery: async (...args: unknown[]) => rec("purgeManyByQuery", args, 2),
     bulkWrite: async (operations: unknown) => rec("bulkWrite", [operations], written()),
@@ -866,6 +866,46 @@ describe("DatabaseResolver declaration contracts", () => {
       expect(last()?.args).toStrictEqual([news, { title: "Beta" }]);
       await instance.__updateOne(news, { title: "Beta" }, on);
       expect(last()?.args[2]).toBeUndefined();
+    }
+  });
+
+  test("threads { batches: true } from the facade and the filter primitives to the store, and leaves it out when off", async () => {
+    const { instance } = await bootModel<{
+      __store: ReturnType<typeof makeFakeStore>;
+      __updateMany: (query: unknown, update: unknown, options?: unknown) => Promise<unknown>;
+      __removeMany: (query: unknown, options?: unknown) => Promise<unknown>;
+      removeInCategory: (...args: unknown[]) => Promise<unknown>;
+      ServerResolverTestItem: {
+        updateMany: (query: unknown, update: unknown, options?: unknown) => Promise<unknown>;
+        removeMany: (query: unknown, options?: unknown) => Promise<unknown>;
+      };
+    }>();
+    const model = instance.ServerResolverTestItem;
+    const last = () => instance.__store.calls.at(-1);
+    const [news, beta, inBatches] = [{ category: "news" }, { title: "Beta" }, { batches: true }];
+    const inCategory = { kind: "all", queries: [news, {}] };
+
+    await model.updateMany(news, beta, { ...inBatches, touch: false, withRemoved: true });
+    expect(last()).toEqual({
+      method: "updateManyByQuery",
+      args: [news, beta, { withRemoved: true, touch: false, batches: true }],
+    });
+    await instance.__updateMany(news, beta, inBatches);
+    expect(last()).toEqual({ method: "updateManyByQuery", args: [news, beta, inBatches] });
+    await model.removeMany(news, inBatches);
+    expect(last()).toEqual({ method: "removeManyByQuery", args: [news, inBatches] });
+    await instance.__removeMany(news, inBatches);
+    expect(last()).toEqual({ method: "removeManyByQuery", args: [news, inBatches] });
+    await instance.removeInCategory("news", true, inBatches);
+    expect(last()).toEqual({ method: "removeManyByQuery", args: [inCategory, inBatches] });
+
+    for (const off of [undefined, { batches: false }]) {
+      await model.updateMany(news, beta, off);
+      expect(last()?.args).toStrictEqual([news, beta]);
+      await instance.__updateMany(news, beta, off);
+      expect(last()?.args).toStrictEqual([news, beta]);
+      await model.removeMany(news, off);
+      expect(last()?.args).toStrictEqual([news]);
     }
   });
 
@@ -1787,6 +1827,8 @@ describe("ServiceResolver declaration contracts", () => {
 
     await service.removeInCategory("news");
     expect(calls.at(-1)).toEqual({ method: "__removeMany", args: [query] });
+    await service.removeInCategory("news", { batches: true });
+    expect(calls.at(-1)).toEqual({ method: "__removeMany", args: [query, { batches: true }] });
     await service.removeOneInCategory("news");
     expect(calls.at(-1)).toEqual({ method: "__removeOne", args: [query] });
     await service.purgeInCategory("news");
@@ -1795,6 +1837,8 @@ describe("ServiceResolver declaration contracts", () => {
     expect(calls.at(-1)).toEqual({ method: "__purgeMany", args: [query, { limit: 3 }] });
     await service.updateInCategory("news").set({ title: "Beta" });
     expect(calls.at(-1)).toEqual({ method: "__updateMany", args: [query, { title: "Beta" }] });
+    await service.updateInCategory("news").set({ title: "Beta" }, { batches: true });
+    expect(calls.at(-1)).toEqual({ method: "__updateMany", args: [query, { title: "Beta" }, { batches: true }] });
     await service.updateInCategory("news").set({ title: "Beta" }, { touch: false });
     expect(calls.at(-1)).toEqual({ method: "__updateMany", args: [query, { title: "Beta" }, { touch: false }] });
     await service.updateOneInCategory("news").set({ title: "Beta" });

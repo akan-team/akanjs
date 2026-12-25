@@ -32,6 +32,8 @@ export interface IndexRoute {
   rest: DocumentQuery;
   /** Whether it reads the rows of one value of each field. */
   isExact: boolean;
+  /** How many comparisons `held` makes on the columns of the index. */
+  terms: number;
 }
 
 export interface Routes {
@@ -142,10 +144,12 @@ export class ListRoutes {
   ): IndexRoute | null {
     const left = where ? ListRoutes.#leftBy(where, columns, conjuncts) : [];
     if (!left) return null;
-    const conditions: Written[] = columns.flatMap((column) => held.get(column)?.conditions ?? []);
+    const conditions = columns.flatMap((column) => held.get(column)?.conditions ?? []);
+    const written = new Set<Written>(conditions);
+    const isLive = columns.includes("removedAt");
     const { where: sql, params } = this.#compiler.compile(
       documentQueryHelper.all(
-        columns.includes("removedAt") && documentQueryHelper.empty("removedAt"),
+        isLive && documentQueryHelper.empty("removedAt"),
         ...conditions.map(({ query }) => query),
       ),
     );
@@ -156,9 +160,8 @@ export class ListRoutes {
       paths: new Set([...columns.filter((column) => column !== "removedAt"), ...left]),
       known,
       isExact: columns.every((column) => column === "removedAt" || held.get(column)?.hold === "one"),
-      rest: documentQueryHelper.all(
-        ...conjuncts.filter((part) => !conditions.includes(part)).map(({ query: written }) => written),
-      ),
+      rest: documentQueryHelper.all(...conjuncts.filter((part) => !written.has(part)).map(({ query }) => query)),
+      terms: Number(isLive) + conditions.reduce((sum, { node }) => sum + (node.op === "between" ? 2 : 1), 0),
       held: { sql: known ? `${sql} AND ${known}` : sql, params },
     };
   }
