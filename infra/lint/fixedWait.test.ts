@@ -4,7 +4,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { GitRevision } from "@akanjs/devkit/workspace/gitRevision";
-import { readFixedWaits } from "./fixedWaitRecord";
+import { type FixedWaits, grownPast, readFixedWaits } from "./fixedWaitRecord";
 
 const root = path.resolve(import.meta.dir, "../..");
 const workspace = await realpath(await mkdtemp(path.join(tmpdir(), "akan-fixed-wait-")));
@@ -81,14 +81,21 @@ describe("repo/no-fixed-wait-before-expect", () => {
     expect(reported?.toSorted((left, right) => left - right)).toEqual(flagged);
   });
 
-  test("the record names files that exist, and allows none more than where this branch left the default one", async () => {
+  test("a file that moves or splits takes its waits along, and the files that grew are named once the total did", () => {
+    const recorded = { "a.test.ts": 2, "b.test.ts": 1 };
+    expect(grownPast(recorded, { "moved.test.ts": 2, "b.test.ts": 1 })).toEqual([]);
+    expect(grownPast(recorded, { "a.test.ts": 1, "a.split.test.ts": 1, "b.test.ts": 1 })).toEqual([]);
+    expect(grownPast(recorded, { "a.test.ts": 2, "b.test.ts": 1, "new.test.ts": 1 })).toEqual(["new.test.ts"]);
+    expect(grownPast(recorded, { "moved.test.ts": 3, "b.test.ts": 1 })).toEqual(["moved.test.ts"]);
+  });
+
+  test("the record names files that exist, and allows no more in all than where this branch left the default one", async () => {
     const recorded = await readFixedWaits();
     expect(Object.keys(recorded).filter((file) => !existsSync(path.join(root, file)))).toEqual([]);
     const git = new GitRevision(root);
     const { sha } = await git.forkPointOf(null);
     const before = sha && (await git.run(["show", `${sha}:infra/lint/fixedWaits.json`]));
     if (!before) return;
-    const allowed = JSON.parse(before) as Record<string, number>;
-    expect(Object.entries(recorded).filter(([file, count]) => count > (allowed[file] ?? 0))).toEqual([]);
+    expect(grownPast(JSON.parse(before) as FixedWaits, recorded)).toEqual([]);
   });
 });

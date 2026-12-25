@@ -57,6 +57,8 @@ What it does
 
 - sqlite-data: Single mode: keeps the database and the uploads across pod restarts and deploys. — PersistentVolumeClaim
 
+As it comes, the chart expects a default StorageClass, ingress-nginx, and cert-manager with a ClusterIssuer called `letsencrypt-prod`. Point `<appName>-<branch>.<serveDomain>` at the Ingress in your DNS.
+
 The namespace picks the branch
 
 You never write the branch as a value. The chart reads it from the release namespace:
@@ -105,35 +107,65 @@ What it holds
 
 - 4 — <appName>-secret.yaml — The app's own secret values, and it may be empty.
 
-Both `*-secret.yaml` files stay out of git. `bun run downloadSecret` fetches every file listed in `infra/master/jenkins/getSecrets.sh`, so add a new app's file there.
+The copied chart holds only the first. Write the other three, and leave the last one empty if you have nothing for it: helm stops at a file that is missing. A workspace's `.gitignore` already keeps both `*-secret.yaml` files out of git.
 
-Server env secrets
+**infra/app/values/_common-secret.yaml**
 
-The image holds the names of the server env's secrets, not their values. Name a Secret in the branch's `app.secretName` and the chart reads it through `envFrom`; the Jenkins deploy stage writes and applies it from the branch's env file before each release.
+```yaml
+repoName: myorg
+serveDomain: example.com
+image:
+  registry: registry.mydomain.com
+```
 
 **infra/app/values/myapp-values.yaml**
 
 ```yaml
+appName: myapp
+
 main:
   app:
     secretName: app-env
 ```
 
+Before the first deploy
+
+The namespace has to exist before anything goes into it. The chart pulls the image with a Secret called `regcred`, your sign-in to the registry; a public one needs none. The password comes from a file you write, so your shell's history does not keep it.
+
+**Terminal**
+
+```bash
+kubectl create namespace myapp-main
+
+kubectl create secret docker-registry regcred -n myapp-main \
+  --docker-server=registry.mydomain.com \
+  --docker-username=myname --docker-password="$(cat ~/registry-password)"
+```
+
+Server env secrets
+
+The image holds the names of the server env's secrets, not their values. The chart reads those from the Secret that `app.secretName` names. Write it from the branch's env file, where `security.jwtSecret` becomes `JWT_SECRET`, and again before the deploy that changes a value:
+
 **Terminal**
 
 ```bash
 akan secret-env myapp --env main --format k8s --name app-env --out local/myapp-secret-env.yaml
-kubectl apply -f local/myapp-secret-env.yaml -n myapp-main
-rm local/myapp-secret-env.yaml
+kubectl apply -f local/myapp-secret-env.yaml -n myapp-main && rm local/myapp-secret-env.yaml
 ```
+
+`secret/app-env created`, or `configured` the next time, says the cluster has the values. Without that line the file is still there: it holds them in plain sight, so apply it again or delete it.
 
 Deploy command
 
-The Jenkins deploy stage then runs these two commands from `infra/` for each app:
+Give the image you built on the Docker page a tag of its own for every build, and push it to `<registry>/<repoName>/<appName>`, where the chart looks. Then deploy that tag from `infra/`, the first time and every time after:
 
 **Terminal**
 
 ```bash
+docker tag registry.mydomain.com/myorg/myapp:latest registry.mydomain.com/myorg/myapp:main-42
+docker push registry.mydomain.com/myorg/myapp:main-42
+
+cd infra
 helm upgrade app ./app/ -i --create-namespace -n myapp-main \
   -f app/values/_common-values.yaml \
   -f app/values/_common-secret.yaml \
@@ -147,13 +179,13 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m
 
 **`-n` picks the branch.** `myapp-main` selects the `main:` block.
 
-**`image.tag` brings in the new build.** The pipeline pushes each build as `<branch>-<build>` and keeps a branch's newest five, so `helm rollback app -n myapp-main` starts the one before.
+**`image.tag` brings in the new build.** The pipeline pushes each build as `<branch>-<build>` and keeps a branch's newest five, so `helm rollback app -n myapp-main` starts the one before. A release without such a tag runs `<branch>-live`, which moves to a build once its pods are ready.
 
-**`rollout status` waits for the new pods.** `helm upgrade` ends before they start. When they are not ready in time, the stage fails and prints their events and last log lines.
+**`rollout status` ends with `successfully rolled out`.** While it waits, `kubectl get pods -n myapp-main` says why: `ImagePullBackOff` is the tag or `regcred`, `CreateContainerConfigError` a missing `app-env`, `Pending` no room or no storage.
 
 An app's values file
 
-A production app that needs more capacity than the defaults writes something like this:
+A production app that needs more capacity than the defaults grows its file to something like this:
 
 **infra/app/values/myapp-values.yaml**
 
@@ -165,6 +197,7 @@ main:
   domains:
     - myapp.example.com
   app:
+    secretName: app-env
     replica: "2,1,0"
     resources:
       requests:
@@ -345,7 +378,7 @@ kubectl exec -it -n myapp-main deploy/app-deployment -c app -- \
 
 **Write every host out.** Explicit `subRoutes` and `domains` keep the Ingress rules predictable; keep them in step with `routes` in `akan.config.ts`. The chart only opens a host, and the app decides which basePath answers it.
 
-**Name the tag in a manual `helm upgrade` too.** Without it the release goes to `<branch>-live`, the image pushed last. That tag keeps its name for every build, so a later upgrade changes nothing until `kubectl rollout restart`, which a changed Secret needs as well.
+**Name the tag in a manual `helm upgrade` too.** Without it the release goes to `<branch>-live`, the last build that came up. That tag keeps its name for every build, so a later upgrade changes nothing until `kubectl rollout restart`, which a changed Secret needs as well.
 
 Related pages
 

@@ -55,7 +55,7 @@ export class OpenaiKept {
     });
     return {
       ...sent,
-      ...(typeof reasoning === "string" && mend !== "unthought" ? { reasoning_content: reasoning } : {}),
+      ...(typeof reasoning === "string" && !mend ? { reasoning_content: reasoning } : {}),
       ...(calls ? { tool_calls: calls } : {}),
     };
   }

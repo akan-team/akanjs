@@ -18,7 +18,8 @@ export class SliceRequest {
   asked: { window: SliceWindow; over: object[] } | null = null;
   readonly #httpOf: () => HttpClient | undefined;
   #open = 0;
-  #readAt = 0;
+  #begun = 0;
+  #landed = 0;
 
   constructor(httpOf: () => HttpClient | undefined = () => undefined) {
     this.#httpOf = httpOf;
@@ -49,13 +50,24 @@ export class SliceRequest {
     return this.#open !== 0;
   }
 
-  /** When the newest load whose rows reached the list began, in ms. */
-  get readAt() {
-    return this.#readAt;
+  //? Counted, not timed: a page's rows carry the server's clock, and a device's own is wrong or set right meanwhile.
+  /** How many reads of the list have begun; a later one holds what was written up to now. */
+  get begun() {
+    return this.#begun;
   }
 
-  landed(requestedAt: Date) {
-    this.#readAt = requestedAt.getTime();
+  begin() {
+    this.#begun += 1;
+    return this.#begun;
+  }
+
+  landed(read: number) {
+    this.#landed = read;
+  }
+
+  /** Whether the rows of a read that began after the first `begun` ones have reached the list. */
+  hasReadSince(begun: number) {
+    return this.#landed > begun;
   }
 
   isCurrent(ticket: number): boolean {

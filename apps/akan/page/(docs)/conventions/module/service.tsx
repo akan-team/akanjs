@@ -698,11 +698,11 @@ keys() · entries() · forEach(fn)`,
       {
         name: "_postRemove(doc)",
         desc: l.trans({
-          en: "Runs after the soft remove. Return the document.",
-          ko: "soft remove가 끝난 뒤 실행됩니다. document를 반환합니다.",
+          en: "Runs after the soft remove. Put work outside the database in `this.afterCommit`. Return the document.",
+          ko: "soft remove가 끝난 뒤 실행됩니다. 데이터베이스 밖의 일은 `this.afterCommit`에 넘기고, document를 반환합니다.",
         }),
         example: `override async _postRemove(file) {
-  await this.storageApi.deleteData(file.url);
+  await this.afterCommit(() => this.storageApi.deleteData(file.url));
   return file;
 }`,
       },
@@ -1455,7 +1455,7 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
   uploadPolicy: use<option.UploadPolicy>(),
 })) {
   override async _postRemove(file: db.File) {
-    await this.storageApi.deleteData(file.url);
+    await this.afterCommit(async () => await this.storageApi.deleteData(file.url));
     return file;
   }
 }`}
@@ -1885,13 +1885,33 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                   en: (
                     <span>
                       <strong>Removal runs in a fixed order:</strong> <code>_preRemove</code>, the soft remove,{" "}
-                      <code>_postRemove</code>, then cascades.
+                      <code>_postRemove</code>, then cascades. When part of it fails after the soft remove, the rest is
+                      still removed and the first error is thrown.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>삭제는 정해진 순서로 진행됩니다.</strong> <code>_preRemove</code>, soft remove,{" "}
-                      <code>_postRemove</code>, 그다음 cascade입니다.
+                      <code>_postRemove</code>, 그다음 cascade입니다. soft remove 뒤에 일부가 실패해도 나머지는
+                      삭제하고, 첫 에러를 던집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Call it again to finish.</strong> It removes what is left and throws{" "}
+                      <code>NoDocumentError</code>, as for any document already gone, so what you do after a removal
+                      happens once. For all or nothing, wrap the call in <code>this.transaction</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>다시 부르면 마저 끝납니다.</strong> 남은 것을 삭제하고, 이미 없는 도큐먼트를 삭제할 때처럼{" "}
+                      <code>NoDocumentError</code>를 던집니다. 그래서 삭제 뒤에 하는 일은 한 번만 실행됩니다. 전부
+                      아니면 전무여야 하면 <code>this.transaction</code>으로 감쌉니다.
                     </span>
                   ),
                 })}

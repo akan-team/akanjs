@@ -218,7 +218,7 @@ export class QueryWriter {
     for (const part of FilterParts.of(query)) {
       if (!("path" in part) || part.node.op !== "eq" || part.node.value === undefined) continue;
       const { path, node, query: written } = part;
-      const { isList } = this.#store.updateCompiler.placeOf(path);
+      const { isList } = this.#store.updateCompiler.placeOf(path, "upsert by a filter on");
       if (!isList || Array.isArray(node.value) || node.value === null) QueryWriter.#setPath(base, path, node.value);
       //? A plain value asks a list for an element, which `q.eq()` does not.
       else if ((written as DocumentRecord)[path] === node.value) QueryWriter.#setPath(base, path, [node.value]);

@@ -11,14 +11,15 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
   const { fetch, keys, slice, requests, room, roomArgsOf, namesOfSlice } = list;
   const reread: LiveRereadSlot = { open: null };
   let liveWatchers = 0;
-  let liveClosed: { signature: string; at: Date } | null = null;
+  let liveClosed: { signature: string; rows: unknown; begun: number } | null = null;
   let catchUp: OwedRead | null = null;
-  const closeLiveWatch = () => {
+  const rowsDrawnIn = (self: SetGet) => (self.get() as { [key: string]: unknown })[namesOfSlice.modelInitList];
+  const closeLiveWatch = (self: SetGet) => {
     catchUp?.stop();
     reread.open?.stop();
     reread.open = null;
     if (!room.signature) return;
-    liveClosed = { signature: room.signature, at: new Date() };
+    liveClosed = { signature: room.signature, rows: rowsDrawnIn(self), begun: requests.begun };
     room.close();
   };
   const livePauseIdxs = (slice.live?.pauseOn ?? [])
@@ -34,7 +35,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         //? A tick later, as StrictMode or a remount lets go and watches again within one commit.
         if (!liveWatchers)
           queueMicrotask(() => {
-            if (!liveWatchers) closeLiveWatch();
+            if (!liveWatchers) closeLiveWatch(this);
           });
         return;
       }
@@ -43,9 +44,9 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       // A filled `pauseOn` argument closes the room as null does, until it is cleared.
       const paused = livePauseIdxs.some((idx) => args[idx] != null);
       const signature = paused ? null : JSON.stringify(args);
-      if (signature !== room.signature) closeLiveWatch();
-      const state = this.get() as { [key: string]: any };
-      room.seeded(state[namesOfSlice.modelInitList] as object);
+      if (signature !== room.signature) closeLiveWatch(this);
+      const rows = rowsDrawnIn(this);
+      room.seeded(rows as object);
       if (room.signature) room.verify();
       if (!signature || room.signature) return;
       const self = this as unknown as DynamicRecord;
@@ -56,17 +57,18 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       if (!subscribe) return;
       const again = new LiveReread({
         read: () => missed.run(),
-        readAt: () =>
-          Math.max(requests.readAt, (this.get() as { [key: string]: Date })[namesOfSlice.modelInitAt].getTime()),
+        begun: () => requests.begun,
+        hasReadSince: (begun) => requests.hasReadSince(begun),
         isLoading: () => requests.isOpen,
       });
+      let begunBeforeMissed = 0;
       const missed = owedRead(
         namesOfSlice.modelList,
-        () => refresh({ invalidate: true, untilAnswered: true, signal: again.signal }),
         () => {
-          const now = this.get() as { [key: string]: Date };
-          return now[namesOfSlice.modelInitAt] < now[namesOfSlice.modelStaleAt];
+          begunBeforeMissed = requests.begun;
+          return refresh({ invalidate: true, untilAnswered: true, signal: again.signal });
         },
+        () => !requests.hasReadSince(begunBeforeMissed),
       );
       catchUp = missed;
       reread.open = again;
@@ -81,7 +83,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         //? Watched again only by the next watch, so a refused room costs one subscribe per mount, never a retry loop.
         onRefused: (error: unknown) => {
           if (room.signature === signature) room.drop();
-          liveClosed = { signature, at: new Date() };
+          liveClosed = { signature, rows: rowsDrawnIn(this), begun: requests.begun };
           this.set({ [namesOfSlice.modelStaleAt]: new Date() });
           const store = this as unknown as { showMessage?: (message: object) => void };
           showActionErrorMessage(error, (content) =>
@@ -90,10 +92,15 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         },
       };
       room.open(signature, (reads) => subscribe(...args, (event: unknown) => apply(event), { ...policy, reads }));
-      // Rows older than the room's last close missed the events sent while it was closed, as on a page shown again.
-      const modelInitAt = state[namesOfSlice.modelInitAt] as Date;
-      if (liveClosed?.signature === signature && modelInitAt < liveClosed.at)
-        this.set({ [namesOfSlice.modelStaleAt]: new Date() });
+      // Rows that were there as the room was last closed missed the events sent meanwhile, as on a page shown again.
+      if (liveClosed?.signature !== signature || liveClosed.rows !== rows || requests.hasReadSince(liveClosed.begun))
+        return;
+      this.set({ [namesOfSlice.modelStaleAt]: new Date() });
+      const { begun } = requests;
+      //? After the page's other effects, one of which may read the list for arguments of its own.
+      queueMicrotask(() => {
+        if (requests.begun === begun) again.ask({ isOwn: true });
+      });
     },
   };
 };

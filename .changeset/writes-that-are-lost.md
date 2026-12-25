@@ -17,11 +17,13 @@ Five kinds of write that were lost, or stored as something else, are made or ref
   whole list, and it can be saved and removed. A required field whose default is no valid value for it, such as an enum
   without a `default`, keeps its `null` until something is written there.
 - **An upsert's new row holds what the filter compares with.** Dates, lists, objects, `q.eq()`, the parts of `q.all()`
-  and dotted paths were left out, so a counter for each day inserted a new row on every call.
+  and dotted paths were left out, so a counter for each day inserted a new row on every call. So did a filter on a path
+  below a list, an id or a single value (`{ "items.kind": "a" }`), which no row meets: it is refused with `invalidQuery`.
 - **A value a unique index refuses is a `duplicateKey` error**, 409 with `base.error.duplicate` ("email is already in
   use.") on SQLite and Postgres alike. It was a 500 with the driver's own error. Code that tests a failed write for
   `SQLITE_CONSTRAINT_UNIQUE` or `23505` tests `AkanError.is(error, "duplicateKey")` instead; the error names its
-  `model`, `index` and `fields`, and never the value.
+  `model`, `index` and `fields`, and never the value. A transaction of Postgres whose work caught one stores nothing, as
+  before, and ends with that same error.
 
 A missing value in an answer is told as `Missing value for "avg" (Float)`, without the source of the class.
 

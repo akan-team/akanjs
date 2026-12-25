@@ -141,12 +141,12 @@ describe("IncrementalBuilderHost", () => {
     expect(onRestartReady).toHaveBeenCalledTimes(1);
     expect(host.status).toBe("ready");
 
-    // The flag is per-recycle: a later crash restart must not re-announce a boot artifact.
+    // After a crash as well: a save it was building, or one made since, is in the replacement's boot build alone.
     spawns[1]?.options.onExit?.();
     expect(spawns).toHaveLength(2);
     await wait(1_050);
     expect(spawns).toHaveLength(3);
-    expect(spawns[2]?.options.env?.AKAN_BUILDER_ANNOUNCE_BOOT).toBeUndefined();
+    expect(spawns[2]?.options.env?.AKAN_BUILDER_ANNOUNCE_BOOT).toBe("1");
 
     host.stop();
   });

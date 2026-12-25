@@ -113,7 +113,7 @@ What the caller does
 
 - remoteUrlRejected, remoteOAuth, remoteProtocol, remoteTooLarge, remoteUnavailable: A remote MCP server was refused by URL, failed OAuth setup, refused the request, answered too much, or did not answer. — Use an `https` URL with no credentials in it; for the rest, retry later or ask the remote's owner.
 
-- invalidInsightQuery, insightTimeout: An insight query that is not one statement the database accepts, or one that ran past its time limit. — Send one statement without `;`, and narrow a query that times out.
+- invalidInsightQuery, insightTimeout: An insight query the database refuses, or one stopped at its time limit. It runs beside the server on both databases. — Send one statement without `;`, and narrow a query that times out.
 
 - invalidStorageKey: A storage path that points outside the storage root. — Pass a key inside the root, with no `..` segment.
 
@@ -345,9 +345,11 @@ by status
 
 - AkanError (499, answers code and status, base/akanError.ts): renderAborted
 
+- RestRequestError (status set when thrown, answers code and status, common/restRequestError.ts): requestFailed
+
 - LogControlError (500, answers code and status, server/logging/logControlError.ts): requestFailed, socketClosed, socketInUse, unexpectedReply
 
-- RestRequestError (502, answers code and status, common/restRequestError.ts): requestFailed
+- AkanError (502, answers code and status, base/akanError.ts): requestFailed
 
 - FetchClientError (400, answers code and status, fetch/client/fetchClientError.ts): requiredArgument, streamNotReplayable
 

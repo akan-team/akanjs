@@ -416,6 +416,13 @@ export default page()
           ko: "분석용 쿠키만 가진 방문자도 캐시로 응답합니다. `AKAN_ROUTE_CACHE_TRACKING_COOKIES=off`면 전처럼 동작합니다.",
         }),
       },
+      {
+        name: l.trans({ en: "An outside service's refusal", ko: "외부 서비스의 거절" }),
+        desc: l.trans({
+          en: "Let past an endpoint, `RestClient`'s error answers 502, not its 401 or 404. What your code catches is the same.",
+          ko: "엔드포인트가 그대로 던진 `RestClient` 에러는 401이나 404가 아니라 502로 답합니다. 직접 잡는 에러는 그대로입니다.",
+        }),
+      },
     ];
 
     const switchRows = [
