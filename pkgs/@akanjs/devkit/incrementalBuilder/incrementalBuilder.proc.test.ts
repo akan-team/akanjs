@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { BuilderMessage, BuilderReq } from "akanjs/server/buildContract";
-import { createTempApp, tempRoots, writeText } from "../test/testHelpers";
+import { checkoutTempDir, createTempApp, tempRoots, writeText } from "../test/testHelpers";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -14,7 +14,7 @@ const pageRendering = (node: string, imports = "") =>
   `import { page } from "akanjs/client";\n${imports}export default page().render(() => ${node});\n`;
 
 //? Inside the checkout: with no node_modules above it, `Bun.resolveSync` blocks the builder on an npm download.
-const tempApp = async () => track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+const tempApp = async () => track(await createTempApp("demo", checkoutTempDir));
 
 const linesOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : []);
 
