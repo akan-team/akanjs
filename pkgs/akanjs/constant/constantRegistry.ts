@@ -68,7 +68,7 @@ export class ConstantRegistry {
   ): AllowEmpty extends true ? string | undefined : string {
     const refName = ConstantRegistry.modelRefNameMap.get(modelRef);
     if (!refName && !allowEmpty)
-      throw new ConstantDeclarationError("notRegistered", `No ref name for modelRef: ${modelRef}`);
+      throw new ConstantDeclarationError("notRegistered", `No ref name for modelRef: ${modelRef.name}`);
     return refName as AllowEmpty extends true ? string | undefined : string;
   }
   static getModelName(modelRef: Cls): string {

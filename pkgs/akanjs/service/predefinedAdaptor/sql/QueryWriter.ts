@@ -1,4 +1,7 @@
+import { FIELD_META } from "akanjs/base";
+import { defaultPlanOf, FieldPlan, missingFieldValue } from "akanjs/constant";
 import {
+  baseDocumentColumns,
   type DocumentPurgeOptions,
   type DocumentQuery,
   type DocumentScopeOptions,
@@ -10,8 +13,10 @@ import {
   isDocumentQueryNode,
   isDocumentUpdateNode,
   resolveDocumentUpdate,
+  sanitizeJson,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import { FilterParts } from "./FilterParts";
 import type { ListReferee } from "./ListRace";
 import type { MemberReads } from "./members/MemberReads";
 import type { QueryScope } from "./QueryScope";
@@ -23,7 +28,8 @@ import type {
   MutableDocumentRecord,
   SqlDialect,
 } from "./types";
-import { assertStorableJson, jsonStr, quoteIdent, stableJson } from "./values";
+import type { UniqueKeys } from "./UniqueKeys";
+import { assertStorableJson, invalidField, isLostInJson, jsonStr, quoteIdent, stableJson } from "./values";
 
 export interface QueryWriterOptions {
   owner: DocumentDatabaseOwner;
@@ -32,24 +38,28 @@ export interface QueryWriterOptions {
   scope: QueryScope;
   referee: ListReferee;
   members: MemberReads;
+  unique: UniqueKeys;
 }
 
 export class QueryWriter {
   static readonly #purgeBatchRows = 1000;
+  static readonly #arithmetic = new Set<DocumentUpdateNode["op"]>(["inc", "mul", "min", "max"]);
   readonly #owner: DocumentDatabaseOwner;
   readonly #store: SqlDocumentStore;
   readonly #dialect: SqlDialect;
   readonly #scope: QueryScope;
   readonly #referee: ListReferee;
   readonly #members: MemberReads;
+  readonly #unique: UniqueKeys;
 
-  constructor({ owner, store, dialect, scope, referee, members }: QueryWriterOptions) {
+  constructor({ owner, store, dialect, scope, referee, members, unique }: QueryWriterOptions) {
     this.#owner = owner;
     this.#store = store;
     this.#dialect = dialect;
     this.#scope = scope;
     this.#referee = referee;
     this.#members = members;
+    this.#unique = unique;
   }
 
   async updateOne(
@@ -72,8 +82,8 @@ export class QueryWriter {
     //? so the condition is repeated there or two racing writes both apply it (READ COMMITTED's EvalPlanQual).
     const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND (${where})`;
     const isUpdated = async () => {
-      const connection = this.#owner.getConnection();
-      const written = await connection.prepare(sql).run(...params, ...newest.args, ...whereParams);
+      const statement = this.#owner.getConnection().prepare(sql);
+      const written = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...whereParams));
       return this.#dialect.affectedRows(written) > 0;
     };
     const updated = { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
@@ -84,7 +94,7 @@ export class QueryWriter {
         await this.#lockUpsert(query);
         if (await isUpdated()) return updated;
       }
-      const inserted = await this.#store.create(this.#applyInsertUpdate(this.#extractInsertBase(query), resolved), {
+      const inserted = await this.#store.create(this.#applyInsertUpdate(this.#insertBaseOf(query), resolved), {
         runSaveHooks: false,
       });
       return { acknowledged: true, matchedCount: 0, modifiedCount: 1, upsertedId: inserted.id };
@@ -94,7 +104,9 @@ export class QueryWriter {
 
   /** Of two upserts by one filter that both found nothing, the second waits here and then finds the first's row. */
   async #lockUpsert(query: DocumentQuery) {
-    const lock = this.#dialect.lockInTransaction?.(`akan:upsert:${this.#store.table}:${stableJson(query)}`);
+    const lock = this.#dialect.lockInTransaction?.(
+      `akan:upsert:${this.#store.table}:${stableJson(sanitizeJson(query))}`,
+    );
     if (lock)
       await this.#owner
         .getConnection()
@@ -116,11 +128,9 @@ export class QueryWriter {
       found,
     });
     const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${where}`;
+    const statement = this.#owner.getConnection().prepare(sql);
     const changes = this.#dialect.affectedRows(
-      await this.#owner
-        .getConnection()
-        .prepare(sql)
-        .run(...params, ...whereParams),
+      await this.#unique.guard(() => statement.run(...params, ...whereParams)),
     );
     return { acknowledged: true, matchedCount: changes, modifiedCount: changes };
   }
@@ -179,8 +189,7 @@ export class QueryWriter {
   }
 
   #compiledUpdate(update: DocumentUpdate, { touch = true }: DocumentTouchOptions = {}) {
-    for (const raw of Object.values(update))
-      assertStorableJson(jsonStr(isDocumentUpdateNode(raw) ? raw.value : raw), this.#store.table);
+    for (const [path, raw] of Object.entries(update)) if (raw !== undefined) this.#assertWritable(path, raw);
     const { assignments, params } = this.#store.updateCompiler.compile(update);
     const updatedAt = quoteIdent("updatedAt");
     if (touch) return { assignments: [`${updatedAt} = ?`, ...assignments], params: [Date.now(), ...params] };
@@ -188,31 +197,60 @@ export class QueryWriter {
     return { assignments: assignments.length ? assignments : [`${updatedAt} = ${updatedAt}`], params };
   }
 
-  #extractInsertBase(query: DocumentQuery): Record<string, unknown> {
-    if (!query || typeof query !== "object" || Array.isArray(query) || isDocumentQueryNode(query)) return {};
-    return Object.fromEntries(
-      Object.entries(query).flatMap(([key, value]) => {
-        if (["all", "any"].includes(key) || key.startsWith("$")) return [];
-        if (value === null || ["string", "number", "boolean"].includes(typeof value)) return [[key, value]];
-        return [];
-      }),
-    );
+  #assertWritable(path: string, raw: unknown) {
+    const { op, value }: DocumentUpdateNode = isDocumentUpdateNode(raw)
+      ? raw
+      : { kind: "update", op: "set", value: raw };
+    const { table, database } = this.#store;
+    assertStorableJson(jsonStr(value), table);
+    if (isLostInJson(QueryWriter.#arithmetic.has(op) ? Number(value) : value)) throw invalidField(path, table);
+    if (FieldPlan.of(database.doc).entryOf(path)?.field.nullable !== false) return;
+    //? A field that is not there reads as its default, so `unset` empties only what has none.
+    const hasDefault =
+      !baseDocumentColumns.has(path) &&
+      missingFieldValue(defaultPlanOf(database.doc[FIELD_META], "read"), path) != null;
+    if ((op === "unset" && !hasDefault) || (op === "set" && value == null))
+      throw new DocumentStoreError("invalidDocument", `Field is not nullable: ${path}`);
+  }
+
+  #insertBaseOf(query: DocumentQuery): DocumentRecord {
+    const base: MutableDocumentRecord = {};
+    for (const part of FilterParts.of(query)) {
+      if (!("path" in part) || part.node.op !== "eq" || part.node.value === undefined) continue;
+      const { path, node, query: written } = part;
+      const { isList } = this.#store.updateCompiler.placeOf(path);
+      if (!isList || Array.isArray(node.value) || node.value === null) QueryWriter.#setPath(base, path, node.value);
+      //? A plain value asks a list for an element, which `q.eq()` does not.
+      else if ((written as DocumentRecord)[path] === node.value) QueryWriter.#setPath(base, path, [node.value]);
+    }
+    return base;
+  }
+
+  //? What it goes through is copied: the filter an upsert was given is the caller's.
+  static #setPath(doc: MutableDocumentRecord, path: string, value: unknown) {
+    const parts = path.split(".");
+    const last = parts.pop() as string;
+    let target = doc;
+    for (const part of parts) {
+      const held = target[part];
+      const copy = held instanceof Map ? Object.fromEntries(held) : typeof held === "object" ? { ...held } : {};
+      target[part] = copy;
+      target = copy as MutableDocumentRecord;
+    }
+    target[last] = value;
   }
 
   // An upsert's insert applies the update nodes in JS, having no row to mutate; `setOnInsert` applies only here.
   #applyInsertUpdate(base: DocumentRecord, update: DocumentUpdate) {
     const doc: MutableDocumentRecord = { ...base };
-    const setPath = (path: string, value: unknown) => {
-      const parts = path.split(".");
-      let target: MutableDocumentRecord = doc;
-      for (const part of parts.slice(0, -1)) {
-        target[part] ??= {};
-        target = target[part] as MutableDocumentRecord;
-      }
-      target[parts.at(-1) as string] = value;
-    };
+    const setPath = (path: string, value: unknown) => QueryWriter.#setPath(doc, path, value);
     const getPath = (path: string) =>
-      path.split(".").reduce<unknown>((obj, key) => (obj as DocumentRecord | undefined)?.[key], doc);
+      path
+        .split(".")
+        .reduce<unknown>(
+          (obj, key) => (obj instanceof Map ? obj.get(key) : (obj as DocumentRecord | undefined | null)?.[key]),
+          doc,
+        );
     for (const [path, raw] of Object.entries(update)) {
       if (raw === undefined) continue;
       const node: DocumentUpdateNode = isDocumentUpdateNode(raw) ? raw : { kind: "update", op: "set", value: raw };
@@ -222,16 +260,9 @@ export class QueryWriter {
         case "setOnInsert":
           setPath(path, node.value);
           break;
-        case "unset": {
-          const parts = path.split(".");
-          let target: MutableDocumentRecord | undefined = doc;
-          for (const part of parts.slice(0, -1)) {
-            target = target?.[part] as MutableDocumentRecord | undefined;
-            if (!target || typeof target !== "object") break;
-          }
-          if (target) delete target[parts.at(-1) as string];
+        case "unset":
+          if (current !== undefined) setPath(path, undefined);
           break;
-        }
         case "inc":
           setPath(path, Number(current ?? 0) + Number(node.value));
           break;
@@ -239,10 +270,10 @@ export class QueryWriter {
           setPath(path, Number(current ?? 0) * Number(node.value));
           break;
         case "min":
-          setPath(path, current === undefined ? node.value : Math.min(Number(current), Number(node.value)));
+          setPath(path, current == null ? node.value : Math.min(Number(current), Number(node.value)));
           break;
         case "max":
-          setPath(path, current === undefined ? node.value : Math.max(Number(current), Number(node.value)));
+          setPath(path, current == null ? node.value : Math.max(Number(current), Number(node.value)));
           break;
         case "push":
           setPath(path, [...(Array.isArray(current) ? current : []), node.value]);

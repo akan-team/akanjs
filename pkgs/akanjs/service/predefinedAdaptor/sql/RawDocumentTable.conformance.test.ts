@@ -106,6 +106,18 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await table.get("a1")).toBeNull();
     });
 
+    test("a number or date that would be stored as null is refused by its field", async () => {
+      const { table } = await open();
+      const row = { createdAt: 1, updatedAt: 1, removedAt: null };
+      for (const _doc of [{ name: "x", score: Number.NaN }, { score: new Date(Number.NaN) }, { score: [1 / 0] }]) {
+        const refusal = { error: "base.error.invalidField", data: { field: "score" } };
+        await expect(table.write("a1", { _doc, removedAt: null })).rejects.toMatchObject(refusal);
+        await expect(table.insert({ ...row, id: "a9", _doc })).rejects.toMatchObject(refusal);
+      }
+      expect((await table.get("a1"))?._doc).toMatchObject({ score: 3 });
+      expect(await table.count()).toBe(4);
+    });
+
     test("a table nothing created reads as empty and refuses writes", async () => {
       const { driver } = await open();
       const ghost = new RawDocumentTable("ghostConf", () => driver.database.getConnection(), driver.dialect);

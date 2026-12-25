@@ -1747,6 +1747,24 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Catch a refused write outside the transaction.</strong> On Postgres, one refused write,
+                      such as a duplicate, makes every later query of the transaction fail. SQLite goes on, so a{" "}
+                      <code>catch</code> inside works in development and fails in cluster mode.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>거부된 쓰기는 transaction 밖에서 잡습니다.</strong> Postgres에서는 중복처럼 쓰기 하나가
+                      거부되면 그 transaction의 다음 query가 모두 실패합니다. SQLite는 계속되므로, 안에서{" "}
+                      <code>catch</code>하면 개발 환경에서는 되고 cluster mode에서는 실패합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         Write <code>return await</code> at the end.
                       </strong>{" "}

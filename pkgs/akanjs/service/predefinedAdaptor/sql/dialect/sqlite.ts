@@ -200,6 +200,15 @@ export class SqliteDialect implements SqlDialect {
         return { sql: acc, params: [] };
     }
   }
+  // `json_set` makes a parent that is missing and does nothing under one that is `null`. No object has a `$[0]`.
+  openParents(parents: string[]) {
+    const doc = this.docColumn();
+    const opened = parents.map((parent) => {
+      const p = this.#path(parent);
+      return `CASE json_type(${doc}, ${p}) WHEN 'null' THEN ${p} ELSE '$[0]' END, json('{}')`;
+    });
+    return `json_replace(${doc}, ${opened.join(", ")})`;
+  }
   mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag {
     let sql = this.docColumn();
     if (set.length) sql = `json_set(${sql}, ${set.map(([field]) => `${this.#path(field)}, json(?)`).join(", ")})`;

@@ -339,6 +339,8 @@ Writes that must land together go in one transaction, and the message about them
 
 **A transaction covers every model**, since a server has one database. A call inside another joins it, and the error that rolls it back reaches you unchanged. Cache, `memory` and outside calls are not in it. On SQLite it holds the only write turn: a write from another request waits until it ends, while a read from another request does not wait and sees the last commit. So keep it short, never wait on the network inside, and never await inside it a write that was started outside it.
 
+**Catch a refused write outside the transaction.** On Postgres, one refused write, such as a duplicate, makes every later query of the transaction fail. SQLite goes on, so a `catch` inside works in development and fails in cluster mode.
+
 **Write `return await` at the end.** Keep the `await` even where a bare `return` would work.
 
 **Mark fire-and-forget with `void`.** When you deliberately do not wait for a call, write `void` in front of it so the missing `await` reads as intended.

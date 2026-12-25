@@ -1063,6 +1063,30 @@ export interface DownloadRequest {
     renamePath?: string;
 }
 
+export declare class DuplicateKeyError extends AkanError<"duplicateKey", {
+    field: string;
+}> {
+    readonly model: string;
+    readonly index?: string;
+    readonly fields: readonly string[];
+    constructor({ model, index, fields }: DuplicateKeyRefusal);
+    get forwarded(): boolean;
+    toJSON(): {
+        error: string;
+        code: "duplicateKey";
+        statusCode: number;
+        data: undefined | {
+            field: string;
+        };
+    };
+}
+
+export interface DuplicateKeyRefusal {
+    model: string;
+    index?: string;
+    fields: readonly string[];
+}
+
 export declare class EndpointCacheControl extends EndpointCacheControl_base {
     invalidate(endpoint: string, args?: unknown[]): Promise<boolean>;
 }
@@ -1500,6 +1524,7 @@ export declare class PostgresDialect implements SqlDialect {
     createIndex({ name, table, unique, columns, concurrently, where }: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+    openParents(parents: string[]): string;
     mergeDocument(set: [
         field: string,
         json: string
@@ -1901,6 +1926,7 @@ export interface SqlDialect {
     indexesOf(table: string): SqlFrag;
     indexDefinition?(props: CreateIndexProps): string;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+    openParents?(parents: string[]): string;
     upsertRow(table: string, conflict: string): string;
     mergeDocument(set: [
         field: string,
@@ -2062,6 +2088,7 @@ export declare class SqliteDialect implements SqlDialect {
     indexesOf(table: string): SqlFrag;
     indexDefinition(props: CreateIndexProps): string;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+    openParents(parents: string[]): string;
     mergeDocument(set: [
         field: string,
         json: string
@@ -3116,6 +3143,10 @@ declare class UpdateCompiler {
         assignments: string[];
         params: unknown[];
         setOnInsert: Record<string, unknown>;
+    };
+    placeOf(path: string): {
+        parents: string[];
+        isList: boolean;
     };
 }
 

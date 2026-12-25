@@ -71,6 +71,7 @@ export type ExtractLoaderInfoObject<LoaderInfoMap extends { [key: string]: Loade
 
 export const getLoaderInfos = (modelRef: ModelCls): { [key: string]: LoaderInfo } => {
   const loaderInfos = modelRef[LOADER_META];
-  if (!loaderInfos) throw new DocumentDeclarationError("notRegistered", `No loader infos for modelRef: ${modelRef}`);
+  if (!loaderInfos)
+    throw new DocumentDeclarationError("notRegistered", `No loader infos for modelRef: ${modelRef.name}`);
   return loaderInfos;
 };

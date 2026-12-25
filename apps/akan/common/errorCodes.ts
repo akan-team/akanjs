@@ -398,6 +398,15 @@ export const errorCodes: ErrorCodeData = {
       file: "document/noDocumentError.ts",
     },
     {
+      codes: ["duplicateKey"],
+      byStatus: false,
+      statusCode: 409,
+      error: "DuplicateKeyError",
+      forwarded: true,
+      wire: true,
+      file: "service/duplicateKeyError.ts",
+    },
+    {
       codes: ["emptyEnum", "notInEnum", "notInList", "undefinedItem"],
       byStatus: false,
       statusCode: 500,
@@ -1161,6 +1170,7 @@ export const errorCodes: ErrorCodeData = {
       ko: "{name}에는 최대 {max}개까지 보낼 수 있습니다.",
     },
     { key: "base.error.invalidField", en: "{field} has an invalid value.", ko: "{field} 값이 올바르지 않습니다." },
+    { key: "base.error.duplicate", en: "{field} is already in use.", ko: "{field} 값이 이미 사용 중입니다." },
     {
       key: "base.error.documentNotFound",
       en: "The requested item does not exist.",

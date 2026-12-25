@@ -245,6 +245,14 @@ export class PostgresDialect implements SqlDialect {
         return { sql: acc, params: [] };
     }
   }
+  // The set function makes a parent that is missing and does nothing under one that is `null`. With an empty path
+  // `jsonb_set` hands the document back.
+  openParents(parents: string[]) {
+    return parents.reduce((acc, parent) => {
+      const p = `${this.#path(parent)}::text[]`;
+      return `jsonb_set(${acc}, CASE jsonb_typeof(${this.#jsonb(parent)}) WHEN 'null' THEN ${p} ELSE '{}'::text[] END, '{}'::jsonb, false)`;
+    }, this.docColumn());
+  }
   // `||` replaces a top-level key whole, the way a full rewrite did, where a nested `set` would merge into it.
   mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag {
     let sql = this.docColumn();

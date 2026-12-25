@@ -353,6 +353,8 @@ The second argument of `schema.index()`:
 
 **A list field is indexed by what it holds.** `schema.index({ removedAt: 1, members: 1, createdAt: -1 })` finds the rows whose `members` hold a person, newest first, without reading the others. Name one list of plain values or ids per index, and put before it only fields the filter always names.
 
+**A refused duplicate is a 409.** The write throws `base.error.duplicate` with the field's name. For a text of your own, catch it where you write: `if (AkanError.is(error, "duplicateKey")) throw new Err("story.error.slugTaken");`
+
 **A builder form exists too.** `schema.createIndex(name)` chains `.path(field, order)`, `.unique()`, `.where(query)` and ends with `.done()`.
 
 **A changed index is rebuilt.** Change a shipped index, even `-1` to `1` or adding `unique`, and the next boot builds the new one and drops the old: a full index build on a large table. Adding or removing another index renames none of them. An index you delete from `_onSchema`, or whose fields you reorder, stays until `akan migrate <app> prune-indexes` drops it, run once no instance of the earlier release is serving; a unique one keeps refusing duplicates until then.

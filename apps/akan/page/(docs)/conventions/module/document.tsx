@@ -2263,6 +2263,24 @@ export class StoryModel extends into(
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A refused duplicate is a 409.</strong> The write throws <code>base.error.duplicate</code>{" "}
+                      with the field's name. For a text of your own, catch it where you write:{" "}
+                      <code>{'if (AkanError.is(error, "duplicateKey")) throw new Err("story.error.slugTaken");'}</code>
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>거부된 중복은 409입니다.</strong> 쓰기는 필드 이름과 함께{" "}
+                      <code>base.error.duplicate</code>를 던집니다. 직접 정한 문구를 보여 주려면 쓰는 곳에서 잡습니다:{" "}
+                      <code>{'if (AkanError.is(error, "duplicateKey")) throw new Err("story.error.slugTaken");'}</code>
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>A builder form exists too.</strong> <code>schema.createIndex(name)</code> chains{" "}
                       <code>.path(field, order)</code>, <code>.unique()</code>, <code>.where(query)</code> and ends with{" "}
                       <code>.done()</code>.

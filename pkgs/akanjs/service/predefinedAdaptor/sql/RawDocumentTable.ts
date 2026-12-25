@@ -10,7 +10,16 @@ import {
   type SqliteDocumentRow,
   type TransferRow,
 } from "./types";
-import { assertStorableJson, BASE_COLUMN_LEAF, decodeDateValue, isPlainObject, jsonStr, quoteIdent } from "./values";
+import {
+  assertStorableJson,
+  BASE_COLUMN_LEAF,
+  decodeDateValue,
+  invalidField,
+  isLostInJson,
+  isPlainObject,
+  jsonStr,
+  quoteIdent,
+} from "./values";
 
 export interface RawFilterOperators {
   $ne?: unknown;
@@ -139,6 +148,8 @@ export class RawDocumentTable {
   }
 
   #json(doc: Record<string, unknown>) {
+    const lost = Object.keys(doc).find((key) => isLostInJson(doc[key]));
+    if (lost) throw invalidField(lost, this.name);
     return assertStorableJson(jsonStr(doc), this.name);
   }
 
