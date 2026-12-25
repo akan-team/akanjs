@@ -50,10 +50,24 @@ export class BackendImportGraph {
     const stamps = await Promise.all(
       [...this.#files].map(async (file) => {
         const stats = await stat(file).catch(() => null);
-        return [file, stats ? `${Math.round(stats.mtimeMs)}:${stats.size}` : "(gone)"] as const;
+        return [file, stats ? BackendImportGraph.#stampOf(stats) : "(gone)"] as const;
       }),
     );
     return new Map(stamps);
+  }
+
+  /** As of the last scan, which every backend start and every batch the host acts on makes. */
+  get scanned(): SourceFingerprints {
+    return new Map(
+      [...this.#files].flatMap((file) => {
+        const scan = this.#scanCache.get(file);
+        return scan ? [[file, BackendImportGraph.#stampOf(scan)] as const] : [];
+      }),
+    );
+  }
+
+  static #stampOf({ mtimeMs, size }: { mtimeMs: number; size: number }): string {
+    return `${Math.round(mtimeMs)}:${size}`;
   }
 
   async refresh(): Promise<boolean> {
