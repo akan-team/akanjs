@@ -116,8 +116,8 @@ const breaking: BreakingRow[] = [
   {
     name: { en: "Route files", ko: "페이지 파일" },
     change: {
-      en: "One that exports a plain function fails the build, where it warned.",
-      ko: "일반 함수를 export하는 파일은 경고가 아니라 빌드 실패입니다.",
+      en: "One that exports a plain function fails the build, where it warned. akan verify names them all in one run.",
+      ko: "일반 함수를 export하는 파일은 경고가 아니라 빌드 실패입니다. akan verify가 한 번에 모두 알려 줍니다.",
     },
     action: {
       en: "Write one page(), layout() or rootLayout() chain.",
