@@ -290,7 +290,7 @@ pkgs/@akanjs/native/packages/cli/src/lib/vectors.ts
 pkgs/@akanjs/native/packages/cli/src/lib/xml.ts
   casts 5
 pkgs/@akanjs/native/packages/cli/src/platforms/android-build.ts
-  casts 3
+  casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/android-devices.ts
   casts 4
 pkgs/@akanjs/native/packages/cli/src/platforms/android.ts

@@ -98,12 +98,16 @@ export interface Library {
   jars: string[];
   manifest?: string;
   res?: string;
-  /** R.txt with at least one entry: the library reads R fields and needs an R class. */
-  hasResources: boolean;
+  /** R.txt, when it has an entry: the resources the library's code names, for which it needs an R class. */
+  symbols?: string;
   proguard?: string;
-  /** jni/<abi>/<lib>.so */
+  /** jni/<abi>/<lib>.so of an AAR, lib/<abi>/<lib>.so of a jar. */
   nativeLibs: { abi: string; name: string; path: string }[];
-  /** META-INF/services/* of the classes jar (ServiceLoader: kotlinx-coroutines' main dispatcher). */
+  /** By their path under assets/. */
+  assets: { name: string; path: string }[];
+  /** Files its code reads as Java resources (okhttp's list of public suffixes), by their path in the jar. */
+  plainFiles: { name: string; path: string }[];
+  /** META-INF/services/* of its jars (ServiceLoader: kotlinx-coroutines' main dispatcher). */
   services: { name: string; path: string }[];
   /** The licenses its POM declares (from the lock). */
   licenses: License[];
@@ -111,25 +115,49 @@ export interface Library {
   notices: { name: string; text: string }[];
 }
 
-const AAR_PARTS = /^(classes\.jar|AndroidManifest\.xml|R\.txt|proguard\.txt|(res|jni)\/.+|libs\/[^/]+\.jar)$/;
+const AAR_PARTS = /^(classes\.jar|AndroidManifest\.xml|R\.txt|proguard\.txt|(res|jni|assets)\/.+|libs\/[^/]+\.jar)$/;
+
+/** Names for compilers, build tools and licence texts, which no code asks for at run time. */
+const BUILD_ONLY =
+  /^META-INF\/((MANIFEST\.MF|INDEX\.LIST|DEPENDENCIES|AL2\.0|LGPL2\.1|[^/]+\.(SF|RSA|DSA|EC|version|kotlin_module))$|(maven|proguard|com\.android\.tools|versions|gradle|native-image)\/)|^(META-INF\/)?(LICENSE|NOTICE)[^/]*$/;
+
+/** Where a jar's file goes in the unpacked folder: the package's own names stay the app's. */
+function jarPart(coordinate: string, name: string): string | null {
+  if (/[/]$|\.class$/.test(name) || BUILD_ONLY.test(name)) return null;
+  const service = /^META-INF\/services\/([^/]+)$/.exec(name)?.[1];
+  if (service) return `services/${service}`;
+  if (name.startsWith("assets/")) return name;
+  if (/^lib\/[^/]+\/[^/]+\.so$/.test(name)) return `jni/${name.slice("lib/".length)}`;
+  if (/^(lib\/|classes\d*\.dex$)/.test(name))
+    throw new CliError(`${coordinate} holds ${name}, a name an Android app keeps for its own code`);
+  return `files/${name}`;
+}
+
+const JAR = /^(classes|libs\/[^/]+)\.jar$/;
 
 export const contentOf = (e: ReturnType<typeof readZip>[number]) =>
   e.method === 8 ? new Uint8Array(inflateRawSync(e.data)) : e.data;
 
 /** Unpacks an AAR (or indexes a jar) into the cache; returns where its parts are. What is there already must match `file`. */
 export function unpackLibrary(a: MavenArtifact, file: string, cache = mavenCache()): Library {
-  //? The whole hash: versions before 4.0.1 empty and refill a folder named by its first 32 characters.
-  const dir = join(cache, "unpacked", a.sha256);
+  //? A folder per list of parts: a version with another list would empty and refill the same one while this one builds.
+  const dir = join(cache, "unpacked", "2", a.sha256);
   const archive = new Uint8Array(readFileSync(file));
   const parts = new Map<string, Uint8Array>();
   if (a.packaging === "aar")
     for (const e of readZip(archive))
       if (!e.name.endsWith("/") && AAR_PARTS.test(e.name)) parts.set(e.name, contentOf(e));
-  const classes = a.packaging === "aar" ? parts.get("classes.jar") : archive;
-  if (classes)
-    for (const e of readZip(classes))
-      if (/^META-INF\/services\/[^/]+$/.test(e.name))
-        parts.set(`services/${e.name.slice("META-INF/services/".length)}`, contentOf(e));
+  const jars =
+    a.packaging === "aar" ? [...parts].flatMap(([name, bytes]) => (JAR.test(name) ? [bytes] : [])) : [archive];
+  for (const e of jars.flatMap((jar) => readZip(jar))) {
+    const part = jarPart(a.coordinate, e.name);
+    if (!part) continue;
+    const [first, bytes] = [parts.get(part), contentOf(e)];
+    if (first && part.startsWith("services/")) parts.set(part, Buffer.concat([first, Buffer.from("\n"), bytes]));
+    else if (first && Buffer.compare(first, bytes) !== 0)
+      throw new CliError(`${a.coordinate} holds two different files named ${e.name}`);
+    else parts.set(part, bytes);
+  }
   syncUnpacked(dir, parts, a.coordinate, cache);
 
   const names = [...parts.keys()].sort();
@@ -139,19 +167,23 @@ export function unpackLibrary(a: MavenArtifact, file: string, cache = mavenCache
   };
   const at = (name: string) => (parts.has(name) ? join(dir, name) : undefined);
   const under = (folder: string) => names.filter((name) => name.startsWith(`${folder}/`));
+  const filesOf = (folder: string) =>
+    under(folder).map((name) => ({ name: name.slice(folder.length + 1), path: join(dir, name) }));
   return {
     coordinate: a.coordinate,
     package: /\bpackage\s*=\s*"([^"]+)"/.exec(text("AndroidManifest.xml") ?? "")?.[1],
     jars: a.packaging === "aar" ? ["classes.jar", ...under("libs")].map((name) => join(dir, name)) : [file],
     manifest: at("AndroidManifest.xml"),
     res: under("res").length ? join(dir, "res") : undefined,
-    hasResources: !!text("R.txt")?.trim(),
+    symbols: text("R.txt")?.trim() ? at("R.txt") : undefined,
     proguard: at("proguard.txt"),
     nativeLibs: under("jni").flatMap((path) => {
       const [, abi, name, ...deeper] = path.split("/");
       return abi && name?.endsWith(".so") && !deeper.length ? [{ abi, name, path: join(dir, path) }] : [];
     }),
-    services: under("services").map((path) => ({ name: path.slice("services/".length), path: join(dir, path) })),
+    assets: filesOf("assets"),
+    plainFiles: filesOf("files"),
+    services: filesOf("services"),
     licenses: a.licenses ?? [],
     notices: a.packaging === "aar" ? embeddedNotices(archive) : [],
   };

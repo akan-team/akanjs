@@ -1603,6 +1603,25 @@ android/KioskPlugin.kt`}
                 })}
               </Docs.CodeText>
             </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A library also brings its permissions, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component of the library, use `native.android.application`. When a release build says that R8 misses classes, it prints the lines for `android.proguard` of your plugin.',
+                  ko: '라이브러리의 권한, 리소스, asset, R8 규칙도 함께 들어옵니다. 권한을 빼려면 `native.android.manifest`에 `tools:node="remove"`와 함께 적고, 라이브러리의 컴포넌트는 `native.android.application`에 적습니다. 릴리스 빌드에서 R8이 클래스를 찾지 못하면 플러그인의 `android.proguard`에 넣을 줄을 출력합니다.',
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  android: {
+    manifest: [
+      '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />',
+    ],
+  },
+}`}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

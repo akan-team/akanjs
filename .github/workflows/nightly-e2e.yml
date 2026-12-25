@@ -346,6 +346,10 @@ jobs:
           bun run akan-native toolchain install android
           bun run akan-native plugin compile android plugins
         timeout-minutes: 30
+      - name: An Android app with a library of its own
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: bun scripts/outside-library.ts
+        timeout-minutes: 10
       - name: The Windows shell and its tests
         if: ${{ runner.os == 'Windows' }}
         run: cargo test --no-run --locked

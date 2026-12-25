@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import { MIN_SDK } from "../platforms/android.ts";
 import { readZip } from "./apk.ts";
 import { atMost } from "./at-most.ts";
+import { abiProblem } from "./library-files.ts";
 import { CliError } from "./log.ts";
 import { mergeRepositories } from "./maven-manifest.ts";
 import { MavenMetadata, PUBLIC_REPOSITORIES } from "./maven-metadata.ts";
@@ -128,10 +129,12 @@ function readAar(coordinate: string, archive: Uint8Array): Pick<LockedArtifact, 
     .filter((e) => e.name === "uses-permission" || e.name === "uses-permission-sdk-23")
     .flatMap((e) => attr(e, "android:name") ?? [])
     .filter((name) => !/^\$\{applicationId\}/.test(name));
-  const abis = entries.flatMap((e) => /^jni\/([^/]+)\/[^/]+\.so$/.exec(e.name)?.[1] ?? []);
+  const abis = [...new Set(entries.flatMap((e) => /^jni\/([^/]+)\/[^/]+\.so$/.exec(e.name)?.[1] ?? []))].sort();
+  const lacking = abiProblem(coordinate, abis);
+  if (lacking) throw new CliError(lacking);
   return {
     ...(permissions.length ? { permissions: [...new Set(permissions)].sort() } : {}),
-    ...(abis.length ? { abis: [...new Set(abis)].sort() } : {}),
+    ...(abis.length ? { abis } : {}),
   };
 }
 
