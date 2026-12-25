@@ -538,6 +538,13 @@ akan create-application blog --start true`,
             }),
           },
           {
+            name: l.trans({ en: "ignored by git", ko: "git이 무시하는 소스" }),
+            desc: l.trans({
+              en: "Warns about a module, page or component git ignores, with the pattern and the line that brings it back.",
+              ko: "git이 무시하는 모듈, 페이지, 컴포넌트를 경고하고, 걸린 패턴과 되돌리는 줄을 알려 줍니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "apps only", ko: "앱에서만" }),
             desc: l.trans({
               en: "Also links lib assets into `public/libs` and, with `syncPageLibs`, lib routes into `page/(libs)`.",

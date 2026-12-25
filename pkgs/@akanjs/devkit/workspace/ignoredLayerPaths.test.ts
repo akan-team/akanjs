@@ -24,16 +24,84 @@ const appOf = async ({ git }: { git: boolean }) => {
   return { root, appRoot };
 };
 
+const pathsOf = async (root: string, appRoot: string) =>
+  (await IgnoredLayerPaths.of(root, appRoot)).map((ignored) => ignored.path);
+
 describe("IgnoredLayerPaths", () => {
   test("reports a layer folder git ignores, never the generated index.ts", async () => {
     const { root, appRoot } = await appOf({ git: true });
-    expect(await IgnoredLayerPaths.of(root, appRoot)).toEqual(["apps/demo/srvkit/local/"]);
+    expect(await IgnoredLayerPaths.of(root, appRoot)).toEqual([
+      { path: "apps/demo/srvkit/local/", pattern: "local/", source: ".gitignore, line 1" },
+    ]);
   });
 
   test("reports a layer file git ignores", async () => {
     const { root, appRoot } = await appOf({ git: true });
     await writeText(path.join(root, ".gitignore"), "secret.ts\n");
-    expect(await IgnoredLayerPaths.of(root, appRoot)).toEqual(["apps/demo/common/secret.ts"]);
+    expect(await pathsOf(root, appRoot)).toEqual(["apps/demo/common/secret.ts"]);
+  });
+
+  test("reports a module and a page git ignores, once each, and no file sync writes", async () => {
+    const { root, appRoot } = await appOf({ git: true });
+    await writeText(
+      path.join(root, ".gitignore"),
+      "build/\nlocal\ndump\n**/secrets.*\n*/*/lib/cnst.ts\n*/*/lib/*/index.ts*\n*/*/lib/__client/**\n**/page/**/(libs)\n",
+    );
+    for (const file of [
+      "lib/cnst.ts",
+      "lib/option.ts",
+      "lib/__client/build.ts",
+      "lib/build/build.constant.ts",
+      "lib/build/index.ts",
+      "lib/_dump/dump.service.ts",
+      "lib/__scalar/dump/dump.constant.ts",
+      "lib/secrets/secrets.constant.ts",
+      "lib/secrets/Vault.Unit.tsx",
+      "lib/task/task.constant.ts",
+      "lib/task/index.ts",
+      "page/_index.tsx",
+      "page/(shop)/local/_index.tsx",
+      "page/(shop)/local/[localId]/_index.tsx",
+      "page/(libs)/util/_index.tsx",
+    ])
+      await writeText(path.join(appRoot, file), "export {};\n");
+    await writeText(path.join(appRoot, "srvkit/local/x.ts"), "export {};\n");
+
+    expect((await pathsOf(root, appRoot)).sort()).toEqual([
+      "apps/demo/lib/__scalar/dump/",
+      "apps/demo/lib/build/",
+      "apps/demo/lib/secrets/secrets.constant.ts",
+      "apps/demo/page/(shop)/local/",
+      "apps/demo/srvkit/local/",
+    ]);
+  });
+
+  test("the line it offers brings exactly that folder back", async () => {
+    const { root, appRoot } = await appOf({ git: true });
+    const patterns = "build/\n*/*/lib/*/index.ts*\n";
+    await writeText(path.join(root, ".gitignore"), patterns);
+    for (const file of [
+      "lib/build/build.constant.ts",
+      "lib/build/index.ts",
+      "page/[id]/build/_index.tsx",
+      "build/out.js",
+    ])
+      await writeText(path.join(appRoot, file), "export {};\n");
+    const ignored = await IgnoredLayerPaths.of(root, appRoot);
+    const lines = ignored.map(
+      (found) => /or add (\S+) as a line of its own at the end/.exec(IgnoredLayerPaths.hintOf(found))?.[1],
+    );
+    expect(lines).toEqual(["!/apps/demo/lib/build/", String.raw`!/apps/demo/page/\[id\]/build/`]);
+
+    await writeText(path.join(root, ".gitignore"), `${patterns}${lines.join("\n")}\n`);
+    expect(await IgnoredLayerPaths.of(root, appRoot)).toEqual([]);
+    const listed = Bun.spawnSync(["git", "ls-files", "--others", "--exclude-standard"], {
+      cwd: root,
+    }).stdout.toString();
+    expect(listed.split("\n").filter((file) => file.includes("build"))).toEqual([
+      "apps/demo/lib/build/build.constant.ts",
+      "apps/demo/page/[id]/build/_index.tsx",
+    ]);
   });
 
   test("reports nothing outside a git repository", async () => {

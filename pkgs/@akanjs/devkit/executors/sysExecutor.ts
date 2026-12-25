@@ -76,13 +76,11 @@ export class SysExecutor extends Executor {
   static readonly #warnedIgnored = new Set<string>();
   async #warnIgnoredLayerPaths() {
     const ignored = await IgnoredLayerPaths.of(this.workspace.workspaceRoot, this.cwdPath);
-    for (const relativePath of ignored) {
-      const key = `${this.workspace.workspaceRoot}\n${relativePath}`;
+    for (const found of ignored) {
+      const key = `${this.workspace.workspaceRoot}\n${found.path}`;
       if (SysExecutor.#warnedIgnored.has(key)) continue;
       SysExecutor.#warnedIgnored.add(key);
-      this.logger.warn(
-        `${relativePath} is ignored by git, so it is never committed and is missing from every other checkout; rename it or remove its pattern from .gitignore`,
-      );
+      this.logger.warn(IgnoredLayerPaths.hintOf(found));
     }
   }
 
