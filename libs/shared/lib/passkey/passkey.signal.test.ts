@@ -3,7 +3,7 @@ import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
 import { PasskeyVerifier, type SecuritySignal, setSecuritySignalHook } from "@libs/shared/srvkit";
 import { dayjs } from "akanjs/base";
-import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, until } from "akanjs/test";
+import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, runInternal, until } from "akanjs/test";
 
 import type * as option from "../option";
 import type * as srv from "../srv";
@@ -183,6 +183,80 @@ describe("Passkey Signal", () => {
       mail.mockRestore();
     });
 
+    const waysOut = {
+      "by themselves": async ({ fetch: own }) => await own.leaveAndSignoutSelf(null, null),
+      "by an administrator": async ({ id }) => await adminAgent.fetch.removeUser(id),
+    } satisfies Record<string, (owner: passkeySpec.Member) => Promise<unknown>>;
+    for (const [byWhom, remove] of Object.entries(waysOut))
+      it(`closes with the password at the moment a member is removed ${byWhom}`, async () => {
+        const owner = await getMember();
+        const { soft, passkey } = await addPasskey(owner);
+        const { fetch: signedIn } = await signinWith(soft);
+        const begun = await startSignin();
+        await remove(owner);
+        await expect(signinMember(owner.accountId)).rejects.toThrow("user.error.invalidCredentials");
+        await expect(signinWith(soft)).rejects.toThrow(notAccepted);
+        await expect(fetch.signinWithPasskey(begun.ticket, soft.get(begun))).rejects.toThrow(notAccepted);
+        expect(await signedIn.getSelf()).toBeNull();
+        const { Passkey } = service().passkeyModel;
+        expect((await Passkey.findById(passkey.id, { user: true }, { withRemoved: true }))?.removedAt).toBeTruthy();
+      });
+
+    describe("with `leave.purgeAfterDays`", () => {
+      const setPurgeAfterDays = (purgeAfterDays: number | null) => {
+        service().userService.leavePolicy.purgeAfterDays = purgeAfterDays;
+      };
+      const rowNumOf = async ({ id }: passkeySpec.Member) =>
+        await service().passkeyModel.Passkey.count({ user: id }, { withRemoved: true });
+      const getMemberWhoRemovedOne = async () => {
+        const owner = await getMember();
+        const { passkey } = await addPasskey(owner);
+        await owner.fetch.removePasskeyOfSelf(passkey.id, null);
+        return { owner, soft: (await addPasskey(owner)).soft };
+      };
+      afterEach(() => {
+        setPurgeAfterDays(null);
+      });
+
+      it("deletes the passkeys of whoever was removed, those removed earlier too, and nobody else's", async () => {
+        const [left, removed, stayed] = [
+          await getMemberWhoRemovedOne(),
+          await getMemberWhoRemovedOne(),
+          await getMemberWhoRemovedOne(),
+        ];
+        await waysOut["by themselves"](left.owner);
+        await waysOut["by an administrator"](removed.owner);
+        const rowNums = async () => await Promise.all([left, removed, stayed].map(({ owner }) => rowNumOf(owner)));
+        await runInternal("user", "purgeDepartures");
+        expect(await rowNums()).toEqual([2, 2, 2]);
+
+        setPurgeAfterDays(30);
+        await runInternal("user", "purgeDepartures");
+        expect(await rowNums()).toEqual([0, 0, 2]);
+        await expect(signinWith(left.soft)).rejects.toThrow(notAccepted);
+        expect((await (await signinWith(stayed.soft)).fetch.getSelf())?.id).toBe(stayed.owner.id);
+        const newcomer = await getMember();
+        await addPasskey(newcomer, left.soft);
+        expect((await (await signinWith(left.soft)).fetch.getSelf())?.id).toBe(newcomer.id);
+      });
+
+      it("tries again in the next run what the database refused", async () => {
+        const { owner } = await getMemberWhoRemovedOne();
+        await waysOut["by themselves"](owner);
+        setPurgeAfterDays(30);
+        const purge = spyOn(service(), "purgeOfUser").mockRejectedValue(new Error("the statement timed out"));
+        try {
+          await runInternal("user", "purgeDepartures");
+          expect(purge).toHaveBeenCalledWith(owner.id);
+        } finally {
+          purge.mockRestore();
+        }
+        expect(await rowNumOf(owner)).toBe(2);
+        await runInternal("user", "purgeDepartures");
+        expect(await rowNumOf(owner)).toBe(0);
+      });
+    });
+
     it("answers for a member an older server removed as for any other passkey it does not take", async () => {
       const owner = await getMember();
       const { soft } = await addPasskey(owner);
@@ -224,12 +298,12 @@ describe("Passkey Signal", () => {
 
     it("takes a ticket from the member who started, and not one of a sign-in", async () => {
       const [owner, other] = [await getMember(), await getMember()];
-      const prompt = await owner.fetch.startPasskey(null);
+      const prompt = await owner.fetch.getPasskeyPrompt();
       const answer = new SoftPasskey().create(prompt);
       await expect(other.fetch.addPasskey(prompt.ticket ?? "", answer)).rejects.toThrow(attemptEnded);
       await expect(owner.fetch.addPasskey(prompt.ticket ?? "", answer)).rejects.toThrow(attemptEnded);
       const signin = await startSignin();
-      const [adding, soft] = [await owner.fetch.startPasskey(null), new SoftPasskey()];
+      const [adding, soft] = [await owner.fetch.getPasskeyPrompt(), new SoftPasskey()];
       const crossed = soft.create(adding, { challenge: signin.options.challenge });
       await expect(owner.fetch.addPasskey(signin.ticket, crossed)).rejects.toThrow(attemptEnded);
       await expect(fetch.signinWithPasskey(adding.ticket ?? "", soft.get(signin))).rejects.toThrow(attemptEnded);
@@ -238,7 +312,7 @@ describe("Passkey Signal", () => {
     it("asks an older session for the password, and counts the wrong ones", async () => {
       const owner = await getMember();
       setSystemTime(dayjs().add(11, "minute").toDate());
-      const asked = await owner.fetch.startPasskey(null);
+      const asked = await owner.fetch.getPasskeyPrompt();
       expect([asked.asks, asked.ticket ?? null, asked.options ?? null]).toEqual(["password", null, null]);
       await expect(owner.fetch.startPasskey("wrong password")).rejects.toThrow("user.error.wrongPassword");
       const prompt = await owner.fetch.startPasskey(passkeySpec.memberPassword);
@@ -251,21 +325,21 @@ describe("Passkey Signal", () => {
 
     it("asks an older session without a password to sign in again", async () => {
       const { fetch: phoneFetch } = await userSpec.getUserAgentWithPhone(5);
-      expect((await phoneFetch.startPasskey(null)).ticket).toBeTruthy();
+      expect((await phoneFetch.getPasskeyPrompt()).ticket).toBeTruthy();
       setSystemTime(dayjs().add(11, "minute").toDate());
-      expect((await phoneFetch.startPasskey(null)).asks).toBe("signin");
+      expect((await phoneFetch.getPasskeyPrompt()).asks).toBe("signin");
     });
 
     it("takes a ticket from the session that started, not from an older one of the member or an administrator's", async () => {
       const owner = await getMember();
       setSystemTime(dayjs().add(11, "minute").toDate());
-      expect((await owner.fetch.startPasskey(null)).asks).toBe("password");
+      expect((await owner.fetch.getPasskeyPrompt()).asks).toBe("password");
       const { fetch: fresh } = await signinMember(owner.accountId);
-      const forOlder = await fresh.startPasskey(null);
+      const forOlder = await fresh.getPasskeyPrompt();
       await expect(owner.fetch.addPasskey(forOlder.ticket ?? "", new SoftPasskey().create(forOlder))).rejects.toThrow(
         attemptEnded,
       );
-      const [visiting, forVisit] = [await visitAs(owner.id), await fresh.startPasskey(null)];
+      const [visiting, forVisit] = [await visitAs(owner.id), await fresh.getPasskeyPrompt()];
       await expect(visiting.addPasskey(forVisit.ticket ?? "", new SoftPasskey().create(forVisit))).rejects.toThrow(
         notOwnSession,
       );
@@ -274,14 +348,14 @@ describe("Passkey Signal", () => {
     });
 
     it("refuses an administrator signed in as the member", async () => {
-      await expect((await visitAs(member.id)).startPasskey(null)).rejects.toThrow(notOwnSession);
+      await expect((await visitAs(member.id)).getPasskeyPrompt()).rejects.toThrow(notOwnSession);
     });
 
     it("refuses an account with no other way in", async () => {
       const owner = await getMember();
       const wayIn = spyOn(service().userService.userModel, "signupCandidateOf");
       wayIn.mockResolvedValue({ accountId: null, phone: null, ssoType: null });
-      await expect(owner.fetch.startPasskey(null)).rejects.toThrow("passkey.error.noOtherWayIn");
+      await expect(owner.fetch.getPasskeyPrompt()).rejects.toThrow("passkey.error.noOtherWayIn");
       wayIn.mockRestore();
     });
 
@@ -292,7 +366,7 @@ describe("Passkey Signal", () => {
       await owner.fetch.removePasskeyOfSelf(passkey.id, null);
       await expect(addPasskey(other, new SoftPasskey(soft.credentialId))).rejects.toThrow("passkey.error.alreadyAdded");
       for (let idx = 0; idx < 10; idx++) await addPasskey(owner);
-      await expect(owner.fetch.startPasskey(null)).rejects.toThrow("passkey.error.tooManyPasskeys");
+      await expect(owner.fetch.getPasskeyPrompt()).rejects.toThrow("passkey.error.tooManyPasskeys");
     });
   });
 
@@ -343,7 +417,7 @@ describe("Passkey Signal", () => {
       expect(seen.map(({ id }) => id)).toEqual([passkey.id]);
       expect((await adminAgent.fetch.passkey(passkey.id)).publicKey ?? null).toBeNull();
       await expect(adminAgent.fetch.updatePasskey(passkey.id, { name: "Mine now" })).rejects.toThrow();
-      await expect(adminAgent.fetch.startPasskey(null)).rejects.toThrow();
+      await expect(adminAgent.fetch.getPasskeyPrompt()).rejects.toThrow();
       await adminAgent.fetch.removePasskey(passkey.id);
       await expect(signinWith(soft)).rejects.toThrow(notAccepted);
       await until(() => kindsOf(passkey.id).includes("passkeyRemoved"));
@@ -452,6 +526,73 @@ describe("Passkey Signal", () => {
       }
     });
 
+    const moves = {
+      address: async (id: string, toAnotherPerson?: boolean) =>
+        await adminAgent.fetch.setAccountIdByAdmin(id, userSpec.testEmail(), toAnotherPerson),
+      "phone number": async (id: string, toAnotherPerson?: boolean) =>
+        await adminAgent.fetch.setPhoneByAdmin(id, newPhone(), toAnotherPerson),
+    };
+    const getHolder = async () => {
+      const holder = await getMember();
+      await adminAgent.fetch.setPhoneByAdmin(holder.id, newPhone());
+      const { soft } = await addPasskey(holder);
+      const { fetch: phone } = await signinWith(soft);
+      const device = { token: `token-${holder.id}`, provider: "fcm", platform: "web", deviceId: holder.id } as const;
+      await phone.addNotiDeviceTokenOfSelf({ ...device, updatedAt: dayjs() });
+      const { userService } = service();
+      return {
+        ...holder,
+        soft,
+        isSignedIn: async () =>
+          await Promise.all([holder.fetch, phone].map(async (each) => (await each.getSelf())?.id === holder.id)),
+        sessionNum: async () => (await userService.listSigninSessions(holder.id)).length,
+        pushNum: async () => (await userService.userModel.getNotiInfo(holder.id))?.deviceTokens.length ?? 0,
+      };
+    };
+    for (const [what, move] of Object.entries(moves)) {
+      it(`leaves the member signed in when only the ${what} changes`, async () => {
+        const holder = await getHolder();
+        const { mail, sent } = spyMail();
+        await move(holder.id);
+        await expect(signinWith(holder.soft)).rejects.toThrow(notAccepted);
+        expect(await holder.isSignedIn()).toEqual([true, true]);
+        expect([await holder.sessionNum(), await holder.pushNum()]).toEqual([2, 1]);
+        await until(() => sent().length === 1);
+        expect(sent()[0]?.text).toContain("You can add them again");
+        mail.mockRestore();
+      });
+
+      it(`signs the member out everywhere when a new ${what} gives the account to another person`, async () => {
+        const holder = await getHolder();
+        const { mail, sent } = spyMail();
+        await move(holder.id, true);
+        await expect(signinWith(holder.soft)).rejects.toThrow(notAccepted);
+        expect(await holder.isSignedIn()).toEqual([false, false]);
+        expect([await holder.sessionNum(), await holder.pushNum()]).toEqual([0, 0]);
+        await until(() => sent().length === 1);
+        expect(sent()[0]).toMatchObject({ to: holder.accountId, text: expect.not.stringContaining("add them again") });
+        mail.mockRestore();
+      });
+    }
+
+    it("takes the passkeys of an account given to another person with its first phone number too", async () => {
+      const former = await getMember();
+      const { soft } = await addPasskey(former);
+      await moves["phone number"](former.id, true);
+      await expect(signinWith(soft)).rejects.toThrow(notAccepted);
+      expect(await former.fetch.getSelf()).toBeNull();
+    });
+
+    it("signs nobody out when the move to another person is refused", async () => {
+      const [holder, other] = [await getHolder(), await getMember()];
+      await expect(adminAgent.fetch.setAccountIdByAdmin(holder.id, other.accountId, true)).rejects.toThrow(
+        "user.error.accountIdAlreadyExists",
+      );
+      expect(await holder.isSignedIn()).toEqual([true, true]);
+      expect(await holder.pushNum()).toBe(1);
+      await signinWith(holder.soft);
+    });
+
     it("tells the new holder of what the former one added since, at the address the reset has proven", async () => {
       const former = await getMember();
       const spare = userSpec.testEmail();
@@ -494,7 +635,7 @@ describe("Passkey Signal", () => {
     await expect(fetch.signinWithPasskey(waiting.ticket, soft.get(waiting))).rejects.toThrow(
       "passkey.error.passkeyOff",
     );
-    await expect(owner.fetch.startPasskey(null)).rejects.toThrow("passkey.error.passkeyOff");
+    await expect(owner.fetch.getPasskeyPrompt()).rejects.toThrow("passkey.error.passkeyOff");
     const [{ mail, sent }, list] = [spyMail(), spyOn(service(), "listOfUser")];
     await resetByCode(owner.accountId);
     expect(list).not.toHaveBeenCalled();

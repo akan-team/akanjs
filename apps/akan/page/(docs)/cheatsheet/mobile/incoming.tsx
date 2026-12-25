@@ -25,6 +25,7 @@ export default page()
     const bulletList = "my-4 list-disc space-y-2 pl-5";
 
     const platformColumns = [
+      { key: "ios", label: "iPhone" },
       { key: "android", label: "Android" },
       { key: "web", label: l.trans({ en: "Installed web app", ko: "설치한 웹 앱" }) },
     ];
@@ -35,7 +36,7 @@ export default page()
           {
             name: "text",
             desc: l.trans({ en: "Plain text.", ko: "일반 텍스트입니다." }),
-            marks: { android: true, web: true },
+            marks: { ios: true, android: true, web: true },
           },
           {
             name: "links",
@@ -43,7 +44,7 @@ export default page()
               en: "A web address, told apart from the words before it.",
               ko: "웹 주소이며, 앞에 붙은 글과 나눠 줍니다.",
             }),
-            marks: { android: true, web: true },
+            marks: { ios: true, android: true, web: true },
           },
           {
             name: "files",
@@ -51,7 +52,7 @@ export default page()
               en: "MIME types, up to `maxFiles` (10) at once.",
               ko: "MIME 타입입니다. 한 번에 `maxFiles`(10)개까지 받습니다.",
             }),
-            marks: { android: true },
+            marks: { ios: true, android: true },
           },
         ],
       },
@@ -102,13 +103,13 @@ export default page()
                 en: (
                   <span>
                     Name what your app takes in <code>native.incoming</code>, and it appears in the share sheet for it.
-                    What arrives is kept on the device, and the app opens on <code>page</code>.
+                    What arrives is kept on the device, and <code>page</code> shows it when the app opens.
                   </span>
                 ),
                 ko: (
                   <span>
                     앱이 받을 것을 <code>native.incoming</code>에 적으면 그 공유 목록에 앱이 나타납니다. 받은 항목은
-                    기기에 보관되고, 앱은 <code>page</code>에서 열립니다.
+                    기기에 보관되고, 앱이 열리면 <code>page</code>가 보여 줍니다.
                   </span>
                 ),
               })}
@@ -130,6 +131,44 @@ export default page()
               markLabel={l.trans({ en: "Supported", ko: "지원" })}
               emptyLabel={l.trans({ en: "Not available", ko: "없음" })}
             />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Android opens the app, an iPhone only saves.</strong> iOS lets no app open from the share
+                      sheet. It shows that the item is saved, and the page shows it the next time the app opens. With
+                      notifications allowed, one brings the person there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Android는 앱을 열고, iPhone은 저장만 합니다.</strong> iOS는 공유 목록에서 앱을 열지 못하게
+                      합니다. 저장했다고 알려 준 뒤, 다음에 앱을 열 때 페이지가 보여 줍니다. 알림을 허용했다면 알림을
+                      눌러 바로 갈 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>An iPhone build needs an App Group.</strong> Add <code>group.&lt;bundle id&gt;</code> (or{" "}
+                      <code>native.appGroup</code>) to the App IDs of the app and of{" "}
+                      <code>&lt;bundle id&gt;.share</code>, with a profile for each.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iPhone 빌드에는 App Group이 필요합니다.</strong> 앱과 <code>&lt;bundle id&gt;.share</code>{" "}
+                      App ID에 <code>group.&lt;bundle id&gt;</code>(또는 <code>native.appGroup</code>)를 추가하고 각각
+                      프로파일을 만듭니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
             <div>
               {l.trans({
                 en: "A web app declares the same page in its manifest. Chrome and Edge offer it once the app is installed:",

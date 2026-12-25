@@ -30,13 +30,21 @@ export function incomingConfigProblems(incoming: IncomingConfig | undefined): st
   return problems;
 }
 
+/** What the native side of either phone checks a share against. */
+export const shareRules = (share: IncomingShareConfig) => ({
+  text: share.text === true,
+  links: share.links === true,
+  files: share.files ?? [],
+  maxFiles: share.maxFiles ?? DEFAULT_MAX_FILES,
+});
+
 /** The share sheet entries of the Android activity, and the rules the incoming plugin checks a share against. */
 export function androidIncoming(share: IncomingShareConfig | undefined): { activity: string[]; application: string[] } {
   if (!share) return { activity: [], application: [] };
   const files = (share.files ?? []).flatMap((type) =>
     type === "text/csv" ? [type, "text/comma-separated-values"] : [type],
   );
-  const maxFiles = share.maxFiles ?? DEFAULT_MAX_FILES;
+  const rules = shareRules(share);
   const one = [...new Set([...(share.text || share.links ? ["text/plain"] : []), ...files])];
   const filter = (action: string, types: string[]) =>
     [
@@ -46,9 +54,8 @@ export function androidIncoming(share: IncomingShareConfig | undefined): { activ
       ...types.map((type) => `    <data android:mimeType="${escapeXml(type)}" />`),
       "</intent-filter>",
     ].join("\n            ");
-  const rules = { text: share.text === true, links: share.links === true, files: share.files ?? [], maxFiles };
   return {
-    activity: [filter("SEND", one), ...(files.length && maxFiles > 1 ? [filter("SEND_MULTIPLE", files)] : [])],
+    activity: [filter("SEND", one), ...(files.length && rules.maxFiles > 1 ? [filter("SEND_MULTIPLE", files)] : [])],
     application: [
       `<meta-data android:name="com.akanjs.incoming.share" android:value="${escapeXml(JSON.stringify(rules))}" />`,
     ],

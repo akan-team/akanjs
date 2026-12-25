@@ -433,10 +433,10 @@ describe("NativeConfig.build", () => {
   });
 
   test("what other apps may send reaches the runtime with its plugin; the page it opens stays with the web app", () => {
-    const build = (incoming?: AkanNativeTarget["incoming"]) =>
+    const build = (incoming?: AkanNativeTarget["incoming"], appGroup?: string) =>
       NativeConfig.build({
         appPath: "/repo/apps/portal",
-        target: { ...adminTarget, ...(incoming ? { incoming } : {}) },
+        target: { ...adminTarget, ...(incoming ? { incoming } : {}), ...(appGroup ? { appGroup } : {}) },
         webDir: "/web",
         contributions: [],
         locales: ["en"],
@@ -446,6 +446,8 @@ describe("NativeConfig.build", () => {
     const config = build({ page: "/incoming", share });
     expect(config.incoming).toEqual({ share });
     expect(config.plugins).toContain("incoming");
+    expect(config.appGroup).toBeUndefined();
+    expect(build(undefined, "group.com.example").appGroup).toBe("group.com.example");
     expect(build().incoming).toBeUndefined();
     expect(build().plugins).not.toContain("incoming");
   });

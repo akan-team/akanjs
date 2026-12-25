@@ -24,14 +24,16 @@ Your other ways of signing in still work. If you did not remove it, sign in and 
     };
   }
 
-  static removedByMove(names: string[], host: string): PasskeyMailText {
+  static removedByMove(names: string[], host: string, toAnotherPerson: boolean): PasskeyMailText {
+    const addAgain = "You can add them again in your account settings. ";
+    const addAgainKo = "계정 설정에서 다시 추가할 수 있습니다. ";
     return {
       subject: `[${host}] Your passkeys were removed`,
       text: `An administrator changed the email address or phone number of your ${host} account, so these passkeys no longer sign in. 관리자가 ${host} 계정의 이메일이나 전화번호를 바꿔서 아래 패스키로는 더 이상 로그인할 수 없습니다.
 
 ${PasskeyMail.#listOf(names)}
 
-You can add them again in your account settings. If you did not ask for the change, contact support. 계정 설정에서 다시 추가할 수 있습니다. 요청한 적이 없다면 고객센터에 문의해주세요.
+${toAnotherPerson ? "" : addAgain}If you did not ask for the change, contact support. ${toAnotherPerson ? "" : addAgainKo}요청한 적이 없다면 고객센터에 문의해주세요.
 `,
     };
   }

@@ -52,6 +52,8 @@ export const panicFile = (appId: string, pid = process.pid) => join(endsDir(appI
 const BOOT_SLACK_S = 60;
 const FRAMES = 30;
 const REPORT_LIMIT = 32 * 1024 * 1024;
+//? A home folder on an HFS+ volume keeps whole seconds: a report there looks up to a second older than it is.
+const REPORT_SLACK_MS = 1_000;
 
 function alive(pid: number): boolean {
   try {
@@ -171,7 +173,7 @@ export function createEnds(options: EndsOptions): DesktopEnds {
       if (!name.endsWith(".ips")) continue;
       try {
         const { mtimeMs, size } = statSync(join(reports, name));
-        if (mtimeMs < run.startedAt || size > REPORT_LIMIT) continue;
+        if (mtimeMs < run.startedAt - REPORT_SLACK_MS || size > REPORT_LIMIT) continue;
         const told = readCrashReport(readFileSync(join(reports, name), "utf8"), app.id, run.pid);
         if (told) return { told, at: Math.round(mtimeMs) };
       } catch {
