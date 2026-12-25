@@ -101,7 +101,7 @@ One more decides whose forwarded headers name the caller. Unset or *, that is X-
 
 - AKAN_TRACE_ADOPT (trusted-proxies, default unset): trusted-proxies takes an incoming traceparent or x-request-id as the request's id, from a peer AKAN_TRUSTED_PROXIES names by address, CIDR or private; unset, it is only a link. That proxy must overwrite or strip both headers.
 
-- HTTP_PROXY / HTTPS_PROXY (URL, default unset): Sends the server's own fetches, a remote image's included, by name through this proxy, which then has to refuse private addresses.
+- HTTP_PROXY / HTTPS_PROXY (URL, default unset): Sends the server's own fetches, remote images too, by name through this proxy, which has to refuse private addresses.
 
 Database Variables
 
