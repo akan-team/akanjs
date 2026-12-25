@@ -9,4 +9,8 @@ describe("UnicodeRange.of", () => {
   test("writes a code point outside the basic plane", () => {
     expect(UnicodeRange.of([0x1f600, 0x1f601])).toBe("U+1F600-1F601");
   });
+
+  test("covers what lies between code points no further apart than the gap", () => {
+    expect(UnicodeRange.of([0x4e00, 0x4e05, 0x4e10, 0xf900], 16)).toBe("U+4E00-4E10,U+F900");
+  });
 });

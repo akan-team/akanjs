@@ -20,6 +20,7 @@ import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import { createLifecycle } from "../../../packages/desktop/src/lifecycle.ts";
 import type { DesktopServerStatus, NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import { createServerStatus } from "../../../packages/desktop/src/server.ts";
+import { packTar } from "../../../packages/desktop/src/tar.ts";
 import { createDesktopUpdates, type DesktopUpdatesOptions, MAX_STRIKES, type UpdatesConfig } from "../src/desktop.ts";
 
 const APP_ID = "dev.test.updates";
@@ -708,6 +709,10 @@ interface ReleaseOptions {
   revokeKeys?: string[];
   resetSequence?: boolean;
   expiresAt?: unknown;
+  /** Names of files the release's page has. */
+  pageFiles?: string[];
+  /** The tar ends inside its last file. */
+  damaged?: boolean;
   /** An envelope other than the one `signer` seals. */
   envelope?: (manifest: Uint8Array) => { manifest: string; keyId: string; signature: string };
 }
@@ -781,6 +786,8 @@ function releaseFiles(
     resetSequence,
     expiresAt,
     envelope,
+    pageFiles = [],
+    damaged,
   }: ReleaseOptions,
   privateKey: KeyObject,
 ): Record<string, Blob> {
@@ -788,10 +795,12 @@ function releaseFiles(
   const name = mac ? "Sample.app" : "Sample";
   if (mac) writeMacApp(join(built, name));
   else writeApp(join(built, name), "new", { server: carries });
-  const tarPath = join(root, "release.tar");
-  const packed = Bun.spawnSync([process.platform === "win32" ? "tar.exe" : "tar", "-cf", tarPath, "-C", built, name]);
-  if (packed.exitCode !== 0) throw new Error(packed.stderr.toString());
-  const tar = readFileSync(tarPath);
+  for (const file of pageFiles) {
+    mkdirSync(join(built, name, "resources", "app"), { recursive: true });
+    writeFileSync(join(built, name, "resources", "app", file), file);
+  }
+  const whole = packTar(join(built, name), name, mac ? "macos" : "linux");
+  const tar = damaged ? whole.subarray(0, 512 * 2 + 10) : whole;
   const gz = Bun.gzipSync(tar);
   const hash = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
   const v2 = !!(signer || envelope);
@@ -860,6 +869,38 @@ describe("desktop updates: download and apply", () => {
       expect(markerOf(`${app}.previous`)).toBe("installed");
       expect(readdirSync(install).sort()).toEqual(["Renamed App", "Renamed App.previous"]);
       expect(state().trial).toMatchObject({ bundle: "2000-abcdef12", build: 1999 });
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a release's files keep their names in another alphabet", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));
+    roots.push(root);
+    const pageFiles = ["안내.txt", "é.txt", "ü.txt".normalize("NFD"), "Привет.txt", `${"가나다".repeat(20)}.txt`];
+    const release = serveRelease(root, { pageFiles });
+    try {
+      const { call, state } = await harness({ url: release.url, publicKey: release.publicKey });
+      expect(await call("download")).toMatchObject({ ok: true });
+      const { staged } = state().pending as { staged: string };
+      const page = join(staged, "resources", "app");
+      expect(readdirSync(page).sort()).toEqual([...pageFiles].sort());
+      for (const file of pageFiles) expect(readFileSync(join(page, file), "utf8")).toBe(file);
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a release that cannot be unpacked is said to be, and leaves the app alone", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));
+    roots.push(root);
+    const release = serveRelease(root, { damaged: true });
+    try {
+      const { call, state, app } = await harness({ url: release.url, publicKey: release.publicKey });
+      const refused = await call("download");
+      expect(refused.error?.message).toContain("the release could not be unpacked: it is cut short");
+      expect(state().pending).toBeUndefined();
+      expect(markerOf(app)).toBe("installed");
     } finally {
       release.stop();
     }

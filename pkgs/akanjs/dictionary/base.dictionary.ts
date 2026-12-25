@@ -60,6 +60,10 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     ],
     immutableField: ["{field} cannot be changed after creation.", "{field}은(는) 생성 후에는 바꿀 수 없습니다."],
     changedMeanwhile: [
+      "{field} was changed meanwhile. Look at it again and try once more.",
+      "그 사이 {field}이(가) 바뀌었습니다. 다시 확인한 뒤 한 번 더 시도해주세요.",
+    ],
+    changedWhileEditing: [
       "Someone else changed {field} while you were editing. Save again to replace it.",
       "편집하는 동안 다른 사람이 {field}을(를) 바꿨습니다. 다시 저장하면 덮어씁니다.",
     ],
@@ -68,6 +72,7 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     tooManyItems: ["{name} takes at most {max} items.", "{name}에는 최대 {max}개까지 보낼 수 있습니다."],
     invalidField: ["{field} has an invalid value.", "{field} 값이 올바르지 않습니다."],
     duplicate: ["{field} is already in use.", "{field} 값이 이미 사용 중입니다."],
+    tooLong: ["{field} is too long.", "{field} 값이 너무 깁니다."],
     documentNotFound: ["The requested item does not exist.", "요청한 항목을 찾을 수 없습니다."],
     relationNotFound: [
       "The {model} that {field} refers to no longer exists.",

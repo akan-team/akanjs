@@ -177,6 +177,10 @@ describe("JsonSchemaBuilder", () => {
       nickname: { type: "string" },
       email: { type: "string" },
       tags: { type: "array", items: { type: "string" } },
+      role: { type: "string", description: "Values today: admin, user." },
+    });
+    expect(schema.model(limited, { readable: "http" }).properties).toMatchObject({
+      role: { type: "string", enum: ["admin", "user"] },
     });
     expect(schema.model(limited, { readable: true, constraints: true }).properties).toMatchObject({
       rating: { type: "integer", minimum: 1, maximum: 5 },

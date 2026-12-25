@@ -20,19 +20,18 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
   a rule a service shares is a `static` over plain values the method calls. Collection helpers are `static` on `X`; a non-obvious field gets a short
   trailing comment. `Date` fields are prototype accessors that a spread drops — copy with `new cnst.X().set(user)`
   (`fieldRule`).
-- **`<model>.document.ts`** — `XFilter extends from(...)` → `X extends by(...)` → `XModel extends into(...)`,
-  `sort: {}` always present. Chain methods validate → mutate → `return this`, never `save()` (the caller saves, so
-  `org.removeUser(id).removeInvite(id).save()` composes), with a one-line transition comment above each. Atomic
-  counters live on the Model class with the updater callback, returning `!!modifiedCount`; indexes and derived
-  totals go in `static override _onSchema`. **Removal is soft** and reads see live rows unless
-  `{ withRemoved: true }`; the one hard delete is `purge<Filter>` / `purgeMany`, for data past retention.
-  `updateById` / `removeById` fire no hooks — a cascading or `_postRemove` model removes through
+- **`<model>.document.ts`** — `XFilter extends from(...)` → `X extends by(...)` → `XModel extends into(...)`, `sort: {}`
+  always present. Chain methods validate → mutate → `return this`, never `save()` (the caller saves, so chains compose),
+  under a one-line transition comment. Atomic counters live on the Model class with the updater callback, returning
+  `!!modifiedCount`; indexes and derived totals go in `static override _onSchema`. **Removal is soft** and reads see
+  live rows unless `{ withRemoved: true }`; the one hard delete is `purge<Filter>` / `purgeMany`, for data past
+  retention. `updateById` / `removeById` fire no hooks — a cascading or `_postRemove` model removes through
   `remove<Model>(id)`, and `pickAndWrite` writes through the save hooks (`queryRule`).
-- **`<model>.service.ts`** — a few lines: load → chain → `return await ….save()` (keep the `return await`). Side
-  effects go in `override async _preUpdate` / `_postCreate`; fire-and-forget is `void`-ed. Load every referenced
-  document, then save, then notify; writes that must land together go in `this.transaction(async () => …)` and
-  their notification in `this.afterCommit(…)` (`queryRule`); a list of new rows is one `create<Model>Many(rows)`. Return `null` / `false` for not allowed or not found;
-  the signal decides whether that is an error.
+- **`<model>.service.ts`** — short: load → chain → `return await ….save()` (keep the `return await`); a checked status,
+  count or list saves with `{ refuseOverwrite: true }`. Side effects go in `override async _preUpdate` / `_postCreate`;
+  fire-and-forget is `void`-ed. Load every referenced document, save, then notify; writes that must land together go in
+  `this.transaction(async () => …)` and their notification in `this.afterCommit(…)` (`queryRule`); many new rows are one
+  `create<Model>Many(rows)`. Return `null` / `false` for not allowed or not found; the signal decides if it is an error.
 - **`<model>.signal.ts`** — `XInternal` → `XSlice` → `XEndpoint`, all three even when empty; `exec` is a one-liner
   calling the service.
 - **`<model>.store.ts`** — custom actions only for a toast, an optimistic update, or a multi-field write:
