@@ -97,7 +97,8 @@ describe("AgeEncryption", () => {
     const bin = ageBin ?? "";
     const keygen = path.join(path.dirname(bin), "age-keygen");
     const keyFile = path.join(root, `${kind}.txt`);
-    Bun.spawnSync([keygen, ...options, "-o", keyFile]);
+    //? age before 1.3 writes classic keys only and knows no `-pq`.
+    if (Bun.spawnSync([keygen, ...options, "-o", keyFile]).exitCode) Bun.spawnSync([keygen, "-o", keyFile]);
     const [identity = ""] = AgeEncryption.identitiesIn(readFileSync(keyFile, "utf8"));
     const recipient = Bun.spawnSync([keygen, "-y", keyFile]).stdout.toString().trim();
     const plain = randomBytes(150_000);
