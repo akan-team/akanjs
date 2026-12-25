@@ -22,6 +22,8 @@ export type HmrMessage =
       ssrEpoch?: number;
       dictionaryStamp?: string;
       hmrRuntime?: string;
+      /** When the process answering started: another one may answer what the page asks otherwise. */
+      startedAt?: number;
       /** The phases failing now, each sent right after: a tab drops an error it holds for any other. */
       failingPhases?: string[];
     }

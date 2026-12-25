@@ -34,7 +34,7 @@ export interface HmrHost {
   __AKAN_SSR_EARLY_UPDATES__?: HmrMessageOf<"ssr-update">[] | null;
   __AKAN_DEV_RELOAD__?: () => unknown;
   __AKAN_RSC_CLEAR_CACHE__?: () => void;
-  __AKAN_RSC_REFRESH__?: (input: { buildId: number }) => unknown;
+  __AKAN_RSC_REFRESH__?: (input?: { buildId: number }) => unknown;
   __AKAN_REACT_REFRESH_READY__?: boolean;
   __AKAN_REACT_REFRESH_RUNTIME__?: HmrRefreshRuntime;
   $RefreshReg$?: (type: unknown, id: string) => void;

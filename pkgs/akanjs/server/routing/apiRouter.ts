@@ -192,6 +192,7 @@ export class ApiRouter {
               ssrGeneration: hmrState.state.ssrGeneration,
               ssrEpoch: hmrState.state.ssrEpoch,
               dictionaryStamp: hmrState.state.dictionaryStamp,
+              startedAt: performance.timeOrigin,
               hmrRuntime: hmrState.hmrRuntime,
               ...(hmrState.errors ? { failingPhases: errors.map((status) => status.phase) } : {}),
             }),

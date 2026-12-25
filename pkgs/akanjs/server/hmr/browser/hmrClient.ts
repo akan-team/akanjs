@@ -37,6 +37,8 @@ export class HmrClient {
   #socket: WebSocket | null = null;
   #lastBuildId: number | null = null;
   #lastDictionaryStamp: string | null = null;
+  #lastStartedAt: number | null = null;
+  #renderErrors = 0;
   #rscRefreshSeq = 0;
   #rscRefreshedSeq = 0;
 
@@ -149,6 +151,7 @@ export class HmrClient {
   //? Told to every tab: the failure of another page says nothing about the one this tab shows.
   #onRenderError(msg: HmrMessageOf<"error">) {
     if (msg.path !== undefined && msg.path !== location.pathname) return;
+    this.#renderErrors += 1;
     console.error("[akan-hmr]", msg.message);
     this.#overlay.showBuildError({ phase: "build", generation: 0, message: msg.message, files: 0 });
   }
@@ -170,8 +173,9 @@ export class HmrClient {
       if (csrGenerationMoved(msg.csrGeneration)) this.#reloadForUpdate("missed a CSR update while disconnected");
       return;
     }
+    const isRestarted = this.#isAnotherServer(msg.startedAt);
     if (this.#systemPage) {
-      if (this.#lastBuildId !== null && msg.buildId !== this.#lastBuildId) location.reload();
+      if (isRestarted || (this.#lastBuildId !== null && msg.buildId !== this.#lastBuildId)) location.reload();
       this.#lastBuildId = msg.buildId;
       return;
     }
@@ -180,7 +184,14 @@ export class HmrClient {
       this.#reloadForUpdate(stale);
       return;
     }
-    this.#onSsrHello(msg);
+    this.#onSsrHello(msg, isRestarted);
+  }
+
+  #isAnotherServer(startedAt: number | undefined) {
+    if (typeof startedAt !== "number") return false;
+    const isAnother = this.#lastStartedAt !== null && this.#lastStartedAt !== startedAt;
+    this.#lastStartedAt = startedAt;
+    return isAnother;
   }
 
   #staleSsrRegistryReason(msg: HmrMessageOf<"hello">) {
@@ -193,7 +204,11 @@ export class HmrClient {
     return null;
   }
 
-  #onSsrHello(msg: HmrMessageOf<"hello">) {
+  #onSsrHello(msg: HmrMessageOf<"hello">, isRestarted: boolean) {
+    if (isRestarted && this.#refresh.isPageGone) {
+      this.#reloadBlankPage();
+      return;
+    }
     if (typeof msg.ssrGeneration === "number") hmrHost().__AKAN_SSR_HELLO_GENERATION__ = msg.ssrGeneration;
     const sameRegistry = holdsSsrRegistry(msg.ssrEpoch);
     if (sameRegistry) catchUpSsrRegistry(msg.ssrGeneration);
@@ -205,12 +220,30 @@ export class HmrClient {
     if (typeof msg.dictionaryStamp === "string") this.#lastDictionaryStamp = msg.dictionaryStamp;
     if (this.#lastBuildId === null || (msg.buildId === this.#lastBuildId && !dictionaryMoved)) {
       this.#lastBuildId = msg.buildId;
+      if (isRestarted) void this.#askServerAgain();
       return;
     }
     // A restarted backend dropped whatever was sent meanwhile: the patches just caught up, then the refresh. Only
     // onto the registry this tab holds: a new dev session or a config restart builds another from generation 1.
     if (sameRegistry) this.#refreshRsc({ buildId: msg.buildId });
     else location.reload();
+  }
+
+  //? A save of server code alone changes nothing the build made, only what the server answers. Without a build id, as the
+  //? app's own `router.refresh()` asks: an answer that fails leaves the page, and what was typed into it, as it is. A CSR
+  //? page gives its place to the failure instead, so none is asked there.
+  async #askServerAgain() {
+    const overlayToken = this.#overlay.begin("Refreshing page...");
+    const errorsBefore = this.#renderErrors;
+    try {
+      await hmrHost().__akan?.whenSettled?.();
+      await hmrHost().__AKAN_RSC_REFRESH__?.();
+      if (this.#renderErrors === errorsBefore) this.#overlay.clearRenderError();
+    } catch (error) {
+      console.warn("[akan-hmr] the page keeps the answers it had before the server restarted", error);
+    } finally {
+      this.#overlay.end(overlayToken);
+    }
   }
 
   #reloadBlankPage() {

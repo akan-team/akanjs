@@ -744,6 +744,59 @@ describe.skipIf(!CsrE2eHarness.enabled)("SSR dev registry (minimal)", () => {
     await reopenUntil(async () => await fetchHas("benchPing"));
   }, 300_000);
 
+  test("a service save shows in the open page, which keeps its state and what was typed", async () => {
+    const asking = (source: string) =>
+      source.replace(
+        "  benchPing: query(",
+        '  e2eAnswer: query(String, { guards: [Public], mcp: false }).exec(function () {\n    return this.minimalService.e2eAnswer?.() ?? "answer-0";\n  }),\n  benchPing: query(',
+      );
+    const answering = (source: string) =>
+      `${source.trimEnd().slice(0, -1)}\n  e2eAnswer() {\n    return "answer-1";\n  }\n}\n`;
+    const showing = (source: string) =>
+      `import { fetch } from "@apps/minimal/client";\n${source}`
+        .replace(".render(() => (", ".render(async () => (")
+        .replace(
+          "<main>",
+          '<main>\n      <output data-e2e="answer">{await fetch.e2eAnswer()}</output>\n      <input data-e2e="typed" />',
+        );
+    const answers = async (text: string) => await textIs('[data-e2e="answer"]', text, 60_000);
+    const kept = async () =>
+      await ssr.evaluate(() => [
+        document.querySelector('[data-e2e="count"]')?.textContent,
+        document.querySelector<HTMLInputElement>('[data-e2e="typed"]')?.value,
+      ]);
+    //? A tab opened while the registry is rebuilt reloads onto the new one by itself, once it hears the server's hello.
+    const settledOnAnswer = async () => {
+      try {
+        await answers("answer-0");
+        await ssr.waitFor(
+          () =>
+            typeof (window as unknown as { __AKAN_SSR_HELLO_GENERATION__?: number }).__AKAN_SSR_HELLO_GENERATION__ ===
+            "number",
+        );
+        return !(await ssr.reloaded());
+      } catch {
+        return false;
+      }
+    };
+    await ssr.editSource(signalFile, asking, async () => {
+      await ssr.editSource(pageFile, showing, async () => {
+        await reopenUntil(settledOnAnswer);
+        await ssr.evaluate(() => {
+          document.querySelector<HTMLButtonElement>('[data-e2e="bump"]')?.click();
+          const typed = document.querySelector<HTMLInputElement>('[data-e2e="typed"]');
+          if (typed) typed.value = "half typed";
+        });
+        await textIs('[data-e2e="count"]', "1");
+        await ssr.editSource(serviceFile, answering, async () => await answers("answer-1"));
+        await answers("answer-0");
+        expect(await kept()).toEqual(["1", "half typed"]);
+        expect(await ssr.reloaded()).toBe(false);
+      });
+    });
+    await reopenUntil(async () => await fetchHas("benchPing"));
+  }, 480_000);
+
   test("a component that throws empties the open page, and the save that mends it brings it back", async () => {
     await open();
     await ssr.editSource(
