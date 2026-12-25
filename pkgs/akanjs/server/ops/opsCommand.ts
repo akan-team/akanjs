@@ -13,6 +13,7 @@ import { RestoreLeftovers } from "./restoreLeftovers";
 import { SnapshotKey } from "./snapshotKey";
 import { SnapshotOrigin } from "./snapshotOrigin";
 import { SnapshotRestore } from "./snapshotRestore";
+import { SnapshotRoom } from "./snapshotRoom";
 import type { SnapshotSources } from "./snapshotTypes";
 import { SqliteFiles } from "./sqliteFiles";
 import { SqliteSnapshot } from "./sqliteSnapshot";
@@ -72,12 +73,16 @@ export class OpsCommand {
     SqliteSnapshot.assertSqliteMode();
     const sources = OpsCommand.#sources(values.db, values["solid-db"]);
     const encryptor = await OpsCommand.#encryptor("snapshot", values["allow-plaintext"]);
+    const out = path.resolve(values.out ?? SqliteFiles.snapshotDir(sources));
+    const copied = { main: sources.main, solid: values["include-solid"] ? sources.solid : null };
     const capture = await SqliteSnapshot.capture({
       id: values.id ?? `snap-${new Date().toISOString().replace(/[:.]/g, "-")}`,
-      dir: path.resolve(values.out ?? SqliteFiles.snapshotDir(sources)),
+      dir: out,
       sources,
       includeSolid: values["include-solid"],
       encryptor,
+    }).catch(async (error: unknown) => {
+      throw await SnapshotRoom.told(error, out, copied);
     });
     const { dir, manifest } = capture;
     //? The database is whole by now, so a list that cannot be made is no lost snapshot.

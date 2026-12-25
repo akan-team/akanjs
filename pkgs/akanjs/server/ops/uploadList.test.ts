@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, rmSync, type Stats, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { Transform } from "node:stream";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { AgeEncryption } from "./ageEncryption";
 import { BackupScene } from "./backupScene.fixture";
 import { opsOutput } from "./opsOutput.fixture";
 import type { SnapshotManifest, SnapshotUploads } from "./snapshotTypes";
+import { UploadIndex } from "./uploadIndex";
 import { type ListedUpload, UploadList } from "./uploadList";
 
 const sha256 = (value: string | Uint8Array) => new Bun.CryptoHasher("sha256").update(value).digest("hex");
@@ -56,6 +58,19 @@ describe("the uploads of a snapshot", () => {
     rmSync(path.join(scene.root, "local"), { recursive: true });
     const { uploads, dir } = await snapshot("s2", "--uploads");
     expect([uploads, readdirSync(dir).sort()]).toEqual([null, ["manifest.json", "shop-main.db.gz"]]);
+  });
+
+  test("leave no half list beside the database when the disk fills up", async () => {
+    const { dir } = await snapshot("s1");
+    const transform = () =>
+      new Transform({
+        transform: (chunk, _encoding, callback) => callback(null, chunk),
+        flush: (callback) => callback(Object.assign(new Error("no space left on device"), { code: "ENOSPC" })),
+      });
+    const encryptor = { encryption: { format: "age" as const, recipients: [] }, extension: ".age", transform };
+    const written = UploadIndex.write({ id: "s1", dir, main: scene.main, folders: scene.uploads, encryptor });
+    expect(await written.catch((error: Error) => error.message)).toBe("no space left on device");
+    expect(readdirSync(dir).sort()).toEqual(["manifest.json", "shop-main.db.gz"]);
   });
 
   test("are named by nobody who has no key, as a file's name may say who it is about", async () => {
