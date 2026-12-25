@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { interpolateTranslation } from "../common/interpolateTranslation";
-import { isRecord } from "../common/isRecord";
 import { pathGetLoose } from "../common/objectPath";
 
 const messageCalls: unknown[] = [];
@@ -29,7 +28,6 @@ beforeAll(() => {
         return (acc as Record<string, unknown>)[key] ?? fallback;
       }, obj),
     interpolateTranslation,
-    isRecord,
     pathGetLoose,
   }));
 });

@@ -1,6 +1,7 @@
 "use client";
 import { isThenable } from "akanjs/common";
 import { useEffect, useMemo, useState } from "react";
+import { errorMessageOf } from "../common/errorMessageOf";
 
 export const useFetch = <Return>(
   fnOrPromise: Promise<Return> | Return,
@@ -23,8 +24,7 @@ export const useFetch = <Return>(
         if (!cancelled) setSettled({ source: fnOrPromise, value: ret });
       } catch (err) {
         if (cancelled) return;
-        const content = `Error: ${typeof err === "string" ? err : (err as Error).message}`;
-        onError?.(content);
+        onError?.(`Error: ${errorMessageOf(err)}`);
       }
     })();
     return () => {
