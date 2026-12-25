@@ -2,16 +2,33 @@ import { adapt } from "../adapt";
 import {
   type LlmAccepts,
   type LlmAdaptor,
-  llmCallSignal,
   type LlmLimits,
   type LlmOption,
   llmProviderOf,
   type LlmTurnAnswer,
   type LlmTurnRequest,
 } from "./llm.adaptor";
+import { LlmCall } from "./llmCall";
 import { LlmOverflow } from "./llmOverflow";
 import { LlmSpend } from "./llmSpend";
 import { type OpenaiAnswer, OpenaiDialect } from "./openaiDialect";
+import { OpenaiKept, type OpenaiMend } from "./openaiKept";
+
+export type OpenaiRequestBody = ReturnType<typeof OpenaiDialect.requestBody>;
+
+/** A body as `body` hands it on; the host judges it. */
+export interface OpenaiSentBody {
+  messages: readonly { role: string }[];
+  [field: string]: unknown;
+}
+
+export interface OpenaiLlmOption extends LlmOption {
+  /**
+   * Has the last word on each body, after a retry chose its form: a `reasoning_effort`, `thinking: { type:
+   * "disabled" }` for DeepSeek, a field one gateway asks for.
+   */
+  body?: (body: OpenaiRequestBody, request: LlmTurnRequest) => OpenaiSentBody;
+}
 
 /**
  * The default `LlmAdaptorRole` fill, for every host serving the chat-completions wire. `model` has no default: one
@@ -19,11 +36,14 @@ import { type OpenaiAnswer, OpenaiDialect } from "./openaiDialect";
  */
 export class OpenaiLlm
   extends adapt("akanOpenaiLlm" as const, ({ use }) => ({
-    llmOption: use<LlmOption>(),
+    llmOption: use<OpenaiLlmOption>(),
   }))
   implements LlmAdaptor
 {
   static readonly defaultHost = "https://api.openai.com/v1";
+
+  //? What a refusal taught of each model: DeepSeek R1 takes no reasoning back, its successors miss any that is gone.
+  readonly #learned = new Map<string, OpenaiMend>();
 
   get #host() {
     return this.llmOption.host ?? OpenaiLlm.defaultHost;
@@ -61,21 +81,15 @@ export class OpenaiLlm
       return null;
     }
     try {
-      const { accepts } = this;
-      if (!onDelta) {
-        const answer = await this.#api<OpenaiAnswer>(
-          "/chat/completions",
-          OpenaiDialect.requestBody(model, request, { accepts }),
-          signal,
-        );
-        return { ...OpenaiDialect.turnAnswer(answer), model };
+      const { response, stream, call } = await this.#send(model, request, !!onDelta, signal);
+      try {
+        const answer = onDelta
+          ? await OpenaiDialect.consumeStream(call.heard(stream), onDelta, this.#host, request.tools)
+          : OpenaiDialect.turnAnswer((await response.json()) as OpenaiAnswer, this.#host);
+        return { ...answer, model };
+      } finally {
+        call.end();
       }
-      const body = await this.#apiStream(
-        "/chat/completions",
-        OpenaiDialect.requestBody(model, request, { accepts, stream: true }),
-        signal,
-      );
-      return { ...(await OpenaiDialect.consumeStream(body, onDelta, this.#host, request.tools)), model };
     } catch (error) {
       // Rethrown, not `null`: the user needs the provider's refusal, and `null` reads as "no model is configured".
       if (!signal?.aborted) LlmOverflow.failed(this.logger, "LLM", error);
@@ -83,29 +97,53 @@ export class OpenaiLlm
     }
   }
 
-  async #api<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
-    const response = await fetch(`${this.#host}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${this.llmOption.apiKey}` },
-      body: JSON.stringify(body),
-      signal: llmCallSignal(signal),
-    });
-    if (!response.ok) throw await OpenaiLlm.refusal(this.#host, response);
-    return (await response.json()) as T;
-  }
-
-  async #apiStream(path: string, body: object, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    const response = await fetch(`${this.#host}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${this.llmOption.apiKey}` },
-      body: JSON.stringify(body),
-      signal: llmCallSignal(signal),
-    });
-    if (!response.ok || !response.body) throw await OpenaiLlm.refusal(this.#host, response);
-    return response.body;
+  //? A host that asks for reasoning this history does not hold (stored before it was kept, stopped halfway, another
+  //? model's), or that refuses the one it holds, would refuse the conversation for good, so it is asked once more in a
+  //? form its documentation allows.
+  async #send(model: string, request: LlmTurnRequest, streamed: boolean, signal?: AbortSignal) {
+    const { accepts } = this;
+    const { apiKey, body, timeoutMs } = this.llmOption;
+    const learned = this.#learned.get(model);
+    let mend: OpenaiMend | undefined = learned === "bare" ? learned : undefined;
+    for (;;) {
+      const built = OpenaiDialect.requestBody(model, request, { accepts, stream: streamed, host: this.#host, mend });
+      if (!mend && learned === "unthought" && OpenaiKept.lacks(built)) {
+        mend = learned;
+        continue;
+      }
+      const { response, call } = await LlmCall.post({
+        url: `${this.#host}/chat/completions`,
+        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify(body ? body(built, request) : built),
+        streamed,
+        signal,
+        until: request.until,
+        timeoutMs,
+        provider: llmProviderOf(this.#host),
+        logger: this.logger,
+      });
+      if (response.ok && response.body) {
+        if (mend && mend !== "signed") this.#learned.set(model, mend);
+        return { response, stream: response.body, call };
+      }
+      const reason = await OpenaiDialect.reasonOf(response);
+      call.end();
+      const retry: OpenaiMend | null = mend || response.status !== 400 ? null : OpenaiKept.mendOf(reason);
+      if (!retry)
+        throw LlmOverflow.refusal(this.#host, response.status, reason, LlmCall.retryAfterOf(response.headers));
+      this.logger.warn(
+        `${llmProviderOf(this.#host)} refused this conversation for its reasoning (${reason}); asking once more, ${OpenaiKept.mends[retry]}`,
+      );
+      mend = retry;
+    }
   }
 
   static async refusal(host: string, response: Response): Promise<Error> {
-    return LlmOverflow.refusal(host, response.status, await OpenaiDialect.reasonOf(response));
+    return LlmOverflow.refusal(
+      host,
+      response.status,
+      await OpenaiDialect.reasonOf(response),
+      LlmCall.retryAfterOf(response.headers),
+    );
   }
 }

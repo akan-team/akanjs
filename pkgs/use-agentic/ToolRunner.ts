@@ -124,7 +124,12 @@ export class ToolRunner {
   }
 
   /** Never throws: a refused guard, a declined approval and an unknown name are all results the model reads. */
+  static requested({ id, name, args, argsError }: ToolCallRequest): ToolCallRequest {
+    return { id, name, args, ...(argsError ? { argsError } : {}) };
+  }
+
   async run(call: ToolCallRequest, signal: AbortSignal): Promise<ToolCallResult> {
+    if (call.argsError) return { id: call.id, name: call.name, error: call.argsError };
     const source = this.#surface.tool(call.name)?.taint === "source";
     // Bounded here, at the one place a tool's answer is produced, because from here on it rides every later turn.
     const { code, ...answered } = ToolOutput.clipped(await this.#answer(call, signal));

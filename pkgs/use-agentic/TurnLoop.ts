@@ -2,9 +2,9 @@ import type { AgentSessionOptions } from "./AgentSession";
 import type { SessionCompaction } from "./SessionCompaction";
 import type { SessionQuestion } from "./SessionQuestion";
 import type { SessionTranscript } from "./SessionTranscript";
-import type { ToolRunner } from "./ToolRunner";
+import { ToolRunner } from "./ToolRunner";
 import type { TurnFrame } from "./TurnFrame";
-import type { AgentRunner, RunnerEvent, ToolCallRequest, ToolCallResult, TurnStop, TurnUsage } from "./types";
+import type { AgentRunner, ChatMessage, RunnerEvent, ToolCallRequest, ToolCallResult, TurnStop } from "./types";
 import { ToolOutput } from "./wire/ToolOutput";
 import { Transcript } from "./wire/Transcript";
 
@@ -100,21 +100,21 @@ export class TurnLoop {
     let text = "";
     const toolCalls: ToolCallRequest[] = [];
     let stop: TurnStop = "end";
-    let usage: TurnUsage | undefined;
+    let given: Pick<ChatMessage, "usage" | "kept"> = {};
     for await (const event of runner.run(request)) {
       if (signal.aborted) break;
       if (event.type === "text") {
         text += event.delta;
         transcript.patch({ text });
-      } else if (event.type === "toolCall") toolCalls.push({ id: event.id, name: event.name, args: event.args });
+      } else if (event.type === "toolCall") toolCalls.push(ToolRunner.requested(event));
       else if (event.type === "done") {
-        stop = event.stop;
-        usage = event.usage;
+        stop = toolCalls.some((call) => call.argsError) ? "toolUse" : event.stop;
+        given = { ...(event.usage ? { usage: event.usage } : {}), ...(event.kept ? { kept: event.kept } : {}) };
         if (event.limits) compaction.learn(event.limits);
       } else return { toolCalls: [], stop: "end", failure: event };
     }
-    if (toolCalls.length || usage)
-      transcript.patch({ ...(toolCalls.length ? { toolCalls } : {}), ...(usage ? { usage } : {}) });
+    if (toolCalls.length || given.usage || given.kept)
+      transcript.patch({ ...(toolCalls.length ? { toolCalls } : {}), ...given });
     return { toolCalls, stop };
   }
 

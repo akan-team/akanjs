@@ -86,7 +86,7 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
     signal: AbortSignal | undefined,
   ) {
     if (signal && !onDelta)
-      return await LlmSpend.outlast(llm.chat(prepared), signal, (answer) =>
+      return await LlmSpend.outlast(llm.chat({ ...prepared, until: signal }), signal, (answer) =>
         answer ? AgentService.spentOf(prepared, answer) : {},
       );
     let streamed = "";

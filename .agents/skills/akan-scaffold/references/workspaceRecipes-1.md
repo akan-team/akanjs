@@ -486,7 +486,7 @@ export const env: ModulesOptions = {
 // after — the default model and host are gone, so name both
 export const env: ModulesOptions = {
   ...libEnv,
-  llm: { apiKey: process.env.DEEPSEEK_KEY, model: "deepseek-v4-flash", host: "https://api.deepseek.com" },
+  llm: { apiKey: process.env.DEEPSEEK_KEY, model: "deepseek-flash", host: "https://api.deepseek.com" },
 };
 ```
 

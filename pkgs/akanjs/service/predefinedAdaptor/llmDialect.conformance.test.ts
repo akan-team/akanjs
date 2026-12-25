@@ -45,14 +45,24 @@ const anthropic: Dialect = {
   view: (request) => {
     const body = AnthropicLlm.requestBody("model", request, { accepts });
     const asked = body.messages.filter((message) => message.role === "user");
+    // A turn's context ends its last tool result, where the API takes it; what the tool itself said is that block's first.
+    const split = asked.map((message) =>
+      message.content.map((block) => {
+        if (block.type === "text") return { said: [block.text], own: [] };
+        if (block.type !== "tool_result" || typeof block.content === "string") return { said: [], own: [block] };
+        const [first, ...added] = block.content;
+        const texts = added.flatMap((part) => (part.type === "text" ? [part.text] : []));
+        const files = added.filter((part) => part.type !== "text");
+        const payload = first?.type === "text" && !files.length ? first.text : [first, ...files];
+        return { said: texts, own: [{ ...block, content: payload }] };
+      }),
+    );
     return {
       system: body.system,
-      user: asked.map((message) =>
-        message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n\n"),
-      ),
+      user: split.map((blocks) => blocks.flatMap(({ said }) => said).join("\n\n")),
       rest: JSON.stringify([
         body.messages.filter((message) => message.role !== "user"),
-        asked.flatMap((message) => message.content.filter((block) => block.type !== "text")),
+        split.flatMap((blocks) => blocks.flatMap(({ own }) => own)),
         body.tools,
       ]),
       roles: body.messages.map((message) => message.role),

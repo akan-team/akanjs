@@ -173,8 +173,8 @@ export default page()
       {
         stop: "length",
         why: l.trans({
-          en: "The provider cut the answer at its ceiling.",
-          ko: "provider가 답변을 상한에서 잘랐습니다.",
+          en: "The provider cut the answer: at its ceiling, in a full context, or by a filter.",
+          ko: "provider가 답변을 잘랐습니다. 상한에 닿았거나, 컨텍스트가 찼거나, 필터에 걸린 경우입니다.",
         }),
       },
       {
@@ -529,8 +529,8 @@ export default page()
         key: "providerContent",
         type: "{ dialect, content }",
         desc: l.trans({
-          en: "On an assistant message: Anthropic's signed thinking blocks. Edited, the API refuses the turn.",
-          ko: "assistant 메시지에 붙습니다. Anthropic의 서명된 thinking 블록이며, 수정하면 API가 턴을 거절합니다.",
+          en: "On an assistant message: the model's thinking, which Claude, DeepSeek and Gemini want back unchanged.",
+          ko: "assistant 메시지에 붙습니다. 모델의 thinking이며, Claude, DeepSeek, Gemini는 그대로 돌려받기를 요구합니다.",
         }),
       },
       {
@@ -653,15 +653,15 @@ export default page()
       {
         name: "OpenaiDialect",
         desc: l.trans({
-          en: "The chat-completions mapping: `requestBody`, `turnAnswer`, `consumeStream`. It already does both of the above.",
-          ko: "chat-completions 변환입니다. `requestBody`, `turnAnswer`, `consumeStream`이 있고, 위의 두 가지를 이미 처리합니다.",
+          en: "The chat-completions mapping, both of the above done. Give `requestBody`, `turnAnswer` and `consumeStream` your `host`.",
+          ko: "위의 두 가지를 이미 처리하는 chat-completions 변환입니다. `requestBody`, `turnAnswer`, `consumeStream`에 `host`를 넘깁니다.",
         }),
       },
       {
         name: "AnthropicLlm.of(option)",
         desc: l.trans({
-          en: "An Anthropic adaptor with its own settings. `body` edits each request last; `betas` adds `anthropic-beta` values.",
-          ko: "`setLlm`과 별개의 설정을 가진 Anthropic 어댑터입니다. `body`는 요청을 마지막에 고치고, `betas`는 `anthropic-beta` 값을 더합니다.",
+          en: "An Anthropic adaptor with its own settings. `body` edits each request last; beside it, `cache: true` keeps caching on.",
+          ko: "`setLlm`과 별개의 설정을 가진 Anthropic 어댑터입니다. `body`는 요청을 마지막에 고치며, 이때 캐시를 유지하려면 `cache: true`를 줍니다.",
         }),
       },
       {
@@ -693,8 +693,8 @@ export default page()
           ko: "`providerContent`는 받은 그대로 돌려줍니다.",
         }),
         body: l.trans({
-          en: "Whatever your provider must be sent back unchanged goes there, under your own `dialect` name. The run stores and replays it.",
-          ko: "provider에 그대로 되돌려 보내야 하는 것은 자신의 `dialect` 이름으로 여기에 담습니다. run이 저장했다가 다시 보냅니다.",
+          en: "Whatever your provider must be sent back unchanged goes there, under your own `dialect` name. The run stores and replays it; the page's chat does too with `unbound: true`.",
+          ko: "provider에 그대로 되돌려 보내야 하는 것은 자신의 `dialect` 이름으로 여기에 담습니다. run이 저장했다가 다시 보내며, `unbound: true`면 페이지의 채팅도 그렇게 합니다.",
         }),
       },
       {

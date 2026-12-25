@@ -1,9 +1,11 @@
 export * from "./adapt";
 export * from "./agent.service";
 export * from "./agentAccounts";
+export { AgentKept } from "./agentKept";
 export * from "./agentLoop/agentLoopTypes";
 export * from "./agentMeter";
 export * from "./agentRelayPolicy";
+export { AgentSecret } from "./agentSecret";
 export * from "./base.service";
 export * from "./databaseUnavailableError";
 export * from "./documentStoreError";
@@ -84,6 +86,7 @@ export {
   MigrationTables,
   OpenaiDialect,
   OpenaiLlm,
+  type OpenaiLlmOption,
   PostgresDatabase,
   type PostgresDatabaseConfig,
   PostgresDialect,

@@ -5,7 +5,16 @@ import { join } from "node:path";
 import { AkanError, type BaseEnv, DatabaseModes, resetEnvCache } from "akanjs/base";
 import { type ConstantCls, type ConstantModel, ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
-import { adapt, InjectError, type LlmAdaptor, LlmAdaptorRole, serve, ServiceModel, SolidPubSub } from "akanjs/service";
+import {
+  adapt,
+  AgentSecret,
+  InjectError,
+  type LlmAdaptor,
+  LlmAdaptorRole,
+  serve,
+  ServiceModel,
+  SolidPubSub,
+} from "akanjs/service";
 import { endpoint } from "../../signal/endpoint";
 import type { EndpointBuilder } from "../../signal/endpointInfo";
 import { Public } from "../../signal/guards";
@@ -369,16 +378,22 @@ describe("DiLifecycle adaptor overrides", () => {
     );
     const app = libOf(
       "llmAppTest",
-      new AkanOption().setLlm((options) => ({ apiKey: `key-${options.hostname}`, model: "app-model" })),
+      new AkanOption().setLlm((options) => ({
+        apiKey: `key-${options.hostname}-the-replicas-share-01`,
+        model: "app-model",
+      })),
     );
     const lifecycle = new DiLifecycle({ env }, dependency, app);
     try {
       await lifecycle.initializeAll();
       expect(lifecycle.registry.uses.get("llmOption")).toEqual({
-        apiKey: "key-llmOption",
+        apiKey: "key-llmOption-the-replicas-share-01",
         model: "app-model",
         host: "https://lib.example.com",
       });
+      const booted = AgentSecret.keyFor("a-label").toString("hex");
+      AgentSecret.use("key-llmOption-the-replicas-share-01");
+      expect(AgentSecret.keyFor("a-label").toString("hex")).toBe(booted);
     } finally {
       await lifecycle.destroyAll();
       await rm(tmp, { recursive: true, force: true });

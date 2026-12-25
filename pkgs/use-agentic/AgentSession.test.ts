@@ -161,6 +161,64 @@ describe("AgentSession", () => {
     expect(requests).toHaveLength(1);
   });
 
+  test("a call that arrives with why its arguments could not be read is answered with that, and the turn goes on", async () => {
+    const surface = new AgenticSurface();
+    const ran: string[] = [];
+    surface.registerTool([], { name: "approveTask", run: (args) => void ran.push(String(args.id)) });
+    const { runner, requests } = scripted(
+      [
+        { type: "toolCall", id: "c1", name: "approveTask", args: {}, argsError: "Not run: write it again." },
+        { type: "toolCall", id: "c2", name: "approveTask", args: { id: "t2" } },
+        { type: "done", stop: "length" },
+      ],
+      [
+        { type: "text", delta: "done" },
+        { type: "done", stop: "end" },
+      ],
+    );
+    const session = new AgentSession(surface, runner);
+    await session.send("approve them all");
+    expect(ran).toEqual(["t2"]);
+    expect(requests[1].messages[2].toolResults?.map(({ id, error }) => [id, error])).toEqual([
+      ["c1", "Not run: write it again."],
+      ["c2", undefined],
+    ]);
+    expect(session.messages.some((message) => message.error)).toBe(false);
+  });
+
+  test("what the backend gives with an answer is on that message, and in every later request as it came", async () => {
+    const surface = new AgenticSurface();
+    surface.registerTool([], { name: "save", run: () => "saved" });
+    const { runner, requests } = scripted(
+      [
+        { type: "toolCall", id: "c1", name: "save", args: {} },
+        { type: "done", stop: "toolUse", kept: "sealed-1" },
+      ],
+      [
+        { type: "text", delta: "done" },
+        { type: "done", stop: "end", kept: "sealed-2" },
+      ],
+    );
+    const session = new AgentSession(surface, runner);
+    await session.send("save it");
+    await session.send("again");
+    expect(session.messages.map((message) => message.kept)).toEqual([
+      undefined,
+      "sealed-1",
+      undefined,
+      "sealed-2",
+      undefined,
+      "sealed-2",
+    ]);
+    expect(requests[2].messages.map((message) => message.kept)).toEqual([
+      undefined,
+      "sealed-1",
+      undefined,
+      "sealed-2",
+      undefined,
+    ]);
+  });
+
   test("a batch that changed one resource eight times posts it once, as it finally stands", async () => {
     const surface = new AgenticSurface();
     const approved: string[] = [];

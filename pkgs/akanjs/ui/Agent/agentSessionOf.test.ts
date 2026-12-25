@@ -188,6 +188,37 @@ describe("sessionHistoryOf", () => {
     history?.clear();
   });
 
+  test("a storage too small for what the backend had kept with the messages still takes the messages", () => {
+    const messages: ChatMessage[] = [
+      { role: "user", text: "hi" },
+      { role: "assistant", text: "Hello.", kept: "A".repeat(2_000) },
+    ];
+    const roomy = sessionHistoryOf(true, "full");
+    roomy?.save(messages);
+    expect(stored(roomy)).toEqual(messages);
+    const { sessionStorage } = window;
+    const small = {
+      length: 0,
+      getItem: (key: string) => sessionStorage.getItem(key),
+      setItem: (key: string, value: string) => {
+        if (value.length > 1_000) throw new DOMException("full", "QuotaExceededError");
+        sessionStorage.setItem(key, value);
+      },
+    };
+    Object.defineProperty(window, "sessionStorage", { value: small, configurable: true });
+    try {
+      sessionHistoryOf(true, "full")?.save([...messages, { role: "user", text: "more" }]);
+    } finally {
+      Object.defineProperty(window, "sessionStorage", { value: sessionStorage, configurable: true });
+    }
+    expect(stored(roomy)).toEqual([
+      { role: "user", text: "hi" },
+      { role: "assistant", text: "Hello." },
+      { role: "user", text: "more" },
+    ]);
+    roomy?.clear();
+  });
+
   test("attachment content is left out of storage while the name and a url stay", () => {
     const history = sessionHistoryOf(true, "attach");
     history?.save([

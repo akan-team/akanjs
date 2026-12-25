@@ -50,7 +50,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   transcript lives on a server instead of in web storage. All three may answer asynchronously; a `load` still in
   flight when the user sends the first message is **dropped, not merged**, because the conversation on screen is
   the one they are having — which makes **sending on mount a race the restore loses**, so an opening prompt waits
-  for `session.isRestoring` to clear or goes into `defaultDraft` and lets the user send it. Saves are chained rather than fired per change, so a slow store cannot land an older
+  for `session.isRestoring` to clear or goes into `defaultDraft` and lets the user send it. Store each message whole:
+  `kept` is the model's thinking, sealed, which its provider wants back. Saves are chained rather than fired per change, so a slow store cannot land an older
   transcript last. **Every session option on the chat — `runner`, `instructions`, `maxTurns`, `compact`,
   `builtins`, `persist`, `onCompact` — is ignored when an enclosing `Agent.Zone` or `AgentProvider` already holds
   a session**: the chat binds to that one, and the options belong to whoever built it.
@@ -112,7 +113,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   whatever settings it needs beyond `LlmOption` travel through the same `setLlm`, read back with
   `use<MyLlmOption>()` from an interface extending it. One that sends some turns to Anthropic under another key
   keeps `AnthropicLlm.of({ apiKey, model, body, betas })` and calls its `chat`: `body` changes each request last
-  (a cache breakpoint, an `effort`), and the instance keeps what its retries learned.
+  (an `effort`), and the instance keeps what its retries learned. `OpenaiLlm` takes a `body` too. Claude is
+  asked to cache the conversation, but not beside a `body` or on a named `host` unless `cache: true` says so.
 - **Two adaptors ship, one per wire — a vendor is a host and a model name, not a protocol.** `OpenaiLlm` is the
   chat-completions dialect (`OpenaiDialect`) pointed at whatever `host` names, so OpenAI, DeepSeek, Groq,
   Together, OpenRouter, Ollama and a self-hosted vLLM are all one class and one `option.setLlm({ host, model })`.
@@ -122,8 +124,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   merged — and `max_tokens` is required. **Both require `model`**: a default would age into a 404, and worse, it
   would decide the vision claim for the app.
 - **A turn's context is data in a user turn, never part of the system prompt.** Both adaptors send
-  `request.context` as a `<turn-context …>` block that ends the turn's last user-role content, after that turn's
-  tool results, so the system prompt is the instructions alone and stays the same text from turn to turn.
+  `request.context` as a `<turn-context …>` block that ends the turn's last user-role content, inside the last tool
+  result for Claude and after it elsewhere, so the system prompt is the instructions alone and stays the same text from turn to turn.
   `agentService.loop` stores it as a `context: true` user message, once, where it first sends it. The
   block closes on a delimiter chosen so its content cannot contain it. A block marked `untrusted: true` holds text
   someone other than the developer or the user may have written; it goes in a `<page-content …>` block of its own,
@@ -140,12 +142,11 @@ pages declaring one name never clash, and a registry kept outside the surface re
   nothing about, and it stays text-only until `option.setLlm({ accepts })` says otherwise — handing bytes to a
   model that cannot decode them kills the whole turn on a 400, where text-only degrades them to a note the model
   can repeat back. A `host` naming OpenAI's own endpoint is the default host by hostname, not a gateway, and an
-  app's own chat-completions adaptor claims through `OpenaiLlm.acceptsOf(llmOption)` instead of copying the rule —
-  a copy that read "any host is a gateway" kept a vision model text-only for an app that spelled out
-  `https://api.openai.com/v1`.
+  app's own chat-completions adaptor claims through `OpenaiLlm.acceptsOf(llmOption)` instead of copying the rule.
 - **A refusal is `agent.error.llmRequestFailed`, and it names the host** — unless the prompt did not fit. It
   carries `{ provider, status }`, the hostname and the HTTP status; the provider's own sentence goes to the server
-  log only, because it can quote an account id or part of a key and `Err` data reaches the browser.
+  log only, because it can quote an account id or part of a key and `Err` data reaches the browser. A busy provider
+  (408, 409, 429, 5xx) is first asked up to twice more, never once part of an answer was shown.
   `LlmOverflow.refusal(host, status, reason)` builds it, and reads the one refusal a chat can undo — a prompt past
   the window, recognized from each provider's own sentence — as `agent.error.contextOverflow` with the `limit` and
   `requested` it named, which the relay flags so the chat compacts and asks again. A model that declines on a
@@ -161,7 +162,7 @@ pages declaring one name never clash, and a registry kept outside the surface re
 - **`contextWindow` is declared the same way: `option.setLlm({ contextWindow })`.** Every turn relays it with the
   answer ceiling the adaptor actually sends (`LlmAdaptor.limits` — `AnthropicLlm` always sends one, `OpenaiLlm`
   none), and the chat guards its window with it. It is not a table either; a model id is retired or renamed long
-  before a table notices.
+  before a table notices. `timeoutMs` (120,000) is how long the provider may stay silent, not how long it may answer.
 - **An adaptor answers `null` for "not configured" and *throws* for a refusal it can explain.** The two are
   different things to be told: collapsing both into `null`, the way the adapter convention otherwise reads, left a
   user reading `llmUnavailable` — "no model is configured" — about a conversation that had merely outgrown the

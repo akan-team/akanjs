@@ -803,11 +803,14 @@ export interface RelationSchema {
     external: boolean;
 }
 
-export type RunnerEvent = {
+export type RunnerEvent = ({
+    type: "toolCall";
+} & ToolCallRequest) | {
     type: "done";
     stop: TurnStop;
     usage?: TurnUsage;
     limits?: TurnLimits;
+    kept?: string;
 } | {
     type: "error";
     message: string;
@@ -817,11 +820,6 @@ export type RunnerEvent = {
 } | {
     type: "text";
     delta: string;
-} | {
-    type: "toolCall";
-    id: string;
-    name: string;
-    args: Record<string, unknown>;
 };
 
 export interface RunnerRequest {
@@ -3233,6 +3231,7 @@ interface ToolCallRequest {
     id: string;
     name: string;
     args: Record<string, unknown>;
+    argsError?: string;
 }
 
 interface ToolCallResult extends WireToolResult {
@@ -3454,6 +3453,7 @@ interface WireMessage {
     toolResults?: WireToolResult[];
     error?: string;
     summary?: boolean;
+    kept?: string;
 }
 
 interface WsEndpointProps {

@@ -21,6 +21,12 @@ export declare class AgentAccounts {
     static resolve(principal: string): Promise<unknown>;
 }
 
+export declare class AgentKept {
+    static readonly limit = 256000;
+    static seal(content: AgentWireProviderContent | undefined): string | undefined;
+    static opened(messages: AgentWireMessage[]): AgentWireMessage[];
+}
+
 export type AgentLoopApproval = "allow" | "defer" | {
     deny: string;
 };
@@ -217,6 +223,12 @@ export interface AgentRequestLimits {
 
 export type AgentRequestPolicy = (request: LlmTurnRequest, context: AgentTurnContext) => PromiseOrObject<LlmTurnRequest>;
 
+export declare class AgentSecret {
+    static readonly minLength = 32;
+    static use(apiKey: string | undefined): void;
+    static keyFor(label: string): Buffer;
+}
+
 export declare class AgentService extends AgentService_base {
     loop(request: AgentLoopRequest): AsyncIterable<AgentLoopEvent>;
     runTurn(request: LlmTurnRequest, options?: ((delta: string) => void) | AgentTurnOptions): Promise<{
@@ -319,6 +331,7 @@ export interface AgentWireMessage extends WireMessage {
 export interface AgentWireProviderContent {
     dialect: string;
     content: unknown[];
+    unbound?: true;
 }
 
 export interface AgentWireReference {
@@ -713,6 +726,7 @@ export interface AkanWorker {
 }
 
 export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdaptor {
+    static readonly defaultHost = "https://api.anthropic.com/v1";
     static readonly version = "2023-06-01";
     static readonly defaultMaxTokens = 8192;
     static readonly imageTypes: Set<string>;
@@ -730,14 +744,15 @@ export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdapto
     }[]): boolean;
     static refusal(host: string, response: Response): Promise<Error>;
     static reasonOf(response: Response): Promise<string>;
-    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream, maxTokens, thinking, toolChanges, }?: {
+    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream, maxTokens, thinking, toolChanges, cache, }?: {
         accepts?: LlmAccepts;
         stream?: boolean;
         maxTokens?: number;
         thinking?: AnthropicThinkingReplay;
         toolChanges?: boolean;
+        cache?: boolean;
     }): {
-        tools?: import("./anthropicTools").AnthropicTool[] | undefined;
+        tools?: AnthropicTool[] | undefined;
         system: string;
         messages: AnthropicTurn[];
         thinking?: undefined | {
@@ -771,6 +786,7 @@ export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdapto
 export interface AnthropicLlmOption extends LlmOption {
     body?: (body: AnthropicRequestBody, request: LlmTurnRequest) => AnthropicSentBody;
     betas?: string[];
+    cache?: boolean;
 }
 
 export declare class BaseService extends BaseService_base {
@@ -1328,6 +1344,7 @@ export interface LlmOption {
     accepts?: LlmAccepts;
     maxTokens?: number;
     contextWindow?: number;
+    timeoutMs?: number;
 }
 
 export declare class LlmOverflow {
@@ -1335,8 +1352,10 @@ export declare class LlmOverflow {
     static readonly quotas: RegExp[];
     static readonly measured: RegExp[];
     static match(reason: string): LlmOverflowFacts | null;
-    static refusal(host: string, status: number, reason: string): Error;
+    static refusal(host: string, status: number, reason: string, retryAfter?: number): Error;
     static declined(host: string, category?: unknown, explanation?: unknown): Error;
+    static filled(host: string, limit?: number): Error;
+    static cut(host: string, reason: string): void;
     static failed(logger: Pick<Logger, "error" | "warn">, provider: string, error: unknown): void;
 }
 
@@ -1384,6 +1403,7 @@ export interface LlmTurnRequest {
     deferred?: AgentWireTool[];
     instructions?: string;
     model?: string;
+    until?: AbortSignal;
 }
 
 export interface LlmUsage {
@@ -1422,10 +1442,10 @@ export declare class MigrationTables {
 
 export declare class OpenaiDialect {
     static readonly imageTypes: Set<string>;
-    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream }?: {
+    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream, ...replay }?: {
         accepts?: LlmAccepts;
         stream?: boolean;
-    }): {
+    } & OpenaiReplay): {
         tools?: undefined | {
             type: "function";
             function: {
@@ -1438,6 +1458,9 @@ export declare class OpenaiDialect {
         stream?: boolean | undefined;
         stream_options?: undefined | {
             include_usage: boolean;
+        };
+        thinking?: undefined | {
+            type: "disabled";
         };
         model: string;
     };
@@ -1457,7 +1480,7 @@ export declare class OpenaiDialect {
     static consumeStream(body: ReadableStream<Uint8Array>, onDelta: (delta: string) => void, host?: string, tools?: AgentWireTool[]): Promise<LlmTurnAnswer>;
     static usageOf(usage: OpenaiUsage): LlmUsage;
     static stopOf(finish: null | string | undefined, calls: number): LlmTurnAnswer["stop"];
-    static turnAnswer(answer: OpenaiAnswer): LlmTurnAnswer;
+    static turnAnswer(answer: OpenaiAnswer, host?: string): LlmTurnAnswer;
     static parsedArgs(raw: string | undefined): Record<string, unknown>;
     static reasonOf(response: Response): Promise<string>;
 }
@@ -1469,6 +1492,10 @@ export declare class OpenaiLlm extends OpenaiLlm_base implements LlmAdaptor {
     static acceptsOf({ accepts, host }: LlmOption): LlmAccepts | undefined;
     chat(request: LlmTurnRequest, onDelta?: (delta: string) => void, signal?: AbortSignal): Promise<LlmTurnAnswer | null>;
     static refusal(host: string, response: Response): Promise<Error>;
+}
+
+export interface OpenaiLlmOption extends LlmOption {
+    body?: (body: OpenaiRequestBody, request: LlmTurnRequest) => OpenaiSentBody;
 }
 
 export declare class PostgresDatabase extends PostgresDatabase_base implements DatabaseAdaptor {
@@ -2437,7 +2464,7 @@ export declare const injectionBuilder: (parentRefName: string) => {
     }, never, ValueRef>;
 };
 
-export declare const llmCallSignal: (signal?: AbortSignal) => AbortSignal;
+export declare const llmCallSignal: (signal?: AbortSignal, timeoutMs?: number) => AbortSignal;
 
 export declare const llmProviderOf: (host: string) => string;
 
@@ -2502,7 +2529,7 @@ interface AnthropicAnswerBlock {
     data?: string;
 }
 
-type AnthropicBlock = AnthropicContentBlock | AnthropicThinkingBlock | {
+type AnthropicBlock = (AnthropicContentBlock | AnthropicThinkingBlock | {
     type: "tool_result";
     tool_use_id: string;
     content: AnthropicContentBlock[] | string;
@@ -2511,9 +2538,15 @@ type AnthropicBlock = AnthropicContentBlock | AnthropicThinkingBlock | {
     id: string;
     name: string;
     input: Record<string, unknown>;
-};
+}) & AnthropicCacheMarked;
 
-type AnthropicContentBlock = {
+interface AnthropicCacheMarked {
+    cache_control?: {
+        type: "ephemeral";
+    };
+}
+
+type AnthropicContentBlock = ({
     type: "document";
     source: AnthropicSource;
 } | {
@@ -2522,7 +2555,7 @@ type AnthropicContentBlock = {
 } | {
     type: "text";
     text: string;
-};
+}) & AnthropicCacheMarked;
 
 declare const AnthropicLlm_base: import("..").AdaptorCls<{}, {
     llmOption: import("..").InjectInfo<"use", AnthropicLlmOption, never, never>;
@@ -2573,7 +2606,7 @@ type AnthropicThinkingBlock = {
 
 type AnthropicThinkingReplay = "drop" | "strip";
 
-interface AnthropicTool {
+interface AnthropicTool extends AnthropicCacheMarked {
     name: string;
     description?: string;
     input_schema: Record<string, unknown>;
@@ -2812,6 +2845,7 @@ interface OpenaiAnswer {
     choices?: {
         message?: {
             content?: null | string;
+            reasoning_content?: null | string;
             tool_calls?: OpenaiToolCall[];
         };
         finish_reason?: string;
@@ -2832,8 +2866,10 @@ type OpenaiImagePart = {
 };
 
 declare const OpenaiLlm_base: import("..").AdaptorCls<{}, {
-    llmOption: import("..").InjectInfo<"use", LlmOption, never, never>;
+    llmOption: import("..").InjectInfo<"use", OpenaiLlmOption, never, never>;
 }>;
+
+type OpenaiMend = "bare" | "signed" | "unthought";
 
 interface OpenaiMessage {
     role: "assistant" | "system" | "tool" | "user";
@@ -2845,8 +2881,24 @@ interface OpenaiMessage {
             name: string;
             arguments: string;
         };
+        extra_content?: object;
     }[];
+    reasoning_content?: string;
     tool_call_id?: string;
+}
+
+interface OpenaiReplay {
+    host?: string;
+    mend?: OpenaiMend;
+}
+
+type OpenaiRequestBody = ReturnType<typeof OpenaiDialect.requestBody>;
+
+interface OpenaiSentBody {
+    messages: readonly {
+        role: string;
+    }[];
+    [field: string]: unknown;
 }
 
 interface OpenaiToolCall {
@@ -2855,6 +2907,7 @@ interface OpenaiToolCall {
         name?: string;
         arguments?: string;
     };
+    extra_content?: unknown;
 }
 
 interface OpenaiUsage {
@@ -3146,6 +3199,7 @@ interface ToolCallRequest {
     id: string;
     name: string;
     args: Record<string, unknown>;
+    argsError?: string;
 }
 
 interface TransactionContext {
@@ -3189,6 +3243,7 @@ interface WireMessage {
     toolResults?: WireToolResult[];
     error?: string;
     summary?: boolean;
+    kept?: string;
 }
 
 type WorkerLike = AkanWorker & BullEmitter & {

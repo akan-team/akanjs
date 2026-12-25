@@ -1212,15 +1212,15 @@ export default page()
       {
         name: "OpenaiLlm",
         desc: l.trans({
-          en: "The default. Speaks chat-completions to any host: OpenAI, DeepSeek, Groq, OpenRouter, Ollama.",
-          ko: "기본값입니다. host가 가리키는 곳에 chat-completions로 말합니다. OpenAI, DeepSeek, Groq, OpenRouter, Ollama.",
+          en: "The default. Speaks chat-completions to any host: OpenAI, DeepSeek, Gemini, Groq, OpenRouter, Ollama.",
+          ko: "기본값입니다. host가 가리키는 곳에 chat-completions로 말합니다. OpenAI, DeepSeek, Gemini, Groq, OpenRouter, Ollama.",
         }),
       },
       {
         name: "AnthropicLlm",
         desc: l.trans({
-          en: "Speaks the Messages API, and reads a PDF as well as a picture.",
-          ko: "Messages API로 말하고, 사진뿐 아니라 PDF도 읽습니다.",
+          en: "Speaks the Messages API, reads a PDF as well as a picture, and has Claude cache the conversation.",
+          ko: "Messages API로 말하고, 사진뿐 아니라 PDF도 읽으며, 대화를 Claude의 캐시에 남깁니다.",
         }),
       },
     ];
@@ -1251,6 +1251,20 @@ export default page()
           <>
             <strong>accepts는 모델이 읽는 것을 덮어씁니다.</strong> 어댑터는 API 하나를 대변하고, 한 API가 서로 다른
             모델을 섬기기 때문입니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>timeoutMs is a limit on silence.</strong> A streamed answer takes as long as it needs while pieces
+            of it arrive; after 120 seconds without one it is given up. A busy provider is asked up to twice more.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>timeoutMs는 침묵의 한도입니다.</strong> 스트리밍 답변은 조각이 오는 동안 얼마든지 길어져도 되고,
+            120초 동안 아무것도 오지 않으면 그만둡니다. 바쁜 프로바이더에는 최대 두 번 더 요청합니다.
           </>
         ),
       }),
@@ -1830,8 +1844,8 @@ export const AgentDefaults = () => null;`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens and contextWindow for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.",
-                ko: "모델은 환경변수가 아니라 option.ts에서 설정합니다. setLlm은 LlmAdaptorRole을 차지한 어댑터에 apiKey, model, host, accepts, maxTokens, contextWindow를 채우므로, 프로바이더를 바꿔도 설정은 그대로입니다.",
+                en: "The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens, contextWindow and timeoutMs for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.",
+                ko: "모델은 환경변수가 아니라 option.ts에서 설정합니다. setLlm은 LlmAdaptorRole을 차지한 어댑터에 apiKey, model, host, accepts, maxTokens, contextWindow, timeoutMs를 채우므로, 프로바이더를 바꿔도 설정은 그대로입니다.",
               })}
             </div>
             <div>
