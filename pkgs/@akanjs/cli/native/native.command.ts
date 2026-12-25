@@ -187,8 +187,18 @@ const releaseTargets = ({ public: target }: NativeBuilderContext) => ({
     }),
 });
 
+const lockTargets = ({ public: target }: NativeBuilderContext) => ({
+  lockNative: target({ desc: "Pin the Android libraries the app's native plugins bring (native/native.lock.json)" })
+    .with(App)
+    .option("check", Boolean, { desc: "only say whether the lock is right, and exit with 3 when not", default: false })
+    .exec(async function (app, check) {
+      await this.nativeScript.lockNative(app, { check });
+    }),
+});
+
 export class NativeCommand extends command("native", [NativeScript], (context) => ({
   ...nativeBuildTargets(context),
   ...startTargets(context),
   ...releaseTargets(context),
+  ...lockTargets(context),
 })) {}

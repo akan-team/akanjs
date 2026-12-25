@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
-import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
+import { CliError, CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import type { AppExecutor } from "@akanjs/devkit/executors";
-import { NativeApp } from "@akanjs/devkit/mobile";
+import { NativeApp, type NativeLockReport } from "@akanjs/devkit/mobile";
 import { createCallRecorder, createFakeExecutor, createTempApp, tempRoots } from "@akanjs/devkit/test/testHelpers";
 import { ApplicationRunner } from "../application/application.runner";
 import { NativeCommand } from "./native.command";
 import { NativeRunner } from "./native.runner";
 import { NativeScript } from "./native.script";
+import { nativeLockLines } from "./nativeLockLines";
 import { NativeStage } from "./nativeStage";
 
 afterEach(() => {
@@ -15,6 +16,48 @@ afterEach(() => {
   mock.restore();
 });
 const track = tempRoots();
+
+describe("akan lock-native", () => {
+  const report: NativeLockReport = {
+    path: "/w/apps/shop/native/native.lock.json",
+    state: "written",
+    libraries: 3,
+    bytes: 11_400_000,
+    hosts: [{ host: "maven.example.com", libraries: 2 }],
+    added: ["org.example:login:1.0"],
+    removed: [],
+    changed: [],
+    permissions: [{ name: "android.permission.INTERNET", libraries: ["org.example:login:1.0", "org.example:net:1.0"] }],
+    raised: [{ library: "androidx.core:core", from: "1.10.0", to: "1.15.0" }],
+    licenses: [{ name: "Apache-2.0", libraries: 2 }],
+    unlicensed: ["org.example:login:1.0"],
+  };
+
+  test("says what the app takes on", () => {
+    const { summary, details } = nativeLockLines(report, "shop");
+    expect(summary).toBe(
+      "apps/shop/native/native.lock.json written: 3 libraries, 11.4 MB, 2 of them from maven.example.com",
+    );
+    expect(details).toEqual([
+      "  added: org.example:login:1.0",
+      "  new permissions: android.permission.INTERNET (org.example:login:1.0 and 1 more)",
+      "  newer than akanjs's own: androidx.core:core 1.10.0 -> 1.15.0",
+      "  licences: Apache-2.0 (2)",
+      "  no licence named: org.example:login:1.0",
+    ]);
+    expect(nativeLockLines({ ...report, state: "unneeded" }, "shop").summary).toContain("needs no lock");
+  });
+
+  test("--check on a lock that does not fit fails with the status of a check and names the command", async () => {
+    const script = new NativeScript();
+    script.nativeRunner.lockNative = async (_app, check) => ({ ...report, state: check ? "outdated" : "current" });
+    const app = { name: "shop" } as never;
+    const failure = await script.lockNative(app, { check: true }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(CliError);
+    expect(failure).toMatchObject({ exitCode: 3, message: expect.stringContaining("Run `akan lock-native shop`.") });
+    await expect(script.lockNative(app)).resolves.toBeUndefined();
+  });
+});
 
 describe("NativeCommand", () => {
   test("uses the same native target selector metadata across native commands", async () => {

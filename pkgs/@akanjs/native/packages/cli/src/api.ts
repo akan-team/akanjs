@@ -81,6 +81,7 @@ export {
 /** How a desktop app's launcher keeps the server it carries running: desktop.server's restart and watchdog. */
 export type { ServerPolicy } from "../../desktop/src/serverPolicy.ts";
 export type { DevOptions, DevSession, LiveDevSession } from "./api-dev.ts";
+export { lockLibraries } from "./api-lock.ts";
 export type {
   AppUpdatePack,
   PublishCheckOptions,
@@ -91,6 +92,7 @@ export type {
 export { API_VERSION } from "./lib/api-version.ts";
 /** A build's bundle.json, and the manifest and envelope of a release, as a signer or server reads them. */
 export type { BundleInfo, NativeApi } from "./lib/compat.ts";
+export type { LockReport } from "./lib/lock-libraries.ts";
 export type { ManifestRelease, UpdateEnvelope, UpdateFile, UpdateManifest } from "./lib/updates.ts";
 /**
  * The update protocol as the apps run it, for a signer or a server that checks what it publishes or registers: the

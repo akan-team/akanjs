@@ -43,6 +43,7 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "manifestXml",
     "proguard",
     "maven",
+    "mavenRepositories",
     "minSdk",
     "res",
   ],

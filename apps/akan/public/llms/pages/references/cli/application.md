@@ -849,6 +849,21 @@ akan release-android myapp --target all --env main
 akan release-android myapp --assemble-type apk --target all --env main
 ```
 
+`akan lock-native <app> [--check]`
+
+Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, licences and hosts. Commit that file. A build only reads it, and stops when it does not fit the plugins.
+
+- --check (Boolean, default false): Change nothing, and exit with 3 when the file is not right. Made for CI; it needs the network.
+
+Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.
+
+**lock-native**
+
+```bash
+akan lock-native myapp
+akan lock-native myapp --check
+```
+
 `akan update-keygen <app> [--platform <platform>] [--target <target>]`
 
 Make, once per app id, the Ed25519 key update releases are signed with, and print its public key for `native.updates.publicKeys`. Run again, it reads the key it made. The key lives in `~/.akan/native/keys/<app id>.update.key`, or where `AKAN_NATIVE_UPDATE_KEY` points: keep it in the secret store the release machine reads, since an installed app takes no release it cannot verify.An `appId` that differs per platform has a key per id, so name the `--platform` you publish for. It also prints the key's keyId, the name `publish-update --revoke` and `native.updates.revokedKeys` call it by.

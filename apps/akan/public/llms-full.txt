@@ -2263,7 +2263,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
 Command
 
-[Cut here. 360 more lines and 33 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 364 more lines and 34 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -2767,7 +2767,7 @@ Runs
 
 - akan sd — akan start-desktop
 
-[Cut here. 121 more lines at /llms/pages/references/cli/overview.md]
+[Cut here. 122 more lines at /llms/pages/references/cli/overview.md]
 
 ## Package
 
@@ -6819,7 +6819,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 204 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 205 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 

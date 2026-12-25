@@ -1561,15 +1561,15 @@ android/KioskPlugin.kt`}
             </div>
             <Docs.SubSubTitle>
               {l.trans({
-                en: "Android libraries: the ML Kit document scanner",
-                ko: "Android 라이브러리: ML Kit 문서 스캐너",
+                en: "Android libraries",
+                ko: "Android 라이브러리",
               })}
             </Docs.SubSubTitle>
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "A plugin names its Android libraries under `android.maven`, and a build takes only library sets Akan has pinned. Beyond the builtins' own, one is pinned: Google's ML Kit document scanner, in an app that also lists `push`. Akan ships no scanner API, so the Kotlin class that opens the scanner and the method it answers are your plugin's.",
-                  ko: "플러그인은 Android 라이브러리를 `android.maven`에 적고, 빌드는 Akan이 고정해 둔 라이브러리 조합만 받습니다. 빌트인이 쓰는 것 외에 고정된 것은 하나, Google ML Kit 문서 스캐너이며 `push`도 함께 쓰는 앱에서 동작합니다. Akan이 제공하는 스캐너 API는 없으므로, 스캐너를 여는 Kotlin 클래스와 메서드는 플러그인에서 직접 만듭니다.",
+                  en: "A plugin names its Android libraries under `android.maven`, each with one exact version. This one brings Google's document scanner; the Kotlin class that opens it is yours to write. Size, terms and privacy answers of such a library are your app's own responsibility.",
+                  ko: "플러그인은 Android 라이브러리를 `android.maven`에 정확한 버전 하나와 함께 적습니다. 아래는 Google 문서 스캐너를 가져오는 예이며, 스캐너를 여는 Kotlin 클래스는 직접 만듭니다. 이런 라이브러리의 크기, 약관, 개인정보 답변은 앱의 책임입니다.",
                 })}
               </Docs.CodeText>
             </div>
@@ -1590,8 +1590,16 @@ android/KioskPlugin.kt`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Any other coordinate, another version, or the scanner without `push` or beside `iap`, stops the Android build with `no locked Maven closure`.",
-                  ko: "다른 좌표나 다른 버전을 적거나 `push` 없이 또는 `iap`와 함께 스캐너를 쓰면 Android 빌드가 `no locked Maven closure`로 멈춥니다.",
+                  en: "`akan lock-native myapp` then finds what the libraries need in turn and writes every file with its hash into `apps/myapp/native/native.lock.json`. Commit that file. A build takes only what it names, and stops when it no longer fits the plugins, for example after an update of Akan. The sets of `push` and `iap` need no lock.",
+                  ko: "그다음 `akan lock-native myapp`이 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 해시와 함께 `apps/myapp/native/native.lock.json`에 씁니다. 이 파일은 커밋합니다. 빌드는 여기 적힌 것만 쓰며, Akan 업데이트 후처럼 플러그인과 맞지 않게 되면 멈춥니다. `push`와 `iap`의 조합에는 필요 없습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A library that neither Google\'s repository nor Maven Central has needs the vendor\'s own, beside `maven`: `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`. Those groups are looked for only there.',
+                  ko: 'Google 저장소와 Maven Central에 없는 라이브러리에는 `maven` 옆에 회사 저장소를 적습니다: `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`. 이 그룹은 그곳에서만 찾습니다.',
                 })}
               </Docs.CodeText>
             </div>

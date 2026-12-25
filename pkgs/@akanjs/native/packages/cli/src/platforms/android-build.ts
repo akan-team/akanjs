@@ -88,7 +88,7 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
   const release = !ctx.dev;
   const plugins = androidPlugins(project.plugins);
   // O8: the pinned Maven closure of the plugins that ask for one (push's FCM module, iap's Billing).
-  const libraries = await mavenLibraries(plugins);
+  const libraries = await mavenLibraries(plugins, project.appDir);
   const libraryManifest = libraries.length
     ? mergeLibraryManifests(
         libraries
