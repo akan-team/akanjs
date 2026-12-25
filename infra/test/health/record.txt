@@ -935,7 +935,6 @@ pkgs/akanjs/ui/Model/useEditSeed.ts
 pkgs/akanjs/ui/Model/useModalReset.ts
 pkgs/akanjs/ui/Model/useSubmitButton.tsx
 pkgs/akanjs/ui/ScreenNavigator.test.tsx
-  waits 1 -- held when the count came in
 pkgs/akanjs/ui/ScreenNavigator.tsx
   casts 2
 pkgs/akanjs/ui/Select.tsx
