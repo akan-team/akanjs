@@ -377,17 +377,39 @@ describe("AkanAppHost relays the builder to the backend", () => {
     expect(dev.builders).toHaveLength(1);
   });
 
+  test("a config that does not load stops nothing and says why, and the save that fixes it restarts both", async () => {
+    const dev = await startedHost();
+    const configPath = path.join(dev.root, "apps/demo/akan.config.ts");
+    await writeText(configPath, "export default { api: \n");
+
+    dev.builder().toHost(invalidate(2, ["restart-dev-host"], [configPath]));
+
+    const refused = () => statusesOf(dev.backend().sent).find((sent) => sent.phase === "scan" && !sent.ok);
+    expect(await until(() => refused() !== undefined)).toBe(true);
+    expect(refused()?.message).toContain("(apps/demo/akan.config.ts:");
+    expect(refused()?.message).toContain("The dev server keeps running on the previous config");
+    expect([dev.backends.length, dev.builders.length, dev.builder().stopped]).toEqual([1, 1, 0]);
+    expect(dev.backend().signals).toEqual([]);
+
+    await writeText(configPath, "export default {};\n");
+    dev.builder().toHost(invalidate(3, ["restart-dev-host"], [configPath]));
+
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
+    expect(dev.backends[0].signals).toEqual(["SIGTERM"]);
+    expect(dev.builders).toHaveLength(2);
+  });
+
   test("retries a config restart that failed to apply once a green build touches its file", async () => {
     const dev = await startedHost();
     const configPath = path.join(dev.root, "apps/demo/akan.config.ts");
-    spyOn(dev.app, "getConfig").mockRejectedValue(new Error("akan.config.ts does not load"));
+    spyOn(dev.app, "getConfig").mockRejectedValueOnce(new Error("akan.config.ts does not load"));
     dev.builder().toHost(invalidate(2, ["restart-dev-host"], [configPath]));
-    expect(await until(() => dev.backends.length === 2)).toBe(true);
-    readyBackend(dev);
+    expect(await until(() => dev.logged("Config change failed to apply"))).toBe(true);
+    expect(dev.backends).toHaveLength(1);
 
     dev.builder().toHost({ type: "build-status", data: status(3, true, [configPath]) });
 
-    expect(await until(() => dev.backends[1].signals.length > 0)).toBe(true);
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
   });
 
   test("restarts the backend for an invalidate whose plan restarts it", async () => {
@@ -750,7 +772,7 @@ describe("AkanAppHost through an idle suspend", () => {
     const configPath = path.join(dev.root, "apps/demo/akan.config.ts");
     spyOn(dev.app, "getConfig").mockRejectedValue(new Error("akan.config.ts does not load"));
     dev.builder().toHost(invalidate(2, ["restart-dev-host"], [configPath]));
-    expect(await until(() => dev.logged("[builder-recovery] builder recovered"))).toBe(true);
+    expect(await until(() => dev.logged("Config change failed to apply"))).toBe(true);
     readyBackend(dev);
     const greenAt = dev.logs.length;
 
