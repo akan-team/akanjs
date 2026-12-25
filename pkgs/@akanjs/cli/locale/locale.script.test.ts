@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { closeSync, openSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
@@ -56,6 +57,28 @@ describe("the languages of an app", () => {
     const [, , after] = await statusOf();
     expect(after).toBe(en?.replace(/^en/, "ja"));
     expect(await exported({ screens: false })).toEqual({});
+  }, 60_000);
+
+  test("a failed export leaves standard output to the texts", () => {
+    const cli = path.resolve(import.meta.dir, "../index.ts");
+    const run = Bun.spawnSync([process.execPath, cli, "export-locale", "demo", "--lang", "fr"], { cwd: temp.root });
+    expect(run.exitCode).not.toBe(0);
+    expect(run.stdout.toString()).toBe("");
+    expect(run.stderr.toString()).toContain('add "fr" there first');
+  }, 60_000);
+
+  test("an export into the language's own file is whole, and says that the file was emptied for it", async () => {
+    const cli = path.resolve(import.meta.dir, "../index.ts");
+    await writeText(localeFile(), '{ "base.ok": "了解" }');
+    const output = openSync(localeFile(), "w");
+    const run = Bun.spawnSync([process.execPath, cli, "export-locale", "demo", "--lang", "ja"], {
+      cwd: temp.root,
+      stdout: output,
+    });
+    closeSync(output);
+    expect(run.exitCode).toBe(0);
+    expect((await Bun.file(localeFile()).json())["base.ok"]).toBe("OK");
+    expect(run.stderr.toString()).toContain("lib/__locale/ja.json was emptied to take this output");
   }, 60_000);
 
   test("a language the app does not serve is refused", async () => {
