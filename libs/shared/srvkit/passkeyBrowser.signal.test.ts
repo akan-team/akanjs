@@ -42,7 +42,7 @@ describe.skipIf(!enabled)("passkeys in a browser", () => {
     browser = await PasskeyBrowser.open();
     setSecuritySignalHook({ onSignal: (signal) => void signals.push(signal) });
   }, 30_000);
-  afterAll(() => browser?.close());
+  afterAll(() => browser.close());
 
   it("follows a member from the first passkey to a second device, a lost one and a removed key", async () => {
     const phone = await browser.addDevice();
@@ -51,7 +51,7 @@ describe.skipIf(!enabled)("passkeys in a browser", () => {
 
     const again = await member.fetch.startPasskey(null);
     expect(await browser.create(again.options)).toEqual({ code: "passkeyHeldHere" });
-    const [lost] = await browser.takeAway(phone);
+    const lost = (await browser.takeAway(phone)).at(0);
     if (!lost) throw new Error("the phone kept no passkey");
 
     const laptop = await browser.addDevice();
@@ -71,7 +71,7 @@ describe.skipIf(!enabled)("passkeys in a browser", () => {
     const { id } = await add();
     const [, ...ids] = [await signin(), await signin()];
     expect(ids).toEqual([member.id]);
-    const [copied] = await browser.takeAway(device);
+    const copied = (await browser.takeAway(device)).at(0);
     if (!copied) throw new Error("the device kept no passkey");
     const copy = await browser.addDevice();
     await browser.give(copy, { ...copied, signCount: 0 });

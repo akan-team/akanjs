@@ -29,7 +29,7 @@ export class PasskeyBrowser {
       target: "browser",
       define: { "process.env.NODE_ENV": JSON.stringify("production") },
     });
-    const script = (await built.outputs[0]?.text()) ?? "";
+    const script = await built.outputs[0].text();
     const env = {
       AKAN_PUBLIC_APP_NAME: "shared",
       AKAN_PUBLIC_REPO_NAME: "akanjs",
