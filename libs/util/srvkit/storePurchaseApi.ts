@@ -21,7 +21,10 @@ export interface StoreSale {
    * the App Store, and the same on Google Play, where it is the purchase token.
    */
   key: string;
-  /** What all sales of one subscription share; the same as `key` for any other sale. */
+  /**
+   * What all sales of one subscription share: the one with the latest `purchasedAt` counts, since an upgrade pays back the
+   * rest of what it replaced. The same as `key` for any other sale.
+   */
   originalKey: string;
   /** The `key` of an older subscription this one took over on Google Play: end what that one opened. Else `null`. */
   replacesKey: string | null;
