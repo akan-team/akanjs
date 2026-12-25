@@ -14,6 +14,7 @@
 // ASWebAuthenticationSession exists on macOS too but needs native code in the shell.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { claimLinks, defineDesktopPlugin, externalOpenAllowed } from "../../../packages/desktop/src/plugin.ts";
 import { checkStart, isAnswer } from "./args.ts";
@@ -131,9 +132,7 @@ export function createDesktopAuthSession(
           await ctx.shell("shell.open", { url: url.href }).catch((error: unknown) => {
             if (pending === mine)
               settle((p) =>
-                p.reject(
-                  new AkanNativeError("INTERNAL", `cannot open the browser: ${(error as Error)?.message ?? error}`),
-                ),
+                p.reject(new AkanNativeError("INTERNAL", `cannot open the browser: ${errorMessage(error)}`)),
               );
           });
         }

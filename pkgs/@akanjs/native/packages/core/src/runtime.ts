@@ -1,7 +1,7 @@
 // Bridge runtime: transport selection, pending calls and event listeners.
 
 import { type AkanNativeBoot, akanNativeGlobal, readBoot } from "./boot.ts";
-import { AkanNativeError } from "./errors.ts";
+import { AkanNativeError, errorMessage } from "./errors.ts";
 import {
   BRIDGE_PLUGIN,
   type BridgeEvent,
@@ -373,9 +373,7 @@ function connect(rt: Runtime, channel: Channel): Transport {
               rt,
               request.id,
               "INTERNAL",
-              error instanceof AkanNativeError
-                ? error.message
-                : `bridge: ${String((error as Error)?.message ?? error)}`,
+              error instanceof AkanNativeError ? error.message : `bridge: ${errorMessage(error)}`,
             ),
         );
       });

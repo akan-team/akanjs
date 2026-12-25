@@ -1,3 +1,4 @@
+import { errorMessage } from "../../../packages/core/src/errors.ts";
 // Desktop. macOS: a `caffeinate` child process holds the power assertions, from the Bun Worker.
 // - `-d` keeps the display on (PreventUserIdleDisplaySleep), `-i` the system (PreventUserIdleSystemSleep);
 //   `pmset -g assertions` lists both "on behalf of Process ID <app pid>" while it runs (verified).
@@ -125,7 +126,7 @@ export function createDesktopKeepAwake(
         } catch (error) {
           child = null;
           pages.drop(ctx);
-          throw new AkanNativeError("INTERNAL", `cannot start ${CAFFEINATE}: ${(error as Error).message}`);
+          throw new AkanNativeError("INTERNAL", `cannot start ${CAFFEINATE}: ${errorMessage(error)}`);
         }
       },
       allowSleep: (_args, ctx: DesktopContext) => pages.remove(ctx),

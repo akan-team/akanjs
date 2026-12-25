@@ -2,6 +2,7 @@
 // The Swift (ios/HttpUrl.swift, ios/HttpPlugin.swift) and Kotlin (android/HttpUrl.kt,
 // android/HttpPlugin.kt) implementations follow the same rules and messages.
 import { base64ToBytes, bytesToBase64, invalidArgs, isBase64 } from "../../../packages/core/src/args.ts";
+import { errorMessage, errorName } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError, type CallScope, scopePermits } from "../../../packages/core/src/index.ts";
 import type { BodyEncoding, HttpMethod, NativeResponseType } from "./index.ts";
 
@@ -274,11 +275,8 @@ export function encodeBody(bytes: Uint8Array, type: NativeResponseType): string 
 /** Any failure of the transfer itself (DNS, connect, TLS, reset, timeout): INTERNAL. */
 export function networkError(error: unknown, request: Prepared, hint = ""): AkanNativeError {
   if (error instanceof AkanNativeError) return error;
-  const name = (error as { name?: string })?.name;
+  const name = errorName(error);
   if (name === "TimeoutError")
     return new AkanNativeError("INTERNAL", `request to ${request.url} timed out after ${request.timeout} ms`);
-  return new AkanNativeError(
-    "INTERNAL",
-    `request to ${request.url} failed: ${String((error as Error)?.message ?? error)}${hint}`,
-  );
+  return new AkanNativeError("INTERNAL", `request to ${request.url} failed: ${errorMessage(error)}${hint}`);
 }

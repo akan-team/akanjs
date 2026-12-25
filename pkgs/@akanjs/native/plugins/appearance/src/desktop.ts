@@ -17,6 +17,7 @@
 //   directly), so set() reports the change itself; duplicates are filtered.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { defineDesktopPlugin, type DesktopContext, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import type { AppearanceApi, AppearanceEvents, AppearanceState } from "./index.ts";
@@ -33,7 +34,7 @@ const spawnRunner: Runner = async (argv) => {
 const SHELL_TIMEOUT_MS = 2000;
 
 function isUnknownOp(error: unknown): boolean {
-  return /unknown op/.test(String((error as Error)?.message ?? error));
+  return /unknown op/.test(errorMessage(error));
 }
 
 /** A shell op with a timeout, so a missing native side can never hang a call. */

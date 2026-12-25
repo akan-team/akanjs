@@ -8,6 +8,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import { getEnv } from "../../base/baseEnv";
+import { errorCodeOf } from "../../common/errorCodeOf";
 import { envOctalMode } from "../serverEnv";
 import { AppInfo } from "./appInfo";
 import { OpsJobs } from "./opsJobs";
@@ -160,7 +161,7 @@ export class SqliteSnapshot {
       process.kill(pid, 0);
       return true;
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "EPERM";
+      return errorCodeOf(error) === "EPERM";
     }
   }
 

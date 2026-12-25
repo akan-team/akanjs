@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { release as osRelease } from "node:os";
 import { join } from "node:path";
+import { errorName } from "../../../packages/core/src/errors.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import {
   isBundleId,
@@ -255,7 +256,7 @@ export function createUpdateReports(options: UpdateReportsOptions): UpdateReport
     },
     record,
     failed(error, release, reason) {
-      const cancelled = isAkanNativeError(error, "CANCELLED") || (error as Error | null)?.name === "AbortError";
+      const cancelled = isAkanNativeError(error, "CANCELLED") || errorName(error) === "AbortError";
       if (release && !cancelled) record("failed", release, reason);
     },
     flush,

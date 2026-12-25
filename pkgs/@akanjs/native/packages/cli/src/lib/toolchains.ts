@@ -32,6 +32,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { errorCode } from "../../../core/src/errors.ts";
 import { CliError, dim, log, ToolchainError } from "./log.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 
@@ -274,7 +275,7 @@ async function withLock<T>(
       closeSync(fd);
       break;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (errorCode(error) !== "EEXIST") throw error;
     }
     if (opts.ready()) return null; // the other process finished meanwhile
     let stale: boolean;
@@ -285,7 +286,7 @@ async function withLock<T>(
           process.kill(pid!, 0);
           return true;
         } catch (e) {
-          return (e as NodeJS.ErrnoException).code === "EPERM";
+          return errorCode(e) === "EPERM";
         }
       })();
       stale = !alive || Date.now() - (at ?? 0) > opts.staleMs;
@@ -351,7 +352,7 @@ export async function ensureInstalled(
         try {
           renameSync(root, target);
         } catch (error) {
-          const code = (error as NodeJS.ErrnoException).code;
+          const code = errorCode(error);
           if (!(code === "ENOTEMPTY" || code === "EEXIST") || !existsSync(target)) throw error;
         }
         if (!opts.quiet) log.ok(`installed ${tool} ${version} → ${target}`);

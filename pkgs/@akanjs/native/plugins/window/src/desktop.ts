@@ -2,6 +2,7 @@
 // Every op acts on `args.window`, or on the window whose page called (SH-6 multi-window).
 import { statSync } from "node:fs";
 import { basename } from "node:path";
+import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
 import { createPageVeto, defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { Display } from "../../screen/src/index.ts";
@@ -59,7 +60,7 @@ export function droppedFiles(
 /** The shell says "no window 7" for a window that is gone. */
 function shell(ctx: DesktopContext, op: string, args: unknown, extra: Record<string, unknown> = {}): Promise<unknown> {
   return ctx.shell(`window.${op}`, { ...extra, ...target(args) }).catch((error) => {
-    const message = String((error as Error)?.message ?? error);
+    const message = errorMessage(error);
     throw /^no window/.test(message) ? new AkanNativeError("NOT_FOUND", message) : error;
   });
 }

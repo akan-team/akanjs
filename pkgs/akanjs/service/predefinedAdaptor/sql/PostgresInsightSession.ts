@@ -1,4 +1,5 @@
 import type { Options, PostgresType, Sql, TransactionSql, UnsafeQueryOptions } from "postgres";
+import { errorCodeOf } from "../../../common/errorCodeOf";
 import { InsightQueryError } from "../../insightQueryError";
 import { PostgresFailure } from "./driver/postgresFailure";
 import { PostgresTransaction } from "./PostgresTransaction";
@@ -118,7 +119,7 @@ export class PostgresInsightSession implements InsightSession {
           ),
       );
     } catch (error) {
-      const code = (error as { code?: string }).code;
+      const code = errorCodeOf(error);
       //? Security: the driver's text names the table, schema or function the statement reached for; it stays the cause.
       if (code === "42501")
         throw new InsightQueryError(

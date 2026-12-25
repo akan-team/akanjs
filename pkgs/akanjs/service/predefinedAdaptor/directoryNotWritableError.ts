@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
+import { errorCodeOf } from "../../common/errorCodeOf";
 
 export class DirectoryNotWritableError extends AkanError<"directoryNotWritable"> {
   constructor(dir: string, owner: number, uid: number, gid: number) {
@@ -20,7 +21,7 @@ export class DirectoryNotWritableError extends AkanError<"directoryNotWritable">
     try {
       accessSync(target, constants.W_OK | constants.X_OK);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EACCES") return;
+      if (errorCodeOf(error) !== "EACCES") return;
       throw new DirectoryNotWritableError(target, statSync(target).uid, uid, process.getgid?.() ?? uid);
     }
   }

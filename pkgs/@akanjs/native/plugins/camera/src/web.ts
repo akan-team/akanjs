@@ -1,3 +1,4 @@
+import { errorName } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
 import type { CameraApi, PermissionState, Photo, PickImagesOptions, TakePhotoOptions } from "./index.ts";
 
@@ -121,7 +122,7 @@ function pickFiles(capture: "user" | "environment" | null, limit: number, output
 }
 
 function mediaError(error: unknown): AkanNativeError {
-  const name = (error as { name?: string })?.name;
+  const name = errorName(error);
   if (name === "NotAllowedError" || name === "SecurityError")
     return new AkanNativeError("PERMISSION_DENIED", "camera access was denied");
   if (name === "NotFoundError" || name === "OverconstrainedError")
@@ -140,7 +141,7 @@ async function openStream(direction: "rear" | "front"): Promise<MediaStream> {
     });
   } catch (error) {
     // Laptops have a single camera that may not match the requested facing mode.
-    if ((error as { name?: string })?.name !== "OverconstrainedError") throw mediaError(error);
+    if (errorName(error) !== "OverconstrainedError") throw mediaError(error);
     try {
       return await devices.getUserMedia({ video: true, audio: false });
     } catch (retry) {

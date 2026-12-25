@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join, resolve } from "node:path";
 import { isOneOf } from "../../../core/src/args.ts";
 import { DESKTOP_OSES, type DesktopOs, type Platform } from "../../../core/src/boot.ts";
+import { errorMessage } from "../../../core/src/errors.ts";
 import { appManifestUrl, isUpdateKeyId, MAX_REVOKE_KEYS, updateDecision } from "../../../core/src/kernel.ts";
 import { assertSameServer, PACK_TEMPLATE, publishAppUpdate, publishedApp } from "../platforms/desktop-update.ts";
 import { BUNDLE_FILE, readBundleInfo } from "./compat.ts";
@@ -126,7 +127,7 @@ function publishedRevocations(
       const { manifest, keyId } = openEnvelope(readFileSync(join(folder, name), "utf8"), publicKeys);
       add(keyId, JSON.parse(new TextDecoder().decode(manifest)) as { revokeKeys?: unknown });
     } catch (error) {
-      log.warn(`${join(folder, name)}: ${(error as Error).message}; what it revokes is not carried on`);
+      log.warn(`${join(folder, name)}: ${errorMessage(error)}; what it revokes is not carried on`);
     }
   }
   const revoked: string[] = [];

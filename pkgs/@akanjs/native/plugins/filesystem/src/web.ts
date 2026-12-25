@@ -6,6 +6,7 @@
 // so rename is copy + remove, streamed for large files.
 
 import { base64ToBytes, bytesToBase64, checkFlag, checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
+import { errorMessage, errorName } from "../../../packages/core/src/errors.ts";
 import {
   AkanNativeError,
   defineWebPlugin,
@@ -54,8 +55,8 @@ const queue = serialQueue();
 
 function mapError(error: unknown): AkanNativeError {
   if (error instanceof AkanNativeError) return error;
-  const name = (error as { name?: string })?.name;
-  const message = String((error as Error)?.message ?? error);
+  const name = errorName(error);
+  const message = errorMessage(error);
   switch (name) {
     case "NotFoundError":
       return new AkanNativeError("NOT_FOUND", message || "not found");
@@ -100,7 +101,7 @@ async function lookup(parent: DirHandle, name: string): Promise<Handle | null> {
   try {
     return await parent.getFileHandle(name);
   } catch (error) {
-    const kind = (error as { name?: string })?.name;
+    const kind = errorName(error);
     if (kind === "TypeMismatchError") return parent.getDirectoryHandle(name);
     if (kind === "NotFoundError") return null;
     throw error;
@@ -165,7 +166,7 @@ async function move(args: unknown, keepSource: boolean, ctx?: WebCallContext): P
       throw invalidArgs("cannot move or copy a folder into itself");
   }
   const src = await locate(base, from).catch((error) => {
-    throw (error as { name?: string })?.name === "NotFoundError" ? notFound(String(o.from)) : error;
+    throw errorName(error) === "NotFoundError" ? notFound(String(o.from)) : error;
   });
   if (!src.entry) throw notFound(String(o.from));
   const dst = await locate(toBase, to);
@@ -218,7 +219,7 @@ export const web = defineWebPlugin<FilesystemApi>({
           content = source.encoding === "base64" ? base64ToBytes(source.data) : source.data;
         }
         const parent = await dirAt(base, segments.slice(0, -1), recursive).catch((error) => {
-          throw (error as { name?: string })?.name === "NotFoundError" ? notFound(`the folder of ${o.path}`) : error;
+          throw errorName(error) === "NotFoundError" ? notFound(`the folder of ${o.path}`) : error;
         });
         const name = segments.at(-1)!;
         const existing = await lookup(parent, name);
@@ -243,7 +244,7 @@ export const web = defineWebPlugin<FilesystemApi>({
       checkScope(ctx?.scope, base, segments);
       return op(async () => {
         const dir = await dirAt(base, segments).catch((error) => {
-          const kind = (error as { name?: string })?.name;
+          const kind = errorName(error);
           if (kind === "NotFoundError") throw notFound(String(o.path));
           if (kind === "TypeMismatchError") throw invalidArgs(`${o.path} is not a folder`);
           throw error;
@@ -262,7 +263,7 @@ export const web = defineWebPlugin<FilesystemApi>({
       return op(async () => {
         if (segments.length === 0) return info(await baseDir(base));
         const { entry } = await locate(base, segments).catch((error) => {
-          throw (error as { name?: string })?.name === "NotFoundError" ? notFound(String(o.path)) : error;
+          throw errorName(error) === "NotFoundError" ? notFound(String(o.path)) : error;
         });
         if (!entry) throw notFound(String(o.path));
         return info(entry);
@@ -279,7 +280,7 @@ export const web = defineWebPlugin<FilesystemApi>({
         try {
           return { value: (await locate(base, segments)).entry !== null };
         } catch (error) {
-          const kind = (error as { name?: string })?.name;
+          const kind = errorName(error);
           if (kind === "NotFoundError" || kind === "TypeMismatchError") return { value: false };
           throw error;
         }
@@ -295,15 +296,13 @@ export const web = defineWebPlugin<FilesystemApi>({
       return op(async () => {
         if (recursive) {
           await dirAt(base, segments, true).catch((error) => {
-            throw (error as { name?: string })?.name === "TypeMismatchError"
-              ? invalidArgs(`a file is in the way of ${o.path}`)
-              : error;
+            throw errorName(error) === "TypeMismatchError" ? invalidArgs(`a file is in the way of ${o.path}`) : error;
           });
           return;
         }
         if (segments.length === 0) throw invalidArgs("the base folder already exists");
         const { parent, name, entry } = await locate(base, segments).catch((error) => {
-          throw (error as { name?: string })?.name === "NotFoundError" ? notFound(`the folder of ${o.path}`) : error;
+          throw errorName(error) === "NotFoundError" ? notFound(`the folder of ${o.path}`) : error;
         });
         if (entry) throw invalidArgs(`${o.path} already exists`);
         await parent.getDirectoryHandle(name, { create: true });
@@ -318,7 +317,7 @@ export const web = defineWebPlugin<FilesystemApi>({
       const recursive = checkFlag(o.recursive, "recursive");
       return op(async () => {
         const { parent, name, entry } = await locate(base, segments).catch((error) => {
-          throw (error as { name?: string })?.name === "NotFoundError" ? notFound(String(o.path)) : error;
+          throw errorName(error) === "NotFoundError" ? notFound(String(o.path)) : error;
         });
         if (!entry) throw notFound(String(o.path));
         if (entry.kind === "directory" && !recursive && !(await isEmpty(entry)))

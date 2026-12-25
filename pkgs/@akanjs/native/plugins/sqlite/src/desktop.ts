@@ -18,6 +18,7 @@
 import { Database, type Statement } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { checkDb, checkName, checkParams, checkSql, columnValue, sqliteCode } from "./common.ts";
@@ -30,7 +31,7 @@ function totalChanges(db: Database): number {
 function mapError(error: unknown): AkanNativeError {
   if (error instanceof AkanNativeError) return error;
   const errno = (error as { errno?: unknown })?.errno;
-  const message = String((error as Error)?.message ?? error);
+  const message = errorMessage(error);
   return new AkanNativeError(typeof errno === "number" ? sqliteCode(errno) : "INTERNAL", message);
 }
 

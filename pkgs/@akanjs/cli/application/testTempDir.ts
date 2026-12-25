@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { errorCodeOf } from "@akanjs/devkit/util/errorCodeOf";
 
 /** A temp folder one test run owns, so what its tests leave behind goes with the run. */
 export class TestTempDir {
@@ -38,7 +39,7 @@ export class TestTempDir {
       process.kill(Number(pid), 0);
       return false;
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "ESRCH";
+      return errorCodeOf(error) === "ESRCH";
     }
   }
 
