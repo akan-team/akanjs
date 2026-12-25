@@ -29,6 +29,7 @@ import {
   resolveRouteModule,
   type RouteModuleSource,
 } from "../../client/route/resolveRouteModule";
+import { declaredArgsOf } from "../../client/route/routeArgs";
 import { RouteHead } from "../../client/route/RouteHead";
 import { ScreenBreakpoint } from "../../client/screenBreakpoint";
 import { matchRoutePrefix } from "../../common/routeConvention";
@@ -297,6 +298,11 @@ export class RouteTreeBuilder {
       const { module: mod } = await loadModule();
       return "pageConfig" in mod ? mod.pageConfig : undefined;
     };
+    //? Off the render, not the chain: a generated root layout has none and only carries the args of the layout it wraps.
+    const argNamesOf = async (read: "param" | "search") => {
+      const args = declaredArgsOf((await loadModule()).module.default) ?? [];
+      return args.filter((arg) => arg.kind === read).map((arg) => arg.name);
+    };
     const routeRender: RouteRender & LevelBoundaryOwner & McpAppRootOwner = {
       isAsync: true,
       resolveLoading: async () => {
@@ -327,14 +333,8 @@ export class RouteTreeBuilder {
       guard: async (props) => {
         await (await loadModule()).module.guard?.(props);
       },
-      getSearchNames: async () => {
-        const { definition } = await loadModule();
-        return definition?.args.filter((arg) => arg.kind === "search").map((arg) => arg.name) ?? [];
-      },
-      getParamNames: async () => {
-        const { definition } = await loadModule();
-        return definition?.args.filter((arg) => arg.kind === "param").map((arg) => arg.name) ?? [];
-      },
+      getSearchNames: async () => await argNamesOf("search"),
+      getParamNames: async () => await argNamesOf("param"),
       getBreakpointWatch: async () => {
         const drawn = ScreenBreakpoint.drawnOf((await loadModule()).module.default);
         return drawn ? { drawn, scope: kind === "page" ? "page" : "all" } : null;
