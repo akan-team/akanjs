@@ -77,7 +77,7 @@ describe("a control inside a Field", () => {
         for (const name of ["Title", "Body", "Mail", "Phone", "Secret", "Price ($)", "base.passwordConfirm"])
           byRole("textbox", name);
         byRole("switch", "Open");
-        byRole("date", "Day");
+        byRole("textbox", "Day");
         byRole("group", "Size");
         byRole("group", "Days");
       },
@@ -104,7 +104,7 @@ describe("a control inside a Field", () => {
       </>,
       () => {
         for (const name of ["Period From", "Period To", "Stay base.rangeStart", "Stay base.rangeEnd"])
-          byRole("date", name);
+          byRole("textbox", name);
         for (const name of ["Range 1", "Range 2", "Members 1", "Members 2", "Aliases 1", "Aliases 2"])
           byRole("textbox", name);
         for (const name of ["Period", "Range", "Stay", "Members", "Aliases"])
@@ -127,8 +127,8 @@ describe("a control inside a Field", () => {
           <Field.Tags label="태그" value={[]} onChange={none} />
         </>,
         () => {
-          byRole("date", "기간 시작");
-          byRole("date", "기간 끝");
+          byRole("textbox", "기간 시작");
+          byRole("textbox", "기간 끝");
           byRole("button", "태그 추가");
         },
       );
@@ -196,8 +196,8 @@ describe("a control inside a Field", () => {
         byRole("switch", "Sound");
         byRole("radiogroup", "Plan");
         byRole("group", "Color");
-        byRole("date", "Birthday");
-        byRole("time", "Alarm");
+        byRole("textbox", "Birthday");
+        byRole("textbox", "Alarm");
         byRole("combobox", "Status");
       },
     );
