@@ -123,23 +123,30 @@ export class StartReader {
     else this.#visit(node.body);
   }
 
-  //? What follows `if (…) return null` or a bare `return` depends on that condition; a skeleton returned first is only
-  //? what stands there until the rest is drawn.
+  //? What follows `if (…) return` hangs on that condition. In a component only `return null` ends it: a skeleton returned
+  //? first is what stands there until the rest is drawn.
   #block(statements: readonly ts.Statement[]): void {
+    const last = statements.at(-1);
+    const draws = !!last && ts.isReturnStatement(last) && StartReader.#isElement(last.expression);
     for (const statement of statements) this.#remember(statement);
     for (const statement of statements) {
       this.#visit(statement);
       if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) return;
-      if (ts.isIfStatement(statement) && StartReader.#leavesEmpty(statement.thenStatement)) return;
+      if (ts.isIfStatement(statement) && StartReader.#leaves(statement.thenStatement, draws)) return;
     }
   }
 
-  static #leavesEmpty(statement: ts.Statement): boolean {
+  static #isElement(expression: ts.Expression | undefined): boolean {
+    const value = expression && StartReader.bare(expression);
+    return !!value && (ts.isJsxElement(value) || ts.isJsxSelfClosingElement(value) || ts.isJsxFragment(value));
+  }
+
+  static #leaves(statement: ts.Statement, draws: boolean): boolean {
     const last = ts.isBlock(statement) ? statement.statements.at(-1) : statement;
     if (!last) return false;
     if (ts.isThrowStatement(last) || ts.isContinueStatement(last) || ts.isBreakStatement(last)) return true;
     if (!ts.isReturnStatement(last)) return false;
-    return !last.expression || /^(?:null|undefined|false|\(\) => undefined)$/.test(last.expression.getText());
+    return !draws || !last.expression || /^(?:null|undefined|false)$/.test(last.expression.getText());
   }
 
   #remember(statement: ts.Statement): void {

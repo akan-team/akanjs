@@ -47,6 +47,8 @@ describe("StartReach", () => {
     expect(usedBy(`export const Page = ({ wait }) => { if (wait) return <Skeleton />; return <Body />; };`)).toEqual([
       "Body",
     ]);
+    expect(usedBy(`export const Page = ({ wait }) => { if (wait) return wait; return <Body />; };`)).toEqual(["Body"]);
+    expect(usedBy("export const load = () => { if (cache) return cache; return make(); };", "load")).toEqual([]);
   });
 
   test("runs an effect and a promise's continuation, and leaves out a handler and a callback that is only kept", () => {
