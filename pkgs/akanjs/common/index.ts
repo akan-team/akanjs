@@ -215,6 +215,7 @@ export { RouteConventionError, type RouteConventionErrorCode } from "./routeConv
 export { type SessionCookieDuplicate, SessionCookies } from "./sessionCookies";
 export { sessionTokenContract } from "./sessionTokenContract";
 export { sleep } from "./sleep";
+export { StoreAccountId } from "./storeAccountId";
 export { StoredFileUrl } from "./storedFileUrl";
 export { getBasePathFromPathname, parseBasePaths, parseSubRouteHosts, resolveSubRouteHosts } from "./subRoute";
 export { TrustedProxy } from "./TrustedProxy";

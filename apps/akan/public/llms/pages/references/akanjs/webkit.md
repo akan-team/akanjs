@@ -512,7 +512,11 @@ Options
 
 - productInfo ({ id, type: "consumable" | "nonConsumable" | "subscription" }[]): The store product ids and what each one is. A product not listed is finished without being consumed.
 
-- url (string): The verification server's origin. It answers `POST <url>/billing/verifyBilling`.
+- verify ((data, transaction) => Promise<unknown>): Asks your server. `null`, `undefined` or `false` refuses; anything else reaches the callback as `verified`.
+
+- url (string): In place of `verify`: the origin of a server that answers `POST <url>/billing/verifyBilling`.
+
+- accountId (string | null): Whose purchase it is, such as `self.id`. The store signs it into the receipt for your server to compare.
 
 - onPay ((transaction, verified) => void | Promise<void>): Credits a consumable or non-consumable. `verified` is the server's JSON answer.
 
@@ -564,11 +568,15 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
 
 **Add the plugin to the native app.** The iap plugin is not a permission: name it with `native: { plugins: ["iap"] }` in `akan.config.ts`.
 
-**The server gets one body: `{ data }`.** `data` is `{ platform, packageName, productId, receipt, transactionId }`. On iOS `receipt` is the transaction's signed JWS (no app receipt, no account id), on Android the purchase token with its package name. Any 2xx accepts it, and its JSON reaches `onPay` or `onSubscribe` as `verified`.
+**`data` is `{ platform, packageName, productId, receipt, transactionId }`.** On iOS `receipt` is the transaction's signed JWS, on Android the purchase token. `verify` gets it as it is, and the server at `url` as `{ data }`: any 2xx accepts it, and its JSON is `verified`.
 
 **Finished only once it is credited.** A transaction is finished after the server accepted it and your callback resolved. A refusal or a throw leaves it unfinished, and the store hands it over again: iOS at the next launch, while Google refunds an unacknowledged purchase after three days.
 
 **Leftovers settle at mount.** The hook loads the unfinished transactions and listens for later ones (Ask to Buy, a pending payment), and one transaction is credited once even when it arrives twice.
+
+In-App Purchase
+
+Checking a purchase on your server and giving it out once.
 
 ### LoginForm
 

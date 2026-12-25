@@ -45,6 +45,7 @@ interface NativePurchaseOptions {
     verify?: BillingVerifier;
     onPay?: PurchaseCallback;
     onSubscribe?: PurchaseCallback;
+    accountId?: null | string;
 }
 
 interface UsePurchaseOptions extends NativePurchaseOptions {

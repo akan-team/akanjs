@@ -534,12 +534,27 @@ export default page()
         }),
       },
       {
+        key: "verify",
+        type: "(data, transaction) => Promise<unknown>",
+        desc: l.trans({
+          en: "Asks your server. `null`, `undefined` or `false` refuses; anything else reaches the callback as `verified`.",
+          ko: "내 서버에 확인합니다. `null`, `undefined`, `false`는 거절이고, 다른 값은 콜백에 `verified`로 갑니다.",
+        }),
+      },
+      {
         key: "url",
         type: "string",
-        tags: [required],
         desc: l.trans({
-          en: "The verification server's origin. It answers `POST <url>/billing/verifyBilling`.",
-          ko: "검증 서버의 origin입니다. `POST <url>/billing/verifyBilling`에 답해야 합니다.",
+          en: "In place of `verify`: the origin of a server that answers `POST <url>/billing/verifyBilling`.",
+          ko: "`verify` 대신 쓰는 검증 서버의 origin입니다. `POST <url>/billing/verifyBilling`에 답해야 합니다.",
+        }),
+      },
+      {
+        key: "accountId",
+        type: "string | null",
+        desc: l.trans({
+          en: "Whose purchase it is, such as `self.id`. The store signs it into the receipt for your server to compare.",
+          ko: "`self.id`처럼 누구의 구매인지 적습니다. 스토어가 영수증에 함께 서명하므로 서버가 비교할 수 있습니다.",
         }),
       },
       {
@@ -1745,23 +1760,23 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
                   en: (
                     <span>
                       <strong>
-                        The server gets one body: <code>{"{ data }"}</code>.
+                        <code>data</code> is{" "}
+                        <code>{"{ platform, packageName, productId, receipt, transactionId }"}</code>.
                       </strong>{" "}
-                      <code>data</code> is <code>{"{ platform, packageName, productId, receipt, transactionId }"}</code>
-                      . On iOS <code>receipt</code> is the transaction&apos;s signed JWS (no app receipt, no account
-                      id), on Android the purchase token with its package name. Any 2xx accepts it, and its JSON reaches{" "}
-                      <code>onPay</code> or <code>onSubscribe</code> as <code>verified</code>.
+                      On iOS <code>receipt</code> is the transaction&apos;s signed JWS, on Android the purchase token.{" "}
+                      <code>verify</code> gets it as it is, and the server at <code>url</code> as{" "}
+                      <code>{"{ data }"}</code>: any 2xx accepts it, and its JSON is <code>verified</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        서버는 본문 하나를 받습니다: <code>{"{ data }"}</code>.
+                        <code>data</code>는{" "}
+                        <code>{"{ platform, packageName, productId, receipt, transactionId }"}</code>입니다.
                       </strong>{" "}
-                      <code>data</code>는 <code>{"{ platform, packageName, productId, receipt, transactionId }"}</code>
-                      입니다. iOS의 <code>receipt</code>는 거래의 서명된 JWS이고(app receipt와 account id는 없습니다),
-                      Android는 purchase token과 패키지 이름입니다. 2xx면 받아 준 것이고, 그 JSON이 <code>onPay</code>나{" "}
-                      <code>onSubscribe</code>에 <code>verified</code>로 옵니다.
+                      <code>receipt</code>는 iOS에서는 거래의 서명된 JWS, Android에서는 purchase token입니다.{" "}
+                      <code>verify</code>는 이 값을 그대로 받고, <code>url</code>의 서버는 <code>{"{ data }"}</code>로
+                      받습니다. 2xx면 받아 준 것이고, 그 JSON이 <code>verified</code>가 됩니다.
                     </span>
                   ),
                 })}
@@ -1803,6 +1818,18 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
                 })}
               </li>
             </ul>
+            <Docs.LinkGrid
+              items={[
+                {
+                  href: "/cheatsheet/mobile/purchase",
+                  title: l.trans({ en: "In-App Purchase", ko: "인앱 구매" }),
+                  desc: l.trans({
+                    en: "Checking a purchase on your server and giving it out once.",
+                    ko: "구매를 서버에서 확인하고 한 번만 지급하는 법입니다.",
+                  }),
+                },
+              ]}
+            />
           </Docs.Description>
         </Scroll.Slide>
 

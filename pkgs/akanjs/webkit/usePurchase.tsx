@@ -1,6 +1,7 @@
 "use client";
 import { nativePlatform } from "akanjs/client";
 import type { IapProduct, IapTransaction } from "akanjs/client/native";
+import { StoreAccountId } from "akanjs/common";
 import { useEffect, useRef, useState } from "react";
 
 import { loadIap, NativePurchase, type NativePurchaseOptions } from "./nativePurchase";
@@ -63,7 +64,12 @@ export const usePurchase = ({ platform, ...options }: UsePurchaseOptions) => {
     const { iap } = await loadIap();
     try {
       const productId = typeof product === "string" ? product : product.id;
-      const { status, transaction } = await iap.purchase({ productId, ...(offerToken ? { offerToken } : {}) });
+      const { accountId } = optionsRef.current;
+      const { status, transaction } = await iap.purchase({
+        productId,
+        ...(offerToken ? { offerToken } : {}),
+        ...(accountId ? { accountId: nativePlatform() === "ios" ? StoreAccountId.toUuid(accountId) : accountId } : {}),
+      });
       if (status === "pending" || !transaction) return "pending";
       const settled = await flow().settle(transaction);
       return settled === "finished" ? "purchased" : settled === "unverified" ? "unverified" : "pending";
