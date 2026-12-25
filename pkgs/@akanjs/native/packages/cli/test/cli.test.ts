@@ -261,6 +261,26 @@ describe("native plugin inputs", async () => {
     );
   });
 
+  test("an Android plugin's object is told of every start of the process", () => {
+    const background = {
+      spec: "b",
+      dir: `${import.meta.dir}/../../../plugins/background`,
+      manifest: {
+        id: "background",
+        apiVersion: 1 as const,
+        methods: ["task"],
+        events: [],
+        android: { sources: ["android/*.kt"], class: "a.BackgroundPlugin", launched: "a.BackgroundRunner" },
+      },
+    };
+    const registry = (launched: string) => {
+      const manifest = { ...background.manifest, android: { ...background.manifest.android, launched } };
+      return np.kotlinRegistry(np.androidPlugins([{ ...background, manifest }]), 29, 36);
+    };
+    expect(registry("a.BackgroundRunner")).toContain("        a.BackgroundRunner.launched(context)\n    }");
+    expect(() => registry("a.B; evil()")).toThrow("invalid class");
+  });
+
   test("sources expand every Bun.Glob form, extglob included", () => {
     const dir = mkdtempSync(join(tmpdir(), "akan-native-sources-"));
     mkdirSync(join(dir, "ios"));

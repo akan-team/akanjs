@@ -250,6 +250,9 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
 - 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과), `destroy`. 처음 띄운 인텐트는 `context.activity.intent`로 읽되 `context.isReplay(intent)`가 true면 하지 않는다. 백그라운드에서 끝난 앱이 다시 열리면 Android가 예전 인텐트를 한 번 더 준다.
 - 취소와 문서 범위: `call.onCancel { }`(main 스레드), `call.isCancelled`, `call.document?.own { }` / `disown(token)`, 플러그인의 `documentEnded(document)`. `reject(code, message, data, retryable)`.
 - iOS가 창 없이 앱을 켤 때 받아야 할 것(끝난 백그라운드 `URLSession` 등)은 플러그인의 `static func launched()`에서 받는다. 셸이 모든 플러그인의 것을 `didFinishLaunching`이 끝나기 전에 부른다. 세션을 가진 플러그인은 그 이벤트를 다 들은 뒤 `AkanNativeAppServices.shared.sessionHandlers`에서 자기 세션의 핸들러를 꺼내 부른다. 예: `plugins/transfers`.
+- Android에서 같은 자리는 manifest의 `android.launched`다. 그 object의 `launched(context: Context)`를 셸이 `Application.onCreate`에서 부른다. 액티비티 없이 푸시나 작업으로 뜬 프로세스에서도 불린다. 예: `plugins/background`.
+- `"windowless": true`인 플러그인은 창 없는 페이지(`apps/<app>/background.ts`)에서도 동작한다. 그 페이지에는 `context.activity`와 화면이 없으니 `context.app`만 쓴다. 적지 않은 플러그인은 그 페이지에서 `UNSUPPORTED`다.
+- 페이지가 없을 때 받은 일은 셸의 `AkanNativeBackground.pageFor(kind)`에 넘긴다(데스크톱 `desktopBackgroundFor(kind)`). 앱의 `background.ts`에 그 핸들러가 없으면 null이고, 그때는 예전처럼 다음 페이지를 기다린다. 예: `plugins/push`, `plugins/transfers`.
 - WebView에 없는 웹 API를 채우는 플러그인은 `"android": { "pageScript": "./src/page.ts" }`를 둔다. 빌드가 한 파일로 묶어 앱에 넣고, 셸이 init.js 끝에서 페이지의 어떤 스크립트보다 먼저 실행한다(페이지가 뜨면서 `"mediaSession" in navigator`를 볼 수 있다). 페이지 런타임은 전역 하나를 함께 쓰므로 그 안에서 `definePlugin`을 그대로 부른다. 예: `plugins/media-session`.
 - manifest의 `android.applicationXml`은 `<application>` 안에, `android.manifestXml`은 `<manifest>` 바로 아래(예: `<queries>`)에 들어간다. `${applicationId}`는 앱 id로 바뀐다. `applicationXml`에 적은 컴포넌트 클래스(receiver 등)는 release(R8)에서 자동으로 keep된다. 리플렉션처럼 추가 규칙이 필요하면 `android.proguard: ["-keep ..."]`.
 - 매니페스트에 권한을 선언하면 앱 매니페스트에 합쳐진다. 선언이 동작을 바꾸는 경우가 있다(예: CAMERA를 선언하면 캡처 intent가 권한을 요구한다).

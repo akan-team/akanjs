@@ -3,6 +3,11 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeF
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
+import {
+  type DesktopBackgroundOutcome,
+  type DesktopBackgroundWork,
+  setDesktopBackground,
+} from "../../../packages/desktop/src/background.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { checkPlan } from "../src/common.ts";
 import { createDesktopTransfers } from "../src/desktop.ts";
@@ -103,6 +108,7 @@ const start = (root: string, page = { listens: true }) => {
       temp: join(root, "cache"),
     }),
     retryAfter: 10,
+    pageStarts: 10,
   });
   void plugin.setup?.(ctx);
   const call = async (method: string, args?: unknown) =>
@@ -119,6 +125,10 @@ const start = (root: string, page = { listens: true }) => {
     return ends;
   };
   return { call, ends, ended, told, listen, page };
+};
+
+const until = async (is: () => boolean) => {
+  for (let i = 0; i < 400 && !is(); i++) await Bun.sleep(10);
 };
 
 const codeOf = async (work: Promise<unknown>) =>
@@ -201,6 +211,33 @@ describe("a download", () => {
     expect(third.ends).toMatchObject([{ id, result: "done" }]);
     third.listen();
     expect(third.ends).toHaveLength(1);
+  });
+
+  test("ends in the app's background page when no page listens, and stays for a page when that fails", async () => {
+    const root = folder();
+    const app = start(root);
+    app.page.listens = false;
+    const told: DesktopBackgroundWork[] = [];
+    const outcomes: DesktopBackgroundOutcome[] = ["new", "failed"];
+    setDesktopBackground({
+      handles: (kind) => kind === "transfer",
+      run: async (work) => {
+        told.push(work);
+        return outcomes.shift() ?? "failed";
+      },
+    });
+    try {
+      const { id } = await app.call("download", { url: `${origin}/file`, to: { base: "data", path: "one" } });
+      await until(() => told.length === 1);
+      expect(told[0]).toMatchObject({ kind: "transfer", data: { id, result: "done" } });
+      const later = await app.call("download", { url: `${origin}/file`, to: { base: "data", path: "two" } });
+      await until(() => told.length === 2);
+      app.page.listens = true;
+      app.listen();
+      expect((await app.ended()).map((end) => end.id)).toEqual([later.id]);
+    } finally {
+      setDesktopBackground(null);
+    }
   });
 
   test("is paused, listed, resumed and cancelled", async () => {

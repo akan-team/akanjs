@@ -1,7 +1,6 @@
 import type { PushMessage } from "@akanjs/native/plugins/push";
 import type { TransferEnd } from "@akanjs/native/plugins/transfers";
 import { shellBoot } from "../base/shellBoot";
-import { nativePlatform, shellPlatform } from "./nativeShell";
 
 export interface BackgroundRun {
   /** Aborts five seconds before the system takes the page away. */
@@ -26,17 +25,18 @@ export type BackgroundKind = keyof BackgroundHandlers;
 
 export type BackgroundEvent<Kind extends BackgroundKind> = Parameters<NonNullable<BackgroundHandlers[Kind]>>[0];
 
-const kinds: Record<BackgroundKind, () => boolean> = {
-  push: () => nativePlatform() !== null,
-  transfer: () => shellPlatform() !== null,
-};
+/** The plugin that tells of each kind, which the app's `akan.config.ts` brings. */
+const sources: Record<BackgroundKind, string> = { push: "push", transfer: "transfers" };
 
 /** The default export of `apps/<app>/background.ts`, which the build finds the handlers' names in as they are written. */
 const define = <Handlers extends BackgroundHandlers>(handlers: Handlers): Handlers => handlers;
 
 export const background = Object.assign(define, {
-  /** Whether this app, on this device, is woken for `kind`. A browser never is. */
-  isSupported: (kind: BackgroundKind) => !!shellBoot()?.plugins?.background && kinds[kind](),
+  /** Whether this app can be woken for `kind` on this device. A browser never is. */
+  isSupported: (kind: BackgroundKind) => {
+    const { background: page, [sources[kind]]: source } = shellBoot()?.plugins ?? {};
+    return !!page && !!source;
+  },
 
   /** Debug builds only: hands the background page an event as the system would, and says what came of it and when. */
   run: async <Kind extends BackgroundKind>(kind: Kind, event: BackgroundEvent<Kind>) => {
