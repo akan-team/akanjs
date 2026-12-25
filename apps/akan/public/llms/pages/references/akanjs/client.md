@@ -294,7 +294,7 @@ rootLayout() adds
 
 These are app-wide settings, so only the root `_layout.tsx` of an app or a basePath sets them.
 
-- .fonts(fonts) (Font[]): Fonts to subset and preload. Write the list inline; see `Font / createFont` below.
+- .fonts(fonts) (Font[]): Fonts to subset and preload. Write the list out in this file; see `Font / createFont` below.
 
 - .theme(theme) ("system" | "css" | string): `system` follows the OS, `css` sets no `data-theme`, and any other name is set as is.
 
@@ -538,7 +538,7 @@ A Korean font in two weights, applied to the whole app:
 
 **createFont is a shim.** `createFont` and the named factories `Noto_Sans_KR`, `Inter`, `Roboto` and `Nanum_Gothic_Coding` return `null`. They keep old font-factory imports loading; they declare nothing.
 
-**Write the font list inline.** The build reads `.fonts([...])` from the source without running it. A list kept in a variable is not subset, and every `/_akan/fonts` request for it returns 404.
+**Write the font list out.** The build reads `.fonts([...])` from the source without running it, through a `const` or a spread of one in the same file. A list from `.map()` or another file stops `akan verify` and `akan build`.
 
 usePage / msg / Err
 

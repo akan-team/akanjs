@@ -160,6 +160,8 @@ Remove The File With Its Owner
 
 Add `cascade: "removeRef"` to a File relation, and removing the owner removes its files too. Mark the relation on the owner:
 
+Where the File model is the one of `libs/shared`, take it from the library: `import { cnst as shared } from "@libs/shared"`, then `field(shared.File)`.
+
 The cascade calls the File service, not the File model, so `FileService._postRemove` runs. Put the storage delete there and there is nothing else to wire:
 
 **Arrays work too, but only on a relation.** A plain string id or an embedded scalar has no document to remove.
