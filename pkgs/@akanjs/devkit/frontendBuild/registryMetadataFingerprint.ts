@@ -9,13 +9,17 @@ export class RegistryMetadataFingerprint {
   static readonly #libFiles = ["sig.ts", "dict.ts", "useClient.ts"];
 
   /** `roots` are app and lib directories; only the metadata files under each one's `lib/` count. */
-  static async of(roots: string[], isMetadataFile: (file: string) => boolean): Promise<string> {
+  static async of(
+    roots: string[],
+    isMetadataFile: (file: string) => boolean,
+    sources = RegistryMetadataFingerprint.#sources,
+  ): Promise<string> {
     const stamps: string[] = [];
     for (const root of new Set(roots)) {
       const libDir = path.join(root, "lib");
       if (!fs.existsSync(libDir)) continue;
       const files = RegistryMetadataFingerprint.#libFiles.map((name) => path.join(libDir, name));
-      for await (const relative of RegistryMetadataFingerprint.#sources.scan({ cwd: libDir, onlyFiles: true }))
+      for await (const relative of sources.scan({ cwd: libDir, onlyFiles: true }))
         files.push(path.join(libDir, relative));
       for (const file of files) {
         if (!isMetadataFile(file)) continue;
