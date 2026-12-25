@@ -4,8 +4,7 @@ import { errorCodeOf } from "../../common/errorCodeOf";
 import { errorMessageOf } from "../../common/errorMessageOf";
 import { BackupError } from "./backupError";
 import { BackupId } from "./backupId";
-import { type BackupCopy, BackupProof, type BackupTarget } from "./backupTarget";
-import { SnapshotPack } from "./snapshotPack";
+import { type AddedFile, type BackupCopy, BackupProof, type BackupState, type BackupTarget } from "./backupTarget";
 import { SqliteSnapshot } from "./sqliteSnapshot";
 
 export interface BucketAddress {
@@ -33,19 +32,16 @@ export class BucketTarget implements BackupTarget {
     this.#secrets = [secretAccessKey, accessKeyId];
   }
 
-  async ids() {
-    const { whole } = await this.#listed();
-    return BackupId.sorted(whole);
-  }
-
-  async unfinished() {
-    const { objects, whole } = await this.#listed();
-    return BackupId.sorted([...objects.keys()].filter((id) => !whole.has(id)));
+  async states() {
+    const states = new Map<string, BackupState>();
+    for (const [id, names] of await this.#listed())
+      states.set(id, names.includes(SqliteSnapshot.manifestName) ? "whole" : "unfinished");
+    return states;
   }
 
   //* The manifest goes last: a backup whose manifest is there has every file it names.
   async store({ id, dir, manifest }: BackupCopy) {
-    for (const { name, uploadSha256 } of SnapshotPack.filesOf(manifest))
+    for (const { name, uploadSha256 } of manifest.files)
       await this.#put(id, dir, name, uploadSha256, "application/octet-stream");
     const manifestSha256 = new Bun.CryptoHasher("sha256")
       .update(await Bun.file(path.join(dir, SqliteSnapshot.manifestName)).bytes())
@@ -53,9 +49,13 @@ export class BucketTarget implements BackupTarget {
     await this.#put(id, dir, SqliteSnapshot.manifestName, manifestSha256, "application/json");
   }
 
+  async add(id: string, dir: string, files: AddedFile[]) {
+    for (const { name, sha256 } of files)
+      await this.#put(id, dir, name, sha256, name.endsWith(".json") ? "application/json" : "application/octet-stream");
+  }
+
   async remove(id: string) {
-    const { objects } = await this.#listed(id);
-    const names = objects.get(id) ?? [];
+    const names = (await this.#listed(id)).get(id) ?? [];
     const manifestFirst = names.sort(
       (a, b) => Number(b === SqliteSnapshot.manifestName) - Number(a === SqliteSnapshot.manifestName),
     );
@@ -95,10 +95,7 @@ export class BucketTarget implements BackupTarget {
       }
       continuationToken = page.isTruncated ? page.nextContinuationToken : undefined;
     } while (continuationToken);
-    const whole = new Set(
-      [...objects].flatMap(([id, names]) => (names.includes(SqliteSnapshot.manifestName) ? [id] : [])),
-    );
-    return { objects, whole };
+    return objects;
   }
 
   #keyOf(id: string, name: string) {

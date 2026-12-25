@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { resetEnvCache } from "../../base/baseEnv";
 import { TestFolders } from "../../test/testFolders";
@@ -8,6 +8,7 @@ const names = [
   "AKAN_BACKUP_SCHEDULE",
   "AKAN_BACKUP_TARGET",
   "AKAN_BACKUP_KEEP",
+  "AKAN_BACKUP_HASH_MINUTES",
   "AKAN_BACKUP_RECIPIENT",
   "AKAN_BACKUP_PLAINTEXT",
   "AKAN_BACKUP_S3_ENDPOINT",
@@ -17,6 +18,7 @@ const names = [
   "AKAN_OPS_INSTANCE",
   "AKAN_OPS_SNAPSHOT_DIR",
   "AKAN_WORKSPACE_ROOT",
+  "AKAN_PREVIEW",
   "AWS_SESSION_TOKEN",
 ];
 
@@ -63,7 +65,13 @@ export class BackupScene {
   }
 
   get local() {
-    return path.join(this.root, "sqlite", "snapshots", "scheduled", "shop-main");
+    return BackupScene.placeIn(path.join(this.root, "sqlite", "snapshots", "scheduled"));
+  }
+
+  /** The folder one server made for its backups; its name ends on the server's own. */
+  static placeIn(dir: string) {
+    const names = existsSync(dir) ? readdirSync(dir) : [];
+    return path.join(dir, names.find((name) => /^shop-main-[0-9a-f]{8}$/.test(name)) ?? "no-server-was-here");
   }
 
   close() {

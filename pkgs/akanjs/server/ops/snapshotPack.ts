@@ -5,7 +5,7 @@ import path from "node:path";
 import { type Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
-import type { PackedFile, SnapshotManifest } from "./snapshotTypes";
+import type { PackedFile } from "./snapshotTypes";
 import type { SnapshotEncryptor } from "./sqliteSnapshot";
 
 export class SnapshotPack {
@@ -44,10 +44,6 @@ export class SnapshotPack {
       uploadBytes: packed.bytes(),
       uploadSha256: packed.sha256(),
     };
-  }
-
-  static filesOf({ files, uploads }: SnapshotManifest): PackedFile[] {
-    return uploads ? [...files, uploads] : files;
   }
 
   //? Windows flushes only a file open for writing, and a snapshot may be made read-only.

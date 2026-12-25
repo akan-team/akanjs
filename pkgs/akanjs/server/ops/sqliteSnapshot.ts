@@ -4,7 +4,7 @@ import { createReadStream, existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import path from "node:path";
-import { Readable, type Transform } from "node:stream";
+import type { Transform } from "node:stream";
 import { getEnv } from "../../base/baseEnv";
 import { errorCodeOf } from "../../common/errorCodeOf";
 import { envOctalMode } from "../serverEnv";
@@ -18,9 +18,7 @@ import type {
   SnapshotFileRole,
   SnapshotManifest,
   SnapshotSources,
-  SnapshotUploads,
 } from "./snapshotTypes";
-import { type UploadFolders, UploadList } from "./uploadList";
 
 export interface SnapshotEncryptor {
   readonly encryption: SnapshotEncryption;
@@ -33,8 +31,6 @@ export interface SnapshotCaptureOptions {
   dir: string;
   sources: SnapshotSources;
   includeSolid?: boolean;
-  /** Lists the files of these folders beside the database. */
-  uploads?: UploadFolders | null;
   encryptor?: SnapshotEncryptor | null;
   fileMode?: number;
 }
@@ -49,8 +45,8 @@ export interface SnapshotCapture {
 export class SqliteSnapshot {
   static readonly manifestName = "manifest.json";
   static readonly stagingPrefix = ".capture-";
-  static readonly uploadsName = "uploads.jsonl";
   static staleAfterMs = 60 * 60 * 1000;
+  static readonly #aliveForMs = 24 * 60 * 60 * 1000;
   static readonly #stagingName = /^\.capture-([0-9a-f]{8})\.(\d+)\.([0-9a-z]+)-/;
 
   static fileMode(value = process.env.AKAN_OPS_SNAPSHOT_FILE_MODE) {
@@ -72,7 +68,6 @@ export class SqliteSnapshot {
     dir,
     sources,
     includeSolid = false,
-    uploads = null,
     encryptor = null,
     fileMode = SqliteSnapshot.fileMode(),
   }: SnapshotCaptureOptions): Promise<SnapshotCapture> {
@@ -101,11 +96,6 @@ export class SqliteSnapshot {
         paths[role] = path.join(targetDir, file.name);
         integrity.push(...problems.map((problem) => `${role}: ${problem}`));
       }
-      //? After the database: a file that arrived in between is one too many, where a row without its file is a loss.
-      const listed =
-        uploads && (await UploadList.exists(uploads))
-          ? await SqliteSnapshot.#listUploads(uploads, staging, encryptor, fileMode)
-          : null;
       const { akanVersion, buildId } = AppInfo.build();
       const manifest: SnapshotManifest = {
         format: "akan-snapshot/v1",
@@ -117,7 +107,6 @@ export class SqliteSnapshot {
         databaseMode,
         createdAt: new Date().toISOString(),
         files,
-        ...(listed ? { uploads: listed } : {}),
         integrity: integrity.length ? integrity : "ok",
         encryption: encryptor?.encryption ?? null,
       };
@@ -148,15 +137,16 @@ export class SqliteSnapshot {
     );
   }
 
-  //? Another host's capture is judged by its writes: a capture writes its copy as it goes, and none pauses that long.
+  //? Another host's capture is judged by its writes, which seldom pause that long. A process here that is alive gets a
+  //? day: SQLite checks a large copy without a write, but after a restart the PID may be anybody's.
   static async #abandoned(name: string, staging: string) {
     const [, hostKey, pid, startedAt] = SqliteSnapshot.#stagingName.exec(name) ?? [];
     const [, ownHost, ownPid, ownStart] = SqliteSnapshot.#stagingName.exec(`${SqliteSnapshot.stagingOwner()}-`) ?? [];
-    if (hostKey && hostKey === ownHost) {
-      if (pid === ownPid) return startedAt !== ownStart;
-      if (!SqliteSnapshot.#alive(Number(pid))) return true;
-    }
-    return Date.now() - (await SqliteSnapshot.#lastWrite(staging)) > SqliteSnapshot.staleAfterMs;
+    const isHere = !!hostKey && hostKey === ownHost;
+    if (isHere && pid === ownPid) return startedAt !== ownStart;
+    if (isHere && !SqliteSnapshot.#alive(Number(pid))) return true;
+    const pause = Date.now() - (await SqliteSnapshot.#lastWrite(staging));
+    return pause > (isHere ? SqliteSnapshot.#aliveForMs : SqliteSnapshot.staleAfterMs);
   }
 
   static async #lastWrite(staging: string) {
@@ -196,29 +186,6 @@ export class SqliteSnapshot {
     } finally {
       await rm(rawPath, { force: true });
     }
-  }
-
-  static async #listUploads(
-    folders: UploadFolders,
-    dir: string,
-    encryptor: SnapshotEncryptor | null,
-    fileMode: number,
-  ): Promise<SnapshotUploads> {
-    const totals = { count: 0, totalBytes: 0, unreadable: 0 };
-    const lines = async function* () {
-      for await (const upload of UploadList.read(folders)) {
-        if (upload.sha256 === null) totals.unreadable += 1;
-        else totals.count += 1;
-        totals.totalBytes += upload.size ?? 0;
-        yield Buffer.from(`${JSON.stringify(upload)}\n`);
-      }
-    };
-    const packed = await SnapshotPack.write(Readable.from(lines()), dir, SqliteSnapshot.uploadsName, {
-      encryptor,
-      fileMode,
-    });
-    const { count, totalBytes, unreadable } = totals;
-    return { ...packed, count, totalBytes, ...(unreadable ? { unreadable } : {}) };
   }
 
   //* Readonly on purpose: a read-write connection gets SQLITE_MISUSE for VACUUM INTO on a WAL db another process holds.

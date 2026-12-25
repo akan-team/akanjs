@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { getEnv } from "../../base/baseEnv";
 import { errorMessageOf } from "../../common/errorMessageOf";
 import { BackupError } from "./backupError";
+import { BackupLedger } from "./backupLedger";
 import type { BackupTarget } from "./backupTarget";
 import { type BucketAddress, BucketTarget } from "./bucketTarget";
 import { FolderTarget } from "./folderTarget";
@@ -14,6 +16,7 @@ type Env = Record<string, string | undefined>;
 export class BackupPlan {
   static readonly scheduleEnv = "AKAN_BACKUP_SCHEDULE";
   static readonly #defaultKeep = 7;
+  static readonly #defaultMinutes = 10;
   //? Bun's S3 client sends either along with keys of our own, whose store would refuse them, or keep them.
   static readonly #foreignTokens = ["AWS_SESSION_TOKEN", "S3_SESSION_TOKEN"];
 
@@ -21,9 +24,11 @@ export class BackupPlan {
     /** Beside the database: where each backup is made, and the newest stays when there is a target as well. */
     readonly local: FolderTarget,
     readonly target: BackupTarget | null,
-    /** How many stay at the target; `Infinity` removes none. */
+    /** How many stay at the target; `Infinity` removes none, as for a key that may not delete. */
     readonly keep: number,
     readonly folder: string | null,
+    readonly ledger: BackupLedger,
+    readonly hashMinutes: number,
   ) {}
 
   static async fromEnv(sources: SnapshotSources, env: Env = process.env): Promise<BackupPlan> {
@@ -33,25 +38,35 @@ export class BackupPlan {
         "unsupportedDatabaseMode",
         `backups are for the SQLite modes, and this app runs in "${databaseMode ?? "unknown"}": let pg_dump or the database's provider back it up`,
       );
-    const instance = env.AKAN_OPS_INSTANCE?.trim();
-    const scope = [appName, environment, instance]
+    const keep = BackupPlan.#countOf(env, "AKAN_BACKUP_KEEP", BackupPlan.#defaultKeep, "backups to keep");
+    const minutes = BackupPlan.#countOf(env, "AKAN_BACKUP_HASH_MINUTES", BackupPlan.#defaultMinutes, "minutes");
+    const where = env.AKAN_BACKUP_TARGET?.trim();
+    const bucket = where ? BackupPlan.#bucketOf(where, env) : null;
+    const folder = where && !bucket ? await BackupPlan.#mounted(path.resolve(where)) : null;
+    if (!existsSync(sources.main))
+      throw new BackupError("invalidConfig", `there is no database at ${sources.main} to back up`);
+    const ledger = await BackupLedger.open(sources.main);
+    const scope = [appName, environment, env.AKAN_OPS_INSTANCE?.trim(), ledger.line]
       .filter(Boolean)
       .join("-")
       .replace(/[^\w.-]/g, "_");
     const local = new FolderTarget(path.join(SqliteFiles.snapshotDir(sources), "scheduled", scope));
-    const keep = BackupPlan.#keepOf(env.AKAN_BACKUP_KEEP);
-    const where = env.AKAN_BACKUP_TARGET?.trim();
-    if (!where) return new BackupPlan(local, null, keep, null);
-    const bucket = BackupPlan.#bucketOf(where, env);
-    if (bucket) return new BackupPlan(local, new BucketTarget(bucket, scope), keep, null);
-    const folder = path.resolve(where);
+    const target = bucket
+      ? new BucketTarget(bucket, scope)
+      : folder
+        ? new FolderTarget(path.join(folder, scope))
+        : null;
+    return new BackupPlan(local, target, keep || Number.POSITIVE_INFINITY, folder, ledger, minutes);
+  }
+
+  static async #mounted(folder: string) {
     //? Made here, the folder of a disk that is not mounted would take the backups to the disk they are to survive.
     if (!(await stat(folder).catch(() => null))?.isDirectory())
       throw new BackupError(
         "invalidConfig",
         `AKAN_BACKUP_TARGET is no folder on this machine: make or mount ${folder}`,
       );
-    return new BackupPlan(local, new FolderTarget(path.join(folder, scope)), keep, folder);
+    return folder;
   }
 
   static scheduleOf(env: Env = process.env) {
@@ -70,6 +85,11 @@ export class BackupPlan {
     return { schedule, next };
   }
 
+  /** A drill or a preview runs on another's settings, and its data is nobody's to keep. */
+  static isTrial(env: Env = process.env) {
+    return !["", "0", "false", "off", "no"].includes(env.AKAN_PREVIEW?.trim().toLowerCase() ?? "");
+  }
+
   static withoutForeignTokens(env: Env): Env {
     return Object.fromEntries(Object.entries(env).filter(([name]) => !BackupPlan.#foreignTokens.includes(name)));
   }
@@ -86,13 +106,19 @@ export class BackupPlan {
     return !!target && target.dev === database?.dev;
   }
 
-  //? 0 is for a server whose key may not delete: a rule of the bucket removes the old ones then.
-  static #keepOf(value: string | undefined) {
-    const raw = value?.trim();
-    if (!raw) return BackupPlan.#defaultKeep;
+  static #countOf(env: Env, name: string, byDefault: number, what: string) {
+    const raw = env[name]?.trim();
+    if (!raw) return byDefault;
     if (!/^\d{1,6}$/.test(raw))
-      throw new BackupError("invalidConfig", `AKAN_BACKUP_KEEP="${raw}" is no number of backups to keep, such as 7`);
-    return Number(raw) || Number.POSITIVE_INFINITY;
+      throw new BackupError("invalidConfig", `${name}="${raw}" is no number of ${what}, such as ${byDefault}`);
+    return Number(raw);
+  }
+
+  //? The next backup of the database must not wait for the files of this one.
+  hashUntil(env: Env = process.env) {
+    const now = Date.now();
+    const next = BackupPlan.scheduleOf(env)?.next.getTime() ?? Number.POSITIVE_INFINITY;
+    return now + Math.min(this.hashMinutes * 60_000, (next - now) / 2);
   }
 
   static #bucketOf(where: string, env: Env): BucketAddress | null {

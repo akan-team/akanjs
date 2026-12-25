@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { resetEnvCache } from "../../base/baseEnv";
 import { BackupPlan } from "./backupPlan";
@@ -29,18 +29,35 @@ const refusalOf = async (env: Record<string, string | undefined>) =>
 describe("the settings of a backup", () => {
   test("keep seven beside the database when nothing else is said", async () => {
     const plan = await planOf();
-    expect([plan.place, plan.keep, plan.target]).toEqual([scene.local, 7, null]);
+    const place = path.join(scene.root, "sqlite", "snapshots", "scheduled", `shop-main-${plan.ledger.line}`);
+    expect([plan.place, plan.keep, plan.target]).toEqual([place, 7, null]);
     expect(await plan.isBesideDatabase(scene.sources)).toBe(true);
   });
 
-  test("give each app, environment and instance a place of its own in a shared folder or bucket", async () => {
+  test("give each app, environment, instance and server a place of its own in a shared folder or bucket", async () => {
     const shared = path.join(scene.root, "shared");
     mkdirSync(shared);
-    expect((await planOf({ AKAN_BACKUP_TARGET: shared })).place).toBe(path.join(shared, "shop-main"));
+    const { place, ledger } = await planOf({ AKAN_BACKUP_TARGET: shared });
+    expect(place).toBe(path.join(shared, `shop-main-${ledger.line}`));
     expect((await planOf({ AKAN_BACKUP_TARGET: shared, AKAN_OPS_INSTANCE: "gate/2" })).place).toBe(
-      path.join(shared, "shop-main-gate_2"),
+      path.join(shared, `shop-main-gate_2-${ledger.line}`),
     );
-    expect((await planOf(bucket)).place).toBe("s3://copies/shop/nightly/shop-main");
+    expect((await planOf(bucket)).place).toBe(`s3://copies/shop/nightly/shop-main-${ledger.line}`);
+  });
+
+  test("leave no ledger where there is no database", async () => {
+    const sources = { main: path.join(scene.root, "missing.db"), solid: null };
+    await expect(BackupPlan.fromEnv(sources, {})).rejects.toThrow("there is no database at");
+    expect(readdirSync(scene.root)).not.toContain("missing.db.backups.jsonl");
+  });
+
+  test("read uploads for a while, and never beyond half the way to the next backup", async () => {
+    const minutes = async (env: Record<string, string>) =>
+      Math.round((((await planOf(env)).hashUntil(env) - Date.now()) / 60_000) * 10) / 10;
+    expect(await minutes({})).toBe(10);
+    expect(Math.abs(await minutes({ AKAN_BACKUP_HASH_MINUTES: "0" }))).toBe(0);
+    expect(await minutes({ AKAN_BACKUP_SCHEDULE: "*/2 * * * *" })).toBeLessThanOrEqual(1);
+    expect(await refusalOf({ AKAN_BACKUP_HASH_MINUTES: "all" })).toContain('AKAN_BACKUP_HASH_MINUTES="all"');
   });
 
   test("refuse a folder that is not there, as that of a disk nobody mounted", async () => {

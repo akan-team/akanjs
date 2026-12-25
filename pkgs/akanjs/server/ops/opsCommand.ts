@@ -5,12 +5,14 @@ import { errorMessageOf } from "../../common/errorMessageOf";
 import type { AkanServer } from "../akanServer";
 import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
+import { BackupLedger, type LeftBackups } from "./backupLedger";
 import { OpsCommandError } from "./opsCommandError";
 import { SnapshotKey } from "./snapshotKey";
 import { SnapshotRestore } from "./snapshotRestore";
 import type { SnapshotSources } from "./snapshotTypes";
 import { SqliteFiles } from "./sqliteFiles";
 import { SqliteSnapshot } from "./sqliteSnapshot";
+import { UploadIndex } from "./uploadIndex";
 import { UploadList } from "./uploadList";
 import { UploadReport } from "./uploadReport";
 
@@ -62,16 +64,30 @@ export class OpsCommand {
       },
     });
     const sources = OpsCommand.#sources(values.db, values["solid-db"]);
+    const encryptor = await OpsCommand.#encryptor("snapshot", values["allow-plaintext"]);
     const capture = await SqliteSnapshot.capture({
       id: values.id ?? `snap-${new Date().toISOString().replace(/[:.]/g, "-")}`,
       dir: path.resolve(values.out ?? SqliteFiles.snapshotDir(sources)),
       sources,
       includeSolid: values["include-solid"],
-      uploads: values.uploads ? OpsCommand.#uploadFolders(values) : null,
-      encryptor: await OpsCommand.#encryptor("snapshot", values["allow-plaintext"]),
+      encryptor,
     });
-    process.stdout.write(values.json ? `${JSON.stringify(capture)}\n` : `${JSON.stringify(capture, null, 2)}\n`);
-    return 0;
+    const { dir, manifest } = capture;
+    //? The database is whole by now, so a list that cannot be made is no lost snapshot.
+    const written = values.uploads
+      ? await UploadIndex.write({
+          id: manifest.id,
+          dir,
+          main: sources.main,
+          folders: OpsCommand.#uploadFolders(values),
+          encryptor,
+        }).catch(errorMessageOf)
+      : null;
+    const report = { ...capture, uploads: typeof written === "string" ? null : (written?.uploads ?? null) };
+    process.stdout.write(values.json ? `${JSON.stringify(report)}\n` : `${JSON.stringify(report, null, 2)}\n`);
+    if (typeof written !== "string") return 0;
+    process.stderr.write(`ops snapshot: the database is copied, but its uploads are not listed: ${written}\n`);
+    return 1;
   }
 
   static async #restore(argv: string[]) {
@@ -97,7 +113,7 @@ export class OpsCommand {
         `${running} is answering on port ${process.env.PORT ?? "8282"}; stop it first (or pass --force if that is another app)`,
       );
     const decryptor = await OpsCommand.#decryptor(values.identity);
-    const { manifest, restored } = await SnapshotRestore.run({
+    const { manifest, restored, left } = await SnapshotRestore.run({
       manifestPath: path.resolve(manifestPath),
       sources: OpsCommand.#sources(values.db, values["solid-db"]),
       decryptor,
@@ -108,9 +124,10 @@ export class OpsCommand {
       for (const { from, to } of moved) process.stdout.write(`moved ${from} → ${to}\n`);
     }
     const print = (line: string) => process.stdout.write(`${line}\n`);
+    await OpsCommand.#printBackups(left, print);
     const folders = OpsCommand.#uploadFolders(values);
     //? The database is in its place by now, so a list that cannot be read is no failed restore.
-    await UploadReport.print({ manifest, manifestPath, folders, decryptor, print }).catch((error: unknown) =>
+    await UploadReport.print({ id: manifest.id, manifestPath, folders, decryptor, print }).catch((error: unknown) =>
       print(`uploads: their list could not be read: ${errorMessageOf(error)}`),
     );
     return 0;
@@ -125,8 +142,9 @@ export class OpsCommand {
     const manifestPath = positionals[0];
     if (!manifestPath)
       throw new OpsCommandError("manifestRequired", `a manifest path is required\n${OpsCommand.usage}`);
+    const { id } = await SnapshotRestore.manifestAt(path.resolve(manifestPath));
     const isComplete = await UploadReport.print({
-      manifest: await SnapshotRestore.manifestAt(path.resolve(manifestPath)),
+      id,
       manifestPath,
       folders: OpsCommand.#uploadFolders(values),
       decryptor: await OpsCommand.#decryptor(values.identity),
@@ -145,19 +163,37 @@ export class OpsCommand {
         json: { type: "boolean", default: false },
       },
     });
-    const [{ BackupPlan }, { BackupRun }] = await Promise.all([import("./backupPlan"), import("./backupRun")]);
+    const [{ BackupPlan }, { BackupRun }, { BackupUploads }] = await Promise.all([
+      import("./backupPlan"),
+      import("./backupRun"),
+      import("./backupUploads"),
+    ]);
     const sources = OpsCommand.#sources(values.db);
     const plan = await BackupPlan.fromEnv(sources);
     plan.assertAlone();
-    const report = await BackupRun.run({
-      plan,
-      sources,
-      uploads: OpsCommand.#uploadFolders(values),
-      encryptor: await OpsCommand.#encryptor("backup", false),
-    });
-    process.stdout.write(values.json ? `${JSON.stringify(report)}\n` : `${BackupRun.described(report)}\n`);
-    if (!values.json) for (const warning of report.warnings) process.stderr.write(`ops backup: ${warning}\n`);
+    const encryptor = await OpsCommand.#encryptor("backup", false);
+    const say = (report: object, line: string, warnings: string[]) => {
+      process.stdout.write(`${values.json ? JSON.stringify(report) : line}\n`);
+      if (!values.json) for (const warning of warnings) process.stderr.write(`ops backup: ${warning}\n`);
+    };
+    const backup = await BackupRun.run({ plan, sources, encryptor });
+    //? Told before the uploads are read: whoever waits for it, or stops it from here on, knows that the copy is safe.
+    say(backup, BackupRun.described(backup), backup.warnings);
+    const folders = OpsCommand.#uploadFolders(values);
+    const uploads = await BackupUploads.run({ plan, main: sources.main, folders, encryptor, backup });
+    say(uploads, BackupUploads.described(uploads), uploads.warning ? [uploads.warning] : []);
     return 0;
+  }
+
+  static async #printBackups(left: LeftBackups[] | string, print: (line: string) => void) {
+    if (typeof left === "string")
+      print(`backups: name this server with AKAN_OPS_INSTANCE, as it could not be told apart from before: ${left}`);
+    else for (const each of left) print(`backups: ${BackupLedger.tellLeft(each)}`);
+    const { BackupPlan } = await import("./backupPlan");
+    if (process.env[BackupPlan.scheduleEnv]?.trim() && !BackupPlan.isTrial())
+      print(
+        "backups: AKAN_BACKUP_SCHEDULE is set, so this copy backs itself up once it runs; a drill sets AKAN_PREVIEW=1",
+      );
   }
 
   static async #migrate(argv: string[], host?: OpsHost) {

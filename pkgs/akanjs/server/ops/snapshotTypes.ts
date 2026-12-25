@@ -15,12 +15,18 @@ export interface SnapshotFile extends PackedFile {
   role: SnapshotFileRole;
 }
 
-/** The list of the uploaded files, a JSON line each, sealed like the database beside it. The files are not in it. */
+/** `uploads.json`: the list of the uploaded files, a JSON line each, sealed like the database. The files are not in it. */
 export interface SnapshotUploads extends PackedFile {
+  format: "akan-uploads/v1";
+  /** The snapshot it was added to. */
+  id: string;
   count: number;
+  /** How many of them have a hash; the others are listed by their size alone. */
+  hashed: number;
   totalBytes: number;
-  /** Files and folders the server was not allowed to read, so the list has no hash of them. */
-  unreadable?: number;
+  /** Folders and files the server was not allowed to read. */
+  unreadable: number;
+  encryption: SnapshotEncryption | null;
 }
 
 export interface SnapshotEncryption {
@@ -38,8 +44,6 @@ export interface SnapshotManifest {
   databaseMode: DatabaseMode;
   createdAt: string;
   files: SnapshotFile[];
-  //? Not a role in `files`: a server before 4.0.1 refuses a snapshot with a role it does not know.
-  uploads?: SnapshotUploads;
   integrity: "ok" | string[];
   encryption: SnapshotEncryption | null;
 }

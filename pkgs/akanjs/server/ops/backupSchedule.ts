@@ -8,8 +8,10 @@ import { ChildProcess } from "../lifecycle/childProcess";
 import { SelfExec } from "../selfExec";
 import { BackupError } from "./backupError";
 import { BackupId } from "./backupId";
+import { BackupLedger } from "./backupLedger";
 import { BackupPlan } from "./backupPlan";
 import { type BackupReport, BackupRun } from "./backupRun";
+import { BackupUploads, type BackupUploadsReport } from "./backupUploads";
 import { SnapshotKey } from "./snapshotKey";
 import type { SnapshotSources } from "./snapshotTypes";
 import { SqliteFiles } from "./sqliteFiles";
@@ -37,9 +39,11 @@ export class BackupSchedule {
   readonly #command: (...args: string[]) => string[];
   readonly #sources: SnapshotSources;
   readonly #uploads: UploadFolders;
-  readonly #plan: BackupPlan;
+  #plan: BackupPlan;
   readonly #schedule: string;
   #child: Bun.Subprocess | null = null;
+  /** What the backup under way has brought to safety. */
+  #safe: BackupReport | null = null;
   #isStopping = false;
 
   private constructor(
@@ -64,8 +68,13 @@ export class BackupSchedule {
     try {
       const due = BackupPlan.scheduleOf();
       if (!due) return null;
+      if (BackupPlan.isTrial()) {
+        if (speaks) logger.info("No backup is scheduled, as AKAN_PREVIEW is set");
+        return null;
+      }
       const sources = SqliteFiles.ofServer(options.getAdaptor);
       const plan = await BackupPlan.fromEnv(sources);
+      for (const left of plan.ledger.left) logger.warn(BackupLedger.tellLeft(left));
       await SnapshotKey.encryptor(false, (message) => {
         if (speaks) logger.warn(message);
       });
@@ -99,19 +108,19 @@ export class BackupSchedule {
     if (this.#child || this.#isStopping) return null;
     const child = this.#spawn();
     this.#child = child;
+    this.#safe = null;
     const disarm = ChildProcess.killAfter(child, BackupSchedule.#limitMs);
     try {
-      const [stdout, stderr, code] = await Promise.all([
-        new Response(child.stdout).text(),
+      const [safe, stderr, code] = await Promise.all([
+        this.#hear(child.stdout),
         new Response(child.stderr).text(),
         child.exited,
       ]);
-      if (this.#isStopping && code !== 0) return null;
-      if (code !== 0) throw new BackupError("runFailed", BackupSchedule.#reasonOf(stderr, child));
-      const report = JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as BackupReport;
-      this.#logger.info(BackupRun.described(report));
-      for (const warning of report.warnings) this.#logger.warn(warning);
-      return report;
+      if (this.#isStopping) return safe;
+      const reason = BackupSchedule.#reasonOf(stderr, child);
+      if (!safe) throw new BackupError("runFailed", reason);
+      if (code !== 0) this.#logger.warn(`${safe.id} has no list of the uploads: ${reason}`);
+      return safe;
     } catch (error) {
       this.#logger.error(`The backup failed: ${errorMessageOf(error)}`);
       ErrorReporting.report(error, { source: "server", endpoint: `internal:${BackupSchedule.jobKey}` });
@@ -122,15 +131,47 @@ export class BackupSchedule {
     }
   }
 
+  //* One line once the database is safe, and one more when the uploads are listed.
+  async #hear(stdout: ReadableStream<Uint8Array>) {
+    const decoder = new TextDecoder();
+    let rest = "";
+    for await (const chunk of stdout) {
+      const lines = `${rest}${decoder.decode(chunk, { stream: true })}`.split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines) if (line.startsWith("{")) this.#told(line);
+    }
+    return this.#safe;
+  }
+
+  #told(line: string) {
+    let report: BackupReport | BackupUploadsReport;
+    try {
+      report = JSON.parse(line) as BackupReport | BackupUploadsReport;
+    } catch {
+      return;
+    }
+    if ("place" in report) {
+      this.#safe = report;
+      this.#logger.info(BackupRun.described(report));
+      for (const warning of report.warnings) this.#logger.warn(warning);
+    } else if ("listed" in report) {
+      if (report.warning) this.#logger.warn(report.warning);
+      else this.#logger.info(BackupUploads.described(report));
+    }
+  }
+
   //* A server that was off at a tick, or stopped in the middle of its backup, makes up for it.
   async isMissed(now = new Date()): Promise<boolean> {
-    const { place } = this.#plan.local;
-    await SqliteSnapshot.sweep(place);
-    const isUnderWay = (await readdir(place).catch(() => [])).some((name) =>
+    if (this.#child) return false;
+    //? Read anew, as a backup may have begun another folder since; when that fails, the run itself says why.
+    this.#plan = await BackupPlan.fromEnv(this.#sources).catch(() => this.#plan);
+    const { local, ledger } = this.#plan;
+    await SqliteSnapshot.sweep(local.place);
+    const isUnderWay = (await readdir(local.place).catch(() => [])).some((name) =>
       name.startsWith(SqliteSnapshot.stagingPrefix),
     );
     if (isUnderWay) return false;
-    const newest = (await this.#plan.local.ids()).at(-1);
+    const newest = await ledger.newest(local.place);
     const last = newest ? BackupId.timeOf(newest) : null;
     if (!last) return true;
     const next = Bun.cron.parse(this.#schedule, last);
@@ -142,9 +183,14 @@ export class BackupSchedule {
     this.#isStopping = true;
     const child = this.#child;
     if (!child) return;
-    this.#logger.warn("The server stops in the middle of a backup, which is dropped; the next start makes up for it");
+    this.#logger.warn(
+      this.#safe
+        ? "The server stops while the uploads are listed; the backup of the database is safe"
+        : "The server stops in the middle of a backup, which is dropped; the next start makes up for it",
+    );
     await ChildProcess.stop(child, { killAfterMs: BackupSchedule.#killAfterMs });
-    await SqliteSnapshot.sweep(this.#plan.local.place);
+    const { local } = await BackupPlan.fromEnv(this.#sources).catch(() => this.#plan);
+    await SqliteSnapshot.sweep(local.place);
   }
 
   #spawn() {
