@@ -126,6 +126,8 @@ Meaning
 
 - `lib-root-unknown-entry` — error — The same check for a library root.
 
+- `workspace-path-apostrophe` — warning (error when the home folder has one too) — The workspace path has an apostrophe, so your own `with { type: "macro" }` imports cannot load.
+
 - `module-shape-invalid` — error — A module lacks a required file, such as its `*.signal.ts`.
 
 - `module-abstract-missing` — warning (error with `--strict`) — A module has no `*.abstract.md`.
