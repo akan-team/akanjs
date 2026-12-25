@@ -5,10 +5,13 @@ import { configureTestEnv } from "akanjs/test";
 
 let st: typeof import("../st").st;
 let fetch: typeof import("../useClient").fetch;
+const push = mock((_href: string) => undefined);
 
 configureTestEnv();
 
 beforeAll(async () => {
+  const client = await import("akanjs/client");
+  mock.module("akanjs/client", () => ({ ...client, router: { push } }));
   ({ st } = await import("../st"));
   ({ fetch } = await import("../useClient"));
 });
@@ -31,6 +34,19 @@ const answerWith = (action: string, answer: () => Promise<unknown>) => {
 const refuse = async () => {
   throw new Err("user.error.tooManyPhoneCodes");
 };
+
+const failures = {
+  serverFailed: () => new Err("internalError", undefined, { statusCode: 500 }),
+  textUnanswered: () => new Err("util.error.textUnanswered", undefined, { statusCode: 500 }),
+  textNotSent: () => new Err("util.error.textNotSent", undefined, { statusCode: 500 }),
+  answerLost: () => new Err("base.error.serverUnreachable", undefined, { statusCode: 503 }),
+  tooSlow: () => new Err("base.error.gatewayTimeout", undefined, { statusCode: 408 }),
+  tooManyRequests: () => new Err("base.error.tooManyRequests", { seconds: 9 }, { statusCode: 429 }),
+};
+const failing = (action: string, failure: keyof typeof failures) =>
+  answerWith(action, async () => {
+    throw failures[failure]();
+  });
 
 for (const { action, send } of senders)
   describe(`UserStore.${action}`, () => {
@@ -63,3 +79,63 @@ for (const { action, send } of senders)
       await expect(first).rejects.toThrow();
     });
   });
+
+for (const { action, send } of senders.slice(0, 3))
+  describe(`UserStore.${action} beside its code field`, () => {
+    test("a text that may still come leaves its code to be entered, and the next one to wait", async () => {
+      for (const failure of ["serverFailed", "textUnanswered"] as const) {
+        st.set({ phone, phoneCodeAt: null });
+        const asked = failing(action, failure);
+        await expect(send()).rejects.toThrow();
+        expect(st.get().phoneCodeAt).not.toBeNull();
+        await send();
+        expect(asked).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    test("an answer lost on the way leaves the code to be entered, and the next press goes out", async () => {
+      for (const failure of ["answerLost", "tooSlow"] as const) {
+        st.set({ phone, phoneCodeAt: null });
+        const asked = failing(action, failure);
+        await expect(send()).rejects.toThrow();
+        expect(st.get().phoneCodeAt).not.toBeNull();
+        await expect(send()).rejects.toThrow();
+        expect(asked).toHaveBeenCalledTimes(2);
+      }
+    });
+
+    test("a text that surely did not go opens no code field", async () => {
+      for (const failure of ["textNotSent", "tooManyRequests"] as const) {
+        st.set({ phone, phoneCodeAt: null });
+        failing(action, failure);
+        await expect(send()).rejects.toThrow();
+        expect(st.get().phoneCodeAt).toBeNull();
+      }
+    });
+  });
+
+describe("a page that asks for the number and leaves the code to the next one", () => {
+  const redirect = "/signup/phoneCode";
+
+  test("goes on with a sign-up whose text may still come, and stays when none went or the answer was lost", async () => {
+    const wentOn: string[] = [];
+    for (const failure of Object.keys(failures) as (keyof typeof failures)[]) {
+      st.set({ phone, phoneCodeAt: null });
+      push.mockClear();
+      failing("setPhoneInPrepareUser", failure);
+      await expect(st.do.setPhoneInPrepareUser("u1", phone, { redirect })).rejects.toThrow();
+      if (push.mock.calls.length) wentOn.push(failure);
+    }
+    expect(wentOn).toEqual(["serverFailed", "textUnanswered"]);
+  });
+
+  test("lets a number be sent again at once, since it has no field to wait beside", async () => {
+    for (const failure of Object.keys(failures) as (keyof typeof failures)[]) {
+      st.set({ phone, phoneCodeAt: null });
+      const asked = failing("startPhoneSign", failure);
+      for (let time = 0; time < 2; time++)
+        await expect(st.do.startPhoneSign({ signinHref: "/signin", signupHref: "/signup" })).rejects.toThrow();
+      expect(asked).toHaveBeenCalledTimes(2);
+    }
+  });
+});
