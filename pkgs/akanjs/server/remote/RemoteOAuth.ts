@@ -174,8 +174,11 @@ export class RemoteOAuth {
     if (!refused && (status >= 300 || body === null))
       throw new RemoteError("remoteUnavailable", `The token endpoint could not answer: ${status}.`, { status });
     if (refused || typeof answer.access_token !== "string" || !answer.access_token) {
-      const reason = typeof answer.error === "string" ? clipRemoteText(answer.error) : String(status);
-      throw new RemoteError("remoteOAuth", `The token request was refused: ${reason}.`, { status });
+      const oauthError = typeof answer.error === "string" ? clipRemoteText(answer.error) : undefined;
+      throw new RemoteError("remoteOAuth", `The token request was refused: ${oauthError ?? status}.`, {
+        status,
+        ...(oauthError ? { oauthError } : {}),
+      });
     }
     const seconds = typeof answer.expires_in === "number" && answer.expires_in > 0 ? answer.expires_in : null;
     return {

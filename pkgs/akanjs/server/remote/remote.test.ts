@@ -335,6 +335,7 @@ describe("RemoteOAuth", () => {
       { refreshToken: "old", client: { clientId: "dyn_1" } },
     );
     await expect(refused).rejects.toThrow("invalid_grant");
+    await expect(refused).rejects.toMatchObject({ data: { status: 400, oauthError: "invalid_grant" } });
   });
 });
 

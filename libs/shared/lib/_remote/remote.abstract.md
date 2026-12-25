@@ -18,6 +18,10 @@ here calls another server's MCP tools as that user.
   ever carries `state` and the code.
 - This app registers once per authorization server (RFC 7591), as a confidential client where that server issues
   secrets, and every user's connection there shares the registration.
+- A registration the other server knows no more is replaced: at once when its token endpoint answers `invalid_client`,
+  and, as it tells only the person when they are sent there, when a person starts a second sign-in while their first was
+  never answered, at most once an hour. A server that takes no new registration leaves the old one in place.
+- An agent's call of a tool there may take two minutes (`remote.callTimeoutMs`), every other request thirty seconds.
 - An access token is renewed a minute before it lapses and after a 401, one renewal at a time per connection in a
   process. A refused renewal closes the connection unless another instance renewed it meanwhile; a server that
   merely fails to answer keeps it.
