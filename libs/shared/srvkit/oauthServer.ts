@@ -32,13 +32,13 @@ export interface OAuthOptions {
   /** Route an anonymous browser is sent to first, with `?redirect=` back to the consent page. */
   signinPath?: string;
   clients?: OAuthStaticClient[];
-  /** RFC 7591 registration, on by default: Claude Code and claude.ai register themselves this way. */
+  /** RFC 7591 registration, on by default, for clients that have no metadata document. */
   dynamicRegistration?: boolean;
   /** Private-use redirect schemes accepted besides HTTPS and loopback. Cursor's desktop client registers `cursor://…`. */
   allowedRedirectSchemes?: string[];
   /** Access token lifetime, an hour by default; refresh tokens rotate for thirty days regardless. */
   accessTokenSeconds?: number;
-  /** Client ID Metadata Documents — how Claude Code identifies itself. On, and resolved before fetched, by default. */
+  /** Client ID Metadata Documents — how Claude identifies itself. On, and resolved before fetched, by default. */
   clientIdMetadata?: OAuthClientIdMetadataOptions;
   /** Lets a session holding only the admin console identity grant as that admin. Off, only a user may grant. */
   allowAdminSubject?: boolean;

@@ -49,6 +49,10 @@ Four at most.
 
 A run keeps four remotes open and takes 120 tools from each. A remote's `name` is `[a-z][A-Za-z0-9]{0,15}` and prefixes its tools as `<name>.<tool>`.
 
+A call may take two minutes.
+
+`remote: { callTimeoutMs }` in the server env changes it. A write that got no answer tells the model that it may have been made.
+
 The run never runs one.
 
 `approve` is asked, then the run ends `awaiting` with `client: true`. Have the page `run(call)` and resume with its result as `answer`.

@@ -126,8 +126,8 @@ at every event.
 
 ## Calling Another Server — `remotes`
 
-The other direction: an agent running here calls another server's `/mcp` as the signed-in user. The other server needs
-no change; any akan app is one already, and so is any MCP server that speaks OAuth 2.1 with dynamic registration.
+The other direction: an agent running here calls another server's `/mcp` as the signed-in user. Any akan app is such a
+server already, and so is any MCP server that speaks OAuth 2.1 with dynamic registration.
 
 ```ts
 // lib/option.ts — off by default, since it lets a signed-in user make this server call an address they name
@@ -173,13 +173,14 @@ for await (const event of this.agentService.loop({ account, allow, messages, rem
   at most 120 tools from one remote, a description to 1,000 characters and a parameter schema to 8,000, and stops
   listing at 120,000 characters in all; the open's result counts the tools left out as `omitted`. Pass `allow` in
   the remote's entry to choose which tools those are. A run keeps at most four remotes open, as each listing rides
-  every later round: the open of a fifth is answered with an error and that server is not contacted. Of a call's
-  result the run keeps `result`, `error`, `code`, `changes` and `attachments`, each bounded as the parts of an
-  `answer` are, and nothing else the remote sent; the run's rounds meet the relay's size caps (see Metering).
+  every later round: the open of a fifth is answered with an error and that server is not contacted. The run's rounds
+  meet the relay's size caps (see Metering).
+- **A call's answer.** The run keeps `result`, `error`, `code`, `changes` and `attachments`, bounded as an `answer`'s
+  are. `result` is the remote's `structuredContent`, as `{ text, structuredContent }` when its text says something else;
+  an app's is its text. A write not answered in two minutes (`remote.callTimeoutMs`) says that it may have been made.
 - **Addresses.** `url` is the server's address or its MCP endpoint; a bare origin means `/mcp`. Every request goes
   through `RemoteFetch`: https only, no private address, no redirect, the checked address pinned. A local run
-  (`operationMode: "local"`) reaches loopback over http, so two dev servers can connect; `remote.allowUrl` narrows
-  the addresses an app accepts.
+  (`operationMode: "local"`) reaches loopback over http; `remote.allowUrl` narrows the addresses an app accepts.
 - **A screen in the result.** When the called tool is a `page().app()`, the `toolResult` event carries `view`
   (`{ remote, tool, args, href?, static?, resourceUri? }`) beside the result, without an `href` or `resourceUri`
   longer than 2,048 characters. It never reaches the model or `onMessage`; store it yourself and draw `<Remote.Zone.Screen url tool={view.tool} args={view.args} href={view.href}
@@ -188,11 +189,10 @@ for await (const event of this.agentService.loop({ account, allow, messages, rem
   app, draw `<Remote.Zone.View url tool args uri={view.resourceUri} href />`: it frames that server's view (its
   client bundle) with scripts on but no origin, under a policy that lets it load only from that server and connect
   nowhere, and relays the view's own calls to that one server through `McpAppHost` (`akanjs/webkit`). A view cannot
-  write into the model's context, and a link it opens must stay on its server. Neither card stores what it drew: the
-  HTML and the view's data are fetched again on every draw, since what the user may see there can change. A view
-  weighs over a megabyte, so prefer `{ static: true }` on the other server for anything a person only reads.
+  write into the model's context, and a link it opens must stay on its server. Both cards fetch again on every draw,
+  as what the user may see can change. A view weighs over a megabyte, so prefer `{ static: true }` on the other server for anything a person only reads.
 - **Not published onward.** The connection endpoints take `Person` and are `mcp: false`, and remote tools exist only
-  inside the run: an outside agent connected to this app's `/mcp` never reaches a user's other servers through it.
+  inside the run, so an agent on this app's `/mcp` never reaches a user's other servers.
 
 Without `libs/shared`, build each entry from `RemoteSource` (`akanjs/server`) with your own `access { token, renew }`.
 

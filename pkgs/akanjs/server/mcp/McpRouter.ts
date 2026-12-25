@@ -73,6 +73,8 @@ const defaultLanguage = "en";
 const listCache: McpCacheHint = { ttlMs: 300_000, cacheScope: "private" };
 // Capabilities do not vary by caller and change only with the binary.
 const discoverCache: McpCacheHint = { ttlMs: 3_600_000, cacheScope: "public" };
+//? The revision requires a hint on every read and list; this one says what leaving it out said, ask again each time.
+const staleAtOnce: McpCacheHint = { ttlMs: 0, cacheScope: "private" };
 
 // Stateless in both eras. The one session a legacy client is issued stores nothing: its id carries the UI capability
 // the client declared at `initialize`, which no later legacy request repeats.
@@ -128,10 +130,12 @@ export class McpRouter {
   // claude.ai renders a view only for a server it reached through `initialize`; over `server/discover` it reads the
   // resource and never mounts it. Refusing discovery sends a modern client down that path, which only an app needs,
   // so it stays refused until the worker has listed no `.app()`.
+  //? Refused under `search` too: that revision forbids a listing that changes as a side effect of another request, which
+  //? is how a tool `findTools` found gets listed, and most clients let a model call only what is listed.
   get #versions(): readonly McpProtocolVersion[] {
     const listed = this.#pages.listed;
     const views = !!this.#apps?.rendersUi && (listed === null || listed.some((entry) => entry.kind === "app"));
-    const modern = this.#props.modern ?? !views;
+    const modern = this.#props.modern ?? (!views && !this.#search);
     return modern ? MCP_SUPPORTED_VERSIONS : McpRouter.#legacyVersions;
   }
 
@@ -325,7 +329,7 @@ export class McpRouter {
           call,
           {
             protocolVersion: this.#negotiate(call.params.protocolVersion),
-            capabilities: this.#capabilities(document, call.surface),
+            capabilities: this.#capabilities(document, call),
             serverInfo: this.#serverInfo(),
             ...(call.surface.instructions ? { instructions: call.surface.instructions } : {}),
           },
@@ -343,19 +347,13 @@ export class McpRouter {
           call,
           {
             supportedVersions: this.#versions,
-            capabilities: this.#capabilities(document, call.surface),
+            capabilities: this.#capabilities(document, call),
             ...(call.surface.instructions ? { instructions: call.surface.instructions } : {}),
           },
           discoverCache,
         );
       case "tools/list":
-        // Uncached under search: the listing grows with each `findTools`, announced only by `list_changed`.
-        return await this.#list(
-          call,
-          "tools",
-          () => this.#toolsOf(call, document),
-          this.#search && !call.surface.endpoints ? null : listCache,
-        );
+        return await this.#list(call, "tools", () => this.#toolsOf(call, document));
       case "resources/list":
         return await this.#list(call, "resources", async () =>
           call.surface.endpoints ? [] : [...document.resources, ...(await this.#pages.resources(call.ui, call.req))],
@@ -394,18 +392,13 @@ export class McpRouter {
 
   // Filter first, then page: an offset has to address the list the caller can actually see.
   //? Rate-limited like a call, as a listing runs the account and route guards; `listFor` (in-process) is not.
-  async #list<T extends { name: string }>(
-    call: McpCall,
-    key: string,
-    itemsOf: () => Promise<T[]> | T[],
-    cache: McpCacheHint | null = listCache,
-  ) {
+  async #list<T extends { name: string }>(call: McpCall, key: string, itemsOf: () => Promise<T[]> | T[]) {
     const list = async () => {
       const visible = await this.#dispatcher.filterForAccount(await itemsOf(), call.req);
       const page = McpWire.page(visible, call.params.cursor, this.#props.pageSize ?? defaultPageSize);
       if (!page) return McpWire.error(call.id, McpErrorCode.invalidParams, "Invalid cursor.");
       const result = { [key]: page.items, ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) };
-      return this.#result(call, result, cache ?? undefined);
+      return this.#result(call, result, listCache);
     };
     return call.inProcess ? await list() : await this.#limited(call, list);
   }
@@ -415,7 +408,7 @@ export class McpRouter {
     if (endpoints) return document.tools.filter((tool) => endpoints.has(tool.name));
     const pages = await this.#pages.tools(call.ui, document, call.req);
     if (!this.#search) return [...document.tools, ...pages];
-    return await this.#search.listing(document, this.#auth.callerKey(call.req), pages);
+    return await this.#search.listing(document, McpRouter.#grows(call) ? this.#auth.callerKey(call.req) : null, pages);
   }
 
   /** The catalogue as built, before any caller filter: refusals, undescribed entries, `findTool`. */
@@ -475,13 +468,15 @@ export class McpRouter {
 
   async #acquire(call: McpCall): Promise<{ refused: Response } | { release: () => void }> {
     if (!this.#limiter) return { release: () => {} };
-    const verdict = await this.#limiter.acquire(this.#auth.callerKey(call.req));
+    const verdict = await this.#limiter.acquire(this.#auth.callerKey(call.req), Date.now(), call.req.signal);
     if (verdict.ok) return { release: verdict.release };
     const seconds = Math.max(1, Math.ceil(verdict.retryAfterMs / 1000));
-    const message =
-      verdict.reason === "calls"
-        ? `Rate limit exceeded: ${this.#limiter.calls} calls per ${Math.round(this.#limiter.windowMs / 1000)}s. Retry in ${seconds}s.`
-        : `Too many calls in flight: at most ${this.#limiter.concurrent} at once. Retry in ${seconds}s.`;
+    const { calls, windowMs, concurrent, running } = this.#limiter;
+    const message = {
+      calls: `Rate limit exceeded: ${calls} calls per ${Math.round(windowMs / 1000)}s. Retry in ${seconds}s.`,
+      concurrent: `Too many calls in flight: at most ${concurrent} at once. Retry in ${seconds}s.`,
+      running: `Too many calls still running after their client hung up: at most ${running} in all. Retry in ${seconds}s.`,
+    }[verdict.reason];
     return {
       refused: McpWire.error(call.id, McpErrorCode.rateLimited, message, {
         ...McpWire.coded(AkanError.codeOfStatus(429)),
@@ -536,10 +531,15 @@ export class McpRouter {
     return document.findTool(name);
   }
 
-  //? The new listing is announced on this call's own stream: the modern era keeps no server stream to send it on later.
+  //? The modern revision has a listing vary with the credential alone, so there a search answers and changes nothing.
+  static #grows(call: McpCall): boolean {
+    return call.era !== "modern";
+  }
+
+  //? The new listing is announced on this call's own stream: this server keeps no other to send it on later.
   async #findTools(call: McpCall, document: McpDocument, args: Record<string, unknown>, search: McpSearch) {
     const visible = await this.#dispatcher.filterForAccount(document.tools, call.req);
-    const found = await search.find(visible, args, this.#auth.callerKey(call.req));
+    const found = await search.find(visible, args, McpRouter.#grows(call) ? this.#auth.callerKey(call.req) : null);
     if ("error" in found) return McpWire.error(call.id, McpErrorCode.invalidParams, found.error, McpWire.invalid);
     const result = McpSearch.result({ tools: found.tools }, this.#props.structuredContent !== "declared");
     if (!found.added || !McpWire.acceptsStream(call.req)) return this.#result(call, result);
@@ -606,12 +606,12 @@ export class McpRouter {
   }
 
   // Unfiltered on purpose: per-credential capabilities would contradict themselves across a cached handshake.
-  #capabilities(document: McpDocument, surface: McpSurface) {
-    if (surface.endpoints) return { tools: {} };
+  #capabilities(document: McpDocument, call: McpCall) {
+    if (call.surface.endpoints) return { tools: {} };
     const ui = !!this.#apps?.rendersUi;
     return {
       ...(document.tools.length || this.#apps || this.#search
-        ? { tools: this.#search ? { listChanged: true } : {} }
+        ? { tools: this.#search && McpRouter.#grows(call) ? { listChanged: true } : {} }
         : {}),
       ...(document.resources.length || document.resourceTemplates.length || ui ? { resources: {} } : {}),
       ...(this.#props.pagePrompts ? { prompts: {} } : {}),
@@ -648,7 +648,7 @@ export class McpRouter {
     if (this.#apps && !call.surface.endpoints && uri.startsWith(McpApps.scheme)) {
       const contents = await this.#apps.read(uri, (await this.#auth.at(call.req)).origin);
       if (!contents) return McpWire.error(call.id, McpErrorCode.invalidParams, `Unknown resource: ${uri}.`, unknown);
-      return this.#result(call, { contents: [contents] });
+      return this.#result(call, { contents: [contents] }, staleAtOnce);
     }
     const resolved = call.surface.endpoints ? null : document.resolveResource(uri);
     if (!resolved) return McpWire.error(call.id, McpErrorCode.invalidParams, `Unknown resource: ${uri}.`, unknown);
@@ -664,7 +664,7 @@ export class McpRouter {
     // `ReadResourceResult` has no `structuredContent`, so the text is the resource's only channel.
     const text =
       result.structuredContent === undefined ? (firstText ?? "null") : JSON.stringify(result.structuredContent);
-    return this.#result(call, { contents: [{ uri, mimeType: "application/json", text }] });
+    return this.#result(call, { contents: [{ uri, mimeType: "application/json", text }] }, staleAtOnce);
   }
 
   // MCP clients normally send no `Origin`. Matching our own host stops other sites but not DNS rebinding (another

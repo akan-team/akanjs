@@ -13,6 +13,8 @@ export interface RemoteAuthServer {
   resource: string;
   /** Whether the token endpoint takes a client secret in the form body. */
   secretPost: boolean;
+  /** Whether each authorization answer names its issuer, so one without `iss` is refused. */
+  sendsIss?: boolean;
 }
 
 export interface RemoteClient {
@@ -70,8 +72,8 @@ export class RemoteOAuth {
         throw new RemoteError("remoteOAuth", `${found.issuer} does not offer PKCE S256.`);
       throw new RemoteError("remoteOAuth", `${host} publishes no OAuth metadata.`);
     }
-    const { issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, revocationEndpoint, resource } =
-      found.server;
+    const { issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, revocationEndpoint } = found.server;
+    const { resource, sendsIss } = found.server;
     return {
       issuer,
       authorizationEndpoint,
@@ -80,6 +82,7 @@ export class RemoteOAuth {
       ...(revocationEndpoint ? { revocationEndpoint } : {}),
       resource,
       secretPost: found.server.tokenAuthMethods.includes("client_secret_post"),
+      ...(sendsIss ? { sendsIss } : {}),
     };
   }
 
@@ -174,8 +177,11 @@ export class RemoteOAuth {
     if (!refused && (status >= 300 || body === null))
       throw new RemoteError("remoteUnavailable", `The token endpoint could not answer: ${status}.`, { status });
     if (refused || typeof answer.access_token !== "string" || !answer.access_token) {
-      const reason = typeof answer.error === "string" ? clipRemoteText(answer.error) : String(status);
-      throw new RemoteError("remoteOAuth", `The token request was refused: ${reason}.`, { status });
+      const oauthError = typeof answer.error === "string" ? clipRemoteText(answer.error) : undefined;
+      throw new RemoteError("remoteOAuth", `The token request was refused: ${oauthError ?? status}.`, {
+        status,
+        ...(oauthError ? { oauthError } : {}),
+      });
     }
     const seconds = typeof answer.expires_in === "number" && answer.expires_in > 0 ? answer.expires_in : null;
     return {

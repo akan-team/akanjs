@@ -100,6 +100,24 @@ describe("RemoteFetch", () => {
     expect(await codeOf(aborted)).toContain("AbortError");
   });
 
+  test("says a request never left when the name did not resolve in time or nothing listened", async () => {
+    const unsentOf = async (options: RemoteFetchOptions) => {
+      const { fetcher } = fetcherOf(() => json({}), { timeoutMs: 20, ...options });
+      const error = await fetcher.send("https://shop.example.com/mcp").catch((thrown: unknown) => thrown);
+      return error instanceof RemoteError ? error.data?.unsent : error;
+    };
+    const failing = (code: string) => ({
+      fetchImpl: async () => {
+        throw Object.assign(new TypeError("fetch failed"), { code });
+      },
+    });
+    expect(await unsentOf({ lookup: () => new Promise<never>(() => undefined) })).toBe(true);
+    expect(await unsentOf(failing("ECONNREFUSED"))).toBe(true);
+    expect(await unsentOf(failing("ENOTFOUND"))).toBe(true);
+    expect(await unsentOf(failing("ECONNRESET"))).toBeUndefined();
+    expect(await unsentOf({ fetchImpl: () => Bun.sleep(1_000).then(() => json({})) })).toBeUndefined();
+  });
+
   test("reaches a private address as it is only when told to", async () => {
     const { fetcher, seen } = fetcherOf(() => json({}), { allowPrivate: true });
     await fetcher.send("http://127.0.0.1:8282/mcp");
@@ -317,6 +335,7 @@ describe("RemoteOAuth", () => {
       { refreshToken: "old", client: { clientId: "dyn_1" } },
     );
     await expect(refused).rejects.toThrow("invalid_grant");
+    await expect(refused).rejects.toMatchObject({ data: { status: 400, oauthError: "invalid_grant" } });
   });
 });
 
@@ -483,6 +502,51 @@ describe("RemoteMcp", () => {
 });
 
 describe("RemoteSource", () => {
+  test("waits longer for a call than for a listing, and says of the listing alone that nothing was sent", async () => {
+    const slow = (method: string, options: RemoteFetchOptions) => {
+      const { fetcher } = serverOf(() => "good");
+      const fetchImpl: RemoteFetchOptions["fetchImpl"] = async (_input, init) => {
+        const body = String(init.body);
+        const { headers } = init;
+        const answered = await fetcher.send("https://shop.example.com/mcp", {
+          method: "POST",
+          headers: Object.fromEntries(new Headers(headers)),
+          body,
+        });
+        if (body.includes(`"${method}"`))
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(resolve, 80);
+            init.signal?.addEventListener("abort", () => {
+              clearTimeout(timer);
+              reject(init.signal?.reason);
+            });
+          });
+        return new Response(answered.text, { status: answered.status, headers: answered.headers });
+      };
+      return sourceOf(fetcherOf(() => json({}), { ...options, fetchImpl }).fetcher, {
+        token: async () => "good",
+        renew: async () => null,
+      });
+    };
+    const unsentOf = async (work: Promise<unknown>) => {
+      const error = await work.catch((thrown: unknown) => thrown);
+      return error instanceof RemoteError ? [error.code, error.data?.unsent] : error;
+    };
+    expect(await slow("tools/call", { timeoutMs: 20, callTimeoutMs: 2_000 }).call("orderList", {})).toEqual({
+      result: "",
+    });
+    expect(await unsentOf(slow("tools/call", { timeoutMs: 20 }).call("orderList", {}))).toEqual([
+      "remoteUnavailable",
+      undefined,
+    ]);
+    expect(await unsentOf(slow("initialize", { timeoutMs: 20, callTimeoutMs: 2_000 }).call("orderList", {}))).toEqual([
+      "remoteUnavailable",
+      true,
+    ]);
+    expect(new RemoteFetch().callTimeoutMs).toBe(120_000);
+    expect(new RemoteFetch({ timeoutMs: 5_000 }).callTimeoutMs).toBe(5_000);
+  });
+
   test("lists nothing without a connection, and narrows a listing to allow", async () => {
     const { fetcher, seen } = serverOf(() => "good");
     expect(await sourceOf(fetcher, { token: async () => null, renew: async () => "good" }).list()).toBeNull();
@@ -553,6 +617,64 @@ describe("RemoteSource", () => {
       href: "https://shop.example.com/order/o2",
     });
     expect(await source.call("refundOrder", {})).toEqual({ error: "Not allowed.", code: "forbidden" });
+  });
+
+  describe("what a run is handed of an answer", () => {
+    const access: RemoteAccess = { token: async () => "good", renew: async () => null };
+    const answerOf = async (result: object, tool = "orderList") => {
+      const source = sourceOf(
+        serverOf(
+          () => "good",
+          () => result,
+        ).fetcher,
+        access,
+      );
+      await source.list();
+      return await source.call(tool, {});
+    };
+    const said = (text: string) => ({ type: "text", text });
+    const pixel = "iVBORw0KGgo=";
+    const picture = { type: "image", data: pixel, mimeType: "image/png" };
+
+    test("its structured part, with the text beside it only when that says something else", async () => {
+      const structuredContent = { total: 41, items: ["a"] };
+      expect(await answerOf({ content: [], structuredContent })).toEqual({ result: structuredContent });
+      const pointer = said("The result is in this call's structuredContent.");
+      expect(await answerOf({ content: [pointer], structuredContent })).toEqual({ result: structuredContent });
+      const repeated = JSON.stringify({ items: ["a"], total: 41 }, null, 2);
+      expect(await answerOf({ content: [said(repeated)], structuredContent })).toEqual({ result: repeated });
+      expect(await answerOf({ content: [said("Created basket b1.")], structuredContent })).toEqual({
+        result: { text: "Created basket b1.", structuredContent },
+      });
+      expect(await answerOf({ content: [said("41")] })).toEqual({ result: "41" });
+      expect(await answerOf({ content: [pointer] })).toEqual({ result: pointer.text });
+    });
+
+    test("an app's text alone, as its structured part is its screen's", async () => {
+      const structuredContent = { href: "/en/order/1" };
+      expect((await answerOf({ content: [said("Order 1")], structuredContent }, "showOrder")).result).toBe("Order 1");
+    });
+
+    test("its pictures as files, the first four, and none a provider would refuse", async () => {
+      expect(await answerOf({ content: [said("Look:"), picture] })).toEqual({
+        result: "Look:\n[image attached]",
+        attachments: [{ name: "orderList-1", mimeType: "image/png", data: pixel }],
+      });
+      const many = await answerOf({ content: Array.from({ length: 5 }, () => picture) });
+      expect(many.attachments).toHaveLength(4);
+      expect(many.result).toEndWith("[image attached]\n[image not shown]");
+      for (const refused of [
+        { ...picture, mimeType: "image/svg+xml" },
+        { ...picture, data: `data:image/png;base64,${pixel}` },
+        { type: "image" },
+        { type: "audio", data: pixel, mimeType: "audio/wav" },
+      ]) {
+        const answer = await answerOf({ content: [refused] });
+        expect(answer).toEqual({ result: `[${refused.type} not shown]` });
+      }
+      const failed = await answerOf({ content: [said("No such order.")], isError: true });
+      expect(failed).toEqual({ error: "No such order." });
+    });
   });
 
   test("asks a static app for its HTML", async () => {

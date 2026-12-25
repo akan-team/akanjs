@@ -10,6 +10,7 @@ import { Exception, isExceptionLike } from "../../signal/exception";
 import type { GuardCls } from "../../signal/guard";
 import {
   MCP_APP_META,
+  MCP_STRUCTURED_NOTE,
   McpDocument,
   type McpExposedEndpoint,
   type McpOutputSchemaMode,
@@ -47,7 +48,7 @@ export type McpAnswer = { value: unknown } | { images: ImageResultValue[] } | { 
 export class McpDispatcher {
   static readonly logger = new Logger("McpDispatcher");
 
-  static readonly structuredNote = "The result is in this call's structuredContent.";
+  static readonly structuredNote = MCP_STRUCTURED_NOTE;
   static readonly #crashed: McpFailure = { code: AkanError.codeOfStatus(500), statusCode: 500 };
 
   readonly #props: McpDispatcherProps;

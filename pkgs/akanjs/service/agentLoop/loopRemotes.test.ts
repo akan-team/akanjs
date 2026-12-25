@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { AkanError } from "akanjs/base";
 import { Err } from "akanjs/dictionary";
 import { AgentMeter, type AgentUsageReport } from "../agentMeter";
 import { AgentRelayPolicy } from "../agentRelayPolicy";
@@ -622,6 +623,38 @@ describe("AgentLoop remotes", () => {
       error: '"shop" did not answer: socket hang up',
       code: "remoteUnavailable",
     });
+  });
+
+  test("says of a write that got no answer that it may have been made, unless nothing was sent", async () => {
+    const thrown: Record<string, Error> = {
+      late: new AkanError("remoteUnavailable", "shop.example.com did not answer: timed out"),
+      long: new AkanError("remoteTooLarge", "The answer is past 2097152 bytes."),
+      refused: new AkanError("remoteUnavailable", "shop.example.com did not answer: ECONNREFUSED", {
+        data: { unsent: true },
+      }),
+    };
+    const { remote } = remoteOf("shop", {
+      answer: (_tool, args) => {
+        throw thrown[String(args.how)] ?? new Error("no such case");
+      },
+    });
+    const { port } = harness([
+      calling(callOf("c1", "openToolkit", { name: "shop" })),
+      calling(
+        ...Object.keys(thrown).map((how) => callOf(how, "shop.refundOrder", { how })),
+        callOf("read", "shop.orderList", { how: "late" }),
+      ),
+      saying("Later."),
+    ]);
+    const results = new Map(resultsOf(await drain(port, ask([remote]))).map((result) => [result.id, result]));
+    const [late, long, refused, read] = ["late", "long", "refused", "read"].map((id) => results.get(id));
+    const unfinished =
+      "It may have finished there, or still be running, so read what it changes before you call it again.";
+    expect(late?.error).toBe(`"shop" did not answer: shop.example.com did not answer: timed out. ${unfinished}`);
+    expect(long?.error).toBe(`"shop" did not answer: The answer is past 2097152 bytes. ${unfinished}`);
+    expect(refused?.error).toBe('"shop" did not answer: shop.example.com did not answer: ECONNREFUSED');
+    expect(read?.error).toBe('"shop" did not answer: shop.example.com did not answer: timed out');
+    for (const result of [late, long, refused, read]) expect(result?.code).toBe("remoteUnavailable");
   });
 
   test("closes the toolkit when a call reports the connection gone, so opening it asks to connect again", async () => {

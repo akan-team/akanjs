@@ -28,7 +28,8 @@ export const oauthClientRecordOf = (client: cnst.OauthClient): OAuthClientRecord
   clientId: client.clientId,
   clientName: client.clientName || undefined,
   redirectUris: client.redirectUris,
-  grantTypes: client.grantTypes,
+  //? An earlier version's entry does not say whether the client left its grants open, so it speaks against no refresh token.
+  grantTypes: client.grantsKnown ? client.grantTypes : [...new Set([...client.grantTypes, "refresh_token"])],
   tokenEndpointAuthMethod: client.tokenEndpointAuthMethod,
   clientSecretHash: client.clientSecretHash || undefined,
   source: client.source,

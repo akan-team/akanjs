@@ -15,6 +15,8 @@ export interface RemoteOptions {
   allowPrivate?: boolean;
   /** Narrows which addresses may be connected, on top of the private-network check. */
   allowUrl?: (url: URL) => boolean;
+  /** How long an agent's call of a remote's tool may take: two minutes unless set. Every other request gets 30 seconds. */
+  callTimeoutMs?: number;
 }
 
 export interface ResolvedRemoteOptions {
@@ -37,7 +39,10 @@ export const resolveRemoteOptions = (
     redirectUri: `${issuer}${remote.callbackPath ?? "/remote/callback"}`,
     clientName: remote.clientName ?? appName,
     allowUrl: remote.allowUrl ?? (() => true),
-    fetcher: new RemoteFetch({ allowPrivate: remote.allowPrivate ?? operationMode === "local" }),
+    fetcher: new RemoteFetch({
+      allowPrivate: remote.allowPrivate ?? operationMode === "local",
+      callTimeoutMs: remote.callTimeoutMs,
+    }),
     vault: new RemoteVault(resolveJwtSecret(appName, environment, options.security?.jwtSecret)),
   };
 };

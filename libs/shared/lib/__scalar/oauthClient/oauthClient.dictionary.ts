@@ -23,6 +23,10 @@ export const dictionary = scalarDictionary(["en", "ko"])
       "인가 코드를 보낼 수 있는 주소",
     ]),
     grantTypes: t(["Grant Types", "그랜트 종류"]).desc(["Grants the client may use", "클라이언트가 쓸 수 있는 그랜트"]),
+    grantsKnown: t(["Grants Known", "그랜트 확인됨"]).desc([
+      "Whether the grant types are as the client gave them",
+      "그랜트 종류가 클라이언트가 밝힌 그대로인지 여부",
+    ]),
     tokenEndpointAuthMethod: t(["Token Endpoint Auth", "토큰 엔드포인트 인증"]).desc([
       "How the client authenticates at the token endpoint",
       "토큰 엔드포인트에서 클라이언트가 인증하는 방식",
