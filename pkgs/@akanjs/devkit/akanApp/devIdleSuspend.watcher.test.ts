@@ -62,20 +62,17 @@ test("a save while the idle watcher primes stays with the awake builder, and the
     },
   );
   idle.arm();
-  expect(await saveUntil(source, () => held.scans.length > 0)).toBe(true);
+  while (held.primes.length === 0) await tick(5);
   idle.markActivity();
-  held.primes[0].resolve();
-  await tick();
+  held.primes[0].resolve([source]);
+  while (held.primes.length === 1) await tick(5);
   expect(released).toBe(0);
-  held.scans[0].resolve([]);
-  await tick(20);
-  expect(held.primes).toHaveLength(2);
-  held.primes[1].resolve();
+  held.primes[1].resolve([]);
   await tick();
   expect(released).toBe(1);
   const woken = idle.wake("a route request");
   await tick();
-  held.scans[1].resolve([]);
+  for (const scan of held.scans) scan.resolve([]);
   await woken;
   expect(wokenWith).toEqual([null]);
   idle.stop();
@@ -106,7 +103,7 @@ test("a config save found by the scan a wake interrupts reaches that wake", asyn
   );
   idle.arm();
   while (held.primes.length === 0) await tick(5);
-  held.primes[0].resolve();
+  held.primes[0].resolve([]);
   await tick();
   expect(released).toBe(1);
   expect(await saveUntil(source, () => held.scans.length > 0)).toBe(true);

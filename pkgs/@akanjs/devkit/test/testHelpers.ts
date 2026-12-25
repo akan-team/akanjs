@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, spyOn } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { TestFolders } from "../../../akanjs/test/testFolders";
@@ -174,6 +174,21 @@ export const writeText = async (filePath: string, content: string) => {
   await writeFile(filePath, content);
 };
 
+/** A source last saved a minute ago, so that no watcher begun now can take it for a save of this moment. */
+export const seedOld = async (root: string, rel: string, content = "export const x = 1;\n") => {
+  const abs = path.join(root, rel);
+  await writeText(abs, content);
+  const before = new Date(Date.now() - 60_000);
+  await utimes(abs, before, before);
+  return abs;
+};
+
+export const until = async (seen: () => boolean, timeoutMs: number) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!seen() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+  return seen();
+};
+
 export const writeJson = async (filePath: string, value: object) => {
   await writeText(filePath, `${JSON.stringify(value, null, 2)}\n`);
 };
@@ -190,13 +205,17 @@ export const printedInOwnProcess = async (script: string, cwd: string): Promise<
 };
 
 export const heldMtimeIndex = () => {
-  const primes: PromiseWithResolvers<void>[] = [];
+  const primes: PromiseWithResolvers<string[]>[] = [];
   const scans: PromiseWithResolvers<string[]>[] = [];
   class SourceMtimeIndex {
     #primed = false;
     readonly trackedFileCount = 0;
     readonly coverageGaps: { path: string; code: string }[] = [];
     readonly hasUnsettledDirs = false;
+    readonly scanMs = 0;
+    tracks() {
+      return true;
+    }
     settlesIn() {
       return 0;
     }
@@ -204,10 +223,11 @@ export const heldMtimeIndex = () => {
       return this.#primed;
     }
     async prime() {
-      const gate = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<string[]>();
       primes.push(gate);
-      await gate.promise;
+      const written = await gate.promise;
       this.#primed = true;
+      return written;
     }
     collectChanges() {
       const scan = Promise.withResolvers<string[]>();
