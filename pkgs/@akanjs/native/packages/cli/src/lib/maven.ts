@@ -138,6 +138,21 @@ const JAR = /^(classes|libs\/[^/]+)\.jar$/;
 export const contentOf = (e: ReturnType<typeof readZip>[number]) =>
   e.method === 8 ? new Uint8Array(inflateRawSync(e.data)) : e.data;
 
+const RULES = /^(proguard\.txt|META-INF\/(proguard|com\.android\.tools)\/.+)$/;
+const WRITING_RULE = /^(?!\s*#).*-(print\w+)/m;
+
+/** The files of a library's archive. No name in it, and no R8 rule, may lead to a place of the library's choice. */
+export function libraryEntries(coordinate: string, archive: Uint8Array): ReturnType<typeof readZip> {
+  const entries = readZip(archive);
+  for (const e of entries) {
+    if (e.name.split(/[\\/]/).includes(".."))
+      throw new CliError(`${coordinate} holds ${JSON.stringify(e.name)}, a name that leads out of it`);
+    const rule = RULES.test(e.name) && WRITING_RULE.exec(new TextDecoder().decode(contentOf(e)))?.[1];
+    if (rule) throw new CliError(`${coordinate}: ${e.name} has -${rule}, with which R8 writes where the library says`);
+  }
+  return entries;
+}
+
 /** Unpacks an AAR (or indexes a jar) into the cache; returns where its parts are. What is there already must match `file`. */
 export function unpackLibrary(a: MavenArtifact, file: string, cache = mavenCache()): Library {
   //? A folder per list of parts: a version with another list would empty and refill the same one while this one builds.
@@ -145,11 +160,11 @@ export function unpackLibrary(a: MavenArtifact, file: string, cache = mavenCache
   const archive = new Uint8Array(readFileSync(file));
   const parts = new Map<string, Uint8Array>();
   if (a.packaging === "aar")
-    for (const e of readZip(archive))
+    for (const e of libraryEntries(a.coordinate, archive))
       if (!e.name.endsWith("/") && AAR_PARTS.test(e.name)) parts.set(e.name, contentOf(e));
   const jars =
     a.packaging === "aar" ? [...parts].flatMap(([name, bytes]) => (JAR.test(name) ? [bytes] : [])) : [archive];
-  for (const e of jars.flatMap((jar) => readZip(jar))) {
+  for (const e of jars.flatMap((jar) => libraryEntries(a.coordinate, jar))) {
     const part = jarPart(a.coordinate, e.name);
     if (!part) continue;
     const [first, bytes] = [parts.get(part), contentOf(e)];

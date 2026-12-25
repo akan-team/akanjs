@@ -275,7 +275,9 @@ A plugin names its Android libraries under `android.maven`, each with one exact 
 
 A library that neither Google's repository nor Maven Central has needs the vendor's own, beside `maven`: `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`. Those groups are looked for only there.
 
-A library also brings its permissions, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component of the library, use `native.android.application`. R8 rules from the vendor go into `android.proguard` of your plugin: without them a release can build and still fail when it calls the library.
+A library also brings its permissions, components, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component, use `native.android.application`. A component of the library that you declare there yourself, such as an activity with your own scheme, is merged with the library's, and your values win.
+
+R8 rules from the vendor go into `android.proguard` of your plugin: without them a release can build and still fail when it calls the library.
 
 **apps/myapp/akan.config.ts**
 

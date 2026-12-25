@@ -92,7 +92,19 @@ const config = defineConfig({
   app: { id: "org.example.outside", name: "Outside", version: "1.0.0" },
   web: { dir: "web" },
   plugins: ["./native/login"],
-  native: { android: { manifest: [`<uses-permission android:name="android.permission.NFC" tools:node="remove" />`] } },
+  native: {
+    android: {
+      manifest: [`<uses-permission android:name="android.permission.NFC" tools:node="remove" />`],
+      application: [
+        `<activity android:name="org.example.login.LoginActivity" android:exported="true">
+  <intent-filter>
+    <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" /><data android:scheme="login1" />
+  </intent-filter>
+</activity>`,
+      ],
+    },
+  },
 });
 
 async function buildWith(version: string, profile: "debug" | "release", proguard: string[] = []) {
@@ -136,7 +148,13 @@ for (const profile of ["debug", "release"] as const) {
   expected(`${profile}: the asset, uncompressed`, entries.get("assets/login/model.tflite")?.method === 0);
   expected(`${profile}: the Java resource`, entries.has("org/example/login/words.txt"));
   expected(`${profile}: the native code`, entries.has("lib/arm64-v8a/liblogin.so"));
-  expected(`${profile}: the activity's full name`, stdout.includes("org.example.login.LoginActivity"));
+  const activities = stdout.split("E: activity ").filter((text) => text.includes("org.example.login.LoginActivity"));
+  const [activity = ""] = activities;
+  expected(`${profile}: the activity by its full name, once`, activities.length === 1);
+  expected(
+    `${profile}: the app's scheme on it`,
+    activity.includes("login1") && /exported\([^)]*\)=true/.test(activity),
+  );
   expected(`${profile}: the feature`, stdout.includes("android.hardware.nfc"));
   expected(`${profile}: no permission the app took out`, !stdout.includes("android.permission.NFC"));
   const r = readFileSync(join(outDir, "obj", "r-java", "org", "example", "login", "R.java"), "utf8");

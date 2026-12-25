@@ -4,7 +4,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { MIN_SDK } from "../platforms/android.ts";
-import { readZip } from "./apk.ts";
 import { atMost } from "./at-most.ts";
 import { exposedBy, featuresNeededBy } from "./library-exposes.ts";
 import { abiProblem } from "./library-files.ts";
@@ -13,7 +12,7 @@ import { mergeRepositories } from "./maven-manifest.ts";
 import { MavenMetadata, PUBLIC_REPOSITORIES } from "./maven-metadata.ts";
 import { type ResolvedLibrary, resolveMaven } from "./maven-resolve.ts";
 import { compareVersions } from "./maven-version.ts";
-import { contentOf, loadMavenLock, mavenCache, type MavenLock, pinned } from "./maven.ts";
+import { contentOf, libraryEntries, loadMavenLock, mavenCache, type MavenLock, pinned } from "./maven.ts";
 import {
   keyOf,
   loadNativeLock,
@@ -122,7 +121,7 @@ type AarNeeds = Pick<LockedArtifact, "permissions" | "exposes" | "features" | "a
 
 /** What an AAR asks of the app, and whether akanjs can build with it. */
 function readAar(coordinate: string, archive: Uint8Array): AarNeeds {
-  const entries = readZip(archive);
+  const entries = libraryEntries(coordinate, archive);
   const text = (name: string) => {
     const entry = entries.find((e) => e.name === name);
     return entry ? new TextDecoder().decode(contentOf(entry)) : "";

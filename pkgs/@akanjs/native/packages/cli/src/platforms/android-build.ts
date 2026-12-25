@@ -188,10 +188,10 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
   // The libraries' manifests merged (O8): their permissions, features, <queries> and components.
   const libraryManifest = mergeLibraryManifests(
     libraries.flatMap((l) => (l.manifest ? { from: l.coordinate, xml: readFileSync(l.manifest, "utf8") } : [])),
-    { applicationId: androidAppId(ctx), permissions, xml: manifestXml, removed },
+    { applicationId: androidAppId(ctx), permissions, xml: manifestXml, applicationXml, removed },
   );
   const found = new Set([...libraryManifest.removed, ...asked.map((permission) => `uses-permission ${permission}`)]);
-  for (const name of removed) if (!found.has(name)) log.warn(`native.android removes ${name}, which nothing brings`);
+  for (const name of removed) if (!found.has(name)) log.warn(`native.android takes out ${name}, which nothing brings`);
   const allPermissions = [...new Set([...permissions, ...libraryManifest.permissions])].filter(
     (p) => p !== "android.permission.INTERNET",
   );
@@ -200,7 +200,7 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
     androidManifest(
       ctx,
       allPermissions,
-      [...applicationXml, ...libraryManifest.applicationXml],
+      libraryManifest.applicationXml,
       [...manifestXml, ...libraryManifest.manifestXml],
       icon,
       appNative.activity ?? [],

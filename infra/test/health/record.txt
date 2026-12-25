@@ -270,7 +270,6 @@ pkgs/@akanjs/native/packages/cli/src/lib/iossigning.ts
 pkgs/@akanjs/native/packages/cli/src/lib/manifestkeys.ts
   casts 2
 pkgs/@akanjs/native/packages/cli/src/lib/manifestmerge.ts
-  casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/maven.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/names.ts

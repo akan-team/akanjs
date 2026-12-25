@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { withLogSink } from "../src/lib/log.ts";
 import { mergeLibraryManifests, withoutRemovals } from "../src/lib/manifestmerge.ts";
 import { parseXml, serializeXml } from "../src/lib/xml.ts";
 
@@ -174,9 +175,80 @@ describe("library manifest merge", () => {
     expect(merged.permissions).toEqual([]);
     expect(merged.components).toEqual(["com.example.lib.Other"]);
     expect([...merged.removed]).toEqual([...removed]);
-    expect(() => withoutRemovals([`${adId} tools:node="replace" />`])).toThrow(/only tools:node="remove"/);
-    expect(() =>
-      withoutRemovals([`<provider android:name="a.B"><meta-data android:name="c" tools:node="remove" /></provider>`]),
-    ).toThrow(/on an element itself/);
+  });
+
+  const inApplication = (manifests: string[], applicationXml: string[] = [], removed = new Set<string>()) =>
+    mergeLibraryManifests(
+      manifests.map((xml, i) => ({ from: `lib${i}`, xml: lib(xml) })),
+      { applicationId: "com.akanjs.x", applicationXml, removed },
+    ).applicationXml;
+  const login = `<activity android:name="com.kakao.sdk.auth.AuthCodeHandlerActivity" android:exported="false" android:launchMode="singleTask" />`;
+
+  test("a component the app declares too is written once, with the app's values and what the library adds", () => {
+    const own = `<activity android:name="com.kakao.sdk.auth.AuthCodeHandlerActivity" android:exported="true"><intent-filter><data android:scheme="kakao1" /></intent-filter></activity>`;
+    const other = `<!-- kept --><service android:name=".Sync"/>`;
+    expect(inApplication([login, `<service android:name="com.akanjs.x.Talk" />`], [own, other])).toEqual([
+      `<activity android:name="com.kakao.sdk.auth.AuthCodeHandlerActivity" android:exported="true" android:launchMode="singleTask">
+            <intent-filter>
+                <data android:scheme="kakao1" />
+            </intent-filter>
+        </activity>`,
+      other,
+      `<service android:name="com.akanjs.x.Talk" />`,
+    ]);
+    const sync = `<service android:name="com.akanjs.x.Sync"><meta-data android:name="k" android:value="1" /></service>`;
+    for (const name of [".Sync", "Sync", `\${applicationId}.Sync`])
+      expect(
+        inApplication([sync], [`<service android:name="${name}" />`])
+          .join("")
+          .match(/<service/g),
+      ).toHaveLength(1);
+  });
+
+  test("the app's own meta-data stays, and tools:node=replace leaves the library's component out", () => {
+    const id = (value: string) => `<meta-data android:name="com.example.ID" android:value="${value}" />`;
+    expect(inApplication([id("library")], [id("app")])).toEqual([id("app")]);
+    const { kept, removed } = withoutRemovals([
+      `<activity android:name="com.kakao.sdk.auth.AuthCodeHandlerActivity" android:exported="true" tools:node="replace" />`,
+    ]);
+    expect(inApplication([login], kept, removed)).toEqual([
+      `<activity android:name="com.kakao.sdk.auth.AuthCodeHandlerActivity" android:exported="true" />`,
+    ]);
+  });
+
+  test("two libraries that differ on one component stop with both names, until the app decides", () => {
+    const service = (exported: string) => `<service android:name="a.B" android:exported="${exported}" />`;
+    const differ = [service("true"), service("false")];
+    expect(() => inApplication(differ)).toThrow(
+      /lib0 and lib1 differ on service a\.B: android:exported is "true" and "false"/,
+    );
+    expect(() => inApplication(differ, [`<service android:name="a.B" />`])).toThrow(/native\.android\.application/);
+    expect(inApplication(differ, [service("false")])).toEqual([service("false")]);
+    const version = (value: string) => `<meta-data android:name="v" android:value="${value}" />`;
+    expect(() => inApplication([version("1"), version("2")])).toThrow(/lib0 and lib1 differ on meta-data v/);
+    expect(inApplication([version("1"), version("2")], [version("3")])).toEqual([version("3")]);
+    expect(inApplication([service("true"), `<service android:exported="true" android:name="a.B" />`])).toHaveLength(1);
+  });
+
+  test("what a library takes out itself is not brought, and other tools: attributes do not stop a build", () => {
+    expect(
+      inApplication([
+        `<service android:name="a.B" tools:node="remove" /><service android:name="a.C"><meta-data android:name="k" tools:node="remove" /></service>`,
+      ]),
+    ).toEqual([`<service android:name="a.C" />`]);
+    const warned: string[] = [];
+    const kept = (xml: string) =>
+      withLogSink(
+        ({ message }) => warned.push(message),
+        () => withoutRemovals([xml]).kept,
+      );
+    expect(
+      kept(`<activity android:name="a.B" tools:ignore="X" tools:replace="android:exported" tools:node="merge" />`),
+    ).toEqual([`<activity android:name="a.B" />`]);
+    expect(warned).toEqual([]);
+    expect(kept(`<provider android:name="a.B"><meta-data android:name="c" tools:node="remove" /></provider>`)).toEqual([
+      `<provider android:name="a.B" />`,
+    ]);
+    expect(warned.join()).toContain('tools:node="remove" on meta-data c takes nothing out of a library');
   });
 });

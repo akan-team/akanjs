@@ -1,5 +1,6 @@
 // What a library's manifest opens beyond the app itself: `akan lock-native` shows it, since the merge adds it unseen.
 
+import { fullClassName } from "./manifestmerge.ts";
 import { attr, type XmlElement } from "./xml.ts";
 
 const COMPONENTS = ["activity", "activity-alias", "service", "receiver", "provider"];
@@ -11,8 +12,7 @@ export function exposedBy(manifest: XmlElement): string[] {
   return components
     .filter(({ name }) => COMPONENTS.includes(name))
     .flatMap((component) => {
-      const name = attr(component, "android:name") ?? "";
-      const label = `${component.name} ${name.startsWith(".") || !name.includes(".") ? `${pkg}.${name.replace(/^\./, "")}` : name}`;
+      const label = `${component.name} ${fullClassName(attr(component, "android:name") ?? "", pkg)}`;
       const fixed = (attr(component, "android:authorities") ?? "")
         .split(";")
         .filter((authority) => authority && !/\$\{applicationId\}/.test(authority));
