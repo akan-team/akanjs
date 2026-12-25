@@ -40,9 +40,18 @@ export class ServerPicture {
   }
 
   static #listedHostOf(address: string): string | null {
-    if (!/^https?:\/\//i.test(address) || !URL.canParse(address)) return null;
+    if (!/^https?:\/\//i.test(address)) return null;
     const listed = (typeof process === "undefined" ? undefined : process.env.AKAN_PUBLIC_IMAGE_SOURCES) || "[]";
-    const url = new URL(address);
-    return ImagePatterns.takes(JSON.parse(listed), url) ? url.host : null;
+    const url = ServerPicture.#urlOf(address);
+    return url && ImagePatterns.takes(JSON.parse(listed), url) ? url.host : null;
+  }
+
+  static #urlOf(address: string): URL | null {
+    //? Safari has `URL.canParse` from 17 on.
+    try {
+      return new URL(address);
+    } catch {
+      return null;
+    }
   }
 }
