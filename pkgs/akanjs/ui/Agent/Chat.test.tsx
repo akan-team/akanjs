@@ -1384,6 +1384,38 @@ describe("Agent.Chat", () => {
     unmount();
   });
 
+  test("a file whose reading never ends can be taken off, and the message and the other files go without it", async () => {
+    const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "a cat" }));
+    const reader = slowReader();
+    const { container, unmount } = mountChat(session, { attach: reader.attach, defaultOpen: true });
+    const input = composer(container);
+    const removes = () =>
+      [...container.querySelectorAll("button")].filter(
+        (button) => button.getAttribute("aria-label") === "base.agentAttachRemove",
+      );
+    input.paste([new File(["abc"], "stuck.txt"), new File(["abc"], "second.txt")]);
+    input.paste([new File(["abc"], "third.txt")]);
+    input.type("what is in these?");
+    expect(removes()).toHaveLength(2);
+    await act(async () => {
+      removes()[0]?.click();
+      await untilFlushed(() => false);
+    });
+    await act(async () => {
+      reader.finish(1, "third.txt");
+      reader.finish(2, "second.txt");
+      reader.finish(0, "stuck.txt");
+      await untilFlushed(() => container.innerHTML.includes("second.txt"));
+    });
+    expect(sendButton(container)?.disabled).toBe(false);
+    await act(async () => {
+      input.press("Enter");
+      await untilFlushed(() => !session.isRunning && session.messages.length >= 2);
+    });
+    expect(session.messages[0].attachments?.map((one) => one.name).sort()).toEqual(["second.txt", "third.txt"]);
+    unmount();
+  });
+
   test("cells copied from a spreadsheet arrive as their text, and a copied file as the file", async () => {
     const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "hi" }));
     const { container, unmount } = mountChat(session);
