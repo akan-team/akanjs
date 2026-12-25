@@ -38,9 +38,9 @@ export const env = {
 
 Field
 
-- key: The store's own id of this sale. Keep it once, and nothing is given out twice.
+- key: One id per paid sale, also after a restore. Keep it once, and nothing is given out twice.
 
-- originalKey: The `key` of a subscription's first sale. Every renewal repeats it, so it tells whose a renewal is.
+- originalKey: One id for a whole subscription, so it tells whose a renewal is. For the rest it equals `key`.
 
 - productId, quantity: What was sold, and how many.
 
@@ -58,11 +58,11 @@ The receipt carries Apple's signature and its certificates, and the check runs o
 
 Testers get real goods for nothing.
 
-Whoever has your TestFlight build buys free of charge on your real server, as often as they like. Their sale has `environment: "sandbox"`: leave it out of your revenue, and cap what it gives if the link is public. Do not refuse them all, because Apple's reviewers buy the same way.
+Whoever has your TestFlight build buys free of charge on your real server. Their sale has `environment: "sandbox"`, so leave it out of your revenue. The module below gives each account ten of them in 30 days. Do not refuse them all, because Apple's reviewers buy the same way.
 
 A later refund is not told yet.
 
-The app does not pass it on, so your server never hears of it and what was given stays. Look for refunds in App Store Connect, or take Apple's server notifications yourself.
+A receipt says what held when Apple signed it, and the app does not pass a refund on, so what was given stays. Look for refunds in App Store Connect, or take Apple's server notifications yourself.
 
 Xcode's own store is refused.
 
@@ -103,7 +103,8 @@ export class PurchaseInsight extends via(Purchase, (field) => ({})) {}
 **apps/myapp/lib/purchase/purchase.document.ts**
 
 ```ts
-import { by, from, into, type SchemaOf } from "akanjs/document";
+import { dayjs } from "akanjs/base";
+import { by, documentQueryHelper as q, from, into, type SchemaOf } from "akanjs/document";
 
 import * as cnst from "../cnst";
 
@@ -117,14 +118,19 @@ export class Purchase extends by(cnst.Purchase) {}
 export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase, () => ({})) {
   static override _onSchema(schema: SchemaOf<PurchaseModel, Purchase>) {
     schema.index({ store: 1, key: 1 }, { unique: true });
+    schema.index({ user: 1, environment: 1 });
   }
   async ownerOf({ store, key }: { store: string; key: string }) {
     return (await this.Purchase.findOne({ store, key }))?.user ?? null;
   }
+  async countTests(userId: string) {
+    const createdAt = q.gte(dayjs().subtract(30, "day").toDate());
+    return await this.Purchase.count({ user: userId, environment: "sandbox", createdAt });
+  }
 }
 ```
 
-The service writes the row and gives the coins in one transaction. `otherAccount` and `unknownProduct` go in the `.error({})` of the module's dictionary:
+The service writes the row and gives the coins in one transaction. `otherAccount`, `unknownProduct` and `tooManyTests` go in the `.error({})` of the module's dictionary:
 
 **apps/myapp/lib/purchase/purchase.service.ts**
 
@@ -138,6 +144,7 @@ import { Err } from "../dict";
 import type * as srv from "../srv";
 
 const coinsOf: { [productId: string]: number | undefined } = { coins_100: 100, coins_500: 500 };
+const testsPerMonth = 10;
 
 export class PurchaseService extends serve(db.purchase, ({ service, plug }) => ({
   walletService: service<srv.WalletService>(),
@@ -153,6 +160,8 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
     try {
       await this.transaction(async () => {
         await this.createPurchase({ user: userId, store, key, productId, quantity, environment });
+        if (environment === "sandbox" && (await this.purchaseModel.countTests(userId)) > testsPerMonth)
+          throw new Err("purchase.error.tooManyTests");
         await this.walletService.addCoins(userId, coins * quantity);
       });
       return true;

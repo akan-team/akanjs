@@ -4,6 +4,7 @@ import { compactVerify, decodeProtectedHeader } from "jose";
 export interface AppleTransaction {
   transactionId: string;
   originalTransactionId?: string;
+  webOrderLineItemId?: string;
   bundleId: string;
   productId: string;
   purchaseDate: number;

@@ -45,15 +45,15 @@ export default page()
       {
         name: "key",
         desc: l.trans({
-          en: "The store's own id of this sale. Keep it once, and nothing is given out twice.",
-          ko: "스토어가 이 판매에 붙인 id입니다. 한 번만 저장하면 두 번 지급하지 않습니다.",
+          en: "One id per paid sale, also after a restore. Keep it once, and nothing is given out twice.",
+          ko: "돈을 낸 판매마다 하나인 id로, 구매를 복원해도 같습니다. 한 번만 저장하면 두 번 지급하지 않습니다.",
         }),
       },
       {
         name: "originalKey",
         desc: l.trans({
-          en: "The `key` of a subscription's first sale. Every renewal repeats it, so it tells whose a renewal is.",
-          ko: "구독을 처음 산 판매의 `key`입니다. 갱신마다 같은 값이라 누구의 갱신인지 알 수 있습니다.",
+          en: "One id for a whole subscription, so it tells whose a renewal is. For the rest it equals `key`.",
+          ko: "구독 하나에 하나인 id라 누구의 갱신인지 알 수 있습니다. 구독이 아니면 `key`와 같습니다.",
         }),
       },
       {
@@ -104,15 +104,15 @@ export default page()
           ko: "테스터는 돈을 내지 않고 실제 상품을 받습니다.",
         }),
         body: l.trans({
-          en: 'Whoever has your TestFlight build buys free of charge on your real server, as often as they like. Their sale has `environment: "sandbox"`: leave it out of your revenue, and cap what it gives if the link is public. Do not refuse them all, because Apple\'s reviewers buy the same way.',
-          ko: 'TestFlight 빌드를 받은 사람은 실제 서버에서 돈을 내지 않고 몇 번이든 살 수 있습니다. 이런 판매는 `environment`가 `"sandbox"`입니다. 매출에서 빼고, 공개 링크라면 지급량을 제한하세요. Apple 심사자도 이렇게 사므로 모두 거절하면 안 됩니다.',
+          en: 'Whoever has your TestFlight build buys free of charge on your real server. Their sale has `environment: "sandbox"`, so leave it out of your revenue. The module below gives each account ten of them in 30 days. Do not refuse them all, because Apple\'s reviewers buy the same way.',
+          ko: 'TestFlight 빌드를 받은 사람은 실제 서버에서 돈을 내지 않고 삽니다. 이런 판매는 `environment`가 `"sandbox"`이니 매출에서 빼세요. 아래 모듈은 계정마다 30일에 열 번까지 지급합니다. Apple 심사자도 이렇게 사므로 모두 거절하면 안 됩니다.',
         }),
       },
       {
         lead: l.trans({ en: "A later refund is not told yet.", ko: "나중에 환불되어도 아직 알 수 없습니다." }),
         body: l.trans({
-          en: "The app does not pass it on, so your server never hears of it and what was given stays. Look for refunds in App Store Connect, or take Apple's server notifications yourself.",
-          ko: "앱이 환불을 전하지 않으므로 서버는 알지 못하고, 지급한 것은 그대로 남습니다. App Store Connect에서 환불을 확인하거나 Apple의 서버 알림을 직접 받으세요.",
+          en: "A receipt says what held when Apple signed it, and the app does not pass a refund on, so what was given stays. Look for refunds in App Store Connect, or take Apple's server notifications yourself.",
+          ko: "영수증은 Apple이 서명한 때의 내용이고 앱도 환불을 전하지 않으므로, 지급한 것은 그대로 남습니다. App Store Connect에서 환불을 확인하거나 Apple의 서버 알림을 직접 받으세요.",
         }),
       },
       {
@@ -294,7 +294,8 @@ export class PurchaseInsight extends via(Purchase, (field) => ({})) {}`}
           <Code.Snippet
             className="w-full"
             title="apps/myapp/lib/purchase/purchase.document.ts"
-            code={`import { by, from, into, type SchemaOf } from "akanjs/document";
+            code={`import { dayjs } from "akanjs/base";
+import { by, documentQueryHelper as q, from, into, type SchemaOf } from "akanjs/document";
 
 import * as cnst from "../cnst";
 
@@ -308,9 +309,14 @@ export class Purchase extends by(cnst.Purchase) {}
 export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase, () => ({})) {
   static override _onSchema(schema: SchemaOf<PurchaseModel, Purchase>) {
     schema.index({ store: 1, key: 1 }, { unique: true });
+    schema.index({ user: 1, environment: 1 });
   }
   async ownerOf({ store, key }: { store: string; key: string }) {
     return (await this.Purchase.findOne({ store, key }))?.user ?? null;
+  }
+  async countTests(userId: string) {
+    const createdAt = q.gte(dayjs().subtract(30, "day").toDate());
+    return await this.Purchase.count({ user: userId, environment: "sandbox", createdAt });
   }
 }`}
           />
@@ -318,8 +324,8 @@ export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase,
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "The service writes the row and gives the coins in one transaction. `otherAccount` and `unknownProduct` go in the `.error({})` of the module's dictionary:",
-                  ko: "service는 한 트랜잭션에서 행을 쓰고 코인을 지급합니다. `otherAccount`와 `unknownProduct`는 모듈 dictionary의 `.error({})`에 적습니다:",
+                  en: "The service writes the row and gives the coins in one transaction. `otherAccount`, `unknownProduct` and `tooManyTests` go in the `.error({})` of the module's dictionary:",
+                  ko: "service는 한 트랜잭션에서 행을 쓰고 코인을 지급합니다. `otherAccount`, `unknownProduct`, `tooManyTests`는 모듈 dictionary의 `.error({})`에 적습니다:",
                 })}
               </Docs.CodeText>
             </div>
@@ -336,6 +342,7 @@ import { Err } from "../dict";
 import type * as srv from "../srv";
 
 const coinsOf: { [productId: string]: number | undefined } = { coins_100: 100, coins_500: 500 };
+const testsPerMonth = 10;
 
 export class PurchaseService extends serve(db.purchase, ({ service, plug }) => ({
   walletService: service<srv.WalletService>(),
@@ -351,6 +358,8 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
     try {
       await this.transaction(async () => {
         await this.createPurchase({ user: userId, store, key, productId, quantity, environment });
+        if (environment === "sandbox" && (await this.purchaseModel.countTests(userId)) > testsPerMonth)
+          throw new Err("purchase.error.tooManyTests");
         await this.walletService.addCoins(userId, coins * quantity);
       });
       return true;
