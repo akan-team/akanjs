@@ -80,7 +80,7 @@ export const CsrImage = ({ src, alt, file, className, abstractData, ...props }: 
       data-src={blurDataURL}
       width={width}
       height={height}
-      className={cn(!address && "bg-muted", className)}
+      className={cn("object-cover", !address && "bg-muted", className)}
       alt={alt ?? "image"}
       {...csrProps}
       {...attrs}

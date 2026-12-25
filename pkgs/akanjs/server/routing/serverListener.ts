@@ -216,6 +216,7 @@ export class ServerListener {
         hmrState: webRouter
           ? {
               state: webRouter.renderState,
+              replay: () => webRouter.hmrReplay,
               refresh: () => webRouter.refreshHmrState(),
               errors: () => webRouter.hmrBuildErrors(),
               hmrRuntime: webRouter.hmrRuntime,

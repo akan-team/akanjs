@@ -42,6 +42,18 @@ describe("Image", () => {
     }
   });
 
+  test("cuts a picture to its box in the phone app as on the web, unless its class says otherwise", async () => {
+    const file = { url: "/photo.png", imageSize: [100, 20] as [number, number] };
+    for (const Picture of [Image, CsrImage]) {
+      expect(attributeOf(await renderToText(<Picture file={file} className="size-10" />), "class")).toBe(
+        "object-cover size-10",
+      );
+      expect(attributeOf(await renderToText(<Picture file={file} className="object-contain" />), "class")).toBe(
+        "object-contain",
+      );
+    }
+  });
+
   test("still routes a real url through the optimizer", async () => {
     const html = await renderToText(<Image src="/photo.png" alt="photo" width={100} />);
 

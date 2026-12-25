@@ -469,8 +469,8 @@ export default page()
         key: "renderItem / renderList",
         type: "(item, idx) => ReactNode / (list) => ReactNode",
         desc: l.trans({
-          en: "One of the two is required: draw each row, or the whole list at once.",
-          ko: "둘 중 하나는 꼭 넘깁니다. 행마다 그리거나, 목록 전체를 한 번에 그립니다.",
+          en: "One is required: draw each row, which stays as it is when only other rows change, or the whole list.",
+          ko: "둘 중 하나는 꼭 넘깁니다. 다른 행만 바뀌면 그대로 두는 행이거나, 목록 전체입니다.",
         }),
       },
       {
@@ -1385,6 +1385,26 @@ export const View = ({ className, view }: ViewProps) => {
                       </strong>
                       는 아래의 <code>Load.Pagination</code>이 pager를 그리기 때문입니다. 기본값 그대로면 목록이 pager를
                       하나 더 그립니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A phone&apos;s list keeps every row it loaded.</strong> For hundreds of tall rows, give
+                      the Unit&apos;s own box <code>[contain-intrinsic-size:auto_6rem] [content-visibility:auto]</code>,
+                      with its usual height, and the browser skips the ones off screen. It also cuts off what hangs over
+                      the box, such as a badge on its corner.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>휴대폰의 목록은 불러온 행을 모두 들고 있습니다.</strong> 키 큰 행이 수백 개라면 Unit의
+                      바깥 상자에 평소 높이를 넣어{" "}
+                      <code>[contain-intrinsic-size:auto_6rem] [content-visibility:auto]</code>
+                      를 주세요. 화면 밖의 행을 브라우저가 건너뜁니다. 모서리의 배지처럼 상자 밖으로 나온 것은 잘립니다.
                     </span>
                   ),
                 })}

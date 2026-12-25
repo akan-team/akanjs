@@ -14,6 +14,7 @@ export interface SignCodeLimits {
   dailyCallerMisses: number | null; // wrong codes from one address, whichever accounts they were for; null counts none
   hourlyMails: number; // code mails to one mailbox
   dailyTexts: number; // code texts to one phone
+  hourlyDomainSignups: { max: number; sharedDomains: readonly string[] } | null; // sign-up codes to one mail domain; the shared ones hold everybody's mailboxes and are not counted
 }
 
 //? A bare hash of six digits is reversed from a copied cache in a million tries, so the digest is keyed (JWT secret).
@@ -26,10 +27,12 @@ export class SignCode {
     dailyCallerMisses: null,
     hourlyMails: 5,
     dailyTexts: 10,
+    hourlyDomainSignups: null,
   };
   static #limits = SignCode.defaultLimits;
-  static configure(limits: Partial<SignCodeLimits> = {}) {
-    SignCode.#limits = { ...SignCode.defaultLimits, ...limits };
+  /** What `limits` leaves out stays as it was, so an app's `lib/option.ts` and `signup.codeLimits` may each name some. */
+  static setLimits(limits: Partial<SignCodeLimits>) {
+    SignCode.#limits = { ...SignCode.#limits, ...limits };
   }
   static get limits() {
     return SignCode.#limits;
@@ -69,6 +72,18 @@ export class SignCode {
       expireAt: dayjs().add(10, "minute"),
     });
     await this.#cache.delete("codeTries", `emailCode:${slot}`);
+  }
+  //? Sign-up alone: a stranger who types a company's addresses must not use up its members' resets.
+  async assertDomainSignup(accountId: string) {
+    const { hourlyDomainSignups } = SignCode.limits;
+    const domain = accountId.split("@")[1]?.toLowerCase() ?? "";
+    if (!hourlyDomainSignups || hourlyDomainSignups.sharedDomains.includes(domain)) return;
+    const hour = Math.floor(Date.now() / 3_600_000);
+    const expireAt = dayjs((hour + 2) * 3_600_000);
+    const sendNum = await this.#cache.incr("emailCodeDomainSignups", `${domain}:${hour}`, 1, { expireAt });
+    if (sendNum <= hourlyDomainSignups.max) return;
+    await this.#cache.incr("emailCodeDomainSignups", `${domain}:${hour}`, -1, { expireAt });
+    throw new Err("user.error.tooManyDomainSignups");
   }
   async isEmailCodeValid(
     userId: string,

@@ -5,9 +5,7 @@
 
 Nine places told the type checker that a value had a shape it does not always have, and each hid a fault:
 
-- `akan tunnel` no longer ends when a visitor's browser dies while it holds a websocket. The close code of a line that
-  breaks (1006) cannot be sent on, and trying to threw in the process that serves the tunnel. The app's socket is closed
-  with 1001 now.
+- `akan tunnel` goes on when a visitor's browser dies while it holds a websocket. The app's socket is closed with 1001.
 - **Send** on a message endpoint's page of the API docs sends the arguments written there. Every one went out as
   undefined. A null between the texts of a nullable endpoint is shown as a line, and no longer turns the texts before it
   into a list of letters.

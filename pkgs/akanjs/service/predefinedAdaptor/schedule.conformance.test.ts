@@ -1,8 +1,9 @@
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } from "bun:test";
 import { INJECT_META } from "akanjs/base";
 import type { ServiceModel } from "akanjs/service";
 import { internal } from "akanjs/signal";
 import { ConformanceEnv } from "../../test/conformance";
+import { pass } from "../../test/fakeClock.fixture";
 import type { InjectInfo } from "../injectInfo";
 import { ScheduleAdaptorRole } from "./role.adaptor";
 import { Scheduler } from "./schedule.adaptor";
@@ -27,9 +28,10 @@ for (const kind of kinds) {
     beforeAll(async () => {
       shared = await ConformanceEnv.openCache(kind);
     });
-    afterEach(async () => {
+    const stopInstances = async () => {
       for (const scheduler of instances.splice(0)) await scheduler.onDestroy();
-    });
+    };
+    afterEach(stopInstances);
     afterAll(async () => {
       await shared?.close();
     });
@@ -51,16 +53,26 @@ for (const kind of kinds) {
       let running = 0;
       let overlap = 0;
       let runs = 0;
-      //? The lease lives one period and is renewed every third of one, so a 50 ms period failed on a loop stalled ~35 ms.
-      for (const scheduler of [instance(), instance()])
-        scheduler.registerInterval(key, 100, async () => {
-          running += 1;
-          overlap = Math.max(overlap, running);
-          await Bun.sleep(320);
-          running -= 1;
-          runs += 1;
-        });
-      await Bun.sleep(1200);
+      //? The clock is set: on the real one a lease runs out while a busy runner stands still, whoever renews it.
+      jest.useFakeTimers();
+      try {
+        for (const scheduler of [instance(), instance()])
+          scheduler.registerInterval(key, 10_000, async () => {
+            running += 1;
+            overlap = Math.max(overlap, running);
+            await Bun.sleep(32_000);
+            running -= 1;
+            runs += 1;
+          });
+        for (let second = 0; second < 120; second += 1) {
+          await pass(1_000);
+          //? The cache answers in turn, so what this second asked of it is settled once this read is.
+          await shared.cache.get("slow", key);
+        }
+      } finally {
+        await stopInstances();
+        jest.useRealTimers();
+      }
       expect(overlap).toBe(1);
       expect(runs).toBeGreaterThanOrEqual(2);
     });
