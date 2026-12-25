@@ -257,8 +257,8 @@ describe("Passkey Signal", () => {
     it("shows an administrator a member's passkeys to remove, and nothing more", async () => {
       const owner = await getMember();
       const { soft, passkey } = await addPasskey(owner);
-      const [seen] = await adminAgent.fetch.passkeyListInUser(owner.id);
-      expect(seen?.id).toBe(passkey.id);
+      const seen = await adminAgent.fetch.passkeyListInUser(owner.id);
+      expect(seen.map(({ id }) => id)).toEqual([passkey.id]);
       expect((await adminAgent.fetch.passkey(passkey.id)).publicKey ?? null).toBeNull();
       await expect(adminAgent.fetch.updatePasskey(passkey.id, { name: "Mine now" })).rejects.toThrow();
       await expect(adminAgent.fetch.startPasskey(null)).rejects.toThrow();
