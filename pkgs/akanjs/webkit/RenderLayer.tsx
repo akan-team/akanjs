@@ -460,18 +460,22 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       },
       (error: unknown) => {
         settleDecided();
-        //? useFetch drops a rejection, so a render that throws would leave its layer blank with nothing in the console.
-        const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
         run.leavesDrawn = hasBroken ? staysDrawn(error, run.standing?.asker) : isUnreachable(error);
-        if (run.isRedraw && run.leavesDrawn) Logger.warn(`${layer} stays as it was last drawn: ${String(error)}`);
-        else if (run.retried && isUnreachable(error)) Logger.warn(`${layer} is still out of reach: ${String(error)}`);
-        else if (run.owned) Logger.error(`render of ${layer} failed: ${reason}`);
+        logFailure(layer, run, error);
         if (!input.location && router.redirectCount() !== redirectsBefore) return;
         run.failure = { error };
         run.onFailure?.();
       },
     );
   return run;
+}
+
+//? useFetch drops a rejection, so a render that throws would leave its layer blank with nothing in the console.
+function logFailure(layer: string, run: RenderedRoute, error: unknown) {
+  const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  if (run.isRedraw && run.leavesDrawn) Logger.warn(`${layer} stays as it was last drawn: ${String(error)}`);
+  else if (run.retried && isUnreachable(error)) Logger.warn(`${layer} is still out of reach: ${String(error)}`);
+  else if (run.owned) Logger.error(`render of ${layer} failed: ${reason}`);
 }
 
 //? One that settled refused, redirected or failed is left: the layer asks again, as it would have mounted on its own.
