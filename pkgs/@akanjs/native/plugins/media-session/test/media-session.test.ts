@@ -10,7 +10,7 @@ import { pickArtwork } from "../src/pageMetadata.ts";
 import { PageSession } from "../src/pageSession.ts";
 
 const plugin = { spec: "media-session", dir: join(import.meta.dir, ".."), manifest: manifest as never };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 2));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 class FakeMedia extends EventTarget {
   paused = true;
