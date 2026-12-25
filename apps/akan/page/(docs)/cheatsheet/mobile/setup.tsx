@@ -462,6 +462,14 @@ export default page()
             marks: byName,
           },
           {
+            name: "sqlite",
+            desc: l.trans({
+              en: "A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.",
+              ko: "기기 안의 데이터베이스입니다. SQL은 OS의 SQLite를 따릅니다. Android 10은 3.22, 12·13은 3.32, 15는 3.44입니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "share · biometric · …",
             desc: l.trans({
               en: "The runtime's other plugins, by id, or a plugin folder by its absolute path.",
