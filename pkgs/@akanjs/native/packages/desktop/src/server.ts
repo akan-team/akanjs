@@ -32,7 +32,7 @@
 // - Its standard error, and its standard output until it is ready, also go to <server data>/runtime/logs/
 //   server-output.log: a server that fails before it listens has written nothing to its own log file yet.
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { join } from "node:path";
@@ -41,6 +41,7 @@ import type { DesktopServerState, DesktopServerStatus } from "./plugin.ts";
 import { createReaper, endGroup, REAP_GRACE } from "./processGroup.ts";
 import { createProcessJob } from "./processJob.ts";
 import type { SecretStore } from "./secretStore.ts";
+import { takeBackDatabase } from "./serverData.ts";
 import { ServerOutputLog } from "./serverOutputLog.ts";
 import { type ServerPolicy, serverPolicyOf } from "./serverPolicy.ts";
 
@@ -64,6 +65,7 @@ export const LAUNCHER_ENV_KEYS = [
   "AKAN_SQLITE_DIR",
   "AKAN_WORKSPACE_ROOT",
   "AKAN_RUNTIME_DIR",
+  "AKAN_SHELL_SESSION",
 ] as const;
 
 const SYSTEM_ENV_KEYS = [
@@ -155,6 +157,8 @@ export interface DesktopServerOptions {
   manifest: ServerManifest;
   /** The app's executables (resources/bin), first on the server's PATH. */
   binDir?: string | null;
+  /** This run of the app (DesktopServerStatus.session). */
+  session?: string;
   execPath?: string;
   env?: Record<string, string | undefined>;
   spawn?(argv: string[], options: SpawnOptions): ServerProcess;
@@ -188,14 +192,30 @@ export interface DesktopServer {
   stop(): Promise<void>;
 }
 
-/** What plugins see of the server (ctx.server) from their setup on: the plugin host starts it only after that. */
-export function createServerStatus() {
+/**
+ * What plugins see of the server (ctx.server) from their setup on: the plugin host starts it only after that.
+ * `migrates`: the server data folder of an app whose server migrates its database.
+ */
+export function createServerStatus({ migrates }: { migrates?: string } = {}) {
   let settle = (_ready: boolean) => {};
   const ready = new Promise<boolean>((resolve) => (settle = resolve));
   let state: DesktopServerState = "starting";
   const listeners = new Set<(state: DesktopServerState) => void>();
+  let running: Pick<DesktopServer, "stop"> | undefined;
+  let session = randomUUID() as string;
   const status: DesktopServerStatus = {
     ready,
+    get session() {
+      return session;
+    },
+    async takeBack(taken) {
+      if (migrates === undefined) return false;
+      //? A rollback that fails leaves this run going on: its server drops the copy of any run but its own.
+      if (taken) session = taken;
+      //? Before the record is read: a server still copying its database would go on to migrate it.
+      await running?.stop();
+      return await takeBackDatabase(migrates, taken);
+    },
     get state() {
       return state;
     },
@@ -215,7 +235,11 @@ export function createServerStatus() {
       }
     }
   };
-  return { status, settle: (value: boolean) => settle(value), setState };
+  const follow = (server: DesktopServer) => {
+    running = server;
+    void server.ready.then(settle);
+  };
+  return { status, settle: (value: boolean) => settle(value), setState, follow };
 }
 
 export function readServerManifest(resources: string): ServerManifest | null {
@@ -283,6 +307,7 @@ export function serverEnv(
     dataDir,
     env,
     binDir = null,
+    session,
     platform = process.platform,
   }: {
     port: number;
@@ -290,6 +315,7 @@ export function serverEnv(
     dataDir: string;
     env: Record<string, string | undefined>;
     binDir?: string | null;
+    session?: string;
     platform?: NodeJS.Platform;
   },
 ): Record<string, string> {
@@ -317,6 +343,7 @@ export function serverEnv(
     AKAN_SQLITE_DIR: join(dataDir, "db"),
     AKAN_WORKSPACE_ROOT: dataDir,
     AKAN_RUNTIME_DIR: join(dataDir, "runtime"),
+    ...(session ? { AKAN_SHELL_SESSION: session } : {}),
   };
 }
 
@@ -611,13 +638,14 @@ class CarriedServer implements DesktopServer {
   }
 
   #configure(): void {
-    const { manifest, dataDir, env, binDir } = this.#options;
+    const { manifest, dataDir, env, binDir, session } = this.#options;
     this.#env = serverEnv(manifest, {
       port: this.#port,
       secret: this.#secret,
       dataDir,
       env: env ?? process.env,
       binDir,
+      session,
     });
   }
 

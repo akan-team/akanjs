@@ -129,6 +129,15 @@ describe("the server a desktop app carries", () => {
     });
   });
 
+  test("tells the server which run of the app started it, the same one after a restart", async () => {
+    const { server, children } = setup({ session: "this run" });
+    void server.start();
+    await until(() => children.length === 1);
+    children[0]?.exit(1);
+    await until(() => children.length === 2);
+    expect(children.map(({ options }) => options.env?.AKAN_SHELL_SESSION)).toEqual(["this run", "this run"]);
+  });
+
   test("hands the server the PATH the host runs with, where the app's own bin comes first (host.ts)", async () => {
     const bin = join("resources", "bin");
     const { server, children } = setup({ env: { PATH: `${bin}${delimiter}/usr/bin` } });
