@@ -17,6 +17,9 @@ A queue job that runs while its server stops is no longer lost.
   now says when it will kill them. They keep the last third of that time, 5 seconds at most, for their cleanup, put a
   job back before it, and end by themselves. The jobs of a hosted app and of a replica come to an end from the moment
   their host or gateway is told to stop, while requests are still answered.
+- **On Windows a signal ends a server at once**, so a job it was running is not put back. That run counts: 30 seconds
+  later the job starts again if `attempts` allows it, or fails as `jobStalled`. Replicas and hosted apps are told to stop
+  without a signal, so theirs are put back there too, even when the gateway or the host was ended at once.
 - To give jobs more time, raise `AKAN_SHUTDOWN_TIMEOUT_MS`, behind a gateway `AKAN_CHILD_SHUTDOWN_WAIT_MS` (30 seconds)
   too, and the time that systemd or Kubernetes waits. A server cannot know that last one.
 - A hosted app and its host both have to be built with this version for that. With an older one the app stops as before.
