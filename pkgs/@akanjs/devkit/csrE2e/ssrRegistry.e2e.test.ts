@@ -744,6 +744,22 @@ describe.skipIf(!CsrE2eHarness.enabled)("SSR dev registry (minimal)", () => {
     await reopenUntil(async () => await fetchHas("benchPing"));
   }, 300_000);
 
+  test("a component that throws empties the open page, and the save that mends it brings it back", async () => {
+    await open();
+    await ssr.editSource(
+      probeFile,
+      (source) =>
+        source.replace(
+          "  const { l } = usePage();",
+          '  const { l } = usePage();\n  if (l) throw new Error("e2e slip");',
+        ),
+      async () => {
+        await ssr.waitFor(() => document.querySelector('[data-e2e="registry-probe"]') === null, { timeout: 20_000 });
+      },
+    );
+    await ssr.waitFor(() => document.querySelector('[data-e2e="registry-probe"]') !== null, { timeout: 30_000 });
+  }, 120_000);
+
   test("a build error shows the overlay, and the fix patches the page without a reload", async () => {
     await open();
     await ssr.editSource(

@@ -204,6 +204,10 @@ export class HmrClient {
     else location.reload();
   }
 
+  #reloadBlankPage() {
+    this.#reloadForUpdate("an error took the page away, and this save may fix it");
+  }
+
   #onReload() {
     this.#overlay.begin("Reloading...", true);
     try {
@@ -275,6 +279,10 @@ export class HmrClient {
       this.#reloadForUpdate("the SSR registry this tab failed to load was updated");
       return;
     }
+    if (this.#refresh.isPageGone) {
+      this.#reloadBlankPage();
+      return;
+    }
     const host = hmrHost();
     const registry = host.__akan;
     // Directly: a registry whose app.js never started would only queue it, and one that failed to start takes a reload
@@ -299,6 +307,10 @@ export class HmrClient {
 
   // After the registry applied every patch it was handed: the payload names the client modules those patches brought.
   #refreshRsc(msg: Omit<HmrMessageOf<"rsc-refresh">, "type">) {
+    if (this.#refresh.isPageGone) {
+      this.#reloadBlankPage();
+      return;
+    }
     const receivedAt = Date.now();
     // A newer refresh supersedes this one: it waits for the patches that came with it, which this wait did not.
     const seq = ++this.#rscRefreshSeq;

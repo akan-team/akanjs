@@ -642,6 +642,36 @@ describe("HMR_CLIENT_SCRIPT", () => {
     expect(hmr.label()).toBe("Build failed: css");
   });
 
+  test("a page an error emptied reloads onto the next save, a client patch or a refresh alike", async () => {
+    const saves = [
+      { type: "ssr-update", generation: 3, url: "/_akan/ssr-dev/patch-3.js" },
+      { type: "rsc-refresh", buildId: 2, generation: 3 },
+    ];
+    for (const save of saves) {
+      const hot: unknown[] = [];
+      const hmr = createHmrHarness({
+        selfOverrides: { __AKAN_SSR_EPOCH__: 5, __akan: { generation: 2, hot: (update: unknown) => hot.push(update) } },
+        runTimers: true,
+      });
+      hmr.ws.sendMessage({ type: "hello", buildId: 1, ssrEpoch: 5 });
+      for (let wait = 0; wait < 100 && !hmr.self.__AKAN_REACT_REFRESH_READY__; wait++) await Bun.sleep(5);
+      const hook = hmr.self.__REACT_DEVTOOLS_GLOBAL_HOOK__ as {
+        onCommitFiberRoot: (rendererId: number, root: unknown, priority: number, didError: boolean) => void;
+      };
+      const commit = (containerInfo: unknown, element: unknown, didError: boolean) =>
+        hook.onCommitFiberRoot(1, { containerInfo, current: { memoizedState: { element } } }, 0, didError);
+
+      commit(hmr.document, {}, false);
+      commit({}, null, true);
+      hmr.ws.sendMessage(saves[0]);
+      expect([hmr.reloadCount, hot.length]).toEqual([0, 1]);
+
+      commit(hmr.document, null, true);
+      hmr.ws.sendMessage(save);
+      expect([hmr.reloadCount, hot.length]).toEqual([1, 1]);
+    }
+  });
+
   test("a refresh that finishes after a newer one leaves the tab on the newer build", async () => {
     const pending: (() => void)[] = [];
     const harness = createHmrHarness({
