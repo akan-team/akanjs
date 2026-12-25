@@ -550,6 +550,23 @@ describe("install-library over a copy that is there", () => {
     expect(printed.join("\n")).toMatch(/Left as they are.*env\/env\.server\.example\.ts/);
   });
 
+  test("a baseline that git begins to keep makes no edit of the copy it came with", async () => {
+    const { root, install, update, read, commit, drift, setAkan } = await installed();
+    await writeText(path.join(root, ".gitignore"), "node_modules\n.env\n**/akan.*.json\n!akan.baseline.json\n");
+    await commit("keep the baseline");
+    expect(await drift()).toBe("clean");
+
+    await update({ to: "1.1.0" });
+    expect(await read("akan.baseline.json")).toBe('{ "files": 2 }\n');
+    expect(process.exitCode).toBe(0);
+    await commit("update");
+    expect(await drift()).toBe("clean");
+
+    await setAkan("1.2.0");
+    await install();
+    expect(await read("common/b.ts")).toBe(releases["1.2.0"]?.["common/b.ts"] ?? "");
+  });
+
   test("refuses a copy without a stamp, and one that came from elsewhere", async () => {
     const { install, at, commit, manifest } = await installed();
     const { akan, ...unstamped } = await manifest();

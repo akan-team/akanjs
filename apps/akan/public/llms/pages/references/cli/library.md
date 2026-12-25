@@ -221,7 +221,7 @@ Report whether each library still matches the source it was installed from. It c
 
 - unstamped: There is no stamp, as with a library made by `create-library`.
 
-- compared files: Every file in `libs/<lib>/`, committed or not, except gitignored files and `env/`.
+- compared files: Every file in `libs/<lib>/`, committed or not, except gitignored files, `env/` and `akan.baseline.json`.
 
 - akan.source: Holds `origin`, `sha` (commit or package version), `version`, `hash` and `syncedAt`.
 
