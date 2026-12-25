@@ -1018,6 +1018,15 @@ export const errorCodes: ErrorCodeData = {
       file: "server/browser/rscMoveErrors.ts",
     },
     {
+      codes: ["rscWorkerFailed", "rscWorkerStopped"],
+      byStatus: false,
+      statusCode: null,
+      error: "AkanError",
+      forwarded: false,
+      wire: true,
+      file: "base/akanError.ts",
+    },
+    {
       codes: ["serviceUnavailable"],
       byStatus: false,
       statusCode: 503,

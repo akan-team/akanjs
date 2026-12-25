@@ -21,6 +21,12 @@ export const systemPageTexts = {
     "이 페이지를 끝까지 그리지 못했습니다. 잠시 후 다시 시도해 주세요.",
   ],
   serverErrorHome: ["Back to safety", "홈으로 돌아가기"],
+  unready: ["Temporarily unavailable", "잠시 이용할 수 없습니다"],
+  unreadyTitle: ["This page will be right back.", "이 페이지는 곧 다시 열립니다."],
+  unreadyDesc: [
+    "Something it needs is not answering right now. Please try again in a moment.",
+    "페이지에 필요한 서비스가 지금 응답하지 않습니다. 잠시 후 다시 시도해 주세요.",
+  ],
   retry: ["Try again", "다시 시도"],
   requestedPath: ["Requested path", "요청한 주소"],
   errorDetails: ["Development error details", "개발용 오류 상세"],

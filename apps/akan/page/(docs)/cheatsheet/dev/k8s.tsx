@@ -1402,19 +1402,20 @@ volumePermissions: { enabled: false }`}
               {l.trans({
                 en: (
                   <span>
-                    With a single process there is no gateway to restart it, so the kubelet does. The startup and
-                    liveness probes call <code>/_akan/app/health</code>, which answers 200 while the process is up. The
-                    readiness probe calls <code>readinessPath</code>; <code>/_akan/app/ready</code> answers 503 while
-                    the pod cannot serve: no replica is ready, or a solo server's page renderer is not.
+                    A single process has no gateway to restart it, so the kubelet does. The startup and liveness probes
+                    call <code>/_akan/app/health</code>, 200 while the process is up. The readiness probe calls{" "}
+                    <code>readinessPath</code>; <code>/_akan/app/ready</code> is 503 while no replica, or a solo
+                    server's page renderer, is ready. It stays 200 while the database is away, or every pod would drop
+                    out.
                   </span>
                 ),
                 ko: (
                   <span>
                     프로세스가 하나면 재시작해 줄 gateway가 없어서 kubelet이 그 일을 맡습니다. startup probe와 liveness
                     probe는 <code>/_akan/app/health</code>를 부르며, 이 경로는 프로세스가 떠 있는 동안 200으로 답합니다.
-                    readiness probe는 <code>readinessPath</code>를 부릅니다. <code>/_akan/app/ready</code>는 pod가
-                    요청을 처리할 수 없는 동안, 곧 준비된 replica가 없거나 solo 서버의 페이지 렌더러가 준비되지 않았을
-                    때 503으로 답합니다.
+                    readiness probe는 <code>readinessPath</code>를 부릅니다. <code>/_akan/app/ready</code>는 준비된
+                    replica가 없거나 solo 서버의 페이지 렌더러가 준비되지 않은 동안 503으로 답합니다. 데이터베이스가
+                    끊겼을 때는 200을 유지합니다. 그렇지 않으면 모든 pod가 한꺼번에 빠지기 때문입니다.
                   </span>
                 ),
               })}
