@@ -56,6 +56,8 @@ akan create-workspace myorg --app myapp
 cd myorg
 ```
 
+A global akan runs the CLI of the workspace you are in, so one install serves workspaces of any release.
+
 ### Run the App
 
 Start the app with one command:

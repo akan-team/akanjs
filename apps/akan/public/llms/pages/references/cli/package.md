@@ -102,7 +102,7 @@ Print the `akanjs` version as one line, `akanjs@<version>`. Check it before a pa
 
 - USE_AKANJS_PKGS=true: Reads `pkgs/akanjs/package.json` in this workspace instead.
 
-- akan --version: A separate flag that prints the CLI's own version instead.
+- akan --version: A separate flag for the CLI's version: the workspace's own, and a differing global one on stderr.
 
 - mismatch: If the CLI and `node_modules/akanjs` differ, every command warns and suggests `akan update`.
 
