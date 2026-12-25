@@ -6670,6 +6670,7 @@ Priority: P2
 Headings:
 - Sound
 - Files
+- Work Without a Window
 
 Sound
 
@@ -6695,7 +6696,7 @@ With `"transfers"` a download or an upload goes on behind another app, after a l
 
 **Give a `title` to what the user asked for, and only to that.** Android 14 shows it in a notification with a cancel button and sets no time limit. Without one the system runs the transfer when it sees fit, ten minutes at a time.
 
-[Cut here. 3 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/background.md]
+[Cut here. 11 more lines and 5 code samples at /llms/pages/cheatsheet/mobile/background.md]
 
 ## Desktop Release
 

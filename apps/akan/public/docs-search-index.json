@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T07:12:48.131Z",
+  "generatedAt": "2026-12-25T08:25:54.408Z",
   "items": [
     {
       "href": "/docs/intro/quickstart",
@@ -7534,11 +7534,18 @@
             "en": "Files",
             "ko": "파일"
           }
+        },
+        {
+          "id": "background-page",
+          "title": {
+            "en": "Work Without a Window",
+            "ko": "창 없이 하는 일"
+          }
         }
       ],
       "body": {
-        "en": "Background Native Sound Files",
-        "ko": "백그라운드 네이티브 소리 파일"
+        "en": "Background Native Sound Files Work Without a Window",
+        "ko": "백그라운드 네이티브 소리 파일 창 없이 하는 일"
       }
     },
     {

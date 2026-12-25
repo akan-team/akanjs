@@ -134,6 +134,9 @@ export class DesktopRunner implements DesktopBackground {
     this.#page = null;
     this.#loading = false;
     // Its last question is answered first: the answer goes out before the next turn of the loop.
-    void page?.then((window) => setTimeout(() => void this.#ctx.shell("window.destroy", { window }).catch(() => {})), () => {});
+    void page?.then(
+      (window) => setTimeout(() => void this.#ctx.shell("window.destroy", { window }).catch(() => {})),
+      () => {},
+    );
   }
 }

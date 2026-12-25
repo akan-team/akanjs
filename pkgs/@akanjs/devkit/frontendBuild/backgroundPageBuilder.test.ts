@@ -52,7 +52,9 @@ describe("BackgroundSource", () => {
 
   test("names what it cannot read", async () => {
     await expect(handlersOf(source("{ pushed: () => undefined }"))).rejects.toThrow("`pushed` is no handler");
-    await expect(handlersOf(source("{ ...others }", "const others = {};"))).rejects.toThrow("`...others` is no handler");
+    await expect(handlersOf(source("{ ...others }", "const others = {};"))).rejects.toThrow(
+      "`...others` is no handler",
+    );
     await expect(handlersOf("export const push = () => undefined;\n")).rejects.toThrow("export default background(");
   });
 });
@@ -79,7 +81,9 @@ describe("BackgroundPageBuilder", () => {
       "webkit/unread.ts": `import { UserStore } from "../lib/user/user.store";\nexport const unread = () => !!UserStore;\n`,
       "lib/user/user.store.ts": "export class UserStore {}\n",
     });
-    await expect(build()).rejects.toThrow(/no component and no store:[^]*background\.ts\n[^]*unread\.ts\n[^]*user\.store\.ts/);
+    await expect(build()).rejects.toThrow(
+      /no component and no store:[^]*background\.ts\n[^]*unread\.ts\n[^]*user\.store\.ts/,
+    );
   });
 
   test("the app's fetch comes without its store, which its client barrel holds too", async () => {

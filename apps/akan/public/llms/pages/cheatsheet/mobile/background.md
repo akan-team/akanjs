@@ -10,6 +10,7 @@
 
 - Sound (#background-sound)
 - Files (#background-transfers)
+- Work Without a Window (#background-page)
 
 ## Content
 
@@ -104,6 +105,51 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
 **Swiping the app away stops a transfer on iOS.** It goes on when the app is opened again. `list()`, `pause()`, `resume()` and `cancel()` are there for a screen of your own.
 
 **A desktop app moves files while it runs.** A browser cannot: `transfers.isSupported("download")` is false there.
+
+### Work Without a Window
+
+`background.ts` beside `akan.config.ts` says what the app does while nobody looks at it. Its code runs in a page the user never sees, on the phones and the desktops:
+
+**apps/myapp/background.ts**
+
+```ts
+import { fetch } from "@apps/myapp/client";
+import { refreshSession } from "@libs/shared/webkit";
+import { background } from "akanjs/client";
+import { badge } from "akanjs/client/native/badge";
+
+export default background({
+  push: async ({ data }) => {
+    if (data.kind !== "chat") return false;
+    await refreshSession("user", fetch.refreshJwt);
+    await badge.set({ count: await fetch.countUnreadChats() });
+  },
+  transfer: async (end) => {
+    if (end.result === "done") await fetch.markMapSaved(end.id);
+  },
+});
+```
+
+`push` needs `permissions: ["push"]`, and `transfer` needs `background: ["transfers"]`. The server wakes the app without showing anything:
+
+**apps/myapp/lib/chat/chat.service.ts**
+
+```ts
+await this.pushNotificationServer.sendSilent(user.notiInfo.deviceTokens, {
+  data: { kind: "chat" },
+  tag: "chat",
+});
+```
+
+**It is help, not a promise.** A phone delivers a silent push when it sees fit, a few an hour at most, and an iPhone none after the user swiped the app away. Read the server again when the app opens.
+
+**A page in front comes first.** If it listens for the push plugin's `received` or the transfer's `end`, it gets the event and the handler does not run.
+
+**One event at a time, 25 seconds each.** The second argument's `signal` aborts at 20. An event whose handler fails goes to the next page that listens, a push with `late: true`.
+
+**No component and no store.** The build refuses them and names the import. Plugins that need no window work: `badge`, `filesystem`, `http`, `local-notifications`, `preferences`, `secure-storage`, `sqlite`, `widget`.
+
+**Try it in a debug build.** `await background.run("push", { data: { kind: "chat" } })` runs the handler and answers with its outcome and time. A dev server has no such page: build the app first.
 
 ## Agent Notes
 

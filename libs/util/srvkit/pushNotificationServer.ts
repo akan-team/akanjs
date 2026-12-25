@@ -244,10 +244,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     }
     const fcmTokens = targets.filter(({ provider }) => provider === "fcm").map(({ token }) => token);
     const apnsTokens = targets.filter(({ provider }) => provider === "apns").map(({ token }) => token);
-    await Promise.all([
-      this.#sendFcm(fcmTokens, fcm, result, tag),
-      this.#sendApns(apnsTokens, apns, result),
-    ]);
+    await Promise.all([this.#sendFcm(fcmTokens, fcm, result, tag), this.#sendApns(apnsTokens, apns, result)]);
     if (targets.length)
       this.logger.info(
         `Pushed to ${result.successCount}/${targets.length} devices, ${result.invalidTokens.length} gone.`,

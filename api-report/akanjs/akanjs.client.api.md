@@ -41,6 +41,21 @@ export interface AllDictionary {
 
 export type AnimatedDivProps = AnimatedComponent<"div"> extends ForwardRefExoticComponent<AnimatedProps<infer P>> ? P : never;
 
+export type BackgroundEvent<Kind extends BackgroundKind> = Parameters<NonNullable<BackgroundHandlers[Kind]>>[0];
+
+export interface BackgroundHandlers {
+    push?: (message: Omit<PushMessage, "late">, run: BackgroundRun) => BackgroundResult;
+    transfer?: (end: TransferEnd, run: BackgroundRun) => BackgroundResult;
+}
+
+export type BackgroundKind = keyof BackgroundHandlers;
+
+export type BackgroundResult = Promise<boolean | undefined | void> | boolean | undefined;
+
+export interface BackgroundRun {
+    signal: AbortSignal;
+}
+
 export declare const BreakpointWatch: ({ drawn, scope }: BreakpointWatchProps) => null;
 
 export declare class ClientRouteError extends AkanError<ClientRouteErrorCode> {
@@ -1274,6 +1289,14 @@ export interface WebAppManifestIcon {
 }
 
 export declare const authTokenKey: () => string;
+
+export declare const background: (<Handlers extends BackgroundHandlers>(handlers: Handlers) => Handlers) & {
+    isSupported: (kind: BackgroundKind) => true;
+    run: <Kind extends BackgroundKind>(kind: Kind, event: BackgroundEvent<Kind>) => Promise<{
+        outcome: import("@akanjs/native/plugins/background").BackgroundOutcome;
+        ms: number;
+    }>;
+};
 
 export declare const breakpointAt: (widthPx: number) => InsetBreakpoint;
 
