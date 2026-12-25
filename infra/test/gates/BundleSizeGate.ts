@@ -4,7 +4,7 @@ import type { Gate, GateRow, Measurements } from "./gate";
 
 /**
  * The bytes a built app ships, per entry and per group of files whose names carry a hash, and what one page loads
- * first and opens by itself after. A rise past the larger of 1% and 4KB fails, or past one file more a page; the slack absorbs a version string
+ * first. A rise past the larger of 1% and 4KB fails, or past one file more a page; the slack absorbs a version string
  * or a renamed chunk, not a dependency pulled into the image.
  */
 export class BundleSizeGate implements Gate {
