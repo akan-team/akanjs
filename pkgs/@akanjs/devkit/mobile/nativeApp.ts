@@ -18,7 +18,7 @@ import {
 import { NativeApi, type NativeBuildApiModule } from "./nativeApi";
 import { NativeAppLine, type NativeAppLineRead } from "./nativeAppLine";
 import { NativeConfig } from "./nativeConfig";
-import { NativePluginFolders } from "./nativePluginFolders";
+import { type NativePluginFolder, NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
 import { NativeStartPath } from "./nativeStartPath";
@@ -125,43 +125,59 @@ export class NativeApp {
     return path.join(this.targetRoot, "bin");
   }
 
-  /** `stageBin: false` for a config nothing is built from (the update key's): staging downloads the `bin` sources. */
+  /**
+   * `stageBin: false` for a config nothing is built from (the update key's): staging downloads the `bin` sources.
+   * `folders` for what a config would be with other plugins than the app's and its libs' `native/` hold now.
+   */
   async config({
     server,
     platform,
     stageBin = true,
     arch,
+    folders: given,
   }: {
     server?: DesktopServerBundle;
     platform: NativePlatform;
     stageBin?: boolean;
     arch?: DesktopArch;
+    folders?: NativePluginFolder[];
   }) {
     const [appConfig, plugins, folders, publicEnv] = await Promise.all([
       this.app.getConfig(),
       this.app.collectPlugins(),
-      NativePluginFolders.ofTarget(this.app, this.target.config),
+      given ?? NativePluginFolders.of(this.app),
       NativePublicEnv.inlined(this.app),
     ]);
     const desktop = platform === "macos" || platform === "windows" || platform === "linux";
     const carried = desktop && stageBin ? await new DesktopBin(this.app, appConfig).stage(this.binDir, arch) : [];
     const { url: serverUrl } = await this.#serverOf(appConfig.routes, publicEnv, server);
-    const built = NativeConfig.build({
-      appPath: this.app.cwdPath,
-      target: this.target.config,
-      webDir: this.web.dir,
-      contributions: plugins.flatMap((plugin) => (plugin.native ? [plugin.native] : [])),
-      locales: appConfig.i18n.locales,
-      i18n: appConfig.i18n,
-      env: this.env,
-      platform,
-      nativePlugins: folders.shipped,
-      //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
-      publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
-      ...(server ? { desktopServer: server } : {}),
-      ...(carried.length ? { desktopBin: this.binDir } : {}),
-    });
-    return { ...built, unnamed: folders.unnamed };
+    const built = (nativePlugins: NativePluginFolder[]) =>
+      NativeConfig.build({
+        appPath: this.app.cwdPath,
+        target: this.target.config,
+        webDir: this.web.dir,
+        contributions: plugins.flatMap((plugin) => (plugin.native ? [plugin.native] : [])),
+        locales: appConfig.i18n.locales,
+        i18n: appConfig.i18n,
+        env: this.env,
+        platform,
+        nativePlugins,
+        //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
+        publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
+        ...(server ? { desktopServer: server } : {}),
+        ...(carried.length ? { desktopBin: this.binDir } : {}),
+      });
+    //? Only Android's: a lib's plugin that names Maven libraries is part of the app's other builds as it always was.
+    const { shipped, unnamed } =
+      platform === "android"
+        ? await NativePluginFolders.forAndroid(
+            this.app,
+            folders,
+            this.target.config.plugins ?? [],
+            (sure) => built(sure).config.plugins ?? [],
+          )
+        : { shipped: folders, unnamed: [] };
+    return { ...built(shipped), unnamed };
   }
 
   /** The API and the config it is about to build, refused here when the runtime would refuse it later. */

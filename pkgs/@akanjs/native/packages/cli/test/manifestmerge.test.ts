@@ -159,12 +159,12 @@ describe("library manifest merge", () => {
 
   test("the app takes out what a library brings", () => {
     const adId = `<uses-permission android:name="com.google.android.gms.permission.AD_ID"`;
-    const { kept, removed } = withoutRemovals([
+    const { kept, removed } = withoutRemovals("native.android.application", [
       `${adId} tools:node="remove" />`,
       `<queries><package android:name="com.example" /></queries>`,
       `<provider android:name="com.example.lib.Init" tools:node="remove" /><property android:name="p" android:value="1" />`,
     ]);
-    expect(kept).toEqual([
+    expect(kept.map((xml) => xml.replace(/>\s+</g, "><"))).toEqual([
       `<queries><package android:name="com.example" /></queries>`,
       `<property android:name="p" android:value="1" />`,
     ]);
@@ -208,7 +208,7 @@ describe("library manifest merge", () => {
   test("the app's own meta-data stays, and tools:node=replace leaves the library's component out", () => {
     const id = (value: string) => `<meta-data android:name="com.example.ID" android:value="${value}" />`;
     expect(inApplication([id("library")], [id("app")])).toEqual([id("app")]);
-    const { kept, removed } = withoutRemovals([
+    const { kept, removed } = withoutRemovals("native.android.application", [
       `<activity android:name="com.kakao.sdk.auth.AuthCodeHandlerActivity" android:exported="true" tools:node="replace" />`,
     ]);
     expect(inApplication([login], kept, removed)).toEqual([
@@ -230,6 +230,25 @@ describe("library manifest merge", () => {
     expect(inApplication([service("true"), `<service android:exported="true" android:name="a.B" />`])).toHaveLength(1);
   });
 
+  test("one element of the app may run over several entries, and one that does not close is named", () => {
+    const lines = [`<receiver android:name="a.B">`, `<meta-data android:name="k" android:value="1" />`, `</receiver>`];
+    const setting = "native.android.application";
+    const { kept } = withoutRemovals(setting, lines);
+    expect(inApplication([], kept)).toEqual([lines.join("\n")]);
+    expect(inApplication([login], kept)).toEqual([lines.join("\n"), login]);
+    const replaced = withoutRemovals(setting, [
+      `<receiver android:name="a.B" tools:node="replace">`,
+      ...lines.slice(1),
+    ]);
+    expect([...replaced.removed]).toEqual(["receiver a.B"]);
+    const open = lines.slice(0, 2);
+    expect(inApplication([], open)).toEqual(open);
+    expect(() => inApplication([login], open)).toThrow(/^native\.android\.application or a plugin's .*receiver/);
+    expect(() => withoutRemovals(setting, [`<receiver tools:node="remove">`])).toThrow(
+      /^native\.android\.application: /,
+    );
+  });
+
   test("what a library takes out itself is not brought, and other tools: attributes do not stop a build", () => {
     expect(
       inApplication([
@@ -240,7 +259,7 @@ describe("library manifest merge", () => {
     const kept = (xml: string) =>
       withLogSink(
         ({ message }) => warned.push(message),
-        () => withoutRemovals([xml]).kept,
+        () => withoutRemovals("native.android.application", [xml]).kept,
       );
     expect(
       kept(`<activity android:name="a.B" tools:ignore="X" tools:replace="android:exported" tools:node="merge" />`),

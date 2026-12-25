@@ -37,6 +37,21 @@ describe("known vulnerabilities", () => {
     ]);
   });
 
+  test("an advisory whose text does not come keeps its id, and no text reaches the terminal with control characters", async () => {
+    const { fetcher } = answering(
+      { "GHSA-1": { id: "GHSA-1", summary: "Reads\u001b[1A\u001b[2K too much" } },
+      { [NET]: ["GHSA-1", "GHSA-2"] },
+    );
+    const half = ((input: string, init?: RequestInit) =>
+      input.endsWith("/GHSA-2")
+        ? Promise.resolve(new Response("", { status: 503 }))
+        : fetcher(input, init)) as unknown as typeof fetch;
+    expect(await knownProblems([`${NET}:1.0`], half)).toEqual([
+      { library: `${NET}:1.0`, id: "GHSA-1", summary: "Reads[1A[2K too much" },
+      { library: `${NET}:1.0`, id: "GHSA-2", summary: "" },
+    ]);
+  });
+
   test("an answer that does not come is told apart from an empty one, and nothing is asked about nothing", async () => {
     const silent = (() => Promise.reject(new Error("no network"))) as unknown as typeof fetch;
     expect(await knownProblems([`${NET}:1.0`], silent)).toBeNull();
