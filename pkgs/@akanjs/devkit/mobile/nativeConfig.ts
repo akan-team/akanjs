@@ -10,6 +10,7 @@ import {
   appPermissionSettings,
   appPlugins,
   type CapabilityPermission,
+  connectUrls,
   folderFileName,
 } from "akanjs/native/config";
 import type { DesktopServerBundle } from "./desktopServerStage";
@@ -142,7 +143,7 @@ export class NativeConfig {
         {
           identifier: "app",
           description: `The plugins ${target.appName} ships, each with its default permissions`,
-          permissions: NativeConfig.#permissions(pluginIds, target, openUrls, warnings),
+          permissions: NativeConfig.#permissions(pluginIds, target, { openUrls, csp }, warnings),
         },
       ],
       ...(csp ? { security: { csp } } : {}),
@@ -175,9 +176,10 @@ export class NativeConfig {
   /** What the stores ask of a release that carries the target's `background`. */
   static storeDuties(target: AkanNativeTarget, platform: NativePlatform) {
     if (platform !== "ios" && platform !== "android") return [];
-    return NativeConfig.#background(target).map(
-      (name) => `background "${name}": ${APP_BACKGROUND[name].duties[platform]}`,
-    );
+    return NativeConfig.#background(target).flatMap((name) => {
+      const duty = APP_BACKGROUND[name].duties[platform];
+      return duty ? [`background "${name}": ${duty}`] : [];
+    });
   }
 
   static #background({ name, background = [] }: AkanNativeTarget) {
@@ -225,10 +227,17 @@ export class NativeConfig {
     return appCsp(setting, plainOrigins);
   }
 
-  static #permissions(pluginIds: string[], target: AkanNativeTarget, openUrls: readonly string[], warnings: string[]) {
+  static #permissions(
+    pluginIds: string[],
+    target: AkanNativeTarget,
+    { openUrls, csp }: { openUrls: readonly string[]; csp: Parameters<typeof connectUrls>[0] },
+    warnings: string[],
+  ) {
     return pluginIds.flatMap((id): (string | CapabilityPermission)[] => {
       if (id === "opener" && !openUrls.includes("*"))
         return [{ identifier: "opener:default", allow: openUrls.map((url) => ({ url })) }];
+      if (id === "transfers")
+        return [{ identifier: "transfers:default", allow: connectUrls(csp).map((url) => ({ url })) }];
       if (id === "external-view") return NativeConfig.#externalView(target, warnings);
       return [`${id}:default`];
     });

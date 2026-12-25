@@ -536,7 +536,7 @@ export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
 
-export type NativeBackground = "audio";
+export type NativeBackground = "audio" | "transfers";
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 

@@ -1,0 +1,145 @@
+package com.akanjs.plugins.transfers
+
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
+import android.util.Log
+import com.akanjs.runtime.AkanNativeScope
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONObject
+
+/** The app's transfers, whatever happens to its activity: a job for each, which also runs in a process that has no page. */
+object Transfers {
+    /** What a page's plugin hears. */
+    interface Page {
+        /** The activity can be seen; a page behind another app may be gone before it reads anything. */
+        val visible: Boolean
+        fun progress(progress: TransfersTransferProgress)
+        /** Whether the page listens for it. */
+        fun end(end: TransfersTransferEnd): Boolean
+    }
+
+    const val ID = "id"
+    private const val FIRST_JOB = 0x7A110000
+    private const val FIRST_WAIT = 10_000L // the system takes no less
+    private val main = Handler(Looper.getMainLooper())
+    private val records = ConcurrentHashMap<String, TransferRecord>()
+    private val works = ConcurrentHashMap<String, TransferWork>()
+    private var app: Context? = null
+    var page: Page? = null
+
+    @Synchronized
+    fun open(context: Context): Transfers {
+        if (app == null) {
+            app = context.applicationContext
+            for (record in TransferRecord.all(folder(context))) records[record.id] = record
+        }
+        return this
+    }
+
+    private fun folder(context: Context) = File(context.noBackupFilesDir, "akan-native-transfers").apply { mkdirs() }
+
+    private fun scheduler(context: Context): JobScheduler? = context.getSystemService(JobScheduler::class.java)
+
+    @Synchronized
+    fun add(context: Context, plan: TransferPlan, options: JSONObject, scope: AkanNativeScope?): String {
+        val jobId = (records.values.maxOfOrNull { it.jobId } ?: FIRST_JOB) + 1
+        val record = TransferRecord(folder(context), UUID.randomUUID().toString(), jobId, plan, options, scope)
+        records[record.id] = record
+        record.save()
+        schedule(context, record)
+        return record.id
+    }
+
+    fun list() = ordered().filter { it.end == null }
+
+    fun underWay(id: String?) = id?.let(records::get)?.takeIf { it.end == null }
+
+    /** A job is gone after "Stop" in the task manager and after a restart of the phone: the next start brings it back. */
+    fun recover(context: Context) {
+        val jobs = scheduler(context)?.allPendingJobs.orEmpty().mapTo(HashSet()) { it.id }
+        for (record in list()) if (record.state != TransfersTransferState.PAUSED && record.jobId !in jobs && !works.containsKey(record.id)) schedule(context, record)
+    }
+
+    fun pause(context: Context, record: TransferRecord) {
+        record.state = TransfersTransferState.PAUSED
+        record.save()
+        stop(context, record)
+    }
+
+    fun resume(context: Context, record: TransferRecord) {
+        if (record.state != TransfersTransferState.PAUSED) return
+        record.state = TransfersTransferState.WAITING
+        record.save()
+        schedule(context, record)
+    }
+
+    fun cancel(context: Context, record: TransferRecord) {
+        finish(record, record.ended(TransfersTransferResult.CANCELLED))
+        stop(context, record)
+    }
+
+    private fun stop(context: Context, record: TransferRecord) {
+        works[record.id]?.stop()
+        scheduler(context)?.cancel(record.jobId)
+    }
+
+    private fun schedule(context: Context, record: TransferRecord) {
+        val scheduler = scheduler(context) ?: return
+        val job = { asked: Boolean ->
+            JobInfo.Builder(record.jobId, ComponentName(context, TransferJobService::class.java))
+                .setRequiredNetworkType(if (record.plan.unmetered) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
+                .setBackoffCriteria(FIRST_WAIT, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                .setExtras(PersistableBundle().apply { putString(ID, record.id) })
+                .apply { if (asked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) Api34.asked(this) }
+                .build()
+        }
+        val asked = record.plan.title != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        // Refused while the app is not on the screen: an ordinary job then, which the system runs when it sees fit.
+        if (asked && scheduler.schedule(job(true)) == JobScheduler.RESULT_SUCCESS) return
+        if (scheduler.schedule(job(false)) != JobScheduler.RESULT_SUCCESS) Log.w("akan-native", "transfers: no job for ${record.id}; the next start of the app tries again")
+    }
+
+    fun began(work: TransferWork) { works[work.record.id] = work }
+    fun stopped(work: TransferWork) { works.remove(work.record.id, work) }
+    fun work(id: String?) = id?.let(works::get)
+
+    fun moved(record: TransferRecord) {
+        val progress = TransfersTransferProgress(record.id, record.bytes.toDouble(), record.total?.toDouble())
+        main.post { page?.progress(progress) }
+    }
+
+    fun finish(record: TransferRecord, end: TransfersTransferEnd) {
+        synchronized(record) {
+            if (record.end != null) return
+            record.end = end
+        }
+        record.part.delete()
+        record.save()
+        main.post { tell() }
+    }
+
+    /** Hands every kept end to a page that can be seen and listens. Main thread. */
+    fun tell() {
+        val page = page?.takeIf { it.visible } ?: return
+        for (record in ordered()) {
+            val end = record.end ?: continue
+            if (!page.end(end)) return
+            records.remove(record.id)
+            record.forget()
+        }
+    }
+
+    private fun ordered() = records.values.sortedBy { it.created }
+
+    private object Api34 {
+        fun asked(job: JobInfo.Builder) { job.setUserInitiated(true) }
+    }
+}

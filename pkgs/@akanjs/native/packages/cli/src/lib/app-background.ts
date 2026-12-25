@@ -3,10 +3,10 @@ export interface AppBackground {
   plugins: readonly string[];
   backgroundModes: readonly string[];
   /** What the stores ask of an app that ships it. */
-  duties: Readonly<Record<"ios" | "android", string>>;
+  duties: Readonly<Partial<Record<"ios" | "android", string>>>;
 }
 
-export type AppBackgroundName = "audio";
+export type AppBackgroundName = "audio" | "transfers";
 
 export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> = {
   // The web views play on by themselves where they may; Android's has no media session, and no service to play in.
@@ -17,6 +17,15 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
       ios: "App Review (2.5.4) lets an app keep the audio background mode only for sound its user hears: show in the review notes where it plays on with the app closed.",
       android:
         "Play Console > App content > Foreground service permissions asks for the media playback service: what it plays, and a video of a user who starts it.",
+    },
+  },
+  // http: the URL and header rules its native code shares with transfers.
+  transfers: {
+    plugins: ["http", "transfers"],
+    backgroundModes: [],
+    duties: {
+      android:
+        "Google Play lets an app give a transfer a title (a user-initiated job) only when its user asked for that transfer.",
     },
   },
 };

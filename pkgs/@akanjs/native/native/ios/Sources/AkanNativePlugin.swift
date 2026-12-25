@@ -24,6 +24,9 @@ enum AkanNativeErrorCode: String, Sendable {
 protocol AkanNativePlugin: AnyObject {
     static var id: String { get }
     init(context: AkanNativePluginContext)
+    /// The process started, maybe in the background and without a window: what the system hands over at
+    /// launch (a finished background URLSession) is taken here. Before didFinishLaunching returns.
+    static func launched()
     func handle(_ call: AkanNativeCall)
     /// First page listener for `event` subscribed ($listen).
     func startListening(_ event: String)
@@ -35,6 +38,7 @@ protocol AkanNativePlugin: AnyObject {
 }
 
 extension AkanNativePlugin {
+    static func launched() {}
     func startListening(_ event: String) {}
     func stopListening(_ event: String) {}
     func documentEnded(_ document: String) {}
