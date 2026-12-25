@@ -684,6 +684,110 @@ await track.stop();`}
             </ul>
           </Docs.Description>
         </Scroll.Slide>
+        <Scroll.Slide id="background-places" title={l.trans({ en: "At a Place", ko: "장소에 닿으면" })}>
+          <Docs.Title>{l.trans({ en: "At a Place", ko: "장소에 닿으면" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The phone wakes the app where it comes to a place or leaves it. This asks for the location at all
+                    times, so write your own reason for it; the build stops without one:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    휴대폰이 어떤 장소에 닿거나 떠날 때 앱을 깨웁니다. 위치를 항상 허용받아야 하므로 이유를 직접 적습니다. 없으면
+                    빌드가 멈춥니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  permissions: ["location"],
+  background: ["places"],
+  ios: {
+    infoPlist: {
+      NSLocationAlwaysAndWhenInUseUsageDescription: "Tells you when your order is ready near the shop.",
+    },
+  },
+},`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useShopPlaces.tsx"
+              code={`import { places } from "akanjs/client/native/places";
+
+let { location } = await places.requestPermission();
+if (location === "while-in-use") location = (await places.requestPermission()).location;
+if (location === "always")
+  await places.set({ places: [{ id: shop.id, latitude: 37.5665, longitude: 126.978, radius: 150 }] });`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/background.ts"
+              code={`export default background({
+  place: async ({ id, event }) => {
+    if (event !== "enter") return false;
+    await localNotifications.schedule({ notifications: [{ id: 1, title: "Your order is ready", body: id }] });
+  },
+});`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The permission takes two steps:</strong> "while in use", then "always". Say why on your own screen before the second. iOS asks it
+                      once, and Android opens the app's page in the settings.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>권한은 두 단계입니다.</strong> "앱을 사용하는 동안" 다음에 "항상"을 묻습니다. 두 번째를 묻기 전에 앱 화면에서 이유를 설명합니다. iOS는 한 번만
+                      묻고, Android는 설정의 앱 화면을 엽니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>At most 20 places, 100 meters or wider.</strong> <code>set()</code> takes the place of the last list. A phone at rest
+                      notices minutes later, so do not lean on the moment.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>20곳까지, 반지름은 100미터 이상입니다.</strong> <code>set()</code>은 앞의 목록을 대신합니다. 가만히 있던 휴대폰은 몇 분 늦게 알아차리므로 정확한 순간에
+                      기대지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Both stores ask about it.</strong> Google wants a form, a video, a notice in the app and a privacy policy, and
+                      refuses an app that works without it. A release build prints what to prepare.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>두 스토어 모두 이유를 묻습니다.</strong> Google은 양식, 영상, 앱 안의 안내, 개인정보처리방침을 요구하고, 없어도 되는 앱이면 거절합니다. 준비할 것은
+                      릴리스 빌드가 알려 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
         <DocsToc />
       </Scroll>
     );
