@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { ID } from "akanjs/base";
 import { type ReactNode, use } from "react";
 import { MCP_APP_META } from "../signal/mcp/mcpProtocol";
+import { until } from "../test/until";
 import type { McpAppBootProps } from "./McpAppBoot";
 
 process.env.AKAN_PUBLIC_APP_NAME = "test";
@@ -104,7 +105,7 @@ const boot = async (
   await settle(0);
   fromHost({ method: "ui/notifications/tool-result", params: toolResult });
   await booting;
-  await settle();
+  await until(() => !!document.body.textContent, 5_000, 5);
 };
 
 describe("McpAppBoot", () => {
