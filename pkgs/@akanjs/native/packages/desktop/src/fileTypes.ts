@@ -1,7 +1,8 @@
 // Files a person opens with the app on Windows and Linux (native.incoming.documents). As with links (deeplinks.ts), the
 // app says at each start which types it opens, and the system starts it with the file's path. macOS reads the types
 // from Info.plist and hands the files over as addresses.
-// No type is taken from another app: this one joins the "open with" list, and the person chooses.
+// Neither takes a type from another app: this one joins the "open with" list, and the person chooses. On Linux that takes a
+// line in the person's mimeapps.list (keepOpeners).
 
 import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
@@ -56,6 +57,27 @@ export function mimePackage(types: readonly FileType[]): string | null {
     "</mime-info>",
     "",
   ].join("\n");
+}
+
+export type Runner = (argv: string[]) => Promise<{ code: number; stdout: string }>;
+
+/** The desktop file GLib opens a type with, null when none does or the system has no gio. */
+async function openerOf(run: Runner, mime: string): Promise<string | null> {
+  const answer = await run(["env", "LC_ALL=C", "gio", "mime", mime]).catch(() => null);
+  return /^Default application for .*: (.+\.desktop)$/m.exec(answer?.stdout ?? "")?.[1] ?? null;
+}
+
+/**
+ * Runs `register`, which adds `entry` to the apps of these types, and leaves each type with the app that opened it
+ * before.
+ */
+export async function keepOpeners(run: Runner, entry: string, mimes: readonly string[], register: () => Promise<void>) {
+  const before = await Promise.all(mimes.map(async (mime) => ({ mime, opener: await openerOf(run, mime) })));
+  await register();
+  //? GLib asks the person's folder before the system's, so an entry there becomes the default of each type that has no
+  //? written one. gio writes down the app that was, as the file manager does for a choice of the person.
+  for (const { mime, opener } of before)
+    if (opener && opener !== entry && (await openerOf(run, mime)) === entry) await run(["gio", "mime", mime, opener]);
 }
 
 /** The registry's name for one of the app's types: letters, digits and dots, 39 characters at most. */

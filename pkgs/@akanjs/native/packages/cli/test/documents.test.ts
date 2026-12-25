@@ -39,7 +39,6 @@ describe("incoming.documents", () => {
       "incoming.documents[2].extensions are needed: application/vnd.acme.board has none of its own",
       'incoming.documents[3].extensions: ".Board" must be lower case and without its dot',
       "incoming.documents[4]: an app owns one type, not the family image/*",
-      "incoming.documents[4].extensions are needed: image/* has none of its own",
       'incoming.documents[5].role must be "owner" or "viewer"',
     ]);
     expect(
@@ -56,6 +55,30 @@ describe("incoming.documents", () => {
     expect(incomingConfigProblems({ documents: [image, { name: "PNG", mime: "image/png" }] })).toEqual([
       "incoming.documents[1]: .png is already image/*",
     ]);
+  });
+
+  test("a type or an ending the systems know by another name is refused with the right one", () => {
+    const problems = (type: Partial<IncomingDocumentConfig>) =>
+      incomingConfigProblems({ documents: [{ name: "File", mime: "application/pdf", ...type }] });
+    const at = "incoming.documents[0]";
+    expect(problems({ mime: "image/jpg", extensions: ["jpg"] })).toEqual([
+      `${at}.extensions: .jpg is image/jpeg. Write mime "image/jpeg" for it, in an entry of its own if this one has other endings`,
+    ]);
+    expect(problems({ mime: "text/x-markdown", extensions: ["md", "mdown"] })).toEqual([
+      `${at}.extensions: .md is text/markdown. Write mime "text/markdown" for it, in an entry of its own if this one has other endings`,
+    ]);
+    expect(problems({ mime: "application/json", role: "owner" })).toEqual([
+      `${at}.mime: other apps make application/json too. An app owns a type of its own, such as "application/vnd.example.board"`,
+    ]);
+    expect(problems({ mime: "application/vnd.acme.board", extensions: ["board", "json"], role: "owner" })).toEqual([
+      `${at}.extensions: .json is application/json, which other apps make too. Write role "viewer" and mime "application/json" to open it`,
+    ]);
+    expect(problems({ mime: "application/*" })).toEqual([
+      `${at}.mime: iPhone and Mac know no family application/*. Write each of its types as an entry of its own`,
+    ]);
+    expect(problems({ mime: "application/*", uti: "public.archive" })).toEqual([]);
+    expect(problems({ mime: "image/*", extensions: ["jpg", "raw"] })).toEqual([]);
+    expect(problems({ mime: "text/plain", extensions: ["txt", "trace"] })).toEqual([]);
   });
 
   test("a type everybody knows brings its endings along, a family those of its types", () => {

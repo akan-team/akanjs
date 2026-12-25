@@ -22,7 +22,7 @@ import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } 
 import { fileArguments } from "./fileTypes.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
 import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
-import { type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
+import { bringToFront, type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
 import { replacedBy } from "./replaced.ts";
 import { createSecretStore } from "./secretStore.ts";
@@ -333,6 +333,21 @@ function serverAlerts(shell: Shell, appName: string) {
   };
 }
 
+/**
+ * A link or a file the app is opened with brings its window forward, which may be hidden or minimized. Until its first
+ * page is there the shell holds the window back, so this waits too.
+ */
+export function forwardWhenOpened(front: () => Promise<void>): (event: Pick<NativeEvent, "type" | "event">) => void {
+  const page = Promise.withResolvers<void>();
+  return ({ type, event }) => {
+    if (type === "pageLoad" && event === "finished") page.resolve();
+    if (type === "opened")
+      page.promise
+        .then(front)
+        .catch((error: unknown) => console.error("[akan-native] cannot bring the window forward", error));
+  };
+}
+
 function nativeEventHandler(host: {
   shellCalls: ReturnType<typeof createShellCalls>;
   trackWindows: (event: NativeEvent) => void;
@@ -559,6 +574,10 @@ export function startHost(plugins: DesktopPlugin[]): void {
     const urls = links.length || !fileTypes.length ? links : fileArguments(args, cwd);
     if (urls.length) onEvent({ type: "opened", urls });
   };
+  const onNativeEvent = onNativeEventOf(nativeListeners);
+  const forward = forwardWhenOpened(() => bringToFront(shell));
+  onNativeEvent("pageLoad", forward);
+  onNativeEvent("opened", forward);
   const lifecycle = createLifecycle({
     quitOnLastWindowClosed: shellConfig.quitOnLastWindowClosed !== false,
     exit(code) {
@@ -616,7 +635,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       fileTypes,
       externalSchemes: shellConfig.externalSchemes ?? [],
       openLinks,
-      onNativeEvent: onNativeEventOf(nativeListeners),
+      onNativeEvent,
       lifecycle,
     },
     { acl, declarations: boot.plugins },

@@ -21,11 +21,20 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { FileType } from "../../core/src/fileTypes.ts";
-import { entryMimeTypes, mimePackage, progId, tellExplorer, typeKey, typeMark, typeValues } from "./fileTypes.ts";
+import {
+  entryMimeTypes,
+  keepOpeners,
+  mimePackage,
+  progId,
+  type Runner,
+  tellExplorer,
+  typeKey,
+  typeMark,
+  typeValues,
+} from "./fileTypes.ts";
 import { appLauncher } from "./relaunch.ts";
 
 type Env = Record<string, string | undefined>;
-type Runner = (argv: string[]) => Promise<{ code: number; stdout: string }>;
 
 const run: Runner = async (argv) => {
   const proc = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
@@ -190,13 +199,19 @@ async function registerLinux(
   });
   const known = mimePackage(types);
   if (known && writeIfChanged(mimeTypes, known)) await runner(["update-mime-database", mime]).catch(() => undefined);
-  const entryChanged = writeIfChanged(join(applications, file), entry);
+  const path = join(applications, file);
+  const listed = existsSync(path) ? readFileSync(path, "utf8").split(/[\n=;]/) : [];
+  const gained = entryMimeTypes([], types)
+    .split(";")
+    .filter((type) => type && !listed.includes(type));
+  await keepOpeners(runner, file, gained, async () => {
+    // The MIME cache of that folder (desktop-file-utils); the defaults of the links work without it.
+    if (writeIfChanged(path, entry)) await runner(["update-desktop-database", applications]).catch(() => undefined);
+  });
   if (schemes.length) {
     const list = existsSync(defaults) ? readFileSync(defaults, "utf8") : "";
     writeIfChanged(defaults, withDefaults(list, file, schemes));
   }
-  // The MIME cache of that folder (desktop-file-utils); the defaults above work without it.
-  if (entryChanged) await runner(["update-desktop-database", applications]).catch(() => undefined);
 }
 
 /**
@@ -275,6 +290,14 @@ async function addValues(runner: Runner, values: readonly [string, string | null
     ]);
 }
 
+/** Whether an app has this ending. A name whose app was removed leads nowhere, and Windows ignores it too. */
+async function isOpened(runner: Runner, extension: string): Promise<boolean> {
+  const opener = await regValue(runner, `HKEY_CLASSES_ROOT\\.${extension}`, null);
+  //? reg.exe answers a missing default value with "(value not set)" in the system's language.
+  if (!opener || opener.startsWith("(")) return false;
+  return (await runner(["reg.exe", "query", `HKEY_CLASSES_ROOT\\${opener}`])).code === 0;
+}
+
 async function registerWindowsTypes(appId: string, exe: string, types: readonly FileType[], runner: Runner) {
   let told = true;
   for (const type of types) {
@@ -282,11 +305,9 @@ async function registerWindowsTypes(appId: string, exe: string, types: readonly 
     if ((await regValue(runner, mark[0], mark[1])) === mark[2]) continue;
     told = false;
     await addValues(runner, typeValues(appId, exe, type));
-    for (const extension of type.own ? type.extensions : []) {
-      const opener = await regValue(runner, `HKEY_CLASSES_ROOT\\.${extension}`, null);
-      //? reg.exe answers a missing default value with "(value not set)" in the system's language.
-      if (!opener || opener.startsWith("(")) await addValues(runner, [[typeKey(extension), null, progId(appId, type)]]);
-    }
+    for (const extension of type.own ? type.extensions : [])
+      if (!(await isOpened(runner, extension)))
+        await addValues(runner, [[typeKey(extension), null, progId(appId, type)]]);
     await addValues(runner, [mark]);
   }
   if (!told && process.platform === "win32") await tellExplorer();

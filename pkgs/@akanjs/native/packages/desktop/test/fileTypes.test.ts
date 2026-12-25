@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { FileType } from "../../core/src/fileTypes.ts";
 import { registerDeepLinks } from "../src/deeplinks.ts";
-import { entryMimeTypes, fileArguments, mimePackage, progId } from "../src/fileTypes.ts";
+import { entryMimeTypes, fileArguments, keepOpeners, mimePackage, progId } from "../src/fileTypes.ts";
 
 const app = { id: "com.akanjs.sample", name: "Sample" };
 const board: FileType = { name: "Board & plan", mime: "application/vnd.acme.board", extensions: ["board"], own: true };
@@ -74,14 +74,45 @@ describe("file types on Linux", () => {
     expect(readFileSync(join(data, "mime", "packages", "com.akanjs.sample.xml"), "utf8")).toBe(
       mimePackage([board, pdf]) ?? "",
     );
+    const asked = [board.mime, pdf.mime].map((mime) => ["env", "LC_ALL=C", "gio", "mime", mime]);
     expect(runs).toEqual([
       ["update-mime-database", join(data, "mime")],
+      ...asked,
       ["update-desktop-database", join(data, "applications")],
     ]);
     const defaults = join(home, ".config", "mimeapps.list");
     expect(existsSync(defaults) ? readFileSync(defaults, "utf8") : "").not.toContain("acme.board");
     await register();
-    expect(runs).toHaveLength(2);
+    expect(runs).toHaveLength(4);
+  });
+
+  test("a type stays with the app that opened it, unless none did or the person's choice stands", async () => {
+    const ours = "com.akanjs.sample.desktop";
+    const opens = new Map([
+      ["application/pdf", "org.reader.desktop"],
+      ["text/csv", "org.table.desktop"],
+      ["text/markdown", ours],
+    ]);
+    const set: string[] = [];
+    const run = async (argv: string[]) => {
+      const [mime = "", opener] = argv.slice(argv.indexOf("mime") + 1);
+      if (opener) set.push(`${mime} ${opener}`);
+      const now = opens.get(mime);
+      return {
+        code: 0,
+        stdout: now ? `Default application for ?${mime}?: ${now}\n` : `No default applications for ?${mime}?\n`,
+      };
+    };
+    await keepOpeners(run, ours, [...opens.keys(), board.mime], async () => {
+      for (const mime of ["application/pdf", board.mime]) opens.set(mime, ours);
+    });
+    expect(set).toEqual(["application/pdf org.reader.desktop"]);
+    const none = async () => Promise.reject(new Error("no such program: gio"));
+    let registered = false;
+    await keepOpeners(none, ours, ["application/pdf"], async () => {
+      registered = true;
+    });
+    expect(registered).toBe(true);
   });
 });
 
@@ -102,6 +133,8 @@ describe("file types on Windows", () => {
       }
       const at = `${key}|${name}`;
       asked.push(at);
+      if (!argv.includes("/v") && !argv.includes("/ve"))
+        return { code: values.has(at.replace("HKEY_CLASSES_ROOT", "HKCU\\Software\\Classes")) ? 0 : 1, stdout: "" };
       const value = values.get(at) ?? values.get(at.replace("HKEY_CLASSES_ROOT", "HKCU\\Software\\Classes"));
       return value === undefined
         ? { code: 1, stdout: "" }
@@ -138,7 +171,10 @@ describe("file types on Windows", () => {
   });
 
   test("a second start writes nothing, and an own type another app opens stays with it", async () => {
-    const { values, added, asked, run } = registry({ "HKCU\\Software\\Classes\\.board|": "Other.board" });
+    const { values, added, asked, run } = registry({
+      "HKCU\\Software\\Classes\\.board|": "Other.board",
+      "HKCU\\Software\\Classes\\Other.board|": "Board",
+    });
     await register(run);
     const first = added.length;
     asked.length = 0;
@@ -146,5 +182,11 @@ describe("file types on Windows", () => {
     expect(added).toHaveLength(first);
     expect(asked).toHaveLength(2);
     expect(values.get("HKCU\\Software\\Classes\\.board|")).toBe("Other.board");
+  });
+
+  test("an own type is free when the app that opened it was removed and left its name behind", async () => {
+    const { values, run } = registry({ "HKCU\\Software\\Classes\\.board|": "Gone.board" });
+    await register(run);
+    expect(values.get("HKCU\\Software\\Classes\\.board|")).toBe(id);
   });
 });

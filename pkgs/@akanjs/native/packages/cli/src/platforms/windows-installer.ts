@@ -178,7 +178,10 @@ export async function buildWindowsInstaller(ctx: BuildContext, folder: string): 
       entries: readdirSync(folder).map((name) => ({ name, dir: statSync(join(folder, name)).isDirectory() })),
       space: { install: size.disk, unpack: size.bytes + statSync(webview2Setup).size },
       schemes: config.deepLinks.schemes,
-      progIds: documentTypes(config.incoming?.documents).map((type) => progId(config.app.id, type)),
+      fileTypes: documentTypes(config.incoming?.documents).map((type) => ({
+        progId: progId(config.app.id, type),
+        extensions: type.extensions,
+      })),
       ...(existsSync(icon) ? { icon } : {}),
       ...(config.desktop.publisher ? { publisher: config.desktop.publisher } : {}),
       webview2Setup,

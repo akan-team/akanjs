@@ -63,10 +63,11 @@ final class IncomingPlugin: IncomingPluginSpec {
         guard url.isFileURL, !types.isEmpty, let root = inbox?.root else { return false }
         let reported = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? ""
         let mime = SharedText.openedType(types, name: url.lastPathComponent, reported: reported)
+        let account = inbox?.signedIn
         receiving += 1
         changed()
         Task.detached(priority: .userInitiated) { [weak self] in
-            do { try IncomingInbox(root: root).open(url, as: mime) } catch { NSLog("[akan-native] incoming: a file could not be stored: \(error)") }
+            do { try IncomingInbox(root: root).open(url, as: mime, for: account) } catch { NSLog("[akan-native] incoming: a file could not be stored: \(error)") }
             await self?.received()
         }
         return true

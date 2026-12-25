@@ -16,7 +16,8 @@ export interface FileType {
 }
 
 const extensionOf = (name: string) => /[^/\\]\.([^./\\]+)$/.exec(name)?.[1]?.toLowerCase();
-const inFamily = (family: string, mime: string) => family.endsWith("/*") && mime.startsWith(family.slice(0, -1));
+/** @internal */
+export const inFamily = (family: string, mime: string) => family.endsWith("/*") && mime.startsWith(family.slice(0, -1));
 
 /** @internal The endings files of a type, or of a family of types, usually have. */
 export const usualExtensions = (wanted: string): string[] =>

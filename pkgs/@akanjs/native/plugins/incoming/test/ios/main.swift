@@ -84,7 +84,7 @@ let inbox = IncomingInbox(root: home)
     let folder = home.appendingPathComponent(IncomingInbox.tmp + id)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try Data("x".utf8).write(to: folder.appendingPathComponent("0.txt"))
-    try inbox.add(folder, id: id, item: ["v": 1, "kind": "share", "at": at.timeIntervalSince1970 * 1000, "text": id, "files": [["file": "0.txt", "name": "a/b.txt", "mime": "text/plain"]], "skipped": [["name": "c", "reason": "count"]]])
+    try inbox.add(folder, id: id, item: ["v": 1, "kind": "share", "at": at.timeIntervalSince1970 * 1000, "text": id, "files": [["file": "0.txt", "name": "a/b.txt", "mime": "text/plain"]], "skipped": [["name": "c", "reason": "count"]]], for: nil)
 }
 let ids = { inbox.list().map(\.id) }
 try put("one")
@@ -175,15 +175,57 @@ check("leaves nothing", [ids().joined(), "\(try FileManager.default.contentsOfDi
 
 let board = desk.appendingPathComponent("Plan.board")
 try Data("plan".utf8).write(to: board)
-try inbox.open(board, as: "application/vnd.example.board")
+try inbox.open(board, as: "application/vnd.example.board", for: nil)
 check("an opened file is an item of its own kind", inbox.list().map(\.kind), ["open"])
 check("copied, with its name", try newest(), ["-", "-", "-", "Plan.board application/vnd.example.board 0.board plan"])
 check("the sender's stays", FileManager.default.fileExists(atPath: board.path), true)
-try inbox.open(desk.appendingPathComponent("gone.board"), as: "application/vnd.example.board")
+try inbox.open(desk.appendingPathComponent("gone.board"), as: "application/vnd.example.board", for: nil)
 check("one that cannot be read is named", try newest(), ["-", "-", "-", "gone.board: unreadable"])
-try inbox.open(board, as: nil)
+try inbox.open(board, as: nil, for: nil)
 check("and one the app takes none of", try newest(), ["-", "-", "-", "Plan.board: type"])
 
+let large = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+try FileManager.default.createDirectory(at: large, withIntermediateDirectories: true)
+@MainActor func holes(_ name: String, megabytes: UInt64) throws -> URL {
+    let url = large.appendingPathComponent(name)
+    try Data().write(to: url)
+    let handle = try FileHandle(forWritingTo: url)
+    try handle.truncate(atOffset: megabytes << 20)
+    try handle.close()
+    return url
+}
+let film = try holes("Film.board", megabytes: 501)
+try inbox.open(film, as: "application/vnd.example.board", for: nil)
+check("one larger than the inbox is refused for its size", try newest(), ["-", "-", "-", "Film.board: size"])
+check("and leaves room for a share", try await share([try file("a.png", "A")]), [])
+_ = try newest()
+try inbox.open(try holes("Half.board", megabytes: 499), as: "application/vnd.example.board", for: nil)
+let half = inbox.list().last!
+check("a share counts what was opened", try await share([NSItemProvider(contentsOf: try holes("b.png", megabytes: 2))!]), ["nothing"])
+try inbox.open(try holes("c.board", megabytes: 2), as: "application/vnd.example.board", for: nil)
+check("as an opened file does", try newest(), ["-", "-", "-", "c.board: size"])
+inbox.done(half.id)
+
+_ = try inbox.setAccount("dee")
+try inbox.open(board, as: "application/vnd.example.board", for: "cy")
+check("a file that took long is not for who signed in meanwhile", ids(), [])
+var finish: (() -> Void)?
+let late = NSItemProvider()
+late.registerFileRepresentation(forTypeIdentifier: "public.png", visibility: .all) { done in
+    DispatchQueue.main.async { finish = { done(desk.appendingPathComponent("a.png"), false, nil) } }
+    return nil
+}
+let sharing = Task { try await share([late]) }
+while finish == nil { await Task.yield() }
+_ = try inbox.setAccount("cy")
+check("but for who opened it", inbox.list().map(\.kind), ["open"])
+finish?()
+_ = try await sharing.value
+check("nor is a share", inbox.list().map(\.kind), ["open"])
+_ = try inbox.setAccount("dee")
+check("it is for who shared it", inbox.list().map(\.kind), ["share"])
+
+try FileManager.default.removeItem(at: large)
 try FileManager.default.removeItem(at: home)
 
 print("swift incoming: \(passed)/\(passed + failed)")

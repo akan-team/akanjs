@@ -284,6 +284,13 @@ export interface DesktopPlugin<Api = any, Events = any> {
 let lastExternalOpen = -Infinity;
 const linkClaimers = new Set<(url: string) => boolean>();
 
+/** Shows, un-minimizes (keeping it maximized if it was) and focuses the window. */
+export async function bringToFront(shell: DesktopContext["shell"]): Promise<void> {
+  await shell("window.show");
+  await shell("window.unminimize");
+  await shell("window.focus");
+}
+
 /**
  * A plugin that answers some links itself (auth-session's sign-in callback, R10) takes them before
  * the app plugin turns them into urlOpen. `claim` says whether a URL is its own; returns the removal.

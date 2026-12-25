@@ -1,4 +1,5 @@
-import { type FileType, unusualExtensions, usualExtensions } from "../../../core/src/fileTypes.ts";
+import { MIME } from "../../../core/src/contract.ts";
+import { type FileType, inFamily, unusualExtensions, usualExtensions } from "../../../core/src/fileTypes.ts";
 import type { IncomingDocumentConfig } from "../config.ts";
 import type { PlistValue } from "./plist.ts";
 import { appleType, knowsAppleType } from "./uti.ts";
@@ -8,6 +9,31 @@ const TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/([a-z0-9][a-z0-9!#$&^_.+-]*|\*)$/;
 const EXTENSION = /^[a-z0-9][a-z0-9-]{0,15}$/;
 const UTI = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const APPLES = /^(public|dyn|com\.apple)\./;
+
+/**
+ * A type or an ending the systems know by another name: Apple's would offer the app for no such file, and Linux may call
+ * every such file of the person by it.
+ */
+function mistakenTypes(at: string, { mime = "", extensions = [], role, uti }: Partial<IncomingDocumentConfig>) {
+  const owned = role === "owner";
+  if (owned && usualExtensions(mime).length)
+    return [
+      `${at}.mime: other apps make ${mime} too. An app owns a type of its own, such as "application/vnd.example.board"`,
+    ];
+  if (mime.endsWith("/*") && !knowsAppleType(mime) && !(uti && APPLES.test(uti)))
+    return [`${at}.mime: iPhone and Mac know no family ${mime}. Write each of its types as an entry of its own`];
+  return extensions.flatMap((extension) => {
+    const known = MIME[extension];
+    if (!known || (!owned && (known === mime || inFamily(mime, known)))) return [];
+    return owned
+      ? [
+          `${at}.extensions: .${extension} is ${known}, which other apps make too. Write role "viewer" and mime "${known}" to open it`,
+        ]
+      : [
+          `${at}.extensions: .${extension} is ${known}. Write mime "${known}" for it, in an entry of its own if this one has other endings`,
+        ];
+  });
+}
 
 export function documentProblems(documents: unknown): string[] {
   if (documents === undefined) return [];
@@ -34,8 +60,9 @@ export function documentProblems(documents: unknown): string[] {
     if (uti !== undefined && (typeof uti !== "string" || !UTI.test(uti) || (role === "owner" && APPLES.test(uti))))
       problems.push(`${at}.uti: ${JSON.stringify(uti)} is not an identifier such as "com.example.board"`);
     if (role === "owner" && mime.endsWith("/*")) problems.push(`${at}: an app owns one type, not the family ${mime}`);
-    if (role === "owner" ? !extensions?.length : !(extensions?.length || usualExtensions(mime).length))
+    if (!extensions?.length && !usualExtensions(mime).length)
       problems.push(`${at}.extensions are needed: ${mime} has none of its own`);
+    if (!problems.length) problems.push(...mistakenTypes(at, { mime, extensions, role, uti }));
     if (problems.length) return problems;
     for (const extension of documentTypes([entry as IncomingDocumentConfig])[0]?.extensions ?? []) {
       const other = seen.get(extension);

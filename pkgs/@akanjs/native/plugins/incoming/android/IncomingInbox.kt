@@ -10,7 +10,6 @@ import java.io.File
 import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
@@ -38,13 +37,14 @@ internal class IncomingInbox private constructor(private val context: Context) {
     private class Arrival(val account: String?, var announced: Boolean = false)
 
     private val root = File(context.noBackupFilesDir, "akan-native-inbox")
-    private val copies = thread("akan-native-inbox-copy")
-    private val disk = thread("akan-native-inbox")
+    /** A thread for each item: another app may answer for its file after minutes, or never. */
+    private val copies = Executors.newCachedThreadPool { r -> thread(r, "akan-native-inbox-copy") }
+    private val disk = Executors.newSingleThreadExecutor { r -> thread(r, "akan-native-inbox") }
     private val arriving = LinkedHashMap<String, Arrival>()
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
     init {
-        copies.execute { clean() }
+        disk.execute { clean() }
     }
 
     fun listen(listener: () -> Unit) = listeners.add(listener)
@@ -172,7 +172,7 @@ internal class IncomingInbox private constructor(private val context: Context) {
                 .ifEmpty { MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "" }
             val target = File(folder, "${files.length()}" + if (ext.isEmpty()) "" else ".$ext")
             val input = resolver.openInputStream(uri) ?: return "unreadable"
-            if (!input.use { copy(it, target, room()) }) {
+            if (!input.use { copy(it, target) }) {
                 target.delete()
                 return "size"
             }
@@ -184,16 +184,17 @@ internal class IncomingInbox private constructor(private val context: Context) {
         }
     }
 
-    private fun copy(input: InputStream, target: File, room: Long): Boolean {
+    private fun copy(input: InputStream, target: File): Boolean {
         val buffer = ByteArray(1 shl 16)
-        var written = 0L
+        var left = 0L
         target.outputStream().use { output ->
             while (true) {
                 val read = input.read(buffer)
                 if (read < 0) return true
-                written += read
-                if (written > room) return false
+                if (left < read) left = minOf(room(), COUNTED_EVERY) // other items are copied meanwhile
+                if (left < read) return false
                 output.write(buffer, 0, read)
+                left -= read
             }
         }
     }
@@ -227,7 +228,7 @@ internal class IncomingInbox private constructor(private val context: Context) {
     /** What a killed process left half copied, and what nobody asked for in seven days. */
     @Synchronized
     private fun clean() {
-        root.listFiles()?.filter { it.name.startsWith(TMP) }?.forEach { it.deleteRecursively() }
+        root.listFiles()?.filter { it.name.startsWith(TMP) && it.name.removePrefix(TMP) !in arriving }?.forEach { it.deleteRecursively() }
         val oldest = System.currentTimeMillis() - KEPT_MS
         for (folder in items()) if ((read(folder)?.at ?: folder.lastModified()) < oldest) folder.deleteRecursively()
     }
@@ -247,12 +248,13 @@ internal class IncomingInbox private constructor(private val context: Context) {
         private const val KEPT_MS = 7L * 24 * 60 * 60 * 1000
         private const val MAX_BYTES = 500L * 1024 * 1024
         private const val KEPT_FREE = 100L * 1024 * 1024
+        private const val COUNTED_EVERY = 8L * 1024 * 1024
 
         private var instance: IncomingInbox? = null
 
         @Synchronized
         fun of(context: Context): IncomingInbox = instance ?: IncomingInbox(context.applicationContext).also { instance = it }
 
-        private fun thread(name: String): ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, name).apply { isDaemon = true } }
+        private fun thread(work: Runnable, name: String) = Thread(work, name).apply { isDaemon = true }
     }
 }

@@ -210,6 +210,30 @@ write_entry() {
     printf '%s\\n' '${INSTALLED_MARKER}'
   } > "$ENTRY.tmp-$$" && mv -f "$ENTRY.tmp-$$" "$ENTRY"
 }
+
+# The desktop file each type opens with, one "<type> <file>" a line; the app does the same at a start that adds a type
+# (packages/desktop/src/fileTypes.ts keepOpeners).
+opener() {
+  LC_ALL=C gio mime "$1" 2> /dev/null | sed -n 's/^Default application for .*: \\(.*\\.desktop\\)$/\\1/p'
+}
+openers() {
+  printf '%s' "$MIME_TYPES" | tr ';' '\\n' | while IFS= read -r TYPE; do
+    case "$TYPE" in
+      x-scheme-handler/*) ;;
+      *) printf '%s %s\\n' "$TYPE" "$(opener "$TYPE")" ;;
+    esac
+  done
+}
+keep_openers() {
+  printf '%s\\n' "$1" | while read -r TYPE BEFORE; do
+    if [ -n "$BEFORE" ] && [ "$BEFORE" != "$APP_ID.desktop" ] && [ "$(opener "$TYPE")" = "$APP_ID.desktop" ]; then
+      gio mime "$TYPE" "$BEFORE" > /dev/null 2>&1 || :
+    fi
+  done
+}
+OPENERS=
+if command -v gio > /dev/null 2>&1; then OPENERS=$(openers); fi
+
 write_entry || warn "the launcher entry $ENTRY could not be written"
 
 if [ -f "$APP/resources/icon.png" ]; then
@@ -232,6 +256,7 @@ else
 fi
 
 refresh_caches
+keep_openers "$OPENERS"
 RESTART=
 [ "$UPGRADE" = 0 ] || RESTART=" A copy that is running keeps the old version until it is restarted."
 printf '%s\\n' "$APP_NAME $VERSION is installed in $APP.$RESTART Uninstall it with $PARENT/uninstall.sh"

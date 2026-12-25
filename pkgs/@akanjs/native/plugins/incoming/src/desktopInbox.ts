@@ -45,12 +45,18 @@ export class DesktopInbox {
     }
   }
 
+  get account(): string | null {
+    return this.#account;
+  }
+
   list(): OpenedItem[] {
     return this.#items.filter((item) => this.#isMine(item)).sort((a, b) => a.at - b.at);
   }
 
-  add(item: OpenedItem) {
-    this.#items.push({ ...item, new: true, ...(this.#account ? { account: this.#account } : {}) });
+  /** `account`: who was signed in when the file came; when nobody was, it is for who is now, or signs in next. */
+  add(item: OpenedItem, account: string | null) {
+    const owner = account ?? this.#account;
+    this.#items.push({ ...item, new: true, ...(owner ? { account: owner } : {}) });
     this.#save();
   }
 
