@@ -316,6 +316,21 @@ const describeDriver = (kind: SqlDriverKind) => {
         await Promise.all(Array.from({ length: 12 }, async (_, idx) => await raise(idx % 2 ? other : store)));
         expect((await storedOf(id)).score).toBe(12);
       });
+
+      test("two transactions that read one row before either saves it take from it once each, or roll back", async () => {
+        const { id } = await store.create({ title: "Wallet", score: 10 });
+        const spend = async (on: SqlDriver, rows: SqlDocumentStore, amount: number) =>
+          await on.database.transaction(async () => {
+            await rows.create({ title: "Spent", score: amount });
+            const doc = await rows.pickById(id);
+            await Bun.sleep(30);
+            await doc.set({ score: doc.score - amount }).save(save);
+          });
+        await Promise.allSettled([spend(driver, store, 3), spend(elsewhere, other, 4)]);
+        const spent = (await store.find({ title: "Spent" })).reduce((sum, { score }) => sum + score, 0);
+        expect(spent).toBeGreaterThan(0);
+        expect((await storedOf(id)).score).toBe(10 - spent);
+      });
     });
 
     test("upserts by one filter at the same moment store one row, and each of them counts", async () => {
