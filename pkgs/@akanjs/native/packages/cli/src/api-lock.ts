@@ -34,6 +34,7 @@ export function lockLibraries(
 /**
  * What the plugin in `dir` brings that akanjs does not pin for its own plugins: library names and repositories. An app
  * gets a lib's plugin with any of them only by naming it.
+ * @internal
  */
 export function outsideLibraries(dir: string): string[] {
   const { android } = JSON.parse(readFileSync(join(dir, "native-plugin.json"), "utf8")) as Partial<PluginManifest>;
@@ -45,7 +46,7 @@ export function outsideLibraries(dir: string): string[] {
   ];
 }
 
-/** Why a build of `configs` would refuse the app's lock; null when it fits. Asks no server. */
+/** @internal Why a build of `configs` would refuse the app's lock; null when it fits. Asks no server. */
 export function lockProblem(
   options: Pick<TaskOptions, "appDir" | "resolveFrom" | "log"> & { configs: AkanNativeConfig[] },
 ): Promise<string | null> {
