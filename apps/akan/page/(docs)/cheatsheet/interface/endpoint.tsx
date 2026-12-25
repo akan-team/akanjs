@@ -1341,12 +1341,12 @@ export class ReleaseEndpoint extends endpoint(srv.release, ({ query }) => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Apps built before 4.0.1 name no build.</strong> Their calls look like a browser's.
+                      <strong>Apps built before 4.0.2 name no build.</strong> Their calls look like a browser's.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>4.0.1 전에 빌드한 앱은 빌드를 밝히지 않습니다.</strong> 브라우저의 호출과 똑같이 보입니다.
+                      <strong>4.0.2 전에 빌드한 앱은 빌드를 밝히지 않습니다.</strong> 브라우저의 호출과 똑같이 보입니다.
                     </span>
                   ),
                 })}
