@@ -5,7 +5,7 @@ import {
   isImportError,
   namedChunkOf,
   ownScriptUrlOf,
-  statusOf,
+  servedAgain,
   unnamedFetchFailure,
   watchChunkFetches,
 } from "../../client/goneChunk";
@@ -76,24 +76,17 @@ export const ifLazyChunkGone = (error: unknown, then: (key: string) => void): vo
   if (!chunkLoadFailures.has(error as object)) void goneChunkKeyOf(error).then((key) => key && then(key));
 };
 
-const servedAgainWaitMs = { first: 1_000, longest: 15_000 };
-//? A 404 counts as served: a deploy that finished meanwhile no longer has the chunk, and the document names the new one.
-const isAnswer = (status: number | null) => status !== null && (status < 400 || status === 404);
 /** The chunk whose failed fetch `error` is, once the server answers for it again; null for any other error. */
 export const chunkServedAgain = async (error: unknown): Promise<string | null> => {
   if (!isImportError(error)) return null;
   const named = namedChunkOf(error.message);
   if (!named && error.message !== unnamedFetchFailure) return null;
-  for (let wait = servedAgainWaitMs.first; ; wait = Math.min(wait * 2, servedAgainWaitMs.longest)) {
-    //? Spread out: every tab one restart emptied would ask in the same second.
-    await new Promise((resolve) => setTimeout(resolve, wait * (0.5 + Math.random() / 2)));
+  return await servedAgain(() => {
     const failed = [...(named ? [named] : []), ...fallbackChunksFor(named)];
     //? WebKit names no chunk and lists no fetch the network lost; this module's own file tells the server is back.
     const own = failed.length ? null : ownScriptUrlOf(import.meta.url)?.href;
-    const urls = own ? [own] : failed;
-    if (!urls.length) return null;
-    if ((await Promise.all(urls.map(statusOf))).every(isAnswer)) return urls[0] ?? null;
-  }
+    return own ? [own] : failed;
+  });
 };
 
 //? React's own fallback where `reportError` is missing (Chromium before 95): `window.onerror` trackers still see it.

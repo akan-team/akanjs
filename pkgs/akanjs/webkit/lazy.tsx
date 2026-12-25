@@ -42,17 +42,18 @@ export const lazy = <Loaded,>(loader: () => Promise<Loaded>, option?: LazyOption
     return piece(Stub, async () => undefined);
   }
   const code = new LazyCode(async () => normalizeLazyModule(await loader()));
-  const part = new LazyPart(code);
+  const { Part } = new LazyPart(code, renderFallback);
+  const bareOf = (props: LazyProps, ref: unknown) => React.createElement(Part, { ...props, ref } as LazyProps);
+  const boundaryOf = (props: LazyProps, ref: unknown) => (
+    <React.Suspense fallback={renderFallback()}>{bareOf(props, ref)}</React.Suspense>
+  );
 
   if (!ssrFalse) {
     if (!option?.suspense) {
-      const Bare = forwardRef<unknown, LazyProps>((props, ref) => part.draw(props, ref));
+      const Bare = forwardRef<unknown, LazyProps>(bareOf);
       Bare.displayName = "LazyWrapper";
       return piece(Bare, code.preload);
     }
-    const boundaryOf = (props: LazyProps, ref: unknown) => (
-      <React.Suspense fallback={renderFallback()}>{part.draw(props, ref)}</React.Suspense>
-    );
     //? Props reaching a boundary React has not hydrated yet make it drop the server's HTML for the fallback, so until
     //? the code is in, the boundary keeps the element the HTML was drawn from. A server component never hydrates.
     const Hydrating = forwardRef<unknown, LazyProps>((props, ref) => {
@@ -69,7 +70,7 @@ export const lazy = <Loaded,>(loader: () => Promise<Loaded>, option?: LazyOption
   const Gate = forwardRef<unknown, LazyProps>((props, ref) => {
     if (React.useSyncExternalStore(code.subscribe, code.state, LazyCode.served) === "served")
       return <>{renderFallback()}</>;
-    return <React.Suspense fallback={renderFallback()}>{part.draw(props, ref)}</React.Suspense>;
+    return boundaryOf(props, ref);
   });
   Gate.displayName = "LazySsrFalseGate";
   return piece(Gate, code.preload);

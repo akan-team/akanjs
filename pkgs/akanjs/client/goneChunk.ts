@@ -92,6 +92,30 @@ export const statusOf = (url: string): Promise<number | null> => {
   return probe;
 };
 
+//? A 404 counts as served: a deploy that finished meanwhile no longer has the chunk, and the document names the new one.
+const isAnswer = (status: number | null) => status !== null && (status < 400 || status === 404);
+const waitOrLineBack = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    window.addEventListener("online", done);
+  });
+/** One of the scripts, once the server answers for all of them; null once there is none to ask for. */
+export const servedAgain = async (urlsOf: () => string[], turnsBefore = 0): Promise<string | null> => {
+  for (let turn = turnsBefore; ; turn++) {
+    const wait = Math.min(1_000 * 2 ** turn, 15_000);
+    //? Spread out: every tab one restart emptied would ask in the same second.
+    await waitOrLineBack(wait * (0.5 + Math.random() / 2));
+    const urls = urlsOf();
+    if (!urls.length) return null;
+    if ((await Promise.all(urls.map(statusOf))).every(isAnswer)) return urls[0] ?? null;
+  }
+};
+
 //? Per tab and synchronous, which akanjs/client `storage` (localStorage, async) is not; unrecorded, it never reloads.
 const chunkReloadsKey = "akan.rsc.chunkReloads";
 const claimedChunkReloads = (): string[] => JSON.parse(sessionStorage.getItem(chunkReloadsKey) ?? "[]") as string[];
@@ -144,6 +168,11 @@ export const isImportError = (error: unknown): error is Error =>
 /** Whether a failure reads as a script's failed fetch, wherever the script lies. */
 export const isFailedScript = (error: unknown): error is Error =>
   isImportError(error) && (namedFetchFailure.test(error.message) || error.message === unnamedFetchFailure);
+
+//? Chromium's words, and those of `client/lateFiles`: the `import()` of another browser may never fetch it again.
+/** The script of this app that `error` says was lost, where the next try fetches it again. */
+export const lostChunkOf = (error: unknown): string | null =>
+  isFailedScript(error) && error.message.startsWith("Failed to fetch ") ? namedChunkOf(error.message) : null;
 
 /** Whether a failure reads as a script's failed fetch, on a page a document load may still help. */
 export const mayBeGoneChunk = (error: unknown): error is Error =>
