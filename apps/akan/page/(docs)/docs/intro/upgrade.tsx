@@ -481,6 +481,34 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "The headers of a RestClient", ko: "RestClient의 헤더" }),
+        desc: l.trans({
+          en: "Go to the server of its `baseUrl` only. Make one for each host, or name the header in the call.",
+          ko: "`baseUrl`의 서버로만 보냅니다. 호스트마다 하나씩 만들거나 호출할 때 헤더를 적습니다.",
+        }),
+      },
+      {
+        name: "option.setLlm({ fileOrigins })",
+        desc: l.trans({
+          en: "A model on a private address gets only the addresses of stored files. Name other places for chat files here.",
+          ko: "사설 주소의 모델에는 저장된 파일의 주소만 보냅니다. 채팅 파일이 있는 다른 곳은 여기에 적습니다.",
+        }),
+      },
+      {
+        name: "AKAN_MAX_OPEN_REQUESTS",
+        desc: l.trans({
+          en: "Set by the memory of a server with replicas. Past it a caller gets 503, or 429 for its own address, at once.",
+          ko: "replica가 있는 서버는 메모리에 맞춰 정합니다. 넘으면 기다리지 않고 503을, 한 주소가 많이 쓰면 429를 받습니다.",
+        }),
+      },
+      {
+        name: 'akan code "<prompt>"',
+        desc: l.trans({
+          en: "Refuses more commands when nobody can answer, and goes on. In a script, add `--no-ask-commands` or a rule.",
+          ko: "답할 사람이 없으면 더 많은 명령을 거절하고 이어 갑니다. 스크립트에는 `--no-ask-commands`나 규칙을 더합니다.",
+        }),
+      },
+      {
         name: ["userService.restrictUser(id, reason)", "st.do.restrictUser(id, reason)"],
         desc: l.trans({
           en: "Lasts until an administrator lifts it, where it lasted a year. Pass an end to keep one.",
