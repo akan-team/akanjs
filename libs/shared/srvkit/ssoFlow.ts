@@ -21,6 +21,7 @@ type NativeHandoff = NativeSsoStart & { ssoType: SsoType };
 export interface SsoFlowService {
   readonly host?: string | readonly string[];
   readonly hosts?: readonly string[];
+  nativeSsoOrigin?(ssoType: SsoType): string | null;
   startNativeSso(ssoType: SsoType, start: NativeSsoStart): Promise<string>;
   takeNativeSso(state: string | null): Promise<NativeHandoff | null>;
   handOffNativeSso(start: NativeHandoff, identify: () => Promise<NativeSsoIdentity>): Promise<NativeSsoResult>;
@@ -41,9 +42,12 @@ export class SsoFlow {
   // finished in an attacker's browser could be opened in the victim's and sign them in as the attacker (RFC 6749 §10.12).
   static async start(type: SsoType, req: Bun.BunRequest, service: SsoFlowService): Promise<Response> {
     const origin = SsoOrigin.of(req, SsoFlow.#allowedHosts(service));
-    const native = NativeSso.parseStart(req, origin);
+    const native = NativeSso.parseStart(req, service.nativeSsoOrigin?.(type) ?? origin);
     if (native)
-      return Response.redirect(SsoProvider.authorizeUrl(type, origin, await service.startNativeSso(type, native)), 302);
+      return Response.redirect(
+        SsoProvider.authorizeUrl(type, native.origin, await service.startNativeSso(type, native)),
+        302,
+      );
     const { ssoFor, errorRedirect } = SsoFlow.#hintsOf(CookieJar.parse(req.headers.get("cookie")));
     if (ssoFor === "user" && !(await MemberPolicy.admitsSso(type)))
       return makeSsoRedirectResponse(

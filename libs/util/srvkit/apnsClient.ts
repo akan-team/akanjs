@@ -134,9 +134,25 @@ export class ApnsClient {
     return /^[\x20-\x7e]{1,64}$/.test(tag) ? tag : hashToken(tag);
   }
 
-  //? The deep link sits at the top level beside `aps`: the native push plugin hands the app every key but `aps`.
-  static payloadOf({ title, subtitle, body, imageUrl, url, tag, badge, sender, data }: PushNotificationMessage) {
-    const secondLine = subtitle ?? sender?.name;
+  /** The sender's name stands in for a missing `subtitle`, unless the title already says it. */
+  static secondLineOf({ title, subtitle, sender }: Pick<PushNotificationMessage, "title" | "subtitle" | "sender">) {
+    return subtitle ?? (sender?.name === title ? undefined : sender?.name);
+  }
+
+  //? The deep link and sender metadata sit beside `aps`: the native push plugin and iOS NSE read every key outside `aps`.
+  static payloadOf({
+    title,
+    subtitle,
+    body,
+    imageUrl,
+    url,
+    tag,
+    badge,
+    conversationTitle,
+    sender,
+    data,
+  }: PushNotificationMessage) {
+    const secondLine = ApnsClient.secondLineOf({ title, subtitle, sender });
     return {
       aps: {
         alert: { title, ...(secondLine ? { subtitle: secondLine } : {}), body },
@@ -148,6 +164,7 @@ export class ApnsClient {
       ...(data ?? {}),
       ...(url ? { url } : {}),
       ...(imageUrl ? { imageUrl } : {}),
+      ...(conversationTitle ? { conversationTitle } : {}),
       ...(sender ? { sender } : {}),
     };
   }

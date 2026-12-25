@@ -136,7 +136,7 @@ if (firebaseConfig) {
     if (!data.title && !data.body) return;
     self.registration.showNotification(data.title || "", {
       body: data.body,
-      icon: data.icon,
+      icon: data.senderAvatarUrl || data.icon,
       image: data.image,
       tag: data.tag,
       // renotify without a tag throws; together they re-alert an update that replaced its predecessor.

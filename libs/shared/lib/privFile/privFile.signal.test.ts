@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { dayjs } from "akanjs/base";
 import { AkanServer } from "akanjs/server";
 
@@ -156,6 +156,76 @@ describe("PrivFile Upload Failures", () => {
       expect(await privFileService.removeStaleUploads()).toBe(1);
       expect(await privFileService.privFileModel.loadPrivFile(stale.id)).toBeNull();
       expect((await privFileService.privFileModel.loadPrivFile(fresh.id))?.alias).toBe("fresh");
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("keeps the row of an object the storage failed to erase, and erases both once it can", async () => {
+    const { server, cleanup } = await makeTestServer();
+    try {
+      const privFileService = server.getService<srv.PrivFileService>("privFile");
+      const storage = privFileService.privStorageApi;
+      const body = new Response("proof").body as ReadableStream<Uint8Array>;
+      const privFile = await privFileService.addPrivFileFromStream(body, backup, "proof", "x");
+      const privatePath = privFile.privatePath ?? "";
+      const deletion = spyOn(storage, "deleteDataByPath").mockResolvedValueOnce(false);
+
+      await expect(privFileService.erasePrivFile(privFile.id)).rejects.toThrow("privFile.error.eraseFailed");
+      expect(await storage.getDataSize(privatePath)).toBe(5);
+      expect(await privFileService.privFileModel.loadPrivFile(privFile.id)).not.toBeNull();
+
+      await privFileService.erasePrivFile(privFile.id);
+      expect(await storage.getDataSize(privatePath)).toBeNull();
+      expect(await privFileService.privFileModel.loadPrivFile(privFile.id)).toBeNull();
+      await privFileService.erasePrivFile(privFile.id);
+      expect(deletion).toHaveBeenCalledTimes(2);
+      deletion.mockRestore();
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("erases a whole group for good, removed rows included, and leaves the others alone", async () => {
+    const { server, cleanup } = await makeTestServer();
+    try {
+      const privFileService = server.getService<srv.PrivFileService>("privFile");
+      const storage = privFileService.privStorageApi;
+      const { PrivFile } = privFileService.privFileModel;
+      const add = async (group: string) =>
+        await privFileService.addPrivFileFromStream(
+          new Response("proof").body as ReadableStream<Uint8Array>,
+          backup,
+          "proof",
+          group,
+        );
+      const [live, removed, stuck, other] = [await add("x"), await add("x"), await add("x"), await add("xy")];
+      const deletion = spyOn(storage, "deleteDataByPath").mockResolvedValueOnce(false);
+      await privFileService.removePrivFile(removed.id);
+      expect(await storage.getDataSize(removed.privatePath ?? "")).toBe(5);
+      deletion.mockRestore();
+      const uploading = await privFileService.privFileModel.createPrivFile({
+        alias: "uploading",
+        mimetype: "image/png",
+        encoding: "7bit",
+        privatePath: "private/proof/x/uploading.png",
+        status: "uploading",
+      });
+      const original = storage.deleteDataByPath.bind(storage);
+      const failing = spyOn(storage, "deleteDataByPath").mockImplementation(async (path) =>
+        path === stuck.privatePath ? false : await original(path),
+      );
+      expect(await privFileService.eraseGroup("proof", "x")).toBe(2);
+      failing.mockRestore();
+      const idsLeft = async () => (await PrivFile.find({}, null, { withRemoved: true })).map(({ id }) => id).sort();
+      expect(await idsLeft()).toEqual([stuck.id, other.id, uploading.id].sort());
+      expect(await storage.getDataSize(live.privatePath ?? "")).toBeNull();
+      expect(await storage.getDataSize(removed.privatePath ?? "")).toBeNull();
+
+      await privFileService.privFileModel.finishUpload(uploading.id, "private/proof/x/uploading.png");
+      expect(await privFileService.eraseGroup("proof", "x")).toBe(0);
+      expect(await idsLeft()).toEqual([other.id]);
+      expect(await storage.getDataSize(other.privatePath ?? "")).toBe(5);
     } finally {
       await cleanup();
     }

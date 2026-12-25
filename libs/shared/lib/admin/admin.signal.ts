@@ -110,11 +110,7 @@ export class AdminEndpoint extends endpoint(srv.admin.with(srv.user), ({ query, 
     .exec(async function (refreshToken, attemptId, account, req) {
       const token = refreshToken ?? readRefreshTokenCookie(req, "admin");
       if (!token) throw new Err("admin.error.noRefreshToken");
-      const readSelf = async (userId: string) => {
-        const user = await this.userService.getUser(userId).catch(() => null);
-        const signable = user ? await this.userService._assertSignable(user).catch(() => null) : null;
-        return signable ? await this.userService.makeSelf(signable) : null;
-      };
+      const readSelf = async (userId: string) => await this.userService.findSignableSelf(userId);
       try {
         const options = { graceMs: browserRefreshGraceMs, attemptId: attemptId ?? undefined };
         return makeAccessTokenResponse(await this.adminService.refreshAdminToken(token, account, readSelf, options), {

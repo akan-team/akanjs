@@ -41,6 +41,7 @@ export const dictionary = modelDictionary(["en", "ko"])
       "This storage backend cannot issue upload URLs",
       "이 저장소 백엔드는 업로드 URL을 발급할 수 없습니다.",
     ],
+    eraseFailed: ["The storage did not delete the object", "저장소에서 객체를 지우지 못했습니다."],
     uploadNotFound: ["The uploaded object was not found", "업로드된 객체를 찾을 수 없습니다."],
     downloadPresignUnsupported: [
       "This storage backend cannot issue download URLs",

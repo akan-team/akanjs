@@ -4,12 +4,16 @@ import { ConstantRegistry } from "akanjs/constant";
 import { useFetch } from "akanjs/webkit";
 import { useEffect } from "react";
 
+import { AccountSeat } from "./accountSeat";
+
 interface BridgeProps {
   mePromise?: Promise<{ id: string } | null | undefined>;
   selfPromise?: Promise<{ id: string } | null | undefined>;
+  meId?: string | null;
+  selfId?: string | null;
 }
 
-export const Bridge = ({ mePromise, selfPromise }: BridgeProps) => {
+export const Bridge = ({ mePromise, selfPromise, meId, selfId }: BridgeProps) => {
   const { fulfilled: meFullfilled, value: me } = useFetch(mePromise);
   const { fulfilled: selfFullfilled, value: self } = useFetch(selfPromise);
   useEffect(() => {
@@ -19,10 +23,19 @@ export const Bridge = ({ mePromise, selfPromise }: BridgeProps) => {
     st.set({
       ...(me ? { me: new cnst.Admin().set(me as cnst.Admin) } : {}),
       ...(self ? { self: new User().set(self as cnst.User) } : {}),
-      //? Signed out in another tab: this page is rendered again for nobody, and its store still holds the account.
+      //? The server says this session holds no account any more, so the store must not go on showing it.
       ...(me === null && st.get().me.id ? { me: new cnst.Admin() } : {}),
       ...(self === null && st.get().self.id ? { self: new User() } : {}),
     });
   }, [meFullfilled, selfFullfilled, me, self]);
+  useEffect(() => {
+    if (selfId && AccountSeat.isAnother(selfId)) {
+      window.location.reload();
+      return;
+    }
+    const User = ConstantRegistry.getDatabase("user").full as typeof cnst.User;
+    if (meId === null && st.get().me.id) st.set({ me: new cnst.Admin() });
+    if (selfId === null && st.get().self.id) st.set({ self: new User() });
+  }, [meId, selfId]);
   return null;
 };

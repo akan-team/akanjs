@@ -8,7 +8,8 @@ import { createPortal } from "react-dom";
 
 import { $isCalloutNode, type CalloutVariant } from "../nodes/calloutNode.util";
 import { updateNodeByKey } from "../nodes/shared.util";
-import { editorOverlayLayer, useSelectionAnchor } from "../selectionAnchor";
+import { editorOverlayLayer } from "../overlayLayer";
+import { useSelectionAnchor } from "../selectionAnchor";
 import type { CalloutPickerState } from "./calloutPlugin.type";
 
 const variantSwatches = [

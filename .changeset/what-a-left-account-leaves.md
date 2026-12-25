@@ -13,5 +13,5 @@ codes are settings.
 - `signup.codeLimits` changes how often a code may be missed and sent, with today's numbers as the default.
   `dailyCallerMisses` is new and off: it stops one address that tries a few codes on each of many accounts.
 
-API-compatible: `SignCode.configure`, `SignCode.limits` and `SignChallenge.configureLeaveRecord` are new, and the code
+API-compatible: `SignCode.setLimits`, `SignCode.limits` and `SignChallenge.configureLeaveRecord` are new, and the code
 checks of `SignCode` and the sign service take the caller's address as an optional last argument.

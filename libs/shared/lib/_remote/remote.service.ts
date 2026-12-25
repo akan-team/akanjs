@@ -47,11 +47,24 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
   //? A remote that names no lifetime is asked again within the hour, as an akan server's own tokens last.
   readonly defaultAccessSeconds = 3600;
   readonly renewAheadSeconds = 60;
+  readonly resourceAskMs = 3000;
+  readonly resourceKeptMinutes = { named: 10, unnamed: 1 };
   readonly #renewals = new Map<string, Promise<string | null>>();
+  readonly #resources = new Map<string, { resource: string | null; keptUntil: number }>();
 
   sources(account: SerAccount | null, remotes: readonly RemoteRef[]): RemoteSource[] {
     const subjectId = this.subjectOf(account);
     return remotes.map((remote) => this.source(subjectId, remote));
+  }
+
+  /** The MCP address a server names as its own (RFC 9728), or `null` when it names none or cannot be reached. */
+  async resourceOf(input: string): Promise<string | null> {
+    const kept = this.#resources.get(input);
+    if (kept && kept.keptUntil > Date.now()) return kept.resource;
+    const resource = await this.askResource(input);
+    const minutes = resource ? this.resourceKeptMinutes.named : this.resourceKeptMinutes.unnamed;
+    this.#resources.set(input, { resource, keptUntil: Date.now() + minutes * 60_000 });
+    return resource;
   }
 
   /** The address to send the browser to, or `""` when the remote asked for no sign-in and is connected already. */
@@ -200,6 +213,21 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
       return url;
     } catch (error) {
       throw RemoteService.refusal(error);
+    }
+  }
+
+  private async askResource(input: string): Promise<string | null> {
+    try {
+      const url = new URL(this.endpointOf(input));
+      const { status, text } = await this.remoteOption.fetcher.send(
+        `${url.origin}/.well-known/oauth-protected-resource${url.pathname}`,
+        { signal: AbortSignal.timeout(this.resourceAskMs), maxBytes: 64 * 1024 },
+      );
+      const { resource } = status === 200 ? (JSON.parse(text) as { resource?: unknown }) : {};
+      return typeof resource === "string" ? (URL.parse(resource)?.href ?? null) : null;
+    } catch {
+      //? A refused address, a timeout and a body that is no JSON all mean the same: no server to list.
+      return null;
     }
   }
 
