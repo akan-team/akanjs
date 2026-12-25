@@ -1,0 +1,54 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+const fixture = path.join(import.meta.dir, "child.fixture.ts");
+let out = "";
+beforeEach(async () => {
+  out = await mkdtemp(path.join(os.tmpdir(), "akan-child-coverage-"));
+});
+afterEach(async () => await rm(out, { recursive: true, force: true }));
+
+const start = (...command: string[]) =>
+  Bun.spawn(command, {
+    env: {
+      ...process.env,
+      AKAN_CHILD_COVERAGE: out,
+      BUN_OPTIONS: `--preload=${path.join(import.meta.dir, "childCoverage.preload.ts")}`,
+    },
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+
+const missedLines = async () => {
+  const reports = await Promise.all(
+    (await readdir(out)).map(async (name) => (await Bun.file(path.join(out, name)).json()) as Record<string, string>),
+  );
+  return reports.map((report) => report["infra/test/coverage/child.fixture.ts"]);
+};
+
+describe("the coverage of a child process", () => {
+  test("is one file for the lines each did not run, however many ran the same", async () => {
+    const children = [start("bun", fixture), start("bun", fixture)];
+    expect(await Promise.all(children.map(async (child) => await child.exited))).toEqual([0, 0]);
+    expect(await missedLines()).toEqual(["4-5,9-10"]);
+  });
+
+  test.skipIf(process.platform === "win32")("is written before a SIGTERM ends it, which still does", async () => {
+    const child = start("bun", fixture, "waits");
+    await child.stdout.getReader().read();
+    child.kill();
+    await child.exited;
+    expect(child.signalCode).toBe("SIGTERM");
+    expect(await missedLines()).toEqual(["9-10"]);
+  });
+
+  test.skipIf(process.platform === "win32")("leaves a child that handles SIGTERM to end as it does", async () => {
+    const child = start("bun", fixture, "handles");
+    await child.stdout.getReader().read();
+    child.kill();
+    expect(await child.exited).toBe(7);
+    expect(await missedLines()).toEqual(["11"]);
+  });
+});
