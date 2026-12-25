@@ -2273,13 +2273,15 @@ export class StoryModel extends into(
                   en: (
                     <span>
                       <strong>Named sorts are indexed for you.</strong> Each order in the filter's <code>sort</code>{" "}
-                      already has an index, so declare one only for a lookup you run often.
+                      already has an index, and one that mixes directions gets it in those directions. Declare your own
+                      only for a lookup you run often, in the directions of its sort.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>이름 붙인 정렬에는 인덱스가 저절로 생깁니다.</strong> filter의 <code>sort</code>에 있는
-                      정렬마다 인덱스가 이미 있으므로, 자주 하는 조회에만 직접 선언합니다.
+                      정렬마다 인덱스가 이미 있고, 방향이 섞인 정렬은 그 방향대로 만들어집니다. 직접 선언하는 인덱스는
+                      자주 하는 조회에만, 그 정렬의 방향대로 적습니다.
                     </span>
                   ),
                 })}

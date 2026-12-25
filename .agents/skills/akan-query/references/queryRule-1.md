@@ -94,6 +94,8 @@ this is the full contract behind them.
   `this.<Model>.latestPer(query, { by: "room", at: "createdAt" })` is the newest document of each value, one row read
   per value when an index holds `by` and then `at` after the fields the query pins. Pass a filter's own query:
   `this.queryInOrg(orgId)`.
+- **A declared sort that mixes directions has an index in them.** One of your own serves it only where it is written in
+  the same ones: `schema.index({ removedAt: 1, org: 1, pinned: -1, order: 1 })`.
 - **A filter for one element of a list field needs an index that names the list.** `schema.index({ removedAt: 1,
   members: 1, createdAt: -1 })` serves `{ members: userId }`, `q.has`, `q.oneOf` and a `q.any` over such lists on both
   databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or
