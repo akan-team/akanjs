@@ -3,7 +3,8 @@ import { pageStorage } from "../common/pageStorage";
 import { DraftStore } from "./draftStore";
 import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
-import type { DraftMeta, StateDerivedMeta } from "./stateBuilder";
+import type { DraftMeta, PersistSessionMeta, StateDerivedMeta } from "./stateBuilder";
+import { tabKeyOf } from "./tabKey";
 
 type StoreStateRecord = Record<string, unknown>;
 
@@ -38,13 +39,8 @@ export class StorePersistence {
       const meta = this.meta.persistSession[key];
       const storage = this.#getStorage(meta.kind);
       if (!storage) continue;
-      if (meta.kind === "persist") {
-        this.#followTabs();
-        const tail = `.${meta.storageKey.split(".persist.").pop()}`;
-        if (Object.keys(storage).some((kept) => kept !== meta.storageKey && kept.endsWith(tail))) void this.#carry();
-      }
       try {
-        const raw = storage.getItem(meta.storageKey);
+        const raw = meta.kind === "persist" ? this.#readShared(storage, meta) : storage.getItem(meta.storageKey);
         if (raw === null) continue;
         state[key] = meta.parse(JSON.parse(raw));
       } catch (error) {
@@ -54,7 +50,16 @@ export class StorePersistence {
     }
   }
 
-  //? Loaded for the keys a release before 4.0.1 left, which are gone after it.
+  #readShared(storage: Storage, { storageKey }: PersistSessionMeta) {
+    this.#followTabs();
+    const shared = storage.getItem(storageKey);
+    const own = storage.getItem(tabKeyOf(storageKey));
+    const tail = storageKey.slice(storageKey.indexOf(".persist.") + ".persist".length);
+    if (own !== null || (shared === null && Object.keys(storage).some((key) => key.endsWith(tail)))) void this.#carry();
+    return own ?? shared;
+  }
+
+  //? Loaded for a key a release before 4.0.1 left, until this tab has a value all tabs share.
   async #carry() {
     const { carryTabKeys } = await import("./persistedTabs");
     for (const storageKey of carryTabKeys(this.meta)) await this.#adopt(storageKey);
@@ -67,16 +72,17 @@ export class StorePersistence {
     const hear = (event: StorageEvent | PageTransitionEvent) => {
       //? A page in the back/forward cache is sent no storage event while it is away.
       if ("persisted" in event) return event.persisted && this.#adopt(null);
-      if (event.storageArea === this.#getStorage("persist")) void this.#adopt(event.key);
+      //? The first value of a key may be one another tab carried over, which changes nothing here.
+      if (event.storageArea === this.#getStorage("persist")) void this.#adopt(event.key, event.oldValue !== null);
     };
     window.addEventListener("storage", hear);
     window.addEventListener("pageshow", hear);
   }
 
   //? Loaded when another tab first writes: most pages close without one.
-  async #adopt(storageKey: string | null) {
+  async #adopt(storageKey: string | null, isChanged = false) {
     const { keptPatchOf } = await import("./persistedTabs");
-    const patch = keptPatchOf(this.meta, this.readState(), storageKey);
+    const patch = keptPatchOf(this.meta, this.readState(), storageKey, isChanged);
     if (!patch) return;
     this.#isFollowing = true;
     this.setState(patch);
@@ -94,10 +100,22 @@ export class StorePersistence {
       const storage = this.#getStorage(meta.kind);
       if (!storage) continue;
       try {
-        storage.setItem(meta.storageKey, JSON.stringify(meta.serialize(next[key])));
+        this.#write(storage, meta, JSON.stringify(meta.serialize(next[key])));
       } catch (error) {
         Logger.warn(`Failed to persist ${meta.kind} state ${key}: ${String(error)}`);
       }
+    }
+  }
+
+  #write(storage: Storage, { kind, storageKey }: PersistSessionMeta, raw: string) {
+    const tabKey = kind === "persist" ? tabKeyOf(storageKey) : null;
+    try {
+      storage.setItem(storageKey, raw);
+      if (tabKey) storage.removeItem(tabKey);
+    } catch (error) {
+      //? Full storage takes no new key, but a value in the place this tab already has.
+      if (!tabKey || storage.getItem(tabKey) === null) throw error;
+      storage.setItem(tabKey, raw);
     }
   }
 
