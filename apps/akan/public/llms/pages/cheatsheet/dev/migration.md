@@ -69,7 +69,7 @@ What it does
 
 - rollback <id> — Undoes the apply from its change log.
 
-- check — Counts, per model, the stored rows with no value in a field this release requires, removed rows too. Run the new release's `check` before the deploy. It reads every table once.
+- check — Counts, per model, stored rows without a field this release requires. Run the new release's `check` before the deploy.
 
 - indexes — Lists the indexes an earlier release built that this one no longer declares. A boot keeps them for the instances still running that release, and a unique one keeps refusing duplicates.
 

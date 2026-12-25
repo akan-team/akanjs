@@ -83,8 +83,8 @@ export default page()
       {
         action: "check",
         desc: l.trans({
-          en: "Counts, per model, the stored rows with no value in a field this release requires, removed rows too. Run the new release's `check` before the deploy. It reads every table once.",
-          ko: "이번 릴리스가 필수로 읽는 필드에 값이 없는 저장된 행을 모델별로 셉니다. 삭제된 행도 셉니다. 배포하기 전에 새 릴리스의 `check`를 실행합니다. 테이블마다 한 번씩 전부 읽습니다.",
+          en: "Counts, per model, stored rows without a field this release requires. Run the new release's `check` before the deploy.",
+          ko: "이번 릴리스가 필수로 읽는 필드에 값이 없는 저장된 행을 모델별로 셉니다. 배포하기 전에 새 릴리스의 `check`를 실행합니다.",
         }),
       },
       {
