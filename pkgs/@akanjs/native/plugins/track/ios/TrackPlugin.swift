@@ -10,6 +10,7 @@ final class TrackPlugin: TrackPluginSpec {
     init(context: AkanNativePluginContext) {
         self.context = context
         events = TrackEvents(context)
+        if context.hasWindow { TrackRecorder.shared.handOver() } // what failed after the last stop()
     }
 
     func start(_ args: TrackOptions, _ reply: AkanNativeReply<Void>) {

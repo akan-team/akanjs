@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.location.Criteria
+import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
@@ -18,7 +20,7 @@ import org.json.JSONObject
 
 /**
  * The places the app watches, as proximity alerts of the system: no Google library, and an alert for each. They are gone
- * after a restart of the phone, so every start of the process sets them anew. Main thread.
+ * after a restart of the phone or an update of the app, and are set anew then. Main thread.
  */
 object PlaceCenter {
     private const val KIND = "place"
@@ -30,7 +32,12 @@ object PlaceCenter {
 
     fun launched(context: Context) {
         app = context
-        Handler(Looper.getMainLooper()).post { if (PlacePermission.isAlways(app)) watched().forEach { watch(it.place) } }
+        Handler(Looper.getMainLooper()).post {
+            if (!PlacePermission.isAlways(app)) return@post
+            val lost = watched().filter { !isSet(it.place.id) }
+            for (one in lost) watch(one.place)
+            if (lost.any { it.inside }) lookAround()
+        }
     }
 
     private val store get() = app.getSharedPreferences("akan-native.places", Context.MODE_PRIVATE)
@@ -49,36 +56,57 @@ object PlaceCenter {
         val old = watched().associateBy { it.place.id }
         for (gone in old.keys - places.map { it.id }.toSet()) {
             store.edit().remove(gone).apply()
-            app.getSystemService(LocationManager::class.java)?.removeProximityAlert(alert(gone))
+            manager?.removeProximityAlert(alert(gone))
         }
         for (place in places) {
             val same = old[place.id]?.place == place
+            // A new alert does not know that the phone is inside, and would not tell that it leaves.
+            if (same && isSet(place.id)) continue
             if (!same) save(place, inside = false)
             watch(place)
         }
     }
 
+    private val manager get() = app.getSystemService(LocationManager::class.java)
+
+    private fun isSet(id: String) = PendingIntent.getBroadcast(app, 0, intent(id), flags or PendingIntent.FLAG_NO_CREATE) != null
+
+    /** Tells of the places the phone left while no alert was set: it was off. */
+    @SuppressLint("MissingPermission") // the caller looked
+    private fun lookAround() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val provider = manager?.getBestProvider(Criteria(), true) ?: return
+        manager?.getCurrentLocation(provider, null, app.mainExecutor) { here ->
+            if (here == null) return@getCurrentLocation
+            for (one in watched()) {
+                val center = Location(provider).apply { latitude = one.place.latitude; longitude = one.place.longitude }
+                if (here.distanceTo(center) > one.place.radius + here.accuracy) crossed(one.place.id, entered = false)
+            }
+        }
+    }
+
     @SuppressLint("MissingPermission") // the callers looked
     private fun watch(place: PlacesPlace) {
+        val alert = alert(place.id)
         try {
-            // Takes the place of the alert with the same intent.
-            app.getSystemService(LocationManager::class.java)?.addProximityAlert(place.latitude, place.longitude, place.radius.toFloat(), -1, alert(place.id))
+            manager?.removeProximityAlert(alert) // a second circle does not take the place of the first
+            manager?.addProximityAlert(place.latitude, place.longitude, place.radius.toFloat(), -1, alert)
         } catch (e: SecurityException) { // taken back in the settings
+            alert.cancel()
             Log.w("AkanNative", "places: ${place.id} is not watched", e)
         }
     }
 
-    private fun alert(id: String): PendingIntent {
-        val intent = Intent(app, PlaceReceiver::class.java).setData(Uri.fromParts(KIND, id, null))
-        // The system writes into it which way it went.
-        val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        return PendingIntent.getBroadcast(app, 0, intent, flags or PendingIntent.FLAG_UPDATE_CURRENT)
-    }
+    private fun intent(id: String) = Intent(app, PlaceReceiver::class.java).setData(Uri.fromParts(KIND, id, null))
+
+    /** The system writes into it which way it went. */
+    private val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+
+    private fun alert(id: String) = PendingIntent.getBroadcast(app, 0, intent(id), flags or PendingIntent.FLAG_UPDATE_CURRENT)
 
     internal fun crossed(id: String, entered: Boolean) {
         val watched = watched().find { it.place.id == id } ?: return
-        // An alert set anew tells again that the phone is there.
-        if (watched.inside == entered) return
+        if (watched.inside == entered) return // an alert set anew tells again that the phone is there
         save(watched.place, entered)
         tell(PlacesPlaceEvent(id, if (entered) PlacesPlaceEventKind.ENTER else PlacesPlaceEventKind.LEAVE, System.currentTimeMillis().toDouble(), null))
     }
