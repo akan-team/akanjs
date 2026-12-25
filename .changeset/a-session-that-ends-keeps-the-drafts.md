@@ -8,5 +8,5 @@ draft as soon as nobody was signed in, which is just when a save is refused. The
 whichever session they come back with, at most the seven days they always had. Another person signing in clears them,
 and so does signing out.
 
-API-compatible: `resetAuth({ sessionEnded: true })` drops a session without clearing the drafts; `resetAuth()` and
-`setAuth` with no token count as signing out.
+API-compatible: `resetAuth({ sessionEnded: true })` drops a session without clearing the drafts; `resetAuth()`,
+`setAuth` with no token and `setServerOrigin(origin, { jwt: null })` count as signing out.

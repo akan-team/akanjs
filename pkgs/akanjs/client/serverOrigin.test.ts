@@ -8,7 +8,7 @@ import { followTabAccount, getStoredAuthToken, setAuth } from "./cookie";
 import { resolveServerUrl } from "./resolveServerUrl";
 import { serverKeyOf } from "./serverKey";
 import { setServerOrigin } from "./serverOrigin";
-import { storedAuthTokenKeyOf } from "./storageKeys";
+import { signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
 
 const hub = "https://hub.example";
 const acme = "https://acme.hub.example";
@@ -147,7 +147,9 @@ describe("setServerOrigin", () => {
     expect(sent.map(({ authorization }) => authorization)).toEqual([`Bearer ${tokenOf(acme)}`]);
 
     events.length = 0;
+    expect(window.localStorage.getItem(signedOutKeyOf("portal"))).toBeNull();
     await setServerOrigin(null, { jwt: null });
+    expect(window.localStorage.getItem(signedOutKeyOf("portal"))).toBe("1");
     expect(client.instance.jwt).toBeNull();
     expect(window.localStorage.getItem(homeTokenKey)).toBeNull();
     expect(window.localStorage.getItem(`${homeTokenKey}@${acme}`)).toBe(tokenOf(acme));

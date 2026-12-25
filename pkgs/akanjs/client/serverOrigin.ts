@@ -2,7 +2,7 @@ import { getEnv, getMountPath, getServerOrigin } from "akanjs/base";
 import { isOwnAuthToken } from "akanjs/common";
 import { ServerOrigin } from "../base/serverOrigin";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
-import { announceAuth, dropToken, getStoredAuthToken, holdToken, tellTabs } from "./cookie";
+import { announceAuth, dropToken, getStoredAuthToken, holdToken, noteSignOut, tellTabs } from "./cookie";
 import { router } from "./router";
 import { serverOriginRefused, switchedOf } from "./serverKey";
 import { serverMoveOptions } from "./serverMove";
@@ -46,7 +46,10 @@ const switchTo = async (origin: string | null, { jwt, href, persist = false }: S
       if (jwt === undefined) fetch.setJwt(stored && isOwnAuthToken(stored) ? stored : null);
     }
     if (jwt) kept = holdToken({ jwt });
-    else if (jwt === null) kept = dropToken();
+    else if (jwt === null) {
+      noteSignOut();
+      kept = dropToken();
+    }
     ServerOrigin.store(env.appName, persist ? target : null);
   };
   const tell = () => {

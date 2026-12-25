@@ -327,7 +327,8 @@ export const resetAuth = ({ sessionEnded = false }: ResetAuthOption = {}) => {
   void tellTabs(dropAuth());
 };
 
-const noteSignOut = () => {
+/** Has the form drafts of whoever was signed in cleared, for a step that signs out without `resetAuth`. */
+export const noteSignOut = () => {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(signedOutKeyOf(getEnv().appName), "1");
