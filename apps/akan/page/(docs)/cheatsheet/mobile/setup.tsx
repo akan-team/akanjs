@@ -536,8 +536,12 @@ export default page()
         ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 씁니다.",
       }),
       l.trans({
-        en: 'An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close the dialog. `send` works.',
-        ko: '`desktop.recovery: "reload"`인 앱은 대화상자를 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 됩니다.',
+        en: "The PDF of `toPdf` stays on the disk until the app starts again. `releaseFile(file)` from `akanjs/client/native` deletes it at once.",
+        ko: "`toPdf`의 PDF는 앱을 다시 켤 때까지 디스크에 남습니다. `akanjs/client/native`의 `releaseFile(file)`이 바로 지웁니다.",
+      }),
+      l.trans({
+        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` works in both.',
+        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 두 경우 모두 됩니다.',
       }),
     ];
 
