@@ -14,7 +14,7 @@ A server in trouble gets out of it by itself in more cases, and its logs keep wh
   workers to be replaced earlier than before.
 - `akan logs` shows every record again when the log holds Korean, Japanese, Chinese or emoji. Records went missing, and
   `akan logs --follow false` could wait for ever.
-- The log files take 1.4 million lines a second instead of 16,000. A folder that could not be made, or was removed, is
+- The log files take about a million lines a second instead of 16,000. A folder that could not be made, or was removed, is
   made again for the next lines, where nothing was written until a restart. Lines that are lost are counted in one
   warning a minute.
 - A replica whose gateway is too busy to take its log records drops the oldest and says how many. It kept them all in
