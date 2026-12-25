@@ -21,6 +21,7 @@ import org.json.JSONObject
 class AkanNativeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AkanNativeEnds.start(applicationContext)
         AkanNativeApp.context = applicationContext
         Thread { AkanNativeApp.cleanSessionFiles(applicationContext) }.start()
     }
@@ -56,7 +57,9 @@ object AkanNativeApp {
             bundleSelections++
         }
         if (!AkanNativeFeatures.UPDATES) return null
-        return AkanNativeUpdates.active?.let { AkanNativeUpdates.bundleDirectory(it.bundle) }
+        val active = AkanNativeUpdates.active
+        AkanNativeEnds.running(active?.bundle)
+        return active?.let { AkanNativeUpdates.bundleDirectory(it.bundle) }
     }
 
     // ---------------------------------------------------------------- FileRefs (PL-7)

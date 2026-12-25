@@ -22,6 +22,7 @@ mod launch_urls;
 mod navigation;
 mod overlay;
 mod page_menu;
+mod panic_file;
 mod placement;
 mod routes;
 #[cfg(test)]
@@ -859,6 +860,8 @@ struct Config {
   data_dir: Option<PathBuf>,
   /// Window icon (Windows, Linux): [u32 width LE][u32 height LE][RGBA], written by the CLI.
   icon: Option<PathBuf>,
+  /// Where a panic of this run is noted (panic_file.rs); release builds.
+  panic_file: Option<PathBuf>,
   /// app.id (Linux: the window's program name, so the dock matches it to <app id>.desktop).
   app_id: String,
   /// security.shell.externalSchemes (L0): schemes links may also hand to the OS (navigation.rs).
@@ -934,6 +937,7 @@ fn parse_config(s: &str) -> Result<Config, String> {
     },
     data_dir: get_s("dataDir").map(PathBuf::from),
     icon: get_s("icon").map(PathBuf::from),
+    panic_file: get_s("panicFile").map(PathBuf::from),
     app_id: get_s("appId").unwrap_or_default(),
     external_schemes: match j.get("externalSchemes") {
       Some(json::V::Arr(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
@@ -2201,6 +2205,9 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
   navigation::set_extra_schemes(cfg.external_schemes.clone());
   navigation::set_acl(cfg.acl.take());
   UNATTENDED.store(cfg.recovery_reload, Ordering::Release);
+  if let Some(file) = &cfg.panic_file {
+    panic_file::install(file.clone());
+  }
   #[cfg(target_os = "windows")]
   SCREEN_CAPTURE_AUTO.store(cfg.screen_capture_auto, Ordering::Release);
   // Linux: GTK names the window after the program (X11 WM_CLASS, Wayland app_id), and a dock shows the <name>.desktop

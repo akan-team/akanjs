@@ -1,0 +1,131 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createEnds, type EndsOptions, readCrashReport } from "../src/ends.ts";
+
+const root = mkdtempSync(join(tmpdir(), "akan-native-ends-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const app = { id: "com.example.shop", version: "1.4.0", build: "57" };
+//? No process has a PID past the systems' limits (99999, 4194304).
+const GONE = 99_999_999;
+
+let count = 0;
+function machine(platform: NodeJS.Platform) {
+  const home = join(root, String(++count));
+  const reports = join(home, "reports");
+  mkdirSync(reports, { recursive: true });
+  const start = (options: Partial<EndsOptions> = {}) =>
+    createEnds({ dir: join(home, "ends"), app, platform, reports, reportWaitMs: 0, boot: 1_000, ...options });
+  const files = () => readdirSync(join(home, "ends")).sort();
+  return { start, files, reports, dir: join(home, "ends") };
+}
+const told = async (ends: { read(): ReturnType<ReturnType<typeof createEnds>["read"]> }) =>
+  (await ends.read()).map(({ kind, name, stack, version, count }) => [kind, name, stack, version, count]);
+
+const report = (pid: number, over: object = {}, head: object = {}) =>
+  `${JSON.stringify({ app_name: "Shop", bug_type: "309", bundleID: app.id, os_version: "macOS 26.5", ...head })}\n${JSON.stringify(
+    {
+      pid,
+      exception: { type: "EXC_BAD_ACCESS", signal: "SIGSEGV", subtype: "KERN_INVALID_ADDRESS at 0x0" },
+      termination: { namespace: "SIGNAL", code: 11, indicator: "Segmentation fault: 11" },
+      faultingThread: 1,
+      threads: [
+        { frames: [{ imageIndex: 0, imageOffset: 1 }] },
+        {
+          triggered: true,
+          frames: [
+            { imageIndex: 0, imageOffset: 165_304 },
+            { imageIndex: 1, imageOffset: 16, symbol: "objc_msgSend", symbolLocation: 16 },
+          ],
+        },
+      ],
+      usedImages: [
+        { name: "libakan_native_desktop.dylib", uuid: "70b89f27-1634-3580-a695-57cdb41d7743", base: 4_300_000_000 },
+        { name: "libobjc.A.dylib", uuid: "11a62f2e-8212-30f3-84c1-e8497440acf8", base: 6_000_000_000 },
+      ],
+      userID: 501,
+      crashReporterKey: "F0E1",
+      ...over,
+    },
+  )}`;
+const crashed =
+  "(Namespace SIGNAL, Code 11)\nat libakan_native_desktop.dylib + 0x285b8 (70b89f27-1634-3580-a695-57cdb41d7743)\nat objc_msgSend libobjc.A.dylib + 0x10 (11a62f2e-8212-30f3-84c1-e8497440acf8)";
+
+describe("ends of a desktop app's runs", () => {
+  test("a run that quit is not told of, one that ended without quitting is, once", async () => {
+    const { start, files } = machine("win32");
+    start({ pid: GONE }).quit();
+    const after = start();
+    expect(await told(after)).toEqual([]);
+    after.quit();
+    expect(files()).toEqual([]);
+
+    start({ pid: GONE });
+    const next = start({ app: { ...app, version: "1.5.0" } });
+    const ends = await next.read();
+    expect(ends.map(({ kind, name, version, build }) => [kind, name, version, build])).toEqual([
+      ["unclean", "EndedWithoutQuitting", "1.4.0", "57"],
+    ]);
+    //? A second window's page asks too.
+    expect(await next.read()).toEqual([]);
+    next.sent(ends.map(({ at }) => at));
+    next.quit();
+    expect(await told(start())).toEqual([]);
+  });
+
+  test("an app that keeps ending before a page could send it says so once, with how often", async () => {
+    const { start } = machine("linux");
+    for (let i = 0; i < 4; i++) await start({ pid: GONE }).read();
+    expect(await told(start())).toEqual([["unclean", "EndedWithoutQuitting", "", "1.4.0", 4]]);
+  });
+
+  test("a run still going, and one the system ended by starting anew, are not told of", async () => {
+    const { start, files } = machine("linux");
+    start({ pid: GONE, boot: 5_000 });
+    start({ pid: process.ppid });
+    expect(await told(start())).toEqual([]);
+    expect(files()).toEqual([`run-${process.pid}.json`, `run-${process.ppid}.json`].sort());
+  });
+
+  test("a panic of the shell is told of by its place", async () => {
+    const { start, dir } = machine("linux");
+    start({ pid: process.pid + 1 }).quit();
+    writeFileSync(join(dir, "run-7.json"), "{");
+    start({ pid: GONE });
+    writeFileSync(join(dir, `run-${GONE}.panic`), "tao-0.37.1/src/window.rs:12:5");
+    expect(await told(start())).toEqual([["crash", "Panic", "at tao-0.37.1/src/window.rs:12:5", "1.4.0", 1]]);
+    expect(readdirSync(dir).sort()).toEqual(["ends.json", `run-${process.pid}.json`]);
+  });
+
+  test("macOS: the system's crash report says why, also one written after the app was started again", async () => {
+    const { start, reports } = machine("darwin");
+    start({ pid: GONE });
+    writeFileSync(join(reports, "Other-2026.ips"), report(GONE, {}, { bundleID: "com.example.other" }));
+    writeFileSync(join(reports, "Broken-2026.ips"), "{");
+    const next = start({ reportWaitMs: 400 });
+    setTimeout(() => writeFileSync(join(reports, "Shop-2026.ips"), report(GONE)), 100);
+    expect(await told(next)).toEqual([["crash", "EXC_BAD_ACCESS (SIGSEGV)", crashed, "1.4.0", 1]]);
+  });
+
+  test("macOS: an app somebody forced to quit left no report and is not told of", async () => {
+    const { start, files } = machine("darwin");
+    start({ pid: GONE });
+    expect(await told(start())).toEqual([]);
+    expect(files()).toEqual([`run-${process.pid}.json`]);
+  });
+
+  test("a page process that ended is told of in the same run", async () => {
+    const { start } = machine("darwin");
+    const ends = start();
+    ends.pageEnded("oom");
+    expect(await told(ends)).toEqual([["page", "PageProcessEnded", "(oom)", "1.4.0", 1]]);
+  });
+});
+
+test("a crash report of another process, a hang and a report of a run that went on are not this end", () => {
+  expect(readCrashReport(report(7), app.id, 7)).toEqual({ name: "EXC_BAD_ACCESS (SIGSEGV)", stack: crashed });
+  expect(readCrashReport(report(7), app.id, 8)).toBeNull();
+  expect(readCrashReport(report(7, {}, { bug_type: "298" }), app.id, 7)).toBeNull();
+  expect(readCrashReport(report(7, { isNonFatal: 1 }), app.id, 7)).toBeNull();
+});

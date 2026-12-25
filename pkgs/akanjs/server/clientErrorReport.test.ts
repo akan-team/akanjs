@@ -400,13 +400,18 @@ describe("ClientErrorReport from a native shell's page", () => {
       expect(await answerOf(fromShell(sent))).toEqual(emptyShellAnswer);
       await answerOf(fromShell({ ...sent, message: "a shell it cannot be", shell: "playstation" }));
       await answerOf(post({ ...sent, message: "a browser page that claims a shell" }));
+      await answerOf(fromShell({ ...sent, kind: "crash", name: "SIGSEGV", message: "The app's native code crashed" }));
       await ErrorReporting.flush();
 
       expect(reported.map(([error, context]) => [(error as BrowserError).data.shell, context])).toEqual([
         ["android", { source: "client", traceId, endpoint: null, routeId: null, accountId: null, digest: null }],
         [null, expect.objectContaining({ traceId })],
         [null, expect.objectContaining({ traceId })],
+        ["android", expect.objectContaining({ traceId })],
       ]);
+      expect(String(emitted.mock.calls[3]?.[0].message)).toBe(
+        "Native android app error (crash) on an unknown route: SIGSEGV: The app's native code crashed",
+      );
       expect(String(emitted.mock.calls[0]?.[0].message)).toBe(
         "Native android page error (rejection) on an unknown route: AkanNativeError: price was undefined",
       );

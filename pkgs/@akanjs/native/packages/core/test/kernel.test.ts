@@ -4,6 +4,17 @@ import { stale } from "../../../scripts/contract.ts";
 import { aclCheck, loadAcl } from "../src/acl.ts";
 import { ID_BUNDLE, ID_DOCUMENT, ID_FILE_REF, ID_NAME } from "../src/contract.ts";
 import {
+  END_STACK_LIMIT,
+  ENDS_KEPT,
+  ENDS_KEPT_FOR_MS,
+  ENDS_REPEAT_MS,
+  endsSent,
+  endStack,
+  endsToSend,
+  type KeptEnd,
+  noteEnd,
+} from "../src/endRules.ts";
+import {
   admitDocument,
   appManifestUrl,
   assetMime,
@@ -335,6 +346,34 @@ describe("update names", () => {
     for (let i = 0; i < 200; i++) {
       const der = createPublicKey(generateKeyPairSync("ed25519").privateKey).export({ type: "spki", format: "der" });
       expect(isUpdatePublicKey(der.subarray(der.length - 32).toString("base64"))).toBe(true);
+    }
+  });
+});
+
+// What a shell keeps of runs that ended badly (endRules.ts, AkanNativeEndRules).
+const ends = await load("ends");
+type EndStep = ["note", number, string, string] | ["sent", number, number[]] | ["send", number, string[]];
+
+describe("ends of runs", () => {
+  test("limits", () => {
+    expect({ kept: ENDS_KEPT, keptForMs: ENDS_KEPT_FOR_MS, repeatMs: ENDS_REPEAT_MS, stack: END_STACK_LIMIT }).toEqual(
+      ends.limits,
+    );
+  });
+  test.each(ends.stacks as [string, number, number][])(
+    "a stack of %j, %d times, is kept to %d",
+    (line, times, kept) => {
+      expect(endStack(Array(times).fill(line).join("\n")).length).toBe(kept);
+    },
+  );
+  test.each(ends.cases as [string, EndStep[]][])("%s", (_, steps) => {
+    let kept: KeptEnd[] = [];
+    for (const step of steps) {
+      if (step[0] === "note") {
+        const [, at, name, version] = step;
+        kept = noteEnd(kept, { kind: "crash", name, stack: `at ${name}`, version, build: "1", bundle: null, at });
+      } else if (step[0] === "sent") kept = endsSent(kept, step[2], step[1]);
+      else expect(endsToSend(kept, step[1]).map((e) => `${e.name} ${e.version} x${e.count} @${e.at}`)).toEqual(step[2]);
     }
   });
 });

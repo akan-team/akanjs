@@ -275,8 +275,14 @@ final class AkanNativeBridge: NSObject {
         ]
     }
 
-    /// Shell built-ins the page runtime calls. Dev builds only: the self-test's bridge checks.
+    /// Shell built-ins the page runtime calls: what an earlier run ended with (packages/core/src/ends.ts), and in dev
+    /// builds the self-test's bridge checks.
     private func host(_ call: AkanNativeCall, _ args: [String: Any]) {
+        if call.method == "ends" { return AkanNativeEnds.shared.read { call.resolve(["ends": $0]) } }
+        if call.method == "endsSent" {
+            AkanNativeEnds.shared.sent((args["at"] as? [NSNumber] ?? []).map(\.int64Value))
+            return call.resolve()
+        }
         guard dev else { return call.reject(.notFound, "unknown host method \(call.method)") }
         // Compiled into dev builds only (-D AKAN_NATIVE_DEV): release builds have no self-test methods.
         #if AKAN_NATIVE_DEV

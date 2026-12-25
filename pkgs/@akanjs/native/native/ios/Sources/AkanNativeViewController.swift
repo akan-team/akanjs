@@ -256,6 +256,9 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
         readyTimer?.invalidate()
         rendererProbe?.cancel()
         schemeHandler.root = root ?? AkanNativeResources.url("app")
+        #if AKAN_NATIVE_UPDATES
+        AkanNativeEnds.shared.running(AkanNativeUpdates.active?.bundle)
+        #endif
         webView.load(URLRequest(url: Self.origin))
     }
 
@@ -372,6 +375,7 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
         // the dead one (architecture review stage 3: a renderer that ends ends the document). iOS ends
         // background apps' web content processes under memory pressure.
         bridge.endDocument()
+        if UIApplication.shared.applicationState == .active { AkanNativeEnds.shared.pageEnded() }
         webView.reload()
     }
 

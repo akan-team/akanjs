@@ -374,6 +374,8 @@ The server takes a report only with a signed id it gave that page, good for 30 t
 
 A native app's page loads from `app://localhost` (iOS, macOS, Linux) or `https://app.localhost` (Android, Windows), so it starts without an id. At its first `window.onerror` or unhandled rejection, which covers React's uncaught and recoverable errors and a failed native plugin call, it asks `GET /_akan/client-report` for one. The ask counts against `perAddress` and is drawn against `sampleRate`.
 
+That page also reports, once, an earlier run that ended badly: a native crash, an Android app ended for not answering, or a page process that ended in front. It names the version that ended and its frames, never the exception's message. The release's `symbols` folder turns them into files and lines. Declare crash data in the stores' privacy forms.
+
 - sampleRate (number, default 1): The share of page views, from 0 to 1, that send their errors, drawn from each page view's request id.
 
 - perAddress (number, default 10): Requests one address may send the route a minute, kept or not. An IPv6 address counts as its /64.
@@ -382,7 +384,7 @@ A native app's page loads from `app://localhost` (iOS, macOS, Linux) or `https:/
 
 The reporter gets a `BrowserError`, with `source: "client"`, whose `data` holds:
 
-- kind: `uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled one.
+- kind: `uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection`, or `crash` for a native app's earlier run.
 
 - name, message, stack: What the browser's `Error` held, cleaned as below and cut to 100, 1,000 and 4,000 characters.
 
@@ -390,7 +392,7 @@ The reporter gets a `BrowserError`, with `source: "client"`, whose `data` holds:
 
 - buildId, userAgent: Added by the server: the build it runs, and the request's `User-Agent` cut to 300 characters.
 
-- shell: `ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error` instead of `Browser error`.
+- shell: `ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error`, a crash as `Native <shell> app error`.
 
 What the server drops
 

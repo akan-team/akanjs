@@ -21,6 +21,7 @@ export const VECTOR_FILES = [
   "retained",
   "ed25519",
   "updates",
+  "ends",
 ] as const;
 
 /**
@@ -51,6 +52,11 @@ export function vectorCounts(): Record<string, number> {
       n(v.updates.reports.waits) +
       n(v.updates.reports.keys) +
       n(v.updates.reports.times),
+    ends:
+      n([v.ends.limits]) +
+      n(v.ends.stacks) +
+      (v.ends.cases as [string, unknown[][]][]).flatMap(([, steps]) => steps).filter(([step]) => step === "send")
+        .length,
   };
 }
 

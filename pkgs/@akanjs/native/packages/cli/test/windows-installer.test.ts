@@ -131,6 +131,7 @@ describe("the Windows installer script", () => {
     expect(uninstall).toContain('DeleteRegValue HKCU "${STARTUP_APPROVED_KEY}" "${APP_ID}"');
     expect(script).toContain('!define RUN_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\Run"');
     expect(uninstall).toContain('!insertmacro RemoveTree "$LOCALAPPDATA\\${APP_ID}\\akan-native-updates"');
+    expect(uninstall).toContain('!insertmacro RemoveTree "$LOCALAPPDATA\\${APP_ID}\\akan-native-ends"');
     expect(uninstall).toContain('!insertmacro RemoveTree "$LOCALAPPDATA\\${APP_ID}\\akan-native-updates-debug"');
     expect(script).toContain('!define RUN_ONCE_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"');
     expect(uninstall).toContain('DeleteRegValue HKCU "${RUN_ONCE_KEY}" "akan-native-update ${APP_ID}"');
