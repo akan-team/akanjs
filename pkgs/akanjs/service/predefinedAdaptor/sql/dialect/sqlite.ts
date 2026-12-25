@@ -50,8 +50,9 @@ export class SqliteDialect implements SqlDialect {
   }
   #same(path: string, value: unknown, operator: "=" | "!="): SqlFrag {
     const stored = `${this.docColumn()} -> ${this.#path(path)}`;
+    //? NULL for a field without a value, as a plain comparison is: `NOT` over a false would bring the row back.
     return {
-      sql: `(${this.extract(path)} IS NOT NULL AND ${SqliteDialect.#whole(stored)} ${operator} ${SqliteDialect.#whole("?")})`,
+      sql: `CASE WHEN ${this.extract(path)} IS NOT NULL THEN ${SqliteDialect.#whole(stored)} ${operator} ${SqliteDialect.#whole("?")} END`,
       params: [jsonStr(value)],
     };
   }

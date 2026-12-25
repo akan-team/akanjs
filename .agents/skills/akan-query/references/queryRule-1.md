@@ -98,12 +98,14 @@ this is the full contract behind them.
   entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
 - **An object in a filter is the whole object.** `{ place: { city, floor } }` and `q.has({ … })` match one with those
   keys and values and no other, in any key order, and read no index on SQLite: for a part, name it (`"place.city"`).
-- **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
-  key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
-  or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
-  out, while a document read back and saved carries the explicit `null` that the read materialized. So `q.missing`
-  matches a freshly inserted row and silently stops matching that same row after its first round-trip save. Reach
-  for it only to find rows written before the field was declared.
+- **"Has no value" is `q.empty`, never `q.missing`.** `q.exists` is the key being present, `q.missing` is the key
+  being *absent from the stored JSON*, and `q.empty` is either — absent, or present and null. An optional field is
+  written both ways over its life: an insert that omits it leaves the key out, while a document read back and saved
+  carries the explicit `null` that the read materialized. So `q.missing` matches a freshly inserted row and silently
+  stops matching it after its first round-trip save. Reach for it only to find rows written before the field was declared.
+- **A comparison leaves out a row without a value**, in `q.ne`, `q.notOneOf` and `q.not` too: `q.any(q.empty("status"),
+  q.not({ status: "done" }))` keeps it. A `null` in a list is left out; `q.notOneOf([null])` and a range from `null`
+  throw.
 
 ## Soft Removal And The Facade's Writes
 

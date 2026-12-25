@@ -6,6 +6,7 @@ import {
   type DocumentQueryNode,
   fieldValueProblem,
   isDocumentQueryNode,
+  isNoValue,
   operatorShorthandOf,
   queryNodeProblem,
   searchColumns,
@@ -13,6 +14,7 @@ import {
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
+import { listCondition } from "./listCondition";
 import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect, SqlFrag } from "./types";
 import { BASE_COLUMN_LEAF, holdsObject, isJsonRecord, isUnstorable, joinedSql, quoteIdent } from "./values";
 
@@ -230,23 +232,20 @@ export class QueryCompiler {
           return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.eq(path, value.value, kind);
         case "ne":
           return leaf.ne(path, isUnstorable(value.value) ? null : value.value, kind);
-        case "oneOf": {
-          //? Dropped, not refused: a loader asks for the keys of many callers in one list.
-          const values = ((value.value as unknown[]) ?? []).filter((item) => !isUnstorable(item));
-          if (!values.length) return { sql: "0 = 1", params: [] };
-          if (field?.isArray) return this.#arrayHasAny(leaf, path, values, ctx);
-          return this.#inList(leaf, path, values, kind, ctx, false);
-        }
+        case "oneOf":
         case "notOneOf": {
-          const listed = (value.value as unknown[]) ?? [];
-          const values = listed.filter((item) => !isUnstorable(item));
-          if (!values.length)
-            return listed.length && !field?.isArray ? leaf.ne(path, null, kind) : { sql: "1 = 1", params: [] };
-          if (field?.isArray) {
-            const { sql, params } = this.#arrayHasAny(leaf, path, values, ctx);
-            return { sql: `NOT ${sql}`, params };
-          }
-          return this.#inList(leaf, path, values, kind, ctx, true);
+          const negated = value.op === "notOneOf";
+          const isList = !!field?.isArray;
+          return listCondition(leaf, path, (value.value as unknown[]) ?? [], {
+            kind,
+            negated,
+            isList,
+            holds: (values) => {
+              if (!isList) return this.#inList(leaf, path, values, kind, ctx, negated);
+              const { sql, params } = this.#arrayHasAny(leaf, path, values, ctx);
+              return { sql: negated ? `NOT ${sql}` : sql, params };
+            },
+          });
         }
         case "gt":
         case "gte":
@@ -344,7 +343,9 @@ export class QueryCompiler {
   }
 
   #arrayHas(leaf: QueryLeafOps, path: string, value: unknown, ctx: CompileContext) {
-    if (isUnstorable(value)) return { sql: "0 = 1", params: [] };
+    //? No element equals a null, which on Postgres a stored one would: `@>` compares it as a value.
+    const items = Array.isArray(value) ? value : [value];
+    if (isUnstorable(value) || items.some(isNoValue)) return { sql: "0 = 1", params: [] };
     if (!ctx.memberTests.includes(path)) ctx.memberTests.push(path);
     return leaf.arrayHas(path, value);
   }
