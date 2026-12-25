@@ -1,5 +1,6 @@
 package com.akanjs.plugins.transfers
 
+import android.util.Log
 import com.akanjs.runtime.AkanNativeScope
 import java.io.File
 import org.json.JSONArray
@@ -27,12 +28,18 @@ class TransferRecord private constructor(
     @Volatile var validator: String? = null
     @Volatile var end: TransfersTransferEnd? = null
 
+    /** Nobody waits for its end, but the person has to hear that it was refused. */
+    val lost get() = plan.forget && end?.result == TransfersTransferResult.FAILED
+
     /** The bytes of a download so far. */
     val part get() = File(folder, "$id.part")
     private val file get() = File(folder, "$id.json")
+    private var forgotten = false
 
+    /** Nothing once it is forgotten: a page may have heard the end while the job was still about to save it. */
     @Synchronized
     fun save() {
+        if (forgotten) return
         val json = JSONObject().put("id", id).put("jobId", jobId).put("created", created).put("kind", plan.kind.json).put("options", options).put("state", state.json).put("sent", sent)
         total?.let { json.put("total", it) }
         validator?.let { json.put("validator", it) }
@@ -45,7 +52,9 @@ class TransferRecord private constructor(
         next.renameTo(file)
     }
 
+    @Synchronized
     fun forget() {
+        forgotten = true
         part.delete()
         file.delete()
     }
@@ -53,12 +62,14 @@ class TransferRecord private constructor(
     fun ended(result: TransfersTransferResult, status: Int? = null, error: String? = null, body: String? = null) =
         TransfersTransferEnd(id, plan.kind, plan.url, plan.file, result, status?.toDouble(), error, body)
 
-    val listed get() = TransfersTransfer(id, plan.kind, plan.url, plan.file, state, bytes.toDouble(), total?.toDouble())
+    val listed get() = TransfersTransfer(id, plan.kind, plan.url, plan.file, if (lost) TransfersTransferState.FAILED else state, bytes.toDouble(), total?.toDouble())
 
     companion object {
         fun all(folder: File): List<TransferRecord> = folder.listFiles { file -> file.name.endsWith(".json") }.orEmpty().mapNotNull { file ->
             runCatching { read(folder, JSONObject(file.readText())) }.getOrElse {
+                Log.w("akan-native", "transfers: ${file.name} cannot be read and is dropped", it)
                 file.delete()
+                File(folder, "${file.nameWithoutExtension}.part").delete()
                 null
             }
         }

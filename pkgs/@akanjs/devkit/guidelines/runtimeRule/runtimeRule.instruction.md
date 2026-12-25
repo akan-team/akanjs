@@ -573,8 +573,8 @@ const config: AppConfig = {
   itself; `native: { desktop: { server: true } }` alone is a whole desktop app that carries its server. Defaults:
   the app's folder name for `appName` and `fileName`, an id made from the repository's and the app's names for
   `appId`, `0.0.1` and `1`.
-- **To let the user choose a person, add the `contact-picker` plugin, not the `contacts` permission**: the system's
-  picker needs none, and Google Play refuses `READ_CONTACTS` where the picker would do.
+- **To let the user choose a person, add the `contact-picker` plugin, not the `contacts` permission**; `calendar`
+  adds an event the same way. Google Play refuses `READ_CONTACTS` where the picker would do.
 - **A target is another app made from the section.** It has the section's shape minus `targets` and overrides it
   field by field: plain objects merge key by key — `ios`, `android`, `desktop`, `deepLinks`, `updates` and the
   objects inside them — and every other value replaces the section's, a list included, so a target's `plugins` or
@@ -873,10 +873,10 @@ beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`)
 `defineDesktopPlugin` from `akanjs/native/desktop`), Kotlin and Swift. Every mobile and desktop target ships it; a
 lib's reach only the apps that depend on it, and the app's own wins an id. An Android library it calls is added with
 `akan add-native-library <group:artifact:version> <app|lib> --plugin <id>` and pinned in the app's
-`native/native.lock.json` (`akan lock-native`); a lib's plugin with one ships only where `native.plugins` names it. Its page API is imported by a `webkit/`
-hook (`../native/<id>/src`) and nothing else; pages and components call the hook, the same way they reach
-`akanjs/client/native`. A plugin throws `AkanNativeError`, the error its bridge carries back to the page, which is
-why `no-throw-raw-error` exempts a root `native/` folder.
+`native/native.lock.json` (`akan lock-native`); a lib's plugin with one reaches Android only where `native.plugins`
+names it. Its page API is imported by a `webkit/` hook (`../native/<id>/src`) and nothing else; pages and components
+call the hook, the same way they reach `akanjs/client/native`. A plugin throws `AkanNativeError`, the error its bridge
+carries back to the page, which is why `no-throw-raw-error` exempts a root `native/` folder.
 
 **A page's storage and browser APIs follow the shell, not the browser.** A native shell serves the page from
 `app://localhost` on iOS, macOS and Linux, which keeps no cookies: `document.cookie` reads `""` and a write is

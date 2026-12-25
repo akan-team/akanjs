@@ -16,7 +16,6 @@ const file = { url: "/__akan_native/file/b.pdf", mime: "application/pdf", size: 
 /** The phone: a call is left open when the app ends, and its result goes once to the same mark. */
 class Phone {
   left: { restoreKey?: string; limit?: number; method: string } | null = null;
-  touched = false;
   host: MockHost | null = null;
   #asked = Promise.withResolvers<void>();
 
@@ -34,9 +33,9 @@ class Phone {
       return new Promise(() => {});
     };
     const take =
-      <R extends object, E extends object>(result: R, nothing: E) =>
+      <R extends object, E extends object>(methods: string[], result: R, nothing: E) =>
       ({ restoreKey }: { restoreKey: string }) => {
-        if (this.left?.restoreKey !== restoreKey) return nothing;
+        if (this.left?.restoreKey !== restoreKey || !methods.includes(this.left.method)) return nothing;
         const { method } = this.left;
         this.left = null;
         return { ...result, method };
@@ -48,11 +47,16 @@ class Phone {
           methods: {
             takePhoto: call("takePhoto"),
             pickImages: call("pickImages"),
-            ...(keepsResults ? { takeRestored: take({ photos: [photo] }, { photos: [] }) } : {}),
+            ...(keepsResults
+              ? { takeRestored: take(["takePhoto", "pickImages"], { photos: [photo] }, { photos: [] }) }
+              : {}),
           },
         },
         "file-picker": {
-          methods: { pickFiles: call("pickFiles"), takeRestored: take({ files: [file] }, { files: [] }) },
+          methods: {
+            pickFiles: call("pickFiles"),
+            takeRestored: take(["pickFiles"], { files: [file] }, { files: [] }),
+          },
         },
       },
     });
@@ -129,14 +133,7 @@ describe("the hooks", () => {
     define("window", window);
     define("document", window.document);
     define("IS_REACT_ACT_ENVIRONMENT", true);
-    define("navigator", {
-      userAgent: "test",
-      userActivation: {
-        get hasBeenActive() {
-          return phone.touched;
-        },
-      },
-    });
+    define("navigator", { userAgent: "test" });
   });
   afterAll(() => {
     for (const [name, descriptor] of saved)
@@ -154,58 +151,62 @@ describe("the hooks", () => {
     screen.take[id] = () => void takePhoto();
     return null;
   };
-  const Files = () => {
-    const { restored, pickFiles } = useFilePicker();
+  const Files = ({ restoreKey }: { restoreKey?: string }) => {
+    const { restored, pickFiles } = useFilePicker({ restoreKey });
     screen.shown.files = restored;
     screen.take.files = () => void pickFiles();
     return null;
   };
-  /** The app opens at a path with these on its page; `touched` when the person came there by hand. */
-  const openAt = async (path: string, children: React.ReactNode, touched = false) => {
+  const openWith = async (...children: React.ReactNode[]) => {
     await act(async () => screen.root?.unmount());
     screen.shown = {};
-    phone.touched = touched;
     phone.open();
-    define("location", new URL(path, "https://app.localhost"));
     screen.root = createRoot(document.createElement("div"));
-    await act(async () => screen.root?.render(createElement(StrictMode, null, children)));
+    await act(async () => screen.root?.render(createElement(StrictMode, null, ...children)));
     await act(async () => await Bun.sleep(2));
   };
   const press = async (id: string) => await act(async () => screen.take[id]?.());
-  const one = createElement(Camera, { id: "a" });
 
-  test("the photo and the files come back to the page that asked for them", async () => {
-    await openAt("/profile?tab=photo", one);
-    expect(screen.shown.a).toBeNull();
-    await press("a");
-    await openAt("/profile?tab=photo", one);
-    expect(screen.shown.a).toEqual(photo);
-    await openAt("/profile?tab=photo", createElement(Files));
+  test("the photo and the files come back to the hook with the name of the call", async () => {
+    const cover = createElement(Camera, { id: "cover", restoreKey: "cover" });
+    await openWith(cover);
+    expect(screen.shown.cover).toBeNull();
+    await press("cover");
+    await openWith(
+      createElement(Files, { restoreKey: "cover" }),
+      createElement(Camera, { id: "a", restoreKey: "avatar" }),
+    );
+    expect(screen.shown).toEqual({ files: null, a: null });
+    await openWith(createElement(Camera, { id: "a", restoreKey: "avatar" }), cover);
+    expect(screen.shown).toEqual({ a: null, cover: photo });
+    const contract = createElement(Files, { restoreKey: "contract" });
+    await openWith(contract);
     await press("files");
-    await openAt("/profile?tab=photo", createElement(Files));
+    await openWith(contract);
     expect(screen.shown.files).toEqual({ method: "pickFiles", files: [file] });
   });
 
-  test("another page gets nothing, nor a form the person opens later", async () => {
-    await openAt("/user/5/edit", one);
-    await press("a");
-    await openAt("/user/7/edit", one);
-    expect(screen.shown.a).toBeNull();
-    await openAt("/user/5/edit", one, true);
-    expect(screen.shown.a).toBeNull();
+  test("without a name nothing is kept, so the only field of a page never gets another step's photo", async () => {
+    await openWith(createElement(Camera, { id: "licence" }));
+    await press("licence");
+    expect(phone.left).toEqual({ method: "takePhoto" });
+    await openWith(createElement(Camera, { id: "portrait" }));
+    expect(screen.shown.portrait).toBeNull();
+    await openWith(createElement(Files));
+    await press("files");
+    expect(phone.left).toEqual({ method: "pickFiles" });
   });
 
-  test("two cameras on a page cannot be told apart, unless the app names them", async () => {
-    const two = (names: [string?, string?]) => [
-      createElement(Camera, { id: "a", key: "a", restoreKey: names[0] }),
-      createElement(Camera, { id: "b", key: "b", restoreKey: names[1] }),
-    ];
-    await openAt("/profile", two([]));
+  test("a name that two hooks carry counts for neither", async () => {
+    const [a, b] = ["a", "b"].map((id) => createElement(Camera, { id, key: id, restoreKey: "photo" }));
+    await openWith(a, b);
     await press("b");
     expect(phone.left).toEqual({ method: "takePhoto" });
-    await openAt("/profile", two(["avatar", "cover"]));
-    await press("b");
-    await openAt("/settings", two(["avatar", "cover"]), true);
-    expect(screen.shown).toEqual({ a: null, b: photo });
+    await openWith(a);
+    await press("a");
+    await openWith(a, b);
+    expect(screen.shown).toEqual({ a: null, b: null });
+    await openWith(b);
+    expect(screen.shown.b).toEqual(photo);
   });
 });

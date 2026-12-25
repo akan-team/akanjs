@@ -542,6 +542,13 @@ const nativeFields = [
     en: "Several native apps from one Akan app; each takes the fields above, without targets.",
     ko: "Akan 앱 하나에서 만드는 여러 네이티브 앱이며, 각각 targets를 뺀 위 필드를 받습니다.",
   },
+  {
+    key: "audit",
+    type: "boolean",
+    default: "true",
+    en: "Ask osv.dev about known vulnerabilities when outside libraries are locked. It is sent their names and versions.",
+    ko: "외부 라이브러리를 고정할 때 알려진 취약점을 osv.dev에 묻습니다. 라이브러리의 이름과 버전을 보냅니다.",
+  },
 ];
 
 const buildFields = [

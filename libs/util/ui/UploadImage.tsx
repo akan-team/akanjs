@@ -47,7 +47,7 @@ interface UploadImageProps {
   disabled?: boolean;
   multiple?: boolean;
   maxCount?: number;
-  /** Names the field for a photo Android ended the app for; without it only the one field of a page gets it back. */
+  /** `useCamera`'s: names the field, so that a photo Android ended the app for comes back to it, and to no other. */
   restoreKey?: string;
 }
 
@@ -70,7 +70,7 @@ export const UploadImage = ({
   restoreKey,
 }: UploadImageProps) => {
   const { l } = usePage();
-  const { getPhoto, restored } = useCamera({ restoreKey: canReplace && !disabled ? restoreKey : null });
+  const { getPhoto, restored } = useCamera({ restoreKey: canReplace && !disabled ? restoreKey : undefined });
   const bottomSheetRef = useRef<BottomSheetRef | null>(null);
   const cropImageRef = useRef<CropRef | null>(null);
   const [image, setImage] = useState<string>();

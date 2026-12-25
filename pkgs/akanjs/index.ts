@@ -426,7 +426,7 @@ export interface AkanNativeSettings {
   background?: NativeBackground[];
   /**
    * Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`), a folder, from the app's, or
-   * the id of a lib's plugin that brings outside libraries, which no app gets unasked.
+   * the id of a lib's plugin that brings outside libraries, which no Android app gets unasked.
    */
   plugins?: string[];
   /**
@@ -467,6 +467,11 @@ export interface AkanNativeSettings {
 /** `native` in akan.config.ts. Without `targets` the app has one target, named `default`. */
 export interface AkanNativeAppConfig extends AkanNativeSettings {
   targets?: Record<string, AkanNativeSettings>;
+  /**
+   * Whether locking the outside libraries asks osv.dev for their known vulnerabilities, which sends it their names and
+   * versions. Default true.
+   */
+  audit?: boolean;
 }
 
 /** One target of the app, its fields over the app's `native` section and the defaults. */
@@ -488,6 +493,7 @@ export interface AkanNativeAppResult {
   fileName?: string;
   version: string;
   buildNum: number;
+  audit?: boolean;
   targets: Record<string, AkanNativeTarget>;
 }
 

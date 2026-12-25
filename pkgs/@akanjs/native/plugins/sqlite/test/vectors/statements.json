@@ -281,6 +281,87 @@
       ]
     },
     {
+      "name": "a table is rebuilt with commented statements, and its child rows stay",
+      "steps": [
+        { "execute": "CREATE TABLE parent (id INTEGER PRIMARY KEY)", "gives": { "changes": 0 } },
+        {
+          "execute": "CREATE TABLE child (id INTEGER PRIMARY KEY, p INTEGER REFERENCES parent(id) ON DELETE CASCADE)",
+          "gives": { "changes": 0 }
+        },
+        { "execute": "INSERT INTO parent VALUES (1)", "gives": { "changes": 1, "lastInsertId": 1 } },
+        { "execute": "INSERT INTO child VALUES (1, 1)", "gives": { "changes": 1, "lastInsertId": 1 } },
+        { "execute": "-- rebuild parent\nPRAGMA foreign_keys = OFF", "gives": { "changes": 0 } },
+        { "query": "PRAGMA foreign_keys", "gives": { "columns": ["foreign_keys"], "rows": [{ "foreign_keys": 0 }] } },
+        { "execute": "/* all or nothing */ BEGIN", "gives": { "changes": 0 } },
+        { "execute": "CREATE TABLE parent2 (id INTEGER PRIMARY KEY, name TEXT)", "gives": { "changes": 0 } },
+        { "execute": "INSERT INTO parent2 (id) SELECT id FROM parent", "gives": { "changes": 1, "lastInsertId": 1 } },
+        { "execute": "DROP TABLE parent", "gives": { "changes": 0 } },
+        { "execute": "ALTER TABLE parent2 RENAME TO parent", "gives": { "changes": 0 } },
+        { "execute": "-- done\nCOMMIT", "gives": { "changes": 0 } },
+        { "execute": "/** as before **/\nPRAGMA foreign_keys = ON", "gives": { "changes": 0 } },
+        { "query": "PRAGMA foreign_keys", "gives": { "columns": ["foreign_keys"], "rows": [{ "foreign_keys": 1 }] } },
+        { "query": "SELECT count(*) AS n FROM child", "gives": { "columns": ["n"], "rows": [{ "n": 1 }] } }
+      ]
+    },
+    {
+      "name": "what stands before the first word does not change what a statement is",
+      "steps": [
+        { "execute": "CREATE TABLE t (a)", "gives": { "changes": 0 } },
+        { "execute": " \t\r\n\f-- one\n--\n/* two\n; */ /**/ /***/ BEGIN", "gives": { "changes": 0 } },
+        { "execute": "/* x */ INSERT INTO t VALUES (1)", "gives": { "changes": 1, "lastInsertId": 1 } },
+        { "execute": "/* COMMIT */ -- COMMIT\nROLLBACK -- back TO the start", "gives": { "changes": 0 } },
+        { "query": "SELECT a FROM t", "gives": { "columns": ["a"], "rows": [] } },
+        { "execute": ";BEGIN", "gives": { "changes": 0 } },
+        { "execute": "INSERT INTO t VALUES (2)", "gives": { "changes": 1, "lastInsertId": 1 } },
+        { "execute": "SAVEPOINT s", "gives": { "changes": 0 } },
+        { "execute": "INSERT INTO t VALUES (3)", "gives": { "changes": 1, "lastInsertId": 2 } },
+        { "execute": "ROLLBACK\nTO\ns", "gives": { "changes": 0 } },
+        { "execute": "/* a *//* b */END", "gives": { "changes": 0 } },
+        { "query": "SELECT a FROM t", "gives": { "columns": ["a"], "rows": [{ "a": 2 }] } },
+        { "execute": "/** smaller **/ VACUUM", "gives": { "changes": 0 } },
+        { "query": "/** off **/ PRAGMA foreign_keys = OFF", "gives": { "columns": [], "rows": [] } },
+        { "query": "; PRAGMA foreign_keys", "gives": { "columns": ["foreign_keys"], "rows": [{ "foreign_keys": 0 }] } },
+        { "execute": "/* COMMIT", "fails": "INVALID_ARGS", "says": "sql holds no statement" },
+        { "execute": "-- COMMIT", "fails": "INVALID_ARGS", "says": "sql holds no statement" },
+        { "execute": "/*/ COMMIT", "fails": "INVALID_ARGS", "says": "sql holds no statement" },
+        { "execute": "COMMITTED", "fails": "INVALID_ARGS", "says": "syntax error" }
+      ]
+    },
+    {
+      "name": "a transaction that SQLite refuses to open or to end",
+      "steps": [
+        { "execute": "CREATE TABLE p (id INTEGER PRIMARY KEY)", "gives": { "changes": 0 } },
+        {
+          "execute": "CREATE TABLE c (p INTEGER REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED)",
+          "gives": { "changes": 0 }
+        },
+        { "execute": "BEGIN", "gives": { "changes": 0 } },
+        { "execute": "BEGIN", "fails": "INVALID_ARGS", "says": "cannot start a transaction within a transaction" },
+        { "execute": "INSERT INTO p VALUES (1)", "gives": { "changes": 1, "lastInsertId": 1 } },
+        { "execute": "COMMIT", "gives": { "changes": 0 } },
+        { "execute": "COMMIT", "fails": "INVALID_ARGS", "says": "transaction" },
+        { "execute": "BEGIN", "gives": { "changes": 0 } },
+        { "execute": "INSERT INTO c VALUES (2)", "gives": { "changes": 1 } },
+        { "execute": "COMMIT", "fails": "INVALID_ARGS", "says": "FOREIGN KEY constraint failed" },
+        { "execute": "ROLLBACK", "gives": { "changes": 0 } },
+        { "execute": "INSERT INTO c VALUES (3)", "fails": "INVALID_ARGS", "says": "FOREIGN KEY constraint failed" },
+        { "query": "SELECT count(*) AS n FROM c", "gives": { "columns": ["n"], "rows": [{ "n": 0 }] } },
+        { "execute": "BEGIN", "gives": { "changes": 0 } },
+        {
+          "execute": "INSERT OR ROLLBACK INTO p VALUES (1)",
+          "fails": "INVALID_ARGS",
+          "says": "UNIQUE constraint failed: p.id"
+        },
+        { "execute": "ROLLBACK", "fails": "INVALID_ARGS", "says": "transaction" },
+        { "execute": "BEGIN", "gives": { "changes": 0 } },
+        {
+          "execute": "INSERT OR ROLLBACK INTO p VALUES (1)",
+          "fails": "INVALID_ARGS",
+          "says": "UNIQUE constraint failed: p.id"
+        }
+      ]
+    },
+    {
       "name": "more rows than one window of Android's cursors",
       "steps": [
         {

@@ -1,30 +1,18 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import type { Location } from "akanjs/client";
 import { act, createElement, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 const shown: Record<string, unknown> = {};
 const take: Record<string, () => Promise<unknown>> = {};
 //* What the phone keeps while the app is gone: the mark of the call, and which call it was.
-const phone: { left: { restoreKey?: string; method: string } | null; touched: boolean } = {
-  left: null,
-  touched: false,
-};
+const phone: { left: { restoreKey?: string; method: string } | null } = { left: null };
 let host: import("@akanjs/native/core/testing").MockHost | undefined;
 let root: Root | undefined;
 
 beforeAll(() => {
   GlobalRegistrator.register({ url: "https://app.localhost/en/profile" });
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  Object.defineProperty(navigator, "userActivation", {
-    configurable: true,
-    value: {
-      get hasBeenActive() {
-        return phone.touched;
-      },
-    },
-  });
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
@@ -33,12 +21,11 @@ afterEach(async () => {
 });
 afterAll(async () => await GlobalRegistrator.unregister());
 
-const openApp = async (platform: "android" | "ios", children: ReactNode, touched = false) => {
+const openApp = async (platform: "android" | "ios", children: ReactNode) => {
   const { installMockHost } = await import("@akanjs/native/core/testing");
   const { createRoot } = await import("react-dom/client");
   await act(async () => root?.unmount());
   host?.uninstall();
-  phone.touched = touched;
   const photo = { url: "data:image/jpeg;base64,AQID", mime: "image/jpeg", size: 3 };
   host = installMockHost({
     platform,
@@ -73,52 +60,51 @@ const press = async (id: string) => {
     await Bun.sleep(10);
   });
 };
-const pageWith = async (href: string, cameras: { id: string; restoreKey?: string | null }[]) => {
-  const { pathContext } = await import("../client/csrTypes");
+const cameras = async (...fields: { id: string; restoreKey?: string }[]) => {
   const { useCamera } = await import("./useCamera");
-  const Camera = ({ id, restoreKey }: { id: string; restoreKey?: string | null }) => {
+  const Camera = ({ id, restoreKey }: { id: string; restoreKey?: string }) => {
     const { getPhoto, restored } = useCamera({ restoreKey });
     shown[id] = restored;
     take[id] = () => getPhoto("camera");
     return null;
   };
-  const value = { location: { href } as Location } as Parameters<typeof pathContext.Provider>[0]["value"];
-  return createElement(
-    pathContext.Provider,
-    { value, key: href },
-    cameras.map((camera) => createElement(Camera, { ...camera, key: camera.id })),
-  );
+  return fields.map((field) => createElement(Camera, { ...field, key: field.id }));
 };
+const asked = () => host?.requests.filter(({ method }) => method === "takeRestored").length;
 const restored = { call: "getPhoto", photos: [{ dataUrl: "data:image/jpeg;base64,AQID" }] };
 
-test("the photo comes back to the page that asked, not to another or to one opened by hand", async () => {
-  const profile = await pageWith("/en/profile", [{ id: "a" }]);
-  await openApp("android", profile);
-  await press("a");
-  await openApp("android", await pageWith("/en/cover", [{ id: "a" }]));
-  expect(shown.a).toBeNull();
-  await openApp("android", profile, true);
-  expect(shown.a).toBeNull();
-  await openApp("android", profile);
-  expect(shown.a).toEqual(restored);
+test("a photo comes back once, to the camera with the name it was taken under, wherever that is", async () => {
+  await openApp("android", await cameras({ id: "cover", restoreKey: "cover:1" }));
+  await press("cover");
+  await openApp("android", await cameras({ id: "other", restoreKey: "cover:2" }));
+  expect(shown.other).toBeNull();
+  await openApp("android", await cameras({ id: "a", restoreKey: "avatar" }, { id: "b", restoreKey: "cover:1" }));
+  expect([shown.a, shown.b]).toEqual([null, restored]);
+  await openApp("android", await cameras({ id: "cover", restoreKey: "cover:1" }));
+  expect(shown.cover).toBeNull();
 });
 
-test("a page kept under this one does not count, a second camera on it does unless it is named or keeps nothing", async () => {
-  const under = await pageWith("/en/profile", [{ id: "under" }]);
-  await openApp("android", [under, await pageWith("/en/post", [{ id: "a" }, { id: "tile", restoreKey: null }])]);
-  await press("a");
-  expect(phone.left?.restoreKey).toContain("/en/post");
-  await openApp("android", await pageWith("/en/post", [{ id: "a" }, { id: "b" }]));
-  await press("a");
+test("a page that shows its fields by step opens again on the first: a photo without a name goes to none of them", async () => {
+  await openApp("android", await cameras({ id: "licence" }));
+  await press("licence");
+  expect(phone.left).toEqual({ restoreKey: undefined, method: "takePhoto" });
+  await openApp("android", await cameras({ id: "portrait" }));
+  expect([shown.portrait, asked()]).toEqual([null, 0]);
+});
+
+test("a name that two cameras carry counts for neither", async () => {
+  await openApp("android", await cameras({ id: "a", restoreKey: "photo" }, { id: "b", restoreKey: "photo" }));
+  await press("b");
   expect(phone.left?.restoreKey).toBeUndefined();
-  await openApp("android", await pageWith("/en/post", [{ id: "a", restoreKey: "photo" }, { id: "b" }]));
+  await openApp("android", await cameras({ id: "a", restoreKey: "photo" }));
   await press("a");
-  await openApp("android", await pageWith("/en/other", [{ id: "a", restoreKey: "photo" }]), true);
-  expect(shown.a).toEqual(restored);
+  expect(phone.left?.restoreKey).toContain("photo");
+  await openApp("android", await cameras({ id: "a", restoreKey: "photo" }, { id: "b", restoreKey: "photo" }));
+  expect([shown.a, shown.b, asked()]).toEqual([null, null, 0]);
 });
 
 test("an iPhone is not asked", async () => {
-  await openApp("ios", await pageWith("/en/profile", [{ id: "a" }]));
+  await openApp("ios", await cameras({ id: "a", restoreKey: "photo" }));
   expect(host?.requests.map(({ method }) => method)).toEqual(["checkPermission"]);
   expect(shown.a).toBeNull();
 });

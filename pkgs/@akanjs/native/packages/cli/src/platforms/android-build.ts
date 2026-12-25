@@ -22,7 +22,7 @@ import { writePageScripts } from "../lib/page-scripts.ts";
 import { writeAppPayload } from "../lib/payload.ts";
 import { androidFeaturesFor, androidPermissionsFor } from "../lib/permissions.ts";
 import { type BuildContext, SigningError } from "../lib/prepare.ts";
-import { missingClasses } from "../lib/r8.ts";
+import { checkRuleFiles, missingClasses } from "../lib/r8.ts";
 import { symbolsFolder } from "../lib/symbols.ts";
 import { resolveBundletool, TOOLCHAIN } from "../lib/toolchains.ts";
 import { usesUpdates } from "../lib/updates.ts";
@@ -170,8 +170,8 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
   }
   // Plugins' XML first, then the app's own (native.android, O5-1): the app's comes last.
   const appNative = config.native?.android ?? {};
-  const appManifest = withoutRemovals(appNative.manifest ?? []);
-  const appApplication = withoutRemovals(appNative.application ?? []);
+  const appManifest = withoutRemovals("native.android.manifest", appNative.manifest ?? []);
+  const appApplication = withoutRemovals("native.android.application", appNative.application ?? []);
   const removed = new Set([...appManifest.removed, ...appApplication.removed]);
   const applicationXml = [
     ...plugins.flatMap(({ native }) => (native.applicationXml ? [native.applicationXml] : [])),
@@ -246,16 +246,15 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
     .map((m) => m[1]!)
     .filter((name) => name.includes(".") && !name.startsWith("android.")); // not intent actions or permissions
   const services = mergedServices(libraries);
-  const keep = [...new Set([...components, ...libraryManifest.components])].map(
-    (name) => `-keep class ${name} { <init>(...); *; }`,
-  );
+  const keep = (names: string[]) => [...new Set(names)].map((name) => `-keep class ${name} { <init>(...); *; }`);
   // ServiceLoader implementations of the libraries (kotlinx-coroutines' main dispatcher) are found by name.
   const serviceKeeps = [...services.values()].flat().map((impl) => `-keep class ${impl} { <init>(); }`);
   const extra = plugins.flatMap(({ native }) => native.proguard ?? []);
   writeFileSync(
     join(gen, "proguard.pro"),
-    [PROGUARD, ...keep, ...serviceKeeps, ...extra, ...(libraries.length ? [MAVEN_PROGUARD] : []), ""].join("\n"),
+    [PROGUARD, ...keep(components), ...extra, ...(libraries.length ? [MAVEN_PROGUARD] : []), ""].join("\n"),
   );
+  writeFileSync(join(gen, "libraries.pro"), [...keep(libraryManifest.components), ...serviceKeeps, ""].join("\n"));
   return {
     bindings,
     services: [...services].map(([name, impls]) => ({
@@ -381,6 +380,7 @@ async function compileDex(
 ): Promise<void> {
   const { tools, java, plugins, libraries, libraryJars, gen, obj, release } = b;
   const stdlib = java.kotlin.stdlib;
+  const [appRules, libraryRules] = [join(gen, "proguard.pro"), join(gen, "libraries.pro")];
   // 4. Kotlin → dex, skipped when no source changed (HTML/env-only rebuilds take about a second)
   const sources = [
     ...kotlinSources(SHELL_SRC),
@@ -397,7 +397,7 @@ async function compileDex(
     ...libraryJars,
     // Release: R8 takes the R classes and the keep rules too, the manifest's and the plugins' own.
     ...(release && rJar ? [readFileSync(rJar)] : []),
-    ...(release ? [manifestKeeps, join(gen, "proguard.pro")].map((rules) => readFileSync(rules)) : []),
+    ...(release ? [manifestKeeps, appRules, libraryRules].map((rules) => readFileSync(rules)) : []),
     ...sources.flatMap((s) => [s, readFileSync(s)]),
   ]);
   const stamp = join(obj, "kotlin.sha256");
@@ -428,34 +428,35 @@ async function compileDex(
     checkApis(jar, plugins, tools.androidJar);
     if (release) {
       log.step("dex: R8 (shrinks kotlin-stdlib)");
-      await execOrThrow(
-        [
-          java.jdk.java,
-          "-cp",
-          tools.d8Jar,
-          "com.android.tools.r8.R8",
-          "--release",
-          "--min-api",
-          String(MIN_SDK),
-          "--lib",
-          tools.androidJar,
-          "--pg-conf",
-          join(gen, "proguard.pro"),
-          "--pg-conf",
-          manifestKeeps,
-          "--pg-map-output",
-          join(obj, MAPPING_FILE),
-          // The libraries' consumer rules (jar-embedded META-INF rules R8 finds itself).
-          ...libraries.flatMap((l) => (l.proguard ? ["--pg-conf", l.proguard] : [])),
-          "--output",
-          join(obj, "dex"),
-          jar,
-          stdlib,
-          ...libraryJars,
-          ...(rJar ? [rJar] : []),
-        ],
-        { echo: false, env: java.env, explain: missingClasses },
-      );
+      const args = [
+        "--release",
+        "--min-api",
+        String(MIN_SDK),
+        "--lib",
+        tools.androidJar,
+        "--pg-conf",
+        appRules,
+        "--pg-conf",
+        libraryRules,
+        "--pg-conf",
+        manifestKeeps,
+        // The libraries' consumer rules (jar-embedded META-INF rules R8 finds itself).
+        ...libraries.flatMap((l) => (l.proguard ? ["--pg-conf", l.proguard] : [])),
+        "--pg-map-output",
+        join(obj, MAPPING_FILE),
+        "--output",
+        join(obj, "dex"),
+        jar,
+        stdlib,
+        ...libraryJars,
+        ...(rJar ? [rJar] : []),
+      ];
+      checkRuleFiles(args, appRules, libraries);
+      await execOrThrow([java.jdk.java, "-cp", tools.d8Jar, "com.android.tools.r8.R8", ...args], {
+        echo: false,
+        env: java.env,
+        explain: missingClasses,
+      });
     } else {
       log.step("dex: d8 (app classes)");
       await execOrThrow(

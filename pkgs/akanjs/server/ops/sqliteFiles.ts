@@ -37,4 +37,9 @@ export class SqliteFiles {
   static snapshotDir(sources: SnapshotSources) {
     return process.env.AKAN_OPS_SNAPSHOT_DIR ?? path.join(path.dirname(sources.main), "snapshots");
   }
+
+  /** False only where the app says its data is in Postgres: a shell that names no mode is not refused. */
+  static holdTheData() {
+    return getEnv().databaseMode !== "cluster";
+  }
 }

@@ -47,6 +47,7 @@
     "./client/native/badge": "./client/native/badge.ts",
     "./client/native/biometric": "./client/native/biometric.ts",
     "./client/native/browser": "./client/native/browser.ts",
+    "./client/native/calendar": "./client/native/calendar.ts",
     "./client/native/camera": "./client/native/camera.ts",
     "./client/native/clipboard": "./client/native/clipboard.ts",
     "./client/native/contact-picker": "./client/native/contact-picker.ts",

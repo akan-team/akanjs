@@ -1,8 +1,9 @@
 import { parseArgs } from "node:util";
 import { Logger } from "akanjs/common";
 import type { FailedJob, QueueAdaptor, QueueStats } from "akanjs/service";
-import type { AkanServer } from "../akanServer";
-import { reasonMessage } from "../di/utils";
+import { errorMessageOf } from "../../common/errorMessageOf";
+import type { JobQueue } from "../metrics/queueGauges";
+import { jobUsage } from "./jobUsage";
 import { OpsCommandError } from "./opsCommandError";
 
 const jobActions = ["list", "rerun", "drop"] as const;
@@ -33,25 +34,25 @@ type JobResult =
       failed: FailedId[];
     };
 
+/** The server that answers, beside the one that serves the app. */
+export interface JobCommandHost {
+  open: () => Promise<JobQueue>;
+  stop: () => Promise<void>;
+}
+
 /** `ops jobs`: the jobs that failed for good, and what becomes of them. */
 export class JobCommand {
-  static readonly usage = [
-    "  bun main.js ops jobs list [<name>] [--args] [--limit <n>] [--json]",
-    "  bun main.js ops jobs rerun|drop <name> <id>... [--json]",
-  ].join("\n");
-
-  /** Beside the server that serves the app: opens its queue alone, and prints the answer last. Returns the exit code. */
-  static async run(serverOf: () => Promise<AkanServer>, argv: string[]): Promise<number> {
+  /** Prints the answer last, and returns the exit code. */
+  static async run({ open, stop }: JobCommandHost, argv: string[]): Promise<number> {
     const args = JobCommand.parse(argv);
-    const server = await serverOf();
-    await server.openQueue();
+    const jobQueue = await open();
     let result: JobResult;
     try {
-      result = await JobCommand.#answer(server, args);
+      result = await JobCommand.#answer(jobQueue, args);
     } finally {
       //? Logged, never thrown: it would replace the answer, and a job put back is in the queue by then.
-      await server.stop().catch((error: unknown) => {
-        new Logger("Jobs").error(`The server did not stop cleanly: ${reasonMessage(error)}`);
+      await stop().catch((error: unknown) => {
+        new Logger("Jobs").error(`The server did not stop cleanly: ${errorMessageOf(error)}`);
       });
     }
     await JobCommand.#print(args.json ? JSON.stringify(result) : JobCommand.render(result));
@@ -73,12 +74,14 @@ export class JobCommand {
     const isAction = jobActions.includes(action as JobAction);
     const isWhole = action === "list" ? !ids.length : !!name && ids.length > 0;
     if (!isAction || !isWhole || !Number.isInteger(limit) || limit < 1)
-      throw new OpsCommandError("usage", `Usage:\n${JobCommand.usage}`);
+      throw new OpsCommandError("usage", `Usage:\n${jobUsage}`);
     return { action: action as JobAction, name, ids, limit, showsArgs: values.args, json: values.json };
   }
 
-  static async #answer(server: AkanServer, { action, name, ids, limit, showsArgs }: JobArgs): Promise<JobResult> {
-    const { queue, names } = server.jobQueue();
+  static async #answer(
+    { queue, names }: JobQueue,
+    { action, name, ids, limit, showsArgs }: JobArgs,
+  ): Promise<JobResult> {
     if (!JobCommand.#answers(queue))
       throw new OpsCommandError(
         "jobsUnsupported",
@@ -101,7 +104,7 @@ export class JobCommand {
         const isDone = await (action === "rerun" ? queue.rerunFailed(name, id) : queue.dropFailed(name, id));
         (isDone ? answer.done : answer.notFound).push(id);
       } catch (error) {
-        answer.failed.push({ id, error: reasonMessage(error) });
+        answer.failed.push({ id, error: errorMessageOf(error) });
       }
     }
     return answer;

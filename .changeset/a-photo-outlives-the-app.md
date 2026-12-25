@@ -5,14 +5,15 @@
 
 A photo or a file chosen while Android had ended the app reaches the page.
 
-- Android ends an app behind the camera on a phone short of memory, and the photo was dropped when it came. It is kept now
-  and handed out once: to the page the app opens at again, when that page has one camera, and to the person who took it.
-- `useCamera()` of `akanjs/webkit` has it as `restored`, which is `{ call, photos }`, and `Upload.Image` puts it in its field
-  without a change. Of the hooks of `akanjs/client/native`, `useCamera()` has it as `photo` and `useFilePicker()` as
-  `restored`, which is `{ method, files }`.
-- With more than one camera on a page, or one in a modal, name each: `useCamera({ restoreKey: "cover" })`,
-  `<Upload.Image restoreKey="cover">`, or the same prop on `Field.Img` and `Field.Imgs`. A named photo is kept for an hour
-  and goes to the first page that asks for the name, so put the id of what is edited in it: `cover:${post.id}`.
+- Android ends an app behind the camera on a phone short of memory, and the photo was dropped when it came. The photo of a
+  named field is kept now and handed out once, for an hour, to the field with that name and to the person who took it.
+- **Name each field that should get its photo back**, with the id of what is edited in the name:
+  ``<Upload.Image restoreKey={`cover:${post.id}`}>``, or the same prop on `Field.Img` and `Field.Imgs`, which then fill
+  themselves. Without a name, or with one that two fields on the page share, the photo is dropped as before: a page that
+  shows its fields by step opens again on the first one and cannot know which one asked.
+- `useCamera({ restoreKey })` of `akanjs/webkit` has it as `restored`, which is `{ call, photos }`. Of the hooks of
+  `akanjs/client/native`, `useCamera({ restoreKey })` has it as `photo` and `useFilePicker({ restoreKey })` as `restored`,
+  which is `{ method, files }`.
 - Without the hooks: `camera.takePhoto({ restoreKey })`, then `camera.takeRestored({ restoreKey })` on the page that would
   show it. `filePicker.takeRestored` does the same for `pickFiles` and `pickDirectory`.
 - iOS and desktop end the dialog with the app, so there is nothing to keep: `isSupported("takeRestored")` is false.

@@ -337,6 +337,6 @@ interface ScreenScopeOptions {
 
 interface UseCameraOptions {
     promptLabels?: CameraPromptLabels;
-    restoreKey?: null | string;
+    restoreKey?: string;
 }
 ```

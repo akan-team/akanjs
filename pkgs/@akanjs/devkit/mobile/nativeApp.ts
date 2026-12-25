@@ -19,12 +19,12 @@ import { NativeApi, type NativeBuildApiModule } from "./nativeApi";
 import { NativeAppLine, type NativeAppLineRead } from "./nativeAppLine";
 import { NativeConfig } from "./nativeConfig";
 import { NativeDistribution } from "./nativeDistribution";
-import { NativePluginFolders } from "./nativePluginFolders";
+import { type NativePluginFolder, NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
 import { NativeStartPath } from "./nativeStartPath";
 import { NativeWebDir } from "./nativeWebDir";
-import { type DesktopUpdatePack, type NativeUpdatePack, UpdatePackFolder } from "./updatePackFolder";
+import { type DesktopUpdatePack, UpdatePackFolder } from "./updatePackFolder";
 import { WebOnlyFiles } from "./webOnlyFiles";
 
 type TaskOptions = Parameters<NativeBuildApiModule["build"]>[0];
@@ -128,43 +128,56 @@ export class NativeApp {
     return path.join(this.targetRoot, "bin");
   }
 
-  /** `stageBin: false` for a config nothing is built from (the update key's): staging downloads the `bin` sources. */
+  /**
+   * `stageBin: false` for a config nothing is built from (the update key's): staging downloads the `bin` sources.
+   * `folders` for what a config would be with other plugins than the app's and its libs' `native/` hold now.
+   */
   async config({
     server,
     platform,
     stageBin = true,
     arch,
+    folders: given,
   }: {
     server?: DesktopServerBundle;
     platform: NativePlatform;
     stageBin?: boolean;
     arch?: DesktopArch;
+    folders?: NativePluginFolder[];
   }) {
     const [appConfig, plugins, folders, publicEnv] = await Promise.all([
       this.app.getConfig(),
       this.app.collectPlugins(),
-      NativePluginFolders.ofTarget(this.app, this.target.config),
+      given ?? NativePluginFolders.of(this.app),
       NativePublicEnv.inlined(this.app),
     ]);
     const desktop = platform === "macos" || platform === "windows" || platform === "linux";
     const carried = desktop && stageBin ? await new DesktopBin(this.app, appConfig).stage(this.binDir, arch) : [];
     const { url: serverUrl } = await this.#serverOf(appConfig.routes, publicEnv, server);
-    const built = NativeConfig.build({
-      appPath: this.app.cwdPath,
-      target: this.target.config,
-      webDir: this.web.dir,
-      contributions: plugins.flatMap((plugin) => (plugin.native ? [plugin.native] : [])),
-      locales: appConfig.i18n.locales,
-      i18n: appConfig.i18n,
-      env: this.env,
+    const built = (nativePlugins: NativePluginFolder[]) =>
+      NativeConfig.build({
+        appPath: this.app.cwdPath,
+        target: this.target.config,
+        webDir: this.web.dir,
+        contributions: plugins.flatMap((plugin) => (plugin.native ? [plugin.native] : [])),
+        locales: appConfig.i18n.locales,
+        i18n: appConfig.i18n,
+        env: this.env,
+        platform,
+        nativePlugins,
+        //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
+        publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
+        ...(server ? { desktopServer: server } : {}),
+        ...(carried.length ? { desktopBin: this.binDir } : {}),
+      });
+    const { shipped, unnamed } = await NativePluginFolders.forPlatform(
+      this.app,
       platform,
-      nativePlugins: folders.shipped,
-      //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
-      publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
-      ...(server ? { desktopServer: server } : {}),
-      ...(carried.length ? { desktopBin: this.binDir } : {}),
-    });
-    return { ...built, unnamed: folders.unnamed };
+      folders,
+      this.target.config.plugins ?? [],
+      (sure) => built(sure).config.plugins ?? [],
+    );
+    return { ...built(shipped), unnamed };
   }
 
   /** The API and the config it is about to build, refused here when the runtime would refuse it later. */
@@ -541,41 +554,13 @@ export class NativeApp {
       ...(distribution.windows ? { windows: distribution.windows } : {}),
       ...(previous ? { previous } : {}),
     });
-    const { manifest } = packed;
-    const { archive } = manifest;
-    const [file] = manifest.files;
-    if (!archive || !file || !manifest.arch || manifest.build === undefined)
-      throw new Error(`The native build API packed no app archive for '${this.target.name}'.`);
-    const [patch] = manifest.patches ?? [];
-    const tool = (await Bun.file(path.join(import.meta.dir, "..", "package.json"))
-      .json()
-      .catch(() => null)) as { version?: string } | null;
-    const pack: DesktopUpdatePack = {
-      schema: 2,
-      kind: "app",
-      ...(tool?.version ? { cli: tool.version } : {}),
-      builtAt: new Date().toISOString(),
+    const pack = await UpdatePackFolder.appPack(packed, {
       app: this.app.name,
       target: this.target.name,
       platform,
-      arch: manifest.arch,
       env: this.env ?? "main",
       channel: config.updates?.channel ?? "production",
-      appId: manifest.app,
-      appVersion: manifest.version,
-      build: manifest.build,
-      server: manifest.server === true,
-      signer: packed.signer,
-      archive: {
-        url: archive.url,
-        tarSha256: archive.sha256,
-        tarSize: file.size,
-        gzSha256: archive.gzSha256,
-        gzSize: archive.size,
-      },
-      ...(patch ? { patch } : {}),
-      out: packed.out,
-    };
+    });
     await UpdatePackFolder.write(pack);
     return { ...packed, pack };
   }
@@ -679,23 +664,13 @@ export class NativeApp {
       }),
     );
     const channel = config.updates.channel ?? "production";
-    const bundle = await UpdatePackFolder.readBundle(path.join(packed.out, UpdatePackFolder.bundleFile));
-    const pack: NativeUpdatePack = {
-      schema: 1,
+    const pack = await UpdatePackFolder.phonePack(packed, {
       app: this.app.name,
       target: this.target.name,
       platform,
       env: this.env ?? "main",
       channel,
-      appId: packed.manifest.app,
-      appVersion: packed.manifest.version,
-      nativeApi: packed.manifest.nativeApi ?? "",
-      webHash: bundle.web.hash,
-      ...(bundle.web.publicEnvHash ? { publicEnvHash: bundle.web.publicEnvHash } : {}),
-      files: packed.manifest.files.length,
-      size: packed.manifest.files.reduce((sum, file) => sum + file.size, 0),
-      out: packed.out,
-    };
+    });
     return { ...packed, channel, pack };
   }
 

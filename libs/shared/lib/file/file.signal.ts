@@ -5,11 +5,11 @@ import { endpoint, internal, None, Public, slice } from "akanjs/signal";
 import * as cnst from "../cnst";
 import * as srv from "../srv";
 
-export class FileInternal extends internal(srv.file, ({ interval }) => ({
+export class FileInternal extends internal(srv.file, ({ interval, cron }) => ({
   failStaleUploads: interval(5 * 60 * 1000).exec(async function () {
     await this.fileService.failStaleUploads();
   }),
-  sweepFileParts: interval(24 * 60 * 60 * 1000).exec(async function () {
+  sweepFileParts: cron("40 4 * * *", { serverMode: "batch" }).exec(async function () {
     await this.fileService.sweepFileParts();
   }),
 })) {}
@@ -63,6 +63,7 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
   startFileUpload: mutation(cnst.FileUploadKey, {
     guards: [Every],
     mcp: false,
+    rateLimit: { calls: 60, by: "account" },
     errors: { 400: ["file.error.fileEmpty"], 413: ["file.error.fileTooLarge"] },
   })
     .body("filename", String)

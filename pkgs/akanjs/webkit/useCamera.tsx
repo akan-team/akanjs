@@ -3,7 +3,6 @@ import { Binary } from "akanjs/base";
 import { isNativeApp, Translator } from "akanjs/client";
 import type { Photo } from "akanjs/client/native";
 import { useEffect, useRef, useState } from "react";
-import { usePathCtx } from "../client/csrTypes";
 import { pageLocale } from "../client/makePageProto";
 
 type PermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
@@ -54,11 +53,10 @@ const toDataUrl = async ({ fileBlob, releaseFile }: NativeCore, photo: Photo) =>
 export interface UseCameraOptions {
   promptLabels?: CameraPromptLabels;
   /**
-   * Names this camera's calls, so that a photo Android ended the app for finds its way back (`restored`), whichever page
-   * asks: put the id of what is edited in it (`cover:${id}`). Without one a photo comes back only to the page the app
-   * opens at again, when it has one camera. `null` keeps nothing.
+   * Names this camera, so that a photo Android ended the app for comes back as `restored`, for an hour, to the camera that
+   * mounts with the same name: put the id of what is edited in it (`cover:${id}`). Without a name the photo is dropped.
    */
-  restoreKey?: string | null;
+  restoreKey?: string;
 }
 
 /** What a call answered after Android had ended the app behind the camera or the photo picker. */
@@ -67,29 +65,22 @@ export interface RestoredCall {
   photos: { dataUrl: string }[];
 }
 
-//? Mounted cameras without a name of their own, by the page each is on: a photo of two on one page fits neither.
-const unnamedCameras = new Map<object, string>();
+//? Names of the mounted cameras. One that two of them carry does not say which one asked, so it counts for neither.
+const cameraNames = new Map<object, string>();
+const isOnlyOne = (name: string) => [...cameraNames.values()].filter((other) => other === name).length === 1;
 
 /** Photos arrive as upright JPEG data URLs. A denial resolves `undefined`; a camera denied earlier offers Settings. */
 export const useCamera = ({ promptLabels = {}, restoreKey }: UseCameraOptions = {}) => {
   const [permissions, setPermissions] = useState<{ camera: PermissionState }>({ camera: "prompt" });
   const [restored, setRestored] = useState<RestoredCall | null>(null);
-  const href = usePathCtx().location?.href;
   const self = useRef({}).current;
 
-  const keyOfCall = () => {
-    if (restoreKey !== undefined) return restoreKey ? { restoreKey } : {};
-    const isOnlyOne = [...unnamedCameras.values()].filter((page) => page === href).length === 1;
-    return href && isOnlyOne ? { restoreKey: href } : {};
-  };
+  const keyOfCall = () => (restoreKey && isOnlyOne(restoreKey) ? { restoreKey } : {});
 
-  const takeRestored = async () => {
-    //? A camera that mounts after a touch may be another form of the same page, so it gets nothing it did not name.
-    const key = restoreKey ?? (navigator.userActivation?.hasBeenActive ? undefined : href);
-    if (!key) return;
+  const takeRestored = async (name: string) => {
     const { camera } = await loadCamera();
-    if (!camera.isSupported("takeRestored")) return;
-    const { method, photos } = await camera.takeRestored({ restoreKey: key });
+    if (!isOnlyOne(name) || !camera.isSupported("takeRestored")) return;
+    const { method, photos } = await camera.takeRestored({ restoreKey: name });
     if (!method) return;
     const core = await loadCore();
     const call = method === "takePhoto" ? "getPhoto" : "pickImage";
@@ -155,11 +146,11 @@ export const useCamera = ({ promptLabels = {}, restoreKey }: UseCameraOptions = 
       .catch(() => undefined);
   }, []);
   useEffect(() => {
-    if (!isNativeApp() || restoreKey === null) return;
-    if (restoreKey === undefined && href) unnamedCameras.set(self, href);
-    void takeRestored().catch(() => undefined);
+    if (!isNativeApp() || !restoreKey) return;
+    cameraNames.set(self, restoreKey);
+    void takeRestored(restoreKey).catch(() => undefined);
     return () => {
-      unnamedCameras.delete(self);
+      cameraNames.delete(self);
     };
   }, [restoreKey]);
   return { permissions, restored, getPhoto, pickImage, checkPermission };

@@ -4,7 +4,7 @@ import { type DatabaseAdaptor, DatabaseAdaptorRole } from "akanjs/service";
 import type { AkanServer } from "../akanServer";
 import { AppInfo } from "../ops/appInfo";
 import { SelfExec } from "../selfExec";
-import { DatabaseCopy } from "./databaseCopy";
+import type { DatabaseCopy } from "./databaseCopy";
 import {
   type MigrationAction,
   type MigrationArgs,
@@ -82,6 +82,7 @@ export class Migrations {
     }
     const pending = await runner.pending(from);
     const { filePath } = (database as { config?: { filePath?: string } }).config ?? {};
+    const { DatabaseCopy } = await import("./databaseCopy");
     const copy = filePath
       ? new DatabaseCopy(
           filePath,

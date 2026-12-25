@@ -3,8 +3,7 @@ import { StoreAccountId } from "akanjs/common";
 import { adapt } from "akanjs/service";
 import { Err } from "../lib/dict";
 import type { ModulesOptions } from "../lib/option";
-import { AppleReceipt } from "./appleReceipt.helper";
-import { GooglePlay, type GooglePlayOptions } from "./googlePlay.helper";
+import type { GooglePlay, GooglePlayOptions } from "./googlePlay.helper";
 import { PreviewMode } from "./previewMode";
 
 export interface StorePurchaseOptions {
@@ -76,7 +75,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
   ): Promise<boolean> {
     if (sale.store === "apple") return true;
     if (sale.store !== "google") throw new Err("util.error.receiptStoreUnsupported", { store: sale.store });
-    const googlePlay = this.#requireGoogle();
+    const googlePlay = await this.#requireGoogle();
     if (PreviewMode.isOn()) {
       this.logger.info(`Google Play is not told of a sale of ${sale.productId} in a preview`);
       return false;
@@ -92,6 +91,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
 
   async #verifyApple(receipt: string): Promise<StoreSale> {
     const { bundleId } = this.#requireApple();
+    const { AppleReceipt } = await import("./appleReceipt.helper");
     const refuse = (why: string) => this.#refuse("An App Store receipt", why);
     const transaction = await AppleReceipt.read(receipt).catch((error: unknown) => refuse(String(error)));
     if (transaction.bundleId !== bundleId) return refuse(`it was bought in ${transaction.bundleId}`);
@@ -116,7 +116,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
   }
 
   async #verifyGoogle(receipt: string): Promise<StoreSale> {
-    const googlePlay = this.#requireGoogle();
+    const googlePlay = await this.#requireGoogle();
     const refuse = (why: string) => this.#refuse("A Google Play purchase", why);
     //? Either would name another address: a URL drops a path segment of one dot, and climbs at two.
     if (/^\.{0,2}$/.test(receipt)) return refuse("it is not a purchase token");
@@ -158,12 +158,13 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
     return this.apple;
   }
 
-  #requireGoogle() {
+  async #requireGoogle() {
     if (!this.google)
       throw new Err("util.error.adaptorNotConfigured", {
         adaptor: "StorePurchaseApi",
         option: "storePurchase.google",
       });
+    const { GooglePlay } = await import("./googlePlay.helper");
     return (this.#googlePlay ??= new GooglePlay(this.google));
   }
 

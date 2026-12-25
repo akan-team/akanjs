@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import type { FailedJob, QueueAdaptor } from "akanjs/service";
 import type { AkanServer } from "../akanServer";
 import { JobCommand } from "./jobCommand";
+import { jobUsage } from "./jobUsage";
 import { OpsCommand } from "./opsCommand";
 
 const failedAt = new Date("2026-12-25T04:51:05.000Z");
@@ -22,11 +23,14 @@ const queue: QueueAdaptor = {
 
 const appOf = (adaptor: QueueAdaptor) => {
   const calls: string[] = [];
+  const open = async () => {
+    calls.push("open the queue");
+    return { queue: adaptor, names: ["sendMail", "bill"] };
+  };
+  const stop = async () => void calls.push("stop");
   const server = {
     start: async () => void calls.push("start"),
-    openQueue: async () => void calls.push("open the queue"),
-    stop: async () => void calls.push("stop"),
-    jobQueue: () => ({ queue: adaptor, names: ["sendMail", "bill"] }),
+    runJobCommand: async (argv: string[]) => await JobCommand.run({ open, stop }, argv),
   } as unknown as AkanServer;
   return { calls, host: { importServer: async () => ({ server }) } };
 };
@@ -130,7 +134,7 @@ describe("ops jobs", () => {
     ]) {
       const { code, text, calls } = await run(argv);
       expect({ argv, code, calls }).toEqual({ argv, code: 1, calls: [] });
-      expect(text).toContain(JobCommand.usage);
+      expect(text).toContain(jobUsage);
     }
   });
 });

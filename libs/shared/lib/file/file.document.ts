@@ -62,11 +62,19 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
   async listDroppedJoins(now: Dayjs, limit: number) {
     return await this.File.find({ status: "uploading", joiningUntil: q.lt(now.toDate()) }).limit(limit);
   }
-  // Only one instance puts the parts together at a time; the hold of one that died runs out.
-  async holdJoin(id: string, until: Dayjs) {
+  // The parts are all there. From here on the row waits for an instance, past the end of its key and over a restart.
+  async readyToJoin(id: string) {
     const { modifiedCount } = await this.File.updateOne(
-      q.all({ id, status: "uploading" }, q.any(q.empty("joiningUntil"), { joiningUntil: q.lt(new Date()) })),
-      { joiningUntil: until },
+      { id, status: "uploading", ...q.empty("joiningUntil") },
+      { joiningUntil: new Date() },
+    );
+    return !!modifiedCount;
+  }
+  // Only one instance puts the parts together at a time; the hold of one that died runs out.
+  async holdJoin(id: string, parts: db.FileParts, until: Dayjs) {
+    const { modifiedCount } = await this.File.updateOne(
+      { id, status: "uploading", joiningUntil: q.lte(new Date()) },
+      { joiningUntil: until, parts },
     );
     return !!modifiedCount;
   }
