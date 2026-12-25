@@ -3,6 +3,7 @@ import type { App } from "@akanjs/devkit/command";
 import { openBrowser } from "../openBrowser";
 import { DevBootConcurrency } from "./devBootConcurrency";
 import { DevSessionLog } from "./devSessionLog";
+import type { DevShares } from "./devShares";
 
 export type DevUiMode = "stream" | "tui";
 
@@ -24,8 +25,7 @@ export interface DevSupervisorOptions {
   concurrency?: number | null;
   open?: boolean;
   write?: boolean;
-  /** App name to the public URL `--share` opened for it. */
-  shares?: Map<string, string> | null;
+  shares?: DevShares | null;
 }
 
 export interface DevSupervisorView {
@@ -117,6 +117,12 @@ export class DevSupervisor {
     await this.#sessionLog.open();
     const ports = await this.#assignPorts();
     for (const app of this.#options.apps) this.#children.set(app.name, this.#makeChild(app, ports.get(app.name) ?? 0));
+    this.#options.shares?.tellThrough((text) => {
+      for (const { status } of this.#children.values())
+        status.shareUrl = this.#options.shares?.urlOf(status.name) ?? null;
+      this.#note(text, "warn");
+      this.#publishStatus();
+    });
     this.#publishStatus();
     const logPaths = this.#sessionLog.appNames.map((name) => this.#sessionLog.relativePathOf(name));
     this.#note(`session log: ${logPaths.join(" · ")}`, "info");
@@ -150,7 +156,7 @@ export class DevSupervisor {
         name: app.name,
         port,
         url: `http://localhost:${port}`,
-        shareUrl: this.#options.shares?.get(app.name) ?? null,
+        shareUrl: this.#options.shares?.urlOf(app.name) ?? null,
         state: "starting",
         detail: "queued",
         exitCode: null,

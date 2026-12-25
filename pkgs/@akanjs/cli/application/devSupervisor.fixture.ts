@@ -3,7 +3,13 @@ import path from "node:path";
 import type { App } from "@akanjs/devkit/command";
 import type { DevSupervisorView } from "./devSupervisor";
 
-export type SupervisorScenario = "restart" | "restartTwice" | "restartThenQuit" | "restartQueued" | "restartWedged";
+export type SupervisorScenario =
+  | "restart"
+  | "restartTwice"
+  | "restartThenQuit"
+  | "restartQueued"
+  | "restartWedged"
+  | "shareEnds";
 
 export interface SupervisorOutcome {
   /** Children alive once the scenario had acted, by app. */
@@ -11,6 +17,9 @@ export interface SupervisorOutcome {
   /** Children alive once the session had ended. */
   left: number;
   exitCodes: (number | null)[];
+  /** Each public URL the view was given for the first app, in order. */
+  shareUrls: (string | null)[];
+  notes: string[];
 }
 
 const [, , command = "", name = ""] = process.argv;
@@ -45,7 +54,7 @@ const runApp = () => {
 };
 
 const runSession = async (scenario: SupervisorScenario) => {
-  const { DevSupervisor } = await import("./devSupervisor");
+  const [{ DevSupervisor }, { DevShares }] = await Promise.all([import("./devSupervisor"), import("./devShares")]);
   if (scenario === "restartWedged") {
     process.env.WEDGED = "1";
     Object.defineProperty(DevSupervisor, "shutdownGraceMs", { value: 500 });
@@ -54,15 +63,21 @@ const runSession = async (scenario: SupervisorScenario) => {
   const apps = (scenario === "restartQueued" ? ["one", "two"] : ["one"]).map((app) => appOf(app) as unknown as App);
   const { promise: quit, resolve: pressQuit } = Promise.withResolvers<void>();
   const { promise: isReady, resolve: ready } = Promise.withResolvers<void>();
+  const shares = new DevShares();
+  if (scenario === "shareEnds") shares.add("one", "https://one.tunnel.example");
+  const shareUrls: (string | null)[] = [];
+  const notes: string[] = [];
   const view: DevSupervisorView = {
     onOutput: () => undefined,
-    onNote: () => undefined,
+    onNote: (text) => notes.push(text),
     onStatus: (statuses) => {
+      const shareUrl = statuses[0]?.shareUrl ?? null;
+      if (shareUrls.at(-1) !== shareUrl) shareUrls.push(shareUrl);
       if (scenario === "restartQueued" || statuses.some(({ state }) => state === "ready")) ready();
     },
     waitForExit: async () => await quit,
   };
-  const supervisor = new DevSupervisor({ apps, mode: "stream", concurrency: 1, write: false });
+  const supervisor = new DevSupervisor({ apps, mode: "stream", concurrency: 1, write: false, shares });
   const session = supervisor.run(view);
   await isReady;
   const running: SupervisorOutcome["running"] = {};
@@ -73,6 +88,7 @@ const runSession = async (scenario: SupervisorScenario) => {
   if (scenario === "restartQueued") await supervisor.restart("two");
   else if (scenario === "restartTwice") await Promise.all([supervisor.restart("one"), supervisor.restart("one")]);
   else if (scenario === "restartThenQuit") void supervisor.restart("one");
+  else if (scenario === "shareEnds") shares.ended("one", "Tunnel closed by the gateway: expired");
   else await supervisor.restart("one");
   if (scenario !== "restartThenQuit") await count();
   pressQuit();
@@ -82,6 +98,8 @@ const runSession = async (scenario: SupervisorScenario) => {
     running,
     left: childrenAlive().length,
     exitCodes: supervisor.statuses.map(({ exitCode }) => exitCode),
+    shareUrls,
+    notes,
   };
   for (const [, pid] of childrenAlive()) process.kill(Number(pid), "SIGKILL");
   process.stdout.write(`${JSON.stringify(outcome)}\n`);

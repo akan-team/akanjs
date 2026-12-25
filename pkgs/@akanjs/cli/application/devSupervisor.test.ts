@@ -37,3 +37,13 @@ describe("DevSupervisor.restart", () => {
     expect(await outcomeOf("restartWedged")).toMatchObject({ running: { one: 1 }, left: 0 });
   }, 30_000);
 });
+
+describe("DevSupervisor with a shared app", () => {
+  test("takes the URL off the app and says why, once the gateway ended the share", async () => {
+    const { shareUrls, notes } = await outcomeOf("shareEnds");
+    expect(shareUrls).toEqual(["https://one.tunnel.example", null]);
+    expect(notes.at(-1)).toBe(
+      "one is no longer shared at https://one.tunnel.example. Tunnel closed by the gateway: expired. `akan tunnel one` shares it again.",
+    );
+  }, 30_000);
+});

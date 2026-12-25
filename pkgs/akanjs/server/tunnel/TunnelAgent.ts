@@ -24,7 +24,7 @@ export interface TunnelAgentOptions {
   onReady?: (ready: TunnelReadyFrame) => void;
   /** The control socket dropped and a reconnect is scheduled; the share is down until `onReady` comes again. */
   onLost?: (reason: string) => void;
-  /** The gateway refused this agent for good. Nothing is retried after one of these. */
+  /** The gateway refused this agent for good, or ended its share (revoked, taken over, run out): nothing is retried. */
   onFatal?: (error: Error) => void;
 }
 
@@ -87,7 +87,8 @@ export class TunnelAgent {
         resolve(ready);
       };
       const onFatal = (error: Error) => {
-        this.#options.onFatal?.(error);
+        if (this.#options.onFatal) this.#options.onFatal(error);
+        else if (this.#everReady) this.logger.error(error.message);
         reject(error);
       };
       this.#connect(onReady, onFatal);
@@ -126,13 +127,13 @@ export class TunnelAgent {
     };
     ws.onmessage = (event) => {
       this.#lastInboundAt = Date.now();
-      this.#receive(event.data, onReady);
+      this.#receive(event.data, onReady, onFatal);
     };
     ws.onerror = () => this.logger.verbose(`Tunnel control socket error`);
     ws.onclose = (event) => this.#dropped(event.code, event.reason, onReady, onFatal);
   }
 
-  #receive(data: unknown, onReady: (ready: TunnelReadyFrame) => void) {
+  #receive(data: unknown, onReady: (ready: TunnelReadyFrame) => void, onFatal: (error: Error) => void) {
     if (typeof data !== "string") return;
     const frame = tunnelWireContract.parseFrame(data);
     if (!frame) return;
@@ -157,8 +158,8 @@ export class TunnelAgent {
       case "pong":
         return;
       case "bye":
-        this.logger.info(`Tunnel closed by the gateway${frame.reason ? `: ${frame.reason}` : ""}`);
         void this.stop(frame.reason ?? "gateway closed");
+        onFatal(new TunnelError("refused", `Tunnel closed by the gateway${frame.reason ? `: ${frame.reason}` : ""}`));
         return;
       default:
         this.logger.warn(`Tunnel control socket received an unexpected frame: ${frame.type}`);

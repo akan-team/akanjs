@@ -27,6 +27,7 @@ import { openBrowser } from "../openBrowser";
 import { ApplicationRunner, type LogsOptions } from "./application.runner";
 import { AppPreview, type AppPreviewOptions } from "./appPreview";
 import { DevPortReclaimer } from "./devPortReclaimer";
+import { DevShares } from "./devShares";
 import { DevStreamView } from "./devStreamView";
 import { DevSupervisor, type DevUiMode } from "./devSupervisor";
 import { InterruptTeardown } from "./interruptTeardown";
@@ -405,7 +406,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       shares,
     }: Required<Omit<StartOptions, "plain" | "kill" | "share">> & {
       mode: DevUiMode;
-      shares: Map<string, string> | null;
+      shares: DevShares | null;
     },
   ) {
     const workspace = apps[0]?.workspace;
@@ -440,18 +441,22 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   }
 
   // Runs in this process, so dev server restarts do not touch it; until the port opens, requests are refused.
-  async #shareOnInterrupt(apps: Apps): Promise<Map<string, string>> {
+  async #shareOnInterrupt(apps: Apps): Promise<DevShares> {
     const shares: { close: () => Promise<void> }[] = [];
-    const urls = new Map<string, string>();
+    const opened = new DevShares();
     this.interrupt.add(async () => {
       await Promise.all(shares.map(async (share) => await share.close()));
     }, "Abandoning the tunnel release; the shares expire on their own.");
     await Promise.all(
       apps.map(async (app) => {
         const { TunnelShare } = await import("../tunnel/TunnelShare");
-        const share = await TunnelShare.open(app, { workspace: app.workspace });
+        const share = await TunnelShare.open(app, {
+          workspace: app.workspace,
+          onLost: (reason) => opened.lost(app.name, reason),
+          onEnded: (reason) => opened.ended(app.name, reason),
+        });
         shares.push(share);
-        urls.set(app.name, share.url);
+        opened.add(app.name, share.url);
         // For `--plain`; the full-screen view's first repaint wipes this, so its header carries the URL.
         Logger.rawLog(`${app.name} is shared at ${share.url}`);
         Logger.rawLog(TunnelShare.exposureNotice(app.name, false));
@@ -459,7 +464,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     ).catch((error: unknown) => {
       Logger.rawLog(`Could not open the tunnel: ${toError(error).message}`, undefined, "error");
     });
-    return urls;
+    return opened;
   }
 
   #stopDatabaseOnInterrupt(workspace: Workspace) {

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import net from "node:net";
-import { TunnelAgent } from "./TunnelAgent";
+import { Logger } from "akanjs/common";
+import { TunnelAgent, type TunnelAgentOptions } from "./TunnelAgent";
 import { TunnelError } from "./tunnelError";
 import { TunnelWebsocketStream } from "./TunnelWebsocketStream";
 import {
@@ -690,6 +691,64 @@ describe("tunnel agent against a gateway", () => {
     await expect(agent.start()).rejects.toThrow(/refused by the gateway \(4001/);
 
     refusing.stop();
+  });
+
+  describe("a gateway that ends the share", () => {
+    const endings: [string, (ws: Bun.ServerWebSocket<unknown>) => void, RegExp][] = [
+      [
+        "with a close code",
+        (ws) => ws.close(tunnelCloseCode.superseded, "taken over"),
+        /refused by the gateway \(\d+: taken over\)/,
+      ],
+      [
+        "with a goodbye",
+        (ws) => ws.send(JSON.stringify({ type: "bye", reason: "expired" })),
+        /closed by the gateway: expired/,
+      ],
+    ];
+    const shareUntil = async (
+      end: (ws: Bun.ServerWebSocket<unknown>) => void,
+      options: Partial<TunnelAgentOptions>,
+    ) => {
+      let control: Bun.ServerWebSocket<unknown> | null = null;
+      const ready = { type: "ready", version: tunnelWireContract.version, sessionId: "s", idle: 0, maxSockets: 1 };
+      using ending = Bun.serve({
+        port: 0,
+        fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("no", { status: 400 })),
+        websocket: {
+          message: (ws, message) => {
+            if (tunnelWireContract.parseFrame(String(message))?.type !== "hello") return;
+            control = ws;
+            ws.send(JSON.stringify({ ...ready, hostnames: ["x"], urls: ["https://x"], heartbeatMs: 60_000 }));
+          },
+        },
+      });
+      const agent = new TunnelAgent({
+        ...{ gatewayUrl: `ws://localhost:${ending.port}`, token: "test-token" },
+        ...{ hostnames: ["x"], origin: "http://127.0.0.1:1", ...options },
+      });
+      await agent.start();
+      if (control) end(control);
+      expect(await until(() => agent.ready === null)).toBe(true);
+      await agent.stop();
+      return agent;
+    };
+
+    test.each(endings)("is told to onFatal %s", async (_, end, message) => {
+      const told: string[] = [];
+      await shareUntil(end, { onFatal: (error) => told.push(error.message) });
+      expect(told).toEqual([expect.stringMatching(message)]);
+    });
+
+    test.each(endings)("is logged as an error %s when nobody takes it", async (_, end, message) => {
+      const error = spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      try {
+        await shareUntil(end, {});
+        expect(error.mock.calls.map(([text]) => text)).toEqual([expect.stringMatching(message)]);
+      } finally {
+        error.mockRestore();
+      }
+    });
   });
 
   test("stops retrying a link that never goes ready, even with no close code to read", async () => {
