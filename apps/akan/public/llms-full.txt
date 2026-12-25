@@ -1962,7 +1962,7 @@ AkanApp
 
 A whole `main.ts`:
 
-[Cut here. 217 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
+[Cut here. 218 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
 
 ## akanjs/signal
 
@@ -5515,7 +5515,7 @@ Make A Key Once
 
 A snapshot leaves the machine, so it is encrypted for a key of yours. Make one on your own computer with `age` (`brew install age`, `apt install age`):
 
-[Cut here. 71 more lines and 9 code samples at /llms/pages/cheatsheet/dev/backup.md]
+[Cut here. 75 more lines and 9 code samples at /llms/pages/cheatsheet/dev/backup.md]
 
 ## Console
 

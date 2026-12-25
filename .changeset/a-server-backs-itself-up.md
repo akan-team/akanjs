@@ -11,8 +11,14 @@ that refuses costs none. Such a failure is an error in the log and reaches `opti
 `internal:akan:backup`. `bun main.js ops backup` takes one at once with the same settings. Without the variable nothing
 changes.
 
+Several servers may share a target: each writes to a folder of its own there, such as `myapp-main-1a2b3c4d`, and removes
+only what it made itself. A database that was restored, copied or moved begins a new folder, and the backups from before
+stay until you remove them. A server with `AKAN_PREVIEW=1`, as in a drill, schedules none. An older backup of which
+nobody can tell whether it is whole stays too, and the log names it.
+
 `ops snapshot --uploads` lists the uploaded files of a server that keeps them on its own disk, each with its size and
-hash, sealed like the database. The scheduled backups always hold that list. `ops restore` then says which uploads are
-missing, and `bun main.js ops uploads <manifest>` reads them all and names each one that is missing or changed. The
-files themselves are not in the backup: go on copying them, or let the bucket keep its own copies. A server of 4.0.0
-restores a snapshot with such a list, and says nothing of the uploads.
+hash, sealed like the database. A scheduled backup adds that list once the database is safe. It reads new files for ten
+minutes at most and goes on the next time; `AKAN_BACKUP_HASH_MINUTES` sets that, and with `0` it reads none. `ops
+restore` then says which uploads are missing, and `bun main.js ops uploads <manifest>` reads them all and names each one
+that is missing or changed. The files themselves are not in the backup: go on copying them, or let the bucket keep its
+own copies.
