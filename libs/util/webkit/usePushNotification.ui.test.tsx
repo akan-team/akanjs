@@ -36,11 +36,11 @@ mock.module("akanjs/client/native/push", () => ({
     },
   },
 }));
-mock.module("firebase/app", () => {
+mock.module("@firebase/app", () => {
   firebaseImports += 1;
   return { getApps: () => [], initializeApp: () => ({}) };
 });
-mock.module("firebase/messaging", () => ({
+mock.module("@firebase/messaging", () => ({
   getMessaging: () => ({}),
   getToken: async () => "",
   onMessage: () => undefined,
