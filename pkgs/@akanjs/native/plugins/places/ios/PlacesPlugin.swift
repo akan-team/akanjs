@@ -7,7 +7,7 @@ final class PlacesPlugin: PlacesPluginSpec {
     private static let most = 20
     private let context: AkanNativePluginContext
     private let events: PlacesEvents
-    private var foreground: (any NSObjectProtocol)?
+    private var front: (any NSObjectProtocol)?
 
     static func launched() { _ = PlaceCenter.shared }
 
@@ -69,7 +69,7 @@ final class PlacesPlugin: PlacesPluginSpec {
         guard event == "place", context.hasWindow else { return }
         PlaceCenter.shared.onPlace = { [events] in events.place($0) }
         tellKept()
-        foreground = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+        front = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.tellKept() }
         }
     }
@@ -82,7 +82,7 @@ final class PlacesPlugin: PlacesPluginSpec {
     func stopListening(_ event: String) {
         guard event == "place", context.hasWindow else { return }
         PlaceCenter.shared.onPlace = nil
-        if let foreground { NotificationCenter.default.removeObserver(foreground) }
-        foreground = nil
+        if let front { NotificationCenter.default.removeObserver(front) }
+        front = nil
     }
 }
