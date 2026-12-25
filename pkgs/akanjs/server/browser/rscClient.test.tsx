@@ -2903,3 +2903,60 @@ describe("rscClient pending navigation", () => {
     expect(seen).toEqual([]);
   });
 });
+
+describe("rscClient and the keyboard", () => {
+  const pageOf = (title: string, body: string) => () =>
+    new Response(
+      `0:["$","html",null,{"children":[["$","head","h",{"children":["$","title",null,{"children":"${title}"}]}],["$","body","b",{"children":${body}}]]}]\n`,
+      { headers: { "Content-Type": "text/x-component" } },
+    );
+  const heard: ShadowRoot[] = [];
+  const said = () => heard.at(-1)?.textContent;
+  const settle = async () =>
+    await act(async () => {
+      await sleep(150);
+    });
+
+  test("a page a move draws has the focus and is said, and Back gives the focus to the link pressed there", async () => {
+    const { attachShadow } = Element.prototype;
+    const shadows = spyOn(Element.prototype, "attachShadow").mockImplementation(function (this: Element, init) {
+      const root = attachShadow.call(this, init);
+      heard.push(root);
+      return root;
+    });
+    //? The region is laid once, so one an earlier test laid is taken away first.
+    for (const element of document.querySelectorAll("body > div")) element.remove();
+    try {
+      served.set("/shelf", pageOf("Shelf", '["$","nav",null,{"children":["$","a",null,{"href":"/shelf/1"}]}]'));
+      served.set("/shelf/1", pageOf("Book", '["$","h1",null,{"children":"A book"}]'));
+      await navigate("/shelf");
+      await settle();
+      document.querySelector("a")?.focus();
+
+      await navigate("/shelf/1");
+      await settle();
+      expect(document.activeElement?.textContent).toBe("A book");
+      expect(said()).toBe("Book");
+
+      await act(async () => window.history.back());
+      await waitFor(() => !!document.querySelector("a"));
+      await settle();
+      expect(document.activeElement).toBe(document.querySelector("a"));
+      expect(said()).toBe("Shelf");
+    } finally {
+      shadows.mockRestore();
+    }
+  });
+
+  test("a refresh and a query changed in place move no focus and say nothing", async () => {
+    await navigate("/shelf");
+    await settle();
+    const region = heard.at(-1);
+    document.querySelector("a")?.focus();
+    await navigate("/shelf?peek=1", { shallow: true });
+    await refresh();
+    await settle();
+    expect(document.activeElement).toBe(document.querySelector("a"));
+    expect(region?.textContent).toBe("");
+  });
+});
