@@ -115,6 +115,13 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       const g = window.__AKAN_NATIVE__ as unknown as { origin?: string; engine?: string; engineVersion?: string };
       assert(g.origin === location.origin, `origin ${g.origin} vs ${location.origin}`);
       assert(typeof g.engine === "string" && g.engine !== "", "engine");
+      assert(/^\d+\./.test(g.engineVersion ?? ""), `engineVersion ${JSON.stringify(g.engineVersion)}`);
+      //? Anchor positioning came to WebKit with Safari 26: a version that names another engine than the page's shows.
+      if (g.engine === "wkwebview")
+        assert(
+          CSS.supports("anchor-name: --a") === parseFloat(g.engineVersion ?? "") >= 26,
+          `the page's WebKit is not ${g.engineVersion}`,
+        );
       return `${g.engine} ${g.engineVersion}`;
     });
   }
@@ -821,6 +828,11 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       assert(typeof i[k] === "string" && i[k] !== "", k);
     if (mobile) assert(i.isVirtual === true, "simulator/emulator must report isVirtual");
     if (desktop) assert(typeof i.webViewVersion === "string" && i.webViewVersion !== "", "webViewVersion");
+    if (platform === "macos" || platform === "ios")
+      assert(
+        CSS.supports("anchor-name: --a") === parseFloat(i.webViewVersion ?? "") >= 26,
+        `the page's WebKit is not ${i.webViewVersion}`,
+      );
     return `${i.osName} ${i.osVersion} ${i.model}, ${i.manufacturer}, WebView ${i.webViewVersion} (${device.implementation("getInfo")})`;
   });
   await check("device.getId is stable", async () => {

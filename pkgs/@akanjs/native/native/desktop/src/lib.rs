@@ -1467,8 +1467,8 @@ fn engine_info() -> &'static str {
   })
 }
 
-/// The engine's version: WebView2's runtime, WebKitGTK's, or on macOS the system WebKit's (which
-/// Safari updates bring: its bundle version names it, as the device plugin reports).
+/// The engine's version: WebView2's runtime, WebKitGTK's, or on macOS the system WebKit's, as the device plugin
+/// reports it.
 fn engine_version() -> Option<String> {
   #[cfg(target_os = "windows")]
   return win::device::webview_version();
@@ -1476,11 +1476,19 @@ fn engine_version() -> Option<String> {
   return wry::webview_version().ok();
   #[cfg(target_os = "macos")]
   {
-    let plist = std::fs::read_to_string("/Applications/Safari.app/Contents/Info.plist").ok()?;
-    let after = plist.split("<key>CFBundleShortVersionString</key>").nth(1)?;
-    let value = after.split("<string>").nth(1)?.split("</string>").next()?;
-    Some(value.trim().to_string())
+    let plist = std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").ok()?;
+    let after = plist.split("<key>ProductVersion</key>").nth(1)?;
+    webkit_of_macos(after.split("<string>").nth(1)?.split("</string>").next()?.trim())
   }
+}
+
+/// The WebKit a WKWebView runs, by Safari's numbers: macOS's own, whatever Safari is installed. Until 26, when the
+/// numbers became one, macOS was three behind.
+#[cfg(target_os = "macos")]
+fn webkit_of_macos(version: &str) -> Option<String> {
+  let mut parts = version.split('.');
+  let major: u32 = parts.next()?.parse().ok()?;
+  Some(format!("{}.{}", if major < 26 { major + 3 } else { major }, parts.next().unwrap_or("0")))
 }
 
 /// What a window shows when its page's process ended twice within a minute (N2).
