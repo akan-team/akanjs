@@ -165,7 +165,7 @@ export class Device {
       Device.instance = createWebDevice({ lang, supportLanguages });
       return Device.instance;
     }
-    const native = await import("./native");
+    const [native] = await Promise.all([import("./native"), import("./nativeBoot")]);
     //? a mobile target opened in a browser has no shell to ask
     if (!native.isNativeApp()) {
       Device.instance = createWebDevice({ lang, supportLanguages });

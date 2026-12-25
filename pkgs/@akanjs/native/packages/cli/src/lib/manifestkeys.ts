@@ -8,6 +8,7 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "id",
     "apiVersion",
     "methods",
+    "optional",
     "events",
     "coalesce",
     "codegen",
