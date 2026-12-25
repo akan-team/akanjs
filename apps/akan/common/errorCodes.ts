@@ -291,6 +291,7 @@ export const errorCodes: ErrorCodeData = {
         "fileMissing",
         "integrityFailed",
         "invalidManifest",
+        "newerRelease",
         "noRestoreTarget",
         "plaintextManifest",
       ],

@@ -6,7 +6,9 @@ import type { AkanServer } from "../akanServer";
 import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
 import { isEnvEnabled } from "../serverEnv";
+import { AppInfo } from "./appInfo";
 import { OpsCommandError } from "./opsCommandError";
+import { SnapshotOrigin } from "./snapshotOrigin";
 import { SnapshotRestore } from "./snapshotRestore";
 import type { SnapshotSources } from "./snapshotTypes";
 import { SqliteFiles } from "./sqliteFiles";
@@ -22,7 +24,7 @@ export class OpsCommand {
   static readonly usage = [
     "Usage:",
     "  bun main.js ops snapshot [--id <id>] [--out <dir>] [--include-solid] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--json]",
-    "  bun main.js ops restore <manifest.json> [--identity <file>] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--force]",
+    "  bun main.js ops restore <manifest.json> [--identity <file>] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--allow-newer] [--force]",
     "  bun main.js ops migrate [list|plan|apply|verify|rollback|indexes|prune-indexes] [<id>] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <id>] [--json]",
   ].join("\n");
 
@@ -30,7 +32,7 @@ export class OpsCommand {
     const [command, ...rest] = argv;
     try {
       if (command === "snapshot") return await OpsCommand.#snapshot(rest);
-      if (command === "restore") return await OpsCommand.#restore(rest);
+      if (command === "restore") return await OpsCommand.#restore(rest, host);
       if (command === "migrate") return await OpsCommand.#migrate(rest, host);
       process.stderr.write(`${OpsCommand.usage}\n`);
       return 2;
@@ -66,7 +68,7 @@ export class OpsCommand {
     return 0;
   }
 
-  static async #restore(argv: string[]) {
+  static async #restore(argv: string[], host?: OpsHost) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
@@ -75,6 +77,7 @@ export class OpsCommand {
         db: { type: "string" },
         "solid-db": { type: "string" },
         "allow-plaintext": { type: "boolean", default: false },
+        "allow-newer": { type: "boolean", default: false },
         force: { type: "boolean", default: false },
       },
     });
@@ -92,16 +95,26 @@ export class OpsCommand {
         "appRunning",
         `${running} is answering on port ${process.env.PORT ?? "8282"}; stop it first (or pass --force if that is another app)`,
       );
+    const release = {
+      build: AppInfo.build(),
+      carried: async () => (await OpsCommand.#migratingApp(host)).migrations.entries.map(({ id }) => id),
+    };
+    const notes: string[] = [];
     const { restored } = await SnapshotRestore.run({
       manifestPath: path.resolve(manifestPath),
       sources: OpsCommand.#sources(values.db, values["solid-db"]),
       decryptor: await OpsCommand.#decryptor(values.identity),
       allowPlaintext: values["allow-plaintext"],
+      approve: async (manifest, main) => {
+        process.stdout.write(`${SnapshotOrigin.line(manifest)}\n`);
+        if (main) notes.push(...(await SnapshotOrigin.check(main, release, { allowNewer: values["allow-newer"] })));
+      },
     });
     for (const { role, target, preservedAs, moved } of restored) {
       process.stdout.write(`restored ${role} → ${target}${preservedAs ? ` (previous kept at ${preservedAs})` : ""}\n`);
       for (const { from, to } of moved) process.stdout.write(`moved ${from} → ${to}\n`);
     }
+    for (const note of notes) process.stdout.write(`${note}\n`);
     return 0;
   }
 

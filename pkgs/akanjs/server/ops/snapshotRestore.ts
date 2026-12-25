@@ -21,6 +21,8 @@ export interface SnapshotRestoreOptions {
   /** Restores a manifest that records no encryption even though a decryptor was given. */
   allowPlaintext?: boolean;
   now?: Date;
+  /** Asked before anything is replaced; `main` is the unpacked database. A throw leaves the app the data it has. */
+  approve?: (manifest: SnapshotManifest, main: string | null) => Promise<void>;
 }
 
 export interface RestoredFile {
@@ -45,6 +47,7 @@ export class SnapshotRestore {
     decryptor = null,
     allowPlaintext = false,
     now = new Date(),
+    approve,
   }: SnapshotRestoreOptions) {
     const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as SnapshotManifest;
     if (manifest.format !== "akan-snapshot/v1")
@@ -73,6 +76,7 @@ export class SnapshotRestore {
           staged: await SnapshotRestore.#stage(file, dir, target, stamp, manifest, decryptor),
         });
       }
+      await approve?.(manifest, staged.find(({ file }) => file.role === "main")?.staged ?? null);
     } catch (error) {
       await Promise.all(staged.map(({ staged: file }) => rm(file, { force: true })));
       throw error;

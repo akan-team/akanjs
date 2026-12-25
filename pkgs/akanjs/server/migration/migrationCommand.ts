@@ -3,6 +3,7 @@ import type { UndeclaredIndex } from "akanjs/service";
 import { isOneOf } from "../../base/isOneOf";
 import { MigrationError, type MigrationErrorCode } from "./migrationError";
 import type { MigrationListItem, MigrationRunner, UncarriedMigration } from "./migrationRunner";
+import { UncarriedRuns } from "./uncarriedRuns";
 
 export const migrationActions = ["list", "plan", "apply", "verify", "rollback", "indexes", "prune-indexes"] as const;
 export type MigrationAction = (typeof migrationActions)[number];
@@ -149,7 +150,7 @@ export class MigrationCommand {
     if (result.ok && result.action === "list")
       return [
         MigrationCommand.#renderList(result.migrations as MigrationListItem[]),
-        ...MigrationCommand.#renderUncarried(result.uncarried as UncarriedMigration[] | undefined),
+        ...UncarriedRuns.lines(result.uncarried as UncarriedMigration[] | undefined),
       ].join("\n");
     if (result.ok && result.action === "indexes")
       return MigrationCommand.#renderIndexes(result.indexes as UndeclaredIndex[]);
@@ -172,25 +173,6 @@ export class MigrationCommand {
         return [head, ...params.map((line) => `         ${line}`)].join("\n");
       })
       .join("\n");
-  }
-
-  static #renderUncarried(uncarried: UncarriedMigration[] = []) {
-    if (!uncarried.length) return [];
-    return [
-      ...MigrationCommand.#newestOf("Applied in part", uncarried, "partial"),
-      ...MigrationCommand.#newestOf("Applied", uncarried, "applied"),
-      "If a newer release ran it, this one may read its rows as empty: rollback <id>, newest first, works without the file.",
-      "If its file was deleted once every environment had applied it, leave it as it is.",
-    ];
-  }
-
-  static #newestOf(said: string, uncarried: UncarriedMigration[], status: UncarriedMigration["status"]) {
-    const [newest, ...before] = uncarried.filter((migration) => migration.status === status);
-    if (!newest) return [];
-    const ranAt = new Date(newest.startedAt).toISOString().slice(0, 16).replace("T", " ");
-    const build = newest.buildId ? `, build ${newest.buildId}` : "";
-    const others = before.length ? ` and ${before.length} before it` : "";
-    return [`${said} here and not in this release: ${newest.id} (${ranAt} UTC${build})${others}.`];
   }
 
   static #renderIndexes(indexes: UndeclaredIndex[]) {

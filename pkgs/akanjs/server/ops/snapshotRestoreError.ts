@@ -7,6 +7,7 @@ export type SnapshotRestoreErrorCode =
   | "encryptedFile"
   | "fileMissing"
   | "checksumMismatch"
-  | "integrityFailed";
+  | "integrityFailed"
+  | "newerRelease";
 
 export class SnapshotRestoreError extends AkanError<SnapshotRestoreErrorCode> {}
