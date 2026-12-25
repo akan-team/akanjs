@@ -106,6 +106,67 @@ inbox.clean()
 check("an old item goes, a copy at work stays", [ids().joined(), "\(FileManager.default.fileExists(atPath: home.appendingPathComponent("tmp-half").path))"], ["new", "true"])
 inbox.clean(now: Date(timeIntervalSinceNow: 2 * 60 * 60))
 check("a leftover goes", FileManager.default.fileExists(atPath: home.appendingPathComponent("tmp-half").path), false)
+
+for id in ids() { inbox.done(id) }
+_ = inbox.takeArrived()
+let desk = home.appendingPathComponent("desk")
+try FileManager.default.createDirectory(at: desk, withIntermediateDirectories: true)
+@MainActor func file(_ name: String, _ content: String) throws -> NSItemProvider {
+    let url = desk.appendingPathComponent(name)
+    try Data(content.utf8).write(to: url)
+    let provider = NSItemProvider(contentsOf: url)!
+    provider.suggestedName = name
+    return provider
+}
+@MainActor func share(_ parts: [NSItemProvider], content: String? = nil, _ rules: AkanShareRules = all) async throws -> [String] {
+    let item = NSExtensionItem()
+    item.attachments = parts
+    item.attributedContentText = content.map(NSAttributedString.init(string:))
+    guard case let .saved(left) = try await AkanShareIntake(inbox: inbox, rules: rules).save([item]) else { return ["nothing"] }
+    return left
+}
+@MainActor func newest() throws -> [String] {
+    let item = inbox.list().last!
+    defer { inbox.done(item.id) }
+    let files = try item.files.map { "\($0.name) \($0.mime) \($0.file.lastPathComponent) \(try String(contentsOf: $0.file, encoding: .utf8))" }
+    return [item.title ?? "-", item.text ?? "-", item.url ?? "-"] + files + item.skipped.map { "\($0.name): \($0.reason)" }
+}
+check("a page is saved", try await share([NSItemProvider(object: NSURL(string: "https://example.com/a")!)], content: "Example"), [])
+check("with its title and link", try newest(), ["Example", "-", "https://example.com/a"])
+check("words are saved", try await share([NSItemProvider(object: "Look https://example.com/b" as NSString)]), [])
+check("their link apart", try newest(), ["-", "Look", "https://example.com/b"])
+let several = [try file("a.png", "A"), try file("b.heic", "B"), try file("notes.pdf", "C"), try file("c.png", "D"), try file("d.png", "E")]
+check("three of five files are saved", try await share(several, content: "At the beach").count, 2)
+check("each whole, the rest named", try newest(), ["-", "At the beach", "-", "a.png image/png 0.png A", "b.heic image/heic 1.heic B", "c.png image/png 2.png D", "notes.pdf: type", "d.png: count"])
+let unnamed = NSItemProvider()
+unnamed.registerFileRepresentation(forTypeIdentifier: "public.image", visibility: .all) { done in
+    done(desk.appendingPathComponent("a.png"), false, nil)
+    return nil
+}
+check("an image without a format is known by its file", try await share([unnamed]), [])
+check("as the file is", try newest().last, "a.png image/png 0.png A")
+let broken = NSItemProvider()
+broken.registerFileRepresentation(forTypeIdentifier: "public.png", visibility: .all) { done in
+    done(nil, false, CocoaError(.fileReadNoSuchFile))
+    return nil
+}
+check("a file that is not handed over leaves nothing", try await share([broken]), ["nothing"])
+check("a document for an app of images leaves nothing", try await share([try file("e.pdf", "F")]), ["nothing"])
+let slow = NSItemProvider()
+slow.registerFileRepresentation(forTypeIdentifier: "public.png", visibility: .all) { done in
+    let work = Progress(totalUnitCount: 1)
+    work.cancellationHandler = { done(nil, false, CocoaError(.userCancelled)) }
+    return work
+}
+let item = NSExtensionItem()
+item.attachments = [slow]
+let intake = AkanShareIntake(inbox: inbox, rules: all)
+let copying = Task { try await intake.save([item]) }
+while try FileManager.default.contentsOfDirectory(atPath: home.path).allSatisfy({ !$0.hasPrefix(IncomingInbox.tmp) }) { await Task.yield() }
+intake.cancel()
+check("a closed sheet", { if case .failure(is CancellationError) = $0 { true } else { false } }(await copying.result), true)
+check("leaves nothing", [ids().joined(), "\(try FileManager.default.contentsOfDirectory(atPath: home.path).filter { $0.hasPrefix(IncomingInbox.tmp) }.count)"], ["", "0"])
+
 try FileManager.default.removeItem(at: home)
 
 print("swift incoming: \(passed)/\(passed + failed)")

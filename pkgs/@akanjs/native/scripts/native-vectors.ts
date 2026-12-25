@@ -185,10 +185,10 @@ exit(failed == 0 ? 0 : 1)
   );
 }
 
-/** The same shared texts in Swift, the iPhone's inbox and what its share sheet offers the app for. */
+/** The same shared texts in Swift, and all of the iPhone's share extension but its screen. */
 function swiftIncoming(): boolean {
   const exe = join(work, "swift-incoming");
-  const sources = shareExtensionSources().filter((file) => /(Inbox|SharedText|Rules)\.swift$/.test(file));
+  const sources = shareExtensionSources().filter((file) => !file.endsWith("AkanShareController.swift"));
   const test = join(REPO, "plugins/incoming/test");
   return (
     run(["xcrun", "swiftc", "-swift-version", "6", ...sources, join(test, "ios/main.swift"), "-o", exe]) &&
