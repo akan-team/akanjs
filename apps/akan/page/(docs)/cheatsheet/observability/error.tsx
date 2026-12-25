@@ -267,7 +267,7 @@ export default page()
       {
         name: "kind",
         desc: l.trans({
-          en: "`uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection`, or `crash` for a native app's earlier run.",
+          en: "React's `uncaught`, `caught` and `recoverable`, `window.onerror`'s `error`, `rejection`, or a native app's last `crash`.",
           ko: "React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, `rejection`, 네이티브 앱의 지난 실행이 죽은 `crash`입니다.",
         }),
       },
