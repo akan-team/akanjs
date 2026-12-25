@@ -129,6 +129,27 @@ describe("a tool's file on the provider wire", () => {
     });
     expect(JSON.stringify(results)).toContain('"data":"QUJD"');
   });
+
+  test("a picture goes under the type its bytes have, attached by a person or returned by a tool", () => {
+    const bytes = (...head: number[]) => Buffer.from([...head, ...new Array<number>(12).fill(0)]).toString("base64");
+    const jpeg = bytes(0xff, 0xd8, 0xff, 0xe0);
+    const png = bytes(0x89, 0x50, 0x4e, 0x47);
+    const attached = [{ name: "shot.png", mimeType: "image/png", data: jpeg }];
+    const returned = [{ name: "card.jpg", mimeType: "image/jpeg", data: png }];
+    const messages: LlmTurnRequest["messages"] = [
+      { role: "user", text: "are these the same?", attachments: attached },
+      { role: "assistant", toolCalls: [{ id: "c1", name: "viewImage", args: {} }] },
+      { role: "tool", toolResults: [{ id: "c1", name: "viewImage", result: "Attached", attachments: returned }] },
+    ];
+    const readable = AgentService.readable({ tools: [], context: [], messages }, { image: true });
+
+    const openai = JSON.stringify(OpenaiDialect.requestBody("gpt-vision", readable, { accepts: { image: true } }));
+    expect(openai).toContain(`data:image/jpeg;base64,${jpeg}`);
+    expect(openai).toContain(`data:image/png;base64,${png}`);
+    const anthropic = JSON.stringify(AnthropicLlm.providerMessages(readable.messages, { image: true }));
+    expect(anthropic).toContain(`"media_type":"image/jpeg","data":"${jpeg}"`);
+    expect(anthropic).toContain(`"media_type":"image/png","data":"${png}"`);
+  });
 });
 
 describe("AgentService.explained", () => {

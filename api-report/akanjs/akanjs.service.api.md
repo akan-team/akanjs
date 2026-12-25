@@ -3230,7 +3230,7 @@ declare class UpdateCompiler {
         params: unknown[];
         setOnInsert: Record<string, unknown>;
     };
-    placeOf(path: string): {
+    placeOf(path: string, act?: string): {
         parents: string[];
         isList: boolean;
     };
