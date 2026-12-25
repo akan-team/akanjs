@@ -311,8 +311,8 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "nested path", ko: "중첩 경로" })}</span>,
         desc: l.trans({
-          en: "A dotted key reaches into a nested object or a `Map`. In a `Map` of single values, the key may hold dots itself.",
-          ko: "점으로 이은 key로 중첩 객체나 `Map` 안을 봅니다. 단일 값을 담는 `Map`이면 key에 점이 들어 있어도 됩니다.",
+          en: "A dotted key reaches into a nested object, a `Map` or a list, where `tags.0` is the first element. In a `Map` of single values, the key may hold dots itself.",
+          ko: "점으로 이은 key로 중첩 객체나 `Map`, 리스트 안을 봅니다. `tags.0`은 리스트의 첫 요소입니다. 단일 값을 담는 `Map`이면 key에 점이 들어 있어도 됩니다.",
         }),
         example: sqlOf(`{ "profile.city": "Seoul" }`, `json_extract(_doc, '$.profile.city') = ?`),
       },

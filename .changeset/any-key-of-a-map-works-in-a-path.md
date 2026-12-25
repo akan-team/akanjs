@@ -18,6 +18,11 @@ await this.pollModel.updateOne({ id }, ({ inc }) => ({ [`votes.${option}`]: inc(
   does not declare, as `prices.a.b` with the key `a.b` does, is an `invalidQuery` error, in `unset` too. Change such an
   entry on the document: `item.prices.set("a.b", price)`, then `await item.save()`.
 
+- A number below a list field is a place in the list for a filter, a sort or a sum, on SQLite and in a live list as on
+  Postgres: `{ "tags.0": "news" }`, `{ "places.1.city": "Busan" }`. SQLite had no value there, so it found nothing for these
+  and every row for `{ "tags.0": null }`. Below a `Map` a number is the key, or a part of it, also where the `Map` holds
+  lists.
+
 **If your app writes keys that people or other systems choose** into a `Map` by such a path, values written until now stay
 where they are and the path no longer finds them. A migration moves them. This one is for a `Map` of numbers; it adds up what
 the old and the new place hold, and can run twice:
@@ -41,8 +46,8 @@ export default migration("Count each vote under its whole key").apply(async ({ t
 ```
 
 Run it once no server of an earlier version is left, as those still write to the old place. SQLite kept a backslash before a
-`"` in a key (`k\"q`), which this one does not take out. An index declared on a key with
-a dot in it is built again at the first start; no other index changes.
+`"` in a key (`k\"q`), which this one does not take out. An index declared on a key with a dot in it, and on SQLite one on a
+place in a list, is built again at the first start; no other index changes.
 
 API-compatible: the methods of `SqlDialect` that take a path, and `DocumentQueryEvaluator.keyAt`, also take its names as a
-list. Nothing that calls them has to change.
+list, in which a place in a list is a number. Nothing that calls them has to change.
