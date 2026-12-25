@@ -11,6 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import com.akanjs.plugins.account.AccountKeeper
+import com.akanjs.plugins.account.AccountOwner
 import com.akanjs.runtime.AkanNativeApp
 import com.akanjs.runtime.AkanNativeBackground
 import com.akanjs.runtime.AkanNativeBackgroundOutcome
@@ -26,10 +28,11 @@ import org.json.JSONObject
  * Hands the background page one piece of work after the other. The page is made for the first and gone after the last, so
  * an app at rest has no second page. Main thread, [post] and [handles] aside.
  */
-object BackgroundRunner : AkanNativeBackgroundPage {
+object BackgroundRunner : AkanNativeBackgroundPage, AccountKeeper {
     private const val TAG = "AkanNative"
     private const val KEPT = 20
     private const val JOB = 0x7A130000
+    private const val KEPT_OF = "kept."
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
 
@@ -48,6 +51,7 @@ object BackgroundRunner : AkanNativeBackgroundPage {
     fun launched(context: Context) {
         app = context
         AkanNativeBackground.page = this
+        AccountOwner.keeps(this)
     }
 
     private fun open(bundle: File?, path: String): InputStream = if (bundle == null) app.assets.open("app/$path") else File(bundle, path).inputStream()
@@ -139,6 +143,22 @@ object BackgroundRunner : AkanNativeBackgroundPage {
         main.post { old.close() }
     }
 
+    // ------------------------------------------------------------ the account
+
+    override fun left(answer: (Map<String, Int>) -> Unit) =
+        answer(store.all.keys.filter { it.startsWith(KEPT_OF) }.associate { key -> key.removePrefix(KEPT_OF).let { it to kept(it).size } })
+
+    /** The page is signed in as them, so it goes too. A schedule is the app's: its next turn comes by itself. */
+    override fun forget() {
+        app.getSystemService(JobScheduler::class.java)?.run { cancel(JOB); cancel(JOB + 1) }
+        store.edit().clear().apply()
+        val theirs = listOfNotNull(running) + waiting
+        running = null
+        waiting.clear()
+        leave()
+        for (item in theirs) item.done(if (item.work.kind == "schedule") AkanNativeBackgroundOutcome.FAILED else AkanNativeBackgroundOutcome.NONE)
+    }
+
     // ------------------------------------------------------------ jobs
 
     override fun post(work: AkanNativeBackgroundWork, network: Boolean) {
@@ -169,14 +189,14 @@ object BackgroundRunner : AkanNativeBackgroundPage {
     @Synchronized
     fun keep(work: AkanNativeBackgroundWork) {
         val kept = (kept(work.kind) + work.data).takeLast(KEPT)
-        store.edit().putString("kept.${work.kind}", JSONArray(kept).toString()).apply()
+        store.edit().putString("$KEPT_OF${work.kind}", JSONArray(kept).toString()).apply()
     }
 
     @Synchronized
-    override fun takeKept(kind: String): List<JSONObject> = kept(kind).also { if (it.isNotEmpty()) store.edit().remove("kept.$kind").apply() }
+    override fun takeKept(kind: String): List<JSONObject> = kept(kind).also { if (it.isNotEmpty()) store.edit().remove("$KEPT_OF$kind").apply() }
 
     private fun kept(kind: String): List<JSONObject> {
-        val list = runCatching { JSONArray(store.getString("kept.$kind", null) ?: "[]") }.getOrDefault(JSONArray())
+        val list = runCatching { JSONArray(store.getString("$KEPT_OF$kind", null) ?: "[]") }.getOrDefault(JSONArray())
         return (0 until list.length()).mapNotNull(list::optJSONObject)
     }
 }

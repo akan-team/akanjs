@@ -100,7 +100,7 @@ export class NativeConfig {
       granted.plugins,
       [
         ...background.plugins,
-        ...(backgroundHandlers ? ["background"] : []),
+        ...(backgroundHandlers ? ["account", "background"] : []),
         ...listed,
         ...nativePlugins.map((plugin) => plugin.dir),
       ],

@@ -7,6 +7,7 @@ import type {
   DesktopBackgroundWork,
 } from "../../../packages/desktop/src/background.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import type { DesktopAccountKeeper } from "../../account/src/desktopAccount.ts";
 import type { BackgroundTask } from "./index.ts";
 
 const LIMIT = 25_000;
@@ -18,7 +19,7 @@ interface Item {
 }
 
 /** One piece of work after the other, in a window that is never shown: made for the first, gone after the last. */
-export class DesktopRunner implements DesktopBackground {
+export class DesktopRunner implements DesktopBackground, DesktopAccountKeeper {
   readonly #ctx: DesktopContext;
   readonly #handlers: Set<string>;
   readonly #waiting: Item[] = [];
@@ -88,9 +89,24 @@ export class DesktopRunner implements DesktopBackground {
   }
 
   close() {
-    this.#leave();
-    for (const item of [this.#running, ...this.#waiting.splice(0)]) item?.done("failed");
+    for (const item of this.#end()) item.done("failed");
+  }
+
+  /** Nothing: here every plugin keeps its own until a page heard it. */
+  left() {
+    return {};
+  }
+
+  /** The page is signed in as them, so it goes too. A schedule is the app's: its next turn comes by itself. */
+  forget() {
+    for (const item of this.#end()) item.done(item.work.kind === "schedule" ? "failed" : "none");
+  }
+
+  #end(): Item[] {
+    const items = [this.#running, ...this.#waiting.splice(0)].filter((item) => item !== null);
     this.#running = null;
+    this.#leave();
+    return items;
   }
 
   #load(work: DesktopBackgroundWork) {

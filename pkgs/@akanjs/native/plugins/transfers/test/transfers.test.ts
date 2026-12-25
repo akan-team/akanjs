@@ -9,6 +9,7 @@ import {
   setDesktopBackground,
 } from "../../../packages/desktop/src/background.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { DesktopAccountOwner } from "../../account/src/desktopAccount.ts";
 import { checkPlan } from "../src/common.ts";
 import { createDesktopTransfers } from "../src/desktop.ts";
 import { type TransferEnd, transfers } from "../src/index.ts";
@@ -129,6 +130,16 @@ const start = (root: string, page = { listens: true }) => {
     return ends;
   };
   return { call, ends, ended, told, listen, page };
+};
+
+const signedIn = () => {
+  const owner = new DesktopAccountOwner(join(folder(), "account.json"));
+  owner.set("ann", false);
+  return {
+    left: () => owner.left(),
+    signOut: () => owner.set(null, true),
+    [Symbol.dispose]: () => owner.set(null, true),
+  };
 };
 
 const until = async (seen: () => boolean) => {
@@ -386,6 +397,26 @@ describe("an upload", () => {
     expect((await next.call("list")).transfers).toEqual([]);
     expect(readdirSync(join(root, "state/transfers"))).toEqual([]);
     expect([...app.ends, ...next.ends]).toEqual([]);
+  });
+
+  test("goes with the person who asked for it, no end told, its file too when it was to forget it", async () => {
+    using account = signedIn();
+    const root = folder();
+    for (const name of ["kept.bin", "sent.bin"]) writeFileSync(join(root, "data", name), FILE);
+    const app = start(root);
+    app.listen();
+    const from = (path: string) => ({ url: `${origin}/slow`, from: { base: "data", path } });
+    await app.call("upload", from("kept.bin"));
+    await app.call("upload", { ...from("sent.bin"), forget: true });
+    await app.call("download", { url: `${origin}/slow`, to: { base: "data", path: "slow.bin" } });
+    expect(await account.left()).toEqual({ transfer: 3 });
+    await account.signOut();
+    expect(await account.left()).toEqual({});
+    expect((await app.call("list")).transfers).toEqual([]);
+    expect(readdirSync(join(root, "state/transfers"))).toEqual([]);
+    await until(() => !existsSync(join(root, "data/sent.bin")));
+    expect(existsSync(join(root, "data/kept.bin"))).toBe(true);
+    expect(app.ends).toEqual([]);
   });
 
   test("in more than a thousand parts is refused", async () => {

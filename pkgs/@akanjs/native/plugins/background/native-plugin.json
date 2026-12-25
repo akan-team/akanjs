@@ -5,6 +5,7 @@
   "events": [],
   "windowless": true,
   "codegen": true,
+  "dependencies": ["account"],
   "web": null,
   "desktop": "./src/desktop.ts",
   "ios": {

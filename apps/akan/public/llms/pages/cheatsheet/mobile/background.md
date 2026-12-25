@@ -11,6 +11,7 @@
 - Sound (#background-sound)
 - Files (#background-transfers)
 - Work Without a Window (#background-page)
+- Signing Out (#background-sign-out)
 
 ## Content
 
@@ -152,6 +153,54 @@ await this.pushNotificationServer.sendSilent(user.notiInfo.deviceTokens, {
 **No component and no store.** The build refuses them and names the import. Plugins that need no window work: `badge`, `filesystem`, `http`, `local-notifications`, `preferences`, `secure-storage`, `sqlite`, `widget`.
 
 **Try it in a debug build.** `await background.run("push", { data: { kind: "chat" } })` runs the handler and answers with its outcome and time. A dev server has no such page: build the app first.
+
+### Signing Out
+
+What waits on the device belongs to the person who was signed in when it came. It is given to nobody else, and goes when they sign out or somebody else signs in.
+
+What waits
+
+Whose
+
+At a sign-out
+
+What the app does before
+
+An event no handler took
+
+The person's
+
+Goes
+
+Nothing.
+
+A download or an upload
+
+Cancelled, no end told
+
+Asks whether to wait for it.
+
+Files, preferences, set notifications
+
+The app's
+
+Stays
+
+Deletes the person's own.
+
+Ask what is left before you sign somebody out, by the names of the handlers. It is empty in a browser:
+
+**apps/myapp/ui/SignOut.tsx**
+
+```ts
+const left = await background.left(); // { transfer: 2 }
+if (left.transfer) return setIsAsking(true); // "2 files are not sent yet"
+await st.do.signoutUser();
+```
+
+**A session that ends by itself deletes nothing.** The same person finds it all when they sign in again. On a phone people share it waits, and goes on, until somebody signs in: sign each person out.
+
+**What came while nobody was signed in** goes to whoever signs in next.
 
 ## Agent Notes
 

@@ -38,6 +38,16 @@ export const background = /* @__PURE__ */ Object.assign(define, {
     return !!page && !!source;
   },
 
+  /**
+   * What waits on this device for the person signed in and goes when they sign out, by the kind of its handler: ask before
+   * a sign-out. Empty in a browser.
+   */
+  left: async (): Promise<Partial<Record<BackgroundKind, number>>> => {
+    if (!shellBoot()?.plugins?.account) return {};
+    const { account } = await import("@akanjs/native/plugins/account");
+    return (await account.left()).left;
+  },
+
   /** Debug builds only: hands the background page an event as the system would, and says what came of it and when. */
   run: async <Kind extends BackgroundKind>(kind: Kind, event: BackgroundEvent<Kind>) => {
     const { background: plugin } = await import("@akanjs/native/plugins/background");

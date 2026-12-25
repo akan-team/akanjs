@@ -859,6 +859,7 @@ page in front listens to. One event at a time, 25 seconds, the `signal` of the s
 says there was nothing to do. `fetch`, `storage` and the plugins that need no window work; the build refuses a component
 or a store. Phones drop such pushes at will, so what the app shows is read again when it opens. Call
 `refreshSession` before a signed-in `fetch`, and try a handler with `background.run("push", { data })` in a debug build.
+What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`)

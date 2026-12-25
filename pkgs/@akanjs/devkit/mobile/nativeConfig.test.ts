@@ -193,7 +193,7 @@ describe("NativeConfig.build", () => {
       }).config;
 
     const config = urls();
-    expect(config.plugins).toEqual([...BASE_PLUGINS, "http", "filesystem", "transfers"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "http", "filesystem", "account", "transfers"]);
     expect(config.native).toBeUndefined();
     const allowed = (csp?: AkanNativeTarget["csp"]) =>
       urls(csp).capabilities?.[0]?.permissions.flatMap((permission) =>
@@ -221,7 +221,15 @@ describe("NativeConfig.build", () => {
         backgroundHandlers: ["push", "transfer"],
       });
     const all = build({ permissions: ["push"], background: ["transfers"] });
-    expect(all.config.plugins).toEqual([...BASE_PLUGINS, "push", "http", "filesystem", "transfers", "background"]);
+    expect(all.config.plugins).toEqual([
+      ...BASE_PLUGINS,
+      "push",
+      "http",
+      "filesystem",
+      "account",
+      "transfers",
+      "background",
+    ]);
     expect(all.warnings).toEqual([]);
     expect(build({}).warnings).toEqual([
       'background.ts has a `push` handler, which nothing calls without `native.permissions: ["push"]`',

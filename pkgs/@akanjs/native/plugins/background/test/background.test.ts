@@ -8,6 +8,7 @@ import {
   type DesktopBackgroundWork,
 } from "../../../packages/desktop/src/background.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { DesktopAccountOwner } from "../../account/src/desktopAccount.ts";
 import { createDesktopBackground } from "../src/desktop.ts";
 import type { BackgroundTask } from "../src/index.ts";
 
@@ -91,6 +92,21 @@ describe("the background page of a desktop app", () => {
     expect(task).toBeDefined();
     app.plugin.onDocumentEnd?.({ window: 3, id: "d" }, {} as DesktopContext);
     expect(await next).toBe("failed");
+  });
+
+  test("goes with the person it is signed in as, and with it what it had of theirs", async () => {
+    const owner = new DesktopAccountOwner(join(appDir, "account.json"));
+    owner.set("ann", false);
+    const app = start();
+    const running = run();
+    const waiting = run();
+    const turn = run({ kind: "schedule" });
+    expect(await app.task(2)).toBeDefined();
+    owner.set("ben", false);
+    expect(await Promise.all([running, waiting, turn])).toEqual(["none", "none", "failed"]);
+    expect(await app.closed()).toEqual([2]);
+    void run();
+    expect(app.opened()).toBe(2);
   });
 
   test("gives work to no other page", async () => {
