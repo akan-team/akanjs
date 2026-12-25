@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { errorMessage } from "../../../packages/core/src/errors.ts";
 import type { CallScope } from "../../../packages/core/src/index.ts";
 import { makePrivateDir } from "../../../packages/desktop/src/paths.ts";
 import type { TransferPlan } from "./common.ts";
@@ -31,11 +32,14 @@ export class DesktopRecords {
     makePrivateDir(this.#dir);
     for (const name of readdirSync(this.#dir)) {
       if (!name.endsWith(".json")) continue;
+      const id = name.slice(0, -".json".length);
       try {
         const record = JSON.parse(readFileSync(join(this.#dir, name), "utf8")) as TransferRecord;
-        this.#records.set(record.id, record);
-      } catch {
-        rmSync(join(this.#dir, name), { force: true });
+        if (record.id !== id || !record.file || !record.created) throw new Error("it is no transfer");
+        this.#records.set(id, record);
+      } catch (error) {
+        console.warn(`[akan-native] transfers: ${name} cannot be read and is dropped: ${errorMessage(error)}`);
+        for (const file of [name, `${id}.part`]) rmSync(join(this.#dir, file), { force: true });
       }
     }
     return this.all();

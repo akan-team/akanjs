@@ -15,6 +15,7 @@ final class TransfersPlugin: TransfersPluginSpec {
 
     func download(_ args: TransfersDownloadOptions, _ reply: AkanNativeReply<TransfersDownloadResult>) {
         guard let plan = checked(reply.call, "download from", { try TransferPlan(args) }) else { return }
+        guard !plan.isFolder else { return reply.reject(.invalidArgs, "\(plan.file.path) is a folder in \(plan.file.base.rawValue)") }
         let record = TransferRecord(plan: plan, options: args.akanNativeJSON, scope: reply.call.scope)
         TransferCenter.shared.add(record)
         reply.resolve(TransfersDownloadResult(id: record.id))

@@ -56,6 +56,7 @@ final class TransferRecord {
             guard let data = try? Data(contentsOf: file), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let record = TransferRecord(json)
             else {
+                NSLog("[akan-native] transfers: %@ cannot be read and is dropped", file.lastPathComponent)
                 try? FileManager.default.removeItem(at: file)
                 return nil
             }

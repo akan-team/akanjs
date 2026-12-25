@@ -138,6 +138,7 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
 
     private fun put(part: File) {
         val place = record.plan.location(context)
+        if (place.isDirectory) throw IOException("${record.plan.file.path} is a folder") // an empty one would be replaced
         place.parentFile?.mkdirs()
         Files.move(part.toPath(), place.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
@@ -159,14 +160,19 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
         record.bytes = 0
         record.total = total
         record.state = TransfersTransferState.RUNNING
-        request.outputStream.use { out ->
-            out.write(head)
-            onDisk { FileInputStream(source) }.use { copy(it, out, false) }
-            out.write(tail)
+        val status = try {
+            request.outputStream.use { out ->
+                out.write(head)
+                onDisk { FileInputStream(source) }.use { copy(it, out, false) }
+                out.write(tail)
+            }
+            record.bytes = total
+            tell(true)
+            request.responseCode
+        } catch (e: IOException) {
+            val refusal = if (stopped) null else EarlyAnswer(request.url, network).refusal(record.plan.method, headers, total)
+            return record.ended(TransfersTransferResult.FAILED, refusal ?: throw e)
         }
-        record.bytes = total
-        tell(true)
-        val status = request.responseCode
         val answer = (if (status >= 400) request.errorStream else request.inputStream)?.use(::start).orEmpty()
         return record.ended(if (status in 200..299) TransfersTransferResult.DONE else TransfersTransferResult.FAILED, status, body = answer)
     }

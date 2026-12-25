@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { checkObject } from "../../../packages/core/src/args.ts";
+import { checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
 import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
@@ -54,6 +54,8 @@ export class DesktopTransfers {
     const plan = checkPlan(kind, args);
     checkScope(ctx.scope, plan.url, `${kind} ${kind === "download" ? "from" : "to"}`);
     const { path, exists } = await this.#place(plan.file);
+    if (kind === "download" && exists && statSync(path).isDirectory())
+      throw invalidArgs(`${plan.file.path} is a folder in ${plan.file.base}`);
     if (kind === "upload" && !(exists && statSync(path).isFile()))
       throw new AkanNativeError("NOT_FOUND", `${plan.file.path} is no file in ${plan.file.base}`);
     const record = this.#records.add(plan, ctx.scope);

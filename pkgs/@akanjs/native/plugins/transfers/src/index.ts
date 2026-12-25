@@ -95,8 +95,10 @@ export interface TransferEnd {
  *   upload starts over.
  * - iOS ends a transfer when the user swipes the app away; it goes on at the next start.
  * - The headers are kept on the device until the transfer ends: no key in them that outlives it by much.
- * - Redirects: a download follows them, and each has to be inside the app's scope. iOS follows on its own, so there a
- *   file from outside is thrown away at the end. Android and desktop take a redirected upload for `failed`.
+ * - Redirects: a download follows them, and each has to be inside the app's scope. Android and desktop take a redirected
+ *   upload for `failed`. iOS follows on its own and the plugin looks afterwards: a file from outside is thrown away, but
+ *   an upload and its headers have then reached the other server.
+ * - A download replaces a file of its name; a path that is a folder is refused as `INVALID_ARGS`.
  */
 export interface TransfersApi {
   download(options: DownloadOptions): Promise<{ id: string }>;

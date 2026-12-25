@@ -1,5 +1,6 @@
 package com.akanjs.plugins.transfers
 
+import android.util.Log
 import com.akanjs.runtime.AkanNativeScope
 import java.io.File
 import org.json.JSONArray
@@ -56,7 +57,9 @@ class TransferRecord private constructor(
     companion object {
         fun all(folder: File): List<TransferRecord> = folder.listFiles { file -> file.name.endsWith(".json") }.orEmpty().mapNotNull { file ->
             runCatching { read(folder, JSONObject(file.readText())) }.getOrElse {
+                Log.w("akan-native", "transfers: ${file.name} cannot be read and is dropped", it)
                 file.delete()
+                File(folder, "${file.nameWithoutExtension}.part").delete()
                 null
             }
         }

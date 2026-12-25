@@ -169,6 +169,7 @@ final class TransferCenter: NSObject {
     /// The system deletes its copy once this returns.
     fileprivate func arrived(_ task: URLSessionTask, _ copy: URL) {
         guard let record = underWay(task.taskDescription ?? ""), Self.succeeded(task), stayedInside(task, record) else { return }
+        guard !record.plan.isFolder else { return misplaced[record.id] = "\(record.plan.file.path) is a folder" }
         let files = FileManager.default
         let place = record.plan.location
         do {

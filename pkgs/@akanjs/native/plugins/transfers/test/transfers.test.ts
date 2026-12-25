@@ -183,6 +183,36 @@ describe("a download", () => {
     expect(readdirSync(join(root, "data"))).toEqual([]);
   });
 
+  test("never takes the place of a folder", async () => {
+    const root = folder();
+    mkdirSync(join(root, "data/maps"));
+    writeFileSync(join(root, "data/maps/seoul"), "kept");
+    const app = start(root);
+    const to = { base: "data", path: "maps" };
+    expect(await codeOf(app.call("download", { url: `${origin}/file`, to }))).toBe("INVALID_ARGS");
+    expect(seen).toEqual([]);
+    expect(readFileSync(join(root, "data/maps/seoul"), "utf8")).toBe("kept");
+
+    await app.call("download", { url: `${origin}/file`, to: { base: "data", path: "later" } });
+    mkdirSync(join(root, "data/later"));
+    expect((await app.ended())[0]).toMatchObject({ result: "failed" });
+    expect(readdirSync(join(root, "data/later"))).toEqual([]);
+  });
+
+  test("goes on beside a record that cannot be read, which is dropped", async () => {
+    const root = folder();
+    const first = start(root);
+    const { id } = await first.call("download", { url: `${origin}/slow`, to: { base: "data", path: "a" } });
+    for (const quit of quits.splice(0)) quit();
+    const records = join(root, "state/transfers");
+    for (const [name, text] of Object.entries({ torn: '{"id":', empty: "{}", other: `{"id":"${id}"}` }))
+      writeFileSync(join(records, `${name}.json`), text);
+    writeFileSync(join(records, "torn.part"), "half");
+    const second = start(root);
+    expect((await second.call("list")).transfers).toMatchObject([{ id, state: "waiting" }]);
+    expect(readdirSync(records)).toEqual([`${id}.json`]);
+  });
+
   test("goes on after the app quit, and its end waits for a page", async () => {
     const root = folder();
     const first = start(root, { listens: false });
