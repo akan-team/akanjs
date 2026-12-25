@@ -9,6 +9,8 @@ The `sqlite` plugin works on Android 10 to 14.
 - SQLite is the phone's own, so its version differs: 3.22 on Android 10, 3.28 on 11, 3.32 on 12 and 13, 3.39 on 14.
   `INSERT … ON CONFLICT DO UPDATE` needs 3.24 and `RETURNING` 3.35.
 - On Android 10 to 14 one query returns up to 64 MB of rows and is refused with `INVALID_ARGS` beyond that.
+- On Android 15 a query that found no rows was refused with `INVALID_ARGS`. It answers with its columns and no rows now, as
+  on the other platforms.
 
 This changes the Android shell, so it reaches phones with the next store build. Installed apps go on taking web updates and
 answer `UNSUPPORTED` there as before, which `sqlite.isSupported()` tells.

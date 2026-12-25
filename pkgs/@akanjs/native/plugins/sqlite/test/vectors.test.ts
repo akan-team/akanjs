@@ -41,7 +41,8 @@ const run = async (steps: Step[]) => {
     }
     expect({ sql, fails }).toEqual({ sql, fails: undefined });
     const result = answer.result as QueryResult;
-    if (gives) expect({ sql, result }).toEqual({ sql, result: gives as never });
+    if (gives && query) expect({ sql, result }).toEqual({ sql, result: gives as never });
+    else if (gives) expect({ sql, result }).toMatchObject({ sql, result: gives as never });
     if (count !== undefined) expect([sql, result.rows.length, result.rows.at(-1)]).toEqual([sql, count, last as never]);
     if (bytes)
       for (const [column, length] of Object.entries(bytes)) {

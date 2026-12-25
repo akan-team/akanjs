@@ -1,5 +1,5 @@
 {
-  "about": "Statements every SQLite path of the plugin answers alike: the desktop (test/vectors.test.ts) and both Android paths on a device (scripts/sqlite-vectors.ts). A case runs on a new database. \"sqlite\" is the oldest SQLite that knows its syntax; \"engine\" names the one Android path it is about. A step is execute or query with its params, and one of gives (the whole answer), count with last (how many rows and the last one), bytes (how long each blob of the only row is) or fails with says (the code, and words of the message).",
+  "about": "Statements every SQLite path of the plugin answers alike: the desktop (test/vectors.test.ts) and both Android paths on a device (scripts/sqlite-vectors.ts). A case runs on a new database. \"sqlite\" is the oldest SQLite that knows its syntax; \"engine\" names the one Android path it is about. A step is execute or query with its params, and one of gives (the answer; without lastInsertId before the first INSERT, where Android has 1 of a row of its own), count with last (how many rows and the last one), bytes (how long each blob of the only row is) or fails with says (the code, and words of the message).",
   "cases": [
     {
       "name": "the type a value is bound as",
@@ -30,7 +30,7 @@
     {
       "name": "values come back as they went in",
       "steps": [
-        { "execute": "CREATE TABLE v (id INTEGER PRIMARY KEY, x)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE v (id INTEGER PRIMARY KEY, x)", "gives": { "changes": 0 } },
         { "execute": "INSERT INTO v (x) VALUES (?)", "params": ["한글 \u0000 ✓ 😀"], "gives": { "changes": 1, "lastInsertId": 1 } },
         { "execute": "INSERT INTO v (x) VALUES (?)", "params": [""], "gives": { "changes": 1, "lastInsertId": 2 } },
         { "execute": "INSERT INTO v (x) VALUES (?)", "params": [null], "gives": { "changes": 1, "lastInsertId": 3 } },
@@ -69,7 +69,7 @@
             ]
           }
         },
-        { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY)", "gives": { "changes": 0 } },
         { "execute": "INSERT INTO t VALUES (?)", "params": [5000000000], "gives": { "changes": 1, "lastInsertId": 5000000000 } }
       ]
     },
@@ -77,7 +77,7 @@
       "name": "column names and counts",
       "steps": [
         { "query": "SELECT 1 AS a, 2 AS a, 3", "gives": { "columns": ["a", "a", "3"], "rows": [{ "a": 2, "3": 3 }] } },
-        { "execute": "CREATE TABLE t (a, b)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE t (a, b)", "gives": { "changes": 0 } },
         { "query": "SELECT * FROM t", "gives": { "columns": ["a", "b"], "rows": [] } },
         { "query": "INSERT INTO t VALUES (1, 2)", "gives": { "columns": [], "rows": [] } },
         { "query": "SELECT * FROM t", "gives": { "columns": ["a", "b"], "rows": [{ "a": 1, "b": 2 }] } }
@@ -86,7 +86,7 @@
     {
       "name": "a statement sent again after its table changed",
       "steps": [
-        { "execute": "CREATE TABLE t (a)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE t (a)", "gives": { "changes": 0 } },
         { "execute": "INSERT INTO t VALUES (1)", "gives": { "changes": 1, "lastInsertId": 1 } },
         { "query": "SELECT * FROM t", "gives": { "columns": ["a"], "rows": [{ "a": 1 }] } },
         { "query": "SELECT * FROM t WHERE a > 5", "gives": { "columns": ["a"], "rows": [] } },
@@ -125,7 +125,7 @@
     {
       "name": "one statement a call",
       "steps": [
-        { "execute": "CREATE TABLE t (a)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE t (a)", "gives": { "changes": 0 } },
         { "execute": "INSERT INTO t VALUES (1); DROP TABLE t", "fails": "INVALID_ARGS", "says": "sql must be one statement" },
         { "query": " -- nothing\n", "fails": "INVALID_ARGS", "says": "sql holds no statement" },
         { "query": "/* first */ SELECT count(*) AS n FROM t; -- last", "gives": { "columns": ["n"], "rows": [{ "n": 0 }] } },
@@ -136,15 +136,15 @@
     {
       "name": "changes, triggers and foreign keys",
       "steps": [
-        { "execute": "CREATE TABLE p (id INTEGER PRIMARY KEY)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE p (id INTEGER PRIMARY KEY)", "gives": { "changes": 0 } },
         {
           "execute": "CREATE TABLE c (id INTEGER PRIMARY KEY, p INTEGER REFERENCES p(id) ON DELETE CASCADE)",
-          "gives": { "changes": 0, "lastInsertId": 0 }
+          "gives": { "changes": 0 }
         },
-        { "execute": "CREATE TABLE log (n)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE log (n)", "gives": { "changes": 0 } },
         {
           "execute": "CREATE TRIGGER tr AFTER INSERT ON p BEGIN INSERT INTO log VALUES (1); INSERT INTO log VALUES (2); END;",
-          "gives": { "changes": 0, "lastInsertId": 0 }
+          "gives": { "changes": 0 }
         },
         { "execute": "INSERT INTO p VALUES (7)", "gives": { "changes": 3, "lastInsertId": 7 } },
         { "execute": "INSERT INTO c (p) VALUES (7), (7)", "gives": { "changes": 2, "lastInsertId": 2 } },
@@ -157,8 +157,8 @@
     {
       "name": "transactions across calls",
       "steps": [
-        { "execute": "CREATE TABLE t (a UNIQUE)", "gives": { "changes": 0, "lastInsertId": 0 } },
-        { "execute": "BEGIN", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE t (a UNIQUE)", "gives": { "changes": 0 } },
+        { "execute": "BEGIN", "gives": { "changes": 0 } },
         { "execute": "INSERT INTO t VALUES (1)", "gives": { "changes": 1, "lastInsertId": 1 } },
         { "query": "SELECT a FROM t", "gives": { "columns": ["a"], "rows": [{ "a": 1 }] } },
         { "execute": "ROLLBACK", "gives": { "changes": 0, "lastInsertId": 1 } },
@@ -181,7 +181,7 @@
       "steps": [
         {
           "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT UNIQUE, p INTEGER REFERENCES t(id))",
-          "gives": { "changes": 0, "lastInsertId": 0 }
+          "gives": { "changes": 0 }
         },
         { "execute": "INSERT INTO t (v) VALUES ('a')", "gives": { "changes": 1, "lastInsertId": 1 } },
         { "execute": "SELEC 1", "fails": "INVALID_ARGS", "says": "near \"SELEC\": syntax error" },
@@ -200,13 +200,13 @@
       "name": "pragmas, VACUUM and what one connection keeps",
       "steps": [
         { "query": "PRAGMA foreign_keys", "gives": { "columns": ["foreign_keys"], "rows": [{ "foreign_keys": 1 }] } },
-        { "execute": "PRAGMA foreign_keys = OFF", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "PRAGMA foreign_keys = OFF", "gives": { "changes": 0 } },
         { "query": "PRAGMA foreign_keys", "gives": { "columns": ["foreign_keys"], "rows": [{ "foreign_keys": 0 }] } },
-        { "execute": "PRAGMA user_version = 3", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "PRAGMA user_version = 3", "gives": { "changes": 0 } },
         { "query": "PRAGMA user_version", "gives": { "columns": ["user_version"], "rows": [{ "user_version": 3 }] } },
-        { "execute": "PRAGMA user_version", "gives": { "changes": 0, "lastInsertId": 0 } },
-        { "execute": "PRAGMA journal_mode", "gives": { "changes": 0, "lastInsertId": 0 } },
-        { "execute": "CREATE TEMP TABLE kept (a)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "PRAGMA user_version", "gives": { "changes": 0 } },
+        { "execute": "PRAGMA journal_mode", "gives": { "changes": 0 } },
+        { "execute": "CREATE TEMP TABLE kept (a)", "gives": { "changes": 0 } },
         { "execute": "INSERT INTO kept VALUES (1), (2)", "gives": { "changes": 2, "lastInsertId": 2 } },
         { "execute": "VACUUM", "gives": { "changes": 0, "lastInsertId": 2 } },
         { "query": "SELECT a FROM kept", "gives": { "columns": ["a"], "rows": [{ "a": 1 }, { "a": 2 }] } },
@@ -228,14 +228,14 @@
         },
         {
           "execute": "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30000) SELECT i, hex(zeroblob(50)) AS t FROM n",
-          "gives": { "changes": 0, "lastInsertId": 0 }
+          "gives": { "changes": 0 }
         }
       ]
     },
     {
       "name": "one row bigger than a window of Android's cursors",
       "steps": [
-        { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY, b BLOB)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY, b BLOB)", "gives": { "changes": 0 } },
         { "execute": "INSERT INTO t (b) VALUES (zeroblob(5000000))", "gives": { "changes": 1, "lastInsertId": 1 } },
         { "query": "SELECT b FROM t", "bytes": { "b": 5000000 } },
         { "execute": "SELECT b FROM t", "gives": { "changes": 0, "lastInsertId": 1 } },
@@ -246,7 +246,7 @@
       "name": "RETURNING gives its rows and runs once",
       "sqlite": "3.35",
       "steps": [
-        { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)", "gives": { "changes": 0 } },
         {
           "query": "INSERT INTO t (v) VALUES ('a'), ('b') RETURNING id, v",
           "gives": { "columns": ["id", "v"], "rows": [{ "id": 1, "v": "a" }, { "id": 2, "v": "b" }] }
@@ -260,6 +260,10 @@
             "v": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
           }
         },
+        {
+          "query": "INSERT INTO t (id, v) VALUES (1, 'again') ON CONFLICT DO NOTHING RETURNING id",
+          "gives": { "columns": ["id"], "rows": [] }
+        },
         { "query": "SELECT count(*) AS n FROM t", "gives": { "columns": ["n"], "rows": [{ "n": 30003 }] } }
       ]
     },
@@ -267,7 +271,7 @@
       "name": "upsert",
       "sqlite": "3.24",
       "steps": [
-        { "execute": "CREATE TABLE t (k TEXT PRIMARY KEY, n INTEGER)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE t (k TEXT PRIMARY KEY, n INTEGER)", "gives": { "changes": 0 } },
         {
           "execute": "INSERT INTO t VALUES ('a', 1) ON CONFLICT (k) DO UPDATE SET n = n + 1",
           "gives": { "changes": 1, "lastInsertId": 1 }
@@ -283,7 +287,7 @@
       "name": "more than Android 10 to 14 return from one query",
       "engine": "cursor",
       "steps": [
-        { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY, b BLOB)", "gives": { "changes": 0, "lastInsertId": 0 } },
+        { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY, b BLOB)", "gives": { "changes": 0 } },
         { "execute": "INSERT INTO t (b) VALUES (zeroblob(40000000)), (zeroblob(40000000))", "gives": { "changes": 2, "lastInsertId": 2 } },
         { "query": "SELECT b FROM t", "fails": "INVALID_ARGS", "says": "more than 64 MB" },
         { "query": "SELECT zeroblob(70000000) AS b", "fails": "INVALID_ARGS", "says": "more than 64 MB" },

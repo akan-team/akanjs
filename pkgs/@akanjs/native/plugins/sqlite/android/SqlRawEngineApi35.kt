@@ -1,5 +1,6 @@
 package com.akanjs.plugins.sqlite
 
+import android.database.sqlite.SQLiteCursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteRawStatement
 import org.json.JSONObject
@@ -22,10 +23,19 @@ internal object SqlRawEngineApi35 : SqlEngine {
                 val names = columns ?: names(statement).also { columns = it }
                 if (collect) rows.add(row(statement, names))
             }
-            SqlRows(columns ?: names(statement), rows)
+            SqlRows(columns ?: namesWithoutRow(db, sql, statement), rows)
         }
 
     private fun names(statement: SQLiteRawStatement) = List(statement.resultColumnCount) { statement.getColumnName(it) }
+
+    /**
+     * Android 15's getColumnName needs a row (SQLiteRawStatement.cpp throwIfInvalidColumn; 16 does not). A cursor has
+     * the names once compiled and runs nothing before it is asked for rows; with [statement] still open it is compiled
+     * anew, so an older one from Android's cache is not used.
+     */
+    private fun namesWithoutRow(db: SQLiteDatabase, sql: String, statement: SQLiteRawStatement): List<String> =
+        if (statement.resultColumnCount == 0) emptyList()
+        else db.rawQueryWithFactory({ _, driver, table, query -> SQLiteCursor(driver, table, query) }, sql, null, "").use { it.columnNames.toList() }
 
     private fun bind(statement: SQLiteRawStatement, index: Int, value: Any?) {
         when (value) {

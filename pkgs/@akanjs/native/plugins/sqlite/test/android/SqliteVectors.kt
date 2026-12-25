@@ -16,7 +16,7 @@ import kotlin.system.exitProcess
 fun main(args: Array<String>) {
     val folder = File(args[0])
     val cases = JSONObject(File(folder, "statements.json").readText()).getJSONArray("cases").items<JSONObject>()
-    val sqlite = DatabaseUtils.stringForQuery(SQLiteDatabase.create(null), "SELECT sqlite_version()", null)
+    val sqlite = SQLiteDatabase.create(null).use { DatabaseUtils.stringForQuery(it, "SELECT sqlite_version()", null) }
     val engines = if (Build.VERSION.SDK_INT >= 35) listOf("raw" to SqlRawEngineApi35, "cursor" to SqlCursorEngine) else listOf("cursor" to SqlCursorEngine)
     var failed = 0
     for ((name, engine) in engines) {
@@ -67,7 +67,7 @@ private fun problem(connection: SqlConnection, step: JSONObject): String? {
     val rows = JSONArray(outcome.rows.map { JSONObject(it) })
     step.optJSONObject("gives")?.let { wanted ->
         val given = if (collect) JSONObject().put("columns", JSONArray(outcome.columns)).put("rows", rows)
-        else JSONObject().put("changes", outcome.changes).put("lastInsertId", outcome.lastInsertId)
+        else JSONObject().put("changes", outcome.changes).apply { if (wanted.has("lastInsertId")) put("lastInsertId", outcome.lastInsertId) }
         if (!same(given, wanted)) return "$sql: gives $given, not $wanted"
     }
     if (step.has("count")) {

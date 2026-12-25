@@ -39,7 +39,10 @@ export interface ExecuteResult {
    * foreign key actions (the difference of sqlite3_total_changes()); 0 for other statements.
    */
   changes: number;
-  /** sqlite3_last_insert_rowid() of the connection after the statement: the rowid of the most recent successful INSERT, 0 if none. */
+  /**
+   * sqlite3_last_insert_rowid() of the connection after the statement: the rowid of the most recent successful INSERT, 0 if
+   * none. Android writes a row of its own into a new file (android_metadata), so it is 1 there before the app's first INSERT.
+   */
   lastInsertId: number;
 }
 
