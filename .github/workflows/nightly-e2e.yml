@@ -25,7 +25,7 @@ defaults:
     shell: bash
 
 # A suite's own step carries a limit below its job's: a step past its limit fails, where a job past its limit is
-# cancelled, and the report below takes a cancelled job for a run someone stopped.
+# cancelled, which the report below cannot tell from one that found no runner.
 jobs:
   # A misspelt name would skip every suite, and a run of skipped jobs is green.
   named-suites:

@@ -337,7 +337,7 @@ describe("the failure issue of a scheduled workflow", () => {
   });
 
   test.skipIf(!hasShellTools)(
-    "opens once, comments after that, closes on green, and says nothing of a cancelled run",
+    "opens once, comments after that, closes on green, and tells of a job that never ran as of one that failed",
     async () => {
       const action = await readYaml<{ runs: { steps: WorkflowStep[] } }>(
         path.join(repoRoot, ".github/actions/failure-issue/action.yml"),
@@ -346,7 +346,7 @@ describe("the failure issue of a scheduled workflow", () => {
         const dir = await tempDir();
         const gh = [
           "#!/bin/bash",
-          `if [ "$1" = api ]; then cat "$ISSUES"; else echo "$1 $2 $([ "$2" = create ] || echo "$3")"; fi`,
+          `if [ "$1" = api ]; then cat "$ISSUES"; else echo "$1 $2 $([ "$2" = create ] || echo "$3")"; echo "\${@: -1}" > "$BODY"; fi`,
         ];
         await writeFile(path.join(dir, "gh"), gh.join("\n"));
         await chmod(path.join(dir, "gh"), 0o755);
@@ -354,6 +354,7 @@ describe("the failure issue of a scheduled workflow", () => {
         const { stdout, exitCode } = await runStep(action.runs.steps[0]?.run ?? "", dir, {
           PATH: `${dir}:${process.env.PATH}`,
           ISSUES: path.join(dir, "issues.json"),
+          BODY: path.join(dir, "body.md"),
           RESULTS: JSON.stringify(
             Object.fromEntries(Object.entries(results).map(([job, result]) => [job, { result }])),
           ),
@@ -365,18 +366,28 @@ describe("the failure issue of a scheduled workflow", () => {
           GITHUB_SHA: "abc",
         });
         expect(exitCode).toBe(0);
-        return stdout.trim();
+        const body = Bun.file(path.join(dir, "body.md"));
+        const jobs = (await body.exists())
+          ? (await body.text()).split("\n").filter((line) => line.startsWith("- "))
+          : [];
+        return [stdout.trim(), ...jobs];
       };
       const mine = [
         { number: 3, title: "Another issue" },
         { number: 8, title: "Suites are failing" },
       ];
 
-      expect(await told({ gates: "failure", images: "success" }, [])).toBe("issue create");
-      expect(await told({ gates: "failure", images: "cancelled" }, mine)).toBe("issue comment 8");
-      expect(await told({ gates: "success", images: "success" }, mine)).toBe("issue close 8");
-      expect(await told({ gates: "success", images: "success" }, [])).toBe("");
-      expect(await told({ gates: "success", images: "cancelled" }, mine)).toBe("");
+      const cancelled = "- `images`: cancelled";
+      expect(await told({ gates: "failure", images: "success" }, [])).toEqual(["issue create", "- `gates`: failure"]);
+      expect(await told({ gates: "failure", images: "cancelled" }, mine)).toEqual([
+        "issue comment 8",
+        "- `gates`: failure",
+        cancelled,
+      ]);
+      expect(await told({ gates: "success", images: "success" }, mine)).toEqual(["issue close 8"]);
+      expect(await told({ gates: "success", images: "success" }, [])).toEqual([""]);
+      expect(await told({ gates: "success", images: "cancelled" }, mine)).toEqual(["issue comment 8", cancelled]);
+      expect(await told({ gates: "success", images: "cancelled" }, [])).toEqual(["issue create", cancelled]);
     },
   );
 });
