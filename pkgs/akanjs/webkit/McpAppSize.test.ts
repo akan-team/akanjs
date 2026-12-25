@@ -1,5 +1,6 @@
 import "../test/registerDom";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { until } from "../test/until";
 import type { McpAppBridge } from "./McpAppBridge";
 import { McpAppSize } from "./McpAppSize";
 
@@ -14,7 +15,6 @@ let height = 100;
 const size = new McpAppSize(bridge);
 const box = document.createElement("div");
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-const settled = () => new Promise((resolve) => setTimeout(resolve, McpAppSize.styleSettleMs + 20));
 
 beforeAll(async () => {
   Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve() } });
@@ -50,7 +50,7 @@ describe("McpAppSize", () => {
     }
     expect(sizes).toEqual([]);
 
-    await settled();
+    await until(() => sizes.length > 0, 10_000, 5);
     expect(sizes).toEqual([210]);
   });
 });
