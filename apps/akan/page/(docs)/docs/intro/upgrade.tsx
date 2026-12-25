@@ -366,7 +366,7 @@ export default page()
         }),
       },
       {
-        name: "Sign.Util.VerifyPhoneInPrepareUser",
+        name: "User.Util.VerifyPhoneInPrepareUser",
         desc: l.trans({
           en: "Takes a new prop, `phone`: the number the code was texted to.",
           ko: "새 prop `phone`을 받습니다. 인증 코드를 문자로 받은 번호입니다.",
