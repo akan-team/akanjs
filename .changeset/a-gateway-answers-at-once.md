@@ -6,7 +6,12 @@
 A server with several replicas keeps answering as its traffic grows:
 
 - Its gateway holds as many requests at once as the memory allows: 256 on 512 MiB or less, 512 on 1 GiB, 2048 on 4 GiB,
-  4096 at most. Past that it answers 503 at once with `Retry-After`. `AKAN_MAX_OPEN_REQUESTS` sets another number.
+  4096 at most. Past that it answers 503 at once with `Retry-After`. `AKAN_MAX_OPEN_REQUESTS` sets another number, and
+  the server warns as it starts where that is more than its memory fits.
+- What takes the memory is a long answer its caller is slow to read, so of answers over 256 KB fewer go out at a time:
+  32 on 512 MiB, 64 on 1 GiB, 256 on 4 GiB, or an eighth of the number set, where that is more. As many again wait for
+  one of them to end, and a read past those gets 503, or is cut where its length was not known. Shorter answers, event
+  streams and the answers to writes never wait.
 - One address, an IPv6 one by its /64, gets at most as many places as are still free, so half of them when it is alone,
   and 429 past that. Several addresses are counted each for itself. Behind a proxy that adds to `x-forwarded-for`, name
   the proxy in `AKAN_TRUSTED_PROXIES`, so that callers are told apart. `AKAN_MAX_OPEN_REQUESTS_PER_IP` sets a number, or
@@ -24,7 +29,8 @@ A server with several replicas keeps answering as its traffic grows:
   longer restarts all of them. An `AKAN_HEALTH_TIMEOUT_MS` shorter than two pings is raised to 4000.
 
 An operator sees more of it. `akan_gateway_failures_total{reason,status_class}` counts what the gateway refused or lost,
-beside gauges for its open requests and for the replicas that are ready, and refusals are logged once a minute.
+beside gauges for its open requests, for the long answers it sends and those that wait, and for the replicas that are
+ready, and refusals are logged once a minute.
 `lastRestartReason` keeps the reason of a restart instead of the exit code that followed. A replica still starting reads
 `starting`, not `healthy`, and a warning names it each minute.
 

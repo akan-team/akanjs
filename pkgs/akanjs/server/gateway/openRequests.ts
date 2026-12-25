@@ -16,10 +16,27 @@ export interface OpenRequestCaller {
   madeFor: string | null;
 }
 
+export interface OpenRequestTurn {
+  admission: Promise<OpenRequestAdmission>;
+  /** Gives the place back, or the wait for it up. */
+  leave: () => void;
+}
+
+interface Waiter {
+  caller: OpenRequestCaller;
+  admitted: (release: () => void) => void;
+}
+
 interface OpenRequestLimits {
   limit: number;
   /** What was asked for, where Bun's own cap leaves less. */
   wanted?: number;
+  /** What the memory is good for, where more was asked for. */
+  fitting?: number;
+  /** How many of them may be sending a long answer. */
+  sending?: number;
+  /** Bounds those that wait for a place. */
+  seats?: OpenRequests;
   /** A fixed number for each address; `null` counts none, and `share` gives it what is still free. */
   perAddress: number | null | "share";
 }
@@ -29,44 +46,63 @@ interface OpenRequestLimits {
 export class OpenRequests {
   static readonly limitKey = "AKAN_MAX_OPEN_REQUESTS";
   static readonly perAddressKey = "AKAN_MAX_OPEN_REQUESTS_PER_IP";
-  //? Measured on Bun 1.5: what a caller who stops reading costs the gateway is 430 KB for a page it compresses, 290 KB
-  //? for a download and 10 KB for an event stream. All of them at the worst may then take a quarter of the memory.
-  static readonly #worstBytes = 512 * 1024;
+  static readonly #openBytes = 512 * 1024;
+  //? Measured on Linux with Bun 1.5, for a download its caller stops reading: up to 1.5 MB here, which waiting for a
+  //? place it takes 0.6 to 0.9 of, and up to 2.5 MB in the kernel's send buffer.
+  static readonly #sendingBytes = 4 * 1024 * 1024;
   static readonly #memoryShare = 0.25;
   static readonly #most = 4096;
   static readonly #least = 256;
+  static readonly #leastSending = 16;
   //? Left of Bun's cap for the gateway's own calls: log export, ops, update checks.
   static readonly #spareFetches = 16;
 
   readonly limit: number;
   /** Why fewer places are kept than were asked for, for the log of a gateway that starts. */
   readonly shortfall: string | null;
+  /** That more was asked for than the memory is good for, for the same log. */
+  readonly excess: string | null;
   readonly #perAddress: OpenRequestLimits["perAddress"];
+  readonly #sendingLimit: number;
+  #sending: OpenRequests | null = null;
+  readonly #seats: OpenRequests | undefined;
   #open = 0;
   readonly #byAddress = new Map<string, number>();
   readonly #underWay = new Map<string, number>();
-  readonly #waiting = new Set<() => void>();
+  readonly #waiting = new Set<Waiter>();
 
-  constructor({ limit, wanted = limit, perAddress }: OpenRequestLimits) {
+  constructor({ limit, wanted = limit, fitting = wanted, sending = limit, seats, perAddress }: OpenRequestLimits) {
     this.limit = limit;
     this.shortfall =
       wanted > limit
         ? `This gateway holds ${limit} requests at once, not ${wanted}: Bun runs too few fetches at a time here, a number it reads only as it starts. Start the server with ${FetchCap.key}=${FetchCap.most} in its env.`
         : null;
+    this.excess =
+      wanted > fitting
+        ? `${OpenRequests.limitKey}=${wanted} is over the ${fitting} this server's memory is good for: callers who all read slowly can then take more than there is. Leave it out, or give the server more memory.`
+        : null;
     this.#perAddress = perAddress;
+    this.#sendingLimit = Math.min(limit, sending);
+    this.#seats = seats;
   }
 
   static fromEnv(env: NodeJS.ProcessEnv = process.env, memoryBytes = OpenRequests.#memory()): OpenRequests {
-    const byMemory = Math.floor((memoryBytes * OpenRequests.#memoryShare) / OpenRequests.#worstBytes);
-    const fitting = Math.min(OpenRequests.#most, Math.max(OpenRequests.#least, byMemory));
+    const fits = (bytes: number) => Math.floor((memoryBytes * OpenRequests.#memoryShare) / bytes);
+    const fitting = Math.max(OpenRequests.#least, fits(OpenRequests.#openBytes));
     const asked = OpenRequests.#count(env[OpenRequests.limitKey]);
-    const wanted = asked ?? fitting;
+    const wanted = asked ?? Math.min(OpenRequests.#most, fitting);
     //? Half, since the calls pages make to their own server may take as many places again.
     const reachable = Math.max(1, Math.floor((FetchCap.held(env) - OpenRequests.#spareFetches) / 2));
     const perAddress = env[OpenRequests.perAddressKey]?.trim().toLowerCase();
     return new OpenRequests({
       limit: Math.min(wanted, reachable),
       wanted,
+      fitting,
+      sending: Math.max(
+        OpenRequests.#leastSending,
+        fits(OpenRequests.#sendingBytes),
+        Math.floor(((asked ?? 0) * OpenRequests.#openBytes) / OpenRequests.#sendingBytes),
+      ),
       perAddress: perAddress === "off" || perAddress === "0" ? null : (OpenRequests.#count(perAddress) ?? "share"),
     });
   }
@@ -84,46 +120,77 @@ export class OpenRequests {
     return this.#open;
   }
 
+  get waiting(): number {
+    return this.#waiting.size;
+  }
+
+  /** The places for long answers, which take the memory: fewer, and as many may wait for one. */
+  get sending(): OpenRequests {
+    const limits = { limit: this.#sendingLimit, perAddress: this.#perAddress };
+    this.#sending ??= new OpenRequests({ ...limits, seats: new OpenRequests(limits) });
+    return this.#sending;
+  }
+
   /**
    * As `admit`, but a call a page makes to its own server waits up to `waitMs` for a place: refused, it would break a
    * page that was taken, and none of the places it waits for is held by a page.
    */
   enter(caller: OpenRequestCaller, waitMs: number): OpenRequestAdmission | Promise<OpenRequestAdmission> {
-    const admission = this.admit(caller);
-    return admission === "limit" && this.#isOwnCall(caller) ? this.#placeWithin(caller, waitMs) : admission;
+    return this.isOwnCall(caller) ? this.#within(caller, waitMs) : this.admit(caller);
   }
 
-  async #placeWithin(caller: OpenRequestCaller, waitMs: number): Promise<OpenRequestAdmission> {
-    const deadline = performance.now() + waitMs;
-    for (let left = waitMs; left > 0; left = deadline - performance.now()) {
-      const { promise: freed, resolve } = Promise.withResolvers<void>();
-      const timer = setTimeout(resolve, left);
-      this.#waiting.add(resolve);
-      await freed;
-      clearTimeout(timer);
-      this.#waiting.delete(resolve);
-      const admission = this.admit(caller);
-      if (admission !== "limit") return admission;
+  async #within(caller: OpenRequestCaller, waitMs: number): Promise<OpenRequestAdmission> {
+    const turn = this.queue(caller);
+    if (typeof turn === "string") return turn;
+    const timer = setTimeout(turn.leave, waitMs);
+    const admitted = await turn.admission;
+    clearTimeout(timer);
+    return admitted;
+  }
+
+  /** As `admit`, with a turn at the next place where none is free, and a seat to wait on. */
+  queue(caller: OpenRequestCaller): OpenRequestTurn | "limit" | "address" {
+    const atOnce = this.admit(caller);
+    if (typeof atOnce === "function") return { admission: Promise.resolve(atOnce), leave: atOnce };
+    const seat = this.#seats?.admit(caller);
+    if (typeof seat === "string") return seat;
+    const { promise: admission, resolve } = Promise.withResolvers<OpenRequestAdmission>();
+    const waiter: Waiter = {
+      caller,
+      admitted: (release) => {
+        seat?.();
+        leave = release;
+        resolve(release);
+      },
+    };
+    let leave = () => {
+      this.#waiting.delete(waiter);
+      seat?.();
+      resolve(atOnce);
+    };
+    this.#waiting.add(waiter);
+    return { admission, leave: () => leave() };
+  }
+
+  //? Past the ones it is not for: a caller whose address holds its share must not keep a free place from the next.
+  #handOn() {
+    for (const waiter of this.#waiting) {
+      const admission = this.admit(waiter.caller);
+      if (typeof admission === "string") continue;
+      this.#waiting.delete(waiter);
+      waiter.admitted(admission);
+      return;
     }
-    return "limit";
   }
 
-  //? Taken out as it is woken, or two places freed in one turn would both be told to the same call.
-  #wakeNext() {
-    const [next] = this.#waiting;
-    if (!next) return;
-    this.#waiting.delete(next);
-    next();
-  }
-
-  #isOwnCall({ madeFor, peer }: OpenRequestCaller): boolean {
+  isOwnCall({ madeFor, peer }: OpenRequestCaller): boolean {
     return madeFor !== null && this.#underWay.has(madeFor) && OpenRequests.#isLoopback(peer);
   }
 
   /** A function that ends the request's stay, or why there is no place for it. */
   admit(caller: OpenRequestCaller): OpenRequestAdmission {
     const { client, traceId } = caller;
-    const isOwnCall = this.#isOwnCall(caller);
+    const isOwnCall = this.isOwnCall(caller);
     const free = (isOwnCall ? 2 * this.limit : this.limit) - this.#open;
     if (free <= 0) return "limit";
     const address = isOwnCall || client === null || this.#perAddress === null ? null : addressBlockOf(client);
@@ -142,7 +209,7 @@ export class OpenRequests {
       this.#open -= 1;
       OpenRequests.#add(this.#underWay, traceId, -1);
       if (address !== null) OpenRequests.#add(this.#byAddress, address, -1);
-      this.#wakeNext();
+      this.#handOn();
     };
   }
 

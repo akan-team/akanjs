@@ -437,6 +437,13 @@ export default page()
         }),
       },
       {
+        name: ["akan_gateway_sending_answers", "akan_gateway_sending_answers_limit", "akan_gateway_waiting_answers"],
+        desc: l.trans({
+          en: "Answers over 256 KB on their way to callers, how many go out at a time, and those that wait for one to end. If some always wait, callers read slowly or the server needs more memory.",
+          ko: "호출자에게 보내는 중인 256 KB 넘는 응답 수와 한 번에 보내는 최대 수, 그리고 앞의 응답이 끝나기를 기다리는 수입니다. 계속 기다리는 응답이 있으면 호출자가 느리게 읽고 있거나 서버 메모리가 부족한 것입니다.",
+        }),
+      },
+      {
         name: ["akan_rsc_renders_pending", "akan_rsc_sends_queued", "akan_rsc_worker_resident_memory_bytes"],
         desc: l.trans({
           en: "The worker's render queue, its unsent messages and its memory, sampled like the JSON fields.",

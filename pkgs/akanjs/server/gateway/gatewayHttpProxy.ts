@@ -10,13 +10,14 @@ import { ArrivingBody } from "../routing/arrivingBody";
 import { followedBody } from "../routing/followedBody";
 import { ServerLimits } from "../routing/serverLimits";
 import { resolveStaticPath } from "../staticPath";
+import { AnswerPlace } from "./answerPlace";
 import type { ChildSupervisor } from "./childSupervisor";
 import type { GatewayAnswers } from "./gatewayAnswers";
 import type { ChildState, GatewayChildren } from "./gatewayChildren";
 import type { GatewayConfig } from "./gatewayConfig";
 import type { GatewayStatus } from "./gatewayStatus";
 import type { GatewayWsData } from "./gatewayWebSocketRelay";
-import type { OpenRequests } from "./openRequests";
+import type { OpenRequestCaller, OpenRequests } from "./openRequests";
 
 interface GatewayHttpProxyParts {
   config: GatewayConfig;
@@ -33,6 +34,12 @@ interface ProxiedCall {
   body: ArrivingBody | null;
   peer: ProxyClientPeer | undefined;
   trace: RequestTrace;
+}
+
+interface AdmittedCall {
+  trace: RequestTrace;
+  caller: OpenRequestCaller;
+  release: () => void;
 }
 
 export class GatewayHttpProxy {
@@ -116,7 +123,8 @@ export class GatewayHttpProxy {
     if (typeof admission === "string")
       return this.#answers.busy(req, admission === "address" ? "address_limit" : "limit");
     try {
-      return this.#untilSent(req, trace, await this.#relay(req, call), admission);
+      const response = await this.#relay(req, call);
+      return this.#untilSent(req, response, { trace, caller, release: admission });
     } catch (error) {
       admission();
       this.#logger.error(`${GatewayHttpProxy.#nameOf(req)} was not relayed: ${GatewayHttpProxy.#messageOf(error)}`);
@@ -246,14 +254,26 @@ export class GatewayHttpProxy {
 
   //? An answer with a small declared body is in the hands of Bun and the kernel as it is returned; any other keeps its
   //? place until the caller has read it.
-  #untilSent(req: Request, trace: RequestTrace, response: Response, release: () => void): Response {
+  #untilSent(req: Request, response: Response, { trace, caller, release }: AdmittedCall): Response {
     const length = response.headers.get("content-length");
     const isHandedOver = length !== null && Number(length) <= GatewayHttpProxy.#handedOverBytes;
     if (!response.body || req.method === "HEAD" || isHandedOver) {
       release();
       return response;
     }
-    const body = followedBody(response.body, (failure) => {
+    //? None for a replica's own call, which the page it is making waits for, for an event stream, which costs 20 KB, nor
+    //? for a write: it is done by now, and its caller would send it again.
+    const isFree =
+      this.#open.isOwnCall(caller) || GatewayHttpProxy.#isEventStream(response) || !GatewayHttpProxy.#isRead(req);
+    const place = isFree ? null : new AnswerPlace(this.#open.sending, caller);
+    const refusal = place?.claim(Number(length));
+    if (refusal) {
+      release();
+      void response.body.cancel().catch(() => undefined);
+      return this.#answers.busy(req, refusal === "address" ? "address_limit" : "answer_limit");
+    }
+    const ended = (failure?: { error: unknown }) => {
+      place?.over();
       release();
       if (!failure || req.signal.aborted) return;
       this.#answers.count("answer_cut", response.status);
@@ -262,8 +282,15 @@ export class GatewayHttpProxy {
           `The answer to ${GatewayHttpProxy.#nameOf(req)} was cut short: ${GatewayHttpProxy.#messageOf(failure.error)}`,
         ),
       );
-    });
+    };
+    const body = place
+      ? followedBody(response.body, ended, (sentBytes) => place.refusal(sentBytes))
+      : followedBody(response.body, ended);
     return new Response(body, response);
+  }
+
+  static #isEventStream(response: Response): boolean {
+    return response.headers.get("content-type")?.startsWith("text/event-stream") ?? false;
   }
 
   async #proxyResponse(req: Request, upstreamRes: Response): Promise<Response> {

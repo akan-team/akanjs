@@ -117,6 +117,42 @@ describe("OpenRequests", () => {
     expect(await waiting[1]).toBeFunction();
   });
 
+  test("gives a free place to the next in turn whose address may have it", async () => {
+    const open = new OpenRequests({ limit: 4, perAddress: "share" });
+    const [first] = taken(open, "203.0.113.1", 2);
+    const [other] = taken(open, "203.0.113.2", 1);
+    const turnOf = (client: string) => {
+      const turn = open.queue(callOf(client));
+      if (typeof turn === "string") throw new Error(`no turn for ${client}: ${turn}`);
+      return turn;
+    };
+    const [blocked, next, left] = [turnOf("203.0.113.1"), turnOf("203.0.113.2"), turnOf("203.0.113.1")];
+    left.leave();
+    expect(await left.admission).toBe("address");
+
+    other?.();
+    expect(await next.admission).toBeFunction();
+    first?.();
+    expect(await blocked.admission).toBeFunction();
+    expect([open.count, open.waiting]).toEqual([3, 0]);
+    for (const turn of [blocked, next]) turn.leave();
+    expect(open.count).toBe(1);
+  });
+
+  test("keeps fewer places for long answers, and says when more is asked for than the memory fits", () => {
+    const mib = 1024 ** 2;
+    const raised = { BUN_CONFIG_MAX_HTTP_REQUESTS: "65535" };
+    const sendingOf = (memory: number, asked = "") =>
+      OpenRequests.fromEnv({ ...raised, AKAN_MAX_OPEN_REQUESTS: asked }, memory * mib).sending.limit;
+    expect([256, 512, 1024, 4096, 65_536].map((memory) => sendingOf(memory))).toEqual([16, 32, 64, 256, 4096]);
+    expect([sendingOf(1024, "2000"), sendingOf(1024, "10")]).toEqual([250, 10]);
+
+    const excessOf = (asked: string) =>
+      OpenRequests.fromEnv({ ...raised, AKAN_MAX_OPEN_REQUESTS: asked }, 1024 * mib).excess;
+    expect(excessOf("512")).toBeNull();
+    expect(excessOf("2000")).toContain("AKAN_MAX_OPEN_REQUESTS=2000 is over the 512");
+  });
+
   test("sizes itself by the memory there is, and by what Bun can hold where it was started without its cap raised", () => {
     const gib = 1024 ** 3;
     const raised = { BUN_CONFIG_MAX_HTTP_REQUESTS: "65535" };

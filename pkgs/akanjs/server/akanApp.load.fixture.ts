@@ -9,8 +9,19 @@ const held = () =>
     headers: { "content-type": "text/event-stream" },
   });
 
+const part = new Uint8Array(64 * 1024);
+//? More than the buffers of a caller's machine and this one take in, so that it stands still when nobody reads.
+const download = (parts = 1024) => {
+  const pull = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    if (parts-- > 0) controller.enqueue(part);
+    else controller.close();
+  };
+  return new Response(new ReadableStream({ pull }), { headers: { "content-type": "application/octet-stream" } });
+};
+
 const answers: Record<string, (req: Request, url: URL) => Response | Promise<Response>> = {
   "/hold": held,
+  "/download": () => download(),
   "/late": async (_req, url) => {
     await Bun.sleep(Number(url.searchParams.get("ms")));
     return new Response("late");

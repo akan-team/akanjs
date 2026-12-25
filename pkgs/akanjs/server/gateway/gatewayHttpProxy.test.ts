@@ -163,6 +163,83 @@ describe("GatewayHttpProxy", () => {
     });
   });
 
+  describe("with one place for a long answer, and one to wait for it", () => {
+    const parts = (type: string, count: number) => {
+      let sent = 0;
+      const pull = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+        if (sent++ < count) controller.enqueue(new Uint8Array(100_000));
+        else if (type !== "text/event-stream") controller.close();
+      };
+      return new Response(new ReadableStream({ pull }), { headers: { "content-type": type } });
+    };
+    const replica: Listen = (socketPath) =>
+      Bun.serve({
+        unix: socketPath,
+        fetch: (req) => {
+          const { pathname } = new URL(req.url);
+          if (pathname === "/stream") return parts("application/octet-stream", 20);
+          if (pathname === "/file") return new Response(new Uint8Array(2_000_000));
+          return pathname === "/events" ? parts("text/event-stream", 5) : parts("text/plain", 0);
+        },
+      } as Bun.Serve.Options<undefined>);
+    const start = async () => {
+      const { proxy, warnings, open } = await proxyToReplicas([replica], undefined, { sending: 1 });
+      const { sending } = open;
+      const ask = async (pathname: string, method = "GET") =>
+        await proxy.proxyHttp(new Request(`http://localhost${pathname}`, { method }), server);
+      const reader = async (pathname: string) => ((await ask(pathname)).body as ReadableStream<Uint8Array>).getReader();
+      const rest = async (from: Awaited<ReturnType<typeof reader>>) => {
+        for (let bytes = 0; ;) {
+          const { done, value } = await from.read();
+          if (done) return bytes;
+          bytes += value.byteLength;
+        }
+      };
+      const first = await reader("/stream");
+      let begun = 0;
+      while (!sending.count) begun += (await first.read()).value?.byteLength ?? 0;
+      const next = await reader("/stream");
+      const nextRest = rest(next);
+      while (!sending.waiting) await Bun.sleep(5);
+      return { ask, reader, rest, warnings, open, sending, first, begun, next, nextRest };
+    };
+
+    test("has the next one wait until the first is over, while short ones, events and writes go on", async () => {
+      const { ask, reader, rest, open, sending, first, begun, nextRest } = await start();
+      expect(await rest(await reader("/short"))).toBe(0);
+      expect((await (await ask("/stream", "POST")).arrayBuffer()).byteLength).toBe(2_000_000);
+      const events = await reader("/events");
+      await events.read();
+      expect([open.count, sending.count, sending.waiting]).toEqual([3, 1, 1]);
+      await events.cancel();
+
+      expect(begun + (await rest(first))).toBe(2_000_000);
+      expect(await nextRest).toBe(2_000_000);
+      expect([open.count, sending.count, sending.waiting]).toEqual([0, 0, 0]);
+    });
+
+    test("says busy to one that declares its length, and cuts one that proves long, while both are taken", async () => {
+      const { ask, reader, rest, warnings, open, sending } = await start();
+      const refused = await ask("/file");
+      expect([refused.status, refused.headers.get("retry-after")]).toEqual([503, "1"]);
+      expect(await refused.text()).toContain("as many long answers as it takes");
+      expect(await rest(await reader("/stream")).catch(() => "cut")).toBe("cut");
+      expect(warnings.at(-1)).toContain(
+        "The answer to GET /stream was cut short: as many long answers wait for a place as may",
+      );
+      expect([open.count, sending.count, sending.waiting]).toEqual([2, 1, 1]);
+    });
+
+    test("forgets a caller who leaves, with a place or while it waits for one", async () => {
+      const { open, sending, first, next, nextRest } = await start();
+      await next.cancel();
+      expect(await nextRest).toBeLessThan(2_000_000);
+      expect([open.count, sending.count, sending.waiting]).toEqual([1, 1, 0]);
+      await first.cancel();
+      expect([open.count, sending.count]).toEqual([0, 0]);
+    });
+  });
+
   test("turns a redirect to the replica's own host into a path, and passes any other Location as it came", async () => {
     const locations: Record<string, string> = {
       "/internal": `http://${AKAN_CHILD_HOST}/signin?next=%2Forders#form`,

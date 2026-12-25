@@ -73,4 +73,12 @@ export class RuntimeFamilies {
       scalar("gauge", "akan_gateway_open_requests_limit", "How many it takes before it refuses the next.", limit),
     ];
   }
+
+  static sendingAnswers({ count, waiting, limit }: Record<"count" | "waiting" | "limit", number>): AkanMetricFamily[] {
+    return [
+      scalar("gauge", "akan_gateway_sending_answers", "Long answers the gateway is sending to callers.", count),
+      scalar("gauge", "akan_gateway_sending_answers_limit", "How many it sends before the next one waits.", limit),
+      scalar("gauge", "akan_gateway_waiting_answers", "Long answers that wait for one of those to end.", waiting),
+    ];
+  }
 }

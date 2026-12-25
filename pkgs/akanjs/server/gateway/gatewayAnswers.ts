@@ -11,6 +11,7 @@ export type GatewayAnswerReason =
   | "replica_lost"
   | "answer_cut"
   | "limit"
+  | "answer_limit"
   | "address_limit"
   | "too_large"
   | "caller_left"
@@ -29,6 +30,7 @@ export class GatewayAnswers {
   static readonly #refusals: ReadonlySet<GatewayAnswerReason> = new Set([
     "no_replica",
     "limit",
+    "answer_limit",
     "address_limit",
     "websocket_limit",
     "websocket_address_limit",
@@ -124,12 +126,15 @@ export class GatewayAnswers {
     );
   }
 
-  busy(req: Request, reason: "limit" | "address_limit"): Response {
+  busy(req: Request, reason: "limit" | "answer_limit" | "address_limit"): Response {
     const response =
-      reason === "limit"
+      reason !== "address_limit"
         ? GatewayAnswers.#answer(req, 503, {
             heading: "The server is busy",
-            detail: "The server has as many requests under way as it takes.",
+            detail:
+              reason === "limit"
+                ? "The server has as many requests under way as it takes."
+                : "The server is sending as many long answers as it takes.",
             note: "This page reloads itself as soon as there is room.",
           })
         : GatewayAnswers.#answer(req, 429, {

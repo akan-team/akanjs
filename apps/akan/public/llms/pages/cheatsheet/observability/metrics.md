@@ -176,6 +176,8 @@ Series
 
 - akan_gateway_open_requests, akan_gateway_open_requests_limit: Requests under way through the gateway, and how many it takes before it answers 503.
 
+- akan_gateway_sending_answers, akan_gateway_sending_answers_limit, akan_gateway_waiting_answers: Answers over 256 KB on their way to callers, how many go out at a time, and those that wait for one to end. If some always wait, callers read slowly or the server needs more memory.
+
 - akan_rsc_renders_pending, akan_rsc_sends_queued, akan_rsc_worker_resident_memory_bytes: The worker's render queue, its unsent messages and its memory, sampled like the JSON fields.
 
 - akan_rsc_worker_restarts_total, akan_rsc_worker_recycles_total: Worker restarts after it exited or hung, and planned swaps at a memory limit.

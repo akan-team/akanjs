@@ -135,7 +135,7 @@ export class AkanApp {
     OtlpExporter.install();
     await this.#supervisor.prepareRuntimeDir();
     await this.#logging.start();
-    if (this.#open.shortfall) this.logger.warn(this.#open.shortfall);
+    for (const notice of [this.#open.shortfall, this.#open.excess]) if (notice) this.logger.warn(notice);
     await this.#startOps();
     //? A stop during the awaits above has already run `stopAll` and the log stop: spawning or listening would outlive
     //? it, and a log file opened since would stay open.
