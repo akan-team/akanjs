@@ -68,14 +68,13 @@ final class TransferCenter: NSObject {
     func unlistenEnd(_ owner: ObjectIdentifier) { windows[owner] = nil }
     func unlistenProgress(_ owner: ObjectIdentifier) { progress[owner] = nil }
 
-    /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen. The
-    /// end of one to forget is not told.
+    /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen.
     private func tell() {
-        let seen = UIApplication.shared.applicationState != .background
+        guard UIApplication.shared.applicationState != .background else { return }
         for record in ordered() where !record.lost {
             guard let end = record.end else { continue }
-            var taken = record.plan.forget
-            for (owner, window) in windows where seen && !record.plan.forget {
+            var taken = false
+            for (owner, window) in windows {
                 if window(end) { taken = true } else { windows[owner] = nil }
             }
             if taken { forget(record) }
@@ -167,10 +166,13 @@ final class TransferCenter: NSObject {
         guard record.end == nil else { return }
         record.end = end
         record.dropBodies()
-        if record.plan.forget { try? FileManager.default.removeItem(at: record.plan.location) }
-        record.save()
         misplaced[record.id] = nil
         for piece in record.pieces { drop(piece) }
+        if record.plan.forget {
+            try? FileManager.default.removeItem(at: record.plan.location)
+            if !record.lost { return forget(record) }
+        }
+        record.save()
         tell()
     }
 

@@ -103,8 +103,7 @@ export class DesktopTransfers {
   tell(emit: (end: TransferEnd) => number[] | void = (end) => this.#ctx.emit("end", end)) {
     for (const record of this.#records.all()) {
       const { id, kind, url, file, end } = record;
-      if (!end || isLost(record)) continue;
-      if (record.forget || emit({ id, kind, url, file, ...end })?.length) this.#records.forget(record);
+      if (end && !isLost(record) && emit({ id, kind, url, file, ...end })?.length) this.#records.forget(record);
     }
   }
 
@@ -134,8 +133,9 @@ export class DesktopTransfers {
   #finish(record: TransferRecord, end: Outcome) {
     record.end = end;
     this.#records.dropBody(record);
-    this.#records.save(record);
     if (record.forget) void this.#place(record.file).then(({ path }) => rmSync(path, { force: true }));
+    if (record.forget && !isLost(record)) return this.#records.forget(record);
+    this.#records.save(record);
     this.tell();
   }
 
