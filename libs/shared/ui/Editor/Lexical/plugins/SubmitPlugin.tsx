@@ -3,8 +3,6 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { mergeRegister } from "@lexical/utils";
 import type { EditorContent } from "@libs/shared/common";
 import {
-  $createParagraphNode,
-  $getRoot,
   $onUpdate,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
@@ -13,7 +11,8 @@ import {
 } from "lexical";
 import { useCallback, useEffect, useRef } from "react";
 
-import { $closeCodeFence, $entersNewline } from "./submitPlugin.command";
+import { UploadTurn } from "../uploadTurn";
+import { $closeCodeFence, $dropSent, $entersNewline } from "./submitPlugin.command";
 
 /**
  * ⌘↩ / Ctrl+↩ submits the field — and with `submitKey: "enter"`, ↩ does too — and this plugin empties it
@@ -22,6 +21,10 @@ import { $closeCodeFence, $entersNewline } from "./submitPlugin.command";
  * Clearing has to happen here rather than through the `value` prop: `ExternalValuePlugin` refuses to
  * overwrite a focused editor, and a submit from the keyboard leaves focus exactly where it was. Emptying
  * through the `value` prop would therefore do nothing, silently, and the sent text would stay on screen.
+ *
+ * A picture still uploading belongs to what is being sent, so the submit waits for it, and holds when it failed.
+ *
+ * What the person typed while the submit was on its way was in no submit, so it stays.
  *
  * A rejected `onSubmit` leaves the document alone, so a failed send is retryable instead of lost — the host
  * is the one that reports the failure. A submit in flight also blocks another, so holding ⌘↩ down sends once.
@@ -85,17 +88,15 @@ export const SubmitPlugin = ({ onSubmit, onReady, submitKey = "modEnter" }: Subm
 
   const submit = useCallback(() => {
     if (busyRef.current) return;
-    const content = editor.getEditorState().toJSON() as EditorContent;
     busyRef.current = true;
     void (async () => {
       try {
-        await submitRef.current(content);
+        if (UploadTurn.isRunning(editor) && !(await UploadTurn.settle(editor))) return;
+        const sent = editor.getEditorState();
+        await submitRef.current(sent.toJSON() as EditorContent);
+        const current = editor.getEditorState();
         editor.update(() => {
-          const root = $getRoot();
-          root.clear();
-          const paragraph = $createParagraphNode();
-          root.append(paragraph);
-          paragraph.select();
+          $dropSent(sent, current);
         });
       } catch {
         // The host reports the failure; keeping the document is what makes the send retryable.

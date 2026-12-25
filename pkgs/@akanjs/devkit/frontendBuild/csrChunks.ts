@@ -1,5 +1,7 @@
 import path from "node:path";
 import { CSR_CHUNK_DIR, CSR_NONCE_PLACEHOLDER } from "akanjs/server/csrChunks";
+import { BundledChunk } from "./bundledChunk";
+import { LateImports } from "./lateImports";
 
 //* The scripts a split CSR build writes beside its HTML. A chunk is named by its content hash alone, so one that did not
 //* change keeps its URL across builds, and a name can be told from any other text by its shape.
@@ -10,12 +12,57 @@ export class CsrChunks {
   static readonly #inHtml = new RegExp(`${CSR_CHUNK_DIR}/([a-z0-9]+\\.js)`, "g");
   static readonly #inChunk = /\.\/([a-z0-9]+\.js)/g;
 
-  //? The meta is where Bun's own loader reads the nonce for the `<link rel="modulepreload">` it adds before an `import()`.
+  //? The meta is where `client/lateFiles` of akanjs reads the nonce for the `<link rel="modulepreload">` it adds for an `import()`.
   static readonly nonceMeta = `<meta property="csp-nonce" nonce="${CSR_NONCE_PLACEHOLDER}" />`;
 
   /** Marks every tag of a bundled document that loads a chunk, for the server to put a response's nonce on. */
   static stamp(html: string): string {
     return html.replace(CsrChunks.#tag, `<$1 nonce="${CSR_NONCE_PLACEHOLDER}"`);
+  }
+
+  /** Has every chunk under `csrDir` ask for the files of a late one before it opens it, as a linked chunk does. */
+  static async writeLateImports(csrDir: string): Promise<void> {
+    const dir = path.join(csrDir, CSR_CHUNK_DIR);
+    const textsIn = async (cwd: string, pattern: string) =>
+      new Map(
+        await Promise.all(
+          [...new Bun.Glob(pattern).scanSync({ cwd })].map(
+            async (file) => [file, await Bun.file(path.join(cwd, file)).text()] as const,
+          ),
+        ),
+      );
+    const [chunks, documents] = await Promise.all([textsIn(dir, "*.js"), textsIn(csrDir, "**/*.html")]);
+    const importsOf = new Map(
+      [...chunks].map(([name, source]) => {
+        const chunkOf = (specifier: string) => (chunks.has(specifier.slice(2)) ? specifier.slice(2) : null);
+        return [name, BundledChunk.read(source, chunkOf).imports.map(({ chunk }) => chunk)];
+      }),
+    );
+    const closureOf = (...names: string[]) => {
+      const reached = new Set(names);
+      for (const name of reached) for (const next of importsOf.get(name) ?? []) reached.add(next);
+      return reached;
+    };
+    const starts = [...documents.values()].map((html) =>
+      closureOf(...[...html.matchAll(CsrChunks.#inHtml)].map(([, name]) => name)),
+    );
+    //? A chunk more than one document can load finds only what each of them starts with.
+    const [start = new Set<string>(), ...others] = starts;
+    const started = [...start].filter((name) => others.every((other) => other.has(name)));
+    await Promise.all(
+      [...chunks].map(async ([name, source]) => {
+        const late = new Set<string>();
+        const { code, hasLate } = LateImports.write(BundledChunk.withoutPreloadTable(source), (file) => {
+          const isChunk = chunks.has(file.slice(2));
+          if (isChunk) late.add(file.slice(2));
+          return isChunk;
+        });
+        if (!hasLate) return;
+        const loaded = closureOf(name, ...started);
+        const head = LateImports.head({ late, closureOf, loaded, urlOf: (chunk) => `./${chunk}` });
+        await Bun.write(path.join(dir, name), `${head}${code}`);
+      }),
+    );
   }
 
   /** The chunks one document of `csrDir` can ever load, as paths under it: another document's own chunks are left out. */

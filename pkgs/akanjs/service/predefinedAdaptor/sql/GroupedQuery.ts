@@ -11,6 +11,7 @@ import {
   operatorShorthandOf,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import { IndexOrder } from "./IndexOrder";
 import type { FoundMatches } from "./members/MemberReads";
 import type { QueryCompiler } from "./QueryCompiler";
 import type { QueryScope } from "./QueryScope";
@@ -113,7 +114,7 @@ export class GroupedQuery {
     const values = listed ?? { sql: `SELECT DISTINCT ${value} AS "value" FROM ${table} WHERE ${where}`, params };
     //? Left beside the value looked up, the list makes Postgres expect one row and sort them all to find it.
     const rest = listed ? this.#scope.safeQuery(GroupedQuery.#without(query, pin), "latestPer", {}) : { where, params };
-    const order = [...lead.map((path) => this.#dialect.orderTerm(quoteIdent(path), -1)), newest].join(", ");
+    const order = [...lead.map(([path, way]) => this.#dialect.orderTerm(quoteIdent(path), way)), newest].join(", ");
     const one = (columns: string) =>
       `(SELECT ${columns} FROM ${table} WHERE ${rest.where} AND ${value} = "each"."value" ORDER BY ${order} LIMIT 1)`;
     return this.#dialect.name === "postgres"
@@ -155,7 +156,7 @@ export class GroupedQuery {
 
   #number(path: string) {
     if (baseDocumentColumns.has(path)) return quoteIdent(path);
-    const number = this.#dialect.numberOf?.(path);
+    const number = this.#dialect.numberOf?.(this.#compiler.placeOf(path));
     if (!number) throw this.#refused(`${this.#dialect.name} cannot group rows`);
     return number;
   }
@@ -246,14 +247,16 @@ export class GroupedQuery {
   }
 
   /** The NULL columns to sort by first for an index to give each value's rows by date; null when none does. */
-  #leadTo(by: string, at: string, pins: Map<string, Pin>): string[] | null {
-    for (const { fields, where } of this.#schema.indexes) {
+  #leadTo(by: string, at: string, pins: Map<string, Pin>): [path: string, direction: 1 | -1][] | null {
+    for (const index of this.#schema.indexes) {
+      const { fields, where } = index;
       if (where || !Object.values(fields).every((order) => order === 1 || order === -1)) continue;
       const isHeld = (path: string) => path === "removedAt" || (path !== by && pins.get(path)?.values.length === 1);
       const columns = Object.keys(fields);
       const [first, second] = columns.filter((path) => !isHeld(path));
       if (first !== by || second !== at) continue;
-      return this.#dialect.name === "postgres" && columns.includes("removedAt") ? ["removedAt"] : [];
+      const isLed = this.#dialect.name === "postgres" && columns.includes("removedAt");
+      return isLed ? IndexOrder.termsOf(index, ["removedAt"], IndexOrder.directionOf(index, at) === 1 ? -1 : 1) : [];
     }
     return null;
   }

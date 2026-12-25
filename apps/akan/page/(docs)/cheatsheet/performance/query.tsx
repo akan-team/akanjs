@@ -312,8 +312,8 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "nested path", ko: "중첩 경로" })}</span>,
         desc: l.trans({
-          en: "A dotted key reaches into a nested object.",
-          ko: "점으로 이은 key로 중첩 객체 안을 봅니다.",
+          en: "A dotted key reaches into a nested object, a `Map` or a list. The next table says how far.",
+          ko: "점으로 이은 key로 중첩 객체나 `Map`, 리스트 안을 봅니다. 어디까지 닿는지는 다음 표에 있습니다.",
         }),
         example: sqlOf(`{ "profile.city": "Seoul" }`, `json_extract(_doc, '$.profile.city') = ?`),
       },
@@ -332,6 +332,44 @@ export default page()
           ko: "직접 쓴 SQL 조각입니다. 괄호로 감싸져 그대로 들어가므로, 쓰는 데이터베이스의 문법으로 씁니다.",
         }),
         example: sqlOf(`q.raw("json_extract(_doc, '$.score') > ?", [minScore])`, `(json_extract(_doc, '$.score') > ?)`),
+      },
+    ];
+
+    const reachRows = [
+      {
+        name: "profile.city",
+        desc: l.trans({
+          en: "A field of an object. A filter and a write reach it.",
+          ko: "객체의 field입니다. 필터와 쓰기 모두 닿습니다.",
+        }),
+      },
+      {
+        name: "tags.0",
+        desc: l.trans({
+          en: "The first element of a list, for a filter, a sort or a sum. A write is refused with `invalidQuery`.",
+          ko: "리스트의 첫 요소입니다. 필터, 정렬, 합계에 쓸 수 있고, 쓰기는 `invalidQuery`로 거부됩니다.",
+        }),
+      },
+      {
+        name: "items.kind",
+        desc: l.trans({
+          en: "Below a list, an id or a single value a filter finds nothing. A write or an upsert's filter is `invalidQuery`.",
+          ko: "리스트나 id, 단일 값의 아래에서 필터는 값을 찾지 못합니다. 쓰기와 upsert의 필터는 `invalidQuery`로 거부됩니다.",
+        }),
+      },
+      {
+        name: "votes.a.b",
+        desc: l.trans({
+          en: "In a `Map` of single values, all after `votes` is one key, dots included.",
+          ko: "단일 값을 담는 `Map`에서는 `votes` 뒤 전체가 점까지 포함해 하나의 key입니다.",
+        }),
+      },
+      {
+        name: "prices.kr.amount",
+        desc: l.trans({
+          en: "In a `Map` of objects, a field of the object under `kr`. One it does not declare is `invalidQuery`.",
+          ko: "객체를 담는 `Map`에서는 `kr`에 있는 객체의 field입니다. 선언하지 않은 field면 `invalidQuery`입니다.",
+        }),
       },
     ];
 
@@ -1154,6 +1192,8 @@ export class TaskService extends serve(db.task, () => ({})) {
                 />
               </div>
             ))}
+            <Docs.SubSubTitle>{l.trans({ en: "What A Path Reaches", ko: "경로가 닿는 곳" })}</Docs.SubSubTitle>
+            <Docs.IntroTable type={l.trans({ en: "Path", ko: "경로" })} items={reachRows} />
             <Docs.SubSubTitle>
               {l.trans({ en: "Why A JSON Document?", ko: "왜 JSON document인가요?" })}
             </Docs.SubSubTitle>

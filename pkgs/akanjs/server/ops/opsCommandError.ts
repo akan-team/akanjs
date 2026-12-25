@@ -1,8 +1,9 @@
-import { AkanError } from "akanjs/base";
+import { AkanError } from "../../base/akanError";
 
 export type OpsCommandErrorCode =
   | "manifestRequired"
   | "appRunning"
+  | "unsupportedDatabaseMode"
   | "notInMainJs"
   | "serverNotExported"
   | "noMigrations"

@@ -41,10 +41,8 @@ The in-page agent and runs:
 - A picture that a person attaches, or that a tool returns, goes to the model under the type its bytes have, not the one
   its file name gave it. A provider refuses a JPEG called `photo.png`, and with it every later turn of the conversation.
 
-An app that keeps its own copy of the libraries takes over, in `libs/shared`: `lib/_oauth/oauth.service.ts`,
-`lib/_remote/remote.service.ts`, `srvkit/oauthClientRecord.ts`, `srvkit/remoteServer.ts`, and the constant and dictionary
-of `oauthClient`, `remoteAuthorization` and `remoteGrant` under `lib/__scalar`. Stored connections, registrations and
-sign-ins under way are read as they are.
+An app that keeps its own copy of the libraries takes this with `akan update-library shared`. Stored connections,
+registrations and sign-ins under way are read as they are.
 
 API-compatible: everything new is an addition or an optional field: `OAuthClientIdMetadata.read`,
 `McpOAuthClient.isAnswerOf`, `RemoteFetchOptions.callTimeoutMs`, `RemoteRequest.timeoutMs`, `RemoteErrorData`, `sendsIss`.

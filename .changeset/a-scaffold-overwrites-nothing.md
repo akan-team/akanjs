@@ -15,8 +15,8 @@ module may not be called `view`, `unit`, `template`, `util`, `zone`, `dict`, `op
 others whose code did not compile; `card`, `link`, `load` and `model` work now. Nothing you already have is renamed.
 
 `akan install-library` commits `libs/<name>`, `package.json` and `bun.lock` and leaves your other changes alone. It
-refuses a library with edits that are in no commit, names the libraries there are for an unknown one, and where git has no
-name and email it installs, commits nothing and says so.
+names the libraries there are for an unknown one, and where git has no name and email it installs, commits nothing and
+says so.
 
 A workspace created with only Node and npm can commit, and its agents can start the Akan MCP server: both look in
 `node_modules/.bin` first. In a workspace you have, `akan mcp-install all --mode apply --force` rewrites the MCP entries

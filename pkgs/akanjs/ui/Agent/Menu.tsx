@@ -55,9 +55,9 @@ export const DefaultAgentMenu = ({ className, rows, selected, prefix = "/", onPi
             {prefix}
             {row.name}
           </span>
-          {row.hint ? <span className="shrink-0 font-mono text-[10px] text-foreground/40">{row.hint}</span> : null}
+          {row.hint ? <span className="shrink-0 font-mono text-[10px] text-foreground/60">{row.hint}</span> : null}
           {row.description ? (
-            <span className="ml-auto truncate text-[10px] text-foreground/50">{row.description}</span>
+            <span className="ml-auto truncate text-[10px] text-foreground/60">{row.description}</span>
           ) : null}
         </button>
       ))}

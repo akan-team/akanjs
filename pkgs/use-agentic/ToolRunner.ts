@@ -108,7 +108,8 @@ export class ToolRunner {
    * signal, and an abort releases it. Approval waits outside the queue on purpose — a question parked in front of
    * the user is not work, and holding the lock across it would let one agent's unanswered card freeze the other's.
    */
-  static #queue: Promise<void> = Promise.resolve();
+  //? Unmarked, the call keeps this class, and the transcript with it, on every page of an app that has no agent.
+  static #queue: Promise<void> = /* @__PURE__ */ Promise.resolve();
 
   readonly #surface: SurfaceView;
   readonly #host: ToolRunnerHost;

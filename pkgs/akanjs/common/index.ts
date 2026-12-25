@@ -21,6 +21,7 @@ export {
   sliceNames,
   stateSetterName,
 } from "./akanNames";
+export type { AppBuild } from "./appBuild";
 export { AppHosts } from "./appHosts";
 export { applyMixins, getAllPropertyDescriptors } from "./applyMixins";
 export { isAuthTokenKey, legacyAuthTokenKey } from "./authCookie";

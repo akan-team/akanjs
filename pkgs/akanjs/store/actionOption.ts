@@ -7,7 +7,7 @@ export interface CreateOption<Full extends { id: string }> extends ErrorReportOp
   modal?: string;
   sliceName?: string;
   /**
-   * An update of a form is refused once, with `base.error.changedMeanwhile`, when someone else has changed a field that
+   * An update of a form is refused once, with `base.error.changedWhileEditing`, when someone else has changed a field that
    * it changes too. The form stays open, and saving it again replaces their value.
    */
   refuseOverwrite?: boolean;

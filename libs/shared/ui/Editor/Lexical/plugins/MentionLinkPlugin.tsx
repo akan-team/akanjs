@@ -3,6 +3,7 @@ import { $isLinkNode, AutoLinkNode, LinkNode } from "@lexical/link";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { mergeRegister } from "@lexical/utils";
 import { RichUrl } from "@libs/shared/common";
+import { useNewWindow } from "@libs/util/webkit";
 import { router } from "akanjs/client";
 import { $getNodeByKey, type NodeKey, type NodeMutation } from "lexical";
 import { useEffect } from "react";
@@ -15,10 +16,11 @@ import { useEffect } from "react";
  * `<span>` — a `TextNode` cannot choose its own tag (`TextNode.__format` picks it),
  * so there is no anchor to click. Mounted in both trees: read-only content routes
  * on a plain click, while an editable tree navigates only on ⌘/Ctrl+click so an
- * ordinary click can still place the caret.
+ * ordinary click can still place the caret. In read-only content that click opens a new tab, as on any link.
  */
 export const MentionLinkPlugin = () => {
   const [editor] = useLexicalComposerContext();
+  const { openInNewWindow } = useNewWindow();
 
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -27,9 +29,11 @@ export const MentionLinkPlugin = () => {
       const chip = target.closest<HTMLElement>("[data-mention-href]");
       const href = RichUrl.internalPath(chip?.dataset.mentionHref);
       if (!href) return;
-      if (editor.isEditable() && !event.metaKey && !event.ctrlKey) return;
+      const isModified = event.metaKey || event.ctrlKey;
+      if (editor.isEditable() && !isModified) return;
       event.preventDefault();
-      router.push(href);
+      if (isModified && !editor.isEditable()) void openInNewWindow(href);
+      else router.push(href);
     };
     const onLinkMutation = (mutations: Map<NodeKey, NodeMutation>) => {
       editor.getEditorState().read(() => {

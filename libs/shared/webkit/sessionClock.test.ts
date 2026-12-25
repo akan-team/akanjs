@@ -10,10 +10,13 @@ const nowSec = () => Math.floor(Date.now() / 1000);
 let SessionClock: typeof import("./sessionClock").SessionClock;
 
 beforeAll(async () => {
+  const base = { ...(await import("akanjs/base")) };
   mock.module("akanjs/base", () => ({
+    ...base,
     getEnv: () => ({ side: "client", renderMode: "ssr", appName: "shop" }),
   }));
   mock.module("akanjs/client", () => ({
+    serverKeyOf: (key: string) => key,
     storage: {
       getItem: async (key: string) => {
         if (storageState.refuses) throw new Error("refused");

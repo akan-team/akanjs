@@ -101,6 +101,12 @@ export type AkanLocalePrefix = (typeof akanLocalePrefixes)[number];
 
 export type Align = "center" | "left" | "right";
 
+export interface AppBuild {
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
+    version: string;
+    build: number;
+}
+
 export declare class AppHosts {
     static declare(hosts: Iterable<string>): void;
     static reset(): void;
@@ -1102,7 +1108,7 @@ export declare const internalLibDirs: readonly [
     "__client"
 ];
 
-export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined) => string;
+export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined, lang?: string) => string;
 
 export declare const isAuthTokenKey: (key: string) => boolean;
 
