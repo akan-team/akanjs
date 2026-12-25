@@ -477,11 +477,11 @@ export default page()
       },
       {
         key: "restoreKey",
-        type: "string | null",
-        default: "the page",
+        type: "string",
+        default: "-",
         desc: l.trans({
-          en: "Names this camera's calls for `restored`. `null` keeps nothing.",
-          ko: "`restored`가 찾을 이 카메라의 이름입니다. `null`이면 남기지 않습니다.",
+          en: "Names this camera for `restored`. Without it nothing is kept.",
+          ko: "`restored`가 찾을 이 카메라의 이름입니다. 없으면 남기지 않습니다.",
         }),
       },
     ];
@@ -1524,18 +1524,20 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Android may end the app behind the camera.</strong> It then opens again without the
-                      waiting call, and the photo arrives as <code>restored</code>: use it in an effect.{" "}
-                      <code>Upload.Image</code> does. It goes to the person who took it, on the page the app opens at,
-                      when that page has one camera. The files of <code>useFilePicker</code> come the same way.
+                      <strong>Android may end the app behind the camera.</strong> Give the camera a{" "}
+                      <code>restoreKey</code>, and the photo arrives as <code>restored</code> when the page opens again:
+                      use it in an effect. <code>Upload.Image</code>, <code>Field.Img</code> and <code>Field.Imgs</code>{" "}
+                      take the same prop and fill themselves. Without a name the photo is lost: a page with steps cannot
+                      know which field asked.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>Android는 카메라 뒤에 있는 앱을 끝낼 수 있습니다.</strong> 다시 열린 앱에는 기다리던
-                      호출이 없으므로 사진은 <code>restored</code>로 옵니다. effect에서 쓰면 됩니다.{" "}
-                      <code>Upload.Image</code>는 이미 그렇게 합니다. 사진은 찍은 사람에게만, 앱이 다시 열린 페이지에
-                      카메라가 하나일 때 갑니다. <code>useFilePicker</code>의 파일도 같습니다.
+                      <strong>Android는 카메라 뒤에 있는 앱을 끝낼 수 있습니다.</strong> 카메라에{" "}
+                      <code>restoreKey</code>를 주면 페이지가 다시 열릴 때 사진이 <code>restored</code>로 옵니다.
+                      effect에서 쓰면 됩니다. <code>Upload.Image</code>, <code>Field.Img</code>, <code>Field.Imgs</code>
+                      는 같은 prop을 받아 스스로 채웁니다. 이름이 없으면 사진은 사라집니다. 단계별로 필드를 보여 주는
+                      페이지는 어느 필드가 찍었는지 알 수 없기 때문입니다.
                     </span>
                   ),
                 })}
@@ -1544,19 +1546,37 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Name each of two cameras, and one in a modal.</strong> Give it a <code>restoreKey</code>{" "}
-                      that holds the id of what is edited, such as <code>cover:POST_ID</code>. Without a hook,{" "}
-                      <code>camera.takeRestored</code> hands out what <code>takePhoto</code> left under a name, and{" "}
-                      <code>filePicker.takeRestored</code> the files of <code>pickFiles</code> and{" "}
-                      <code>pickDirectory</code>.
+                      <strong>One name for one field.</strong> Put the id of what is edited in it, such as{" "}
+                      <code>cover:POST_ID</code>. The photo waits an hour for the field with that name, and goes only to
+                      the person who took it. Someone who is not signed in starts at the app's first page and gets it on
+                      the way back to the form.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>카메라가 둘이거나 모달 안이면 이름을 줍니다.</strong> <code>cover:POST_ID</code>처럼
-                      편집하는 대상의 id가 든 <code>restoreKey</code>입니다. 훅 없이는 <code>takePhoto</code>가 그
-                      이름으로 남긴 사진을 <code>camera.takeRestored</code>가, <code>pickFiles</code>와{" "}
-                      <code>pickDirectory</code>의 파일을 <code>filePicker.takeRestored</code>가 돌려줍니다.
+                      <strong>이름 하나에 필드 하나입니다.</strong> <code>cover:POST_ID</code>처럼 편집하는 대상의 id를
+                      넣으세요. 사진은 그 이름의 필드를 한 시간 동안 기다리고, 찍은 사람에게만 갑니다. 로그인하지 않은
+                      사람의 앱은 첫 페이지에서 다시 열리므로, 폼으로 돌아갔을 때 사진을 받습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The file picker and plain calls work alike.</strong> <code>useFilePicker</code> takes a{" "}
+                      <code>restoreKey</code> too. Without a hook, <code>camera.takeRestored</code> hands out what{" "}
+                      <code>takePhoto</code> left under a name, and <code>filePicker.takeRestored</code> the files of{" "}
+                      <code>pickFiles</code> and <code>pickDirectory</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>파일 선택기와 직접 호출도 같습니다.</strong> <code>useFilePicker</code>도{" "}
+                      <code>restoreKey</code>를 받습니다. 훅 없이는 <code>takePhoto</code>가 그 이름으로 남긴 사진을{" "}
+                      <code>camera.takeRestored</code>가, <code>pickFiles</code>와 <code>pickDirectory</code>의 파일을{" "}
+                      <code>filePicker.takeRestored</code>가 돌려줍니다.
                     </span>
                   ),
                 })}
