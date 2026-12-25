@@ -304,9 +304,8 @@ export class ImageOptimizer {
     if (!buffer)
       return new Response(null, { status: 307, headers: { location: pathname, "cache-control": "no-store" } });
     return {
-      buffer,
-      contentType: Bun.file(pathname).type,
-      upstreamTag: ImageOptimizer.#hashBuffer(buffer),
+      ...ImageOptimizer.#factsOf(buffer, Bun.file(pathname).type, ImageOptimizer.#hashBuffer(buffer)),
+      read: async () => buffer,
     };
   }
 
