@@ -462,6 +462,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       .arg((t) => ({
         userId: t(["User ID", "유저 ID"]).desc(["User ID", "유저 ID"]),
         accountId: t(["Account ID", "아이디"]).desc(["Account ID", "아이디"]),
+        toAnotherPerson: t(["To Another Person", "다른 사람에게 넘김"]).desc([
+          "The account goes to another person, so its member is signed out on every device",
+          "계정을 다른 사람이 쓰게 되어 기존 회원을 모든 기기에서 로그아웃시킵니다",
+        ]),
       })),
     setPasswordByAdmin: fn(["Set Password by Admin", "관리자에 의한 유저 비밀번호 설정"])
       .desc(["API to set the password by an admin", "관리자에 의해 유저 비밀번호를 설정하는 API"])
@@ -474,6 +478,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       .arg((t) => ({
         userId: t(["User ID", "유저 ID"]).desc(["User ID", "유저 ID"]),
         phone: t(["Phone", "휴대폰 번호"]).desc(["Phone", "휴대폰 번호"]),
+        toAnotherPerson: t(["To Another Person", "다른 사람에게 넘김"]).desc([
+          "The account goes to another person, so its member is signed out on every device",
+          "계정을 다른 사람이 쓰게 되어 기존 회원을 모든 기기에서 로그아웃시킵니다",
+        ]),
       })),
     getAccessTokenByAdmin: fn(["Get Access Token by Admin", "관리자에 의한 유저 액세스 토큰 조회"])
       .desc(["API to get the access token by an admin", "관리자에 의해 유저 액세스 토큰을 조회하는 API"])
@@ -704,6 +712,11 @@ export const dictionary = modelDictionary(["en", "ko"])
     ],
     setPasswordByAdminInvalid: ["Use 8 to 20 characters.", "8자 이상 20자 이내로 입력해야 한다."],
     setPhoneByAdminInvalid: ["Enter a phone number.", "휴대폰 번호를 입력해야 한다."],
+    toAnotherPerson: ["This account goes to another person", "이 계정을 다른 사람이 쓰게 됩니다"],
+    toAnotherPersonDesc: [
+      "The member is signed out on every device, and any passkeys are removed. The password stays, so set a new one too.",
+      "기존 회원은 모든 기기에서 로그아웃되고 패스키도 삭제됩니다. 비밀번호는 그대로이니 새로 설정해 주세요.",
+    ],
     prevPassword: ["Password", "기존 비밀번호"],
     newPassword: ["New Password", "새 비밀번호"],
     passwordConfirm: ["Confirm Password", "비밀번호 확인"],

@@ -476,7 +476,7 @@ An administrator sees and removes them.
 
 Moving an account removes them.
 
-When an administrator changes the address or phone number an account has, its passkeys go, since the account may be another person's now. The console says so first, and the address confirmed before gets a mail.
+When an administrator changes the address or phone number an account has, its passkeys go. The console says so first, and the address confirmed before gets a mail. The member stays signed in, unless the administrator ticks “This account goes to another person”. The password stays either way, so set a new one for the new holder.
 
 Browsers only, for now.
 

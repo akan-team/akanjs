@@ -454,6 +454,73 @@ describe("Passkey Signal", () => {
       mail.mockRestore();
     });
 
+    const moves = {
+      address: async (id: string, toAnotherPerson?: boolean) =>
+        await adminAgent.fetch.setAccountIdByAdmin(id, userSpec.testEmail(), toAnotherPerson),
+      "phone number": async (id: string, toAnotherPerson?: boolean) =>
+        await adminAgent.fetch.setPhoneByAdmin(id, newPhone(), toAnotherPerson),
+    };
+    const getHolder = async () => {
+      const holder = await getMember();
+      await adminAgent.fetch.setPhoneByAdmin(holder.id, newPhone());
+      const { soft } = await addPasskey(holder);
+      const { fetch: phone } = await signinWith(soft);
+      const device = { token: `token-${holder.id}`, provider: "fcm", platform: "web", deviceId: holder.id } as const;
+      await phone.addNotiDeviceTokenOfSelf({ ...device, updatedAt: dayjs() });
+      const { userService } = service();
+      return {
+        ...holder,
+        soft,
+        isSignedIn: async () =>
+          await Promise.all([holder.fetch, phone].map(async (each) => (await each.getSelf())?.id === holder.id)),
+        sessionNum: async () => (await userService.listSigninSessions(holder.id)).length,
+        pushNum: async () => (await userService.userModel.getNotiInfo(holder.id))?.deviceTokens.length ?? 0,
+      };
+    };
+    for (const [what, move] of Object.entries(moves)) {
+      it(`leaves the member signed in when only the ${what} changes`, async () => {
+        const holder = await getHolder();
+        const { mail, sent } = spyMail();
+        await move(holder.id);
+        await expect(signinWith(holder.soft)).rejects.toThrow(notAccepted);
+        expect(await holder.isSignedIn()).toEqual([true, true]);
+        expect([await holder.sessionNum(), await holder.pushNum()]).toEqual([2, 1]);
+        await until(() => sent().length === 1);
+        expect(sent()[0]?.text).toContain("You can add them again");
+        mail.mockRestore();
+      });
+
+      it(`signs the member out everywhere when a new ${what} gives the account to another person`, async () => {
+        const holder = await getHolder();
+        const { mail, sent } = spyMail();
+        await move(holder.id, true);
+        await expect(signinWith(holder.soft)).rejects.toThrow(notAccepted);
+        expect(await holder.isSignedIn()).toEqual([false, false]);
+        expect([await holder.sessionNum(), await holder.pushNum()]).toEqual([0, 0]);
+        await until(() => sent().length === 1);
+        expect(sent()[0]).toMatchObject({ to: holder.accountId, text: expect.not.stringContaining("add them again") });
+        mail.mockRestore();
+      });
+    }
+
+    it("takes the passkeys of an account given to another person with its first phone number too", async () => {
+      const former = await getMember();
+      const { soft } = await addPasskey(former);
+      await moves["phone number"](former.id, true);
+      await expect(signinWith(soft)).rejects.toThrow(notAccepted);
+      expect(await former.fetch.getSelf()).toBeNull();
+    });
+
+    it("signs nobody out when the move to another person is refused", async () => {
+      const [holder, other] = [await getHolder(), await getMember()];
+      await expect(adminAgent.fetch.setAccountIdByAdmin(holder.id, other.accountId, true)).rejects.toThrow(
+        "user.error.accountIdAlreadyExists",
+      );
+      expect(await holder.isSignedIn()).toEqual([true, true]);
+      expect(await holder.pushNum()).toBe(1);
+      await signinWith(holder.soft);
+    });
+
     it("tells the new holder of what the former one added since, at the address the reset has proven", async () => {
       const former = await getMember();
       const spare = userSpec.testEmail();

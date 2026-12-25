@@ -11,7 +11,7 @@ interface Shown {
 
 const leafOf = (): Leaf => Object.assign(() => null, { leaf: true as const });
 const icons = { edit: leafOf(), save: leafOf(), cancel: leafOf() };
-const TextInput = Object.assign(leafOf(), { Password: leafOf() });
+const TextInput = Object.assign(leafOf(), { Password: leafOf(), Checkbox: leafOf() });
 
 //? A workspace installs no DOM for its tests, so the state of the one screen shown lives here, in the order of its hooks.
 const states: unknown[] = [];
@@ -96,7 +96,13 @@ const screenOf = (node: ReactNode) => {
     (input().onChange as (value: string) => void)(value);
   };
   const says = (text: string) => shown().some(({ props }) => props.children === text);
-  return { input, button, press, type, says };
+  const box = () => shown().find(({ type }) => type === TextInput.Checkbox)?.props;
+  const tick = (on: boolean) => {
+    const found = box();
+    if (!found || found.disabled) throw new Error("no box to tick");
+    (found.onChange as (on: boolean) => void)(on);
+  };
+  return { input, button, press, type, says, box, tick };
 };
 
 const refused = "user.error.accountIdAlreadyExists";
@@ -218,6 +224,39 @@ describe("the console before it moves an account", () => {
       expect((await openEditor(node, 2)).says(note)).toBe(true);
       expect(passkeysOfUser).toHaveBeenLastCalledWith("u1");
     }
+  });
+
+  test("asks whether the account goes to another person, afresh at each edit, and says so to the server", async () => {
+    const moved = mock(async (..._args: unknown[]) => true);
+    Object.assign(fetch, { setAccountIdByAdmin: moved, setPhoneByAdmin: moved });
+    for (const [node, [typed, other]] of [
+      [<UserUtil.SetAccountIdByAdmin key="address" accountId={null} />, ["new@example.com", "other@example.com"]],
+      [<UserUtil.SetPhoneByAdmin key="number" phone={null} />, ["010-1234-5678", "010-8765-4321"]],
+    ] as const) {
+      states.length = 0;
+      const screen = screenOf(node);
+      expect(screen.box()).toBeUndefined();
+      screen.press(icons.edit);
+      screen.tick(true);
+      expect(screen.box()?.checked).toBe(true);
+      screen.press(icons.cancel);
+      screen.press(icons.edit);
+      expect(screen.box()?.checked).toBe(false);
+      screen.type(typed);
+      await screen.press(icons.save);
+      expect(moved).toHaveBeenLastCalledWith("u1", typed, false);
+      screen.press(icons.edit);
+      screen.type(other);
+      screen.tick(true);
+      await screen.press(icons.save);
+      expect(moved).toHaveBeenLastCalledWith("u1", other, true);
+    }
+  });
+
+  test("asks nothing of the kind for a new password", () => {
+    const screen = screenOf(<UserUtil.SetPasswordByAdmin />);
+    screen.press(icons.edit);
+    expect(screen.box()).toBeUndefined();
   });
 
   test("says nothing of passkeys a member does not have", async () => {

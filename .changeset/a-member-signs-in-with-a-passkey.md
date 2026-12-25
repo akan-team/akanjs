@@ -14,7 +14,8 @@ In `libs/shared`, a member can sign in with a passkey: a fingerprint, a face or 
 - Adding and removing a passkey asks for a sign-in of the last ten minutes or the password, and sends a mail to the
   member's confirmed address. A new password removes none, whoever sets it, and a mail says which still sign in.
 - An administrator who changes the address or phone number an account has removes its passkeys, and the console says so
-  before it is saved: the account may be another person's from then on.
+  before it is saved: the account may be another person's from then on. The member stays signed in, unless the
+  administrator ticks the new box "This account goes to another person". The password stays either way.
 - Browsers only: an iOS, Android or desktop app shows nothing of it yet.
 
 Taking the new `libs/shared` adds the package `@simplewebauthn/server` and a table `passkey`, which stays empty while
@@ -23,5 +24,5 @@ leaves it out of the file the server renders pages with.
 
 `usePasskey` from `akanjs/webkit` is the browser's half, for an app whose own server checks the answer.
 
-API-compatible: `usePasskey`, its types and the error codes `passkeyHeldHere` and `passkeyFailed` are new, and nothing
-else changes.
+API-compatible: `usePasskey`, its types and the error codes `passkeyHeldHere` and `passkeyFailed` are new, and
+`setAccountIdByAdmin` and `setPhoneByAdmin` take an optional third argument, `toAnotherPerson`.

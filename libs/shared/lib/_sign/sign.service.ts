@@ -197,17 +197,28 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.userService.setPassword(userId, password);
     this.passkeyService.mailKeptAfterNewPassword(userId);
   }
-  async setAccountIdByAdmin(userId: string, accountId: string) {
+  async setAccountIdByAdmin(userId: string, accountId: string, toAnotherPerson = false) {
     const former = await this.userModel.getAccountId(userId, false);
     const move = async () => await this.userService.setAccountId(userId, accountId);
-    if (!former || former.toLowerCase() === accountId.toLowerCase()) await move();
+    if (toAnotherPerson) await this.handOver(userId, move);
+    else if (!former || former.toLowerCase() === accountId.toLowerCase()) await move();
     else await this.passkeyService.removeWithMove(userId, move);
   }
-  async setPhoneByAdmin(userId: string, phone: string) {
+  async setPhoneByAdmin(userId: string, phone: string, toAnotherPerson = false) {
     const { phone: former } = (await this.userModel.User.pickById(userId, { phone: true })) as { phone?: string };
     const move = async () => await this.userService.setPhone(userId, phone);
-    if (!former || spellPhone(former) === spellPhone(phone)) await move();
+    if (toAnotherPerson) await this.handOver(userId, move);
+    else if (!former || spellPhone(former) === spellPhone(phone)) await move();
     else await this.passkeyService.removeWithMove(userId, move);
+  }
+  //? Security: whoever held the account must be left with no way in that is already open, and with no notification of it.
+  private async handOver(userId: string, move: () => Promise<void>) {
+    const moveAndSignout = async () => {
+      await move();
+      await this.userModel.revokeRefreshSessions(userId);
+      await this.userModel.keepDeviceTokens(userId, () => false);
+    };
+    await this.passkeyService.removeWithMove(userId, moveAndSignout, true);
   }
   //? An unknown account, a reset asked again within three minutes and a mail that failed all answer like a sent mail,
   //? so none tells the caller whether the account exists; the earlier mail's password still works.
