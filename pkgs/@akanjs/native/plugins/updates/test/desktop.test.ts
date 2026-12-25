@@ -42,11 +42,12 @@ const writeApp = (
   {
     server = false,
     packagedAs,
+    sandboxed,
     mac = false,
-  }: { server?: boolean; packagedAs?: HarnessOptions["packagedAs"]; mac?: boolean } = {},
+  }: { server?: boolean; packagedAs?: HarnessOptions["packagedAs"]; sandboxed?: true; mac?: boolean } = {},
 ) => {
   mkdirSync(join(dir, "resources"), { recursive: true });
-  const boot = JSON.stringify({ app: { id: APP_ID, packagedAs }, marker });
+  const boot = JSON.stringify({ app: { id: APP_ID, packagedAs, sandboxed }, marker });
   writeFileSync(join(dir, "resources", "boot.json"), boot);
   if (mac) {
     mkdirSync(join(dir, "Contents", "Resources"), { recursive: true });
@@ -74,6 +75,8 @@ interface HarnessOptions {
   carries?: boolean;
   /** The app was installed from a package (boot.json `app.packagedAs`). */
   packagedAs?: "deb" | "pkg" | "msix";
+  /** Signed for the App Sandbox (boot.json `app.sandboxed`). */
+  sandboxed?: true;
   platform?: NodeJS.Platform;
   embeddedSequence?: number;
   dev?: boolean;
@@ -102,6 +105,7 @@ async function harness(options: HarnessOptions = {}) {
     writeApp(app, "installed", {
       server: options.carries,
       packagedAs: options.packagedAs,
+      sandboxed: options.sandboxed,
       mac: options.platform === "darwin",
     });
   const stateDir = join(root, "local", options.dev ? "akan-native-updates-debug" : "akan-native-updates");
@@ -307,10 +311,11 @@ describe("desktop updates: the channel a server moves this device to", () => {
 
 describe("desktop updates: an app the next package updates", () => {
   test.each([
-    ["deb", "linux"],
-    ["pkg", "darwin"],
-    ["msix", "win32"],
-  ] as const)("a .%s asks no server, takes nothing up and refuses to replace itself", async (packagedAs, platform) => {
+    ["a .deb", { packagedAs: "deb", platform: "linux" }],
+    ["a .pkg", { packagedAs: "pkg", platform: "darwin" }],
+    ["an .msix", { packagedAs: "msix", platform: "win32" }],
+    ["an app in the App Sandbox", { sandboxed: true, platform: "darwin" }],
+  ] as const)("%s asks no server, takes nothing up and refuses to replace itself", async (_, installed) => {
     const asked: string[] = [];
     using server = Bun.serve({
       port: 0,
@@ -321,8 +326,7 @@ describe("desktop updates: an app the next package updates", () => {
     });
     const checking = { automatic: true, autoCheckDelay: 1 };
     const { app, call, relaunches, stateDir } = await harness({
-      packagedAs,
-      platform,
+      ...installed,
       url: `http://127.0.0.1:${server.port}/package`,
       ...checking,
       //? What an install that did update itself left in this user's folder.

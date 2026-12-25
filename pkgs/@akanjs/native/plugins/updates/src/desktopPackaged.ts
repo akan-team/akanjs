@@ -7,12 +7,12 @@ import { resourcesOf, type Updater, type UpdatesConfig } from "./desktopState.ts
 import type { UpdatesApi, UpdatesEvents } from "./index.ts";
 
 /** The package the app was installed from: boot.json `app.packagedAs` (packages/cli/src/platforms/desktop.ts). */
-export const packageOf = (u: Updater): AppInfo["packagedAs"] => {
+export const packageOf = (u: Updater): AppInfo["packagedAs"] | "sandbox" => {
   if (!u.installed) return undefined;
   const boot = JSON.parse(readFileSync(join(resourcesOf(u.installed, u.mac), "boot.json"), "utf8")) as {
     app?: AppInfo;
   };
-  return boot.app?.packagedAs;
+  return boot.app?.sandboxed ? "sandbox" : boot.app?.packagedAs;
 };
 
 /**
@@ -21,12 +21,14 @@ export const packageOf = (u: Updater): AppInfo["packagedAs"] => {
  */
 export const packagedUpdates = (
   config: UpdatesConfig,
-  packagedAs: NonNullable<AppInfo["packagedAs"]>,
+  packagedAs: NonNullable<ReturnType<typeof packageOf>>,
 ): DesktopPlugin<UpdatesApi, UpdatesEvents> => {
   const refuse = async (): Promise<never> => {
     throw new AkanNativeError(
       "UNSUPPORTED",
-      `the app was installed from a .${packagedAs}: the next .${packagedAs} updates it`,
+      packagedAs === "sandbox"
+        ? "an app in the App Sandbox may not replace itself"
+        : `the app was installed from a .${packagedAs}: the next .${packagedAs} updates it`,
     );
   };
   return {
