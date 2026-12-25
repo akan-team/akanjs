@@ -78,7 +78,7 @@ export class SqliteDatabase
   readonly #searchLayouts = new SearchLayouts();
   readonly #stores = new DocumentStores();
   readonly #statistics = new SqliteStatistics();
-  readonly #insights = new SqliteInsightProcesses();
+  #insights = new SqliteInsightProcesses();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
     () => this.#client,
@@ -151,6 +151,12 @@ export class SqliteDatabase
     this.#steadyCounts = new SteadyCounts(db);
     await this.#analyzeAtBoot();
     this.#reader = await this.#line.outwaitRead(() => this.#openReader());
+    if (file && !this.#isWal())
+      this.#insights = new SqliteInsightProcesses({ writePatienceMs: this.config.busyTimeoutMs ?? 5000 });
+  }
+
+  #isWal() {
+    return this.#db.query("PRAGMA journal_mode").values().at(0)?.at(0) === "wal";
   }
 
   override async onDestroy() {
@@ -245,7 +251,7 @@ export class SqliteDatabase
   #openReader() {
     const file = this.#mainFile();
     if (!file) return null;
-    if (this.#db.query("PRAGMA journal_mode").values().at(0)?.at(0) !== "wal") this.#db.run("PRAGMA cache_spill = OFF");
+    if (!this.#isWal()) this.#db.run("PRAGMA cache_spill = OFF");
     const reader = new Database(file, { readonly: true, strict: true });
     if (this.config.cacheSize) reader.run(`PRAGMA cache_size = ${this.config.cacheSize}`);
     if (this.config.tempStore) reader.run(`PRAGMA temp_store = ${this.config.tempStore}`);
