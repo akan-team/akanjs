@@ -172,6 +172,16 @@ export default page()
         }),
       },
       {
+        lead: l.trans({
+          en: "Name the mode if the build has several.",
+          ko: "빌드에 모드가 여럿이면 모드를 알려 주세요.",
+        }),
+        body: l.trans({
+          en: "Set `AKAN_DATABASE_MODE` to the one your server runs in, with Docker as `-e AKAN_DATABASE_MODE=single`. Without it the command cannot tell whether your data is in SQLite, and refuses.",
+          ko: "`AKAN_DATABASE_MODE`에 서버가 쓰는 모드를 넣으세요. Docker에서는 `-e AKAN_DATABASE_MODE=single`입니다. 없으면 데이터가 SQLite에 있는지 알 수 없어 명령이 거절합니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "The old database is kept.", ko: "이전 데이터베이스는 남습니다." }),
         body: l.trans({
           en: "It stays beside the new one as `<db>.pre-restore-<time>`, and the command names every file it moved. Delete them once you are sure. A restore that was cut short can simply be run again.",

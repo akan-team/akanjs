@@ -14,6 +14,7 @@ import type {
   GroupOptions,
   LatestPerOptions,
 } from "akanjs/document";
+import type { ModelPathRef } from "../../../document/modelPath";
 import type { SearchIndex } from "../searchIndex";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 
@@ -237,6 +238,11 @@ export interface ConcurrentIndexBuild {
   create: (name: string) => string;
   /** The index exists under a different descriptor and is rebuilt; otherwise it is built only if missing. */
   replace: boolean;
+  table?: string;
+  /** Every index declared on `table`: whichever process builds one of them, the others wait for it. */
+  declared?: string[];
+  /** Where the index is recorded once it is built. A process that waited for the same build finds it there. */
+  record?: { key: string; hash: string };
 }
 
 export interface UndeclaredIndex {
@@ -287,8 +293,10 @@ export interface DocumentDatabaseOwner {
   grantInsight?(table: string): Promise<void>;
   /** Builds an index on a table that already holds rows without blocking its writes; never inside a transaction. */
   buildIndexConcurrently?(build: ConcurrentIndexBuild): Promise<void>;
-  /** Drops an index without blocking its table's reads and writes; never inside a transaction. */
-  dropIndexConcurrently?(name: string): Promise<void>;
+  /** Drops an index without blocking its table's reads and writes; never inside a transaction. `declared`: its table's. */
+  dropIndexConcurrently?(name: string, table?: string, declared?: string[]): Promise<void>;
+  /** Drops what a start that ended early left beside a declared index, unless a server works on the table's indexes. */
+  dropIndexLeftAside?(name: string, table: string, declared: string[]): Promise<void>;
 }
 
 /** A page far down a list, read from the time its first row was written instead of past every row above it. */
@@ -310,6 +318,12 @@ export interface DuplicateKey {
   table?: string;
   index?: string;
   columns?: string[];
+}
+
+/** What Postgres tells of a value too long for an index: the index, unless it did not get as far as asking which. */
+export interface LongValue {
+  table?: string;
+  index?: string;
 }
 
 /** The matches of a search as a set, for rows read in another order than the search finds them in. */
@@ -370,6 +384,7 @@ export interface IndexColumn {
   path: string;
   expr: string;
   isArray: boolean;
+  descending?: boolean;
 }
 
 export interface CreateIndexProps {
@@ -390,28 +405,28 @@ export interface SqlDialect {
   docColumnType(): string;
   docColumn(): string;
   docValuePlaceholder(): string;
-  extract(path: string, kind?: PathKind): string;
+  extract(path: ModelPathRef, kind?: PathKind): string;
   /** The aggregate summing a stored number at `path`; a value that is not a number counts as nothing. */
-  sumOf(path: string): string;
+  sumOf(path: ModelPathRef): string;
   /** The stored number at `path`, NULL for any other value; absent where rows cannot be grouped. */
-  numberOf?(path: string): string;
-  projectExpr(path: string): string;
+  numberOf?(path: ModelPathRef): string;
+  projectExpr(path: ModelPathRef): string;
   decodeProjected(value: unknown): unknown;
   /** The stored values at `paths` as one JSON array, a missing one `null`; absent where a list always reads documents. */
   packExpr?(paths: readonly string[]): string;
-  eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
-  ne(path: string, value: unknown, kind?: PathKind): SqlFrag;
-  compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
-  between(path: string, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
-  inList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-  notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-  exists(path: string): SqlFrag;
-  missing(path: string): SqlFrag;
-  empty(path: string, kind?: PathKind): SqlFrag;
-  arrayHas(path: string, value: unknown): SqlFrag;
+  eq(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+  ne(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+  compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
+  between(path: ModelPathRef, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
+  inList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+  notInList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+  exists(path: ModelPathRef): SqlFrag;
+  missing(path: ModelPathRef): SqlFrag;
+  empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
+  arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
   /** `arrayHas` of any of `values`, all plain or all objects, in one test; null where each is a test of its own. */
-  arrayHasAny?(path: string, values: unknown[]): SqlFrag | null;
-  contains(path: string, value: unknown): SqlFrag;
+  arrayHasAny?(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+  contains(path: ModelPathRef, value: unknown): SqlFrag;
   orderTerm(expr: string, direction: 1 | -1): string;
   indexName(name: string): string;
   createIndex(props: CreateIndexProps): string;
@@ -422,12 +437,12 @@ export interface SqlDialect {
   indexesOf(table: string): SqlFrag;
   /** The `definition` `indexesOf` reads back for `createIndex(props)`; absent where only the database can tell. */
   indexDefinition?(props: CreateIndexProps): string;
-  applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
   /**
    * The stored document with an empty object for each `null` at `parents`, outermost first; it binds nothing. Absent
    * where `applyUpdate` writes below a `null` itself.
    */
-  openParents?(parents: string[]): string;
+  openParents?(parents: ModelPathRef[]): string;
   /**
    * One row's `INSERT … ON CONFLICT("id") <conflict>`, binding the id, `createdAt`, `updatedAt`, `removedAt` and
    * `_doc` before the conflict clause's own values. Each row it wrote returns `"inserted"`, true when no row held the id.

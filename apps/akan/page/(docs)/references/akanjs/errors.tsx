@@ -201,6 +201,17 @@ export default page()
         }),
       },
       {
+        name: ["valueTooLong"],
+        desc: l.trans({
+          en: "An indexed text is longer than Postgres takes, about 870 letters. `data.field` names the field.",
+          ko: "인덱스에 든 글이 Postgres가 받는 길이(약 870자)를 넘었습니다. `data.field`가 그 필드입니다.",
+        }),
+        does: l.trans({
+          en: "Ask for a shorter text, and give the field a `maxlength`. SQLite never refuses one.",
+          ko: "더 짧은 글을 받고, 필드에 `maxlength`를 정합니다. SQLite는 거부하지 않습니다.",
+        }),
+      },
+      {
         name: ["invalidFilter"],
         desc: l.trans({
           en: "A list query whose filter argument is missing, has the wrong shape or too many items, or names no filter.",

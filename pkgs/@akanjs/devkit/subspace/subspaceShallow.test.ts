@@ -110,14 +110,14 @@ describe("a push from a shallow checkout of the workspace", () => {
     expect((await subspace.push("develop", noVerify)).outcome).toBe("pushed");
   });
 
-  test("takes --overwrite, and names what of the customer's it replaced", async () => {
+  test("takes --replace, and names what of the customer's it replaced", async () => {
     const { workRoot, wsRoot, bareRoot, service, customerPush, tip } = await makePushedTwice("forced");
     await customerPush("customer hotfix", { [service]: lines("theirs"), "docs/theirs.md": "theirs\n" });
     const store = `apps/forced-served/lib/task/task.constant.ts`;
     await commit(wsRoot, "three", { [service]: lines("third"), [store]: "export const task = 3;\n" });
 
     const { subspace } = await shallowCheckout(workRoot, "forced", 1);
-    const result = await subspace.push("develop", { ...noVerify, overwrite: await tip() });
+    const result = await subspace.push("develop", { ...noVerify, replace: await tip() });
 
     expect(result.outcome).toBe("pushed");
     expect(result.undone).toEqual([service]);
