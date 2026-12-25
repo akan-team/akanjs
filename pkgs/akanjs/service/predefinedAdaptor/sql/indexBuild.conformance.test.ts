@@ -71,7 +71,7 @@ for (const way of ["postgres", "pooler"] as const)
 
       //? Longer than Postgres lets a statement wait before it looks for a deadlock, where a case makes that short.
       /** Until a statement that `text` is in has run for a tenth of a second and waits, in Postgres, for `what`. */
-      const untilWaits = async (text: string, what: "virtualxid" | "relation" | "advisory") => {
+      const untilWaits = async (text: string, what: "virtualxid" | "relation" | "advisory" | "PgSleep") => {
         const waiting = `SELECT 1 FROM pg_stat_activity WHERE "wait_event" = $2 AND strpos("query", $1) > 0
           AND clock_timestamp() - "query_start" > interval '100 ms'`;
         while (!(await outside.unsafe(waiting, [text, what])).length) await Bun.sleep(10);
@@ -166,7 +166,7 @@ for (const way of ["postgres", "pooler"] as const)
         let ends: Promise<unknown>[] = [];
         await holdingBack(async () => {
           ends = [replaceAll(second, "again")];
-          await Bun.sleep(300);
+          await untilWaits(`"${declared[0]}_next"`, "virtualxid");
           ends.push(
             earlier.begin(async (session) => {
               //? It looks for a deadlock once, before the build waits for it, so that Postgres does not end this one.
@@ -175,7 +175,7 @@ for (const way of ["postgres", "pooler"] as const)
               await session.unsafe(`SELECT pg_advisory_unlock(${lockOf(declared[1] as string)})`);
             }),
           );
-          await Bun.sleep(300);
+          await untilWaits(`pg_advisory_lock(${lockOf(declared[1] as string)})`, "advisory");
         });
         await Promise.all(ends);
         await earlier.end();
@@ -319,13 +319,15 @@ for (const way of ["postgres", "pooler"] as const)
             const ask = async (text: string) => [...(await holder.unsafe(text))];
             const worker = { holder: 1, id: "looked", isBound: false };
             await left.unsafe(`SELECT pg_advisory_lock(${lock})`);
-            const work = builder.unsafe(PostgresWaits.marked("SELECT pg_sleep(0.3)", worker)).execute();
-            await Bun.sleep(100);
+            const work = builder.unsafe(PostgresWaits.marked("SELECT pg_sleep(1)", worker)).execute();
+            await untilWaits("pg_sleep(1)", "PgSleep");
             const [idle] = (await PostgresWaits.ofLocks(ask, [lock])).idle;
             expect((await PostgresWaits.ofWorker(ask, worker, [lock])).first).toHaveLength(1);
             await work;
-            const others = [builder, left].map((one) => one.unsafe(`SELECT pg_sleep(0.6) IS NULL AS "is"`).execute());
-            await Bun.sleep(100);
+            const others = [builder, left].map((one, at) =>
+              one.unsafe(`SELECT pg_sleep(${at + 2}) IS NULL AS "is"`).execute(),
+            );
+            for (const seconds of [2, 3]) await untilWaits(`pg_sleep(${seconds})`, "PgSleep");
             await PostgresWaits.cancel(ask, worker);
             expect(await PostgresWaits.dismiss(ask, idle ?? 0)).toBe(false);
             expect((await Promise.all(others)).map(([row]) => row?.is)).toEqual([false, false]);
