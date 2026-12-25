@@ -826,6 +826,32 @@ describe("DevHmrController route builds that took a save's batch in", () => {
         expect(count()).toBe(builds);
       });
   });
+
+  test("a client file saved while no builder watched is built again once one does, and no route is where nothing was saved", async () => {
+    await withRoute(async ({ ensure, answer, emit, builds: count }) => {
+      const button = path.join(TestFolders.make("akan-dev-hmr-gap").dir, "Button.tsx");
+      await Bun.write(button, "export const text = 1;\n");
+      await Bun.sleep(20);
+      const first = ensure();
+      await answer(0, [button]);
+      await first;
+
+      emit({ type: "builder-ready" });
+      await settle();
+      await ensure();
+      expect(count()).toBe(1);
+
+      await Bun.write(button, "export const text = 2;\n");
+      emit({ type: "builder-ready" });
+      for (let tick = 0; tick < 400 && count() < 2; tick++) {
+        void ensure();
+        await Bun.sleep(5);
+      }
+      expect(count()).toBe(2);
+      await answer(1, [button]);
+      await ensure();
+    });
+  });
 });
 
 describe("DevHmrController route tree changes", () => {

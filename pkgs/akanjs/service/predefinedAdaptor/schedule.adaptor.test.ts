@@ -181,7 +181,9 @@ describe("Scheduler while the cache is away", () => {
     await scheduler.onDestroy();
     expect(seen).toEqual([true]);
     //? On a slow machine the next turn comes while this one still runs, and says that it left itself out.
-    expect(warnings.filter((line) => !line.endsWith("is locked, skipped"))).toEqual([]);
+    expect(warnings.filter((line) => !/is locked, skipped$|is still running past its next tick/.test(line))).toEqual(
+      [],
+    );
     expect(errors).toEqual([]);
   });
 });
