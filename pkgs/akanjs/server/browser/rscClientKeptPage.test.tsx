@@ -1,0 +1,165 @@
+import "../../test/registerDom";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import path from "node:path";
+import { TransformStream } from "node:stream/web";
+import { DEFAULT_AKAN_I18N } from "akanjs/common";
+import { act, type ReactNode, useEffect } from "react";
+import { AkanError } from "../../base/akanError";
+import { RouteLevelBoundary } from "../../webkit/RouteLevelBoundary";
+import { RouteClientCache } from "../artifact";
+import type { BaseBuildArtifact } from "../buildArtifact";
+import { defaultAkanImageConfig } from "../imageConfig";
+import {
+  AKAN_RSC_CURRENT_ROUTE_HEADER,
+  AKAN_RSC_PATCH_START_INDEX_HEADER,
+  AKAN_RSC_RESPONSE_STATE_HEADER,
+} from "../shared/routeState";
+import { RscWorker } from "../web/rscWorkerHost";
+import { WebRouteContext } from "../web/webRouteContext";
+import { WebRscRoute } from "../web/webRscRoute";
+import { outletClientManifest } from "./rscOutletManifest.fixture";
+import * as outletModule from "./rscSegmentOutlet";
+
+const origin = "http://localhost";
+const clientId = "kept-page/client";
+const mounts: string[] = [];
+const Mounted = ({ name, shows, children }: { name: string; shows?: string; children?: ReactNode }) => {
+  useEffect(() => void mounts.push(name), [name]);
+  return (
+    <div data-name={name} data-shows={shows}>
+      {children}
+    </div>
+  );
+};
+const modules: Record<string, object> = {
+  [clientId]: { Mounted, RouteLevelBoundary },
+  [Object.values(outletClientManifest)[0]?.id ?? ""]: outletModule,
+};
+
+const artifact: BaseBuildArtifact = {
+  rscClientUrl: "/_akan/client/rsc.js",
+  vendorMap: {},
+  pagesBundlePath: path.join(import.meta.dir, "rscClientKeptPage.fixture.tsx"),
+  pagesBundleBuildId: 1,
+  rscRuntimeClientManifest: {
+    ...outletClientManifest,
+    [`${clientId}#Mounted`]: { id: clientId, chunks: [], name: "Mounted" },
+    [`${clientId}#RouteLevelBoundary`]: { id: clientId, chunks: [], name: "RouteLevelBoundary" },
+  },
+  rscRuntimeSsrManifest: { moduleLoading: null, moduleMap: {} },
+  cssAssets: {},
+  domains: [],
+  subRoutes: {},
+  basePaths: [],
+  branches: [],
+  i18n: DEFAULT_AKAN_I18N,
+  imageConfig: defaultAkanImageConfig,
+};
+const workerEnv: Record<string, string> = {
+  AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "../worker/rscWorker.tsx"),
+  AKAN_PUBLIC_APP_NAME: "keptpage",
+  AKAN_PUBLIC_REPO_NAME: "akanjs",
+  AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+};
+const savedEnv = Object.fromEntries(Object.keys(workerEnv).map((key) => [key, process.env[key]]));
+
+let rsc: RscWorker;
+let ask: (req: Request) => Promise<Response>;
+const answers: { href: string; from: string | null; drawn: "patch" | "whole" }[] = [];
+const answerOf = async (href: string, headers?: HeadersInit) => {
+  const request = new Request(`${origin}/__rsc?url=${encodeURIComponent(href)}`, { headers });
+  const response = await ask(request);
+  answers.push({
+    href,
+    from: request.headers.get(AKAN_RSC_CURRENT_ROUTE_HEADER),
+    drawn: response.headers.has(AKAN_RSC_PATCH_START_INDEX_HEADER) ? "patch" : "whole",
+  });
+  return response;
+};
+const showsOf = (name: string) => document.querySelector(`[data-name="${name}"]`)?.getAttribute("data-shows");
+const until = async (isDone: () => boolean, what: string) => {
+  const deadline = Date.now() + 15_000;
+  while (!isDone()) {
+    if (Date.now() > deadline) throw new Error(`${what} never came: ${document.body.innerHTML}`);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+  }
+};
+const go = async (href: string, { lines, work }: { lines: string; work: string }) => {
+  await act(async () => {
+    await globalThis.__AKAN_RSC_NAVIGATE__?.(href);
+  });
+  await until(() => showsOf("lines") === `lines of ${lines}` && showsOf("work") === work, href);
+  return answers.at(-1)?.drawn;
+};
+const firstHtml = [
+  `<!--$--><div data-name="root">`,
+  `<!--$--><div data-name="work" data-shows="shut">`,
+  `<!--$--><div data-name="room" data-shows="a -"><div data-name="lines" data-shows="lines of a -"></div></div><!--/$-->`,
+  `</div><!--/$-->`,
+  `</div><!--/$-->`,
+].join("");
+
+beforeAll(async () => {
+  Object.assign(process.env, workerEnv);
+  rsc = new RscWorker(artifact);
+  await rsc.ready;
+  const context = new WebRouteContext({
+    devScripts: null,
+    artifact,
+    prodMode: true,
+    renderState: { buildId: 0, cssAssets: {}, cssBytesByUrl: {} },
+    subRoutes: {},
+    seedIndex: { entries: [], globalLayoutFiles: [] },
+    routeCache: new RouteClientCache({
+      buildRoute: async (routeId) => {
+        throw new AkanError("artifactMissing", `no route build in this test: ${routeId}`);
+      },
+    }),
+    hub: () => null,
+  });
+  ask = (new WebRscRoute(context, { rsc, importMapKey: "k1" }).routes() as Record<string, typeof ask>)[
+    "/__rsc"
+  ] as typeof ask;
+  const first = await answerOf("/en/room/a");
+  (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`${origin}/en/room/a`);
+  Object.assign(globalThis, {
+    TransformStream,
+    __webpack_require__: Object.assign((id: string) => modules[id] ?? {}, { u: () => "" }),
+    __webpack_chunk_load__: async () => undefined,
+    __AKAN_RSC_INITIAL_STATE__: first.headers.get(AKAN_RSC_RESPONSE_STATE_HEADER),
+    __RSC_CHUNKS__: [[1, await first.text()]],
+    __RSC_CLOSED__: true,
+    fetch: async (input: string | URL, init?: RequestInit) =>
+      await answerOf(new URL(String(input), origin).searchParams.get("url") ?? "/", init?.headers),
+  });
+  document.documentElement.setAttribute("lang", "en");
+  document.documentElement.innerHTML = `<head></head><body>${firstHtml}</body>`;
+  await act(async () => {
+    await import("./rscClient");
+  });
+  await until(() => ["root", "work", "room", "lines"].every((name) => mounts.includes(name)), "the first page");
+}, 30_000);
+
+afterAll(() => {
+  rsc.kill();
+  for (const [key, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
+describe("a page drawn alone and the same page drawn whole", () => {
+  test("are one place: going between them mounts nothing anew", async () => {
+    mounts.length = 0;
+    expect(await go("/en/room/a?file=1", { lines: "a 1", work: "shut" })).toBe("patch");
+    expect(mounts).toEqual([]);
+    expect(await go("/en/room/a?file=1&window=w", { lines: "a 1", work: "w" })).toBe("whole");
+    expect(mounts).toEqual([]);
+    expect(await go("/en/room/a?file=2&window=w", { lines: "a 2", work: "w" })).toBe("patch");
+    expect(mounts).toEqual([]);
+    expect(await go("/en/room/a?file=2", { lines: "a 2", work: "shut" })).toBe("whole");
+    expect(mounts).toEqual([]);
+  }, 30_000);
+});

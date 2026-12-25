@@ -10,15 +10,7 @@ import type {
   RouteRender,
 } from "akanjs/client";
 import { StreamedRead } from "akanjs/fetch";
-import {
-  Children,
-  cloneElement,
-  type ComponentType,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-  Suspense,
-} from "react";
+import { type ComponentType, type ReactNode, Suspense } from "react";
 import { getExplicitPageConfigKeys, mergePageConfigs, resolvePageState } from "../../client/frameConfig";
 import { routeLoadingAtPressMarker } from "../../client/route/RouteDefinition";
 import { RouteGuards } from "../../client/route/RouteGuards";
@@ -500,9 +492,7 @@ export class RouteElementComposer {
   }) => {
     gate?.enter();
     try {
-      const drawn = RouteElementComposer.#normalizeReactNode(
-        await (runs.take(index) ?? routeRender.render({ children, params, searchParams } as never)),
-      );
+      const drawn = await (runs.take(index) ?? routeRender.render({ children, params, searchParams } as never));
       //? Asked once the level has drawn: its module is loaded by then, and the watch says what that draw read.
       const watch = await routeRender.getBreakpointWatch?.();
       if (!watch) return drawn;
@@ -554,7 +544,7 @@ export class RouteElementComposer {
   ): Promise<{ view: ReactNode } | null> {
     for (let index = owners.length - 1; index >= 0; index--) {
       const fallback = await owners[index]?.resolveNotFound?.();
-      if (fallback) return { view: RouteElementComposer.#normalizeReactNode(await fallback(props)) };
+      if (fallback) return { view: await fallback(props) };
     }
     return null;
   }
@@ -585,19 +575,6 @@ export class RouteElementComposer {
         return head?.offer(tags) ? rest : view;
       },
     };
-  }
-
-  static #normalizeReactNode(node: ReactNode): ReactNode {
-    if (Array.isArray(node)) return Children.toArray(node).map(RouteElementComposer.#normalizeReactNode);
-    if (!isValidElement(node)) return node;
-
-    const props = node.props as { children?: ReactNode };
-    if (!("children" in props)) return node;
-
-    const normalizedChildren = RouteElementComposer.#normalizeReactNode(props.children);
-    if (normalizedChildren === props.children) return node;
-
-    return cloneElement(node as ReactElement<{ children?: ReactNode }>, undefined, normalizedChildren);
   }
 
   static #getRenderStack(pathRoute: PathRoute): RouteRender[] {
