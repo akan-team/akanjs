@@ -2055,6 +2055,7 @@ Headings:
 - useFetch / useFetchFn
 - useCamera
 - useGeoLocation
+- usePasskey
 - usePushNotification
 - usePurchase
 - LoginForm
@@ -2078,6 +2079,8 @@ Export
 - useFetch, useFetchFn: Tells a client component whether a promise has resolved, and its value.
 
 - useCamera, useGeoLocation: Camera and location through the native runtime's plugins, with a browser fallback and the permission prompts.
+
+- usePasskey: Makes and uses passkeys in the browser, for a sign-in your own server checks.
 
 - usePushNotification: Not in this module: the push hook lives in `@libs/util/webkit`.
 
@@ -2117,9 +2120,7 @@ Other Exports
 
 **Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
 
-Writing Your Own Hook
-
-[Cut here. 135 more lines and 10 code samples at /llms/pages/references/akanjs/webkit.md]
+[Cut here. 141 more lines and 10 code samples at /llms/pages/references/akanjs/webkit.md]
 
 ## Agent
 
@@ -6301,6 +6302,7 @@ Headings:
 - The Sign-In Page
 - The Sign-Up Steps
 - The First Administrator
+- Passkeys
 - Test It
 
 Sign-In, From An Empty App
@@ -6317,6 +6319,8 @@ Step
 
 - Open the console: `/admin`, where the first administrator signs in and adds the others.
 
+- Offer passkeys: Optional: one env line and two components, for signing in by fingerprint, face or screen lock.
+
 - Test it: One file: sign-up, sign-in, the administrator, and what has to be refused.
 
 Install The Libraries
@@ -6325,9 +6329,7 @@ Both are copied into `libs/` as source you own. `util` goes first, because `shar
 
 Commit your own work first.
 
-`install-library` commits everything in the working tree along with the library.
-
-[Cut here. 69 more lines and 19 code samples at /llms/pages/cheatsheet/general/signin.md]
+[Cut here. 82 more lines and 22 code samples at /llms/pages/cheatsheet/general/signin.md]
 
 ## Single Sign-On
 

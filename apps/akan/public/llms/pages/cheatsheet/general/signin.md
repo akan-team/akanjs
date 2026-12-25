@@ -14,6 +14,7 @@
 - The Sign-In Page (#signin)
 - The Sign-Up Steps (#signup)
 - The First Administrator (#admin)
+- Passkeys (#passkey)
 - Test It (#test)
 
 ## Content
@@ -31,6 +32,8 @@ Step
 - Write the pages: A sign-in page, four short sign-up pages and one only members see, from ready-made parts.
 
 - Open the console: `/admin`, where the first administrator signs in and adds the others.
+
+- Offer passkeys: Optional: one env line and two components, for signing in by fingerprint, face or screen lock.
 
 - Test it: One file: sign-up, sign-in, the administrator, and what has to be refused.
 
@@ -403,6 +406,77 @@ A password changed later in the env does nothing, unless `resetRootAdmin: true` 
 An administrator is not a member.
 
 They are two tables and two sessions: the `Admin` guard asks for the one, `User` for the other, and one browser may hold both.
+
+### Passkeys
+
+A passkey signs a member in with a fingerprint, a face or the screen lock. It is made for one domain, `rpId`, and works on its subdomains too. Choose it once: after a change no passkey made before works.
+
+**apps/koyo/env/env.server.main.ts**
+
+```ts
+import type { ModulesOptions } from "../lib/option";
+import { libEnv } from "./env.server.type";
+
+export const env: ModulesOptions = {
+  ...libEnv,
+  security: { verifies: [], sso: {}, passkey: { rpId: "koyo.com", name: "Koyo" } },
+};
+```
+
+On your own machine it is `rpId: "localhost"`. Then put the button under the sign-in form; the form's first field offers the passkeys of the device by itself:
+
+**apps/koyo/page/signin/_index.tsx**
+
+```ts
+import { Passkey, User } from "@libs/shared/client";
+import { page } from "akanjs/client";
+
+export default page()
+  .search("redirect", String)
+  .render(({ redirect = "/me" }) => (
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-4 px-6">
+      <User.Util.SignInPassword redirect={redirect} signupHref="/signup" />
+      <Passkey.Zone.Signin redirect={redirect} />
+    </main>
+  ));
+```
+
+Members add, rename and remove theirs on a page of the account. Adding asks for the password again when the sign-in is more than ten minutes old:
+
+**apps/koyo/page/passkeys.tsx**
+
+```ts
+import { fetch, Passkey } from "@libs/shared/client";
+import { signedIn } from "@libs/shared/webkit";
+import { page } from "akanjs/client";
+
+export default page()
+  .guard((_, { path }) => signedIn({ path }))
+  .render(() => {
+    const { passkeyInitInSelf } = fetch.initPasskeyInSelf();
+    return (
+      <main className="mx-auto flex max-w-sm flex-col px-6 py-16">
+        <Passkey.Zone.Self init={passkeyInitInSelf} />
+      </main>
+    );
+  });
+```
+
+A lost device locks nobody out.
+
+Only an account with an account id or a phone number can add a passkey, so its password, code or provider still signs in. The member then removes the lost one from the list.
+
+A password reset removes no passkey.
+
+The member gets a mail that names those still signing in. Adding or removing one sends a mail as well.
+
+An administrator sees and removes them.
+
+`Passkey.Zone.List` with `fetch.initPasskeyInUser(userId)` lists a member's passkeys in the console. An administrator cannot add one or sign in with one.
+
+Browsers only, for now.
+
+In an iOS, Android or desktop app both components show nothing to add or sign in with.
 
 ### Test It
 

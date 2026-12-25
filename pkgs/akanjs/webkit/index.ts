@@ -4,6 +4,7 @@ export { McpAppBoot, type McpAppBootProps, type McpAppRootProps } from "./McpApp
 export type { McpHostContext } from "./McpAppBridge";
 export { McpAppHost, type McpAppHostProps } from "./McpAppHost";
 export { needsBrowser } from "./needsBrowser";
+export type { PasskeyAnswer, PasskeyAssertion, PasskeyCreation } from "./PasskeyCeremony";
 export { createRobotPage, createSitemapPage } from "./seoPages";
 export type * from "./types";
 export { useBodyScrollLock } from "./useBodyScrollLock";
@@ -20,6 +21,7 @@ export { usePageActivity } from "./usePageActivity";
 export { usePageFocusEffect } from "./usePageFocusEffect";
 export { usePageLocation } from "./usePageLocation";
 export { usePageTool } from "./usePageTool";
+export { usePasskey } from "./usePasskey";
 export type { ScreenScopeItem } from "./useScreenScope";
 export { useScreenScope } from "./useScreenScope";
 export { useThrottle } from "./useThrottle";

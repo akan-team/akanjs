@@ -47,6 +47,16 @@ describe("createExternalizeFrameworkPlugin", () => {
     expect(output).toContain("react/jsx-runtime");
   });
 
+  test("leaves the passkey library to the server's own bundle, where the first passkey loads it", async () => {
+    const root = await makeTempRoot();
+    await write(
+      path.join(root, "libs/shared/srvkit/index.ts"),
+      'export const load = () => import("@simplewebauthn/server");\n',
+    );
+    const output = await bundle(root, { "@libs/*": ["./libs/*"] }, ['export { load } from "@libs/shared/srvkit";']);
+    expect(output).toContain('import("@simplewebauthn/server")');
+  });
+
   test("externalizes optional backend dependencies reached through bundled akanjs/server sources", async () => {
     const root = await makeTempRoot();
     await write(

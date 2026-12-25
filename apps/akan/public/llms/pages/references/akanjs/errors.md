@@ -203,7 +203,7 @@ by status
 
 - AkanError (500, answers code and status, base/akanError.ts): alreadyInitialized, artifactMissing, buildFailed, cacheValueNotNumber, circularDependency, clientComponentOnServer, compressorNotInitialized, consoleDisabled, desktopAppRequired, duplicateRegistration, envProfileUnbuilt, invalidArtifact, invalidCascade, invalidConfig, invalidIdentity, invalidKey, invalidMetric, invalidRoute, invalidRscResponse, invalidSignal, ipcRequired, jobStalled, jobTimeout, listFailed, liveRoomTaken, missingFilterQuery, nonErrorThrown, notInitialized, notRegistered, redirectCircle, redisUriMissing, routeConflict, routerNotReady, rpcDisposed, rscQueueOverflow, rscWorkerFailed, rscWorkerStopped, secretEnvInvalid, secretEnvMissing, secretRefused, shutdownTimeout, storageNotShared, transferUnsupported, unencodableValue, unguardedEndpoint, unroutableLiveQuery
 
-- WebkitError (500, answers code and status, webkit/webkitError.ts): appNotStarted, downloadUnsupported, guardNotBuilt, hostDeclined, hostFailed, hostTimeout, invalidAppModule, invalidPath, invalidRouteModule, invalidToolCall, noRootElement, noRootLayout, noRootRoute, purchaseNotConfigured, redirectCircle, routeNotFound, toolFailed
+- WebkitError (500, answers code and status, webkit/webkitError.ts): appNotStarted, downloadUnsupported, guardNotBuilt, hostDeclined, hostFailed, hostTimeout, invalidAppModule, invalidPath, invalidRouteModule, invalidToolCall, noRootElement, noRootLayout, noRootRoute, passkeyFailed, passkeyHeldHere, purchaseNotConfigured, redirectCircle, routeNotFound, toolFailed
 
 - OpsCommandError (500, answers code and status, server/ops/opsCommandError.ts): appRunning, manifestRequired, noIdentity, noMigrateResult, noMigrations, notInMainJs, plaintextRefused, serverNotExported
 

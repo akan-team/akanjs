@@ -20,7 +20,13 @@ const DEFAULT_EXCLUDE_EXACT = new Set<string>(["akanjs/webkit", "@akanjs/cli", "
 const DEFAULT_EXCLUDE_PREFIX = ["@akanjs/cli/", "@akanjs/devkit/"];
 //? A CI server's pages reach the pipeline plan contract, and the image installs no devkit; the entry imports no package.
 const BUNDLED_DEVKIT_ENTRIES = new Set<string>(["@akanjs/devkit/pipeline/plan"]);
-const OPTIONAL_BACKEND_EXTERNAL_EXACT = new Set<string>(["bullmq", "ioredis", "postgres", "protobufjs"]);
+const OPTIONAL_BACKEND_EXTERNAL_EXACT = new Set<string>([
+  "@simplewebauthn/server",
+  "bullmq",
+  "ioredis",
+  "postgres",
+  "protobufjs",
+]);
 const RUNTIME_EXTERNAL_EXACT = new Set<string>([
   "react",
   "react-dom",
