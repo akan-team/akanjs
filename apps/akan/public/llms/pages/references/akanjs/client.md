@@ -634,7 +634,7 @@ These three keep `fetch`, the cookie and client storage holding the same token. 
 
 - resetAuth({ sessionEnded? }): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely. The person's form drafts go with it, unless `sessionEnded` says nobody signed out.
 
-- setServerOrigin(origin, { jwt?, sessionEnded?, href?, persist? }): Points a native CSR app at a server in its `allowedServerOrigins` (`null`: its home server), else rejects with `serverOriginRefused`. Open requests end; each server keeps its token. To sign in there, get a session by a call with that `origin`, then switch with its `jwt` (`null` signs out, or drops a session that ended by itself with `sessionEnded`) and the page to open, `href`. `persist` holds for the next launch.
+- setServerOrigin(origin, { jwt?, sessionEnded?, href?, persist? }): Points a native CSR app at a server in `allowedServerOrigins` (`null`: its home), else rejects with `serverOriginRefused`. Open requests end; each server keeps its token. To sign in there, call it with that `origin`, then switch with the `jwt` and `href`, the page to open. `jwt: null` signs out; `sessionEnded` keeps form drafts. `persist` includes the next launch.
 
 - serverKeyOf(key, origin?): A storage key of the server called now, or of `origin`: the home server's is `key` itself, any other `<key>@<origin>`. Keep your own per-server secrets, a refresh token say, under it.
 
