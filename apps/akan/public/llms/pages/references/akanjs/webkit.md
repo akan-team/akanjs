@@ -18,6 +18,7 @@
 - useGeoLocation (#useGeoLocation)
 - usePushNotification (#usePushNotification)
 - usePurchase (#usePurchase)
+- useStoreReview (#useStoreReview)
 - LoginForm (#LoginForm)
 
 ## Content
@@ -45,6 +46,8 @@ Export
 - usePushNotification: Not in this module: the push hook lives in `@libs/util/webkit`.
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
+
+- useStoreReview: Asks for a review in the App Store's own sheet, and opens the app's store page.
 
 - LoginForm: The argument of the shared store's `login` action.
 
@@ -569,6 +572,66 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
 **Finished only once it is credited.** A transaction is finished after the server accepted it and your callback resolved. A refusal or a throw leaves it unfinished, and the store hands it over again: iOS at the next launch, while Google refunds an unacknowledged purchase after three days.
 
 **Leftovers settle at mount.** The hook loads the unfinished transactions and listens for later ones (Ask to Buy, a pending payment), and one transaction is credited once even when it arrives twice.
+
+### useStoreReview
+
+`useStoreReview` asks for a review without leaving the app, in the sheet iOS draws. Elsewhere `askForReview` answers `{ asked: false }` and does nothing, so a shared page may call it anywhere.
+
+Options
+
+- appStoreId (string): The number in the app's App Store address, for the store page on iOS and macOS.
+
+- ask (() => Promise<unknown>): Shows the sheet on Android, from a plugin of your own with Google's review library.
+
+- askForReview({ minDays? }): Asks once per app version and at most every 122 days, and answers `{ asked }`. `minDays: 0` always asks.
+
+- openStorePage(): Opens the App Store's page for writing a review, or the app's Google Play page. Answers `{ opened }`.
+
+- canOpenStorePage: `false` in a browser, on Windows and Linux, and on Apple devices without `appStoreId`: hide the button.
+
+A finished order asks for a review, and the settings page keeps a button to the store:
+
+**apps/myapp/ui/Review.tsx**
+
+```tsx
+"use client";
+import { buttonRecipe } from "akanjs/ui";
+import { useStoreReview } from "akanjs/webkit";
+import { useEffect } from "react";
+
+export const AskAfterOrder = () => {
+  const { askForReview } = useStoreReview();
+  useEffect(() => {
+    void askForReview();
+  }, []);
+  return null;
+};
+
+interface RateButtonProps {
+  className?: string;
+}
+export const RateButton = ({ className }: RateButtonProps) => {
+  const { canOpenStorePage, openStorePage } = useStoreReview({ appStoreId: "1234567890" });
+  if (!canOpenStorePage) return null;
+  return (
+    <button
+      type="button"
+      className={buttonRecipe({ variant: "secondary" }, className)}
+      onClick={() => void openStorePage()}
+    >
+      Rate us
+    </button>
+  );
+};
+```
+
+**Add the plugin to the native app.** Name it with `native: { plugins: ["store-review"] }` in `akan.config.ts`. The store page needs no plugin.
+
+**Never ask from a button.** Apple shows the sheet at most three times in 365 days, so a tap may do nothing. Ask when something went well, and give a button `openStorePage`.
+
+**`asked` is not a review.** No store tells whether the sheet was shown or what came of it. A development build always shows it, TestFlight never does.
+
+**No question before, no reward after.** Google forbids asking "Do you like the app?" first and drawing over its sheet, Apple forbids a review prompt of your own, and both forbid paying for reviews.
 
 ### LoginForm
 
