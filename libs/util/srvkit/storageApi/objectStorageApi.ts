@@ -268,7 +268,7 @@ export class ObjectStorageApi implements StorageBackend {
     try {
       //? A sender that went away in the middle is not the storage's failure.
       await outsideCall("storage", async () => await Promise.race([write, silence]), {
-        outcomeOfError: () => (isCut ? "canceled" : undefined),
+        outcomeOfError: () => (isCut ? "cancelled" : undefined),
       });
     } finally {
       clearTimeout(timer);
