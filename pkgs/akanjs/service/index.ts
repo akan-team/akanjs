@@ -87,6 +87,8 @@ export {
   OpenaiDialect,
   OpenaiLlm,
   type OpenaiLlmOption,
+  PageCacheControl,
+  type PageCacheDrop,
   PostgresDatabase,
   type PostgresDatabaseConfig,
   PostgresDialect,
