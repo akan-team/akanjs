@@ -169,6 +169,11 @@ export interface LlmOption {
    * likes while pieces of it arrive, a ping included. A plain one says nothing before its end, so this is all it gets.
    */
   timeoutMs?: number;
+  /**
+   * How often a busy or unreachable provider is asked again before its refusal is thrown; twice left out. `0` suits an
+   * adaptor that goes on to another key or provider, which a wait for this one would only hold up.
+   */
+  retries?: number;
 }
 
 export const llmTimeoutMs = 120_000;

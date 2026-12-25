@@ -148,7 +148,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
 - **A refusal is `agent.error.llmRequestFailed`, and it names the host** — unless the prompt did not fit. It
   carries `{ provider, status }`, the hostname and the HTTP status; the provider's own sentence goes to the server
   log only, because it can quote an account id or part of a key and `Err` data reaches the browser. A busy provider
-  (408, 409, 429, 5xx) is first asked up to twice more, never once part of an answer was shown.
+  (408, 409, 429, 5xx) is first asked up to twice more, never once part of an answer was shown; `retries: 0` throws at
+  once, for an adaptor that goes on to another key.
   `LlmOverflow.refusal(host, status, reason)` builds it, and reads the one refusal a chat can undo — a prompt past
   the window, recognized from each provider's own sentence — as `agent.error.contextOverflow` with the `limit` and
   `requested` it named, which the relay flags so the chat compacts and asks again. A model that declines on a
