@@ -80,7 +80,12 @@ describe("a checkpoint store", () => {
     await store.captureAsync("one");
     await Promise.all(files.map((file) => writeText(file, "after\n")));
     const undone = store.stageRevertAsync(undefined, { all: true });
-    while (!files.some((file) => readFileSync(file, "utf8") === "before\n")) await Bun.sleep(1);
+    //? A file that is being replaced cannot be opened on Windows for a moment.
+    const isBack = async (file: string) =>
+      (await Bun.file(file)
+        .text()
+        .catch(() => "")) === "before\n";
+    while (!(await Promise.all(files.map(isBack))).includes(true)) await Bun.sleep(1);
     await store.dispose();
     expect((await undone)?.restored).toHaveLength(files.length);
     expect(files.filter((file) => readFileSync(file, "utf8") !== "before\n")).toEqual([]);
