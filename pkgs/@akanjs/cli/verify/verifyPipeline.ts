@@ -16,6 +16,7 @@ import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
 import { VerifyDeadClasses } from "@akanjs/devkit/verify/verifyDeadClasses";
 import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "@akanjs/devkit/verify/verifyDiagnostics";
+import { VerifyMigrations } from "@akanjs/devkit/verify/verifyMigrations";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
 import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
 import type { ApplicationRunner } from "../application/application.runner";
@@ -49,6 +50,7 @@ export class VerifyPipeline {
   readonly #steps = new Map<VerifyStepName, VerifyStepResult>();
   readonly #diagnostics: VerifyDiagnostic[] = [];
   readonly #comments: AddedComment[] = [];
+  readonly #libsOfApps = new Map<string, string[]>();
 
   constructor(workspace: Workspace, workspaceRunner: WorkspaceRunner, applicationRunner: ApplicationRunner) {
     this.#workspace = workspace;
@@ -97,6 +99,7 @@ export class VerifyPipeline {
           this.#comments,
           { repeat: repeatComments },
         )),
+        ...(await this.#migrations()),
       );
     //? Every app of the scope, one that only uses an edited lib as well: two layers can each be right and clash together.
     const servers = scope.targets.filter((target) => target.type === "app");
@@ -169,7 +172,8 @@ export class VerifyPipeline {
   }
 
   async #sync(target: VerifyTarget): Promise<StepOutcome> {
-    if (target.type === "app") await AppExecutor.from(this.#workspace, target.name).scanSync();
+    if (target.type === "app")
+      this.#libsOfApps.set(target.name, (await AppExecutor.from(this.#workspace, target.name).scanSync()).getLibs());
     else await LibExecutor.from(this.#workspace, target.name).scan();
     return { diagnostics: [] };
   }
@@ -201,6 +205,16 @@ export class VerifyPipeline {
       ],
       fixed: (formatted.fixed ?? 0) + rewritten.size - formattedAfter,
     };
+  }
+
+  async #migrations(): Promise<VerifyDiagnostic[]> {
+    const apps = [...this.#libsOfApps].map(([name, libs]) => ({ name, libs }));
+    try {
+      return await VerifyMigrations.found(this.#root, apps);
+    } catch (error) {
+      const message = `the stored fields were not compared: ${ApplicationBuildReporter.formatError(error, this.#root)}`;
+      return [{ ...VerifyDiagnostics.fromMessage("lint", message, VerifyMigrations.code), severity: "warning" }];
+    }
   }
 
   //? A lib is built by no verify of its own, so its signal files are read here; an app's build names the rest.
