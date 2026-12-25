@@ -139,8 +139,8 @@ const breaking: BreakingRow[] = [
       ko: "SQLITE_CONSTRAINT_UNIQUE와 23505가 더 이상 catch에 오지 않습니다.",
     },
     action: {
-      en: 'Ask AkanError.is(error, "duplicateKey").',
-      ko: 'AkanError.is(error, "duplicateKey")로 확인합니다.',
+      en: 'Ask AkanError.is(error, "duplicateKey"). No type error shows it: search for both words.',
+      ko: 'AkanError.is(error, "duplicateKey")로 확인합니다. 타입 검사로는 드러나지 않으니 두 낱말을 검색해 보세요.',
     },
   },
   {
