@@ -17,6 +17,8 @@ export type StartReached =
   | { kind: "stars"; specifiers: readonly string[]; name: string; path: string[] };
 
 const nothing: StartRun = { uses: [], opens: [] };
+//? Two names that each stand for a member of the other grow their path with every step, across files too.
+const deepestPath = 8;
 //? What `lazy` and `LazyCode` give a page to fetch a part's code with, ahead of drawing it.
 const fetchesItself = new Set(["preload", "read"]);
 
@@ -45,6 +47,7 @@ export class StartReach {
   }
 
   named({ name, path }: StartUse, seen = new Set<string>()): StartReached {
+    if (path.length > deepestPath) return { kind: "run", run: nothing };
     const from = this.#names.imports.get(name);
     if (from) return { kind: "import", from, path };
     let unit = this.#units.get(name);

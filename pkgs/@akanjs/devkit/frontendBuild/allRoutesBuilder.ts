@@ -149,6 +149,10 @@ export class AllRoutesBuilder {
         await openings.openedBy(this.#askedByRoute.get(routeId) ?? new Map(), openers),
       );
     }
+    for (const [file, why] of openings.unread)
+      this.#app.logger.warn(
+        `[route-js] what ${path.relative(this.#app.workspace.workspaceRoot, file)} opens by itself is in no route's number: the file cannot be read (${why})`,
+      );
     this.#app.verbose(`[build-all] read what each route opens as it starts (${Date.now() - started}ms)`);
   }
 

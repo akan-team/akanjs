@@ -4,7 +4,7 @@ import { tempDirs, writeText as write } from "../test/testHelpers";
 import { StartOpenings } from "./startOpenings";
 
 const makeTempRoot = tempDirs("akan-start-openings-");
-const openedOf = async (
+const readOf = async (
   files: Record<string, string>,
   asked: Record<string, string[] | null>,
   evaluated: string[] = [],
@@ -26,8 +26,10 @@ const openedOf = async (
     new Map(Object.entries(asked).map(([name, names]) => [at(name), names])),
     evaluated.map(at),
   );
-  return [...opened].map((file) => path.relative(root, file)).sort();
+  const named = (found: Iterable<string>) => [...found].map((file) => path.relative(root, file)).sort();
+  return { opened: named(opened), unread: named(openings.unread.keys()) };
 };
+const openedOf = async (...input: Parameters<typeof readOf>) => (await readOf(...input)).opened;
 
 describe("StartOpenings", () => {
   test("follows what a page draws across files, barrels and late parts, to every file opened on the way", async () => {
@@ -64,6 +66,37 @@ describe("StartOpenings", () => {
       "node_modules/grammar.js": "export {};",
     };
     expect(await openedOf(files, { "Page.tsx": ["Page"] }, ["early.ts"])).toEqual(["polyfill.ts"]);
+  });
+
+  test("ends on a component that draws itself, alone or through another", async () => {
+    const files = {
+      "Tree.tsx": `export const Tree = () => <ul>{rows.map(() => <Tree />)}<Leaf /></ul>; const Leaf = () => <><Tree /><Late /></>; const Late = lazy(() => import("./Late"));`,
+      "Late.tsx": "export default () => null;",
+    };
+    expect(await openedOf(files, { "Tree.tsx": ["Tree"] })).toEqual(["Late.tsx"]);
+  });
+
+  test("ends on names that each stand for a member of the other", async () => {
+    const files = {
+      "One.tsx": `import { Two } from "./Two"; export const One = Two.a; export const Here = There.a; const There = Here.b;`,
+      "Two.tsx": `import { One } from "./One"; export const Two = One.b;`,
+    };
+    expect(await readOf(files, { "One.tsx": null })).toEqual({ opened: [], unread: [] });
+  });
+
+  test("a file it cannot read costs that file's parts and nothing else", async () => {
+    const files = {
+      "Page.tsx": `import { Deep } from "./Deep"; import { Torn } from "./Torn"; export const Page = () => <><Deep /><Torn /><Late /></>; const Late = lazy(() => import("./Late"));`,
+      "Deep.tsx": `export const Deep = lazy(() => import("./Late")); export const sum = ${"1+".repeat(200_000)}1;`,
+      "Torn.tsx": `export const Torn = lazy(() => import("./Other")); export const = <div {{ ((( ;`,
+      "Late.tsx": "export default () => null;",
+      "Other.tsx": "export default () => null;",
+    };
+    const asked = { "Page.tsx": ["Page"], "Gone.tsx": ["Gone"] };
+    expect(await readOf(files, asked)).toEqual({
+      opened: ["Late.tsx", "Other.tsx"],
+      unread: ["Deep.tsx", "Gone.tsx"],
+    });
   });
 
   test("ends on parts that open each other", async () => {

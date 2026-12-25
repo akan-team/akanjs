@@ -30,6 +30,8 @@ export class StartOpenings {
   readonly #resolve: StartOpeningsInput["resolve"];
   readonly #reaches = new Map<string, StartReach | null>();
   readonly #asks = new Map<string, StartAsk>();
+  /** Why a file could not be read, by file: what it opens is missing in the answers. */
+  readonly unread = new Map<string, string>();
 
   constructor({ resolve }: StartOpeningsInput) {
     this.#resolve = resolve;
@@ -59,9 +61,19 @@ export class StartOpenings {
   }
 
   #reachOf(file: string): StartReach | null {
-    return this.#reaches.getOrInsertComputed(file, () =>
-      scriptFile.test(file) && !isNodeModule(file) ? StartReach.read(readModuleSource(file), file) : null,
-    );
+    return this.#reaches.getOrInsertComputed(file, () => {
+      if (!scriptFile.test(file) || isNodeModule(file)) return null;
+      try {
+        return StartReach.read(readModuleSource(file), file);
+      } catch (error) {
+        this.#leaveOut(file, error);
+        return null;
+      }
+    });
+  }
+
+  #leaveOut(file: string, error: unknown): void {
+    this.unread.set(file, error instanceof Error ? error.message : String(error));
   }
 
   #exportsOf(file: string): string[] {
@@ -73,12 +85,17 @@ export class StartOpenings {
     ask.opened = [];
     const reach = this.#reachOf(ask.file);
     if (!reach) return;
-    if (ask.name === null) return await this.#follow(ask, reach, { kind: "run", run: reach.evaluated });
-    await this.#follow(ask, reach, reach.exported(ask.name, ask.path));
+    try {
+      const reached: StartReached =
+        ask.name === null ? { kind: "run", run: reach.evaluated } : reach.exported(ask.name, ask.path);
+      await this.#follow(ask, reach, reached, new Set());
+    } catch (error) {
+      this.#leaveOut(ask.file, error);
+    }
   }
 
-  async #follow(ask: StartAsk, reach: StartReach, reached: StartReached): Promise<void> {
-    if (reached.kind === "run") return await this.#run(ask, reach, reached.run);
+  async #follow(ask: StartAsk, reach: StartReach, reached: StartReached, ran: Set<StartRun>): Promise<void> {
+    if (reached.kind === "run") return await this.#run(ask, reach, reached.run, ran);
     const from = path.dirname(ask.file);
     if (reached.kind === "import") {
       const file = await this.#resolve(reached.from.specifier, from);
@@ -94,13 +111,17 @@ export class StartOpenings {
     }
   }
 
-  async #run(ask: StartAsk, reach: StartReach, { uses, opens }: StartRun): Promise<void> {
+  //? `ran`: a component that draws itself, through its children or another one, runs once.
+  async #run(ask: StartAsk, reach: StartReach, run: StartRun, ran: Set<StartRun>): Promise<void> {
+    if (ran.has(run)) return;
+    ran.add(run);
+    const { uses, opens } = run;
     for (const { specifier, names } of opens) {
       const file = await this.#resolve(specifier, path.dirname(ask.file));
       if (!file) continue;
       ask.opened?.push(file);
       ask.next?.push(this.#ask(file, null, []), ...names.map((name) => this.#ask(file, name, [])));
     }
-    for (const use of uses) await this.#follow(ask, reach, reach.named(use));
+    for (const use of uses) await this.#follow(ask, reach, reach.named(use), ran);
   }
 }
