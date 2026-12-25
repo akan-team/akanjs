@@ -2,7 +2,7 @@ import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/ind
 import type { IncomingApi, IncomingEvents, IncomingItem } from "./index.ts";
 import { splitSharedText } from "./sharedText.ts";
 
-/** Where the page akanjs answers an installed web app's share with leaves it: a JSON list of `StoredShare`. */
+/** @internal Where the page akanjs answers an installed web app's share with leaves it: a JSON list of `StoredShare`. */
 export const INCOMING_STORAGE_KEY = "akan:incoming";
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 

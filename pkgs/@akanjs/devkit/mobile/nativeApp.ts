@@ -20,6 +20,7 @@ import { NativeConfig } from "./nativeConfig";
 import { NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
+import { NativeStartPath } from "./nativeStartPath";
 import { NativeWebDir } from "./nativeWebDir";
 import { ServerBundleSecrets } from "./serverBundleSecrets";
 import { type DesktopUpdatePack, type NativeUpdatePack, UpdatePackFolder } from "./updatePackFolder";
@@ -746,24 +747,8 @@ export class NativeApp {
     return { keystore, storePassword, alias, ...(keyPassword ? { keyPassword } : {}) };
   }
 
-  /** The first page of a dev build, the target's home as a release bundle opens it; the dev server answers the CSR
-   * shell only for `?csr=true`, under a locale, and `akanMobileLang=device` has the page swap `lang` for the device's. */
   startPath(lang: string, platform: NativePlatform) {
-    const basePath = this.target.config.basePath?.replace(/^\/+|\/+$/g, "");
-    const indexPath = this.indexPath(platform);
-    const [indexHref = "", hash = ""] = (indexPath ?? "").split("#");
-    const [indexPathname = "", query = ""] = indexHref.split("?");
-    const params = new URLSearchParams(query);
-    params.set("csr", "true");
-    params.set("akanMobileTarget", this.target.name);
-    params.set("akanMobileLang", "device");
-    if (basePath) params.set("akanMobileBasePath", basePath);
-    if (indexPath) params.set("akanMobileIndexPath", indexPath);
-    if (this.target.config.incoming) params.set("akanMobileIncomingPage", this.target.config.incoming.page);
-    const home = [lang, basePath, indexPathname]
-      .flatMap((part) => (part ?? "").split("/"))
-      .filter((segment) => segment.length > 0);
-    return `/${home.join("/")}?${params}${hash ? `#${hash}` : ""}`;
+    return NativeStartPath.of(this.target, lang, this.indexPath(platform));
   }
 
   //* `installer` is what a person downloads: a setup program on Windows, a disk image on macOS, and on Linux an
