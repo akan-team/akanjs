@@ -19,7 +19,7 @@
 
 `usePurchase` sells in the app, and your server decides whether a purchase counts: `StorePurchaseApi.verify` answers what the store signed, and a unique index gives it out once.
 
-The example sells coins on iOS. It assumes a `wallet` module whose service has `addCoins(userId, count)`.
+The example sells coins on iOS. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.
 
 ### What The Store Signed
 
@@ -40,11 +40,13 @@ Field
 
 - key: The store's own id of this sale. Keep it once, and nothing is given out twice.
 
+- originalKey: The `key` of a subscription's first sale. Every renewal repeats it, so it tells whose a renewal is.
+
 - productId, quantity: What was sold, and how many.
 
 - accountId: The `accountId` the app gave `usePurchase`, or `null` when it gave none.
 
-- state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` after a refund.
+- state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.
 
 - purchasedAt, expiresAt: When it was bought, and when a subscription ends. `expiresAt` is `null` for the rest.
 
@@ -54,9 +56,13 @@ Nothing is asked of Apple.
 
 The receipt carries Apple's signature and its certificates, and the check runs on your server. There is no key to keep.
 
-Sandbox purchases pass.
+Testers get real goods for nothing.
 
-Apple's reviewers and TestFlight buy without paying, against your real server. Give them what they bought, and leave these rows out of your revenue.
+Whoever has your TestFlight build buys free of charge on your real server, as often as they like. Their sale has `environment: "sandbox"`: leave it out of your revenue, and cap what it gives if the link is public. Do not refuse them all, because Apple's reviewers buy the same way.
+
+A later refund is not told yet.
+
+The app does not pass it on, so your server never hears of it and what was given stays. Look for refunds in App Store Connect, or take Apple's server notifications yourself.
 
 Xcode's own store is refused.
 
@@ -78,8 +84,8 @@ import { via } from "akanjs/constant";
 
 export class PurchaseInput extends via((field) => ({
   user: field(ID, { ref: "user" }),
-  store: field(String),
-  key: field(String), // the store's own id of the sale
+  store: field(String, { maxlength: 20 }),
+  key: field(String, { maxlength: 800 }), // the store's own id of the sale
   productId: field(String),
   quantity: field(Int),
   environment: field(String), // "sandbox" when nobody paid
@@ -112,8 +118,8 @@ export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase,
   static override _onSchema(schema: SchemaOf<PurchaseModel, Purchase>) {
     schema.index({ store: 1, key: 1 }, { unique: true });
   }
-  async isOwnedBy(userId: string, { store, key }: { store: string; key: string }) {
-    return !!(await this.Purchase.findOne({ user: userId, store, key }));
+  async ownerOf({ store, key }: { store: string; key: string }) {
+    return (await this.Purchase.findOne({ store, key }))?.user ?? null;
   }
 }
 ```
@@ -151,9 +157,10 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
       });
       return true;
     } catch (error) {
-      if (!AkanError.is(error, "duplicateKey")) throw error;
-      if (await this.purchaseModel.isOwnedBy(userId, sale)) return true;
-      throw new Err("purchase.error.otherAccount");
+      const owner = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.ownerOf(sale) : null;
+      if (!owner) throw error;
+      if (owner !== userId) throw new Err("purchase.error.otherAccount");
+      return true;
     }
   }
 }
@@ -171,7 +178,7 @@ A sale without an account is accepted once.
 
 A code redeemed in the App Store has `accountId: null`. It goes to whoever sends it first.
 
-A refunded or expired sale gives nothing.
+An expired sale gives nothing.
 
 It answers `false` and does not throw, so the app can close the sale and is not asked again at every launch.
 

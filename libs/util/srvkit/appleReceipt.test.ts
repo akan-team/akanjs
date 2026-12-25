@@ -24,6 +24,8 @@ describe("AppleReceipt", () => {
     await expect(AppleReceipt.read(await other.sign())).rejects.toThrow("another root");
     const borrowed = await other.sign({}, { chain: [other.leaf, other.authority, store.root] });
     await expect(AppleReceipt.read(borrowed)).rejects.toThrow("did not issue one another");
+    const chain = [other.leaf, store.authority, store.root];
+    await expect(AppleReceipt.read(await other.sign({}, { chain }))).rejects.toThrow("did not issue one another");
   });
 
   test("refuses a changed purchase and a certificate that did not sign it", async () => {

@@ -1630,6 +1630,8 @@ More in akanjs/common
 
 - splitVersion, mergeVersion: Splits "1.2.3" into major, minor and patch, and joins them back. — Example: `splitVersion("1.2.3"); // { major: "1", minor: "2", patch: "3" }`
 
+- StoreAccountId.toUuid, StoreAccountId.fromUuid: Puts an id into the UUID the App Store keeps with a purchase, and reads it back on your server.
+
 - objectify, plainFieldsOf: Copy data fields without methods, and only `plainFieldsOf` keeps a model's `Date` fields.
 
 - deepObjectify: Makes a deep plain copy, JSON-ready when you pass `serializable` or `convertDate`.
@@ -1648,9 +1650,7 @@ More in akanjs/common
 
 The same import also carries route-convention helpers and wire contracts that the framework uses itself. App code rarely needs them.
 
-Logger
-
-[Cut here. 96 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
+[Cut here. 97 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
 
 ## akanjs/constant
 
@@ -6752,7 +6752,7 @@ In-App Purchase
 
 `usePurchase` sells in the app, and your server decides whether a purchase counts: `StorePurchaseApi.verify` answers what the store signed, and a unique index gives it out once.
 
-The example sells coins on iOS. It assumes a `wallet` module whose service has `addCoins(userId, count)`.
+The example sells coins on iOS. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.
 
 What The Store Signed
 
@@ -6764,15 +6764,15 @@ Field
 
 - key: The store's own id of this sale. Keep it once, and nothing is given out twice.
 
+- originalKey: The `key` of a subscription's first sale. Every renewal repeats it, so it tells whose a renewal is.
+
 - productId, quantity: What was sold, and how many.
 
 - accountId: The `accountId` the app gave `usePurchase`, or `null` when it gave none.
 
-- state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` after a refund.
+- state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.
 
-- purchasedAt, expiresAt: When it was bought, and when a subscription ends. `expiresAt` is `null` for the rest.
-
-[Cut here. 34 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
+[Cut here. 37 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
 
 ## Push Notifications
 

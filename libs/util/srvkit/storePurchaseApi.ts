@@ -14,10 +14,13 @@ export interface StoreSale {
   store: "apple";
   /** The store's own id of this purchase: under a unique index it is given out once. */
   key: string;
+  /** The `key` of a subscription's first sale, which all its renewals repeat; its own `key` for any other sale. */
+  originalKey: string;
   productId: string;
   quantity: number;
   /** What `usePurchase` got as `accountId`; `null` when the purchase was made without one. */
   accountId: string | null;
+  /** `revoked` is what was paid back: a refund, or a subscription left early for a dearer one. */
   state: "purchased" | "expired" | "revoked";
   purchasedAt: Dayjs;
   expiresAt: Dayjs | null;
@@ -34,14 +37,16 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
     const { bundleId } = this.#requireApple();
     const transaction = await AppleReceipt.read(receipt).catch((error: unknown) => this.#refuse(String(error)));
     if (transaction.bundleId !== bundleId) return this.#refuse(`it was bought in ${transaction.bundleId}`);
-    const { transactionId, productId, quantity = 1, purchaseDate, expiresDate, revocationDate } = transaction;
+    const { transactionId, productId, quantity = 1, purchaseDate, expiresDate } = transaction;
+    const isPaidBack = !!transaction.revocationDate || !!transaction.isUpgraded;
     return {
       store: "apple",
       key: transactionId,
+      originalKey: transaction.originalTransactionId ?? transactionId,
       productId,
       quantity,
       accountId: transaction.appAccountToken ? StoreAccountId.fromUuid(transaction.appAccountToken) : null,
-      state: revocationDate ? "revoked" : expiresDate && expiresDate <= Date.now() ? "expired" : "purchased",
+      state: isPaidBack ? "revoked" : expiresDate && expiresDate <= Date.now() ? "expired" : "purchased",
       purchasedAt: dayjs(purchaseDate),
       expiresAt: expiresDate ? dayjs(expiresDate) : null,
       environment: transaction.environment === "Production" ? "production" : "sandbox",

@@ -27,12 +27,19 @@ describe("StorePurchaseApi", () => {
     expect((await verify({})).accountId).toBeNull();
   });
 
+  test("a renewal names the first sale of its subscription, and any other sale itself", async () => {
+    const renewal = await verify({ transactionId: "2000000007", expiresDate: Date.now() + 60_000 });
+    expect(renewal).toMatchObject({ key: "2000000007", originalKey: "2000000001" });
+    expect(await verify({ originalTransactionId: undefined })).toMatchObject({ originalKey: "2000000001" });
+  });
+
   test("tells a refund, a subscription that ran out and a purchase nobody paid for", async () => {
     const expiresDate = Date.now() + 60_000;
     expect(await verify({ expiresDate })).toMatchObject({ state: "purchased" });
     expect((await verify({ expiresDate })).expiresAt?.valueOf()).toBe(expiresDate);
     expect(await verify({ expiresDate: Date.now() - 60_000 })).toMatchObject({ state: "expired" });
     expect(await verify({ expiresDate, revocationDate: Date.now() })).toMatchObject({ state: "revoked" });
+    expect(await verify({ expiresDate, isUpgraded: true })).toMatchObject({ state: "revoked" });
     expect(await verify({ environment: "Sandbox" })).toMatchObject({ state: "purchased", environment: "sandbox" });
   });
 

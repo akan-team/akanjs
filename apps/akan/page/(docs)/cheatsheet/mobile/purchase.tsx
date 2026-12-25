@@ -50,6 +50,13 @@ export default page()
         }),
       },
       {
+        name: "originalKey",
+        desc: l.trans({
+          en: "The `key` of a subscription's first sale. Every renewal repeats it, so it tells whose a renewal is.",
+          ko: "구독을 처음 산 판매의 `key`입니다. 갱신마다 같은 값이라 누구의 갱신인지 알 수 있습니다.",
+        }),
+      },
+      {
         name: "productId, quantity",
         desc: l.trans({ en: "What was sold, and how many.", ko: "팔린 상품과 개수입니다." }),
       },
@@ -63,8 +70,8 @@ export default page()
       {
         name: "state",
         desc: l.trans({
-          en: '`"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` after a refund.',
-          ko: '`"purchased"`, 기간이 끝난 구독은 `"expired"`, 환불된 구매는 `"revoked"`입니다.',
+          en: '`"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.',
+          ko: '`"purchased"`, 기간이 끝난 구독은 `"expired"`, 돈이 되돌아간 구매는 `"revoked"`입니다.',
         }),
       },
       {
@@ -92,10 +99,20 @@ export default page()
         }),
       },
       {
-        lead: l.trans({ en: "Sandbox purchases pass.", ko: "샌드박스 구매도 통과합니다." }),
+        lead: l.trans({
+          en: "Testers get real goods for nothing.",
+          ko: "테스터는 돈을 내지 않고 실제 상품을 받습니다.",
+        }),
         body: l.trans({
-          en: "Apple's reviewers and TestFlight buy without paying, against your real server. Give them what they bought, and leave these rows out of your revenue.",
-          ko: "Apple 심사자와 TestFlight 사용자는 돈을 내지 않고 실제 서버에서 구매합니다. 상품은 지급하고, 매출에서는 빼세요.",
+          en: 'Whoever has your TestFlight build buys free of charge on your real server, as often as they like. Their sale has `environment: "sandbox"`: leave it out of your revenue, and cap what it gives if the link is public. Do not refuse them all, because Apple\'s reviewers buy the same way.',
+          ko: 'TestFlight 빌드를 받은 사람은 실제 서버에서 돈을 내지 않고 몇 번이든 살 수 있습니다. 이런 판매는 `environment`가 `"sandbox"`입니다. 매출에서 빼고, 공개 링크라면 지급량을 제한하세요. Apple 심사자도 이렇게 사므로 모두 거절하면 안 됩니다.',
+        }),
+      },
+      {
+        lead: l.trans({ en: "A later refund is not told yet.", ko: "나중에 환불되어도 아직 알 수 없습니다." }),
+        body: l.trans({
+          en: "The app does not pass it on, so your server never hears of it and what was given stays. Look for refunds in App Store Connect, or take Apple's server notifications yourself.",
+          ko: "앱이 환불을 전하지 않으므로 서버는 알지 못하고, 지급한 것은 그대로 남습니다. App Store Connect에서 환불을 확인하거나 Apple의 서버 알림을 직접 받으세요.",
         }),
       },
       {
@@ -140,10 +157,7 @@ export default page()
         }),
       },
       {
-        lead: l.trans({
-          en: "A refunded or expired sale gives nothing.",
-          ko: "환불되거나 끝난 구매는 지급하지 않습니다.",
-        }),
+        lead: l.trans({ en: "An expired sale gives nothing.", ko: "기간이 끝난 구매는 지급하지 않습니다." }),
         body: l.trans({
           en: "It answers `false` and does not throw, so the app can close the sale and is not asked again at every launch.",
           ko: "에러 없이 `false`로 답합니다. 그래야 앱이 거래를 닫고, 실행할 때마다 다시 묻지 않습니다.",
@@ -198,8 +212,8 @@ export default page()
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "The example sells coins on iOS. It assumes a `wallet` module whose service has `addCoins(userId, count)`.",
-                  ko: "예제는 iOS에서 코인을 팝니다. service에 `addCoins(userId, count)`가 있는 `wallet` 모듈이 있다고 가정합니다.",
+                  en: "The example sells coins on iOS. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.",
+                  ko: "예제는 iOS에서 코인을 팝니다. service에 `addCoins(userId, count)`가 있고, `inc`로 한 번에 더하는 `wallet` 모듈이 있다고 가정합니다.",
                 })}
               </Docs.CodeText>
             </div>
@@ -262,8 +276,8 @@ import { via } from "akanjs/constant";
 
 export class PurchaseInput extends via((field) => ({
   user: field(ID, { ref: "user" }),
-  store: field(String),
-  key: field(String), // the store's own id of the sale
+  store: field(String, { maxlength: 20 }),
+  key: field(String, { maxlength: 800 }), // the store's own id of the sale
   productId: field(String),
   quantity: field(Int),
   environment: field(String), // "sandbox" when nobody paid
@@ -295,8 +309,8 @@ export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase,
   static override _onSchema(schema: SchemaOf<PurchaseModel, Purchase>) {
     schema.index({ store: 1, key: 1 }, { unique: true });
   }
-  async isOwnedBy(userId: string, { store, key }: { store: string; key: string }) {
-    return !!(await this.Purchase.findOne({ user: userId, store, key }));
+  async ownerOf({ store, key }: { store: string; key: string }) {
+    return (await this.Purchase.findOne({ store, key }))?.user ?? null;
   }
 }`}
           />
@@ -341,9 +355,10 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
       });
       return true;
     } catch (error) {
-      if (!AkanError.is(error, "duplicateKey")) throw error;
-      if (await this.purchaseModel.isOwnedBy(userId, sale)) return true;
-      throw new Err("purchase.error.otherAccount");
+      const owner = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.ownerOf(sale) : null;
+      if (!owner) throw error;
+      if (owner !== userId) throw new Err("purchase.error.otherAccount");
+      return true;
     }
   }
 }`}

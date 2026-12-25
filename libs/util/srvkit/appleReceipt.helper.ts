@@ -3,6 +3,7 @@ import { compactVerify, decodeProtectedHeader } from "jose";
 
 export interface AppleTransaction {
   transactionId: string;
+  originalTransactionId?: string;
   bundleId: string;
   productId: string;
   purchaseDate: number;
@@ -11,6 +12,7 @@ export interface AppleTransaction {
   quantity?: number;
   expiresDate?: number;
   revocationDate?: number;
+  isUpgraded?: boolean;
   appAccountToken?: string;
 }
 
