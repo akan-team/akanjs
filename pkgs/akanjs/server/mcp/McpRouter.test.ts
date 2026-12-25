@@ -501,12 +501,17 @@ describe("McpRouter search", () => {
     for (const tool of listed) expect(tool.annotations).toEqual({ readOnlyHint: true, openWorldHint: false });
   });
 
-  test("gives a modern client no cache hint on a listing that grows, and the usual one otherwise", async () => {
+  test("speaks the revision whose listing may not grow only when told to, and then declares no list changes", async () => {
     const list = rpc("tools/list", { _meta: meta });
     const headers = mirrored("tools/list");
     expect((await post(list, { headers })).json.result.ttlMs).toBe(300_000);
-    const searched = (await post(list, { headers }, routes({ search })["/mcp"])).json.result;
-    expect(searched.ttlMs).toBeUndefined();
+    expect((await post(list, { headers }, routes({ search })["/mcp"])).json.error?.code).toBe(-32022);
+    const told = routes({ search, modern: true })["/mcp"];
+    const discover = rpc("server/discover", { _meta: meta });
+    const { capabilities } = (await post(discover, { headers: mirrored("server/discover") }, told)).json.result;
+    expect(capabilities.tools).toEqual({});
+    const searched = (await post(list, { headers }, told)).json.result;
+    expect(searched.ttlMs).toBe(300_000);
     expect(searched.tools.map((tool: { name: string }) => tool.name)).toEqual(["findTools", "readTool"]);
   });
 
