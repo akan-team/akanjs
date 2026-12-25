@@ -2,11 +2,11 @@
 import { cn, type DataAction, type DataColumn } from "akanjs/client";
 import type { FilterInstance } from "akanjs/document";
 import type { FetchInitForm, SliceMeta } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import { type ReactNode, useEffect } from "react";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { Model } from "../Model";
+import { useModelState } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 import DataItem from "./Item";
 import DataPagination from "./Pagination";
@@ -57,11 +57,10 @@ export default function CardList<
   renderView,
   renderTitle,
 }: CardListProps<T, Input, Full, Light, Filter>) {
-  const storeUse = st.use as { [key: string]: () => unknown };
   const { refName, sliceName } = slice;
   const { namesOfSlice } = sliceNamesOf(refName, sliceName);
   const { initModel, modelList, modelListLoading, isRefreshing } = useSliceList<Light>(slice);
-  const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
+  const limitOfModel = useModelState(namesOfSlice, "limitOfModel");
   const RenderItem: any = renderItem;
   useEffect(() => {
     if (init) void initModel(init);

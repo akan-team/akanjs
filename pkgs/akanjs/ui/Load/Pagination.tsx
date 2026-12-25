@@ -2,10 +2,10 @@
 import { cn, router } from "akanjs/client";
 import { lowerlize } from "akanjs/common";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import { usePageTool } from "akanjs/webkit";
 
 import { Empty } from "../Empty";
+import { namedStore } from "../namedStore";
 import { Pagination as Pagn } from "../Pagination";
 import { sliceNamesOf } from "../sliceNamesOf";
 import Stream from "./Stream";
@@ -26,7 +26,6 @@ interface RenderProps<RefName extends string, Light> {
   scrollToTop?: boolean;
 }
 function Render<RefName extends string, Light>({ className, init, scrollToTop }: RenderProps<RefName, Light>) {
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const { namesOfSlice: names } = sliceNamesOf(lowerlize(init.refName), init.sliceName);
   const { model, page, limit, total, lastPage, paged } = useSlicePaging(init);
   const selectPage = usePageTool({
@@ -36,7 +35,7 @@ function Render<RefName extends string, Light>({ className, init, scrollToTop }:
     lastPage,
     total,
     onSelect: (page) => {
-      void storeDo[names.setPageOfModel](page);
+      void namedStore.do[names.setPageOfModel](page);
       if (!scrollToTop) return;
       router.postPathChange({ page });
       window.scrollTo({ top: 0, behavior: "instant" });

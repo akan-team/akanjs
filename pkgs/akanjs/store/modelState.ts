@@ -1,10 +1,10 @@
 import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { BaseState, DraftState, SliceStateValues } from "./state";
 
-type ModelStateValues = Omit<BaseState<"model", BaseObject, BaseObject>, "modelFormDraft"> & {
+export type ModelStateValues = Omit<BaseState<"model", BaseObject, BaseObject>, "modelFormDraft"> & {
   modelDraft: DraftState | null;
 } & SliceStateValues<BaseObject, BaseObject, BaseInsight, unknown[], string>;
-type ModelStateRole = keyof ModelStateValues;
+export type ModelStateRole = keyof ModelStateValues;
 
 /** One slot of a store's state, by the role its generated name stands for; the name alone gives it no type. */
 export const modelStateAt = <Role extends ModelStateRole>(

@@ -1,9 +1,9 @@
 "use client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import type { ReactNode } from "react";
 import { Model } from "../Model";
+import { namedStore } from "../namedStore";
 
 interface SliceEditModalProps {
   slice: SliceMeta;
@@ -13,11 +13,8 @@ interface SliceEditModalProps {
 }
 
 export default function SliceEditModal({ slice, renderTitle, renderTemplate, newForm }: SliceEditModalProps) {
-  const storeSel = st.sel as <Ret>(selector: (state: unknown) => Ret) => Ret;
   const names = modelNames(slice.refName);
-  const formId = storeSel(
-    (state) => (state as { [key: string]: { id: string | null } | undefined })[names.modelForm]?.id ?? null,
-  );
+  const formId = namedStore.sel((state) => (state[names.modelForm] as { id: string | null } | undefined)?.id ?? null);
   if (!formId && !newForm) return null;
   const Template = renderTemplate;
   return (

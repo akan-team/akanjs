@@ -3,8 +3,8 @@ import { DataList } from "akanjs/base";
 import { lowerlize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { modelStateNow, namedStore, useModelState } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { LightRefCache } from "./lightRefCache";
 import { useRelationWindow } from "./useRelationWindow";
@@ -47,11 +47,8 @@ export const useRelationOptions = <Light extends { id: string }>({
 }: RelationOptionsSource<Light>) => {
   const { refName, sliceName, argLength } = slice;
   const { namesOfSlice: names } = sliceNamesOf(lowerlize(refName), sliceName);
-  const storeUse = st.use as { [key: string]: () => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  const storeGet = st.get as unknown as <V>() => { [key: string]: V };
-  const storeList = storeUse[names.modelList]() as DataList<Light>;
-  const storeListLoading = storeUse[names.modelListLoading]() as boolean;
+  const storeList = namedStore.use[names.modelList]() as DataList<Light>;
+  const storeListLoading = useModelState(names, "modelListLoading");
   const ownWindow = useRelationWindow<Light>(slice);
   const isWindowed = limit !== undefined || sort !== undefined;
   const sliceList = isWindowed ? ownWindow.list : storeList;
@@ -87,15 +84,14 @@ export const useRelationOptions = <Light extends { id: string }>({
   const options = useMemo(() => models.map((model) => ({ label: optionLabel(model), value: model.id })), [models]);
   // `refreshModel`'s reading of the same props, so `initArgs`, `limit` and `sort` mean one thing on either path.
   const windowQuery = () => {
-    const state = storeGet<unknown>();
     const args = initArgs ?? [];
     return {
       queryArgs: [
         ...args.slice(0, argLength),
-        ...(state[names.queryArgsOfModel] as unknown[]).slice(args.length, argLength),
+        ...modelStateNow(names, "queryArgsOfModel").slice(args.length, argLength),
       ],
-      limit: limit ?? (state[names.limitOfModel] as number),
-      sort: sort ?? (state[names.sortOfModel] as string),
+      limit: limit ?? modelStateNow(names, "limitOfModel"),
+      sort: sort ?? modelStateNow(names, "sortOfModel"),
     };
   };
 
@@ -108,11 +104,11 @@ export const useRelationOptions = <Light extends { id: string }>({
     load: () =>
       isWindowed
         ? ownWindow.load(windowQuery())
-        : storeDo[names.refreshModel]({ invalidate: false, queryArgs: initArgs }),
+        : namedStore.do[names.refreshModel]({ invalidate: false, queryArgs: initArgs }),
     // Live rather than the rendered list, because the agent's list tool loads and reads within one call.
     read: () =>
       merge(
-        isWindowed ? ownWindow.read() : storeGet<DataList<Light>>()[names.modelList],
+        isWindowed ? ownWindow.read() : (namedStore.get()[names.modelList] as DataList<Light>),
         [...held, ...ids.map((id) => LightRefCache.get<Light>(refName, id))],
         sortOption,
       ),
