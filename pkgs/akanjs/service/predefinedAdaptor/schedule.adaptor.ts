@@ -74,6 +74,8 @@ export class Scheduler
   static readonly #topic = "akan:schedule";
   static readonly #minuteMs = 60_000;
   static readonly #runningLeaseMs = 30_000;
+  //? A process that stands still renews nothing, so a lease of 100 ms let a second instance run the job after 70 ms.
+  static readonly #shortestLeaseMs = 5_000;
   static readonly #retryMs = 1_000;
   readonly #owner = `${hostname()}-${process.pid}-${Bun.randomUUIDv7()}`;
   readonly lockMap = new Map<string, boolean>();
@@ -297,11 +299,13 @@ export class Scheduler
   }
   async #holding(
     lease: string,
-    ttlMs: number,
+    periodMs: number,
     { release, renew = true, until }: { release: boolean; renew?: boolean; until: number },
     run: () => Promise<void>,
   ) {
+    const ttlMs = renew ? Math.max(periodMs, Scheduler.#shortestLeaseMs) : periodMs;
     if (!(await this.#acquire(lease, () => ttlMs, { until, owner: this.#owner }))) return false;
+    const heldAt = Date.now();
     const stopRenewing = renew ? this.#renewing(lease, ttlMs) : null;
     try {
       await ServerHold.during(`schedule:${lease}`, run);
@@ -309,7 +313,13 @@ export class Scheduler
     } finally {
       stopRenewing?.();
       if (release) await this.#release(lease);
+      else if (ttlMs > periodMs) await this.#keep(lease, periodMs - ((Date.now() - heldAt) % periodMs));
     }
+  }
+  #warnLost(lease: string) {
+    this.logger.warn(
+      `Schedule ${lease} runs on another instance too: this one renewed its lease too late, after it stood still or could not reach the cache`,
+    );
   }
   //* A run that falls into an outage of the cache waits for its end, or a daily job would miss a day over a minute. The
   //* owner may ask again for what it already holds, as a lease granted by an answer that was lost.
@@ -334,11 +344,22 @@ export class Scheduler
       .releaseLease(Scheduler.#topic, lease, this.#owner)
       .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not released: ${String(e)}`));
   }
+  //? A quick interval's lease outlasts its period while the job runs, and ends with the period once it is done.
+  async #keep(lease: string, ttlMs: number) {
+    await this.cache
+      .acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs)
+      .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not shortened: ${String(e)}`));
+  }
   #renewing(lease: string, ttlMs: number) {
-    const timer = LongTimer.every(Math.max(ttlMs / 3, 10), () => {
+    let isLost = false;
+    const timer = LongTimer.every(ttlMs / 3, () => {
       //? Not `renewLease`: one that lapsed while the cache was away is free, and the run it stands for still goes on.
       void this.cache
         .acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs)
+        .then((isHeld) => {
+          if (!isHeld && !isLost) this.#warnLost(lease);
+          isLost = !isHeld;
+        })
         .catch((e: unknown) => this.logger.warn(`Schedule lease ${lease} was not renewed: ${String(e)}`));
     });
     return () => clearInterval(timer);

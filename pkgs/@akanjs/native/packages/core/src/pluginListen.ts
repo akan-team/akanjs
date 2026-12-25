@@ -18,10 +18,14 @@ export function createPluginListen<Api, Events>(
 
   const nativeSubscribe = (event: string, method: typeof LISTEN | typeof UNLISTEN) => {
     // Chain per event so $listen / $unlisten reach the host in order even over fetch.
-    const previous = nativeChain.get(event) ?? Promise.resolve();
-    const next = previous
-      .then(() => callNative(method, { event }))
-      .catch((error) => console.warn(`[akan-native] ${id}.${method}(${event}) failed`, error));
+    // The first of a chain goes at once: a call made right after listen() may be what causes the event.
+    const send = () => callNative(method, { event });
+    const previous = nativeChain.get(event);
+    const next = (previous ? previous.then(send) : send())
+      .catch((error) => console.warn(`[akan-native] ${id}.${method}(${event}) failed`, error))
+      .then(() => {
+        if (nativeChain.get(event) === next) nativeChain.delete(event);
+      });
     nativeChain.set(event, next);
   };
 

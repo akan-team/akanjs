@@ -76,7 +76,8 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
       cwd: packageDir,
       env: { ...ConformanceEnv.isolatedProcessEnv(), ...env },
       stdout: "ignore",
-      stderr: "ignore",
+      //? The server logs to stdout; stderr is where Bun reports a crash of its own.
+      stderr: ipc ? "inherit" : "ignore",
       ...(ipc ? { ipc } : {}),
     });
     cleanups.push(async () => {
@@ -182,38 +183,40 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
     );
     await ready.promise;
     await until(async () => (await said()).includes("run 1"));
-    return { proc, said, job, socketPath };
+    const left = async () => {
+      await proc.exited;
+      return { said: await said(), job: job(), code: proc.exitCode, signal: proc.signalCode };
+    };
+    return { proc, left, job, socketPath };
   };
+  const leftByItself = { ...ended, code: 0, signal: null };
 
   test("told ahead of the stop, while it goes on answering", async () => {
-    const { proc, said, job, socketPath } = await replica("30000");
+    const { proc, left, job, socketPath } = await replica("30000");
     proc.send({ type: "leaving", killAt: Date.now() + 1_000 } satisfies AkanIpcMessage);
     await until(() => (job() as { status: string }).status === "pending", 3_000);
     const answered = await fetch("http://replica/api/crossItem/crossHostRoleOrNone", { unix: socketPath });
     expect(await answered.json()).toBe("none");
     proc.send({ type: "shutdown", killAt: Date.now() + 1_000 } satisfies AkanIpcMessage);
-    await proc.exited;
-    expect({ said: await said(), job: job() }).toEqual(ended);
+    expect(await left()).toEqual(leftByItself);
   }, 60_000);
 
   test("told all at once and twice, the second time with less time", async () => {
-    const { proc, said, job } = await replica("30000");
+    const { proc, left } = await replica("30000");
     const since = performance.now();
     for (const ms of [20_000, 1_000])
       for (const type of ["leaving", "shutdown"] as const)
         proc.send({ type, killAt: Date.now() + ms } satisfies AkanIpcMessage);
-    await proc.exited;
+    expect(await left()).toEqual(leftByItself);
     expect(performance.now() - since).toBeLessThan(2_000);
-    expect({ said: await said(), job: job() }).toEqual(ended);
   }, 60_000);
 
   test("by a parent that names no time, within its own timeout", async () => {
-    const { proc, said, job } = await replica("1600");
+    const { proc, left, job } = await replica("1600");
     proc.send({ type: "leaving" } satisfies AkanIpcMessage);
     await Bun.sleep(900);
     expect(job()).toEqual({ status: "running", attempts: 1 });
     proc.send({ type: "shutdown", signal: "SIGTERM" } satisfies AkanIpcMessage);
-    await proc.exited;
-    expect({ said: await said(), job: job() }).toEqual(ended);
+    expect(await left()).toEqual(leftByItself);
   }, 60_000);
 });
