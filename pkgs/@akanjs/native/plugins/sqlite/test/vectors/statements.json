@@ -6,7 +6,18 @@
       "steps": [
         {
           "query": "SELECT typeof(?) a, typeof(?) b, typeof(?) c, typeof(?) d, typeof(?) e, typeof(?) f, typeof(?) g, typeof(?) h, typeof(?) i, typeof(?) j",
-          "params": [1, 1.5, "x", null, true, 9007199254740992, -9007199254740991, { "base64": "AA==" }, { "base64": "" }, 1e20],
+          "params": [
+            1,
+            1.5,
+            "x",
+            null,
+            true,
+            9007199254740992,
+            -9007199254740991,
+            { "base64": "AA==" },
+            { "base64": "" },
+            1e20
+          ],
           "gives": {
             "columns": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"],
             "rows": [
@@ -31,13 +42,29 @@
       "name": "values come back as they went in",
       "steps": [
         { "execute": "CREATE TABLE v (id INTEGER PRIMARY KEY, x)", "gives": { "changes": 0 } },
-        { "execute": "INSERT INTO v (x) VALUES (?)", "params": ["한글 \u0000 ✓ 😀"], "gives": { "changes": 1, "lastInsertId": 1 } },
+        {
+          "execute": "INSERT INTO v (x) VALUES (?)",
+          "params": ["한글 \u0000 ✓ 😀"],
+          "gives": { "changes": 1, "lastInsertId": 1 }
+        },
         { "execute": "INSERT INTO v (x) VALUES (?)", "params": [""], "gives": { "changes": 1, "lastInsertId": 2 } },
         { "execute": "INSERT INTO v (x) VALUES (?)", "params": [null], "gives": { "changes": 1, "lastInsertId": 3 } },
-        { "execute": "INSERT INTO v (x) VALUES (?)", "params": [{ "base64": "" }], "gives": { "changes": 1, "lastInsertId": 4 } },
-        { "execute": "INSERT INTO v (x) VALUES (?)", "params": [{ "base64": "AAH/gA==" }], "gives": { "changes": 1, "lastInsertId": 5 } },
+        {
+          "execute": "INSERT INTO v (x) VALUES (?)",
+          "params": [{ "base64": "" }],
+          "gives": { "changes": 1, "lastInsertId": 4 }
+        },
+        {
+          "execute": "INSERT INTO v (x) VALUES (?)",
+          "params": [{ "base64": "AAH/gA==" }],
+          "gives": { "changes": 1, "lastInsertId": 5 }
+        },
         { "execute": "INSERT INTO v (x) VALUES (?)", "params": [-0.5], "gives": { "changes": 1, "lastInsertId": 6 } },
-        { "execute": "INSERT INTO v (x) VALUES (?)", "params": [9007199254740991], "gives": { "changes": 1, "lastInsertId": 7 } },
+        {
+          "execute": "INSERT INTO v (x) VALUES (?)",
+          "params": [9007199254740991],
+          "gives": { "changes": 1, "lastInsertId": 7 }
+        },
         { "execute": "INSERT INTO v (x) VALUES (?)", "params": [false], "gives": { "changes": 1, "lastInsertId": 8 } },
         {
           "query": "SELECT x, typeof(x) AS kind FROM v ORDER BY id",
@@ -65,12 +92,22 @@
           "gives": {
             "columns": ["most", "least", "five", "inf", "minus"],
             "rows": [
-              { "most": 9223372036854775807, "least": -9223372036854775807, "five": 5000000000, "inf": null, "minus": null }
+              {
+                "most": 9223372036854775807,
+                "least": -9223372036854775807,
+                "five": 5000000000,
+                "inf": null,
+                "minus": null
+              }
             ]
           }
         },
         { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY)", "gives": { "changes": 0 } },
-        { "execute": "INSERT INTO t VALUES (?)", "params": [5000000000], "gives": { "changes": 1, "lastInsertId": 5000000000 } }
+        {
+          "execute": "INSERT INTO t VALUES (?)",
+          "params": [5000000000],
+          "gives": { "changes": 1, "lastInsertId": 5000000000 }
+        }
       ]
     },
     {
@@ -112,7 +149,12 @@
         { "query": "SELECT ?, ?", "params": [1], "fails": "INVALID_ARGS", "says": "sql expects 2 values, got 1" },
         { "query": "SELECT 1", "params": [1], "fails": "INVALID_ARGS", "says": "sql expects 0 values, got 1" },
         { "execute": "SELECT ?5", "params": [], "fails": "INVALID_ARGS", "says": "sql expects 5 values, got 0" },
-        { "execute": "PRAGMA user_version", "params": [1], "fails": "INVALID_ARGS", "says": "sql expects 0 values, got 1" },
+        {
+          "execute": "PRAGMA user_version",
+          "params": [1],
+          "fails": "INVALID_ARGS",
+          "says": "sql expects 0 values, got 1"
+        },
         { "execute": "BEGIN", "params": [1], "fails": "INVALID_ARGS", "says": "sql expects 0 values, got 1" },
         {
           "query": "SELECT ?",
@@ -126,9 +168,16 @@
       "name": "one statement a call",
       "steps": [
         { "execute": "CREATE TABLE t (a)", "gives": { "changes": 0 } },
-        { "execute": "INSERT INTO t VALUES (1); DROP TABLE t", "fails": "INVALID_ARGS", "says": "sql must be one statement" },
+        {
+          "execute": "INSERT INTO t VALUES (1); DROP TABLE t",
+          "fails": "INVALID_ARGS",
+          "says": "sql must be one statement"
+        },
         { "query": " -- nothing\n", "fails": "INVALID_ARGS", "says": "sql holds no statement" },
-        { "query": "/* first */ SELECT count(*) AS n FROM t; -- last", "gives": { "columns": ["n"], "rows": [{ "n": 0 }] } },
+        {
+          "query": "/* first */ SELECT count(*) AS n FROM t; -- last",
+          "gives": { "columns": ["n"], "rows": [{ "n": 0 }] }
+        },
         { "execute": "ATTACH 'other.db' AS other", "fails": "NOT_ALLOWED", "says": "ATTACH" },
         { "execute": "VACUUM INTO 'copy.db'", "fails": "NOT_ALLOWED", "says": "VACUUM INTO" }
       ]
@@ -148,7 +197,11 @@
         },
         { "execute": "INSERT INTO p VALUES (7)", "gives": { "changes": 3, "lastInsertId": 7 } },
         { "execute": "INSERT INTO c (p) VALUES (7), (7)", "gives": { "changes": 2, "lastInsertId": 2 } },
-        { "execute": "UPDATE c SET id = id + 10 WHERE id > ?", "params": [0], "gives": { "changes": 2, "lastInsertId": 2 } },
+        {
+          "execute": "UPDATE c SET id = id + 10 WHERE id > ?",
+          "params": [0],
+          "gives": { "changes": 2, "lastInsertId": 2 }
+        },
         { "execute": "DELETE FROM p", "gives": { "changes": 3, "lastInsertId": 2 } },
         { "execute": "SELECT * FROM log", "gives": { "changes": 0, "lastInsertId": 2 } },
         { "query": "SELECT count(*) AS n FROM c", "gives": { "columns": ["n"], "rows": [{ "n": 0 }] } }
@@ -187,11 +240,23 @@
         { "execute": "SELEC 1", "fails": "INVALID_ARGS", "says": "near \"SELEC\": syntax error" },
         { "query": "SELECT * FROM missing", "fails": "INVALID_ARGS", "says": "no such table: missing" },
         { "query": "SELECT missing FROM t", "fails": "INVALID_ARGS", "says": "no such column: missing" },
-        { "execute": "INSERT INTO t (v) VALUES ('a')", "fails": "INVALID_ARGS", "says": "UNIQUE constraint failed: t.v" },
+        {
+          "execute": "INSERT INTO t (v) VALUES ('a')",
+          "fails": "INVALID_ARGS",
+          "says": "UNIQUE constraint failed: t.v"
+        },
         { "query": "INSERT INTO t (v) VALUES ('a')", "fails": "INVALID_ARGS", "says": "UNIQUE constraint failed: t.v" },
-        { "execute": "INSERT INTO t (v, p) VALUES ('b', 99)", "fails": "INVALID_ARGS", "says": "FOREIGN KEY constraint failed" },
+        {
+          "execute": "INSERT INTO t (v, p) VALUES ('b', 99)",
+          "fails": "INVALID_ARGS",
+          "says": "FOREIGN KEY constraint failed"
+        },
         { "execute": "INSERT INTO t (id) VALUES ('text')", "fails": "INVALID_ARGS", "says": "datatype mismatch" },
-        { "execute": "INSERT INTO t (v) VALUES ('c'), ('d'), ('a')", "fails": "INVALID_ARGS", "says": "UNIQUE constraint failed: t.v" },
+        {
+          "execute": "INSERT INTO t (v) VALUES ('c'), ('d'), ('a')",
+          "fails": "INVALID_ARGS",
+          "says": "UNIQUE constraint failed: t.v"
+        },
         { "query": "SELECT abs(-9223372036854775807 - 1) AS n", "fails": "INVALID_ARGS", "says": "integer overflow" },
         { "query": "SELECT v FROM t", "gives": { "columns": ["v"], "rows": [{ "v": "a" }] } }
       ]
@@ -249,7 +314,13 @@
         { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)", "gives": { "changes": 0 } },
         {
           "query": "INSERT INTO t (v) VALUES ('a'), ('b') RETURNING id, v",
-          "gives": { "columns": ["id", "v"], "rows": [{ "id": 1, "v": "a" }, { "id": 2, "v": "b" }] }
+          "gives": {
+            "columns": ["id", "v"],
+            "rows": [
+              { "id": 1, "v": "a" },
+              { "id": 2, "v": "b" }
+            ]
+          }
         },
         { "execute": "INSERT INTO t (v) VALUES ('c') RETURNING id", "gives": { "changes": 1, "lastInsertId": 3 } },
         {
@@ -288,11 +359,17 @@
       "engine": "cursor",
       "steps": [
         { "execute": "CREATE TABLE t (id INTEGER PRIMARY KEY, b BLOB)", "gives": { "changes": 0 } },
-        { "execute": "INSERT INTO t (b) VALUES (zeroblob(40000000)), (zeroblob(40000000))", "gives": { "changes": 2, "lastInsertId": 2 } },
+        {
+          "execute": "INSERT INTO t (b) VALUES (zeroblob(40000000)), (zeroblob(40000000))",
+          "gives": { "changes": 2, "lastInsertId": 2 }
+        },
         { "query": "SELECT b FROM t", "fails": "INVALID_ARGS", "says": "more than 64 MB" },
         { "query": "SELECT zeroblob(70000000) AS b", "fails": "INVALID_ARGS", "says": "more than 64 MB" },
         { "execute": "SELECT zeroblob(70000000) AS b", "gives": { "changes": 0, "lastInsertId": 2 } },
-        { "query": "SELECT length(b) AS n FROM t", "gives": { "columns": ["n"], "rows": [{ "n": 40000000 }, { "n": 40000000 }] } }
+        {
+          "query": "SELECT length(b) AS n FROM t",
+          "gives": { "columns": ["n"], "rows": [{ "n": 40000000 }, { "n": 40000000 }] }
+        }
       ]
     }
   ]
