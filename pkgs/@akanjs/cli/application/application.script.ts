@@ -107,7 +107,11 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   }
 
   async preview(app: App, { format = "text", ...options }: AppPreviewOptions & { format?: "text" | "json" }) {
-    const report = await AppPreview.run(app, options);
+    const report = await AppPreview.run(app, {
+      ...options,
+      onServerStarted: (stop) =>
+        this.interrupt.add(stop, `Abandoning the dev server this preview started for ${app.name}.`, 130),
+    }).finally(async () => await this.interrupt.unlessInterrupted());
     Logger.rawLog(format === "json" ? JSON.stringify(report, null, 2) : AppPreview.render(report));
     if (!report.pages.some((page) => page.failed)) return;
     const failure = new CliError("checkFailed", "preview found broken pages");

@@ -34,6 +34,8 @@ export interface AppPreviewOptions {
   click?: OrderedValue[];
   /** `<selector>=<text>` pairs. */
   type?: OrderedValue[];
+  /** Handed what stops the server this preview started, which is in a process group no signal of this one reaches. */
+  onServerStarted?: (stop: () => Promise<void>) => void;
 }
 
 export interface AppPreviewPage {
@@ -127,7 +129,12 @@ export class AppPreview {
     const previewDir = path.join(ApplicationRunner.runtimeDirOf(app), "preview");
     const started = (await ApplicationRunner.answers(origin, app.name, root))
       ? null
-      : await AppPreview.#startServer(app, port, previewDir);
+      : await AppPreview.#startServer(app, port, previewDir, !!options.keep);
+    let stopping: Promise<void> | null = null;
+    const stopStarted = async () => {
+      if (started && !options.keep) await (stopping ??= AppPreview.#stopServer(started.proc));
+    };
+    if (started && !options.keep) options.onServerStarted?.(stopStarted);
     const viewport = options.desktop ? AppPreview.desktopViewport : AppPreview.mobileViewport;
     const report: AppPreviewReport = {
       app: app.name,
@@ -173,8 +180,8 @@ export class AppPreview {
       }
       return report;
     } finally {
-      if (started && !options.keep) await AppPreview.#stopServer(started.proc);
-      else started?.proc.unref();
+      await stopStarted();
+      if (options.keep) started?.proc.unref();
     }
   }
 
@@ -650,7 +657,7 @@ export class AppPreview {
   }
 
   //? Detached so one group signal stops gateway, builder and replicas; never `--kill`, the port may be the user's.
-  static async #startServer(app: App, port: number, previewDir: string): Promise<StartedServer> {
+  static async #startServer(app: App, port: number, previewDir: string, keep: boolean): Promise<StartedServer> {
     await mkdir(previewDir, { recursive: true });
     const logPath = path.join(previewDir, "server.log");
     const { promise: settled, resolve: settle } = Promise.withResolvers<Awaited<StartedServer["settled"]>>();
@@ -660,7 +667,12 @@ export class AppPreview {
       const proc = Bun.spawn([process.execPath, Bun.main, "start", app.name, "--plain"], {
         cwd: app.workspace.workspaceRoot,
         //? Supervised, so the host reports its boot over IPC: the health route hides readiness outside the local env.
-        env: { ...process.env, AKAN_DEV_PORT: String(port), [DevSupervisor.supervisedEnvKey]: "1" },
+        env: {
+          ...process.env,
+          AKAN_DEV_PORT: String(port),
+          [DevSupervisor.supervisedEnvKey]: "1",
+          ...(keep ? { [DevSupervisor.keptEnvKey]: "1" } : {}),
+        },
         stdio: ["ignore", fd, fd],
         detached: true,
         ipc: (message: DevHostEvent) => {

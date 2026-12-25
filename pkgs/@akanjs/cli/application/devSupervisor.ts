@@ -65,18 +65,22 @@ export class DevSupervisor {
   }
   /** A child that sees it in its env reports its state over ipc instead of only printing it. */
   static readonly supervisedEnvKey = "AKAN_DEV_SUPERVISED";
+  /** A supervised child that sees this too goes on after the process that started it. */
+  static readonly keptEnvKey = "AKAN_DEV_KEPT";
 
   // Empty unless spawned by a supervisor, so the single-app path stays exactly as it was.
   static childHooks(): { stdio?: "pipe"; onDevEvent?: (event: DevHostEvent) => void } {
     if (process.env[DevSupervisor.supervisedEnvKey] !== "1" || !process.send) return {};
     const send = process.send.bind(process);
+    //? The channel closes with the process at its other end, also one that a SIGKILL gave no time to stop anything.
+    if (process.env[DevSupervisor.keptEnvKey] !== "1") process.once("disconnect", () => process.exit(0));
     return {
       stdio: "pipe",
       onDevEvent: (event) => {
         try {
           send(event);
         } catch {
-          // The supervisor is gone; its own `onExit` already knows, and this child is next to be told.
+          // The supervisor is gone, and this child ends with the channel.
         }
       },
     };
