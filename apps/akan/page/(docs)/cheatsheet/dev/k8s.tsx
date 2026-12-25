@@ -1475,14 +1475,17 @@ volumePermissions: { enabled: false }`}
                       <strong>A 40-second grace period.</strong> On shutdown the server finishes the requests and jobs
                       it has already taken for up to 15 seconds, then cleans up, 30 seconds in all (
                       <code>AKAN_SHUTDOWN_TIMEOUT_MS</code>). The extra 10 seconds keep SIGKILL from landing the moment
-                      that drain ends.
+                      that drain ends. For longer jobs raise both, and with several processes the gateway's own wait (
+                      <code>AKAN_CHILD_SHUTDOWN_WAIT_MS</code>, 30 seconds) too.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>종료 유예는 40초입니다.</strong> 서버는 종료할 때 이미 받은 요청과 job을 최대 15초 동안
                       마무리하고 나서 정리합니다. 모두 합쳐 최대 30초입니다(<code>AKAN_SHUTDOWN_TIMEOUT_MS</code>).
-                      10초의 여유 덕분에 마무리가 끝나는 순간 SIGKILL이 떨어지지 않습니다.
+                      10초의 여유 덕분에 마무리가 끝나는 순간 SIGKILL이 떨어지지 않습니다. job에 시간을 더 주려면 두
+                      값을 함께 늘리고, 프로세스가 여럿이면 gateway가 기다리는 시간(
+                      <code>AKAN_CHILD_SHUTDOWN_WAIT_MS</code>, 30초)도 늘리세요.
                     </span>
                   ),
                 })}
