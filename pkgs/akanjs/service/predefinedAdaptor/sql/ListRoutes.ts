@@ -29,6 +29,8 @@ export interface IndexRoute {
   held: SqlFrag;
   /** The same, one for each stretch of the index it is read in where that is more than one; no row meets two. */
   stretches: SqlFrag[] | null;
+  /** The order the index gives its rows in, null beside a list of values: Postgres 16 and older sort what those find. */
+  order: string | null;
   /** The condition of an index of part of the rows, as its definition has it. */
   known: string | null;
   /** The rest of the filter. */
@@ -92,10 +94,20 @@ export class ListRoutes {
 
   //? One statement for each stretch: over a condition that joins them with OR, SQLite reads the whole index and Postgres
   //? marks every row it finds before it gives the first.
-  static rowsOf({ held, stretches }: IndexRoute, table: string, columns: string): SqlFrag {
+  static rowsOf(route: IndexRoute, table: string, columns: string): SqlFrag {
+    return ListRoutes.#readsOf(route, (sql) => `SELECT ${columns} FROM ${table} WHERE ${sql}`);
+  }
+
+  /** As many of its rows as an answer to "more than `most`?" needs, in the order of the index. */
+  static someOf(route: IndexRoute, table: string, most: number): SqlFrag {
+    const ends = `${route.order ? ` ORDER BY ${route.order}` : ""} LIMIT ${most + 1}`;
+    return ListRoutes.#readsOf(route, (sql) => `(SELECT 1 FROM ${table} WHERE ${sql}${ends})`);
+  }
+
+  static #readsOf({ held, stretches }: IndexRoute, read: (condition: string) => string): SqlFrag {
     const reads = stretches ?? [held];
     return {
-      sql: reads.map(({ sql }) => `SELECT ${columns} FROM ${table} WHERE ${sql}`).join(" UNION ALL "),
+      sql: reads.map(({ sql }) => read(sql)).join(" UNION ALL "),
       params: reads.flatMap(({ params }) => params),
     };
   }
@@ -176,6 +188,7 @@ export class ListRoutes {
         ...conjuncts.filter((part) => !answered.has(part)).map(({ query: written }) => written),
       ),
       held: read(conditions.map(({ query }) => query)),
+      order: columns.some((column) => held.get(column)?.hold === "several") ? null : this.#compiler.indexOrder(columns),
       stretches: (split && held.get(split)?.stretches?.map((stretch) => read([...others, stretch]))) || null,
     };
   }
@@ -238,7 +251,7 @@ export class ListRoutes {
     if (op === "empty" || (op === "eq" && value === null)) return "one";
     if (holdsObject(value)) return null;
     const operands = (op !== "eq" && Array.isArray(value) ? value : [value]).map(encodeSqlValue);
-    //? The `+` that keeps a condition off an index also takes the column's INTEGER affinity from it: '5' is then no 5.
+    //? A date column meets a text or a boolean only by its affinity, so a condition with one leads to no index.
     const isComparable = (operand: unknown) =>
       baseDocumentColumns.has(path) ? typeof operand === "number" : !Array.isArray(operand);
     if (!operands.every(isComparable)) return null;

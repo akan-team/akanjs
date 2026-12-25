@@ -59,7 +59,9 @@ const schema = new DocumentSchema()
   .index({ removedAt: 1, level: 1 })
   .index({ removedAt: 1, org: 1, createdAt: -1, id: -1 })
   .index({ removedAt: 1, org: 1, state: 1 }, { name: "byOrgState" })
-  .index({ removedAt: 1, note: 1 }, { where: { state: "open" } });
+  .index({ removedAt: 1, note: 1 }, { where: { state: "open" } })
+  .index({ removedAt: 1, updatedAt: -1 })
+  .index({ removedAt: 1, tags: 1 });
 
 const numbers = [0, 1, 2, 5, -1, 1.5, 9007199254740991, 1e21];
 const texts = ["", "done", "open", "waiting", "Open", "5", "true", "é", "가", "\uffee", "\u{1f600}", "a\nb", "'", "%"];
@@ -135,6 +137,8 @@ const conditionOf = (chance: Chance): DocumentQuery => {
     () => q.all({ [path]: q.notOneOf(most) }, { [path]: q.ne(chance.of(own)) }),
     () => ({ [path]: { gte: chance.of(own), ne: chance.of(own) } }),
     () => q.any({ [path]: q.notOneOf(most) }, { note: "n3" }),
+    () => ({ updatedAt: q.ne(chance.of([String, Number])(chance.below(rowCount))) }),
+    () => ({ createdAt: { ne: String(chance.below(40)), lt: chance.below(rowCount) } }),
   ])();
 };
 const besideOf = (chance: Chance): DocumentQuery =>
@@ -189,7 +193,7 @@ const describeDriver = (kind: SqlDriverKind) => {
 
     const many = (count: number) => Array.from({ length: count }, (_, idx) => `s${idx}`);
     const lists: [
-      path: "state" | "level",
+      path: "state" | "level" | "updatedAt",
       op: "ne" | "notOneOf" | "oneOf",
       value: unknown,
       stretches: number | null,
@@ -210,6 +214,8 @@ const describeDriver = (kind: SqlDriverKind) => {
       ["level", "notOneOf", ["b", "a"], null],
       ["level", "notOneOf", [0, true], null],
       ["level", "oneOf", [0], null],
+      ["updatedAt", "ne", 40, 2],
+      ["updatedAt", "ne", "40", 2],
     ];
     test("each row the condition holds is in one stretch, and no other row in any", async () => {
       for (const [path, op, value, count] of lists) {
@@ -219,7 +225,8 @@ const describeDriver = (kind: SqlDriverKind) => {
         if (!stretches) continue;
         const found: string[] = [];
         for (const stretch of stretches) found.push(...(await store.findIds(stretch)));
-        expect([node, found.toSorted()]).toEqual([node, (await store.findIds({ [path]: node })).toSorted()]);
+        const expected = await unraced(async () => await store.findIds({ [path]: node }));
+        expect([node, found.toSorted()]).toEqual([node, expected.toSorted()]);
       }
     });
 
@@ -267,6 +274,38 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect(count).toBeLessThanOrEqual(kind === "postgres" ? 3 : 4);
       }
     });
+
+    test("a date is left out as a text of digits too", async () => {
+      for (const updatedAt of [q.ne("40"), { ne: "40", lt: 80 }, { ne: "40", gte: 8 }]) {
+        const [query, page] = [{ updatedAt }, { sort: latest, limit: 100 }];
+        const expected = await unraced(async () => await store.findIds(query, page));
+        expect([query, await store.findIds(query, page)]).toEqual([query, expected]);
+        expect(expected).not.toContain(idOf(40));
+      }
+    });
+
+    if (kind === "postgres")
+      test("a look for rows that are the newest reads the index, not the rows before them", async () => {
+        const rows = 60_000;
+        await driver.database.getConnection().execute(
+          `INSERT INTO "stateTask" ("id", "createdAt", "updatedAt", "_doc") SELECT 'late' || i, 10000 + i, 0,
+             jsonb_build_object('state', CASE WHEN i < 50000 THEN 'done' ELSE 'open' END, 'org', 'late', 'rank', 10000 + i, 'note', repeat('n', 200), 'tags', '[]'::jsonb)
+           FROM generate_series(1, ${rows}) i`,
+        );
+        await driver.database.getConnection().execute(`ANALYZE "stateTask"`);
+        for (const query of [
+          { state: q.ne("done") },
+          { state: q.notOneOf(["done", "waiting"]) },
+          { org: "late", state: q.ne("done") },
+          { state: q.gt("done") },
+        ]) {
+          const [look] = await sentQueries(driver, async () => await store.find(query, { sort: latest, limit: 20 }));
+          const explained = driver.database.getConnection().prepare(`EXPLAIN ${look.sql}`);
+          const plan = (await explained.all(...look.params)).map((row) => String(row["QUERY PLAN"])).join("\n");
+          expect([query, plan]).toEqual([query, expect.not.stringMatching(/Seq Scan|Sort|Bitmap/)]);
+          expect(plan).toMatch(/removedAt_state|byOrgState/);
+        }
+      });
 
     test("a filter no index knows, and one of too many values, is read as before", async () => {
       for (const query of [

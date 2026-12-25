@@ -80,8 +80,15 @@ export class ListRace {
     return { ...this.#options.through(route), isWalk: false };
   }
 
+  //? Postgres expects the rows of a filter many match to come soon on a scan of the table. Where they are the newest it
+  //? passes all the others first, so its look asks for the order of the index.
   #beyond(route: IndexRoute): SqlFrag {
-    const { sql, params } = ListRoutes.rowsOf(route, quoteIdent(this.#options.table), "1");
+    const { table, looksOnce } = this.#options;
+    if (looksOnce) {
+      const { sql, params } = ListRoutes.someOf(route, quoteIdent(table), looksOnce);
+      return { sql: `SELECT 1 FROM (${sql}) AS "found" LIMIT 1 OFFSET ?`, params };
+    }
+    const { sql, params } = ListRoutes.rowsOf(route, quoteIdent(table), "1");
     return { sql: `${sql} LIMIT 1 OFFSET ?`, params };
   }
 

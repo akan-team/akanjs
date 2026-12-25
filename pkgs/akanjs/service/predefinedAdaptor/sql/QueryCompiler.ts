@@ -26,6 +26,12 @@ let compileWrittenOut: (compiler: QueryCompiler, where: DocumentQuery) => Compil
 export class QueryCompiler {
   readonly #lists: BoundList;
 
+  //? SQLite: a `+` hides a column from its index and takes its affinity as well, and "createdAt" = '5' then holds no row.
+  static #unindexed(path: string, expr: string) {
+    if (!baseDocumentColumns.has(path)) return `+${expr}`;
+    return `CAST(${expr} AS ${path === "id" ? "TEXT" : "INTEGER"})`;
+  }
+
   static {
     compileWrittenOut = (compiler, where) => compiler.#compile(where, { writtenLists: true });
   }
@@ -76,6 +82,11 @@ export class QueryCompiler {
     const terms = Object.entries(sort);
     if (!terms.some(([path]) => path === "id")) terms.push(["id", terms.at(-1)?.[1] ?? -1]);
     return terms.map(([path, direction]) => this.dialect.orderTerm(this.fieldExpr(path), direction)).join(", ");
+  }
+
+  /** The order of an index that begins with `paths`, read forward. */
+  indexOrder(paths: string[]) {
+    return paths.map((path) => this.dialect.orderTerm(this.fieldExpr(path), 1)).join(", ");
   }
 
   fieldExpr(path: string) {
@@ -174,7 +185,7 @@ export class QueryCompiler {
       const part = this.compileField(path, value, ctx);
       if (!ctx.unindexed?.has(path)) return [part];
       const expr = this.fieldExpr(path);
-      return [{ ...part, sql: part.sql.replaceAll(expr, `+${expr}`) }];
+      return [{ ...part, sql: part.sql.replaceAll(expr, QueryCompiler.#unindexed(path, expr)) }];
     });
     if (!parts.length) return { sql: "1 = 1", params: [] };
     return {

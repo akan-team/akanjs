@@ -260,7 +260,7 @@ export class MemberRoutes {
     return documentQueryHelper.all(...parts.map(({ query }) => query));
   }
 
-  /** The paths a filter names anywhere whose conditions read the same with a `+` before the field. */
+  /** The paths a filter names anywhere whose conditions read the same without an index. */
   static pathsOf(query: DocumentQuery, isList: (path: string) => boolean): Set<string> {
     const [paths, kept] = [new Set<string>(), new Set<string>()];
     const visit = (part: DocumentQuery) => {
@@ -273,7 +273,7 @@ export class MemberRoutes {
         if (!("path" in conjunct)) continue;
         const { path, node } = conjunct;
         paths.add(path);
-        //? A `+` takes the column's INTEGER affinity from it, so only a number still compares the same.
+        //? A date column meets a text or a boolean only by its affinity; a number needs none.
         const operands = (Array.isArray(node.value) ? node.value : [node.value]).map(encodeSqlValue);
         const isSame = operands.every(
           (operand) => operand === undefined || operand === null || Number.isFinite(operand),
