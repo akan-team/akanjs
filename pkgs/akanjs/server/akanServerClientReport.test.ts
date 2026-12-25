@@ -197,7 +197,10 @@ test("a web page served as CSR reports for as long as its tab is open, five erro
   const session = new ClientErrorSession(null, given);
   const failFor = async (hours: number) => {
     clock.mockReturnValue(openedAt + hours * 60 * 60_000);
+    const due = reported.length + ClientErrorReport.perPageView;
     for (let i = 0; i < 200; i += 1) session.send(new Error(`${hours} h: feed ${i}`), "error", "/:lang/board");
+    //? One that arrives after the clock has moved on is given another id.
+    while (reported.length < due) await Bun.sleep(5);
     await Bun.sleep(100);
     await ErrorReporting.flush();
   };

@@ -1943,6 +1943,26 @@ describe("rscClient patch cache", () => {
     expect(globalThis.__AKAN_RSC_IS_FROM_CACHE__?.()).toBe(true);
   });
 
+  test("a move back to the page a patch lies over ends with the address of that page", async () => {
+    framed("/shelf/a", "shelf");
+    framed("/shelf/b", "shelf");
+    await navigate("/shelf/a");
+    await navigate("/shelf/b");
+    expect(shown()).toBe("/shelf/b patched");
+    const ends: string[] = [];
+    const unsubscribe = PendingNavigation.subscribe(() => {
+      if (!PendingNavigation.entry()) ends.push(window.location.pathname);
+    });
+
+    await navigate("/shelf/a");
+    await waitFor(() => shown() === "/shelf/a");
+    unsubscribe();
+
+    expect(shown()).toBe("/shelf/a");
+    expect(fetchCountOf("/shelf/a")).toBe(1);
+    expect(ends).toEqual(["/shelf/a"]);
+  });
+
   test("a page laid as a patch is read again whole when it is shown again a while later", async () => {
     framed("/drawer/a", "drawer");
     framed("/drawer/b", "drawer");
