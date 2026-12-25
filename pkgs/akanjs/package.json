@@ -24,6 +24,7 @@
     "./common/facetBarrel.ts": "./common/facetBarrel.ts",
     "./common/moduleConvention.ts": "./common/moduleConvention.ts",
     "./common/routeConvention.ts": "./common/routeConvention.ts",
+    "./common/textParts": "./common/textParts.ts",
     "./fetch": "./fetch/index.ts",
     "./document": "./document/index.ts",
     "./signal": "./signal/index.ts",
