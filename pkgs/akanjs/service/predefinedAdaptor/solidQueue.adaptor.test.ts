@@ -378,7 +378,7 @@ describe("SolidQueue leases", () => {
 
     await first.runJob(stale, succeed);
     await first.runJob(stale, fail, { onFailed });
-    expect(claimRowOf(filePath, id)).toMatchObject({ status: "running", lockedBy: "other-worker", attempts: 2 });
+    expect(claimRowOf(filePath, id)).toMatchObject({ status: "running", lockedBy: "other-worker#1", attempts: 2 });
     expect(failed).toEqual([]);
 
     await second.runJob(current, succeed);

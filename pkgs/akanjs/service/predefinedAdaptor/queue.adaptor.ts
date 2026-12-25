@@ -289,7 +289,11 @@ export class BullQueue
     );
   }
   async failedJobs(name: string, limit = 50) {
-    return await this.link.read(async () => await this.#reportOf(name).failed(name, limit));
+    return await this.link.read(async () => {
+      //? bullmq writes a key for every queue it opens, which a mistyped name would leave in Redis.
+      const isKnown = this.#queues.has(name) || (await this.redis.exists(`${this.prefix}:${name}:failed`));
+      return isKnown ? await this.#reportOf(name).failed(name, limit) : [];
+    });
   }
   async rerunFailed(name: string, id: string) {
     return await this.link.write(async () => await this.#reportOf(name).rerun(id));

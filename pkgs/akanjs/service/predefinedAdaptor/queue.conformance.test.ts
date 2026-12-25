@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
@@ -40,6 +41,17 @@ const killedMidRun = async (kind: QueueKind, location: string, leaseMs: number) 
   child.kill("SIGKILL");
   await child.exited;
   return said.trim();
+};
+
+/** What a server finds after the one that runs the job stood still: a run whose lease is over. */
+const loseLease = async (queue: SolidQueue | BullQueue, location: string, id: string) => {
+  if (!(queue instanceof SolidQueue)) {
+    await queue.redis.del(`${queue.prefix}:mail:${id}:lock`);
+    return;
+  }
+  const db = new Database(location);
+  db.query(`UPDATE "_akan_solid_jobs" SET "lockedUntil" = 0 WHERE "id" = ?`).run(id);
+  db.close();
 };
 
 const until = async (condition: () => boolean, timeoutMs = 3_000) => {
@@ -410,6 +422,52 @@ for (const kind of kinds) {
         expect(await queue.dropFailed("mail", id)).toBe(true);
         expect(await queue.dropFailed("mail", id)).toBe(false);
         expect((await queue.stats(["mail"]))[0]).toMatchObject({ delayed: 1, failed: 0 });
+      });
+
+      test("keeps the failure of its second run though the first is on and ends well", async () => {
+        const [location, leaseMs] = [await backend(), 500];
+        const [server, other] = [await open(location, { leaseMs }), await open(location, { leaseMs })];
+        const [first, second, filler] = [0, 1, 2].map(() => Promise.withResolvers<void>());
+        const seen = { runs: 0, fills: 0, failed: [] as string[] };
+        const onFailed = (_job: AkanJob, error: unknown) => void seen.failed.push((error as Error).message);
+        const run = async (job: AkanJob) => {
+          if ((job.data as string[])[0] === "filler") {
+            seen.fills += 1;
+            return await filler?.promise;
+          }
+          seen.runs += 1;
+          if (seen.runs === 1) return await first?.promise;
+          await second?.promise;
+          throw new Error("the second run was refused");
+        };
+        server.registerProcessWorker("mail", run, { concurrency: 2, onFailed });
+        const { id } = await server.registerProcessQueue("mail", ["ann"]);
+        await server.registerProcessQueue("mail", ["filler"]);
+        await until(() => seen.runs === 1 && seen.fills === 1);
+        await loseLease(server, location, id);
+        other.registerProcessWorker("mail", async () => undefined, { onFailed });
+        await until(() => seen.failed.length === 1, 10_000);
+        await other.drain();
+
+        filler?.resolve();
+        expect(await server.rerunFailed("mail", id)).toBe(true);
+        await until(() => seen.runs === 2, 10_000);
+        first?.resolve();
+        await Bun.sleep(leaseMs * 4);
+        second?.resolve();
+        await until(() => seen.failed.length === 2, 10_000);
+        expect(seen.runs).toBe(2);
+        const [job, ...others] = await server.failedJobs("mail");
+        expect(others).toEqual([]);
+        expect(job).toMatchObject({ id, attempts: 1 });
+        expect(job?.error).toContain("the second run was refused");
+      }, 60_000);
+
+      test.if(kind === "bull")("leaves no key behind for a name it does not know", async () => {
+        const queue = (await open(await backend())) as BullQueue;
+        expect(await queue.failedJobs("mial")).toEqual([]);
+        await Bun.sleep(100);
+        expect(await queue.redis.exists(`${queue.prefix}:mial:meta`)).toBe(0);
       });
 
       test("runs again though the process that ran it was killed", async () => {
