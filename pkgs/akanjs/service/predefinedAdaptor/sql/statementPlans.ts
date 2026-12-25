@@ -27,6 +27,7 @@ const rowsUpToSql = (table: string, limit: number) =>
 //? copied into an empty one.
 export class SqlitePlans implements StatementPlanner {
   static readonly #limit = 256;
+  static readonly #together = new Set(["COMPOUND QUERY", "LEFT-MOST SUBQUERY", "UNION ALL"]);
   static readonly #narrowed = /^SEARCH .+ USING (?:COVERING )?INDEX \S+ \((?!removedAt=\?\)$)/;
   readonly #judged = new Map<string, boolean>();
   readonly #source: string | Database;
@@ -59,7 +60,11 @@ export class SqlitePlans implements StatementPlanner {
   }
 
   async narrowsByIndex(sql: string): Promise<boolean> {
-    return await this.#judge("narrows", sql, (step) => SqlitePlans.#narrowed.test(step));
+    return await this.#judge(
+      "narrows",
+      sql,
+      (step) => SqlitePlans.#together.has(step) || SqlitePlans.#narrowed.test(step),
+    );
   }
 
   async #judge(question: "reads" | "narrows", sql: string, holds: (step: string) => boolean): Promise<boolean> {

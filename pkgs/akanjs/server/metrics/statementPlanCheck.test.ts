@@ -240,6 +240,30 @@ describe("dev query-plan check", () => {
     }
   });
 
+  for (const kind of ConformanceEnv.sqlDrivers("other values plans"))
+    test(`says nothing of values left out whose index was tried (${kind})`, async () => {
+      const owned = sorted().index({ removedAt: 1, ownerId: 1 });
+      const { driver, store, Memo } = await openStatementModel(kind, StatementPlanCheck.minRows + 200, owned);
+      try {
+        await store.updateManyByQuery({ ownerId: q.ne("u1") }, { ownerId: "u0" });
+        if (kind === "postgres") await driver.database.getConnection().execute(`ANALYZE "statMemo"`);
+        statementMetrics.reset();
+        statementMetrics.planCheck = new StatementPlanCheck();
+        await traced("memoOfOthers", async () => {
+          //? With most rows left, Postgres takes no index at all on a table this small.
+          for (const value of kind === "postgres" ? ["u0"] : ["u0", "u1", "nobody"]) {
+            await Memo.find({ ownerId: q.ne(value) } as never)
+              .sort({ createdAt: -1 })
+              .limit(20);
+            await Memo.findOne({ ownerId: q.notOneOf([value, "none"]) } as never);
+          }
+        });
+        expect(records.map(({ message }) => message)).toEqual([]);
+      } finally {
+        await driver.close();
+      }
+    });
+
   for (const kind of ConformanceEnv.sqlDrivers("partial index plans"))
     test(`names the ${kind} indexes that hold only some rows`, async () => {
       const unowned = q.empty("ownerId");
