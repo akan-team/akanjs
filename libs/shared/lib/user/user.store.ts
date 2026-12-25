@@ -144,24 +144,24 @@ export class UserStore extends store(sig.user, () => ({
   }
   async setAccountIdByAdmin(accountId: string) {
     const { user } = this.pick("user");
-    msg.loading("user.changeAccountIdLoading", { key: "changeAccountIdByAdmin" });
+    msg.loading("user.changeAccountIdLoading", { key: "setAccountIdByAdmin" });
     await fetch.setAccountIdByAdmin(user.id, accountId);
-    msg.success("user.changeAccountIdSuccess", { key: "changeAccountIdByAdmin" });
+    msg.success("user.changeAccountIdSuccess", { key: "setAccountIdByAdmin" });
   }
   async setPasswordByAdmin(password: string) {
     const { user } = this.pick("user");
-    msg.loading("user.changePasswordLoading", { key: "changePasswordByAdmin" });
+    msg.loading("user.changePasswordLoading", { key: "setPasswordByAdmin" });
     await fetch.setPasswordByAdmin(user.id, password);
-    msg.success("user.changePasswordSuccess", { key: "changePasswordByAdmin" });
+    msg.success("user.changePasswordSuccess", { key: "setPasswordByAdmin" });
   }
   setPhone(phone: string) {
     this.set({ phone: formatPhone(phone) });
   }
   async setPhoneByAdmin(phone: string) {
     const { user } = this.pick("user");
-    msg.loading("user.changePhoneLoading", { key: "changePhoneByAdmin" });
+    msg.loading("user.changePhoneLoading", { key: "setPhoneByAdmin" });
     await fetch.setPhoneByAdmin(user.id, phone);
-    msg.success("user.changePhoneSuccess", { key: "changePhoneByAdmin" });
+    msg.success("user.changePhoneSuccess", { key: "setPhoneByAdmin" });
   }
 
   async setAccountIdInPrepareUser(userId: string, { redirect }: { redirect: string }) {
