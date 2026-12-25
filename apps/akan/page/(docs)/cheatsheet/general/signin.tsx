@@ -214,6 +214,16 @@ export default page()
         }),
       },
       {
+        lead: l.trans({
+          en: "`Kang@…` and `kang@…` are one account.",
+          ko: "`Kang@…`과 `kang@…`은 같은 계정입니다.",
+        }),
+        body: l.trans({
+          en: "Before 4.0.2 they could be two, and both still sign in. To list them, make a migration whose file is `export default mailboxReport()`, from `@libs/shared/srvkit`, and run its `plan`.",
+          ko: "4.0.2 전에는 둘이 될 수 있었고, 그 계정들은 지금도 각각 로그인됩니다. 목록은 `@libs/shared/srvkit`의 `export default mailboxReport()`로 마이그레이션 파일을 만들고 `plan`을 돌려 봅니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "Not everybody may sign up?", ko: "아무나 가입하면 안 되나요?" }),
         body: l.trans({
           en: "`setMemberPolicy` decides before a code is sent; see the Single Sign-On page.",

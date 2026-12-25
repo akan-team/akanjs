@@ -254,6 +254,9 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     await this.summaryService.decValue("prepareUser", purgedNum);
     this.logger.info(`Purged ${purgedNum} sign-ups opened and left empty`);
   }
+  async isAccountIdTaken(accountId: string) {
+    return await this.userModel.accountIdHolders.exists(accountId);
+  }
   async getAccountId<Throw extends boolean = true>(
     userId: string,
     throwError: Throw = true as Throw,
