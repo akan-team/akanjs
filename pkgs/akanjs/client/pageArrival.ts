@@ -19,7 +19,7 @@ export interface Departure {
   bar: Element | null;
 }
 
-//? A CSR link draws no `href`, and names its path as `data-href` instead.
+//? A CSR link in a shell draws no `href`, and names its path as `data-href` instead.
 export const hrefOf = (element: Element | null) =>
   element?.getAttribute("href") ?? element?.getAttribute("data-href") ?? undefined;
 
