@@ -62,6 +62,20 @@ describe("Field text inputs", () => {
     expect(tooLong(<Field.Password value={"a".repeat(21)} onChange={noop} />)).toBe(true);
   });
 
+  test("an empty optional field is drawn neither valid nor wrong", () => {
+    const fields = [
+      <Field.TextArea key="area" nullable value="" onChange={noop} />,
+      <Field.TextArea key="short" nullable minlength={2} value={null} onChange={noop} />,
+      <Field.Email key="email" nullable value="" onChange={noop} />,
+      <Field.Password key="password" nullable value="" onChange={noop} />,
+    ];
+    for (const field of fields) {
+      const { el, unmount } = control(field);
+      expect(el.className).not.toMatch(/border-(success|destructive|warning)/);
+      unmount();
+    }
+  });
+
   test("Phone refuses a non-number first, then honours minlength", () => {
     const message = (node: ReactNode) => {
       const { container, el, unmount } = control(node);
