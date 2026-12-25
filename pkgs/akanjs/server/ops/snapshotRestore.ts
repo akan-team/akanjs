@@ -1,6 +1,7 @@
+import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { readFile, rename, rm } from "node:fs/promises";
+import { copyFile, link, open, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -26,6 +27,8 @@ export interface RestoredFile {
   role: SnapshotFile["role"];
   target: string;
   preservedAs: string | null;
+  /** The logs of the previous database that were beside `target`, there even when the database itself was gone. */
+  moved: { from: string; to: string }[];
 }
 
 interface StagedFile {
@@ -75,11 +78,7 @@ export class SnapshotRestore {
       throw error;
     }
     const restored: RestoredFile[] = [];
-    for (const { file, target, staged: stagedPath } of staged) {
-      const preservedAs = await SnapshotRestore.#preserve(target, stamp);
-      await rename(stagedPath, target);
-      restored.push({ role: file.role, target, preservedAs });
-    }
+    for (const file of staged) restored.push(await SnapshotRestore.#swap(file, stamp));
     return { manifest, restored };
   }
 
@@ -113,6 +112,7 @@ export class SnapshotRestore {
     if (manifest.encryption && decryptor && !predecrypted) stages.push(decryptor.transform());
     stages.push(createGunzip(), SqliteSnapshot.tap(hash));
     await pipeline([createReadStream(input), ...stages, createWriteStream(stagedPath)]);
+    await SnapshotRestore.#sync(stagedPath);
     if (hash.digest("hex") !== file.sha256) {
       await rm(stagedPath, { force: true });
       throw new SnapshotRestoreError(
@@ -139,15 +139,56 @@ export class SnapshotRestore {
       throw new SnapshotRestoreError("invalidManifest", `Snapshot file "${name}" must name a file beside the manifest`);
   }
 
-  //* The old -wal/-shm move with the old file: left in place they would be replayed into the restored database.
-  static async #preserve(target: string, stamp: string) {
-    if (!existsSync(target)) return null;
-    const preserved = `${target}.pre-restore-${stamp}`;
-    await rename(target, preserved);
-    for (const suffix of ["-wal", "-shm"]) {
-      if (existsSync(`${target}${suffix}`)) await rename(`${target}${suffix}`, `${preserved}${suffix}`);
+  //? SQLite replays any log it finds beside a database, one written for another file too, so none may be left there.
+  //? The old file takes its log in first and stays until the last rename, which alone turns the old data into the new.
+  static async #swap({ file, target, staged }: StagedFile, stamp: string): Promise<RestoredFile> {
+    const kept = `${target}.pre-restore-${stamp}`;
+    const preservedAs = existsSync(target) ? kept : null;
+    if (preservedAs) {
+      SnapshotRestore.#takeInLog(target);
+      await SnapshotRestore.#keep(target, preservedAs);
     }
-    return preserved;
+    const moved: RestoredFile["moved"] = [];
+    for (const suffix of ["-wal", "-journal", "-shm"]) {
+      const log = { from: `${target}${suffix}`, to: `${kept}${suffix}` };
+      if (!existsSync(log.from)) continue;
+      await rename(log.from, log.to);
+      moved.push(log);
+    }
+    await rename(staged, target);
+    return { role: file.role, target, preservedAs, moved };
+  }
+
+  static #takeInLog(target: string) {
+    try {
+      const db = new Database(target);
+      try {
+        db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+      } finally {
+        db.close();
+      }
+    } catch {
+      //? A database too damaged to open is often why one restores: its log is kept beside it instead.
+    }
+  }
+
+  //? A volume without hard links, exFAT or some network shares, gets a copy.
+  static async #keep(target: string, kept: string) {
+    try {
+      await link(target, kept);
+    } catch {
+      await copyFile(target, `${kept}.tmp`);
+      await rename(`${kept}.tmp`, kept);
+    }
+  }
+
+  static async #sync(file: string) {
+    const handle = await open(file, "r+");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
   }
 
   static async #sha256(file: string) {
