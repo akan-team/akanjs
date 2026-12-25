@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { makeBoot } from "../src/lib/boot.ts";
 import { nativeApi, nativeApiHash } from "../src/lib/compat.ts";
 import { androidPlugins, iosPlugins, pageDecls, pluginDecls } from "../src/lib/native-plugins.ts";
-import { loadProject, resolvePlugins } from "../src/lib/project.ts";
+import { loadProject, type PluginManifest, resolvePlugins } from "../src/lib/project.ts";
 import { readPluginSpec } from "../src/lib/spec.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
@@ -46,6 +46,22 @@ describe("what the page is told a phone can do (PL-4)", () => {
     expect((boot.plugins.app as { methods: string[] }).methods).toEqual(["getInfo", "getLaunchUrl"]);
     expect((decls.app as { methods: string[] }).methods).toEqual(["getInfo", "getLaunchUrl", "exit", "minimize"]);
     expect(boot.nativeApi).toBe(nativeApiHash(nativeApi(project, "ios", decls, boot.acl, boot.runtimeVersion)));
+  });
+
+  test("a method added later is told to the page, and installed apps still take web updates", async () => {
+    const project = await loadProject(join(ROOT, "examples/sample"));
+    const fingerprint = (added: Partial<PluginManifest>) => {
+      const plugins = project.plugins.map((plugin) =>
+        plugin.manifest.id === "haptics" ? { ...plugin, manifest: { ...plugin.manifest, ...added } } : plugin,
+      );
+      const boot = makeBoot(project.config, "ios", pluginDecls(plugins, "ios"), false, { ...project, plugins });
+      return { hash: boot.nativeApi, told: (boot.plugins.haptics as { methods: string[] }).methods };
+    };
+    const methods = [...(project.plugins.find(({ manifest }) => manifest.id === "haptics")?.manifest.methods ?? [])];
+    const before = fingerprint({});
+    const added = fingerprint({ methods: [...methods, "later"], optional: ["later"] });
+    expect(added).toEqual({ hash: before.hash, told: [...before.told, "later"] });
+    expect(fingerprint({ methods: [...methods, "later"] }).hash).not.toBe(before.hash);
   });
 
   test("a permission type lists every state Android answers with", () => {
