@@ -15,6 +15,7 @@ import { readZip } from "./apk.ts";
 import { atMost } from "./at-most.ts";
 import { CliError, dim, log } from "./log.ts";
 import { type PinnedFile, pinnedFile, pinnedPath, syncUnpacked } from "./pinned-files.ts";
+import { checkRules } from "./r8.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 
 export const MAVEN_LOCK = join(PACKAGE_ROOT, "native", "android", "maven.lock.json");
@@ -139,16 +140,14 @@ export const contentOf = (e: ReturnType<typeof readZip>[number]) =>
   e.method === 8 ? new Uint8Array(inflateRawSync(e.data)) : e.data;
 
 const RULES = /^(proguard\.txt|META-INF\/(proguard|com\.android\.tools)\/.+)$/;
-const WRITING_RULE = /^(?!\s*#).*-(print\w+)/m;
 
-/** The files of a library's archive. No name in it, and no R8 rule, may lead to a place of the library's choice. */
+/** The files of a library's archive, with its names and its R8 rules checked. */
 export function libraryEntries(coordinate: string, archive: Uint8Array): ReturnType<typeof readZip> {
   const entries = readZip(archive);
   for (const e of entries) {
     if (e.name.split(/[\\/]/).includes(".."))
       throw new CliError(`${coordinate} holds ${JSON.stringify(e.name)}, a name that leads out of it`);
-    const rule = RULES.test(e.name) && WRITING_RULE.exec(new TextDecoder().decode(contentOf(e)))?.[1];
-    if (rule) throw new CliError(`${coordinate}: ${e.name} has -${rule}, with which R8 writes where the library says`);
+    if (RULES.test(e.name)) checkRules(`${coordinate}: ${e.name}`, new TextDecoder().decode(contentOf(e)));
   }
   return entries;
 }

@@ -1,5 +1,5 @@
-import type { NativeLockReport } from "@akanjs/devkit/mobile";
-import type { AddedNativeLibrary } from "./native.runner";
+import type { NativeLibraryPlan, NativeLockReport } from "@akanjs/devkit/mobile";
+import type { AppLockReport } from "./native.runner";
 
 const counted = (entries: { name: string; libraries: number }[]) =>
   entries.map(({ name, libraries }) => `${name} (${libraries})`).join(", ");
@@ -38,31 +38,42 @@ export const nativeLockLines = (report: NativeLockReport, appName: string) => {
     ["licences", counted(licenses)],
     ["no licence named", unlicensed.join(", ")],
   ];
-  const known = vulnerabilities?.map(
-    ({ library, id, summary: what, fixedIn }) =>
-      `  known vulnerability: ${library} ${id} ${what}${fixedIn ? ` (fixed in ${fixedIn})` : ""}`,
+  const known = vulnerabilities?.map(({ library, id, summary: what, fixedIn }) =>
+    [`  known vulnerability: ${library} ${id}`, what, fixedIn ? `(fixed in ${fixedIn})` : ""].filter(Boolean).join(" "),
   );
-  const unasked = state === "outdated" ? [] : ["  known vulnerabilities: not checked, osv.dev did not answer"];
+  const answer = known?.length ? known : ["  known vulnerabilities: none listed by osv.dev"];
+  const audited = vulnerabilities === null ? ["  known vulnerabilities: osv.dev did not answer"] : answer;
   return {
     summary,
-    details: [...rows.filter(([, text]) => text).map(([name, text]) => `  ${name}: ${text}`), ...(known ?? unasked)],
+    details: [
+      ...rows.filter(([, text]) => text).map(([name, text]) => `  ${name}: ${text}`),
+      ...(vulnerabilities === undefined ? [] : audited),
+    ],
   };
 };
 
-/** What `akan add-native-library` says: where the library is named, each app's lock, then who still lacks it. */
-export const addedLibraryLines = (
-  { folder, created, locks, waiting }: AddedNativeLibrary,
-  library: string,
-  plugin: string,
-) => [
+type PlannedLibrary = Pick<NativeLibraryPlan, "library" | "plugin" | "folder" | "isNew"> & {
+  apps: { name: string }[];
+  waiting: { name: string }[];
+};
+
+/** What `akan add-native-library` says of a lib before it writes anything: which apps are about to get the library. */
+export const plannedLibraryLines = ({ library, plugin, folder, apps, waiting }: PlannedLibrary) => [
+  `${library} goes into ${folder}`,
+  ...apps.map(({ name }) => `  ${name} ships the plugin and gets the library`),
+  ...waiting.map(
+    ({ name }) =>
+      `  ${name} leaves it out until its native.plugins names "${plugin}"; then run \`akan lock-native ${name}\``,
+  ),
+  ...(apps.length || waiting.length ? [] : ["  no app with a native section uses this lib yet"]),
+];
+
+/** What it says at the end: where the library is named, then each app's lock. */
+export const addedLibraryLines = ({ library, plugin, folder, isNew }: PlannedLibrary, locks: AppLockReport[]) => [
   `${folder}/native-plugin.json names ${library}`,
-  ...(created ? [`  new plugin "${plugin}": write its calls in ${folder}/android and ${folder}/src/index.ts`] : []),
+  ...(isNew ? [`  new plugin "${plugin}": write its calls in ${folder}/android and ${folder}/src/index.ts`] : []),
   ...locks.flatMap(({ appName, report }) => {
     const { summary, details } = nativeLockLines(report, appName);
     return [summary, ...details];
   }),
-  ...waiting.map(
-    (appName) =>
-      `${appName} ships it once its native.plugins names "${plugin}"; then run \`akan lock-native ${appName}\``,
-  ),
 ];

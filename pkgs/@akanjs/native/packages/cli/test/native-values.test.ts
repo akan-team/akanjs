@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { outsideLibraries } from "../src/api-lock.ts";
 import { libraryChanges } from "../src/lib/compat.ts";
 import { mergeLibraryManifests } from "../src/lib/manifestmerge.ts";
+import { loadMavenLock } from "../src/lib/maven.ts";
 import { androidPlugins, iosPlugins } from "../src/lib/native-plugins.ts";
 import { nativeValueProblems } from "../src/lib/native-values.ts";
 import type { PluginManifest, ResolvedPlugin } from "../src/lib/project.ts";
@@ -84,22 +85,44 @@ describe("native.values", () => {
 });
 
 describe("libraries a plugin brings", () => {
-  const folder = (android: object) => {
-    const dir = mkdtempSync(join(tmpdir(), "akan-native-outside-"));
-    writeFileSync(
-      join(dir, "native-plugin.json"),
-      JSON.stringify({ id: "login", apiVersion: 1, methods: [], android }),
-    );
-    return dir;
-  };
+  const rootsOf = (name: string) => loadMavenLock().closures.find((set) => set.name === name)?.roots ?? [];
+  const [messaging, billing] = [rootsOf("fcm"), rootsOf("billing")];
+  const scanner = rootsOf("fcm-document-scanner").filter((root) => !messaging.includes(root));
+  const outside = (
+    unnamed: string[][],
+    { plugins = [], shipped = [] }: { plugins?: string[]; shipped?: string[] } = {},
+  ) =>
+    outsideLibraries({
+      appDir: tmpdir(),
+      plugins,
+      shipped: [{ maven: shipped }],
+      unnamed: unnamed.map((maven) => ({ maven })),
+    });
 
-  test("those akanjs pins itself are not outside ones, in any version", () => {
-    const scanner = "com.google.android.gms:play-services-mlkit-document-scanner";
-    expect(outsideLibraries(folder({ maven: [`${scanner}:16.0.0`, `${scanner}:99.0.0`] }))).toEqual([]);
-    const mavenRepositories = [{ url: "https://maven.example.com/", groups: ["org.example"] }];
-    expect(outsideLibraries(folder({ maven: ["org.example:login:1.0"], mavenRepositories }))).toEqual([
-      "org.example:login:1.0",
-      "https://maven.example.com/",
+  test("are none only where one of akanjs's own sets holds them beside what the app ships", () => {
+    expect([scanner, messaging, billing].map((roots) => roots.length)).toEqual([1, 2, 1]);
+    expect(outside([scanner])).toEqual([scanner]);
+    expect(outside([scanner], { plugins: ["push"] })).toEqual([[]]);
+    expect(outside([scanner], { plugins: ["push", "iap"] })).toEqual([scanner]);
+    expect(outside([messaging, billing])).toEqual([[], []]);
+    expect(outside([["com.android.billingclient:billing:1.0.0"]])).toEqual([
+      ["com.android.billingclient:billing:1.0.0"],
+    ]);
+  });
+
+  test("another library of the app does not take a covered one out of it", () => {
+    expect(outside([scanner], { plugins: ["push"], shipped: ["org.example:login:1.0"] })).toEqual([[]]);
+  });
+
+  test("two plugins may complete a set together, whichever comes first", () => {
+    expect(outside([scanner, messaging])).toEqual([[], []]);
+    expect(outside([scanner, billing])).toEqual([scanner, []]);
+  });
+
+  test("a repository of its own is one of them", () => {
+    const unnamed = [{ maven: messaging, mavenRepositories: [{ url: "https://maven.example.com/" }] }];
+    expect(outsideLibraries({ appDir: tmpdir(), plugins: [], shipped: [], unnamed })).toEqual([
+      [...messaging, "https://maven.example.com/"],
     ]);
   });
 

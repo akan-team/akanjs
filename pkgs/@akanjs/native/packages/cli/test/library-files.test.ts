@@ -57,7 +57,7 @@ describe("files a library brings", () => {
     ]);
   });
 
-  test("a name that leads out of the archive, or an R8 rule that writes a file, stops with the library's name", () => {
+  test("a name that leads out of the archive stops with the library's name", () => {
     const refused = (files: Record<string, string>, jar?: Record<string, string>) => {
       try {
         return String(library("odd", files, jar));
@@ -68,13 +68,9 @@ describe("files a library brings", () => {
     expect(refused({ "res/raw/A.txt": "1", "res/raw/a.txt": "2" })).toContain(
       "org.example:odd:1.0 holds res/raw/A.txt and res/raw/a.txt, which are one file on a Mac",
     );
-    const map = "-keep class a.B\n-printmapping /tmp/map.txt";
     expect(refused({ "jni/../libx.so": "ELF" })).toContain('org.example:odd:1.0 holds "jni/../libx.so"');
     expect(refused({ "assets/x/../app/index.html": "x" })).toContain("leads out of it");
     expect(refused({}, { "../x.properties": "x" })).toContain('holds "../x.properties"');
-    expect(refused({ "proguard.txt": map })).toContain("org.example:odd:1.0: proguard.txt has -printmapping");
-    expect(refused({}, { "META-INF/com.android.tools/r8/a.pro": map })).toContain("has -printmapping");
-    expect(refused({ "proguard.txt": "# no -printmapping here\n-keep class a.B" })).toBe("[object Object]");
   });
 
   test("one name with two contents stops, and the app's own file settles it", () => {

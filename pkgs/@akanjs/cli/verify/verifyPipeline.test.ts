@@ -353,6 +353,29 @@ export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
     60_000,
   );
 
+  test("a native folder that cannot be read is a line of the report, for an app that has a native section", async () => {
+    serverStarts();
+    const applicationRunner = { typecheck: async () => undefined } as unknown as ApplicationRunner;
+    const nativeLinesOf = async (config: string) => {
+      const { root, workspace } = await createTempApp("demo");
+      await linted(root);
+      const changed = "apps/demo/common/value.ts";
+      await writeText(path.join(root, changed), "export const value = 1;\n");
+      await writeText(path.join(root, "apps/demo/akan.config.ts"), `export default { ${config} };\n`);
+      await writeText(path.join(root, "apps/demo/native/helpers/notes.md"), "notes");
+      const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
+      const { diagnostics } = await new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner).run(scope, {
+        build: false,
+      });
+      return diagnostics.filter(({ step }) => step === "native").map(({ message }) => message);
+    };
+
+    expect(await nativeLinesOf("")).toEqual([]);
+    expect(await nativeLinesOf("native: {}")).toEqual([
+      expect.stringContaining("apps/demo/native/helpers has no native-plugin.json"),
+    ]);
+  }, 60_000);
+
   test("names a changed signal file no build can read the names of once, whether or not a build says it too", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
