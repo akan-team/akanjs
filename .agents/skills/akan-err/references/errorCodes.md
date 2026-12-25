@@ -73,7 +73,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidPath`, `notAnIndex`, `notAnObject`, `pathOverlap`, `unsetInArray` | 500 | `DocPathError` | no | yes | `server/migration/docPathError.ts` |
 | `invalidPrompt`, `unmaskedResource` | 500 | `PromptError` | no | yes | `signal/mcp/promptError.ts` |
 | `invalidQuery`, `loaderBatchMismatch`, `unevaluableQuery` | 500 | `DocumentQueryError` | no | yes | `document/documentQueryError.ts` |
-| `invalidSignalArg`, `missingRenderItem`, `noAgentSession`, `sliceMismatch`, `toolRefused`, `unknownTool` | 500 | `UiError` | no | yes | `ui/uiError.ts` |
+| `invalidSignalArg`, `missingRenderItem`, `noAgentSession`, `pictureNotRead`, `sliceMismatch`, `toolRefused`, `unknownTool` | 500 | `UiError` | no | yes | `ui/uiError.ts` |
 | `invalidValue`, `missingValue`, `unserializableValue` | 500 | `ConstantValueError` | no | yes | `constant/constantValueError.ts` |
 | `invalidValue`, `missingValue`, `scalarNotFound` | 500 | `ScalarError` | no | yes | `base/scalarError.ts` |
 | `livePaused` | 409 | `AkanError` | no | yes | `base/akanError.ts` |

@@ -212,7 +212,7 @@ export default config;
 
 - basePath (string): The client the app opens, a basePath declared in `routes`. Leave it out when the app has none.
 
-- permissions (("camera" | "contacts" | "location" | "microphone" | "push" | "speech")[], default []): Native permissions. Each one turns on the matching plugin's native setup.
+- permissions (("barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech")[], default []): Native permissions. Each one turns on the matching plugin's native setup.
 
 - targets (Record<string, AkanNativeSettings>, default { default: {} }): One entry per native app, keyed by its name. Each takes the fields of `native` but `targets`.
 

@@ -10,6 +10,16 @@ export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
 
 /** @internal */
 export declare const APP_PERMISSIONS: {
+    readonly barcode: {
+        readonly plugins: readonly [
+        ];
+        readonly usage: {
+            readonly cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes.";
+        };
+        readonly web: readonly [
+            "camera"
+        ];
+    };
     readonly camera: {
         readonly plugins: readonly [
             "camera"

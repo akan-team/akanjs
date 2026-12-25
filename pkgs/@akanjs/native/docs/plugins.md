@@ -308,7 +308,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `camera` | P0 ✓ | (구현됨) `takePhoto`. P2: `pickImages({ limit })`, `saveToGallery({ url })` | ✓ | `web` | ✓ | ✓ |
-| `barcode-scanner` | 결정 (Q-P2) | `scan({ formats }) → { value, format }` | △ | – | ✓ | ? |
+| 바코드 | 구현됨 (Q-P2) | 플러그인 없음: `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | ✓ | `web` | `web` | `web` |
 
 - **camera: M4 전에 확인할 것**
   - Android에서 manifest에 `CAMERA`를 선언하면 `ACTION_IMAGE_CAPTURE` intent를 쓸 때도 그 권한이 필요하다. 선언하지 않으면 권한 없이 intent가 동작한다 (`capacitor-plugins/camera/…/CameraPlugin.java:200-215`). 아키텍처 §6 예시 manifest가 `CAMERA`를 선언하고 있으므로 intent 방식과 맞춰 본다.
@@ -324,7 +324,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - iOS: `PHPickerViewController`
   - Android: `MediaStore.ACTION_PICK_IMAGES` + `EXTRA_PICK_IMAGES_MAX`
   - 둘 다 권한이 필요 없다.
-- **barcode-scanner**
+- **바코드**: 플러그인 대신 WebView의 `getUserMedia`로 읽는다 (Q-P2). 나중에 네이티브 디코더가 필요해지면:
   - iOS는 VisionKit `DataScannerViewController`나 `AVCaptureMetadataOutput`으로 된다.
   - Android는 프레임워크에 디코더가 없다. Tauri는 CameraX와 MLKit(Play Services)를 쓴다 (`tauri-plugins-workspace/plugins/barcode-scanner/android/build.gradle.kts`).
   - 시뮬레이터에는 카메라가 없어서 어차피 실기기 단계에서 다룬다.
@@ -491,7 +491,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | # | 항목 | 문제 | 선택지 | 제안 |
 |---|---|---|---|---|
 | Q-P1 | Android push | FCM은 Firebase SDK(`firebase-messaging`)가 필요하고 프레임워크 대안이 없다 (`capacitor-plugins/push-notifications`) | (a) push 플러그인에 한해 Firebase 허용 (b) UnifiedPush (c) Android push 미지원 | **결정(2026-09-26, akanjs): (a)** push 플러그인의 옵트인 FCM 모듈에 한해 firebase-messaging과 그 전이 의존성을 버전·SHA-256으로 고정해 허용한다. push를 켠 앱에만 들어간다 |
-| Q-P2 | Android 바코드 | 프레임워크에 디코더가 없다. Tauri는 CameraX + MLKit(Play Services)를 쓴다 | (a) Kotlin으로 디코더 직접 구현 (b) WebView 안 JS 디코더 + getUserMedia (c) MLKit 허용 | **결정: 앱 요구가 생길 때.** 그때는 (b) 직접 작성한 JS 디코더부터 검토(Chrome `BarcodeDetector`는 Android에서 Play Services에 기댈 수 있어 전제로 삼지 않는다) |
+| Q-P2 | Android 바코드 | 프레임워크에 디코더가 없다. Tauri는 CameraX + MLKit(Play Services)를 쓴다 | (a) Kotlin으로 디코더 직접 구현 (b) WebView 안 JS 디코더 + getUserMedia (c) MLKit 허용 | **결정: (b).** `BarcodeDetector`가 원하는 형식을 모두 읽으면 쓰고, 없거나 한 번이라도 실패하면 앱이 설치한 `zxing-wasm`으로 읽는다(Android의 `BarcodeDetector`는 Play Services에 기댈 수 있다). 앱의 `permissions: ["barcode"]`가 카메라 문구와 `CAMERA`를 넣는다 |
 | Q-P3 | Android 인앱 결제 | Google Play 정책상 Play Billing Library를 써야 한다 | 허용 / 미지원 | **결정(2026-09-26, akanjs): 허용.** iap 플러그인이 Play Billing Library를 고정 폐포로 쓰고, iap를 쓰는 앱에만 들어간다 |
 | Q-P4 | Android 스토어 리뷰 | In-App Review는 Play Core 라이브러리다 | 허용 / 스토어 페이지 열기(`market://details?id=`)로 대체 | **결정: 대체**(스토어 페이지 열기). `akanjs/webkit`의 `useStoreReview`가 페이지를 열고, 앱이 만든 플러그인을 `ask`로 받는다 |
 | Q-P5 | Google 로그인 | Credential Manager는 androidx.credentials다 | auth-session(OAuth + Custom Tabs)으로 대체 | **결정: 대체**(auth-session) |

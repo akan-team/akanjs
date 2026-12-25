@@ -48,10 +48,15 @@ interface AppPermission {
   web: readonly PermissionName[];
 }
 
-// microphone and speech bring no plugin: the page's own getUserMedia and webkitSpeechRecognition use them. Speech
+// barcode, microphone and speech bring no plugin: the page's own getUserMedia and webkitSpeechRecognition use them. Speech
 // recognition listens through the microphone, and WebKit refuses it without both usage texts.
 /** @internal */
 export const APP_PERMISSIONS = {
+  barcode: {
+    plugins: [],
+    usage: { cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes." },
+    web: ["camera"],
+  },
   camera: {
     plugins: ["camera"],
     usage: {

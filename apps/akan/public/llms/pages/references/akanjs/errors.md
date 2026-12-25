@@ -313,7 +313,7 @@ by status
 
 - DocumentQueryError (500, answers code and status, document/documentQueryError.ts): invalidQuery, loaderBatchMismatch, unevaluableQuery
 
-- UiError (500, answers code and status, ui/uiError.ts): invalidSignalArg, missingRenderItem, noAgentSession, sliceMismatch, toolRefused, unknownTool
+- UiError (500, answers code and status, ui/uiError.ts): invalidSignalArg, missingRenderItem, noAgentSession, pictureNotRead, sliceMismatch, toolRefused, unknownTool
 
 - ConstantValueError (500, answers code and status, constant/constantValueError.ts): invalidValue, missingValue, unserializableValue
 
