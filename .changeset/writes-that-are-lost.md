@@ -27,3 +27,7 @@ A missing value in an answer is told as `Missing value for "avg" (Float)`, witho
 
 API-compatible: `DuplicateKeyError` and `DuplicateKeyRefusal` are new, `Err` takes the key `base.error.duplicate`, and
 `openParents` of `SqlDialect` is optional.
+
+API-breaking: `SQLITE_CONSTRAINT_UNIQUE` and `23505` no longer reach a `catch`. Test
+`error instanceof DuplicateKeyError && error.index === "<index>"` (from `akanjs/service`), or
+`AkanError.is(error, "duplicateKey")` for any index.
