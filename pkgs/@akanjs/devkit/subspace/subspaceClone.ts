@@ -9,6 +9,7 @@ import { LibSource } from "../workspace/libSource";
 import { type SlicePlan, SlicePlanner } from "../workspace/slicePlanner";
 import type { PackageJson } from "../workspace/types";
 import { SubspaceConfig, type SubspaceDeclaration } from "./subspaceConfig";
+import { type FileChange, type FileVersion, SubspaceFiles } from "./subspaceFiles";
 
 export class SubspaceClone {
   static readonly anchorFile = "akan.subspace.json";
@@ -57,6 +58,10 @@ export class SubspaceClone {
       await mkdir(path.dirname(this.#clonePath), { recursive: true });
       await this.#workspace.spawn("git", ["clone", "--quiet", "--", this.#declaration.repo, this.#clonePath]);
     }
+    //* The clone outlives a changed `repo`, and would go on pushing to the old one.
+    const folder = path.resolve(this.#workspace.workspaceRoot, this.#declaration.repo);
+    const origin = (await FileSys.dirExists(folder)) ? folder : this.#declaration.repo;
+    await this.#clone.spawn("git", ["remote", "set-url", "origin", origin]);
     await this.#clone.spawn("git", ["fetch", "--quiet", "--", "origin", branch]);
     await this.#clone.spawn("git", ["checkout", "--quiet", "-f", "-B", branch, `origin/${branch}`]);
     await this.#clone.spawn("git", ["clean", "-qfd"]);
@@ -89,6 +94,22 @@ export class SubspaceClone {
     return { libs, pruned };
   }
 
+  /** The subspace commit the clone stands on. */
+  async tip() {
+    return (await this.#clone.spawn("git", ["rev-parse", "HEAD"])).trim();
+  }
+
+  /** The subspace's files as the push would leave them. */
+  async stagedFiles() {
+    await this.#clone.spawn("git", ["add", "-A"]);
+    return await SubspaceFiles.staged(this.#clone);
+  }
+
+  /** Whether the staged file has all of `change`, as a manifest or an ignore list this push rewrites may. */
+  async keeps(staged: FileVersion, change: FileChange) {
+    return await SubspaceFiles.has(this.#clone, staged, change);
+  }
+
   async changedFiles() {
     const dirty = (await this.#clone.spawn("git", ["status", "--porcelain"])).trim();
     return dirty ? dirty.split("\n").length : 0;
@@ -112,23 +133,45 @@ export class SubspaceClone {
     return (await FileSys.fileExists(lockPath)) ? await FileSys.readText(lockPath) : null;
   }
 
+  /** The commit now in the subspace, or null when the subspace moved on meanwhile and took nothing. */
   async commit(branch: string, sha: string) {
-    await this.#writeAnchorFile(branch, sha);
+    const tip = await this.tip();
+    await this.#clone.spawn("git", ["add", "-A"]);
+    const contentHash = await this.#digest((await this.#clone.spawn("git", ["write-tree"])).trim());
+    await this.#writeAnchorFile(branch, sha, contentHash);
     await this.#clone.spawn("git", ["add", "-A"]);
     const message = `${SubspaceClone.syncSubjectPrefix}${this.#workspace.repoName}@${sha}`;
     await this.#clone.spawn("git", ["commit", "--quiet", "-m", message]);
+    //? A commit hook of the subspace's own may format what it is given.
+    const committedHash = await this.#digest("HEAD");
+    if (committedHash !== contentHash) {
+      await this.#writeAnchorFile(branch, sha, committedHash);
+      await this.#clone.spawn("git", ["commit", "--quiet", "--amend", "--no-edit", "--", SubspaceClone.anchorFile]);
+    }
     //* Never force: a diverged subspace holds customer commits, and `pull` is how those come back.
-    await this.#clone.spawn("git", ["push", "--quiet", "--", "origin", branch]);
+    try {
+      await this.#clone.spawn("git", ["push", "--quiet", "--", "origin", branch]);
+    } catch (error) {
+      await this.#clone.spawn("git", ["fetch", "--quiet", "--", "origin", branch]);
+      const now = (await this.#clone.spawn("git", ["rev-parse", `origin/${branch}`])).trim();
+      if (now === tip) throw error;
+      if (now !== (await this.tip())) return null;
+    }
     return (await this.#clone.spawn("git", ["rev-parse", "--short", "HEAD"])).trim();
   }
 
-  async #writeAnchorFile(branch: string, sha: string) {
+  async #digest(revision: string) {
+    return await SubspaceFiles.digest(this.#clone, revision, { except: SubspaceClone.anchorFile });
+  }
+
+  async #writeAnchorFile(branch: string, sha: string, contentHash: string) {
     await FileSys.writeJson(path.join(this.#clonePath, SubspaceClone.anchorFile), {
       workspace: this.#workspace.repoName,
       hubSha: sha,
       branch,
       apps: this.#declaration.apps,
       syncedAt: new Date().toISOString(),
+      contentHash,
     });
   }
 

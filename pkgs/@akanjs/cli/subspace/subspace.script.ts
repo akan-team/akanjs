@@ -21,10 +21,10 @@ export class SubspaceScript extends script("subspace", [SubspaceRunner]) {
   async push(
     workspace: Workspace,
     names: string[],
-    { verify, format }: { verify?: boolean; format?: "text" | "json" },
+    { verify, overwrite, format }: { verify?: boolean; overwrite?: string | null; format?: "text" | "json" },
   ) {
     const spinner = workspace.spinning("Pushing to subspaces...");
-    const results = await this.subspaceRunner.push(workspace, names, { verify });
+    const results = await this.subspaceRunner.push(workspace, names, { verify, overwrite });
     const pushed = results.filter((result) => result.outcome === "pushed").length;
     spinner.succeed(`Pushed ${pushed} of ${results.length} subspace(s)`);
     Logger.rawLog(format === "json" ? JSON.stringify(results, null, 2) : SubspaceReport.pushResults(results));
@@ -69,5 +69,6 @@ export class SubspaceScript extends script("subspace", [SubspaceRunner]) {
     const result = await this.subspaceRunner.pull(workspace, name, { adoptLibs });
     spinner.succeed(`${result.incoming.length} customer commit(s), ${result.applied.length} file(s) applied`);
     Logger.rawLog(format === "json" ? JSON.stringify(result, null, 2) : SubspaceReport.pullResult(result));
+    if (result.conflicts.length || result.undecided) process.exitCode = 1;
   }
 }

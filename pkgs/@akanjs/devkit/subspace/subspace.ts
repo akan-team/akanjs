@@ -1,25 +1,22 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { toError } from "akanjs/common";
-import { AppExecutor, type WorkspaceExecutor } from "../executors";
+import { AppExecutor, CommandExecutionError, type WorkspaceExecutor } from "../executors";
 import { FileSys } from "../util/fileSys";
-import { LibSource } from "../workspace/libSource";
 import { SlicePlanner } from "../workspace/slicePlanner";
 import { SubspaceClone } from "./subspaceClone";
 import type { SubspaceConfig, SubspaceDeclaration } from "./subspaceConfig";
+import { SubspaceFiles } from "./subspaceFiles";
+import {
+  type SubspaceAnchor,
+  SubspaceHistory,
+  type SubspaceIncomingCommit,
+  type SubspaceKnownState,
+  type SubspacePending,
+} from "./subspaceHistory";
+import { SubspaceRefusal } from "./subspaceRefusal";
 
-export interface SubspaceIncomingCommit {
-  sha: string;
-  author: string;
-  subject: string;
-}
-
-export interface SubspaceAnchor {
-  /** Subspace commit that last carried a push, located by the one file only a push writes. */
-  commit: string | null;
-  /** Commits the subspace gained since then — customer work that has never been in the workspace. */
-  incoming: SubspaceIncomingCommit[];
-}
+export type { SubspaceAnchor, SubspaceIncomingCommit };
 
 export interface SubspaceStatus {
   name: string;
@@ -54,6 +51,8 @@ export interface SubspacePushResult {
   changedFiles: number;
   /** Workspace-root dependencies left out of this subspace's manifest, because its apps do not use them. */
   prunedDependencies?: string[];
+  /** Files the customer changed that this checkout does not have so: what a refused push would undo, or this one did. */
+  undone?: string[];
 }
 
 export interface SubspacePlan {
@@ -88,11 +87,22 @@ export interface SubspaceEnvUploadResult {
   files: string[];
 }
 
+export interface SubspacePatch {
+  path: string;
+  files: string[];
+}
+
 export interface SubspacePullResult {
   name: string;
   applied: string[];
+  /** Applied files where both sides changed the same lines: they carry conflict markers. */
+  conflicts: string[];
+  /** Files one side deleted and the other changed, left on disk as a patch: neither answer is git's to give. */
+  undecided: SubspacePatch | null;
   /** Library hunks, left on disk as a patch instead of applied unless `adoptLibs` was passed. */
-  libPatch: { path: string; files: string[] } | null;
+  libPatch: SubspacePatch | null;
+  /** Files the customer changed that the workspace already has so, or had and changed again. */
+  present: string[];
   ignored: string[];
   incoming: SubspaceIncomingCommit[];
 }
@@ -128,6 +138,10 @@ export class Subspace {
     return `subspace-${this.#declaration.name}`;
   }
 
+  #history(branch: string) {
+    return new SubspaceHistory(this.#workspace, `refs/remotes/${this.#remote}/${branch}`);
+  }
+
   async #git(args: string[]) {
     return await this.#workspace.spawn("git", args);
   }
@@ -153,20 +167,8 @@ export class Subspace {
     }
   }
 
-  //* Located by the one file only a push writes: unlike a tag or a recorded sha, it cannot drift out of the history.
   async anchor(branch: string): Promise<SubspaceAnchor> {
-    const ref = `${this.#remote}/${branch}`;
-    const commit = (await this.#git(["log", "-1", "--format=%H", ref, "--", SubspaceClone.anchorFile])).trim();
-    if (!commit) return { commit: null, incoming: [] };
-    const log = await this.#git(["log", "--format=%H%x09%an%x09%s", `${commit}..${ref}`]);
-    const incoming = log
-      .split("\n")
-      .filter((line) => !!line.trim())
-      .map((line) => {
-        const [sha = "", author = "", ...subject] = line.split("\t");
-        return { sha: sha.slice(0, 12), author, subject: subject.join("\t") };
-      });
-    return { commit, incoming };
+    return await this.#history(branch).anchor();
   }
 
   /** App and lib directories this subspace carries. Libraries come from each app's closure, never declared. */
@@ -240,33 +242,12 @@ export class Subspace {
     return (await this.#workspace.hasChanges()) ? "workspace working tree is dirty" : null;
   }
 
-  // A library manifest always differs by the `akan.source` stamp a push writes, so it is compared without that key.
-  #isStamped(file: string) {
-    return /^libs\/[^/]+\/package\.json$/.test(file);
-  }
-
-  async #differsBeyondStamp(ref: string, file: string) {
-    const [theirs, ours] = await Promise.all([
-      this.#git(["show", `${ref}:${file}`]).catch(() => ""),
-      this.#git(["show", `HEAD:${file}`]).catch(() => ""),
-    ]);
-    if (!theirs || !ours) return true;
-    const normalize = (content: string) => {
-      try {
-        return LibSource.unstamped(content);
-      } catch {
-        return content;
-      }
-    };
-    return normalize(theirs) !== normalize(ours);
-  }
-
   async #changedSliceFiles(ref: string, diffArgs: string[]) {
-    const files = (await this.#git(["diff", "--name-only", ...diffArgs]))
-      .split("\n")
-      .filter((file) => !!file.trim() && !SubspaceClone.isSubspaceOwned(file));
+    const files = (await this.#git(["--literal-pathspecs", "diff", "--name-only", "-z", "--no-renames", ...diffArgs]))
+      .split("\0")
+      .filter((file) => !!file && !SubspaceClone.isSubspaceOwned(file));
     const kept = await Promise.all(
-      files.map(async (file) => (this.#isStamped(file) ? await this.#differsBeyondStamp(ref, file) : true)),
+      files.map(async (file) => !(await SubspaceFiles.differByStampAlone(this.#workspace, file, ref, "HEAD"))),
     );
     return files.filter((_, index) => kept[index]);
   }
@@ -304,7 +285,11 @@ export class Subspace {
     const files = await this.#changedSliceFiles(from, [from, "HEAD", "--", ...(filter ? [filter] : scoped)]);
     if (!files.length) return { files: [], patch: "" };
     //? argv, not a shell: a route path such as `page/(docs)/…` would need quoting through one.
-    return { files, patch: await this.#git(["diff", from, "HEAD", "--", ...files]) };
+    const patch = await this.#git([
+      ...["-c", "core.quotePath=false", "--literal-pathspecs"],
+      ...["diff", "--no-color", from, "HEAD", "--", ...files],
+    ]);
+    return { files, patch };
   }
 
   // A lock written against a local registry (verdaccio) resolves on this machine alone: every install of it fails.
@@ -319,14 +304,25 @@ export class Subspace {
     return Subspace.#loopbackRegistryProblem(await this.#git(["show", "HEAD:bun.lock"]).catch(() => null));
   }
 
-  async push(branch: string, { verify = true }: { verify?: boolean } = {}): Promise<SubspacePushResult> {
+  async push(
+    branch: string,
+    { verify = true, overwrite }: { verify?: boolean; overwrite?: string | null } = {},
+  ): Promise<SubspacePushResult> {
     this.#config.assertPushable(branch);
+    const refuse = (reason: string, changedFiles = 0): SubspacePushResult => ({
+      name: this.name,
+      outcome: "refused",
+      reason,
+      changedFiles,
+    });
     const refusal = (await this.#workspaceRefusal()) ?? (await this.#headLockProblem());
-    if (refusal) return { name: this.name, outcome: "refused", reason: refusal, changedFiles: 0 };
-    if (!(await this.fetch(branch)))
-      return { name: this.name, outcome: "refused", reason: `subspace has no branch "${branch}"`, changedFiles: 0 };
+    if (refusal) return refuse(refusal);
+    if (!(await this.fetch(branch))) return refuse(`subspace has no branch "${branch}"`);
 
+    const history = this.#history(branch);
+    const tip = await history.tip();
     const clone = await SubspaceClone.open(this.#workspace, this.#declaration, branch);
+    if ((await clone.tip()) !== tip) return refuse(SubspaceRefusal.movedOn);
     const { pruned } = await clone.applySlice(await this.slice(), {
       branch,
       sha: await this.headSha(),
@@ -343,57 +339,141 @@ export class Subspace {
         prunedDependencies: pruned,
       };
 
+    const known = await history.knownState();
+    const undone = await this.#undoneBy(clone, history, known);
+    if (undone.length && !SubspaceRefusal.isTip(overwrite, tip)) {
+      const byHand = undone.filter((file) => !this.#isPulled(file));
+      const reason = SubspaceRefusal.undoing({ name: this.name, known, undone, byHand, tip, overwrite });
+      return { ...refuse(reason, changedFiles), undone };
+    }
+
     if (verify) {
       const failure = await clone.verify();
-      if (failure) return { name: this.name, outcome: "refused", reason: failure, changedFiles };
+      if (failure) return refuse(failure, changedFiles);
     }
     //? Rechecked on the clone: the verifying `bun install` may resolve packages from this machine's registry into it.
     const lockProblem = Subspace.#loopbackRegistryProblem(await clone.lock());
-    if (lockProblem) return { name: this.name, outcome: "refused", reason: lockProblem, changedFiles };
+    if (lockProblem) return refuse(lockProblem, changedFiles);
+    const commit = await clone.commit(branch, await this.headSha());
+    if (!commit) return refuse(SubspaceRefusal.movedOn, changedFiles);
     return {
       name: this.name,
       outcome: "pushed",
-      commit: await clone.commit(branch, await this.headSha()),
+      commit,
       changedFiles,
       prunedDependencies: pruned,
+      ...(undone.length ? { undone } : {}),
     };
+  }
+
+  /** Files the customer changed that the staged push would change back, and this checkout never had that way. */
+  async #undoneBy(clone: SubspaceClone, history: SubspaceHistory, known: SubspaceKnownState) {
+    if (!known.incoming.length) return [];
+    const [theirs, staged] = await Promise.all([history.files(), clone.stagedFiles()]);
+    //* The retired declaration names every customer's repo, so no copy of it stays, whoever committed it.
+    const isReplaced = (file: string) => file !== Subspace.retiredConfigFile && theirs.get(file) !== staged.get(file);
+    const undone: string[] = [];
+    for (const [file, { change }] of (await history.pendingSince(known.commit, isReplaced)).pending)
+      if (!(await clone.keeps(staged.get(file), change))) undone.push(file);
+    return undone;
+  }
+
+  #isPulled(file: string) {
+    if (SubspaceClone.isSubspaceOwned(file)) return false;
+    return file.startsWith("libs/") || this.#declaration.apps.some((app) => file.startsWith(`apps/${app}/`));
   }
 
   async pull(branch: string, { adoptLibs = false }: { adoptLibs?: boolean } = {}): Promise<SubspacePullResult> {
     if (await this.#retiredConfigLeft()) throw new Error(Subspace.#retiredConfigRefusal);
     if (!(await this.fetch(branch))) throw new Error(`Subspace "${this.name}" has no branch "${branch}"`);
-    const anchor = await this.anchor(branch);
-    if (!anchor.commit)
-      throw new Error(`Subspace "${this.name}" carries no ${SubspaceClone.anchorFile} — it has never received a push`);
-    if (!anchor.incoming.length) return { name: this.name, applied: [], libPatch: null, ignored: [], incoming: [] };
+    const unmerged = await this.#unmergedFiles();
+    if (unmerged.length)
+      throw new Error(`Settle the conflicts in the working tree and commit first: ${unmerged.join(", ")}`);
+    const history = this.#history(branch);
+    const { commit, incoming } = await history.anchor();
+    if (!commit)
+      throw new Error(
+        (await history.knownState()).isRewritten
+          ? `Subspace "${this.name}" holds no push as it was sent: its branch was rewritten. Compare with \`akan subspace diff ${this.name}\` and carry the changes over by hand`
+          : `Subspace "${this.name}" carries no ${SubspaceClone.anchorFile} — it has never received a push`,
+      );
+    const result = { name: this.name, conflicts: [], undecided: null, libPatch: null, incoming };
+    if (!incoming.length) return { ...result, applied: [], present: [], ignored: [] };
 
-    const range = `${anchor.commit}..${this.#remote}/${branch}`;
-    const changed = (await this.#git(["diff", "--name-only", range])).split("\n").filter((file) => !!file.trim());
-    const appPrefixes = this.#declaration.apps.map((app) => `apps/${app}/`);
-    const appFiles = changed.filter(
-      (file) => appPrefixes.some((prefix) => file.startsWith(prefix)) && !SubspaceClone.isSubspaceOwned(file),
-    );
-    const libFiles = changed.filter((file) => file.startsWith("libs/") && !SubspaceClone.isSubspaceOwned(file));
-    const ignored = changed.filter((file) => !appFiles.includes(file) && !libFiles.includes(file));
+    const { changed, pending } = await history.pendingSince(commit);
+    const files = [...pending.keys()];
+    const pulled = files.filter((file) => this.#isPulled(file));
+    const wanted = adoptLibs ? pulled : pulled.filter((file) => !file.startsWith("libs/"));
+    const range = { start: commit, tip: await history.tip() };
+    const save = async (chosen: string[], label: string) => await this.#savePatch(pending, chosen, range, label);
 
-    const applied = adoptLibs ? [...appFiles, ...libFiles] : appFiles;
-    if (applied.length) await this.#applyPatch(range, applied, "incoming");
-    const saved = !adoptLibs && libFiles.length ? await this.#savePatch(range, libFiles, "libs") : null;
-    const libPatch = saved ? { path: saved.path, files: saved.files } : null;
-    return { name: this.name, applied, libPatch, ignored, incoming: anchor.incoming };
+    const applied = wanted.filter((file) => {
+      const found = pending.get(file);
+      return !!found && SubspaceFiles.canMerge(found.ours, found.left);
+    });
+    const patch = await save(applied, "incoming");
+    return {
+      ...result,
+      applied,
+      conflicts: patch ? await this.#applyPatch(patch) : [],
+      undecided: await save(
+        wanted.filter((file) => !applied.includes(file)),
+        "undecided",
+      ),
+      libPatch: await save(
+        pulled.filter((file) => !wanted.includes(file)),
+        "libs",
+      ),
+      present: changed.filter((file) => !pending.has(file)),
+      ignored: files.filter((file) => !pulled.includes(file)),
+    };
+  }
+
+  async #unmergedFiles() {
+    const listed = await this.#git(["diff", "--name-only", "-z", "--diff-filter=U"]);
+    return [...new Set(listed.split("\0").filter((file) => !!file))];
   }
 
   /** Left uncommitted in the workspace's working tree: a conflict is a normal 3-way conflict for a person. */
-  async #applyPatch(range: string, files: string[], label: string) {
-    const { absolute } = await this.#savePatch(range, files, label);
-    await this.#git(["apply", "--3way", absolute]);
+  async #applyPatch(patch: SubspacePatch) {
+    try {
+      await this.#git(["apply", "--3way", "--whitespace=nowarn", path.join(this.#workspace.workspaceRoot, patch.path)]);
+      return [];
+    } catch (error) {
+      const conflicts = await this.#unmergedFiles();
+      if (conflicts.length) return conflicts;
+      const said = error instanceof CommandExecutionError ? error.stderr.trim() : toError(error).message;
+      throw new Error(
+        `Nothing was applied: the working tree has changes of its own where the customer's go. Commit or restore those files, and pull again.\n${said}\npatch: ${patch.path}`,
+        { cause: error },
+      );
+    }
   }
 
   // Not applied by default: every subspace is pushed from the workspace, so one customer's lib edit would ship to all.
-  async #savePatch(range: string, files: string[], label: string) {
-    const patchPath = path.join(this.#workspace.workspaceRoot, ".akan/subspace", `${this.name}-${label}.patch`);
-    await mkdir(path.dirname(patchPath), { recursive: true });
-    await FileSys.writeText(patchPath, await this.#git(["diff", range, "--", ...files]));
-    return { path: path.relative(this.#workspace.workspaceRoot, patchPath), absolute: patchPath, files };
+  async #savePatch(
+    pending: Map<string, SubspacePending>,
+    files: string[],
+    { start, tip }: { start: string; tip: string },
+    label: string,
+  ) {
+    if (!files.length) return null;
+    const patch: SubspacePatch = { path: `.akan/subspace/${this.name}-${label}.patch`, files };
+    const target = path.join(this.#workspace.workspaceRoot, patch.path);
+    await mkdir(path.dirname(target), { recursive: true });
+    const starts = Map.groupBy(files, (file) => pending.get(file)?.since ?? start);
+    const parts: Uint8Array[] = [];
+    for (const [since, chosen] of starts) {
+      const part = `${target}.part`;
+      //? `diff-tree`, since `diff` follows the person's own settings, and to a file, since a hunk need not be UTF-8.
+      await this.#git([
+        ...["--literal-pathspecs", "diff-tree", "-r", "-p", "--binary", "--full-index", "--no-renames"],
+        ...[`--output=${part}`, since, tip, "--", ...chosen],
+      ]);
+      parts.push(await Bun.file(part).bytes());
+      await rm(part, { force: true });
+    }
+    await Bun.write(target, Buffer.concat(parts));
+    return patch;
   }
 }
