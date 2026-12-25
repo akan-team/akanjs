@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, mock } from "bun:test";
-import { createElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server.browser";
 
 interface DrawnLink {
@@ -31,7 +31,11 @@ beforeAll(async () => {
   const { Open } = await import("./PushLog.Util");
   draw = (props) => {
     links.length = 0;
-    renderToString(createElement(Open, { pushLogId: "p1", href: "/chat/1", children: "Hi", ...props }));
+    renderToString(
+      <Open pushLogId="p1" href="/chat/1" {...props}>
+        Hi
+      </Open>,
+    );
     return [...links];
   };
 });
