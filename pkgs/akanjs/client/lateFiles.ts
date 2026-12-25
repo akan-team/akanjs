@@ -1,7 +1,7 @@
 import { ClientRuntimeError } from "./clientRuntimeError";
 import { isNativeShell } from "./nativeShell";
 
-/** A file a chunk opens late, and which other rows stand for the files it needs besides. */
+/** A file a chunk opens late, or one it needs, by its importmap name where it has one, and the rows of what it needs. */
 export type LateFileRow = [file: string, ...needs: number[]];
 
 declare global {
@@ -50,10 +50,23 @@ const ask = (href: string): Promise<void> => {
   return answer;
 };
 
+type ChunkMeta = Pick<ImportMeta, "url"> & Partial<Pick<ImportMeta, "resolve">>;
+
+//? Chromium before 105 resolves no name here, and none resolves one the importmap lacks: the `import()` has its own word
+//? on such a file.
+const hrefOf = (file: string, chunk: ChunkMeta): string | undefined => {
+  if (file.startsWith(".")) return new URL(file, chunk.url).href;
+  try {
+    return chunk.resolve?.(file);
+  } catch {
+    return undefined;
+  }
+};
+
 //? WebKit, and Firefox in 128, keep a module an `import()` failed to fetch, or one it imports, as failed until the
 //? document ends, so the `import()` waits until every file is there. A shell's files lie beside its page.
 const importLate = async <Module>(
-  chunk: Pick<ImportMeta, "url">,
+  chunk: ChunkMeta,
   rows: readonly LateFileRow[],
   file: string,
   load: () => Promise<Module>,
@@ -61,7 +74,7 @@ const importLate = async <Module>(
   if (!isNativeShell() && document.createElement("link").relList.supports("modulepreload")) {
     const [, ...needs] = rows.find(([late]) => late === file) ?? [];
     const files = [file, ...needs.map((index) => rows[index][0])];
-    await Promise.all(files.map((needed) => ask(new URL(needed, chunk.url).href)));
+    await Promise.all(files.map((needed) => hrefOf(needed, chunk)).map((href) => href && ask(href)));
   }
   return await load();
 };
