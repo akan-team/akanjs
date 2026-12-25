@@ -1039,7 +1039,8 @@ export default config;`}
                       <strong>
                         For an app users already have, name the first one to run: <code>{'{ from: "<id>" }'}</code>.
                       </strong>{" "}
-                      The ones before it would rewrite rows that never had the older shape.
+                      The ones before it are recorded as applied and never run: they would rewrite rows that never had
+                      the older shape.
                     </span>
                   ),
                   ko: (
@@ -1047,7 +1048,8 @@ export default config;`}
                       <strong>
                         이미 배포한 앱이면 처음 돌릴 것을 <code>{'{ from: "<id>" }'}</code>로 정합니다.
                       </strong>{" "}
-                      그보다 앞선 것은 이전 모양이었던 적이 없는 행까지 고쳐 쓰기 때문입니다.
+                      그보다 앞선 것은 적용된 것으로 기록하고 실행하지 않습니다. 이전 모양이었던 적이 없는 행까지 고쳐
+                      쓰기 때문입니다.
                     </span>
                   ),
                 })}

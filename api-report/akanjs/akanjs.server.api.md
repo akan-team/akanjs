@@ -1049,8 +1049,9 @@ export declare class MigrationRunner {
     constructor(entries: MigrationEntry[], { database, get, buildId, logger }: MigrationRunnerOption);
     list(): Promise<MigrationListItem[]>;
     pending(from?: null | string): Promise<string[]>;
-    baseline({ actor }?: {
+    baseline({ actor, before }?: {
         actor?: null | string;
+        before?: null | string;
     }): Promise<void>;
     undeclaredIndexes(): Promise<UndeclaredIndex[]>;
     pruneIndexes({ actor }?: {

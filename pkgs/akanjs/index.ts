@@ -284,7 +284,7 @@ export interface AkanNativeDesktopServerConfig {
   /**
    * The server applies the migrations of `script/migration` this computer has not run, before it serves and after a
    * copy of the database, which an update that is rolled back puts back. Without it none runs there. `true` takes every
-   * migration; `{ from }` leaves out those before that id, for an app that was installed before it had this.
+   * migration; `{ from }` records those before that id as applied, for an app that was installed before it had this.
    */
   migrate?: boolean | { from: string };
 }

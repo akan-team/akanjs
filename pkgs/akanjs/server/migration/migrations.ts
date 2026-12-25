@@ -57,7 +57,7 @@ export class Migrations {
   async beforeServing(server: AkanServer) {
     const from = SelfExec.carried ? process.env.AKAN_MIGRATE_AT_START?.trim() : undefined;
     if (!from) return;
-    const pending = await Migrations.#within(
+    const { pending, copy } = await Migrations.#within(
       server,
       async () => await server.openDatabase(),
       async () => await this.#prepare(server, from === "all" ? null : from),
@@ -70,26 +70,30 @@ export class Migrations {
         for (const id of pending) await Migrations.#applyInTurn(this.runner(server), id);
       },
     );
+    await copy?.finish();
   }
 
-  async #prepare(server: AkanServer, from: string | null) {
+  async #prepare(server: AkanServer, from: string | null): Promise<{ pending: string[]; copy?: DatabaseCopy }> {
     const runner = this.runner(server);
     const database = server.get(DatabaseAdaptorRole);
     if (await Migrations.#isUnwritten(database)) {
       await runner.baseline({ actor: Migrations.#actor });
-      return [];
+      return { pending: [] };
     }
     const pending = await runner.pending(from);
     const { filePath } = (database as { config?: { filePath?: string } }).config ?? {};
-    if (!filePath) return pending;
-    const copy = new DatabaseCopy(
-      filePath,
-      process.env.AKAN_WORKSPACE_ROOT ?? path.dirname(filePath),
-      process.env.AKAN_SHELL_SESSION ?? crypto.randomUUID(),
-    );
-    if (pending.length) await copy.take();
-    else await copy.drop();
-    return pending;
+    const copy = filePath
+      ? new DatabaseCopy(
+          filePath,
+          process.env.AKAN_WORKSPACE_ROOT ?? path.dirname(filePath),
+          process.env.AKAN_SHELL_SESSION ?? crypto.randomUUID(),
+        )
+      : undefined;
+    if (pending.length) await copy?.take();
+    else await copy?.drop();
+    //? On record, or a later `migrate: true` would run them over rows that never had the older shape.
+    if (from !== null) await runner.baseline({ actor: Migrations.#actor, before: from });
+    return { pending, copy };
   }
 
   //* The adaptor alone makes its own tables, and the first full start each model's.
