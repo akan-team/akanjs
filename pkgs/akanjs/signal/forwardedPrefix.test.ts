@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { TrustedProxy } from "../common/TrustedProxy";
-import { HttpPeer } from "../signal/httpPeer";
+import { copyBunRequestFields } from "../server/proxy/webProxyRunner";
 import { ForwardedPrefix } from "./forwardedPrefix";
-import { copyBunRequestFields } from "./proxy/webProxyRunner";
+import { HttpPeer } from "./httpPeer";
 
 const asked = (prefix: string) => new Request("http://app/en", { headers: { "x-forwarded-prefix": prefix } });
 

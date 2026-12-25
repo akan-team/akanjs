@@ -1,8 +1,8 @@
+import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import { HostContext } from "../../signal/hostContext";
 import { HttpPeer } from "../../signal/httpPeer";
 import { RequestTrace } from "../../signal/requestTrace";
 import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "../akanAppHeaders";
-import { ForwardedPrefix } from "../forwardedPrefix";
 import type { HostedApp, HostedAppLease } from "./hostedApp";
 import { HostedAppFrame } from "./hostedAppFrame";
 

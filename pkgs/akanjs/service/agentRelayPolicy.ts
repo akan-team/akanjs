@@ -49,7 +49,8 @@ export class AgentRelayPolicy {
 
   /**
    * `null` restores the default, `capped(defaultLimits)` on relayed turns and on loop rounds with `loop.client` or
-   * `loop.remote`; `(request) => request` relays every request untouched.
+   * `loop.remote`; `(request) => request` relays every request untouched, but for the file addresses a relayed turn
+   * is judged on after it (`LlmOption.fileOrigins`).
    */
   static use(policy: AgentRequestPolicy | null) {
     AgentRelayPolicy.#policy = policy;

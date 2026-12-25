@@ -1,5 +1,5 @@
 import { TrustedProxy } from "akanjs/common";
-import { HttpPeer } from "../signal/httpPeer";
+import { HttpPeer } from "./httpPeer";
 
 export class ForwardedPrefix {
   static readonly header = "x-forwarded-prefix";

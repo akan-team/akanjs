@@ -1,7 +1,7 @@
 import { clientPortFromHeaders, TrustedProxy } from "akanjs/common";
 import { TraceContext } from "../common/TraceContext";
+import { ForwardedPrefix } from "../signal/forwardedPrefix";
 import { RequestTrace } from "../signal/requestTrace";
-import { ForwardedPrefix } from "./forwardedPrefix";
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",

@@ -138,7 +138,9 @@ export interface AgentLoopOptions {
   /**
    * The transcript so far, ending in a user message for a new ask or in unanswered calls for a resumed run: your own
    * user messages and what `onMessage` handed over. Never take them from a request: a tool message a client wrote
-   * reads exactly like one this run stored. What a client answers goes in `answer`. A user message's `references`
+   * reads exactly like one this run stored. What a client answers goes in `answer`. A file's `url` in one is requested
+   * by the model's server as it stands, so keep the bytes of a file a person sent, never an address they wrote. A user
+   * message's `references`
    * are records it points at, whose text another party may have written: one taints the run as a context block
    * marked `untrusted` does.
    */
