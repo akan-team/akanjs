@@ -1,8 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
+import { ImageResult, type ImageResultValue } from "akanjs/base";
 import type { AgentLoopRemote, AgentLoopRemoteResult, AgentTool } from "akanjs/service";
-import { MCP_APP_META, MCP_STATIC_APP_META, MCP_UI_MIME_TYPE } from "../../signal/mcp/mcpProtocol";
+import { MCP_APP_META, MCP_STATIC_APP_META, MCP_STRUCTURED_NOTE, MCP_UI_MIME_TYPE } from "../../signal/mcp/mcpProtocol";
 import { RemoteError } from "./remoteError";
 import type { RemoteFetch } from "./RemoteFetch";
-import { RemoteMcp, type RemoteMcpCallResult, type RemoteMcpTool } from "./RemoteMcp";
+import { RemoteMcp, type RemoteMcpCallResult, type RemoteMcpContent, type RemoteMcpTool } from "./RemoteMcp";
 
 export interface RemoteAccess {
   /** The connection's access token, `""` for a remote that asks for none, or `null` with no connection. */
@@ -39,6 +41,8 @@ export class RemoteSource implements AgentLoopRemote {
   static readonly disconnected = "remoteDisconnected";
   //? A view is one file holding its whole client bundle, far past what a tool result may weigh.
   static readonly viewBytes = 8 * 1024 * 1024;
+  //? What a run keeps of one result's files; a picture past it stays named in the text as not shown.
+  static readonly maxPictures = 4;
   static readonly #fullScreen = /^Open the full screen: (\S+)$/m;
 
   readonly name: string;
@@ -90,13 +94,20 @@ export class RemoteSource implements AgentLoopRemote {
         error: `The connection to "${this.name}" is gone. Open its toolkit again to reconnect.`,
         code: RemoteSource.disconnected,
       };
-    const text = RemoteMcp.textOf(answer.content);
-    if (answer.isError) return { error: text || "The call failed.", ...(answer.code ? { code: answer.code } : {}) };
+    if (answer.isError)
+      return {
+        error: RemoteMcp.textOf(answer.content) || "The call failed.",
+        ...(answer.code ? { code: answer.code } : {}),
+      };
+    const { text, attachments } = RemoteSource.#contentOf(tool, answer);
+    const files = attachments.length ? { attachments } : {};
     const app = this.#apps.get(tool);
-    if (!app) return { result: text };
+    if (!app) return { result: RemoteSource.#valueOf(text, answer.structuredContent), ...files };
     const href = this.#hrefOf(answer, text);
+    //? MCP Apps sends a view's `structuredContent` for its screen and keeps it out of the model's context.
     return {
       result: text,
+      ...files,
       view: {
         ...(href ? { href } : {}),
         ...(app.static ? { static: true } : {}),
@@ -160,6 +171,34 @@ export class RemoteSource implements AgentLoopRemote {
     const meta = `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
     const at = /^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0;
     return `${html.slice(0, at)}${meta}${html.slice(at)}`;
+  }
+
+  static #contentOf(tool: string, { content, structuredContent }: RemoteMcpCallResult) {
+    const attachments: NonNullable<AgentLoopRemoteResult["attachments"]> = [];
+    const parts = content.flatMap((part): RemoteMcpContent[] => {
+      if (structuredContent && part.text === MCP_STRUCTURED_NOTE) return [];
+      const { type, data, mimeType } = part;
+      //? Checked as this server's own pictures are: a provider refuses the whole request, and each later one, over a bad one.
+      const isPicture = type === "image" && ImageResult.validate({ data, mimeType } as ImageResultValue);
+      if (!isPicture || !data || !mimeType || attachments.length >= RemoteSource.maxPictures) return [part];
+      attachments.push({ name: `${tool.slice(0, 64)}-${attachments.length + 1}`, mimeType, data });
+      return [{ type: "text", text: "[image attached]" }];
+    });
+    return { text: RemoteMcp.textOf(parts), attachments };
+  }
+
+  /** Text that repeats the structured answer, as MCP asks a server to send it, goes alone; one that says more goes too. */
+  static #valueOf(text: string, structuredContent: Record<string, unknown> | undefined): unknown {
+    if (!structuredContent || RemoteSource.#repeats(text, structuredContent)) return text;
+    return text ? { text, structuredContent } : structuredContent;
+  }
+
+  static #repeats(text: string, structuredContent: Record<string, unknown>): boolean {
+    try {
+      return isDeepStrictEqual(JSON.parse(text), structuredContent);
+    } catch {
+      return false;
+    }
   }
 
   //? Security: the link is the remote's own text, so it is kept only when it stays on the origin the person connected.

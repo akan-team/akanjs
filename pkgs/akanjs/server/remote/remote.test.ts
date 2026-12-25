@@ -618,6 +618,64 @@ describe("RemoteSource", () => {
     expect(await source.call("refundOrder", {})).toEqual({ error: "Not allowed.", code: "forbidden" });
   });
 
+  describe("what a run is handed of an answer", () => {
+    const access: RemoteAccess = { token: async () => "good", renew: async () => null };
+    const answerOf = async (result: object, tool = "orderList") => {
+      const source = sourceOf(
+        serverOf(
+          () => "good",
+          () => result,
+        ).fetcher,
+        access,
+      );
+      await source.list();
+      return await source.call(tool, {});
+    };
+    const said = (text: string) => ({ type: "text", text });
+    const pixel = "iVBORw0KGgo=";
+    const picture = { type: "image", data: pixel, mimeType: "image/png" };
+
+    test("its structured part, with the text beside it only when that says something else", async () => {
+      const structuredContent = { total: 41, items: ["a"] };
+      expect(await answerOf({ content: [], structuredContent })).toEqual({ result: structuredContent });
+      const pointer = said("The result is in this call's structuredContent.");
+      expect(await answerOf({ content: [pointer], structuredContent })).toEqual({ result: structuredContent });
+      const repeated = JSON.stringify({ items: ["a"], total: 41 }, null, 2);
+      expect(await answerOf({ content: [said(repeated)], structuredContent })).toEqual({ result: repeated });
+      expect(await answerOf({ content: [said("Created basket b1.")], structuredContent })).toEqual({
+        result: { text: "Created basket b1.", structuredContent },
+      });
+      expect(await answerOf({ content: [said("41")] })).toEqual({ result: "41" });
+      expect(await answerOf({ content: [pointer] })).toEqual({ result: pointer.text });
+    });
+
+    test("an app's text alone, as its structured part is its screen's", async () => {
+      const structuredContent = { href: "/en/order/1" };
+      expect((await answerOf({ content: [said("Order 1")], structuredContent }, "showOrder")).result).toBe("Order 1");
+    });
+
+    test("its pictures as files, the first four, and none a provider would refuse", async () => {
+      expect(await answerOf({ content: [said("Look:"), picture] })).toEqual({
+        result: "Look:\n[image attached]",
+        attachments: [{ name: "orderList-1", mimeType: "image/png", data: pixel }],
+      });
+      const many = await answerOf({ content: Array.from({ length: 5 }, () => picture) });
+      expect(many.attachments).toHaveLength(4);
+      expect(many.result).toEndWith("[image attached]\n[image not shown]");
+      for (const refused of [
+        { ...picture, mimeType: "image/svg+xml" },
+        { ...picture, data: `data:image/png;base64,${pixel}` },
+        { type: "image" },
+        { type: "audio", data: pixel, mimeType: "audio/wav" },
+      ]) {
+        const answer = await answerOf({ content: [refused] });
+        expect(answer).toEqual({ result: `[${refused.type} not shown]` });
+      }
+      const failed = await answerOf({ content: [said("No such order.")], isError: true });
+      expect(failed).toEqual({ error: "No such order." });
+    });
+  });
+
   test("asks a static app for its HTML", async () => {
     const metas: unknown[] = [];
     const { fetcher } = serverOf(

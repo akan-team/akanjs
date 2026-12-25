@@ -14,6 +14,9 @@ export interface RemoteMcpTool {
 export interface RemoteMcpContent {
   type?: string;
   text?: string;
+  /** An image's bytes in base64, and its type in `mimeType`. */
+  data?: string;
+  mimeType?: string;
   resource?: { uri?: string; mimeType?: string; text?: string };
 }
 
