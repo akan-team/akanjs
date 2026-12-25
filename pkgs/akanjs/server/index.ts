@@ -166,6 +166,7 @@ export {
   type OAuthClientCredential,
   OAuthClientIdMetadata,
   type OAuthClientIdMetadataFetchOptions,
+  type OAuthClientIdMetadataRead,
   type OAuthClientIdMetadataResult,
   type OAuthClientMetadata,
   type OAuthClientRecord,

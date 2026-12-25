@@ -30,6 +30,10 @@ metadata, authorization with PKCE and a consent page, client registration, token
   A registration is kept for 90 days after the last token issued or refreshed under it, so one in use never ends. A `client_id` that is an HTTPS URL is
   read as a Client ID Metadata Document — resolved first and refused when it points into a private range, never fetched
   from the server's own network — unless configuration turns the feature off.
+- A document is read again once its own cache lifetime is over (a minute to a day). When it cannot be read (no answer, or
+  an error status other than 404 and 410), a grant that exists goes on with the copy last read, for as long as a refresh
+  token lives; without one the answer is 503. A new sign-in never rests on the copy. The next document read replaces it,
+  and an answer that is no acceptable document removes it. A failed read is remembered for thirty seconds.
 - `/oauth/token` and `/oauth/revoke` count no address for a token its client holds: a hosted client refreshes for all its
   people from one. A token nobody holds, or another client's, counts on the address (120 a minute), and a held one on
   itself (10 a minute), which ends trying client secrets with it. Past either the answer is 429 `too_many_requests`.

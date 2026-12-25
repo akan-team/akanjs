@@ -28,6 +28,7 @@ import { NoDocumentError } from "akanjs/document";
 import {
   OAuthAuthorize,
   OAuthClientIdMetadata,
+  type OAuthClientIdMetadataRead,
   type OAuthClientRecord,
   OAuthErrors,
   OAuthMetadata,
@@ -52,6 +53,8 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
   oauthOption: use<ResolvedOAuthOptions>(),
   rateLimit: plug(RateLimit),
   clients: memory(Map, { of: cnst.OauthClient }),
+  documentCopies: memory(Map, { of: cnst.OauthClient }),
+  documentFailures: memory(Map, { of: Boolean }),
   requests: memory(Map, { of: cnst.OauthRequest }),
   grants: memory(Map, { of: cnst.OauthGrant }),
   registrations: memory(Map, { of: Int }),
@@ -61,9 +64,12 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
   readonly codeSeconds = 60;
   readonly requestMinutes = 10;
   readonly clientDays = 90;
+  //? A document that could not be read is asked for again after this, so an outage costs its host two requests a minute.
+  readonly documentRetrySeconds = 30;
   readonly registrationsPerHour = 20;
   readonly unheldPerMinute = 120;
   readonly triesPerHeldToken = 10;
+  readonly #documentReads = new Map<string, Promise<OAuthClientIdMetadataRead>>();
 
   override onInit() {
     RevokedSessions.use(
@@ -117,22 +123,25 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     return OAuthRegistration.response(oauthClientRecordOf(client), { clientSecret });
   }
 
-  async resolveClient(clientId: string): Promise<OAuthClientRecord | null> {
+  /**
+   * `unreachable`: a metadata document that cannot be read just now, which is no reason to call its client unknown.
+   * `allowCopy` answers with the copy kept from an earlier read instead: for a grant that exists, never for a new one,
+   * as a copy may still name a redirect URI its client has since given up.
+   */
+  async resolveClient(
+    clientId: string,
+    { allowCopy = false }: { allowCopy?: boolean } = {},
+  ): Promise<OAuthClientRecord | "unreachable" | null> {
     const configured = this.oauthOption.clients.find((client) => client.clientId === clientId);
     if (configured) return oauthStaticClientRecord(configured);
     const known = await this.clients.get(clientId);
     if (known) return oauthClientRecordOf(known);
-    const { clientIdMetadata } = this.oauthOption;
-    if (!clientIdMetadata.enabled || !OAuthClientIdMetadata.isDocumentUrl(clientId)) return null;
-    const fetched = await OAuthClientIdMetadata.fetch(clientId, {
-      allowedSchemes: this.oauthOption.allowedRedirectSchemes,
-      ...(clientIdMetadata.refusePrivateAddresses ? {} : { resolve: false }),
-    });
-    if (!fetched) return null;
-    await this.clients.set(clientId, OauthService.constant(fetched.client), {
-      expireAt: dayjs().add(fetched.ttlMs, "millisecond"),
-    });
-    return fetched.client;
+    if (!this.oauthOption.clientIdMetadata.enabled || !OAuthClientIdMetadata.isDocumentUrl(clientId)) return null;
+    const read = await this.readDocument(clientId);
+    if (read.ok) return read.client;
+    if (read.reason === "refused") return null;
+    const copy = allowCopy ? await this.documentCopies.get(clientId) : null;
+    return copy ? oauthClientRecordOf(copy) : "unreachable";
   }
 
   async authorize(req: Request, account: SerAccount | null): Promise<Response> {
@@ -141,6 +150,12 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     const url = new URL(req.url);
     const clientId = url.searchParams.get("client_id");
     const client = clientId ? await this.resolveClient(clientId) : null;
+    if (client === "unreachable")
+      return OAuthErrors.page(
+        503,
+        "Try again in a minute",
+        "This server could not read the description of the application you are connecting.",
+      );
     const parsed = OAuthAuthorize.parse(url, { client, issuer, resource });
     if (!parsed.ok) return parsed.response;
     const { params } = parsed;
@@ -244,7 +259,8 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     this.logger.debug(`OAuth token request grant_type=${params.grantType} client_id=${params.client.clientId ?? "-"}`);
     if (!params.client.clientId)
       return OAuthErrors.token("invalid_client", "The request names no client_id.", params.client);
-    const client = await this.resolveClient(params.client.clientId);
+    const client = await this.resolveClient(params.client.clientId, { allowCopy: true });
+    if (client === "unreachable") return OauthService.unavailable(this.documentRetrySeconds);
     // 401 `invalid_client` is also the signal claude.ai reads to re-register a client this server has forgotten.
     if (!client || !OAuthToken.authenticate(client, params.client, hashToken))
       return OAuthErrors.token("invalid_client", "Unknown client or wrong client credential.", params.client);
@@ -253,7 +269,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
         params.grantType === "authorization_code"
           ? await this.exchangeCode(client, params)
           : await this.refresh(client, params);
-      if (answer.ok && client.source === "dynamic") await this.keepRegistration(client);
+      if (answer.ok) await this.keepClient(client);
       return answer;
     } catch (error) {
       this.logger.error(`OAuth token request of client ${client.clientId} not answered: ${OauthService.reason(error)}`);
@@ -277,7 +293,8 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     if (refusal) return refusal;
     if (!params.client.clientId)
       return OAuthErrors.token("invalid_client", "The request names no client_id.", params.client);
-    const client = await this.resolveClient(params.client.clientId);
+    const client = await this.resolveClient(params.client.clientId, { allowCopy: true });
+    if (client === "unreachable") return OauthService.unavailable(this.documentRetrySeconds);
     if (!client || !OAuthToken.authenticate(client, params.client, hashToken))
       return OAuthErrors.token("invalid_client", "Unknown client or wrong client credential.", params.client);
     if (lineage && lineage.clientId === client.clientId) {
@@ -395,11 +412,50 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     return subject === "user" ? this.userService.userModel.userCache : this.adminService.adminModel.adminCache;
   }
 
-  /** Configured and registered clients only: a listing must not fetch a metadata document on the account's behalf. */
+  /** From what is kept: a listing must not fetch a metadata document on the account's behalf. */
   private async clientNameOf(clientId: string) {
     const configured = this.oauthOption.clients.find((client) => client.clientId === clientId);
     if (configured) return configured.clientName ?? "";
-    return (await this.clients.get(clientId))?.clientName ?? "";
+    return ((await this.clients.get(clientId)) ?? (await this.documentCopies.get(clientId)))?.clientName ?? "";
+  }
+
+  private async readDocument(clientId: string): Promise<OAuthClientIdMetadataRead> {
+    if (await this.documentFailures.get(clientId)) return { ok: false, reason: "unreachable" };
+    const flying = this.#documentReads.get(clientId);
+    if (flying) return await flying;
+    const flight = this.fetchDocument(clientId).finally(() => this.#documentReads.delete(clientId));
+    this.#documentReads.set(clientId, flight);
+    return await flight;
+  }
+
+  private async fetchDocument(clientId: string): Promise<OAuthClientIdMetadataRead> {
+    const { allowedRedirectSchemes, clientIdMetadata } = this.oauthOption;
+    const read = await OAuthClientIdMetadata.read(clientId, {
+      allowedSchemes: allowedRedirectSchemes,
+      ...(clientIdMetadata.refusePrivateAddresses ? {} : { resolve: false }),
+    });
+    const copy = await this.documentCopies.get(clientId);
+    if (read.ok) {
+      const client = OauthService.constant(read.client);
+      await this.clients.set(clientId, client, { expireAt: dayjs().add(read.ttlMs, "millisecond") });
+      if (copy) await this.documentCopies.set(clientId, client, { expireAt: this.copyExpiry() });
+    } else if (read.reason === "refused") {
+      //? Its host answered, so the next outage must not bring back what the client gave up.
+      if (copy) await this.documentCopies.delete(clientId);
+    } else {
+      const expireAt = dayjs().add(this.documentRetrySeconds, "second");
+      await this.documentFailures.set(clientId, true, { expireAt });
+      const line = `The metadata document of OAuth client ${new URL(clientId).href} cannot be read`;
+      if (copy) this.logger.warn(`${line}, so the copy of ${copy.clientName} stands in for it`);
+      else this.logger.info(line);
+    }
+    return read;
+  }
+
+  //? As long as a refresh token lives: a copy decides nothing a token's holder could not do with it, and past this the
+  //? answer is a 503, which leaves the client its tokens.
+  private copyExpiry() {
+    return dayjs().add(this.securityService.refreshTokenDays, "day");
   }
 
   private async exchangeCode(client: OAuthClientRecord, params: OauthCodeGrantParams): Promise<Response> {
@@ -541,11 +597,20 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
   }
 
   // Counted from the last token, not from the registration: a hosted client may register once for all its people.
-  private async keepRegistration(client: OAuthClientRecord) {
-    const expireAt = dayjs().add(this.clientDays, "day");
-    await this.clients.set(client.clientId, OauthService.constant(client), { expireAt }).catch((error: unknown) => {
-      this.logger.warn(`OAuth client ${client.clientId} keeps its former expiry: ${OauthService.reason(error)}`);
-    });
+  // A document's copy is made here and not where it is read, as anyone may name a document at `/oauth/authorize`.
+  private async keepClient(client: OAuthClientRecord) {
+    const { clientId, source } = client;
+    try {
+      if (source === "dynamic") {
+        const expireAt = dayjs().add(this.clientDays, "day");
+        await this.clients.set(clientId, OauthService.constant(client), { expireAt });
+      }
+      //? Nothing was read when the copy itself answered, so using it does not make it last longer.
+      const read = source === "metadataDocument" ? await this.clients.get(clientId) : null;
+      if (read) await this.documentCopies.set(clientId, read, { expireAt: this.copyExpiry() });
+    } catch (error) {
+      this.logger.warn(`OAuth client ${clientId} keeps its former expiry: ${OauthService.reason(error)}`);
+    }
   }
 
   private requestExpiry(request: cnst.OauthRequest) {
@@ -559,10 +624,10 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     );
   }
 
-  private static unavailable() {
+  private static unavailable(retrySeconds = 5) {
     return Response.json(
       { error: "temporarily_unavailable", error_description: "The server cannot answer right now. Try again shortly." },
-      { status: 503, headers: { ...OAuthErrors.noStore, "retry-after": "5" } },
+      { status: 503, headers: { ...OAuthErrors.noStore, "retry-after": String(retrySeconds) } },
     );
   }
 
