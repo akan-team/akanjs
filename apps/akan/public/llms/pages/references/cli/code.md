@@ -143,7 +143,7 @@ Off
 
 **Some commands are asked about every time.** They use the network (`curl`), send something out (`git push`), run another command (`sudo`), throw work away (`rm`, `git reset --hard`), or write a file with `>`.
 
-**One run and a sub-agent have nobody to ask.** In `local` they run the project's own commands, `git` that keeps your work, and searches. A command that runs code from elsewhere, throws work away, reaches the network or cannot be read is refused, and the refusal names the option that allows it, such as `--no-ask-commands`.
+**One run and a sub-agent have nobody to ask.** In `local` they run the project's own commands, `git` that keeps your work, and searches. A command that runs code from elsewhere, throws work away, reaches the network, starts an unknown tool or cannot be read is refused, and the refusal names the option that allows it, such as `--no-ask-commands`.
 
 **MCP servers come from two files.** `~/.akan/code/mcp.json` is yours and `.akan/code/mcp.json` is the checkout's; on a shared name the workspace entry wins.
 

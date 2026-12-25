@@ -166,8 +166,12 @@ Where nobody can answer, as in a one-shot `akan code "<prompt>"` or inside a sub
 work runs, and the rest is refused with a sentence naming the option that allows it (`--no-ask-commands`, or
 `--no-ask-network` for a host). Ordinary work is:
 
-- `akan` (verify, test, sync, lint, build, start, preview, `workflow`, `create-*` …), `bun test`, `bun lint`, a script
-  of `package.json`, a script file inside the project, and a tool a dependency installed (`bunx tsc`);
+- `akan` (verify, test, sync, lint, build, start, preview, `workflow`, `create-*` …), `bun test`, `bun lint` and a
+  script file inside the project;
+- `tsc`, `tsgo`, `eslint`, `prettier`, `oxlint`, `oxfmt`, `biome`, `vitest`, `playwright test`, `changeset status` and
+  `changeset add` where a dependency installed them, with their usual options. Any other installed tool is asked about,
+  since its name does not say whether it runs code, sends something out or deletes;
+- a `package.json` script whose text is ordinary work, with the scripts it starts and its `pre` and `post` scripts;
 - `git` that reads, stages, commits, merges or makes a branch;
 - searches and filters: `rg`, `grep`, `find`, `ls`, `cat`, `sed`, `awk`, `jq`, `sort` …;
 - `mkdir`, `cp`, `mv`, `tee` and `sed -i` on paths inside the project;
@@ -177,7 +181,8 @@ An approval for a shell command reads `approve? run: <command>  [y/n/a]`. `y` ru
 it, and `a` runs it and stops asking until the session ends. For ordinary work `a` remembers the program, and what it
 runs: allowing `git status` leaves `git diff` asked about, `bun run build` leaves `bun run seed`, `gh pr view` leaves
 `gh pr merge`, and `python3 script/a.py` leaves `python3 script/b.py`. For anything else `a` remembers that exact line:
-allowing `python3 -c 'print(1)'` allows no other `python3 -c`. A line of several commands (`&&`, `;`, `|`, `$(…)`, a
+allowing `python3 -c 'print(1)'` allows no other `python3 -c`. A package script that is not ordinary work is asked about
+every time, since its text can change. A line of several commands (`&&`, `;`, `|`, `$(…)`, a
 subshell) runs unasked only once every command in it is allowed, and its prompt names the ones `a` would add.
 `/allowed` lists what the session has allowed and `/allowed clear` forgets it. Nothing is written down: a resumed,
 forked or reloaded session asks again.
@@ -187,7 +192,7 @@ Some lines are asked about every time and their prompt offers only `[y/n]`:
 - a networking command: `curl`, `wget`, `nc`, `ncat`, `netcat`, `socat`, `telnet`, `ssh`, `scp`, `sftp`,
   `rsync`, `ftp`, and a redirection to or from `/dev/tcp/…` or `/dev/udp/…`;
 - a command that sends something out of the machine: `git push`, `npm publish`, `pnpm publish`,
-  `yarn publish`, `yarn npm`, `bun publish`, `cargo publish`, `gh api`, and a `docker` line with `push` or
+  `yarn publish`, `yarn npm`, `bun publish`, `cargo publish`, `changeset publish`, `gh api`, and a `docker` line with `push` or
   `--push` in it (`docker push`, `docker image push`, `docker build --push`);
 - a command that throws work away: `rm`, `find -delete`, `git reset --hard`, `git clean`, `git restore`,
   `git checkout` other than `-b`, `git stash drop`, `git branch -D`, `akan remove-*`, `truncate`, `dd`;
@@ -202,7 +207,8 @@ Some lines are asked about every time and their prompt offers only `[y/n]`:
 - a line that would be remembered exactly but holds a variable or does not fit the prompt.
 
 A rule in `~/.akan/code/policy.jsonc` allows what you run often, with or without a terminal:
-`{ "rules": [{ "tool": "bash", "match": "bun install", "effect": "allow" }] }`.
+`{ "rules": [{ "tool": "bash", "match": "bun install", "effect": "allow" }] }`. It covers exactly that line:
+`bun install --frozen-lockfile` takes a rule of its own.
 
 `--no-ask` is `--no-ask-commands --no-ask-network` under one name, for a run where the user has decided not to
 be asked: it prints one line at start saying so. It changes nothing else: the secret files stay refused, this

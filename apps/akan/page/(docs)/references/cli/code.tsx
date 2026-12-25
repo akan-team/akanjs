@@ -437,16 +437,16 @@ akan code --rpc true`,
           <>
             <strong>One run and a sub-agent have nobody to ask.</strong> In <code>local</code> they run the project's
             own commands, <code>git</code> that keeps your work, and searches. A command that runs code from elsewhere,
-            throws work away, reaches the network or cannot be read is refused, and the refusal names the option that
-            allows it, such as <code>--no-ask-commands</code>.
+            throws work away, reaches the network, starts an unknown tool or cannot be read is refused, and the refusal
+            names the option that allows it, such as <code>--no-ask-commands</code>.
           </>
         ),
         ko: (
           <>
             <strong>한 번 실행과 서브에이전트에는 물어볼 사람이 없습니다.</strong> <code>local</code>에서는 프로젝트의
             명령, 작업을 지우지 않는 <code>git</code>, 검색만 실행합니다. 프로젝트 밖의 코드를 실행하거나, 작업을
-            지우거나, 네트워크에 닿거나, 읽을 수 없는 명령은 거부하고, 허용하는 옵션(<code>--no-ask-commands</code>
-            등)을 알려 줍니다.
+            지우거나, 네트워크에 닿거나, 모르는 도구를 실행하거나, 읽을 수 없는 명령은 거부하고, 허용하는 옵션(
+            <code>--no-ask-commands</code> 등)을 알려 줍니다.
           </>
         ),
       }),
