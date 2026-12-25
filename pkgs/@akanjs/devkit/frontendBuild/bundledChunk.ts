@@ -15,7 +15,7 @@ export interface ChunkImport {
 export class BundledChunk {
   static readonly #importStatement = /\bimport\s*(?:\{([^{}]*)\}\s*from\s*)?"([^"\n]+)"\s*;?/g;
   static readonly #importOutside = /\bimport\b[\w$*\s,]*(?:\{[^{}]*\}\s*)?from\s*"[^"\n]+"/g;
-  static readonly #outsideName = /(?<![\w$.])import\b(?:[\w$*\s,]*(?:\{[^{}]*\}\s*)?from)?\s*"([^".\/\n][^"\n]*)"/g;
+  static readonly #parser = new Bun.Transpiler({ loader: "js" });
   static readonly #exportStatement = /\bexport\s*\{([^{}]*)\}\s*;?\s*$/;
   //? Bun registers here, for `import()`, the files each lazy chunk imports; `LateImports` writes a chunk's own.
   static readonly #preloadTable =
@@ -61,8 +61,10 @@ export class BundledChunk {
     return this.#outside;
   }
 
+  //? Parsed: a text may show an `import` of a package the page has no file for.
   static outsideOf(code: string): string[] {
-    return [...new Set([...code.matchAll(BundledChunk.#outsideName)].flatMap(([, name]) => name ?? []))].sort();
+    const imports = BundledChunk.#parser.scanImports(code).filter(({ kind }) => kind === "import-statement");
+    return [...new Set(imports.map(({ path }) => path).filter((name) => /^[^./]/.test(name)))].sort();
   }
 
   /** Whether the code may name the variable: a property or a string of that name only keeps an import too many. */

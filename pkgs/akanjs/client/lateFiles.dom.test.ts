@@ -87,6 +87,21 @@ describe("a late import", () => {
     expect(await again).toBe("module 1");
   });
 
+  test("a name the page knows no file for is left to the import", async () => {
+    const resolve = (name: string) => {
+      throw new TypeError(`Failed to resolve module specifier '${name}'`);
+    };
+    const opened = (globalThis.__AKAN_LATE__ as NonNullable<typeof __AKAN_LATE__>)(
+      { ...chunk, resolve },
+      [["./chunks/shows-code.js", 1], ["zod"]],
+      "./chunks/shows-code.js",
+      async () => `module ${++imports}`,
+    );
+    expect(links().map(({ href }) => href)).toEqual(["http://localhost/_akan/client/chunks/shows-code.js"]);
+    answer("load");
+    expect(await opened).toBe("module 1");
+  });
+
   test("a file whose link alone failed is fetched and opened, and one the server answers with a page is lost", async () => {
     const answerAs = (type: string) => () => new Response("whole", { headers: { "content-type": type } });
     served = answerAs("text/javascript; charset=utf-8");
