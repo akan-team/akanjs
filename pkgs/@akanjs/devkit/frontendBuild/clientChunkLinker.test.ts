@@ -322,6 +322,21 @@ describe("ClientChunkLinker", () => {
     expect(asked).toEqual([shared, shared, "one,two"]);
   });
 
+  test("a lazy chunk is told of another bundle's files it needs by name, without those its opener imports", async () => {
+    const { referenceOf } = await link({
+      files: {
+        "map.js": 'import { use } from "react";\nimport { draw } from "map";\nexport const map = () => draw(use);\n',
+        "page.js": 'import { use } from "react";\nexport const Page = () => [use, import("./map.js")];\n',
+      },
+      routes: { "/page": ["page.js#Page"] },
+      external: ["react", "map"],
+    });
+
+    const text = await Bun.file(referenceOf("page.js#Page").chunk).text();
+    const rows = JSON.parse(text.match(/import\.meta,(\[\[.*?\]\]),f,l/)?.[1] ?? "[]");
+    expect(rows).toEqual([[expect.stringMatching(/^\.\/.+\.js$/), 1], ["map"]]);
+  });
+
   test("a component's needs load first also where a lazy file takes from the chunk holding the component", async () => {
     const { run } = await link({
       files: {

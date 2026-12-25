@@ -1,9 +1,11 @@
-/** A file a chunk opens late, and which other rows stand for the files it needs besides. */
+/** A file a chunk opens late, or one it needs, by its importmap name where it has one, and the rows of what it needs. */
 export type LateFileRow = [file: string, ...needs: number[]];
 
 interface LateFiles {
   late: Iterable<string>;
   closureOf: (chunk: string) => ReadonlySet<string>;
+  /** The importmap names a chunk imports, which are files of another bundle. */
+  outsideOf?: (chunk: string) => readonly string[];
   /** What is there once the chunk runs. */
   loaded: ReadonlySet<string>;
   urlOf: (chunk: string) => string;
@@ -47,15 +49,21 @@ export class LateImports {
     return `const ${LateImports.#name}=(f,l)=>globalThis.__AKAN_LATE__?globalThis.__AKAN_LATE__(${args}):l();`;
   }
 
-  static #rows({ late, closureOf, loaded, urlOf }: LateFiles): LateFileRow[] {
+  static #rows({ late, closureOf, outsideOf = () => [], loaded, urlOf }: LateFiles): LateFileRow[] {
     const needs = new Map<string, string[]>();
+    const loadedNames = new Set([...loaded].flatMap(outsideOf));
+    const names = new Set<string>();
     for (const chunk of new Set(late)) {
-      const needed = [...closureOf(chunk)].filter((key) => key !== chunk && !loaded.has(key));
+      const files = [...closureOf(chunk)].filter((key) => !loaded.has(key));
+      const named = [...new Set(files.flatMap(outsideOf))].filter((name) => !loadedNames.has(name));
+      for (const name of named) names.add(name);
+      const needed = [...files.filter((key) => key !== chunk), ...named];
       if (needed.length === 0) continue;
       needs.set(chunk, needed);
       for (const key of needed) if (!needs.has(key)) needs.set(key, []);
     }
     const order = [...needs.keys()];
-    return order.map((chunk) => [urlOf(chunk), ...(needs.get(chunk) ?? []).map((needed) => order.indexOf(needed))]);
+    const fileOf = (key: string) => (names.has(key) ? key : urlOf(key));
+    return order.map((chunk) => [fileOf(chunk), ...(needs.get(chunk) ?? []).map((needed) => order.indexOf(needed))]);
   }
 }

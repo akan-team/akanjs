@@ -57,10 +57,12 @@ export class BundledChunk {
 
   /** The names it imports that the bundle left as they were: files of another bundle. */
   get outside(): readonly string[] {
-    this.#outside ??= [
-      ...new Set([...this.code.matchAll(BundledChunk.#outsideName)].flatMap(([, name]) => name ?? [])),
-    ].sort();
+    this.#outside ??= BundledChunk.outsideOf(this.code);
     return this.#outside;
+  }
+
+  static outsideOf(code: string): string[] {
+    return [...new Set([...code.matchAll(BundledChunk.#outsideName)].flatMap(([, name]) => name ?? []))].sort();
   }
 
   /** Whether the code may name the variable: a property or a string of that name only keeps an import too many. */

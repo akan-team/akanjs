@@ -79,6 +79,8 @@ export class LinkedChunkWriter {
         for (const at of reached) for (const next of importsOf.get(at)?.keys() ?? []) reached.add(next);
         return reached;
       });
+    const outsides = new Map(chunks.map(({ key, code }) => [key, BundledChunk.outsideOf(code)]));
+    const outsideOf = (key: string) => outsides.get(key) ?? [];
     const fileOf = (key: string) => {
       const index = indexOf.get(key) ?? -1;
       return `${chunks[index]?.prefix ?? ""}${ChunkNames.link(index)}.js`;
@@ -95,7 +97,8 @@ export class LinkedChunkWriter {
         if (bindings.length > 0 || !loaded.has(key)) head.push(BundledChunk.importOf(linkTo(key), bindings));
         for (const next of closureOf(key)) loaded.add(next);
       }
-      if (hasLate) head.push(LateImports.head({ late, closureOf, loaded: closureOf(chunk.key), urlOf: linkTo }));
+      if (hasLate)
+        head.push(LateImports.head({ late, closureOf, outsideOf, loaded: closureOf(chunk.key), urlOf: linkTo }));
       return [...head, code].filter(Boolean).join("\n").concat("\n", BundledChunk.exportOf(chunk.exports), "\n");
     });
     const names = ChunkNames.of(texts);
