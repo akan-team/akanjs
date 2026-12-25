@@ -178,6 +178,23 @@ describe("EmailApi over SES", () => {
     }
   });
 
+  it("keeps a line break out of the subject", async () => {
+    const requests = sesOf();
+    await apiWith().sendMail({ ...mail, subject: "Hi\r\nBcc: all@client.test" });
+    expect(requests[0]?.body).toMatchObject({ Content: { Simple: { Subject: { Data: "Hi Bcc: all@client.test" } } } });
+  });
+
+  it("reads a long refusal in time that grows with its length, and masks every address in it", async () => {
+    const refusal = `${"a".repeat(200_000)} kim@client.test, lee@client.test`;
+    sesOf([() => Response.json({ message: refusal }, { status: 400 })]);
+    const api = apiWith();
+    const logged = spyOn(api.logger, "error").mockImplementation(() => undefined);
+    const startedAt = performance.now();
+    expect(await api.sendMail(mail)).toBe(false);
+    expect(performance.now() - startedAt).toBeLessThan(500);
+    expect(String(logged.mock.calls[0]?.[0])).toEndWith("a ***@client.test, ***@client.test");
+  });
+
   it("counts a mail as sent once SES took it, whatever its answer reads", async () => {
     sesOf([() => new Response("not json")]);
     expect(await apiWith().sendMail(mail)).toBe(true);
