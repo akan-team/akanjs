@@ -1220,6 +1220,9 @@ describe("AkanAppConfig", () => {
     expect(make({ native: { desktop: { dmg: { backgroundImage: "bg.png" } } } })).toThrow(
       "native.desktop.dmg.backgroundImage in apps/portal/akan.config.ts is not a native setting",
     );
+    expect(make({ native: { desktop: { msix: { name: "Acme.Board" } } } })).toThrow(
+      "native.desktop.msix.name in apps/portal/akan.config.ts is not a native setting. Known: identity, publisher.",
+    );
     expect(make({ native: { targets: { kiosk: { serverUrl: { local: "http://localhost:8282" } } } } })).toThrow(
       "native.targets.kiosk.serverUrl.local in apps/portal/akan.config.ts is not a native setting. Known: debug, develop, main.",
     );
@@ -1259,13 +1262,14 @@ describe("AkanAppConfig", () => {
       Unlisted<AkanNativeDesktopConfig, typeof nativeKeys.desktop>,
       Unlisted<AkanNativeDesktopServerConfig, typeof nativeKeys.desktopServer>,
       Unlisted<AkanNativeDmgConfig, typeof nativeKeys.dmg>,
+      Unlisted<NonNullable<AkanNativeDesktopConfig["msix"]>, typeof nativeKeys.msix>,
       Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
       Unlisted<NonNullable<AkanNativeSettings["widgets"]>, typeof nativeKeys.widgets>,
       Unlisted<NonNullable<AkanNativeSettings["incoming"]>, typeof nativeKeys.incoming>,
       Unlisted<NonNullable<AkanNativeSettings["incoming"]>["share"], typeof nativeKeys.incomingShare>,
       Unlisted<NonNullable<AkanNativeSettings["serverUrl"]>, typeof nativeKeys.serverUrl>,
       Unlisted<NonNullable<AkanNativeSettings["allowedServerOrigins"]>, typeof nativeKeys.allowedServerOrigins>,
-    ] extends [never, never, never, never, never, never, never, never, never, never, never, never]
+    ] extends [never, never, never, never, never, never, never, never, never, never, never, never, never]
       ? "none"
       : "some" = "none";
     expect(unlisted).toBe("none");

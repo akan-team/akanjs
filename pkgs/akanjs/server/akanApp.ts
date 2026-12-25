@@ -52,6 +52,19 @@ interface SoloModule {
   migrations?: { beforeServing?: (server: SoloServer) => Promise<void> };
 }
 
+//? A build has the commands in a file beside main.js, which a copy of single files may leave out.
+const runOps = async (argv: string[], host: OpsHost) => {
+  const ops = await import("./ops/opsCommand").catch((error: { code?: string; specifier?: string }) => {
+    if (error.code !== "ERR_MODULE_NOT_FOUND" || !error.specifier?.startsWith("./")) throw error;
+    const missing = error.specifier.slice(2);
+    process.stderr.write(
+      `ops: ${missing} is missing beside main.js; copy all of dist/apps/<app>, not single files of it.\n`,
+    );
+    return null;
+  });
+  return ops ? await ops.OpsCommand.run(argv, host) : 1;
+};
+
 export class AkanApp {
   readonly logger = new Logger("AkanApp");
   readonly #config: GatewayConfig;
@@ -110,12 +123,8 @@ export class AkanApp {
   }
 
   async start() {
-    if (process.argv[2] === "ops") {
-      const { OpsCommand } = await import("./ops/opsCommand");
-      process.exit(
-        await OpsCommand.run(process.argv.slice(3), { importServer: async () => await this.#importServer() }),
-      );
-    }
+    if (process.argv[2] === "ops")
+      process.exit(await runOps(process.argv.slice(3), { importServer: async () => await this.#importServer() }));
     //? Security: a profile's env file holds no secret, which its build refuses, so it reads none of the declared names.
     if (!EnvProfile.active()) SecretEnv.check(this.logger);
     if (this.#config.solo) return await this.#startSolo();

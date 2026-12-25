@@ -142,6 +142,8 @@ describe("the command line as an adapter of the API", () => {
     expect(await refusal(["web", "--installer"])).toMatchObject({ exitCode: 2 });
     expect(await refusal(["linux", "--package", "rpm"])).toMatchObject({ exitCode: 2 });
     expect(await refusal(["macos", "--package", "deb"])).toMatchObject({ exitCode: 2 });
+    expect(await refusal(["linux", "--package", "pkg"])).toMatchObject({ exitCode: 2 });
+    expect(await refusal(["web", "--package", "pkg"])).toMatchObject({ exitCode: 2 });
   });
 
   test("run() serves the web build where it is told, and hands the build over before it launches", async () => {

@@ -131,6 +131,10 @@ export interface AkanNativeConfig {
         screenCapture?: "auto" | "picker";
         webview2?: "bootstrapper" | "standalone";
         publisher?: string;
+        msix?: {
+            identity: string;
+            publisher: string;
+        };
         server?: {
             dir: string;
             entry: string;
@@ -428,6 +432,8 @@ export interface MacosBuild {
     signing?: MacosSigning;
     notarize?: MacosNotarization;
     dmg?: boolean;
+    pkg?: boolean;
+    pkgSigning?: MacosSigning;
 }
 
 export interface MacosNotarization {
@@ -667,6 +673,7 @@ export type UpdateReportReason = (typeof UPDATE_REPORT_REASONS)[number];
 
 export interface WindowsBuild {
     installer?: boolean;
+    msix?: boolean;
     signing?: WindowsSigning;
 }
 
@@ -735,7 +742,7 @@ export declare function lockProblem(options: Pick<TaskOptions, "appDir" | "log" 
     configs: AkanNativeConfig[];
 }): Promise<null | string>;
 
-export declare function macosDistributionFromEnv(env?: Record<string, string | undefined>): Pick<MacosBuild, "notarize" | "signing">;
+export declare function macosDistributionFromEnv(env?: Record<string, string | undefined>): Pick<MacosBuild, "notarize" | "pkgSigning" | "signing">;
 
 export declare function manifestBytes(manifest: UpdateManifest): Uint8Array;
 
@@ -804,7 +811,7 @@ export declare function republishUpdate(options: Pick<TaskOptions, "appDir" | "c
     resetSequence?: boolean;
 }): Promise<RepublishResult>;
 
-export declare function requestedDistribution(platform: string, profile: "debug" | "release", { sign, notarize }: DistributionRequest, env?: Record<string, string | undefined>): Distribution;
+export declare function requestedDistribution(platform: string, profile: "debug" | "release", { sign, notarize, pkg }: DistributionRequest, env?: Record<string, string | undefined>): Distribution;
 
 export declare function run(options: TaskOptions & Omit<BuildTargets, "ios"> & Pick<WebLaunchOptions, "hostname" | "onReady" | "port"> & {
     profile?: BuildProfile;
@@ -878,6 +885,7 @@ type DesktopOs = (typeof DESKTOP_OSES)[number];
 interface Distribution {
     macos?: {
         signing?: MacosSigning;
+        pkgSigning?: MacosSigning;
         notarize?: MacosNotarization;
     };
     windows?: {
@@ -890,6 +898,7 @@ interface Distribution {
 interface DistributionRequest {
     sign?: boolean;
     notarize?: boolean;
+    pkg?: boolean;
 }
 
 interface KnownProblem {

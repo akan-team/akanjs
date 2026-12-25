@@ -107,7 +107,11 @@ describe("NativeConfig.build", () => {
       backgroundColor: "#000000",
       devtools: true,
     });
-    expect(build({ desktop: { publisher: "Leading Flight" } }).desktop?.publisher).toBe("Leading Flight");
+    const msix = { identity: "LeadingFlight.Board", publisher: "CN=Leading Flight" };
+    expect(build({ desktop: { publisher: "Leading Flight", msix } }).desktop).toMatchObject({
+      publisher: "Leading Flight",
+      msix,
+    });
   });
 
   test("turns the minimal app's push target into the runtime's config, single-instance carrying its link scheme", () => {

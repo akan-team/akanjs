@@ -1980,7 +1980,7 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
       {
         name: "build-desktop",
         signature:
-          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--package <deb>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
+          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--package <deb|pkg|msix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
         desc: (
           <>
             <div>
@@ -2021,8 +2021,8 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
             type: "String",
             defaultValue: l.trans({ en: "none", ko: "없음" }),
             desc: l.trans({
-              en: "On Linux, `deb`: also a package for Debian and Ubuntu, which their package manager updates.",
-              ko: "Linux에서 `deb`를 주면 Debian·Ubuntu 패키지도 만듭니다. 업데이트는 패키지 관리자가 합니다.",
+              en: "Also a package the next one updates: `deb` on Linux, `pkg` for managed Macs, `msix` for the Microsoft Store.",
+              ko: "다음 패키지로 업데이트하는 패키지도 만듭니다. Linux는 `deb`, macOS는 기기 관리용 `pkg`, Windows는 Microsoft Store용 `msix`입니다.",
             }),
           },
           {

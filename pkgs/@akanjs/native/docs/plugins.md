@@ -407,6 +407,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - 권한은 번들 id마다 한 번만 묻는다(macOS 26.5에서 확인, #1049). 프롬프트가 뜬 순간부터 `authorizationStatus`는 1(denied)이고, 답하지 않은 채 앱이 끝나면 프롬프트가 사라지고 1로 남는다. 다시 빌드해도, ad-hoc을 Developer ID로 바꿔 서명해도, 앱을 지우고 바로 다시 만들어도 다시 묻지 않는다. 새 번들 id는 ad-hoc 서명이든 Developer ID 서명이든 묻는다.
     - 답을 기다리는 동안의 두 번째 `requestAuthorization`은 `UNErrorDomain` 1로 바로 실패한다. 그래서 플러그인은 열린 프롬프트를 `prompt`로 답하고, 요청들이 그 답 하나를 함께 기다린다.
     - `/private/tmp`(ad-hoc·Developer ID 서명 모두)와 `$TMPDIR`(ad-hoc) 아래의 앱은 상태가 0이고, 요청은 같은 오류로 실패한다(`usernoted`: "Failed to find or validate client").
+  - Windows .msix: 알림은 패키지의 이름으로 뜨고, 클릭은 매니페스트에 적힌 COM 클래스(`win/toast_activator.rs`)로 온다. 앱이 꺼져 있으면 Windows가 앱을 띄워 부른다. 그 밖의 설치에서는 앱이 켜져 있을 때만 `Activated` 이벤트로 온다.
 - **push** (akanjs 준비 O6-2, 2026-09-27)
   - iOS는 APNs를 직접 쓴다(Firebase SDK 없음).
     - `register()`는 `registerForRemoteNotifications`를 부르고, 앱 delegate가 결과를 셸의 `AkanNativeRemoteNotifications`에 넘긴다. 토큰은 소문자 hex(`%02x`)이고 `provider: "apns"`다. 나중에 토큰이 바뀌면 `token` 이벤트.
@@ -427,7 +428,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – (Windows·Linux는 web) | ✓ | ✓ |
-| `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason })` | – | – | ✓ | ✓ |
+| `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | – | ✓ | ✓ |
@@ -443,7 +444,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - Android 12 이상에서는 사용자가 대략적 위치만 허용할 수 있다.
   - 웹 쪽 위치 API는 보안 컨텍스트가 필요하다. https 계열 오리진을 쓰는 이유 중 하나다 (`dioxus/packages/desktop/src/protocol.rs:15-16`).
 - **biometric**
-  - iOS·macOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
+  - iOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
+  - macOS: 셸의 `LAContext`(`native/desktop/src/biometric.rs`). Touch ID에는 문구도 entitlement도 필요 없다. 프레임워크는 처음 부를 때 읽는다. `allowDeviceCredential`이면 Apple Watch와 암호도 받는다. 프롬프트는 `reason`을 "<앱>이(가) …하려고 합니다"라는 문장에 넣는다.
+  - Windows: Windows Hello(`win/biometric.rs`). `IUserConsentVerifierInterop`으로 앱 창 위에 띄운다(문서상 Windows 11부터, 없으면 `UNSUPPORTED`). Hello는 늘 PIN도 받으므로 `available`은 언제나 `false`이고 `allowDeviceCredential` 없이는 `UNSUPPORTED`다. 센서 종류는 `winbio.dll`에 묻는데 지문만 문서에 있어, 얼굴 카메라는 `none`으로 나올 수 있다.
+  - Linux: 앱이 사용자를 확인해 달라고 할 공통 API가 없어 `UNSUPPORTED`다.
   - Android: 프레임워크 `BiometricPrompt`를 쓴다. Tauri는 androidx.biometric을 쓴다.
 - **contacts**: 주소록 전체를 읽는다. 사람을 고르거나 추가하는 일은 `contact-picker`가 권한 없이 한다. macOS는 아직이다.
   - iOS: `CNContactStore`. `NSContactsUsageDescription`이 필요하다. iOS 18의 제한 접근은 `granted`로 알리고, 사용자가 공유한 연락처만 읽힌다.
@@ -504,7 +508,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | `media-session` | P3 ✓ | `update(state)`, `stop()`, 이벤트 `action`. 앱은 부르지 않는다: 페이지는 `<audio>`와 `navigator.mediaSession`만 쓰고, `src/page.ts`가 init.js 끝에서 그것을 플러그인에 잇는다 | WebKit 자체 | Windows·Linux도 웹뷰 자체. iOS는 WebKit 자체와 `UIBackgroundModes: ["audio"]`(앱 설정 `background: ["audio"]`가 더한다). Android만 네이티브: WebView에는 Media Session이 없어서(`aw_main_delegate.cc`의 `kDisableMediaSessionAPI`) `MediaSession`, 미디어 알림, `mediaPlayback` 포그라운드 서비스를 만든다. 서비스는 앱이 앞에 있을 때 소리가 나면 시작하고, 일시정지 10분 뒤나 페이지가 끝나면 멈춘다. 오디오 포커스는 WebView가 갖는다 | Android 17은 이런 서비스 없이 화면을 떠난 앱의 소리를 끈다 |
 | `print` | ✓ | `open({ element, title })`, `printers() → { printers: [{ name, isDefault }] }`, `send({ element, title, paper, printer, copies })`, `toPdf({ element, title, paper }) → { file }`. `paper`는 밀리미터 | WKWebView의 `printOperationWithPrintInfo:`(macOS 11+). `open`은 창에 붙는 인쇄 시트, `toPdf`는 `NSPrintSaveJob`. 샌드박스 앱은 `com.apple.security.print`를 `native.macos.entitlements`에 직접 적는다 | 구현: Windows `open`은 페이지의 `window.print()`, `send`는 `ICoreWebView2_16::Print`(런타임 111+), `toPdf`는 `PrintToPdf`. Linux는 `WebKitPrintOperation`, `toPdf`는 GTK의 파일 프린터(`GtkPrintBackendFile`). 웹은 `open`만 된다. 한 요소만 인쇄할 때는 페이지가 나머지를 `@media print`로 감춘다 | 영수증·라벨을 묻지 않고 뽑는 키오스크 요구 |
 | `transfers` | P3 ✓ | `download({url,headers,to,network,title})`, `upload({url,method,headers,from,form,network,title})`→`{id}`, `list()`, `pause/resume/cancel({id})`, 이벤트 `progress`(합침), `end`. 앱이 화면에 없어도 파일이 오간다. `end`는 화면에 있는 페이지가 들을 때까지 기기에 남고 한 번만 온다. 스코프 `{url}`; 헤더 규칙과 URL 정규화는 `http`의 것이라 `http` 플러그인이 있어야 한다 | — | iOS는 백그라운드 `URLSession`(`<번들 id>.transfers`), Android는 전송마다 `JobScheduler` 작업 하나: `title`이 있으면 Android 14부터 user-initiated job과 알림, 없거나 그 전이면 한 번에 10분인 일반 작업. 데스크톱은 앱이 켜져 있는 동안 Bun이 옮긴다. 기록은 플러그인 폴더에 파일로 남아 다시 켜면 이어진다(내려받기는 `Range`·`If-Range`, 올리기는 처음부터). 네트워크가 없으면 7일까지 기다린다. 내려받을 자리가 폴더면 `INVALID_ARGS`. Android는 작업을 40개씩(Wi-Fi 전용은 따로 40개) 맡기고 나머지는 차례를 기다린다. 본문을 다 받기 전에 4xx로 끊는 서버의 답은 본문 없이 헤더만 다시 보내 읽는다 | iOS는 리다이렉트를 스스로 따라가므로 스코프 밖에서 온 파일은 마지막에 버리고, 올리기는 파일과 헤더가 이미 그 서버에 닿은 뒤다. 사용자가 앱을 밀어서 끄면 iOS가 전송을 끝내고, 다음 시작 때 이어진다 |
-| `autostart` | P3 ✓ | `enable()`, `disable()`, `isEnabled() → { enabled, status }`, `openSettings()` | `SMAppService` | Windows Run 레지스트리, Linux `~/.config/autostart` | Tauri autostart |
+| `autostart` | P3 ✓ | `enable()`, `disable()`, `isEnabled() → { enabled, status }`, `openSettings()` | `SMAppService` | Windows Run 레지스트리(.msix는 `StartupTask`), Linux `~/.config/autostart` | Tauri autostart |
 | `updates` | ✓ (UP-1·UP-2) | `getState`, `check`, `download`, `apply`, `notifyReady`, `reset`, 이벤트 `progress` (iOS·Android는 웹 번들, macOS는 앱) | | Windows는 예약 작업으로 적용한다 (`electrobun/package/src/sdks/main/core/WindowsUpdateTask.ts`) | Electrobun Updater bsdiff 체인 (`electrobun/package/src/sdks/main/core/Updater.ts:1235-1258`), Tauri updater 서명 |
 
 파일 대화상자, 메시지 박스, 알림, 클립보드, 경로는 공통 플러그인(`file-picker`, `dialog`, `local-notifications`, `clipboard`, `filesystem`)의 desktop 구현으로 처리한다.
@@ -614,7 +618,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 
 2026-09-25 `akan-native test all`(플러그인 20개): **web 32/32 · macOS 33/33 · iOS 32/32 · Android 32/32**.
 | secure-storage | P2 플러그인 | macOS·iOS·Android | iOS Keychain(`AfterFirstUnlockThisDeviceOnly`, 시뮬레이터도 `application-identifier` entitlement가 필요해 CLI가 링커로 넣는다), Android AndroidKeyStore AES-256-GCM(키가 사라지면 항목을 버림). macOS는 `security` CLI의 한계(ps 노출, stdin 128자·4KB 절단) 때문에 Keychain에 데이터 키 하나만 두고 값은 AES-GCM으로 암호화해 파일에 저장한다. 같은 사용자의 다른 프로세스가 `/usr/bin/security`로 키를 읽을 수 있다는 한계가 있다(Developer ID 서명 + Security.framework 직접 호출이 이후 과제) |
-| biometric | P2 플러그인 | iOS·Android | iOS LAContext(호출마다 새로, Face ID 문구 확인), Android framework BiometricPrompt(`BIOMETRIC_WEAK`, DEVICE_CREDENTIAL과 음수 버튼을 같이 쓰지 않음). 시뮬레이터 `notifyutil`로 일치/불일치 확인. macOS는 네이티브 코드가 필요해 미지원 |
+| biometric | P2 플러그인 | iOS·Android·macOS·Windows | iOS LAContext(호출마다 새로, Face ID 문구 확인), Android framework BiometricPrompt(`BIOMETRIC_WEAK`, DEVICE_CREDENTIAL과 음수 버튼을 같이 쓰지 않음). 시뮬레이터 `notifyutil`로 일치/불일치 확인. 데스크톱은 셸 op `biometric.*`이 코드만 돌려주고 뜻은 `src/desktop.ts`가 정한다 |
 | geolocation | P2 플러그인 | web·iOS·Android | iOS CoreLocation(한 번·watch 분리, 권한 문구 확인), Android LocationManager(fused 우선, `getCurrentLocation` + CancellationSignal, 대략적 위치 선택 시 `precise: false`). 에뮬레이터는 네트워크 위치가 없어 balanced는 시간 초과될 수 있다. macOS는 WKWebView에 위치 권한 위임 API가 없어 미지원 |
 | 공통 | iOS entitlement | CLI | `swiftc -Xlinker -sectcreate __TEXT __entitlements`로 `application-identifier`를 넣는다(Xcode와 같은 방식, `codesign --entitlements`는 시뮬레이터에서 실행 실패) |
 

@@ -10,6 +10,7 @@ import { exec } from "./exec.ts";
 import { findExternalScripts, injectEarlyErrors, injectInitScript } from "./html.ts";
 import { CliError, dim, log } from "./log.ts";
 import type { MacosBuild } from "./macossigning.ts";
+import { msixProblems } from "./msix.ts";
 import { buildNumberProblem, ConfigError, dependencyProblems, type Project } from "./project.ts";
 import { type DesktopArch, hostArch } from "./updates.ts";
 import type { WindowsSigning } from "./windowssigning.ts";
@@ -31,7 +32,9 @@ const DEV_SERVER_PAGE = `<!doctype html>
 
 export interface WindowsBuild {
   installer?: boolean;
-  /** Authenticode for every PE file, the setup program and its uninstaller (lib/windowssigning.ts). */
+  /** An .msix beside the app folder, for the Microsoft Store and device management (platforms/windows-msix.ts). */
+  msix?: boolean;
+  /** Authenticode for every PE file, the setup program, its uninstaller and the .msix (lib/windowssigning.ts). */
   signing?: WindowsSigning;
 }
 
@@ -60,9 +63,9 @@ export interface BuildOptions {
   android?: AndroidRelease;
   /** iOS devices (akanjs readiness O1-2, O1-3). */
   ios?: IosBuild;
-  /** Windows: an NSIS setup program next to the app folder (platforms/windows-installer.ts). */
+  /** Windows: a setup program (platforms/windows-installer.ts) and an .msix next to the app folder. */
   windows?: WindowsBuild;
-  /** macOS: Developer ID signing, notarization and a dmg (lib/macossigning.ts). */
+  /** macOS: Developer ID signing, notarization, a dmg and a .pkg (lib/macossigning.ts). */
   macos?: MacosBuild;
   /** Linux: what is made beside the app folder. */
   linux?: LinuxBuild;
@@ -212,6 +215,8 @@ export async function prepare(project: Project, platform: Platform, options: Bui
   const needs = dependencyProblems(project.plugins, platform);
   if (needs.length) throw new CliError(`plugin dependencies on ${platform}:\n  - ${needs.join("\n  - ")}`);
   const arch = desktopArch(platform, options.arch);
+  const unpackable = options.windows?.msix ? msixProblems(config) : [];
+  if (unpackable.length) throw new ConfigError(".msix", unpackable);
 
   if (config.web.build && !options.skipWebBuild) {
     log.step(`web build: ${config.web.build}`);
