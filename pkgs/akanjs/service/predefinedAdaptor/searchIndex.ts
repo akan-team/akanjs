@@ -10,8 +10,8 @@ import { SearchMirror } from "./sql/search/mirror";
 import { SearchScope } from "./sql/search/scope";
 import {
   DOC_TABLE,
-  REF_META_PREFIX,
   type ModelTriggers,
+  REF_META_PREFIX,
   type SearchColumns,
   type SearchEngine,
   type SearchIndexOwner,
