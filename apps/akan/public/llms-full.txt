@@ -6120,7 +6120,7 @@ Term
 
 - grant: One client's permission to act as one account: a refresh lineage and every token minted from it.
 
-[Cut here. 156 more lines and 6 code samples at /llms/pages/cheatsheet/general/mcp-auth.md]
+[Cut here. 157 more lines and 6 code samples at /llms/pages/cheatsheet/general/mcp-auth.md]
 
 ## Schema Design
 
@@ -6449,7 +6449,7 @@ What a remote lists and returns is another party's text, whatever `untrusted` sa
 
 No connection parks the run.
 
-[Cut here. 129 more lines and 5 code samples at /llms/pages/cheatsheet/interface/agent-loop.md]
+[Cut here. 131 more lines and 5 code samples at /llms/pages/cheatsheet/interface/agent-loop.md]
 
 ## CRUD
 
