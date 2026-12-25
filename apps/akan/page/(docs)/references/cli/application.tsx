@@ -785,8 +785,8 @@ akan dbup --mode cluster`,
           {
             name: l.trans({ en: "deployed data", ko: "배포된 데이터" }),
             desc: l.trans({
-              en: "For a deployed `single` app, copy its SQLite file and point `SQLITE_DATABASE_PATH` at the copy.",
-              ko: "배포된 `single` 앱이라면 SQLite 파일을 복사하고 `SQLITE_DATABASE_PATH`가 그 복사본을 가리키게 합니다.",
+              en: "From a deployed `single` app, unpack an `ops snapshot`. A copy of its `.db` file lacks the newest rows.",
+              ko: "배포된 `single` 앱에서는 `ops snapshot`을 떠서 풉니다. `.db` 파일만 복사하면 가장 최근의 행이 빠집니다.",
             }),
           },
           {
@@ -798,7 +798,13 @@ akan dbup --mode cluster`,
           },
         ],
         examples: `akan db-export myapp
-SQLITE_DATABASE_PATH=$PWD/backup/myapp-main.db \\
+
+# On the server of a deployed app
+bun main.js ops snapshot --id move --allow-plaintext
+
+# Here, with sqlite/snapshots/move copied from the server
+gunzip move/myapp-main.db.gz
+SQLITE_DATABASE_PATH=$PWD/move/myapp-main.db \\
   akan db-export myapp --dir local/transfer/main`,
       },
       {

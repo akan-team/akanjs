@@ -174,7 +174,7 @@ Write every model table of the app, and its migration record, to one NDJSON file
 
 - mode: The shell's `AKAN_DATABASE_MODE`, or the app's first declared mode.
 
-- deployed data: For a deployed `single` app, copy its SQLite file and point `SQLITE_DATABASE_PATH` at the copy.
+- deployed data: From a deployed `single` app, unpack an `ops snapshot`. A copy of its `.db` file lacks the newest rows.
 
 - no traffic: Boots the app without listening and without running cron or init jobs.
 
@@ -846,7 +846,13 @@ akan dbdown
 
 ```bash
 akan db-export myapp
-SQLITE_DATABASE_PATH=$PWD/backup/myapp-main.db \
+
+# On the server of a deployed app
+bun main.js ops snapshot --id move --allow-plaintext
+
+# Here, with sqlite/snapshots/move copied from the server
+gunzip move/myapp-main.db.gz
+SQLITE_DATABASE_PATH=$PWD/move/myapp-main.db \
   akan db-export myapp --dir local/transfer/main
 ```
 

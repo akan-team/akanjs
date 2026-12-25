@@ -80,6 +80,7 @@ export class SqliteDatabase
   readonly #meta = new MetaTable(
     () => this.#client,
     () => "?",
+    "BINARY",
   );
   #searchIndex!: SearchIndex;
   // A transaction and a write that waits for another process's lock hold the line, and other contexts' writes queue

@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
@@ -176,6 +177,16 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     const added = (await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_code");
     expect(added?.stat).toBe("4000 736 1 live=100");
     expect(await planOf(() => store.find({}, { limit: 20 }))).toContain("statRow_removedAt_createdAt");
+  });
+
+  test("a boot asks for the statistics of one table at a time, never with the indexes of all of them", async () => {
+    await openStore(() => false);
+    const prepared = spyOn(Database.prototype, "prepare");
+    await driver.database.indexesBuilt?.("statRow");
+    const asked = prepared.mock.calls.map(([sql]) => String(sql)).filter((sql) => sql.includes(`"sqlite_stat1"`));
+    prepared.mockRestore();
+    expect(asked.length).toBeGreaterThan(0);
+    for (const sql of asked) expect(await queryPlanOf(driver, { sql, params: [] })).toBe("SCAN sqlite_stat1");
   });
 
   test("a table that fills after the boot reads a selective filter through its index before any statistics", async () => {
