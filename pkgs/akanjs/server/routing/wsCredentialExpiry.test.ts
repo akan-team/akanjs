@@ -1,5 +1,6 @@
-import { describe, expect, jest, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { websocketCredentialContract } from "akanjs/common";
+import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import { AppWsData } from "./appWsData";
 import { WsCredentialExpiry } from "./wsCredentialExpiry";
 import { WsCredentialRevocation } from "./wsCredentialRevocation";
@@ -26,64 +27,59 @@ const socketWith = (authorization?: string) => {
   return { ws, data, closes };
 };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 describe("WsCredentialExpiry", () => {
+  useFakeClock();
+
   test("closes a socket when the credential it carries expires, with the code the client renews on", async () => {
-    const { ws, closes } = socketWith(`Bearer ${jwtExpiringIn(30)}`);
+    const { ws, closes } = socketWith(`Bearer ${jwtExpiringIn(30_000)}`);
     WsCredentialExpiry.watch(ws);
-    await sleep(10);
+    await pass(29_000);
     expect(closes).toEqual([]);
-    await sleep(60);
+    await pass(1_000);
     expect(closes).toEqual([[websocketCredentialContract.expiredCode, websocketCredentialContract.expiredReason]]);
   });
 
   test("leaves alone a socket with no credential, an expired one, or one that closed first", async () => {
     const anonymous = socketWith();
     const expired = socketWith(`Bearer ${jwtExpiringIn(-1_000)}`);
-    const closed = socketWith(`Bearer ${jwtExpiringIn(20)}`);
+    const closed = socketWith(`Bearer ${jwtExpiringIn(20_000)}`);
     for (const { ws } of [anonymous, expired, closed]) WsCredentialExpiry.watch(ws);
     WsCredentialExpiry.unwatch(closed.ws);
-    await sleep(50);
+    await pass(50_000);
     expect([...anonymous.closes, ...expired.closes, ...closed.closes]).toEqual([]);
   });
 
   test("times the close from the credential `__auth` swapped in, and drops it on a sign-out", async () => {
-    const renewed = socketWith(`Bearer ${jwtExpiringIn(20)}`);
+    const renewed = socketWith(`Bearer ${jwtExpiringIn(20_000)}`);
     WsCredentialExpiry.watch(renewed.ws);
     AppWsData.applyCredential(renewed.data, jwtExpiringIn(60_000));
     WsCredentialExpiry.watch(renewed.ws);
 
-    const signedOut = socketWith(`Bearer ${jwtExpiringIn(20)}`);
+    const signedOut = socketWith(`Bearer ${jwtExpiringIn(20_000)}`);
     WsCredentialExpiry.watch(signedOut.ws);
     AppWsData.applyCredential(signedOut.data, null);
     WsCredentialExpiry.watch(signedOut.ws);
 
-    await sleep(50);
+    await pass(50_000);
     expect([...renewed.closes, ...signedOut.closes]).toEqual([]);
     WsCredentialExpiry.unwatch(renewed.ws);
   });
 
-  test("checks the rooms of a credential that never expires again each hour, until the socket closes", () => {
+  test("checks the rooms of a credential that never expires again each hour, until the socket closes", async () => {
     const { ws } = socketWith("Bearer opaque-key");
     const checks: unknown[] = [];
     WsCredentialRevocation.track(ws, async (option) => {
       checks.push(option);
       return [];
     });
-    jest.useFakeTimers();
-    try {
-      WsCredentialExpiry.watch(ws);
-      jest.advanceTimersByTime(59 * 60_000);
-      expect(checks).toEqual([]);
-      jest.advanceTimersByTime(61 * 60_000);
-      expect(checks).toEqual([{ failOpen: true }, { failOpen: true }]);
-      WsCredentialExpiry.unwatch(ws);
-      jest.advanceTimersByTime(120 * 60_000);
-      expect(checks).toHaveLength(2);
-    } finally {
-      jest.useRealTimers();
-      WsCredentialRevocation.untrack(ws);
-    }
+    WsCredentialExpiry.watch(ws);
+    await pass(59 * 60_000);
+    expect(checks).toEqual([]);
+    await pass(61 * 60_000);
+    expect(checks).toEqual([{ failOpen: true }, { failOpen: true }]);
+    WsCredentialExpiry.unwatch(ws);
+    await pass(120 * 60_000);
+    expect(checks).toHaveLength(2);
+    WsCredentialRevocation.untrack(ws);
   });
 });
