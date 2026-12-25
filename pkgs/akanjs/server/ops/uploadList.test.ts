@@ -106,7 +106,17 @@ describe("a restore", () => {
       "uploads: 1 of 3 are here, 1 missing, 1 of other size",
       `changed ${path.join(scene.uploads.public, "images/c.jpg")}`,
       `missing ${path.join(scene.uploads.private, "private/contract.pdf")}`,
+      expect.stringContaining("Only their sizes were compared"),
     ]);
+  });
+
+  test("does not call an upload of the same size right, but names what reads it", async () => {
+    const { manifestPath } = await snapshot("s1", "--uploads");
+    scene.upload("public", "images/a.jpg", "picture z");
+    const { out } = await restore(manifestPath);
+    expect(out).toEndWith(
+      `uploads: 2 of 2 are here\nOnly their sizes were compared; this reads them all and names every one that differs: bun main.js ops uploads ${manifestPath}\n`,
+    );
   });
 
   test("says where the uploads go when none is here yet", async () => {

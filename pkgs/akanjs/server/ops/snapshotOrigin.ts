@@ -1,11 +1,9 @@
 import { Database } from "bun:sqlite";
 import { getEnv } from "../../base/baseEnv";
 import { errorMessageOf } from "../../common/errorMessageOf";
-import { BunSqliteClient } from "../../service/predefinedAdaptor/sql/driver/bunSqlite";
-import { MigrationTables } from "../../service/predefinedAdaptor/sql/MigrationTables";
-import { MigrationLedger } from "../migration/migrationLedger";
+import { migrationChangeTable, migrationRunTable } from "../../service/predefinedAdaptor/sql/migrationTableNames";
 import type { UncarriedMigration } from "../migration/migrationRunner";
-import { UncarriedRuns } from "../migration/uncarriedRuns";
+import { type NamedRun, UncarriedRuns } from "../migration/uncarriedRuns";
 import type { AppBuildInfo } from "./appInfo";
 import { SnapshotRestoreError } from "./snapshotRestoreError";
 import type { SnapshotManifest } from "./snapshotTypes";
@@ -51,13 +49,20 @@ export class SnapshotOrigin {
     return UncarriedRuns.lines(uncarried);
   }
 
+  //? Read by hand: the ledger brings the whole database adaptor, and `ops` runs beside a server short of memory.
   static async #appliedTo(file: string): Promise<UncarriedMigration[]> {
     const db = new Database(file, { readonly: true });
     try {
-      const table = db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(MigrationTables.run);
+      const table = db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(migrationRunTable);
       if (!table) return [];
-      const ledger = new MigrationLedger(() => new BunSqliteClient(db));
-      return await UncarriedRuns.of(ledger, new Set(), { isHeld: false });
+      const runs = db.query(
+        `SELECT "id", "migrationId", "kind", "status", "target", "buildId", "startedAt" FROM "${migrationRunTable}" ORDER BY "startedAt", "id"`,
+      );
+      return await UncarriedRuns.of(runs.all() as NamedRun[], new Set(), {
+        isHeld: false,
+        changesOf: async (runId) =>
+          db.query(`SELECT "seq" FROM "${migrationChangeTable}" WHERE "runId" = ? LIMIT 1`).all(runId).length,
+      });
     } finally {
       db.close();
     }
