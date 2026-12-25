@@ -131,4 +131,21 @@ describe("Image", () => {
       expect(html).not.toContain("placeholder=");
     }
   });
+
+  test("a web page carries none of the picture of a phone app, which carries all of it", async () => {
+    const carried = async (renderEnv: "ssr" | "csr") => {
+      const built = await Bun.build({
+        entrypoints: [`${import.meta.dir}/Image.tsx`],
+        target: "browser",
+        external: ["react", "react-dom", "react/*", "akanjs/*"],
+        define: { "process.env.AKAN_PUBLIC_RENDER_ENV": JSON.stringify(renderEnv) },
+        minify: { syntax: true },
+      });
+      const code = (await built.outputs[0]?.text())?.replace(/^\/\/.*$/gm, "") ?? "";
+      return ["CsrImage", "ImagePatterns", "PictureWidth", "ServerPicture"].filter((name) => code.includes(name));
+    };
+
+    expect(await carried("ssr")).toEqual([]);
+    expect(await carried("csr")).toEqual(["CsrImage", "ImagePatterns", "PictureWidth", "ServerPicture"]);
+  });
 });

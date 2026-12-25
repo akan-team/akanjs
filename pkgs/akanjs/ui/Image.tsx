@@ -1,4 +1,3 @@
-import { getEnv } from "akanjs/base";
 import { cn } from "akanjs/client";
 import { StoredFileUrl } from "akanjs/common";
 import type { ProtoLightFile } from "akanjs/constant";
@@ -53,7 +52,8 @@ export const Image = (
         }
     ),
 ) => {
-  if (getEnv().renderMode === "csr") return <CsrImage {...imageProps} />;
+  //? Read as the build inlines it, not through `getEnv()`: a web page then leaves the phone app's picture out.
+  if (process.env.AKAN_PUBLIC_RENDER_ENV !== "ssr") return <CsrImage {...imageProps} />;
   const { src, file, className, abstractData, alt, quality, priority, preload, unoptimized, ...props } = imageProps;
   const address = src || file?.url || null;
   const url = address && (StoredFileUrl.pathOf(address) ?? address);
