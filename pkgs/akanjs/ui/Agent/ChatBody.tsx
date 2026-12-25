@@ -397,11 +397,22 @@ const ChatPanel = ({
   useEffect(() => {
     const list = listRef.current;
     if (!list || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
+    const toEnd = () => {
       if (sticky.current && !list.hasAttribute("data-akan-keyboard-glide")) list.scrollTop = list.scrollHeight;
-    });
+    };
+    const observer = new ResizeObserver(toEnd);
     observer.observe(list);
-    return () => observer.disconnect();
+    //? So does a turn whose look is loaded late, as it grows. Only until the log is touched: a tool row that a person
+    //? opens at the end grows it too, and has to stay under the finger.
+    const late = new ResizeObserver(toEnd);
+    if (list.firstElementChild) late.observe(list.firstElementChild);
+    const leave = () => late.disconnect();
+    list.addEventListener("pointerdown", leave);
+    list.addEventListener("keydown", leave);
+    return () => {
+      observer.disconnect();
+      leave();
+    };
   }, []);
   const clear = () => {
     files.clear();
