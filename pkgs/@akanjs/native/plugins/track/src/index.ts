@@ -20,7 +20,7 @@ export interface TrackOptions {
   title: string;
   /** Meters between two points, at least. Default 10. */
   distance?: number;
-  /** Goes on with the points of the last track, one the system ended for example. Default false: they are deleted. */
+  /** Goes on with the points of the last track, one the system ended for example. Default false: they are deleted, sent or not. */
   append?: boolean;
 }
 
@@ -50,7 +50,7 @@ export interface TrackPointsOptions {
 export interface TrackApi {
   /** Asks for the location permission when it was never asked. Rejects with PERMISSION_DENIED without it. */
   start(options: TrackOptions): Promise<void>;
-  /** The points stay until the next track begins. */
+  /** The points stay until the next track begins. What `positions` then fails to take goes when the app is opened next. */
   stop(): Promise<void>;
   getState(): Promise<TrackState>;
   points(options?: TrackPointsOptions): Promise<{ points: TrackPoint[] }>;
