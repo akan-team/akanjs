@@ -40,7 +40,9 @@ describe("the turn of one server to migrate the database", () => {
         process.execPath,
         "-e",
         `import { ServerTurn } from ${JSON.stringify(path.join(import.meta.dir, "serverTurn.ts"))};
-await ServerTurn.take(${JSON.stringify(dir)});
+//? Dropped, it is collected, and the lock's database closed with it.
+globalThis.endTurn = await ServerTurn.take(${JSON.stringify(dir)});
+Bun.gc(true);
 process.send("holds");
 setInterval(() => {}, 1000);`,
       ],
