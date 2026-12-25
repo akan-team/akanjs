@@ -40,7 +40,9 @@ What to change in an app that uses these names:
 - The store action `verifyPhoneInPrepareUser` takes the phone: `(userId, phone, { redirect })`, or `null` for the draft's own.
 - `PageSession` is `SessionRenewal`: `SessionRenewal.use("user", renew)` for each kind of account.
 - `UserService.renewPageSession` is gone; `SessionRenewal` asks the service itself.
-- The built-in mails are written by `AccountMail`, so `EmailApi.getHtmlContent` and its three neighbours are gone.
+- The built-in mails are written by `AccountMail`, so `EmailApi.getHtmlContent` and `EmailApi.getVerificationCodeHtml` are
+  gone.
+- `EmailApiOptions` may hold keys of Amazon SES. Code that reads its `auth` or `address` takes `SmtpMailerOptions`.
 - `RestrictInfo.until` may be empty. Ask `RestrictInfo.isOver` instead of comparing the date.
 - `User.Util.VerifyPhoneInPrepareUser` takes the prop `phone`, and `refreshBeforeMs` comes from `@libs/shared/common`.
 - `useYjsRelay().providerFactory` is `null` until the document is joined.
