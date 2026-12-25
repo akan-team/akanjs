@@ -394,13 +394,6 @@ export default page()
         }),
       },
       {
-        name: "oauth.signinPath",
-        desc: l.trans({
-          en: "The button in the reset mail opens `/signin`. Set this if your sign-in page is elsewhere.",
-          ko: "비밀번호 재설정 메일의 버튼은 `/signin`을 엽니다. 로그인 페이지가 다른 곳에 있으면 여기에 적습니다.",
-        }),
-      },
-      {
         name: "mailer.port",
         desc: l.trans({
           en: "Was ignored, and is used now with TLS required. `requireTLS: false` is only for a mail catcher of your own.",
@@ -728,13 +721,6 @@ export default page()
         }),
       },
       {
-        name: l.trans({ en: "A read, then a write, on SQLite", ko: "SQLite에서 읽고 나서 쓰기" }),
-        desc: l.trans({
-          en: "Another request can write in between, as on Postgres. Use a transaction or a conditional update.",
-          ko: "Postgres에서처럼 그 사이에 다른 요청이 쓸 수 있습니다. 트랜잭션이나 조건부 수정을 씁니다.",
-        }),
-      },
-      {
         name: "getDataList(prefix)",
         desc: l.trans({
           en: "Answers full addresses, so a clean-up that deleted nothing until now will delete. Check which prefix it asks for.",
@@ -751,6 +737,13 @@ export default page()
     ];
 
     const onceRows = [
+      {
+        name: l.trans({ en: "The last stop of 4.0.0", ko: "4.0.0의 마지막 종료" }),
+        desc: l.trans({
+          en: "Stop it while no queue job is running: a job its stop cuts off has failed for good. Waiting jobs are safe.",
+          ko: "실행 중인 queue job이 없을 때 내립니다. 종료에 끊긴 job은 실패로 끝나고 다시 돌지 않습니다. 대기 중인 job은 안전합니다.",
+        }),
+      },
       {
         name: "akan migrate <app> prune-indexes",
         desc: l.trans({
@@ -801,24 +794,24 @@ export default page()
         }),
       },
       {
+        name: "ops restore",
+        desc: l.trans({
+          en: "Refuses in `cluster` mode without `--db`. A build with several database modes needs `AKAN_DATABASE_MODE`.",
+          ko: "`cluster` 모드에서는 `--db` 없이 거절합니다. 데이터베이스 모드가 여럿인 빌드에는 `AKAN_DATABASE_MODE`가 필요합니다.",
+        }),
+      },
+      {
+        name: "BUN_ENABLE_CRASH_REPORTING",
+        desc: l.trans({
+          en: "Off in a macOS app and any carried server. A Windows app still reports a crash to Bun, unless `0` before it starts.",
+          ko: "macOS 앱과 함께 싣는 서버에서는 꺼집니다. Windows 앱은 시작 전에 `0`이 아니면 크래시를 여전히 Bun에 보냅니다.",
+        }),
+      },
+      {
         name: "/openapi.json",
         desc: l.trans({
           en: "Generate your client anew. It sends an `Any` argument of a query as `JSON.stringify(value)`.",
           ko: "클라이언트를 다시 생성합니다. query의 `Any` 인자는 `JSON.stringify(value)`로 보냅니다.",
-        }),
-      },
-      {
-        name: "akan.budget.json",
-        desc: l.trans({
-          en: "`akan build <app> --update-budget` lowers it to the smaller files, `--raise-budget` takes over a page that grew.",
-          ko: "`akan build <app> --update-budget`이 작아진 크기로 낮추고, 커진 페이지는 `--raise-budget`이 반영합니다.",
-        }),
-      },
-      {
-        name: "page/styles.css",
-        desc: l.trans({
-          en: "If yours is the sample's, add `display: flow-root; min-height: 100dvh;` to `body`, for short pages.",
-          ko: "샘플 파일을 그대로 쓴다면 `body`에 `display: flow-root; min-height: 100dvh;`를 더합니다. 짧은 페이지의 배경입니다.",
         }),
       },
     ];
@@ -1273,6 +1266,27 @@ akan verify`}
                 ),
               })}
             </div>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Check this in your own code", ko: "직접 만든 코드에서 확인할 것" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "Look for a save made from a value that was read before it: points, stock, a counter. On Postgres (`cluster` mode) two requests at once can both read 100, and the later save undoes the earlier one, also inside `this.transaction()`. Our own sample of moving points was written like that. Save with `refuseOverwrite`:",
+                ko: "먼저 읽은 값으로 계산해 저장하는 코드를 찾으세요. 포인트, 재고, 카운터가 그렇습니다. Postgres(`cluster` 모드)에서는 동시에 온 두 요청이 모두 100을 읽고, 나중 저장이 앞의 저장을 되돌릴 수 있습니다. `this.transaction()` 안에서도 그렇습니다. 포인트를 옮기는 문서의 예제도 그렇게 쓰여 있었습니다. `refuseOverwrite`로 저장합니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="wallet.service.ts"
+              code={`await from.withdraw(amount).save({ refuseOverwrite: true });
+await to.deposit(amount).save({ refuseOverwrite: true });`}
+            />
+            <div>
+              {l.trans({
+                en: "The later save then throws 409 `base.error.changedMeanwhile`, and the transaction rolls back. On SQLite a transaction is enough, but outside one another request can now write between your read and your save there too.",
+                ko: "이제 나중 저장은 409 `base.error.changedMeanwhile`을 던지고 transaction이 rollback됩니다. SQLite에서는 transaction이면 충분합니다. 다만 transaction 밖에서는 이제 SQLite에서도 읽기와 저장 사이에 다른 요청이 쓸 수 있습니다.",
+              })}
+            </div>
             <Docs.SubSubTitle>{l.trans({ en: "Removed", ko: "사라진 것" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
@@ -1334,6 +1348,18 @@ akan verify`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What to do", ko: "할 일" })}
               items={onceRows}
+            />
+            <div>
+              {l.trans({
+                en: "Search on Postgres, in one case only: while the app was still on 4.0.0, one version of it took away a model's only text fields and a later one gave it the same fields back. Run this once, then start a server again. Rows stay findable meanwhile.",
+                ko: "Postgres의 검색은 한 경우에만 손을 봅니다. 앱이 아직 4.0.0일 때 한 버전이 모델의 텍스트 필드를 모두 없앴고, 그 뒤 버전이 같은 필드를 되돌린 경우입니다. 아래를 한 번 실행하고 서버를 다시 시작합니다. 그동안에도 검색은 됩니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="Postgres"
+              language="sql"
+              code={`DELETE FROM "_akan_meta" WHERE "key" LIKE 'search:ref:%'`}
             />
             <Docs.SubSubTitle>
               {l.trans({ en: "Names marked @internal", ko: "@internal로 표시한 이름" })}

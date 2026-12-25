@@ -81,6 +81,17 @@ const glance: Glance[] = [
 
 const breaking: BreakingRow[] = [
   {
+    name: { en: "Points, stock, counters", ko: "포인트, 재고, 카운터" },
+    change: {
+      en: "On Postgres, two requests at once can undo each other's save, also inside a transaction. Our own sample of moving points did.",
+      ko: "Postgres에서는 동시에 온 두 요청 중 하나가 다른 하나의 저장을 되돌릴 수 있습니다. 트랜잭션 안에서도 그렇고, 포인트를 옮기는 문서 예제도 그랬습니다.",
+    },
+    action: {
+      en: "Save with { refuseOverwrite: true }.",
+      ko: "{ refuseOverwrite: true }로 저장합니다.",
+    },
+  },
+  {
     name: { en: "Library copies", ko: "라이브러리 사본" },
     change: {
       en: "akan update leaves libs/util and libs/shared as they are, and copies of 4.0.0 fail the typecheck.",
@@ -111,14 +122,6 @@ const breaking: BreakingRow[] = [
     action: {
       en: "Write one page(), layout() or rootLayout() chain.",
       ko: "page(), layout(), rootLayout() chain 하나로 씁니다.",
-    },
-  },
-  {
-    name: "@Try()",
-    change: { en: "The decorator is gone.", ko: "데코레이터가 사라졌습니다." },
-    action: {
-      en: "Catch the error in the method, log it and return null.",
-      ko: "메서드 안에서 에러를 잡아 로그를 남기고 null을 돌려줍니다.",
     },
   },
   {
@@ -398,10 +401,10 @@ const beforeUpdate: UpgradeStep[] = [
     href: upgradeHref,
   },
   {
-    title: { en: "Give a stop its time", ko: "종료할 시간을 주세요" },
+    title: { en: "Stop 4.0.0 while no job is running", ko: "실행 중인 job이 없을 때 4.0.0을 내리세요" },
     desc: {
-      en: "Requests and jobs under way get up to 15 seconds to finish. docker stop allows 10, so give the container more.",
-      ko: "처리 중인 요청과 job이 끝날 때까지 15초를 기다립니다. docker stop의 기본값은 10초이니 컨테이너에 더 길게 주세요.",
+      en: "A queue job that its stop cuts off has failed for good. Waiting jobs are safe. From 4.0.1 on, requests and jobs get up to 15 seconds to finish, so give a container more than the 10 of docker stop.",
+      ko: "종료에 끊긴 queue job은 실패로 끝나고 다시 돌지 않습니다. 대기 중인 job은 안전합니다. 4.0.1부터는 요청과 job이 끝날 때까지 15초를 기다리니, 컨테이너에 docker stop의 기본값 10초보다 길게 주세요.",
     },
   },
 ];
@@ -416,8 +419,8 @@ const afterUpdate: UpgradeStep[] = [
   {
     title: { en: "Bring your library edits back", ko: "라이브러리 수정을 되살리세요" },
     desc: {
-      en: "akan install-library replaces the copy and commits it, so your own edits are in the commit before. Many corrections around sign-in, uploads, mail and push are only in these two.",
-      ko: "akan install-library는 사본을 바꾸고 커밋합니다. 직접 고친 내용은 그 앞 커밋에 있습니다. 로그인, 업로드, 메일, 푸시의 수정 중 여럿은 이 두 라이브러리에만 있습니다.",
+      en: "akan install-library replaces the copy and commits it, so your own edits are in the commit before. Many corrections around uploads, mail and push are only in these two.",
+      ko: "akan install-library는 사본을 바꾸고 커밋합니다. 직접 고친 내용은 그 앞 커밋에 있습니다. 업로드, 메일, 푸시의 수정 중 여럿은 이 두 라이브러리에만 있습니다.",
     },
     href: "/references/cli/library",
   },
@@ -429,26 +432,27 @@ const afterUpdate: UpgradeStep[] = [
     },
   },
   {
-    title: { en: "Drop the old indexes, once", ko: "쓰지 않는 인덱스를 한 번 지우세요" },
+    title: { en: "Finish on the database, once", ko: "데이터베이스를 한 번 정리하세요" },
     desc: {
-      en: "When no server of 4.0.0 is left, run akan migrate <app> prune-indexes. Until then the older servers still read them.",
-      ko: "4.0.0 서버가 하나도 남지 않으면 akan migrate <app> prune-indexes를 실행하세요. 그 전까지는 이전 버전 서버가 아직 그 인덱스를 읽습니다.",
+      en: "When no server of 4.0.0 is left, run akan migrate <app> prune-indexes. On Postgres, a model that lost its only text fields under 4.0.0 and got them back needs one statement more for its search.",
+      ko: "4.0.0 서버가 하나도 남지 않으면 akan migrate <app> prune-indexes를 실행하세요. Postgres에서 4.0.0을 쓰는 동안 텍스트 필드를 모두 없앴다가 되돌린 모델은 검색을 위해 SQL 한 줄을 더 실행합니다.",
     },
+    href: upgradeHref,
   },
   {
     title: { en: "Build the phone and desktop apps again", ko: "폰 앱과 데스크톱 앱을 다시 빌드하세요" },
     desc: {
-      en: "Corrections in the shell of an app reach people with the next store build or installer, not with a web update.",
-      ko: "앱 셸의 수정은 웹 업데이트가 아니라 다음 스토어 빌드나 설치 파일로 전달됩니다.",
+      en: "Corrections in the shell of an app come with the next store build or installer. A desktop app then no longer sends Bun's own crash report on macOS. On Windows it still does, unless BUN_ENABLE_CRASH_REPORTING=0 is set before it starts.",
+      ko: "앱 셸의 수정은 다음 스토어 빌드나 설치 파일로 전달됩니다. 그때부터 데스크톱 앱은 macOS에서 Bun의 크래시 리포트를 보내지 않습니다. Windows에서는 시작하기 전에 BUN_ENABLE_CRASH_REPORTING=0을 설정하지 않으면 여전히 보냅니다.",
     },
   },
   {
-    title: { en: "Expect a short pause with Helm", ko: "Helm 배포는 잠깐 멈춥니다" },
+    title: { en: "Look at your deploy scripts", ko: "배포 스크립트를 확인하세요" },
     desc: {
-      en: "A deployment that runs as a single server is away for a moment at each deploy, since two pods no longer write one SQLite file.",
-      ko: "서버 한 대로 운영하는 배포는 배포할 때마다 잠깐 멈춥니다. pod 두 개가 SQLite 파일 하나에 함께 쓰지 않기 때문입니다.",
+      en: "ops restore refuses in cluster mode without --db, and needs AKAN_DATABASE_MODE in a build with several database modes. With the Helm chart, a single server is away for a moment at each deploy.",
+      ko: "ops restore는 cluster 모드에서 --db 없이 거절하고, 데이터베이스 모드가 여럿인 빌드에서는 AKAN_DATABASE_MODE가 필요합니다. Helm chart로 서버 한 대를 운영하면 배포할 때마다 잠깐 멈춥니다.",
     },
-    href: "/cheatsheet/dev/k8s",
+    href: "/cheatsheet/dev/backup",
   },
 ];
 
@@ -519,8 +523,8 @@ export default page()
             </p>
             <p className="mt-4 text-lg leading-8 text-foreground/70">
               {l.trans({
-                en: "It has a patch number and still changes what your app does, so read the list below before you update.",
-                ko: "패치 버전이지만 앱의 동작이 바뀝니다. 업데이트하기 전에 아래 목록을 먼저 읽어 주세요.",
+                en: "It has a patch number and still changes what your app does, so read the list below before you update. If you check one thing in your own code, check its first line.",
+                ko: "패치 버전이지만 앱의 동작이 바뀝니다. 업데이트하기 전에 아래 목록을 먼저 읽어 주세요. 직접 만든 코드에서 하나만 확인한다면 목록의 첫 줄입니다.",
               })}
             </p>
             <Link
