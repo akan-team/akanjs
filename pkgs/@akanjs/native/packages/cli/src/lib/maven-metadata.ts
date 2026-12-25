@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { errorMessage } from "../../../core/src/errors.ts";
 import { atMost } from "./at-most.ts";
 import { fetchHttps } from "./https.ts";
-import { CliError } from "./log.ts";
+import { CliError, printable } from "./log.ts";
 import { COORDINATE } from "./maven-manifest.ts";
 import { parseVersion, type VersionAsk } from "./maven-version.ts";
 import type { License } from "./maven.ts";
@@ -374,8 +374,8 @@ function licensesOf(pom: Pom): Pick<MavenModule, "licenses" | "licensesFrom"> {
     .reverse()
     .find((p) => child(p.root, "licenses")?.children.length);
   const licenses = (child(named?.root, "licenses")?.children ?? []).map((license): License => {
-    const url = textOf(license, "url");
-    return { name: textOf(license, "name") ?? url ?? "unnamed", ...(url ? { url } : {}) };
+    const [name, url] = ["name", "url"].map((part) => printable(textOf(license, part) ?? "").trim());
+    return { name: name || url || "unnamed", ...(url ? { url } : {}) };
   });
   return { licenses, ...(named && named !== pom ? { licensesFrom: named.coordinate } : {}) };
 }

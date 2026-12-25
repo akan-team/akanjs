@@ -40,8 +40,16 @@ export const yellow = paint("33");
 export const red = paint("31");
 export const cyan = paint("36");
 
-function emit(level: LogLevel, message: string, tool?: string): void {
+// What moves the cursor, hides or reorders text; the first part keeps the colors of `paint`.
+// eslint-disable-next-line no-control-regex -- control characters are what it looks for
+const UNPRINTABLE = /(\x1b\[(?:0|1|2|3[1-6])m)|[^\P{Cc}\n\t]|[\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+
+/** A text from outside, such as the name of a library's licence, as it may be printed. */
+export const printable = (text: string): string => text.replace(UNPRINTABLE, "");
+
+function emit(level: LogLevel, text: string, tool?: string): void {
   const sink = sinks.getStore();
+  const message = level === "tool" ? text : text.replace(UNPRINTABLE, "$1");
   if (sink) {
     sink({ level, message, ...(tool ? { tool } : {}), time: Date.now() });
     return;
@@ -84,7 +92,7 @@ export class CliError extends Error {
     message: string,
     readonly exitCode = 1,
   ) {
-    super(message);
+    super(printable(message));
     this.name = "CliError";
   }
 }

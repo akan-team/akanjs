@@ -7,7 +7,7 @@ import { MIN_SDK } from "../platforms/android.ts";
 import { readZip } from "./apk.ts";
 import { atMost } from "./at-most.ts";
 import { exposedBy, featuresNeededBy } from "./library-exposes.ts";
-import { CliError } from "./log.ts";
+import { CliError, printable } from "./log.ts";
 import { mergeRepositories } from "./maven-manifest.ts";
 import { MavenMetadata, PUBLIC_REPOSITORIES } from "./maven-metadata.ts";
 import { type ResolvedLibrary, resolveMaven } from "./maven-resolve.ts";
@@ -145,11 +145,11 @@ function readAar(coordinate: string, archive: Uint8Array): AarNeeds {
     .flatMap((e) => attr(e, "android:name") ?? [])
     .filter((name) => !/^\$\{applicationId\}/.test(name));
   const abis = entries.flatMap((e) => /^jni\/([^/]+)\/[^/]+\.so$/.exec(e.name)?.[1] ?? []);
-  const [exposes, features] = [exposedBy(manifest), featuresNeededBy(manifest)];
+  const [exposes, features] = [exposedBy(manifest), featuresNeededBy(manifest)].map((names) => names.map(printable));
   return {
-    ...(permissions.length ? { permissions: [...new Set(permissions)].sort() } : {}),
-    ...(exposes.length ? { exposes } : {}),
-    ...(features.length ? { features } : {}),
+    ...(permissions.length ? { permissions: [...new Set(permissions.map(printable))].sort() } : {}),
+    ...(exposes?.length ? { exposes } : {}),
+    ...(features?.length ? { features } : {}),
     ...(abis.length ? { abis: [...new Set(abis)].sort() } : {}),
   };
 }
