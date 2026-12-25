@@ -18,7 +18,8 @@ export type ButtonProps<Result> = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
       e: React.MouseEvent<HTMLButtonElement>,
       { onError }: { onError: (error: string) => void },
     ) => Promise<Result> | Result;
-    /** Called after the brief success state, unless the person has moved to another page by then. */
+    /** Called after the brief success state, unless the page has changed by then, by the person or by `onClick` itself:
+     *  a click that navigates closes its dialog in `onClick`. */
     onSuccess?: (result: Result) => void;
     /** `hold` (default) fades a bare indicator over the children; `replace` cross-fades to a labelled one and sizes
      *  the box to the wider label. Either way the box never resizes. */
