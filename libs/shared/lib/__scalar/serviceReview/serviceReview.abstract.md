@@ -1,6 +1,6 @@
 # serviceReview Abstract
-상담이나 통화 같은 서비스 경험 평가를 담는 공용 리뷰 값이다.
+Holds a rating of a service somebody had, such as a consultation or a call.
 
 ## Rules
-- score는 0 이상의 정수이며 기본값은 0이다.
-- comment는 선택 입력으로 두고 평가 점수와 분리한다.
+- score is a whole number from 0 up, and 0 by default.
+- comment is optional and apart from the score.

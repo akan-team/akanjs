@@ -181,7 +181,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     }),
   setPasswordInPrepareUser: mutation(Boolean, { guards: [SignupHolder], mcp: false, rateLimit: { calls: 60 } })
     .body("userId", ID)
-    .body("accountId", String)
+    .body("accountId", String, { nullable: true })
     .body("password", String)
     .body("signupToken", String)
     .exec(async function (userId, accountId, password) {
@@ -319,7 +319,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     }),
   verifyPhoneInPrepareUser: mutation(Boolean, { guards: [SignupHolder], mcp: false, rateLimit: { calls: 60 } })
     .body("userId", ID)
-    .body("phone", String)
+    .body("phone", String, { nullable: true })
     .body("phoneCode", String)
     .body("signupToken", String)
     .with(Ip, { nullable: true })

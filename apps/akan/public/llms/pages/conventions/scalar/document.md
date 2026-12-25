@@ -15,7 +15,7 @@
 
 ## Content
 
-scalar.document.ts
+### scalar.document.ts
 
 `price.document.ts` is the server-side class of a scalar. It is one line that wraps the constant class, and it stays that way.
 
@@ -31,9 +31,19 @@ Name
 
 - db.Price: The value's type in server code: its stored fields, without methods.
 
-The Whole File
+### The Whole File
 
 Import the constant file as `cnst` and wrap its class with `by(cnst.Price)`. The document class then has the same fields as the constant class:
+
+**apps/<app>/lib/__scalar/price/price.document.ts**
+
+```ts
+import { by } from "akanjs/document";
+
+import * as cnst from "./price.constant";
+
+export class Price extends by(cnst.Price) {}
+```
 
 **Same name as the constant class.** The `price/` folder exports `Price`, which wraps `cnst.Price`.
 
@@ -43,7 +53,7 @@ Import the constant file as `cnst` and wrap its class with `by(cnst.Price)`. The
 
 **Only server code may import this file.** A value import from `ui/`, `webkit/`, `page/`, `common/`, `*.store.ts`, `*.constant.ts` or any `.tsx` fails lint. Use `cnst.Price` there; `import type` is still allowed.
 
-Helpers Go On The Constant
+### Helpers Go On The Constant
 
 A helper that reads the scalar's fields, such as a label, a flag or a small calculation, belongs on the constant class. The document class keeps only the wrapper.
 
@@ -77,15 +87,46 @@ Not here
 
 So a price label is a short method on `Price` in the constant file:
 
+**apps/<app>/lib/__scalar/price/price.constant.ts**
+
+```ts
+import { Float } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class Price extends via((field) => ({
+  amount: field(Float, { default: 0 }),
+  currency: field(String, { default: "KRW" }),
+})) {
+  getLabel() {
+    return `${this.amount.toLocaleString()} ${this.currency}`;
+  }
+}
+```
+
 **Keep it short.** Read the fields and return a display value, a boolean or a small calculated result.
 
 **Unlike a database module.** A `model.document.ts` holds chain methods such as `approve()`; a scalar's document holds none.
 
 **Never add a method to the document class.** Nothing turns a stored price into a `Price` document, so the method has no instance to run on, and browser code cannot import it at all.
 
-When You Use It
+### When You Use It
 
 You rarely edit this file, but server code uses its type. A service method that takes a scalar value types it as `db.<Scalar>`:
+
+**libs/shared/lib/user/user.service.ts**
+
+```ts
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+
+export class UserService extends serve(db.user, () => ({})) {
+  async setLeaveInfo(userId: string, leaveInfo: db.LeaveInfo) {
+    const user = await this.userModel.getUser(userId);
+    return await user.set({ leaveInfo }).save();
+  }
+}
+```
 
 **`db.LeaveInfo` is data only.** It lists the stored fields of the `LeaveInfo` scalar and no methods.
 
@@ -124,49 +165,6 @@ Read next
 - scalar.constant.ts — Where helper methods live, with instance and `static` examples.
 
 - model.document.ts — A database module's document, where chain methods do belong.
-
-## Code Examples
-
-### apps/<app>/lib/__scalar/price/price.document.ts
-
-```ts
-import { by } from "akanjs/document";
-
-import * as cnst from "./price.constant";
-
-export class Price extends by(cnst.Price) {}
-```
-
-### apps/<app>/lib/__scalar/price/price.constant.ts
-
-```ts
-import { Float } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
-  currency: field(String, { default: "KRW" }),
-})) {
-  getLabel() {
-    return `${this.amount.toLocaleString()} ${this.currency}`;
-  }
-}
-```
-
-### libs/shared/lib/user/user.service.ts
-
-```ts
-import { serve } from "akanjs/service";
-
-import * as db from "../db";
-
-export class UserService extends serve(db.user, () => ({})) {
-  async setLeaveInfo(userId: string, leaveInfo: db.LeaveInfo) {
-    const user = await this.userModel.getUser(userId);
-    return await user.set({ leaveInfo }).save();
-  }
-}
-```
 
 ## Agent Notes
 

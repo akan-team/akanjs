@@ -12,9 +12,7 @@
 
 ## Content
 
-Module
-
-Module CLI
+### Module CLI
 
 Six commands that create, remove and fill in modules inside an app or library. Use `create-module` for a feature built around a stored model, `create-service` for one that is not.
 
@@ -118,6 +116,15 @@ Create a database module in an app or library. It writes the standard module fil
 
 - same name: A folder of that name that holds files is refused, naming them; edit those files instead.
 
+**create-module**
+
+```bash
+akan create-module Story
+akan create-module UserProfile --page true
+akan create-module Story --format json
+akan create-module story shop --page
+```
+
 `akan create-service <service-name> [sys] [--endpoint <true|false>] [--format <markdown|json>]`
 
 Create a service module: behavior that is not centered on one stored model. It lands in `lib/_<service>/`, with no constant, document or UI files.
@@ -136,6 +143,14 @@ Create a service module: behavior that is not centered on one stored model. It l
 
 - UI: A service module holds only Zone and Util files; write them by hand.
 
+**create-service**
+
+```bash
+akan create-service noti
+akan create-service Security --format json
+akan create-service cleanup --endpoint false
+```
+
 `akan remove-module [sys:module]`
 
 Remove a database module from an app or library. It deletes the whole `lib/<module>/` folder at once, without asking.
@@ -147,6 +162,13 @@ Remove a database module from an app or library. It deletes the whole `lib/<modu
 - what stays: Routes made with `--page` and imports in other modules stay; remove them yourself.
 
 - afterwards: Run `akan sync <sys>` so the generated files drop the module.
+
+**remove-module**
+
+```bash
+akan remove-module shop:story
+akan remove-module
+```
 
 `akan create-view [sys:module] [--format <markdown|json>]`
 
@@ -164,6 +186,12 @@ Write the View file of an existing module: the detail screen for one record. It 
 
 - existing file: Refused when the file is already there; edit it, or remove it first to scaffold it again.
 
+**create-view**
+
+```bash
+akan create-view shop:story
+```
+
 `akan create-unit [sys:module] [--format <markdown|json>]`
 
 Write the Unit file of an existing module: one row or card in a list. It takes the module's Light data and, like View, is always a server component.
@@ -179,6 +207,12 @@ Write the Unit file of an existing module: one row or card in a list. It takes t
 - name field: The scaffold renders only the module's `name` field; swap in the fields you need.
 
 - existing file: Refused when the file is already there; edit it, or remove it first to scaffold it again.
+
+**create-unit**
+
+```bash
+akan create-unit shop:story
+```
 
 `akan create-template [sys:module] [--format <markdown|json>]`
 
@@ -196,45 +230,7 @@ Write the Template file of an existing module: its create and edit form. It is b
 
 - existing file: Refused when the file is already there; edit it, or remove it first to scaffold it again.
 
-## Code Examples
-
-### create-module
-
-```bash
-akan create-module Story
-akan create-module UserProfile --page true
-akan create-module Story --format json
-akan create-module story shop --page
-```
-
-### create-service
-
-```bash
-akan create-service noti
-akan create-service Security --format json
-akan create-service cleanup --endpoint false
-```
-
-### remove-module
-
-```bash
-akan remove-module shop:story
-akan remove-module
-```
-
-### create-view
-
-```bash
-akan create-view shop:story
-```
-
-### create-unit
-
-```bash
-akan create-unit shop:story
-```
-
-### create-template
+**create-template**
 
 ```bash
 akan create-template shop:story

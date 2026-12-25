@@ -16,9 +16,7 @@
 
 ## Content
 
-Quality
-
-Quality CLI
+### Quality CLI
 
 Lint tells you a line is wrong. `akan quality` tells you the shape of the codebase is drifting: none of it is a syntax error, and none of it shows until someone measures.
 
@@ -64,9 +62,51 @@ Scan every app and library for code quality warnings, or measure the server/clie
 
 - exit code: Success whatever it finds, so it runs beside lint and typecheck without becoming a third gate.
 
-What Scan Reports
+**quality**
+
+```bash
+akan quality
+akan quality scan
+akan quality ssr
+akan quality ssr --format json
+akan quality runtime
+akan quality baseline
+```
+
+### What Scan Reports
 
 Each warning says where, which rule, what is wrong and how to fix it. After the warnings come the SSR balance and the suggested rules, so one plain `akan quality` run covers both. A shortened run looks like this:
+
+**Terminal**
+
+```bash
+$ akan quality
+
+Akan Code Quality Scan
+workspace: /home/me/acme
+scanned files: 412
+warnings: 3
+
+Warnings:
+
+apps/koyo/lib/order/order.service.ts:1:1 - warning akan.file.max-lines: File has 2140 lines. Keep single files under 2000 lines.
+  fix: Break the file into smaller focused modules; keep one primary responsibility per file.
+apps/koyo/lib/order/OrderCard.tsx:1:1 - warning akan.layout.module-ui-file: apps/koyo/lib/order/OrderCard.tsx: unsupported module file
+  fix: Rename the file to an allowed module UI name, or move it to ui/ if it is not a module component.
+apps/koyo/ui/OrderPanel.tsx:12:1 - warning akan.ssr.client-static-markup: Client component "OrderPanel" renders 16 JSX elements around only 1 client-only touch (onClick). Most of this subtree does not need the client bundle.
+  fix: Keep the interactive element in the client component and hoist the static subtree into a server component, then accept it as `children` or render it through a Unit/View reference.
+
+SSR balance (component files, JSX elements rendered per side):
+
+  apps/koyo: 43% server (163 of 381 JSX elements, 218 client)  <- below the 50% target
+  libs/shared: 62% server (460 of 742 JSX elements, 282 client)
+  workspace: 55% server (623 of 1123 JSX elements, 500 client)
+
+Suggested quality rules:
+
+  - Keep generated scanSync index files out of hand-written changes; generated indexes should only contain one-depth export statements.
+  - ...
+```
 
 **One line per warning:** `<file>:<line>:1 - warning <rule>: <message>`. A `global` warning has no single file, so it prints `<global>` instead.
 
@@ -110,7 +150,7 @@ Field
 
 - suggestedRules: The suggested rules that close the text output, as strings.
 
-Rules By Scope
+### Rules By Scope
 
 Look up a rule id from the output here. Rules that share a cause share a row.
 
@@ -200,9 +240,11 @@ What The Duplicate Checks Skip
 
 **Short bodies are not compared.** A body counts as a duplicate only at 80 characters or more, with whitespace collapsed.
 
-What Keeps A Page Whole
+### What Keeps A Page Whole
 
 `akan quality runtime` answers which client files make a page load every module's runtime, why, and which routes that holds. Run it after `akan build <app>`: it prints one line per reason, `[rule] file:line message`, and `--format json` carries every entry and route. Each rule it can print, and what to change in app code:
+
+Rule
 
 Means, and what to change
 
@@ -230,7 +272,18 @@ Means, and what to change
 
 **Keeping a page whole on purpose.** No setting does it; one client file that exports the store does. A page that renders `<WholeRuntime />` keeps the whole runtime, and rendered in the root layout, `page/_layout.tsx`, it keeps every page whole. A route this takes past its budget needs `akan build <app> --raise-budget`.
 
-Server Render Share
+**apps/<app>/ui/WholeRuntime.tsx**
+
+```tsx
+"use client";
+import { st } from "@apps/<app>/client";
+
+export const wholeRuntime = st;
+
+export const WholeRuntime = () => null;
+```
+
+### Server Render Share
 
 The share is the part of your component JSX that renders on the server. Treat 50% as the floor and a falling share as a regression.
 
@@ -248,9 +301,35 @@ How It Is Counted
 
 `akan quality ssr` prints the share first, then only the `ssr` warnings:
 
+**Terminal**
+
+```bash
+$ akan quality ssr
+
+Akan SSR Balance Scan
+workspace: /home/me/acme
+scanned files: 412
+ssr warnings: 1
+
+Server render share (component files, JSX elements rendered per side):
+
+  apps/koyo: 43% server (163 of 381 JSX elements, 218 client)  <- below the 50% target
+  libs/shared: 62% server (460 of 742 JSX elements, 282 client)
+  workspace: 55% server (623 of 1123 JSX elements, 500 client)
+
+Warnings:
+
+apps/koyo/ui/OrderPanel.tsx:12:1 - warning akan.ssr.client-static-markup: Client component "OrderPanel" renders 16 JSX elements around only 1 client-only touch (onClick). Most of this subtree does not need the client bundle.
+  fix: Keep the interactive element in the client component and hoist the static subtree into a server component, then accept it as `children` or render it through a Unit/View reference.
+```
+
 **Only `ui/` and `lib/` are measured.** The share and the six rules read `.tsx` files under `apps|libs/*/ui/` and `apps|libs/*/lib/`, minus tests. `page/`, `webkit/`, `srvkit/` and `common/` are left out, so a route file never moves the number, and neither does a `"use client"` added there.
 
 The Seven ssr Rules
+
+Rule
+
+Fires when
 
 - akan.ssr.unnecessary-use-client: The file has `"use client"` but no hook, event handler, store or browser API; delete it.
 
@@ -285,83 +364,6 @@ Each ssr rule with the code that triggers it and the fix that clears it.
 Formats and lints one app, library or package.
 
 Typechecks one app with TypeScript.
-
-## Code Examples
-
-### quality
-
-```bash
-akan quality
-akan quality scan
-akan quality ssr
-akan quality ssr --format json
-akan quality runtime
-akan quality baseline
-```
-
-### Terminal
-
-```bash
-$ akan quality
-
-Akan Code Quality Scan
-workspace: /home/me/acme
-scanned files: 412
-warnings: 3
-
-Warnings:
-
-apps/koyo/lib/order/order.service.ts:1:1 - warning akan.file.max-lines: File has 2140 lines. Keep single files under 2000 lines.
-  fix: Break the file into smaller focused modules; keep one primary responsibility per file.
-apps/koyo/lib/order/OrderCard.tsx:1:1 - warning akan.layout.module-ui-file: apps/koyo/lib/order/OrderCard.tsx: unsupported module file
-  fix: Rename the file to an allowed module UI name, or move it to ui/ if it is not a module component.
-apps/koyo/ui/OrderPanel.tsx:12:1 - warning akan.ssr.client-static-markup: Client component "OrderPanel" renders 16 JSX elements around only 1 client-only touch (onClick). Most of this subtree does not need the client bundle.
-  fix: Keep the interactive element in the client component and hoist the static subtree into a server component, then accept it as `children` or render it through a Unit/View reference.
-
-SSR balance (component files, JSX elements rendered per side):
-
-  apps/koyo: 43% server (163 of 381 JSX elements, 218 client)  <- below the 50% target
-  libs/shared: 62% server (460 of 742 JSX elements, 282 client)
-  workspace: 55% server (623 of 1123 JSX elements, 500 client)
-
-Suggested quality rules:
-
-  - Keep generated scanSync index files out of hand-written changes; generated indexes should only contain one-depth export statements.
-  - ...
-```
-
-### apps/<app>/ui/WholeRuntime.tsx
-
-```tsx
-"use client";
-import { st } from "@apps/<app>/client";
-
-export const wholeRuntime = st;
-
-export const WholeRuntime = () => null;
-```
-
-### Terminal
-
-```bash
-$ akan quality ssr
-
-Akan SSR Balance Scan
-workspace: /home/me/acme
-scanned files: 412
-ssr warnings: 1
-
-Server render share (component files, JSX elements rendered per side):
-
-  apps/koyo: 43% server (163 of 381 JSX elements, 218 client)  <- below the 50% target
-  libs/shared: 62% server (460 of 742 JSX elements, 282 client)
-  workspace: 55% server (623 of 1123 JSX elements, 500 client)
-
-Warnings:
-
-apps/koyo/ui/OrderPanel.tsx:12:1 - warning akan.ssr.client-static-markup: Client component "OrderPanel" renders 16 JSX elements around only 1 client-only touch (onClick). Most of this subtree does not need the client bundle.
-  fix: Keep the interactive element in the client component and hoist the static subtree into a server component, then accept it as `children` or render it through a Unit/View reference.
-```
 
 ## Agent Notes
 

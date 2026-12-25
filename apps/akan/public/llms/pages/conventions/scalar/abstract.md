@@ -14,7 +14,7 @@
 
 ## Content
 
-scalar.abstract.md
+### scalar.abstract.md
 
 Every scalar keeps one `lib/__scalar/<scalar>/<scalar>.abstract.md`: a few lines of markdown about the value. A scalar is a value that something else holds, usually a model's field, so this file answers not what the value is, but what may be assumed about it.
 
@@ -33,6 +33,17 @@ Longitude comes first, the opposite of how almost everyone says a position out l
 The Three Parts
 
 A scalar abstract has three parts, and there is no fourth:
+
+**apps/koyo/lib/__scalar/price/price.abstract.md**
+
+```markdown
+# price Abstract
+<one sentence: what this value represents, and who holds it>
+
+## Rules
+- <something a caller would otherwise get wrong>
+- <two to five bullets in all>
+```
 
 <one sentence: what this value represents, and who holds it>
 
@@ -54,13 +65,26 @@ Part
 
 **A state change still fits in one rule.** When a held value does move between states, as `oauthRequest` does, it is one `## Rules` bullet: `pending -> approved | denied`, never back.
 
-Writing The Rules
+### Writing The Rules
 
 A bullet belongs in Rules only if a caller would get something wrong without it. One real abstract shows what that looks like.
 
 A Real Example
 
 The whole of `coordinate.abstract.md` is eight lines, for a class with fourteen static helpers:
+
+**libs/util/lib/__scalar/coordinate/coordinate.abstract.md**
+
+```markdown
+# coordinate Abstract
+GeoJSON Point 좌표와 고도를 표현하고 거리/방위 계산을 제공한다.
+
+## Rules
+- type은 `Point`로 고정된다.
+- coordinates는 longitude, latitude 순서를 따른다.
+- 거리 계산은 지구 반지름 기반 구면 거리이며 3D 계산은 altitude 차이를 더한다.
+- 지도 표시용 bounds, center, zoom 계산은 좌표 목록이 있을 때만 가능하다.
+```
 
 Four bullets, and each one is something a caller would otherwise get wrong:
 
@@ -114,11 +138,24 @@ Do this
 
 Not this
 
-Fill In The Scaffold
+### Fill In The Scaffold
 
 `akan create-scalar` writes the first abstract for you, called the scaffold. It already has the house shape: the title, a placeholder sentence and two placeholder rules. Every line in angle brackets is a prompt, and none of them survives the first real edit.
 
 What `akan create-scalar price` writes:
+
+**apps/koyo/lib/__scalar/price/price.abstract.md**
+
+```markdown
+# price Abstract
+
+<One sentence: the value this scalar holds, and what embeds it.>
+
+## Rules
+
+- <What a caller may assume about the value that the constant file cannot say: an order, a unit, a fixed value.>
+- <Two to five of them. A single field's meaning goes in a trailing comment beside it in the constant file.>
+```
 
 What each line becomes:
 
@@ -164,44 +201,9 @@ Leave
 
   - Style: A code style change that alters no behavior.
 
-## Code Examples
+Do this
 
-### apps/koyo/lib/__scalar/price/price.abstract.md
-
-```markdown
-# price Abstract
-<one sentence: what this value represents, and who holds it>
-
-## Rules
-- <something a caller would otherwise get wrong>
-- <two to five bullets in all>
-```
-
-### libs/util/lib/__scalar/coordinate/coordinate.abstract.md
-
-```markdown
-# coordinate Abstract
-GeoJSON Point 좌표와 고도를 표현하고 거리/방위 계산을 제공한다.
-
-## Rules
-- type은 `Point`로 고정된다.
-- coordinates는 longitude, latitude 순서를 따른다.
-- 거리 계산은 지구 반지름 기반 구면 거리이며 3D 계산은 altitude 차이를 더한다.
-- 지도 표시용 bounds, center, zoom 계산은 좌표 목록이 있을 때만 가능하다.
-```
-
-### apps/koyo/lib/__scalar/price/price.abstract.md
-
-```markdown
-# price Abstract
-
-<One sentence: the value this scalar holds, and what embeds it.>
-
-## Rules
-
-- <What a caller may assume about the value that the constant file cannot say: an order, a unit, a fixed value.>
-- <Two to five of them. A single field's meaning goes in a trailing comment beside it in the constant file.>
-```
+Not this
 
 ## Agent Notes
 

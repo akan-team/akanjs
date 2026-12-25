@@ -14,17 +14,7 @@
 
 ## Content
 
-Workflow
-
-plan and apply mode
-
-apply mode
-
-CLI only
-
-Needs:
-
-Workflow CLI
+### Workflow CLI
 
 Adding one field to a module touches five files, and most of that work is mechanical. By hand, the decisions that matter — the name, the type, the default — get lost among dictionary labels and generated barrel files, and no two modules end up quite alike.
 
@@ -46,7 +36,7 @@ Term
 
 **Reach for a workflow before a direct edit.** When a workflow or a repair can make the change, use it instead of editing source by hand.
 
-Plan, Apply, Validate
+### Plan, Apply, Validate
 
 The steps form one chain, and each hands the next a file path rather than a name. That makes the plan a document you review before anything is written, and the run artifact a record of what happened.
 
@@ -124,11 +114,13 @@ MCP tool · mode
 
 **plan_workflow always stores its plan.** Without `out` it writes to `.akan/workflows/plans/` under a name built from the workflow and its inputs, such as `add-field-koyo-icecreamorder-topping.json`. It returns that `planPath` for `apply_workflow`.
 
-Workflow Catalogue
+### Workflow Catalogue
 
 Eight workflows ship with the CLI. `akan workflow list` prints each with when to use it, and `akan workflow explain <name>` adds its inputs, steps and validation commands.
 
 With `--format json`, explain also carries the predicted changes and the completion criteria.
+
+Workflow
 
 - create-module: A new database-backed domain module, from the constant through the store and UI. Needs: `--app` `--module`
 
@@ -258,6 +250,18 @@ List, explain, plan, apply, or validate a workflow, or print an earlier run's re
 
 - report: `workflow` is a runId whose report is printed again, whether apply, dry run, validate or repair.
 
+**workflow**
+
+```bash
+akan workflow list
+akan workflow explain add-field
+akan workflow plan add-field --app koyo --module icecreamOrder --field topping --type String --out .akan/workflows/plans/topping.json
+akan workflow apply .akan/workflows/plans/topping.json --dry-run true
+akan workflow apply .akan/workflows/plans/topping.json
+akan workflow validate .akan/workflows/runs/apply-20260921103000-a1b2c3.json
+akan workflow report apply-20260921103000-a1b2c3
+```
+
 `akan repair <kind> [--format <markdown|json>] [--app <name>] [--module <name>] [--target <name>] [--reformat]`
 
 Run one narrow repair and print a structured report. Each kind is a known remedy for a known problem. `dictionary` and `module-shape` change nothing: they read `akan doctor --strict`, keep your module's findings, and name the command that fixes them.
@@ -290,21 +294,7 @@ Run one narrow repair and print a structured report. Each kind is a known remedy
 
 - over MCP: Apply mode serves `repair_generated`, `repair_imports`, `repair_module_shape`; others are CLI-only.
 
-## Code Examples
-
-### workflow
-
-```bash
-akan workflow list
-akan workflow explain add-field
-akan workflow plan add-field --app koyo --module icecreamOrder --field topping --type String --out .akan/workflows/plans/topping.json
-akan workflow apply .akan/workflows/plans/topping.json --dry-run true
-akan workflow apply .akan/workflows/plans/topping.json
-akan workflow validate .akan/workflows/runs/apply-20260921103000-a1b2c3.json
-akan workflow report apply-20260921103000-a1b2c3
-```
-
-### repair
+**repair**
 
 ```bash
 akan repair generated --app koyo

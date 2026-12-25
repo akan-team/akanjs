@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
+import { DictionaryRegistry } from "akanjs/dictionary";
+import { systemPageDictionary } from "../shared/systemPage.dictionary";
 import {
   createSubRouteIndexResponse,
   createSystemPageFallbackText,
@@ -22,13 +24,47 @@ describe("system pages", () => {
     expect(response.status).toBe(404);
     expect(response.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(html).toContain("Page not found");
-    expect(html).toContain("This page is off the flight path.");
+    expect(html).toContain('<html lang="ko">');
+    expect(html).toContain("<title>404 - 페이지를 찾을 수 없습니다</title>");
+    expect(html).toContain("이 주소에는 페이지가 없습니다.");
+    expect(html).not.toMatch(/Page not found|flight path|Go home|Try again|Requested path/);
     expect(html).toContain("/ko/akanjs/missing");
     expect(html).toContain('href="/ko/akanjs"');
     expect(html).toContain('href="/_akan/styles/akanjs.css"');
     expect(html).toContain('name="robots"');
     expect(html).toContain("noindex");
+  });
+
+  test("has its texts in every language the framework's own dictionary has, and English for any other", async () => {
+    const languages = DictionaryRegistry.getModules().base?.languages;
+    expect(systemPageDictionary.languages as string[]).toEqual(languages ?? []);
+    for (const texts of Object.values(systemPageDictionary.etcDictionary)) {
+      expect(texts).toHaveLength(languages?.length ?? 0);
+      expect(texts.every(Boolean)).toBe(true);
+    }
+    for (const [lang, title] of [
+      ["en", "404 - Page not found"],
+      ["ko", "404 - 페이지를 찾을 수 없습니다"],
+      ["ja", "404 - Page not found"],
+    ])
+      for (const kind of ["not-found", "error"] as const) {
+        const html = await (
+          await createSystemPageResponse({ kind, pathname: `/${lang}/x`, homeHref: `/${lang}`, lang })
+        ).text();
+        if (kind === "not-found") expect(html).toContain(`<title>${title}</title>`);
+        expect(/[가-힣]/.test(html)).toBe(lang === "ko");
+      }
+  });
+
+  test("takes every color from the app's tokens", async () => {
+    const html = await (await createSystemPageResponse({ kind: "not-found", pathname: "/x", homeHref: "/en" })).text();
+    const [root = "", ...rules] = (/<style data-akan-system-page="true">([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "")
+      .trim()
+      .split("\n");
+    const colors = root.match(/--akan-[\w-]+: [^;]+/g) ?? [];
+    expect(colors.length).toBeGreaterThan(5);
+    for (const color of colors) expect(color).toMatch(/^--akan-([\w-]+): var\(--\1, #[0-9a-f]{6}\)$/);
+    expect(rules.join("\n")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba\(255|color-scheme/i);
   });
 
   test("keeps server error details dev-only", async () => {
@@ -111,6 +147,7 @@ describe("system pages", () => {
     const headers = createSystemPageHeaders();
 
     expect(createSystemPageFallbackText("error")).toBe("500 Server error");
+    expect(createSystemPageFallbackText("error", "ko")).toBe("500 서버 오류");
     expect(headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect(headers.get("Cache-Control")).toBe("no-store");
   });

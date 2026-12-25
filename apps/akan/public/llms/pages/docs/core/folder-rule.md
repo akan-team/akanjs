@@ -16,7 +16,7 @@
 
 ## Content
 
-Folder Rule
+### Folder Rule
 
 Akan folders are designed around business ownership. When you add a new feature, first ask a simple question: is this a page customers visit, business data the app owns, shared UI, or server-only integration code?
 
@@ -56,9 +56,37 @@ node, Bun, or a secret
 
 pure and isomorphic
 
-Workspace Rule
+**Commerce app example**
+
+```bash
+apps/commerce/
+├── page/
+│   ├── store/          # customer storefront pages
+│   └── admin/          # admin console pages
+├── lib/
+│   ├── product/        # product data and behavior
+│   ├── order/          # order data and behavior
+│   └── _payment/       # payment workflow
+├── ui/
+│   └── DisplayCard.tsx
+├── srvkit/
+│   └── paymentGateway.ts
+└── public/
+    └── brand-logo.svg
+```
+
+### Workspace Rule
 
 At the workspace root, choose the folder by how widely the code is used. A single product goes to apps/. Shared product code goes to libs/. Framework code goes to pkgs/.
+
+**Workspace**
+
+```bash
+.
+├── apps/   # runnable applications
+├── libs/   # shared product libraries
+└── pkgs/   # Akan framework packages and tools
+```
 
 A business product that can run by itself. Examples: customer web, admin portal, brand site, or mobile-backed service.
 
@@ -70,9 +98,52 @@ Generated folders such as .akan/ and dist/ are build outputs, and you normally d
 
 Use pkgs/ only when the code should feel like a separate installable package. Ordinary one-app business logic belongs in apps/, and shared product logic usually belongs in libs/ first.
 
-App/Library Folder Rule
+### App/Library Folder Rule
 
 An app is where a product becomes visible to users. A library is where reusable business capabilities live. They look similar because both can have domain modules, UI, assets, and server helpers.
+
+**apps/myapp/**
+
+```bash
+apps/myapp/
+├── akan.config.ts
+├── main.ts
+├── page/
+├── lib/
+├── ui/
+├── common/
+├── webkit/
+├── env/
+├── plugin/
+├── native/
+├── public/
+├── srvkit/
+├── private/
+├── script/
+├── client.ts
+└── server.ts
+```
+
+**libs/shared/**
+
+```bash
+libs/shared/
+├── akan.config.ts
+├── lib/
+├── page/
+├── ui/
+├── env/
+├── public/
+├── srvkit/
+├── private/
+├── common/
+├── webkit/
+├── plugin/
+├── native/
+├── client.ts
+├── server.ts
+└── index.ts
+```
 
 Each folder has an admission test; the first column says which side of the client boundary its code runs on. A client folder ships to the browser, so nothing secret may reach one; a shared folder is read from both sides, so it must stay pure and environment-safe. A file failing every test belongs in no app or library root.
 
@@ -104,104 +175,11 @@ Folder
 
 When you are unsure, ask what the file does: screen goes to page/, reusable visual piece goes to ui/, saved business data goes to lib/<model>/, and private server integration goes to srvkit/ or lib/_<service>/.
 
-Module Folder Rule
+### Module Folder Rule
 
 Inside lib/, folder names describe the kind of business concept you are building. Use a normal folder for data your business owns, an underscore folder for a capability or integration, and __scalar for reusable value shapes.
 
-Use this for nouns your business owns and saves. Keep model.abstract.md here for business intent, domain rules, workflows, and agent notes.
-
-Use this for actions, workflows, or integrations. The folder keeps the underscore, but the abstract file drops it, such as lib/_payment/payment.abstract.md.
-
-Use this for reusable value shapes shared by models. Keep scalar.abstract.md here when validation meaning or reuse rules need explanation.
-
-A simple rule of thumb: if you can say 'this is a thing we store', use lib/<model>/. If you can say 'this is something we do', use lib/_<service>/.
-
-For external integrations, keep raw vendor clients in srvkit/ and business-facing workflows in lib/_<service>/. For example, paymentGateway.ts calls the vendor API, while lib/_payment creates a payment for an order.
-
-Growth Path
-
-Folder choice can change as the business grows. Start close to the product, then move code outward only when sharing or packaging becomes real.
-
-Start here when the feature belongs to one product. This keeps early business code easy to find.
-
-Move here when two or more apps need the same business model, UI, or service flow.
-
-Move here only when the code should stand alone with its own package boundary.
-
-## Code Examples
-
-### Commerce app example
-
-```bash
-apps/commerce/
-├── page/
-│   ├── store/          # customer storefront pages
-│   └── admin/          # admin console pages
-├── lib/
-│   ├── product/        # product data and behavior
-│   ├── order/          # order data and behavior
-│   └── _payment/       # payment workflow
-├── ui/
-│   └── DisplayCard.tsx
-├── srvkit/
-│   └── paymentGateway.ts
-└── public/
-    └── brand-logo.svg
-```
-
-### Workspace
-
-```bash
-.
-├── apps/   # runnable applications
-├── libs/   # shared product libraries
-└── pkgs/   # Akan framework packages and tools
-```
-
-### apps/myapp/
-
-```bash
-apps/myapp/
-├── akan.config.ts
-├── main.ts
-├── page/
-├── lib/
-├── ui/
-├── common/
-├── webkit/
-├── env/
-├── plugin/
-├── native/
-├── public/
-├── srvkit/
-├── private/
-├── script/
-├── client.ts
-└── server.ts
-```
-
-### libs/shared/
-
-```bash
-libs/shared/
-├── akan.config.ts
-├── lib/
-├── page/
-├── ui/
-├── env/
-├── public/
-├── srvkit/
-├── private/
-├── common/
-├── webkit/
-├── plugin/
-├── native/
-├── client.ts
-├── server.ts
-└── index.ts
-```
-
-### lib/
+**lib/**
 
 ```bash
 lib/
@@ -217,7 +195,21 @@ lib/
         └── money.abstract.md
 ```
 
-### Code movement
+Use this for nouns your business owns and saves. Keep model.abstract.md here for business intent, domain rules, workflows, and agent notes.
+
+Use this for actions, workflows, or integrations. The folder keeps the underscore, but the abstract file drops it, such as lib/_payment/payment.abstract.md.
+
+Use this for reusable value shapes shared by models. Keep scalar.abstract.md here when validation meaning or reuse rules need explanation.
+
+A simple rule of thumb: if you can say 'this is a thing we store', use lib/<model>/. If you can say 'this is something we do', use lib/_<service>/.
+
+For external integrations, keep raw vendor clients in srvkit/ and business-facing workflows in lib/_<service>/. For example, paymentGateway.ts calls the vendor API, while lib/_payment creates a payment for an order.
+
+### Growth Path
+
+Folder choice can change as the business grows. Start close to the product, then move code outward only when sharing or packaging becomes real.
+
+**Code movement**
 
 ```bash
 apps/commerce/lib/order/
@@ -229,6 +221,12 @@ libs/order/
 pkgs/order-sdk/
   # installable or publishable as a standalone package
 ```
+
+Start here when the feature belongs to one product. This keeps early business code easy to find.
+
+Move here when two or more apps need the same business model, UI, or service flow.
+
+Move here only when the code should stand alone with its own package boundary.
 
 ## Agent Notes
 

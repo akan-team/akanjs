@@ -13,13 +13,33 @@
 
 ## Content
 
-Structure
-
-Workspace Anatomy
+### Workspace Anatomy
 
 An Akan workspace is one Bun-first monorepo. The top-level folder a piece of code sits in says what it is: a product you run, a library apps share, or a package.
 
 A workspace root looks like this:
+
+**my-workspace/**
+
+```bash
+.
+├── apps/
+│   └── myapp/
+├── libs/
+│   └── shared/
+├── pkgs/
+├── .agents/
+├── .claude/
+├── .cursor/
+├── .env
+├── package.json
+├── tsconfig.json
+├── oxlint.config.ts
+├── bunfig.toml
+├── akan.config.ts
+├── AGENTS.md
+└── CLAUDE.md
+```
 
 Which folder does my code go in?
 
@@ -81,7 +101,7 @@ File
 
 `.akan/`, `dist/` and `node_modules/` are written by the tools and gitignored, so you do not edit them by hand.
 
-Workspace Commands
+### Workspace Commands
 
 Workspace commands act on the monorepo as a whole. They create the workspace and its apps, libraries and packages, then keep them linted and in sync.
 
@@ -144,30 +164,6 @@ What `akan lint` checks, and how to fix the first errors you meet.
 Folder Rule
 
 The folders inside an app or library, and when code moves outward.
-
-## Code Examples
-
-### my-workspace/
-
-```bash
-.
-├── apps/
-│   └── myapp/
-├── libs/
-│   └── shared/
-├── pkgs/
-├── .agents/
-├── .claude/
-├── .cursor/
-├── .env
-├── package.json
-├── tsconfig.json
-├── oxlint.config.ts
-├── bunfig.toml
-├── akan.config.ts
-├── AGENTS.md
-└── CLAUDE.md
-```
 
 ## Agent Notes
 

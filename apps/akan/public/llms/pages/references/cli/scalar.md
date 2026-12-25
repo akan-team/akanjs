@@ -12,9 +12,7 @@
 
 ## Content
 
-Scalar
-
-Scalar CLI
+### Scalar CLI
 
 Two commands that create and remove a scalar inside an app or library. A scalar is a reusable value object saved inside other models, not a model with its own table; for that, use `create-module`.
 
@@ -102,6 +100,14 @@ Create a scalar: a reusable value object or data shape that needs no table of it
 
 - existing file: A file already at the path keeps its content; only the formatter may tidy it.
 
+**create-scalar**
+
+```bash
+akan create-scalar Coordinate
+akan create-scalar Price shop
+akan create-scalar Address --format json
+```
+
 `akan remove-scalar <scalar-name> [sys]`
 
 Remove a scalar from an app or library. It deletes the whole `lib/__scalar/<scalar>/` folder at once, without asking.
@@ -118,17 +124,7 @@ Remove a scalar from an app or library. It deletes the whole `lib/__scalar/<scal
 
 - afterwards: Run `akan sync <sys>` so the generated files drop the scalar.
 
-## Code Examples
-
-### create-scalar
-
-```bash
-akan create-scalar Coordinate
-akan create-scalar Price shop
-akan create-scalar Address --format json
-```
-
-### remove-scalar
+**remove-scalar**
 
 ```bash
 akan remove-scalar coordinate

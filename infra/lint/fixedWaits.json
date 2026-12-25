@@ -65,7 +65,6 @@
   "pkgs/akanjs/service/predefinedAdaptor/websocket.conformance.test.ts": 2,
   "pkgs/akanjs/signal/agentRelayPolicy.test.ts": 2,
   "pkgs/akanjs/signal/internalArgValues.test.ts": 1,
-  "pkgs/akanjs/store/liveReread.test.ts": 4,
   "pkgs/akanjs/webkit/CsrGuards.test.ts": 2,
   "pkgs/akanjs/webkit/McpAppBoot.test.tsx": 3,
   "pkgs/akanjs/webkit/McpAppView.test.ts": 3,

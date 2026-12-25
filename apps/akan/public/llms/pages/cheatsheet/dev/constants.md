@@ -14,9 +14,7 @@
 
 ## Content
 
-Schema Docs
-
-Constant Schema Docs
+### Constant Schema Docs
 
 You do not have to write a data model spec by hand. `Constant.Doc` reads every model registered in `ConstantRegistry` and draws field tables and a relation diagram from it.
 
@@ -48,6 +46,15 @@ Put it on a page
 
 A route renders it directly and stays a server page:
 
+**apps/myapp/page/(admin)/schema/_index.tsx**
+
+```ts
+import { page } from "akanjs/client";
+import { Constant } from "akanjs/ui";
+
+export default page().render(() => <Constant.Doc.Zone models={["user", "bizContract"]} openAll />);
+```
+
 Both components take the same lists:
 
 - models (string[], default all): Database models to show, by `refName`, in the order you list them.
@@ -78,7 +85,7 @@ Both components take the same lists:
 
 **The print version.** Write `schema/print.tsx` the same way with `<Constant.Doc.Print />`, and it serves `/schema/print`.
 
-Generated Schema
+### Generated Schema
 
 `Constant.Doc.Zone` is for browsing. Each model is a panel with a field table, and the toolbar switches the whole view to a relation diagram.
 
@@ -122,7 +129,7 @@ What it shows
 
 Live on this site
 
-Printable Definition
+### Printable Definition
 
 `Constant.Doc.Print` renders every selected variant and field expanded. There are no tabs, collapse panels, modals or diagram, so the page prints as it looks.
 
@@ -166,16 +173,7 @@ Open the print route, such as `/schema/print`.
 
 Press `⌘P` or `Ctrl+P` and choose Save as PDF in the browser's print dialog.
 
-## Code Examples
-
-### apps/myapp/page/(admin)/schema/_index.tsx
-
-```ts
-import { page } from "akanjs/client";
-import { Constant } from "akanjs/ui";
-
-export default page().render(() => <Constant.Doc.Zone models={["user", "bizContract"]} openAll />);
-```
+Live on this site
 
 ## Agent Notes
 

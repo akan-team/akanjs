@@ -17,7 +17,7 @@
 
 ## Content
 
-PWA
+### PWA
 
 A PWA (Progressive Web App) runs in the browser but can be installed and launched like an app. The browser adds the icon, the app window without a toolbar, and the install prompt.
 
@@ -59,7 +59,7 @@ Two Ways To Declare It
 
   - Pick it when — You want TypeScript help and app metadata in one place.
 
-When To Use PWA
+### When To Use PWA
 
 A PWA makes a web app easier to come back to. It does not replace every native app, but it is a strong first choice when shipping on the web fast matters and the app needs no deep device APIs.
 
@@ -89,11 +89,58 @@ Does not apply
 
 In the three careful cases, plan a native wrapper or a native app next to the PWA.
 
-Static Manifest File
+### Static Manifest File
 
 Use this when you already have a `manifest.json` or want to edit the exact JSON the browser reads. First, put the file in `public/`:
 
+**apps/myapp/public/manifest.json**
+
+```ts
+{
+  "name": "My Akan App",
+  "short_name": "MyApp",
+  "description": "A simple Akan app",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0C1E3E",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
+```
+
 Then link it from `.head()` of the root `_layout.tsx`:
+
+**apps/myapp/page/_layout.tsx**
+
+```ts
+import "./styles.css";
+import { rootLayout } from "akanjs/client";
+
+export default rootLayout()
+  .head(
+    <>
+      <title>My Akan App</title>
+      <link rel="icon" href="/favicon.ico" />
+      <link rel="manifest" href="/manifest.json" />
+    </>,
+  )
+  .render(({ children }) => children);
+```
 
 Standard keys.
 
@@ -103,9 +150,45 @@ A real URL.
 
 `public/manifest.json` is served at `/manifest.json`, so you can open it in the browser to check it.
 
-Layout Manifest Object
+### Layout Manifest Object
 
 `rootLayout().manifest({...})` keeps the manifest in app code instead of a separate JSON file. Write the keys in camelCase:
+
+**apps/myapp/page/_layout.tsx**
+
+```ts
+import "./styles.css";
+import { rootLayout } from "akanjs/client";
+
+export default rootLayout()
+  .manifest({
+    name: "My Akan App",
+    shortName: "MyApp",
+    description: "A simple Akan app",
+    startUrl: "/",
+    scope: "/",
+    display: "standalone",
+    orientation: "portrait",
+    themeColor: "#0C1E3E",
+    backgroundColor: "#ffffff",
+    icons: [
+      {
+        src: "/icon-192x192.png",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "any maskable",
+      },
+      {
+        src: "/icon-512x512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "any maskable",
+      },
+    ],
+  })
+  .head(<title>My Akan App</title>)
+  .render(({ children }) => children);
+```
 
 camelCase in, snake_case out.
 
@@ -159,7 +242,7 @@ The argument is typed as `WebAppManifest` from `akanjs/client`. Every key is opt
 
 - [key: string] (unknown): Any other member, such as `shortcuts` or `id`, passes through with its keys converted.
 
-Required Assets
+### Required Assets
 
 Before testing installation, make sure every URL in the manifest loads on the deployed app. These are the ones to check first:
 
@@ -173,7 +256,7 @@ File or key
 
 - display: "standalone": Opens the app without the normal browser toolbar.
 
-Tips
+### Tips
 
 Start simple.
 
@@ -198,91 +281,6 @@ Read next
 - Base Paths — How one app serves several services under separate page folders.
 
 - Mobile Setup — Build the same app as a native iOS and Android app with the @akanjs/native runtime.
-
-## Code Examples
-
-### apps/myapp/public/manifest.json
-
-```ts
-{
-  "name": "My Akan App",
-  "short_name": "MyApp",
-  "description": "A simple Akan app",
-  "start_url": "/",
-  "scope": "/",
-  "display": "standalone",
-  "orientation": "portrait",
-  "theme_color": "#0C1E3E",
-  "background_color": "#ffffff",
-  "icons": [
-    {
-      "src": "/icon-192x192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icon-512x512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
-  ]
-}
-```
-
-### apps/myapp/page/_layout.tsx
-
-```ts
-import "./styles.css";
-import { rootLayout } from "akanjs/client";
-
-export default rootLayout()
-  .head(
-    <>
-      <title>My Akan App</title>
-      <link rel="icon" href="/favicon.ico" />
-      <link rel="manifest" href="/manifest.json" />
-    </>,
-  )
-  .render(({ children }) => children);
-```
-
-### apps/myapp/page/_layout.tsx
-
-```ts
-import "./styles.css";
-import { rootLayout } from "akanjs/client";
-
-export default rootLayout()
-  .manifest({
-    name: "My Akan App",
-    shortName: "MyApp",
-    description: "A simple Akan app",
-    startUrl: "/",
-    scope: "/",
-    display: "standalone",
-    orientation: "portrait",
-    themeColor: "#0C1E3E",
-    backgroundColor: "#ffffff",
-    icons: [
-      {
-        src: "/icon-192x192.png",
-        sizes: "192x192",
-        type: "image/png",
-        purpose: "any maskable",
-      },
-      {
-        src: "/icon-512x512.png",
-        sizes: "512x512",
-        type: "image/png",
-        purpose: "any maskable",
-      },
-    ],
-  })
-  .head(<title>My Akan App</title>)
-  .render(({ children }) => children);
-```
 
 ## Agent Notes
 

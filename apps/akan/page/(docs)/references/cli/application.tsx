@@ -690,6 +690,13 @@ akan plan-slice myapp --format json`,
             }),
           },
           {
+            name: l.trans({ en: "dev port", ko: "개발 포트" }),
+            desc: l.trans({
+              en: "8282 plus the app's place in the alphabet. `AKAN_DEV_PORT` sets it for one app; several apps count up from it.",
+              ko: "8282에 앱 이름순 순서를 더한 값입니다. `AKAN_DEV_PORT`로 정하며, 여러 앱을 띄우면 그 값부터 하나씩 올라갑니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "session log", ko: "세션 로그" }),
             desc: l.trans({
               en: "Each app writes `local/apps/<app>/runtime/dev.log`, except one app under `--plain`.",

@@ -21,7 +21,7 @@
 
 ## Content
 
-Docker
+### Docker
 
 Say you have a built app and a small machine at the edge of a factory floor. It has to come back after a power cut with its data intact, and you need to see why it fell over.
 
@@ -45,9 +45,20 @@ What it means for you
 
 **Why file logging is off:** a container's writable layer is thrown away with the container, so the files would only fill the disk. stdout is the collection path.
 
-From Build To Image
+### From Build To Image
 
 `akan build` writes everything a server needs into `dist/apps/myapp`: `main.js`, the pages, `package.json` with its lock, and a `Dockerfile`. That folder is the whole build context.
+
+**Terminal**
+
+```bash
+export AKAN_PUBLIC_REPO_NAME=myorg
+export AKAN_PUBLIC_SERVE_DOMAIN=example.com
+akan build myapp --env main
+
+docker build -t registry.mydomain.com/myorg/myapp:latest dist/apps/myapp
+docker push registry.mydomain.com/myorg/myapp:latest
+```
 
 **The two variables name the deployment.** A build for any environment but `local` asks for them. A new workspace has both in its `.env`; put your own domain there.
 
@@ -59,13 +70,62 @@ Run it
 
 Two named volumes hold the data. `JWT_SECRET` has to stay the same from one container to the next, so keep it in a file or a secret store:
 
+**Terminal**
+
+```bash
+openssl rand -hex 32 > jwt-secret && chmod 600 jwt-secret
+
+docker run -d --name myapp --restart unless-stopped -p 8282:8282 \
+  -v myapp-sqlite:/workspace/sqlite \
+  -v myapp-local:/workspace/local \
+  -e JWT_SECRET="$(cat jwt-secret)" \
+  registry.mydomain.com/myorg/myapp:latest
+
+curl http://localhost:8282/_akan/app/ready
+```
+
 Without Docker
 
 Any machine with Bun runs the same folder. Copy it there, install its packages once and start `main.js` inside it, since the data lands beside it in `sqlite/` and `local/`:
 
-Minimal Compose
+**Terminal**
+
+```bash
+cd myapp
+bun install --production --frozen-lockfile
+JWT_SECRET="$(cat ../jwt-secret)" bun main.js
+```
+
+### Minimal Compose
 
 A simplified compose file for one app. Replace `myapp` and the image name with your own:
+
+**docker-compose.yaml**
+
+```ts
+services:
+  myapp:
+    image: registry.mydomain.com/myorg/myapp:latest
+    container_name: myapp
+    restart: unless-stopped
+    ports:
+      - "8282:8282"
+    environment:
+      AKAN_PUBLIC_APP_NAME: myapp
+      AKAN_PUBLIC_REPO_NAME: myorg
+      AKAN_PUBLIC_SERVE_DOMAIN: example.com
+      AKAN_PUBLIC_ENV: main
+      AKAN_PUBLIC_OPERATION_MODE: edge
+      AKAN_DATABASE_MODE: single
+      AKAN_REPLICA: "0,0,1"
+      JWT_SECRET: ${JWT_SECRET}
+    volumes:
+      - myapp-sqlite:/workspace/sqlite
+      - myapp-local:/workspace/local
+volumes:
+  myapp-sqlite:
+  myapp-local:
+```
 
 **`restart: unless-stopped`** brings the container back after a power cut or a reboot.
 
@@ -79,7 +139,7 @@ A simplified compose file for one app. Replace `myapp` and the image name with y
 
 **The container side of the port is 8282, not 80.** Nothing in the image listens on 80, because `AkanApp` binds `PORT`. Map `"8282:8282"`, or set `PORT: 80` as well.
 
-Container Env
+### Container Env
 
 The image already carries the build's values, so a container sets only the ones that differ.
 
@@ -141,7 +201,7 @@ These say where the data and the uploads live. Set on the container, each wins o
 
 **`USE_AKANJS_PKGS` is not a container variable.** It is a workspace-development flag the CLI reads, and setting it in a deployment does nothing.
 
-Scale With AKAN_REPLICA
+### Scale With AKAN_REPLICA
 
 `AKAN_REPLICA` is three counts separated by commas, and each position is a role. It decides how many processes run and whether a gateway sits in front of them.
 
@@ -233,7 +293,7 @@ no · AKAN_SOLO=false · akan start
 
 **Nothing supervises a solo process** but the orchestrator's probes.
 
-Several Containers On One Host
+### Several Containers On One Host
 
 When one container is not enough, run several copies on the same host in the `multiple` database mode. They open one SQLite file on a host volume and share one Redis for the cache, queue and pubsub.
 
@@ -253,6 +313,29 @@ Runs on
 
 The app's build has to declare the mode, as in `database: { modes: ["multiple"] }` in `akan.config.ts`. Then run the image with a compose file like this:
 
+**docker-compose.yaml**
+
+```ts
+services:
+  redis:
+    image: redis:8
+  myapp:
+    image: registry.mydomain.com/myorg/myapp:latest
+    deploy:
+      replicas: 3
+    environment:
+      AKAN_DATABASE_MODE: multiple
+      REDIS_URI: redis://redis:6379
+      AKAN_STORAGE_SHARED: "true"
+      JWT_SECRET: ${JWT_SECRET}
+    volumes:
+      - app-data:/workspace/sqlite
+      - app-files:/workspace/local
+volumes:
+  app-data:
+  app-files:
+```
+
 **One database file for every replica.** Every container mounts the `app-data` volume on `/workspace/sqlite` and opens the same file there.
 
 **`REDIS_URI` is required.** The cache, queue and pubsub live in that Redis, and a deployed app has no fallback for it.
@@ -263,7 +346,7 @@ The app's build has to declare the mode, as in `database: { modes: ["multiple"] 
 
 **Keep the SQLite file on the host's own disk.** Containers on one host share it through a named volume or a bind mount, but not over NFS or another network filesystem. Several hosts need `cluster`.
 
-Trim The Web Surface
+### Trim The Web Surface
 
 A deployment that only answers API calls does not need the web half. Leave it out of the build to shrink the image, or turn it off at boot to shrink the processes.
 
@@ -297,11 +380,17 @@ off
 
 An API-only container with one request-serving replica:
 
+**Terminal**
+
+```bash
+docker run -e AKAN_SSR=false -e AKAN_REPLICA="1,0,0" -p 8282:8282 myapp
+```
+
 **`AKAN_SSR=false` drops the RSC worker process.** On this docs app, 350MB across three processes became 120MB across two.
 
 **`"1,0,0"` is one federation replica,** so an internal pinned to `serverMode: "batch"` does not run in this container.
 
-Customize The Image
+### Customize The Image
 
 You do not write a Dockerfile; the `docker` key in `akan.config.ts` shapes the image. The image installs only `ca-certificates`, `tzdata` and its init, `tini`, so an app that needs ffmpeg or Chromium has to say so.
 
@@ -315,6 +404,25 @@ You do not write a Dockerfile; the `docker` key in `akan.config.ts` shapes the i
 
 An app that needs ffmpeg, plus one step that runs only on arm64:
 
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  docker: {
+    preRuns: ["apt-get update && apt-get install -y --no-install-recommends ffmpeg"],
+    postRuns: [{ arm64: "echo aarch64 image" }],
+  },
+  assets: {
+    pruneFonts: true,
+    keepFonts: ["fonts/Assistant-*.woff2"],
+  },
+};
+
+export default config;
+```
+
 **Write the command, not `RUN`.** Akan adds `RUN` to each step, and the object form runs only on the matching `TARGETARCH`.
 
 **Libs add their own steps.** Every app that mounts a lib gets its steps first, with duplicates removed. A lib never picks the base image or the command.
@@ -325,9 +433,15 @@ An app that needs ffmpeg, plus one step that runs only on arm64:
 
 **A Dockerfile string drops every lib step.** Writing `docker` as a whole Dockerfile string uses it verbatim, and the steps libs contributed silently disappear. Use the object form unless you really need the whole file.
 
-Open Console
+### Open Console
 
 The image ships `console.js` next to `main.js`, so you can open an operator console without creating files in the container. Set `AKAN_CONSOLE=1` on the exec command only:
+
+**Terminal**
+
+```bash
+docker exec -it myapp sh -lc 'AKAN_CONSOLE=1 bun console.js'
+```
 
 **Why the flag.** The console refuses to open when `AKAN_PUBLIC_ENV` is `main`, the operation mode is `cloud` or `edge`, or `NODE_ENV` is `production`.
 
@@ -335,7 +449,7 @@ The image ships `console.js` next to `main.js`, so you can open an operator cons
 
 **It does not double the app's background work.** The console process starts services but runs no internal jobs or queue workers, so the running container keeps them.
 
-Tips
+### Tips
 
 **Keep the first compose file boring.** Add services only when the app really needs them.
 
@@ -356,122 +470,6 @@ Read next
 - Server Console — What you can do once the console is open.
 
 - Logging — Reading and filtering the logs a container writes.
-
-## Code Examples
-
-### Terminal
-
-```bash
-export AKAN_PUBLIC_REPO_NAME=myorg
-export AKAN_PUBLIC_SERVE_DOMAIN=example.com
-akan build myapp --env main
-
-docker build -t registry.mydomain.com/myorg/myapp:latest dist/apps/myapp
-docker push registry.mydomain.com/myorg/myapp:latest
-```
-
-### Terminal
-
-```bash
-openssl rand -hex 32 > jwt-secret && chmod 600 jwt-secret
-
-docker run -d --name myapp --restart unless-stopped -p 8282:8282 \
-  -v myapp-sqlite:/workspace/sqlite \
-  -v myapp-local:/workspace/local \
-  -e JWT_SECRET="$(cat jwt-secret)" \
-  registry.mydomain.com/myorg/myapp:latest
-
-curl http://localhost:8282/_akan/app/ready
-```
-
-### Terminal
-
-```bash
-cd myapp
-bun install --production --frozen-lockfile
-JWT_SECRET="$(cat ../jwt-secret)" bun main.js
-```
-
-### docker-compose.yaml
-
-```ts
-services:
-  myapp:
-    image: registry.mydomain.com/myorg/myapp:latest
-    container_name: myapp
-    restart: unless-stopped
-    ports:
-      - "8282:8282"
-    environment:
-      AKAN_PUBLIC_APP_NAME: myapp
-      AKAN_PUBLIC_REPO_NAME: myorg
-      AKAN_PUBLIC_SERVE_DOMAIN: example.com
-      AKAN_PUBLIC_ENV: main
-      AKAN_PUBLIC_OPERATION_MODE: edge
-      AKAN_DATABASE_MODE: single
-      AKAN_REPLICA: "0,0,1"
-      JWT_SECRET: ${JWT_SECRET}
-    volumes:
-      - myapp-sqlite:/workspace/sqlite
-      - myapp-local:/workspace/local
-volumes:
-  myapp-sqlite:
-  myapp-local:
-```
-
-### docker-compose.yaml
-
-```ts
-services:
-  redis:
-    image: redis:8
-  myapp:
-    image: registry.mydomain.com/myorg/myapp:latest
-    deploy:
-      replicas: 3
-    environment:
-      AKAN_DATABASE_MODE: multiple
-      REDIS_URI: redis://redis:6379
-      AKAN_STORAGE_SHARED: "true"
-      JWT_SECRET: ${JWT_SECRET}
-    volumes:
-      - app-data:/workspace/sqlite
-      - app-files:/workspace/local
-volumes:
-  app-data:
-  app-files:
-```
-
-### Terminal
-
-```bash
-docker run -e AKAN_SSR=false -e AKAN_REPLICA="1,0,0" -p 8282:8282 myapp
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  docker: {
-    preRuns: ["apt-get update && apt-get install -y --no-install-recommends ffmpeg"],
-    postRuns: [{ arm64: "echo aarch64 image" }],
-  },
-  assets: {
-    pruneFonts: true,
-    keepFonts: ["fonts/Assistant-*.woff2"],
-  },
-};
-
-export default config;
-```
-
-### Terminal
-
-```bash
-docker exec -it myapp sh -lc 'AKAN_CONSOLE=1 bun console.js'
-```
 
 ## Agent Notes
 

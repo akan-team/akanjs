@@ -12,39 +12,7 @@
 
 ## Content
 
-Pipeline
-
-`akan pipeline [plan|validate|dry-run] [--branch <branch>] [--env <env>] [--apps <a,b>] [--trigger <trigger>] [-n <num>] [--commit <sha>] [--out <file>] [--format <text|json>]`
-
-Plan the build pipeline declared in the workspace and app `akan.config.ts` files, without running it. Each flag is a fact about the build: a flag you give is copied into the plan as is, and a missing one comes from git and the workspace.
-
-- action (String, default dry-run, plan | validate | dry-run): `dry-run` shows the plan, `validate` checks it, `plan` prints the envelope.
-
-- --branch (String, default current git branch): Branch the build is for; every `when.branch` is decided against it.
-
-- --env (String, default the branch): `AKAN_PUBLIC_ENV` the build is for.
-
-- --apps (String, default every app): Apps the build covers, comma-separated; an unknown or repeated app is an error.
-
-- --trigger (String, default manual, push | redeploy | initial | rebuild | manual): What started the build; every `when.trigger` is decided against it.
-
-- --build-num (Number, default 0, -n): The build's number, a whole number of 0 or more.
-
-- --commit (String, default HEAD): Commit the build is for.
-
-- --out (String): Also write the envelope to this file, whole or not at all.
-
-- --format (String, default text, text | json): `json` prints the envelope instead of text, for any action.
-
-- nothing runs: No stage runs and nothing is uploaded; Akan Cloud runs the same planner when it builds.
-
-- desktop-ota: Packs each `platforms` entry on a build host of its OS, which needs no update key; a host of another OS refuses.
-
-- function form: `validate` runs a function-form `pipeline` for one sample context and warns that others may differ.
-
-- exit code: 0 a plan, 1 errors with the envelope written, 2 anything else with no envelope.
-
-Pipeline CLI
+### Pipeline CLI
 
 `akan pipeline` turns the pipeline declared in your `akan.config.ts` files into the plan Akan Cloud would run, and runs none of it. Check a change with it before you push.
 
@@ -98,9 +66,37 @@ Workspace Config
 
 Stages that run before, after and around every app.
 
-## Code Examples
+`akan pipeline [plan|validate|dry-run] [--branch <branch>] [--env <env>] [--apps <a,b>] [--trigger <trigger>] [-n <num>] [--commit <sha>] [--out <file>] [--format <text|json>]`
 
-### pipeline
+Plan the build pipeline declared in the workspace and app `akan.config.ts` files, without running it. Each flag is a fact about the build: a flag you give is copied into the plan as is, and a missing one comes from git and the workspace.
+
+- action (String, default dry-run, plan | validate | dry-run): `dry-run` shows the plan, `validate` checks it, `plan` prints the envelope.
+
+- --branch (String, default current git branch): Branch the build is for; every `when.branch` is decided against it.
+
+- --env (String, default the branch): `AKAN_PUBLIC_ENV` the build is for.
+
+- --apps (String, default every app): Apps the build covers, comma-separated; an unknown or repeated app is an error.
+
+- --trigger (String, default manual, push | redeploy | initial | rebuild | manual): What started the build; every `when.trigger` is decided against it.
+
+- --build-num (Number, default 0, -n): The build's number, a whole number of 0 or more.
+
+- --commit (String, default HEAD): Commit the build is for.
+
+- --out (String): Also write the envelope to this file, whole or not at all.
+
+- --format (String, default text, text | json): `json` prints the envelope instead of text, for any action.
+
+- nothing runs: No stage runs and nothing is uploaded; Akan Cloud runs the same planner when it builds.
+
+- desktop-ota: Packs each `platforms` entry on a build host of its OS, which needs no update key; a host of another OS refuses.
+
+- function form: `validate` runs a function-form `pipeline` for one sample context and warns that others may differ.
+
+- exit code: 0 a plan, 1 errors with the envelope written, 2 anything else with no envelope.
+
+**pipeline**
 
 ```bash
 akan pipeline dry-run --branch main

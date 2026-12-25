@@ -16,7 +16,7 @@
 
 ## Content
 
-service.dictionary.ts
+### service.dictionary.ts
 
 `<service>.dictionary.ts` labels, in every language, what a service module shows: its endpoints, its errors and its other phrases. Open it when you add an endpoint, throw a new error, or show a new line of text.
 
@@ -52,9 +52,31 @@ What it holds
 
 **The array is the language list.** `serviceDictionary(["en", "ko"])` fixes the order every tuple in the file follows.
 
-Naming The Endpoints
+### Naming The Endpoints
 
 Pass the signal's endpoint class to `.endpoint()` as a type argument, and give each endpoint a label and a `.desc()`. This is the whole file of `_localFile`, a module with one endpoint:
+
+**libs/util/lib/_localFile/localFile.dictionary.ts**
+
+```ts
+import { serviceDictionary } from "akanjs/dictionary";
+
+import type { LocalFileEndpoint } from "./localFile.signal";
+
+export const dictionary = serviceDictionary(["en", "ko"])
+  .endpoint<LocalFileEndpoint>((fn) => ({
+    getBlob: fn(["Get Blob", "Blob 가져오기"]).desc([
+      "Get blob data from local file",
+      "로컬 파일에서 Blob 데이터 가져오기",
+    ]),
+  }))
+  .error({
+    privateFilesNotServed: [
+      "Private files are not served through localFile",
+      "비공개 파일은 localFile을 통해 제공되지 않습니다",
+    ],
+  });
+```
 
 **The keys follow the endpoint class.** The callback must return one entry per endpoint, so a renamed or added endpoint breaks the dictionary at compile time, not at the first render.
 
@@ -92,9 +114,25 @@ Not used
 
 **Write a `.desc()` for every endpoint.** An agent picks a tool by its description; with a label alone it has the name and nothing else. MCP reads the English entry unless `option.setMcp({ language })` names another, so the English half must stand on its own.
 
-Naming Every Argument
+### Naming Every Argument
 
 `.arg()` names each argument the endpoint declares, including `skip`, `limit` and `sort` when a custom endpoint takes them. Leave one out and the dictionary does not compile:
+
+**libs/shared/lib/_oauth/oauth.dictionary.ts**
+
+```ts
+revokeOAuthConnection: fn(["Disconnect App", "앱 연결 끊기"])
+      .desc([
+        "Closes one application's grant; its tokens stop working at once",
+        "애플리케이션 하나의 권한을 닫는다. 그 토큰은 즉시 동작을 멈춘다",
+      ])
+      .arg((t) => ({
+        sessionId: t(["Session ID", "세션 ID"]).desc([
+          "The grant to close, from the connected-apps list",
+          "닫을 그랜트(연결된 앱 목록의 세션 ID)",
+        ]),
+      })),
+```
 
 **Say where the value comes from.** The description does not say what a session ID is; it says where the caller gets one: the connected-apps list.
 
@@ -102,11 +140,40 @@ Naming Every Argument
 
 **The label is for people.** "Session ID" appears beside `sessionId` in the API explorer.
 
-Errors And Phrases
+### Errors And Phrases
 
 An error key is the other half of a throw. The service writes `new Err("oauth.error.notSignedIn")`, and `.error()` is the only place that key becomes a sentence a person can read.
 
 `.translate()` holds every other phrase the module shows. Both stages take plain language tuples, with no `t()` and no `.desc()`:
+
+**libs/shared/lib/_oauth/oauth.dictionary.ts**
+
+```ts
+.error({
+    requestNotFound: [
+      "The authorization request is unknown, expired or already decided",
+      "인가 요청이 없거나 만료되었거나 이미 처리되었다.",
+    ],
+    requestBoundToAnotherAccount: [
+      "This authorization request was started by another account",
+      "이 인가 요청은 다른 계정이 시작했다.",
+    ],
+    notSignedIn: ["Sign in to continue", "계속하려면 로그인해야 한다."],
+    disabled: [
+      "OAuth is disabled on this server",
+      "이 서버에서 OAuth 가 꺼져 있다.",
+    ],
+  })
+  .translate({
+    consentTitle: ["Authorize access", "접근 허용"],
+    consentScope: [
+      "It will be able to do everything your account can do until you sign it out.",
+      "로그아웃시키기 전까지 내 계정이 할 수 있는 모든 일을 할 수 있습니다.",
+    ],
+    disconnect: ["Disconnect", "연결 끊기"],
+    connectedAt: ["Connected {at}", "{at} 연결"],
+  });
+```
 
 **`Err` accepts only registered keys.** A typo, or a key missing from `.error()`, is a type error. A key with no text in the reader's language or the default one shows up as the raw key.
 
@@ -118,6 +185,8 @@ Tone of voice
 
 The ending follows who the sentence speaks to. Both conventions in the file above are deliberate:
 
+Stage
+
 How it is written
 
 - .error(): Korean ends in `다.`: a statement of what went wrong, not an apology. — Example: `"계속하려면 로그인해야 한다."`
@@ -126,7 +195,7 @@ How it is written
 
 - label: English in Title Case, Korean as the plain domain term. — Example: `["Disconnect App", "앱 연결 끊기"]`
 
-Reading A Key Back
+### Reading A Key Back
 
 Every key sits under the service's own name, and the stage decides what comes next. Endpoint labels get a `signal` segment so they stay clear of the phrases; phrases get none.
 
@@ -143,6 +212,32 @@ Where it comes from and how to read it
 - <service>.<key>: A phrase from `.translate()`. Read it with `l()`. — Example: `l("oauth.consentTitle")`
 
 The OAuth consent page reads its phrases this way, on the server. Markup is trimmed here:
+
+**libs/shared/page/oauth/consent/_index.tsx**
+
+```tsx
+import { fetch, usePage } from "@libs/shared/client";
+import { page } from "akanjs/client";
+
+export default page()
+  .search("request", String, { desc: "The request of this screen." })
+  .render(async ({ request: requestId }) => {
+    const { l } = usePage();
+    const request = requestId
+      ? await fetch.viewOAuthAuthorizationRequest(requestId).catch(() => null)
+      : null;
+    return (
+      <main>
+        <h1>{l("oauth.consentTitle")}</h1>
+        {request ? (
+          <p>{l("oauth.consentScope")}</p>
+        ) : (
+          <p>{l("oauth.consentUnavailable")}</p>
+        )}
+      </main>
+    );
+  });
+```
 
 **`usePage()` works on the server too.** The consent page is a server component, so its labels add no client boundary.
 
@@ -177,101 +272,6 @@ Read next
 - service.service.ts — Where the `Err` keys are thrown.
 
 - service.store.ts — Actions whose failures become error toasts.
-
-## Code Examples
-
-### libs/util/lib/_localFile/localFile.dictionary.ts
-
-```ts
-import { serviceDictionary } from "akanjs/dictionary";
-
-import type { LocalFileEndpoint } from "./localFile.signal";
-
-export const dictionary = serviceDictionary(["en", "ko"])
-  .endpoint<LocalFileEndpoint>((fn) => ({
-    getBlob: fn(["Get Blob", "Blob 가져오기"]).desc([
-      "Get blob data from local file",
-      "로컬 파일에서 Blob 데이터 가져오기",
-    ]),
-  }))
-  .error({
-    privateFilesNotServed: [
-      "Private files are not served through localFile",
-      "비공개 파일은 localFile을 통해 제공되지 않습니다",
-    ],
-  });
-```
-
-### libs/shared/lib/_oauth/oauth.dictionary.ts
-
-```ts
-revokeOAuthConnection: fn(["Disconnect App", "앱 연결 끊기"])
-      .desc([
-        "Closes one application's grant; its tokens stop working at once",
-        "애플리케이션 하나의 권한을 닫는다. 그 토큰은 즉시 동작을 멈춘다",
-      ])
-      .arg((t) => ({
-        sessionId: t(["Session ID", "세션 ID"]).desc([
-          "The grant to close, from the connected-apps list",
-          "닫을 그랜트(연결된 앱 목록의 세션 ID)",
-        ]),
-      })),
-```
-
-### libs/shared/lib/_oauth/oauth.dictionary.ts
-
-```ts
-.error({
-    requestNotFound: [
-      "The authorization request is unknown, expired or already decided",
-      "인가 요청이 없거나 만료되었거나 이미 처리되었다.",
-    ],
-    requestBoundToAnotherAccount: [
-      "This authorization request was started by another account",
-      "이 인가 요청은 다른 계정이 시작했다.",
-    ],
-    notSignedIn: ["Sign in to continue", "계속하려면 로그인해야 한다."],
-    disabled: [
-      "OAuth is disabled on this server",
-      "이 서버에서 OAuth 가 꺼져 있다.",
-    ],
-  })
-  .translate({
-    consentTitle: ["Authorize access", "접근 허용"],
-    consentScope: [
-      "It will be able to do everything your account can do until you sign it out.",
-      "로그아웃시키기 전까지 내 계정이 할 수 있는 모든 일을 할 수 있습니다.",
-    ],
-    disconnect: ["Disconnect", "연결 끊기"],
-    connectedAt: ["Connected {at}", "{at} 연결"],
-  });
-```
-
-### libs/shared/page/oauth/consent/_index.tsx
-
-```tsx
-import { fetch, usePage } from "@libs/shared/client";
-import { page } from "akanjs/client";
-
-export default page()
-  .search("request", String, { desc: "The request of this screen." })
-  .render(async ({ request: requestId }) => {
-    const { l } = usePage();
-    const request = requestId
-      ? await fetch.viewOAuthAuthorizationRequest(requestId).catch(() => null)
-      : null;
-    return (
-      <main>
-        <h1>{l("oauth.consentTitle")}</h1>
-        {request ? (
-          <p>{l("oauth.consentScope")}</p>
-        ) : (
-          <p>{l("oauth.consentUnavailable")}</p>
-        )}
-      </main>
-    );
-  });
-```
 
 ## Agent Notes
 

@@ -18,15 +18,7 @@
 
 ## Content
 
-Model.View.tsx
-
-Model
-
-Export
-
-Props
-
-Drawn by
+### Model.View.tsx
 
 A View file draws one record in full: the body of a detail page or a detail section. It takes the full model as a prop and only draws it.
 
@@ -50,7 +42,7 @@ Term
 
 - hydrate: Filling the client store with data the server already fetched, so no second request is sent.
 
-View vs Unit
+### View vs Unit
 
 Both files only draw a model. They differ in how much of the model they get and in the role they play on the page.
 
@@ -78,9 +70,34 @@ Both files only draw a model. They differ in how much of the model they get and 
 
 **The same shape repeated is a Unit.** A list sends many records at once, so each row gets the light model.
 
-Standard View Shape
+### Standard View Shape
 
 Every View file starts from the same skeleton. Here is the whole file for a ticket:
+
+**apps/koyo/lib/ticket/Ticket.View.tsx**
+
+```ts
+import { type cnst, usePage } from "@apps/koyo/client";
+import { cn } from "akanjs/client";
+
+interface GeneralProps {
+  className?: string;
+  ticket: cnst.Ticket;
+}
+
+export const General = ({ className, ticket }: GeneralProps) => {
+  const { l } = usePage();
+  return (
+    <div className={cn("flex w-full flex-col gap-4", className)}>
+      <h1>{ticket.title}</h1>
+      <div>
+        {l("ticket.status")}: {l(`ticketStatus.${ticket.status}`)}
+      </div>
+      <p>{ticket.content}</p>
+    </div>
+  );
+};
+```
 
 **The main export is `General`.** Pages and Zones reach it as `Ticket.View.General`.
 
@@ -90,11 +107,53 @@ Every View file starts from the same skeleton. Here is the whole file for a tick
 
 **Every label goes through the dictionary.** A field name is `l("ticket.status")`. An enum value is keyed by the enum's name, so `"active"` reads `l("ticketStatus.active")`.
 
-Full Model Detail Patterns
+### Full Model Detail Patterns
 
 A View receives the full model, not the light summary, so it can draw any field the constant declares on it. Plain text fields go straight into the markup:
 
+**apps/blog/lib/article/Article.View.tsx**
+
+```ts
+import type { cnst } from "@apps/blog/client";
+import { cn } from "akanjs/client";
+
+interface GeneralProps {
+  className?: string;
+  article: cnst.Article;
+}
+
+export const General = ({ className, article }: GeneralProps) => {
+  return (
+    <article className={cn("flex flex-col gap-2", className)}>
+      <h1>{article.title}</h1>
+      <p>{article.description}</p>
+    </article>
+  );
+};
+```
+
 An enum goes through its dictionary label, and a number is formatted where it is drawn:
+
+**apps/koyo/lib/order/Order.View.tsx**
+
+```ts
+import { type cnst, usePage } from "@apps/koyo/client";
+
+interface GeneralProps {
+  className?: string;
+  order: cnst.Order;
+}
+
+export const General = ({ className, order }: GeneralProps) => {
+  const { l } = usePage();
+  return (
+    <div className={className}>
+      <span>{l(`orderStatus.${order.status}`)}</span>
+      <div>{order.totalPrice.toLocaleString()}</div>
+    </div>
+  );
+};
+```
 
 **Shared display logic goes on the Light model.** A one-off `toLocaleString()` stays in the View. A format a Unit needs too becomes a method on `LightOrder`, which the full model inherits.
 
@@ -102,7 +161,7 @@ An enum goes through its dictionary label, and a number is formatted where it is
 
 **A button inside is a Util.** `User.View.General` renders `User.Util.ChangePassword`; the View places it, the Util owns the click.
 
-Using View In Pages
+### Using View In Pages
 
 A detail page starts the request with `fetch.view<Model>(id)` and gives the view payload to a Zone. Whether you await the call decides when the section arrives:
 
@@ -118,6 +177,21 @@ Streamed
 
 The usual detail page does not await, and hands the promise across as it is:
 
+**apps/koyo/page/ticket/[ticketId]/_index.tsx**
+
+```ts
+import { fetch, Ticket } from "@apps/koyo/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+
+export default page()
+  .param("ticketId", ID)
+  .render(({ ticketId }) => {
+    const { ticketView } = fetch.viewTicket(ticketId);
+    return <Ticket.Zone.View view={ticketView} />;
+  });
+```
+
 **No `async`, no `await`.** The render callback is `async` only when its body awaits.
 
 **The Zone takes the promise.** `ClientView` accepts a payload or its promise, and `Load.View` shows a skeleton until it lands.
@@ -125,6 +199,32 @@ The usual detail page does not await, and hands the promise across as it is:
 Awaited
 
 When the page needs the record itself, await the call. It resolves to an object holding `ticket` and `ticketView`:
+
+**apps/koyo/page/ticket/[ticketId]/_index.tsx**
+
+```ts
+import { fetch, Ticket, usePage } from "@apps/koyo/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+import { buttonRecipe, Link } from "akanjs/ui";
+
+export default page()
+  .param("ticketId", ID)
+  .render(async ({ ticketId }) => {
+    const { l } = usePage();
+    const [{ ticket, ticketView }] = await Promise.all([
+      fetch.viewTicket(ticketId),
+    ]);
+    return (
+      <div className="flex flex-col gap-4">
+        <Ticket.Zone.View view={ticketView} />
+        <Link className={buttonRecipe()} href={`/ticket/${ticket.id}/edit`}>
+          {l("base.updateModel", { model: l("ticket.modelName") })}
+        </Link>
+      </div>
+    );
+  });
+```
 
 **`ticketView` still goes to the Zone.** Already resolved, it renders in the first HTML with no loading state.
 
@@ -134,9 +234,32 @@ When the page needs the record itself, await the call. It resolves to an object 
 
 **Pass `ticketView` to a Zone, never `ticket`.** `ticket` is a class instance, and React Flight refuses a class instance as a client prop.
 
-Load.View And Store Hydration
+### Load.View And Store Hydration
 
 `Load.View` puts the record from the view payload into the client store, then calls your `renderView` with the full model. A detail Zone is little more than this one call:
+
+**apps/koyo/lib/ticket/Ticket.Zone.tsx**
+
+```ts
+"use client";
+import { type cnst, Ticket } from "@apps/koyo/client";
+import type { ClientView } from "akanjs/fetch";
+import { Load } from "akanjs/ui";
+
+interface ViewProps {
+  className?: string;
+  view: ClientView<"ticket", cnst.Ticket>;
+}
+export const View = ({ className, view }: ViewProps) => {
+  return (
+    <Load.View
+      className={className}
+      view={view}
+      renderView={(ticket) => <Ticket.View.General ticket={ticket} />}
+    />
+  );
+};
+```
 
 **Use it wherever server-fetched view data meets the store.** A detail Zone, a tab layout or a reusable section all wrap the View this way.
 
@@ -162,7 +285,7 @@ Store key
 
 **Going back after a save loads the record again.** If the navigation cache replays a payload from before the save, `Load.View` fetches the record again with `st.do.view<Model>(id)`.
 
-Practical Rules
+### Practical Rules
 
 What belongs in a View, and which file takes everything else:
 
@@ -214,138 +337,7 @@ Related pages
 
 - UI Architecture — Why each UI file role runs on the server or the client.
 
-## Code Examples
-
-### apps/koyo/lib/ticket/Ticket.View.tsx
-
-```ts
-import { type cnst, usePage } from "@apps/koyo/client";
-import { cn } from "akanjs/client";
-
-interface GeneralProps {
-  className?: string;
-  ticket: cnst.Ticket;
-}
-
-export const General = ({ className, ticket }: GeneralProps) => {
-  const { l } = usePage();
-  return (
-    <div className={cn("flex w-full flex-col gap-4", className)}>
-      <h1>{ticket.title}</h1>
-      <div>
-        {l("ticket.status")}: {l(`ticketStatus.${ticket.status}`)}
-      </div>
-      <p>{ticket.content}</p>
-    </div>
-  );
-};
-```
-
-### apps/blog/lib/article/Article.View.tsx
-
-```ts
-import type { cnst } from "@apps/blog/client";
-import { cn } from "akanjs/client";
-
-interface GeneralProps {
-  className?: string;
-  article: cnst.Article;
-}
-
-export const General = ({ className, article }: GeneralProps) => {
-  return (
-    <article className={cn("flex flex-col gap-2", className)}>
-      <h1>{article.title}</h1>
-      <p>{article.description}</p>
-    </article>
-  );
-};
-```
-
-### apps/koyo/lib/order/Order.View.tsx
-
-```ts
-import { type cnst, usePage } from "@apps/koyo/client";
-
-interface GeneralProps {
-  className?: string;
-  order: cnst.Order;
-}
-
-export const General = ({ className, order }: GeneralProps) => {
-  const { l } = usePage();
-  return (
-    <div className={className}>
-      <span>{l(`orderStatus.${order.status}`)}</span>
-      <div>{order.totalPrice.toLocaleString()}</div>
-    </div>
-  );
-};
-```
-
-### apps/koyo/page/ticket/[ticketId]/_index.tsx
-
-```ts
-import { fetch, Ticket } from "@apps/koyo/client";
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-
-export default page()
-  .param("ticketId", ID)
-  .render(({ ticketId }) => {
-    const { ticketView } = fetch.viewTicket(ticketId);
-    return <Ticket.Zone.View view={ticketView} />;
-  });
-```
-
-### apps/koyo/page/ticket/[ticketId]/_index.tsx
-
-```ts
-import { fetch, Ticket, usePage } from "@apps/koyo/client"; // [!code collapse:4]
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-import { buttonRecipe, Link } from "akanjs/ui";
-
-export default page()
-  .param("ticketId", ID)
-  .render(async ({ ticketId }) => {
-    const { l } = usePage();
-    const [{ ticket, ticketView }] = await Promise.all([
-      fetch.viewTicket(ticketId),
-    ]);
-    return (
-      <div className="flex flex-col gap-4">
-        <Ticket.Zone.View view={ticketView} />
-        <Link className={buttonRecipe()} href={`/ticket/${ticket.id}/edit`}>
-          {l("base.updateModel", { model: l("ticket.modelName") })}
-        </Link>
-      </div>
-    );
-  });
-```
-
-### apps/koyo/lib/ticket/Ticket.Zone.tsx
-
-```ts
-"use client"; // [!code collapse:4]
-import { type cnst, Ticket } from "@apps/koyo/client";
-import type { ClientView } from "akanjs/fetch";
-import { Load } from "akanjs/ui";
-
-interface ViewProps {
-  className?: string;
-  view: ClientView<"ticket", cnst.Ticket>;
-}
-export const View = ({ className, view }: ViewProps) => {
-  return (
-    <Load.View
-      className={className}
-      view={view}
-      renderView={(ticket) => <Ticket.View.General ticket={ticket} />}
-    />
-  );
-};
-```
+Drawn by
 
 ## Agent Notes
 

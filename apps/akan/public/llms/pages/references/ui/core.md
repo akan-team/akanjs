@@ -17,9 +17,7 @@
 
 ## Content
 
-Core
-
-Core UI
+### Core UI
 
 The five `akanjs/ui` components almost every screen uses. Each section below lists the props and ends with one working example.
 
@@ -53,7 +51,7 @@ Term
 
 - draft: A form's unsaved input, kept on the device and offered back when the form reopens.
 
-Link
+### Link
 
 Navigates between internal routes. Use it for every internal link, and keep a bare `<a>` for `mailto:` and external addresses only.
 
@@ -87,13 +85,33 @@ Example
 
 A product card that links to its page and stays highlighted while that page is open:
 
+**apps/shop/lib/product/Product.Unit.tsx**
+
+```ts
+import type { cnst } from "@apps/shop/client";
+import type { ModelProps } from "akanjs/client";
+import { Link } from "akanjs/ui";
+
+export const Card = ({ product }: ModelProps<"product", cnst.LightProduct>) => {
+  return (
+    <Link
+      href={`/product/${product.id}`}
+      className="block rounded-xl border p-4"
+      activeClassName="border-primary"
+    >
+      {product.name}
+    </Link>
+  );
+};
+```
+
 **Active matches by path segment.** `/product/1/edit` also counts as the card's page and `/product/10` does not; add `activeExact` to stop the first. `/` matches only itself.
 
 **No client boundary needed.** `Link` works in a server component, so this Unit carries no `"use client"`.
 
 **An absolute URL stays external.** Any scheme in any case (`HTTPS://…`, `mailto:`, `tel:`, `kakaotalk://…`) or a `//host` path passes through untouched, and the CSR bundle opens it outside the app. Only an app path gets the locale and basePath. `javascript:`, `vbscript:` and `data:` never count as external. `Href.isExternal(href)` from `akanjs/client` is the same test.
 
-Image
+### Image
 
 Draws an uploaded file or a URL. On server-rendered pages the request goes through Akan's image optimizer at `/_akan/image`, which returns a copy resized to fit.
 
@@ -113,7 +131,23 @@ Draws an uploaded file or a URL. On server-rendered pages the request goes throu
 
 - unoptimized (boolean): Skips the optimizer and serves the original URL.
 
+Example
+
 A 48px avatar from the image the user uploaded:
+
+**apps/shop/lib/user/User.Unit.tsx**
+
+```ts
+import type { cnst } from "@apps/shop/client";
+import type { ModelProps } from "akanjs/client";
+import { Image } from "akanjs/ui";
+
+export const Avatar = ({ user }: ModelProps<"user", cnst.LightUser>) => {
+  return (
+    <Image file={user.image} alt={user.nickname} width={48} height={48} className="rounded-full" />
+  );
+};
+```
 
 **1x and 2x copies.** With a `width` and no `sizes`, the optimizer serves both, so this avatar gets a 48px and a 96px file. Above 320 it offers more widths, and a phone takes the one that fills its own screen.
 
@@ -121,7 +155,7 @@ A 48px avatar from the image the user uploaded:
 
 **The CSR bundle** (the mobile app) renders the original URL, because the optimizer runs on the server.
 
-Layout
+### Layout
 
 The page frame. Pick a member by where it goes: inside a module file, above or below the scrolling body, or over the page.
 
@@ -167,7 +201,39 @@ These four draw over the page and register no height.
 
 **`renderTab` draws the whole tab body,** badge included. The framework keeps only the link and the active match, so draw `notiCount` yourself.
 
+Example
+
 A detail page with a back button and an edit link in the navbar:
+
+**apps/shop/page/order/[orderId]/_index.tsx**
+
+```ts
+import { fetch, Order, usePage } from "@apps/shop/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+import { Layout, Link } from "akanjs/ui";
+
+export default page()
+  .param("orderId", ID)
+  .config({ topInset: true })
+  .render(async ({ orderId }) => {
+    const { l } = usePage();
+    const [{ order, orderView }] = await Promise.all([
+      fetch.viewOrder(orderId),
+    ]);
+    return (
+      <>
+        <Layout.Navbar
+          back
+          backFallback="/order"
+          title={order.name}
+          right={<Link href={`/order/${orderId}/edit`}>{l("base.edit")}</Link>}
+        />
+        <Order.Zone.View view={orderView} />
+      </>
+    );
+  });
+```
 
 **Anywhere in the tree.** The navbar moves its content into the top inset, so the page renders it right beside the body.
 
@@ -175,9 +241,25 @@ A detail page with a back button and an edit link in the navbar:
 
 A list row that opens the order when tapped:
 
+**apps/shop/lib/order/Order.Unit.tsx**
+
+```ts
+import type { cnst } from "@apps/shop/client";
+import type { ModelProps } from "akanjs/client";
+import { Layout } from "akanjs/ui";
+
+export const Card = ({ order }: ModelProps<"order", cnst.LightOrder>) => {
+  return (
+    <Layout.Unit href={`/order/${order.id}`}>
+      <div className="font-bold">{order.name}</div>
+    </Layout.Unit>
+  );
+};
+```
+
 **Without `href`** the unit is a plain container and nothing is clickable.
 
-Load
+### Load
 
 Turns a `fetch.*` result into markup. Every member accepts the awaited value or the promise; a pending promise waits behind its own Suspense boundary, so one slow section never holds the page.
 
@@ -249,165 +331,7 @@ Example: a page and its Zone
 
 The page starts every query and hands out the promises:
 
-**Hand the promise, not the awaited value.** `fetch.initProductInShop(shopId)` puts both queries in flight, and each section renders when its own data lands.
-
-**List data stays on the server.** `productListInShop` and `productInsightInShop` hold hydrated model instances, which React refuses as client props. Read them in a server component, as `Load.Stream` does here, never as a `Zone` prop.
-
-The Zone holds the two members that take a render function:
-
-**`pagination={false}`** because `Load.Pagination` draws the pager below. With the default, the list would draw a second one.
-
-**The Zone draws no markup of its own.** Rows go to `Product.Unit.Card` and the detail to `Product.View.General`.
-
-Form drafts
-
-`Load.Edit`, `Model.EditModal`, `Model.New` and `Model.Edit` save the form as the user types and offer it back the next time it opens.
-
-- draft (boolean | string, default true): `false` turns recovery off; a string names the scope yourself.
-
-**Scope.** The record id for an edit, and the seed plus the route for a new form, always per signed-in user.
-
-**Never saved:** `field.secret` and `field.hidden` values.
-
-**Do not persist form values yourself.** The old per-field `cache` / `cacheKey` props are gone: they covered five control types, keyed on the translated label, and restored over server data.
-
-Model
-
-Create, edit, view and remove shells wired to a model's generated store. Use them in a module's `Util`, `View` or `Zone`, where the store actions are already in scope.
-
-A trigger and its modal in one line
-
-- Model.New ({ slice, children, trigger?, partial?, renderTitle?, modal?, namespace?, draft?, presentation?, placement? }): `children` is the form body, `partial` seeds it, `trigger` replaces the default New button.
-
-- Model.Edit ({ slice, modelId, children, trigger?, renderTitle?, modal?, draft?, presentation?, placement? }): The same pair for one record; `trigger` defaults to the framework's Edit button.
-
-Wrappers: your element becomes the trigger
-
-- Model.NewWrapper ({ slice, children, partial?, setDefault?, modal?, resets?, namespace?, draft?, className? }): Opens the create form on click. `resets` lists models whose `reset<Model>()` runs on open.
-
-- Model.EditWrapper ({ slice, modelId, children, modal?, disabled?, resets?, draft?, className? }): Opens one record in the edit form.
-
-- Model.ViewWrapper ({ slice, modelId, children, modal?, resets?, className? }): Opens one record in the detail view.
-
-- Model.RemoveWrapper ({ slice, modelId, name, children, modal?, className? }): Asks in a small confirm popover, then removes the record.
-
-Modals and bodies with no trigger
-
-- Model.EditModal ({ slice, children, edit?, type?, id?, renderTitle?, submitText?, renderSubmit?, onSubmit?, onCancel?, draft?, presentation?, placement?, … }): The edit shell with no trigger. `onSubmit` / `onCancel`: `"back"`, `"reset"`, a path, or a callback.
-
-- Model.ViewModal ({ slice, renderView, id?, renderTitle?, renderAction?, modal?, modalClassName?, viewClassName?, presentation?, placement? }): The detail view in a modal. A bar shows only for a render function and a non-null action; no `id` opens any record.
-
-- Model.ViewEditModal ({ slice, renderView, renderTemplate, renderTitle?, menu?, editLabel?, saveLabel?, presentation?, placement? }): One modal that flips between view and form; edit and the remove entry appear only for verbs the slice's guards open, and `menu={false}` drops the kebab.
-
-- Model.View ({ model, render, modelLoading?, loading?, empty?, loadingWrapper?, className? }, default modelLoading true): The store-side `Load.View`: loaded, loading or empty from one model. Pass the store's loading flag.
-
-- Model.AdminPanel ({ slice, components, columns?, actions?, tools?, summaryColumns?, insightColumns?, queryMap? }): A whole admin screen built from the generated `Unit`, `Template` and `View` namespaces.
-
-- Model.LoadInit / Model.LoadView ({ init } / { view }): Seed the client store from a fetch result and render nothing.
-
-Removal
-
-Both take `redirect`: `"back"`, or a path to open after the removal.
-
-- Model.Remove ({ slice, modelId, children?, trigger?, name?, title?, description?, action?, confirmLabel?, typeNameToRemove?, irreversible?, modal?, redirect? }): `children` opens a confirmation modal. A custom `action` must do the removal itself. `typeNameToRemove` locks the button until the user retypes `name`; `irreversible` adds the cannot-be-undone warning.
-
-- Model.SureToRemove ({ slice, modelId, name, trigger?, title?, description?, confirmLabel?, typeNameToRemove?, redirect? }): `Model.Remove` with `irreversible` set and its own delete label: `typeNameToRemove` keeps the button locked until the user retypes `name`.
-
-Edit and remove buttons for one product, and a create button with its own label:
-
-**Only `trigger` replaces the opener.** `Model.New` and `Model.Edit` spend `children` on the form body and take no `className`; `Model.SureToRemove` takes no children at all.
-
-**A second create button for the same slice needs `namespace`.** It suffixes the tool name the button publishes to the in-page agent.
-
-**`presentation` and `placement` reach the `Modal`.** `presentation="auto"` opens the form as a full-screen sheet on a phone; see `Modal` in Overlays UI.
-
-**`AdminPanel` uses each role's `General` export,** falling back to the first export (`Card` first for `Unit`). A role with no export is skipped.
-
-**Each export has its own Suspense boundary,** because these mount on interaction, long after the page is painted.
-
-## Code Examples
-
-### apps/shop/lib/product/Product.Unit.tsx
-
-```ts
-import type { cnst } from "@apps/shop/client";
-import type { ModelProps } from "akanjs/client";
-import { Link } from "akanjs/ui";
-
-export const Card = ({ product }: ModelProps<"product", cnst.LightProduct>) => {
-  return (
-    <Link
-      href={`/product/${product.id}`}
-      className="block rounded-xl border p-4"
-      activeClassName="border-primary"
-    >
-      {product.name}
-    </Link>
-  );
-};
-```
-
-### apps/shop/lib/user/User.Unit.tsx
-
-```ts
-import type { cnst } from "@apps/shop/client";
-import type { ModelProps } from "akanjs/client";
-import { Image } from "akanjs/ui";
-
-export const Avatar = ({ user }: ModelProps<"user", cnst.LightUser>) => {
-  return (
-    <Image file={user.image} alt={user.nickname} width={48} height={48} className="rounded-full" />
-  );
-};
-```
-
-### apps/shop/page/order/[orderId]/_index.tsx
-
-```ts
-import { fetch, Order, usePage } from "@apps/shop/client";
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-import { Layout, Link } from "akanjs/ui";
-
-export default page()
-  .param("orderId", ID)
-  .config({ topInset: true })
-  .render(async ({ orderId }) => {
-    const { l } = usePage();
-    const [{ order, orderView }] = await Promise.all([
-      fetch.viewOrder(orderId),
-    ]);
-    return (
-      <>
-        <Layout.Navbar
-          back
-          backFallback="/order"
-          title={order.name}
-          right={<Link href={`/order/${orderId}/edit`}>{l("base.edit")}</Link>}
-        />
-        <Order.Zone.View view={orderView} />
-      </>
-    );
-  });
-```
-
-### apps/shop/lib/order/Order.Unit.tsx
-
-```ts
-import type { cnst } from "@apps/shop/client";
-import type { ModelProps } from "akanjs/client";
-import { Layout } from "akanjs/ui";
-
-export const Card = ({ order }: ModelProps<"order", cnst.LightOrder>) => {
-  return (
-    <Layout.Unit href={`/order/${order.id}`}>
-      <div className="font-bold">{order.name}</div>
-    </Layout.Unit>
-  );
-};
-```
-
-### apps/shop/page/shop/[shopId]/product/[productId]/_index.tsx
+**apps/shop/page/shop/[shopId]/product/[productId]/_index.tsx**
 
 ```ts
 import { fetch, Product } from "@apps/shop/client";
@@ -437,7 +361,13 @@ export default page()
   });
 ```
 
-### apps/shop/lib/product/Product.Zone.tsx
+**Hand the promise, not the awaited value.** `fetch.initProductInShop(shopId)` puts both queries in flight, and each section renders when its own data lands.
+
+**List data stays on the server.** `productListInShop` and `productInsightInShop` hold hydrated model instances, which React refuses as client props. Read them in a server component, as `Load.Stream` does here, never as a `Zone` prop.
+
+The Zone holds the two members that take a render function:
+
+**apps/shop/lib/product/Product.Zone.tsx**
 
 ```ts
 "use client";
@@ -480,7 +410,69 @@ export const View = ({ className, view }: ViewProps) => {
 };
 ```
 
-### apps/shop/lib/product/Product.Util.tsx
+**`pagination={false}`** because `Load.Pagination` draws the pager below. With the default, the list would draw a second one.
+
+**The Zone draws no markup of its own.** Rows go to `Product.Unit.Card` and the detail to `Product.View.General`.
+
+Form drafts
+
+`Load.Edit`, `Model.EditModal`, `Model.New` and `Model.Edit` save the form as the user types and offer it back the next time it opens.
+
+- draft (boolean | string, default true): `false` turns recovery off; a string names the scope yourself.
+
+**Scope.** The record id for an edit, and the seed plus the route for a new form, always per signed-in user.
+
+**Never saved:** `field.secret` and `field.hidden` values.
+
+**Do not persist form values yourself.** The old per-field `cache` / `cacheKey` props are gone: they covered five control types, keyed on the translated label, and restored over server data.
+
+### Model
+
+Create, edit, view and remove shells wired to a model's generated store. Use them in a module's `Util`, `View` or `Zone`, where the store actions are already in scope.
+
+A trigger and its modal in one line
+
+- Model.New ({ slice, children, trigger?, partial?, renderTitle?, modal?, namespace?, draft?, presentation?, placement? }): `children` is the form body, `partial` seeds it, `trigger` replaces the default New button.
+
+- Model.Edit ({ slice, modelId, children, trigger?, renderTitle?, modal?, draft?, presentation?, placement? }): The same pair for one record; `trigger` defaults to the framework's Edit button.
+
+Wrappers: your element becomes the trigger
+
+- Model.NewWrapper ({ slice, children, partial?, setDefault?, modal?, resets?, namespace?, draft?, className? }): Opens the create form on click. `resets` lists models whose `reset<Model>()` runs on open.
+
+- Model.EditWrapper ({ slice, modelId, children, modal?, disabled?, resets?, draft?, className? }): Opens one record in the edit form.
+
+- Model.ViewWrapper ({ slice, modelId, children, modal?, resets?, className? }): Opens one record in the detail view.
+
+- Model.RemoveWrapper ({ slice, modelId, name, children, modal?, className? }): Asks in a small confirm popover, then removes the record.
+
+Modals and bodies with no trigger
+
+- Model.EditModal ({ slice, children, edit?, type?, id?, renderTitle?, submitText?, renderSubmit?, onSubmit?, onCancel?, draft?, presentation?, placement?, … }): The edit shell with no trigger. `onSubmit` / `onCancel`: `"back"`, `"reset"`, a path, or a callback.
+
+- Model.ViewModal ({ slice, renderView, id?, renderTitle?, renderAction?, modal?, modalClassName?, viewClassName?, presentation?, placement? }): The detail view in a modal. A bar shows only for a render function and a non-null action; no `id` opens any record.
+
+- Model.ViewEditModal ({ slice, renderView, renderTemplate, renderTitle?, menu?, editLabel?, saveLabel?, presentation?, placement? }): One modal that flips between view and form; edit and the remove entry appear only for verbs the slice's guards open, and `menu={false}` drops the kebab.
+
+- Model.View ({ model, render, modelLoading?, loading?, empty?, loadingWrapper?, className? }, default modelLoading true): The store-side `Load.View`: loaded, loading or empty from one model. Pass the store's loading flag.
+
+- Model.AdminPanel ({ slice, components, columns?, actions?, tools?, summaryColumns?, insightColumns?, queryMap? }): A whole admin screen built from the generated `Unit`, `Template` and `View` namespaces.
+
+- Model.LoadInit / Model.LoadView ({ init } / { view }): Seed the client store from a fetch result and render nothing.
+
+Removal
+
+Both take `redirect`: `"back"`, or a path to open after the removal.
+
+- Model.Remove ({ slice, modelId, children?, trigger?, name?, title?, description?, action?, confirmLabel?, typeNameToRemove?, irreversible?, modal?, redirect? }): `children` opens a confirmation modal. A custom `action` must do the removal itself. `typeNameToRemove` locks the button until the user retypes `name`; `irreversible` adds the cannot-be-undone warning.
+
+- Model.SureToRemove ({ slice, modelId, name, trigger?, title?, description?, confirmLabel?, typeNameToRemove?, redirect? }): `Model.Remove` with `irreversible` set and its own delete label: `typeNameToRemove` keeps the button locked until the user retypes `name`.
+
+Example
+
+Edit and remove buttons for one product, and a create button with its own label:
+
+**apps/shop/lib/product/Product.Util.tsx**
 
 ```ts
 "use client";
@@ -526,6 +518,16 @@ export const Create = () => {
   );
 };
 ```
+
+**Only `trigger` replaces the opener.** `Model.New` and `Model.Edit` spend `children` on the form body and take no `className`; `Model.SureToRemove` takes no children at all.
+
+**A second create button for the same slice needs `namespace`.** It suffixes the tool name the button publishes to the in-page agent.
+
+**`presentation` and `placement` reach the `Modal`.** `presentation="auto"` opens the form as a full-screen sheet on a phone; see `Modal` in Overlays UI.
+
+**`AdminPanel` uses each role's `General` export,** falling back to the first export (`Card` first for `Unit`). A role with no export is skipped.
+
+**Each export has its own Suspense boundary,** because these mount on interaction, long after the page is painted.
 
 ## Agent Notes
 

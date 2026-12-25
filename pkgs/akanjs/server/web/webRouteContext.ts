@@ -203,6 +203,7 @@ export class WebRouteContext {
       method: req.method,
       pathname: url.pathname,
       lang: getPathnameLocale(url.pathname, this.artifact.i18n),
+      theme: WebRouteContext.cookieValue(req, "theme"),
       homeHref: this.#systemPageHomeHref(req, url.pathname),
       stylesheetHref: this.stylesheetHref(req, url.pathname),
     });
@@ -219,6 +220,7 @@ export class WebRouteContext {
       method: req.method,
       pathname: scope,
       lang: getPathnameLocale(new URL(req.url).pathname, this.artifact.i18n),
+      theme: WebRouteContext.cookieValue(req, "theme"),
       homeHref: this.#systemPageHomeHref(req, new URL(req.url).pathname),
       stylesheetHref: this.stylesheetHref(req, new URL(req.url).pathname),
       showDetails: !this.prodMode,

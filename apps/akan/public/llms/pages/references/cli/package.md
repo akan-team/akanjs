@@ -12,9 +12,7 @@
 
 ## Content
 
-Package
-
-Package CLI
+### Package CLI
 
 Six commands that create, build and verify the packages under `pkgs/`: the framework (`akanjs`), the CLI and other tooling. They sit below the app and library commands, so use those for product code.
 
@@ -108,6 +106,13 @@ Print the `akanjs` version as one line, `akanjs@<version>`. Check it before a pa
 
 - mismatch: If the CLI and `node_modules/akanjs` differ, every command warns and suggests `akan update`.
 
+**version**
+
+```bash
+akan version
+akan --version
+```
+
 `akan create-package --name <name>`
 
 Create a new package folder at `pkgs/<name>/` and register its import path in the root `tsconfig.json`. The folder starts with only a `tsconfig.json`; add `package.json` and `index.ts` yourself.
@@ -122,6 +127,13 @@ Create a new package folder at `pkgs/<name>/` and register its import path in th
 
 - references: Also adds `./pkgs/<name>/tsconfig.json` when the root `tsconfig.json` lists `references`.
 
+**create-package**
+
+```bash
+akan create-package --name renderer
+akan create-package
+```
+
 `akan remove-package [pkg]`
 
 Delete the whole `pkgs/<pkg>/` folder without asking, and drop its entries from the root `tsconfig.json`. Use it when a package should no longer be synced, built or verified.
@@ -132,6 +144,13 @@ Delete the whole `pkgs/<pkg>/` folder without asking, and drop its entries from 
 
 - what stays: The old build in `dist/pkgs/<pkg>/` and any imports of the package in other code.
 
+**remove-package**
+
+```bash
+akan remove-package renderer
+akan remove-package
+```
+
 `akan sync-package [pkg]`
 
 Scan one package's imports to find the npm packages and sibling packages it uses. It changes no files and prints only whether the scan passed, so use it as a quick check after editing imports.
@@ -141,6 +160,13 @@ Scan one package's imports to find the npm packages and sibling packages it uses
 - npm packages: An import counts only when the root `package.json` lists it in `dependencies` or `devDependencies`.
 
 - writing them: `build-package` is the step that writes dependencies into `pkgs/<pkg>/package.json`.
+
+**sync-package**
+
+```bash
+akan sync-package renderer
+akan sync-package
+```
 
 `akan build-package [pkg]`
 
@@ -167,6 +193,13 @@ Build one package into `dist/pkgs/<pkg>/`, the folder you publish or other packa
 - generated manifest: Adds `type: module`, an `index.ts` root export and `engines.bun`, and is copied back to the source.
 
 - README: Copies `README.md` and `README.ko.md` into dist when they exist.
+
+**build-package**
+
+```bash
+akan build-package renderer
+akan build-package akanjs
+```
 
 `akan verify-dist-package [pkg]`
 
@@ -202,44 +235,7 @@ Check a package's build output in `dist/pkgs/<pkg>/`, then measure it with an `n
 
 - cross-imports: Run together, an import of a sibling's subpath is checked against that sibling's `exports`.
 
-## Code Examples
-
-### version
-
-```bash
-akan version
-akan --version
-```
-
-### create-package
-
-```bash
-akan create-package --name renderer
-akan create-package
-```
-
-### remove-package
-
-```bash
-akan remove-package renderer
-akan remove-package
-```
-
-### sync-package
-
-```bash
-akan sync-package renderer
-akan sync-package
-```
-
-### build-package
-
-```bash
-akan build-package renderer
-akan build-package akanjs
-```
-
-### verify-dist-package
+**verify-dist-package**
 
 ```bash
 akan verify-dist-package renderer

@@ -18,7 +18,7 @@
 
 ## Content
 
-Testing
+### Testing
 
 In an Akan app, start testing from signals. A signal test checks the real business flow through the generated `fetch` before you spend time on UI details.
 
@@ -56,7 +56,7 @@ Write the assertions in the test file.
 
 Run them with `akan test`.
 
-Spec File: Building Fixtures
+### Spec File: Building Fixtures
 
 A spec file builds agents and sample data. The `fetch` it hands back is flat, so a call reads `agent.fetch.createArticle(...)`, never a namespace per model.
 
@@ -92,139 +92,7 @@ akanjs/test helper
 
 Agent types are re-exported and re-typed only in `lib/user/user.signal.spec.ts`. It binds the shared agents to your app's `fetch`:
 
-**Import agent types from here only.** Other specs and tests import `UserAgent` and `AdminAgent` from `../user/user.signal.spec`, not from the lib that owns them.
-
-**An agent is a signed-up user with a signed-in fetch.** `getUserAgentWithPhone` returns `{ user, fetch, accessToken, userInput }`, and `getUserAgentWithPassword` does the same with an email and password.
-
-**Two users in one file? Call `getUserAgentWithPassword()` twice.** Each call signs up a new random email, while a second `getUserAgentWithPhone()` reuses the same phone number and fails.
-
-2. The model's fixtures
-
-A model's spec builds on those agents. Every fixture declares its return type:
-
-**Override only what the test is about.** Spread `sampleOf(...)` and change one field, like `status: "draft"`.
-
-**The guest fetch is signed out.** `getOrSetupSignalTestFetch()` returns the plain `fetch`, which is how a test plays a visitor.
-
-Test File: Writing Assertions
-
-The test file carries every assertion. Fixtures are `let` bindings at describe scope, so each `it` picks up where the previous one left off:
-
-**One `beforeAll` prepares the cast.** Agents are created once and shared by every `it`.
-
-**`it` blocks run in story order.** Create, then publish, then try what must be refused.
-
-**A refusal is `await expect(p).rejects.toThrow()`.** When a guard refuses the call, the `fetch` promise rejects.
-
-**Each test file starts on an empty database.** Files get their own test server, so they never see each other's data.
-
-Changing the test server
-
-The test server uses an in-memory SQLite database by default. It keeps requests apart as a file does: a read beside an open transaction sees the last commit.
-
-For that, each transaction first copies the database, about 0.02 ms at test size and 2.5 ms at 50 MB, so a test that loads tens of megabytes should use `tempFile`. To change a setting, call `configureSignalTest` at the top of the test file:
-
-- storage ("memory" | "tempFile", default "memory"): `tempFile` keeps SQLite in a temporary file instead of memory, deleted after the run.
-
-- port (number, default 24080 + worker id): The port the test server listens on; 1,000 higher when another process holds it.
-
-- enableModules (string[], default []): Modules to mount whatever their `serve()` says with `enabled` or `operationMode`, with the gated modules they depend on. `"@edge"` names every module that lists that mode.
-
-- holdJobs (boolean, default false): Keeps cron, interval and timeout jobs from running by themselves; `runInternal` runs one.
-
-- env (Record<string, unknown>, default {}): Server options laid over `env.server.testing.ts`, kept as written: what this file needs and that env does not name.
-
-**Call it before any fixture runs.** Once the test server has started, `configureSignalTest` throws.
-
-Outside Services
-
-A signal test runs in a sandbox. Every secret-named value in `env.server.testing.ts` and the process env becomes a stand-in made for the run, and the server reaches no host but its own: a `fetch`, `node:http`, `node:https` or socket call to an outside host fails where it was made. Stub the host a provider calls.
-
-- A stub answers `fetch` only. — A client on `node:http` or a raw socket is refused whatever you stub, so replace that adaptor, or run the file with `--live`.
-
-- `--live` turns the sandbox off. — `akan test <target> --live` boots on the real testing env and lets every connection out, as before 4.0. Keep it for a check you run by hand against a real provider.
-
-- `AKAN_TEST_INTERLEAVE=1` finds what two callers break. — Set it before `akan test`, and every database, cache and queue statement lets the other callers go first, as one that crosses a network does. A read and a write that belong together then fail here, not in production. A test that reads work still running in the background fails too: wait for it with `until`.
-
-- Localhost stays open. — So do this machine's own interface addresses and the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.
-
-- A test gives its own fixtures. — A password the test also types, kept in `env.server.testing.ts`, is swapped like any other, so signing in with it fails. Give it with `configureSignalTest({ env })`, as the shared library's root admin spec does.
-
-What To Test
-
-A signal test file usually covers these five kinds of behaviour:
-
-Kind
-
-Examples
-
-- Happy path: Create, update, publish, archive.
-
-- Permission: A guest cannot publish, the owner can edit, an admin can remove.
-
-- Validation: Missing title, invalid date, duplicated `accountId`.
-
-- State transition: `draft` to `published`, `pending` to `approved`.
-
-- External dependency: File upload, payment callback, message publish.
-
-Command
-
-Run tests from the workspace root with `akan test`. It prepares the target, then runs `bun test --isolate` inside it:
-
-- <target> (app | lib | pkg): The app, library or package to test, such as `myapp` or `shared`.
-
-- [files] (string): Comma-separated files or folders inside the target, from the target or the workspace root. Default: every test.
-
-- --write (boolean, default true): `false` skips writing generated code before an app's tests run.
-
-- --live (boolean, default false): Signal tests boot on the real `env.server.testing.ts` and may reach outside hosts: no sandbox.
-
-Running in another database mode
-
-A signal suite runs in `single` mode. To run it in `multiple` or `cluster`, name the mode and the services it needs:
-
-**`multiple` needs `AKAN_TEST_REDIS_URL`, `cluster` also `AKAN_TEST_POSTGRES_URL`.** Each test file starts on an emptied Redis database and a Postgres schema of its own, dropped afterwards.
-
-**The Postgres user must be able to create schemas and roles.** The one `akan dbup --mode cluster` starts can.
-
-**Only `AKAN_TEST_DATABASE_MODE` picks the mode.** An `AKAN_DATABASE_MODE` left in your shell does not reach the suite.
-
-Which command to use
-
-Signal tests — apps · libs
-
-Package tests — pkgs
-
-- Use
-
-  - akan test <target>: Run from the workspace root. It passes `--isolate` for you.
-
-  - bun test --isolate: Fine inside a package directory, but a signal test cannot find its app this way.
-
-- Never
-
-  - bun test: Without `--isolate`, test files share one global object and break each other.
-
-Works
-
-Does not work
-
-**`Signal test target is not configured.`** means a signal test ran without `akan test`. Run it again through `akan test <app-or-lib>`.
-
-**Never run plain `bun test`.** Without `--isolate`, every test file shares one global object and dozens of tests fail from cross-file state pollution. `bunfig.toml`'s `[test] isolate` is not honored, and running it from the workspace root also breaks subprocess stdio pipes.
-
-Tips
-
-**Create data through signals when possible.** The test then follows the same rules as the app.
-
-**Keep the spec free of assertions.** A fixture that asserts fails somebody else's suite, for a reason their file does not show.
-
-**Test one important behaviour per `it` block.** A failure then names exactly what broke.
-
-## Code Examples
-
-### apps/myapp/lib/user/user.signal.spec.ts
+**apps/myapp/lib/user/user.signal.spec.ts**
 
 ```ts
 import * as sharedUserSpec from "@libs/shared/lib/user/user.signal.spec";
@@ -243,7 +111,17 @@ export const getUserAgentWithPassword = async (): Promise<UserAgent> =>
   await sharedUserSpec.getUserAgentWithPassword<AppFetch>();
 ```
 
-### apps/myapp/lib/article/article.signal.spec.ts
+**Import agent types from here only.** Other specs and tests import `UserAgent` and `AdminAgent` from `../user/user.signal.spec`, not from the lib that owns them.
+
+**An agent is a signed-up user with a signed-in fetch.** `getUserAgentWithPhone` returns `{ user, fetch, accessToken, userInput }`, and `getUserAgentWithPassword` does the same with an email and password.
+
+**Two users in one file? Call `getUserAgentWithPassword()` twice.** Each call signs up a new random email, while a second `getUserAgentWithPhone()` reuses the same phone number and fails.
+
+2. The model's fixtures
+
+A model's spec builds on those agents. Every fixture declares its return type:
+
+**apps/myapp/lib/article/article.signal.spec.ts**
 
 ```ts
 import { getOrSetupSignalTestFetch, sampleOf } from "akanjs/test";
@@ -266,7 +144,15 @@ export const createDraftArticle = async (agent: UserAgent): Promise<cnst.Article
 };
 ```
 
-### apps/myapp/lib/article/article.signal.test.ts
+**Override only what the test is about.** Spread `sampleOf(...)` and change one field, like `status: "draft"`.
+
+**The guest fetch is signed out.** `getOrSetupSignalTestFetch()` returns the plain `fetch`, which is how a test plays a visitor.
+
+### Test File: Writing Assertions
+
+The test file carries every assertion. Fixtures are `let` bindings at describe scope, so each `it` picks up where the previous one left off:
+
+**apps/myapp/lib/article/article.signal.test.ts**
 
 ```ts
 import { beforeAll, describe, expect, it } from "bun:test";
@@ -300,7 +186,21 @@ describe("Article Signal", () => {
 });
 ```
 
-### apps/myapp/lib/article/article.signal.test.ts
+**One `beforeAll` prepares the cast.** Agents are created once and shared by every `it`.
+
+**`it` blocks run in story order.** Create, then publish, then try what must be refused.
+
+**A refusal is `await expect(p).rejects.toThrow()`.** When a guard refuses the call, the `fetch` promise rejects.
+
+**Each test file starts on an empty database.** Files get their own test server, so they never see each other's data.
+
+Changing the test server
+
+The test server uses an in-memory SQLite database by default. It keeps requests apart as a file does: a read beside an open transaction sees the last commit.
+
+For that, each transaction first copies the database, about 0.02 ms at test size and 2.5 ms at 50 MB, so a test that loads tens of megabytes should use `tempFile`. To change a setting, call `configureSignalTest` at the top of the test file:
+
+**apps/myapp/lib/article/article.signal.test.ts**
 
 ```ts
 import { configureSignalTest } from "akanjs/test";
@@ -308,7 +208,23 @@ import { configureSignalTest } from "akanjs/test";
 configureSignalTest({ storage: "tempFile" });
 ```
 
-### apps/myapp/lib/order/order.signal.test.ts
+- storage ("memory" | "tempFile", default "memory"): `tempFile` keeps SQLite in a temporary file instead of memory, deleted after the run.
+
+- port (number, default 24080 + worker id): The port the test server listens on; 1,000 higher when another process holds it.
+
+- enableModules (string[], default []): Modules to mount whatever their `serve()` says with `enabled` or `operationMode`, with the gated modules they depend on. `"@edge"` names every module that lists that mode.
+
+- holdJobs (boolean, default false): Keeps cron, interval and timeout jobs from running by themselves; `runInternal` runs one.
+
+- env (Record<string, unknown>, default {}): Server options laid over `env.server.testing.ts`, kept as written: what this file needs and that env does not name.
+
+**Call it before any fixture runs.** Once the test server has started, `configureSignalTest` throws.
+
+### Outside Services
+
+A signal test runs in a sandbox. Every secret-named value in `env.server.testing.ts` and the process env becomes a stand-in made for the run, and the server reaches no host but its own: a `fetch`, `node:http`, `node:https` or socket call to an outside host fails where it was made. Stub the host a provider calls.
+
+**apps/myapp/lib/order/order.signal.test.ts**
 
 ```ts
 import { outboundCalls, stubOutbound } from "akanjs/test";
@@ -321,7 +237,39 @@ it("refunds through the provider", async () => {
 });
 ```
 
-### Terminal
+- A stub answers `fetch` only. — A client on `node:http` or a raw socket is refused whatever you stub, so replace that adaptor, or run the file with `--live`.
+
+- `--live` turns the sandbox off. — `akan test <target> --live` boots on the real testing env and lets every connection out, as before 4.0. Keep it for a check you run by hand against a real provider.
+
+- `AKAN_TEST_INTERLEAVE=1` finds what two callers break. — Set it before `akan test`, and every database, cache and queue statement lets the other callers go first, as one that crosses a network does. A read and a write that belong together then fail here, not in production. A test that reads work still running in the background fails too: wait for it with `until`.
+
+- Localhost stays open. — So do this machine's own interface addresses and the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.
+
+- A test gives its own fixtures. — A password the test also types, kept in `env.server.testing.ts`, is swapped like any other, so signing in with it fails. Give it with `configureSignalTest({ env })`, as the shared library's root admin spec does.
+
+### What To Test
+
+A signal test file usually covers these five kinds of behaviour:
+
+Kind
+
+Examples
+
+- Happy path: Create, update, publish, archive.
+
+- Permission: A guest cannot publish, the owner can edit, an admin can remove.
+
+- Validation: Missing title, invalid date, duplicated `accountId`.
+
+- State transition: `draft` to `published`, `pending` to `approved`.
+
+- External dependency: File upload, payment callback, message publish.
+
+### Command
+
+Run tests from the workspace root with `akan test`. It prepares the target, then runs `bun test --isolate` inside it:
+
+**Terminal**
 
 ```bash
 akan test myapp
@@ -330,7 +278,19 @@ akan test myapp --write false
 akan test shared
 ```
 
-### Terminal
+- <target> (app | lib | pkg): The app, library or package to test, such as `myapp` or `shared`.
+
+- [files] (string): Comma-separated files or folders inside the target, from the target or the workspace root. Default: every test.
+
+- --write (boolean, default true): `false` skips writing generated code before an app's tests run.
+
+- --live (boolean, default false): Signal tests boot on the real `env.server.testing.ts` and may reach outside hosts: no sandbox.
+
+Running in another database mode
+
+A signal suite runs in `single` mode. To run it in `multiple` or `cluster`, name the mode and the services it needs:
+
+**Terminal**
 
 ```bash
 akan dbup --mode cluster
@@ -339,6 +299,44 @@ AKAN_TEST_DATABASE_MODE=cluster \
   AKAN_TEST_POSTGRES_URL=postgres://akan:akan@localhost:5432/akan \
   akan test myapp
 ```
+
+**`multiple` needs `AKAN_TEST_REDIS_URL`, `cluster` also `AKAN_TEST_POSTGRES_URL`.** Each test file starts on an emptied Redis database and a Postgres schema of its own, dropped afterwards.
+
+**The Postgres user must be able to create schemas and roles.** The one `akan dbup --mode cluster` starts can.
+
+**Only `AKAN_TEST_DATABASE_MODE` picks the mode.** An `AKAN_DATABASE_MODE` left in your shell does not reach the suite.
+
+Which command to use
+
+Signal tests — apps · libs
+
+Package tests — pkgs
+
+- Use
+
+  - akan test <target>: Run from the workspace root. It passes `--isolate` for you.
+
+  - bun test --isolate: Fine inside a package directory, but a signal test cannot find its app this way.
+
+- Never
+
+  - bun test: Without `--isolate`, test files share one global object and break each other.
+
+Works
+
+Does not work
+
+**`Signal test target is not configured.`** means a signal test ran without `akan test`. Run it again through `akan test <app-or-lib>`.
+
+**Never run plain `bun test`.** Without `--isolate`, every test file shares one global object and dozens of tests fail from cross-file state pollution. `bunfig.toml`'s `[test] isolate` is not honored, and running it from the workspace root also breaks subprocess stdio pipes.
+
+### Tips
+
+**Create data through signals when possible.** The test then follows the same rules as the app.
+
+**Keep the spec free of assertions.** A fixture that asserts fails somebody else's suite, for a reason their file does not show.
+
+**Test one important behaviour per `it` block.** A failure then names exactly what broke.
 
 ## Agent Notes
 

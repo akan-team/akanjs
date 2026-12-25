@@ -16,7 +16,7 @@
 
 ## Content
 
-DataList & Enum
+### DataList & Enum
 
 Enum and DataList are two small helpers you will meet all over Akan code. Enum is for a fixed set of values; DataList is for a list of items that each have an id.
 
@@ -30,13 +30,31 @@ Users, files, posts, selected rows: records you find and replace by id.
 
 Both are imported from `akanjs/base`.
 
-Enum
+### Enum
 
 Use an Enum when a value must be one of a few known choices. Declared once, it keeps forms, APIs and labels in agreement.
 
 1. Declare It In The Constant File
 
 Declare the class above the model classes, then use it as a field type:
+
+**apps/myapp/lib/post/post.constant.ts**
+
+```ts
+import { enumOf } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class PostStatus extends enumOf("postStatus", [
+  "draft",
+  "published",
+  "archived",
+] as const) {}
+
+export class PostInput extends via((field) => ({
+  title: field(String),
+  status: field(PostStatus, { default: "draft" }),
+})) {}
+```
 
 **Always add `as const`.** Without it, `PostStatus["value"]` widens to `string` and a typo compiles.
 
@@ -50,6 +68,35 @@ Declare the class above the model classes, then use it as a field type:
 
 Translate every value in the dictionary's `.enum()` stage, keyed by the refName:
 
+**apps/myapp/lib/post/post.dictionary.ts**
+
+```ts
+import { modelDictionary } from "akanjs/dictionary";
+
+import type { Post, PostInsight, PostStatus } from "./post.constant";
+import type { PostFilter } from "./post.document";
+import type { PostEndpoint, PostSlice } from "./post.signal";
+
+export const dictionary = modelDictionary(["en", "ko"])
+  .of((t) => t(["Post", "게시글"]).desc(["A post a user writes", "사용자가 쓰는 게시글"]))
+  .model<Post>((t) => ({
+    title: t(["Title", "제목"]).desc(["Post title", "게시글 제목"]),
+    status: t(["Status", "상태"]).desc(["Publishing state", "공개 상태"]),
+  }))
+  .insight<PostInsight>((t) => ({}))
+  .query<PostFilter>((fn) => ({}))
+  .sort<PostFilter>((t) => ({}))
+  .enum<PostStatus>("postStatus", (t) => ({
+    draft: t(["Draft", "초안"]).desc(["Not public yet", "공개 전"]),
+    published: t(["Published", "공개"]).desc(["Public", "공개됨"]),
+    archived: t(["Archived", "보관"]).desc(["Hidden", "숨김"]),
+  }))
+  .slice<PostSlice>((fn) => ({}))
+  .endpoint<PostEndpoint>((fn) => ({}))
+  .error({})
+  .translate({});
+```
+
 **Every value needs an entry.** The stage is typed from `PostStatus`, so a missing value is a type error.
 
 **Each label gets a key.** The value `draft` reads as `l("postStatus.draft")`.
@@ -58,11 +105,63 @@ Translate every value in the dictionary's `.enum()` stage, keyed by the refName:
 
 In a form, hand the class straight to a toggle field:
 
+**apps/myapp/lib/post/Post.Template.tsx**
+
+```tsx
+"use client";
+import { cnst, st, usePage } from "@apps/myapp/client";
+import { Field, Layout } from "akanjs/ui";
+
+interface GeneralProps {
+  className?: string;
+}
+export const General = ({ className }: GeneralProps) => {
+  const postForm = st.use.postForm();
+  const { l } = usePage();
+  return (
+    <Layout.Template className={className}>
+      <Field.ToggleSelect
+        label={l("post.status")}
+        desc={l("post.status.desc")}
+        value={postForm.status}
+        items={cnst.PostStatus}
+        onChange={st.do.setStatusOnPost}
+      />
+    </Layout.Template>
+  );
+};
+```
+
 **Labels come from the dictionary.** `Field.ToggleSelect` and `Field.MultiToggleSelect` take the enum class and label each choice by its key.
 
 **Pass the setter as is.** `onChange={st.do.setStatusOnPost}` without an arrow wrapper keeps the field visible to the in-page agent.
 
 To show a saved value, look up the same key. A module-scope map gives each value its own style:
+
+**apps/myapp/lib/post/Post.Unit.tsx**
+
+```tsx
+import { type cnst, usePage } from "@apps/myapp/client";
+import type { ModelProps } from "akanjs/client";
+
+const statusClass: { [key in cnst.PostStatus["value"]]: string } = {
+  draft: "text-foreground/60",
+  published: "text-success",
+  archived: "text-foreground/40",
+} as const;
+
+export const Card = ({ className, post }: ModelProps<"post", cnst.LightPost>) => {
+  const { l } = usePage();
+  return (
+    <div className={className}>
+      <div className="font-semibold">{post.title}</div>
+      <span className={statusClass[post.status]}>
+        {l(`postStatus.${post.status}`)}
+      </span>
+    </div>
+  );
+};
+```
 
 **The map covers every value.** Typed as `{ [key in cnst.PostStatus["value"]]: string }`, it stops compiling when a new value has no class.
 
@@ -88,13 +187,45 @@ Member
 
 `Select` takes the class itself, as `options={cnst.PostStatus}`, and lists each value under its dictionary name. A control that takes only label/value pairs needs the labels mapped in:
 
-DataList
+**apps/myapp/lib/post/Post.Zone.tsx**
+
+```tsx
+const { l } = usePage();
+const statusOptions = cnst.PostStatus.map((status) => ({
+  value: status,
+  label: l(`postStatus.${status}`),
+}));
+```
+
+### DataList
 
 Use a DataList when a list is already loaded and you want to work with it by id. It suits UI state because adding, replacing, picking and filtering are one call each.
 
 The Basics
 
 A DataList keeps exactly one item per id:
+
+**apps/myapp/lib/user/user.store.test.ts**
+
+```ts
+import { describe, expect, test } from "bun:test";
+import { DataList } from "akanjs/base";
+
+describe("DataList", () => {
+  test("keeps one item per id", () => {
+    const users = new DataList([{ id: "u1", nickname: "Akan" }]);
+
+    users.set({ id: "u2", nickname: "Akan" });
+    users.set({ id: "u1", nickname: "Renamed" });
+
+    expect(users.length).toBe(2);
+    expect(users.pick("u1").nickname).toBe("Renamed");
+    expect(users.get("u3")).toBeUndefined();
+    expect(() => users.pick("u3")).toThrow();
+    expect(users.filter((user) => user.nickname === "Akan").length).toBe(1);
+  });
+});
+```
 
 **`set` adds or replaces.** A new id goes to the end; a known id is swapped in place.
 
@@ -140,17 +271,40 @@ Change A Store List
 
 A custom store action writes the changed list back with `save()`, as the shared lib's admin store does:
 
+**libs/shared/lib/admin/admin.store.ts**
+
+```ts
+import { store } from "akanjs/store";
+
+import * as cnst from "../cnst";
+import { fetch, sig } from "../useClient";
+
+export class AdminStore extends store(sig.admin, () => ({
+  me: new cnst.Admin(),
+})) {
+  async addAdminRole(adminId: string, role: cnst.AdminRole["value"]) {
+    const admin = await fetch.addAdminRole(adminId, role);
+    const { adminList } = this.get();
+    this.set({ adminList: adminList.set(admin).save() });
+  }
+}
+```
+
 **`set`, then `save`.** `set` changes the list in place; `save()` wraps it in a new DataList so the store sees a new value.
 
 **Generated actions already do this.** Create, update and remove keep `postList` current; write an action only for a custom endpoint such as `addAdminRole`.
 
 **Always hand the store a new DataList.** `adminList.set(admin)` returns the same instance, and the store compares values by reference, so nothing on screen updates. Finish with `.save()`.
 
-Which One To Use
+### Which One To Use
 
 A label-like value is an Enum; a collection of records with ids is a DataList.
 
 Question
+
+Enum
+
+DataList
 
 - What it holds — One value from a fixed set — Records that each have an `id`
 
@@ -172,7 +326,7 @@ Form From Schema
 
 Bind enum fields and other inputs to the store.
 
-Tips
+### Tips
 
 **Keep the refName stable.** Dictionaries, label keys like `postStatus.draft` and API schemas find the enum by it, so renaming it leaves them behind.
 
@@ -181,158 +335,6 @@ Tips
 **Sort a copy.** Write `list.filter(fn).sort(compare)` or `new DataList(list).sort(compare)`, never `sort` on a store list directly.
 
 **Remember the shortcut.** Value choices are Enum; id collections are DataList.
-
-## Code Examples
-
-### apps/myapp/lib/post/post.constant.ts
-
-```ts
-import { enumOf } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class PostStatus extends enumOf("postStatus", [
-  "draft",
-  "published",
-  "archived",
-] as const) {}
-
-export class PostInput extends via((field) => ({
-  title: field(String),
-  status: field(PostStatus, { default: "draft" }),
-})) {}
-```
-
-### apps/myapp/lib/post/post.dictionary.ts
-
-```ts
-import { modelDictionary } from "akanjs/dictionary";
-
-import type { Post, PostInsight, PostStatus } from "./post.constant";
-import type { PostFilter } from "./post.document";
-import type { PostEndpoint, PostSlice } from "./post.signal";
-
-export const dictionary = modelDictionary(["en", "ko"])
-  .of((t) => t(["Post", "게시글"]).desc(["A post a user writes", "사용자가 쓰는 게시글"])) // [!code collapse:8]
-  .model<Post>((t) => ({
-    title: t(["Title", "제목"]).desc(["Post title", "게시글 제목"]),
-    status: t(["Status", "상태"]).desc(["Publishing state", "공개 상태"]),
-  }))
-  .insight<PostInsight>((t) => ({}))
-  .query<PostFilter>((fn) => ({}))
-  .sort<PostFilter>((t) => ({}))
-  .enum<PostStatus>("postStatus", (t) => ({
-    draft: t(["Draft", "초안"]).desc(["Not public yet", "공개 전"]),
-    published: t(["Published", "공개"]).desc(["Public", "공개됨"]),
-    archived: t(["Archived", "보관"]).desc(["Hidden", "숨김"]),
-  }))
-  .slice<PostSlice>((fn) => ({})) // [!code collapse:4]
-  .endpoint<PostEndpoint>((fn) => ({}))
-  .error({})
-  .translate({});
-```
-
-### apps/myapp/lib/post/Post.Template.tsx
-
-```tsx
-"use client";
-import { cnst, st, usePage } from "@apps/myapp/client";
-import { Field, Layout } from "akanjs/ui";
-
-interface GeneralProps {
-  className?: string;
-}
-export const General = ({ className }: GeneralProps) => {
-  const postForm = st.use.postForm();
-  const { l } = usePage();
-  return (
-    <Layout.Template className={className}>
-      <Field.ToggleSelect
-        label={l("post.status")}
-        desc={l("post.status.desc")}
-        value={postForm.status}
-        items={cnst.PostStatus}
-        onChange={st.do.setStatusOnPost}
-      />
-    </Layout.Template>
-  );
-};
-```
-
-### apps/myapp/lib/post/Post.Unit.tsx
-
-```tsx
-import { type cnst, usePage } from "@apps/myapp/client";
-import type { ModelProps } from "akanjs/client";
-
-const statusClass: { [key in cnst.PostStatus["value"]]: string } = {
-  draft: "text-foreground/60",
-  published: "text-success",
-  archived: "text-foreground/40",
-} as const;
-
-export const Card = ({ className, post }: ModelProps<"post", cnst.LightPost>) => {
-  const { l } = usePage();
-  return (
-    <div className={className}>
-      <div className="font-semibold">{post.title}</div>
-      <span className={statusClass[post.status]}>
-        {l(`postStatus.${post.status}`)}
-      </span>
-    </div>
-  );
-};
-```
-
-### apps/myapp/lib/post/Post.Zone.tsx
-
-```tsx
-const { l } = usePage();
-const statusOptions = cnst.PostStatus.map((status) => ({
-  value: status,
-  label: l(`postStatus.${status}`),
-}));
-```
-
-### apps/myapp/lib/user/user.store.test.ts
-
-```ts
-import { describe, expect, test } from "bun:test";
-import { DataList } from "akanjs/base";
-
-describe("DataList", () => {
-  test("keeps one item per id", () => {
-    const users = new DataList([{ id: "u1", nickname: "Akan" }]);
-
-    users.set({ id: "u2", nickname: "Akan" });
-    users.set({ id: "u1", nickname: "Renamed" });
-
-    expect(users.length).toBe(2);
-    expect(users.pick("u1").nickname).toBe("Renamed");
-    expect(users.get("u3")).toBeUndefined();
-    expect(() => users.pick("u3")).toThrow();
-    expect(users.filter((user) => user.nickname === "Akan").length).toBe(1);
-  });
-});
-```
-
-### libs/shared/lib/admin/admin.store.ts
-
-```ts
-import { store } from "akanjs/store";
-
-import * as cnst from "../cnst";
-import { fetch, sig } from "../useClient";
-
-export class AdminStore extends store(sig.admin, () => ({
-  me: new cnst.Admin(),
-})) {
-  async addAdminRole(adminId: string, role: cnst.AdminRole["value"]) {
-    const admin = await fetch.addAdminRole(adminId, role);
-    const { adminList } = this.get();
-    this.set({ adminList: adminList.set(admin).save() });
-  }
-}
-```
 
 ## Agent Notes
 

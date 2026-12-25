@@ -22,11 +22,7 @@
 
 ## Content
 
-Logging
-
-off
-
-Runtime Logging
+### Runtime Logging
 
 A customer says a refund failed around four o'clock. With only twelve replicas' worth of stdout, nothing tells you which lines belonged to that call.
 
@@ -88,9 +84,33 @@ Rotating file
 
 **There is no `logger.log()`.** Pick the level the line needs; `.info()` shows up in production output, so a line meant to stay quiet is `.debug()`.
 
-Using Logger
+### Using Logger
 
 Services and adapters already carry `this.logger`, named after the service or adapter. Pick the method that matches the intent:
+
+**apps/myapp/lib/invoice/invoice.service.ts**
+
+```ts
+import { BillingApi } from "@apps/myapp/srvkit";
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+
+export class InvoiceService extends serve(db.invoice, ({ plug }) => ({
+  billingApi: plug(BillingApi),
+})) {
+  async syncInvoice(invoiceId: string) {
+    this.logger.debug(`sync start invoiceId=${invoiceId}`, "invoice-sync");
+    const pushed = await this.billingApi.pushInvoice(invoiceId);
+    if (!pushed) {
+      this.logger.warn(`sync skipped invoiceId=${invoiceId}`, "invoice-sync");
+      return false;
+    }
+    this.logger.info(`sync complete invoiceId=${invoiceId}`, "invoice-sync");
+    return true;
+  }
+}
+```
 
 **The second argument is a context string.** It prints as `[invoice-sync]` after the level; add it when one logger handles several jobs.
 
@@ -102,13 +122,26 @@ Structured values go in attrs
 
 A value you will filter or query on belongs in `attrs`, not in the message text:
 
+**apps/myapp/lib/invoice/invoice.service.ts**
+
+```ts
+import { Logger } from "akanjs/common";
+
+Logger.emit({
+  level: "info",
+  name: "InvoiceService",
+  message: "invoice pushed",
+  attrs: { invoiceId, vendor: "stripe", ms: elapsed },
+});
+```
+
 **One call, two readers.** Text output prints attrs as `key=value` after the message, and ndjson carries them as a JSON object, so a terminal can grep and a collector can query.
 
 **Values are primitives:** `string`, `number`, `boolean` or `null`.
 
 **Secret-looking keys are masked before the record exists.** A key containing token, password, passwd, jwt, authorization, cookie, secret, credential, webhook, api_key, private_key or access_key, in any case, or `cred` as a word of its own, becomes `"[redacted]"`, so no sink ever sees the value.
 
-Log Levels
+### Log Levels
 
 There are six levels. The number beside each is its OpenTelemetry severity, not an index from 0 to 5.
 
@@ -146,11 +179,19 @@ To change them at runtime, call `Logger.setLevel(level)` and `Logger.setFileLeve
 
 **Give every sink a floor: `Logger.addSink(sink, { minLevel: "info" })`.** A sink without one follows `AKAN_LOG_FILE_LEVEL`, which defaults to `trace`. One floorless sink makes every `trace` and `verbose` call in the process build a record instead of being rejected at the level check.
 
-File Logging & Rotation
+### File Logging & Rotation
 
 A server writes rotating log files under `<runtimeDir>/logs`. Each process gets its own file and rotates on its own, by local date and by size.
 
 Under `akan start`, the gateway and each child replica write their own file:
+
+**local/apps/myapp/runtime/logs**
+
+```markdown
+myapp-local-local-2026-05-25-gateway-0001.log
+myapp-local-local-2026-05-25-0-all-0001.log
+myapp-local-local-2026-05-25-1-federation-0001.log
+```
 
 Every name follows `appName-environment-operationMode-YYYY-MM-DD-processKey-sequence.log`:
 
@@ -178,11 +219,31 @@ Meaning
 
 **The Docker image turns files off.** A container's writable layer is ephemeral, so stdout is the collection path there; set `AKAN_LOG_TO_FILE=1` to get the files back.
 
-Reading Logs
+### Reading Logs
 
 When the app accepts no traffic, start with the gateway log. Then read the child log that handled the request or background job.
 
 The files are plain text, so ordinary tools work:
+
+**Terminal**
+
+```bash
+# List current log files
+ls -lh local/apps/myapp/runtime/logs
+
+# Follow the gateway
+tail -f local/apps/myapp/runtime/logs/*-gateway-*.log
+
+# Follow one child replica
+tail -f local/apps/myapp/runtime/logs/*-0-all-*.log
+
+# Search for errors
+rg "ERROR|Unhandled|Failed" local/apps/myapp/runtime/logs
+
+# On a server with AKAN_LOG_DIR=/var/log/akan
+ls -lh /var/log/akan
+rg "invoice-sync|ERROR" /var/log/akan
+```
 
 List current log files
 
@@ -202,11 +263,35 @@ On a server with AKAN_LOG_DIR=/var/log/akan
 
 **`akan start` also writes `dev.log`** in the runtime directory: every process of the app plus the dev host's build output, with no ANSI. The previous session stays as `dev.prev.log`.
 
-Live Tail
+### Live Tail
 
 A running gateway, or a replica running alone, keeps recent records in a ring buffer and serves them on `akan-control.sock` in the runtime directory. `akan logs` and `.tail` in `akan console` attach to it.
 
 The socket is chmod 0600 and opens no TCP port: filesystem permission is the whole authentication.
+
+**Terminal**
+
+```bash
+# warn and above from any mutation, whose message mentions payment
+akan logs myapp --level warn --grep payment --endpoint "mutation:*"
+
+# One request, start to finish
+akan logs myapp --trace m8x1k2-a9f3c1
+
+# What the RSC worker rendered, with the last 50 buffered records first
+akan logs myapp --role rsc-worker --origin page --replay 50
+
+# History only, as NDJSON
+akan logs myapp --since 5m --follow false --json
+
+# In dev, what browser and native-shell pages threw
+akan logs myapp --grep "Uncaught error"
+
+# The same filters inside akan console
+akan:myapp> .tail level=warn grep=payment endpoint=mutation:*
+akan:myapp> .trace m8x1k2-a9f3c1
+akan:myapp> .tail off
+```
 
 warn and above from any mutation, whose message mentions payment
 
@@ -252,7 +337,7 @@ The same filters inside akan console
 
 - Lines Without Context — Gateway lines written outside a request, the scheduler's own started/finished lines and unauthenticated primitive GET queries on the fast path carry no traceId or endpoint. `AKAN_LOG_CONTEXT=0` turns the endpoint context off everywhere; the gateway and the replica still write the request's id.
 
-Request Line & Flight Recorder
+### Request Line & Flight Recorder
 
 Two opt-ins cut noise instead of filtering it: one summary line per call, and trace-level detail only for the calls that went wrong.
 
@@ -263,6 +348,8 @@ Two opt-ins cut noise instead of filtering it: one summary line per call, and tr
 With the process level left at info, you still get trace detail for exactly the request that failed.
 
 What the request line carries
+
+Field
 
 - ok | error <endpoint>: The message. A clean call is written at info, a failure under 500 at warn, and a 5xx at error with the error's type and stack.
 
@@ -294,6 +381,15 @@ One request at trace in production
 
 Send the secret in `x-akan-debug`, and that request alone is logged at trace:
 
+**Terminal**
+
+```bash
+curl -X POST -H "x-akan-debug: <secret>" \
+     https://api.example.com/api/refundPayment/ord_1
+# that request alone is logged at trace, its lines marked debug=true
+# Server-Timing: total;dur=12.4, guards;dur=0.3, handler;dur=11.2, db;desc="order.findOne";dur=9.8
+```
+
 that request alone is logged at trace, its lines marked debug=true
 
 **The id on a response is the server's own.** A caller's `traceparent` or `x-request-id` becomes `link`, which `akan logs --trace` matches. Set `AKAN_TRACE_ADOPT=trusted-proxies` only when a proxy in `AKAN_TRUSTED_PROXIES` overwrites or strips both headers: it chooses the id.
@@ -308,7 +404,7 @@ that request alone is logged at trace, its lines marked debug=true
 
 **Measured cost:** the recorder adds about 190ns to a clean call, and the gate about 20ns per rejected log call inside a trace. Both are off by default; the memory cap is the operator's decision.
 
-Collection: NDJSON stdout
+### Collection: NDJSON stdout
 
 Collection and live viewing are different problems. Collection must lose nothing and survive restarts, so it goes through the container's stdout.
 
@@ -330,6 +426,20 @@ Collection and live viewing are different problems. Collection must lose nothing
 
 A docker-compose service that ships ndjson looks like this:
 
+**docker-compose.yml**
+
+```yaml
+services:
+  app:
+    environment:
+      AKAN_LOG_FORMAT: ndjson
+      AKAN_LOG_TO_FILE: "0"
+      AKAN_LOG_STDOUT_LEVEL: info
+    logging:
+      driver: json-file
+      options: { max-size: "50m", max-file: "5" }
+```
+
 **`AKAN_LOG_TO_FILE: "0"` is already the image default.** The writable layer is ephemeral, and files under ndjson drop the hub floor to trace, so every child forwards everything over IPC.
 
 **`AKAN_LOG_STDOUT_LEVEL: info`** because kubelet rotates container logs by size, and trace volume can rotate lines away before the agent reads them.
@@ -338,11 +448,39 @@ A docker-compose service that ships ndjson looks like this:
 
 On Kubernetes, a node agent such as Fluent Bit strips the CRI wrapper and parses the JSON:
 
+**fluent-bit.conf**
+
+```yaml
+[INPUT]
+    name              tail
+    path              /var/log/containers/*.log
+    multiline.parser  cri
+[FILTER]
+    name          parser
+    match         *
+    key_name      log
+    parser        json
+    reserve_data  true
+```
+
 **Keep traceId and userId as JSON fields, not Loki labels.** Labels must stay low-cardinality (app, env, role, level); pick ids at query time with `{app="myapp"} | json | traceId="0af7651916cd43dd8448eb211c80319c"`.
 
-Export: OpenTelemetry
+### Export: OpenTelemetry
 
 Set an OTLP endpoint and every process sends its spans, and its log lines once you ask for them, to an OpenTelemetry collector over OTLP/HTTP with JSON bodies. It needs no package. With no endpoint set, nothing is created, and a request pays one branch.
+
+**docker-compose.yml**
+
+```yaml
+services:
+  app:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_HEADERS: authorization=Bearer%20<token>
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: "0.05"
+```
 
 - OTEL_EXPORTER_OTLP_ENDPOINT (URL, default unset): The collector's OTLP/HTTP base, such as `http://otel-collector:4318`; `/v1/traces` is appended, and `/v1/logs` once `OTEL_LOGS_EXPORTER=otlp` asks for logs. Unset, along with the two below, means no export.
 
@@ -396,9 +534,21 @@ Role
 
 **JSON bodies only.** A collector that accepts only protobuf will not work; the OpenTelemetry Collector's `otlp` receiver accepts both. Bodies are not compressed.
 
-The SSE Stream
+### The SSE Stream
 
 Live viewing is a session tool. `GET /_akan/app/logs` streams the hub as `text/event-stream` to a bearer token, with the same filters as `akan logs`:
+
+**Terminal**
+
+```bash
+curl -N -H "Authorization: Bearer $AKAN_LOG_STREAM_TOKEN" \
+     "http://<pod>:8282/_akan/app/logs?level=warn&endpoint=mutation:*"
+
+# Reconnect where you left off; an evicted range arrives as an explicit gap event
+curl -N -H "Authorization: Bearer $AKAN_LOG_STREAM_TOKEN" \
+     -H "Last-Event-ID: 84213" \
+     "http://<pod>:8282/_akan/app/logs?level=warn"
+```
 
 Reconnect where you left off; an evicted range arrives as an explicit gap event
 
@@ -430,7 +580,7 @@ reason
 
 **It is not the collection path.** A subscription loses a pod restart's whole gap and needs a route to every pod. Watch one process with it; ship what must be kept through stdout and the node agent.
 
-Operational Checklist
+### Operational Checklist
 
 Five rules that keep production logs useful and affordable.
 
@@ -453,160 +603,6 @@ Related pages
 - Docker — The container env the generated image sets, logging included.
 
 - Kubernetes — Deploying the app image to a Kubernetes cluster.
-
-## Code Examples
-
-### apps/myapp/lib/invoice/invoice.service.ts
-
-```ts
-import { BillingApi } from "@apps/myapp/srvkit";
-import { serve } from "akanjs/service";
-
-import * as db from "../db";
-
-export class InvoiceService extends serve(db.invoice, ({ plug }) => ({
-  billingApi: plug(BillingApi),
-})) {
-  async syncInvoice(invoiceId: string) {
-    this.logger.debug(`sync start invoiceId=${invoiceId}`, "invoice-sync");
-    const pushed = await this.billingApi.pushInvoice(invoiceId);
-    if (!pushed) {
-      this.logger.warn(`sync skipped invoiceId=${invoiceId}`, "invoice-sync");
-      return false;
-    }
-    this.logger.info(`sync complete invoiceId=${invoiceId}`, "invoice-sync");
-    return true;
-  }
-}
-```
-
-### apps/myapp/lib/invoice/invoice.service.ts
-
-```ts
-import { Logger } from "akanjs/common";
-
-Logger.emit({
-  level: "info",
-  name: "InvoiceService",
-  message: "invoice pushed",
-  attrs: { invoiceId, vendor: "stripe", ms: elapsed },
-});
-```
-
-### local/apps/myapp/runtime/logs
-
-```markdown
-myapp-local-local-2026-05-25-gateway-0001.log
-myapp-local-local-2026-05-25-0-all-0001.log
-myapp-local-local-2026-05-25-1-federation-0001.log
-```
-
-### Terminal
-
-```bash
-# List current log files
-ls -lh local/apps/myapp/runtime/logs
-
-# Follow the gateway
-tail -f local/apps/myapp/runtime/logs/*-gateway-*.log
-
-# Follow one child replica
-tail -f local/apps/myapp/runtime/logs/*-0-all-*.log
-
-# Search for errors
-rg "ERROR|Unhandled|Failed" local/apps/myapp/runtime/logs
-
-# On a server with AKAN_LOG_DIR=/var/log/akan
-ls -lh /var/log/akan
-rg "invoice-sync|ERROR" /var/log/akan
-```
-
-### Terminal
-
-```bash
-# warn and above from any mutation, whose message mentions payment
-akan logs myapp --level warn --grep payment --endpoint "mutation:*"
-
-# One request, start to finish
-akan logs myapp --trace m8x1k2-a9f3c1
-
-# What the RSC worker rendered, with the last 50 buffered records first
-akan logs myapp --role rsc-worker --origin page --replay 50
-
-# History only, as NDJSON
-akan logs myapp --since 5m --follow false --json
-
-# In dev, what browser and native-shell pages threw
-akan logs myapp --grep "Uncaught error"
-
-# The same filters inside akan console
-akan:myapp> .tail level=warn grep=payment endpoint=mutation:*
-akan:myapp> .trace m8x1k2-a9f3c1
-akan:myapp> .tail off
-```
-
-### Terminal
-
-```bash
-curl -X POST -H "x-akan-debug: <secret>" \
-     https://api.example.com/api/refundPayment/ord_1
-# that request alone is logged at trace, its lines marked debug=true
-# Server-Timing: total;dur=12.4, guards;dur=0.3, handler;dur=11.2, db;desc="order.findOne";dur=9.8
-```
-
-### docker-compose.yml
-
-```yaml
-services:
-  app:
-    environment:
-      AKAN_LOG_FORMAT: ndjson
-      AKAN_LOG_TO_FILE: "0"
-      AKAN_LOG_STDOUT_LEVEL: info
-    logging:
-      driver: json-file
-      options: { max-size: "50m", max-file: "5" }
-```
-
-### fluent-bit.conf
-
-```yaml
-[INPUT]
-    name              tail
-    path              /var/log/containers/*.log
-    multiline.parser  cri
-[FILTER]
-    name          parser
-    match         *
-    key_name      log
-    parser        json
-    reserve_data  true
-```
-
-### docker-compose.yml
-
-```yaml
-services:
-  app:
-    environment:
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-      OTEL_EXPORTER_OTLP_HEADERS: authorization=Bearer%20<token>
-      OTEL_LOGS_EXPORTER: otlp
-      OTEL_TRACES_SAMPLER: parentbased_traceidratio
-      OTEL_TRACES_SAMPLER_ARG: "0.05"
-```
-
-### Terminal
-
-```bash
-curl -N -H "Authorization: Bearer $AKAN_LOG_STREAM_TOKEN" \
-     "http://<pod>:8282/_akan/app/logs?level=warn&endpoint=mutation:*"
-
-# Reconnect where you left off; an evicted range arrives as an explicit gap event
-curl -N -H "Authorization: Bearer $AKAN_LOG_STREAM_TOKEN" \
-     -H "Last-Event-ID: 84213" \
-     "http://<pod>:8282/_akan/app/logs?level=warn"
-```
 
 ## Agent Notes
 

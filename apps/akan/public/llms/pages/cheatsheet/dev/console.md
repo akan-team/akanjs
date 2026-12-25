@@ -18,9 +18,7 @@
 
 ## Content
 
-Console
-
-Server Console
+### Server Console
 
 The server console is a JavaScript prompt inside your app's server. Use it to inspect services and run small operator commands.
 
@@ -32,17 +30,31 @@ Command
 
 **Never create console files inside a running container or pod.** The image already ships `console.js`.
 
-Local Console
+### Local Console
 
 Open it to inspect a service, call a method, or try a query without writing a script file. Run it from the workspace root with the app's name:
+
+**Terminal**
+
+```bash
+akan console myapp
+```
 
 **The prompt reads `akan:myapp>`.** Type `.help` to list the commands and input rules.
 
 **Work you will repeat belongs in a script.** See Scripts.
 
-Multi-line Input
+### Multi-line Input
 
 Paste a snippet as it is: the console runs a pasted block as one command, not line by line. So a `const` declared on the first line is still visible on the last one:
+
+**Terminal**
+
+```ts
+const users = service("user");
+const user = await users.getUser("6890f2c1f0a1b2c3d4e5f6a7");
+return await users.updateUser(user.id, { nickname: "checked" });
+```
 
 To
 
@@ -64,13 +76,26 @@ Do this
 
 **Results print up to 5 levels deep** and up to 100 array items.
 
-Container Console
+### Container Console
 
 In Docker or Kubernetes, run the `console.js` already in the image. Put `AKAN_CONSOLE=1` on the exec command itself.
 
 Replace `myapp` with your container name:
 
+**Terminal**
+
+```bash
+docker exec -it myapp sh -lc 'AKAN_CONSOLE=1 bun console.js'
+```
+
 The Akan Helm chart runs the `app` container of `app-deployment`. The namespace is the app name plus the branch, such as `myapp-main`:
+
+**Terminal**
+
+```bash
+kubectl exec -it -n myapp-main deploy/app-deployment -c app -- \
+  sh -lc 'AKAN_CONSOLE=1 bun console.js'
+```
 
 When the flag is required
 
@@ -98,7 +123,7 @@ Flag
 
 **Set the flag on the exec command, never in the deployment env.** It is the one deliberate step before a console reaches production data. Kept in the env, every shell in the pod can open one.
 
-Console Process
+### Console Process
 
 The console is a second process, not a window into the running one. It boots its own server next to the app, inside the same container or pod.
 
@@ -118,7 +143,7 @@ The running `main.js` process and its in-memory state. The console never attache
 
 **It opens no log stream of its own.** `.tail` and `.trace` read the running server's logs, as the next section shows.
 
-Globals And Commands
+### Globals And Commands
 
 The console puts runtime helpers and the app's generated exports in scope, so most commands fit on one line.
 
@@ -146,6 +171,8 @@ Name
 
 Dot commands
 
+Command
+
 - .help: Lists the commands and the multi-line input rules.
 
 - .globals: Lists the console's globals, including the values you assigned.
@@ -166,7 +193,18 @@ First commands
 
 A few commands to get your bearings, one per line:
 
-Safety
+**Terminal**
+
+```ts
+process.env.AKAN_PUBLIC_ENV
+env
+debug()
+methods(service("user"))
+await service("user").__count()
+await get(srv.shared.UserService).__count()
+```
+
+### Safety
 
 A change made in the console lands on real data at once, with no review step. Four habits keep that safe:
 
@@ -187,46 +225,6 @@ Related pages
 - Docker — Opening the console in a compose setup.
 
 - Kubernetes — Opening the console in a running pod.
-
-## Code Examples
-
-### Terminal
-
-```bash
-akan console myapp
-```
-
-### Terminal
-
-```ts
-const users = service("user");
-const user = await users.getUser("6890f2c1f0a1b2c3d4e5f6a7");
-return await users.updateUser(user.id, { nickname: "checked" });
-```
-
-### Terminal
-
-```bash
-docker exec -it myapp sh -lc 'AKAN_CONSOLE=1 bun console.js'
-```
-
-### Terminal
-
-```bash
-kubectl exec -it -n myapp-main deploy/app-deployment -c app -- \
-  sh -lc 'AKAN_CONSOLE=1 bun console.js'
-```
-
-### Terminal
-
-```ts
-process.env.AKAN_PUBLIC_ENV
-env
-debug()
-methods(service("user"))
-await service("user").__count()
-await get(srv.shared.UserService).__count()
-```
 
 ## Agent Notes
 

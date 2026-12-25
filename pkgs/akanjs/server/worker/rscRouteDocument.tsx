@@ -1,4 +1,4 @@
-import type { LayoutFallbackRoute, PathRoute, ResolvedHead } from "akanjs/client";
+import type { LayoutFallbackRoute, PathRoute, ResolvedHead, RouteRender } from "akanjs/client";
 import type { AkanI18nConfig, Logger } from "akanjs/common";
 import { setRequestFrameState, setRequestTheme, untrackedCookies, untrackedRequest } from "akanjs/fetch";
 import type { ReactNode } from "react";
@@ -166,10 +166,8 @@ export class RscRouteDocument {
     });
     setRequestFrameState(pathRoute.pageState);
     if (!guarded) await RouteElementComposer.admit({ pathRoute, params: match.params, searchParams });
-    //? The provider names the theme only as it renders, which can be after the HTML shell and its data-theme are out.
     const rootLayouts = pathRoute.renderRootLayouts;
-    const rootTheme = await RscDocumentHead.firstRootValue(rootLayouts, (render) => render.getLayoutTheme?.());
-    if (rootTheme) setRequestTheme(rootTheme);
+    const rootTheme = await RscRouteDocument.#nameRootTheme(rootLayouts);
     const viewport = await RscDocumentHead.firstRootValue(rootLayouts, (render) => render.getLayoutViewport?.());
     //? The result cache keys on the theme cookie, so this color is never replayed to a visitor on another theme.
     const themeColorTheme = untrackedCookies().get("theme")?.value ?? rootTheme;
@@ -282,7 +280,15 @@ export class RscRouteDocument {
         );
       }
     }
+    if (notFoundFallback) await RscRouteDocument.#nameRootTheme(notFoundFallback.route.renderRootLayouts);
     return this.renderSystemNotFound(url);
+  }
+
+  //? The provider names the theme only as it renders, which can be after the HTML shell and its data-theme are out.
+  static async #nameRootTheme(rootLayouts: RouteRender[]) {
+    const theme = await RscDocumentHead.firstRootValue(rootLayouts, (render) => render.getLayoutTheme?.());
+    if (theme) setRequestTheme(theme);
+    return theme;
   }
 
   notFoundInPlace(url: URL, probe: { hit: boolean }): RouteNotFoundInPlace {
@@ -292,7 +298,12 @@ export class RscRouteDocument {
         probe.hit = true;
       },
       systemFallback: () => (
-        <SystemPageMain kind="not-found" pathname={url.pathname} homeHref={this.#systemHomeHref(url)} />
+        <SystemPageMain
+          kind="not-found"
+          pathname={url.pathname}
+          lang={getPathnameLocale(url.pathname, this.#i18n)}
+          homeHref={this.#systemHomeHref(url)}
+        />
       ),
     };
   }

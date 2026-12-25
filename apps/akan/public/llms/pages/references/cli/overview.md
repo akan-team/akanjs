@@ -15,11 +15,7 @@
 
 ## Content
 
-Commands
-
-Command
-
-CLI Commands
+### CLI Commands
 
 The `akan` CLI runs the whole workspace lifecycle: creating workspaces and apps, generating code, local development, native builds, local databases and optional cloud helpers.
 
@@ -45,7 +41,7 @@ Notation
 
 - --no-write: A boolean option that defaults to `true` also takes `--no-<name>` to turn it off.
 
-Shared Behaviour
+### Shared Behaviour
 
 These hold for every command, so the detail pages do not repeat them.
 
@@ -99,7 +95,7 @@ What the CLI does
 
 - Anything else — A prompt asks for it: you type it, pick a choice, or answer yes or no.
 
-Validation Order
+### Validation Order
 
 Before you call a change done, run these two in order, as the workspace's agent guide, `AGENTS.md`, prescribes. `sync`, `lint`, `typecheck` and `build` still run alone when you need only one.
 
@@ -113,13 +109,15 @@ Reports, not gates
 
 These three only print a report, so they never fail the run. Read them before a review.
 
+Command
+
 - doctor --strict --format json: Lists where the workspace drifts from conventions. `--strict` counts recommended ones as errors.
 
 - quality scan: Lists code-shape warnings across every app and lib.
 
 - quality ssr: Prints each app's and lib's server render share. The floor is 50%, and a drop is a regression.
 
-Command Index
+### Command Index
 
 Every name below follows `akan`, as in `akan lint myapp`. Open a group title for its arguments, options and examples.
 
@@ -318,10 +316,6 @@ Internal and development-only commands are left out on purpose.
   - guideline list: Lists every guideline name.
 
   - guideline show framework: Prints one guideline by name, here `framework`.
-
-## Code Examples
-
-No code snippets were extracted from this page.
 
 ## Agent Notes
 

@@ -15,7 +15,7 @@
 
 ## Content
 
-Architecture Overview
+### Architecture Overview
 
 Why does one product need a frontend repository, a backend repository, a native project and an infra chart before a customer can order? Akan starts from the behavior: a customer acts on a screen, business rules decide what happens, data changes, other clients may be notified, and the same app ships to web, native, cloud or edge.
 
@@ -33,7 +33,7 @@ Deploy Later
 
 Choose the deployment shape after the product needs it: local first, then cloud, edge, or hybrid.
 
-One App, Many Surfaces
+### One App, Many Surfaces
 
 Akan is designed for products that rarely have only one screen. A store customer page, an admin console, a partner client, a mobile app, and an edge device workflow present different interfaces while sharing the same rules and the same data.
 
@@ -43,7 +43,7 @@ A store page, an admin console, a partner client, a mobile app and an edge devic
 
 The point is not to force every client to look the same. The point is to let different clients reuse the same business truth while presenting the right workflow for each audience.
 
-The Main Runtime Conversation
+### The Main Runtime Conversation
 
 Almost every Akan feature is one conversation between the interface and the business service. The interface shows useful content and captures intent; the business service receives a safe request, decides the rule, changes data, and may trigger background or realtime follow-up work.
 
@@ -85,7 +85,7 @@ re-render
 
 SSR shows the first view early; client components take over typing, clicking, filtering and local state. st holds the client state a response lands in, Model namespaces keep model usage typed, and usePage resolves i18n on both sides. Where it runs, one process, cloud cluster, edge node or native package, is a runtime and infra decision, not a code change.
 
-Architecture Areas
+### Architecture Areas
 
 The detailed architecture pages explain each area more deeply. This overview keeps the map small: each area owns a different kind of decision, and the product becomes clear when those decisions stay in the right place.
 
@@ -122,10 +122,6 @@ In-Page Agent
 Let an AI agent read and drive a screen.
 
 You do not need to read every architecture page before building. Start from the decision you are facing, then move to the page that owns that decision.
-
-## Code Examples
-
-No code snippets were extracted from this page.
 
 ## Agent Notes
 

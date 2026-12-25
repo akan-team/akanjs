@@ -15,9 +15,7 @@
 
 ## Content
 
-Relate Data
-
-Delivery Feature
+### Delivery Feature
 
 The ice cream shop is so successful that delivery orders are flooding in! Now we need to manage delivery orders. A delivery driver can deliver multiple orders at once, which means we need to create a relationship between deliveries and orders. This is a classic one-to-many relationship - one Delivery contains many IcecreamOrders.
 
@@ -29,13 +27,39 @@ Trigger side effects when related data is created
 
 Build UI components for selecting and displaying related data
 
-Create Delivery Module
+### Create Delivery Module
 
 First, let's create the Delivery module using the CLI. This module will connect multiple ice cream orders into a single delivery batch.
 
-Define Relationship
+**Terminal**
+
+```bash
+akan create-module delivery
+# then select koyo application
+```
+
+### Define Relationship
 
 Now let's define the Delivery model with a relationship to IcecreamOrder. The key is using LightIcecreamOrder as the field type - the delivery stores each order's id, and reading a delivery hands the orders back as LightIcecreamOrder.
+
+**apps/koyo/lib/delivery/delivery.constant.ts**
+
+```ts
+import { via } from "akanjs/constant";
+
+import { LightIcecreamOrder } from "../icecreamOrder/icecreamOrder.constant";
+
+export class DeliveryInput extends via((field) => ({
+  icecreamOrders: field([LightIcecreamOrder], { minlength: 1 }),
+})) {}
+
+export class DeliveryObject extends via(DeliveryInput, (field) => ({})) {}
+
+export class LightDelivery extends via(DeliveryObject, ["icecreamOrders"] as const, (resolve) => ({})) {}
+export class Delivery extends via(DeliveryObject, LightDelivery, (resolve) => ({})) {}
+
+export class DeliveryInsight extends via(Delivery, (field) => ({})) {}
+```
 
 Let's understand the key relationship pattern:
 
@@ -47,7 +71,65 @@ The delivery document keeps only the order ids, and the orders are loaded whenev
 
 Add dictionary entries for the Delivery model:
 
+**apps/koyo/lib/delivery/delivery.dictionary.ts**
+
+```ts
+import { modelDictionary } from "akanjs/dictionary";
+
+import type { Delivery, DeliveryInsight } from "./delivery.constant";
+import type { DeliveryFilter } from "./delivery.document";
+import type { DeliveryEndpoint, DeliverySlice } from "./delivery.signal";
+
+export const dictionary = modelDictionary(["en", "ko"])
+  .of((t) =>
+    t(["Delivery", "배달"]).desc([
+      "Delivery is an option that allows you to deliver multiple icecream orders at once.",
+      "아이스크림 주문을 배달처리하는 옵션으로, 여러 주문을 한번에 배달처리할 수 있습니다.",
+    ]),
+  )
+  .model<Delivery>((t) => ({
+    icecreamOrders: t(["Icecream Orders", "아이스크림 주문"]).desc([
+      "Icecream orders of the delivery",
+      "아이스크림 주문들",
+    ]),
+  }))
+  .insight<DeliveryInsight>((t) => ({}))
+  .query<DeliveryFilter>((fn) => ({}))
+  .sort<DeliveryFilter>((t) => ({}))
+  .slice<DeliverySlice>((fn) => ({
+    inPublic: fn(["Delivery In Public", "Delivery 공개"]).arg((t) => ({})),
+  }))
+  .endpoint<DeliveryEndpoint>((fn) => ({}))
+  .error({
+    cannotUpdateDelivery: ["Cannot update a delivery", "배달을 수정할 수 없습니다."],
+  })
+  .translate({});
+```
+
 Now let's implement the service layer with lifecycle hooks. When a delivery is created, all associated orders should be marked as finished:
+
+**apps/koyo/lib/delivery/delivery.service.ts**
+
+```ts
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+import { Err } from "../dict";
+import type * as srv from "../srv";
+
+export class DeliveryService extends serve(db.delivery, ({ use, service }) => ({
+  icecreamOrderService: service<srv.IcecreamOrderService>(),
+})) {
+  override _preUpdate(id: string, data: db.DeliveryInput): never {
+    throw new Err("delivery.error.cannotUpdateDelivery");
+  }
+  override async _postCreate(delivery: db.Delivery) {
+    for (const icecreamOrderId of delivery.icecreamOrders)
+      await this.icecreamOrderService.finishIcecreamOrder(icecreamOrderId);
+    return delivery;
+  }
+}
+```
 
 Key service patterns for related data:
 
@@ -59,140 +141,7 @@ Prevents updates to deliveries by throwing an Err. Once a delivery is created, i
 
 The generated slice reads "cru: None", so nobody can create a delivery yet. Open creation the way the practice tutorial did for orders. Updates stay closed, and _preUpdate refuses them on the server too:
 
-Now let's create the Template component for selecting related orders. The Field.Children component is designed specifically for selecting related data:
-
-Key features of Field.Children:
-
-Specifies which slice provides the selectable options. Here it's 'icecreamOrderInDelivery' - a slice filtered for delivery-eligible orders.
-
-Arguments passed to the slice, one entry per argument. [["served"]] sets statuses to ["served"], so only orders ready to go out are listed.
-
-Custom render function for each selectable option. Shows order ID for easy identification.
-
-Add a new slice to IcecreamOrder specifically for the delivery selection UI. This filters orders by status and serve type:
-
-Add arguments to support serveType filtering in the byStatuses query declaration in the document.
-
-Add dictionary entries for the new slice:
-
-Now let's create the Unit component to display deliveries with their related orders:
-
-Notice how we iterate through delivery.icecreamOrders and render each one using the IcecreamOrder.Unit.Card component. The orders arrive loaded with the delivery, so the Unit runs no query of its own.
-
-Delivery.View still renders the name field the CLI generated, which no longer exists. Render the orders there the same way:
-
-Create the Zone component with a modal for creating new deliveries:
-
-The submitOption.onSuccess callback updates the local state with the finished orders, keeping the UI in sync with the database changes.
-
-Finally, let's integrate everything into the main page using Tab components to organize orders and deliveries:
-
-Key features of this integrated page:
-
-Organizes related content into switchable panels. Tab.Menu styles the active and inactive tabs itself, and activeClassName adds to the active one only.
-
-Both slice queries leave at call time and each Tab.Panel gets its own promise, so the two tabs load in parallel and neither waits for the other.
-
-Summary
-
-Reference another model through its Light class to load only the fields you show
-
-A relation stores ids, so every read shows the related data as it is now
-
-Use lifecycle hooks for maintaining data consistency
-
-Create dedicated slices for relationship selection UIs
-
-All core tutorials are complete. Explore the Architecture section to see how everything works together.
-
-## Code Examples
-
-### Terminal
-
-```bash
-akan create-module delivery
-# then select koyo application
-```
-
-### apps/koyo/lib/delivery/delivery.constant.ts
-
-```ts
-import { via } from "akanjs/constant";
-
-import { LightIcecreamOrder } from "../icecreamOrder/icecreamOrder.constant"; // [!code highlight]
-
-export class DeliveryInput extends via((field) => ({
-  icecreamOrders: field([LightIcecreamOrder], { minlength: 1 }), // [!code highlight]
-})) {}
-
-export class DeliveryObject extends via(DeliveryInput, (field) => ({})) {}
-
-export class LightDelivery extends via(DeliveryObject, ["icecreamOrders"] as const, (resolve) => ({})) {} // [!code highlight]
-// [!code collapse:4]
-export class Delivery extends via(DeliveryObject, LightDelivery, (resolve) => ({})) {}
-
-export class DeliveryInsight extends via(Delivery, (field) => ({})) {}
-```
-
-### apps/koyo/lib/delivery/delivery.dictionary.ts
-
-```ts
-import { modelDictionary } from "akanjs/dictionary"; // [!code collapse:6]
-
-import type { Delivery, DeliveryInsight } from "./delivery.constant";
-import type { DeliveryFilter } from "./delivery.document";
-import type { DeliveryEndpoint, DeliverySlice } from "./delivery.signal";
-
-export const dictionary = modelDictionary(["en", "ko"])
-  .of((t) =>
-    t(["Delivery", "배달"]).desc([ // [!code highlight:4]
-      "Delivery is an option that allows you to deliver multiple icecream orders at once.",
-      "아이스크림 주문을 배달처리하는 옵션으로, 여러 주문을 한번에 배달처리할 수 있습니다.",
-    ]),
-  )
-  .model<Delivery>((t) => ({
-    icecreamOrders: t(["Icecream Orders", "아이스크림 주문"]).desc([ // [!code highlight:4]
-      "Icecream orders of the delivery",
-      "아이스크림 주문들",
-    ]),
-  }))
-  .insight<DeliveryInsight>((t) => ({})) // [!code collapse:7]
-  .query<DeliveryFilter>((fn) => ({}))
-  .sort<DeliveryFilter>((t) => ({}))
-  .slice<DeliverySlice>((fn) => ({
-    inPublic: fn(["Delivery In Public", "Delivery 공개"]).arg((t) => ({})),
-  }))
-  .endpoint<DeliveryEndpoint>((fn) => ({}))
-  .error({
-    cannotUpdateDelivery: ["Cannot update a delivery", "배달을 수정할 수 없습니다."], // [!code highlight]
-  })
-  .translate({});
-```
-
-### apps/koyo/lib/delivery/delivery.service.ts
-
-```ts
-import { serve } from "akanjs/service";
-
-import * as db from "../db";
-import { Err } from "../dict"; // [!code highlight:2]
-import type * as srv from "../srv";
-
-export class DeliveryService extends serve(db.delivery, ({ use, service }) => ({
-  icecreamOrderService: service<srv.IcecreamOrderService>(), // [!code highlight]
-})) {
-  override _preUpdate(id: string, data: db.DeliveryInput): never { // [!code highlight:8]
-    throw new Err("delivery.error.cannotUpdateDelivery");
-  }
-  override async _postCreate(delivery: db.Delivery) {
-    for (const icecreamOrderId of delivery.icecreamOrders)
-      await this.icecreamOrderService.finishIcecreamOrder(icecreamOrderId);
-    return delivery;
-  }
-}
-```
-
-### apps/koyo/lib/delivery/delivery.signal.ts
+**apps/koyo/lib/delivery/delivery.signal.ts**
 
 ```ts
 import { endpoint, internal, None, Public, slice } from "akanjs/signal";
@@ -203,7 +152,7 @@ export class DeliveryInternal extends internal(srv.delivery, ({ interval }) => (
 
 export class DeliverySlice extends slice(
   srv.delivery,
-  { guards: { root: None, get: Public, cru: None, create: Public } }, // [!code highlight]
+  { guards: { root: None, get: Public, cru: None, create: Public } },
   (init) => ({
     inPublic: init({ guards: [Public] }).exec(function () {
       return this.deliveryService.queryAny();
@@ -214,7 +163,9 @@ export class DeliverySlice extends slice(
 export class DeliveryEndpoint extends endpoint(srv.delivery, ({ query, mutation }) => ({})) {}
 ```
 
-### apps/koyo/lib/delivery/Delivery.Template.tsx
+Now let's create the Template component for selecting related orders. The Field.Children component is designed specifically for selecting related data:
+
+**apps/koyo/lib/delivery/Delivery.Template.tsx**
 
 ```ts
 "use client";
@@ -230,7 +181,7 @@ export const General = ({ className }: GeneralProps) => {
   const deliveryForm = st.use.deliveryForm();
   return (
     <Layout.Template className={className}>
-      <Field.Children // [!code highlight:9]
+      <Field.Children
         label={l("delivery.icecreamOrders")}
         desc={l("delivery.icecreamOrders.desc")}
         slice={fetch.slice.icecreamOrderInDelivery}
@@ -244,10 +195,20 @@ export const General = ({ className }: GeneralProps) => {
 };
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts
+Key features of Field.Children:
+
+Specifies which slice provides the selectable options. Here it's 'icecreamOrderInDelivery' - a slice filtered for delivery-eligible orders.
+
+Arguments passed to the slice, one entry per argument. [["served"]] sets statuses to ["served"], so only orders ready to go out are listed.
+
+Custom render function for each selectable option. Shows order ID for easy identification.
+
+Add a new slice to IcecreamOrder specifically for the delivery selection UI. This filters orders by status and serve type:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts**
 
 ```ts
-import { ID } from "akanjs/base"; // [!code collapse:11]
+import { ID } from "akanjs/base";
 import { endpoint, internal, None, Public, slice } from "akanjs/signal";
 
 import * as cnst from "../cnst";
@@ -260,10 +221,10 @@ export class IcecreamOrderInternal extends internal(srv.icecreamOrder, ({ interv
 })) {}
 
 export class IcecreamOrderSlice extends slice(
-  srv.icecreamOrder, // [!code collapse:2]
+  srv.icecreamOrder,
   { guards: { root: None, get: Public, cru: None, create: Public } },
   (init) => ({
-    inPublic: init({ guards: [Public] }) // [!code collapse:11]
+    inPublic: init({ guards: [Public] })
       .search("statuses", [cnst.IcecreamOrderStatus])
       .exec(function (statuses) {
         return this.icecreamOrderService.queryByStatuses(statuses);
@@ -274,14 +235,13 @@ export class IcecreamOrderSlice extends slice(
     inPickup: init({ guards: [Public] }).exec(function () {
       return this.icecreamOrderService.queryByStatuses(["served"]);
     }),
-    inDelivery: init({ guards: [Public] }) // [!code ++:5]
+    inDelivery: init({ guards: [Public] })
       .search("statuses", [cnst.IcecreamOrderStatus])
       .exec(function (statuses) {
         return this.icecreamOrderService.queryByStatuses(statuses, "delivery");
       }),
   }),
 ) {}
-// [!code collapse:23]
 export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query, mutation }) => ({
   processIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Public] })
     .param("icecreamOrderId", ID)
@@ -306,10 +266,12 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
 })) {}
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.document.ts
+Add arguments to support serveType filtering in the byStatuses query declaration in the document.
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.document.ts**
 
 ```ts
-import { by, from, into } from "akanjs/document"; // [!code collapse:5]
+import { by, from, into } from "akanjs/document";
 
 import * as cnst from "../cnst";
 import { Err } from "../dict";
@@ -318,16 +280,14 @@ export class IcecreamOrderFilter extends from(cnst.IcecreamOrder, (filter) => ({
   query: {
     byStatuses: filter()
       .opt("statuses", [cnst.IcecreamOrderStatus])
-      .opt("serveType", cnst.ServeType) // [!code ++]
-      .query((statuses, q) => ({ // [!code --]
-      .query((statuses, serveType, q) => ({ // [!code ++]
+      .opt("serveType", cnst.ServeType)
+      .query((statuses, serveType, q) => ({
         ...(statuses?.length ? { status: q.oneOf(statuses) } : {}),
-        ...(serveType ? { serveType } : {}), // [!code ++]
+        ...(serveType ? { serveType } : {}),
       })),
   },
   sort: {},
 })) {}
-// [!code collapse:25]
 export class IcecreamOrder extends by(cnst.IcecreamOrder) {
   process() {
     if (this.status !== "active") throw new Err("icecreamOrder.error.onlyActiveCanBeProcessed");
@@ -354,10 +314,12 @@ export class IcecreamOrder extends by(cnst.IcecreamOrder) {
 export class IcecreamOrderModel extends into(IcecreamOrder, IcecreamOrderFilter, cnst.icecreamOrder, () => ({})) {}
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts
+Add dictionary entries for the new slice:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts**
 
 ```ts
-import { modelDictionary } from "akanjs/dictionary"; // [!code collapse:11]
+import { modelDictionary } from "akanjs/dictionary";
 
 import type {
   IcecreamOrder,
@@ -369,7 +331,7 @@ import type {
 import type { IcecreamOrderEndpoint, IcecreamOrderSlice } from "./icecreamOrder.signal";
 
 export const dictionary = modelDictionary(["en", "ko"])
-  .of((t) => // [!code collapse:55]
+  .of((t) =>
     t(["Icecream Order", "아이스크림 주문"]).desc([
       "IcecreamOrder is an option that customers can choose when ordering icecream at koyo store.",
       "아이스크림 주문은 koyo 가게에서 고객이 아이스크림을 주문할 때 커스텀할 수 있는 옵션들을 선택할 수 있습니다.",
@@ -424,16 +386,16 @@ export const dictionary = modelDictionary(["en", "ko"])
     figQty: t(["Fig Qty", "무화과 수량"]).desc(["Fig quantity", "무화과 수량"]),
   }))
   .slice<IcecreamOrderSlice>((fn) => ({
-    inPublic: fn(["IcecreamOrder In Public", "IcecreamOrder 공개"]).arg((t) => ({ // [!code collapse:5]
+    inPublic: fn(["IcecreamOrder In Public", "IcecreamOrder 공개"]).arg((t) => ({
       statuses: t(["Statuses", "상태"]).desc(["Statuses of the icecream orders", "아이스크림 주문의 상태"]),
     })),
     inWaiting: fn(["IcecreamOrder In Waiting", "IcecreamOrder 대기"]).arg((t) => ({})),
     inPickup: fn(["IcecreamOrder In Pickup", "IcecreamOrder 픽업"]).arg((t) => ({})),
-    inDelivery: fn(["IcecreamOrder In Delivery", "IcecreamOrder 배달"]).arg((t) => ({ // [!code ++:3]
+    inDelivery: fn(["IcecreamOrder In Delivery", "IcecreamOrder 배달"]).arg((t) => ({
       statuses: t(["Statuses", "상태"]).desc(["Statuses of the icecream orders", "아이스크림 주문의 상태"]),
     })),
   }))
-  .endpoint<IcecreamOrderEndpoint>((fn) => ({ // [!code collapse:32]
+  .endpoint<IcecreamOrderEndpoint>((fn) => ({
     processIcecreamOrder: fn(["Process", "작업시작"])
       .desc(["Start processing an ice cream order", "아이스크림 주문 처리를 시작합니다"])
       .arg((t) => ({
@@ -467,7 +429,9 @@ export const dictionary = modelDictionary(["en", "ko"])
   });
 ```
 
-### apps/koyo/lib/delivery/Delivery.Unit.tsx
+Now let's create the Unit component to display deliveries with their related orders:
+
+**apps/koyo/lib/delivery/Delivery.Unit.tsx**
 
 ```ts
 import { type cnst, IcecreamOrder, usePage } from "@apps/koyo/client";
@@ -476,7 +440,7 @@ import type { ModelProps } from "akanjs/client";
 export const Card = ({ delivery }: ModelProps<"delivery", cnst.LightDelivery>) => {
   const { l } = usePage();
   return (
-    <div className="w-full rounded-xl border border-border p-4"> // [!code highlight:10]
+    <div className="w-full rounded-xl border border-border p-4">
       <div className="mb-3 font-bold text-lg">
         {l("delivery.modelName")} #{delivery.id.slice(-4)}
       </div>
@@ -490,7 +454,11 @@ export const Card = ({ delivery }: ModelProps<"delivery", cnst.LightDelivery>) =
 };
 ```
 
-### apps/koyo/lib/delivery/Delivery.View.tsx
+Notice how we iterate through delivery.icecreamOrders and render each one using the IcecreamOrder.Unit.Card component. The orders arrive loaded with the delivery, so the Unit runs no query of its own.
+
+Delivery.View still renders the name field the CLI generated, which no longer exists. Render the orders there the same way:
+
+**apps/koyo/lib/delivery/Delivery.View.tsx**
 
 ```ts
 import { type cnst, IcecreamOrder, usePage } from "@apps/koyo/client";
@@ -503,7 +471,7 @@ interface GeneralProps {
 export const General = ({ className, delivery }: GeneralProps) => {
   const { l } = usePage();
   return (
-    <div className={cn("w-full space-y-2", className)}> // [!code highlight:8]
+    <div className={cn("w-full space-y-2", className)}>
       <div className="font-bold text-lg">
         {l("delivery.modelName")} #{delivery.id.slice(-4)}
       </div>
@@ -515,15 +483,17 @@ export const General = ({ className, delivery }: GeneralProps) => {
 };
 ```
 
-### apps/koyo/lib/delivery/Delivery.Zone.tsx
+Create the Zone component with a modal for creating new deliveries:
+
+**apps/koyo/lib/delivery/Delivery.Zone.tsx**
 
 ```ts
 "use client";
-import { type cnst, Delivery, fetch, st, usePage } from "@apps/koyo/client"; // [!code highlight]
+import { type cnst, Delivery, fetch, st, usePage } from "@apps/koyo/client";
 import type { ClientInit, ClientView, SliceMeta } from "akanjs/fetch";
-import { buttonRecipe, Load, Model } from "akanjs/ui"; // [!code highlight]
+import { buttonRecipe, Load, Model } from "akanjs/ui";
 
-interface CardProps { // [!code collapse:10]
+interface CardProps {
   className?: string;
   init: ClientInit<"delivery", cnst.LightDelivery>;
   slice?: SliceMeta;
@@ -533,14 +503,10 @@ export const Card = ({ className, init, slice }: CardProps) => {
     <Load.Units
       className={className}
       init={init}
-      renderItem={(delivery) => ( // [!code --:3]
-        <Delivery.Unit.Card key={delivery.id} href={`/delivery/${delivery.id}`} delivery={delivery} />
-      )}
-      renderItem={(delivery) => <Delivery.Unit.Card key={delivery.id} delivery={delivery} />} // [!code ++]
+      renderItem={(delivery) => <Delivery.Unit.Card key={delivery.id} delivery={delivery} />}
     />
   );
 };
-// [!code collapse:8]
 interface ViewProps {
   className?: string;
   view: ClientView<"delivery", cnst.Delivery>;
@@ -549,7 +515,7 @@ export const View = ({ view }: ViewProps) => {
   return <Load.View view={view} renderView={(delivery) => <Delivery.View.General delivery={delivery} />} />;
 };
 
-interface NewProps { // [!code ++:32]
+interface NewProps {
   className?: string;
 }
 export const New = ({ className }: NewProps) => {
@@ -583,28 +549,30 @@ export const New = ({ className }: NewProps) => {
 };
 ```
 
-### apps/koyo/page/_index.tsx
+The submitOption.onSuccess callback updates the local state with the finished orders, keeping the UI in sync with the database changes.
+
+Finally, let's integrate everything into the main page using Tab components to organize orders and deliveries:
+
+**apps/koyo/page/_index.tsx**
 
 ```ts
-import { type cnst, fetch, IcecreamOrder, Inventory, usePage } from "@apps/koyo/client"; // [!code --]
-import { type cnst, Delivery, fetch, IcecreamOrder, Inventory, usePage } from "@apps/koyo/client"; // [!code ++]
+import { type cnst, Delivery, fetch, IcecreamOrder, Inventory, usePage } from "@apps/koyo/client";
 import { page } from "akanjs/client";
-import { buttonRecipe, Model } from "akanjs/ui"; // [!code --]
-import { buttonRecipe, Model, Tab } from "akanjs/ui"; // [!code ++]
+import { buttonRecipe, Model, Tab } from "akanjs/ui";
 
 export default page().render(() => {
   const { l } = usePage();
   const { icecreamOrderInitInPublic } = fetch.initIcecreamOrderInPublic();
-  const { deliveryInitInPublic } = fetch.initDeliveryInPublic(); // [!code ++]
+  const { deliveryInitInPublic } = fetch.initDeliveryInPublic();
   const icecreamOrderForm: Partial<cnst.IcecreamOrderInput> = {};
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-4"> // [!code collapse:5]
+      <div className="flex items-center gap-4">
         <div className="font-black text-5xl">{l("inventory.modelName")}</div>
         <Inventory.Util.Refill />
       </div>
       <Inventory.Zone.Today />
-      <Tab defaultMenu="icecreamOrder"> // [!code highlight:41]
+      <Tab defaultMenu="icecreamOrder">
         <Tab.Menus className="flex items-center">
           <Tab.Menu
             menu="icecreamOrder"
@@ -649,6 +617,24 @@ export default page().render(() => {
   );
 });
 ```
+
+Key features of this integrated page:
+
+Organizes related content into switchable panels. Tab.Menu styles the active and inactive tabs itself, and activeClassName adds to the active one only.
+
+Both slice queries leave at call time and each Tab.Panel gets its own promise, so the two tabs load in parallel and neither waits for the other.
+
+### Summary
+
+Reference another model through its Light class to load only the fields you show
+
+A relation stores ids, so every read shows the related data as it is now
+
+Use lifecycle hooks for maintaining data consistency
+
+Create dedicated slices for relationship selection UIs
+
+All core tutorials are complete. Explore the Architecture section to see how everything works together.
 
 ## Agent Notes
 

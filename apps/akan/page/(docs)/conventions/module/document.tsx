@@ -1161,17 +1161,17 @@ await this.updateInProject(projectId).set({ status: "archived" });`}
               {l.trans({
                 en: (
                   <span>
-                    <strong>The four query-level writes run no hooks.</strong> No <code>_postRemove</code>, no cascade:
-                    on a model whose removal deletes a stored file or closes a child, <code>remove&lt;Filter&gt;</code>{" "}
-                    leaves all of that undone and still reports a count that looks like success. Use them only on models
-                    with no removal side effect; otherwise remove one at a time with the service's{" "}
+                    <strong>These writes run no hooks.</strong> No <code>_postRemove</code>, no cascade: on a model
+                    whose removal deletes a stored file or closes a child, <code>remove&lt;Filter&gt;</code> leaves all
+                    of that undone and still reports a count that looks like success. Use them only on models with no
+                    removal side effect; otherwise remove one at a time with the service's{" "}
                     <code>remove&lt;Model&gt;(id)</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>쿼리 단위 쓰기 네 개는 훅을 실행하지 않습니다.</strong> <code>_postRemove</code>도
-                    캐스케이드도 없습니다. 삭제할 때 저장된 파일을 지우거나 자식을 닫는 model이라면,{" "}
+                    <strong>이 쓰기들은 훅을 실행하지 않습니다.</strong> <code>_postRemove</code>도 캐스케이드도
+                    없습니다. 삭제할 때 저장된 파일을 지우거나 자식을 닫는 model이라면,{" "}
                     <code>remove&lt;Filter&gt;</code>는 그 일을 하나도 하지 않고 성공처럼 보이는 개수를 돌려줍니다. 삭제
                     부수효과가 없는 model에만 쓰고, 그렇지 않으면 service의 <code>remove&lt;Model&gt;(id)</code>로
                     하나씩 지웁니다.
@@ -1564,6 +1564,28 @@ export class Ticket extends by(cnst.Ticket) {
                         여러 필드를 한 번에 바꿀 때는 <code>{"this.set({ … })"}</code>를 씁니다.
                       </strong>{" "}
                       <code>this</code>를 반환하므로 그대로 메서드의 반환값이 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Clear an optional field with <code>undefined</code>:
+                      </strong>{" "}
+                      <code>this.closedAt = undefined</code>. Its type here has no <code>null</code>, but a stored empty
+                      field reads back as <code>null</code>, so test it by <code>if (this.closedAt)</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        선택 필드는 <code>undefined</code>로 비웁니다.
+                      </strong>{" "}
+                      <code>this.closedAt = undefined</code>처럼 씁니다. document 타입에는 <code>null</code>이 없지만
+                      저장된 빈 필드는 <code>null</code>로 읽히므로, <code>if (this.closedAt)</code>로 확인합니다.
                     </span>
                   ),
                 })}

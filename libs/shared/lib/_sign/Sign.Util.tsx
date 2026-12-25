@@ -25,6 +25,12 @@ export const ChangePassword = () => {
   })
     .desc("Save the new password the change-password form holds.")
     .exec(() => st.do.changePassword());
+  const fresh = "new-password";
+  const fields = [
+    { name: "prevPassword", value: prevPassword, onChange: st.do.setPrevPassword, autoComplete: "current-password" },
+    { name: "newPassword", value: password, onChange: st.do.setPassword, autoComplete: fresh },
+    { name: "passwordConfirm", value: passwordConfirm, onChange: st.do.setPasswordConfirm, autoComplete: fresh },
+  ] as const;
   return (
     <>
       <button
@@ -53,18 +59,12 @@ export const ChangePassword = () => {
           </button>
         }
       >
-        <div className="mb-2 flex items-baseline justify-center">
-          <div className="w-32">{l("user.prevPassword")}</div>
-          <Input.Password value={prevPassword} onChange={st.do.setPrevPassword} validate={(value) => true} />
-        </div>
-        <div className="mb-2 flex items-baseline justify-center">
-          <div className="w-32">{l("user.newPassword")}</div>
-          <Input.Password value={password} onChange={st.do.setPassword} validate={(value) => true} />
-        </div>
-        <div className="mb-2 flex items-baseline justify-center">
-          <div className="w-32">{l("user.passwordConfirm")}</div>
-          <Input.Password value={passwordConfirm} onChange={st.do.setPasswordConfirm} validate={(value) => true} />
-        </div>
+        {fields.map(({ name, ...field }) => (
+          <div key={name} className="mb-2 flex items-baseline justify-center">
+            <div className="w-32">{l(`user.${name}`)}</div>
+            <Input.Password {...field} aria-label={l(`user.${name}`)} validate={(value) => true} />
+          </div>
+        ))}
       </Modal>
     </>
   );
@@ -355,14 +355,13 @@ interface SubmitPasswordProps {
 }
 export const SubmitPassword = ({ userId, redirect }: SubmitPasswordProps) => {
   const { l } = usePage();
-  const accountId = st.use.accountId();
   const password = st.use.password();
   const passwordConfirm = st.use.passwordConfirm();
   return (
     <button
       type="button"
       className={buttonRecipe({ variant: "primary" })}
-      disabled={!accountId || !password || !passwordConfirm || password !== passwordConfirm}
+      disabled={!password || !passwordConfirm || password !== passwordConfirm}
       onClick={() => {
         void st.do.setPasswordInPrepareUser(userId, { redirect });
       }}

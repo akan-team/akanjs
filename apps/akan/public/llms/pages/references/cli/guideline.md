@@ -13,25 +13,7 @@
 
 ## Content
 
-Guideline
-
-`akan guideline <action> [name]`
-
-Lists the guidelines bundled with the CLI, or prints one of them as Markdown. Use it when an agent, a documentation tool or a contributor needs more depth on one area than `AGENTS.md` carries.
-
-- action (String, list | show, required): `list` prints every guideline name, one per line; `show` prints one guideline.
-
-- name (String): Guideline to print, such as `framework`, `moduleOverview` or `modelSignal`; required for `show`.
-
-- Read-only: Guidelines are files installed with the CLI; the command reads them and never writes.
-
-- Same text as agents: MCP `get_guideline` and `akan guideline show` read the same bundled files.
-
-- Unknown name: `show` with a name that does not exist fails with an error listing every valid name.
-
-- Version: The text is the installed CLI's own, so it changes when you upgrade the CLI.
-
-Guideline CLI
+### Guideline CLI
 
 Guidelines are instruction documents for coding agents that ship inside the Akan CLI. `akan guideline` prints them in the terminal; it calls no LLM and changes no file.
 
@@ -73,11 +55,38 @@ Every tool `akan mcp` offers, `get_guideline` included.
 
 Writes and refreshes `AGENTS.md` and the editor pointers.
 
-Guideline List
+`akan guideline <action> [name]`
+
+Lists the guidelines bundled with the CLI, or prints one of them as Markdown. Use it when an agent, a documentation tool or a contributor needs more depth on one area than `AGENTS.md` carries.
+
+- action (String, list | show, required): `list` prints every guideline name, one per line; `show` prints one guideline.
+
+- name (String): Guideline to print, such as `framework`, `moduleOverview` or `modelSignal`; required for `show`.
+
+- Read-only: Guidelines are files installed with the CLI; the command reads them and never writes.
+
+- Same text as agents: MCP `get_guideline` and `akan guideline show` read the same bundled files.
+
+- Unknown name: `show` with a name that does not exist fails with an error listing every valid name.
+
+- Version: The text is the installed CLI's own, so it changes when you upgrade the CLI.
+
+**guideline**
+
+```bash
+akan guideline list
+akan guideline show framework
+akan guideline show modelSignal
+akan guideline show ssrRule
+```
+
+### Guideline List
 
 These are the names `akan guideline list` prints, grouped by what they cover. The list follows the installed CLI, so trust its output over this page.
 
 Whole Workspace
+
+Guideline
 
 - framework: The shortest overview: what apps, libs and pkgs own, and the layer order of a module.
 
@@ -150,17 +159,6 @@ One guideline per file role, for database modules and scalars.
 - scalarConstant: A small embedded value object that reads clearly without its parent model. — <scalar>.constant.ts
 
 - scalarDictionary: Labels and descriptions for a scalar's fields and enum values. — <scalar>.dictionary.ts
-
-## Code Examples
-
-### guideline
-
-```bash
-akan guideline list
-akan guideline show framework
-akan guideline show modelSignal
-akan guideline show ssrRule
-```
 
 ## Agent Notes
 

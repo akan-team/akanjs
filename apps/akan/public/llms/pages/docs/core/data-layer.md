@@ -19,7 +19,7 @@
 
 ## Content
 
-Data Layer
+### Data Layer
 
 The data layer is the path from business data definition to server logic and screen usage. If you are building products, orders, users, reservations, or invoices, this is where the business shape becomes real application behavior.
 
@@ -29,11 +29,37 @@ One module, from the database to the screen
 
 One lib/product folder holds the whole path: document stores the data, service runs the business rules, signal opens them to pages, and past the API the store holds client state for the UI. The constant file runs underneath every step, because each of them reuses its shape.
 
-Model Shape
+### Model Shape
 
 The constant file is the design sheet of a business object. It answers questions such as: What fields does a product have? Which values are allowed? Which fields should be shown in a lightweight list?
 
 In the product example, the model keeps catalog information such as name, description, image URL, price, stock, and sale status. This is the shared source that the server and client can both understand.
+
+**apps/shop/lib/product/product.constant.ts**
+
+```ts
+import { Int } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class ProductInput extends via((field) => ({
+  name: field(String),
+  imageUrl: field(String),
+})) {}
+
+export class ProductObject extends via(ProductInput, (field) => ({
+  stock: field(Int, { default: 0, min: 0 }),
+})) {}
+
+export class LightProduct extends via(
+  ProductObject,
+  ["name", "stock"] as const,
+  (resolve) => ({}),
+) {}
+
+export class Product extends via(ProductObject, LightProduct, (resolve) => ({})) {}
+
+export class ProductInsight extends via(Product, (field) => ({})) {}
+```
 
 Fields that can be submitted when creating or updating data.
 
@@ -53,19 +79,68 @@ Where each class shows up
 
 A create or edit form sends Input, a list of cards shows Light, a detail view shows the full Model, and the totals above a list read Insight.
 
-Document And Service
+### Document And Service
 
 The document file turns the model shape into stored data. It defines the database-facing model and the filter shape used when the application searches or sorts records.
 
+**apps/shop/lib/product/product.document.ts**
+
+```ts
+import { by, from, into } from "akanjs/document";
+
+import * as cnst from "../cnst";
+
+export class ProductFilter extends from(cnst.Product, (filter) => ({
+  query: {},
+  sort: {},
+})) {}
+
+export class Product extends by(cnst.Product) {
+  addStock(count: number) {
+    this.stock += count;
+    return this;
+  }
+}
+export class ProductModel extends into(Product, ProductFilter, cnst.product, () => ({})) {}
+```
+
 The service file is where business behavior lives. In this simple example, the document knows how to increase its own stock, and the service decides which product should be loaded and saved.
+
+**apps/shop/lib/product/product.service.ts**
+
+```ts
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+
+export class ProductService extends serve(db.product, ({ use, service }) => ({})) {
+  async addStock(productId: string, count: number) {
+    const product = await this.getProduct(productId);
+    return await product.addStock(count).save();
+  }
+}
+```
 
 Service decides, document changes itself
 
 The service loads a document from the database, the document validates and changes itself and returns itself, and the service saves it back.
 
-What A Filter Generates
+### What A Filter Generates
 
 A query you declare in the document file is not one method. Akan generates fifteen from it, named after the filter key: declare byOwner and you have listByOwner, countByOwner, updateOneByOwner, and twelve more, on both the model and the service.
+
+**apps/shop/lib/product/product.document.ts**
+
+```ts
+export class ProductFilter extends from(cnst.Product, (filter) => ({
+  query: {
+    byOwner: filter()
+      .arg("ownerId", ID)
+      .query((ownerId) => ({ owner: ownerId })),
+  },
+  sort: {},
+})) {}
+```
 
 One filter, fifteen methods
 
@@ -109,180 +184,14 @@ Reach for the five writes only on a model whose removal carries no side effect. 
 
 Every model already carries an any filter, so listAny and countAny exist before you declare anything.
 
-Signal To UI
+### Signal To UI
 
 Signal is the layer that makes server behavior available to pages. A slice is useful when the page needs a list or dashboard view. An endpoint is useful when the page needs to run a specific action, such as adding product stock.
 
-Every custom endpoint names its own guards array, and the slice names one per verb. The guards are also the MCP exposure decision: an endpoint that declares none is refused from the agent catalogue, so a missing guards array costs visibility as well as authorization.
-
-Use it for data views such as public list, admin list, dashboard, or search result.
-
-Use it for actions such as cancel order, approve request, send message, or complete payment.
-
-Use it for server-side jobs such as schedules, intervals, queues, or maintenance work.
-
-Two doors out, one job inside
-
-A slice and an endpoint are the two doors a page can reach, each behind its guards; an internal signal runs a job inside the server and has no door at all.
-
-Fetch And Store Instances
-
-After signal is declared, Akan exposes app-specific client helpers from @apps/<app>/client. The two names you will see most often are fetch and st.
-
-Use fetch when you need to call server data or pass slice metadata into Akan UI components. Use st when a client component needs to read current state or run a store action.
-
-Generated request instance. It calls endpoints, initializes slices, loads views, and exposes fetch.slice.* metadata.
-
-Generated client store instance. It provides st.use.* hooks for reading state and st.do.* actions for changing state.
-
-Who calls fetch, who holds st
-
-A server component calls fetch directly. A client component reads the store with st.use and changes it with st.do, and the store's action is what calls fetch.
-
-Endpoint arguments are positional and in declaration order, and the call resolves to whatever the endpoint returns. addStock returns cnst.Product, so the awaited value is the product itself, not a wrapper object.
-
-This pattern is useful when a page, action, or server-side helper needs to run a business operation. The generated fetch instance calls the server endpoint and returns the typed result.
-
-fetch.slice.product is not the product data itself. It is slice metadata that tells Akan UI components which model slice should be viewed, edited, refreshed, or removed.
-
-In client components, st.use.* reads the current store value and st.do.* runs the generated action. This keeps form state and business actions consistent across screens.
-
-st is for client components. If a component uses st.use.* or st.do.*, mark it with "use client". Server pages should usually load initial data with fetch instead.
-
-Streaming Page Data
-
-fetch.init<Model><Suffix>, fetch.view<Model>, and fetch.edit<Model> are the three helpers a route uses to load a screen. Each returns a handle that is awaitable and destructurable at the same time: awaiting it gives the payload object, while reading a field off it gives that field's own promise.
-
-An awaited call holds the whole route until the query lands, so nothing below it is sent. A promise handed to a Zone or to Load.Stream is awaited inside that component instead, behind its own Suspense boundary: the rest of the page is already on the wire, and each section fills in as its data arrives.
-
-Where the page waits
-
-Browser
-
-Route render
-
-Server queries
-
-shell HTML, one boundary per section
-
-productInitInShop fills the product zone
-
-orderInitInShop fills the order zone
-
-productListInShop fills the Load.Stream
-
-Plain list and insight data. This is the one field that may cross into a client Zone as a prop.
-
-Hydrated model instances, which React Flight refuses as client props. Consume them in a server component or a Load.Stream.
-
-The single-model payloads for Load.View and Load.Edit. The sibling x<Model> field is the hydrated model, so it is server-only for the same reason.
-
-Await what the page needs immediately and stream the rest. The shell is what SEO snapshots, prerendering, and pre-hydration E2E read, so a value the first screen depends on — an auth gate, a title, an id used to build a link — belongs in an awaited call.
-
-Common Decisions
-
-When you are not sure where to put code, start with the business question. The data layer is easier to design when each file answers one kind of question.
-
-Question
-
-- What fields does it have? — model.constant.ts
-
-- Which fields are text searchable? — model.constant.ts
-
-- How is it stored, filtered, or searched? — model.document.ts
-
-- What business rule should run? — model.service.ts
-
-- What should a page call, and who may call it? — model.signal.ts
-
-- What state is shared on the client? — model.store.ts
-
-- What should users see? — Model.View.tsx · Model.Zone.tsx
-
-Keep page files focused on user experience. If the rule would still matter when another page, mobile app, or admin screen uses the same feature, it usually belongs in the data layer.
-
-## Code Examples
-
-### apps/shop/lib/product/product.constant.ts
+**apps/shop/lib/product/product.signal.ts**
 
 ```ts
-import { Int } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class ProductInput extends via((field) => ({
-  name: field(String),
-  imageUrl: field(String),
-})) {}
-
-export class ProductObject extends via(ProductInput, (field) => ({
-  stock: field(Int, { default: 0, min: 0 }),
-})) {}
-
-export class LightProduct extends via(
-  ProductObject,
-  ["name", "stock"] as const,
-  (resolve) => ({}),
-) {}
-
-export class Product extends via(ProductObject, LightProduct, (resolve) => ({})) {}
-
-export class ProductInsight extends via(Product, (field) => ({})) {}
-```
-
-### apps/shop/lib/product/product.document.ts
-
-```ts
-import { by, from, into } from "akanjs/document"; // [!code collapse:9]
-
-import * as cnst from "../cnst";
-
-export class ProductFilter extends from(cnst.Product, (filter) => ({
-  query: {},
-  sort: {},
-})) {}
-
-export class Product extends by(cnst.Product) {
-  addStock(count: number) {
-    this.stock += count;
-    return this;
-  }
-}
-// [!code collapse:2]
-export class ProductModel extends into(Product, ProductFilter, cnst.product, () => ({})) {}
-```
-
-### apps/shop/lib/product/product.service.ts
-
-```ts
-import { serve } from "akanjs/service"; // [!code collapse:4]
-
-import * as db from "../db";
-
-export class ProductService extends serve(db.product, ({ use, service }) => ({})) {
-  async addStock(productId: string, count: number) {
-    const product = await this.getProduct(productId);
-    return await product.addStock(count).save();
-  }
-}
-```
-
-### apps/shop/lib/product/product.document.ts
-
-```ts
-export class ProductFilter extends from(cnst.Product, (filter) => ({
-  query: {
-    byOwner: filter()
-      .arg("ownerId", ID)
-      .query((ownerId) => ({ owner: ownerId })),
-  },
-  sort: {},
-})) {}
-```
-
-### apps/shop/lib/product/product.signal.ts
-
-```ts
-import { Admin } from "@libs/shared/srvkit"; // [!code collapse:19]
+import { Admin } from "@libs/shared/srvkit";
 import { ID, Int } from "akanjs/base";
 import { endpoint, internal, Public, slice } from "akanjs/signal";
 
@@ -311,7 +220,33 @@ export class ProductEndpoint extends endpoint(srv.product, ({ query, mutation })
 })) {}
 ```
 
-### Server action: call addStock with fetch
+Every custom endpoint names its own guards array, and the slice names one per verb. The guards are also the MCP exposure decision: an endpoint that declares none is refused from the agent catalogue, so a missing guards array costs visibility as well as authorization.
+
+Use it for data views such as public list, admin list, dashboard, or search result.
+
+Use it for actions such as cancel order, approve request, send message, or complete payment.
+
+Use it for server-side jobs such as schedules, intervals, queues, or maintenance work.
+
+Two doors out, one job inside
+
+A slice and an endpoint are the two doors a page can reach, each behind its guards; an internal signal runs a job inside the server and has no door at all.
+
+### Fetch And Store Instances
+
+After signal is declared, Akan exposes app-specific client helpers from @apps/<app>/client. The two names you will see most often are fetch and st.
+
+Use fetch when you need to call server data or pass slice metadata into Akan UI components. Use st when a client component needs to read current state or run a store action.
+
+Generated request instance. It calls endpoints, initializes slices, loads views, and exposes fetch.slice.* metadata.
+
+Generated client store instance. It provides st.use.* hooks for reading state and st.do.* actions for changing state.
+
+Who calls fetch, who holds st
+
+A server component calls fetch directly. A client component reads the store with st.use and changes it with st.do, and the store's action is what calls fetch.
+
+**Server action: call addStock with fetch**
 
 ```ts
 import { fetch } from "@apps/shop/client";
@@ -321,7 +256,11 @@ export const addProductStock = async (productId: string, count: number) => {
 };
 ```
 
-### Client zone: pass fetch.slice metadata to UI components
+Endpoint arguments are positional and in declaration order, and the call resolves to whatever the endpoint returns. addStock returns cnst.Product, so the awaited value is the product itself, not a wrapper object.
+
+This pattern is useful when a page, action, or server-side helper needs to run a business operation. The generated fetch instance calls the server endpoint and returns the typed result.
+
+**Client zone: pass fetch.slice metadata to UI components**
 
 ```ts
 "use client";
@@ -350,7 +289,9 @@ export const Card = ({ init }: CardProps) => {
 };
 ```
 
-### Client form: read and change state with st
+fetch.slice.product is not the product data itself. It is slice metadata that tells Akan UI components which model slice should be viewed, edited, refreshed, or removed.
+
+**Client form: read and change state with st**
 
 ```ts
 "use client";
@@ -378,7 +319,33 @@ export const General = () => {
 };
 ```
 
-### Server page: hand each promise to the section that renders it
+In client components, st.use.* reads the current store value and st.do.* runs the generated action. This keeps form state and business actions consistent across screens.
+
+st is for client components. If a component uses st.use.* or st.do.*, mark it with "use client". Server pages should usually load initial data with fetch instead.
+
+### Streaming Page Data
+
+fetch.init<Model><Suffix>, fetch.view<Model>, and fetch.edit<Model> are the three helpers a route uses to load a screen. Each returns a handle that is awaitable and destructurable at the same time: awaiting it gives the payload object, while reading a field off it gives that field's own promise.
+
+An awaited call holds the whole route until the query lands, so nothing below it is sent. A promise handed to a Zone or to Load.Stream is awaited inside that component instead, behind its own Suspense boundary: the rest of the page is already on the wire, and each section fills in as its data arrives.
+
+Where the page waits
+
+Browser
+
+Route render
+
+Server queries
+
+shell HTML, one boundary per section
+
+productInitInShop fills the product zone
+
+orderInitInShop fills the order zone
+
+productListInShop fills the Load.Stream
+
+**Server page: hand each promise to the section that renders it**
 
 ```ts
 import { fetch, Order, Product, usePage } from "@apps/shop/client";
@@ -405,6 +372,36 @@ export default page()
     );
   });
 ```
+
+Plain list and insight data. This is the one field that may cross into a client Zone as a prop.
+
+Hydrated model instances, which React Flight refuses as client props. Consume them in a server component or a Load.Stream.
+
+The single-model payloads for Load.View and Load.Edit. The sibling x<Model> field is the hydrated model, so it is server-only for the same reason.
+
+Await what the page needs immediately and stream the rest. The shell is what SEO snapshots, prerendering, and pre-hydration E2E read, so a value the first screen depends on — an auth gate, a title, an id used to build a link — belongs in an awaited call.
+
+### Common Decisions
+
+When you are not sure where to put code, start with the business question. The data layer is easier to design when each file answers one kind of question.
+
+Question
+
+- What fields does it have? — model.constant.ts
+
+- Which fields are text searchable? — model.constant.ts
+
+- How is it stored, filtered, or searched? — model.document.ts
+
+- What business rule should run? — model.service.ts
+
+- What should a page call, and who may call it? — model.signal.ts
+
+- What state is shared on the client? — model.store.ts
+
+- What should users see? — Model.View.tsx · Model.Zone.tsx
+
+Keep page files focused on user experience. If the rule would still matter when another page, mobile app, or admin screen uses the same feature, it usually belongs in the data layer.
 
 ## Agent Notes
 

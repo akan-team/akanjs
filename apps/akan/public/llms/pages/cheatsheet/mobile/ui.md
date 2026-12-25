@@ -18,9 +18,7 @@
 
 ## Content
 
-UI & Keyboard
-
-Page Transitions
+### Page Transitions
 
 Your app runs inside a native shell, yet every screen change lands like a web page swap. The user cannot tell whether they went deeper or sideways, and the back button is the only way out.
 
@@ -41,6 +39,22 @@ Term
 Set the transition
 
 A detail page that slides in over its list:
+
+**apps/myapp/page/article/[articleId].tsx**
+
+```ts
+import { Article, fetch } from "@apps/myapp/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+
+export default page()
+  .param("articleId", ID)
+  .config({ transition: "stack" })
+  .render(({ articleId }) => {
+    const { articleView } = fetch.viewArticle(articleId);
+    return <Article.Zone.View view={articleView} />;
+  });
+```
 
 **Five values.** `stack`, `bottomUp`, `fade`, `scaleOut` and `none`.
 
@@ -88,7 +102,7 @@ Only when written
 
 The iOS and Android columns are routes at depth 2 or more. The last column covers the web at any depth and every platform at depth 1 or less.
 
-The Back Gesture
+### The Back Gesture
 
 Leave `gesture` to the platform default unless the page has a reason not to. iOS turns it on below the root; Android and the web leave it off, as their users expect.
 
@@ -124,7 +138,7 @@ The two drags
 
 **`gesture: true` does nothing on a `fade`, `scaleOut` or `none` page.** Those transitions attach no drag handler at all.
 
-The Frame Config
+### The Frame Config
 
 One `.config()` object sets the whole page frame: animation, gesture, reserved space and caching. Write it on a layout and every route under it inherits it.
 
@@ -192,7 +206,7 @@ Variable
 
 Tailwind reads them directly: `h-(--akan-bottom-inset)` sizes a bar to the space the page reserved, and under `overlay` a scroller with `pb-(--akan-overlay-bottom)` scrolls its last row clear of the bar. The overlaid side's safe area is transparent unless the page colors it.
 
-The Keyboard Inset
+### The Keyboard Inset
 
 A chat input, a comment box, a support composer: anything pinned to the bottom must move with the software keyboard. Every platform reports the keyboard differently.
 
@@ -203,6 +217,34 @@ A chat input, a comment box, a support composer: anything pinned to the bottom m
 **Keep the messages in place** with `contentAnchor="bottom"`, covered in the next section.
 
 A chat page with all three steps:
+
+**apps/myapp/page/chat/_index.tsx**
+
+```ts
+import { ChatMessage } from "@apps/myapp/client";
+import { page } from "akanjs/client";
+import { Layout } from "akanjs/ui";
+
+export default page()
+  .config({
+    topInset: true,
+    bottomInset: 72,
+    safeArea: true,
+    transition: "stack",
+  })
+  .render(() => (
+    <div>
+      <div>{/* scrollable content */}</div>
+      <Layout.BottomInset
+        className="h-(--akan-bottom-inset)"
+        keyboardSticky
+        contentAnchor="bottom"
+      >
+        <ChatMessage.Zone.Composer />
+      </Layout.BottomInset>
+    </div>
+  ));
+```
 
 **The declared height wins.** With `bottomInset` in `.config()`, `BottomInset` uses that height; without it, it measures its own content.
 
@@ -234,7 +276,7 @@ Field
 
 - visible: A height is present and `frozen` is not set; branch on this, not on the height alone.
 
-Riding The Keys Yourself
+### Riding The Keys Yourself
 
 A full-screen panel of your own, such as a chat drawn over the page, sits outside `Layout.BottomInset`. In a native app, Akan's keyboard ride (`KeyboardRide`, which the app shell runs for you) moves whatever you mark, in step with the keys. There is nothing to import or switch on: the markers are plain attributes.
 
@@ -249,6 +291,29 @@ Marker
 - --akan-keyboard-cover: On `<html>`: the px the keys cover. Without an overlay field the page box ends there, so size a fixed panel by it.
 
 - nativeKeyboardEasing(): From `akanjs/client`: the keys' curve as a CSS `cubic-bezier(…)`, per platform, for a transition that must keep pace.
+
+**apps/myapp/ui/ChatPanel.tsx**
+
+```ts
+import type { ReactNode } from "react";
+
+interface ChatPanelProps {
+  messages: ReactNode;
+  composer: ReactNode;
+}
+export const ChatPanel = ({ messages, composer }: ChatPanelProps) => {
+  return (
+    <div className="fixed inset-x-0 top-0 flex h-[calc(100dvh-var(--akan-keyboard-cover,0px))] flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div data-akan-keyboard-ride="inset">{messages}</div>
+      </div>
+      <div className="shrink-0" data-akan-keyboard-overlay="" data-akan-keyboard-ride="">
+        {composer}
+      </div>
+    </div>
+  );
+};
+```
 
 - CSS can read the state. — While the keys are up `<html>` carries `data-akan-keyboard`, and `--akan-keyboard-duration` and `--akan-keyboard-easing` hold the ride's timing.
 
@@ -266,110 +331,11 @@ Setting
 
 - native.ios.hideFormAccessoryBar: In `akan.config.ts`: leaves out the bar WebKit shows above the keyboard for a focused field.
 
-Opening The Keys From A Tap
+### Opening The Keys From A Tap
 
 iOS opens the keys only for a focus made while the tap is handled, in Safari and in the app alike. A tap that sets store state for an effect to focus the field later can leave them down. Call `st.focus(name)` in the handler, or `focusField(name)` from `akanjs/client` in a store action, before its first `await`.
 
-- Two names reach a field. — `data-akan-focus` on your own field, or a model field's setter name (`setTitleOnPost`), which `Field.*` already carries. A hidden, inert or disabled match is passed over.
-
-- A field drawn by the tap still gets the keys. — When none is on screen yet, a hidden stand-in takes the focus during the tap and hands it over once the field appears, within `within` ms (1000). It returns `true` only when the field took the focus at once.
-
-- The caret goes to the end. — Pass `caret: "start"`, `"all"` or `"keep"` to change it, and `preventScroll: true` to keep the page still.
-
-Anchoring The Content
-
-Moving the composer is half the job; the messages above it must stay where they were. That is `contentAnchor="bottom"`: it keeps the scroll position's distance from the bottom while the viewport resizes, the way a messenger does.
-
-- Android — /android_keyboard_sticky.mp4 — The WebView frame stays still while Akan applies the keyboard offset, so the composer rides the keyboard instead of jumping above it.
-
-- iOS — /ios_keyboard_sticky.mp4 — The `BottomInset` follows the native keyboard animation, and the messages keep their distance from the composer.
-
-The composer inside the `BottomInset` is an ordinary Zone with a store-driven field:
-
-**`keyboardSticky`** moves the `BottomInset` into the keyboard accessory layer so it follows the keyboard.
-
-**`contentAnchor="bottom"`** keeps the bottom distance while the viewport resizes. `bottom` is the only value, and it works only together with `keyboardSticky`.
-
-**The page stays a server component.** To start the chat scrolled to the bottom, add a tiny client helper inside the page or Zone that targets the Akan page content container.
-
-A helper that scrolls the page it sits in to the bottom once:
-
-**Search upward, not across the document.** During a transition several pages stay mounted, each with `.akan-page-content`, so `document.querySelector` can pick the wrong one; `closest()` finds this page's.
-
-**Drop it anywhere in the page.** `<ScrollToBottomOnMount />` renders a hidden marker and nothing else.
-
-**`contentAnchor` is a `BottomInset` option, not a `.config()` option.** Ordinary forms keep the default keyboard behaviour; only messenger-style screens opt in, locally.
-
-## Code Examples
-
-### apps/myapp/page/article/[articleId].tsx
-
-```ts
-import { Article, fetch } from "@apps/myapp/client";
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-
-export default page()
-  .param("articleId", ID)
-  .config({ transition: "stack" })
-  .render(({ articleId }) => {
-    const { articleView } = fetch.viewArticle(articleId);
-    return <Article.Zone.View view={articleView} />;
-  });
-```
-
-### apps/myapp/page/chat/_index.tsx
-
-```ts
-import { ChatMessage } from "@apps/myapp/client";
-import { page } from "akanjs/client";
-import { Layout } from "akanjs/ui";
-
-export default page()
-  .config({
-    topInset: true,
-    bottomInset: 72,
-    safeArea: true,
-    transition: "stack",
-  })
-  .render(() => (
-    <div>
-      <div>{/* scrollable content */}</div>
-      <Layout.BottomInset
-        className="h-(--akan-bottom-inset)"
-        keyboardSticky
-        contentAnchor="bottom"
-      >
-        <ChatMessage.Zone.Composer />
-      </Layout.BottomInset>
-    </div>
-  ));
-```
-
-### apps/myapp/ui/ChatPanel.tsx
-
-```ts
-import type { ReactNode } from "react";
-
-interface ChatPanelProps {
-  messages: ReactNode;
-  composer: ReactNode;
-}
-export const ChatPanel = ({ messages, composer }: ChatPanelProps) => {
-  return (
-    <div className="fixed inset-x-0 top-0 flex h-[calc(100dvh-var(--akan-keyboard-cover,0px))] flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div data-akan-keyboard-ride="inset">{messages}</div> // [!code highlight]
-      </div>
-      <div className="shrink-0" data-akan-keyboard-overlay="" data-akan-keyboard-ride=""> // [!code highlight]
-        {composer}
-      </div>
-    </div>
-  );
-};
-```
-
-### apps/myapp/lib/channel/channel.store.ts
+**apps/myapp/lib/channel/channel.store.ts**
 
 ```ts
 import { focusField } from "akanjs/client";
@@ -380,13 +346,29 @@ export class ChannelStore extends store("channel" as const, () => ({
   replyModeOf: {} as { [composerKey: string]: "other" | null },
 })) {
   answerOther(composerKey: string) {
-    focusField(`composer:${composerKey}`); // [!code highlight]
+    focusField(`composer:${composerKey}`);
     this.set({ replyModeOf: { ...this.get().replyModeOf, [composerKey]: "other" } });
   }
 }
 ```
 
-### apps/myapp/lib/chatMessage/ChatMessage.Zone.tsx
+- Two names reach a field. — `data-akan-focus` on your own field, or a model field's setter name (`setTitleOnPost`), which `Field.*` already carries. A hidden, inert or disabled match is passed over.
+
+- A field drawn by the tap still gets the keys. — When none is on screen yet, a hidden stand-in takes the focus during the tap and hands it over once the field appears, within `within` ms (1000). It returns `true` only when the field took the focus at once.
+
+- The caret goes to the end. — Pass `caret: "start"`, `"all"` or `"keep"` to change it, and `preventScroll: true` to keep the page still.
+
+### Anchoring The Content
+
+Moving the composer is half the job; the messages above it must stay where they were. That is `contentAnchor="bottom"`: it keeps the scroll position's distance from the bottom while the viewport resizes, the way a messenger does.
+
+- Android — /android_keyboard_sticky.mp4 — The WebView frame stays still while Akan applies the keyboard offset, so the composer rides the keyboard instead of jumping above it.
+
+- iOS — /ios_keyboard_sticky.mp4 — The `BottomInset` follows the native keyboard animation, and the messages keep their distance from the composer.
+
+The composer inside the `BottomInset` is an ordinary Zone with a store-driven field:
+
+**apps/myapp/lib/chatMessage/ChatMessage.Zone.tsx**
 
 ```ts
 "use client";
@@ -410,7 +392,15 @@ export const Composer = ({ className }: ComposerProps) => {
 };
 ```
 
-### apps/myapp/ui/Chat/ScrollToBottomOnMount.tsx
+**`keyboardSticky`** moves the `BottomInset` into the keyboard accessory layer so it follows the keyboard.
+
+**`contentAnchor="bottom"`** keeps the bottom distance while the viewport resizes. `bottom` is the only value, and it works only together with `keyboardSticky`.
+
+**The page stays a server component.** To start the chat scrolled to the bottom, add a tiny client helper inside the page or Zone that targets the Akan page content container.
+
+A helper that scrolls the page it sits in to the bottom once:
+
+**apps/myapp/ui/Chat/ScrollToBottomOnMount.tsx**
 
 ```ts
 "use client";
@@ -425,6 +415,12 @@ export const ScrollToBottomOnMount = () => {
   return <span ref={markerRef} hidden />;
 };
 ```
+
+**Search upward, not across the document.** During a transition several pages stay mounted, each with `.akan-page-content`, so `document.querySelector` can pick the wrong one; `closest()` finds this page's.
+
+**Drop it anywhere in the page.** `<ScrollToBottomOnMount />` renders a hidden marker and nothing else.
+
+**`contentAnchor` is a `BottomInset` option, not a `.config()` option.** Ordinary forms keep the default keyboard behaviour; only messenger-style screens opt in, locally.
 
 ## Agent Notes
 

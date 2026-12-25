@@ -18,9 +18,7 @@
 
 ## Content
 
-Endpoint
-
-Endpoint Actions
+### Endpoint Actions
 
 Every model already comes with create, update and remove. When a screen needs one clear business action on top — publish, approve, reject, archive, send a notification — you write an endpoint for it.
 
@@ -50,7 +48,7 @@ Term
 
 - Util: A small client component in `<Model>.Util.tsx` for one domain action.
 
-The Flow
+### The Flow
 
 Here is a post's Publish button, followed from the click to the database. Each layer does one job and hands the rest down:
 
@@ -72,9 +70,37 @@ What it does
 
 **The model name comes back at the edges.** The document and service say `publish()`; the signal, store and dictionary say `publishPost`.
 
-Declare Endpoint
+### Declare Endpoint
 
 Keep the endpoint thin: take the arguments, name the guards, and call the service. The endpoint goes in the Endpoint class of the model's signal file:
+
+**apps/myapp/lib/post/post.signal.ts**
+
+```ts
+import { Admin, Every, Self } from "@libs/shared/srvkit";
+import { ID } from "akanjs/base";
+import { endpoint, internal, Public, slice } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import * as srv from "../srv";
+
+export class PostInternal extends internal(srv.post, () => ({})) {}
+
+export class PostSlice extends slice(
+  srv.post,
+  { guards: { root: Admin, get: Public, cru: Admin } },
+  () => ({}),
+) {}
+
+export class PostEndpoint extends endpoint(srv.post, ({ mutation }) => ({
+  publishPost: mutation(cnst.Post, { guards: [Every] })
+    .param("postId", ID)
+    .with(Self)
+    .exec(async function (postId, self) {
+      return await this.postService.publish(postId, self.id);
+    }),
+})) {}
+```
 
 **`mutation` changes data, `query` only reads.** Both come from the `endpoint()` callback, and the first argument is the return type.
 
@@ -114,7 +140,7 @@ The second argument of `mutation()` or `query()` is the options object:
 
 **Every custom endpoint names its own guards.** The slice's guard map covers only the generated CRUD, never `publishPost`. An endpoint without `guards` answers 403 over HTTP and is left out of the MCP catalogue; a mutation guarded only by `Public` is left out too.
 
-Put Rules In Service And Document
+### Put Rules In Service And Document
 
 Business rules never go in the button or the endpoint. Where each check goes depends on what it looks at:
 
@@ -146,103 +172,7 @@ Not here
 
 A post can be published only when it has a title and content. That check lives on the record itself:
 
-**Validate, change, return.** Check first, change `this`, and end with `return this`.
-
-**It never saves.** The caller saves once, so chain methods can be combined.
-
-2. Service: load, check, save
-
-The service loads the post, checks it belongs to the caller, then runs the chain and saves:
-
-**`getPost` comes with `serve(db.post)`.** Every model service gets a `get<Model>(id)` loader.
-
-**Two gates, not one.** `Every` only checks that someone is signed in; the service checks the post is theirs.
-
-**Keep the tail explicit.** Write `return await …save()` as it is.
-
-3. Dictionary: register the keys
-
-A key like `post.error.notReady` exists only once the module dictionary registers it as an `[en, ko]` pair:
-
-**`.error()` keys** are thrown as `new Err("post.error.notReady")`.
-
-**`.endpoint()` labels** are read with `l("post.signal.publishPost")`. `.arg()` names every argument.
-
-**`.translate()` keys** feed toasts such as `msg.success("post.publishSuccess")`.
-
-**Refuse with `new Err("<module>.error.<key>")`, never `throw new Error`.** A raw `Error` carries no key the dictionary could translate for the reader, and lint rejects it.
-
-Call It From Store
-
-Client components do not call `fetch` themselves; a store action does. A custom endpoint gets no generated action, so write one:
-
-**About three lines.** `await fetch.x()`, a generated setter such as `this.setPost()`, then the toast.
-
-**More fits here too.** After the endpoint succeeds, the action can also close a modal or refresh data.
-
-**An action returns nothing.** Write the result into state with a setter or `this.set({ … })`; a returned value never reaches the caller.
-
-Make One Util
-
-Put the button in `Post.Util.tsx`. Every card, detail page and admin page can then reuse the same action:
-
-**Always a client component.** `"use client"` sits on line 1 because the button has an `onClick` and uses the store.
-
-**Named for the verb.** Export `Publish`, not `PublishPostButton`; a page renders `<Post.Util.Publish postId={post.id} />`.
-
-**Take an id, not a model.** A Util prop typed as `cnst.Post` fails lint; pass `postId: string`.
-
-Tips
-
-**Start endpoint names with a verb:** `publishPost`, `approveTicket`, `archiveProject`.
-
-**Keep rules out of the button.** They belong in the service or the document.
-
-**Seen the same action twice?** Make it a Util component before you copy the button.
-
-**Never reuse a generated CRUD name.** `post`, `lightPost`, `createPost`, `updatePost`, `removePost`, `viewPost`, `editPost` and `mergePost` already exist. Declaring one again in the Endpoint class fails lint.
-
-Read next
-
-- CRUD — The create, update and remove actions every model already has.
-
-- Every endpoint option — cache, method, path, prefix and the rest of the options object.
-
-- MCP server — How guarded endpoints become tools an AI agent can call.
-
-- Agent chat — Let the in-page agent press the same button with st.tool.
-
-## Code Examples
-
-### apps/myapp/lib/post/post.signal.ts
-
-```ts
-import { Admin, Every, Self } from "@libs/shared/srvkit";
-import { ID } from "akanjs/base";
-import { endpoint, internal, Public, slice } from "akanjs/signal";
-
-import * as cnst from "../cnst";
-import * as srv from "../srv";
-
-export class PostInternal extends internal(srv.post, () => ({})) {}
-
-export class PostSlice extends slice(
-  srv.post,
-  { guards: { root: Admin, get: Public, cru: Admin } },
-  () => ({}),
-) {}
-
-export class PostEndpoint extends endpoint(srv.post, ({ mutation }) => ({
-  publishPost: mutation(cnst.Post, { guards: [Every] })
-    .param("postId", ID)
-    .with(Self)
-    .exec(async function (postId, self) {
-      return await this.postService.publish(postId, self.id);
-    }),
-})) {}
-```
-
-### apps/myapp/lib/post/post.document.ts
+**apps/myapp/lib/post/post.document.ts**
 
 ```ts
 import { by } from "akanjs/document";
@@ -260,7 +190,15 @@ export class Post extends by(cnst.Post) {
 }
 ```
 
-### apps/myapp/lib/post/post.service.ts
+**Validate, change, return.** Check first, change `this`, and end with `return this`.
+
+**It never saves.** The caller saves once, so chain methods can be combined.
+
+2. Service: load, check, save
+
+The service loads the post, checks it belongs to the caller, then runs the chain and saves:
+
+**apps/myapp/lib/post/post.service.ts**
 
 ```ts
 import { serve } from "akanjs/service";
@@ -277,7 +215,17 @@ export class PostService extends serve(db.post, () => ({})) {
 }
 ```
 
-### apps/myapp/lib/post/post.dictionary.ts
+**`getPost` comes with `serve(db.post)`.** Every model service gets a `get<Model>(id)` loader.
+
+**Two gates, not one.** `Every` only checks that someone is signed in; the service checks the post is theirs.
+
+**Keep the tail explicit.** Write `return await …save()` as it is.
+
+3. Dictionary: register the keys
+
+A key like `post.error.notReady` exists only once the module dictionary registers it as an `[en, ko]` pair:
+
+**apps/myapp/lib/post/post.dictionary.ts**
 
 ```ts
 import { modelDictionary } from "akanjs/dictionary";
@@ -293,7 +241,7 @@ export const dictionary = modelDictionary(["en", "ko"])
       "회원이 작성하는 게시글",
     ]),
   )
-  .model<Post>((t) => ({ // [!code collapse:14]
+  .model<Post>((t) => ({
     title: t(["Title", "제목"]).desc(["Title of the post", "게시글 제목"]),
     content: t(["Content", "내용"]).desc(["Body of the post", "게시글 본문"]),
     status: t(["Status", "상태"]).desc(["Publish state", "발행 상태"]),
@@ -335,7 +283,19 @@ export const dictionary = modelDictionary(["en", "ko"])
   });
 ```
 
-### apps/myapp/lib/post/post.store.ts
+**`.error()` keys** are thrown as `new Err("post.error.notReady")`.
+
+**`.endpoint()` labels** are read with `l("post.signal.publishPost")`. `.arg()` names every argument.
+
+**`.translate()` keys** feed toasts such as `msg.success("post.publishSuccess")`.
+
+**Refuse with `new Err("<module>.error.<key>")`, never `throw new Error`.** A raw `Error` carries no key the dictionary could translate for the reader, and lint rejects it.
+
+### Call It From Store
+
+Client components do not call `fetch` themselves; a store action does. A custom endpoint gets no generated action, so write one:
+
+**apps/myapp/lib/post/post.store.ts**
 
 ```ts
 import { store } from "akanjs/store";
@@ -350,7 +310,17 @@ export class PostStore extends store(sig.post, () => ({})) {
 }
 ```
 
-### apps/myapp/lib/post/Post.Util.tsx
+**About three lines.** `await fetch.x()`, a generated setter such as `this.setPost()`, then the toast.
+
+**More fits here too.** After the endpoint succeeds, the action can also close a modal or refresh data.
+
+**An action returns nothing.** Write the result into state with a setter or `this.set({ … })`; a returned value never reaches the caller.
+
+### Make One Util
+
+Put the button in `Post.Util.tsx`. Every card, detail page and admin page can then reuse the same action:
+
+**apps/myapp/lib/post/Post.Util.tsx**
 
 ```ts
 "use client";
@@ -374,6 +344,32 @@ export const Publish = ({ className, postId }: PublishProps) => {
   );
 };
 ```
+
+**Always a client component.** `"use client"` sits on line 1 because the button has an `onClick` and uses the store.
+
+**Named for the verb.** Export `Publish`, not `PublishPostButton`; a page renders `<Post.Util.Publish postId={post.id} />`.
+
+**Take an id, not a model.** A Util prop typed as `cnst.Post` fails lint; pass `postId: string`.
+
+### Tips
+
+**Start endpoint names with a verb:** `publishPost`, `approveTicket`, `archiveProject`.
+
+**Keep rules out of the button.** They belong in the service or the document.
+
+**Seen the same action twice?** Make it a Util component before you copy the button.
+
+**Never reuse a generated CRUD name.** `post`, `lightPost`, `createPost`, `updatePost`, `removePost`, `viewPost`, `editPost` and `mergePost` already exist. Declaring one again in the Endpoint class fails lint.
+
+Read next
+
+- CRUD — The create, update and remove actions every model already has.
+
+- Every endpoint option — cache, method, path, prefix and the rest of the options object.
+
+- MCP server — How guarded endpoints become tools an AI agent can call.
+
+- Agent chat — Let the in-page agent press the same button with st.tool.
 
 ## Agent Notes
 

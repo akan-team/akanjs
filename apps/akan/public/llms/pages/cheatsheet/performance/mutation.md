@@ -17,9 +17,7 @@
 
 ## Content
 
-Mutating
-
-Mutating Data
+### Mutating Data
 
 You need to bump a view counter, archive a batch of rows, or edit the one record a user opened. There are two ways to write, and the choice decides whether your hooks run.
 
@@ -85,7 +83,7 @@ A query write fires no hooks, and therefore no cascade.
 
 **Live lists miss it too.** A `.live()` slice is fed by the same hooks, so a query write never reaches it. The one exception is a row an upsert inserts.
 
-Two Write Styles
+### Two Write Styles
 
 Every query write takes a filter first, then the change. Write the change as a plain object or as a builder function:
 
@@ -101,6 +99,27 @@ Example
 
 In a model class, the two look like this:
 
+**apps/myapp/lib/post/post.document.ts**
+
+```ts
+export class PostModel extends into(Post, PostFilter, cnst.post, () => ({})) {
+  async publish(postId: string) {
+    const { modifiedCount } = await this.Post.updateOne(
+      { id: postId },
+      { status: "published", pinned: true },
+    );
+    return !!modifiedCount;
+  }
+  async markHot(postId: string) {
+    const { modifiedCount } = await this.Post.updateOne(
+      { id: postId },
+      ({ inc, addToSet }) => ({ viewNum: inc(1), tags: addToSet("hot") }),
+    );
+    return !!modifiedCount;
+  }
+}
+```
+
 **The builder's argument holds every operator,** the way `q` holds the conditions in a filter. Destructure only what you use; there is nothing to import.
 
 **Keys are field paths.** `"profile.city"` writes inside an object field, and a key that names no declared field throws.
@@ -109,9 +128,37 @@ In a model class, the two look like this:
 
 **The builder runs synchronously.** Compute awaited values, such as a password hash, before the call and reference them inside the builder.
 
-Counters And Sets
+### Counters And Sets
 
 Numeric and array operators run inside the database. Two requests that bump the same counter at once both count, and neither overwrites the other:
+
+**apps/myapp/lib/post/post.document.ts**
+
+```ts
+export class PostModel extends into(Post, PostFilter, cnst.post, () => ({})) {
+  async addViewToPublished() {
+    const { modifiedCount } = await this.Post.updateMany(
+      { status: "published" },
+      ({ inc }) => ({ viewNum: inc(1) }),
+    );
+    return modifiedCount;
+  }
+  async addTag(postId: string, tag: string) {
+    const { modifiedCount } = await this.Post.updateOne(
+      { id: postId },
+      ({ addToSet }) => ({ tags: addToSet(tag) }),
+    );
+    return !!modifiedCount;
+  }
+  async subTag(postId: string, tag: string) {
+    const { modifiedCount } = await this.Post.updateOne(
+      { id: postId },
+      ({ pull }) => ({ tags: pull(tag) }),
+    );
+    return !!modifiedCount;
+  }
+}
+```
 
 **Numbers: `inc`, `mul`, `min`, `max`.** A missing field counts as 0 for `inc` and `mul`; `min` and `max` just write the value. `inc()` alone adds 1.
 
@@ -121,9 +168,27 @@ Numeric and array operators run inside the database. Two requests that bump the 
 
 **Keep sets to plain values.** `addToSet` and `pull` compare elements by value: reliable for ids, strings and numbers, not for objects.
 
-Upsert
+### Upsert
 
 An upsert changes the match, or inserts a new row when nothing matches. Pass `{ upsert: true }` as the third argument:
+
+**apps/myapp/lib/stat/stat.document.ts**
+
+```ts
+export class StatModel extends into(Stat, StatFilter, cnst.stat, () => ({})) {
+  async addDailyVisit() {
+    const { modifiedCount } = await this.Stat.updateOne(
+      { key: "daily-visits" },
+      ({ inc, setOnInsert }) => ({
+        total: inc(1),
+        status: setOnInsert("active"),
+      }),
+      { upsert: true },
+    );
+    return !!modifiedCount;
+  }
+}
+```
 
 When nothing matches, each part of the call ends up here:
 
@@ -143,7 +208,7 @@ In the new row
 
 **The insert runs the `"create"` schema hooks only.** The `"save"` hooks and service hooks such as `_postCreate` do not run.
 
-How It Becomes SQL
+### How It Becomes SQL
 
 Every operator folds into one nested JSON expression on the `_doc` column, and `updatedAt` is stamped on every write. The database applies the whole update as one statement.
 
@@ -153,35 +218,126 @@ What it does · SQL
 
 - plain value: Sets the field. The short form of `set`.
 
+**plain value**
+
+```ts
+{ status: "done" }
+// → json_set(_doc, '$.status', json(?))
+```
+
 - set(value): Sets the field.
+
+**set(value)**
+
+```ts
+({ set }) => ({ status: set("done") })
+// → json_set(_doc, '$.status', json(?))
+```
 
 - unset(): Removes the field.
 
+**unset()**
+
+```ts
+({ unset }) => ({ draft: unset() })
+// → json_remove(_doc, '$.draft')
+```
+
 - inc(by = 1): Adds `by`. A missing field counts as 0.
+
+**inc(by = 1)**
+
+```ts
+({ inc }) => ({ viewNum: inc(1) })
+// → json_set(_doc, '$.viewNum', COALESCE(json_extract(_doc, '$.viewNum'), 0) + ?)
+```
 
 - mul(by): Multiplies by `by`. A missing field counts as 0.
 
+**mul(by)**
+
+```ts
+({ mul }) => ({ price: mul(1.1) })
+// → json_set(_doc, '$.price', COALESCE(json_extract(_doc, '$.price'), 0) * ?)
+```
+
 - min(value): Keeps the smaller of the stored value and `value`.
+
+**min(value)**
+
+```ts
+({ min }) => ({ lowest: min(10) })
+// → json_set(_doc, '$.lowest', MIN(COALESCE(json_extract(_doc, '$.lowest'), ?), ?))
+```
 
 - max(value): Keeps the larger of the stored value and `value`.
 
+**max(value)**
+
+```ts
+({ max }) => ({ highest: max(90) })
+// → json_set(_doc, '$.highest', MAX(COALESCE(json_extract(_doc, '$.highest'), ?), ?))
+```
+
 - push(value): Appends to the array. A missing array starts empty.
+
+**push(value)**
+
+```ts
+({ push }) => ({ logs: push(entry) })
+// → json_set(_doc, '$.logs', json_insert(COALESCE(json_extract(_doc, '$.logs'), json('[]')), '$[#]', json(?)))
+```
 
 - addToSet(value): Appends only when no equal element is there yet.
 
+**addToSet(value)**
+
+```ts
+({ addToSet }) => ({ tags: addToSet("urgent") })
+// → json_set(_doc, '$.tags', CASE WHEN EXISTS (SELECT 1 FROM json_each(...) WHERE value = ?) THEN ... ELSE json_insert(..., '$[#]', json(?)) END)
+```
+
 - pull(value): Removes every element equal to `value`.
+
+**pull(value)**
+
+```ts
+({ pull }) => ({ tags: pull("urgent") })
+// → json_set(_doc, '$.tags', (SELECT json_group_array(value) FROM json_each(...) WHERE value <> ?))
+```
 
 - setOnInsert(value): Sets the field only when an upsert inserts a new row.
 
+**setOnInsert(value)**
+
+```ts
+({ setOnInsert }) => ({ status: setOnInsert("new") })
+// → no SQL; applied only to the upsert insert
+```
+
 - nested path: A dotted key writes inside an object field.
 
+**nested path**
+
+```ts
+({ set }) => ({ "profile.city": set("Seoul") })
+// → json_set(_doc, '$.profile.city', json(?))
+```
+
 - combined: Several operators nest into one expression.
+
+**combined**
+
+```ts
+({ inc, addToSet }) => ({ viewNum: inc(1), tags: addToSet("hot") })
+// → json_set(json_set(_doc, '$.viewNum', ... + ?), '$.tags', ...)
+```
 
 **Simplified, in the SQLite dialect.** Postgres uses the matching `jsonb` functions.
 
 **Every operator reads the document as it was before the update,** so all changes in one call see the same original values.
 
-Tips And Pitfalls
+### Tips And Pitfalls
 
 **Query writes for counters and bulk state changes,** on a model with no removal side effect. Take a document path whenever hooks, a cascade or domain logic must run.
 
@@ -222,166 +378,6 @@ Service Hooks
 Cascade Remove
 
 What `remove<Model>` takes along with it.
-
-## Code Examples
-
-### apps/myapp/lib/post/post.document.ts
-
-```ts
-export class PostModel extends into(Post, PostFilter, cnst.post, () => ({})) {
-  async publish(postId: string) {
-    const { modifiedCount } = await this.Post.updateOne(
-      { id: postId },
-      { status: "published", pinned: true },
-    );
-    return !!modifiedCount;
-  }
-  async markHot(postId: string) {
-    const { modifiedCount } = await this.Post.updateOne(
-      { id: postId },
-      ({ inc, addToSet }) => ({ viewNum: inc(1), tags: addToSet("hot") }),
-    );
-    return !!modifiedCount;
-  }
-}
-```
-
-### apps/myapp/lib/post/post.document.ts
-
-```ts
-export class PostModel extends into(Post, PostFilter, cnst.post, () => ({})) {
-  async addViewToPublished() {
-    const { modifiedCount } = await this.Post.updateMany(
-      { status: "published" },
-      ({ inc }) => ({ viewNum: inc(1) }),
-    );
-    return modifiedCount;
-  }
-  async addTag(postId: string, tag: string) {
-    const { modifiedCount } = await this.Post.updateOne(
-      { id: postId },
-      ({ addToSet }) => ({ tags: addToSet(tag) }),
-    );
-    return !!modifiedCount;
-  }
-  async subTag(postId: string, tag: string) {
-    const { modifiedCount } = await this.Post.updateOne(
-      { id: postId },
-      ({ pull }) => ({ tags: pull(tag) }),
-    );
-    return !!modifiedCount;
-  }
-}
-```
-
-### apps/myapp/lib/stat/stat.document.ts
-
-```ts
-export class StatModel extends into(Stat, StatFilter, cnst.stat, () => ({})) {
-  async addDailyVisit() {
-    const { modifiedCount } = await this.Stat.updateOne(
-      { key: "daily-visits" },
-      ({ inc, setOnInsert }) => ({
-        total: inc(1),
-        status: setOnInsert("active"),
-      }),
-      { upsert: true },
-    );
-    return !!modifiedCount;
-  }
-}
-```
-
-### plain value
-
-```ts
-{ status: "done" }
-// → json_set(_doc, '$.status', json(?))
-```
-
-### set(value)
-
-```ts
-({ set }) => ({ status: set("done") })
-// → json_set(_doc, '$.status', json(?))
-```
-
-### unset()
-
-```ts
-({ unset }) => ({ draft: unset() })
-// → json_remove(_doc, '$.draft')
-```
-
-### inc(by = 1)
-
-```ts
-({ inc }) => ({ viewNum: inc(1) })
-// → json_set(_doc, '$.viewNum', COALESCE(json_extract(_doc, '$.viewNum'), 0) + ?)
-```
-
-### mul(by)
-
-```ts
-({ mul }) => ({ price: mul(1.1) })
-// → json_set(_doc, '$.price', COALESCE(json_extract(_doc, '$.price'), 0) * ?)
-```
-
-### min(value)
-
-```ts
-({ min }) => ({ lowest: min(10) })
-// → json_set(_doc, '$.lowest', MIN(COALESCE(json_extract(_doc, '$.lowest'), ?), ?))
-```
-
-### max(value)
-
-```ts
-({ max }) => ({ highest: max(90) })
-// → json_set(_doc, '$.highest', MAX(COALESCE(json_extract(_doc, '$.highest'), ?), ?))
-```
-
-### push(value)
-
-```ts
-({ push }) => ({ logs: push(entry) })
-// → json_set(_doc, '$.logs', json_insert(COALESCE(json_extract(_doc, '$.logs'), json('[]')), '$[#]', json(?)))
-```
-
-### addToSet(value)
-
-```ts
-({ addToSet }) => ({ tags: addToSet("urgent") })
-// → json_set(_doc, '$.tags', CASE WHEN EXISTS (SELECT 1 FROM json_each(...) WHERE value = ?) THEN ... ELSE json_insert(..., '$[#]', json(?)) END)
-```
-
-### pull(value)
-
-```ts
-({ pull }) => ({ tags: pull("urgent") })
-// → json_set(_doc, '$.tags', (SELECT json_group_array(value) FROM json_each(...) WHERE value <> ?))
-```
-
-### setOnInsert(value)
-
-```ts
-({ setOnInsert }) => ({ status: setOnInsert("new") })
-// → no SQL; applied only to the upsert insert
-```
-
-### nested path
-
-```ts
-({ set }) => ({ "profile.city": set("Seoul") })
-// → json_set(_doc, '$.profile.city', json(?))
-```
-
-### combined
-
-```ts
-({ inc, addToSet }) => ({ viewNum: inc(1), tags: addToSet("hot") })
-// → json_set(json_set(_doc, '$.viewNum', ... + ?), '$.tags', ...)
-```
 
 ## Agent Notes
 

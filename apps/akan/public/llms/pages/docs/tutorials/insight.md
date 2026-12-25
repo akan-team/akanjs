@@ -14,76 +14,20 @@
 
 ## Content
 
-Using Insight
-
-Stats of Query
+### Stats of Query
 
 When multiple orders come in at once, you can make ice cream at once. You need to extract the insight of the current orders' ice cream amount, topping information, etc.
 
-Create Query Maker
+### Create Query Maker
 
 Before extracting insights, we need to define what data we want to query. A Query Maker allows users to filter data dynamically - like a barista checking orders by status to see which drinks to make next. Let's enhance our Slice to support flexible queries with search parameters.
 
 First, let's update the Slice to accept status filters. The .search() method defines query parameters that users can set from the frontend:
 
-Let's understand the key components of this Slice definition:
-
-Defines a searchable parameter that can be set from the frontend. Here, "statuses" accepts an array of IcecreamOrderStatus values to filter orders.
-
-Pre-defined slices with fixed status filters. inWaiting shows active and processing orders, while inPickup shows orders ready for customer pickup.
-
-Add dictionary entries for the slice and its search parameter to enable localization:
-
-Now let's create a UI component that allows users to select which statuses to filter by. This Query Maker component uses the auto-generated store hooks:
-
-Key features of the Query Maker component:
-
-Auto-generated hook that reads the current query arguments from the store. Returns the statuses array.
-
-Updates the query arguments in the store, which automatically triggers a re-fetch of the filtered data.
-
-The enum class itself. Select lists each status under its dictionary name (icecreamOrderStatus.<value>), and shows a value the dictionary does not name as it is.
-
-Finally, add the Query Maker to your page so users can filter orders dynamically:
-
-Accelerate with Insight
-
-Now that we can filter our queries, let's aggregate the data. Insight counts documents across the current query and optional per-field query filters. Think of it like a kitchen display system that shows the chef exactly how many active orders or topping requests are waiting.
-
-First, define the Insight class in your constant file. Each field uses the accumulate option as an Akan document query filter for counting:
-
-Let's break down the count filter patterns used:
-
-Counts all orders that match the current query. Leave accumulate as an empty object for the base count.
-
-Adds a field filter before counting. Because toppings is an array field, this counts orders whose toppings include "strawberry".
-
-Add dictionary entries for the insight fields to enable proper labeling in the UI:
-
-Now let's create a View component to display the aggregated insights in a dashboard layout:
-
-The View component displays each insight metric in a responsive grid. The chef can see how many orders the current filter holds and how many of them asked for each topping.
-
-Now create a Zone component that connects the View to the store. Zone components handle data fetching and state management:
-
-Key features of the Zone component:
-
-Auto-generated hook that reads the insight the slice loaded with its list, counted on the server for the slice's current query arguments.
-
-Carried over from the slice tutorial, and still a plain 3-second poll - the insight is recounted on a timer, not pushed. A slice that declares .live() sends each change to its subscribers instead.
-
-Finally, add the Insight Zone to your page to display the aggregated statistics:
-
-When users filter orders by status, the insight dashboard automatically updates to show aggregated statistics for only those filtered orders.
-
-In the next tutorial, we'll relate data between models: a Delivery that groups several ice cream orders so one driver can carry them together.
-
-## Code Examples
-
-### apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts
+**apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts**
 
 ```ts
-import { ID } from "akanjs/base"; // [!code collapse:12]
+import { ID } from "akanjs/base";
 import { endpoint, internal, None, Public, slice } from "akanjs/signal";
 
 import * as cnst from "../cnst";
@@ -96,13 +40,10 @@ export class IcecreamOrderInternal extends internal(srv.icecreamOrder, ({ interv
 })) {}
 
 export class IcecreamOrderSlice extends slice(
-  srv.icecreamOrder, // [!code collapse:2]
+  srv.icecreamOrder,
   { guards: { root: None, get: Public, cru: None, create: Public } },
   (init) => ({
-    inPublic: init({ guards: [Public] }).exec(function () { // [!code --:3]
-      return this.icecreamOrderService.queryAny();
-    }),
-    inPublic: init({ guards: [Public] }) // [!code ++:5]
+    inPublic: init({ guards: [Public] })
       .search("statuses", [cnst.IcecreamOrderStatus])
       .exec(function (statuses) {
         return this.icecreamOrderService.queryByStatuses(statuses);
@@ -115,7 +56,6 @@ export class IcecreamOrderSlice extends slice(
     }),
   }),
 ) {}
-// [!code collapse:23]
 export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query, mutation }) => ({
   processIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Public] })
     .param("icecreamOrderId", ID)
@@ -140,10 +80,18 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
 })) {}
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts
+Let's understand the key components of this Slice definition:
+
+Defines a searchable parameter that can be set from the frontend. Here, "statuses" accepts an array of IcecreamOrderStatus values to filter orders.
+
+Pre-defined slices with fixed status filters. inWaiting shows active and processing orders, while inPickup shows orders ready for customer pickup.
+
+Add dictionary entries for the slice and its search parameter to enable localization:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts**
 
 ```ts
-import { modelDictionary } from "akanjs/dictionary"; // [!code collapse:11]
+import { modelDictionary } from "akanjs/dictionary";
 
 import type {
   IcecreamOrder,
@@ -155,7 +103,7 @@ import type {
 import type { IcecreamOrderEndpoint, IcecreamOrderSlice } from "./icecreamOrder.signal";
 
 export const dictionary = modelDictionary(["en", "ko"])
-  .of((t) => // [!code collapse:40]
+  .of((t) =>
     t(["Icecream Order", "아이스크림 주문"]).desc([
       "IcecreamOrder is an option that customers can choose when ordering icecream at koyo store.",
       "아이스크림 주문은 koyo 가게에서 고객이 아이스크림을 주문할 때 커스텀할 수 있는 옵션들을 선택할 수 있습니다.",
@@ -196,14 +144,13 @@ export const dictionary = modelDictionary(["en", "ko"])
   }))
   .insight<IcecreamOrderInsight>((t) => ({}))
   .slice<IcecreamOrderSlice>((fn) => ({
-    inPublic: fn(["IcecreamOrder In Public", "IcecreamOrder 공개"]).arg((t) => ({})), // [!code --]
-    inPublic: fn(["IcecreamOrder In Public", "IcecreamOrder 공개"]).arg((t) => ({ // [!code ++:3]
+    inPublic: fn(["IcecreamOrder In Public", "IcecreamOrder 공개"]).arg((t) => ({
       statuses: t(["Statuses", "상태"]).desc(["Statuses of the icecream orders", "아이스크림 주문의 상태"]),
     })),
     inWaiting: fn(["IcecreamOrder In Waiting", "IcecreamOrder 대기"]).arg((t) => ({})),
     inPickup: fn(["IcecreamOrder In Pickup", "IcecreamOrder 픽업"]).arg((t) => ({})),
   }))
-  .endpoint<IcecreamOrderEndpoint>((fn) => ({ // [!code collapse:40]
+  .endpoint<IcecreamOrderEndpoint>((fn) => ({
     processIcecreamOrder: fn(["Process", "작업시작"])
       .desc(["Start processing an ice cream order", "아이스크림 주문 처리를 시작합니다"])
       .arg((t) => ({
@@ -237,15 +184,14 @@ export const dictionary = modelDictionary(["en", "ko"])
   });
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Util.tsx
+Now let's create a UI component that allows users to select which statuses to filter by. This Query Maker component uses the auto-generated store hooks:
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Util.tsx**
 
 ```ts
 "use client";
-import { st, usePage } from "@apps/koyo/client"; // [!code --:2]
-import { buttonRecipe } from "akanjs/ui";
-import { cnst, st, usePage } from "@apps/koyo/client"; // [!code ++:2]
+import { cnst, st, usePage } from "@apps/koyo/client";
 import { buttonRecipe, Select } from "akanjs/ui";
-// [!code collapse:80]
 interface ProcessProps {
   className?: string;
   icecreamOrderId: string;
@@ -330,7 +276,7 @@ export const Cancel = ({ className, icecreamOrderId, disabled }: CancelProps) =>
   );
 };
 
-interface PublicQueryMakerProps { // [!code ++:17]
+interface PublicQueryMakerProps {
   className?: string;
 }
 export const PublicQueryMaker = ({ className }: PublicQueryMakerProps) => {
@@ -349,10 +295,20 @@ export const PublicQueryMaker = ({ className }: PublicQueryMakerProps) => {
 };
 ```
 
-### apps/koyo/page/_index.tsx
+Key features of the Query Maker component:
+
+Auto-generated hook that reads the current query arguments from the store. Returns the statuses array.
+
+Updates the query arguments in the store, which automatically triggers a re-fetch of the filtered data.
+
+The enum class itself. Select lists each status under its dictionary name (icecreamOrderStatus.<value>), and shows a value the dictionary does not name as it is.
+
+Finally, add the Query Maker to your page so users can filter orders dynamically:
+
+**apps/koyo/page/_index.tsx**
 
 ```ts
-import { type cnst, fetch, IcecreamOrder, Inventory, usePage } from "@apps/koyo/client"; // [!code collapse:4]
+import { type cnst, fetch, IcecreamOrder, Inventory, usePage } from "@apps/koyo/client";
 import { page } from "akanjs/client";
 import { buttonRecipe, Model } from "akanjs/ui";
 
@@ -362,14 +318,14 @@ export default page().render(() => {
   const icecreamOrderForm: Partial<cnst.IcecreamOrderInput> = {};
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-4"> // [!code collapse:5]
+      <div className="flex items-center gap-4">
         <div className="font-black text-5xl">{l("inventory.modelName")}</div>
         <Inventory.Util.Refill />
       </div>
       <Inventory.Zone.Today />
       <div className="flex items-center gap-4">
         <div className="font-black text-5xl">{l("icecreamOrder.modelName")}</div>
-        <IcecreamOrder.Util.PublicQueryMaker /> // [!code ++]
+        <IcecreamOrder.Util.PublicQueryMaker />
         <Model.New
           trigger={<button type="button" className={buttonRecipe({ variant: "primary" })}>{l("base.new")}</button>}
           slice={fetch.slice.icecreamOrderInPublic}
@@ -389,10 +345,16 @@ export default page().render(() => {
 });
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.constant.ts
+### Accelerate with Insight
+
+Now that we can filter our queries, let's aggregate the data. Insight counts documents across the current query and optional per-field query filters. Think of it like a kitchen display system that shows the chef exactly how many active orders or topping requests are waiting.
+
+First, define the Insight class in your constant file. Each field uses the accumulate option as an Akan document query filter for counting:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.constant.ts**
 
 ```ts
-import { enumOf, Int } from "akanjs/base"; // [!code collapse:45]
+import { enumOf, Int } from "akanjs/base";
 import { isPhoneNumber } from "akanjs/common";
 import { via } from "akanjs/constant";
 
@@ -438,7 +400,7 @@ export class LightIcecreamOrder extends via(
 export class IcecreamOrder extends via(IcecreamOrderObject, LightIcecreamOrder, (resolve) => ({})) {}
 
 export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({
-  yogurtIcecreamQty: field(Int, { // [!code ++:22]
+  yogurtIcecreamQty: field(Int, {
     default: 0,
     accumulate: {},
   }),
@@ -463,10 +425,18 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({
 })) {}
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts
+Let's break down the count filter patterns used:
+
+Counts all orders that match the current query. Leave accumulate as an empty object for the base count.
+
+Adds a field filter before counting. Because toppings is an array field, this counts orders whose toppings include "strawberry".
+
+Add dictionary entries for the insight fields to enable proper labeling in the UI:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts**
 
 ```ts
-import { modelDictionary } from "akanjs/dictionary"; // [!code collapse:11]
+import { modelDictionary } from "akanjs/dictionary";
 
 import type {
   IcecreamOrder,
@@ -478,7 +448,7 @@ import type {
 import type { IcecreamOrderEndpoint, IcecreamOrderSlice } from "./icecreamOrder.signal";
 
 export const dictionary = modelDictionary(["en", "ko"])
-  .of((t) => // [!code collapse:39]
+  .of((t) =>
     t(["Icecream Order", "아이스크림 주문"]).desc([
       "IcecreamOrder is an option that customers can choose when ordering icecream at koyo store.",
       "아이스크림 주문은 koyo 가게에서 고객이 아이스크림을 주문할 때 커스텀할 수 있는 옵션들을 선택할 수 있습니다.",
@@ -518,7 +488,7 @@ export const dictionary = modelDictionary(["en", "ko"])
     fig: t(["Fig", "무화과"]).desc(["Fig topping", "무화과 토핑"]),
   }))
   .insight<IcecreamOrderInsight>((t) => ({
-    yogurtIcecreamQty: t(["Yogurt Icecream Qty", "요거트 아이스크림 수량"]).desc([ // [!code ++:13]
+    yogurtIcecreamQty: t(["Yogurt Icecream Qty", "요거트 아이스크림 수량"]).desc([
       "Yogurt Icecream quantity",
       "요거트 아이스크림 수량",
     ]),
@@ -532,7 +502,7 @@ export const dictionary = modelDictionary(["en", "ko"])
     bananaQty: t(["Banana Qty", "바나나 수량"]).desc(["Banana quantity", "바나나 수량"]),
     figQty: t(["Fig Qty", "무화과 수량"]).desc(["Fig quantity", "무화과 수량"]),
   }))
-  .slice<IcecreamOrderSlice>((fn) => ({ // [!code collapse:60]
+  .slice<IcecreamOrderSlice>((fn) => ({
     inPublic: fn(["IcecreamOrder In Public", "IcecreamOrder 공개"]).arg((t) => ({
       statuses: t(["Statuses", "상태"]).desc(["Statuses of the icecream orders", "아이스크림 주문의 상태"]),
     })),
@@ -573,10 +543,12 @@ export const dictionary = modelDictionary(["en", "ko"])
   });
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.View.tsx
+Now let's create a View component to display the aggregated insights in a dashboard layout:
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.View.tsx**
 
 ```ts
-import { type cnst, IcecreamOrder, usePage } from "@apps/koyo/client"; // [!code collapse:64]
+import { type cnst, IcecreamOrder, usePage } from "@apps/koyo/client";
 import { cn } from "akanjs/client";
 
 interface GeneralProps {
@@ -641,7 +613,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
   );
 };
 
-interface InsightProps { // [!code ++:53]
+interface InsightProps {
   className?: string;
   icecreamOrderInsight: cnst.IcecreamOrderInsight;
 }
@@ -696,10 +668,14 @@ export const Insight = ({ className, icecreamOrderInsight }: InsightProps) => {
 };
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Zone.tsx
+The View component displays each insight metric in a responsive grid. The chef can see how many orders the current filter holds and how many of them asked for each topping.
+
+Now create a Zone component that connects the View to the store. Zone components handle data fetching and state management:
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Zone.tsx**
 
 ```ts
-"use client"; // [!code collapse:52]
+"use client";
 import { type cnst, fetch, IcecreamOrder, st } from "@apps/koyo/client";
 import type { ClientInit, ClientView, SliceMeta } from "akanjs/fetch";
 import { Load, Model } from "akanjs/ui";
@@ -752,7 +728,7 @@ export const View = ({ view }: ViewProps) => {
   );
 };
 
-interface InsightProps { // [!code ++:8]
+interface InsightProps {
   className?: string;
   slice?: SliceMeta;
 }
@@ -762,10 +738,18 @@ export const Insight = ({ className, slice = fetch.slice.icecreamOrder }: Insigh
 };
 ```
 
-### apps/koyo/page/_index.tsx
+Key features of the Zone component:
+
+Auto-generated hook that reads the insight the slice loaded with its list, counted on the server for the slice's current query arguments.
+
+Carried over from the slice tutorial, and still a plain 3-second poll - the insight is recounted on a timer, not pushed. A slice that declares .live() sends each change to its subscribers instead.
+
+Finally, add the Insight Zone to your page to display the aggregated statistics:
+
+**apps/koyo/page/_index.tsx**
 
 ```ts
-import { type cnst, fetch, IcecreamOrder, Inventory, usePage } from "@apps/koyo/client"; // [!code collapse:4]
+import { type cnst, fetch, IcecreamOrder, Inventory, usePage } from "@apps/koyo/client";
 import { page } from "akanjs/client";
 import { buttonRecipe, Model } from "akanjs/ui";
 
@@ -775,7 +759,7 @@ export default page().render(() => {
   const icecreamOrderForm: Partial<cnst.IcecreamOrderInput> = {};
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-4"> // [!code collapse:5]
+      <div className="flex items-center gap-4">
         <div className="font-black text-5xl">{l("inventory.modelName")}</div>
         <Inventory.Util.Refill />
       </div>
@@ -792,7 +776,7 @@ export default page().render(() => {
           <IcecreamOrder.Template.General />
         </Model.New>
       </div>
-      <IcecreamOrder.Zone.Insight slice={fetch.slice.icecreamOrderInPublic} /> // [!code ++]
+      <IcecreamOrder.Zone.Insight slice={fetch.slice.icecreamOrderInPublic} />
       <IcecreamOrder.Zone.Card
         className="space-y-2"
         init={icecreamOrderInitInPublic}
@@ -802,6 +786,10 @@ export default page().render(() => {
   );
 });
 ```
+
+When users filter orders by status, the insight dashboard automatically updates to show aggregated statistics for only those filtered orders.
+
+In the next tutorial, we'll relate data between models: a Delivery that groups several ice cream orders so one driver can carry them together.
 
 ## Agent Notes
 

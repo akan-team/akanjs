@@ -15,9 +15,7 @@
 
 ## Content
 
-Fundamentals
-
-Write once, deploy everywhere
+### Write once, deploy everywhere
 
 Why do we need to create multiple separate projects to implement a single business?
 
@@ -53,7 +51,7 @@ Tooling
 
 Deployment
 
-Make Developer a Businessman
+### Make Developer a Businessman
 
 Akan.js helps you minimize technical plumbing and focus on expressing business logic.
 
@@ -83,6 +81,18 @@ Common library(libs):
 
 Reusable business and utility modules shared by multiple apps. Authentication, files, payments, notifications, chat, admin features, and domain modules can live here and be reused safely.
 
+**Code**
+
+```bash
+├── apps/                   # Application list
+│   └── appA/               # Individual application
+│   └── appB/               # Individual application
+└── libs/                   # Library list
+    ├── shared/             # Shared library
+    ├── util/               # Utility library
+    └── [other libs]/       # Other specific libraries
+```
+
 Application list
 
 Individual application
@@ -110,6 +120,19 @@ Workspace file structure
 Apps and libraries share a predictable shape so pages, domain modules, assets, and runtime entries are easy to find.
 
 An app runs through main.ts with AkanApp, while user-facing routes are declared under page/. Domain modules live under lib/ and can be shared from apps or libs.
+
+**Code**
+
+```bash
+└── {apps,libs}/            # Application or library code
+    └── {appA,libA}/        # Individual application or library
+        ├── page/           # File-routed pages (apps)
+        ├── lib/            # Domain modules
+        ├── public/         # Assets files
+        ├── ui/             # UI code (modularized)
+        ├── akan.config.ts  # App configuration (apps)
+        └── main.ts         # Akan runtime entry (apps)
+```
 
 Application or library code
 
@@ -163,7 +186,7 @@ By following file rules, an application can remain extensible and reusable as it
 
 For example, in password-based login, the form belongs near the page or UI component, password rules belong near the shared domain definition, and persistence or security behavior belongs in the service layer of the domain module.
 
-Collab cohesively
+### Collab cohesively
 
 Akan.js provides strict file rules so people and agents can implement features in the same shape.
 
@@ -174,6 +197,27 @@ The most common tasks in a workspace are 1) writing pages delivered to users and
 Page file convention - File-based routing
 
 Pages are files that implement user-facing routes and layouts, and the folder structure under `page/` becomes the URL.
+
+**Code**
+
+```bash
+└── apps/               # Application list
+    └── appA/           # Individual application
+        └── page/       # File-routed pages
+            ├── pageA/  # Page folder
+            │   ├── _layout.tsx    # Layout component
+            │   └── _index.tsx       # Page component
+            └── pageB/             # Another page
+                ├── _layout.tsx    # Layout component
+                ├── _index.tsx       # Page component
+                └── [param]/       # Dynamic segment
+                    ├── _layout.tsx # Layout component
+                    └── _index.tsx  # Page component
+```
+
+Application list
+
+Individual application
 
 File-routed pages
 
@@ -190,6 +234,33 @@ Dynamic segment
 Domain module file convention
 
 A domain module represents one business concept: user management, orders, payments, projects, and so on. Akan keeps the business abstract, data shape, service behavior, API contract, state, and UI for that concept aligned in one predictable folder.
+
+**Code**
+
+```bash
+└── {apps,libs}/          # Application or library code
+    └── {appA,libA}/      # Individual application or library
+        └── lib/          # Domain modules
+            └── moduleA/  # Feature module
+                ├── moduleA.abstract.md   # Business intent
+                ├── moduleA.constant.ts   # Types and schemas
+                ├── moduleA.dictionary.ts # Translations
+                ├── moduleA.document.ts   # Document
+                ├── moduleA.service.ts    # Business logic
+                ├── moduleA.signal.ts     # API endpoints
+                ├── moduleA.store.ts      # State management
+                ├── ModuleA.Template.tsx  # Form UI
+                ├── ModuleA.Unit.tsx      # Overview UI
+                ├── ModuleA.Util.tsx      # Utility UI
+                ├── ModuleA.View.tsx      # Detail view UI
+                └── ModuleA.Zone.tsx      # Integration UI
+```
+
+Application or library code
+
+Individual application or library
+
+Domain modules
 
 Feature module
 
@@ -219,7 +290,7 @@ Integration UI
 
 A domain acts like a living organism. Start with abstract.md for business intent, then keep the schema definition in constant.ts, behavior in service.ts, public contract in signal.ts, and integration UI in Zone.tsx close together. This reduces frontend-backend drift, business logic regressions, and the number of places an agent must inspect before making a change.
 
-Who should use?
+### Who should use?
 
 Akan is suitable for developers and teams who want to create product-level value quickly and deliver it to customers.
 
@@ -250,71 +321,6 @@ Work backward
 Programming is to create business value by efficiently connecting our lives and customers' lives. Define the problem, create a product-level solution quickly through Akan.js, and easily deliver it to customers!
 
 Akan.js is always open to your feedback. If you have any questions, please leave an issue on GitHub. When you are working for customers, we are working for you.
-
-## Code Examples
-
-### Code
-
-```bash
-├── apps/                   # Application list
-│   └── appA/               # Individual application
-│   └── appB/               # Individual application
-└── libs/                   # Library list
-    ├── shared/             # Shared library
-    ├── util/               # Utility library
-    └── [other libs]/       # Other specific libraries
-```
-
-### Code
-
-```bash
-└── {apps,libs}/            # Application or library code
-    └── {appA,libA}/        # Individual application or library
-        ├── page/           # File-routed pages (apps)
-        ├── lib/            # Domain modules
-        ├── public/         # Assets files
-        ├── ui/             # UI code (modularized)
-        ├── akan.config.ts  # App configuration (apps)
-        └── main.ts         # Akan runtime entry (apps)
-```
-
-### Code
-
-```bash
-└── apps/               # Application list
-    └── appA/           # Individual application
-        └── page/       # File-routed pages
-            ├── pageA/  # Page folder
-            │   ├── _layout.tsx    # Layout component
-            │   └── _index.tsx       # Page component
-            └── pageB/             # Another page
-                ├── _layout.tsx    # Layout component
-                ├── _index.tsx       # Page component
-                └── [param]/       # Dynamic segment
-                    ├── _layout.tsx # Layout component
-                    └── _index.tsx  # Page component
-```
-
-### Code
-
-```bash
-└── {apps,libs}/          # Application or library code
-    └── {appA,libA}/      # Individual application or library
-        └── lib/          # Domain modules
-            └── moduleA/  # Feature module
-                ├── moduleA.abstract.md   # Business intent
-                ├── moduleA.constant.ts   # Types and schemas
-                ├── moduleA.dictionary.ts # Translations
-                ├── moduleA.document.ts   # Document
-                ├── moduleA.service.ts    # Business logic
-                ├── moduleA.signal.ts     # API endpoints
-                ├── moduleA.store.ts      # State management
-                ├── ModuleA.Template.tsx  # Form UI
-                ├── ModuleA.Unit.tsx      # Overview UI
-                ├── ModuleA.Util.tsx      # Utility UI
-                ├── ModuleA.View.tsx      # Detail view UI
-                └── ModuleA.Zone.tsx      # Integration UI
-```
 
 ## Agent Notes
 

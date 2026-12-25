@@ -17,13 +17,13 @@
 
 ## Content
 
-akanjs/signal
-
-Export
+### akanjs/signal
 
 `akanjs/signal` declares the API boundary around a service: what may be called, by whom, over which transport. You import it in `*.signal.ts` files and in the `srvkit/` files that hold guards and middleware.
 
 What It Exports
+
+Export
 
 - endpoint: Declares the calls a module exposes: queries, mutations and WebSocket endpoints.
 
@@ -79,7 +79,7 @@ An MCP prompt is not an endpoint kind, and neither is an MCP App. Both are decla
 
 - Report MCP Progress — The progress stream step by step, from the client's side too.
 
-Public / None / guard
+### Public / None / guard
 
 A guard decides whether a call may run, before its handler does. Every custom endpoint names its own `guards` array, and every guard in it must pass.
 
@@ -119,7 +119,52 @@ Writing A Guard
 
 Guards live in `srvkit/guards.ts`, one class each:
 
+**apps/koyo/srvkit/guards.ts**
+
+```typescript
+import { type Guard, type GuardScope, guard, type SignalContext } from "akanjs/signal";
+
+export class AdminOnly implements Guard {
+  static name = "AdminOnly";
+  static scope: GuardScope = "account";
+  canPass(context: SignalContext) {
+    const account = context.get<{ me?: { roles: string[] } }>("account");
+    return !!account?.me?.roles.includes("admin");
+  }
+}
+
+export class SelfOnly extends guard("SelfOnly") {
+  static override scope: GuardScope = "resource";
+  override canPass(context: SignalContext) {
+    const userId = context.getArg<string>("userId");
+    const account = context.get<{ self?: { id: string } }>("account");
+    return !!userId && account?.self?.id === userId;
+  }
+}
+```
+
 Then name them on each endpoint. A `pubsub` room is not covered by slice guards, so it declares its own:
+
+**apps/koyo/lib/notice/notice.signal.ts**
+
+```typescript
+import { AdminOnly, SelfOnly } from "@apps/koyo/srvkit";
+import { ID } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import * as srv from "../srv";
+
+export class NoticeEndpoint extends endpoint(srv.notice, ({ mutation, pubsub }) => ({
+  broadcastNotice: mutation(Boolean, { guards: [AdminOnly] })
+    .body("text", String)
+    .exec(async function (text) {
+      return await this.noticeService.broadcast(text);
+    }),
+  noticeAdded: pubsub(cnst.Notice, { guards: [SelfOnly] })
+    .room("userId", ID),
+})) {}
+```
 
 **Same guard, every transport.** Guards run on HTTP and WebSocket calls alike, so read the caller with `context.get("account")` instead of branching on the transport.
 
@@ -131,7 +176,7 @@ Then name them on each endpoint. A `pubsub` room is not covered by slice guards,
 
 **A wrong scope misleads the MCP catalogue.** Exposure follows the guards, so a caller-only guard marked `"resource"` lists the endpoint to callers who cannot use it, and an argument-reading guard marked `"account"` hides it from everyone.
 
-McpProgress
+### McpProgress
 
 `McpProgress` reports how far a long MCP tool call has got, so the agent's client can show it. Call it wherever the work happens; nothing has to be passed down.
 
@@ -145,6 +190,29 @@ McpProgress
 
 A service that imports rows reports after each one:
 
+**apps/koyo/lib/task/task.service.ts**
+
+```typescript
+import { McpProgress } from "akanjs/signal";
+import { serve } from "akanjs/service";
+
+import type * as cnst from "../cnst";
+import * as db from "../db";
+
+export class TaskService extends serve(db.task, () => ({})) {
+  async importTasks(rows: cnst.TaskInput[]) {
+    for (const [idx, row] of rows.entries()) {
+      McpProgress.report(idx + 1, {
+        total: rows.length,
+        message: `Importing ${row.title}`,
+      });
+      await this.createTask(row);
+    }
+    return rows.length;
+  }
+}
+```
+
 **A no-op outside a stream.** Over plain HTTP, a WebSocket or in a test, `report` does nothing, so the same code runs unchanged.
 
 **Reachable from any depth.** It rides `AsyncLocalStorage`, so a service, an adapter or a loop several frames down reports without a channel parameter.
@@ -153,7 +221,7 @@ A service that imports rows reports after each one:
 
 **The response switches on the first report.** Only then does the server answer with SSE; a call that never reports gets an ordinary response.
 
-Req / Res / Ip / Ws
+### Req / Res / Ip / Ws
 
 Internal arguments are handler arguments the server fills in, not the caller. Declare one with `.with(X)`, and the handler receives it after the declared arguments. A `pubsub` handler gets `Ws` last without declaring it.
 
@@ -187,6 +255,34 @@ Libraries add their own, such as `Self`, `Me` and `Account` from `@libs/shared/s
 
 A mutation that reads the raw request body and the caller's IP, and a message handler that cleans up when the socket closes:
 
+**apps/koyo/lib/_wallpad/wallpad.signal.ts**
+
+```typescript
+import { Every } from "@libs/shared/srvkit";
+import { ID } from "akanjs/base";
+import { endpoint, Ip, Req, Ws } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class WallpadEndpoint extends endpoint(srv.wallpad, ({ mutation, message }) => ({
+  reportWallpadEvent: mutation(Boolean, { guards: [Every] })
+    .with(Req)
+    .with(Ip, { nullable: true })
+    .exec(async function (req, ip) {
+      return await this.wallpadService.reportEvent(await req.json(), ip);
+    }),
+  watchWallpad: message(Boolean, { guards: [Every] })
+    .msg("wallpadId", ID)
+    .with(Ws)
+    .exec(async function (wallpadId, { socketId, on }) {
+      on("disconnect", async () => {
+        await this.wallpadService.unwatch(wallpadId, socketId);
+      });
+      return await this.wallpadService.watch(wallpadId, socketId);
+    }),
+})) {}
+```
+
 **Required unless nullable.** A required internal argument that comes back `null` refuses the call with 401. Pass `{ nullable: true }` when `null` is a valid answer, as it is for `Ip`.
 
 **A returned `Response` is sent as is.** Serialization is skipped, which is how an endpoint declared `Any` streams a file back.
@@ -197,7 +293,7 @@ A mutation that reads the raw request body and the caller's IP, and a message ha
 
 **Never read the caller's IP off the socket or the request.** Behind the gateway, every peer is the gateway itself (`127.0.0.1`) for every caller. Take `.with(Ip)`.
 
-middleware / Middleware
+### middleware / Middleware
 
 Middleware wraps every endpoint call, before and after the handler. Two are registered by default; write your own with `middleware(refName)`.
 
@@ -233,6 +329,24 @@ Writing One
 
 A middleware that warns about slow calls:
 
+**apps/koyo/srvkit/slowCallMiddleware.ts**
+
+```typescript
+import { middleware, type SignalContext } from "akanjs/signal";
+
+export class SlowCallMiddleware extends middleware("slowCall") {
+  override async use() {
+    return async (context: SignalContext, next: () => Promise<unknown>) => {
+      const start = Date.now();
+      const result = await next();
+      const ms = Date.now() - start;
+      if (ms > 1000) context.adaptor.logger.warn(`${context.key}: ${ms}ms`);
+      return result;
+    };
+  }
+}
+```
+
 Register it in one of two places:
 
 Where
@@ -251,7 +365,7 @@ Where
 
 **A timeout does not cancel the work.** The caller gets the timeout while the handler runs on, so a write may still land: make it idempotent, or check the clock inside long work.
 
-SignalRegistry
+### SignalRegistry
 
 `SignalRegistry` finds a module's registered signals by refName at runtime. A refName nothing registered returns `undefined`.
 
@@ -263,6 +377,15 @@ Method
 
 Look one up by refName:
 
+**apps/koyo/srvkit/signalLookup.ts**
+
+```typescript
+import { SignalRegistry } from "akanjs/signal";
+
+const userSignal = SignalRegistry.getDatabase("user");
+const utilSignal = SignalRegistry.getService("util");
+```
+
 Publishing From A Service
 
 Each module also has a server signal, which a service injects with `signal<sig.X>()`. It turns endpoints and internals into methods:
@@ -273,138 +396,7 @@ Each module also has a server signal, which a service injects with `signal<sig.X
 
 The notice service saves a notice, then publishes it to the `noticeAdded` room from the guard example:
 
-**Save first, then notify.** A subscriber then never receives a record that failed to save.
-
-**The room's return model shapes the data.** `data` is serialized with the `pubsub` endpoint's return model, like any response.
-
-**The field name picks the signal.** `noticeSignal` resolves to the `notice` module's server signal, and the `Signal` suffix is required.
-
-## Code Examples
-
-### apps/koyo/srvkit/guards.ts
-
-```typescript
-import { type Guard, type GuardScope, guard, type SignalContext } from "akanjs/signal";
-
-export class AdminOnly implements Guard {
-  static name = "AdminOnly";
-  static scope: GuardScope = "account";
-  canPass(context: SignalContext) {
-    const account = context.get<{ me?: { roles: string[] } }>("account");
-    return !!account?.me?.roles.includes("admin");
-  }
-}
-
-export class SelfOnly extends guard("SelfOnly") {
-  static override scope: GuardScope = "resource";
-  override canPass(context: SignalContext) {
-    const userId = context.getArg<string>("userId");
-    const account = context.get<{ self?: { id: string } }>("account");
-    return !!userId && account?.self?.id === userId;
-  }
-}
-```
-
-### apps/koyo/lib/notice/notice.signal.ts
-
-```typescript
-import { AdminOnly, SelfOnly } from "@apps/koyo/srvkit";
-import { ID } from "akanjs/base";
-import { endpoint } from "akanjs/signal";
-
-import * as cnst from "../cnst";
-import * as srv from "../srv";
-
-export class NoticeEndpoint extends endpoint(srv.notice, ({ mutation, pubsub }) => ({
-  broadcastNotice: mutation(Boolean, { guards: [AdminOnly] })
-    .body("text", String)
-    .exec(async function (text) {
-      return await this.noticeService.broadcast(text);
-    }),
-  noticeAdded: pubsub(cnst.Notice, { guards: [SelfOnly] })
-    .room("userId", ID),
-})) {}
-```
-
-### apps/koyo/lib/task/task.service.ts
-
-```typescript
-import { McpProgress } from "akanjs/signal";
-import { serve } from "akanjs/service";
-
-import type * as cnst from "../cnst";
-import * as db from "../db";
-
-export class TaskService extends serve(db.task, () => ({})) {
-  async importTasks(rows: cnst.TaskInput[]) {
-    for (const [idx, row] of rows.entries()) {
-      McpProgress.report(idx + 1, {
-        total: rows.length,
-        message: `Importing ${row.title}`,
-      });
-      await this.createTask(row);
-    }
-    return rows.length;
-  }
-}
-```
-
-### apps/koyo/lib/_wallpad/wallpad.signal.ts
-
-```typescript
-import { Every } from "@libs/shared/srvkit";
-import { ID } from "akanjs/base";
-import { endpoint, Ip, Req, Ws } from "akanjs/signal";
-
-import * as srv from "../srv";
-
-export class WallpadEndpoint extends endpoint(srv.wallpad, ({ mutation, message }) => ({
-  reportWallpadEvent: mutation(Boolean, { guards: [Every] })
-    .with(Req)
-    .with(Ip, { nullable: true })
-    .exec(async function (req, ip) {
-      return await this.wallpadService.reportEvent(await req.json(), ip);
-    }),
-  watchWallpad: message(Boolean, { guards: [Every] })
-    .msg("wallpadId", ID)
-    .with(Ws)
-    .exec(async function (wallpadId, { socketId, on }) {
-      on("disconnect", async () => {
-        await this.wallpadService.unwatch(wallpadId, socketId);
-      });
-      return await this.wallpadService.watch(wallpadId, socketId);
-    }),
-})) {}
-```
-
-### apps/koyo/srvkit/slowCallMiddleware.ts
-
-```typescript
-import { middleware, type SignalContext } from "akanjs/signal";
-
-export class SlowCallMiddleware extends middleware("slowCall") {
-  override async use() {
-    return async (context: SignalContext, next: () => Promise<unknown>) => {
-      const start = Date.now();
-      const result = await next();
-      const ms = Date.now() - start;
-      if (ms > 1000) context.adaptor.logger.warn(`${context.key}: ${ms}ms`);
-      return result;
-    };
-  }
-}
-```
-
-### apps/koyo/srvkit/signalLookup.ts
-
-```typescript
-import { SignalRegistry } from "akanjs/signal";
-
-const userSignal = SignalRegistry.getDatabase("user");
-const utilSignal = SignalRegistry.getService("util");
-```
-
-### apps/koyo/lib/notice/notice.service.ts
+**apps/koyo/lib/notice/notice.service.ts**
 
 ```typescript
 import { serve } from "akanjs/service";
@@ -422,6 +414,12 @@ export class NoticeService extends serve(db.notice, ({ signal }) => ({
   }
 }
 ```
+
+**Save first, then notify.** A subscriber then never receives a record that failed to save.
+
+**The room's return model shapes the data.** `data` is serialized with the `pubsub` endpoint's return model, like any response.
+
+**The field name picks the signal.** `noticeSignal` resolves to the `notice` module's server signal, and the `Signal` suffix is required.
 
 ## Agent Notes
 

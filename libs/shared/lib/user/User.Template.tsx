@@ -72,6 +72,8 @@ export const Phone = ({ className, inputClassName, placeholder, userId, redirect
     <Input
       inputRef={inputRef}
       type="tel"
+      autoComplete="tel"
+      aria-label={placeholder ?? l("user.phonePlaceholder")}
       maxLength={13}
       className={className}
       inputClassName={inputClassName}
@@ -188,6 +190,9 @@ export const AccountId = ({
   return (
     <Input.Email
       autoFocus
+      name="email"
+      autoComplete="email"
+      aria-label={placeholder ?? l("user.emailPlaceholder")}
       inputStyleType={inputStyleType}
       className={className}
       inputClassName={inputClassName}

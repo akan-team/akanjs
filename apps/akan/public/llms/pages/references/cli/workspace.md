@@ -13,9 +13,7 @@
 
 ## Content
 
-Workspace
-
-Workspace CLI
+### Workspace CLI
 
 These commands act on the whole workspace. Create a new one, check what changed, lint or sync every app and library at once, or make a machine-token key.
 
@@ -101,6 +99,15 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - create-akan-workspace: `bunx create-akan-workspace` installs the matching `@akanjs/cli` globally, then runs this command.
 
+**create-workspace**
+
+```bash
+akan create-workspace acme --app shop
+akan create-workspace acme --app shop --dir projects --init false
+akan create-workspace . --app shop --dir app --sample false
+akan create-workspace acme --app shop --libs true
+```
+
 `akan verify [targets...] [--files <paths>] [--lint-only] [--no-build] [--max <n>] [--format <format>] [--comments]`
 
 Check a change in one run: sync, lint with fixes, typecheck, whether each app's server can start, a build of each changed app that loads its pages, and the SSR check for a `.tsx` change. It prints one line when everything passes and one line per problem otherwise, so it is the one command to run after an edit.
@@ -135,6 +142,16 @@ Check a change in one run: sync, lint with fixes, typecheck, whether each app's 
 
 - exit code: `0` passes, `1` fails, and `2` means a target is not in the workspace.
 
+**verify**
+
+```bash
+akan verify
+akan verify myapp
+akan verify --lint-only
+akan verify myapp,util --no-build
+akan verify --max 0
+```
+
 `akan lint <app|lib|pkg> [--fix <boolean>] [--max-diagnostics <n>]`
 
 Format one app, library or package with `bun fmt` and lint it with `bun lint`. Format fixes are written by default, and an app or library is synced first. After the linter come the three checks under Notes.
@@ -151,6 +168,14 @@ Format one app, library or package with `bun fmt` and lint it with `bun lint`. F
 
 - agent index: Fails when the recipe index in an app's or library's `AGENTS.md` is stale. `akan sync` fixes it.
 
+**lint**
+
+```bash
+akan lint myapp
+akan lint util --fix false
+akan lint myapp --max-diagnostics 0
+```
+
 `akan lint-all [--fix <boolean>] [--max-diagnostics <n>]`
 
 Sync every app and library, then lint every app, library and package. Each one gets the same checks as `lint`. Run it before a wide check where generated files, app code and shared libraries must agree.
@@ -159,9 +184,23 @@ Sync every app and library, then lint every app, library and package. Each one g
 
 - --max-diagnostics (Number, default 200): How many diagnostics are printed before the rest are only counted. `0` removes the limit.
 
+**lint-all**
+
+```bash
+akan lint-all
+akan lint-all --fix false
+akan lint-all --max-diagnostics 0
+```
+
 `akan sync-all`
 
 Run `akan sync` on every library, then on every app. Use it when generated files look stale, or after a change to the shared workspace setup.
+
+**sync-all**
+
+```bash
+akan sync-all
+```
 
 `akan machine-keygen <out>`
 
@@ -169,7 +208,13 @@ Write a new Ed25519 private key for machine tokens to `<out>` and print its publ
 
 - out (String, required): File the private key is written to, with mode 600. An existing file is refused, never overwritten.
 
-Rules Every Command Shares
+**machine-keygen**
+
+```bash
+akan machine-keygen ~/keys/akan-machine.pem
+```
+
+### Rules Every Command Shares
 
 **Run from the workspace root.** Every command here except `create-workspace` runs from the folder holding `package.json`, `tsconfig.json` and an `apps/`, `libs/` or `pkgs/` folder.
 
@@ -190,55 +235,6 @@ Syncs one app or library, the step these commands repeat for all of them.
 Refreshes the agent rules that `create-workspace` wrote.
 
 Moves the workspace to another framework version or release channel.
-
-## Code Examples
-
-### create-workspace
-
-```bash
-akan create-workspace acme --app shop
-akan create-workspace acme --app shop --dir projects --init false
-akan create-workspace . --app shop --dir app --sample false
-akan create-workspace acme --app shop --libs true
-```
-
-### verify
-
-```bash
-akan verify
-akan verify myapp
-akan verify --lint-only
-akan verify myapp,util --no-build
-akan verify --max 0
-```
-
-### lint
-
-```bash
-akan lint myapp
-akan lint util --fix false
-akan lint myapp --max-diagnostics 0
-```
-
-### lint-all
-
-```bash
-akan lint-all
-akan lint-all --fix false
-akan lint-all --max-diagnostics 0
-```
-
-### sync-all
-
-```bash
-akan sync-all
-```
-
-### machine-keygen
-
-```bash
-akan machine-keygen ~/keys/akan-machine.pem
-```
 
 ## Agent Notes
 

@@ -17,7 +17,7 @@
 
 ## Content
 
-Script Policy
+### Script Policy
 
 Every HTML response's `Content-Security-Policy` carries a `script-src` that names each script the framework writes. The browser refuses any other inline script and reports it to the app. An app with no inline script of its own has nothing to do.
 
@@ -47,11 +47,36 @@ A page replayed from the HTML cache has no nonce: it lists the hash of every scr
 
 A response names at most 32 hashes, which keeps the header under 2 KB. A page whose replay needs more is rendered per request and says so with `X-Akan-Cache-Reason: script-hashes`. Hashes a `.head()` declares past 32 are left out.
 
-Your Own Inline Scripts
+### Your Own Inline Scripts
 
 An inline `<script>` a `.head()` or a layout writes is refused until the policy names it. Name a constant snippet by hash with `scriptHashes()`: the page stays cacheable, and the hash is the one the browser prints in its console error.
 
+**apps/myapp/page/_layout.tsx**
+
+```ts
+import { layout, scriptHashes } from "akanjs/client";
+
+const consent = "window.dataLayer=window.dataLayer||[];";
+
+export default layout()
+  .head(() => {
+    scriptHashes("sha256-djPdT5J1kuWFwawDhtbzz0YHt/63i3CUBG3CyUjLa4c=");
+    return <script dangerouslySetInnerHTML={{ __html: consent }} />;
+  })
+  .render(({ children }) => children);
+```
+
 For text that differs per request, or a `<script src>` written in JSX, pass the response's nonce. Reading it makes the page dynamic, so neither result cache stores it.
+
+**apps/myapp/page/_layout.tsx**
+
+```ts
+import { layout, scriptNonce } from "akanjs/client";
+
+export default layout()
+  .head(() => <script nonce={scriptNonce()} src="https://tags.example.com/loader.js" async />)
+  .render(({ children }) => children);
+```
 
 Call both from `.head()`: the header leaves with the first byte, so a hash a component declares while it renders is too late. Both do nothing in the browser.
 
@@ -61,7 +86,7 @@ An inline event handler attribute (`onclick="…"`) and a `javascript:` URL have
 
 A script React inserts on a soft navigation is added by a script that already runs, so it needs neither.
 
-Reports And Settings
+### Reports And Settings
 
 The browser console shows a refused script as an error naming the directive and, for an inline script, the hash that would allow it. The browser also posts a report to /_akan/csp-report, which logs one [ScriptPolicy] warning per route, directive and blocked source, and answers 429 past 30 posts from one address a minute.
 
@@ -75,7 +100,7 @@ Chrome posts reports only from an HTTPS page: with both report-uri and report-to
 
 - AKAN_CONTENT_SECURITY_POLICY (string, default frame-ancestors 'self'; base-uri 'self'): The enforced policy besides script-src. A value replaces the whole enforced policy as written and `off` drops it; either way the script policy then only reports.
 
-The Framework's Scripts
+### The Framework's Scripts
 
 Every inline script the framework writes, and why none of them is reported. Executable text is constant and named by hash; a value that differs per request is data a constant script reads.
 
@@ -101,57 +126,30 @@ How the policy names it
 
 - An MCP app view, a native app's index.html — server/mcp/McpAppShell.ts, server/mcp/McpAppFrame.ts, @akanjs/native — Not under this policy: an MCP host's sandbox sets a view's, a view a page draws runs in /_akan/app-frame, which sandboxes itself, and a native build hashes its own index.html.
 
-What Changes In A Page
+### What Changes In A Page
 
 In the page source, the route state, the dictionary URL and each Flight chunk are `<script type="application/json">` blocks where there was script text, and the markup has no `<script type="module">` tag for the client entry: the bootstrap script adds it once the document has arrived.
 
 `DOMContentLoaded` and `load` can fire before the client entry runs, since a module a script adds does not hold them back. A listener client code adds after that is never called: check `document.readyState` first.
 
+**apps/myapp/webkit/useWindowLoad.tsx**
+
+```ts
+if (document.readyState === "complete") onLoad();
+else window.addEventListener("load", onLoad, { once: true });
+```
+
 For `DOMContentLoaded` the test is `document.readyState !== "loading"`.
 
 A browser test that clicks or types at `load` can meet an unhydrated page, which acts on it once it is live. Wait for the action's result and do not click again, or wait first for a marker a client effect sets, such as `document.documentElement.dataset.hydrated`.
 
-Upgrading
+### Upgrading
 
 Load your pages with the console open, or deploy once with `AKAN_CONTENT_SECURITY_POLICY_REPORT_ONLY=on`, which only reports, and read the `[ScriptPolicy]` warnings until no new one comes.
 
 Name each inline script of your own with `scriptHashes()` or `nonce={scriptNonce()}`, and move `onclick="…"` attributes and `javascript:` URLs into a component's handler.
 
 An `AKAN_CONTENT_SECURITY_POLICY_SCRIPT_SRC` from before replaces the default now: add `'wasm-unsafe-eval'` to it if a page compiles WebAssembly.
-
-## Code Examples
-
-### apps/myapp/page/_layout.tsx
-
-```ts
-import { layout, scriptHashes } from "akanjs/client";
-
-const consent = "window.dataLayer=window.dataLayer||[];";
-
-export default layout()
-  .head(() => {
-    scriptHashes("sha256-djPdT5J1kuWFwawDhtbzz0YHt/63i3CUBG3CyUjLa4c=");
-    return <script dangerouslySetInnerHTML={{ __html: consent }} />;
-  })
-  .render(({ children }) => children);
-```
-
-### apps/myapp/page/_layout.tsx
-
-```ts
-import { layout, scriptNonce } from "akanjs/client";
-
-export default layout()
-  .head(() => <script nonce={scriptNonce()} src="https://tags.example.com/loader.js" async />)
-  .render(({ children }) => children);
-```
-
-### apps/myapp/webkit/useWindowLoad.tsx
-
-```ts
-if (document.readyState === "complete") onLoad();
-else window.addEventListener("load", onLoad, { once: true });
-```
 
 ## Agent Notes
 

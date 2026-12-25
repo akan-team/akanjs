@@ -73,7 +73,7 @@ const useInputStatus = ({ filled, nullable, result }: InputStatusOptions) => {
   const { l } = usePage();
   const messageId = useId();
   const [firstFocus, setFirstFocus] = useState(true);
-  const status = !nullable && !filled ? "warning" : result === true ? "success" : "error";
+  const status = filled ? (result === true ? "success" : "error") : nullable ? "empty" : "warning";
   return {
     messageId,
     firstFocus,

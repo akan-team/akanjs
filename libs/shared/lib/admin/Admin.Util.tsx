@@ -104,7 +104,14 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
           </div>
         </div>
         {password ? (
-          <div className="mt-8 flex flex-col gap-4">
+          <form
+            className="mt-8 flex flex-col gap-4"
+            method="post"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void st.do.signinAdmin({ redirect });
+            }}
+          >
             <label className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-white/50">{l("admin.accountId")}</span>
               <Input
@@ -112,6 +119,8 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
                 inputMode="email"
                 className="w-full text-white/50"
                 inputClassName="h-11 border-white/10 bg-white/5 text-white focus:border-white/40"
+                name="username"
+                autoComplete="username"
                 value={adminForm.accountId}
                 onChange={st.do.setAccountIdOnAdmin}
                 validate={(value) => value.length > 0}
@@ -122,20 +131,20 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
               <Input.Password
                 className="w-full text-white/50"
                 inputClassName="h-11 border-white/10 bg-white/5 text-white focus:border-white/40"
+                name="password"
+                autoComplete="current-password"
                 value={adminForm.password ?? ""}
                 onChange={st.do.setPasswordOnAdmin}
-                onPressEnter={() => void st.do.signinAdmin({ redirect })}
                 validate={(value) => value.length > 0}
               />
             </label>
             <button
-              type="button"
+              type="submit"
               className="h-11 w-full rounded-field bg-white text-sm font-semibold text-black duration-200 hover:bg-white/85"
-              onClick={() => void st.do.signinAdmin({ redirect })}
             >
               {l("shared.signin")}
             </button>
-          </div>
+          </form>
         ) : null}
         {password && ssos.length ? (
           <div className="mt-6 flex items-center gap-3">

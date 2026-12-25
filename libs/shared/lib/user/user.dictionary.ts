@@ -686,7 +686,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       "이 이메일로 인증번호를 너무 많이 요청했습니다. 1시간 뒤에 다시 시도해주세요.",
     ],
     invalidEmailCode: ["Invalid or expired email code", "인증번호가 틀렸거나 만료되었습니다."],
-    signupNotVerified: ["Finish verifying your account before starting", "인증을 마친 뒤에 시작할 수 있습니다."],
+    signupNotVerified: [
+      "Your email address or phone is not verified yet. Go back and enter the code you were sent",
+      "이메일 주소나 휴대폰이 아직 인증되지 않았습니다. 이전 화면으로 돌아가 받은 인증번호를 입력해 주세요.",
+    ],
     invalidSignupToken: [
       "The sign-up has expired. Start again",
       "가입 진행이 만료되었습니다. 처음부터 다시 진행해 주세요.",

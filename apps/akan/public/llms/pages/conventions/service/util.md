@@ -14,7 +14,7 @@
 
 ## Content
 
-Service.Util.tsx
+### Service.Util.tsx
 
 `Service.Util.tsx` holds a small client control, such as a button, that runs one of a service module's endpoints. Most service modules have none, by design: in the shared library only `_sign` and `_remote` do.
 
@@ -72,11 +72,44 @@ Not here
 
 **A Util only when all three hold.** It reads this store, calls this endpoint, and moving it to `ui/` would mean importing the module back in.
 
-The Shape, If You Write One
+### The Shape, If You Write One
 
 A Util is always a client component, so `"use client"` goes on line 1, above the imports. Its export is a role name, and in a service module that role is the endpoint's verb.
 
 A receipt module's print button, which runs the `printReceipt` endpoint:
+
+**apps/koyo/lib/_receipt/Receipt.Util.tsx**
+
+```ts
+"use client";
+
+import { st, usePage } from "@apps/koyo/client";
+import { ID } from "akanjs/base";
+import { Button } from "akanjs/ui";
+
+interface PrintProps {
+  className?: string;
+  icecreamOrderId: string;
+}
+export const Print = ({ className, icecreamOrderId }: PrintProps) => {
+  const { l } = usePage();
+  const isPrinting = st.use.isPrinting();
+  const print = st
+    .tool("printReceipt")
+    .desc("Print the receipt of one ice cream order.")
+    .arg("icecreamOrderId", ID)
+    .exec((id) => st.do.printReceipt(id));
+  return (
+    <Button
+      className={className}
+      disabled={isPrinting}
+      onClick={() => print(icecreamOrderId)}
+    >
+      {l("receipt.print")}
+    </Button>
+  );
+};
+```
 
 The rules in the file
 
@@ -96,7 +129,7 @@ Part
 
 **Keep a Util to the control and the one line of text it needs.** Markup in a client file ships twice, as HTML and again as bundled JS the browser re-runs. A panel, a layout or a list is server work: put it in a server component and take it as `children`.
 
-Two Component Roles
+### Two Component Roles
 
 A service module folder has exactly two component roles: `Service.Util.tsx` and `Service.Zone.tsx`. There is no Template, no Unit and no View.
 
@@ -137,41 +170,6 @@ Related pages
 - ui/ — Where most service-driven controls actually live.
 
 - service.store.ts — The store keys and actions a Util reads and calls.
-
-## Code Examples
-
-### apps/koyo/lib/_receipt/Receipt.Util.tsx
-
-```ts
-"use client";
-
-import { st, usePage } from "@apps/koyo/client";
-import { ID } from "akanjs/base";
-import { Button } from "akanjs/ui";
-
-interface PrintProps {
-  className?: string;
-  icecreamOrderId: string;
-}
-export const Print = ({ className, icecreamOrderId }: PrintProps) => {
-  const { l } = usePage();
-  const isPrinting = st.use.isPrinting();
-  const print = st
-    .tool("printReceipt")
-    .desc("Print the receipt of one ice cream order.")
-    .arg("icecreamOrderId", ID)
-    .exec((id) => st.do.printReceipt(id));
-  return (
-    <Button
-      className={className}
-      disabled={isPrinting}
-      onClick={() => print(icecreamOrderId)}
-    >
-      {l("receipt.print")}
-    </Button>
-  );
-};
-```
 
 ## Agent Notes
 

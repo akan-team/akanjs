@@ -16,23 +16,7 @@
 
 ## Content
 
-Documentation
-
-required
-
-No arguments. Returns `"ping"`.
-
-Takes a path parameter `id` and returns `pingParam: <id>`.
-
-Takes a query-string `id` and returns `pingQuery: <id>`.
-
-Takes a body field `data` and returns `pingBody: <data>`.
-
-Press Listen, then Send. The reply `wsPing: <data>` appears in the stream.
-
-A room to try Subscribe and Unsubscribe on.
-
-API Documentation
+### API Documentation
 
 Akan turns your app's `fetch` into an API explorer: every endpoint of a signal with its arguments, guards and return type. It is not just a list, because you can call each endpoint from the same screen.
 
@@ -60,9 +44,20 @@ What one document shows
 
 - Web Socket — A pubsub row subscribes and shows frames as they land. A message row listens and sends. — `Subscribe · Listen · Send`
 
-Render A Zone
+### Render A Zone
 
 Put the explorer on an admin or developer-only page. Start with the `base` signal: every app has it, and its ping endpoints are simple.
+
+**apps/myapp/page/(admin)/api/_index.tsx**
+
+```ts
+import { page } from "akanjs/client";
+import { Signal } from "akanjs/ui";
+
+export default page()
+  .config({ devOnly: true })
+  .render(() => <Signal.Doc.Zone refName="base" openAll />);
+```
 
 - refName (string): The signal to document: `base`, or a module name such as `product`.
 
@@ -94,7 +89,7 @@ Component
 
 - Signal.RestApi.Endpoints: One signal's REST endpoints, or only those named in `endpoints`. The `ping` demo below uses it.
 
-Try An Endpoint
+### Try An Endpoint
 
 Below is the real `ping` row from the `base` document, calling this docs server. It returns the string `"ping"`.
 
@@ -128,7 +123,19 @@ Endpoint · Kind
 
 What to try
 
-Auth And Guards
+No arguments. Returns `"ping"`.
+
+Takes a path parameter `id` and returns `pingParam: <id>`.
+
+Takes a query-string `id` and returns `pingQuery: <id>`.
+
+Takes a body field `data` and returns `pingBody: <data>`.
+
+Press Listen, then Send. The reply `wsPing: <data>` appears in the stream.
+
+A room to try Subscribe and Unsubscribe on.
+
+### Auth And Guards
 
 An endpoint behind a guard such as `User` or `Admin` needs a signed-in caller. Paste a JWT once, and every REST request you send from Try it carries it.
 
@@ -158,7 +165,7 @@ Field
 
 **The JWT is for developer testing only.** Paste a test account's token, not a real user's.
 
-Tips
+### Tips
 
 **Show it to developers or admins only.** `devOnly: true` on the route is the simplest way.
 
@@ -175,19 +182,6 @@ Read next
 - Authorization — The guards an endpoint can declare.
 
 - Testing — Automated tests for your signals.
-
-## Code Examples
-
-### apps/myapp/page/(admin)/api/_index.tsx
-
-```ts
-import { page } from "akanjs/client";
-import { Signal } from "akanjs/ui";
-
-export default page()
-  .config({ devOnly: true })
-  .render(() => <Signal.Doc.Zone refName="base" openAll />);
-```
 
 ## Agent Notes
 
