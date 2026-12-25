@@ -3,6 +3,7 @@ import postgres, { type Sql } from "postgres";
 import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
 import type { PostgresDatabase } from "../database.adaptor";
 import { PostgresIndexLock } from "./PostgresIndexLock";
+import { PostgresWaits } from "./PostgresWaits";
 
 const usualTimes = { ...PostgresIndexLock.times };
 
@@ -281,6 +282,41 @@ for (const way of ["postgres", "pooler"] as const)
         expect(warn).toHaveBeenCalledTimes(way === "pooler" ? 1 : 0);
         warn.mockRestore();
       }, 20_000);
+
+      test("is not waited for once it is the wanted one, whoever has the lock of its table", async () => {
+        const { declared, built, replaceAll } = replacing();
+        await replaceAll(first, "new");
+        await outside.begin(async (holder) => {
+          await holder.unsafe(`SELECT pg_advisory_xact_lock(${lockOf(declared[0] ?? "")})`);
+          await replaceAll(second, "new");
+        });
+        expect(built).toEqual(declared);
+      }, 10_000);
+
+      test.if(way === "postgres")(
+        "ends what a connection does now, not what it did at the look before",
+        async () => {
+          const [builder, left] = [postgres(through, { max: 1 }), postgres(through, { max: 1 })];
+          const lock = lockOf(`${table}_looked`);
+          await outside.begin(async (holder) => {
+            const ask = async (text: string) => [...(await holder.unsafe(text))];
+            const worker = { holder: 1, id: "looked", isBound: false };
+            await left.unsafe(`SELECT pg_advisory_lock(${lock})`);
+            const work = builder.unsafe(PostgresWaits.marked("SELECT pg_sleep(0.3)", worker)).execute();
+            await Bun.sleep(100);
+            const [idle] = (await PostgresWaits.ofLocks(ask, [lock])).idle;
+            expect((await PostgresWaits.ofWorker(ask, worker, [lock])).first).toHaveLength(1);
+            await work;
+            const others = [builder, left].map((one) => one.unsafe(`SELECT pg_sleep(0.6) IS NULL AS "is"`).execute());
+            await Bun.sleep(100);
+            await PostgresWaits.cancel(ask, worker);
+            expect(await PostgresWaits.dismiss(ask, idle ?? 0)).toBe(false);
+            expect((await Promise.all(others)).map(([row]) => row?.is)).toEqual([false, false]);
+          });
+          for (const one of [builder, left]) await one.end();
+        },
+        10_000,
+      );
 
       describe.if(way === "pooler")("on the connections others leave", () => {
         const poolerTimeoutMs = 1_500;
