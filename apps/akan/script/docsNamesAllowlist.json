@@ -127,6 +127,7 @@
   "temporarily_unavailable": "an error code of the OAuth standard",
   "invalid_grant": "an error code of the OAuth standard",
   "resetRootAdmin": "option of libs/shared; the library's README lists it",
+  "oauth.allowAdminSubject": "option of libs/shared; the library's README lists it",
   "offShelfEndpoints": "option of libs/shared; the library's README lists it",
   "--success": "color token of the theme, documented as the class bg-success",
   "--muted-foreground": "color token of the theme, documented as the class text-muted-foreground",
