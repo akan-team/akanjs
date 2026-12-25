@@ -1523,7 +1523,6 @@ export declare const navigateRsc: (href: string, options?: {
     shallow?: boolean;
 }) => Promise<void> | undefined;
 
-/** @internal */
 export declare const normalizeDeepLinkHref: (href: string, origin?: string) => string;
 
 export declare const openExternalUrl: (url: string) => Promise<void>;

@@ -170,7 +170,6 @@ export interface CookieRead {
     count: number;
 }
 
-/** @internal */
 export type CrudEndpointArg = {
     type: "body";
     name: string;
@@ -181,7 +180,6 @@ export type CrudEndpointArg = {
     of: "id";
 };
 
-/** @internal */
 export interface CrudEndpointShape {
     key: string;
     verb: CrudVerb;
@@ -190,7 +188,6 @@ export interface CrudEndpointShape {
     args: readonly CrudEndpointArg[];
 }
 
-/** @internal */
 export type CrudVerb = (typeof crudVerbs)[number];
 
 /** @internal */
@@ -1087,10 +1084,8 @@ export declare const compareExportNames: (a: string, b: string) => number;
 /** @internal */
 export declare function compareRouteSpecificity(a: string, b: string): number;
 
-/** @internal */
 export declare const crudEndpointsOf: (refName: string) => CrudEndpointShape[];
 
-/** @internal */
 export declare const crudVerbs: readonly [
     "get",
     "create",
@@ -1253,7 +1248,6 @@ export declare const isMcpDescribableArg: (arg: {
     refName: string;
 }) => boolean;
 
-/** @internal */
 export declare const isOwnAuthToken: (jwt: string) => boolean;
 
 export declare const isPhoneNumber: (phone?: null | string) => boolean;
@@ -1617,7 +1611,6 @@ export declare const sessionTokenContract: {
 
 export declare const sleep: (ms: number) => Promise<unknown>;
 
-/** @internal */
 export declare const sliceNames: (refName: string, suffix?: string) => {
     slice: string;
     state: {

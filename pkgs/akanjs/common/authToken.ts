@@ -21,7 +21,6 @@ export const authTokenKey = (): string =>
 export const retiredAuthTokenKeys = (): string[] =>
   [legacyAuthTokenKey, scopedAuthTokenKey()].filter((key) => key !== authTokenKey());
 
-/** @internal */
 export const isOwnAuthToken = (jwt: string): boolean => {
   const { appName, environment } = getEnv();
   try {
