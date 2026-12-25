@@ -991,6 +991,7 @@ const cascadeChildConstant = ConstantRegistry.buildModel(
 
 describe("ServiceResolver cascade", () => {
   const parentRef = serverResolverTestDatabase.refName;
+  const noneRemoved = { __model: { findOne: async () => null } };
 
   const constantOf = (
     refName: string,
@@ -1083,7 +1084,7 @@ describe("ServiceResolver cascade", () => {
       child,
       cascadeChildConstant,
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id, cover: "file-1" }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id, cover: "file-1" }) } as never;
 
     await service.__remove("parent-1");
 
@@ -1097,12 +1098,15 @@ describe("ServiceResolver cascade", () => {
       child,
       cascadeChildConstant,
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id, cover: ["file-1", "file-2"] }) } as never;
+    service.__databaseModel = {
+      ...noneRemoved,
+      __remove: async (id: string) => ({ id, cover: ["file-1", "file-2"] }),
+    } as never;
     await service.__remove("parent-1");
     expect(child.calls.map((call) => call.arg)).toEqual(["file-1", "file-2"]);
 
     child.calls.length = 0;
-    service.__databaseModel = { __remove: async (id: string) => ({ id, cover: null }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id, cover: null }) } as never;
     await service.__remove("parent-2");
     expect(child.calls).toEqual([]);
   });
@@ -1122,6 +1126,7 @@ describe("ServiceResolver cascade", () => {
     await child.service.__remove("file-shared");
     child.calls.length = 0;
     service.__databaseModel = {
+      ...noneRemoved,
       __remove: async (id: string) => ({ id, cover: "file-shared", gallery: ["file-own"] }),
     } as never;
 
@@ -1130,7 +1135,7 @@ describe("ServiceResolver cascade", () => {
     expect(child.calls).toEqual([{ method: "__remove", arg: "file-own" }]);
   });
 
-  test("goes on when another request removes a target first, and stops at any other failure", async () => {
+  test("goes on when another request removes a target first, and past any other failure, which it throws", async () => {
     const child = childTarget(true);
     const { service } = buildCascade(
       constantOf(parentRef, { removeRef: new Map([["gallery", cascadeChildFull]]) }),
@@ -1138,6 +1143,7 @@ describe("ServiceResolver cascade", () => {
       cascadeChildConstant,
     );
     service.__databaseModel = {
+      ...noneRemoved,
       __remove: async (id: string) => ({ id, gallery: ["file-taken", "file-own"] }),
     } as never;
     const missed = (id: string) => new NoDocumentError("No Document", { lookup: { refName: "cascadeChild", id } });
@@ -1153,7 +1159,7 @@ describe("ServiceResolver cascade", () => {
 
     refusal = missed("something-else");
     await expect(service.__remove("parent-2")).rejects.toBe(refusal);
-    expect(removed).toEqual(["file-own"]);
+    expect(removed).toEqual(["file-own", "file-own"]);
   });
 
   test("looks up a long array's live ids in chunks a database can bind, and removes every one", async () => {
@@ -1270,6 +1276,7 @@ describe("ServiceResolver cascade", () => {
       cascadeChildConstant,
     );
     service.__databaseModel = {
+      ...noneRemoved,
       __remove: async (id: string) => ({
         id,
         enCover: "file-1",
@@ -1325,7 +1332,7 @@ describe("ServiceResolver cascade", () => {
       new DocumentSchema(),
       SideEffectService as never,
     );
-    cascade.seal((refName) => services[refName] as never);
+    cascade.seal((refName) => (services[refName] ?? {}) as never);
     return { cascade, removed };
   };
 
@@ -1337,6 +1344,7 @@ describe("ServiceResolver cascade", () => {
       cascadeChildConstant,
     );
     service.__databaseModel = {
+      ...noneRemoved,
       __remove: async (id: string) => ({ id, gallery: ["file-1", "file-2", "file-1"] }),
     } as never;
 
@@ -1441,7 +1449,7 @@ describe("ServiceResolver cascade", () => {
       child,
       removeWithChild({ key: "parent", modelRef: null, refName: parentRef, typeKey: null, typeValues: [] }),
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id }) } as never;
 
     await service.__remove("parent-1");
 
@@ -1458,7 +1466,7 @@ describe("ServiceResolver cascade", () => {
       child,
       removeWithChild({ key: "parent", modelRef: null, refName: parentRef, typeKey: null, typeValues: [] }),
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id }) } as never;
 
     await service.__remove("parent-1");
 
@@ -1478,7 +1486,7 @@ describe("ServiceResolver cascade", () => {
         typeValues: [parentRef, "unmounted"],
       }),
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id }) } as never;
 
     await service.__remove("parent-1");
 
@@ -1499,7 +1507,7 @@ describe("ServiceResolver cascade", () => {
         anyOwner: true,
       }),
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id }) } as never;
 
     await service.__remove("parent-1");
 

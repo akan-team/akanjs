@@ -8,8 +8,11 @@ or cut short is told.
 **Text messages** (`PurpleApi`)
 
 - A provider that says nothing is waited for 20 seconds; there was no limit. The caller gets `util.error.textUnanswered`:
-  the text may or may not be on its way, and nothing sends it again. A code that arrives later still works. A refusal is
-  `util.error.textNotSent`, with the provider's own words in the server log.
+  the text may or may not be on its way, and nothing sends it again. A refusal is `util.error.textNotSent`, with the
+  provider's own words in the server log.
+- After `textUnanswered` the code can still be entered. `startPhoneSign` answers as for a text that went, so the page goes
+  on to the code and a new number keeps its sign-up; the code asked for again there says that nobody answered.
+  `st.do.setPhoneInPrepareUser` shows the error and goes on to its `redirect`. Both stayed on the page of the number.
 - The `solapi` package is no longer used: it sent a text up to three times more when the connection broke. Remove it from
   your `package.json` unless your own code imports it.
 - A text goes out at once. It was booked for the server's own time, so on a clock five minutes ahead it came five minutes
@@ -59,7 +62,8 @@ or cut short is told.
 **If your workspace holds copies of the libraries**, each line can be taken over by itself. The error keys go into
 `libs/util/lib/_util/util.dictionary.ts`.
 
-- Texts: `libs/util/srvkit/purpleApi.ts`, keys `textNotSent` and `textUnanswered`.
+- Texts: `libs/util/srvkit/purpleApi.ts`, keys `textNotSent` and `textUnanswered`; `startPhoneSign` in
+  `libs/shared/lib/_sign/sign.service.ts` and `setPhoneInPrepareUser` in `libs/shared/lib/user/user.store.ts`.
 - Mail: `libs/util/srvkit/emailApi.ts`. For the temporary password also `libs/shared/srvkit/signChallenge.ts`,
   `libs/shared/lib/_sign/sign.service.ts` and `emailCodeMailFailed` in `libs/shared/lib/user/user.dictionary.ts`.
 - Storage: `objectStorageApi.ts`, `storageApi.ts`, `blobStorageApi.ts` and the new `s3Signer.ts` in
