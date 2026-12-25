@@ -24,6 +24,8 @@ export interface DevChangePlanInput {
   files: string[];
   kinds: Iterable<Exclude<ChangeKind, "ignore">>;
   generatedFiles?: string[];
+  /** The `*.document.ts` files whose filter moved, which the signals in the browser's bundles describe. */
+  movedFilters?: string[];
   syncFailed?: boolean;
 }
 
@@ -46,9 +48,17 @@ export class DevChangePlanner {
     this.#workspaceRoot = path.resolve(workspaceRoot);
   }
 
-  plan({ generation, files, kinds, generatedFiles = [], syncFailed = false }: DevChangePlanInput): DevChangePlan {
+  plan({
+    generation,
+    files,
+    kinds,
+    generatedFiles = [],
+    movedFilters = [],
+    syncFailed = false,
+  }: DevChangePlanInput): DevChangePlan {
     const fileList = uniqueResolved([...files, ...generatedFiles]);
     const generatedSet = new Set(generatedFiles.map((file) => path.resolve(file)));
+    const filterSet = new Set(movedFilters.map((file) => path.resolve(file)));
     const kindSet = new Set(kinds);
     const roles = new Set<DevChangeRole>();
     const actions = new Set<DevChangeAction>();
@@ -69,9 +79,13 @@ export class DevChangePlanner {
     for (const file of fileList) {
       const reasons = new Set<string>();
       const fileRoles = this.#rolesForFile(file, { isGenerated: generatedSet.has(file), reasons });
+      if (filterSet.has(file)) {
+        fileRoles.add("shared");
+        reasons.add("filter-moved");
+      }
       for (const role of fileRoles) roles.add(role);
       if (reasons.size > 0) reasonByFile[file] = [...reasons].sort();
-      if (this.#isRuntimeMetadataFile(file)) metadataFiles.push(file);
+      if (filterSet.has(file) || this.#isRuntimeMetadataFile(file)) metadataFiles.push(file);
     }
 
     if (roles.has("server") || roles.has("shared")) actions.add("restart-backend");

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { localeLibDir } from "akanjs/common";
+import { DocumentFilters } from "./documentFilters";
 
 //* The sources `lib/useClient.ts` and `lib/usePage.ts` read through macros, which no registry graph lists as a
 //* dependency. A registry records their stamp, so a builder that loads one built before a signal or dictionary save
@@ -11,7 +12,7 @@ export class RegistryMetadataFingerprint {
   );
   static readonly #libFiles = ["sig.ts", "dict.ts", "useClient.ts"];
 
-  /** `roots` are app and lib directories; only the metadata files under each one's `lib/` count. */
+  /** `roots` are app and lib directories; the metadata files under each one's `lib/` count, and its filters. */
   static async of(
     roots: string[],
     isMetadataFile: (file: string) => boolean,
@@ -31,6 +32,7 @@ export class RegistryMetadataFingerprint {
         if (stat) stamps.push(`${file}:${stat.mtimeMs}:${stat.size}`);
       }
     }
+    for (const file of await DocumentFilters.filesOf(roots)) stamps.push(`${file}:${DocumentFilters.hashOf(file)}`);
     return Bun.hash(stamps.sort((a, b) => a.localeCompare(b)).join("\n")).toString(36);
   }
 }
