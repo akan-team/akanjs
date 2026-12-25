@@ -173,7 +173,7 @@ export class AkanApp {
   async stop(signal = "SIGTERM") {
     if (this.#children.stopping) return;
     this.#children.markStopping();
-    this.#children.fanoutToAll({ type: "leaving" });
+    this.#children.fanoutToAll({ type: "leaving", killAt: Date.now() + GatewayConfig.childShutdownWaitMs() });
     for (const timer of [this.#snapshotTimer, this.#healthTimer, this.#metricsTimer]) if (timer) clearInterval(timer);
     this.#snapshotTimer = null;
     this.#healthTimer = null;

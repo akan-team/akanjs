@@ -82,7 +82,7 @@ The work itself lives in a service method:
 
 **Save at every step.** `running`, then `done` or `failed`, with `progress` in between.
 
-**A killed process spends the attempt.** With none left the job fails and goes to `onFailed`, so give it `attempts: 2` if it may run again.
+**A killed process spends the attempt.** So does one that hangs or cannot reach Redis for 30 seconds, though that run may still finish. With none left the job fails and goes to `onFailed`, so give it `attempts: 2` if it may run again.
 
 **A deploy waits for the running job** for up to 15 seconds. A longer one starts over on the next server without spending an attempt, so make long work safe to start twice.
 

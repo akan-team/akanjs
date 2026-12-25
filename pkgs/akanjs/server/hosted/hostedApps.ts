@@ -122,8 +122,9 @@ export class HostedApps {
     }
   }
 
-  leaving() {
-    for (const { apps } of this.#groups) for (const app of apps.values()) app.leaving();
+  /** `killAfterMs`: how long the apps have at the least, counted from now. */
+  leaving(killAfterMs: number) {
+    for (const { apps } of this.#groups) for (const app of apps.values()) app.leaving(killAfterMs);
   }
 
   async stop(killAfterMs?: number) {

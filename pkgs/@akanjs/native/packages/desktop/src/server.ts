@@ -741,7 +741,7 @@ export function createDesktopServer(options: DesktopServerOptions): DesktopServe
       const child = proc;
       if (!child) return;
       try {
-        child.send({ type: "shutdown", signal: "SIGTERM" });
+        child.send({ type: "shutdown", signal: "SIGTERM", killAt: Date.now() + grace });
       } catch {
         // The channel closed with the child: exited is settling on its own.
       }

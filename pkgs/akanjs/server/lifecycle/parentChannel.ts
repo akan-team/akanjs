@@ -4,6 +4,7 @@ import type { AkanServer } from "../akanServer";
 import type { ServerLogging } from "../logging/serverLogging";
 import type { WebRouter } from "../web/webRouter";
 import { OrphanGroup } from "./orphanGroup";
+import type { StopMessage } from "./stopTime";
 
 type ParentChannelOwner = Pick<AkanServer, "logger" | "shutdownTimeoutMs" | "stop" | "status">;
 
@@ -48,9 +49,10 @@ export class ParentChannel {
     ]);
   }
 
-  register() {
+  /** `stopTold` hears what the parent says of a stop, ahead of the stop itself. */
+  register(stopTold: (message: StopMessage) => void = () => undefined) {
     if (!process.listeners("disconnect").includes(this.#handleParentDisconnect)) {
-      process.on("message", (message) => this.#handleIpcMessage(message as AkanIpcMessage));
+      process.on("message", (message) => this.#handleIpcMessage(message as AkanIpcMessage, stopTold));
       process.on("disconnect", this.#handleParentDisconnect);
     }
     //? A channel that closed before these listeners existed never calls them; `connected` is what is left of it.
@@ -96,14 +98,17 @@ export class ParentChannel {
     } satisfies AkanIpcMessage);
   }
 
-  #handleIpcMessage(message: AkanIpcMessage) {
+  #handleIpcMessage(message: AkanIpcMessage, stopTold: (message: StopMessage) => void) {
     if (!message || typeof message !== "object") return;
     if (message.type === "health.ping") void this.#answerPing(message);
     else if (message.type === "log.level") {
       this.#logging.setMinSev(message.minSev);
       this.#webRouter()?.setLogLevel(message.minSev);
-    } else if (message.type === "leaving") this.#parentLeaving.resolve();
-    else if (message.type === "shutdown") {
+    } else if (message.type === "leaving") {
+      this.#parentLeaving.resolve();
+      stopTold(message);
+    } else if (message.type === "shutdown") {
+      stopTold(message);
       void this.#owner
         .stop()
         .then(() => process.exit(0))
