@@ -1,4 +1,5 @@
 ---
+"akanjs": patch
 "@akanjs/devkit": patch
 "@akanjs/cli": patch
 ---
@@ -21,3 +22,5 @@ The `akan` command does what the line says, or says why not:
   It now starts nothing and names the holder, with exit 4 when this app already runs there and 2 for anything else.
 - **A build takes `akanjs` from the workspace.** With a global `akan` one patch away, the render worker, the console, the
   recorded akanjs version and the versions of its dependencies came from the CLI's own install.
+
+API-compatible: `akanjs/server/routing/serverLimits` is a new entry, for the CLI.
