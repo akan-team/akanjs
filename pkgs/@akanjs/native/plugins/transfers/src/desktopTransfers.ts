@@ -54,6 +54,8 @@ export class DesktopTransfers {
     const plan = checkPlan(kind, args);
     checkScope(ctx.scope, plan.url, `${kind} ${kind === "download" ? "from" : "to"}`);
     const { path, exists } = await this.#place(plan.file);
+    if (kind === "download" && exists && statSync(path).isDirectory())
+      throw invalidArgs(`${plan.file.path} is a folder in ${plan.file.base}`);
     if (kind === "upload" && !(exists && statSync(path).isFile()))
       throw new AkanNativeError("NOT_FOUND", `${plan.file.path} is no file in ${plan.file.base}`);
     if (plan.parts && statSync(path).size > plan.parts.size * MAX_PARTS)
@@ -130,10 +132,18 @@ export class DesktopTransfers {
     this.#running.delete(record.id);
   }
 
+  async #dropSource(record: TransferRecord) {
+    try {
+      rmSync((await this.#place(record.file)).path, { force: true });
+    } catch (error) {
+      console.warn(`[akan-native] transfers: ${record.file.path} stays: ${errorMessage(error)}`);
+    }
+  }
+
   #finish(record: TransferRecord, end: Outcome) {
     record.end = end;
     this.#records.dropBody(record);
-    if (record.forget) void this.#place(record.file).then(({ path }) => rmSync(path, { force: true }));
+    if (record.forget) void this.#dropSource(record);
     if (record.forget && !isLost(record)) return this.#records.forget(record);
     this.#records.save(record);
     this.tell();

@@ -41,6 +41,7 @@ class TransfersPlugin(context: AkanNativePluginContext) : TransfersPluginSpec, T
 
     override fun download(args: TransfersDownloadOptions, reply: AkanNativeReply<TransfersDownloadResult>) {
         val plan = checked(reply.call, "download from") { TransferPlan(args) } ?: return
+        if (plan.location(activity).isDirectory) return reply.reject(AkanNativeErrorCode.INVALID_ARGS, "${plan.file.path} is a folder in ${plan.file.base.json}")
         reply.resolve(TransfersDownloadResult(start(plan, args.toAkanNative(), reply.call)))
     }
 
