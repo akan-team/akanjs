@@ -16,11 +16,11 @@ one), and a `{value}` the text is not given. A dev server takes a saved file up 
 
 `akan locale-status <app>` counts the texts each language has. `akan export-locale <app> --lang <lang>` prints the ones
 it lacks as JSON, in the words shown instead; `--screens` leaves out what describes the API. Send it to a file beside the
-language's own, which a shell would empty first. At start the server warns of the same count of texts, where it used to
-list the dictionaries that do not declare a language.
+language's own, which a shell would empty first. `akan sync` warns of a language that lacks texts, with the same count. The
+server no longer lists the dictionaries that do not declare a language at each start.
 
 Fourteen texts of the framework's fields and of `libs/util` and `libs/shared`, such as "New Tag" and "Copied", moved from
 their components into the dictionaries, where another language reaches them. They read as before in English and Korean.
 
 API-compatible: `makeTrans` takes the app's texts as an option, `DictionaryLookup.find` says which language a text is
-in, `DictionaryRegistry` counts texts by language, and `AppInfo` carries the files.
+in, `DictionaryTree.coverage` counts texts by language, and `AppInfo` carries the files.

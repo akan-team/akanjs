@@ -1,7 +1,7 @@
 import { isRecord, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
 
 import { ModelDictInfo, ScalarDictInfo } from "./dictInfo";
-import { DictionaryTree, type LocaleCoverage, type LocaleTexts } from "./dictionaryTree";
+import { DictionaryTree, type LocaleTexts } from "./dictionaryTree";
 import type { DictModule } from "./locale";
 import type { RootDictionary } from "./trans";
 
@@ -71,11 +71,6 @@ export class DictionaryRegistry {
         missing: modules.filter(([, info]) => !info.languages.includes(locale)).map(([refName]) => refName),
       }))
       .filter((gap) => gap.missing.length);
-  }
-
-  /** How many texts each configured locale has; the rest are shown in the default locale. */
-  static getLocaleCoverage(locales: string[] = parseAkanI18nEnv().locales): LocaleCoverage[] {
-    return DictionaryTree.coverage(DictionaryRegistry.getRoot(), locales);
   }
 
   /** Flattened dotted paths of every leaf translation, e.g. `"user.signal.createUser.arg.data"`. */

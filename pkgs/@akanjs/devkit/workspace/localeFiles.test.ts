@@ -133,6 +133,13 @@ describe("a language in one file, from sync to the texts of the app", () => {
     const before = await textsNow();
     const [, , none] = before.coverage(["en", "ko", "ja"]);
     expect(none?.texts.written).toBe(0);
+    const i18n = { locales: ["en", "ko", "ja"], defaultLocale: "en" };
+    expect(before.lacking(i18n, "demo")).toEqual([
+      expect.stringMatching(
+        /^Locale "ja" has 0 of \d+ texts and 0 of \d+ API descriptions; the others are shown in "en"\./,
+      ),
+    ]);
+    expect(before.lacking(i18n, "demo")[0]).toContain("akan export-locale demo --lang ja");
     const missing = before.missing("ja", "en");
     const screens = before.missing("ja", "en", { screens: true });
     expect(Object.keys(missing)).toHaveLength((none?.texts.total ?? 0) + (none?.api.total ?? 0));
@@ -145,6 +152,7 @@ describe("a language in one file, from sync to the texts of the app", () => {
     expect(ja?.api.written).toBe(ja?.api.total ?? -1);
     expect(after.missing("ja", "en")).toEqual({});
     expect(after.warning()).toBeNull();
+    expect(after.lacking(i18n, "demo")).toEqual([]);
   }, 60_000);
 
   test("a dictionary that does not load leaves no file unchecked in silence", async () => {

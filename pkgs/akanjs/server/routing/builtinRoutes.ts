@@ -1,6 +1,5 @@
 import { getEnv } from "akanjs/base";
-import { type Logger, parseAkanI18nEnv } from "akanjs/common";
-import { DictionaryLookup, DictionaryRegistry } from "akanjs/dictionary";
+import { DictionaryLookup } from "akanjs/dictionary";
 import { addressOpenApiDocument, createOpenApiDocument } from "../../signal/openapi";
 import { FetchSerializer } from "../../signal/serializer";
 import type { AkanServer } from "../akanServer";
@@ -48,7 +47,6 @@ interface BuiltinRoutesProps {
 
 export class BuiltinRoutes {
   readonly #owner: BuiltinRoutesOwner;
-  readonly #logger: Logger;
   readonly #di: DiLifecycle;
   readonly #solo: boolean;
   readonly #listener: ServerListener;
@@ -60,7 +58,6 @@ export class BuiltinRoutes {
 
   constructor({ owner, di, solo, listener, metrics, logging }: BuiltinRoutesProps) {
     this.#owner = owner;
-    this.#logger = owner.logger;
     this.#di = di;
     this.#solo = solo;
     this.#listener = listener;
@@ -126,7 +123,6 @@ export class BuiltinRoutes {
       : {};
     // Built at boot, not on the first agent request, so what MCP published or refused is in this process's boot log.
     mcpRouter?.report();
-    this.#reportLocaleCoverage();
     // Registered only when the gate passes, so outside `local` the paths 404 via the SSR catch-all, not "forbidden".
     const devtoolsRoutes = new DevtoolsRouter({
       di: this.#di,
@@ -148,18 +144,6 @@ export class BuiltinRoutes {
       ...ScriptPolicyReport.routes((pathname) => webRouter?.routeIdOf(pathname)),
       ...McpAppFrame.routes(),
     };
-  }
-
-  //? A locale that lacks API descriptions alone is not reported: few apps translate them, and each start would say so.
-  #reportLocaleCoverage() {
-    const { defaultLocale } = parseAkanI18nEnv();
-    for (const { locale, texts, api } of DictionaryRegistry.getLocaleCoverage()) {
-      if (texts.written === texts.total) continue;
-      const shown = locale === defaultLocale ? "another language or as their keys" : `"${defaultLocale}"`;
-      this.#logger.warn(
-        `Locale "${locale}" has ${texts.written} of ${texts.total} texts and ${api.written} of ${api.total} API descriptions; the others are shown in ${shown}. \`akan export-locale ${this.#owner.name} --lang ${locale}\` writes them out to be translated.`,
-      );
-    }
   }
 
   #opsRoute() {
