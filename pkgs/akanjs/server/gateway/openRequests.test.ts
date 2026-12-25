@@ -139,12 +139,38 @@ describe("OpenRequests", () => {
     expect(open.count).toBe(1);
   });
 
+  test("lets a small one take a part of a place, and none of them pass the one that waits for a whole", async () => {
+    const open = new OpenRequests({ limit: 2, perAddress: null });
+    const turnOf = (size: number) => {
+      const turn = open.queue(callOf("203.0.113.1"), size);
+      if (typeof turn === "string") throw new Error(`no turn: ${turn}`);
+      return turn;
+    };
+    const quarters = [turnOf(0.25), turnOf(0.25), turnOf(1)];
+    expect([open.count, open.waiting]).toEqual([1.5, 0]);
+    const [whole, small, last] = [turnOf(1), turnOf(0.25), turnOf(0.25)];
+    expect([open.count, open.waiting]).toEqual([1.5, 3]);
+
+    quarters[0]?.leave();
+    expect([open.count, open.waiting]).toEqual([1.25, 3]);
+    quarters[1]?.leave();
+    expect(await whole.admission).toBeFunction();
+    expect([open.count, open.waiting]).toEqual([2, 2]);
+    whole.leave();
+    expect(await Promise.all([small.admission, last.admission])).toEqual([expect.any(Function), expect.any(Function)]);
+    expect([open.count, open.waiting]).toEqual([1.5, 0]);
+
+    const [next, behind] = [turnOf(1), turnOf(0.5)];
+    next.leave();
+    expect(await behind.admission).toBeFunction();
+  });
+
   test("keeps fewer places for long answers, and says when more is asked for than the memory fits", () => {
     const mib = 1024 ** 2;
     const raised = { BUN_CONFIG_MAX_HTTP_REQUESTS: "65535" };
     const sendingOf = (memory: number, asked = "") =>
       OpenRequests.fromEnv({ ...raised, AKAN_MAX_OPEN_REQUESTS: asked }, memory * mib).sending.limit;
-    expect([256, 512, 1024, 4096, 65_536].map((memory) => sendingOf(memory))).toEqual([16, 32, 64, 256, 4096]);
+    expect([256, 512, 1024, 4096, 65_536].map((memory) => sendingOf(memory))).toEqual([16, 16, 64, 256, 4096]);
     expect([sendingOf(1024, "2000"), sendingOf(1024, "10")]).toEqual([250, 10]);
 
     const excessOf = (asked: string) =>

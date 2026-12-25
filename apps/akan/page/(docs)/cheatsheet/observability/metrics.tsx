@@ -437,10 +437,10 @@ export default page()
         }),
       },
       {
-        name: ["akan_gateway_sending_answers", "akan_gateway_sending_answers_limit", "akan_gateway_waiting_answers"],
+        name: ["akan_gateway_answer_places", "akan_gateway_answer_places_limit", "akan_gateway_waiting_answers"],
         desc: l.trans({
-          en: "Answers over 256 KB on their way to callers, how many go out at a time, and those that wait for one to end. If some always wait, callers read slowly or the server needs more memory.",
-          ko: "호출자에게 보내는 중인 256 KB 넘는 응답 수와 한 번에 보내는 최대 수, 그리고 앞의 응답이 끝나기를 기다리는 수입니다. 계속 기다리는 응답이 있으면 호출자가 느리게 읽고 있거나 서버 메모리가 부족한 것입니다.",
+          en: "Places taken by answers over 256 KB on their way to callers, how many there are, and the answers that wait for one. An answer of 2 MB takes a whole place, a shorter one a part. If some always wait, callers read slowly or the server needs more memory.",
+          ko: "호출자에게 보내는 중인 256 KB 넘는 응답이 차지한 자리 수와 전체 자리 수, 그리고 자리를 기다리는 응답 수입니다. 2 MB부터 한 자리를 다 쓰고, 더 짧은 응답은 일부만 씁니다. 계속 기다리는 응답이 있으면 호출자가 느리게 읽고 있거나 서버 메모리가 부족한 것입니다.",
         }),
       },
       {

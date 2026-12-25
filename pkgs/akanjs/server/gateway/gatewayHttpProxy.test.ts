@@ -163,7 +163,7 @@ describe("GatewayHttpProxy", () => {
     });
   });
 
-  describe("with one place for a long answer, and one to wait for it", () => {
+  describe("with one place for a long answer, and two to wait for it", () => {
     const parts = (type: string, count: number) => {
       let sent = 0;
       const pull = (controller: ReadableStreamDefaultController<Uint8Array>) => {
@@ -218,8 +218,10 @@ describe("GatewayHttpProxy", () => {
       expect([open.count, sending.count, sending.waiting]).toEqual([0, 0, 0]);
     });
 
-    test("says busy to one that declares its length, and cuts one that proves long, while both are taken", async () => {
+    test("says busy to one that declares its length, and cuts one that proves long, while all are taken", async () => {
       const { ask, reader, rest, warnings, open, sending } = await start();
+      void rest(await reader("/stream"));
+      while (sending.waiting < 2) await Bun.sleep(5);
       const refused = await ask("/file");
       expect([refused.status, refused.headers.get("retry-after")]).toEqual([503, "1"]);
       expect(await refused.text()).toContain("as many long answers as it takes");
@@ -227,7 +229,7 @@ describe("GatewayHttpProxy", () => {
       expect(warnings.at(-1)).toContain(
         "The answer to GET /stream was cut short: as many long answers wait for a place as may",
       );
-      expect([open.count, sending.count, sending.waiting]).toEqual([2, 1, 1]);
+      expect([open.count, sending.count, sending.waiting]).toEqual([3, 1, 2]);
     });
 
     test("forgets a caller who leaves, with a place or while it waits for one", async () => {

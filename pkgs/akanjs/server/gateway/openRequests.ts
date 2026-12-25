@@ -24,6 +24,7 @@ export interface OpenRequestTurn {
 
 interface Waiter {
   caller: OpenRequestCaller;
+  size: number;
   admitted: (release: () => void) => void;
 }
 
@@ -33,7 +34,7 @@ interface OpenRequestLimits {
   wanted?: number;
   /** What the memory is good for, where more was asked for. */
   fitting?: number;
-  /** How many of them may be sending a long answer. */
+  /** The places for long answers. */
   sending?: number;
   /** Bounds those that wait for a place. */
   seats?: OpenRequests;
@@ -50,6 +51,8 @@ export class OpenRequests {
   //? Measured on Linux with Bun 1.5, for a download its caller stops reading: up to 1.5 MB here, which waiting for a
   //? place it takes 0.6 to 0.9 of, and up to 2.5 MB in the kernel's send buffer.
   static readonly #sendingBytes = 4 * 1024 * 1024;
+  //? Measured there too: two replicas and their gateway, under ordinary traffic.
+  static readonly #serverBytes = 512 * 1024 * 1024;
   static readonly #memoryShare = 0.25;
   static readonly #most = 4096;
   static readonly #least = 256;
@@ -87,8 +90,8 @@ export class OpenRequests {
   }
 
   static fromEnv(env: NodeJS.ProcessEnv = process.env, memoryBytes = OpenRequests.#memory()): OpenRequests {
-    const fits = (bytes: number) => Math.floor((memoryBytes * OpenRequests.#memoryShare) / bytes);
-    const fitting = Math.max(OpenRequests.#least, fits(OpenRequests.#openBytes));
+    const spendable = memoryBytes * OpenRequests.#memoryShare;
+    const fitting = Math.max(OpenRequests.#least, Math.floor(spendable / OpenRequests.#openBytes));
     const asked = OpenRequests.#count(env[OpenRequests.limitKey]);
     const wanted = asked ?? Math.min(OpenRequests.#most, fitting);
     //? Half, since the calls pages make to their own server may take as many places again.
@@ -100,7 +103,7 @@ export class OpenRequests {
       fitting,
       sending: Math.max(
         OpenRequests.#leastSending,
-        fits(OpenRequests.#sendingBytes),
+        Math.floor(Math.min(spendable, (memoryBytes - OpenRequests.#serverBytes) / 2) / OpenRequests.#sendingBytes),
         Math.floor(((asked ?? 0) * OpenRequests.#openBytes) / OpenRequests.#sendingBytes),
       ),
       perAddress: perAddress === "off" || perAddress === "0" ? null : (OpenRequests.#count(perAddress) ?? "share"),
@@ -124,7 +127,7 @@ export class OpenRequests {
     return this.#waiting.size;
   }
 
-  /** The places for long answers, which take the memory: fewer, and as many may wait for one. */
+  /** The places for long answers, which take the memory: fewer, and twice as many may wait for one. */
   get sending(): OpenRequests {
     const limits = { limit: this.#sendingLimit, perAddress: this.#perAddress };
     this.#sending ??= new OpenRequests({ ...limits, seats: new OpenRequests(limits) });
@@ -149,14 +152,17 @@ export class OpenRequests {
   }
 
   /** As `admit`, with a turn at the next place where none is free, and a seat to wait on. */
-  queue(caller: OpenRequestCaller): OpenRequestTurn | "limit" | "address" {
-    const atOnce = this.admit(caller);
+  queue(caller: OpenRequestCaller, size = 1): OpenRequestTurn | "limit" | "address" {
+    //? Behind one that waits for a whole place, or small ones would keep taking the parts of it that come free.
+    const isNext = ![...this.#waiting].some((waiter) => this.#refusalOf(waiter.caller, waiter.size) === "limit");
+    const atOnce = isNext ? this.admit(caller, size) : "limit";
     if (typeof atOnce === "function") return { admission: Promise.resolve(atOnce), leave: atOnce };
-    const seat = this.#seats?.admit(caller);
+    const seat = this.#seats?.admit(caller, size / 2);
     if (typeof seat === "string") return seat;
     const { promise: admission, resolve } = Promise.withResolvers<OpenRequestAdmission>();
     const waiter: Waiter = {
       caller,
+      size,
       admitted: (release) => {
         seat?.();
         leave = release;
@@ -167,6 +173,7 @@ export class OpenRequests {
       this.#waiting.delete(waiter);
       seat?.();
       resolve(atOnce);
+      this.#handOn();
     };
     this.#waiting.add(waiter);
     return { admission, leave: () => leave() };
@@ -175,11 +182,11 @@ export class OpenRequests {
   //? Past the ones it is not for: a caller whose address holds its share must not keep a free place from the next.
   #handOn() {
     for (const waiter of this.#waiting) {
-      const admission = this.admit(waiter.caller);
-      if (typeof admission === "string") continue;
+      const admission = this.admit(waiter.caller, waiter.size);
+      if (admission === "limit") return;
+      if (admission === "address") continue;
       this.#waiting.delete(waiter);
       waiter.admitted(admission);
-      return;
     }
   }
 
@@ -187,33 +194,44 @@ export class OpenRequests {
     return madeFor !== null && this.#underWay.has(madeFor) && OpenRequests.#isLoopback(peer);
   }
 
-  /** A function that ends the request's stay, or why there is no place for it. */
-  admit(caller: OpenRequestCaller): OpenRequestAdmission {
-    const { client, traceId } = caller;
-    const isOwnCall = this.isOwnCall(caller);
-    const free = (isOwnCall ? 2 * this.limit : this.limit) - this.#open;
-    if (free <= 0) return "limit";
-    const address = isOwnCall || client === null || this.#perAddress === null ? null : addressBlockOf(client);
-    const held = address === null ? 0 : (this.#byAddress.get(address) ?? 0);
-    //? One address alone gets half of the places and two a third each, so there is always one left for the next.
-    if (address !== null && held >= (this.#perAddress === "share" ? free : (this.#perAddress ?? free)))
-      return "address";
-    this.#open += 1;
+  /** A function that ends the request's stay, or why there is no place for it. Its `size` is the part of one it takes. */
+  admit(caller: OpenRequestCaller, size = 1): OpenRequestAdmission {
+    const refusal = this.#refusalOf(caller, size);
+    if (refusal) return refusal;
+    const { traceId } = caller;
+    const address = this.#countedAddressOf(caller);
+    this.#open += size;
     //? Counted: with trace adoption on, a page and the calls it makes go by one id.
     OpenRequests.#add(this.#underWay, traceId, 1);
-    if (address !== null) OpenRequests.#add(this.#byAddress, address, 1);
+    if (address !== null) OpenRequests.#add(this.#byAddress, address, size);
     let isOver = false;
     return () => {
       if (isOver) return;
       isOver = true;
-      this.#open -= 1;
+      this.#open -= size;
       OpenRequests.#add(this.#underWay, traceId, -1);
-      if (address !== null) OpenRequests.#add(this.#byAddress, address, -1);
+      if (address !== null) OpenRequests.#add(this.#byAddress, address, -size);
       this.#handOn();
     };
   }
 
-  static #add(counts: Map<string, number>, key: string, by: 1 | -1) {
+  #refusalOf(caller: OpenRequestCaller, size: number): "limit" | "address" | null {
+    const free = (this.isOwnCall(caller) ? 2 * this.limit : this.limit) - this.#open;
+    if (free < size) return "limit";
+    const address = this.#countedAddressOf(caller);
+    if (address === null) return null;
+    //? One address alone gets half of the places and two a third each, so there is always one left for the next.
+    const share = this.#perAddress === "share" ? free : (this.#perAddress ?? free);
+    return (this.#byAddress.get(address) ?? 0) + size > share ? "address" : null;
+  }
+
+  #countedAddressOf(caller: OpenRequestCaller): string | null {
+    return caller.client === null || this.#perAddress === null || this.isOwnCall(caller)
+      ? null
+      : addressBlockOf(caller.client);
+  }
+
+  static #add(counts: Map<string, number>, key: string, by: number) {
     const count = (counts.get(key) ?? 0) + by;
     if (count > 0) counts.set(key, count);
     else counts.delete(key);

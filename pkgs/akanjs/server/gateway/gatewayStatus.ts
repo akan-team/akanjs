@@ -120,7 +120,7 @@ export class GatewayStatus {
           [...this.#children.values()].filter((child) => child.ready && !this.#children.isUnavailable(child)).length,
         ),
         ...RuntimeFamilies.openRequests(this.#open.count, this.#open.limit),
-        ...RuntimeFamilies.sendingAnswers(this.#open.sending),
+        ...RuntimeFamilies.answerPlaces(this.#open.sending),
         this.#answers.family(),
       ],
     };

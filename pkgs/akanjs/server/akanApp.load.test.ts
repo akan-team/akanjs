@@ -194,7 +194,7 @@ describe("a gateway under load", () => {
   test("sends a bounded number of downloads nobody reads, and goes on answering everybody else", async () => {
     const env = { ...raised, AKAN_MEMORY_LIMIT: "256mb", AKAN_MAX_OPEN_REQUESTS_PER_IP: "off" };
     const gateway = await startGateway(env);
-    const silent = Array.from({ length: 40 }, () => {
+    const silent = Array.from({ length: 60 }, () => {
       const socket = createConnection({ host: "127.0.0.1", port: gateway.port }, () =>
         socket.write("GET /download HTTP/1.1\r\nHost: localhost\r\n\r\n"),
       );
@@ -202,15 +202,15 @@ describe("a gateway under load", () => {
       socket.once("data", () => socket.pause());
       return socket;
     });
-    expect(await until(async () => /^akan_gateway_waiting_answers 16$/m.test(await gateway.metrics()))).toBe(true);
-    expect(await gateway.metrics()).toMatch(/^akan_gateway_sending_answers 16$/m);
-    expect(await until(async () => /^akan_gateway_open_requests 32$/m.test(await gateway.metrics()))).toBe(true);
+    expect(await until(async () => /^akan_gateway_waiting_answers 32$/m.test(await gateway.metrics()))).toBe(true);
+    expect(await gateway.metrics()).toMatch(/^akan_gateway_answer_places 16$/m);
+    expect(await until(async () => /^akan_gateway_open_requests 48$/m.test(await gateway.metrics()))).toBe(true);
 
     const small = await Promise.all(Array.from({ length: 100 }, () => statusOf(gateway, "/data")));
     expect(tally(small.map(({ status }) => status))).toEqual({ 200: 100 });
 
     for (const socket of silent) socket.destroy();
-    expect(await until(async () => /^akan_gateway_sending_answers 0$/m.test(await gateway.metrics()))).toBe(true);
+    expect(await until(async () => /^akan_gateway_answer_places 0$/m.test(await gateway.metrics()))).toBe(true);
     const whole = await (await fetch(gateway.url("/download"))).arrayBuffer();
     expect(whole.byteLength).toBe(64 * 1024 * 1024);
   }, 40_000);

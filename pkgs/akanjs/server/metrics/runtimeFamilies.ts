@@ -74,11 +74,16 @@ export class RuntimeFamilies {
     ];
   }
 
-  static sendingAnswers({ count, waiting, limit }: Record<"count" | "waiting" | "limit", number>): AkanMetricFamily[] {
+  static answerPlaces({ count, waiting, limit }: Record<"count" | "waiting" | "limit", number>): AkanMetricFamily[] {
     return [
-      scalar("gauge", "akan_gateway_sending_answers", "Long answers the gateway is sending to callers.", count),
-      scalar("gauge", "akan_gateway_sending_answers_limit", "How many it sends before the next one waits.", limit),
-      scalar("gauge", "akan_gateway_waiting_answers", "Long answers that wait for one of those to end.", waiting),
+      scalar(
+        "gauge",
+        "akan_gateway_answer_places",
+        "Places the answers over 256 KB take, one each from 2 MB up.",
+        count,
+      ),
+      scalar("gauge", "akan_gateway_answer_places_limit", "How many there are before the next one waits.", limit),
+      scalar("gauge", "akan_gateway_waiting_answers", "Answers over 256 KB that wait for a place.", waiting),
     ];
   }
 }
