@@ -281,7 +281,7 @@ Snapshots And The Ops Channel
 
 - AKAN_OPS_PUBLIC_KEY (Ed25519 public key): Opens `/_akan/ops/*` for snapshots and migrations to calls signed with its private key. Unset, it is closed.
 
-- AKAN_OPS_INSTANCE (string): Names this instance, so a token made for it works on no other instance of the app.
+- AKAN_OPS_INSTANCE (string): Names this instance. Its folder of backups has the name, and it takes only a token made for it.
 
 - AKAN_OPS_SNAPSHOT_DIR (string, default snapshots/ beside the database): Where snapshots are written.
 
@@ -291,9 +291,11 @@ Snapshots And The Ops Channel
 
 - AKAN_BACKUP_SCHEDULE (cron): Has the server take a backup at these times, as `0 3 * * *`. Unset, it takes none by itself.
 
-- AKAN_BACKUP_TARGET (folder | s3://<bucket>/<prefix>, default scheduled/ in the snapshot folder): Where those backups go. The folder has to be there already.
+- AKAN_BACKUP_TARGET (folder | s3://<bucket>/<prefix>, default scheduled/ in the snapshot folder): Where those backups go, each server's into a folder of its own. The target has to be there already.
 
-- AKAN_BACKUP_KEEP (number, default 7): How many of them stay. `0` removes none.
+- AKAN_BACKUP_KEEP (number, default 7): How many of its own a server keeps there. `0` removes none.
+
+- AKAN_BACKUP_HASH_MINUTES (number, default 10): How long a backup may read new uploads for their hashes. `0` lists them by size alone.
 
 - AKAN_BACKUP_S3_ENDPOINT (https URL, default AWS, by the region): The service of the bucket, where that is not AWS.
 

@@ -4,6 +4,8 @@ import { copyFile, link, mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { errorMessageOf } from "../../common/errorMessageOf";
+import { BackupLedger, type LeftBackups } from "./backupLedger";
 import { SnapshotPack } from "./snapshotPack";
 import { SnapshotRestoreError } from "./snapshotRestoreError";
 import type { SnapshotFile, SnapshotManifest, SnapshotSources } from "./snapshotTypes";
@@ -75,9 +77,15 @@ export class SnapshotRestore {
       await Promise.all(staged.map(({ staged: file }) => rm(file, { force: true })));
       throw error;
     }
+    const left = staged.some(({ file }) => file.role === "main") ? await SnapshotRestore.#leaveLine(sources.main) : [];
     const restored: RestoredFile[] = [];
     for (const file of staged) restored.push(await SnapshotRestore.#swap(file, stamp));
-    return { manifest, restored };
+    return { manifest, restored, left };
+  }
+
+  //? Before the swap: a restore that breaks off in between must not leave old data that counts the newer backups as its own.
+  static async #leaveLine(main: string): Promise<LeftBackups[] | string> {
+    return await BackupLedger.leaveLine(main).catch(errorMessageOf);
   }
 
   static async manifestAt(manifestPath: string) {
@@ -95,7 +103,7 @@ export class SnapshotRestore {
     manifest: SnapshotManifest,
     decryptor: SnapshotDecryptor | null,
   ) {
-    const { input, stages } = await SnapshotUnpack.open(file, dir, manifest, decryptor);
+    const { input, stages } = await SnapshotUnpack.open(file, dir, manifest.encryption, decryptor);
     const stagedPath = `${target}.restore-${stamp}.tmp`;
     await mkdir(path.dirname(target), { recursive: true });
     const plain = SnapshotPack.meter();

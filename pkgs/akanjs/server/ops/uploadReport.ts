@@ -1,11 +1,12 @@
 import path from "node:path";
 import type { SnapshotDecryptor } from "./snapshotRestore";
-import type { SnapshotManifest } from "./snapshotTypes";
 import { SnapshotUnpack } from "./snapshotUnpack";
+import { UploadIndex } from "./uploadIndex";
 import { type CheckedUpload, type UploadFolders, UploadList } from "./uploadList";
 
 export interface UploadReportOptions {
-  manifest: SnapshotManifest;
+  /** The snapshot's. */
+  id: string;
   manifestPath: string;
   folders: UploadFolders;
   decryptor: SnapshotDecryptor | null;
@@ -18,15 +19,15 @@ export class UploadReport {
   static readonly #named = 20;
 
   /** Whether every listed file is here. */
-  static async print({ manifest, manifestPath, folders, decryptor, full = false, print }: UploadReportOptions) {
-    const { uploads } = manifest;
+  static async print({ id, manifestPath, folders, decryptor, full = false, print }: UploadReportOptions) {
+    const uploads = await UploadIndex.beside(manifestPath, id);
     if (!uploads) {
       print("uploads: this snapshot has no list of them, so nothing here tells whether their files are complete");
       return true;
     }
     const counts = { here: 0, missing: 0, changed: 0 };
     const kept: string[] = [];
-    const list = SnapshotUnpack.uploads(uploads, path.dirname(manifestPath), manifest, decryptor);
+    const list = SnapshotUnpack.uploads(uploads, path.dirname(manifestPath), uploads.encryption, decryptor);
     for await (const upload of UploadList.check(list, folders, { content: full })) {
       counts[upload.state] += 1;
       if (upload.state === "here") continue;
@@ -40,6 +41,9 @@ export class UploadReport {
       `${counts.here} of ${listed} are here`,
       ...(counts.missing ? [`${counts.missing} missing`] : []),
       ...(counts.changed ? [`${counts.changed} of other ${full ? "content" : "size"}`] : []),
+      ...(full && uploads.hashed < uploads.count
+        ? [`${uploads.count - uploads.hashed} compared by size alone, as no backup had read them yet`]
+        : []),
       ...(uploads.unreadable ? [`${uploads.unreadable} could not be read when the snapshot was taken`] : []),
     ];
     print(`uploads: ${parts.join(", ")}`);

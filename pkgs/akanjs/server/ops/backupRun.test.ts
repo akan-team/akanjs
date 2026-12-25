@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BackupId } from "./backupId";
 import { BackupPlan } from "./backupPlan";
@@ -22,7 +22,6 @@ const backUp = async (date: number, env: Record<string, string>, freeBytes?: () 
   await BackupRun.run({
     plan: await BackupPlan.fromEnv(scene.sources, env),
     sources: scene.sources,
-    uploads: scene.uploads,
     encryptor: null,
     now: day(date),
     freeBytes,
@@ -48,8 +47,7 @@ describe("a backup beside the database", () => {
     expect(entriesOf(scene.local)).toEqual([idOf(2), idOf(3)]);
     const manifestPath = path.join(scene.local, idOf(3), "manifest.json");
     const target = path.join(scene.root, "restored.db");
-    const { manifest } = await SnapshotRestore.run({ manifestPath, sources: { main: target, solid: null } });
-    expect(manifest.uploads?.count).toBe(2);
+    await SnapshotRestore.run({ manifestPath, sources: { main: target, solid: null } });
     expect(existsSync(target)).toBe(true);
   });
 
@@ -69,8 +67,9 @@ describe("a backup beside the database", () => {
 
   test("leaves a snapshot somebody took by hand alone", async () => {
     mkdirSync(path.join(scene.root, "sqlite", "snapshots", "before-deploy"), { recursive: true });
-    mkdirSync(path.join(scene.local, "mine"), { recursive: true });
-    for (const date of [1, 2, 3]) await backUp(date, { AKAN_BACKUP_KEEP: "1" });
+    await backUp(1, { AKAN_BACKUP_KEEP: "1" });
+    mkdirSync(path.join(scene.local, "mine"));
+    for (const date of [2, 3]) await backUp(date, { AKAN_BACKUP_KEEP: "1" });
     expect(entriesOf(scene.local)).toEqual([idOf(3), "mine"]);
     expect(entriesOf(path.join(scene.root, "sqlite", "snapshots"))).toEqual(["before-deploy", "scheduled"]);
   });
@@ -81,17 +80,86 @@ describe("a backup to a folder", () => {
     const usb = path.join(scene.root, "usb");
     mkdirSync(usb);
     for (const date of [1, 2, 3]) await backUp(date, { AKAN_BACKUP_TARGET: usb, AKAN_BACKUP_KEEP: "2" });
-    const there = path.join(usb, "shop-main");
+    const there = BackupScene.placeIn(usb);
     expect(entriesOf(there)).toEqual([idOf(2), idOf(3)]);
-    expect(entriesOf(path.join(there, idOf(3)))).toEqual(["manifest.json", "shop-main.db.gz", "uploads.jsonl.gz"]);
+    expect(entriesOf(path.join(there, idOf(3)))).toEqual(["manifest.json", "shop-main.db.gz"]);
     expect(entriesOf(scene.local)).toEqual([idOf(3)]);
   });
 
+  test.skipIf(process.platform === "win32")(
+    "keeps an older one, and names it, when nobody can tell whether it is whole",
+    async () => {
+      const usb = path.join(scene.root, "usb");
+      mkdirSync(usb);
+      const env = { AKAN_BACKUP_TARGET: usb, AKAN_BACKUP_KEEP: "7" };
+      await backUp(1, env);
+      const there = BackupScene.placeIn(usb);
+      const manifest = path.join(there, idOf(1), "manifest.json");
+      rmSync(manifest);
+      symlinkSync(manifest, manifest);
+      const { warnings } = await backUp(4, env);
+      expect(entriesOf(there)).toEqual([idOf(1), idOf(4)]);
+      expect(warnings.join()).toContain(idOf(1));
+    },
+  );
+
+  test("does not count one whose manifest went away, so a folder that hiccups costs none of the others", async () => {
+    const usb = path.join(scene.root, "usb");
+    mkdirSync(usb);
+    const env = { AKAN_BACKUP_TARGET: usb, AKAN_BACKUP_KEEP: "2" };
+    for (const date of [1, 2]) await backUp(date, env);
+    const there = BackupScene.placeIn(usb);
+    rmSync(path.join(there, idOf(2), "manifest.json"));
+    const report = await backUp(5, env);
+    expect(entriesOf(there)).toEqual([idOf(1), idOf(2), idOf(5)]);
+    expect(report.removed).toEqual([]);
+    expect(report.warnings.join()).toContain(idOf(2));
+  });
+
+  test("removes nothing, and moves to a folder of its own, where a backup lies that it did not make", async () => {
+    const usb = path.join(scene.root, "usb");
+    mkdirSync(usb);
+    const env = { AKAN_BACKUP_TARGET: usb, AKAN_BACKUP_KEEP: "1" };
+    await backUp(1, env);
+    const shared = BackupScene.placeIn(usb);
+    mkdirSync(path.join(shared, idOf(2)));
+    writeFileSync(path.join(shared, idOf(2), "manifest.json"), "{}");
+    const { warnings } = await backUp(3, env);
+    expect(entriesOf(shared)).toEqual([idOf(1), idOf(2), idOf(3)]);
+    expect(warnings.join()).toContain(
+      `${shared} also holds backups this server knows nothing of (1, such as ${idOf(2)})`,
+    );
+    const next = await backUp(4, env);
+    expect(next.place).not.toBe(shared);
+    expect(entriesOf(shared)).toHaveLength(3);
+  });
+
+  test("counts one that was whole when its run was killed before it could note it", async () => {
+    const usb = path.join(scene.root, "usb");
+    mkdirSync(usb);
+    const env = { AKAN_BACKUP_TARGET: usb, AKAN_BACKUP_KEEP: "2" };
+    await backUp(1, env);
+    const { ledger, target } = await BackupPlan.fromEnv(scene.sources, env);
+    const there = target?.place ?? "";
+    await ledger.note(there, idOf(1), "begun");
+    expect((await backUp(3, env)).warnings).toEqual([]);
+    expect((await ledger.copies(there)).get(idOf(1))).toBe("whole");
+    expect((await backUp(4, env)).removed).toEqual([idOf(1)]);
+  });
+
   test("clears what a run left that broke off a day ago, and not the one of a moment ago", async () => {
-    const there = path.join(scene.root, "usb", "shop-main");
-    for (const part of [`.part-${idOf(1)}`, `.part-${idOf(4)}`]) mkdirSync(path.join(there, part), { recursive: true });
-    await backUp(4, { AKAN_BACKUP_TARGET: path.join(scene.root, "usb") });
-    expect(entriesOf(there)).toEqual([`.part-${idOf(4)}`, idOf(4)].filter((name) => !name.startsWith(".part")));
+    const usb = path.join(scene.root, "usb");
+    mkdirSync(usb);
+    const env = { AKAN_BACKUP_TARGET: usb };
+    const { ledger, target } = await BackupPlan.fromEnv(scene.sources, env);
+    const there = target?.place ?? "";
+    const lately = BackupId.at(new Date(day(4).getTime() - 60 * 60_000));
+    for (const id of [idOf(1), lately]) {
+      mkdirSync(path.join(there, `.part-${id}`), { recursive: true });
+      await ledger.note(there, id, "begun");
+    }
+    expect((await backUp(4, env)).cleared).toEqual([idOf(1)]);
+    expect(entriesOf(there)).toEqual([`.part-${lately}`, idOf(4)]);
   });
 });
 
@@ -108,18 +176,17 @@ describe("a backup to a bucket", () => {
   });
 
   const keys = () => [...bucket.objects.keys()].sort();
-  const root = "nightly/shop-main";
+  const rootOf = async () => (await BackupPlan.fromEnv(scene.sources, bucket.env)).place.replace("s3://standin/", "");
 
   test("puts the manifest last, reads every file back and then removes the oldest", async () => {
+    const root = await rootOf();
     for (const date of [1, 2, 3]) await backUp(date, { ...bucket.env, AKAN_BACKUP_KEEP: "2" });
     expect(keys()).toEqual(
-      [2, 3].flatMap((date) =>
-        ["manifest.json", "shop-main.db.gz", "uploads.jsonl.gz"].map((name) => `${root}/${idOf(date)}/${name}`),
-      ),
+      [2, 3].flatMap((date) => ["manifest.json", "shop-main.db.gz"].map((name) => `${root}/${idOf(date)}/${name}`)),
     );
     const third = bucket.calls.slice(bucket.calls.indexOf(`PUT ${root}/${idOf(3)}/shop-main.db.gz`));
-    expect(third.slice(0, 6)).toEqual(
-      ["shop-main.db.gz", "uploads.jsonl.gz", "manifest.json"].flatMap((name) => [
+    expect(third.slice(0, 4)).toEqual(
+      ["shop-main.db.gz", "manifest.json"].flatMap((name) => [
         `PUT ${root}/${idOf(3)}/${name}`,
         `GET ${root}/${idOf(3)}/${name}`,
       ]),
@@ -129,6 +196,7 @@ describe("a backup to a bucket", () => {
   });
 
   test("removes nothing when the bucket kept other bytes than it was sent", async () => {
+    const root = await rootOf();
     await backUp(1, { ...bucket.env, AKAN_BACKUP_KEEP: "1" });
     bucket.keepAs = (key, bytes) => (key.endsWith(".db.gz") ? bytes.slice(0, -1) : bytes);
     const refusal = await messageOf(backUp(2, { ...bucket.env, AKAN_BACKUP_KEEP: "1" }));

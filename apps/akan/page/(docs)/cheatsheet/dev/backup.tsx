@@ -140,8 +140,8 @@ export default page()
       {
         lead: l.trans({ en: "`--uploads` names the files.", ko: "`--uploads`는 파일 이름을 남깁니다." }),
         body: l.trans({
-          en: "The snapshot then lists every uploaded file with its hash, sealed like the database, and a restore can say which are missing. It reads them all once, so leave it out where they are too many for that.",
-          ko: "업로드한 파일마다 이름과 해시를 데이터베이스처럼 암호화해 적어 두므로, 복원할 때 빠진 파일을 알 수 있습니다. 모든 파일을 한 번 읽으니, 그러기에 너무 많다면 빼세요.",
+          en: "The snapshot then lists every uploaded file with its hash, sealed like the database, and a restore can say which are missing. The first one reads them all, later ones only what is new.",
+          ko: "업로드한 파일마다 이름과 해시를 데이터베이스처럼 암호화해 적어 두므로, 복원할 때 빠진 파일을 알 수 있습니다. 처음에는 모든 파일을 읽고, 그 뒤로는 새 파일만 읽습니다.",
         }),
       },
       {
@@ -167,8 +167,8 @@ export default page()
       {
         lead: l.trans({ en: "The uploads are listed, not copied.", ko: "업로드 파일은 목록만 남습니다." }),
         body: l.trans({
-          en: "Keep copying `local/` as above, after the backup. Without that copy a restore can only name the files you lost.",
-          ko: "`local/`은 위에서처럼 백업 뒤에 따로 복사하세요. 그 사본이 없으면 복원은 잃어버린 파일의 이름만 알려 줍니다.",
+          en: "Keep copying `local/` as above, after the backup. The list is made once the database is safe. It reads new files for ten minutes at most and goes on the next night; `AKAN_BACKUP_HASH_MINUTES` sets that, and with `0` it notes their sizes only.",
+          ko: "`local/`은 위에서처럼 백업 뒤에 따로 복사하세요. 목록은 데이터베이스를 안전하게 저장한 다음에 만듭니다. 새 파일을 길어야 10분 읽고 나머지는 다음 날 밤에 이어 읽습니다. `AKAN_BACKUP_HASH_MINUTES`로 이 시간을 바꾸며, `0`이면 크기만 적습니다.",
         }),
       },
       {
@@ -181,8 +181,15 @@ export default page()
       {
         lead: l.trans({ en: "The newest seven stay.", ko: "최근 일곱 개가 남습니다." }),
         body: l.trans({
-          en: "`AKAN_BACKUP_KEEP` sets another number. An older one goes only after the new one was read back from the target and matched. `0` removes none, for a key that may not delete.",
-          ko: "`AKAN_BACKUP_KEEP`으로 개수를 바꿉니다. 새 백업을 대상에서 다시 읽어 같은지 확인한 뒤에만 오래된 것을 지웁니다. `0`이면 지우지 않으며, 삭제 권한이 없는 키에 맞습니다.",
+          en: "`AKAN_BACKUP_KEEP` sets another number. An older one goes only after the new one was read back from the target and matched. One that cannot be read stays, and the log names it. `0` removes none, for a key that may not delete.",
+          ko: "`AKAN_BACKUP_KEEP`으로 개수를 바꿉니다. 새 백업을 대상에서 다시 읽어 같은지 확인한 뒤에만 오래된 것을 지웁니다. 읽을 수 없는 것은 남겨 두고 로그에 이름을 적습니다. `0`이면 지우지 않으며, 삭제 권한이 없는 키에 맞습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Servers may share a target.", ko: "여러 서버가 대상을 함께 써도 됩니다." }),
+        body: l.trans({
+          en: "Each has a folder of its own there, such as `myapp-main-1a2b3c4d`, and removes only what it made. The log names the folder at every start. `AKAN_OPS_INSTANCE=seoul` puts a name you know into it.",
+          ko: "서버마다 `myapp-main-1a2b3c4d` 같은 자기 폴더를 쓰고, 자기가 만든 것만 지웁니다. 폴더 이름은 시작할 때마다 로그에 나옵니다. `AKAN_OPS_INSTANCE=seoul`을 주면 알아볼 이름이 들어갑니다.",
         }),
       },
       {
@@ -238,6 +245,13 @@ export default page()
         }),
       },
       {
+        lead: l.trans({ en: "The next backups go to a new folder.", ko: "다음 백업은 새 폴더로 갑니다." }),
+        body: l.trans({
+          en: "The restore names the old one, if this server had any. What is in there may be newer than the data you brought back, so nothing removes it: delete it yourself once you are sure.",
+          ko: "이 서버가 뜬 백업이 있었다면 복원이 이전 폴더를 알려 줍니다. 그 안의 백업이 되돌린 데이터보다 새것일 수 있어 아무도 지우지 않습니다. 필요 없다고 확인한 뒤 직접 지우세요.",
+        }),
+      },
+      {
         lead: l.trans({ en: "`ops restore: …` is a refusal.", ko: "`ops restore: …`는 거절했다는 뜻입니다." }),
         body: l.trans({
           en: "Every file is checked before the database is replaced, so the app keeps what it had. `EACCES` from the container means uid 1000 may not read the backup or the key: `sudo chown -R 1000 backup backup-key.txt`.",
@@ -260,8 +274,8 @@ export default page()
           ko: "사본도 원본이 하는 일을 합니다.",
         }),
         body: l.trans({
-          en: "`AKAN_PREVIEW=1` stops the mail, texts and push of `libs/util`, and `AKAN_REPLICA=1,0,0` leaves out jobs pinned to `batch`. Other jobs run, so give the drill no real keys.",
-          ko: "`AKAN_PREVIEW=1`은 `libs/util`의 메일, 문자, 푸시를 막고 `AKAN_REPLICA=1,0,0`은 `batch`로 고정한 작업을 뺍니다. 나머지 작업은 실행되니 실제 키를 주지 마세요.",
+          en: "`AKAN_PREVIEW=1` stops the scheduled backups and the mail, texts and push of `libs/util`, and `AKAN_REPLICA=1,0,0` leaves out jobs pinned to `batch`. Other jobs run, so give the drill no real keys.",
+          ko: "`AKAN_PREVIEW=1`은 예약된 백업과 `libs/util`의 메일, 문자, 푸시를 막고 `AKAN_REPLICA=1,0,0`은 `batch`로 고정한 작업을 뺍니다. 나머지 작업은 실행되니 실제 키를 주지 마세요.",
         }),
       },
       {
@@ -433,8 +447,8 @@ AKAN_BACKUP_S3_SECRET_ACCESS_KEY=…`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Do not wait for the night to learn whether it works. `bun main.js ops backup` takes one now, with the same settings, and says where it is. In the chart's pod the variables go into the Secret that `app.secretName` names. A restore takes `myapp-main/backup-<time>/manifest.json` from the folder, or from a copy of it that you downloaded.",
-                  ko: "되는지 보려고 밤까지 기다리지 마세요. `bun main.js ops backup`은 같은 설정으로 지금 하나를 뜨고 어디에 두었는지 알려 줍니다. 차트의 파드에서는 `app.secretName`이 가리키는 Secret에 변수를 넣습니다. 복원할 때는 폴더나 버킷에서 내려받은 사본의 `myapp-main/backup-<time>/manifest.json`을 씁니다.",
+                  en: "Do not wait for the night to learn whether it works. `bun main.js ops backup` takes one now, with the same settings, and says where it is. In the chart's pod the variables go into the Secret that `app.secretName` names. A restore takes the `backup-<time>/manifest.json` in there, or in a copy of it that you downloaded.",
+                  ko: "되는지 보려고 밤까지 기다리지 마세요. `bun main.js ops backup`은 같은 설정으로 지금 하나를 뜨고 어디에 두었는지 알려 줍니다. 차트의 파드에서는 `app.secretName`이 가리키는 Secret에 변수를 넣습니다. 복원할 때는 그 폴더나 버킷에서 내려받은 사본의 `backup-<time>/manifest.json`을 씁니다.",
                 })}
               </Docs.CodeText>
             </div>

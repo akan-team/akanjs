@@ -1,36 +1,27 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, readdirSync, readFileSync, rmSync, type Stats, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { AgeEncryption } from "./ageEncryption";
 import { BackupScene } from "./backupScene.fixture";
-import { OpsCommand } from "./opsCommand";
-import type { SnapshotManifest } from "./snapshotTypes";
+import { opsOutput } from "./opsOutput.fixture";
+import type { SnapshotManifest, SnapshotUploads } from "./snapshotTypes";
 import { type ListedUpload, UploadList } from "./uploadList";
 
 const sha256 = (value: string | Uint8Array) => new Bun.CryptoHasher("sha256").update(value).digest("hex");
 
-const ops = async (...argv: string[]) => {
-  const written: Record<"stdout" | "stderr", string[]> = { stdout: [], stderr: [] };
-  const spies = (["stdout", "stderr"] as const).map((name) =>
-    spyOn(process[name], "write").mockImplementation((chunk: unknown) => {
-      written[name].push(String(chunk));
-      return true;
-    }),
-  );
-  try {
-    const code = await OpsCommand.run(argv);
-    return { code, out: written.stdout.join(""), err: written.stderr.join("") };
-  } finally {
-    for (const spy of spies) spy.mockRestore();
-  }
-};
+const unread = { of: async (_name: string, _file: string, { size }: Stats) => ({ size, sha256: null }) };
 
 let scene: BackupScene;
 
 const snapshot = async (id: string, ...more: string[]) => {
-  const { out } = await ops("snapshot", "--id", id, "--db", scene.main, "--json", ...more);
-  return JSON.parse(out) as { manifest: SnapshotManifest; manifestPath: string; dir: string };
+  const { out } = await opsOutput("snapshot", "--id", id, "--db", scene.main, "--json", ...more);
+  return JSON.parse(out) as {
+    manifest: SnapshotManifest;
+    manifestPath: string;
+    dir: string;
+    uploads: SnapshotUploads | null;
+  };
 };
 
 beforeEach(() => {
@@ -41,9 +32,10 @@ afterEach(() => scene.close());
 describe("the uploads of a snapshot", () => {
   test("are listed beside the database when asked for, each with its size and hash", async () => {
     scene.upload("public", ".uploading/half", "half a file");
-    const { manifest, dir } = await snapshot("s1", "--uploads");
-    const { uploads } = manifest;
-    expect(uploads).toMatchObject({ name: "uploads.jsonl.gz", count: 2, totalBytes: 19 });
+    const { manifest, dir, uploads } = await snapshot("s1", "--uploads");
+    expect(uploads).toMatchObject({ id: "s1", name: "uploads.jsonl.gz", count: 2, hashed: 2, totalBytes: 19 });
+    expect(JSON.parse(readFileSync(path.join(dir, "uploads.json"), "utf8"))).toEqual(uploads);
+    expect(manifest).not.toHaveProperty("uploads");
     const packed = readFileSync(path.join(dir, uploads?.name ?? ""));
     const list = gunzipSync(packed);
     expect([sha256(packed), sha256(list)]).toEqual([uploads?.uploadSha256 ?? "", uploads?.sha256 ?? ""]);
@@ -60,21 +52,23 @@ describe("the uploads of a snapshot", () => {
   });
 
   test("stay out of a snapshot nobody asked to list them, and of one whose app has no upload folder", async () => {
-    expect((await snapshot("s1")).manifest).not.toHaveProperty("uploads");
+    expect((await snapshot("s1")).uploads).toBeNull();
     rmSync(path.join(scene.root, "local"), { recursive: true });
-    expect((await snapshot("s2", "--uploads")).manifest).not.toHaveProperty("uploads");
+    const { uploads, dir } = await snapshot("s2", "--uploads");
+    expect([uploads, readdirSync(dir).sort()]).toEqual([null, ["manifest.json", "shop-main.db.gz"]]);
   });
 
   test("are named by nobody who has no key, as a file's name may say who it is about", async () => {
     const { recipient, identity } = AgeEncryption.generateIdentity();
     process.env.AKAN_BACKUP_RECIPIENT = recipient;
-    const { manifest, dir, manifestPath } = await snapshot("s1", "--uploads");
-    expect(manifest.uploads?.name).toBe("uploads.jsonl.gz.age");
-    expect(readFileSync(manifestPath, "utf8")).not.toContain("contract");
+    const { dir, manifestPath, uploads } = await snapshot("s1", "--uploads");
+    expect(uploads?.name).toBe("uploads.jsonl.gz.age");
+    for (const file of [manifestPath, path.join(dir, "uploads.json"), `${scene.main}.upload-hashes`])
+      expect(readFileSync(file).includes("contract")).toBe(false);
     expect(readFileSync(path.join(dir, "uploads.jsonl.gz.age")).includes("contract")).toBe(false);
     const key = path.join(scene.root, "key.txt");
     writeFileSync(key, `${identity}\n`);
-    expect(await ops("uploads", manifestPath, "--identity", key)).toMatchObject({
+    expect(await opsOutput("uploads", manifestPath, "--identity", key)).toMatchObject({
       code: 0,
       out: "uploads: 2 of 2 are here\n",
     });
@@ -86,14 +80,14 @@ describe("the uploads of a snapshot", () => {
     writeFileSync(path.join(elsewhere, "b.jpg"), "picture b");
     symlinkSync(elsewhere, path.join(scene.uploads.public, "more"));
     symlinkSync(scene.uploads.public, path.join(elsewhere, "back"));
-    const listed = await Array.fromAsync(UploadList.read(scene.uploads));
+    const listed = await Array.fromAsync(UploadList.read(scene.uploads, unread));
     expect(listed.map((upload) => upload.path)).toEqual(["images/a.jpg", "more/b.jpg", "private/contract.pdf"]);
   });
 });
 
 describe("a restore", () => {
   const restore = async (manifestPath: string, ...more: string[]) =>
-    await ops("restore", manifestPath, "--db", scene.main, "--force", ...more);
+    await opsOutput("restore", manifestPath, "--db", scene.main, "--force", ...more);
 
   test("names the uploads that are missing or of another size, after its own line", async () => {
     scene.upload("public", "images/c.jpg", "picture c");
@@ -142,9 +136,9 @@ describe("a restore", () => {
 describe("ops uploads", () => {
   test("reads every file, so one of the same size and other content is found, and answers 1", async () => {
     const { manifestPath } = await snapshot("s1", "--uploads");
-    expect(await ops("uploads", manifestPath)).toMatchObject({ code: 0, out: "uploads: 2 of 2 are here\n" });
+    expect(await opsOutput("uploads", manifestPath)).toMatchObject({ code: 0, out: "uploads: 2 of 2 are here\n" });
     const file = scene.upload("public", "images/a.jpg", "picture z");
-    expect(await ops("uploads", manifestPath)).toMatchObject({
+    expect(await opsOutput("uploads", manifestPath)).toMatchObject({
       code: 1,
       out: `changed ${file}\nuploads: 1 of 2 are here, 1 of other content\n`,
     });
@@ -154,19 +148,19 @@ describe("ops uploads", () => {
     const file = scene.upload("public", "red\u001b[31m.jpg", "x");
     const { manifestPath } = await snapshot("s1", "--uploads");
     rmSync(file);
-    const { out } = await ops("uploads", manifestPath);
+    const { out } = await opsOutput("uploads", manifestPath);
     expect(out).toContain("red");
     expect(out).not.toContain("\u001b");
   });
 
   test("refuses a list that names a file outside the upload folders", async () => {
-    const { manifestPath, dir, manifest } = await snapshot("s1", "--uploads");
+    const { manifestPath, dir, uploads: listed } = await snapshot("s1", "--uploads");
     const list = `${JSON.stringify({ access: "public", path: "../../../etc/passwd", size: 1, sha256: "x" })}\n`;
     const packed = gzipSync(list);
     writeFileSync(path.join(dir, "uploads.jsonl.gz"), packed);
-    const uploads = { ...manifest.uploads, sha256: sha256(list), uploadSha256: sha256(packed) };
-    writeFileSync(manifestPath, JSON.stringify({ ...manifest, uploads }));
-    expect(await ops("uploads", manifestPath)).toMatchObject({
+    const uploads = { ...listed, sha256: sha256(list), uploadSha256: sha256(packed) };
+    writeFileSync(path.join(dir, "uploads.json"), JSON.stringify(uploads));
+    expect(await opsOutput("uploads", manifestPath)).toMatchObject({
       code: 1,
       err: "ops uploads: The list of uploads names a file outside the upload folders\n",
     });

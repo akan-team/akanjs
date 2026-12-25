@@ -110,7 +110,7 @@ A snapshot starts out on the disk of the database it copies. Old ones stay there
 
 `--uploads` names the files.
 
-The snapshot then lists every uploaded file with its hash, sealed like the database, and a restore can say which are missing. It reads them all once, so leave it out where they are too many for that.
+The snapshot then lists every uploaded file with its hash, sealed like the database, and a restore can say which are missing. The first one reads them all, later ones only what is new.
 
 Run it before you migrate data.
 
@@ -143,11 +143,11 @@ AKAN_BACKUP_S3_ACCESS_KEY_ID=…
 AKAN_BACKUP_S3_SECRET_ACCESS_KEY=…
 ```
 
-Do not wait for the night to learn whether it works. `bun main.js ops backup` takes one now, with the same settings, and says where it is. In the chart's pod the variables go into the Secret that `app.secretName` names. A restore takes `myapp-main/backup-<time>/manifest.json` from the folder, or from a copy of it that you downloaded.
+Do not wait for the night to learn whether it works. `bun main.js ops backup` takes one now, with the same settings, and says where it is. In the chart's pod the variables go into the Secret that `app.secretName` names. A restore takes the `backup-<time>/manifest.json` in there, or in a copy of it that you downloaded.
 
 The uploads are listed, not copied.
 
-Keep copying `local/` as above, after the backup. Without that copy a restore can only name the files you lost.
+Keep copying `local/` as above, after the backup. The list is made once the database is safe. It reads new files for ten minutes at most and goes on the next night; `AKAN_BACKUP_HASH_MINUTES` sets that, and with `0` it notes their sizes only.
 
 Name another disk, or a bucket.
 
@@ -155,7 +155,11 @@ Without a target the backups stay beside the database and go when it goes. A fol
 
 The newest seven stay.
 
-`AKAN_BACKUP_KEEP` sets another number. An older one goes only after the new one was read back from the target and matched. `0` removes none, for a key that may not delete.
+`AKAN_BACKUP_KEEP` sets another number. An older one goes only after the new one was read back from the target and matched. One that cannot be read stays, and the log names it. `0` removes none, for a key that may not delete.
+
+Servers may share a target.
+
+Each has a folder of its own there, such as `myapp-main-1a2b3c4d`, and removes only what it made. The log names the folder at every start. `AKAN_OPS_INSTANCE=seoul` puts a name you know into it.
 
 A failure keeps the old ones.
 
@@ -214,6 +218,10 @@ The queue stays as it is.
 
 Without `--include-solid` a restore leaves today's jobs waiting, and one may name a row that is gone.
 
+The next backups go to a new folder.
+
+The restore names the old one, if this server had any. What is in there may be newer than the data you brought back, so nothing removes it: delete it yourself once you are sure.
+
 `ops restore: …` is a refusal.
 
 Every file is checked before the database is replaced, so the app keeps what it had. `EACCES` from the container means uid 1000 may not read the backup or the key: `sudo chown -R 1000 backup backup-key.txt`.
@@ -253,7 +261,7 @@ Open `http://localhost:8383` in Chrome, which keeps the session cookie on plain 
 
 A copy does what the original does.
 
-`AKAN_PREVIEW=1` stops the mail, texts and push of `libs/util`, and `AKAN_REPLICA=1,0,0` leaves out jobs pinned to `batch`. Other jobs run, so give the drill no real keys.
+`AKAN_PREVIEW=1` stops the scheduled backups and the mail, texts and push of `libs/util`, and `AKAN_REPLICA=1,0,0` leaves out jobs pinned to `batch`. Other jobs run, so give the drill no real keys.
 
 Every secret needs a value.
 

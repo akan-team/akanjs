@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, type Stats } from "node:fs";
 import { readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { getEnv } from "../../base/baseEnv";
@@ -14,9 +14,14 @@ export interface UploadFolders {
 export interface ListedUpload {
   access: keyof UploadFolders;
   path: string;
-  /** `null`, as is `sha256`, for a file or folder the server may not read. */
+  /** `null` for a file or folder the server may not read. */
   size: number | null;
+  /** `null` as well for a file that no backup had the time to read yet. */
   sha256: string | null;
+}
+
+export interface UploadHasher {
+  of(name: string, file: string, stats: Stats): Promise<{ size: number; sha256: string | null }>;
 }
 
 export interface CheckedUpload extends ListedUpload {
@@ -52,8 +57,8 @@ export class UploadList {
     return found.some(Boolean);
   }
 
-  static async *read(folders: UploadFolders): AsyncGenerator<ListedUpload> {
-    for (const access of UploadList.#accesses) yield* UploadList.#walk(access, folders[access], "", []);
+  static async *read(folders: UploadFolders, hashes: UploadHasher): AsyncGenerator<ListedUpload> {
+    for (const access of UploadList.#accesses) yield* UploadList.#walk(access, folders[access], "", [], hashes);
   }
 
   static async *#walk(
@@ -61,6 +66,7 @@ export class UploadList {
     root: string,
     dir: string,
     above: string[],
+    hashes: UploadHasher,
   ): AsyncGenerator<ListedUpload> {
     const unread = { access, path: dir, size: null, sha256: null };
     const real = await realpath(path.join(root, dir)).catch(() => null);
@@ -75,10 +81,10 @@ export class UploadList {
       if (name === UploadList.#partDir) continue;
       const key = dir ? `${dir}/${name}` : name;
       const found = await stat(path.join(root, key)).catch(() => null);
-      if (found?.isDirectory()) yield* UploadList.#walk(access, root, key, [...above, real]);
+      if (found?.isDirectory()) yield* UploadList.#walk(access, root, key, [...above, real], hashes);
       else if (found?.isFile()) {
         try {
-          yield { access, path: key, ...(await UploadList.#digest(path.join(root, key))) };
+          yield { access, path: key, ...(await hashes.of(`${access}/${key}`, path.join(root, key), found)) };
         } catch (error) {
           //? Deleted since its folder was read.
           if (errorCodeOf(error) !== "ENOENT") yield { ...unread, path: key };
@@ -99,9 +105,9 @@ export class UploadList {
   static async #stateOf(upload: ListedUpload, file: string, content: boolean): Promise<CheckedUpload["state"]> {
     const found = await stat(file).catch(() => null);
     if (!found) return "missing";
-    if (upload.sha256 === null) return "here";
+    if (upload.size === null) return "here";
     if (!found.isFile() || found.size !== upload.size) return "changed";
-    if (!content) return "here";
+    if (!content || upload.sha256 === null) return "here";
     const now = await UploadList.#digest(file).catch(() => null);
     return now?.sha256 === upload.sha256 ? "here" : "changed";
   }

@@ -579,8 +579,8 @@ export default page()
         key: "AKAN_OPS_INSTANCE",
         type: "string",
         desc: l.trans({
-          en: "Names this instance, so a token made for it works on no other instance of the app.",
-          ko: "이 인스턴스의 이름입니다. 여기에 맞춰 만든 토큰은 같은 앱의 다른 인스턴스에서 쓸 수 없습니다.",
+          en: "Names this instance. Its folder of backups has the name, and it takes only a token made for it.",
+          ko: "이 인스턴스의 이름입니다. 백업 폴더에 이 이름이 들어가고, 이 이름으로 만든 토큰만 받습니다.",
         }),
       },
       {
@@ -623,8 +623,8 @@ export default page()
         type: "folder | s3://<bucket>/<prefix>",
         default: "scheduled/ in the snapshot folder",
         desc: l.trans({
-          en: "Where those backups go. The folder has to be there already.",
-          ko: "그 백업을 두는 곳입니다. 폴더라면 미리 있어야 합니다.",
+          en: "Where those backups go, each server's into a folder of its own. The target has to be there already.",
+          ko: "그 백업을 두는 곳입니다. 서버마다 그 안의 자기 폴더를 씁니다. 대상은 미리 있어야 합니다.",
         }),
       },
       {
@@ -632,8 +632,17 @@ export default page()
         type: "number",
         default: "7",
         desc: l.trans({
-          en: "How many of them stay. `0` removes none.",
-          ko: "그중 남겨 두는 수입니다. `0`이면 지우지 않습니다.",
+          en: "How many of its own a server keeps there. `0` removes none.",
+          ko: "서버가 자기 백업 중 남겨 두는 수입니다. `0`이면 지우지 않습니다.",
+        }),
+      },
+      {
+        key: "AKAN_BACKUP_HASH_MINUTES",
+        type: "number",
+        default: "10",
+        desc: l.trans({
+          en: "How long a backup may read new uploads for their hashes. `0` lists them by size alone.",
+          ko: "백업이 새 업로드 파일의 해시를 구하느라 읽는 시간의 한도입니다. `0`이면 크기만 적습니다.",
         }),
       },
       {

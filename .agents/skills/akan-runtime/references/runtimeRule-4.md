@@ -271,13 +271,13 @@ ops channel.
   decrypted with `age -d -o <name without .age>`; given an identity, it refuses a manifest recording no encryption
   without `--allow-plaintext`.
 - **The host keeps the newest `AKAN_OPS_SNAPSHOT_KEEP` (default 2) snapshots** under `AKAN_OPS_SNAPSHOT_DIR`
-  (default `<db dir>/snapshots/<id>/`). Files are 0600 and each `<id>/` 0700; `AKAN_OPS_SNAPSHOT_FILE_MODE` (octal,
-  e.g. `640`) sets another mode.
+  (default `<db dir>/snapshots/<id>/`). Files are 0600 and each `<id>/` 0700; `AKAN_OPS_SNAPSHOT_FILE_MODE` (octal)
+  sets another.
 - **`AKAN_BACKUP_SCHEDULE="0 3 * * *"` has the server back itself up**, one replica per tick, to `AKAN_BACKUP_TARGET`:
   a folder that exists, or `s3://<bucket>/<prefix>` with
   `AKAN_BACKUP_S3_{ENDPOINT,REGION,ACCESS_KEY_ID,SECRET_ACCESS_KEY}`.
-  The newest `AKAN_BACKUP_KEEP` (7; `0` is all) stay; older ones go once the new one was read back whole. Uploads are
-  listed, not copied. A failure is reported as `internal:akan:backup`. `ops backup` takes one now.
+  Each server has its own folder there and keeps its newest `AKAN_BACKUP_KEEP` (7; `0` is all). Uploads are listed, not
+  copied. A failure is reported as `internal:akan:backup`. `ops backup` takes one now; `AKAN_PREVIEW=1` schedules none.
 - **`buildId` is `AKAN_BUILD_ID` when the deployment sets it**, else the git sha `akan build` wrote into
   `akan.build.json` beside `main.js` (`-dirty` when the tree was).
 - **`operationMode` does not gate any of this** — the key does. `edge` means a production host outside the

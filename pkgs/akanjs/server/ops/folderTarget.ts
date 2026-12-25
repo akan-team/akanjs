@@ -1,9 +1,10 @@
 import { createReadStream } from "node:fs";
 import { copyFile, mkdir, readdir, rename, rm, stat, statfs } from "node:fs/promises";
 import path from "node:path";
+import { errorCodeOf } from "../../common/errorCodeOf";
 import { BackupError } from "./backupError";
 import { BackupId } from "./backupId";
-import { type BackupCopy, BackupProof, type BackupTarget } from "./backupTarget";
+import { type AddedFile, type BackupCopy, BackupProof, type BackupState, type BackupTarget } from "./backupTarget";
 import { SnapshotPack } from "./snapshotPack";
 import type { SnapshotManifest } from "./snapshotTypes";
 import { SqliteSnapshot } from "./sqliteSnapshot";
@@ -16,28 +17,20 @@ export class FolderTarget implements BackupTarget {
     this.place = dir;
   }
 
-  async ids() {
+  async states() {
+    const states = new Map<string, BackupState>();
     const names = await this.#names();
-    const whole = await Promise.all(
-      BackupId.sorted(names).map(async (id) =>
-        (await stat(path.join(this.place, id, SqliteSnapshot.manifestName)).catch(() => null)) ? [id] : [],
-      ),
-    );
-    return whole.flat();
-  }
-
-  async unfinished() {
-    const names = await this.#names();
-    const whole = await this.ids();
-    const parts = names.flatMap((name) =>
-      name.startsWith(FolderTarget.#part) ? [name.slice(FolderTarget.#part.length)] : [],
-    );
-    return BackupId.sorted(new Set([...parts, ...names.filter((name) => !whole.includes(name))]));
+    for (const name of names) {
+      const id = name.startsWith(FolderTarget.#part) ? name.slice(FolderTarget.#part.length) : null;
+      if (id && BackupId.timeOf(id)) states.set(id, "unfinished");
+    }
+    for (const id of BackupId.sorted(names)) states.set(id, await this.#stateOf(id));
+    return states;
   }
 
   async store({ id, dir, manifest }: BackupCopy) {
     await mkdir(this.place, { recursive: true });
-    const files = SnapshotPack.filesOf(manifest);
+    const { files } = manifest;
     const bytes = files.reduce((sum, file) => sum + file.uploadBytes, 0);
     await FolderTarget.assertRoom(this.place, bytes, "The backup takes");
     const part = this.#partOf(id);
@@ -55,8 +48,18 @@ export class FolderTarget implements BackupTarget {
     }
   }
 
-  static async prove(dir: string, manifest: SnapshotManifest) {
-    await BackupProof.files(manifest, dir, (name) => createReadStream(path.join(dir, name)));
+  async add(id: string, dir: string, files: AddedFile[]) {
+    for (const { name, sha256 } of files) {
+      const part = path.join(this.place, id, `${FolderTarget.#part}${name}`);
+      await copyFile(path.join(dir, name), part);
+      await SnapshotPack.sync(part);
+      await BackupProof.file(name, sha256, this.place, () => createReadStream(part));
+      await rename(part, path.join(this.place, id, name));
+    }
+  }
+
+  static async prove(dir: string, { files }: SnapshotManifest) {
+    await BackupProof.files(files, dir, (name) => createReadStream(path.join(dir, name)));
   }
 
   //* The manifest first: what is left of a removal that broke off is no whole copy then.
@@ -89,8 +92,20 @@ export class FolderTarget implements BackupTarget {
     return path.join(this.place, `${FolderTarget.#part}${id}`);
   }
 
+  async #stateOf(id: string): Promise<BackupState> {
+    try {
+      await stat(path.join(this.place, id, SqliteSnapshot.manifestName));
+      return "whole";
+    } catch (error) {
+      return errorCodeOf(error) === "ENOENT" ? "unfinished" : "unknown";
+    }
+  }
+
   async #names() {
-    const entries = await readdir(this.place, { withFileTypes: true }).catch(() => []);
+    const entries = await readdir(this.place, { withFileTypes: true }).catch((error: unknown) => {
+      if (errorCodeOf(error) === "ENOENT") return [];
+      throw error;
+    });
     return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   }
 }
