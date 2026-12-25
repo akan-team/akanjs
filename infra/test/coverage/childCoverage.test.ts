@@ -14,7 +14,7 @@ const start = (...command: string[]) =>
   Bun.spawn(command, {
     env: {
       ...process.env,
-      AKAN_CHILD_COVERAGE: out,
+      CHILD_COVERAGE_DIR: out,
       BUN_OPTIONS: `--preload=${path.join(import.meta.dir, "childCoverage.preload.ts")}`,
     },
     stdout: "pipe",
@@ -52,11 +52,14 @@ describe("the coverage of a child process", () => {
     expect(await missedLines()).toContain("11-18");
   });
 
-  test.skipIf(process.platform === "win32")("is not waited for by a child that ends once it listens alone", async () => {
-    const child = start("bun", fixture, "leaves");
-    await child.stdout.getReader().read();
-    child.kill();
-    await child.exited;
-    expect(child.signalCode).toBe("SIGTERM");
-  });
+  test.skipIf(process.platform === "win32")(
+    "is not waited for by a child that ends once it listens alone",
+    async () => {
+      const child = start("bun", fixture, "leaves");
+      await child.stdout.getReader().read();
+      child.kill();
+      await child.exited;
+      expect(child.signalCode).toBe("SIGTERM");
+    },
+  );
 });

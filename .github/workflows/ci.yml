@@ -189,7 +189,7 @@ jobs:
       - run: bun run buildAkan
       - name: Measure the processes the suites start, too
         run: |
-          echo "AKAN_CHILD_COVERAGE=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
+          echo "CHILD_COVERAGE_DIR=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
           echo "BUN_OPTIONS=--preload=$GITHUB_WORKSPACE/infra/test/coverage/childCoverage.preload.ts" >> "$GITHUB_ENV"
       - run: bun run runAkan test "$PACKAGE" --timeout 20000 --parallel=4 --coverage --junit local/junit/report.xml
         env:
@@ -228,7 +228,7 @@ jobs:
       - run: bun run buildAkan
       - name: Measure the processes the suites start, too
         run: |
-          echo "AKAN_CHILD_COVERAGE=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
+          echo "CHILD_COVERAGE_DIR=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
           echo "BUN_OPTIONS=--preload=$GITHUB_WORKSPACE/infra/test/coverage/childCoverage.preload.ts" >> "$GITHUB_ENV"
       - if: ${{ !cancelled() }}
         run: bun run runAkan test @akanjs/code --timeout 20000 --parallel=4 --coverage --junit local/junit/code.xml
@@ -603,7 +603,7 @@ jobs:
       - name: Measure the processes the suites start, too
         if: matrix.coverage
         run: |
-          echo "AKAN_CHILD_COVERAGE=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
+          echo "CHILD_COVERAGE_DIR=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
           echo "BUN_OPTIONS=--preload=$GITHUB_WORKSPACE/infra/test/coverage/childCoverage.preload.ts" >> "$GITHUB_ENV"
       - name: Framework conformance suites
         run: bun run testConformance --given ${{ matrix.coverage && '--coverage' || '' }}

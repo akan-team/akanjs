@@ -10,8 +10,9 @@ declare module "bun:jsc" {
 }
 
 //? `bun test --coverage` measures its own process alone. CI names this file in BUN_OPTIONS, which every bun a test starts
-//? inherits, and the folder to write to in AKAN_CHILD_COVERAGE: one file for each child, of the lines it did not run.
-const out = process.env.AKAN_CHILD_COVERAGE;
+//? inherits, and the folder to write to in CHILD_COVERAGE_DIR: one file for each child, of the lines it did not run.
+//? No AKAN_ in its name, since tests keep those from what they start.
+const out = process.env.CHILD_COVERAGE_DIR;
 const root = path.resolve(import.meta.dir, "../../..");
 
 const isSource = (file: string) => /^(pkgs|libs|infra)\//.test(file) && !/(^|\/)(node_modules|dist)\//.test(file);
