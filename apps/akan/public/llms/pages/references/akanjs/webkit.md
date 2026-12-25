@@ -357,7 +357,7 @@ Option
 
 - promptLabels ({ header?, photo?, picture?, cancel? }, default {}): Text of the native picker sheet. A missing one comes from the `base` dictionary.
 
-- restoreKey (string | null, default the page): Names this camera's calls for `restored`. `null` keeps nothing.
+- restoreKey (string): Names this camera for `restored`. Without it nothing is kept.
 
 A button that takes a photo and previews it:
 
@@ -397,9 +397,11 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
 
 **Declare the permission.** `"camera"` in `native.permissions` adds the camera plugin and its usage texts. There is no package to install.
 
-**Android may end the app behind the camera.** It then opens again without the waiting call, and the photo arrives as `restored`: use it in an effect. `Upload.Image` does. It goes to the person who took it, on the page the app opens at, when that page has one camera. The files of `useFilePicker` come the same way.
+**Android may end the app behind the camera.** Give the camera a `restoreKey`, and the photo arrives as `restored` when the page opens again: use it in an effect. `Upload.Image`, `Field.Img` and `Field.Imgs` take the same prop and fill themselves. Without a name the photo is lost: a page with steps cannot know which field asked.
 
-**Name each of two cameras, and one in a modal.** Give it a `restoreKey` that holds the id of what is edited, such as `cover:POST_ID`. Without a hook, `camera.takeRestored` hands out what `takePhoto` left under a name, and `filePicker.takeRestored` the files of `pickFiles` and `pickDirectory`.
+**One name for one field.** Put the id of what is edited in it, such as `cover:POST_ID`. The photo waits an hour for the field with that name, and goes only to the person who took it. Someone who is not signed in starts at the app's first page and gets it on the way back to the form.
+
+**The file picker and plain calls work alike.** `useFilePicker` takes a `restoreKey` too. Without a hook, `camera.takeRestored` hands out what `takePhoto` left under a name, and `filePicker.takeRestored` the files of `pickFiles` and `pickDirectory`.
 
 **The browser picks from files.** Outside the native app every source becomes the library, so the same call works on the web without a check of your own.
 

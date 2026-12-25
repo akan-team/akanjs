@@ -1382,8 +1382,8 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                       <strong>Android may end the app behind the camera.</strong> Give the camera a{" "}
                       <code>restoreKey</code>, and the photo arrives as <code>restored</code> when the page opens again:
                       use it in an effect. <code>Upload.Image</code>, <code>Field.Img</code> and <code>Field.Imgs</code>{" "}
-                      take the same prop and fill themselves. Without a name the photo is lost, since a page that shows
-                      its fields by step cannot know which one asked.
+                      take the same prop and fill themselves. Without a name the photo is lost: a page with steps cannot
+                      know which field asked.
                     </span>
                   ),
                   ko: (
@@ -1402,9 +1402,9 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                   en: (
                     <span>
                       <strong>One name for one field.</strong> Put the id of what is edited in it, such as{" "}
-                      <code>cover:POST_ID</code>. The photo waits for an hour for the field with that name, and goes
-                      only to the person who took it. Someone who is not signed in starts at the app's first page again
-                      and gets it on the way back to the form.
+                      <code>cover:POST_ID</code>. The photo waits an hour for the field with that name, and goes only to
+                      the person who took it. Someone who is not signed in starts at the app's first page and gets it on
+                      the way back to the form.
                     </span>
                   ),
                   ko: (
