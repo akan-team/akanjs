@@ -6,6 +6,7 @@ export type SnapshotCaptureErrorCode =
   | "alreadyExists"
   | "databaseMissing"
   | "captureFailed"
+  | "noRoom"
   | "noUploadUrl"
   | "uploadFailed";
 

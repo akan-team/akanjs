@@ -52,6 +52,7 @@ export const errorCodes: ErrorCodeData = {
         "captureFailed",
         "databaseMissing",
         "invalidId",
+        "noRoom",
         "noUploadUrl",
         "unsupportedDatabaseMode",
         "uploadFailed",

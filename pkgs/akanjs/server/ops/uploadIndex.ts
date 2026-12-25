@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { errorCodeOf } from "../../common/errorCodeOf";
@@ -31,9 +31,26 @@ export interface WrittenIndex {
 export class UploadIndex {
   static readonly name = "uploads.json";
   static readonly #listName = "uploads.jsonl";
+  static readonly #part = `.part-${UploadIndex.name}`;
 
   /** `null` for an app without an upload folder. */
-  static async write({
+  static async write(options: UploadIndexOptions): Promise<WrittenIndex | null> {
+    if (!(await UploadList.exists(options.folders))) return null;
+    try {
+      return await UploadIndex.#write(options);
+    } catch (error) {
+      //? Half a list looks like one to whoever copies the folder, and may hold the last room the app's own disk has.
+      const names = [
+        SnapshotPack.nameOf(UploadIndex.#listName, options.encryptor),
+        UploadIndex.#part,
+        UploadIndex.name,
+      ];
+      await Promise.all(names.map((name) => rm(path.join(options.dir, name), { force: true }).catch(() => undefined)));
+      throw error;
+    }
+  }
+
+  static async #write({
     id,
     dir,
     main,
@@ -41,8 +58,7 @@ export class UploadIndex {
     encryptor,
     until = Number.POSITIVE_INFINITY,
     fileMode = SqliteSnapshot.fileMode(),
-  }: UploadIndexOptions): Promise<WrittenIndex | null> {
-    if (!(await UploadList.exists(folders))) return null;
+  }: UploadIndexOptions): Promise<WrittenIndex> {
     const totals = { count: 0, hashed: 0, totalBytes: 0, unreadable: 0 };
     using hashes = await UploadHashes.open(main, until);
     const lines = async function* () {
@@ -62,7 +78,7 @@ export class UploadIndex {
     const encryption = encryptor?.encryption ?? null;
     const uploads: SnapshotUploads = { format: "akan-uploads/v1", id, ...packed, ...totals, encryption };
     const text = `${JSON.stringify(uploads, null, 2)}\n`;
-    const part = path.join(dir, `.part-${UploadIndex.name}`);
+    const part = path.join(dir, UploadIndex.#part);
     await writeFile(part, text, { mode: fileMode });
     await SnapshotPack.sync(part);
     await rename(part, path.join(dir, UploadIndex.name));

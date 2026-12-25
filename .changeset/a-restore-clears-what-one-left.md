@@ -12,6 +12,10 @@ A restore on a full disk replaces nothing and says how much room it needs: `ther
 replaced. It needs 16.6 MB in /data/sqlite, where 7.3 MB are free`. It takes its own files with it. Before, one that ran
 out of room in the last step left the unpacked database behind and the disk full, so the app could not write either.
 
+`ops snapshot` on a full disk says the same, with the folder and the room a copy takes, and still leaves nothing. A list
+of the uploads that finds no room is taken away again, so the disk is not left full. The hashes kept beside the database
+only save reading: where they cannot be written, the list is made without them.
+
 Two answers say more. A key that does not open the backup is refused with the start of the public key it is sealed to.
 After `uploads: 1204 of 1204 are here` the restore says that it compared sizes only, and which command reads the files.
 
