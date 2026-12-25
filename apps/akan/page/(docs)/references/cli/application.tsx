@@ -2183,14 +2183,14 @@ akan add-native-library https://github.com/example/login-ios@2.1.0 myapp --plugi
           {
             name: l.trans({ en: "vulnerabilities", ko: "취약점" }),
             desc: l.trans({
-              en: "Read from osv.dev, for what Google's repository, Maven Central and public GitHub repositories hold. A notice: it stops nothing.",
+              en: "From osv.dev, for what Google's repository, Maven Central and public GitHub repositories hold. It stops nothing.",
               ko: "Google 저장소, Maven Central, 공개 GitHub 저장소에 있는 것을 osv.dev에서 확인합니다. 알림일 뿐 아무것도 멈추지 않습니다.",
             }),
           },
           {
             name: l.trans({ en: "sent to osv.dev", ko: "osv.dev에 보내는 것" }),
             desc: l.trans({
-              en: "The names and versions of those, never the ones from a vendor's own server. Nothing with `--check` or `--no-audit`.",
+              en: "Names and versions of those, none from a vendor's own server. Nothing with `--check` or `--no-audit`.",
               ko: "그것들의 이름과 버전만 보내고, 회사 서버의 것은 보내지 않습니다. `--check`나 `--no-audit`이면 아무것도 보내지 않습니다.",
             }),
           },

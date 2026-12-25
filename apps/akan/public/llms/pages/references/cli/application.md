@@ -887,9 +887,9 @@ Pin the Android and iOS libraries your native plugins bring. It finds what each 
 
 - iOS: What iOS needs can only be locked on a Mac with Xcode. Elsewhere that part stays as it is, and what it lacks is printed.
 
-- vulnerabilities: Read from osv.dev, for what Google's repository, Maven Central and public GitHub repositories hold. A notice: it stops nothing.
+- vulnerabilities: From osv.dev, for what Google's repository, Maven Central and public GitHub repositories hold. It stops nothing.
 
-- sent to osv.dev: The names and versions of those, never the ones from a vendor's own server. Nothing with `--check` or `--no-audit`.
+- sent to osv.dev: Names and versions of those, none from a vendor's own server. Nothing with `--check` or `--no-audit`.
 
 **lock-native**
 
