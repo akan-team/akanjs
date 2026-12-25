@@ -1347,13 +1347,13 @@ export class UserInput extends via((field) => ({
               en: (
                 <>
                   <code>libs/shared</code> sends a video in parts of 8 MB. A line that breaks repeats one part and not
-                  the file, and a phone app may be closed meanwhile.
+                  the file, and a phone sends on while the app is closed.
                 </>
               ),
               ko: (
                 <>
                   <code>libs/shared</code>는 영상을 8MB 조각으로 나누어 보냅니다. 연결이 끊기면 파일이 아니라 조각
-                  하나만 다시 보내고, 폰 앱은 그동안 닫혀 있어도 됩니다.
+                  하나만 다시 보내고, 폰은 앱이 닫혀 있어도 계속 보냅니다.
                 </>
               ),
             })}
@@ -1397,8 +1397,9 @@ export class UserInput extends via((field) => ({
                     <strong>
                       <code>{'native: { background: ["transfers"] }'}</code> hands it to the phone.
                     </strong>{" "}
-                    <code>network</code> and <code>title</code> count there. Elsewhere the page sends the parts itself,
-                    and closing it ends the upload.
+                    <code>network</code> and <code>title</code> count there. The app may be closed once{" "}
+                    <code>onFile</code> was called, and <code>Auth.User</code> tells the person of a file the server
+                    refused. Elsewhere the page sends the parts, and closing it ends the upload.
                   </>
                 ),
                 ko: (
@@ -1406,8 +1407,9 @@ export class UserInput extends via((field) => ({
                     <strong>
                       <code>{'native: { background: ["transfers"] }'}</code>면 폰이 맡아 보냅니다.
                     </strong>{" "}
-                    <code>network</code>와 <code>title</code>은 이때 쓰입니다. 그 밖에는 페이지가 직접 보내므로, 닫으면
-                    업로드도 끝납니다.
+                    <code>network</code>와 <code>title</code>은 이때 쓰입니다. <code>onFile</code>이 불린 뒤에는 앱을
+                    닫아도 되고, 서버가 거절한 파일은 <code>Auth.User</code>가 알려 줍니다. 그 밖에는 페이지가 직접
+                    보내므로, 닫으면 업로드도 끝납니다.
                   </>
                 ),
               })}
@@ -1417,15 +1419,15 @@ export class UserInput extends via((field) => ({
                 en: (
                   <>
                     <strong>2 GB and 24 hours.</strong> The option <code>{"upload: { maxFileBytes, keyHours }"}</code>{" "}
-                    changes both, up to 168 hours. What has not arrived by then, or by a sign-out, turns{" "}
-                    <code>failed</code>.
+                    changes both, up to 15 GB and 168 hours. What has not arrived by then turns <code>failed</code>, and
+                    parts sent after a sign-out are refused.
                   </>
                 ),
                 ko: (
                   <>
                     <strong>2GB, 24시간까지입니다.</strong> 옵션 <code>{"upload: { maxFileBytes, keyHours }"}</code>로
-                    바꾸며 시간은 168까지입니다. 그때까지, 또는 로그아웃할 때까지 다 오지 않으면 <code>failed</code>가
-                    됩니다.
+                    15GB, 168시간까지 늘립니다. 그때까지 다 오지 않으면 <code>failed</code>가 되고, 로그아웃한 뒤에 온
+                    조각은 거절됩니다.
                   </>
                 ),
               })}
