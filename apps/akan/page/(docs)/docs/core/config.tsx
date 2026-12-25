@@ -287,7 +287,7 @@ const nativeFields = [
     key: "updates.readyTimeout",
     type: "number",
     default: "10000",
-    en: "ms a release on trial has to load its first page (on a phone, in front) or be rolled back. Closed earlier, it gets two more starts.",
+    en: "ms a release on trial has to load its first page (on phones, in front) before a rollback. Closed first: two more starts.",
     ko: "시험 실행 중인 릴리스가 첫 페이지를 로드하기까지의 시간(ms)이며, 넘기면 되돌립니다. 폰은 앞에 있는 시간만 셉니다. 그 전에 닫히면 두 번 더 시작합니다.",
   },
   {
@@ -457,8 +457,8 @@ const nativeFields = [
     key: "desktop.server.migrate",
     type: "boolean | { from: string }",
     default: "false",
-    en: "Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id. Without it none runs there.",
-    ko: "그 컴퓨터에서 아직 돌지 않은 데이터 마이그레이션을 서버가 응답하기 전에 적용합니다. { from }은 그 id보다 앞선 것을 뺍니다. 없으면 하나도 돌지 않습니다.",
+    en: "Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id.",
+    ko: "그 컴퓨터에서 아직 돌지 않은 데이터 마이그레이션을 서버가 응답하기 전에 적용합니다. { from }은 그 id보다 앞선 것을 뺍니다.",
   },
   {
     key: "desktop.recovery",
@@ -491,7 +491,7 @@ const nativeFields = [
     key: "desktop.publisher",
     type: "string",
     default: "the app name",
-    en: "Who publishes the app: on Windows the installed app's Publisher and its executable's company name, in a .deb its Maintainer.",
+    en: "Who publishes the app: the Publisher and the executable's company name on Windows, the Maintainer in a .deb.",
     ko: "앱을 배포하는 주체입니다. Windows에서는 설치된 앱의 게시자와 실행 파일의 회사 이름, .deb에서는 Maintainer입니다.",
   },
   {
