@@ -1,8 +1,9 @@
 import type { AgentSessionOptions } from "./AgentSession";
 import type { SessionTranscript } from "./SessionTranscript";
+import { ToolRunner } from "./ToolRunner";
 import type { TurnFrame, TurnFrameContent } from "./TurnFrame";
 import type { AgentRunner, TurnLimits, TurnOverflow } from "./types";
-import { Compaction } from "./wire/Compaction";
+import { CompactionPlan } from "./wire/CompactionPlan";
 import { Transcript } from "./wire/Transcript";
 
 interface SessionCompactionParts {
@@ -40,14 +41,14 @@ export class SessionCompaction {
   }
 
   get tokens() {
-    return Compaction.tokensOf(this.#transcript.messages);
+    return CompactionPlan.tokensOf(this.#transcript.messages);
   }
 
   get context(): { used: number; compactAt?: number } {
     const { at, buffer } = this.#resolved;
-    const prompt = Compaction.promptTokensOf(this.#transcript.messages, () => this.#overhead);
+    const prompt = CompactionPlan.promptTokensOf(this.#transcript.messages, () => this.#overhead);
     if (!at) return { used: prompt };
-    const guard = Compaction.thresholdOf(this.#limits, buffer);
+    const guard = CompactionPlan.thresholdOf(this.#limits, buffer);
     const ceiling = Number.isFinite(at) ? { used: this.tokens, compactAt: at } : null;
     const window = Number.isFinite(guard) ? { used: prompt, compactAt: guard } : null;
     if (ceiling && window) return ceiling.used / ceiling.compactAt >= window.used / window.compactAt ? ceiling : window;
@@ -62,7 +63,7 @@ export class SessionCompaction {
   }
 
   measure(frame: TurnFrameContent) {
-    this.#overhead = Compaction.frameTokensOf(frame);
+    this.#overhead = CompactionPlan.frameTokensOf(frame);
   }
 
   learn(limits: TurnLimits) {
@@ -74,13 +75,14 @@ export class SessionCompaction {
   }
 
   async run(keep: number, signal: AbortSignal): Promise<boolean> {
-    const at = Compaction.cutAt(this.#transcript.messages, keep);
+    const at = CompactionPlan.cutAt(this.#transcript.messages, keep);
     if (at <= 0) return false;
     this.#compacting = true;
     this.#changed();
     try {
+      const { Compaction } = await ToolRunner.raced(import("./wire/Compaction"), signal);
       const digest = Compaction.digest(this.#transcript.messages.slice(0, at));
-      const summary = (await this.#summarize(digest, signal)).trim();
+      const summary = (await this.#summarize(digest, Compaction.instruction, signal)).trim();
       if (!summary || signal.aborted) return false;
       const { messages } = this.#transcript;
       const replaced = messages.slice(0, at);
@@ -107,11 +109,11 @@ export class SessionCompaction {
   async beforeTurn(signal: AbortSignal) {
     const { at, keep, buffer } = this.#resolved;
     if (!at) return;
-    const guard = Compaction.thresholdOf(this.#limits, buffer);
+    const guard = CompactionPlan.thresholdOf(this.#limits, buffer);
     const measure = () => ({
       transcript: this.tokens,
-      prompt: Compaction.promptTokensOf(this.#transcript.messages, () =>
-        Compaction.frameTokensOf(this.#parts.frame.read()),
+      prompt: CompactionPlan.promptTokensOf(this.#transcript.messages, () =>
+        CompactionPlan.frameTokensOf(this.#parts.frame.read()),
       ),
     });
     const before = measure();
@@ -144,7 +146,7 @@ export class SessionCompaction {
    * automatic compaction off, since that host keeps the window itself.
    */
   async afterRefusal(overflow: TurnOverflow, signal: AbortSignal): Promise<boolean> {
-    const window = Compaction.windowOf(overflow, this.#transcript.messages, this.#overhead);
+    const window = CompactionPlan.windowOf(overflow, this.#transcript.messages, this.#overhead);
     if (window) this.learn({ window });
     const { at, keep } = this.#resolved;
     if (!at) return false;
@@ -159,15 +161,15 @@ export class SessionCompaction {
 
   get #resolved() {
     const {
-      at = Compaction.defaults.at,
-      keep = Compaction.defaults.keep,
-      buffer = Compaction.defaults.buffer,
+      at = CompactionPlan.defaults.at,
+      keep = CompactionPlan.defaults.keep,
+      buffer = CompactionPlan.defaults.buffer,
     } = this.#parts.options.compact ?? {};
     return { at, keep, buffer };
   }
 
   /** No tools and no screen context: this turn summarizes the conversation, and must not act on it. */
-  async #summarize(digest: string, signal: AbortSignal): Promise<string> {
+  async #summarize(digest: string, instructions: string, signal: AbortSignal): Promise<string> {
     const { options, runner } = this.#parts;
     const custom = options.compact?.summarize;
     if (custom) return await custom(digest, signal);
@@ -176,7 +178,7 @@ export class SessionCompaction {
       messages: [{ role: "user", text: digest }],
       tools: [],
       context: [],
-      instructions: Compaction.instruction,
+      instructions,
       signal,
     })) {
       if (event.type === "text") text += event.delta;

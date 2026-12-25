@@ -173,4 +173,11 @@ describe("ChatCommands", () => {
     );
     expect(session.messages[0].error).toBe("no clipboard, no nothing");
   });
+
+  test("a command whose code could not be fetched says that the server was not reached", async () => {
+    const session = sessionOf();
+    const run = () => Promise.reject(new TypeError("Importing a module script failed."));
+    await ChatCommands.run({ name: "compact", description: "", run }, { session, l });
+    expect(session.messages[0].error).toBe("base.error.serverUnreachable");
+  });
 });
