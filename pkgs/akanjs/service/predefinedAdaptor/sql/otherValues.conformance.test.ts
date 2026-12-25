@@ -62,6 +62,11 @@ const schema = new DocumentSchema()
   .index({ removedAt: 1, note: 1 }, { where: { state: "open" } })
   .index({ removedAt: 1, updatedAt: -1 })
   .index({ removedAt: 1, tags: 1 });
+//? As a declared sort that mixes directions has them built.
+schema.indexes.push(
+  { fields: { removedAt: 1, level: 1, rank: -1, id: -1 }, directed: true },
+  { fields: { removedAt: 1, org: 1, level: -1, createdAt: 1, id: 1 }, name: "byOrgLevelDown", directed: true },
+);
 
 const numbers = [0, 1, 2, 5, -1, 1.5, 9007199254740991, 1e21];
 const texts = ["", "done", "open", "waiting", "Open", "5", "true", "é", "가", "\uffee", "\u{1f600}", "a\nb", "'", "%"];
@@ -171,6 +176,9 @@ const sorts: FindManyOptions["sort"][] = [
   { state: 1 },
   { state: -1, createdAt: -1 },
   { level: -1 },
+  { level: 1, rank: -1 },
+  { level: -1, rank: 1 },
+  { org: 1, level: -1, createdAt: 1 },
   { org: 1, createdAt: 1 },
 ];
 
@@ -265,6 +273,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         [{ state: q.notOneOf(usual), note: q.ne("n1") }, "stateTask_removedAt_state_createdAt"],
         [{ org: "o0", state: q.notOneOf(usual) }, "byOrgState"],
         [{ level: q.notOneOf([0, 1, 2]) }, "stateTask_removedAt_level"],
+        [{ org: "o0", level: q.notOneOf([0, 1, 2]) }, "byOrgLevelDown"],
       ] as const) {
         const { count, plan } = await pageSent(query);
         expect(plan).toContain(index);
@@ -295,21 +304,23 @@ const describeDriver = (kind: SqlDriverKind) => {
         const rows = 60_000;
         await driver.database.getConnection().execute(
           `INSERT INTO "stateTask" ("id", "createdAt", "updatedAt", "_doc") SELECT 'late' || i, 10000 + i, 0,
-             jsonb_build_object('state', CASE WHEN i < 50000 THEN 'done' ELSE 'open' END, 'org', 'late', 'rank', 10000 + i, 'note', repeat('n', 200), 'tags', '[]'::jsonb)
+             jsonb_build_object('state', CASE WHEN i < 50000 THEN 'done' ELSE 'open' END, 'level', i / 50000, 'org', 'late', 'rank', 10000 + i, 'note', repeat('n', 200), 'tags', '[]'::jsonb)
            FROM generate_series(1, ${rows}) i`,
         );
         await driver.database.getConnection().execute(`ANALYZE "stateTask"`);
-        for (const query of [
-          { state: q.ne("done") },
-          { state: q.notOneOf(["done", "waiting"]) },
-          { org: "late", state: q.ne("done") },
-          { state: q.gt("done") },
-        ]) {
+        for (const [query, index] of [
+          [{ state: q.ne("done") }, "stateTask_removedAt_state_createdAt"],
+          [{ state: q.notOneOf(["done", "waiting"]) }, "stateTask_removedAt_state_createdAt"],
+          [{ org: "late", state: q.ne("done") }, "byOrgState"],
+          [{ state: q.gt("done") }, "stateTask_removedAt_state_createdAt"],
+          [{ org: "late", level: q.ne(0) }, "byOrgLevelDown"],
+          [{ org: "late", level: q.gt(0) }, "byOrgLevelDown"],
+        ] as const) {
           const [look] = await sentQueries(driver, async () => await store.find(query, { sort: latest, limit: 20 }));
           const explained = driver.database.getConnection().prepare(`EXPLAIN ${look.sql}`);
           const plan = (await explained.all(...look.params)).map((row) => String(row["QUERY PLAN"])).join("\n");
           expect([query, plan]).toEqual([query, expect.not.stringMatching(/Seq Scan|Sort|Bitmap/)]);
-          expect(plan).toMatch(/removedAt_state|byOrgState/);
+          expect(plan).toContain(index);
         }
       });
 
