@@ -12,7 +12,7 @@ export const keptPatchOf = (
   { persistSession }: StateDerivedMeta,
   state: StoreStateRecord,
   storageKey: string | null,
-  isChanged: boolean,
+  isChanged?: boolean,
 ): StoreStateRecord | null => {
   const { localStorage } = window;
   const patch: StoreStateRecord = {};

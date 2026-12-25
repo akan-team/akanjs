@@ -54,8 +54,8 @@ export class StorePersistence {
     this.#followTabs();
     const shared = storage.getItem(storageKey);
     const own = storage.getItem(tabKeyOf(storageKey));
-    const tail = storageKey.slice(storageKey.indexOf(".persist.") + ".persist".length);
-    if (own !== null || (shared === null && Object.keys(storage).some((key) => key.endsWith(tail)))) void this.#carry();
+    const tail = storageKey.replace(/.*?\.persist/, "");
+    if (own ?? (shared === null && Object.keys(storage).some((key) => key.endsWith(tail)))) void this.#carry();
     return own ?? shared;
   }
 
@@ -80,7 +80,7 @@ export class StorePersistence {
   }
 
   //? Loaded when another tab first writes: most pages close without one.
-  async #adopt(storageKey: string | null, isChanged = false) {
+  async #adopt(storageKey: string | null, isChanged?: boolean) {
     const { keptPatchOf } = await import("./persistedTabs");
     const patch = keptPatchOf(this.meta, this.readState(), storageKey, isChanged);
     if (!patch) return;
@@ -108,13 +108,13 @@ export class StorePersistence {
   }
 
   #write(storage: Storage, { kind, storageKey }: PersistSessionMeta, raw: string) {
-    const tabKey = kind === "persist" ? tabKeyOf(storageKey) : null;
+    const tabKey = tabKeyOf(storageKey);
     try {
       storage.setItem(storageKey, raw);
-      if (tabKey) storage.removeItem(tabKey);
+      if (kind === "persist") storage.removeItem(tabKey);
     } catch (error) {
       //? Full storage takes no new key, but a value in the place this tab already has.
-      if (!tabKey || storage.getItem(tabKey) === null) throw error;
+      if (storage.getItem(tabKey) === null) throw error;
       storage.setItem(tabKey, raw);
     }
   }
