@@ -11,10 +11,10 @@ export default page()
       <h1>Card</h1>
       <Link data-e2e="card" className="flex flex-col items-start gap-4 p-4" href="/e2e/reader/notes">
         <span data-e2e="title">Notes of the trip</span>
-        <Model.Remove modelId="none-such" slice={fetch.slice.memo}>
+        <Model.Remove modelId={"0".repeat(24)} slice={fetch.slice.memo}>
           <span data-e2e="remove">Remove</span>
         </Model.Remove>
-        <Model.EditWrapper modelId="none-such" slice={fetch.slice.memo}>
+        <Model.EditWrapper modelId={"0".repeat(24)} slice={fetch.slice.memo}>
           <span data-e2e="edit">Edit</span>
         </Model.EditWrapper>
         <Popconfirm title="Really?">

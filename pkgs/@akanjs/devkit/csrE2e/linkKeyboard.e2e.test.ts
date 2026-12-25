@@ -107,12 +107,23 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link without a mouse (minimal, /e2e/r
 
       for (const [name, isTaken] of [
         ["remove", isAsked],
-        ["edit", () => performance.getEntriesByType("resource").some((entry) => entry.name.includes("none-such"))],
+        [
+          "edit",
+          () => (window as unknown as { asked?: string[] }).asked?.some((url) => url.includes("000000")) === true,
+        ],
         ["ask", isAsked],
         ["own", () => document.querySelector('[data-e2e="own"]')?.textContent === "Pinned 1"],
       ] as const)
         test(`leaves a press to it: ${name}`, async () => {
           await open(card, csr);
+          await browser.evaluate(() => {
+            const [asked, plain] = [[] as string[], window.fetch];
+            const watched = (...args: Parameters<typeof fetch>) => {
+              asked.push(String(args[0]));
+              return plain(...args);
+            };
+            Object.assign(window, { asked, fetch: watched });
+          });
           expect(await browser.evaluate(isTaken)).toBe(false);
           await browser.click(`[data-e2e="${name}"]`);
           await browser.waitFor(isTaken);
@@ -144,7 +155,11 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link without a mouse (minimal, /e2e/r
 
       test("takes a press on what is gone from the page once it was heard", async () => {
         await open(card, csr);
-        await browser.click('[data-e2e="swap"]');
+        await browser.evaluate(() => {
+          const title = document.querySelector('[data-e2e="title"]');
+          title?.addEventListener("click", () => title.remove());
+        });
+        await browser.click('[data-e2e="title"]');
         await arrived("Reader notes");
         expect(await browser.reloaded()).toBe(false);
       }, 60_000);
@@ -156,16 +171,18 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link without a mouse (minimal, /e2e/r
         const isTicked = () => document.querySelector<HTMLInputElement>('[data-e2e="tick"]')?.checked;
         expect(await browser.evaluate(isTicked)).toBe(true);
         const kept = await browser.evaluate(
-          (selectors: string[]) =>
-            selectors.map((selector) => {
-              const link = document.querySelector<HTMLAnchorElement>('[data-e2e="card"]');
+          (selectors: string[]) => {
+            const heard: boolean[] = [];
+            window.addEventListener("click", (event) => {
+              heard.push(event.defaultPrevented);
+              event.preventDefault();
+            });
+            return selectors.map((selector) => {
               const click = new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true });
-              const address = link?.getAttribute("href") ?? "";
-              link?.setAttribute("href", "#");
               document.querySelector(selector)?.dispatchEvent(click);
-              link?.setAttribute("href", address);
-              return click.defaultPrevented;
-            }),
+              return heard.pop() ?? click.defaultPrevented;
+            });
+          },
           ['[data-e2e="title"]', own],
         );
         expect(kept).toEqual([false, true]);
