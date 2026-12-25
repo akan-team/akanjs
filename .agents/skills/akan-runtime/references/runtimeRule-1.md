@@ -81,9 +81,9 @@ const config: AppConfig = { api: { prefix: "/backend", websocketPrefix: "/socket
   `init()` for the same reason in the other direction.
 - **The prefix is fixed before `init()`.** `setPrefix` / `setWebsocketPrefix` throw once the server has started,
   because `init()` is where the route table and the devtools routes are built.
-- `robots.txt`, the locale redirect's API bypass and the OpenAPI `servers` URL all derive from it. The blob
-  storage default (`/api/localFile/getBlob`) does **not**: those URLs are stored in rows, so moving the prefix
-  does not move what was already written.
+- `robots.txt`, the locale redirect's API bypass and the OpenAPI `servers` URL all derive from it, and so does the
+  address of a file stored on local disk from then on. Rows are **not** rewritten: `libs/util` still finds a file
+  under `/api/localFile/getBlob`, but not one under another former prefix.
 
 ## The Process Model — Gateway And Solo
 

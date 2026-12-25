@@ -17,8 +17,9 @@ missed a read while the server was away, also kept its old rows until that clock
 production. The image optimizer now reads the file through the route that serves it, without the visitor's login and on
 every request, so a file that was removed or closed off is not served from the cache. What the route refuses is left to
 the browser. The library's disk storage stores the address without the host in development too, under the app's own API
-prefix; rows that hold `http://localhost:8282/api/localFile/getBlob/…` keep working, also on another port or a phone. An
-address of any other endpoint goes to the browser as it is. A remote image on a private address is refused with a message
+prefix; rows that hold `http://localhost:8282/api/localFile/getBlob/…` keep working, also on another port or a phone, and
+so do rows that hold `/api/localFile/getBlob/…` in an app with another prefix, as 4.0.0 stored them. An address of any
+other endpoint goes to the browser as it is. A remote image on a private address is refused with a message
 that names `images.dangerouslyAllowLocalIP`.
 
 API-compatible: `LiveEventPayload.viewers` is optional and `StoredFileUrl` is a new export, so existing code keeps
