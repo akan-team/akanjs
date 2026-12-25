@@ -67,7 +67,9 @@ export class LibSource {
     const listed =
       (await this.#lib.workspace.tryListGitFiles([dir])) ??
       (await listIgnoredFiles(this.#lib.workspace.workspaceRoot, dir));
-    const files = listed.filter((file) => this.#isHashed(file));
+    //? Git lists a file that is deleted and not committed yet.
+    const isThere = await Promise.all(listed.map((file) => this.#lib.workspace.exists(file)));
+    const files = listed.filter((file, idx) => isThere[idx] && this.#isHashed(file));
     return await LibSource.hashFiles(files, `${this.#prefix}package.json`, (file) =>
       this.#lib.workspace.readFile(file),
     );
