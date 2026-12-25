@@ -99,7 +99,7 @@ describe("the files a stylesheet names", () => {
     expect(css).toContain("url(../img/gone.png)");
     expect(css).toContain("url(../../../.env)");
     expect(warnings).toHaveLength(2);
-    expect(warnings[0]).toContain("page/styles.css");
+    expect(warnings[0]).toContain(path.join("page", "styles.css"));
     expect(warnings[0]).toContain("url(../img/gone.png)");
     expect(warnings[0]).toContain("public/");
   });
