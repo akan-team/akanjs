@@ -416,7 +416,10 @@ export class ObjectStorageApi implements StorageBackend {
       `<Paths><Quantity>${paths.length}</Quantity><Items>${items}</Items></Paths>`,
       `<CallerReference>${crypto.randomUUID()}</CallerReference></InvalidationBatch>`,
     ].join("");
-    //? CloudFront answers a CallerReference it knows with the invalidation it already made, so a second try adds none.
+    await ObjectStorageApi.#askEdge(url, signer, body);
+  }
+  //? CloudFront answers a CallerReference it knows with the invalidation it already made, so a second try adds none.
+  static async #askEdge(url: URL, signer: AwsSigner, body: string) {
     for (const delayMs of [...ObjectStorageApi.#edgeRetryDelaysMs, null]) {
       const headers = signer.headersOf("POST", url, { headers: { "content-type": "application/xml" }, body });
       try {
