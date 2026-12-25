@@ -136,6 +136,8 @@ Run the dev server, SSR frontend and backend together. Name apps space- or comma
 
 - alias: `akan s` runs this command.
 
+- port in use: Starts nothing and names the holder: exit code 4 when this app already runs there, 2 for anything else.
+
 - plain output: A pipe, a redirect or a terminal with no size switches to `--plain` on its own.
 
 - session log: Each app writes `local/apps/<app>/runtime/dev.log`, except one app under `--plain`.

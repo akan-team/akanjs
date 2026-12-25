@@ -146,7 +146,7 @@ Sign out of Akan Cloud on this machine. Use it to switch accounts, or to take th
 
 Move the global `akan` CLI and this workspace's Akan.js packages to the newest version of a release tag. Use `latest` for normal updates, and `beta`, `rc` or `canary` only when you mean to test that channel.
 
-- --tag (String, default latest, latest | dev | canary | beta | rc | alpha): Release channel to install from.
+- --tag (String, default latest, latest | dev | canary | beta | rc | alpha): Release channel to install from. Only a channel named here goes to an older version.
 
 - --registry (String, default npm, npm | local): `local` is `AKAN_NPM_REGISTRY`, or `http://127.0.0.1:4873` when it is unset.
 
@@ -154,7 +154,11 @@ Move the global `akan` CLI and this workspace's Akan.js packages to the newest v
 
 - release not served yet: The registry can show one release's packages (`akanjs`, `@akanjs/devkit`, `@akanjs/cli`, `@akanjs/language`) up to an hour apart. Until it serves all four, `akan update` stops and leaves `package.json` alone.
 
-- global install: Installs `@akanjs/cli@<tag>` globally with `bun add -g`, and prints `akan --version` at the end.
+- older release: Without `--tag`, a workspace newer than `latest` (on an `rc`) stays as it is, and its tag is named.
+
+- global install: Follows the workspace, with `bun add -g`. If either fails, the message says what moved and how to finish.
+
+- akan agent install: Run it next: it brings the agent guide to the new release.
 
 - version mismatch: When the global CLI's major.minor differs from the workspace's `akanjs`, every command that writes to the workspace (sync, the generators, `workflow apply`, `verify`, `lint`, `start`, `build`) is refused until `akan update` moves both; commands that only read warn. `akan update` itself is never refused, and `AKAN_ALLOW_VERSION_MISMATCH=1` runs a refused command anyway.
 
