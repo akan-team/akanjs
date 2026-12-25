@@ -420,7 +420,7 @@ export class FileService extends serve(db.file, ({ plug }) => ({
 
 ### Large Files
 
-`libs/shared` sends a video in parts of 8 MB. A line that breaks repeats one part and not the file, and a phone app may be closed meanwhile.
+`libs/shared` sends a video in parts of 8 MB. A line that breaks repeats one part and not the file, and a phone sends on while the app is closed.
 
 **apps/myapp/lib/post/Post.Util.tsx**
 
@@ -435,9 +435,9 @@ const attachVideo = (video: File) =>
 
 **`onFile` brings the row, still `uploading`.** Save it on the post right away. It turns `active`, with its url, once the last part is there.
 
-**`native: { background: ["transfers"] }` hands it to the phone.** `network` and `title` count there. Elsewhere the page sends the parts itself, and closing it ends the upload.
+**`native: { background: ["transfers"] }` hands it to the phone.** `network` and `title` count there. The app may be closed once `onFile` was called, and `Auth.User` tells the person of a file the server refused. Elsewhere the page sends the parts, and closing it ends the upload.
 
-**2 GB and 24 hours.** The option `upload: { maxFileBytes, keyHours }` changes both, up to 168 hours. What has not arrived by then, or by a sign-out, turns `failed`.
+**2 GB and 24 hours.** The option `upload: { maxFileBytes, keyHours }` changes both, up to 15 GB and 168 hours. What has not arrived by then turns `failed`, and parts sent after a sign-out are refused.
 
 ### Grow Later
 

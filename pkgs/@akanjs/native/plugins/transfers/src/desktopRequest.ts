@@ -145,7 +145,7 @@ async function upload(record: TransferRecord, part: string, file: string, env: R
     env.moved();
     await final(writeForm(record, part, file, record.sent));
     const end = await send(record, part, env);
-    if (end.result !== "done" && (end.status === 408 || end.status === 429 || end.status >= 500))
+    if (end.result !== "done" && ([408, 425, 429].includes(end.status) || end.status >= 500))
       throw new Error(`the server answered ${end.status}`);
     if (end.result !== "done") return end;
     record.sent += 1;

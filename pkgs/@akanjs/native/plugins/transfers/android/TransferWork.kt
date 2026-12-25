@@ -140,6 +140,7 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
 
     private fun put(part: File) {
         val place = record.plan.location(context)
+        if (place.isDirectory) throw IOException("${record.plan.file.path} is a folder") // an empty one would be replaced
         place.parentFile?.mkdirs()
         Files.move(part.toPath(), place.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
@@ -161,7 +162,7 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
             val (head, tail) = record.plan.formEnds(record.id, record.sent)
             val end = send(source, from, minOf(size, length - from), head, tail, counted = false)
             val status = end.status?.toInt() ?: 0
-            if (status == 408 || status == 429 || status >= 500) throw IOException("the server answered $status")
+            if (status in EarlyAnswer.AGAIN || status >= 500) throw IOException("the server answered $status")
             if (end.result != TransfersTransferResult.DONE || from + size >= length) return end
             record.sent += 1
             record.save()
@@ -181,17 +182,22 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
         request.setFixedLengthStreamingMode(head.size + length + tail.size)
         record.bytes = from
         record.state = TransfersTransferState.RUNNING
-        request.outputStream.use { out ->
-            out.write(head)
-            onDisk { FileInputStream(source) }.use { file ->
-                onDisk { file.channel.position(from) }
-                copy(file, out, false, length)
+        val status = try {
+            request.outputStream.use { out ->
+                out.write(head)
+                onDisk { FileInputStream(source) }.use { file ->
+                    onDisk { file.channel.position(from) }
+                    copy(file, out, false, length)
+                }
+                out.write(tail)
             }
-            out.write(tail)
+            record.bytes = if (counted) record.total ?: 0 else from + length
+            tell(true)
+            request.responseCode
+        } catch (e: IOException) {
+            val refusal = if (stopped) null else EarlyAnswer(request.url, network).refusal(record.plan.method, headers, head.size + length + tail.size)
+            return record.ended(TransfersTransferResult.FAILED, refusal ?: throw e)
         }
-        record.bytes = if (counted) record.total ?: 0 else from + length
-        tell(true)
-        val status = request.responseCode
         val answer = (if (status >= 400) request.errorStream else request.inputStream)?.use(::start).orEmpty()
         return record.ended(if (status in 200..299) TransfersTransferResult.DONE else TransfersTransferResult.FAILED, status, body = answer)
     }
