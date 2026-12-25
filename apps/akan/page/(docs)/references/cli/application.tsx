@@ -2112,10 +2112,20 @@ akan release-android myapp --assemble-type apk --target all --env main`,
           auditOption,
         ],
         notes: [
-          l.trans({
-            en: "In a lib it first says which apps ship the plugin, and locks those. The others get the library once their `native.plugins` names the plugin. Stopped halfway, or when one app cannot be locked, it leaves every file as it was.",
-            ko: "lib에 넣으면 그 플러그인을 싣는 앱을 먼저 알려 주고 그 앱들을 고정합니다. 나머지 앱은 `native.plugins`에 플러그인을 적으면 받습니다. 도중에 멈추거나 고정할 수 없는 앱이 있으면 모든 파일을 원래대로 둡니다.",
-          }),
+          {
+            name: l.trans({ en: "in a lib", ko: "라이브러리에서" }),
+            desc: l.trans({
+              en: "It first says which apps ship the plugin, and locks those. Others get it once their `native.plugins` names it.",
+              ko: "그 플러그인을 싣는 앱을 먼저 알려 주고 고정합니다. 나머지 앱은 `native.plugins`에 적으면 받습니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "when it stops", ko: "멈추면" }),
+            desc: l.trans({
+              en: "Stopped halfway, or when one app cannot be locked, it leaves every file as it was.",
+              ko: "도중에 멈추거나 고정할 수 없는 앱이 있으면 모든 파일을 원래대로 둡니다.",
+            }),
+          },
         ],
         examples: `akan add-native-library com.example:login:2.1.0 myapp
 akan add-native-library com.example:login:2.1.0 myapp --plugin login --repository https://maven.example.com/`,
