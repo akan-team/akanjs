@@ -117,6 +117,11 @@
       "types": "./server/memoryLimit.ts",
       "default": "./server/memoryLimit.ts"
     },
+    "./server/routing/serverLimits": {
+      "import": "./server/routing/serverLimits.ts",
+      "types": "./server/routing/serverLimits.ts",
+      "default": "./server/routing/serverLimits.ts"
+    },
     "./server/csrChunks": {
       "import": "./server/csrChunks.ts",
       "types": "./server/csrChunks.ts",
