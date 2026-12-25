@@ -52,8 +52,8 @@ export default page()
       {
         name: "originalKey",
         desc: l.trans({
-          en: "One id for a whole subscription, so it tells whose a renewal is. For the rest it equals `key`.",
-          ko: "구독 하나에 하나인 id라 누구의 갱신인지 알 수 있습니다. 구독이 아니면 `key`와 같습니다.",
+          en: "One id for a whole subscription, whose newest sale counts. For the rest it equals `key`.",
+          ko: "구독 하나에 하나인 id이고, 그중 가장 새 판매만 유효합니다. 구독이 아니면 `key`와 같습니다.",
         }),
       },
       {
@@ -187,10 +187,20 @@ export default page()
           ko: "서버가 같은 단계에서 이미 지급했습니다. `onPay`는 새 잔액을 읽는 데 씁니다.",
         }),
       },
+    ];
+
+    const subscriptionNotes: Note[] = [
+      {
+        lead: l.trans({ en: "The newest sale counts.", ko: "가장 새 판매만 유효합니다." }),
+        body: l.trans({
+          en: "The sales of one subscription share their `originalKey`. After an upgrade Apple pays back the rest of the older one, so end every sale but the one with the latest `purchasedAt`.",
+          ko: "한 구독의 판매는 `originalKey`가 같습니다. 더 비싼 구독으로 바꾸면 Apple이 이전 구독의 남은 기간을 환불하니, `purchasedAt`이 가장 늦은 판매만 남기고 나머지는 끝내세요.",
+        }),
+      },
       {
         lead: l.trans({ en: "A renewal waits for the app.", ko: "구독 갱신은 앱을 열어야 옵니다." }),
         body: l.trans({
-          en: "Each renewal is a sale with its own `key`, sent when the app is next open. Unlock until `expiresAt`, with a day or two to spare.",
+          en: "Each renewal is a sale with its own `key`, sent when the app is next open. Leave a day or two to spare after `expiresAt`.",
           ko: "갱신마다 `key`가 다른 판매이고, 앱을 다시 열 때 옵니다. `expiresAt`보다 하루이틀 여유를 두고 열어 두세요.",
         }),
       },
@@ -358,9 +368,10 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
     try {
       await this.transaction(async () => {
         await this.createPurchase({ user: userId, store, key, productId, quantity, environment });
+        await this.walletService.addCoins(userId, coins * quantity);
+        // Counted last: the wallet is locked by now, so purchases made at the same time count each other.
         if (environment === "sandbox" && (await this.purchaseModel.countTests(userId)) > testsPerMonth)
           throw new Err("purchase.error.tooManyTests");
-        await this.walletService.addCoins(userId, coins * quantity);
       });
       return true;
     } catch (error) {
@@ -463,8 +474,22 @@ export const BuyCoins = ({ className, userId }: BuyCoinsProps) => {
   ));
 };`}
           />
+          <Docs.Description>{notes(appNotes)}</Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="subscription" title={l.trans({ en: "Subscriptions", ko: "구독" })}>
+          <Docs.Title>{l.trans({ en: "Subscriptions", ko: "구독" })}</Docs.Title>
           <Docs.Description>
-            {notes(appNotes)}
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The module above gives coins for each sale. A subscription opens something until `expiresAt` instead, so keep `originalKey`, `purchasedAt` and `expiresAt` with its sales.",
+                  ko: "위 모듈은 판매마다 코인을 지급합니다. 구독은 그 대신 `expiresAt`까지 무언가를 열어 주므로, 판매에 `originalKey`, `purchasedAt`, `expiresAt`도 함께 저장하세요.",
+                })}
+              </Docs.CodeText>
+            </div>
+            {notes(subscriptionNotes)}
             <Docs.SubSubTitle>{l.trans({ en: "Related pages", ko: "함께 볼 페이지" })}</Docs.SubSubTitle>
             <Docs.LinkGrid
               items={[

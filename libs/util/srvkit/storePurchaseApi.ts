@@ -14,7 +14,10 @@ export interface StoreSale {
   store: "apple";
   /** One paid sale: a restored purchase has the same one, a renewal another. Under a unique index it is given out once. */
   key: string;
-  /** What all sales of one subscription share; the same as `key` for any other sale. */
+  /**
+   * What all sales of one subscription share: the one with the latest `purchasedAt` counts, since an upgrade pays back the
+   * rest of what it replaced. The same as `key` for any other sale.
+   */
   originalKey: string;
   productId: string;
   quantity: number;

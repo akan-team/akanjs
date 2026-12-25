@@ -12,6 +12,7 @@
 - What The Store Signed (#check)
 - Give It Out Once (#once)
 - Sell It In The App (#app)
+- Subscriptions (#subscription)
 
 ## Content
 
@@ -40,7 +41,7 @@ Field
 
 - key: One id per paid sale, also after a restore. Keep it once, and nothing is given out twice.
 
-- originalKey: One id for a whole subscription, so it tells whose a renewal is. For the rest it equals `key`.
+- originalKey: One id for a whole subscription, whose newest sale counts. For the rest it equals `key`.
 
 - productId, quantity: What was sold, and how many.
 
@@ -160,9 +161,10 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
     try {
       await this.transaction(async () => {
         await this.createPurchase({ user: userId, store, key, productId, quantity, environment });
+        await this.walletService.addCoins(userId, coins * quantity);
+        // Counted last: the wallet is locked by now, so purchases made at the same time count each other.
         if (environment === "sandbox" && (await this.purchaseModel.countTests(userId)) > testsPerMonth)
           throw new Err("purchase.error.tooManyTests");
-        await this.walletService.addCoins(userId, coins * quantity);
       });
       return true;
     } catch (error) {
@@ -285,9 +287,17 @@ Give nothing out in the app.
 
 The server did it in the same step. Use `onPay` to read the new balance.
 
+### Subscriptions
+
+The module above gives coins for each sale. A subscription opens something until `expiresAt` instead, so keep `originalKey`, `purchasedAt` and `expiresAt` with its sales.
+
+The newest sale counts.
+
+The sales of one subscription share their `originalKey`. After an upgrade Apple pays back the rest of the older one, so end every sale but the one with the latest `purchasedAt`.
+
 A renewal waits for the app.
 
-Each renewal is a sale with its own `key`, sent when the app is next open. Unlock until `expiresAt`, with a day or two to spare.
+Each renewal is a sale with its own `key`, sent when the app is next open. Leave a day or two to spare after `expiresAt`.
 
 Related pages
 
