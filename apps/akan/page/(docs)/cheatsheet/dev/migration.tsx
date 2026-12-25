@@ -831,6 +831,28 @@ export default migration("Move each order's topping into its toppings list")
                 {l.trans({
                   en: (
                     <span>
+                      <strong>
+                        Leave <code>async</code> off a function that awaits nothing.
+                      </strong>{" "}
+                      On Postgres its whole batch is written in one statement. An async function may read what it wrote,
+                      so each of its rows is written before the next.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        기다릴 것이 없는 함수에는 <code>async</code>를 붙이지 않습니다.
+                      </strong>{" "}
+                      그러면 Postgres에서 묶음 전체를 문장 하나로 씁니다. async 함수는 자기가 쓴 값을 읽을 수 있어서,
+                      다음 행으로 가기 전에 행마다 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>The change log takes disk.</strong> Every changed row keeps its old and new values, about
                       160 bytes plus the values themselves.
                     </span>
