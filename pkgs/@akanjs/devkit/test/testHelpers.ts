@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, spyOn } from "bun:test";
+import fs from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -238,14 +239,25 @@ export const heldMtimeIndex = () => {
   return { SourceMtimeIndex, primes, scans };
 };
 
-//? FSEvents drops what lands before its stream is up, so the save repeats until the watcher has acted on one.
-export const saveUntil = async (file: string, seen: () => boolean, timeoutMs = 5_000) => {
-  const deadline = Date.now() + timeoutMs;
-  for (let n = 0; !seen() && Date.now() < deadline; n++) {
-    await writeFile(file, `export const x = ${n};\n`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return seen();
+/** Stands in for `fs.watch` in the test file that calls it: a watcher hears what the returned function reports, and nothing else. */
+export const reportsByHand = () => {
+  type Listener = (event: string, filename: string) => void;
+  const listeners = new Map<string, Listener>();
+  const watching = { on: () => watching, close: () => undefined };
+  const watch = spyOn(fs, "watch");
+  beforeAll(() => {
+    watch.mockImplementation(((root: string, _options: object, listener: Listener) => {
+      listeners.set(root, listener);
+      return watching;
+    }) as unknown as typeof fs.watch);
+  });
+  beforeEach(() => listeners.clear());
+  afterAll(() => watch.mockRestore());
+  return (root: string, ...files: string[]) => {
+    const listener = listeners.get(path.resolve(root));
+    if (!listener) throw new Error(`nothing watches ${root}`);
+    for (const file of files) listener("change", path.relative(root, file));
+  };
 };
 
 const repoRoot = path.resolve(import.meta.dir, "../../../..");

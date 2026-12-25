@@ -3,8 +3,9 @@ import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { ChangeBatch } from "akanjs/server/buildContract";
 import type { App } from "../command";
-import { heldMtimeIndex, saveUntil, tempDirs, writeText } from "../test/testHelpers";
+import { heldMtimeIndex, reportsByHand, tempDirs, until } from "../test/testHelpers";
 
+const report = reportsByHand();
 const held = heldMtimeIndex();
 let root = "";
 mock.module("../frontendBuild/sourceMtimeIndex", () => ({ SourceMtimeIndex: held.SourceMtimeIndex }));
@@ -42,7 +43,6 @@ afterEach(() => {
 test("a save while the idle watcher primes stays with the awake builder, and the next wake does not replay it", async () => {
   root = await makeRoot();
   const source = path.join(root, "lib/a.ts");
-  await writeText(source, "export const x = 0;\n");
   let released = 0;
   const wokenWith: (ChangeBatch | null)[] = [];
   const idle = new DevIdleSuspend(
@@ -82,7 +82,6 @@ test("a config save found by the scan a wake interrupts reaches that wake", asyn
   root = await makeRoot();
   const source = path.join(root, "lib/a.ts");
   const config = path.join(root, "akan.config.ts");
-  await writeText(source, "export const x = 0;\n");
   let released = 0;
   const wokenWith: (ChangeBatch | null)[] = [];
   const idle = new DevIdleSuspend(
@@ -106,7 +105,8 @@ test("a config save found by the scan a wake interrupts reaches that wake", asyn
   held.primes[0].resolve([]);
   await tick();
   expect(released).toBe(1);
-  expect(await saveUntil(source, () => held.scans.length > 0)).toBe(true);
+  report(root, source);
+  expect(await until(() => held.scans.length > 0, 5_000)).toBe(true);
   const woken = idle.wake("a route request");
   held.scans[0].resolve([config]);
   await tick();
