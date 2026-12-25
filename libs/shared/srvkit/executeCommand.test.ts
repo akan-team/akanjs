@@ -37,7 +37,7 @@ describe("executeCommandStream", () => {
 
   it("keeps a letter whole that falls on the edge between two pieces of output", async () => {
     const line = "a가나다라마바사";
-    const print = `${process.execPath} -e 'for (const out of [process.stdout, process.stderr]) out.write("${line}".repeat(40_000))'`;
+    const print = `"${process.execPath}" -e 'for (const out of [process.stdout, process.stderr]) out.write("${line}".repeat(40_000))'`;
     const pieces: string[] = [];
     const { stdout, stderr } = await executeCommandStream(print, { onStdout: (piece) => void pieces.push(piece) });
     for (const text of [stdout, stderr, pieces.join("")]) {
