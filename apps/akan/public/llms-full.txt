@@ -2263,7 +2263,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
 Command
 
-[Cut here. 360 more lines and 33 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 361 more lines and 33 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -6671,6 +6671,7 @@ Headings:
 - Desktop Release
 - Signing
 - Installers And CPU
+- Microsoft Store
 - Native Addons
 - CI Recipe
 
@@ -6698,7 +6699,7 @@ With `--sign`, Authenticode signs every PE file of the app — the executable, i
 
 - AKAN_NATIVE_WINDOWS_THUMBPRINT: A certificate in the Windows store by its SHA-1 thumbprint: a USB token's or an HSM's.
 
-[Cut here. 14 more lines and 2 code samples at /llms/pages/cheatsheet/mobile/desktop-release.md]
+[Cut here. 27 more lines and 2 code samples at /llms/pages/cheatsheet/mobile/desktop-release.md]
 
 ## Deep Links
 

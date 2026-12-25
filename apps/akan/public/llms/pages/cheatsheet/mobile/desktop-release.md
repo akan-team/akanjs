@@ -11,6 +11,7 @@
 - Desktop Release (#desktop-release)
 - Signing (#signing)
 - Installers And CPU (#installers)
+- Microsoft Store (#microsoft-store)
 - Native Addons (#native-addons)
 - CI Recipe (#ci-recipe)
 
@@ -63,7 +64,33 @@ An update release must be signed the same way: the updater checks the installed 
 
 - Linux — <fileName>-<version>-<arch>.tar.gz — The app folder with `install.sh`, which installs it for the user in `~/.local/opt/<app id>` with its launcher entry, no root needed. This install takes `updates`; `uninstall.sh --purge` removes its data too.
 
+- Debian · Ubuntu — <fileName>-<version>-<arch>.deb — With `--package deb`: a package for every user of the computer, which brings WebKitGTK and GTK. Its package manager updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `deb`. Remove a tar.gz install first.
+
 `--arch arm64` or `--arch x64` builds a Windows or Linux app for that CPU of the OS: the Rust library, Bun's executable, the server's `bun install --cpu` and each `bin` file follow it. A macOS app is Apple silicon (arm64) only; Intel Macs are not a target.
+
+A Linux app runs on systems whose glibc is at least as new as the building computer's: build it on the oldest one you support.
+
+### Microsoft Store
+
+The Store lists the same setup program. In Partner Center make an MSI or EXE app and give the address of the `-setup.exe`. Microsoft's rules ask for:
+
+Open Microsoft's package requirements
+
+Setting
+
+- /S: The silent install parameter. The setup shows no window with it.
+
+- --sign true: Every program file needs a signature from a certificate authority Windows trusts, not a self-signed one.
+
+- desktop.publisher: The installed app may not show a blank publisher. A signed build warns when this is not set.
+
+- desktop.webview2: "standalone": The setup may download nothing while it installs, so it carries the WebView2 Runtime.
+
+- Package URL: An https address with the version in it, on your own server. Its file never changes afterwards.
+
+- Privacy policy: Its address is asked for in Partner Center, whose account is free.
+
+The Store does not update such an app: `updates` goes on doing it. New people get the version whose address you submitted last.
 
 ### Native Addons
 
@@ -149,7 +176,7 @@ jobs:
 
       - name: Build and pack (Linux)
         if: runner.os == 'Linux'
-        run: akan build-desktop myapp --env main --installer true --arch ${{ matrix.arch }}
+        run: akan build-desktop myapp --env main --installer true --package deb --arch ${{ matrix.arch }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -159,6 +186,7 @@ jobs:
             dist/native/myapp/*/build/*/*-setup.exe
             dist/native/myapp/*/build/*/*.AppImage
             dist/native/myapp/*/build/*/*.tar.gz
+            dist/native/myapp/*/build/*/*.deb
           if-no-files-found: error
 ```
 

@@ -745,7 +745,7 @@ Build an APK of the Android app on the native runtime. Like `build-ios`, it make
 akan build-android myapp --target all --env debug
 ```
 
-`akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]`
+`akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--package <deb>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]`
 
 Build the desktop app on this computer's OS: a `.app` on macOS and an app folder on Windows and Linux. Like `build-ios`, it makes a production web build against `--env` first.A release build is signed only with `--sign`: the environment names which identity, a Developer ID on macOS (`AKAN_NATIVE_MACOS_*`) or an Authenticode certificate on Windows (`AKAN_NATIVE_WINDOWS_*`), and `--notarize` then has Apple notarize the signed macOS app.An unsigned release build warns, since a downloaded copy is blocked or flagged. See the Desktop Release cheatsheet.
 
@@ -756,6 +756,8 @@ Build the desktop app on this computer's OS: a `.app` on macOS and an app folder
 - --debug (Boolean, default false): Make a debug build instead of a release one.
 
 - --installer (Boolean, default false): Also what a person downloads: on Windows `<file>-<version>-<arch>-setup.exe` with NSIS (`winget install NSIS.NSIS`), on macOS a `.dmg`, on Linux an `.AppImage` (needs `mksquashfs`) and a `.tar.gz` whose `install.sh` installs the folder that updates itself.
+
+- --package (String, default none): On Linux, `deb`: also a package for Debian and Ubuntu, which their package manager updates.
 
 - --arch (String, default this computer's): The CPU a Windows or Linux app runs on: `arm64` or `x64`. The server's addons and `bin` follow it. A macOS app is Apple silicon (arm64) only.
 
