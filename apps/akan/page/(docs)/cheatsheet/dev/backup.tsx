@@ -219,8 +219,8 @@ export default page()
       {
         lead: l.trans({ en: "Then read what it says of the uploads.", ko: "업로드 파일에 대한 줄도 보세요." }),
         body: l.trans({
-          en: "`uploads: 1204 of 1204 are here` is what you want. If not, it names what is missing. Once you have brought those files, `bun main.js ops uploads <manifest>` reads every one and compares it.",
-          ko: "`uploads: 1204 of 1204 are here`가 나와야 합니다. 아니면 빠진 파일을 알려 줍니다. 그 파일을 가져온 뒤 `bun main.js ops uploads <manifest>`를 실행하면 모두 읽어 비교합니다.",
+          en: "`uploads: 1204 of 1204 are here` is what you want. If not, it names what is missing. A restore compares sizes only. Once you have brought the files, `bun main.js ops uploads <manifest>` reads every one.",
+          ko: "`uploads: 1204 of 1204 are here`가 나와야 합니다. 아니면 빠진 파일을 알려 줍니다. 복원은 크기만 비교하니, 파일을 가져온 뒤 `bun main.js ops uploads <manifest>`로 모두 읽어 비교하세요.",
         }),
       },
       {
@@ -241,10 +241,20 @@ export default page()
         }),
       },
       {
+        lead: l.trans({
+          en: "A backup of a newer release is refused.",
+          ko: "더 새로운 릴리스의 백업은 거절합니다.",
+        }),
+        body: l.trans({
+          en: "Its migrations ran after your release was built, so your pages would show those rows as empty. Restore with the build named in the `from …` line. `--allow-newer` restores it all the same: undo the migrations afterwards with `ops migrate rollback <id>`, newest first.",
+          ko: "내 릴리스를 빌드한 뒤에 마이그레이션이 적용된 백업이라, 페이지에서 그 행이 비어 보이게 됩니다. `from …` 줄에 나온 빌드로 복원하세요. `--allow-newer`를 주면 그대로 복원하니, 그 뒤 `ops migrate rollback <id>`로 최신 것부터 되돌립니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "The old database is kept.", ko: "이전 데이터베이스는 남습니다." }),
         body: l.trans({
-          en: "It stays beside the new one as `<db>.pre-restore-<time>`, and the command names every file it moved. Delete them once you are sure. A restore that was cut short can simply be run again.",
-          ko: "새 파일 옆에 `<db>.pre-restore-<time>`으로 남고, 명령이 옮긴 파일을 모두 알려 줍니다. 문제가 없으면 지우세요. 중간에 끊긴 복원은 다시 실행하면 됩니다.",
+          en: "It stays beside the new one as `<db>.pre-restore-<time>`, and the command says how many such copies there are and how large they are. Delete them once you are sure. A restore that was cut short can simply be run again, which also removes the unfinished file it left.",
+          ko: "새 파일 옆에 `<db>.pre-restore-<time>`으로 남고, 이렇게 남은 사본이 몇 개이고 얼마나 큰지 명령이 알려 줍니다. 문제가 없으면 지우세요. 중간에 끊긴 복원은 다시 실행하면 되고, 그때 남은 미완성 파일도 지워집니다.",
         }),
       },
       {
@@ -264,8 +274,8 @@ export default page()
       {
         lead: l.trans({ en: "`ops restore: …` is a refusal.", ko: "`ops restore: …`는 거절했다는 뜻입니다." }),
         body: l.trans({
-          en: "Every file is checked before the database is replaced, so the app keeps what it had. `EACCES` from the container means uid 1000 may not read the backup or the key: `sudo chown -R 1000 backup backup-key.txt`.",
-          ko: "데이터베이스를 바꾸기 전에 모든 파일을 확인하므로 앱의 데이터는 그대로입니다. 컨테이너에서 `EACCES`가 나오면 uid 1000이 백업이나 키를 읽지 못하는 것이니 `sudo chown -R 1000 backup backup-key.txt`를 실행하세요.",
+          en: "Every file is checked before the database is replaced, so the app keeps what it had. On a full disk the line says how much room it needs. `EACCES` from the container means uid 1000 may not read the backup or the key: `sudo chown -R 1000 backup backup-key.txt`.",
+          ko: "데이터베이스를 바꾸기 전에 모든 파일을 확인하므로 앱의 데이터는 그대로입니다. 디스크가 차면 얼마나 필요한지 그 줄에 나옵니다. 컨테이너에서 `EACCES`가 나오면 uid 1000이 백업이나 키를 읽지 못하는 것이니 `sudo chown -R 1000 backup backup-key.txt`를 실행하세요.",
         }),
       },
     ];

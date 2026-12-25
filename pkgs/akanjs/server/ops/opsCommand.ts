@@ -5,10 +5,14 @@ import { errorMessageOf } from "../../common/errorMessageOf";
 import type { AkanServer } from "../akanServer";
 import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
+import { AppInfo } from "./appInfo";
 import { BackupLedger, type LeftBackups } from "./backupLedger";
 import { OpsCommandError } from "./opsCommandError";
+import { RestoreLeftovers } from "./restoreLeftovers";
 import { SnapshotKey } from "./snapshotKey";
+import { SnapshotOrigin } from "./snapshotOrigin";
 import { SnapshotRestore } from "./snapshotRestore";
+import { SnapshotRoom } from "./snapshotRoom";
 import type { SnapshotSources } from "./snapshotTypes";
 import { SqliteFiles } from "./sqliteFiles";
 import { SqliteSnapshot } from "./sqliteSnapshot";
@@ -26,7 +30,7 @@ export class OpsCommand {
   static readonly usage = [
     "Usage:",
     "  bun main.js ops snapshot [--id <id>] [--out <dir>] [--include-solid] [--uploads] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--json]",
-    "  bun main.js ops restore <manifest.json> [--identity <file>] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--force]",
+    "  bun main.js ops restore <manifest.json> [--identity <file>] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--allow-newer] [--force]",
     "  bun main.js ops uploads <manifest.json> [--identity <file>]",
     "  bun main.js ops backup [--json]",
     "  bun main.js ops migrate [list|plan|apply|verify|rollback|check|indexes|prune-indexes] [<id>] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <id>] [--json]",
@@ -36,7 +40,7 @@ export class OpsCommand {
     const [command, ...rest] = argv;
     try {
       if (command === "snapshot") return await OpsCommand.#snapshot(rest);
-      if (command === "restore") return await OpsCommand.#restore(rest);
+      if (command === "restore") return await OpsCommand.#restore(rest, host);
       if (command === "uploads") return await OpsCommand.#uploads(rest);
       if (command === "backup") return await OpsCommand.#backup(rest);
       if (command === "migrate") return await OpsCommand.#migrate(rest, host);
@@ -66,12 +70,16 @@ export class OpsCommand {
     SqliteSnapshot.assertSqliteMode();
     const sources = OpsCommand.#sources(values.db, values["solid-db"]);
     const encryptor = await OpsCommand.#encryptor("snapshot", values["allow-plaintext"]);
+    const out = path.resolve(values.out ?? SqliteFiles.snapshotDir(sources));
+    const copied = { main: sources.main, solid: values["include-solid"] ? sources.solid : null };
     const capture = await SqliteSnapshot.capture({
       id: values.id ?? `snap-${new Date().toISOString().replace(/[:.]/g, "-")}`,
-      dir: path.resolve(values.out ?? SqliteFiles.snapshotDir(sources)),
+      dir: out,
       sources,
       includeSolid: values["include-solid"],
       encryptor,
+    }).catch(async (error: unknown) => {
+      throw await SnapshotRoom.told(error, out, copied);
     });
     const { dir, manifest } = capture;
     //? The database is whole by now, so a list that cannot be made is no lost snapshot.
@@ -91,7 +99,7 @@ export class OpsCommand {
     return 1;
   }
 
-  static async #restore(argv: string[]) {
+  static async #restore(argv: string[], host?: OpsHost) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
@@ -101,6 +109,7 @@ export class OpsCommand {
         "solid-db": { type: "string" },
         ...OpsCommand.#folderOptions,
         "allow-plaintext": { type: "boolean", default: false },
+        "allow-newer": { type: "boolean", default: false },
         force: { type: "boolean", default: false },
       },
     });
@@ -118,24 +127,36 @@ export class OpsCommand {
         "appRunning",
         `${running} is answering on port ${process.env.PORT ?? "8282"}; stop it first (or pass --force if that is another app)`,
       );
+    const print = (line: string) => process.stdout.write(`${line}\n`);
     const decryptor = await OpsCommand.#decryptor(values.identity);
+    const release = {
+      build: AppInfo.build(),
+      carried: async () => (await OpsCommand.#migratingApp(host)).migrations.entries.map(({ id }) => id),
+    };
+    const notes: string[] = [];
     const { manifest, restored, left } = await SnapshotRestore.run({
       manifestPath: path.resolve(manifestPath),
       sources: OpsCommand.#sources(values.db, values["solid-db"]),
       decryptor,
       allowPlaintext: values["allow-plaintext"],
+      print,
+      approve: async (origin, main) => {
+        print(SnapshotOrigin.line(origin));
+        if (main) notes.push(...(await SnapshotOrigin.check(main, release, { allowNewer: values["allow-newer"] })));
+      },
     });
     for (const { role, target, preservedAs, moved } of restored) {
-      process.stdout.write(`restored ${role} → ${target}${preservedAs ? ` (previous kept at ${preservedAs})` : ""}\n`);
-      for (const { from, to } of moved) process.stdout.write(`moved ${from} → ${to}\n`);
+      print(`restored ${role} → ${target}${preservedAs ? ` (previous kept at ${preservedAs})` : ""}`);
+      for (const { from, to } of moved) print(`moved ${from} → ${to}`);
+      await RestoreLeftovers.printEarlier(target, print);
     }
-    const print = (line: string) => process.stdout.write(`${line}\n`);
     await OpsCommand.#printBackups(left, print);
     const folders = OpsCommand.#uploadFolders(values);
     //? The database is in its place by now, so a list that cannot be read is no failed restore.
     await UploadReport.print({ id: manifest.id, manifestPath, folders, decryptor, print }).catch((error: unknown) =>
       print(`uploads: their list could not be read: ${errorMessageOf(error)}`),
     );
+    for (const note of notes) print(note);
     return 0;
   }
 
