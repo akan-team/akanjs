@@ -12,6 +12,7 @@
 - Start With A Slice (#slice)
 - List And Open (#list)
 - Create And Edit (#create-edit)
+- Keep Who Wrote It (#author)
 - Remove In Util (#remove)
 - Tips (#tips)
 
@@ -311,6 +312,138 @@ export const Edit = ({ postId }: EditProps) => {
 **Button and modal in different places?** `Model.Edit` is `Model.EditWrapper` (the trigger) plus `Model.EditModal id={postId}` (the modal). The modal alone opens nothing until `editPost` runs.
 
 **`Model.New` is the create twin.** Same props minus `modelId`; `partial` seeds the new form.
+
+### Keep Who Wrote It
+
+The generated `createPost` does not tell the service who is calling. When a post belongs to the person who wrote it, let the server fill that in: a field the form does not hold, and an endpoint of your own that reads the caller.
+
+1. The server names the writer
+
+**apps/blog/lib/post/post.constant.ts**
+
+```ts
+import { ID } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class PostInput extends via((field) => ({
+  title: field(String),
+})) {}
+
+export class PostObject extends via(PostInput, (field) => ({
+  author: field(ID, { immutable: true }),
+})) {}
+```
+
+**apps/blog/lib/post/post.signal.ts**
+
+```ts
+import { Admin, Self, User } from "@libs/shared/srvkit";
+import { endpoint, None, Public, slice } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import * as srv from "../srv";
+
+export class PostSlice extends slice(
+  srv.post,
+  { guards: { root: Admin, get: Public, cru: Admin, create: None } },
+  (init) => ({
+    inPublic: init({ guards: [Public] }).exec(function () {
+      return this.postService.queryInPublic();
+    }),
+  }),
+) {}
+
+export class PostEndpoint extends endpoint(srv.post, ({ mutation }) => ({
+  writePost: mutation(cnst.Post, { guards: [User] })
+    .body("data", cnst.PostInput)
+    .with(Self)
+    .exec(async function (data, self) {
+      return await this.postService.write(data, self.id);
+    }),
+})) {}
+```
+
+**apps/blog/lib/post/post.service.ts**
+
+```ts
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+
+export class PostService extends serve(db.post, () => ({})) {
+  async write(data: db.PostInput, authorId: string) {
+    return await this.createPost({ ...data, author: authorId });
+  }
+}
+```
+
+**`author` stands in `PostObject`, not in `PostInput`.** So a request that names somebody else changes nothing.
+
+**`create: None` closes `createPost`,** so `writePost` is the only way in. Give it its name in `post.dictionary.ts`, like any endpoint.
+
+**Authors who edit their own posts** need a guard on `update` that compares `author` with the caller: Resource Guards.
+
+2. The same form, your own button
+
+**apps/blog/lib/post/post.store.ts**
+
+```ts
+import { router } from "akanjs/client";
+import { store } from "akanjs/store";
+
+import { fetch, sig } from "../useClient";
+
+export class PostStore extends store(sig.post, () => ({})) {
+  async writePost() {
+    const { postForm } = this.pick("postForm");
+    const post = await fetch.writePost(postForm);
+    this.resetPost();
+    router.replace(`/post/${post.id}`);
+  }
+}
+```
+
+**apps/blog/lib/post/Post.Util.tsx**
+
+```tsx
+"use client";
+import { st, usePage } from "@apps/blog/client";
+import { Button } from "akanjs/ui";
+
+export const Write = () => {
+  const { l } = usePage();
+  const postForm = st.use.postForm();
+  return (
+    <Button disabled={!postForm.title.trim()} onClick={() => st.do.writePost()}>
+      {l("post.signal.writePost")}
+    </Button>
+  );
+};
+```
+
+**apps/blog/page/post/new.tsx**
+
+```tsx
+import { fetch, Post } from "@apps/blog/client";
+import { page } from "akanjs/client";
+import { Load } from "akanjs/ui";
+
+export default page().render(() => (
+  <Load.Edit
+    slice={fetch.slice.postInPublic}
+    edit={{}}
+    type="form"
+    renderSubmit={false}
+  >
+    <Post.Template.General />
+    <Post.Util.Write />
+  </Load.Edit>
+));
+```
+
+**`renderSubmit={false}` leaves out the form's own Save button.** The rest of the shell stays, the recovered draft included.
+
+**`resetPost()` empties the form** and forgets its draft once the post is saved.
 
 ### Remove In Util
 
