@@ -305,7 +305,8 @@ describe("what no checkpoint holds", () => {
     expect(await store.stageRevertAsync()).toMatchObject({
       restored: [".gitignore"],
       deleted: [],
-      kept: [".env", "big-too.bin", "big.bin"],
+      leftOut: ["big-too.bin"],
+      kept: [".env", "big.bin"],
     });
     expect([read(".env"), read("big.bin")]).toEqual(["KEY=1\n", "small now\n"]);
     await store.dispose();

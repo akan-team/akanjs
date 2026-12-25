@@ -1,7 +1,7 @@
 import { readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { type CodeSnapshotChange, isHeldContent, leftOutContent } from "./CodeSnapshotChanges";
-import { type CodeSnapshotEntry, CodeSnapshotPlan } from "./CodeSnapshotPlan";
+import type { CodeSnapshotEntry } from "./CodeSnapshotPlan";
 import type { CodeSnapshotGit, CodeSnapshotGitRun } from "./CodeSnapshotSeed";
 import { CodeSnapshotUnheld } from "./CodeSnapshotUnheld";
 
@@ -90,7 +90,8 @@ export class CodeSnapshotTrees {
     return brought;
   }
 
-  async requireBlobsAsync(entries: CodeSnapshotEntry[], checkpointId: string) {
+  /** The files whose earlier version nobody has a copy of. One missing from the checkpoint itself stops the undo. */
+  async uncopiedAsync(entries: CodeSnapshotEntry[], checkpointId: string): Promise<string[]> {
     const wanted = entries.filter(({ way, goal }) => way !== "kept" && isHeldContent(goal));
     const stdin = wanted.map(({ goal }) => `${goal}\n`).join("");
     const types = await this.#git(["cat-file", "--batch-check=%(objecttype)"], { ...this.#borrowed(), stdin });
@@ -101,7 +102,7 @@ export class CodeSnapshotTrees {
       throw new Error(
         `git no longer has ${lost.length} of the files of ${checkpointId}, ${lost[0]?.file} among them. No file was changed.`,
       );
-    for (const entry of missing) CodeSnapshotPlan.keep(entry);
+    return missing.map(({ file }) => file);
   }
 
   async writeAsync(files: { file: string; content: string; mode: string }[]) {

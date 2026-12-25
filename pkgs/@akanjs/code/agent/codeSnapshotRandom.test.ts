@@ -245,8 +245,11 @@ class UndoPlay {
     const here = new Set(before.values());
     expect([...this.#owed].filter((text) => here.has(text) && !texts.has(text))).toEqual([]);
     expect([...this.#owed].filter(isIn(before)).filter((text) => !isIn(after)(text))).toEqual([]);
-    //? Two texts of the person's may be left with one place, and then the one that is on disk has it.
-    const isTaken = (file: string) => this.#owed.has(after.get(file) ?? "");
+    //? A command may put a text over one of the person's, and lose its own place since: the one that is on disk stays.
+    const isTaken = (file: string) => {
+      const text = after.get(file) ?? "";
+      return this.#owed.has(text) || (text !== disk.get(file) && [...disk.values()].includes(text));
+    };
     const due = this.#untouched.filter(({ prompt, place }) => prompt >= index && !isTaken(place));
     expect(due.filter(({ text }) => !texts.has(text))).toEqual([]);
     this.#settle(after);

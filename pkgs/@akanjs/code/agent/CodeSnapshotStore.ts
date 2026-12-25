@@ -510,8 +510,9 @@ export class CodeSnapshotStore implements CodeChangeRecorder {
       now,
       target,
     );
-    const sure = entries.filter(({ file }) => !unsure.has(file));
-    await this.#trees.requireBlobsAsync(sure, checkpointId);
+    const held = entries.filter(({ file }) => !unsure.has(file));
+    for (const file of await this.#trees.uncopiedAsync(held, checkpointId)) unsure.add(file);
+    const sure = held.filter(({ file }) => !unsure.has(file));
     const contents = theirs.size ? await this.#trees.contentsAsync(now.tree) : new Map<string, { content: string }>();
     for (const { file } of sure) contents.delete(file);
     const elsewhere = new Set([...contents.values()].map(({ content }) => content));
