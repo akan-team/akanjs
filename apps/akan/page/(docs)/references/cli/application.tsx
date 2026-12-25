@@ -488,6 +488,13 @@ export default page()
               ko: "앱 자신의 서비스 모듈 이름에서는 하이픈이 빠집니다. `my-blog`이면 `lib/_myBlog/`입니다.",
             }),
           },
+          {
+            name: l.trans({ en: "existing app", ko: "이미 있는 앱" }),
+            desc: l.trans({
+              en: "Refused when `apps/<appName>` holds any file; its env files are in no commit to come back from.",
+              ko: "`apps/<appName>`에 파일이 있으면 거절합니다. env 파일은 커밋에 없어 되돌릴 수 없기 때문입니다.",
+            }),
+          },
         ],
         examples: `akan create-application blog
 akan create-application blog --start true`,

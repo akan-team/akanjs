@@ -47,7 +47,7 @@ describe("a clone of a scaffolded workspace", () => {
     const { root: cloneParent } = track(await makeCliTempWorkspace());
     const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot: root, repoName: "myrepo" });
     const dict = { repoName: "myrepo", appName: "myapp", serveDomain: "localhost", owner: "" };
-    await workspace.applyTemplate({ basePath: ".", template: "workspaceRoot", dict });
+    await workspace.applyTemplate({ basePath: ".", template: "workspaceRoot", dict, overwrite: true });
     await workspace.applyTemplate({ basePath: "apps/myapp", template: "app", dict, options: { libs: [] } });
     await workspace.applyTemplate({ basePath: "libs/mylib", template: "libRoot", dict: { libName: "mylib" } });
     await syncAll(workspace);

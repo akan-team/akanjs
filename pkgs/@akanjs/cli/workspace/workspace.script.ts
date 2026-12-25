@@ -78,6 +78,7 @@ export class WorkspaceScript extends script("workspace", [
         template: "appSample",
         dict: { appName },
         options: { libs },
+        overwrite: true,
       });
     if (agentInstall) await this.agentScript.agent(workspace, "install", "all", { force: true });
     if (mcpInstall) await this.contextScript.mcpInstall(workspace, "all", { force: true });

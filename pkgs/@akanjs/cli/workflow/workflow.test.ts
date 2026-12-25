@@ -1076,7 +1076,6 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
         expect(plan.predictedChanges).toEqual([]);
       }
 
-    expect((await planOf("create-module", { module: "task" })).diagnostics).toEqual([]);
     expect((await planOf("create-scalar", { scalar: "task" })).diagnostics).toEqual([
       expect.objectContaining({ message: expect.stringContaining("is the name of apps/demo/lib/task") }),
     ]);

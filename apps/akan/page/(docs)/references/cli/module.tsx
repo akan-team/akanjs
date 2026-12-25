@@ -249,8 +249,8 @@ export default page()
     const overwriteNote: ReferenceRow = {
       name: l.trans({ en: "existing file", ko: "기존 파일" }),
       desc: l.trans({
-        en: "A file already at that path is overwritten with the scaffold, so commit first.",
-        ko: "같은 경로에 파일이 있으면 스캐폴드로 덮어쓰므로, 실행 전에 커밋해 둡니다.",
+        en: "Refused when the file is already there; edit it, or remove it first to scaffold it again.",
+        ko: "파일이 이미 있으면 거절합니다. 그 파일을 고치거나, 새로 만들려면 먼저 지웁니다.",
       }),
     };
     const nameFieldNote: ReferenceRow = {
@@ -333,8 +333,8 @@ export default page()
           {
             name: l.trans({ en: "same name", ko: "같은 이름" }),
             desc: l.trans({
-              en: "A module that already has the name is overwritten file by file, so commit first.",
-              ko: "같은 이름의 모듈이 이미 있으면 파일마다 덮어쓰므로, 실행 전에 커밋해 둡니다.",
+              en: "A folder of that name that holds files is refused, naming them; edit those files instead.",
+              ko: "같은 이름의 폴더에 파일이 있으면 그 이름을 알리고 거절합니다. 대신 그 파일을 고칩니다.",
             }),
           },
         ],
@@ -569,13 +569,13 @@ akan remove-module`,
             {l.trans({
               en: (
                 <>
-                  <strong>Commit before you run these.</strong> A create command writes its scaffold over any file at
-                  the same path, and <code>remove-module</code> deletes the folder without asking.
+                  <strong>Commit before you remove.</strong> A create command overwrites nothing, but{" "}
+                  <code>remove-module</code> deletes the folder without asking.
                 </>
               ),
               ko: (
                 <>
-                  <strong>실행 전에 커밋해 두세요.</strong> create 명령은 같은 경로의 파일을 스캐폴드로 덮어쓰고,{" "}
+                  <strong>지우기 전에 커밋해 두세요.</strong> create 명령은 아무것도 덮어쓰지 않지만,{" "}
                   <code>remove-module</code>은 확인 없이 폴더를 지웁니다.
                 </>
               ),

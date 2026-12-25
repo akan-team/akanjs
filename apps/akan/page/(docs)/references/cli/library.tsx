@@ -221,6 +221,13 @@ export default page()
             }),
           },
           {
+            name: l.trans({ en: "existing folder", ko: "이미 있는 폴더" }),
+            desc: l.trans({
+              en: "Refused when `libs/<lib-name>` already holds files, or an app has the name.",
+              ko: "`libs/<lib-name>`에 이미 파일이 있거나 같은 이름의 앱이 있으면 거절합니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "importing", ko: "가져다 쓰기" }),
             desc: l.trans({
               en: "Apps import it as `@libs/<lib-name>/client` or `@libs/<lib-name>/server`; no config to add.",

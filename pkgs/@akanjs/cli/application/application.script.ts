@@ -19,6 +19,7 @@ import {
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
 import { NewName } from "@akanjs/devkit/workflow/newName";
+import { ScaffoldTarget } from "@akanjs/devkit/workflow/scaffoldTarget";
 import { formatSlicePlan } from "@akanjs/devkit/workspace/slicePlanner";
 import { Logger, toError } from "akanjs/common";
 import { DbScript } from "../db/db.script";
@@ -57,6 +58,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     { start = false, libs = [] }: { start?: boolean; libs?: string[] } = {},
   ) {
     NewName.assert(NewName.appProblem(appName, NewName.sysNames("lib", await workspace.getLibs())));
+    NewName.assert(await ScaffoldTarget.sysProblem(workspace, "app", appName));
     const spinner = workspace.spinning("Creating application...");
     const app = await this.applicationRunner.createApplication(appName, workspace, libs);
     spinner.succeed(`Application created in apps/${app.name}`);

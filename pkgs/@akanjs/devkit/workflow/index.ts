@@ -13,6 +13,7 @@ export * from "./plainName";
 export * from "./plan";
 export * from "./render";
 export * from "./rolloutGate";
+export * from "./scaffoldTarget";
 export * from "./source";
 export * from "./stepRun";
 export * from "./types";

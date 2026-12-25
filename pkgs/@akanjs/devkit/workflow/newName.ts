@@ -90,7 +90,7 @@ export class NewName {
     return new Map(names.map((name) => [name.toLowerCase(), `${type}s/${name}`]));
   }
 
-  //? The module already of this kind and name is left out: creating it again writes over it, as the CLI reference says.
+  //? The module already of this kind and name is left out: `ScaffoldTarget` refuses it and names its files.
   static async takenIn(sys: Sys, kind: NewModuleKind, name: string): Promise<Map<string, string>> {
     const root = `${sys.type}s/${sys.name}`;
     const manifest = `akan.${sys.type}.json`;

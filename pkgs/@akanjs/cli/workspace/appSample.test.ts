@@ -83,7 +83,7 @@ describe("appSample", () => {
       const { root, workspace } = track(await makeCliTempWorkspace());
       const app = { basePath: "apps/myapp", dict: { appName: "myapp" }, options: { libs: [] } };
       await workspace.applyTemplate({ ...app, template: "app" });
-      if (sample) await workspace.applyTemplate({ ...app, template: "appSample" });
+      if (sample) await workspace.applyTemplate({ ...app, template: "appSample", overwrite: true });
       const appRoot = path.join(root, "apps/myapp");
       const files = [...new Glob("**/*").scanSync({ cwd: appRoot })]
         .map((file) => file.replaceAll(path.sep, "/"))
@@ -126,7 +126,7 @@ describe("appSample", () => {
     test("is left out of the workspace scripts too: none names a module the app lacks, or runs a scaffold or workflow", async () => {
       const { root, workspace } = track(await makeCliTempWorkspace());
       const dict = { repoName: "repo", appName: "myapp", serveDomain: "localhost", owner: "" };
-      await workspace.applyTemplate({ basePath: ".", template: "workspaceRoot", dict });
+      await workspace.applyTemplate({ basePath: ".", template: "workspaceRoot", dict, overwrite: true });
       await workspace.applyTemplate({ basePath: "apps/myapp", template: "app", dict, options: { libs: [] } });
       const { scripts } = JSON.parse(await readFile(path.join(root, "package.json"), "utf8")) as {
         scripts: Record<string, string>;

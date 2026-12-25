@@ -369,9 +369,23 @@ export class Executor {
     overwrite?: boolean;
     dryRun?: boolean;
   }): Promise<FileContent[]> {
+    if (options.overwrite === undefined && !options.dryRun) await this.assertTemplateFree(options);
     const fileContents = await this._applyTemplate({ ...options, dict: withCapitalizedDict(options.dict) });
     await this.#formatAppliedTemplate(fileContents.filter((fileContent) => fileContent.written));
     return fileContents;
+  }
+
+  async assertTemplateFree(options: Omit<Parameters<Executor["_applyTemplate"]>[0], "overwrite" | "dryRun">) {
+    const planned = await this._applyTemplate({ ...options, dict: withCapitalizedDict(options.dict), dryRun: true });
+    const there: string[] = [];
+    for (const { filePath } of planned)
+      if (await FileSys.exists(filePath)) there.push(path.relative(this.cwdPath, filePath).replaceAll(path.sep, "/"));
+    if (!there.length) return;
+    there.sort((a, b) => a.localeCompare(b));
+    const shown = there.length > 5 ? `${there.slice(0, 5).join(", ")} and ${there.length - 5} more` : there.join(", ");
+    throw new Error(
+      `${this.name} already has ${shown}, and a scaffold overwrites nothing. Edit what is there, or remove it first to scaffold it again.`,
+    );
   }
 
   // Best-effort: `create-akan-workspace` scaffolds before `bun install`, when the class order stylesheet is not

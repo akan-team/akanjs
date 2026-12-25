@@ -1,6 +1,7 @@
 import { type Lib, script, type Workspace } from "@akanjs/devkit/command";
 import { NewName } from "@akanjs/devkit/workflow/newName";
 import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
+import { ScaffoldTarget } from "@akanjs/devkit/workflow/scaffoldTarget";
 import { formatLibStatuses } from "@akanjs/devkit/workspace/libSource";
 import { Logger } from "akanjs/common";
 import { LibraryRunner } from "./library.runner";
@@ -15,6 +16,7 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
 
   async createLibrary(libName: string, workspace: Workspace) {
     NewName.assert(NewName.libProblem(libName, NewName.sysNames("app", await workspace.getApps())));
+    NewName.assert(await ScaffoldTarget.sysProblem(workspace, "lib", libName));
     const spinner = workspace.spinning(`Creating ${libName} library`);
     const lib = await this.libraryRunner.createLibrary(libName, workspace);
     spinner.succeed(`${libName} library (libs/${libName}) is created`);
