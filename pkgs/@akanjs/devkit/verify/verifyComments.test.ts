@@ -105,6 +105,32 @@ describe("VerifyComments", () => {
     ]);
   });
 
+  test("lets the line that names a method's state transition pass, with its reason or without, and nothing else with an arrow", async () => {
+    const root = await repo({ "src/a.ts": "export const a = 1;\n" });
+    await writeText(
+      path.join(root, "src/a.ts"),
+      [
+        "// draft -> opened",
+        "export const a = 1; // open <-> done",
+        "// draft | paused → closed",
+        "export const b = 1;",
+        "// uploading -> failed: the storage refused the bytes",
+        "export const c = 1;",
+        "// the draft goes -> opened",
+        "export const d = 1;",
+        "// a -> b then saves it",
+        "",
+      ].join("\n"),
+    );
+
+    const found = await VerifyComments.added(root, ["src/a.ts"]);
+
+    expect(found.map(({ line, message }) => [line, message])).toEqual([
+      [7, "// the draft goes -> opened"],
+      [9, "// a -> b then saves it"],
+    ]);
+  });
+
   test("skips the comments scaffold templates write into new files, and still counts one written beside them", async () => {
     const printed = spyOn(Logger, "rawLog").mockImplementation(() => undefined);
     try {

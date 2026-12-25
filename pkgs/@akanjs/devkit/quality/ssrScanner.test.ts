@@ -122,6 +122,27 @@ describe("akan.ssr.client-static-component", () => {
     ).not.toContain("akan.ssr.client-static-component");
   });
 
+  test("a component that hands over a function is not static: a function cannot leave the client file", () => {
+    const handing = [
+      `<Load.Units renderItem={(task: LightTask) => ${four}} />`,
+      `<div><span /><span /><Load.Units renderList={renderTasks} /></div>`,
+      `<div><span /><span /><Load.View>{function (task) { return <p />; }}</Load.View></div>`,
+    ];
+    for (const body of handing)
+      expect(
+        scanOne(
+          "apps/demo/lib/task/Task.Zone.tsx",
+          `"use client";\nimport { Load } from "akanjs/ui";\nexport const Card = () => ${body};\n`,
+        ),
+      ).toEqual([]);
+    expect(
+      scanOne(
+        "apps/demo/lib/task/Task.Zone.tsx",
+        `"use client";\nexport const Card = ({ rows }) => <ul><li />{rows.map((row) => <li key={row}><b /><i /></li>)}</ul>;\n`,
+      ),
+    ).toEqual(["akan.ssr.client-static-component"]);
+  });
+
   // A vendor component's own tags may be client-only, so its subtree is not server-renderable markup.
   test("a subtree rendering a vendor tag is exempt", () => {
     expect(

@@ -278,8 +278,8 @@ export class SsrScanner {
         if (callee === "createContext" || callee === "lazy") touches.push(callee);
         else if (/^use[A-Z]/.test(bareName) && !SsrScanner.#serverSafeCalls.has(bareName)) touches.push(bareName);
       }
-      if (ts.isJsxAttribute(child) && /^on[A-Z]/.test(child.name.getText(sourceFile)))
-        touches.push(child.name.getText(sourceFile));
+      const functionProp = SsrScanner.#functionPropOf(sourceFile, child);
+      if (functionProp) touches.push(functionProp);
       if (ts.isPropertyAccessExpression(child)) {
         const root = getAccessRoot(child);
         if (root === "st") touches.push("st");
@@ -287,6 +287,20 @@ export class SsrScanner {
       }
     });
     return touches;
+  }
+
+  //? A function cannot cross from a server file to a client component, so whatever hands one over stays where it is.
+  static #functionPropOf(sourceFile: ts.SourceFile, node: ts.Node): string | null {
+    const isFunction = (value: ts.Node | undefined) =>
+      !!value &&
+      ts.isJsxExpression(value) &&
+      !!value.expression &&
+      (ts.isArrowFunction(value.expression) || ts.isFunctionExpression(value.expression));
+    if (ts.isJsxAttribute(node)) {
+      const name = node.name.getText(sourceFile);
+      return /^(?:on|render)[A-Z]/.test(name) || isFunction(node.initializer) ? name : null;
+    }
+    return isFunction(node) && !ts.isJsxAttribute(node.parent) ? "children" : null;
   }
 
   #getTagNames(sourceFile: ts.SourceFile, node: ts.Node): Set<string> {
