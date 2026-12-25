@@ -52,13 +52,14 @@ export class DocumentHydrator {
         },
       },
       save: {
-        async value(this: DocumentRecord, { touch, refuseOverwrite }: DocumentSaveOptions = {}) {
+        async value(this: DocumentRecord, { touch, refuseOverwrite }: DocumentSaveOptions<string> = {}) {
           if (!this.id) return store.create(this);
           rows.assertLiveRow(this);
+          const reliedOn = Array.isArray(refuseOverwrite) ? refuseOverwrite : [];
           return rows.save(this, (changes) =>
             store.update(this.id as string, changes, {
               ...(touch === false ? { touch } : {}),
-              ...(refuseOverwrite ? { expected: rows.readValuesOf(this, Object.keys(changes)) } : {}),
+              ...(refuseOverwrite ? { expected: rows.readValuesOf(this, Object.keys(changes), reliedOn) } : {}),
             }),
           );
         },

@@ -27,6 +27,7 @@ import {
   type DatabaseAdaptor,
   DatabaseAdaptorRole,
   type DocumentStore,
+  DocumentStoreError,
 } from "akanjs/service";
 import { Exception } from "akanjs/signal";
 import { ListRows, type RowsFn } from "./listRows";
@@ -196,6 +197,11 @@ export const databaseModelInstanceOf = (
     }
     async [names.updateModel](id: string, data: DataInputOf<any, any>) {
       return this.__update(id, data);
+    }
+    async __change(id: string, change: (doc: any) => unknown) {
+      const store = this.__store;
+      if (!store.change) throw new DocumentStoreError("invalidQuery", "This document store cannot change a row alone");
+      return await timedQuery(modelName, "change", async () => (await store.change?.(id, change)) as unknown);
     }
     async __remove(id: string) {
       return await timedQuery(modelName, "remove", () => this.__store.remove(id));

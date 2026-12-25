@@ -171,11 +171,11 @@ export default page()
     const saveOptionItems = [
       {
         key: "refuseOverwrite",
-        type: "boolean",
+        type: "boolean | Field[]",
         default: "false",
         desc: l.trans({
-          en: "Throws `base.error.changedMeanwhile` (409) when a field being saved was changed by someone else.",
-          ko: "저장하려는 필드를 그사이 다른 쪽이 바꿨으면 `base.error.changedMeanwhile`(409)을 던집니다.",
+          en: "Throws `base.error.changedMeanwhile` (409) when a field being saved, or one named here, was changed by someone else.",
+          ko: "저장하려는 필드나 여기에 적은 필드를 그사이 다른 쪽이 바꿨으면 `base.error.changedMeanwhile`(409)을 던집니다.",
         }),
       },
       {

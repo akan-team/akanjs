@@ -236,6 +236,10 @@ export class SqlDocumentStore {
     return await this.#writer.update(id, patch, options);
   }
 
+  async change(id: string, change: (doc: DocumentRecord) => unknown) {
+    return await this.#writer.change(id, change);
+  }
+
   async remove(id: string) {
     return this.update(id, { removedAt: dayjs() }, { runSaveHooks: false, crudType: "remove" });
   }

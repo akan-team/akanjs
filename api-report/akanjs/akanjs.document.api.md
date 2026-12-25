@@ -89,6 +89,7 @@ export type DatabaseInstanceWithQuerySort<T extends string = string, Input = any
     __create: (data: _DataInput) => Promise<Doc>;
     __createMany: (data: _DataInput[]) => Promise<Doc[]>;
     __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
+    __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
     __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
@@ -169,7 +170,7 @@ export interface DefaultDocMtds<TDocument> {
     refresh(): Promise<this>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): this;
-    save(options?: DocumentSaveOptions): Promise<this>;
+    save(options?: SaveOptionsOf<TDocument>): Promise<this>;
     toJSON(): DocumentModel<TDocument>;
     toObject(): DocumentModel<TDocument>;
 }
@@ -285,8 +286,8 @@ export interface DocumentRowView {
 
 export type DocumentSaveHook<Doc = unknown> = (this: Doc, next?: () => void, type?: CRUDEventType, previous?: Doc) => PromiseOrObject<void>;
 
-export interface DocumentSaveOptions extends DocumentTouchOptions {
-    refuseOverwrite?: boolean;
+export interface DocumentSaveOptions<Field extends string = never> extends DocumentTouchOptions {
+    refuseOverwrite?: boolean | readonly Field[];
 }
 
 export declare class DocumentSchema<Doc = unknown> {
@@ -867,7 +868,7 @@ interface ChainableHydratedMethods<TDocument> extends Omit<DefaultDocMtds<TDocum
     refresh(): Promise<this>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): this;
-    save(options?: DocumentSaveOptions): Promise<this>;
+    save(options?: SaveOptionsOf<TDocument>): Promise<this>;
 }
 
 type ConstantModelCls = DocumentConstantModelRef<unknown>;
@@ -937,7 +938,7 @@ type HydratedDocumentMethods<TDocument, Self> = Omit<DefaultDocMtds<TDocument>, 
     refresh(): Promise<Self>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): Self;
-    save(options?: DocumentSaveOptions): Promise<Self>;
+    save(options?: SaveOptionsOf<TDocument>): Promise<Self>;
 };
 
 type HydratedDocumentWithId<TDocument> = TDocument & {
@@ -1061,6 +1062,8 @@ type QueryMethodOfKey<CapitalizedK extends string, Doc, Insight, _Args extends a
 } & {
     [K in `updateOne${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
 };
+
+type SaveOptionsOf<TDocument> = DocumentSaveOptions<Exclude<keyof TDocument & string, "createdAt" | "id" | "removedAt" | "updatedAt">>;
 
 type StrictDocumentActions<T> = string extends keyof T ? T[string] extends never ? Record<never, never> : GetActionObject<T> : GetActionObject<T>;
 

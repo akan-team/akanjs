@@ -30,11 +30,12 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
   live rows unless `{ withRemoved: true }`; the one hard delete is `purge<Filter>` / `purgeMany`, for data past
   retention. `updateById` / `removeById` fire no hooks — a cascading or `_postRemove` model removes through
   `remove<Model>(id)`, and `pickAndWrite` writes through the save hooks (`queryRule`).
-- **`<model>.service.ts`** — short: load → chain → `return await ….save()` (keep the `return await`); a checked status,
-  count or list saves with `{ refuseOverwrite: true }`. Side effects go in `override async _preUpdate` / `_postCreate`;
-  fire-and-forget is `void`-ed. Load every referenced document, save, then notify; writes that must land together go in
-  `this.transaction(async () => …)` and their notification in `this.afterCommit(…)` (`queryRule`); many new rows are one
-  `create<Model>Many(rows)`. Return `null` / `false` for not allowed or not found; the signal decides if it is an error.
+- **`<model>.service.ts`** — short: `return await this.change<Model>(id, (doc) => doc.chain())`, right for two at once
+  too; or load → chain → `….save()`, after a check with `{ refuseOverwrite: true }`. Side effects go in
+  `override async _preUpdate` / `_postCreate`; fire-and-forget is `void`-ed. Load each referenced doc, save, then notify;
+  writes that must land together go in `this.transaction(async () => …)`, the notice in `this.afterCommit(…)`
+  (`queryRule`); many new rows are one `create<Model>Many(rows)`. Return `null` / `false` for not allowed or not found;
+  the signal decides if it is an error.
 - **`<model>.signal.ts`** — `XInternal` → `XSlice` → `XEndpoint`, all three even when empty; `exec` is a one-liner
   calling the service.
 - **`<model>.store.ts`** — custom actions only for a toast, an optimistic update, or a multi-field write:
