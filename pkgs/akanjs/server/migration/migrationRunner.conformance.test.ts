@@ -389,6 +389,74 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(Number(lease?.count)).toBe(0);
     });
 
+    test("a refused run is told how long a killed one keeps the lock, and list tells what that one left", async () => {
+      const { driver, table, ledger, runnerOf } = await open();
+      const connection = () => driver.database.getConnection();
+      await seed(table, [["a1", { name: "Kenny" }]]);
+      const runner = runnerOf([entryOf("m1", assignOrg)]);
+      const statusOf = async () => (await runner.list())[0]?.status;
+      const holdSince = async (agoMs: number) => {
+        await connection().prepare(`DELETE FROM "_akan_meta" WHERE "key" = ?`).run(MigrationLock.key);
+        await connection()
+          .prepare(`INSERT INTO "_akan_meta" ("key", "value", "updatedAt") VALUES (?, ?, ?)`)
+          .run(MigrationLock.key, "a killed run", Date.now() - agoMs);
+      };
+      await ledger.insert({
+        id: "killed-run",
+        migrationId: "m1",
+        kind: "apply",
+        status: "running",
+        target: null,
+        checksum: "c1",
+        buildId: null,
+        params: null,
+        planHash: null,
+        summary: null,
+        actor: null,
+        checkpoint: null,
+        startedAt: Date.now() - 20_000,
+        finishedAt: null,
+        error: null,
+      });
+      await new MigrationChangeLog("killed-run", connection).append({
+        table: tableName,
+        id: "a1",
+        op: "update",
+        before: {},
+        after: {},
+      });
+
+      await holdSince(20_000);
+      const refusal = await runner.apply("m1", { fallbackOrg: "o9" }).then(
+        () => "",
+        (error: unknown) => MigrationError.messageOf(error),
+      );
+      expect(refusal).toMatch(/if none is at work, one was killed: try again in (39|40)s/);
+      expect(await statusOf()).toBe("pending");
+
+      await holdSince(MigrationLock.ttlMs + 1_000);
+      expect(await statusOf()).toBe("partial");
+    });
+
+    test("a release that does not carry an applied migration names it, until it is rolled back", async () => {
+      const { table, runnerOf } = await open();
+      await seed(table, [["a1", { name: "Kenny" }]]);
+      const newer = runnerOf([entryOf("m1", assignOrg)]);
+      const older = runnerOf([]);
+      expect(await older.uncarried()).toEqual([]);
+      const { runId } = await newer.apply("m1", { fallbackOrg: "o9" });
+      expect(await newer.uncarried()).toEqual([]);
+      expect(await older.uncarried()).toEqual([
+        { id: "m1", appliedRunId: runId, appliedAt: expect.any(Number), buildId: "build-1" },
+      ]);
+      const listed = await MigrationCommand.run(older, MigrationCommand.parse(["list"]));
+      expect(listed.uncarried).toHaveLength(1);
+      expect(MigrationCommand.render(listed, false)).toContain("Applied here and not in this release: m1");
+      await older.rollback("m1");
+      expect(await older.uncarried()).toEqual([]);
+      expect(await docsOf(table)).toEqual({ a1: { name: "Kenny" } });
+    });
+
     test("outside one transaction each batch commits with its checkpoint, and the next apply resumes after it", async () => {
       const { table, ledger, runnerOf } = await open();
       const ids = idsOf(25);

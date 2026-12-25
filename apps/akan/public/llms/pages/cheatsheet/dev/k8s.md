@@ -179,7 +179,7 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m
 
 **`-n` picks the branch.** `myapp-main` selects the `main:` block.
 
-**`image.tag` brings in the new build.** The pipeline pushes each build as `<branch>-<build>` and keeps a branch's newest five, so `helm rollback app -n myapp-main` starts the one before. A release without such a tag runs `<branch>-live`, which moves to a build once its pods are ready.
+**`image.tag` brings in the new build.** The pipeline pushes each build as `<branch>-<build>` and keeps a branch's newest five, so `helm rollback app -n myapp-main` starts the one before. Data a migration changed stays changed. A release without such a tag runs `<branch>-live`, which moves to a build once its pods are ready.
 
 **`rollout status` ends with `successfully rolled out`.** While it waits, `kubectl get pods -n myapp-main` says why: `ImagePullBackOff` is the tag or `regcred`, `CreateContainerConfigError` a missing `app-env`, `Pending` no room or no storage.
 
