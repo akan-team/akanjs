@@ -82,7 +82,7 @@ export const fillMissingFilterArgs = (filterInfo: FilterInfo, args: unknown[]) =
   return [...args, ...Array(filterInfo.args.length - args.length).fill(undefined)];
 };
 
-const queryOptionKeys = new Set(["select", "skip", "limit", "sort", "sample"]);
+const queryOptionKeys = new Set(["select", "skip", "limit", "sort", "sample", "batches"]);
 // A trailing plain object whose every key names a query option is the option: a filter arg is never that shape, and
 // `{}` read as a filter arg would be a truthy value nobody passed on purpose.
 const isQueryOptionArg = (value: unknown) => {
