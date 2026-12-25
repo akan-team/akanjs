@@ -1,13 +1,6 @@
 import { TokenEstimate } from "./TokenEstimate";
 import { type SeenOptions, Transcript } from "./Transcript";
-import type {
-  ChatMessage,
-  TranscriptMessage,
-  TurnLimits,
-  TurnOverflow,
-  WireMessage,
-  WireToolResult,
-} from "./types";
+import type { ChatMessage, TranscriptMessage, TurnLimits, TurnOverflow, WireMessage, WireToolResult } from "./types";
 
 export interface CutOptions {
   /** Counts a run of tool messages as one: the server loop stores a batch's results one tool message a call. */
@@ -140,8 +133,7 @@ export class Compaction {
     });
     if (!images) return JSON.stringify(posted).length;
     return (
-      JSON.stringify({ ...posted, attachments: own.attachments, toolResults }).length +
-      images * TokenEstimate.image * 4
+      JSON.stringify({ ...posted, attachments: own.attachments, toolResults }).length + images * TokenEstimate.image * 4
     );
   }
 

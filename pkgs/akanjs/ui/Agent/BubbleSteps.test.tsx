@@ -51,6 +51,5 @@ test("a page that draws an agent's messages does not load the chat's session", a
   });
   const code = await built.outputs[0]?.text();
   expect(code).toContain("ToolOutput");
-  for (const absent of ["AgentSession", "SessionCompaction", "TurnLoop"])
-    expect(code).not.toContain(`class ${absent}`);
+  for (const absent of ["AgentSession", "SessionCompaction", "TurnLoop"]) expect(code).not.toContain(`class ${absent}`);
 });
