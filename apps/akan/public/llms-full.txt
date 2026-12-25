@@ -7068,7 +7068,7 @@ What it answers
 
 Words used on this page
 
-[Cut here. 143 more lines and 12 code samples at /llms/pages/cheatsheet/observability/metrics.md]
+[Cut here. 144 more lines and 12 code samples at /llms/pages/cheatsheet/observability/metrics.md]
 
 ## Caching
 
