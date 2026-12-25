@@ -601,22 +601,20 @@ describe("FontOptimizer split", () => {
         ),
     );
 
-  test("puts latin and the letters of the app's source in the first file, and the rest of the subsets in the second", async () => {
+  test("puts latin and common Hangul in the first file, and rarer letters in files of their own", async () => {
     const { app, warnings } = await makeVariableApp("400 700", split, "안녕하세요");
     const { css, files, fonts, splitSrcs } = await optimize(app);
 
-    expect(files).toHaveLength(2);
-    const [first, rest] = await Promise.all(files.map(lettersOf));
-    expect([...first].sort().join("")).toBe([...latin, ..."안녕하세요"].sort().join(""));
-    expect([...rest].sort().join("")).toBe("쾀힝");
+    const letters = await Promise.all(files.map(lettersOf));
+    expect(letters.map((text) => [...text].sort().join(""))).toEqual([
+      [...latin, ..."안녕하세요"].sort().join(""),
+      "힝",
+      "쾀",
+    ]);
+    const ranges = unicodeRangesOf(css).reverse();
+    expect(ranges.map((range) => [...range].map((code) => String.fromCodePoint(code)).join(""))).toEqual(letters);
 
-    const ranges = unicodeRangesOf(css);
-    expect(ranges).toHaveLength(2);
-    expect([...ranges[0]].map((code) => String.fromCodePoint(code)).join("")).toBe(first);
-    expect([...ranges[1]].map((code) => String.fromCodePoint(code)).join("")).toBe(rest);
-    expect(ranges[0].isDisjointFrom(ranges[1])).toBe(true);
-
-    const urls = [...css.matchAll(/src: url\("([^"]+)"\) format/g)].map((match) => match[1]);
+    const urls = [...css.matchAll(/src: url\("([^"]+)"\) format/g)].map((match) => match[1]).reverse();
     expect(urls).toEqual(files.map((file) => `/_akan/fonts/${path.basename(file)}`));
     expect(splitSrcs).toEqual({ [getFontFaces(fonts[0])[0].optimizedSrc]: urls[0] });
     for (const file of files) expect((await tablesOf(file))?.axisRange("wght")).toEqual({ min: 400, max: 700 });
@@ -644,9 +642,10 @@ describe("FontOptimizer split", () => {
     const { app, cwdPath } = await makeApp(
       layoutWith(`\n    split: "auto",\n    subsets: ["latin-ext"],\n    subsetFiles: ["letters.txt"],`),
     );
-    await writeFile(path.join(cwdPath, "letters.txt"), "é");
+    await writeFile(path.join(cwdPath, "letters.txt"), "ł");
     const { files } = await optimize(app);
-    expect(await lettersOf(files[0])).toBe(`${latin}\u00adé`);
+    expect(await lettersOf(files[0])).toContain("ł");
+    expect(await lettersOf(files[1])).not.toContain("ł");
   });
 
   test("stays one file under the declared URL when no letter is left for the second, and says so", async () => {
@@ -659,24 +658,23 @@ describe("FontOptimizer split", () => {
     expect(warnings).toEqual([expect.stringContaining('add "ks-x-1001" to subsets')]);
   });
 
-  test("a new letter in the source moves both files to new URLs, and any other edit reuses them", async () => {
-    const splitLayout = (text: string) =>
-      layoutWith(`\n    split: "auto",\n    subsets: ["latin-ext"],`) + `// ${text}\n`;
+  test("a new letter in the source keeps every URL, and one in subsetText moves them", async () => {
+    const splitLayout = (text: string, extra = "") =>
+      layoutWith(`\n    split: "auto",\n    subsets: ["latin-ext"],${extra}`) + `// ${text}\n`;
     const { app, cwdPath, reusedCount } = await makeApp(splitLayout("é"));
     const first = await optimize(app);
     expect(first.files).toHaveLength(2);
 
-    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("éé e"));
+    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("é ł"));
     await rm(path.join(cwdPath, ".akan/artifact"), { recursive: true, force: true });
     const second = await optimize(app);
     expect(reusedCount()).toBe(1);
     expect(second).toEqual(first);
     for (const file of second.files) expect(await Bun.file(file).exists()).toBe(true);
 
-    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("éè"));
+    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("é ł", '\n    subsetText: "ł",'));
     const third = await optimize(app);
     expect(reusedCount()).toBe(1);
-    expect(Object.keys(third.splitSrcs)).toEqual(Object.keys(first.splitSrcs));
     expect(third.files.some((file) => first.files.includes(file))).toBe(false);
   });
 });
