@@ -117,7 +117,7 @@ const contentOf = (e: ReturnType<typeof readZip>[number]) =>
 
 /** Unpacks an AAR (or indexes a jar) into the cache; returns where its parts are. What is there already must match `file`. */
 export function unpackLibrary(a: MavenArtifact, file: string, cache = mavenCache()): Library {
-  //? The whole hash: versions before 4.0.1 empty and refill a folder named by its first 32 characters.
+  //? The whole hash: versions before 4.0.2 empty and refill a folder named by its first 32 characters.
   const dir = join(cache, "unpacked", a.sha256);
   const archive = new Uint8Array(readFileSync(file));
   const parts = new Map<string, Uint8Array>();
