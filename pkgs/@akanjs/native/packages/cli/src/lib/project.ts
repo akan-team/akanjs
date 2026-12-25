@@ -433,6 +433,11 @@ export interface AndroidManifest extends PhoneSubset {
   minSdk?: number;
   /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */
   res?: string;
+  /**
+   * A script the shell runs at the end of init.js, before any script of the page: for a web API this platform's web
+   * view leaves out, which a page may look for as it loads.
+   */
+  pageScript?: string;
 }
 
 /** Desktop Bun module that implements only some methods (the rest are UNSUPPORTED, or web with `web: true`). */

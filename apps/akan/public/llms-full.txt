@@ -6661,6 +6661,33 @@ Another provider, another format.
 
 [Cut here. 44 more lines and 6 code samples at /llms/pages/cheatsheet/interface/webhook.md]
 
+## Background
+
+Source: /cheatsheet/mobile/background
+Mirror: /llms/pages/cheatsheet/mobile/background.md
+Priority: P2
+
+Headings:
+- Sound
+
+Sound
+
+A phone stops an app soon after it leaves the screen. With `"audio"` in `native.background`, a sound the user started plays on. The desktops need no setting.
+
+Play an `<audio>` and fill in `navigator.mediaSession`, as in a browser. It draws the lock screen's controls, and a handler hears their buttons:
+
+**Start it while the app is open.** Android refuses to start one from the background. The next track of a list may follow by itself.
+
+**Play and pause need no handler.** Without one they act on the element that played last, and so does the seek bar. A call pauses the sound and gives it back.
+
+**Ten minutes after a pause Android lets the app go.** Its controls leave the lock screen, and the user opens the app to play on.
+
+**Use `<audio>` on iOS.** It stops a `<video>` and Web Audio when the app leaves the screen.
+
+**The stores ask about it.** A release build prints what to write to App Review and in the Play Console.
+
+[Cut here. 2 code samples at /llms/pages/cheatsheet/mobile/background.md]
+
 ## Desktop Release
 
 Source: /cheatsheet/mobile/desktop-release
@@ -6819,7 +6846,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 204 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 205 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 
@@ -7383,6 +7410,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Form: /llms/pages/cheatsheet/interface/form.md
 - MCP Server: /llms/pages/cheatsheet/interface/mcp.md
 - Webhook: /llms/pages/cheatsheet/interface/webhook.md
+- Background: /llms/pages/cheatsheet/mobile/background.md
 - Desktop Release: /llms/pages/cheatsheet/mobile/desktop-release.md
 - Deep Links: /llms/pages/cheatsheet/mobile/links.md
 - Push Notifications: /llms/pages/cheatsheet/mobile/push.md

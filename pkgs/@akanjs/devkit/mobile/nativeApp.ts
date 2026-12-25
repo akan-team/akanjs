@@ -242,6 +242,8 @@ export class NativeApp {
     await this.assembleWeb(platform);
     const publicEnv = await this.#publicEnv();
     const { api, config } = await this.prepare(platform, server, arch);
+    if (profile === "release")
+      for (const duty of NativeConfig.storeDuties(this.target.config, platform)) this.app.logger.info(duty);
     const distribution = await this.#distribution(api, platform, profile, { sign, notarize }, server);
     const calls = await this.server(server);
     return await this.#recorded(

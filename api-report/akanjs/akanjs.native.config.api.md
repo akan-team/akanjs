@@ -5,6 +5,8 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 ```ts
 export declare const API_VERSION = "0.18.0";
 
+export declare const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>>;
+
 export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
 
 export declare const APP_PERMISSIONS: {
@@ -226,6 +228,19 @@ export interface AkanNativeConfig {
     };
 }
 
+export interface AppBackground {
+    plugins: readonly string[];
+    backgroundModes: readonly string[];
+    duties: Readonly<Record<"android" | "ios", string>>;
+}
+
+export type AppBackgroundName = "audio";
+
+export interface AppBackgroundSettings {
+    plugins: string[];
+    backgroundModes: string[];
+}
+
 export interface AppFeatures {
     deepLinkSchemes: boolean;
     desktopServer: boolean;
@@ -344,6 +359,8 @@ export interface WidgetsConfig {
     appGroup?: string;
     images?: Record<string, string>;
 }
+
+export declare function appBackgroundSettings(names: readonly AppBackgroundName[]): AppBackgroundSettings;
 
 export declare function appCsp(asked?: CspDirectives, plainOrigins?: readonly string[]): Record<string, string[]>;
 
