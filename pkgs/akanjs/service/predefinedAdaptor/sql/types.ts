@@ -386,6 +386,8 @@ export interface SqlDialect {
   missing(path: string): SqlFrag;
   empty(path: string, kind?: PathKind): SqlFrag;
   arrayHas(path: string, value: unknown): SqlFrag;
+  /** `arrayHas` of any of `values`, none an object or a list, in one test; absent where each is a test of its own. */
+  arrayHasAny?(path: string, values: unknown[]): SqlFrag;
   contains(path: string, value: unknown): SqlFrag;
   orderTerm(expr: string, direction: 1 | -1): string;
   indexName(name: string): string;

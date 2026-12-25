@@ -1919,6 +1919,7 @@ export interface SqlDialect {
     missing(path: string): SqlFrag;
     empty(path: string, kind?: PathKind): SqlFrag;
     arrayHas(path: string, value: unknown): SqlFrag;
+    arrayHasAny?(path: string, values: unknown[]): SqlFrag;
     contains(path: string, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
@@ -2081,6 +2082,7 @@ export declare class SqliteDialect implements SqlDialect {
     missing(path: string): SqlFrag;
     empty(path: string): SqlFrag;
     arrayHas(path: string, value: unknown): SqlFrag;
+    arrayHasAny(path: string, values: unknown[]): SqlFrag;
     contains(path: string, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;

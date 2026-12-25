@@ -78,7 +78,13 @@ export class PostgresDialect implements SqlDialect {
     return kind === "text" ? "?" : "?::text::jsonb";
   }
   #bind(value: unknown, kind: PathKind) {
-    return kind === "text" ? value : jsonStr(value);
+    if (kind === "text") return value;
+    //? JSON has no infinity and would bind a null, below every number: one past the largest double stands for it.
+    return value === Number.POSITIVE_INFINITY
+      ? "1e999"
+      : value === Number.NEGATIVE_INFINITY
+        ? "-1e999"
+        : jsonStr(value);
   }
   #binary(path: string, operator: string, value: unknown, kind: PathKind): SqlFrag {
     const operandKind = this.#operandKind(kind, [value]);

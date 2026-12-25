@@ -2,7 +2,7 @@ import { dayjs } from "akanjs/base";
 import { Err } from "akanjs/dictionary";
 import { encodeDocumentValue, sanitizeJson } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
-import type { QueryLeafOps } from "./types";
+import type { QueryLeafOps, SqlFrag } from "./types";
 
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Buffer);
@@ -116,6 +116,22 @@ export const BASE_COLUMN_LEAF: QueryLeafOps = {
 };
 
 export const quoteIdent = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
+
+const flatParts = 200;
+const joinedText = (parts: string[], joiner: "AND" | "OR"): string => {
+  if (parts.length <= flatParts) return parts.join(` ${joiner} `);
+  const middle = parts.length >> 1;
+  return `(${joinedText(parts.slice(0, middle), joiner)}) ${joiner} (${joinedText(parts.slice(middle), joiner)})`;
+};
+
+//? SQLite refuses an expression 1,000 deep, and `a OR b OR c` is as deep as it is long: a longer one is halved.
+export const joinedSql = (parts: SqlFrag[], joiner: "AND" | "OR"): SqlFrag => ({
+  sql: `(${joinedText(
+    parts.map(({ sql }) => sql),
+    joiner,
+  )})`,
+  params: parts.flatMap(({ params }) => params),
+});
 
 const sqlLiteral = (value: unknown) => {
   if (value === null) return "NULL";

@@ -109,6 +109,64 @@ describe("DocumentQueryEvaluator composition", () => {
     expect(evaluator.evaluate(q.not({ status: "active" }), rowOf({ status: "archived" }))).toBe(true);
   });
 
+  test("a comparison with a field that has no value is out of its q.not() as well", () => {
+    const [set, empty] = [rowOf({ status: "done", score: 9, tags: ["x"] }), rowOf({ status: null })];
+    const compared: DocumentQuery[] = [
+      { status: "open" },
+      { status: q.ne("done") },
+      { status: { oneOf: ["open"] } },
+      { status: q.contains("open") },
+      { score: { gte: 10, lt: 20 } },
+      { score: q.between(1, 2) },
+      q.not({ status: "done" }),
+      q.any({ status: "open" }, { score: 1 }),
+    ];
+    for (const query of compared) {
+      expect([query, evaluator.evaluate(query, set), evaluator.evaluate(q.not(query), set)]).toEqual([
+        query,
+        false,
+        true,
+      ]);
+      expect([query, evaluator.evaluate(query, empty), evaluator.evaluate(q.not(query), empty)]).toEqual([
+        query,
+        false,
+        false,
+      ]);
+    }
+    // What the other side of an AND or an OR settles alone is settled, whatever the empty field would say.
+    expect(evaluator.evaluate(q.not(q.all({ status: "open" }, { tags: q.has("x") })), empty)).toBe(true);
+    expect(evaluator.evaluate(q.not(q.any({ status: "open" }, q.empty("score"))), empty)).toBe(false);
+  });
+
+  test("a null in a list is left out of it, so a list of nulls alone is an empty one", () => {
+    for (const list of [["a", null], ["a"]]) {
+      expect(matches({ status: q.oneOf(list) }, { status: "a" })).toBe(true);
+      expect(matches({ status: q.oneOf(list) }, {})).toBe(false);
+      expect(matches(q.not({ status: q.oneOf(list) }), {})).toBe(false);
+      expect(matches({ status: q.notOneOf(list) }, { status: "b" })).toBe(true);
+      expect(matches({ status: q.notOneOf(list) }, {})).toBe(false);
+      expect(evaluator.equalityConjuncts({ status: q.oneOf(list) })).toEqual([{ path: "status", keys: ["s:a"] }]);
+    }
+    for (const list of [[null], []])
+      for (const doc of [{}, { status: null }, { status: "a", tags: ["x"] }]) {
+        expect(matches({ status: q.oneOf(list) }, doc)).toBe(false);
+        expect(matches({ tags: q.oneOf(list) }, doc)).toBe(false);
+        expect(matches(q.not({ status: q.oneOf(list) }), doc)).toBe(true);
+        if (list.length) expect(() => matches({ status: q.notOneOf(list) }, doc)).toThrow("notOneOf was given null");
+        else expect(matches({ status: q.notOneOf(list) }, doc)).toBe(true);
+      }
+    expect(DocumentQueryEvaluator.unevaluableReason({ status: q.notOneOf([null]) })).toContain("Nothing to compare");
+  });
+
+  test("a range from nothing is reported and refused, and undefined inside a whole object is not", () => {
+    for (const query of [{ score: q.gt(null) }, { createdAt: { lt: undefined } }, { score: q.ne(Number.NaN) }]) {
+      expect(DocumentQueryEvaluator.unevaluableReason(query)).toContain("Nothing to compare");
+      expect(() => evaluator.evaluate(query, rowOf({ score: 1 }))).toThrow("Nothing to compare");
+    }
+    expect(DocumentQueryEvaluator.unevaluableReason({ place: { city: "a", note: undefined } })).toBeNull();
+    expect(matches({ place: { city: "a", note: undefined } }, { place: { city: "a" } })).toBe(true);
+  });
+
   test("an empty query and an empty group are both vacuously true", () => {
     expect(evaluator.evaluate({}, rowOf({}))).toBe(true);
     expect(evaluator.evaluate(undefined, rowOf({}))).toBe(true);

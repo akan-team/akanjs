@@ -85,11 +85,13 @@ An optional input should add its condition only when the user actually picked so
 
 **`q.when` builds its query even when the condition is false.** `q.oneOf(undefined)` throws, which is why the snippet passes `assigneeIds ?? []`.
 
-**An `undefined` value throws.** `{ assignee: assigneeId }` with no `assigneeId` is refused, so wrap it in `q.when`.
+**An `undefined` value throws.** `{ assignee: assigneeId }` with no `assigneeId` is refused, so wrap it in `q.when`. A range from `null`, such as `q.gt(null)`, and `q.notOneOf([null])` throw too.
 
 **`q.oneOf([])` matches nothing.** Checking `?.length`, not just presence, keeps an empty pick from emptying the list.
 
 **“Has no value” is `q.empty`, never `q.missing`.** `q.missing` means the key is absent from the stored JSON. A document read and saved again gets an explicit `null` from the read, so the key is there from then on. Use `q.missing` only to find rows written before the field was declared.
+
+**“Not done” is not “everything but done”.** `q.ne`, `q.notOneOf` and `q.not` leave out the rows without a value. Ask for those as well: `q.any(q.empty("status"), q.not({ status: "done" }))`.
 
 Range And OR
 
@@ -149,11 +151,11 @@ Column
 
   - q.eq: Equals, spelled out. Same as a plain value.
 
-  - q.ne: Not equal.
+  - q.ne: Not equal. A row without a value is left out.
 
-  - q.oneOf: Equals any value in the list. An empty list matches nothing.
+  - q.oneOf: Equals any value in the list; a `null` in it is left out. An empty list matches nothing.
 
-  - q.notOneOf: Equals none of the values. An empty list matches everything.
+  - q.notOneOf: Equals none of the values; a row without a value is left out. An empty list matches everything.
 
   - q.gt: Greater than.
 
@@ -189,7 +191,7 @@ Column
 
   - q.any: At least one condition holds.
 
-  - q.not: The condition does not hold.
+  - q.not: The condition is false. Where it compares a field without a value, it is neither, and the row is left out.
 
   - q.when: Adds the query when the condition is truthy, and nothing when it is falsy.
 

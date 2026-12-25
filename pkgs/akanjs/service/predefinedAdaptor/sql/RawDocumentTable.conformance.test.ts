@@ -74,12 +74,15 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(ids(await table.find({ name: { $in: ["Kenny", 'it\'s "x"', "a,b", "Eve"] } }))).toEqual(["a1", "a4"]);
       expect(ids(await table.find({ score: { $in: [3, 10, "7"] } }))).toEqual(["a1", "a4"]);
       expect(ids(await table.find({ score: { $in: [3, null] } }))).toEqual(["a1"]);
+      expect(ids(await table.find({ org: { $in: ["o2", null] } }))).toEqual(["a4"]);
+      expect(ids(await table.find({ org: { $in: [null] } }))).toEqual([]);
+      expect(ids(await table.find({ org: { $nin: ["o2", null] } }))).toEqual(["a1"]);
       expect(ids(await table.find({ "profile.tier": { $in: ["gold", "silver"] } }))).toEqual(["a1", "a2"]);
       expect(ids(await table.find({ org: { $nin: ["o1"] } }))).toEqual(["a4"]);
       expect(ids(await table.find({ org: { $nin: [] } }))).toEqual(["a1", "a2", "a3", "a4"]);
       expect(ids(await table.find({ id: { $in: ["a2", "a2", "nobody"] } }))).toEqual(["a2"]);
       expect(ids(await table.find({ id: { $nin: ["a1", "a2"] } }))).toEqual(["a3", "a4"]);
-      expect(ids(await table.find({ id: { $nin: ["a1", null] } }))).toEqual([]);
+      expect(ids(await table.find({ id: { $nin: ["a1", null] } }))).toEqual(["a2", "a3", "a4"]);
       expect(ids(await table.find({ createdAt: { $in: [1_600_000_000_000, 5] } }))).toEqual(["a1", "a2", "a3", "a4"]);
       expect(ids(await table.find({ removedAt: { $nin: [5] } }))).toEqual(["a3"]);
       expect(await table.count({ score: { $in: [1, 3, 7] } }, { withRemoved: false })).toBe(2);
@@ -134,6 +137,10 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(() => new RawDocumentTable("search_doc", connection, driver.dialect)).toThrow("names no model");
       expect(() => new RawDocumentTable("a-b", connection, driver.dialect)).toThrow("names no model");
       await expect(table.find({ tags: ["x"] })).rejects.toThrow("compares an array");
+      await expect(table.find({ score: { $gt: null } })).rejects.toThrow("gt was given null");
+      await expect(table.find({ createdAt: { $lte: undefined } })).rejects.toThrow("lte was given undefined");
+      await expect(table.count({ score: { $nin: [3, undefined] } })).rejects.toThrow("notOneOf was given undefined");
+      await expect(table.find({ org: { $nin: [null] } })).rejects.toThrow("notOneOf was given null");
       await expect(table.find({ profile: { tier: "gold" } })).rejects.toThrow("compares an object");
       await expect(table.find({ "tags.0": "x" })).rejects.toThrow("without array indexes");
       await expect(table.find({ "tags.-1": "x" })).rejects.toThrow("without array indexes");

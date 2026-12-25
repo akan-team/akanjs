@@ -297,6 +297,24 @@ describe("LiveSyncHub index", () => {
     expect(routed.map(({ roomId }) => roomId)).toEqual(["since", "flagged", "kind"]);
   });
 
+  test("a document without a value enters no list by a null in it, nor by q.not()", () => {
+    const hub = hubWith([
+      { roomId: "one-of", query: { org: q.oneOf(["o1", null]) } },
+      { roomId: "none-of", query: { org: q.notOneOf(["o2", null]) } },
+      { roomId: "not-o2", query: q.not({ org: "o2" }) },
+      { roomId: "empty", query: q.empty("org") },
+    ]);
+    const told = (org: string | null) => hub.route("task", doc({ org })).map(({ roomId }) => roomId);
+    expect(told(null)).toEqual(["empty"]);
+    expect(told("o1")).toEqual(["one-of", "none-of", "not-o2"]);
+    expect(told("o2")).toEqual([]);
+  });
+
+  test("a query the database refuses holds no room", () => {
+    for (const query of [{ priority: q.gt(null) }, { createdAt: { gte: undefined } }, { org: undefined }])
+      expect(() => hubWith([{ roomId: "r", query }])).toThrow("cannot be routed in memory");
+  });
+
   test("a room is found again through the bucket it was filed under after others leave", () => {
     const hub = hubWith(roomsOf(300));
     for (let idx = 0; idx < 300; idx += 1) if (idx % 3) hub.leave(`r${idx}`);
@@ -327,7 +345,7 @@ describe("LiveSyncHub index", () => {
           () => ({ [path]: { eq: value, ne: pick(values[path]) } }),
           () => ({ [path]: q.oneOf(values[path].filter(() => random() < 0.5)) }),
           () => ({ [path]: { oneOf: [value, pick(values[path])] } }),
-          () => ({ [path]: q.gte(value) }),
+          () => (value === null ? q.not({ [path]: "open" }) : { [path]: q.gte(value) }),
           () => ({ [path]: q.ne(value) }),
           () => ({ tags: pick([q.has("t1"), "t2", q.oneOf(["t1", "t3"])]) }),
           () => ({ id: pick(["a".repeat(24), "b".repeat(24)]) }),

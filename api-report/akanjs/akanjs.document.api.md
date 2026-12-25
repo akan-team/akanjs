@@ -749,11 +749,15 @@ export declare const isDocumentQueryNode: (value: unknown) => value is DocumentQ
 
 export declare const isDocumentUpdateNode: (value: unknown) => value is DocumentUpdateNode;
 
+export declare const isNoValue: (value: unknown) => boolean;
+
 export declare const makeLoaderBuilder: <Doc>() => {
     byField: <Key extends keyof Doc & string>(fieldName: Key, defaultQuery?: QueryOf<unknown>, option?: LoaderOption) => LoaderInfo<Doc, Key, Doc[Key]>;
     byArrayField: <Key extends keyof Doc & string>(fieldName: Key, defaultQuery?: QueryOf<unknown>, option?: LoaderOption) => LoaderInfo<Doc, Key, Doc[Key]>;
     byQuery: <Key extends keyof Doc & string>(queryKeys: readonly Key[], defaultQuery?: QueryOf<unknown>, option?: LoaderOption) => LoaderInfo<Doc, Key, Pick<Doc, Key>>;
 };
+
+export declare const operandProblem: (path: string, op: DocumentQueryOperator, value: unknown) => null | string;
 
 export declare const operatorShorthandOf: (value: unknown) => DocumentOperatorNode[] | null;
 

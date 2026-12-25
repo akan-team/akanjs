@@ -1,4 +1,10 @@
-import { baseDocumentColumns, type DocumentQuery, documentQueryHelper, isDocumentQueryNode } from "akanjs/document";
+import {
+  baseDocumentColumns,
+  type DocumentQuery,
+  documentQueryHelper,
+  isDocumentQueryNode,
+  isNoValue,
+} from "akanjs/document";
 import { type Condition, type Conjunct, FilterParts } from "../FilterParts";
 import type { IndexRoute, ListRoutes } from "../ListRoutes";
 import type { SqlFrag } from "../types";
@@ -215,8 +221,9 @@ export class MemberRoutes {
     for (const part of conjuncts) {
       if (!("path" in part) || part.path !== key.path) continue;
       const { op, value } = part.node;
-      const values = op === "eq" ? [value] : op === "empty" ? [null] : op === "oneOf" ? (value as unknown[]) : [];
-      if (values?.length !== 1 || isUnstorable(values[0]) || holdsObject(values[0])) continue;
+      const listed = op === "oneOf" ? ((value as unknown[]) ?? []).filter((item) => !isNoValue(item)) : [];
+      const values = op === "eq" ? [value] : op === "empty" ? [null] : listed;
+      if (values.length !== 1 || isUnstorable(values[0]) || holdsObject(values[0])) continue;
       const sql = this.#options.engine.equals(key, values[0]);
       if (sql) return { sql, part };
     }

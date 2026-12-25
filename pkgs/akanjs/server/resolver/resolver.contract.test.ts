@@ -410,6 +410,8 @@ describe("DatabaseResolver declaration contracts", () => {
         expect(again?.id).toBe(id);
         expect(again).not.toBe(loaded);
       }
+      const [none, held] = await instance.byOwner.loadMany([null as unknown as string, validId]);
+      expect([none, held?.id]).toEqual([null as never, id]);
     });
   });
 
