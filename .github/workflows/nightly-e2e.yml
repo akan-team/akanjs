@@ -193,6 +193,7 @@ jobs:
           bun run runAkan sync akan
           cd pkgs/@akanjs/devkit
           REQUIRE_SYNCED_APPS=1 bun test --isolate ./frontendBuild/dictionaryAssetBuilder.test.ts
+        timeout-minutes: 10
 
   # ci.yml runs these suites on Linux and Windows only: hosted macOS runners are few enough that a job can wait past
   # GitHub's limit and be cancelled unstarted, which there would hold every pull request and every rc.
