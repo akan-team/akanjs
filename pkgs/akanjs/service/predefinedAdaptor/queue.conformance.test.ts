@@ -3,6 +3,7 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { ConformanceEnv } from "../../test/conformance";
 import type { AkanJob } from "../ipcTypes";
+import type { BullQueue } from "./queue.adaptor";
 import { openQueue, type QueueKind } from "./queue.conformance.fixture";
 import { SolidQueue } from "./solidQueue.adaptor";
 
@@ -328,6 +329,16 @@ for (const kind of kinds) {
         const { waiting, delayed, oldestWaitingMs } = await statsOf(queue);
         expect({ waiting, delayed }).toEqual({ waiting: 3, delayed: 1 });
         expect(oldestWaitingMs).toBeWithin(140, 3_000);
+      });
+
+      test.if(kind === "bull")("leave the arguments of the first jobs in Redis", async () => {
+        const queue = (await open(await backend())) as BullQueue;
+        await queue.registerProcessQueue("mail", ["x".repeat(1_000_000)]);
+        await queue.registerProcessQueue("mail", ["x".repeat(1_000_000)], { priority: 1 });
+        const { stream } = queue.redis;
+        const before = stream.bytesRead;
+        expect((await statsOf(queue)).waiting).toBe(2);
+        expect(stream.bytesRead - before).toBeWithin(1, 10_000);
       });
 
       test("count a retry as due from the end of its backoff", async () => {

@@ -2,7 +2,7 @@ import type { Redis, RedisOptions } from "ioredis";
 import { adapt } from "../adapt";
 import type { AkanJob, AkanJobOptions, AkanWorker } from "../ipcTypes";
 import { ServerHold } from "../serverHold";
-import { BullJobReport, type ReportedJob, type ReportedQueue } from "./bullJobReport";
+import { BullJobReport, type ReportedQueue, type RetriedJob } from "./bullJobReport";
 import { RedisCache } from "./cache.adaptor";
 import { JobRuns } from "./jobRuns";
 import { OnceAMinute } from "./onceAMinute";
@@ -260,7 +260,7 @@ export class BullQueue
     });
   }
   #reportOf(key: string) {
-    const backoffOf = (job: ReportedJob) => {
+    const backoffOf = (job: RetriedJob) => {
       const { backoff } = job.opts ?? {};
       return BullQueue.cappedBackoff(job.attemptsMade, typeof backoff === "object" ? backoff.type : "", undefined, job);
     };
