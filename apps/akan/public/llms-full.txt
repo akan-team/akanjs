@@ -1003,6 +1003,8 @@ A page file exports a single page() chain and nothing else. Each route setting i
 
 Heads merge from the root down: a deeper .head() replaces the <title>, a meta with the same name or property, and a canonical, manifest or icon link, and keeps everything else. A canonical link and og:url each name one URL, so a page carries them only from its own .head(), never from a layout's. A level that writes og:image or twitter:image drops the og:image:* or twitter:image:* tags it inherits, and a viewport themeColor gives way to a theme-color meta a .head() writes. Only .head() merges: a <title> or <meta> written inside a component renders as it is, beside the merged ones, so a second <title> can reach the document. Give <title> one string child, a template literal when it includes a value, and skip the hreflang alternates since Akan adds one per locale. A page() chain must be the module's only export, and the names in .param(), .prompt() and .app() are string literals.
 
+With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows no description or picture; the root layout's .head() gives them to every page. A path in og:image, og:url or twitter:image goes out as a full address. A page that exists in some locales only names them itself, with hreflang links in its own .head().
+
 Chain Stages
 
 There are eighteen stages, and the three chains share most of them. page() adds .prompt() and .app(); layout() adds .notFound() and .error(); rootLayout() is a layout that also carries the app-wide stages. The three columns mark which builder each stage is legal on.
@@ -1011,9 +1013,7 @@ Stage
 
 - Every chain
 
-  - .param: Declares one [x] path segment, typed; a value the type refuses answers not-found. — (name, Type)
-
-[Cut here. 62 more lines and 15 code samples at /llms/pages/docs/core/routing.md]
+[Cut here. 63 more lines and 15 code samples at /llms/pages/docs/core/routing.md]
 
 ## Akan Runtime
 
@@ -1419,6 +1419,7 @@ Headings:
 - ImageResult
 - Upload
 - dayjs / Dayjs
+- TimeZone
 - enumOf
 - getEnv
 - getApiPrefix / getWsPrefix
@@ -1445,6 +1446,8 @@ Export
 - Upload: A file in the body of the upload mutation.
 
 - dayjs, Dayjs: The date library and its type. Every `Date` field holds a `Dayjs`.
+
+- TimeZone: The days, weeks, months and years of a place, by its own clocks.
 
 - enumOf: Turns a fixed list of values into an enum class.
 
@@ -1482,9 +1485,7 @@ Signal return — query() mutation()
 
 - JavaScript globals, no import
 
-  - String: Plain text.
-
-[Cut here. 137 more lines and 15 code samples at /llms/pages/references/akanjs/base.md]
+[Cut here. 146 more lines and 16 code samples at /llms/pages/references/akanjs/base.md]
 
 ## akanjs/client
 
@@ -1805,7 +1806,7 @@ What the caller does
 
 - moduleNotMounted: The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. — Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`.
 
-[Cut here. 152 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
+[Cut here. 154 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
 
 ## akanjs/fetch
 
@@ -1884,7 +1885,7 @@ Fields
 
 - `ViewHandle` — fetch.view<Model>(id, option?) — <model> · <model>View
 
-[Cut here. 114 more lines and 8 code samples at /llms/pages/references/akanjs/fetch.md]
+[Cut here. 115 more lines and 8 code samples at /llms/pages/references/akanjs/fetch.md]
 
 ## akanjs/server
 
@@ -3828,7 +3829,7 @@ Term
 
 - query-level write: One UPDATE over every match. Fast, but no hook runs.
 
-[Cut here. 212 more lines and 15 code samples at /llms/pages/conventions/module/document.md]
+[Cut here. 213 more lines and 15 code samples at /llms/pages/conventions/module/document.md]
 
 ## Overview
 
@@ -3912,7 +3913,7 @@ signal — *.signal.ts
 
 - Running a business action
 
-[Cut here. 182 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
+[Cut here. 183 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
 
 ## model.signal.ts
 
@@ -3999,7 +4000,7 @@ The work
 
 store — *.store.ts
 
-[Cut here. 178 more lines and 11 code samples at /llms/pages/conventions/module/store.md]
+[Cut here. 183 more lines and 11 code samples at /llms/pages/conventions/module/store.md]
 
 ## Model.Template.tsx
 
@@ -7271,7 +7272,7 @@ Basic Filter
 
 Start from the list your screen needs. A project page, for example, shows the tasks of one project that are not archived.
 
-[Cut here. 105 more lines and 32 code samples at /llms/pages/cheatsheet/performance/query.md]
+[Cut here. 106 more lines and 32 code samples at /llms/pages/cheatsheet/performance/query.md]
 
 ## Queueing
 

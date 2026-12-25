@@ -279,6 +279,8 @@ by status
 
 - ConstantDeclarationError (500, answers code and status, constant/constantDeclarationError.ts): invalidCascade, invalidModelArgs, invalidModelType, invalidTextField, mapWithoutOf, notRegistered, refNameClash, unstorableField
 
+- TimeZoneError (500, answers code and status, base/timeZoneError.ts): invalidDate, unknownTimeZone
+
 - DocumentStoreError (500, answers code and status, service/documentStoreError.ts): invalidDocument, invalidQuery, invalidSchema, searchMisconfigured, searchUnavailable, tableMissing
 
 - AkanError (400, answers code and status, base/akanError.ts): invalidFileGrant, invalidMessage, invalidStorageKey, serverOriginRefused

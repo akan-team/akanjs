@@ -18,6 +18,7 @@
 - ImageResult (#ImageResult)
 - Upload (#Upload)
 - dayjs / Dayjs (#dayjs-Dayjs)
+- TimeZone (#TimeZone)
 - enumOf (#enumOf)
 - getEnv (#getEnv)
 - getApiPrefix / getWsPrefix (#getApiPrefix-getWsPrefix)
@@ -46,6 +47,8 @@ Export
 - Upload: A file in the body of the upload mutation.
 
 - dayjs, Dayjs: The date library and its type. Every `Date` field holds a `Dayjs`.
+
+- TimeZone: The days, weeks, months and years of a place, by its own clocks.
 
 - enumOf: Turns a fixed list of values into an enum class.
 
@@ -399,6 +402,40 @@ export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("H
 **"Now" is a function.** `default: () => dayjs()` runs for each record; `default: dayjs()` would freeze the time the module loaded.
 
 **A page writes dates in its own language, but in the server's time zone.** Set `TZ` to your visitors' zone, or show the time with `RecentTime`, which moves to theirs.
+
+### TimeZone
+
+`dayjs` cuts days at the server's midnight. `TimeZone` cuts them at the midnight of the place you name, also on the days its clocks move, for a monthly summary or a daily limit.
+
+One month of expenses, day by day:
+
+**apps/myapp/lib/expense/expense.document.ts**
+
+```typescript
+import { TimeZone } from "akanjs/base";
+import { documentQueryHelper as q, into } from "akanjs/document";
+
+export class ExpenseModel extends into(Expense, ExpenseFilter, cnst.expense, () => ({})) {
+  async tallyMonth(month: string, timeZone: string) {
+    const { from, to } = TimeZone.of(timeZone).range("month", month); // "2026-03"
+    return await this.Expense.group(q.all({ spentAt: q.gte(from) }, { spentAt: q.lt(to) }), {
+      day: { of: "spentAt", timeZone },
+      sum: ["amount"],
+    });
+    // → [{ day: "2026-03-08", count: 3, sum: { amount: 120 }, … }, …]
+  }
+}
+```
+
+A text names the date by the calendar there: `"2026-03-08"`, `"2026-03"` or `"2026"`. A day whose midnight the clocks skip starts at its first real moment.
+
+Member
+
+- TimeZone.of(name): The zone of an IANA name, as `"Asia/Seoul"`. A name nobody knows throws.
+
+- range(unit, at): The day, week, month or year holding `at`. `to` is the first moment after it; weeks start on Monday. — Example: `const { from, to } = zone.range("week", dayjs());`
+
+- dayOf(at): The day a moment falls on there. — Example: `zone.dayOf(dayjs()); // "2026-03-08"`
 
 ### enumOf
 
