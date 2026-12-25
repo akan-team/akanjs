@@ -36,7 +36,7 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   static readonly maxUploadBytes = 100 * 1024 * 1024;
 
   override async _postRemove(file: db.File) {
-    await this.storageApi.deleteData(file.url);
+    await this.afterCommit(async () => await this.storageApi.deleteData(file.url));
     return file;
   }
   async failStaleUploads() {

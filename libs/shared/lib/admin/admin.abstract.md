@@ -21,7 +21,9 @@ Owns administrator accounts, their roles and session tokens: the line between an
   administrators whatever the policy says.
 - No two live administrators share an accountId. Creating and editing in the console and making the first administrator refuse
   a taken one with `admin.error.accountIdAlreadyExists`, and of two that arrive at once one is refused too (the id is held in
-  the cache for three seconds). Rows that shared one before this rule stay, and an edit that leaves the id alone still saves.
+  the cache for three seconds). A held id without a row means a save that failed or an administrator just removed, so the
+  save waits until it is free instead of being refused. Rows that shared one before this rule stay, and an edit that leaves
+  the id alone still saves.
 - A password sign-in carries the `self` of a member already signed in beside the console, as SSO does. `signoutAdmin` is
   `Public` like `signoutUser` and answers by the token's `me`, so an administrator without a role can sign out too.
 - Changing one's own password asks for the current one. The endpoints for credentials, roles and SQL keep agents out with
