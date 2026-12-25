@@ -2,6 +2,7 @@ import {
   AkanError,
   Any,
   applyFnToArrayObjects,
+  arraiedModel,
   Binary,
   type Cls,
   type Dayjs,
@@ -15,7 +16,14 @@ import {
   type PrimitiveScalar,
 } from "akanjs/base";
 import { Logger } from "akanjs/common";
-import { type ConstantCls, type ConstantField, type ConstantModelRef, ConstantRegistry } from "akanjs/constant";
+import {
+  type ConstantCls,
+  type ConstantField,
+  type ConstantModelRef,
+  ConstantRegistry,
+  deserializeValue,
+  serializeValue,
+} from "akanjs/constant";
 import { adapt } from "../adapt";
 
 type ProtoType = {
@@ -23,7 +31,7 @@ type ProtoType = {
   create(data: unknown): unknown;
   encode(message: unknown): { finish(): Uint8Array };
   decode(buffer: Buffer): unknown;
-  toObject(message: unknown): Record<string, unknown>;
+  toObject(message: unknown, options?: { longs?: NumberConstructor }): Record<string, unknown>;
 };
 type ProtoModule = {
   Root: {
@@ -45,7 +53,8 @@ export interface CompressAdaptor {
 export class JsonCompressor extends adapt("jsonCompressor", () => ({})) implements CompressAdaptor {
   encode(ref: Cls, arrDepth: number, value: unknown): Buffer | null {
     if (ref === Binary && !arrDepth) return Buffer.from(value as Uint8Array);
-    return Buffer.from(JSON.stringify(value));
+    //? JSON spells a Map `{}`; its entries as a record are what `set` reads one back from.
+    return Buffer.from(JSON.stringify(value, (_key, item) => (item instanceof Map ? Object.fromEntries(item) : item)));
   }
   decode<T = unknown>(ref: Cls, arrDepth: number, buffer: Buffer, { raw = false }: { raw?: boolean } = {}): T {
     if (ref === Binary && !arrDepth) return buffer as T;
@@ -59,8 +68,8 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
   #proto: ProtoModule | null = null;
   #protobufTypeMap = new Map<unknown, string>([
     [String, "string"],
-    [Int, "int32"],
-    [Float, "float"],
+    [Int, "int64"],
+    [Float, "double"],
     [Boolean, "bool"],
     [Date, "double"],
     [Binary, "bytes"],
@@ -115,12 +124,7 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
         refName,
         {
           fields: Object.fromEntries(
-            Object.entries(modelRef[FIELD_META]).map(([key, field], id) => {
-              const rule = field.isArray ? "repeated" : field.nullable ? "optional" : "required";
-              const type = this.#getProtoFieldType(field);
-              if (field.isMap) return [key, { keyType: "string", type, id }] as [string, ProtoField];
-              return [key, { type, id, rule }] as [string, ProtoField];
-            }),
+            Object.entries(modelRef[FIELD_META]).map(([key, field], id) => [key, this.#getProtoField(field, id)]),
           ),
         },
       ] as [string, ProtoTypeJson];
@@ -152,6 +156,7 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
     const allModelRefs = [modelRef, ...baseModelRefs];
     allModelRefs.forEach((mRef) => {
       Object.values(mRef[FIELD_META]).forEach((field) => {
+        if (ProtobufCompressor.#nestedRefOf(field)) return;
         const relatedRef = field.isMap && field.of ? (field.of as Cls) : field.modelRef;
         if (!PrimitiveRegistry.has(relatedRef) && !allModelRefs.includes(relatedRef as ConstantModelRef)) {
           allModelRefs.push(relatedRef as ConstantModelRef);
@@ -159,6 +164,18 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
       });
     });
     return allModelRefs;
+  }
+  //? Protobuf has neither a list of lists nor a map of lists, so such a field is one JSON text.
+  static #nestedRefOf(field: ConstantField): Cls | null {
+    if (field.isMap) return Array.isArray(field.of) ? (Map as unknown as Cls) : null;
+    return field.arrDepth > 1 ? (arraiedModel(field.modelRef, field.arrDepth) as unknown as Cls) : null;
+  }
+  #getProtoField(field: ConstantField, id: number): ProtoField {
+    const presence = field.nullable ? "optional" : "required";
+    if (ProtobufCompressor.#nestedRefOf(field)) return { type: "string", id, rule: presence };
+    const type = this.#getProtoFieldType(field);
+    if (field.isMap) return { keyType: "string", type, id };
+    return { type, id, rule: field.isArray ? "repeated" : presence };
   }
   #getProtoFieldType(field: ConstantField) {
     const modelRef = field.isMap && field.of ? (field.of as Cls) : field.modelRef;
@@ -173,6 +190,8 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
     value: unknown,
   ): object | object[] | Map<string, unknown> | number | string | boolean | null {
     if (field.nullable && (value === null || value === undefined)) return null;
+    const nestedRef = ProtobufCompressor.#nestedRefOf(field);
+    if (nestedRef) return JSON.stringify(serializeValue(nestedRef, value, field.nullable, field.of as Cls));
     if (field.isArray && Array.isArray(value)) {
       return (value as object[]).map((v: object) => this.#protoEncode(field, v) as object) as object[];
     }
@@ -228,6 +247,8 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
   encode(ref: Cls, arrDepth: number, value: unknown): Buffer | null {
     if (arrDepth === 0 && !PrimitiveRegistry.has(ref)) return this.#encode(ref as ConstantCls, value as object);
     try {
+      if (arrDepth > 1)
+        return Buffer.from(JSON.stringify(serializeValue(arraiedModel(ref, arrDepth) as unknown as Cls, value)));
       const isPrimitive = PrimitiveRegistry.has(ref);
       const wrapperType = this.#getWrapperProtoModel(ref, arrDepth);
       const isArray = arrDepth > 0;
@@ -267,6 +288,9 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
     value: unknown,
   ): object | object[] | Map<string, unknown> | number | string | boolean | null | undefined {
     if (field.nullable && (value === null || value === undefined)) return null;
+    const nestedRef = ProtobufCompressor.#nestedRefOf(field);
+    if (nestedRef)
+      return deserializeValue(nestedRef, JSON.parse(value as string) as object, field.nullable, field.of as Cls);
     if (field.isArray) {
       if (value === undefined) return [];
       if (Array.isArray(value))
@@ -310,7 +334,7 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
   #decode<T>(modelRef: ConstantCls<T>, buffer: Buffer, { raw = false }: { raw?: boolean } = {}): T {
     const protoModel = this.#getProtoModel(modelRef as unknown as ConstantModelRef<unknown>);
     const message = protoModel.decode(Buffer.from(buffer));
-    const data = protoModel.toObject(message);
+    const data = protoModel.toObject(message, { longs: Number });
     const protoDecode = this.#makeProtoDecode(modelRef);
     const decoded = protoDecode(data as never) as T;
     if (raw) return decoded;
@@ -341,12 +365,7 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
         const mRefName = ConstantRegistry.getRefName(mRef);
         nested[mRefName] = {
           fields: Object.fromEntries(
-            Object.entries(mRef[FIELD_META]).map(([key, field], id) => {
-              const fRule = field.isArray ? "repeated" : field.nullable ? "optional" : "required";
-              const fType = this.#getProtoFieldType(field);
-              if (field.isMap) return [key, { keyType: "string", type: fType, id }] as [string, ProtoField];
-              return [key, { type: fType, id, rule: fRule }] as [string, ProtoField];
-            }),
+            Object.entries(mRef[FIELD_META]).map(([key, field], id) => [key, this.#getProtoField(field, id)]),
           ),
         };
       }
@@ -374,6 +393,16 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
 
   decode<T = unknown>(ref: Cls, arrDepth: number, buffer: Buffer, { raw = false }: { raw?: boolean } = {}): T {
     if (arrDepth === 0 && !PrimitiveRegistry.has(ref)) return this.#decode(ref as ConstantCls<T>, buffer, { raw });
+    if (arrDepth > 1) {
+      const lists: unknown = deserializeValue(
+        arraiedModel(ref, arrDepth) as unknown as Cls,
+        JSON.parse(buffer.toString()),
+      );
+      const isPlain = raw || PrimitiveRegistry.has(ref);
+      const hydrate = (item: unknown): unknown =>
+        Array.isArray(item) ? item.map(hydrate) : new (ref as ConstantCls)().set(item as object);
+      return (isPlain ? lists : hydrate(lists)) as T;
+    }
 
     const isPrimitive = PrimitiveRegistry.has(ref);
     const wrapperType = this.#getWrapperProtoModel(ref, arrDepth);
@@ -381,7 +410,7 @@ export class ProtobufCompressor extends adapt("protobufCompressor", () => ({})) 
     const fieldName = isArray ? "values" : "value";
 
     const message = wrapperType.decode(Buffer.from(buffer));
-    const data = wrapperType.toObject(message);
+    const data = wrapperType.toObject(message, { longs: Number });
     const rawObj = data[fieldName];
 
     if (isPrimitive) {
