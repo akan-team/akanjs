@@ -151,13 +151,32 @@ export class SolidQueue
         )
         .run(id, this.queueName, key, payload, Number(jobOptions.priority ?? 0), runAt, maxAttempts, now, now),
     );
-    sendAkanIpc({ type: "queue.enqueued", queue: this.queueName, name: key, jobId: id });
-    this.wake(key);
+    this.#announce(key, id);
     return { id, name: key, data: args, attemptsMade: 0, opts: jobOptions };
+  }
+
+  #announce(name: string, jobId: string) {
+    sendAkanIpc({ type: "queue.enqueued", queue: this.queueName, name, jobId });
+    this.wake(name);
   }
 
   async stats(names: string[]) {
     return await this.#file.read(() => names.map((name) => this.#report.statsOf(name, this.now())));
+  }
+
+  async failedJobs(name: string, limit = 50) {
+    const argsOf = (payload: string) => SolidQueue.#payloadOf(payload)?.args ?? [];
+    return await this.#file.read((db) => this.#report.failed(db, name, limit, argsOf));
+  }
+
+  async rerunFailed(name: string, id: string) {
+    const isBack = await this.#file.write((db) => this.#report.rerun(db, name, id, this.now()));
+    if (isBack) this.#announce(name, id);
+    return isBack;
+  }
+
+  async dropFailed(name: string, id: string) {
+    return await this.#file.write((db) => this.#report.drop(db, name, id));
   }
 
   wake(name?: string) {

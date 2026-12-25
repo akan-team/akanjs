@@ -282,6 +282,81 @@ for (const kind of kinds) {
       });
     });
 
+    describe("a job that failed for good", () => {
+      const failing = async (location: string, options?: { leaseMs?: number }) => {
+        const queue = await open(location, options);
+        const seen = { runs: [] as number[], failed: [] as string[], isMended: false };
+        queue.registerProcessWorker(
+          "mail",
+          async (job: AkanJob) => {
+            seen.runs.push(job.attemptsMade);
+            if (!seen.isMended) throw new Error(`refused ${(job.data as string[])[0]}`);
+          },
+          { onFailed: (job) => void seen.failed.push(job.id) },
+        );
+        return { queue, seen };
+      };
+
+      test("is listed, the latest first, and runs again with all its attempts", async () => {
+        const { queue, seen } = await failing(await backend());
+        const { id } = await queue.registerProcessQueue("mail", ["ann"], { attempts: 2 });
+        await until(() => seen.failed.length === 1);
+        const [job, ...others] = await queue.failedJobs("mail");
+        expect(others).toEqual([]);
+        expect(job).toMatchObject({ id, name: "mail", attempts: 2, args: ["ann"] });
+        expect(job?.error).toContain("refused ann");
+        expect(Date.now() - (job?.failedAt.getTime() ?? 0)).toBeWithin(0, 3_000);
+
+        await Bun.sleep(5);
+        const { id: laterId } = await queue.registerProcessQueue("mail", ["ben"]);
+        await until(() => seen.failed.length === 2);
+        expect((await queue.failedJobs("mail")).map((failed) => failed.id)).toEqual([laterId, id]);
+        expect((await queue.failedJobs("mail", 1)).map((failed) => failed.id)).toEqual([laterId]);
+
+        seen.runs.length = 0;
+        expect(await queue.rerunFailed("mail", id)).toBe(true);
+        await until(() => seen.failed.length === 3);
+        expect(seen.runs).toEqual([1, 2]);
+        seen.isMended = true;
+        expect(await queue.rerunFailed("mail", id)).toBe(true);
+        await until(() => seen.runs.length === 3);
+        expect(seen.runs).toEqual([1, 2, 1]);
+        expect((await queue.failedJobs("mail")).map((failed) => failed.id)).toEqual([laterId]);
+        expect(await queue.rerunFailed("mail", id)).toBe(false);
+      });
+
+      test("is dropped by its id, and only where it failed", async () => {
+        const location = await backend();
+        const { queue, seen } = await failing(location);
+        const { id } = await queue.registerProcessQueue("mail", ["ann"]);
+        const { id: waitingId } = await queue.registerProcessQueue("mail", ["later"], { delay: 60_000 });
+        await until(() => seen.failed.length === 1);
+        expect(await queue.rerunFailed("invoice", id)).toBe(false);
+        expect(await queue.dropFailed("invoice", id)).toBe(false);
+        expect(await queue.rerunFailed("mail", waitingId)).toBe(false);
+        expect(await queue.dropFailed("mail", waitingId)).toBe(false);
+        expect(await queue.dropFailed("mail", id)).toBe(true);
+        expect(await queue.dropFailed("mail", id)).toBe(false);
+        expect((await queue.stats(["mail"]))[0]).toMatchObject({ delayed: 1, failed: 0 });
+      });
+
+      test("runs again though the process that ran it was killed", async () => {
+        const location = await backend();
+        const leaseMs = 1_000;
+        const producer = await open(location, { leaseMs });
+        const { id } = await producer.registerProcessQueue("mail", ["ann"]);
+        await killedMidRun(kind, location, leaseMs);
+        const { queue, seen } = await failing(location, { leaseMs });
+        await until(() => seen.failed.length === 1, 15_000);
+        expect(await queue.failedJobs("mail")).toMatchObject([{ id, attempts: 1 }]);
+        expect(seen.runs).toEqual([]);
+        seen.isMended = true;
+        expect(await queue.rerunFailed("mail", id)).toBe(true);
+        await until(() => seen.runs.length === 1);
+        expect(seen.runs).toEqual([1]);
+      }, 30_000);
+    });
+
     test("[Q-3] priority: no priority first, then the smallest number (D9)", async () => {
       const queue = await open(await backend());
       await queue.registerProcessQueue("mail", ["five"], { priority: 5 });

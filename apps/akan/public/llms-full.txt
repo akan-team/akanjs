@@ -7635,6 +7635,7 @@ Headings:
 - Queue From Endpoint
 - Run In Process
 - Replica Roles
+- Failed Jobs
 - Tips
 
 Queueing
@@ -7661,7 +7662,7 @@ The three steps
 
 **The queue holds the job** until a replica that runs this process takes it.
 
-[Cut here. 68 more lines and 5 code samples at /llms/pages/cheatsheet/performance/queue.md]
+[Cut here. 73 more lines and 6 code samples at /llms/pages/cheatsheet/performance/queue.md]
 
 ## Realtime
 

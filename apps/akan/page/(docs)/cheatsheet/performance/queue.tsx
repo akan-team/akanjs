@@ -743,6 +743,85 @@ export default page()
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="failed" title={l.trans({ en: "Failed Jobs", ko: "실패한 job" })}>
+          <Docs.Title>{l.trans({ en: "Failed Jobs", ko: "실패한 job" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A job that used up its attempts stays for a week. Look at it in the server's container, and run it again once the cause is mended:",
+                ko: "실행 횟수를 다 쓴 job은 일주일 동안 남습니다. 서버 컨테이너 안에서 살펴보고, 원인을 고친 뒤 다시 실행하세요:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="Terminal"
+            language="bash"
+            code={`bun main.js ops jobs list
+bun main.js ops jobs list generateReport
+bun main.js ops jobs rerun generateReport <id>
+bun main.js ops jobs drop generateReport <id>`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Without a name</strong> <code>list</code> counts the jobs of every process. With one it
+                      shows the 50 that failed last: id, time, runs and error.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이름 없이 쓰면</strong> <code>list</code>가 process마다 job 수를 보여 줍니다. 이름을 주면
+                      최근에 실패한 50개의 id, 시각, 실행 횟수, 에러를 보여 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Arguments stay hidden,</strong> as they may be personal. <code>--args</code> shows them,{" "}
+                      <code>--limit</code> takes more jobs, and <code>--json</code> prints one line for a script.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>인자는 숨깁니다.</strong> 개인정보일 수 있기 때문입니다. <code>--args</code>를 주면 함께
+                      보여 주고, <code>--limit</code>으로 개수를 늘리며, <code>--json</code>은 스크립트용으로 한 줄에
+                      출력합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>rerun</code> starts the attempts from zero,
+                      </strong>{" "}
+                      and both it and <code>drop</code> take several ids.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>rerun</code>은 실행 횟수를 처음부터 다시 셉니다.
+                      </strong>{" "}
+                      <code>rerun</code>과 <code>drop</code>에는 id를 여러 개 줄 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="tips" title={l.trans({ en: "Tips", ko: "꿀팁" })}>
           <Docs.Title>{l.trans({ en: "Tips", ko: "꿀팁" })}</Docs.Title>
           <Docs.Description>

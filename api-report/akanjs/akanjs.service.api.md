@@ -846,6 +846,9 @@ export declare class BullQueue extends BullQueue_base implements QueueAdaptor {
     getQueue(key: string): QueueLike;
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): WorkerLike;
     stats(names: string[]): Promise<QueueStats[]>;
+    failedJobs(name: string, limit?: number): Promise<FailedJob[]>;
+    rerunFailed(name: string, id: string): Promise<boolean>;
+    dropFailed(name: string, id: string): Promise<boolean>;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     static cappedBackoff(attemptsMade: number, type?: string, _error?: Error, job?: Pick<AkanJob, "opts">): number;
     static failedForGood(job: BullJob): boolean;
@@ -1165,6 +1168,15 @@ export type ExtractInjectInfoObject<InjectInfoMap extends {
 }> = {
     [K in keyof InjectInfoMap]: ReturnType<InjectInfoMap[K]["generateFactory"]>;
 };
+
+export interface FailedJob {
+    id: string;
+    name: string;
+    failedAt: Date;
+    attempts: number;
+    error: string;
+    args: unknown[];
+}
 
 export type InjectBuilder<BuildType extends InjectType = InjectType> = (builder: Pick<ReturnType<typeof injectionBuilder>, BuildType>) => {
     [key: string]: InjectInfo;
@@ -1644,6 +1656,9 @@ export interface QueueAdaptor {
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     drain?(budgetMs?: number): Promise<void>;
     stats?(names: string[]): Promise<QueueStats[]>;
+    failedJobs?(name: string, limit?: number): Promise<FailedJob[]>;
+    rerunFailed?(name: string, id: string): Promise<boolean>;
+    dropFailed?(name: string, id: string): Promise<boolean>;
 }
 
 export declare const QueueAdaptorRole: AdaptorCls<QueueAdaptor>;
@@ -2005,6 +2020,9 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     stats(names: string[]): Promise<import("./queue.adaptor").QueueStats[]>;
+    failedJobs(name: string, limit?: number): Promise<import("./queue.adaptor").FailedJob[]>;
+    rerunFailed(name: string, id: string): Promise<boolean>;
+    dropFailed(name: string, id: string): Promise<boolean>;
     wake(name?: string): void;
     claimJob(name: string): Promise<AkanJob | null>;
     runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): Promise<void>;
@@ -3184,6 +3202,16 @@ declare class RedisLink {
 type ReportedJob = AkanJob & {
     timestamp: number;
     processedOn?: null | number;
+    finishedOn?: null | number;
+    stalledCounter?: number;
+    stacktrace?: null | string[];
+    failedReason?: string;
+    isFailed(): Promise<boolean>;
+    retry(state: "failed", options: {
+        resetAttemptsMade: boolean;
+        resetAttemptsStarted: boolean;
+    }): Promise<void>;
+    remove(): Promise<void>;
 };
 
 interface ReportedQueue {

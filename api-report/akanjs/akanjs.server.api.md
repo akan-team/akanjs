@@ -181,6 +181,7 @@ export declare class AkanServer {
     getService<T = Service>(refName: string): T;
     getSignal<T = ServerSignal>(refName: string): T;
     getAdaptor<T = Adaptor>(refName: string): T;
+    jobQueue(): JobQueue;
     inspectConsole(): AkanServerConsoleInfo;
     startProblems(): Promise<StartProblem[]>;
     init(option?: {
@@ -190,6 +191,7 @@ export declare class AkanServer {
     openDatabase(option?: {
         models?: boolean;
     }): Promise<this>;
+    openQueue(): Promise<this>;
     listen(): Promise<this>;
     start({ listen, web, schedules }?: {
         listen?: boolean;
@@ -1966,6 +1968,11 @@ export declare const startAkanConsole: (server: AkanServer, options?: AkanConsol
 The declarations above name these, and no entry point exports them.
 
 ```ts
+interface JobQueue {
+    queue: QueueAdaptor | undefined;
+    names: string[];
+}
+
 interface McpAppShellSource {
     read(app: string): Promise<null | string>;
 }
