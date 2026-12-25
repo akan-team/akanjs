@@ -1,8 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { ModuleRecord } from "../transforms/moduleRecord";
 import { readModuleSource } from "../transforms/moduleSource";
-import { importsHead, loaderFor } from "../transforms/moduleSyntax";
-import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { type RscChainLink, RscImportGraph } from "./rscImportGraph";
 
 interface ReactImport {
@@ -23,7 +22,6 @@ const REACT_RE = /^react(?:-dom)?$/;
 const BROWSER_RENDERER_RE = /^react-dom\/(?:client|profiling)$/;
 const HOOK_FILE_RE = /^use[A-Z0-9]/;
 const SERVER_ONLY_FILE_RE = /(?:^|\/)page\/|\.(?:Unit|View)\.tsx$/;
-const scriptKinds = { ts: ts.ScriptKind.TS, tsx: ts.ScriptKind.TSX, js: ts.ScriptKind.JS, jsx: ts.ScriptKind.JSX };
 
 /** Refuses a pages bundle that imports what React has in the browser only: the RSC worker cannot link it, so no page loads. */
 export class RscReactImportGuard {
@@ -87,7 +85,7 @@ export class RscReactImportGuard {
     if (!written.length) return [];
     const left = new Set(
       emitted.flatMap((text) =>
-        this.#unlinkedImports("pages.js", text, text).map(({ specifier, name }) => `${specifier} ${name}`),
+        this.#unlinkedImports("pages.js", text).map(({ specifier, name }) => `${specifier} ${name}`),
       ),
     );
     return written.flatMap(({ input, imports }) => {
@@ -102,39 +100,22 @@ export class RscReactImportGuard {
     return inputs.flatMap((input) => {
       const file = path.resolve(input);
       if (!existsSync(file)) return [];
-      const text = readModuleSource(file);
-      const imports = this.#unlinkedImports(file, importsHead(text), text);
+      const imports = this.#unlinkedImports(file, readModuleSource(file));
       return imports.length ? [{ input, imports }] : [];
     });
   }
 
-  #unlinkedImports(file: string, statements: string, text: string): ReactImport[] {
-    const source = parseSourceWithoutParents(file, statements, scriptKinds[loaderFor(file)]);
-    return source.statements.flatMap((statement) => {
-      const reexport = ts.isExportDeclaration(statement);
-      if (!reexport && !ts.isImportDeclaration(statement)) return [];
-      const specifier =
-        statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
-          ? statement.moduleSpecifier.text
-          : "";
-      const clause = reexport ? statement : statement.importClause;
-      const names = reexport ? statement.exportClause : statement.importClause?.namedBindings;
-      if (!REACT_RE.test(specifier) || !clause || clause.isTypeOnly || !names || !("elements" in names)) return [];
-      const rest = text.slice(0, statement.pos) + text.slice(statement.end);
+  #unlinkedImports(file: string, text: string): ReactImport[] {
+    return ModuleRecord.of(file, text).statements.flatMap(({ kind, specifier, isType, names, fullStart, end }) => {
+      if (!REACT_RE.test(specifier) || isType || !names) return [];
+      const reexport = kind === "export";
+      const rest = text.slice(0, fullStart) + text.slice(end);
       return (
-        [...names.elements]
-          .filter(
-            ({ isTypeOnly, propertyName, name }) =>
-              !isTypeOnly && this.#isUnlinked(specifier, (propertyName ?? name).text),
-          )
+        names
+          .filter((name) => !name.isType && this.#isUnlinked(specifier, name.imported))
           //? The bundler drops a named import that nothing reads, so it stops no page.
-          .filter(({ name }) => reexport || new RegExp(`(?<![\\w$])${RegExp.escape(name.text)}(?![\\w$])`).test(rest))
-          .map((element) => ({
-            specifier,
-            name: (element.propertyName ?? element.name).text,
-            line: source.getLineAndCharacterOfPosition(element.getStart(source)).line + 1,
-            reexport,
-          }))
+          .filter(({ local }) => reexport || new RegExp(`(?<![\\w$])${RegExp.escape(local)}(?![\\w$])`).test(rest))
+          .map(({ imported, line }) => ({ specifier, name: imported, line, reexport }))
       );
     });
   }

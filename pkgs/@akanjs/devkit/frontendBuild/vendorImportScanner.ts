@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
+import { ModuleRecord } from "../transforms/moduleRecord";
 
 export class VendorImportScanner {
   readonly #specifiers: Set<string>;
@@ -36,16 +36,15 @@ export class VendorImportScanner {
 
   scan(source: string, fileName = "chunk.js"): this {
     if (![...this.#specifiers].some((specifier) => source.includes(specifier))) return this;
-    //? A stack, not recursion: minified code folds a long body into one comma chain, deeper than the call stack.
-    const stack: ts.Node[] = [parseSourceWithoutParents(fileName, source, ts.ScriptKind.JS)];
-    for (let node = stack.pop(); node; node = stack.pop()) {
-      if (ts.isImportDeclaration(node)) this.#readImport(node);
-      else if (ts.isExportDeclaration(node)) this.#readExport(node);
-      else if (ts.isCallExpression(node)) this.#readCall(node);
-      forEachChild(node, (child) => {
-        stack.push(child);
-      });
+    const record = ModuleRecord.of(fileName, source);
+    for (const { specifier, default: name, namespace, names, kind } of record.statements) {
+      if (!this.#specifiers.has(specifier)) continue;
+      if (namespace || (kind === "export" && !names)) this.#whole.add(specifier);
+      if (name) this.#add(specifier, "default");
+      for (const { imported } of names ?? []) this.#add(specifier, imported);
     }
+    //? Only `import()` reaches the import map: a `require` left in a browser chunk is Bun's shim, which throws there.
+    for (const { specifier } of record.dynamicImports) if (this.#specifiers.has(specifier)) this.#whole.add(specifier);
     return this;
   }
 
@@ -55,37 +54,6 @@ export class VendorImportScanner {
         .filter(([specifier]) => !this.#whole.has(specifier))
         .map(([specifier, names]) => [specifier, [...names].sort()]),
     );
-  }
-
-  #specifierOf(node: ts.Expression | undefined): string | null {
-    if (!node || !ts.isStringLiteralLike(node)) return null;
-    return this.#specifiers.has(node.text) ? node.text : null;
-  }
-
-  #readImport(node: ts.ImportDeclaration): void {
-    const specifier = this.#specifierOf(node.moduleSpecifier);
-    const clause = node.importClause;
-    if (!specifier || !clause) return;
-    if (clause.name) this.#add(specifier, "default");
-    const bindings = clause.namedBindings;
-    if (!bindings) return;
-    if (ts.isNamespaceImport(bindings)) this.#whole.add(specifier);
-    else for (const element of bindings.elements) this.#add(specifier, (element.propertyName ?? element.name).text);
-  }
-
-  #readExport(node: ts.ExportDeclaration): void {
-    const specifier = this.#specifierOf(node.moduleSpecifier);
-    if (!specifier) return;
-    const clause = node.exportClause;
-    if (!clause || ts.isNamespaceExport(clause)) this.#whole.add(specifier);
-    else for (const element of clause.elements) this.#add(specifier, (element.propertyName ?? element.name).text);
-  }
-
-  //? Only `import()` reaches the import map: a `require` left in a browser chunk is Bun's shim, which throws there.
-  #readCall(node: ts.CallExpression): void {
-    if (node.expression.kind !== ts.SyntaxKind.ImportKeyword) return;
-    const specifier = this.#specifierOf(node.arguments[0]);
-    if (specifier) this.#whole.add(specifier);
   }
 
   #add(specifier: string, name: string): void {
