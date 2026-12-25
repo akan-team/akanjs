@@ -17,7 +17,7 @@ In `libs/shared`, a member can sign in with a passkey: a fingerprint, a face or 
   before it is saved: the account may be another person's from then on. The member stays signed in, unless the
   administrator ticks the new box "This account goes to another person". The password stays either way.
 - A member who leaves, or whom an administrator removes, signs in with none from that moment on. With
-  `leave.purgeAfterDays` their passkeys are deleted within the hour, names and all.
+  `leave: { purgeAfterDays: 30 }` their passkeys are deleted within the hour, names and all.
 - Browsers only: an iOS, Android or desktop app shows nothing of it yet.
 
 Taking the new `libs/shared` adds the package `@simplewebauthn/server` and a table `passkey`, which stays empty while
