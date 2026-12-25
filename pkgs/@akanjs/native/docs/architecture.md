@@ -556,9 +556,11 @@ export default defineDesktopPlugin({
 @MainActor protocol AkanNativePlugin: AnyObject {
   static var id: String { get }
   init(context: AkanNativePluginContext)     // presenter, webView, windowScene, emit, registerFile, temporaryFile
+  static func launched()                     // 프로세스 시작, 화면이 없어도 (#1542)
   func handle(_ call: AkanNativeCall)        // call.method, call.args, call.resolve(...) / call.reject(.code, msg): 아무 스레드에서, 한 번만
   func startListening(_ event: String) // 첫 $listen
   func stopListening(_ event: String)  // 마지막 $unlisten 또는 페이지 재로드
+  func claimsLink(_ url: URL) -> Bool  // 라이브러리의 로그인 응답이면 true: 페이지에 딥링크로 가지 않는다 (R10)
 }
 ```
 ```kotlin
@@ -567,11 +569,14 @@ interface AkanNativePlugin {
   fun handle(call: AkanNativeCall)
   fun startListening(event: String) {}
   fun stopListening(event: String) {}
+  fun claimsLink(intent: Intent): Boolean = false        // R10
   fun onNewIntent(intent: Intent) {}                     // plugins.md C3
+  fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {}      // 라이브러리가 직접 연 화면의 결과 (#1542)
   fun onConfigurationChanged(config: Configuration) {}
   fun onRestoredActivityResult(key: String, resultCode: Int, data: Intent?) {}   // 프로세스 재생성 뒤 결과 (C6)
   fun destroy() {}
 }
+// 프로세스 시작: manifest `android.launched: true` + companion의 `fun launched(app: Application)` (#1542)
 // AkanNativePluginContext: activity, webView, emit, registerFile, captureTarget(name) → (File, content:// Uri) (C4),
 //   startActivityForResult(key, intent, cb), requestPermissions(perms, cb), permissionState(perm) (C1), insets, onInsetsChanged
 ```
@@ -1133,6 +1138,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
     - `runtimeVersion`
     - `nativeApi: { hash, inputs }`
     - `web: { hash, files }`. 서빙되는 index.html과 public/의 sha256이고, UP-2의 무결성 검사용이다.
+- Android 빌드의 `bundle.json`에는 고정된 라이브러리의 좌표 `libraries`도 있다. 지문에는 넣지 않는다: 페이지가 부르는 것은 플러그인이고, 그 선언은 이미 들어 있다. `compat`은 달라진 라이브러리를 알리기만 한다(웹 업데이트로는 바뀌지 않는다).
 - 확인: 스토어에 낸 빌드의 bundle.json을 보관해 두고 `akan-native compat ios --against release-1.2.json`을 돌린다. 호환되면 웹만 배포해도 된다고 하고, 아니면 바뀐 항목을 나열하고 exit 1로 끝나서 CI에서 막을 수 있다. 예: `plugin preferences is native: get, set, clear in the bundle, native: get, set in the app`.
 - 참고: Capacitor는 바이너리의 versionCode·versionName이 바뀌면 라이브 업데이트 경로를 버린다(`capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java:429-455`, iOS `CAPBridgeViewController.swift:18-30`). 안전하지만 거칠다. 네이티브가 그대로인 새 바이너리에서도 웹 업데이트를 모두 버린다. akan-native는 지문을 비교하므로, UP-2에서 셸은 "받은 번들의 `nativeApi`가 자기 boot.json과 같을 때만 쓰고, 다르면 내장 번들로 돌아간다"는 규칙 하나만 지키면 된다.
 

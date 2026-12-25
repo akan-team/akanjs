@@ -24,6 +24,7 @@ import {
   rootKey,
   versionOf,
 } from "./native-lock.ts";
+import { type KnownProblem, knownProblems } from "./osv.ts";
 import { confirmedFile, pinFile, pinnedFile } from "./pinned-files.ts";
 import type { AndroidManifest, ResolvedPlugin } from "./project.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
@@ -52,6 +53,8 @@ export interface LockReport {
   raised: { library: string; from: string; to: string }[];
   licenses: { name: string; libraries: number }[];
   unlicensed: string[];
+  /** What osv.dev lists for the libraries from the public repositories; null when it was not asked or did not answer. */
+  vulnerabilities: KnownProblem[] | null;
 }
 
 export interface LockOptions {
@@ -187,11 +190,13 @@ async function resolveTargets(
   return { format: "akan-native-lock/1", android: { closures, artifacts: Object.fromEntries(sorted) } };
 }
 
+const isPublic = ({ url }: LockedArtifact) => PUBLIC_REPOSITORIES.some((repository) => url.startsWith(repository.url));
+
 function reportOf(
   lock: NativeLock | null,
   previous: NativeLock | null,
   framework: MavenLock,
-): Omit<LockReport, "path" | "state"> {
+): Omit<LockReport, "path" | "state" | "vulnerabilities"> {
   const now = lock?.android.artifacts ?? {};
   const old = previous?.android.artifacts ?? {};
   const all = Object.entries(now);
@@ -218,9 +223,9 @@ function reportOf(
   return {
     libraries: all.length,
     bytes: all.reduce((sum, [, a]) => sum + a.size, 0),
-    hosts: count(
-      all.flatMap(([, { url }]) => (PUBLIC_REPOSITORIES.some((r) => url.startsWith(r.url)) ? [] : new URL(url).host)),
-    ).map(({ name, libraries }) => ({ host: name, libraries })),
+    hosts: count(all.flatMap(([, artifact]) => (isPublic(artifact) ? [] : new URL(artifact.url).host))).map(
+      ({ name, libraries }) => ({ host: name, libraries }),
+    ),
     added: Object.keys(now).filter((coordinate) => !old[coordinate]),
     removed: Object.keys(old).filter((coordinate) => !now[coordinate]),
     changed: Object.keys(now).filter((c) => old[c] && JSON.stringify(old[c]) !== JSON.stringify(now[c])),
@@ -252,7 +257,10 @@ export async function lockNativeLibraries({
     fetcher,
   );
   const lock = await resolveTargets(targets, framework, pins, fetcher);
-  const report = { path, ...reportOf(lock, before, framework) };
+  //? A name from a company's own repository may be private, so only what the public ones serve is asked about.
+  const asked = Object.entries(lock?.android.artifacts ?? {}).flatMap(([c, artifact]) => (isPublic(artifact) ? c : []));
+  const vulnerabilities = check ? null : await knownProblems(asked, fetcher);
+  const report = { path, ...reportOf(lock, before, framework), vulnerabilities };
   if (JSON.stringify(lock) === JSON.stringify(before)) return { ...report, state: lock ? "current" : "unneeded" };
   if (check) return { ...report, state: "outdated" };
   if (!lock) {

@@ -67,6 +67,25 @@ describe("NativePluginFolders", () => {
     ).toThrow('libs/signage and libs/venue both hold native plugin "kiosk"; give the app its own native/kiosk');
   });
 
+  test("a lib's plugin with outside libraries ships only when the target names it, by id or by folder", () => {
+    const kiosk = { id: "kiosk", dir: "/w/apps/board/native/kiosk", owner: "apps/board" };
+    const login = { id: "login", dir: "/w/libs/account/native/login", owner: "libs/account" };
+    const audio = { id: "audio", dir: "/w/libs/account/native/audio", owner: "libs/account" };
+    const outside = (dir: string) => (dir === audio.dir ? [] : ["org.example:login:1.0"]);
+    const named = (plugins: string[]) =>
+      NativePluginFolders.named([kiosk, login, audio], { appPath: "/w/apps/board", plugins, outside });
+
+    expect(named([])).toEqual({
+      shipped: [kiosk, audio],
+      unnamed: [{ ...login, libraries: ["org.example:login:1.0"] }],
+    });
+    expect(NativePluginFolders.leftOut({ ...login, libraries: ["org.example:login:1.0"] })).toBe(
+      'The plugin "login" of libs/account is left out: it brings org.example:login:1.0. Name it in native.plugins to ship it.',
+    );
+    expect(named(["login"]).unnamed).toEqual([]);
+    expect(named(["../../libs/account/native/login"]).shipped).toEqual([kiosk, login, audio]);
+  });
+
   test("an app ships its own plugins and those of the libs it depends on, not of other libs", async () => {
     const root = await makeTempRoot();
     const own = await writePlugin(path.join(root, "apps", "board"), "kiosk");

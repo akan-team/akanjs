@@ -81,7 +81,7 @@ export {
 /** How a desktop app's launcher keeps the server it carries running: desktop.server's restart and watchdog. */
 export type { ServerPolicy } from "../../desktop/src/serverPolicy.ts";
 export type { DevOptions, DevSession, LiveDevSession } from "./api-dev.ts";
-export { lockLibraries } from "./api-lock.ts";
+export { lockLibraries, lockProblem, outsideLibraries } from "./api-lock.ts";
 export type {
   AppUpdatePack,
   PublishCheckOptions,

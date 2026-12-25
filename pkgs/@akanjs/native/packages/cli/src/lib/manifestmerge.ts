@@ -1,6 +1,6 @@
 // Merges the manifests of pinned AARs into what akan-native's generated manifest takes (akanjs readiness O8),
 // the part of Gradle's manifest merger these libraries need (docs/research/android-aar-closure.md §5.2):
-// - ${applicationId} is replaced, the tools: namespace is dropped, short class names get the library's package
+// - ${applicationId} and native.values are filled in, the tools: namespace is dropped, short class names get the library's package
 // - uses-permission and permission once per name; <queries> entries in one element
 // - a maxSdkVersion or a flag of uses-permission stays only when every library that asks says the same or more
 // - uses-feature once per name, required when one library requires it
@@ -16,6 +16,7 @@
 
 import { errorMessage } from "../../../core/src/errors.ts";
 import { CliError, log } from "./log.ts";
+import { fillValues } from "./native-values.ts";
 import { attr, parseXml, serializeXml, type XmlElement } from "./xml.ts";
 
 export interface LibraryManifest {
@@ -27,6 +28,8 @@ export interface LibraryManifest {
 /** What the app's own manifest says, against which the libraries' is held. */
 export interface AppManifest {
   applicationId: string;
+  /** native.values, for a library's other placeholders. */
+  values?: Record<string, string>;
   /** Permissions the app has without any library. */
   permissions?: string[];
   /** Its elements at the <manifest> level. */
@@ -241,9 +244,11 @@ export function mergeLibraryManifests(manifests: LibraryManifest[], app: AppMani
     } catch (error) {
       throw new Error(`${from}: ${errorMessage(error)}`);
     }
-    for (const child of root.children) {
+    const filled = (element: XmlElement) => fillValues(element, app.values ?? {}, from);
+    for (const raw of root.children) {
+      if (isRemoved(raw)) continue;
+      const child = raw.name === "application" ? raw : filled(raw);
       const name = attr(child, "android:name");
-      if (isRemoved(child)) continue;
       if (child.name === "uses-permission" || child.name === "uses-permission-sdk-23") {
         const same = name && permissions.get(name);
         if (same) widen(same, child);
@@ -261,7 +266,7 @@ export function mergeLibraryManifests(manifests: LibraryManifest[], app: AppMani
           const value = attr(child, a);
           if (value && !applicationAttrs.some(([n]) => n === a)) applicationAttrs.push([a, value]);
         }
-        for (const element of child.children) if (!isRemoved(element)) items.push({ from, element });
+        for (const element of child.children) if (!isRemoved(element)) items.push({ from, element: filled(element) });
       }
       // uses-sdk: akan-native's manifest sets the SDK levels.
     }

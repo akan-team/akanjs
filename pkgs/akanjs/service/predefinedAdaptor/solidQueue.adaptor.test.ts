@@ -331,6 +331,35 @@ describe("SolidQueue leases", () => {
     },
   );
 
+  test.each([1, 2])(
+    "neither fails nor repeats its own running jobs once the clock jumped, with %i attempt(s)",
+    async (attempts) => {
+      const filePath = newFilePath();
+      const queue = await openQueue(filePath);
+      let at = 1_000_000;
+      queue.now = () => at;
+      const seen = { runs: 0, failed: 0 };
+      const mayEnd = Promise.withResolvers<void>();
+      const worker = queue.registerProcessWorker(
+        "mail",
+        async () => {
+          seen.runs += 1;
+          await mayEnd.promise;
+        },
+        { concurrency: 5, onFailed: () => void (seen.failed += 1) },
+      );
+      for (let idx = 0; idx < 4; idx++) await queue.registerProcessQueue("mail", [idx], { attempts });
+      await until(() => seen.runs === 4);
+      at += 3_600_000;
+      const { id } = await queue.registerProcessQueue("mail", ["after the jump"], { attempts });
+      await until(() => claimRowOf(filePath, id)?.status === "running");
+      mayEnd.resolve();
+      await worker.close();
+      expect(seen).toEqual({ runs: 5, failed: 0 });
+      expect(rowsOf(filePath)).toEqual([]);
+    },
+  );
+
   test("drops the outcome of a run that lost its lease to a later claim, leaving that claim's row alone", async () => {
     const filePath = newFilePath();
     const first = await openQueue(filePath, { queueLeaseMs: 1_000 });
@@ -349,7 +378,7 @@ describe("SolidQueue leases", () => {
 
     await first.runJob(stale, succeed);
     await first.runJob(stale, fail, { onFailed });
-    expect(claimRowOf(filePath, id)).toMatchObject({ status: "running", lockedBy: "other-worker", attempts: 2 });
+    expect(claimRowOf(filePath, id)).toMatchObject({ status: "running", lockedBy: "other-worker#1", attempts: 2 });
     expect(failed).toEqual([]);
 
     await second.runJob(current, succeed);

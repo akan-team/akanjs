@@ -116,7 +116,7 @@ export class NativeConfig {
     ];
     const { entitlements, infoPlist } = target.desktop ?? {};
     const macos = NativeConfig.#compact({ entitlements, infoPlist });
-    const native = NativeConfig.#compact({ ios, macos, android, resources });
+    const native = NativeConfig.#compact({ values: target.values, ios, macos, android, resources });
     const pushAndroid = target.android?.push;
     const desktop = NativeConfig.#desktop(target.desktop, desktopServer, desktopBin, abs);
     const color = target.backgroundColor;

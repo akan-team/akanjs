@@ -879,15 +879,34 @@ akan release-android myapp --target all --env main
 akan release-android myapp --assemble-type apk --target all --env main
 ```
 
+`akan add-native-library <library> <app-or-lib> [--plugin <id>] [--repository <url>]`
+
+Give one of your native plugins an outside Android library. It writes `group:artifact:version` into `native/<plugin>/native-plugin.json`, in place of another version of it, and then locks it as `lock-native` does. A library that cannot be locked changes nothing.
+
+- --plugin (String, default the artifact's name): The plugin that calls the library. A missing one is made, with one Android method to write.
+
+- --repository (String): The vendor's Maven address, for a library that Google's repository and Maven Central lack.
+
+In a lib it locks the apps whose `native.plugins` names the plugin, and says which apps do not ship it yet.
+
+**add-native-library**
+
+```bash
+akan add-native-library com.example:login:2.1.0 myapp
+akan add-native-library com.example:login:2.1.0 myapp --plugin login --repository https://maven.example.com/
+```
+
 `akan lock-native <app> [--check]`
 
-Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences and hosts. Commit that file. A build only reads it, and stops when it does not fit the plugins.
+Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences, hosts and known vulnerabilities. Commit that file. A build only reads it, and stops when it does not fit the plugins.
 
 - --check (Boolean, default false): Change nothing, and exit with 3 when the file is not right. Made for CI; it needs the network.
 
 - when: Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update.
 
 - hashes: A locked version keeps its hash: if the server now gives another file, the command stops and names it.
+
+Vulnerabilities come from osv.dev, which gets the names and versions of the libraries from Google's repository and Maven Central, never those from a vendor's own. They are a notice and stop nothing.
 
 **lock-native**
 

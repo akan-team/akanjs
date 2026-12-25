@@ -45,6 +45,8 @@ final class AkanNativeBridge: NSObject {
         }
     }
 
+    func plugin(_ id: String) -> AkanNativePlugin? { plugins[id] }
+
     // JS: await webkit.messageHandlers.akanNative.postMessage(JSON.stringify(request)) → JSON text
     func receive(_ message: WKScriptMessage, reply: @escaping @MainActor (Any?, String?) -> Void) {
         // SEC-1: the handler is exposed to every frame (iframes too, verified): accept the app

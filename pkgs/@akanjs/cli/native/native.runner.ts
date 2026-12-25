@@ -1,10 +1,13 @@
 import type { NativeEnv } from "@akanjs/devkit/akanConfig";
-import type { App } from "@akanjs/devkit/command";
+import type { App, Sys } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
+import { AppExecutor } from "@akanjs/devkit/executors";
 import {
+  type DeclaredNativeLibrary,
   NativeApp,
   NativeBuildFolder,
   NativeLibraries,
+  type NativeLibraryOptions,
   type NativeLockReport,
   type NativePlatform,
   NativePublicEnv,
@@ -51,7 +54,30 @@ export interface IosReleaseOptions extends MobileTargetOptions, MobilePublicEnvO
   adHoc?: boolean;
 }
 
+export interface AddedNativeLibrary extends DeclaredNativeLibrary {
+  locks: { appName: string; report: NativeLockReport }[];
+  /** Apps that use the lib but do not name its plugin, so they do not ship it. */
+  waiting: string[];
+}
+
 export class NativeRunner extends runner("native") {
+  /** A library that cannot be locked leaves the plugin as it was. */
+  async addNativeLibrary(sys: Sys, options: NativeLibraryOptions): Promise<AddedNativeLibrary> {
+    const declared = await NativeLibraries.declare(sys, options);
+    try {
+      const apps =
+        sys.type === "app"
+          ? [{ app: AppExecutor.from(sys.workspace, sys.name), names: true }]
+          : await NativeLibraries.appsOf(sys, options.plugin);
+      const locks: AddedNativeLibrary["locks"] = [];
+      for (const { app, names } of apps)
+        if (names) locks.push({ appName: app.name, report: await NativeLibraries.lock(app) });
+      return { ...declared, locks, waiting: apps.flatMap(({ app, names }) => (names ? [] : app.name)) };
+    } catch (error) {
+      await declared.undo();
+      throw error;
+    }
+  }
   async lockNative(app: App, check: boolean): Promise<NativeLockReport> {
     return await NativeLibraries.lock(app, { check });
   }

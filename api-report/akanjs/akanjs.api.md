@@ -197,6 +197,7 @@ export interface AkanNativeSettings {
     permissions?: NativePermission[];
     background?: NativeBackground[];
     plugins?: string[];
+    values?: Record<string, string>;
     deepLinks?: AkanNativeDeepLinks;
     updates?: Partial<AkanNativeUpdatesConfig>;
     devtools?: boolean;

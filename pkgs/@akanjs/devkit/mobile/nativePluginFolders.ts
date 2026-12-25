@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { App } from "../command";
+import { NativeApi } from "./nativeApi";
 
 export interface NativePluginFolder {
   id: string;
@@ -10,9 +11,15 @@ export interface NativePluginFolder {
   owner: string;
 }
 
+export interface UnnamedNativePlugin extends NativePluginFolder {
+  /** Its outside libraries, for which the app has to name it. */
+  libraries: string[];
+}
+
 //* An app's and its libs' own native plugins, each in `native/<id>/` beside its `native-plugin.json`. Every mobile and
 //* desktop target of the app ships them (the manifest says per platform what runs there); a lib's reach only the apps
-//* that depend on it.
+//* that depend on it, and one with outside libraries only a target that names it: their size, terms and permissions
+//* are the app's to take on.
 export class NativePluginFolders {
   static readonly folder = "native";
 
@@ -48,6 +55,20 @@ export class NativePluginFolders {
     return [...chosen.values()];
   }
 
+  static named(
+    folders: NativePluginFolder[],
+    { appPath, plugins, outside }: { appPath: string; plugins: string[]; outside: (dir: string) => string[] },
+  ): { shipped: NativePluginFolder[]; unnamed: UnnamedNativePlugin[] } {
+    const named = new Set(plugins.flatMap((spec) => [spec, path.resolve(appPath, spec)]));
+    const unnamed = folders.flatMap((plugin) => {
+      if (!plugin.owner.startsWith("libs/") || named.has(plugin.id) || named.has(path.resolve(plugin.dir))) return [];
+      const libraries = outside(plugin.dir);
+      return libraries.length ? [{ ...plugin, libraries }] : [];
+    });
+    const left = new Set(unnamed.map((plugin) => plugin.id));
+    return { shipped: folders.filter((plugin) => !left.has(plugin.id)), unnamed };
+  }
+
   static async of(app: App): Promise<NativePluginFolder[]> {
     const scanInfo = app.getScanInfo({ allowEmpty: true }) ?? (await app.scan({ write: false }));
     const root = app.workspace.workspaceRoot;
@@ -56,5 +77,16 @@ export class NativePluginFolders {
       ...scanInfo.getLibs().map((lib) => NativePluginFolders.in(path.join(root, "libs", lib), `libs/${lib}`)),
     ]);
     return NativePluginFolders.select(own ?? [], fromLibs.flat());
+  }
+
+  static async ofTarget(app: App, { plugins = [] }: { plugins?: string[] }) {
+    const folders = await NativePluginFolders.of(app);
+    if (!folders.some(({ owner }) => owner.startsWith("libs/"))) return { shipped: folders, unnamed: [] };
+    const { outsideLibraries } = await NativeApi.load(app.cwdPath);
+    return NativePluginFolders.named(folders, { appPath: app.cwdPath, plugins, outside: outsideLibraries });
+  }
+
+  static leftOut({ id, owner, libraries }: UnnamedNativePlugin) {
+    return `The plugin "${id}" of ${owner} is left out: it brings ${libraries.join(", ")}. Name it in native.plugins to ship it.`;
   }
 }

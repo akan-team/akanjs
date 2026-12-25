@@ -147,6 +147,7 @@ export interface AkanNativeConfig {
         })[];
     };
     native?: {
+        values?: Record<string, string>;
         ios?: {
             infoPlist?: Record<string, NativeValue>;
             entitlements?: Record<string, NativeValue>;

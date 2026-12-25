@@ -417,8 +417,16 @@ export interface AkanNativeSettings {
    * servers the page itself may reach (`csp`).
    */
   background?: NativeBackground[];
-  /** Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`) or a folder, from the app's. */
+  /**
+   * Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`), a folder, from the app's, or
+   * the id of a lib's plugin that brings outside libraries, which no app gets unasked.
+   */
   plugins?: string[];
+  /**
+   * What the app gives its plugins and their libraries, such as the key a vendor issued: `${name}` in a plugin's
+   * manifest entries and in an Android library's manifest. Anyone who has the app can read them.
+   */
+  values?: Record<string, string>;
   deepLinks?: AkanNativeDeepLinks;
   updates?: Partial<AkanNativeUpdatesConfig>;
   /**
