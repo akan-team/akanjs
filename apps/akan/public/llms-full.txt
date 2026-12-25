@@ -6672,6 +6672,7 @@ Headings:
 - Signing
 - Installers And CPU
 - Microsoft Store
+- Mac App Store
 - Native Addons
 - CI Recipe
 
@@ -6699,7 +6700,7 @@ With `--sign`, Authenticode signs every PE file of the app — the executable, i
 
 - AKAN_NATIVE_WINDOWS_CERTIFICATE + _PASSWORD: A .pfx file and its password.
 
-[Cut here. 39 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/desktop-release.md]
+[Cut here. 42 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/desktop-release.md]
 
 ## Deep Links
 

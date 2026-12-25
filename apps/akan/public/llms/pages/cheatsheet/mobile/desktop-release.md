@@ -12,6 +12,7 @@
 - Signing (#signing)
 - Installers And CPU (#installers)
 - Microsoft Store (#microsoft-store)
+- Mac App Store (#mac-app-store)
 - Native Addons (#native-addons)
 - CI Recipe (#ci-recipe)
 
@@ -126,6 +127,12 @@ Open Microsoft's package requirements
 - Privacy policy: Its address is asked for in Partner Center, whose account is free.
 
 The Store does not update an app installed by its setup program: `updates` goes on doing it. New people get the version whose address you submitted last.
+
+### Mac App Store
+
+Akan makes no app for this store yet. Every app there runs in Apple's App Sandbox. It cannot update itself, open a file in the person's folders that they did not pick, or run `git` and tools from Homebrew. The dmg and the pkg have none of these limits.
+
+Open Apple's rules for Mac apps (2.4.5)
 
 ### Native Addons
 

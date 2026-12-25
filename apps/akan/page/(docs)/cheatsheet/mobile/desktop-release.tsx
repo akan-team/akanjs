@@ -459,6 +459,25 @@ akan build-desktop myapp --env main --installer true --sign true                
           </Docs.Description>
         </Scroll.Slide>
 
+        <Scroll.Slide id="mac-app-store" title="Mac App Store">
+          <Docs.SubTitle>Mac App Store</Docs.SubTitle>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "Akan makes no app for this store yet. Every app there runs in Apple's App Sandbox. It cannot update itself, open a file in the person's folders that they did not pick, or run `git` and tools from Homebrew. The dmg and the pkg have none of these limits.",
+                ko: "이 스토어에 올릴 앱은 아직 만들지 않습니다. 이 스토어의 앱은 모두 Apple의 App Sandbox 안에서 돕니다. 스스로 업데이트하거나, 사용자 폴더에서 사용자가 고르지 않은 파일을 열거나, `git`과 Homebrew로 설치한 도구를 실행할 수 없습니다. dmg와 pkg에는 이런 제한이 없습니다.",
+              })}
+              <ExternalLink
+                href="https://developer.apple.com/app-store/review/guidelines/#2.4.5"
+                label={l.trans({
+                  en: "Open Apple's rules for Mac apps (2.4.5)",
+                  ko: "Apple의 Mac 앱 규칙(2.4.5) 열기",
+                })}
+              />
+            </div>
+          </Docs.Description>
+        </Scroll.Slide>
+
         <Scroll.Slide id="native-addons" title={l.trans({ en: "Native Addons", ko: "네이티브 애드온" })}>
           <Docs.SubTitle>{l.trans({ en: "Native Addons", ko: "네이티브 애드온" })}</Docs.SubTitle>
           <Docs.Description>
