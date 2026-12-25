@@ -139,6 +139,8 @@ export interface SqlResultRows<Row = Record<string, unknown>> {
 }
 
 export interface AkanSqlStatement {
+  /** How long the last call held the event loop, without its wait for other writers, where the driver tells it. */
+  readonly heldMs?: number;
   run(...params: unknown[]): Promise<unknown>;
   get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null>;
   all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]>;

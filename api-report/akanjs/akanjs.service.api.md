@@ -2519,6 +2519,7 @@ declare const AgentService_base: import("./serve").ServiceCls<"agent", {}, {
 }>;
 
 interface AkanSqlStatement {
+    readonly heldMs?: number;
     run(...params: unknown[]): Promise<unknown>;
     get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null>;
     all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]>;

@@ -127,8 +127,10 @@ export class IdLooks {
     for (let from = ""; ;) {
       const [to] = await this.#idsOf(`${rows} ORDER BY "id" LIMIT 1 OFFSET ?`, [from, pace.rows - 1]);
       const until = to === undefined ? { sql: "", params: [] } : { sql: ` AND "id" <= ?`, params: [to] };
-      const statement = `${rows}${until.sql} AND ${sql} ORDER BY "id"`;
-      yield await pace.time(() => this.#idsOf(statement, [from, ...until.params, ...params]));
+      const statement = this.#prepare(`${rows}${until.sql} AND ${sql} ORDER BY "id"`);
+      const found = await statement.all<{ id: string }>(from, ...until.params, ...params);
+      pace.took(statement.heldMs);
+      yield found.map(({ id }) => id);
       if (to === undefined) return;
       from = to;
     }

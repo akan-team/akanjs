@@ -26,7 +26,7 @@ import type { ListRoutes } from "./ListRoutes";
 import type { MemberReads } from "./members/MemberReads";
 import type { MemberRoutes } from "./members/MemberRoutes";
 import type { QueryScope } from "./QueryScope";
-import { RowBatches } from "./RowBatches";
+import { RowBatches, type RowBatchesOptions } from "./RowBatches";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 import type { DocumentDatabaseOwner, DocumentRecord, MutableDocumentRecord, SqlDialect, SqlFrag } from "./types";
 import type { UniqueKeys } from "./UniqueKeys";
@@ -196,7 +196,7 @@ export class QueryWriter {
       const written = await this.#unique.guard(() =>
         statement.run(...update.params, ...batch.params, ...tested.params),
       );
-      return this.#dialect.affectedRows(written);
+      return { rows: this.#dialect.affectedRows(written), heldMs: statement.heldMs };
     });
     await batches.during(async () => {
       const looks = listed ? [listed.ids] : await this.#looksFor(query, tested, options, operation);
@@ -213,7 +213,7 @@ export class QueryWriter {
     return this.#looks.inOrder({ sql, params });
   }
 
-  #batchesBy(write: (ids: string[]) => Promise<number>) {
+  #batchesBy(write: RowBatchesOptions["write"]) {
     return new RowBatches({ write, stored: this.#written, holdsLoop: this.#dialect.name === "sqlite" });
   }
 
@@ -247,10 +247,9 @@ export class QueryWriter {
     const tested = this.#testedAgain({ where, params });
     const batches = this.#batchesBy(async (ids) => {
       const listed = this.#store.compiler.compile({ id: documentQueryHelper.oneOf(ids) });
-      const written = await connection
-        .prepare(`DELETE FROM ${table} WHERE ${listed.where} AND ${tested.sql}`)
-        .run(...listed.params, ...tested.params);
-      return this.#dialect.affectedRows(written);
+      const statement = connection.prepare(`DELETE FROM ${table} WHERE ${listed.where} AND ${tested.sql}`);
+      const written = await statement.run(...listed.params, ...tested.params);
+      return { rows: this.#dialect.affectedRows(written), heldMs: statement.heldMs };
     });
     let misses = 0;
     while (batches.written < cap) {

@@ -20,16 +20,9 @@ export class RowPace {
     return Math.ceil(most / 10);
   }
 
-  async time<Result>(work: () => Promise<Result>): Promise<Result> {
-    const from = performance.now();
-    const result = await work();
-    this.took(performance.now() - from);
-    return result;
-  }
-
-  took(ms: number) {
+  took(heldMs = 0) {
     const { most, least } = this.#options;
-    if (ms > RowPace.#slowMs) this.rows = Math.max(least, Math.floor(this.rows / 2));
-    else if (ms < RowPace.#quickMs) this.rows = Math.min(most, this.rows * 2);
+    if (heldMs > RowPace.#slowMs) this.rows = Math.max(least, Math.floor(this.rows / 2));
+    else if (heldMs < RowPace.#quickMs) this.rows = Math.min(most, this.rows * 2);
   }
 }

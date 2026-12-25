@@ -101,8 +101,12 @@ const describeDriver = (kind: SqlDriverKind) => {
         .prepare(`SELECT count(*) AS "count" FROM "search_doc" WHERE "ref" = 'batchConf'`);
       return Number((await statement.get<{ count: number | string }>())?.count);
     };
-    /** Runs `meanwhile` before the write of each batch is sent, told which one it is. */
-    const besides = async <T>(meanwhile: (batch: number) => Promise<unknown>, write: () => Promise<T>): Promise<T> => {
+    /** Runs `meanwhile` before the write of each batch is sent, told which one it is; the batch then took `heldMs`. */
+    const besides = async <T>(
+      meanwhile: (batch: number) => Promise<unknown>,
+      write: () => Promise<T>,
+      heldMs = (_batch: number) => 0,
+    ): Promise<T> => {
       const database = driver.database as { getConnection: () => AkanSqlClient };
       const connect = database.getConnection.bind(driver.database);
       let batches = 0;
@@ -117,6 +121,9 @@ const describeDriver = (kind: SqlDriverKind) => {
             const statement = connection.prepare(sql, options);
             if (!sql.startsWith(`UPDATE "batchConf"`)) return statement;
             return {
+              get heldMs() {
+                return heldMs(batches - 1);
+              },
               get: async (...params) => await statement.get(...params),
               all: async (...params) => await statement.all(...params),
               run: async (...params) => {
@@ -310,23 +317,31 @@ const describeDriver = (kind: SqlDriverKind) => {
     test("begins with few rows on SQLite, and takes more after a quick batch and fewer after a long one", async () => {
       await fill(2_500);
       const written: number[] = [];
-      let at = 0;
       endEvenPace();
-      const clock = spyOn(performance, "now").mockImplementation(() => at);
-      try {
-        await besides(
-          async (batch) => {
-            written.push(await store.count({ rank: 1 }));
-            if (batch === 3 || batch === 4) at += 1_000;
-          },
-          async () => await store.updateManyByQuery(waiting, { rank: 1 }, inBatches),
-        );
-      } finally {
-        clock.mockRestore();
-        endEvenPace = evenPace();
-      }
-      expect(written).toEqual(kind === "sqlite" ? [0, 100, 300, 700, 1_500, 1_900, 2_100] : [0, 1_000, 2_000]);
+      await besides(
+        async () => written.push(await store.count({ rank: 1 })),
+        async () => await store.updateManyByQuery(waiting, { rank: 1 }, inBatches),
+        (batch) => [0, 99, 0, 201, 1_000, 150, 0][batch] ?? 0,
+      ).finally(() => (endEvenPace = evenPace()));
+      expect(written).toEqual(kind === "sqlite" ? [0, 100, 300, 700, 1_500, 1_900, 2_100, 2_300] : [0, 1_000, 2_000]);
       expect(await store.count({ rank: 1 })).toBe(2_500);
+    });
+
+    test.if(kind === "sqlite")("does not take its wait for another writer for a long batch", async () => {
+      await fill(1);
+      const statement = driver.database.getConnection().prepare(`UPDATE "batchConf" SET "updatedAt" = 2`);
+      const holder = Promise.withResolvers<void>();
+      const held = driver.database.transaction(async () => {
+        holder.resolve();
+        await Bun.sleep(300);
+      });
+      await holder.promise;
+      const askedAt = performance.now();
+      await statement.run();
+      const ms = performance.now() - askedAt;
+      expect(statement.heldMs).toBeGreaterThan(0);
+      expect(ms - (statement.heldMs ?? ms)).toBeGreaterThan(200);
+      await held;
     });
 
     test("writes a row once that two elements of its list find in different batches", async () => {

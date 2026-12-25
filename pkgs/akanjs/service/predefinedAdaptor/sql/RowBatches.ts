@@ -1,7 +1,12 @@
 import { RowPace } from "./RowPace";
 
-interface RowBatchesOptions {
-  write: (ids: string[]) => Promise<number>;
+interface WrittenBatch {
+  rows: number;
+  heldMs?: number;
+}
+
+export interface RowBatchesOptions {
+  write: (ids: string[]) => Promise<WrittenBatch>;
   /** Called after each batch that wrote a row: what is stored stays so when a later batch fails. */
   stored: () => Promise<void>;
   /** Whether a batch holds this process's event loop, and is made smaller where one takes long. */
@@ -56,9 +61,10 @@ export class RowBatches {
     if (this.#isBegun) await new Promise((resolve) => setTimeout(resolve, 0));
     this.#isBegun = true;
     const ids = this.#found.slice(this.#passed, this.#passed + this.#pace.rows);
-    const written = await this.#pace.time(() => this.#options.write(ids));
+    const { rows, heldMs } = await this.#options.write(ids);
+    this.#pace.took(heldMs);
     this.#passed += ids.length;
-    this.written += written;
-    if (written) await this.#options.stored();
+    this.written += rows;
+    if (rows) await this.#options.stored();
   }
 }
