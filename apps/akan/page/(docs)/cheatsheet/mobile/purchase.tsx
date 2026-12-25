@@ -339,7 +339,7 @@ export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase,
   static override _onSchema(schema: SchemaOf<PurchaseModel, Purchase>) {
     schema.index({ store: 1, key: 1 }, { unique: true });
   }
-  async ownerOf({ store, key }: { store: string; key: string }) {
+  async buyerOf({ store, key }: { store: string; key: string }) {
     return (await this.Purchase.findOne({ store, key }))?.user ?? null;
   }
 }`}
@@ -384,7 +384,7 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
         await this.walletService.addCoins(userId, coins * quantity);
       });
     } catch (error) {
-      const owner = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.ownerOf(sale) : null;
+      const owner = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.buyerOf(sale) : null;
       if (!owner) throw error;
       if (owner !== userId) throw new Err("purchase.error.otherAccount");
     }
