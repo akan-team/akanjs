@@ -53,7 +53,7 @@
   "pkgs/akanjs/server/web/ssrFromRscRenderer.test.ts": 1,
   "pkgs/akanjs/service/agentMeter.test.ts": 1,
   "pkgs/akanjs/service/predefinedAdaptor/llmUsage.test.ts": 1,
-  "pkgs/akanjs/service/predefinedAdaptor/queue.conformance.test.ts": 1,
+  "pkgs/akanjs/service/predefinedAdaptor/queue.conformance.test.ts": 3,
   "pkgs/akanjs/service/predefinedAdaptor/solidQueue.adaptor.test.ts": 2,
   "pkgs/akanjs/service/predefinedAdaptor/sql/DocumentStores.test.ts": 1,
   "pkgs/akanjs/service/predefinedAdaptor/sql/driver/postgresPool.test.ts": 3,
