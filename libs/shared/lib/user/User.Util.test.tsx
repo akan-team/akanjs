@@ -208,10 +208,11 @@ describe("the console before it moves an account", () => {
     return screen;
   };
 
+  //? Both fields are secret, so a console is never given what the account has and shows neither.
   test("says that the member's passkeys go, for the address and for the number", async () => {
     for (const node of [
-      <UserUtil.SetAccountIdByAdmin key="address" accountId="old@example.com" />,
-      <UserUtil.SetPhoneByAdmin key="number" phone="010-0000-0000" />,
+      <UserUtil.SetAccountIdByAdmin key="address" accountId={null} />,
+      <UserUtil.SetPhoneByAdmin key="number" phone={null} />,
     ]) {
       states.length = 0;
       expect((await openEditor(node, 2)).says(note)).toBe(true);
@@ -219,9 +220,7 @@ describe("the console before it moves an account", () => {
     }
   });
 
-  test("says nothing of passkeys a member does not have, or that a first address leaves alone", async () => {
-    expect((await openEditor(<UserUtil.SetAccountIdByAdmin accountId="old@example.com" />, 0)).says(note)).toBe(false);
-    states.length = 0;
-    expect((await openEditor(<UserUtil.SetAccountIdByAdmin accountId={null} />, 2)).says(note)).toBe(false);
+  test("says nothing of passkeys a member does not have", async () => {
+    expect((await openEditor(<UserUtil.SetAccountIdByAdmin accountId={null} />, 0)).says(note)).toBe(false);
   });
 });

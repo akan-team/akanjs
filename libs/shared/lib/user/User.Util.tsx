@@ -180,7 +180,7 @@ export const SetAccountIdByAdmin = ({ className, accountId }: SetAccountIdByAdmi
     setChangedId(next);
   };
   st.tool("setAccountIdByAdmin", {
-    confirm: "Change the sign-in id of this account? The passkeys its member has are removed.",
+    confirm: "Change the sign-in id of this account? Replacing one it has removes the passkeys of its member.",
     guard: ({ accountId: next }) =>
       typeof next !== "string" || next.length < 4
         ? "An account id is at least four characters."
@@ -198,7 +198,7 @@ export const SetAccountIdByAdmin = ({ className, accountId }: SetAccountIdByAdmi
       saved={saved}
       isValid={isValid}
       onSave={save}
-      note={saved ? <PasskeysRemovedNote /> : null}
+      note={<PasskeysRemovedNote />}
       renderInput={(input) => (
         <Input
           {...input}
@@ -251,7 +251,8 @@ export const SetPhoneByAdmin = ({ className, phone }: SetPhoneByAdminProps) => {
     setChangedPhone(next);
   };
   st.tool("setPhoneByAdmin", {
-    confirm: "Change the verified phone number of this account? The passkeys its member has are removed.",
+    confirm:
+      "Change the verified phone number of this account? Replacing one it has removes the passkeys of its member.",
     guard: ({ phone: next }) =>
       typeof next !== "string" || !isPhoneNumber(formatPhone(next))
         ? "That is not a phone number this account can verify with."
@@ -267,7 +268,7 @@ export const SetPhoneByAdmin = ({ className, phone }: SetPhoneByAdminProps) => {
       saved={changedPhone ?? phone}
       isValid={isPhoneNumber}
       onSave={save}
-      note={(changedPhone ?? phone) ? <PasskeysRemovedNote /> : null}
+      note={<PasskeysRemovedNote />}
       renderInput={({ onChange, ...input }) => (
         <Input
           {...input}

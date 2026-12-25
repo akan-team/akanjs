@@ -144,8 +144,8 @@ export const dictionary = modelDictionary(["en", "ko"])
     ],
     removeSuccess: ["The passkey was removed", "패스키를 삭제했습니다"],
     removedByMove: [
-      "Saving removes this member's passkeys ({num}): whoever used the account before could still sign in with them.",
-      "저장하면 이 회원의 패스키 {num}개가 삭제됩니다. 그대로 두면 이전에 계정을 쓰던 사람이 계속 로그인할 수 있기 때문입니다.",
+      "If the account already has one, replacing it removes this member's passkeys ({num}): whoever used the account before could still sign in with them.",
+      "이미 등록된 값을 바꾸면 이 회원의 패스키 {num}개가 삭제됩니다. 그대로 두면 이전에 계정을 쓰던 사람이 계속 로그인할 수 있기 때문입니다.",
     ],
     empty: ["No passkeys yet", "아직 패스키가 없습니다"],
   });
