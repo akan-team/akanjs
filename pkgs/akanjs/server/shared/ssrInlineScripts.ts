@@ -3,6 +3,7 @@ import { ScriptPolicy } from "../scriptPolicy";
 import { earlyInputSource } from "./earlyInput";
 import { HeadSplice } from "./headSplice";
 import type { SsrLateRedirect } from "./ssrTypes";
+import { streamedPartsSource } from "./streamedParts";
 
 export type InlineRscChunk = readonly [1, string] | readonly [3, string];
 
@@ -106,6 +107,19 @@ export class SsrInlineScripts {
   if (d.importMapKey) self.__AKAN_IMPORT_MAP_KEY__ = d.importMapKey;
   if (d.prefix) self.__AKAN_PREFIX__ = d.prefix;
   if (d.modules.length) {${earlyInputSource}}
+  ${streamedPartsSource}
+  var isDue = false;
+  var begun = 0;
+  var begin = function(){
+    for (; isDue && begun < d.modules.length; begun++) {
+      var s = document.createElement("script");
+      s.type = "module";
+      s.async = false;
+      s.src = d.modules[begun];
+      s.onerror = self.__AKAN_EARLY_INPUT__.stop;
+      document.head.appendChild(s);
+    }
+  };
   if (d.themeInit) try {
     if (!document.cookie.match(/(?:^|;\\s*)theme=([^;]+)/)) {
       var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -120,16 +134,14 @@ export class SsrInlineScripts {
       if (v[0] === "redirect") {
         if (self.__AKAN_LATE_REDIRECT__) self.__AKAN_LATE_REDIRECT__(v[1], v[2]);
         else window.location[v[1]](v[2]);
-      } else if (v[0] === "end") self.__RSC_CLOSE__();
-      else if (v[0] === "start") {
-        for (var j = 0; j < d.modules.length; j++) {
-          var s = document.createElement("script");
-          s.type = "module";
-          s.async = false;
-          s.src = d.modules[j];
-          s.onerror = self.__AKAN_EARLY_INPUT__.stop;
-          document.head.appendChild(s);
-        }
+      } else if (v[0] === "end") {
+        self.__RSC_CLOSE__();
+        self.__AKAN_SHOW_PARTS__();
+        begin();
+      } else if (v[0] === "start") {
+        isDue = true;
+        if (hasLatePart()) whenPaused(begin);
+        else begin();
       } else self.__RSC_PUSH__(v[0], v[1]);
     }
   };
