@@ -4,6 +4,7 @@ import { CsrE2eHarness } from "./csrE2eHarness.fixture";
 const list = "/e2e/reader/list";
 const item = "/e2e/reader/item/3";
 const row = '[data-e2e="open-3"]';
+const card = "/e2e/reader/card";
 
 describe.skipIf(!CsrE2eHarness.enabled)("A link without a mouse (minimal, /e2e/reader)", () => {
   let browser: CsrE2eHarness;
@@ -13,7 +14,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link without a mouse (minimal, /e2e/r
     browser = await CsrE2eHarness.start({ app: "minimal", port: Number(process.env.AKAN_CSR_E2E_LINK_PORT ?? 8499) });
     stop = async () => await browser.close();
     //? The dev server builds a route at its first visit, and may lose a move made meanwhile.
-    for (const path of [list, item, "/e2e/reader/notes"]) await browser.open(path, { csr: false });
+    for (const path of [list, item, card, "/e2e/reader/notes"]) await browser.open(path, { csr: false });
   }, 240_000);
 
   afterAll(async () => await stop(), 60_000);
@@ -93,6 +94,69 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link without a mouse (minimal, /e2e/r
       }, 60_000);
     });
   }
+
+  describe("around a control in a CSR app", () => {
+    const own = '[data-e2e="own"]';
+    const stays = async () => {
+      await Bun.sleep(700);
+      expect(await browser.currentPath()).toContain(card);
+      expect(await browser.reloaded()).toBe(false);
+    };
+
+    for (const [name, isTaken] of [
+      ["remove", () => document.querySelector('[role="dialog"]') !== null],
+      ["edit", () => performance.getEntriesByType("resource").some(({ name }) => name.includes("none-such"))],
+      ["ask", () => document.querySelector('[role="dialog"]') !== null],
+      ["own", () => document.querySelector('[data-e2e="own"]')?.textContent === "Pinned 1"],
+    ] as const)
+      test(`leaves a press to it: ${name}`, async () => {
+        await open(card, true);
+        expect(await browser.evaluate(isTaken)).toBe(false);
+        await browser.click(`[data-e2e="${name}"]`);
+        await browser.waitFor(isTaken);
+        await stays();
+      }, 60_000);
+
+    test("leaves Enter to it, and takes its own", async () => {
+      await open(card, true);
+      const focus = async (selector: string) =>
+        await browser.evaluate((target: string) => document.querySelector<HTMLElement>(target)?.focus(), selector);
+      await focus(own);
+      await browser.press("Enter");
+      await browser.waitForText(own, ["Pinned 1"]);
+      await stays();
+      await focus('[data-e2e="card"]');
+      await browser.press("Enter");
+      await arrived("Reader notes");
+      expect(await browser.reloaded()).toBe(false);
+    }, 60_000);
+
+    test("leaves a checkbox its tick, and only a click on the link itself to another tab", async () => {
+      await open(card, true);
+      await browser.click('[data-e2e="tick"]');
+      await stays();
+      expect(await browser.evaluate(() => document.querySelector<HTMLInputElement>('[data-e2e="tick"]')?.checked)).toBe(
+        true,
+      );
+      const kept = await browser.evaluate(
+        (selectors: string[]) => {
+          window.addEventListener("click", (event) => {
+            (window as unknown as { heard: boolean }).heard = event.defaultPrevented;
+            event.preventDefault();
+          });
+          return selectors.map((selector) => {
+            const click = new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true });
+            const view = window as unknown as { heard?: boolean };
+            delete view.heard;
+            document.querySelector(selector)?.dispatchEvent(click);
+            return view.heard ?? click.defaultPrevented;
+          });
+        },
+        ['[data-e2e="title"]', own],
+      );
+      expect(kept).toEqual([false, true]);
+    }, 60_000);
+  });
 
   test("looks in a CSR app as it does without an address, and is dragged as little", async () => {
     await open(list, true);

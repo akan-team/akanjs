@@ -19,6 +19,7 @@ import { CsrRuntimeParams } from "../../client/csrRuntimeParams";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { VisitorMove } from "../../client/visitorMove";
 import { isActiveHref, useCurrentPathname } from "./activePath";
+import { InnerControl } from "./innerControl";
 import { type LinkPrefetch, usePrefetchIntent } from "./prefetchIntent";
 
 export type CommonLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
@@ -94,7 +95,12 @@ export const CsrLink = ({
         if (hasTabs || event.defaultPrevented || event.key !== "Enter" || event.target !== event.currentTarget) return;
         event.currentTarget.click();
       }}
+      onClickCapture={(event) => {
+        props.onClickCapture?.(event);
+        if (hasTabs) InnerControl.watch(event);
+      }}
       onClick={(event) => {
+        InnerControl.letGo(event);
         props.onClick?.(event);
         if (event.defaultPrevented || (hasTabs && isForAnotherTab(event))) return;
         event.preventDefault();
