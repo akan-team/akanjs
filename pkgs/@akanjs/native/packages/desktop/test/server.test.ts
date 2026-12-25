@@ -81,7 +81,10 @@ function setup(options: Partial<DesktopServerOptions> = {}) {
 }
 
 const until = async (check: () => boolean) => {
-  for (let i = 0; i < 100 && !check(); i++) await Bun.sleep(5);
+  for (let turn = 0; !check(); turn++) {
+    if (turn === 100) throw new Error(`still not so after ${turn} turns: ${check}`);
+    await Bun.sleep(5);
+  }
 };
 
 describe("the server a desktop app carries", () => {
@@ -813,7 +816,7 @@ describe("where the carried server is", () => {
     children[0]?.exit(1);
     await until(() => children.length === 2);
     children[1]?.ready();
-    for (let n = 2; n <= 6; n++) {
+    for (let n = 2; n <= MAX_FAILURES; n++) {
       await until(() => children.length === n);
       children[n - 1]?.exit(1);
     }

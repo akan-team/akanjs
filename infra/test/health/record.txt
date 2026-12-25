@@ -396,7 +396,7 @@ pkgs/@akanjs/native/packages/desktop/test/lifecycle.test.ts
 pkgs/@akanjs/native/packages/desktop/test/relaunch.test.ts
   waits 2 -- held when the count came in
 pkgs/@akanjs/native/packages/desktop/test/server.test.ts
-  waits 2 -- held when the count came in
+  waits 1 -- held when the count came in
   clocks 2 -- held when the count came in
 pkgs/@akanjs/native/plugins/accessibility/src/announce.ts
   casts 1
