@@ -13,12 +13,14 @@ import { readDevkitVersion } from "@akanjs/devkit/guideline/agentsIndex";
 import { LintMigration } from "@akanjs/devkit/lint/lintMigration";
 import {
   createTempApp,
+  createTempLib,
   createTempModule,
   makeCliTempWorkspace,
   tempRoots,
   writeJson,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
+import { LibSource } from "@akanjs/devkit/workspace/libSource";
 import { MCP_FAILURE_META } from "akanjs/common";
 import { AgentRunner } from "../agent/agent.runner";
 import { ApplicationRunner } from "../application/application.runner";
@@ -406,6 +408,29 @@ describe("ContextRunner", () => {
     const listed = await AkanContextAnalyzer.doctor(workspace);
     expect(recipeDiagnostics(listed).map((diagnostic) => diagnostic.code)).toEqual(["recipe-inline-duplicate"]);
     expect(listed.status).toBe("passed");
+  });
+
+  test("names a copied recipe in a library only once the workspace has edited that library", async () => {
+    const { workspace, lib } = track(await createTempLib("kit"));
+    await writeJson(`${lib.cwdPath}/package.json`, { name: "@kit", version: "1.0.0" });
+    await writeText(`${lib.cwdPath}/akan.config.ts`, "export default {};\n");
+    await writeText(
+      `${lib.cwdPath}/ui/Recipe/cardRecipe.ts`,
+      'import { recipe, tv } from "akanjs/ui";\nexport const cardRecipe = recipe(tv({ base: "flex rounded-box border bg-card p-4" }));\n',
+    );
+    const box = 'export const Box = () => <div className="flex rounded-box border bg-card p-4" />;\n';
+    await writeText(`${lib.cwdPath}/ui/Box.tsx`, box);
+    const copies = async () =>
+      (await AkanContextAnalyzer.doctor(workspace)).diagnostics.filter(
+        ({ code }) => code === "recipe-inline-duplicate",
+      );
+    expect(await copies()).toHaveLength(1);
+
+    await new LibSource(lib).write({ origin: "akanjs", sha: "4.0.0" });
+    expect(await copies()).toEqual([]);
+
+    await writeText(`${lib.cwdPath}/ui/Box.tsx`, `${box}export const Wide = Box;\n`);
+    expect(await copies()).toHaveLength(1);
   });
 
   test("lists MCP tools by permission mode", () => {

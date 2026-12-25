@@ -4,7 +4,7 @@ import { cn } from "akanjs/client";
 import { type ChangeEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { AiOutlineDelete, AiOutlineUpload } from "react-icons/ai";
 import { BiEditAlt } from "react-icons/bi";
-import { buttonRecipe, inputRecipe } from "./Recipe";
+import { buttonRecipe, cardRecipe, inputRecipe } from "./Recipe";
 
 export interface SignatureProps {
   className?: string;
@@ -177,7 +177,7 @@ export const Signature = ({
           onPointerLeave={endDraw}
         />
       ) : (
-        <div className="flex flex-col items-center gap-3 rounded-box border border-dashed border-border p-4">
+        <div className={cardRecipe({}, "items-center gap-3 border border-dashed border-border p-4")}>
           <input
             type="file"
             accept="image/*"
