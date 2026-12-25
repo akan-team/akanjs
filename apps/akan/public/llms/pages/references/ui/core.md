@@ -279,7 +279,7 @@ Members
 
 Load.Units options
 
-- renderItem / renderList ((item, idx) => ReactNode / (list) => ReactNode): One is required: each row, drawn again when its record or the function changes, or the whole list.
+- renderItem / renderList ((item, idx) => ReactNode / (list) => ReactNode): One is required: draw each row, which stays as it is when only other rows change, or the whole list.
 
 - empty / renderEmpty (ReactNode / () => ReactNode): Shown when the list has no rows. `empty` wins when both are given.
 

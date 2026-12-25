@@ -1,9 +1,9 @@
 import "../../test/registerDom";
-import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { DataList } from "akanjs/base";
 import type { ServerInit } from "akanjs/fetch";
-import { act, type ReactNode } from "react";
-import { itemFixtureOf, l, mount, setTestEnv } from "../testHelpers.fixture";
+import { act, Activity, type ReactNode, useState } from "react";
+import { itemFixtureOf, l, mount, mountAsync, setTestEnv } from "../testHelpers.fixture";
 
 interface Item {
   id: string;
@@ -34,6 +34,13 @@ const serverInit = (): ServerInit<"redrawItem", Item> => ({
 const Row = ({ item, idx }: { item: Item; idx?: number }) => {
   drawn.push(item.title);
   return <p>{idx === undefined ? item.title : `${idx}:${item.title}`}</p>;
+};
+const rowOf = (item: Item) => <Row item={item} />;
+/** As a store writes `list.set(row)` with the row it already had. */
+const change = (list: DataList<Item>) => {
+  const row = list.pickAt(1);
+  row.title = "changed";
+  return list.set(row);
 };
 const rowsOf = (container: HTMLElement) => [...container.querySelectorAll("p")].map((row) => row.textContent);
 /** What a change of the list draws, and what is on screen after it. */
@@ -80,29 +87,86 @@ describe("the rows Load.Units draws again", () => {
 
   test("a row that is replaced is drawn, and the others are not", async () => {
     const { container, unmount } = mount(list((item) => <Row item={item} />));
-    expect(await changed(container, (list) => list.set({ ...itemOf("b2"), title: "new" }).save())).toEqual([
-      ["new"],
-      ["a1", "new", "c3"],
-    ]);
+    const replace = (list: DataList<Item>) => new DataList(list).set({ ...itemOf("b2"), title: "new" }).save();
+    expect(await changed(container, replace)).toEqual([["new"], ["a1", "new", "c3"]]);
     unmount();
   });
 
-  test("a row a store changed in place is drawn once the list is committed", async () => {
-    const { container, unmount } = mount(list((item) => <Row item={item} />));
-    const [, shown] = await changed(container, (list) => {
-      const row = list.pickAt(1);
-      row.title = "changed";
-      return list.set(row).save();
-    });
-    expect(shown).toEqual(["a1", "changed", "c3"]);
+  test("a row a store changed in place is drawn once the list is committed, with another row or without", async () => {
+    for (const others of [[], [itemOf("d4")]]) {
+      makeStore();
+      const { container, unmount } = mount(list((item) => <Row item={item} />));
+      const [, shown] = await changed(container, (list) => {
+        change(list);
+        for (const other of others) list.set(other);
+        return list.save();
+      });
+      expect(shown).toEqual(["a1", "changed", "c3", ...others.map(({ title }) => title)]);
+      unmount();
+    }
+  });
+
+  test("a row changed in place behind a hidden page is drawn on the way back, whatever came after it", async () => {
+    let show: (mode: "visible" | "hidden") => void = () => undefined;
+    const units = list(rowOf);
+    const Page = () => {
+      const [mode, setMode] = useState<"visible" | "hidden">("visible");
+      show = setMode;
+      return <Activity mode={mode}>{units}</Activity>;
+    };
+    const { container, unmount } = await mountAsync(<Page />);
+    await act(async () => show("hidden"));
+    await changed(container, (list) => change(list).save());
+    await changed(container, ({ values }) => new DataList([...values, itemOf("d4")]));
+    await act(async () => show("visible"));
+    expect(rowsOf(container)).toEqual(["a1", "changed", "c3", "d4"]);
     unmount();
   });
 
-  test("a renderItem that reads the index gets the row's place after rows above it", async () => {
+  test("the page's own draw reaches every row, for what a row reads by itself, such as the language", async () => {
+    let lang = "en";
+    let drawPage: (count: number) => void = () => undefined;
+    const init = serverInit();
+    const renderItem = (item: Item) => <Row item={{ ...item, title: `${item.title} ${lang}` }} />;
+    const Page = () => {
+      drawPage = useState(0)[1];
+      return <Units<"redrawItem", Item> init={init} pagination={false} renderItem={renderItem} />;
+    };
+    const { container, unmount } = mount(<Page />);
+    lang = "ko";
+    act(() => drawPage(1));
+    expect(rowsOf(container)).toEqual(["a1 ko", "b2 ko", "c3 ko"]);
+    unmount();
+  });
+
+  test("a row a minute old is drawn with the next change of the list, for a time such as `3 minutes ago`", async () => {
+    const { container, unmount } = mount(list(rowOf));
+    const add = (title: string) => (list: DataList<Item>) => new DataList([...list.values, itemOf(title)]);
+    const now = Date.now();
+    const clock = spyOn(Date, "now").mockReturnValue(now + 50_000);
+    try {
+      expect((await changed(container, add("d4")))[0]).toEqual(["d4"]);
+      clock.mockReturnValue(now + 70_000);
+      expect((await changed(container, add("e5")))[0]).toEqual(["a1", "b2", "c3", "d4", "e5"]);
+      expect((await changed(container, add("f6")))[0]).toEqual(["f6"]);
+    } finally {
+      clock.mockRestore();
+    }
+    unmount();
+  });
+
+  test("a renderItem that takes the index sees its new place, and that it is no longer the last", async () => {
     const { container, unmount } = mount(list((item, idx) => <Row item={item} idx={idx} />, true));
     expect(rowsOf(container)).toEqual(["0:c3", "1:b2", "2:a1"]);
     const [, shown] = await changed(container, ({ values }) => new DataList([...values, itemOf("d4")]));
     expect(shown).toEqual(["0:d4", "1:c3", "2:b2", "3:a1"]);
     unmount();
+    makeStore();
+    const isLast = (idx: number) => idx === slice.get().redrawItemList.length - 1;
+    const page = mount(list((item, idx) => <Row item={{ ...item, title: isLast(idx) ? "last" : item.title }} />));
+    const add = (title: string) => (list: DataList<Item>) => new DataList([...list.values, itemOf(title)]);
+    expect((await changed(page.container, add("d4")))[1]).toEqual(["a1", "b2", "c3", "last"]);
+    expect((await changed(page.container, add("e5")))[1]).toEqual(["a1", "b2", "c3", "d4", "last"]);
+    page.unmount();
   });
 });

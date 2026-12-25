@@ -469,8 +469,8 @@ export default page()
         key: "renderItem / renderList",
         type: "(item, idx) => ReactNode / (list) => ReactNode",
         desc: l.trans({
-          en: "One is required: each row, drawn again when its record or the function changes, or the whole list.",
-          ko: "둘 중 하나는 꼭 넘깁니다. 레코드나 함수가 바뀔 때만 다시 그리는 행이거나, 목록 전체입니다.",
+          en: "One is required: draw each row, which stays as it is when only other rows change, or the whole list.",
+          ko: "둘 중 하나는 꼭 넘깁니다. 다른 행만 바뀌면 그대로 두는 행이거나, 목록 전체입니다.",
         }),
       },
       {
