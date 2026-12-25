@@ -31,7 +31,8 @@ const run = async (handlers: BackgroundHandlers, task: BackgroundTask): Promise<
 
 /** Runs an app's `background.ts` in the page without a window: one event after the other, until the shell has none. */
 export const bootBackground = async (handlers: BackgroundHandlers) => {
-  const jwt = await getStoredAuthToken();
+  //? A phone that was not unlocked since it started keeps its key chain shut; a handler may well do without a sign-in.
+  const jwt = await getStoredAuthToken().catch((error: unknown) => reportError(error));
   initAuth(jwt ? { jwt } : {});
   for (let { task } = await shell.task(); task; { task } = await shell.task())
     await shell.done({ id: task.id, outcome: await run(handlers, task) });

@@ -65,7 +65,7 @@ export interface TransferProgress {
 
 export type TransferResult = "cancelled" | "done" | "failed";
 
-export type TransferState = "paused" | "running" | "waiting";
+export type TransferState = "failed" | "paused" | "running" | "waiting";
 
 export type Transfers = Plugin<TransfersApi, TransfersEvents>;
 
