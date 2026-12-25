@@ -633,7 +633,7 @@ describe("RemoteSource", () => {
       return await source.call(tool, {});
     };
     const said = (text: string) => ({ type: "text", text });
-    const pixel = "iVBORw0KGgo=";
+    const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
     const picture = { type: "image", data: pixel, mimeType: "image/png" };
 
     test("its structured part, with the text beside it only when that says something else", async () => {
@@ -664,7 +664,7 @@ describe("RemoteSource", () => {
       expect(many.attachments).toHaveLength(4);
       expect(many.result).toEndWith("[image attached]\n[image not shown]");
       for (const refused of [
-        { ...picture, mimeType: "image/svg+xml" },
+        { ...picture, data: btoa("<svg xmlns='http://www.w3.org/2000/svg'/>"), mimeType: "image/svg+xml" },
         { ...picture, data: `data:image/png;base64,${pixel}` },
         { type: "image" },
         { type: "audio", data: pixel, mimeType: "audio/wav" },
@@ -674,6 +674,18 @@ describe("RemoteSource", () => {
       }
       const failed = await answerOf({ content: [said("No such order.")], isError: true });
       expect(failed).toEqual({ error: "No such order." });
+    });
+
+    test("a picture under the type of its bytes, whatever the server calls it, and none whose bytes are no picture", async () => {
+      const bytes = (...head: number[]) => Buffer.from([...head, ...new Uint8Array(16)]).toString("base64");
+      const shown = { [pixel]: "image/png", [bytes(0xff, 0xd8, 0xff, 0xe0)]: "image/jpeg" };
+      for (const [data, type] of Object.entries(shown))
+        for (const mimeType of ["image/jpeg", "image/png", "image/svg+xml", "application/octet-stream", undefined])
+          expect((await answerOf({ content: [{ type: "image", data, mimeType }] })).attachments).toEqual([
+            { name: "orderList-1", mimeType: type, data },
+          ]);
+      for (const data of ["AAAA", "iVBORw0KGgo=", bytes(), btoa("<html>Not found</html>"), bytes(0, 0, 0, 0x1c)])
+        expect(await answerOf({ content: [{ ...picture, data }] })).toEqual({ result: "[image not shown]" });
     });
   });
 

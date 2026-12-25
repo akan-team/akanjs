@@ -31,7 +31,8 @@ Other servers (`remotes`):
 - A call may take two minutes instead of 30 seconds; `remote.callTimeoutMs` changes it. A write that got no answer tells
   the model that it may have been made.
 - A run gets a remote's `structuredContent` and up to four pictures, where it got the text alone. The `result` of such a
-  call can now be an object: code of yours that reads a remote's result as a string checks for that.
+  call can now be an object: code of yours that reads a remote's result as a string checks for that. A picture goes
+  under the type its bytes have; bytes of no picture are "[image not shown]" in the text.
 - A sign-in answer without `iss` is refused when the server's metadata promises one, here and in `akan code`.
 
 An app that keeps its own copy of the libraries takes over, in `libs/shared`: `lib/_oauth/oauth.service.ts`,
