@@ -1723,6 +1723,11 @@ describe("RscWorker late theme", () => {
       if (result.type !== "stream") throw new Error(`expected a stream, got ${result.type}`);
       expect(result.theme).toBe("light");
       await result.stream.cancel();
+      //? The default 404 is drawn without the layouts, so it has to be told the theme they declare.
+      const missing = await rsc.renderWithMeta(new Request("http://localhost/en/nope"));
+      if (missing.type !== "stream") throw new Error(`expected a stream, got ${missing.type}`);
+      expect([missing.status, missing.theme]).toEqual([404, "light"]);
+      await missing.stream.cancel();
     } finally {
       rsc.kill();
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;

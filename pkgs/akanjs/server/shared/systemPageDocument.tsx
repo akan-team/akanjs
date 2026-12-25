@@ -1,6 +1,7 @@
 import type { AkanI18nConfig } from "akanjs/common";
 import { DEFAULT_AKAN_I18N, getBasePathFromPathname, LocalePath } from "akanjs/common";
 import type { ReactNode } from "react";
+import { systemPageText, type SystemPageTextKey } from "./systemPage.dictionary";
 
 export type SystemPageKind = "not-found" | "error";
 
@@ -9,6 +10,8 @@ export interface SystemPageOptions {
   pathname: string;
   homeHref: string;
   lang?: string;
+  /** The theme the reader chose, from its cookie. */
+  theme?: string;
   stylesheetHref?: string | null;
   showDetails?: boolean;
   error?: unknown;
@@ -25,45 +28,55 @@ export interface SystemPageHomeHrefOptions {
   headerBasePath?: string | null;
 }
 
-export const SYSTEM_PAGE_STATUS_COPY = {
+interface SystemPageCopy {
+  status: number;
+  eyebrow: SystemPageTextKey;
+  title: SystemPageTextKey;
+  description: SystemPageTextKey;
+  home: SystemPageTextKey;
+}
+
+export const SYSTEM_PAGE_COPY: Record<SystemPageKind, SystemPageCopy> = {
   "not-found": {
     status: 404,
-    eyebrow: "Page not found",
-    title: "This page is off the flight path.",
-    description: "The route you requested does not exist, or it may have moved to a different address.",
-    actionLabel: "Go home",
+    eyebrow: "notFound",
+    title: "notFoundTitle",
+    description: "notFoundDesc",
+    home: "notFoundHome",
   },
   error: {
     status: 500,
-    eyebrow: "Server error",
-    title: "Something broke on the server.",
-    description: "The app could not finish rendering this page. Please try again in a moment.",
-    actionLabel: "Back to safety",
+    eyebrow: "serverError",
+    title: "serverErrorTitle",
+    description: "serverErrorDesc",
+    home: "serverErrorHome",
   },
-} as const;
+};
 
+//? Each color is the app's own token. The value beside it is for a page drawn without the app's stylesheet.
 export const SYSTEM_PAGE_STYLE = `
-:root { color-scheme: dark; --akan-primary: #ff493b; --akan-secondary: #2b2e33; --akan-accent: #d1a23b; --akan-foreground: #ffffff; --akan-background: #1a1a1a; --akan-error: #f02020; }
+:root { --akan-background: var(--background, #1a1a1a); --akan-foreground: var(--foreground, #ffffff); --akan-card: var(--card, #26282b); --akan-card-foreground: var(--card-foreground, #ffffff); --akan-muted: var(--muted, #1a1a1a); --akan-muted-foreground: var(--muted-foreground, #b8b9bb); --akan-border: var(--border, #3b3d40); --akan-primary: var(--primary, #ff493b); --akan-primary-foreground: var(--primary-foreground, #ffffff); --akan-secondary: var(--secondary, #2b2e33); --akan-secondary-foreground: var(--secondary-foreground, #ffffff); }
 body { margin: 0; min-height: 100vh; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--akan-background); color: var(--akan-foreground); }
 a { color: inherit; }
-.akan-system-page { min-height: 100vh; display: grid; place-items: center; padding: 32px 18px; box-sizing: border-box; background: radial-gradient(circle at top left, rgba(255, 73, 59, 0.16), transparent 34%), linear-gradient(135deg, var(--akan-background), #111); }
-.akan-system-card { box-sizing: border-box; width: min(720px, 100%); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 32px; background: linear-gradient(145deg, rgba(42, 42, 42, 0.96), rgba(43, 46, 51, 0.78)); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.36); padding: clamp(28px, 6vw, 56px); }
+.akan-system-page { min-height: 100vh; display: grid; place-items: center; padding: 32px 18px; box-sizing: border-box; background: radial-gradient(circle at top left, color-mix(in oklab, var(--akan-primary) 12%, transparent), transparent 34%), var(--akan-background); }
+.akan-system-card { box-sizing: border-box; width: min(720px, 100%); border: 1px solid var(--akan-border); border-radius: 32px; background: var(--akan-card); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.18); padding: clamp(28px, 6vw, 56px); color: var(--akan-card-foreground); }
 .akan-system-status { margin: 0 0 18px; font-weight: 800; font-size: clamp(4rem, 18vw, 8rem); line-height: 0.85; letter-spacing: -0.08em; color: var(--akan-primary); }
-.akan-system-eyebrow { margin: 0 0 10px; color: var(--akan-accent); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; }
-.akan-system-title { margin: 0; max-width: 12ch; font-size: clamp(2rem, 7vw, 4rem); line-height: 0.95; letter-spacing: -0.055em; color: var(--akan-foreground); }
-.akan-system-description { margin: 22px 0 0; max-width: 56ch; color: rgba(255, 255, 255, 0.76); font-size: 1.05rem; line-height: 1.75; }
-.akan-system-path { margin: 22px 0 0; overflow-wrap: anywhere; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; background: rgba(26, 26, 26, 0.72); padding: 12px 14px; color: rgba(255, 255, 255, 0.72); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.88rem; }
+.akan-system-eyebrow { margin: 0 0 10px; color: var(--akan-muted-foreground); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
+.akan-system-title { margin: 0; max-width: 18ch; font-size: clamp(2rem, 7vw, 4rem); line-height: 1.05; letter-spacing: -0.045em; word-break: keep-all; text-wrap: balance; color: var(--akan-card-foreground); }
+.akan-system-description { margin: 22px 0 0; max-width: 56ch; color: var(--akan-muted-foreground); font-size: 1.05rem; line-height: 1.75; word-break: keep-all; }
+.akan-system-path { margin: 22px 0 0; overflow-wrap: anywhere; border: 1px solid var(--akan-border); border-radius: 16px; background: var(--akan-muted); padding: 12px 14px; color: var(--akan-muted-foreground); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.88rem; }
 .akan-system-actions { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 12px; }
-.akan-system-action { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; border: 1px solid var(--akan-primary); border-radius: 999px; background: var(--akan-primary); box-shadow: 0 12px 34px rgba(255, 73, 59, 0.26); color: var(--akan-foreground); padding: 0 18px; font-weight: 800; text-decoration: none; }
-.akan-system-secondary { border: 1px solid rgba(255, 255, 255, 0.12); background: var(--akan-secondary); color: var(--akan-foreground); }
-.akan-system-details { margin-top: 28px; max-height: 260px; overflow: auto; border-radius: 18px; background: rgba(26, 26, 26, 0.82); border: 1px solid rgba(240, 32, 32, 0.22); padding: 16px; color: rgba(255, 255, 255, 0.78); font-size: 0.82rem; line-height: 1.55; white-space: pre-wrap; }
+.akan-system-action { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; border: 1px solid var(--akan-primary); border-radius: 999px; background: var(--akan-primary); color: var(--akan-primary-foreground); padding: 0 18px; font-weight: 800; text-decoration: none; }
+.akan-system-secondary { border: 1px solid var(--akan-border); background: var(--akan-secondary); color: var(--akan-secondary-foreground); }
+.akan-system-details { margin-top: 28px; max-height: 260px; overflow: auto; border-radius: 18px; background: var(--akan-muted); border: 1px solid var(--akan-border); padding: 16px; color: var(--akan-muted-foreground); font-size: 0.82rem; line-height: 1.55; white-space: pre-wrap; }
 `;
 
 /** The card alone, styled by the app's own tokens: what a not-found raised after the layouts streamed renders in place. */
 export const SystemPageMain = (
-  options: Omit<SystemPageOptions, "lang" | "stylesheetHref" | "script" | "scriptNonce">,
+  options: Omit<SystemPageOptions, "theme" | "stylesheetHref" | "script" | "scriptNonce">,
 ) => {
-  const copy = SYSTEM_PAGE_STATUS_COPY[options.kind];
+  const copy = SYSTEM_PAGE_COPY[options.kind];
+  const text = (key: SystemPageTextKey) => systemPageText(options.lang, key);
   const details = options.showDetails ? getSystemPageErrorDetails(options.error) : null;
   return (
     <main className="akan-system-page min-h-screen bg-background text-foreground">
@@ -72,24 +85,24 @@ export const SystemPageMain = (
         aria-labelledby="akan-system-title"
       >
         <p className="akan-system-status text-primary">{copy.status}</p>
-        <p className="akan-system-eyebrow text-primary">{copy.eyebrow}</p>
+        <p className="akan-system-eyebrow text-primary">{text(copy.eyebrow)}</p>
         <h1 id="akan-system-title" className="akan-system-title font-black">
-          {copy.title}
+          {text(copy.title)}
         </h1>
-        <p className="akan-system-description text-foreground/70">{copy.description}</p>
-        <p className="akan-system-path border border-foreground/10 bg-muted/50" aria-label="Requested path">
+        <p className="akan-system-description text-foreground/70">{text(copy.description)}</p>
+        <p className="akan-system-path border border-foreground/10 bg-muted/50" aria-label={text("requestedPath")}>
           {options.pathname}
         </p>
         <div className="akan-system-actions">
           <a className="akan-system-action" href={options.homeHref}>
-            {copy.actionLabel}
+            {text(copy.home)}
           </a>
           <a className="akan-system-action akan-system-secondary" href={getSameOriginHref(options.pathname)}>
-            Try again
+            {text("retry")}
           </a>
         </div>
         {details ? (
-          <pre className="akan-system-details" aria-label="Development error details">
+          <pre className="akan-system-details" aria-label={text("errorDetails")}>
             {details}
           </pre>
         ) : null}
@@ -99,12 +112,16 @@ export const SystemPageMain = (
 };
 
 export function createSystemPageDocument(options: SystemPageOptions): ReactNode {
-  const copy = SYSTEM_PAGE_STATUS_COPY[options.kind];
-  const title = `${copy.status} - ${copy.eyebrow}`;
+  const copy = SYSTEM_PAGE_COPY[options.kind];
+  const title = `${copy.status} - ${systemPageText(options.lang, copy.eyebrow)}`;
 
   return (
     //? The HTML stream adds the app theme's data-theme to <html>, which this tree, hydrated as an RSC 404, never names.
-    <html lang={options.lang ?? DEFAULT_AKAN_I18N.defaultLocale} suppressHydrationWarning>
+    <html
+      lang={options.lang ?? DEFAULT_AKAN_I18N.defaultLocale}
+      data-theme={options.theme === "css" || options.theme === "system" ? undefined : options.theme}
+      suppressHydrationWarning
+    >
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -161,6 +178,7 @@ export interface SubRouteIndexOptions {
 }
 
 const SUB_ROUTE_INDEX_STYLE = `
+:root { --akan-accent: #d1a23b; }
 .akan-sub-route-list { margin: 26px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .akan-sub-route-link { display: grid; gap: 4px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 18px; background: rgba(26, 26, 26, 0.72); padding: 16px 18px; text-decoration: none; }
 .akan-sub-route-link:hover { border-color: var(--akan-primary); background: rgba(255, 73, 59, 0.08); }
