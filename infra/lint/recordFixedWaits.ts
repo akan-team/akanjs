@@ -1,22 +1,18 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
-import { fixedWaitsFile, readFixedWaits } from "./fixedWaitRecord";
+import { type FixedWaits, fixedWaitsFile, grownPast, readFixedWaits, totalOf } from "./fixedWaitRecord";
 
 /**
- * Lowers each entry of `infra/lint/fixedWaits.json` to the waits its test file still holds, and never raises one.
+ * Writes the fixed waits each test file holds to `infra/lint/fixedWaits.json`, as long as their total has not grown.
  *
  *   bun infra/lint/recordFixedWaits.ts
- *   bun infra/lint/recordFixedWaits.ts --all   records what every test file holds, for the branch that brings the
- *                                              record in: past that, `fixedWait.test.ts` refuses a raised entry
+ *   bun infra/lint/recordFixedWaits.ts --all   a total that grew too, for the branch that brings the record in: past
+ *                                              that, `fixedWait.test.ts` refuses one
  */
-type Waits = Record<string, number>;
-
 const root = path.resolve(import.meta.dir, "../..");
 
-const heldBy = async (targets: string[]) => {
-  const held: Waits = {};
-  if (!targets.length) return held;
-  const proc = Bun.spawn([process.execPath, "lint", "--no-script", "--no-type-aware", "-f", "json", ...targets], {
+const heldWaits = async () => {
+  const held: FixedWaits = {};
+  const proc = Bun.spawn([process.execPath, "lint", "--no-script", "--no-type-aware", "-f", "json", "."], {
     cwd: root,
     env: { ...process.env, AKAN_FIXED_WAITS: "all" },
     stdout: "pipe",
@@ -33,17 +29,15 @@ const heldBy = async (targets: string[]) => {
   return held;
 };
 
-const lowered = async (recorded: Waits) => {
-  const held = await heldBy(Object.keys(recorded).filter((file) => existsSync(path.join(root, file))));
-  return Object.fromEntries(Object.entries(recorded).map(([file, count]) => [file, Math.min(count, held[file] ?? 0)]));
-};
-
-const totalOf = (waits: Waits) => Object.values(waits).reduce((sum, count) => sum + count, 0);
-
 const recorded = await readFixedWaits();
-const waits = process.argv.includes("--all") ? await heldBy(["."]) : await lowered(recorded);
-const entries = Object.entries(waits)
-  .filter(([, count]) => count > 0)
-  .sort(([left], [right]) => (left < right ? -1 : 1));
+const held = await heldWaits();
+const grown = process.argv.includes("--all") ? [] : grownPast(recorded, held);
+if (grown.length) {
+  console.error(
+    `${totalOf(held)} fixed waits, and ${totalOf(recorded)} are recorded: nothing is written. These hold more than their entry:\n${grown.join("\n")}`,
+  );
+  process.exit(1);
+}
+const entries = Object.entries(held).sort(([left], [right]) => (left < right ? -1 : 1));
 await Bun.write(fixedWaitsFile, `${JSON.stringify(Object.fromEntries(entries), null, 2)}\n`);
-console.info(`${totalOf(recorded)} fixed waits recorded before, ${totalOf(waits)} now`);
+console.info(`${totalOf(recorded)} fixed waits recorded before, ${totalOf(held)} now`);

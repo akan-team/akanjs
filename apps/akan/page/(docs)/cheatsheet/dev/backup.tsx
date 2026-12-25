@@ -126,8 +126,8 @@ export default page()
       {
         lead: l.trans({ en: "No uploads yet?", ko: "아직 업로드가 없다면" }),
         body: l.trans({
-          en: "Then there is no `local/` folder, and `cp` says so. The snapshot is whole without it.",
-          ko: "`local/` 폴더가 없어서 `cp`가 오류를 냅니다. 스냅샷은 그대로 온전합니다.",
+          en: "Then there is no `local/` folder, and `cp` says so. The snapshot is whole without it; leave the `cp` out of the restore too.",
+          ko: "`local/` 폴더가 없어서 `cp`가 오류를 냅니다. 스냅샷은 그대로 온전하며, 복원할 때도 `cp`를 뺍니다.",
         }),
       },
       {
@@ -140,8 +140,8 @@ export default page()
       {
         lead: l.trans({ en: "Nothing runs this for you.", ko: "저절로 실행되지 않습니다." }),
         body: l.trans({
-          en: "Put the lines in a script and let the host's own scheduler call it every night, and run it before a deploy that migrates data. What you can lose is what was written since the last one. An id is used once, so a second snapshot on one day needs another.",
-          ko: "이 명령들을 스크립트로 만들어 호스트의 스케줄러가 매일 밤 부르게 하고, 데이터를 마이그레이션하는 배포 전에도 실행하세요. 잃을 수 있는 것은 마지막 백업 뒤에 쓴 데이터입니다. id는 한 번만 쓸 수 있으니 같은 날 두 번째 스냅샷에는 다른 id를 주세요.",
+          en: "Put the lines in a script that opens with `set -e`, let the host's own scheduler call it every night, and run it before a deploy that migrates data. What you can lose is what was written since the last one. An id is used once, so a second snapshot on one day needs another.",
+          ko: "이 명령들을 `set -e`로 시작하는 스크립트로 만들어 호스트의 스케줄러가 매일 밤 부르게 하고, 데이터를 마이그레이션하는 배포 전에도 실행하세요. 잃을 수 있는 것은 마지막 백업 뒤에 쓴 데이터입니다. id는 한 번만 쓸 수 있으니 같은 날 두 번째 스냅샷에는 다른 id를 주세요.",
         }),
       },
       {
@@ -150,13 +150,20 @@ export default page()
           ko: "스냅샷은 SQLite용입니다.",
         }),
         body: l.trans({
-          en: "They work in the `single` and `multiple` modes. With `multiple`, take one from any container, and stop them all before a restore. A `cluster` app lives in Postgres: use `pg_dump` or your provider's backups.",
-          ko: "`single`과 `multiple` 모드에서 됩니다. `multiple`에서는 아무 컨테이너에서나 하나만 뜨고, 복원 전에는 모두 멈춥니다. `cluster` 앱의 데이터는 Postgres에 있으니 `pg_dump`나 제공 업체의 백업을 씁니다.",
+          en: "They work in the `single` and `multiple` modes. With `multiple`, put the name `docker ps` shows for any one container in place of `myapp`, and stop them all before a restore. A `cluster` app lives in Postgres: use `pg_dump` or your provider's backups.",
+          ko: "`single`과 `multiple` 모드에서 됩니다. `multiple`에서는 `myapp` 자리에 `docker ps`가 보여 주는 컨테이너 이름 하나를 쓰고, 복원 전에는 모두 멈춥니다. `cluster` 앱의 데이터는 Postgres에 있으니 `pg_dump`나 제공 업체의 백업을 씁니다.",
         }),
       },
     ];
 
     const restoreNotes: Note[] = [
+      {
+        lead: l.trans({ en: "Read the line it prints.", ko: "출력된 줄을 확인하세요." }),
+        body: l.trans({
+          en: "`restored main → …/myapp-main.db (previous kept at …)` says the app's own database was replaced. Without the bracket there was none at that path. That is right in a new folder. Anywhere else the app still has its old data: look for another folder, volume, `AKAN_PUBLIC_ENV` or `AKAN_SQLITE_DIR`.",
+          ko: "`restored main → …/myapp-main.db (previous kept at …)`는 앱이 쓰던 데이터베이스를 바꿨다는 뜻입니다. 괄호가 없으면 그 자리에 데이터베이스가 없었던 것입니다. 새 폴더라면 맞지만, 아니라면 앱에는 옛 데이터가 그대로 있으니 폴더, 볼륨, `AKAN_PUBLIC_ENV`, `AKAN_SQLITE_DIR`이 다른지 확인하세요.",
+        }),
+      },
       {
         lead: l.trans({ en: "Stop the server first.", ko: "서버를 먼저 멈추세요." }),
         body: l.trans({
@@ -179,10 +186,10 @@ export default page()
         }),
       },
       {
-        lead: l.trans({ en: "A damaged copy changes nothing.", ko: "손상된 사본은 아무것도 바꾸지 않습니다." }),
+        lead: l.trans({ en: "`ops restore: …` is a refusal.", ko: "`ops restore: …`는 거절했다는 뜻입니다." }),
         body: l.trans({
-          en: "Every file is checked against the manifest before the database is replaced.",
-          ko: "데이터베이스를 바꾸기 전에 모든 파일을 manifest와 맞춰 봅니다.",
+          en: "Every file is checked before the database is replaced, so the app keeps what it had. `EACCES` from the container means uid 1000 may not read the backup or the key: `sudo chown -R 1000 backup backup-key.txt`.",
+          ko: "데이터베이스를 바꾸기 전에 모든 파일을 확인하므로 앱의 데이터는 그대로입니다. 컨테이너에서 `EACCES`가 나오면 uid 1000이 백업이나 키를 읽지 못하는 것이니 `sudo chown -R 1000 backup backup-key.txt`를 실행하세요.",
         }),
       },
     ];
@@ -210,6 +217,13 @@ export default page()
         body: l.trans({
           en: "The server names any that is missing, and a made-up one will do here.",
           ko: "빠진 값이 있으면 서버가 이름을 알려 주며, 여기서는 아무 값이나 됩니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Delete the `drill` folder afterwards.", ko: "끝나면 `drill` 폴더를 지우세요." }),
+        body: l.trans({
+          en: "Its database is not encrypted, and the next drill starts from an empty folder. Close the terminal too, since the `export` line holds for whatever starts there next.",
+          ko: "그 안의 데이터베이스는 암호화되어 있지 않고, 다음 연습은 빈 폴더에서 시작합니다. `export`한 값이 그 터미널에 남으니 터미널도 닫으세요.",
         }),
       },
     ];
@@ -276,10 +290,12 @@ export default page()
           <Docs.Title>{l.trans({ en: "Take A Backup", ko: "백업 뜨기" })}</Docs.Title>
           <Docs.Description>
             <div>
-              {l.trans({
-                en: "The server may go on running. The snapshot comes first, then the uploads beside it:",
-                ko: "서버는 켜 둔 채로 해도 됩니다. 스냅샷을 먼저 뜨고, 그 옆에 업로드 파일을 둡니다:",
-              })}
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The server may go on running. Start in the folder that holds `myapp`; the backup lands beside it. The snapshot comes first, then the uploads:",
+                  ko: "서버는 켜 둔 채로 해도 됩니다. `myapp`이 들어 있는 폴더에서 시작하며, 백업은 그 옆에 놓입니다. 스냅샷을 먼저 뜨고 업로드 파일을 복사합니다:",
+                })}
+              </Docs.CodeText>
             </div>
           </Docs.Description>
           <Code.Snippet
@@ -309,7 +325,9 @@ cp -R local "../backup/$id/local"`}
             title="Terminal"
             language="bash"
             showLineNumbers={false}
-            code={`docker exec -e AKAN_BACKUP_RECIPIENT=age1… myapp bun main.js ops snapshot --id "$id"
+            code={`id=$(date +%Y-%m-%d)
+
+docker exec -e AKAN_BACKUP_RECIPIENT=age1… myapp bun main.js ops snapshot --id "$id"
 mkdir -p backup
 docker cp "myapp:/workspace/sqlite/snapshots/$id" backup/
 docker cp myapp:/workspace/local "backup/$id/local"`}
@@ -322,10 +340,12 @@ docker cp myapp:/workspace/local "backup/$id/local"`}
           <Docs.Title>{l.trans({ en: "Restore It", ko: "복원하기" })}</Docs.Title>
           <Docs.Description>
             <div>
-              {l.trans({
-                en: "On the same machine or a new one, in a folder that holds the build:",
-                ko: "같은 기기든 새 기기든, 빌드가 있는 폴더에서 실행합니다:",
-              })}
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Bring the key back beside `backup/`. On the same machine or a new one, `myapp` is the folder that holds the build:",
+                  ko: "키를 다시 `backup/` 옆에 둡니다. 같은 기기든 새 기기든, `myapp`은 빌드가 있는 폴더입니다:",
+                })}
+              </Docs.CodeText>
             </div>
           </Docs.Description>
           <Code.Snippet
@@ -335,15 +355,15 @@ docker cp myapp:/workspace/local "backup/$id/local"`}
             showLineNumbers={false}
             code={`cd myapp
 
-PORT=8282 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt
-cp -R ../backup/2026-12-25/local .`}
+PORT=8282 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt &&
+  cp -R ../backup/2026-12-25/local .`}
           />
           <Docs.Description>
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "With Docker, stop `myapp` and do the same in a passing container on the same two volumes. The mounted files have to be readable by uid 1000:",
-                  ko: "Docker에서는 `myapp`을 멈추고, 같은 볼륨 두 개를 붙인 일회용 컨테이너에서 똑같이 합니다. 마운트한 파일은 uid 1000이 읽을 수 있어야 합니다:",
+                  en: "With Docker, stop `myapp` and do the same in a passing container. `--volumes-from myapp` gives it the app's own volumes, whatever Compose or you named them. On a new machine there is no `myapp` yet, so start it once first:",
+                  ko: "Docker에서는 `myapp`을 멈추고 일회용 컨테이너에서 똑같이 합니다. `--volumes-from myapp`은 Compose나 여러분이 어떤 이름을 붙였든 앱이 쓰는 바로 그 볼륨을 붙입니다. 새 기기에는 아직 `myapp`이 없으니 먼저 한 번 시작하세요:",
                 })}
               </Docs.CodeText>
             </div>
@@ -355,8 +375,7 @@ cp -R ../backup/2026-12-25/local .`}
             showLineNumbers={false}
             code={`docker stop myapp
 
-docker run --rm \\
-  -v myapp-sqlite:/workspace/sqlite -v myapp-local:/workspace/local \\
+docker run --rm --volumes-from myapp \\
   -v "$PWD/backup:/backup:ro" -v "$PWD/backup-key.txt:/backup-key.txt:ro" \\
   registry.mydomain.com/myorg/myapp:latest \\
   sh -c 'bun main.js ops restore /backup/2026-12-25/manifest.json --identity /backup-key.txt &&
@@ -372,10 +391,12 @@ docker start myapp`}
           <Docs.Title>{l.trans({ en: "The Drill", ko: "복원 연습" })}</Docs.Title>
           <Docs.Description>
             <div>
-              {l.trans({
-                en: "A backup nobody has restored is a guess. Once after you set it up, and now and then after that, bring it to life beside the real server: a copy of the build in a folder of its own, on another port. The real one never notices.",
-                ko: "한 번도 복원해 보지 않은 백업은 추측일 뿐입니다. 처음 마련했을 때 한 번, 그 뒤로도 이따금 진짜 서버 옆에서 되살려 보세요. 빌드를 따로 폴더에 복사해 다른 포트로 띄우면 되고, 진짜 서버에는 영향이 없습니다.",
-              })}
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A backup nobody has restored is a guess. Once after you set it up, and now and then after that, bring it to life beside the real server, which never notices. In the folder that holds `myapp`, copy the build into a folder of its own and start it on another port:",
+                  ko: "한 번도 복원해 보지 않은 백업은 추측일 뿐입니다. 처음 마련했을 때 한 번, 그 뒤로도 이따금 진짜 서버 옆에서 되살려 보세요. 진짜 서버에는 영향이 없습니다. `myapp`이 들어 있는 폴더에서 빌드를 따로 복사해 다른 포트로 띄웁니다:",
+                })}
+              </Docs.CodeText>
             </div>
           </Docs.Description>
           <Code.Snippet
@@ -387,9 +408,31 @@ docker start myapp`}
 tar -C ../myapp --exclude ./sqlite --exclude ./local --exclude ./runtime -cf - . | tar -xf -
 
 export PORT=8383 AKAN_PREVIEW=1 AKAN_REPLICA=1,0,0 JWT_SECRET=drill
-bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt
-cp -R ../backup/2026-12-25/local .
-bun main.js`}
+bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt &&
+  cp -R ../backup/2026-12-25/local . &&
+  bun main.js`}
+          />
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "With Docker, a container without volumes does it, and its copy is gone once you press Ctrl+C. Either way the restore names no previous database here; one that does has reached the real one.",
+                  ko: "Docker에서는 볼륨이 없는 컨테이너로 하며, Ctrl+C를 누르면 사본도 함께 사라집니다. 어느 쪽이든 여기서는 이전 데이터베이스가 출력되지 않아야 합니다. 출력된다면 진짜 데이터베이스를 건드린 것입니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="Terminal"
+            language="bash"
+            showLineNumbers={false}
+            code={`docker run --rm -it -p 8383:8282 \\
+  -e AKAN_PREVIEW=1 -e AKAN_REPLICA=1,0,0 -e JWT_SECRET=drill \\
+  -v "$PWD/backup:/backup:ro" -v "$PWD/backup-key.txt:/backup-key.txt:ro" \\
+  registry.mydomain.com/myorg/myapp:latest \\
+  sh -c 'bun main.js ops restore /backup/2026-12-25/manifest.json --identity /backup-key.txt &&
+    cp -R /backup/2026-12-25/local /workspace/ && bun main.js'`}
           />
           <Docs.Description>
             {notes(drillNotes)}

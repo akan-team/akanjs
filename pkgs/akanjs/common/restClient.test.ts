@@ -153,26 +153,27 @@ describe("RestClient", () => {
     }
   });
 
-  test("fails at a refusal with a 502 of its own, and keeps what the outside answered beside it", async () => {
-    const client = new RestClient({ baseUrl: "https://user:pass@api.example.com/v1" });
+  test("hands the app what the outside service answered, and names the call where a log prints the stack", async () => {
+    const client = new RestClient({ baseUrl: "https://user:pass@api.example.com:8443/v1/key-1" });
     const refusal = async (status: number, body: string) => {
       const { result } = await withMockFetch(
         async () => new Response(body, { status }),
-        async () => await client.post("/charges?key=sk_live", {}).catch((error: unknown) => error),
+        async () => await client.post("/charges?key=key-2", {}).catch((error: unknown) => error),
       );
       expect(RestRequestError.is(result)).toBe(true);
       return result as RestRequestError;
     };
-    expect(await refusal(401, "no such key")).toMatchObject({
+    const missing = await refusal(404, '{"reason":"gone",\n"id":1}');
+    expect(missing).toMatchObject({
       code: "requestFailed",
-      statusCode: 502,
-      data: { status: 401, body: "no such key" },
-      message: "POST api.example.com/v1/charges answered 401: no such key",
+      statusCode: 404,
+      data: { method: "POST", host: "api.example.com:8443", status: 404, body: '{"reason":"gone",\n"id":1}' },
     });
-    expect((await refusal(500, "")).message).toBe("POST api.example.com/v1/charges answered 500");
-    expect((await refusal(404, "x".repeat(5_000))).message).toHaveLength(
-      "POST api.example.com/v1/charges answered 404: ".length + 200,
-    );
+    expect(JSON.parse(missing.message)).toEqual({ reason: "gone", id: 1 });
+    expect(missing.stack?.split("\n")[0]).toBe("Error: POST api.example.com:8443 answered 404");
+    expect(missing.stack).not.toMatch(/gone|user|pass|key-[12]|charges/);
+    expect(await refusal(500, "")).toMatchObject({ statusCode: 500, message: "", data: { status: 500, body: "" } });
+    expect((await refusal(503, "x".repeat(5_000))).message).toHaveLength(5_000);
   });
 
   test("reads every JSON type as JSON, and an empty body as nothing", async () => {

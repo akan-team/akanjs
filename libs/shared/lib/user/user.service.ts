@@ -239,10 +239,10 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   }
   //? A day past the last token: a server of the version before, still up during a deploy, hands out tokens it notes nowhere.
   async purgeEndedSignups() {
-    const purgedNum = await this.userModel.purgeSignupsEndedBefore(dayjs().subtract(1, "day"));
+    const purgedNum = await this.userModel.purgeEmptySignupsEndedBefore(dayjs().subtract(1, "day"));
     if (!purgedNum) return;
     await this.summaryService.decValue("prepareUser", purgedNum);
-    this.logger.info(`Purged ${purgedNum} sign-ups nobody finished`);
+    this.logger.info(`Purged ${purgedNum} sign-ups opened and left empty`);
   }
   async getAccountId<Throw extends boolean = true>(
     userId: string,

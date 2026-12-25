@@ -448,7 +448,7 @@ API는 설정을 그대로 받으므로, 새 기능은 설정 필드로 들어�
 
 | 필드 | 작업 | 내용 |
 |---|---|---|
-| `app.locales` | – | 앱의 언어, 기본 언어가 먼저. iOS·macOS의 `CFBundleDevelopmentRegion`·`CFBundleLocalizations`(위젯 확장도)가 되어 앱 안의 시스템 컨트롤(알림창 버튼, Mac의 파일 창)이 그 언어로 나온다. 기본 `["en"]`. akan은 `i18n.locales`를 넘긴다 |
+| `app.locales` | – | 앱의 언어, 기본 언어가 먼저. iOS·macOS의 `CFBundleDevelopmentRegion`·`CFBundleLocalizations`(위젯 확장도)가 되어 앱 안의 시스템 컨트롤(알림창 버튼, Mac의 파일 창)이 그 언어로 나온다. 기본 `["en"]`. akan은 `i18n.locales`를 넘긴다. 앱이 자기 `infoPlist`에 이 키를 적으면 합치지 않고 그 값만 쓴다 |
 | `native.macos.entitlements` | CLI-9 | 팀 서명한 macOS 실행 파일의 entitlements. hardened runtime의 것과 사용 설명이 요구하는 것 위에 합친다(§3 "macOS 배포 서명") |
 | `native.ios.infoPlist`, `native.ios.entitlements` | O5-1 | 앱 수준 병합. 배열은 합치고 dict는 깊게 병합하며, 플러그인이 넣은 스칼라와 다르면 빌드 오류. 셸이 가진 키(번들 id, 실행 파일, 버전, 최소 OS)는 바꿀 수 없다 |
 | `native.android.manifest`, `native.android.application`, `native.android.activity` | O5-1 | XML 조각 목록. 차례로 `<manifest>`, `<application>`, 앱 activity 안에 들어간다. `${applicationId}`는 바뀐다 |

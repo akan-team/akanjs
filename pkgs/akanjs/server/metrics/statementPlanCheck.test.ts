@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { readdirSync, readlinkSync } from "node:fs";
+import path from "node:path";
 import { Logger, type LogRecord } from "akanjs/common";
 import { createDocumentQueryHelper, DocumentSchema } from "akanjs/document";
 import { StatementFingerprint, StatementProbe } from "akanjs/service";
@@ -12,6 +14,23 @@ import { openStatementModel, type StatementModel } from "./statementModel.fixtur
 import { StatementPlanCheck } from "./statementPlanCheck";
 
 const q = createDocumentQueryHelper();
+
+const linkOf = (fd: string) => {
+  try {
+    return readlinkSync(`/proc/self/fd/${fd}`);
+  } catch {
+    return "";
+  }
+};
+const openFilesIn = (folder: string) => {
+  const files =
+    process.platform === "linux"
+      ? readdirSync("/proc/self/fd").map(linkOf)
+      : Bun.spawnSync(["lsof", "-Fn", "-p", `${process.pid}`])
+          .stdout.toString()
+          .split("\n");
+  return files.filter((file) => file.includes(folder)).toSorted();
+};
 
 describe("dev query-plan check", () => {
   let large: StatementModel;
@@ -240,6 +259,34 @@ describe("dev query-plan check", () => {
         await driver.close();
       }
     });
+
+  test.skipIf(process.platform === "win32")("a check that outlasts its database leaves the file closed", async () => {
+    const { driver, Memo } = await openStatementModel("sqlite", 30);
+    const consider = spyOn(StatementPlanCheck.prototype, "consider").mockImplementation(() => undefined);
+    statementMetrics.planCheck = new StatementPlanCheck();
+    await Memo.count({ ownerId: "u1" } as never);
+    const statement = consider.mock.calls[0]?.[1];
+    consider.mockRestore();
+    const main = await driver.database
+      .getConnection()
+      .prepare(`SELECT "file" FROM pragma_database_list WHERE "name" = 'main'`)
+      .get<{ file: string }>();
+    const reopened = await driver.restart();
+    try {
+      const folder = path.basename(path.dirname(main?.file ?? ""));
+      const open = openFilesIn(folder);
+      expect(open.length).toBeGreaterThan(0);
+      const asked = await Promise.allSettled([
+        statement?.planner?.explain(statement.sql, []),
+        statement?.planner?.rowsUpTo("statMemo", 1),
+        statement?.planner?.partialIndexes?.("statMemo"),
+      ]);
+      expect(openFilesIn(folder)).toEqual(open);
+      expect(asked.map(({ status }) => status)).toEqual(["rejected", "rejected", "rejected"]);
+    } finally {
+      await reopened.close();
+    }
+  });
 
   test("holds a test run's findings until flush, once per statement", async () => {
     const small = await openStatementModel("sqlite", 30, sorted());

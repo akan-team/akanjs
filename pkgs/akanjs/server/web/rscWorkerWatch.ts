@@ -37,6 +37,10 @@ export class RscWorkerWatch {
     //? Under `akan start` a debugger may hold the worker at a breakpoint.
     if (isDevBuild() || isEnvOff("AKAN_RSC_WORKER_HUNG_SECONDS")) return;
     requests.onSent = (requestId, name) => this.#sent.set(requestId, name);
+    //? Ahead of the request: messages are read in order, so what follows a ping without an answer was never begun.
+    requests.onSending = (proc) => {
+      if (this.#ping?.proc !== proc) this.#ask(proc);
+    };
     const everyMs = Math.min((this.#hungSeconds * 1_000) / RscWorkerWatch.#checks, RscWorkerWatch.#maxTimerMs);
     this.#timer = setInterval(() => this.#check(), everyMs);
     this.#timer.unref?.();
@@ -63,7 +67,8 @@ export class RscWorkerWatch {
       return;
     }
     this.#ping.waited += 1;
-    if (this.#ping.waited >= RscWorkerWatch.#checks) this.#replace(this.#ping);
+    //? More than, not as many as: a ping sent ahead of a request goes out between two turns.
+    if (this.#ping.waited > RscWorkerWatch.#checks) this.#replace(this.#ping);
   }
 
   #ask(proc: RscProcess): void {
@@ -79,7 +84,6 @@ export class RscWorkerWatch {
 
   #replace({ proc, given }: RscUnansweredPing): void {
     this.#ping = null;
-    this.#sent.clear();
     const named = [...given.values()].slice(0, RscWorkerWatch.#namedAtMost).join(", ");
     const others =
       given.size > RscWorkerWatch.#namedAtMost ? ` and ${given.size - RscWorkerWatch.#namedAtMost} more` : "";
@@ -87,14 +91,19 @@ export class RscWorkerWatch {
       `[rsc] worker pid=${proc.pid} has answered nothing for ${this.#hungSeconds}s, so it is replaced; it was rendering ${named || "nothing"}${others}`,
     );
     this.#worker.status = "restarting";
-    //? Not `rscWorkerStopped`, after which a page is drawn again: the next worker would hang on the same one.
+    //? Not `rscWorkerStopped`, after which a page is drawn again: the next worker would hang on the same one, also for
+    //? those who asked for that path later. Another id is another path: failing a whole route would cost its healthy pages.
+    const suspects = new Set(given.values());
+    const isSuspect = (requestId: string) =>
+      this.#requests.holderOf(requestId) === proc && suspects.has(this.#sent.get(requestId) ?? "");
     this.#requests.failRequests(
       new AkanError(
         "rscWorkerFailed",
         `rsc worker answered nothing for ${this.#hungSeconds}s while it had this request`,
       ),
-      (requestId) => given.has(requestId),
+      isSuspect,
     );
+    this.#sent.clear();
     ChildProcess.forceKill(proc);
   }
 }

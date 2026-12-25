@@ -22,10 +22,13 @@ type Dict = { [key: string]: PlistValue | undefined };
 const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date);
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** What the app says of its languages (app.locales): UIKit, AppKit and WebKit draw their own texts in one of these. */
-export const languagePlist = (locales: string[]): Record<string, PlistValue> => ({
-  CFBundleDevelopmentRegion: locales[0] ?? "en",
-  CFBundleLocalizations: [...locales],
+/** The languages UIKit, AppKit and WebKit draw their own texts in. `own` replaces them: mergePlist joins two lists. */
+export const languagePlist = (
+  locales: string[],
+  own: Record<string, PlistValue | undefined> = {},
+): Record<string, PlistValue> => ({
+  CFBundleDevelopmentRegion: own.CFBundleDevelopmentRegion ?? locales[0] ?? "en",
+  CFBundleLocalizations: own.CFBundleLocalizations ?? [...locales],
 });
 
 /**

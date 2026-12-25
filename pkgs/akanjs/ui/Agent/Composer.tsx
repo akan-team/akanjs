@@ -33,6 +33,8 @@ export interface ComposerProps {
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   onFiles: (files: File[]) => void;
   onRemoveFile: (idx: number) => void;
+  /** Gives up a file still being read, by its place among the `pending` ones. */
+  onRemovePending?: (idx: number) => void;
   /** Keyed on `refName/refId#path`, not on a row index. */
   onRemoveReference?: (key: string) => void;
   onSend: () => void;
@@ -67,6 +69,7 @@ export const DefaultComposer = ({
   onKeyDown,
   onFiles,
   onRemoveFile,
+  onRemovePending,
   onRemoveReference,
   onSend,
   onStop,
@@ -119,6 +122,7 @@ export const DefaultComposer = ({
         <Chips
           attachments={attached}
           onRemove={onRemoveFile}
+          onRemovePending={onRemovePending}
           pending={pending}
           pendingLabel={l("base.agentAttachReading")}
           removeLabel={l("base.agentAttachRemove")}

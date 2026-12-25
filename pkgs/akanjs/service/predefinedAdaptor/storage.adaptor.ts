@@ -118,6 +118,14 @@ export class BlobStorage
       throw error;
     }
   }
+  /** `writeWhole` with the bytes of a file on this machine's disk. */
+  static async copyWhole(root: string, filePath: string, sourcePath: string) {
+    await BlobStorage.writeWhole(root, filePath, async (partPath) => {
+      await mkdir(dirname(partPath), { recursive: true });
+      //? Not Bun.write: on Windows a copy that failed there is not always reported.
+      await copyFile(sourcePath, partPath);
+    });
+  }
   static async #discard(partPath: string) {
     await rm(partPath, { force: true }).catch(() => undefined);
   }
@@ -129,10 +137,7 @@ export class BlobStorage
       //? A folder of the root may be a mount of its own, which no rename reaches: the file is copied over there first.
       const isBeside = dirname(dirname(partPath)) === dirname(filePath);
       if (isBeside || (error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
-      await BlobStorage.writeWhole(dirname(filePath), filePath, async (copyPath) => {
-        await mkdir(dirname(copyPath), { recursive: true });
-        await copyFile(partPath, copyPath);
-      });
+      await BlobStorage.copyWhole(dirname(filePath), filePath, partPath);
       await BlobStorage.#discard(partPath);
     }
   }
@@ -193,8 +198,10 @@ export class BlobStorage
   async uploadDataFromLocal({ path, localPath, meta, access = "public" }: UploadRequest) {
     BlobStorage.assertShared("BlobStorage");
     const filePath = this.#filePathOf(path, access);
-    await Bun.write(filePath, Bun.file(localPath));
-    if (meta) await Bun.write(`${filePath}.meta`, JSON.stringify(meta));
+    const base = this.#baseOf(path, access);
+    await BlobStorage.copyWhole(base, filePath, localPath);
+    if (meta)
+      await BlobStorage.writeWhole(base, `${filePath}.meta`, (partPath) => Bun.write(partPath, JSON.stringify(meta)));
     return this.#localPathToUrl(path);
   }
   async uploadDataFromStream({
@@ -226,7 +233,8 @@ export class BlobStorage
   }
   async copyData({ copyPath, pastePath, host }: CopyRequest) {
     BlobStorage.assertShared("BlobStorage");
-    await Bun.write(this.#filePathOf(pastePath, "public"), Bun.file(this.#filePathOf(copyPath, "public")));
+    const sourcePath = this.#filePathOf(copyPath, "public");
+    await BlobStorage.copyWhole(this.#baseOf(pastePath, "public"), this.#filePathOf(pastePath, "public"), sourcePath);
     return pastePath;
   }
   async deleteDataByPath(path: string) {
