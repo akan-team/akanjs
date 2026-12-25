@@ -2450,6 +2450,8 @@ const describeDriver = (kind: SqlDriverKind) => {
       if (!onPostgres)
         expect(await queryPlanOf(driver, sent[1])).toStartWith("SEARCH dialectConf USING INDEX sqlite_auto");
       await store.importRows(oldRows(10_500));
+      //? The search trigger's DELETE keeps the scan planned while its table was empty until the next analyze: 1 ms a row.
+      if (onPostgres) await driver.database.getConnection().execute(`ANALYZE "search_doc"`);
       expect(await store.purgeManyByQuery({ status: "old" })).toBe(10_500);
       expect(await store.count({})).toBe(0);
     });
