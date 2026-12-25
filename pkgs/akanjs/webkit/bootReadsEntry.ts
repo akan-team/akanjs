@@ -1,5 +1,6 @@
 import { preferences } from "@akanjs/native/plugins/preferences";
 import { secureStorage } from "@akanjs/native/plugins/secure-storage";
+import { nativeBoot } from "../base/nativeBoot";
 import { ServerOrigin } from "../base/serverOrigin";
 import { nativePlatform } from "../client/nativeShell";
 import { installMarkerKey, storedAuthTokenKeyOf } from "../client/storageKeys";
@@ -12,8 +13,7 @@ import { BootReads } from "../fetch/client/bootReads";
 const appName = process.env.AKAN_PUBLIC_APP_NAME ?? "";
 
 const homeServer = (): string | null => {
-  const launched = (globalThis as { __AKAN_NATIVE__?: { env?: Record<string, string | undefined> } }).__AKAN_NATIVE__
-    ?.env?.PUBLIC_AKAN_SERVER_URL;
+  const launched = nativeBoot()?.env?.PUBLIC_AKAN_SERVER_URL;
   //? Left as written where the build defines no such key, and this script runs before anything gives the page a `process`.
   const built = typeof process === "undefined" ? undefined : process.env.AKAN_PUBLIC_SERVER_URL;
   const server = launched ?? built;

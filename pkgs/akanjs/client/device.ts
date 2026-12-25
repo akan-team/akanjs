@@ -1,6 +1,7 @@
 "use client";
 import { LangChoice, parseAkanI18nEnv } from "akanjs/common";
 import type { RefObject } from "react";
+import { nativeBoot } from "../base/nativeBoot";
 import { ClientRuntimeError } from "./clientRuntimeError";
 import { csrLocation } from "./csrLocation";
 import { readCssSafeAreaInsets } from "./frameConfig";
@@ -16,17 +17,14 @@ type DebugPayload = Record<string, unknown>;
 const globalWithProcess = globalThis as typeof globalThis & { process?: ProcessEnvLike };
 
 /** Whether the shell left the keyboard to the page; an older shell still pans to the field, so the page must not. */
-export const isPageKeyboardAvoidance = () =>
-  (globalThis as { __AKAN_NATIVE__?: { keyboardAvoidance?: string } }).__AKAN_NATIVE__?.keyboardAvoidance === "page";
+export const isPageKeyboardAvoidance = () => nativeBoot()?.keyboardAvoidance === "page";
 
 //? UIKit moves the keyboard on its private curve 7; this is the cubic-bezier it is usually fitted with.
 export const IOS_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.38, 0.7, 0.125, 1)";
 //? Android's InsetsController moves the IME on PathInterpolator(0.2, 0, 0, 1) once the app watches the animation.
 export const ANDROID_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 export const nativeKeyboardEasing = () =>
-  (globalThis as { __AKAN_NATIVE__?: { platform?: string } }).__AKAN_NATIVE__?.platform === "android"
-    ? ANDROID_KEYBOARD_ANIMATION_EASING
-    : IOS_KEYBOARD_ANIMATION_EASING;
+  nativeBoot()?.platform === "android" ? ANDROID_KEYBOARD_ANIMATION_EASING : IOS_KEYBOARD_ANIMATION_EASING;
 
 const KEYBOARD_SETTLE_MS = 300;
 

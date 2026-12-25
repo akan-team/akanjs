@@ -1,3 +1,4 @@
+import { nativeBoot } from "../base/nativeBoot";
 import type { LogAttrs, LoggerSinkEntry, LogLevel, LogRecord } from "./Logger";
 
 const consoleMethodMap = {
@@ -49,7 +50,7 @@ export class LogConsole {
     console[consoleMethodMap[level]](text);
   }
   static #inNativeShell() {
-    const platform = (globalThis as { __AKAN_NATIVE__?: { platform?: string } }).__AKAN_NATIVE__?.platform;
+    const platform = nativeBoot()?.platform;
     return platform !== undefined && platform !== "web";
   }
 }
