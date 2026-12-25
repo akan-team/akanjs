@@ -39,7 +39,7 @@ interface ServedTrace {
 }
 
 // Pinned to `process` like the trace ALS: the worker's app bundle and the framework runtime are separate realms.
-const slot = process as unknown as { __akanSpanExport?: SpanExportSink | null };
+const slot = process as { __akanSpanExport?: SpanExportSink | null };
 
 const httpMethods = new Set(["GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH"]);
 

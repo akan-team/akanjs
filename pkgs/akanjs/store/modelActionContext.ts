@@ -39,7 +39,7 @@ export const modelActionContextOf = (
     return Object.fromEntries(slices.map(({ keys }) => [keys.state.modelStaleAt, staleAt]));
   };
   const updatedAtOf = (model: BaseObject): string | null => {
-    const updatedAt = (model as unknown as { updatedAt?: { toISOString?: () => string } }).updatedAt;
+    const updatedAt = (model as { updatedAt?: { toISOString?: () => string } }).updatedAt;
     return typeof updatedAt?.toISOString === "function" ? updatedAt.toISOString() : null;
   };
   const servedFetch = <T>(key: string) => {

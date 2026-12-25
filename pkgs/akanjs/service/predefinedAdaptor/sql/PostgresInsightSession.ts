@@ -25,7 +25,7 @@ interface InsightRole {
  */
 export class PostgresInsightSession implements InsightSession {
   // postgres.js runs a parameterless `unsafe()` over the simple protocol, every statement in it; types omit `simple`.
-  static readonly #extendedProtocol = { simple: false } as unknown as UnsafeQueryOptions;
+  static readonly #extendedProtocol = { simple: false } as UnsafeQueryOptions;
   readonly #sql: Sql;
   readonly #schema: string;
 
@@ -55,7 +55,7 @@ export class PostgresInsightSession implements InsightSession {
         ARRAY(SELECT c.oid::regclass::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
           WHERE a.attname = '_doc' AND a.attnum > 0 AND NOT a.attisdropped AND has_column_privilege(c.oid, a.attnum, 'SELECT') ORDER BY 1) AS "reads"
       FROM pg_roles r WHERE r.rolname = current_user`,
-    )) as unknown as InsightRole[];
+    )) as InsightRole[];
     const refusal = !role
       ? "cannot see its own role"
       : role.superuser
@@ -84,7 +84,7 @@ export class PostgresInsightSession implements InsightSession {
         AND EXISTS (SELECT 1 FROM pg_attribute d WHERE d.attrelid = c.oid AND d.attname = '_doc' AND NOT d.attisdropped)
       GROUP BY c.relname`,
       [this.#schema],
-    )) as unknown as { table: string; columns: string[] }[];
+    )) as { table: string; columns: string[] }[];
     if (!tables.length) return;
     await this.#sql.unsafe(
       tables

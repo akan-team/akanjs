@@ -9,7 +9,7 @@ export class McpAppApprovals {
 
   //? Interned: the CSR bundle and the `akanjs/ui` card it renders may each inline a copy of this module.
   static get shared(): McpAppApprovals {
-    const holder = globalThis as unknown as Record<symbol, McpAppApprovals | undefined>;
+    const holder = globalThis as Record<symbol, McpAppApprovals | undefined>;
     const shared = holder[McpAppApprovals.#key] ?? new McpAppApprovals();
     holder[McpAppApprovals.#key] = shared;
     return shared;

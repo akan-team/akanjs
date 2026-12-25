@@ -20,7 +20,7 @@ export interface AkanI18nConfigInput {
 
 export const DEFAULT_AKAN_I18N: AkanI18nConfig = Object.freeze({
   defaultLocale: "en",
-  locales: Object.freeze(["en", "ko"]) as unknown as string[],
+  locales: Object.freeze(["en", "ko"]) as string[],
   localePrefix: "always",
 });
 
@@ -76,7 +76,7 @@ export function parseAkanI18nEnv(
     locales: locales?.split(","),
     localePrefix: (localePrefix || undefined) as AkanLocalePrefix | undefined,
   });
-  const config = Object.freeze({ ...resolved, locales: Object.freeze(resolved.locales) as unknown as string[] });
+  const config = Object.freeze({ ...resolved, locales: Object.freeze(resolved.locales) as string[] });
   lastParsed = { defaultLocale, locales, localePrefix, config };
   return config;
 }

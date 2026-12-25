@@ -16,7 +16,7 @@ interface LoopState {
 }
 
 // Pinned to `process`, as the statement probe is: the app bundle and the framework runtime may each load this file.
-const pinned = process as unknown as { __akanLoopTurn?: LoopState };
+const pinned = process as { __akanLoopTurn?: LoopState };
 pinned.__akanLoopTurn ??= {
   since: Number.NEGATIVE_INFINITY,
   isMarked: false,

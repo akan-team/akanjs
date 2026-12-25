@@ -183,4 +183,4 @@ export const liveActivity = {
   start: checked(native.start as Call, (o) => dataProblem(o?.data)),
   update: checked(native.update as Call, (o) => dataProblem(o?.data)),
   end: checked(native.end as Call, (o) => (o?.data === undefined ? null : dataProblem(o.data))),
-} as unknown as Plugin<LiveActivityApi, LiveActivityEvents>;
+} as Plugin<LiveActivityApi, LiveActivityEvents>;

@@ -314,7 +314,7 @@ export const from = <
     },
     ...libFilterRefs.map((libFilterRef) => getFilterMeta(libFilterRef)),
   );
-  return Base as unknown as FilterCls<_MergedFilter, _Query, _Sort>;
+  return Base as FilterCls<_MergedFilter, _Query, _Sort>;
 };
 
 interface ArgProps<Value = unknown> {

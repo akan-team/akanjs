@@ -112,7 +112,7 @@ export class FormFields {
     const modelRef = field.modelRef;
     if (modelRef === Map) return FormFields.#checkedMap(action, path, field, value);
     if (field.enum || PrimitiveRegistry.has(modelRef))
-      return StToolBuilder.checkedValue(action, path, (field.enum ?? modelRef) as unknown as ParamFieldType, value);
+      return StToolBuilder.checkedValue(action, path, (field.enum ?? modelRef) as ParamFieldType, value);
     return FormFields.#checkedObject(action, path, modelRef, value, depth);
   }
 
@@ -179,7 +179,7 @@ export class FormFields {
   }
 
   static #scalarModel(field: ConstantField) {
-    const modelRef = field.modelRef as unknown as Cls;
+    const modelRef = field.modelRef as Cls;
     if (field.enum || PrimitiveRegistry.has(modelRef)) return null;
     return ConstantRegistry.isScalar(modelRef) ? modelRef : null;
   }

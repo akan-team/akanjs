@@ -20,7 +20,7 @@ export type LogContextReader = () => LogContextSnapshot | undefined;
 
 // Pinned to `process`: the worker evaluates the app bundle and the framework runtime as separate module realms.
 const slot: { __akanLogContextReader?: LogContextReader | null } =
-  typeof process === "undefined" ? {} : (process as unknown as { __akanLogContextReader?: LogContextReader | null });
+  typeof process === "undefined" ? {} : (process as { __akanLogContextReader?: LogContextReader | null });
 
 export const registerLogContextReader = (reader: LogContextReader | null) => {
   slot.__akanLogContextReader = reader;

@@ -13,7 +13,7 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">)
   const storeGet = st.get as unknown as <T>() => { [key: string]: T };
   const model = lowerlize(source.refName);
   const { names, namesOfSlice } = sliceNamesOf(model, source.sliceName);
-  const init = names.modelInitAt in source ? (source as unknown as DynamicRecord) : null;
+  const init = names.modelInitAt in source ? (source as DynamicRecord) : null;
   const loadedQueryArgs = useRef<object[] | null>(null);
   const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
   const modelInsight = storeUse[namesOfSlice.modelInsight]() as BaseInsight;

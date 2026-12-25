@@ -81,11 +81,11 @@ export class PreviewView {
   }
 
   static isAvailable(engine: PreviewEngine = PreviewChrome.backend) {
-    return typeof (Bun as unknown as { WebView?: unknown }).WebView === "function" && PreviewChrome.isAvailable(engine);
+    return typeof (Bun as { WebView?: unknown }).WebView === "function" && PreviewChrome.isAvailable(engine);
   }
 
   static unavailableReason(engine: PreviewEngine = PreviewChrome.backend) {
-    if (typeof (Bun as unknown as { WebView?: unknown }).WebView !== "function")
+    if (typeof (Bun as { WebView?: unknown }).WebView !== "function")
       return "This Bun build has no WebView, so the page preview is off.";
     return PreviewChrome.unavailableReason(engine);
   }
@@ -270,7 +270,7 @@ export class PreviewView {
     engine: PreviewEngine;
     onConsole: (line: string) => void;
   }) {
-    const Ctor = (Bun as unknown as { WebView: new (options: unknown) => WebViewLike }).WebView;
+    const Ctor = (Bun as { WebView: new (options: unknown) => WebViewLike }).WebView;
     return new Ctor({
       width,
       height,

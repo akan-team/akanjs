@@ -135,12 +135,12 @@ export const createOverridable = <K extends keyof AkanUiOverrides>(
   Default: AkanUiOverrides[K],
 ): AkanUiOverrides[K] => {
   // Narrowed before `??`: the deferred union `AkanUiOverrides[K]` would otherwise trip TS2590.
-  const Fallback = Default as unknown as ComponentType<Record<string, unknown>>;
+  const Fallback = Default as ComponentType<Record<string, unknown>>;
   const Overridable = (props: Record<string, unknown>): ReactNode => {
-    const Override = useUiOverride(name) as unknown as ComponentType<Record<string, unknown>> | undefined;
+    const Override = useUiOverride(name) as ComponentType<Record<string, unknown>> | undefined;
     return createElement(Override ?? Fallback, props);
   };
-  return Overridable as unknown as AkanUiOverrides[K];
+  return Overridable as AkanUiOverrides[K];
 };
 
 export interface UiOverrideProviderProps {

@@ -77,7 +77,7 @@ export const enumOf = <RefName extends string, const T = string | number>(
     readonly refName = refName;
     declare readonly value: T;
   }
-  return Enum as unknown as EnumInstance<RefName, T>;
+  return Enum as EnumInstance<RefName, T>;
 };
 
 export class DataList<Light extends { id: string }> {

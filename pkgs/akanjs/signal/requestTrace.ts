@@ -11,7 +11,7 @@ export interface TraceParentRef {
 }
 
 // Pinned to `process` like the trace ALS: the app bundle and the framework runtime may each load this module.
-const processStore = process as unknown as { __akanRequestTraceAls?: AsyncLocalStorage<RequestTrace> };
+const processStore = process as { __akanRequestTraceAls?: AsyncLocalStorage<RequestTrace> };
 processStore.__akanRequestTraceAls ??= new AsyncLocalStorage<RequestTrace>();
 const als = processStore.__akanRequestTraceAls;
 

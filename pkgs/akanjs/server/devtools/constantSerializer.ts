@@ -132,7 +132,7 @@ export class ConstantSerializer {
   }
 
   static #resolveModelRef(modelRef: Cls): FieldType {
-    if (isEnum(modelRef)) return ConstantSerializer.#enumType(modelRef as unknown as EnumInstance);
+    if (isEnum(modelRef)) return ConstantSerializer.#enumType(modelRef as EnumInstance);
     if (PrimitiveRegistry.has(modelRef))
       return { kind: "primitive", refName: PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar) };
     const refName = ConstantRegistry.getRefName(modelRef, { allowEmpty: true });

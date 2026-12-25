@@ -27,7 +27,7 @@ export function vetoable<E extends object>(
     void send();
     let prevented = false;
     const event = {
-      ...(data as unknown as E),
+      ...(data as E),
       preventDefault: () => {
         prevented = true;
       },

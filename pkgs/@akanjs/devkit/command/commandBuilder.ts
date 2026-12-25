@@ -186,7 +186,7 @@ export function command<RefName extends string, Deps extends readonly Dependency
   depsOrBuilder: Deps | CommandBuilder<[]>,
   builder?: CommandBuilder<Deps>,
 ) {
-  const deps = (Array.isArray(depsOrBuilder) ? depsOrBuilder : []) as unknown as Deps;
+  const deps = (Array.isArray(depsOrBuilder) ? depsOrBuilder : []) as Deps;
   const commandBuilder = (Array.isArray(depsOrBuilder) ? builder : depsOrBuilder) as CommandBuilder<Deps>;
   assertUniqueDependencies(deps);
   const commandMeta = buildCommandMeta(commandBuilder(createContext<Deps>()));

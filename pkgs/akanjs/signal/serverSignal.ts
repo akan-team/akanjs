@@ -60,17 +60,17 @@ export const serverSignal = <EnpCls, IntCls>(
   endpointRef: EnpCls,
   internalRef: IntCls,
 ): ServerSignalCls<EnpCls, IntCls> => {
-  const refName = (endpointRef as unknown as EndpointCls).refName.slice(0, -8);
+  const refName = (endpointRef as EndpointCls).refName.slice(0, -8);
   return class ServerSignal extends adapt(`${refName}Signal`, ({ plug }) => ({
     queue: plug(QueueAdaptorRole),
   })) {
     static readonly [ENDPOINT_META] = Object.fromEntries(
-      Object.entries((endpointRef as unknown as EndpointCls)[ENDPOINT_META]).filter(
+      Object.entries((endpointRef as EndpointCls)[ENDPOINT_META]).filter(
         ([, endpointInfo]) => endpointInfo.type === "pubsub",
       ),
     );
     static readonly [INTERNAL_META] = Object.fromEntries(
-      Object.entries((internalRef as unknown as InternalCls)[INTERNAL_META]).filter(
+      Object.entries((internalRef as InternalCls)[INTERNAL_META]).filter(
         ([, internalInfo]) => internalInfo.type === "process",
       ),
     );

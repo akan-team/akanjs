@@ -197,7 +197,7 @@ export const into = <
     for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(mdl)))
       if (!["length", "name", "prototype"].includes(name))
         Object.defineProperty(DefaultModel, name, { ...descriptor, configurable: true });
-  return DefaultModel as unknown as ModelCls<
+  return DefaultModel as ModelCls<
     IntoModelActions<T, _CapitalizedRefName, Doc, Raw, Insight, _Query, _Sort, _QueryOfDoc>,
     ReturnType<_LoaderBuilder>
   >;

@@ -49,7 +49,7 @@ export class PageDefinition<
     option: RouteArgOption = {},
   ) {
     this.declare({ kind: "param", name, type, list: false, desc: option.desc });
-    return this as unknown as PageDefinition<Args & { [Key in Name]: RouteArgValue<Type> }, Apps>;
+    return this as PageDefinition<Args & { [Key in Name]: RouteArgValue<Type> }, Apps>;
   }
 
   search<Name extends string, Type extends RouteSearchType>(
@@ -59,7 +59,7 @@ export class PageDefinition<
   ) {
     const list = Array.isArray(type);
     this.declare({ kind: "search", name, type: list ? type[0] : type, list, desc: option.desc });
-    return this as unknown as PageDefinition<Args & { [Key in Name]?: RouteArgValue<Type> }, Apps>;
+    return this as PageDefinition<Args & { [Key in Name]?: RouteArgValue<Type> }, Apps>;
   }
 
   /**
@@ -68,7 +68,7 @@ export class PageDefinition<
    */
   breakpoint<Name extends TailwindBreakpoint>(name: Name & FreeName<Name, Apps>) {
     this.declare({ kind: "breakpoint", name, type: Boolean, list: false });
-    return this as unknown as PageDefinition<Args & { [Key in Name]: boolean }, Apps>;
+    return this as PageDefinition<Args & { [Key in Name]: boolean }, Apps>;
   }
 
   /** Publishes this screen as an MCP prompt: the description is the whole instruction a model receives. English. */
@@ -112,7 +112,7 @@ export class PageDefinition<
         `[route-convention] page() names "${name}" as both an app and its prompt; MCP lists both`,
       );
     this.#apps.push({ name, description, load, static: option.static === true });
-    return this as unknown as PageDefinition<Args, Apps & { [Key in Name]: ReactNode }>;
+    return this as PageDefinition<Args, Apps & { [Key in Name]: ReactNode }>;
   }
 
   override render(render: (args: RouteBaseArgs & Args & Apps) => PromiseOrObject<ReactNode>) {

@@ -32,7 +32,7 @@ export class LazyCode<Module> {
     const loaded = this.#loaded;
     if (!loaded) return this.#load();
     // eslint-disable-next-line unicorn/no-thenable -- the thenable is the point, see above
-    return { then: (resolve: (module: Module) => void) => resolve(loaded.module) } as unknown as Promise<Module>;
+    return { then: (resolve: (module: Module) => void) => resolve(loaded.module) } as Promise<Module>;
   }
 
   #load(): Promise<Module> {

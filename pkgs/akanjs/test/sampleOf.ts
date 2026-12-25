@@ -69,7 +69,7 @@ const getPrimitiveSample = (ref: Cls, field: ConstantField) => {
   if (typeof field.max === "number") return field.max;
   if (ref === String && !field.arrDepth) return sample.string({ length: textLengthOf(field, 100) });
   const sampler = scalarSampleMap.get(ref);
-  return (sampler ? sampler() : primitiveSampleOf(ref as unknown as typeof PrimitiveScalar)) as string | null;
+  return (sampler ? sampler() : primitiveSampleOf(ref as typeof PrimitiveScalar)) as string | null;
 };
 
 // An unlisted primitive samples its own example, parsed as an argument would be, so a required field still purifies.

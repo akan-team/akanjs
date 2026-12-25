@@ -5,7 +5,7 @@ import { ServerOrigin } from "./serverOrigin";
 
 type ProcessEnvLike = { env?: Record<string, string | undefined> };
 
-const globalWithProcess = globalThis as unknown as { process?: ProcessEnvLike };
+const globalWithProcess = globalThis as { process?: ProcessEnvLike };
 
 globalWithProcess.process ??= {};
 globalWithProcess.process.env ??= {};

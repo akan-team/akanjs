@@ -404,7 +404,7 @@ export class SsrFromRscRenderer {
   }
 
   static #installWebpackShims(): void {
-    const g = globalThis as unknown as {
+    const g = globalThis as {
       __rsc_ssr_shims_installed__?: boolean;
       __webpack_chunk_load__?: (id: string) => Promise<void>;
       __webpack_require__?: (id: string) => Record<string, unknown>;
@@ -478,7 +478,7 @@ export class SsrFromRscRenderer {
 
   //? On globalThis beside the shims they track: the server bundles carry their own copy of this module.
   static #chunkLoads(): Set<Promise<void>> {
-    const g = globalThis as unknown as { __rsc_ssr_chunk_loads__?: Set<Promise<void>> };
+    const g = globalThis as { __rsc_ssr_chunk_loads__?: Set<Promise<void>> };
     g.__rsc_ssr_chunk_loads__ ??= new Set();
     return g.__rsc_ssr_chunk_loads__;
   }

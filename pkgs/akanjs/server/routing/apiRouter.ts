@@ -180,7 +180,7 @@ export class ApiRouter {
         // HMR and app sockets share this upgrade; HMR ones are tagged `kind: "akan-hmr"` at upgrade time.
         const data = ws.data as WsTaggedData | undefined;
         if (data?.kind === "akan-hmr" && hmrHub && hmrState) {
-          hmrHub.attach(ws as unknown as Bun.ServerWebSocket<HmrWsData>);
+          hmrHub.attach(ws as Bun.ServerWebSocket<HmrWsData>);
           hmrState.refresh?.();
           const errors = hmrState.errors?.() ?? [];
           ws.send(
@@ -268,7 +268,7 @@ export class ApiRouter {
         if (HostedAppSocket.owns(ws)) return HostedAppSocket.close(ws, code, reason);
         const data = ws.data as WsTaggedData | undefined;
         if (data?.kind === "akan-hmr" && hmrHub) {
-          hmrHub.detach(ws as unknown as Bun.ServerWebSocket<HmrWsData>);
+          hmrHub.detach(ws as Bun.ServerWebSocket<HmrWsData>);
           return;
         }
         WsCredentialExpiry.unwatch(ws);

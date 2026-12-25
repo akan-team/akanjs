@@ -55,6 +55,6 @@ export const deepObjectify = <T = unknown>(obj: T | null | undefined, option: De
     }
     return val as T;
   } else {
-    return obj as unknown as T;
+    return obj as T;
   }
 };

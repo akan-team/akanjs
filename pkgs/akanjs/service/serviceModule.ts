@@ -32,7 +32,7 @@ export class ServiceModel<
     this.srv = srv;
     this.cnst = cnst ?? (null as unknown as CnstModel);
     this.db = db ?? (null as unknown as DbModel);
-    this.srvMap = (srvMap ?? { [moduleNames(lowerlize(srv.refName)).service]: srv }) as unknown as SrvMap;
+    this.srvMap = (srvMap ?? { [moduleNames(lowerlize(srv.refName)).service]: srv }) as SrvMap;
   }
   static fromModel<Srv extends ServiceCls, CnstModel extends ConstantModel, DbModel extends DatabaseModel>(
     srv: Srv,

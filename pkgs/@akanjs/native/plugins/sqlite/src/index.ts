@@ -111,4 +111,4 @@ const handle = definePlugin<SqliteSpec>("sqlite", {
 });
 
 /** The hosts return only SqlValue items, so the typed facade is the same object. */
-export const sqlite = handle as unknown as Plugin<SqliteApi>;
+export const sqlite = handle as Plugin<SqliteApi>;

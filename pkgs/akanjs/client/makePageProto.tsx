@@ -20,15 +20,14 @@ const escapeRichParams = (param: { [key: string]: string | number } | undefined)
     ]),
   );
 
-const reactInternals = (
-  React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: { H: unknown } }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+const reactInternals = (React as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: { H: unknown } })
+  .__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
 
 //? A frame draws a page before the router moves to it and keeps it under the next one, so a component of that page
 //? reads its own entry's path, not the URL. React holds a context only while it renders (its dispatcher is set), so a
 //? handler or a route body past its first await still reads the URL; `use`, unlike `useContext`, may run conditionally.
 const entryPathname = (): string | undefined => {
-  const held = globalThis as unknown as { [slot: symbol]: Context<never> | undefined };
+  const held = globalThis as { [slot: symbol]: Context<never> | undefined };
   const scope = held[sharedContextKey("frameScope")] as Context<"page" | "kept"> | undefined;
   if (!reactInternals?.H) return undefined;
   try {
