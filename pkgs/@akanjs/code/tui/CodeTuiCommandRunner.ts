@@ -3,7 +3,7 @@ import path from "node:path";
 import { AkanCodeEnv } from "@akanjs/devkit/codeAgent";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { CodeApprovalCache } from "../agent/CodePolicyEngine";
-import type { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
+import type { CodeSnapshotRevertResult, CodeSnapshotStore } from "../agent/CodeSnapshotStore";
 import { SubagentPool } from "../agent/SubagentPool";
 import { WorkspaceTrust } from "../agent/WorkspaceTrust";
 import { McpServerConfig } from "../tools/McpServerConfig";
@@ -19,6 +19,7 @@ import type { CodeTuiOverlay } from "./CodeTuiOverlay";
 
 interface CodeTuiCommandRunnerHost {
   say: (text: string) => void;
+  note: (text: string) => void;
   fail: (error: unknown) => void;
   leave: (exit: CodeTuiExit) => void;
   openBrowser: (url: string) => void;
@@ -28,6 +29,7 @@ interface CodeTuiCommandRunnerHost {
 }
 
 export class CodeTuiCommandRunner {
+  static readonly #listedFiles = 20;
   readonly #agent: CodeAgent;
   readonly #transcript: CodeTranscript;
   readonly #overlay: CodeTuiOverlay;
@@ -314,11 +316,22 @@ export class CodeTuiCommandRunner {
       .stageRevertAsync()
       .then((result) => {
         if (!result) return this.#host.say("no checkpoint to undo yet");
-        this.#host.say(
-          `undid to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
+        this.#host.note(
+          CodeTuiCommandRunner.#revertNote(`undid to ${result.checkpointId} · /redo takes this back`, result),
         );
       })
       .catch((error: unknown) => this.#host.fail(error));
+  }
+
+  static #revertNote(done: string, { restored, deleted }: CodeSnapshotRevertResult) {
+    if (!restored.length && !deleted.length) return `${done}\nno file had changed`;
+    const listed = (label: string, files: string[]) => {
+      if (!files.length) return [];
+      const names = files.slice(0, CodeTuiCommandRunner.#listedFiles).map((file) => `\`${file}\``);
+      const more = files.length - names.length;
+      return [`${label}: ${names.join(", ")}${more ? ` and ${more} more` : ""}`];
+    };
+    return [done, ...listed("restored", restored), ...listed("removed", deleted)].join("\n");
   }
 
   redo() {
@@ -328,7 +341,7 @@ export class CodeTuiCommandRunner {
       .redoAsync()
       .then((result) => {
         if (!result) return this.#host.say("nothing to redo");
-        this.#host.say(`redid (${result.restored.length} restored, ${result.deleted.length} removed)`);
+        this.#host.note(CodeTuiCommandRunner.#revertNote("redid", result));
       })
       .catch((error: unknown) => this.#host.fail(error));
   }
@@ -343,8 +356,8 @@ export class CodeTuiCommandRunner {
         .stageRevertAsync(wanted)
         .then((result) => {
           if (!result) return this.#host.say(`no checkpoint named "${wanted}"`);
-          this.#host.say(
-            `rewound to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
+          this.#host.note(
+            CodeTuiCommandRunner.#revertNote(`rewound to ${result.checkpointId} · /redo takes this back`, result),
           );
         })
         .catch((error: unknown) => this.#host.fail(error));

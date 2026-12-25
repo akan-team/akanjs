@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -106,6 +106,7 @@ class FakeAgent {
     const delivery = deliverAs ? `[${deliverAs}]` : "";
     this.calls.push(`prompt${delivery}:${message}${attached}`);
     if (this.refusal) throw new Error(this.refusal);
+    void this.held.then(() => this.tool?.());
   }
 
   async abort() {
@@ -129,6 +130,14 @@ class FakeAgent {
   async approve(approvalId: string, approved: boolean, remember?: "session") {
     this.calls.push(["approve", approvalId, approved, ...(remember ? [remember] : [])].join(":"));
     return true;
+  }
+
+  held: Promise<unknown> = Promise.resolve();
+  /** What a tool call of the turn does, once the agent lets it run. */
+  tool: (() => void) | undefined;
+
+  holdTools(ready: Promise<unknown>) {
+    this.held = ready;
   }
 
   readonly allowedNames: string[] = [];
@@ -622,6 +631,19 @@ describe("CodeTui", () => {
     await harness.drawn("no such model");
   });
 
+  test("a turn whose model call failed says why, or a wrong key reads as a blank answer", async () => {
+    const harness = mount();
+    await harness.ready();
+    harness.emit({ type: "turn_start", turnId: "t1" });
+    harness.emit({
+      type: "turn_end",
+      turnId: "t1",
+      stopReason: "error",
+      error: { kind: "auth", message: "401 invalid key", status: 401 },
+    });
+    await harness.drawn("auth: 401 invalid key");
+  });
+
   test("an unknown slash command answers in an overlay and leaves the transcript alone", async () => {
     const harness = mount();
     await harness.ready();
@@ -1096,4 +1118,80 @@ describe("CodeTui", () => {
       expect(harness.agent.calls).toEqual(["prompt[steer]:change direction", "prompt[followUp]:run tests next"]),
     );
   });
+});
+
+describe("the checkpoints of a session", () => {
+  const stores = () => {
+    const dir = path.join(akanCodePaths.globalDir(), "snapshots");
+    return existsSync(dir) ? readdirSync(dir) : [];
+  };
+  const workspace = () => {
+    const root = mkdtempSync(path.join(tmpdir(), "akan-tui-undo-"));
+    writeFileSync(path.join(root, "agent.ts"), "1\n");
+    writeFileSync(path.join(root, "mine.ts"), "1\n");
+    return root;
+  };
+
+  test("/undo names every file it took back, and the store goes when the session closes", async () => {
+    const root = workspace();
+    const harness = mount(root);
+    try {
+      await harness.ready();
+      const edited = Promise.withResolvers<void>();
+      harness.agent.tool = () => {
+        writeFileSync(path.join(root, "agent.ts"), "2\n");
+        edited.resolve();
+      };
+      await harness.press("change it");
+      await harness.press("\r");
+      await edited.promise;
+      writeFileSync(path.join(root, "mine.ts"), "2\n");
+      writeFileSync(path.join(root, "mine_new.ts"), "2\n");
+      expect(stores()).toHaveLength(1);
+      await harness.press("/undo");
+      await harness.press("\r");
+      await harness.drawn("restored: agent.ts, mine.ts", 10_000);
+      await harness.drawn("removed: mine_new.ts");
+      expect(readFileSync(path.join(root, "agent.ts"), "utf8")).toBe("1\n");
+      harness.tui.close();
+      await harness.done;
+      expect(stores()).toEqual([]);
+    } finally {
+      await removeOnceReleased(root);
+    }
+  }, 30_000);
+
+  test.skipIf(process.platform === "win32")(
+    "a slow first checkpoint holds the tools, so it has none of the agent's edits",
+    async () => {
+      const root = workspace();
+      const bin = mkdtempSync(path.join(tmpdir(), "akan-tui-git-"));
+      writeFileSync(path.join(bin, "git"), `#!/bin/sh\nsleep 0.6\nexec "${Bun.which("git")}" "$@"\n`, { mode: 0o755 });
+      const previous = process.env.PATH;
+      process.env.PATH = `${bin}:${previous}`;
+      const harness = mount(root);
+      try {
+        await harness.ready();
+        const edited = Promise.withResolvers<void>();
+        harness.agent.tool = () => {
+          writeFileSync(path.join(root, "agent.ts"), "2\n");
+          edited.resolve();
+        };
+        await harness.press("change it");
+        await harness.press("\r");
+        await edited.promise;
+        process.env.PATH = previous;
+        await harness.press("/undo");
+        await harness.press("\r");
+        await harness.drawn("restored: agent.ts", 20_000);
+      } finally {
+        process.env.PATH = previous;
+        harness.tui.close();
+        await harness.done;
+        await removeOnceReleased(root);
+        rmSync(bin, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 });

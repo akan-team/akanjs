@@ -60,6 +60,24 @@ describe("CodeSnapshotStore", () => {
   });
 });
 
+describe("an undo in a folder that ignores nothing", () => {
+  test("leaves the record the running session keeps there", async () => {
+    const root = await makeTempRoot();
+    const work = path.join(root, "work");
+    const record = path.join(work, ".akan", "code", "sessions", "s1.jsonl");
+    mkdirSync(path.dirname(record), { recursive: true });
+    writeFileSync(record, "first\n");
+    writeFileSync(path.join(work, "a.ts"), "1\n");
+    const store = new CodeSnapshotStore(work, path.join(root, "stores"));
+    await store.captureAsync("one");
+    writeFileSync(record, "first\nsecond\n");
+    writeFileSync(path.join(work, "a.ts"), "2\n");
+    expect((await store.stageRevertAsync())?.restored).toEqual(["a.ts"]);
+    expect(readFileSync(record, "utf8")).toBe("first\nsecond\n");
+    await store.dispose();
+  });
+});
+
 describe("M3 TUI helpers", () => {
   test("CodeTuiDiff colors unified diffs and highlights TS syntax linearly", () => {
     const rows = CodeTuiDiff.diffRows("@@ -1 +1 @@\n-old\n+new\n");

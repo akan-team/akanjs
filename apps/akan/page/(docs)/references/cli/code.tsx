@@ -223,8 +223,8 @@ export default page()
             defaultValue: "-",
             enumOrFlag: "nullable · flag: -R",
             desc: l.trans({
-              en: "Reopens a stored session by id in the full-screen session. Only `local` and `web` save sessions.",
-              ko: "저장된 세션을 id로 찾아 전체 화면 세션에서 이어 갑니다. 세션을 저장하는 프로필은 `local`과 `web`뿐입니다.",
+              en: "Continues a stored session by id, on screen or for one more run. `local`, `web` and `office` save sessions.",
+              ko: "저장된 세션을 id로 찾아 전체 화면이나 한 번 실행으로 이어 갑니다. `local`, `web`, `office`가 세션을 저장합니다.",
             }),
           },
           {
@@ -464,6 +464,14 @@ akan code --rpc true`,
             }),
             marks: { write: false, web: false, mcp: false, ask: false, saved: false },
           },
+          {
+            name: "office",
+            desc: l.trans({
+              en: "Any folder, a workspace or not: no Akan tools or skills, and it never asks.",
+              ko: "워크스페이스가 아닌 폴더에서도 씁니다. Akan 툴과 스킬이 없고, 묻지 않습니다.",
+            }),
+            marks: { write: true, web: true, mcp: false, ask: false, saved: true },
+          },
         ],
       },
       {
@@ -510,14 +518,18 @@ akan code --rpc true`,
       l.trans({
         en: (
           <>
-            <strong>Every profile carries the Akan tools and skills.</strong> <code>review</code> gets only the Akan
-            tools that change nothing.
+            <strong>
+              Every profile but <code>office</code> carries the Akan tools and skills.
+            </strong>{" "}
+            <code>review</code> gets only the Akan tools that change nothing.
           </>
         ),
         ko: (
           <>
-            <strong>Akan 툴과 스킬은 모든 프로필에 있습니다.</strong> 단, <code>review</code>는 아무것도 바꾸지 않는
-            Akan 툴만 받습니다.
+            <strong>
+              Akan 툴과 스킬은 <code>office</code>를 뺀 모든 프로필에 있습니다.
+            </strong>{" "}
+            단, <code>review</code>는 아무것도 바꾸지 않는 Akan 툴만 받습니다.
           </>
         ),
       }),
@@ -569,13 +581,15 @@ akan code --rpc true`,
         en: (
           <>
             <strong>MCP servers come from two files.</strong> <code>~/.akan/code/mcp.json</code> is yours and{" "}
-            <code>.akan/code/mcp.json</code> is the checkout's; on a shared name the workspace entry wins.
+            <code>.akan/code/mcp.json</code> is the checkout's; on a shared name the workspace entry wins. A tool of
+            theirs may take ten minutes; an entry's <code>timeout</code>, in milliseconds, changes that.
           </>
         ),
         ko: (
           <>
             <strong>MCP 서버는 두 파일에서 읽습니다.</strong> <code>~/.akan/code/mcp.json</code>은 내 설정,{" "}
-            <code>.akan/code/mcp.json</code>은 이 저장소의 설정이고, 이름이 겹치면 워크스페이스 쪽이 이깁니다.
+            <code>.akan/code/mcp.json</code>은 이 저장소의 설정이고, 이름이 겹치면 워크스페이스 쪽이 이깁니다. 서버의
+            툴은 10분까지 걸려도 되고, 항목의 <code>timeout</code>(밀리초)으로 바꿉니다.
           </>
         ),
       }),
@@ -773,14 +787,40 @@ akan code --rpc true`,
                 {l.trans({
                   en: (
                     <>
-                      <strong>One run is the shape for scripts.</strong> It exits when the prompt is done, and{" "}
-                      <code>--json</code> makes its output machine-readable.
+                      <strong>One run is the shape for scripts.</strong> It exits <code>0</code> when the turn finished
+                      and <code>1</code> when the model call failed or the answer was cut off, with the reason on
+                      stderr. <code>--json</code> makes its output machine-readable.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>스크립트에는 한 번 실행이 맞습니다.</strong> 프롬프트가 끝나면 종료되고,{" "}
+                      <strong>스크립트에는 한 번 실행이 맞습니다.</strong> 턴이 끝나면 <code>0</code>, 모델 호출이
+                      실패했거나 답이 중간에 잘리면 <code>1</code>로 종료하고 이유를 stderr에 적습니다.{" "}
                       <code>--json</code>을 주면 기계가 읽기 좋은 출력이 됩니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>
+                        <code>/undo</code> takes the files back to your last prompt.
+                      </strong>{" "}
+                      <code>/rewind</code> picks an earlier one, and <code>/redo</code> returns until you send the next.
+                      Every change since then goes back, your own edits and another session's too, and the files are
+                      listed. Closing the full-screen session deletes its checkpoints.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>
+                        <code>/undo</code>는 파일을 마지막 프롬프트 때로 되돌립니다.
+                      </strong>{" "}
+                      <code>/rewind</code>는 더 앞을 고르고, <code>/redo</code>는 다음 프롬프트를 보내기 전까지 되돌린
+                      것을 취소합니다. 내가 고친 것과 다른 세션이 고친 것까지 그 뒤의 변경이 모두 돌아가며, 그 파일들을
+                      보여 줍니다. 전체 화면 세션을 닫으면 체크포인트도 지워집니다.
                     </>
                   ),
                 })}
@@ -833,14 +873,16 @@ akan code --rpc true`,
               en: (
                 <>
                   <strong>The deny list is not a sandbox for bash.</strong> A command that names <code>.env</code> is
-                  refused, but a shell can still reach any path. The real boundary is the container the <code>pod</code>{" "}
-                  profile runs in.
+                  refused, but a shell can still reach any path. <code>--sandbox workspace-write</code> has the
+                  operating system limit what a command may write; the real boundary is the container the{" "}
+                  <code>pod</code> profile runs in.
                 </>
               ),
               ko: (
                 <>
                   <strong>차단 목록은 bash의 샌드박스가 아닙니다.</strong> <code>.env</code>를 이름으로 적은 명령은
-                  거부되지만, 셸은 여전히 어떤 경로에든 닿을 수 있습니다. 진짜 경계는 <code>pod</code> 프로필이 도는
+                  거부되지만, 셸은 여전히 어떤 경로에든 닿을 수 있습니다. <code>--sandbox workspace-write</code>는
+                  명령이 쓸 수 있는 곳을 운영체제가 막게 하고, 진짜 경계는 <code>pod</code> 프로필이 도는
                   컨테이너입니다.
                 </>
               ),

@@ -1,0 +1,26 @@
+{
+  "missing": [
+    "akan generate-agent-rules",
+    "akan init",
+    "akan subspace",
+    "akan test --live",
+    "akan tunnel --dev-routes"
+  ],
+  "pending": [
+    "akan code --add-dir",
+    "akan code --append-subagent-system-prompt-file",
+    "akan code --append-system-prompt-file",
+    "akan code --compact-at-tokens",
+    "akan code --coordinator",
+    "akan code --rpc-bind-any",
+    "akan code --rpc-listen",
+    "akan code --rpc-token",
+    "akan code --sandbox",
+    "akan code --session-dir",
+    "akan code --subagent-budget",
+    "akan code --subagent-model",
+    "akan code --subagents",
+    "akan code --system-prompt-file",
+    "akan code --trust-workspace"
+  ]
+}

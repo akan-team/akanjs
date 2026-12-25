@@ -65,7 +65,9 @@ What you get
 
 **Without a terminal, or with `--json`, a missing prompt is an error.** In a pipe or a CI step, always pass one: `akan code "add a comment module"`.
 
-**One run is the shape for scripts.** It exits when the prompt is done, and `--json` makes its output machine-readable.
+**One run is the shape for scripts.** It exits `0` when the turn finished and `1` when the model call failed or the answer was cut off, with the reason on stderr. `--json` makes its output machine-readable.
+
+**`/undo` takes the files back to your last prompt.** `/rewind` picks an earlier one, and `/redo` returns until you send the next. Every change since then goes back, your own edits and another session's too, and the files are listed. Closing the full-screen session deletes its checkpoints.
 
 `akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>] [--sandbox <mode>] [--add-dir <dir>]`
 
@@ -87,7 +89,7 @@ Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open t
 
 - --rpc (Boolean, default false, flag: -r): Serves the agent over stdio as akan wire frames for another process. Wins over every other mode.
 
-- --resume (String, nullable · flag: -R): Reopens a stored session by id in the full-screen session. Only `local` and `web` save sessions.
+- --resume (String, nullable · flag: -R): Continues a stored session by id, on screen or for one more run. `local`, `web` and `office` save sessions.
 
 - --interactive (Boolean, default false, flag: -i): Opens the full-screen session even when a prompt is given, and sends that prompt first.
 
@@ -153,6 +155,8 @@ Saved
 
   - review: A reviewer: only `read`, `ls`, `grep` and `find`, no `AGENTS.md`, sessions in memory.
 
+  - office: Any folder, a workspace or not: no Akan tools or skills, and it never asks.
+
 - Ends the turn and picks it up later (suspend)
 
   - pod: An isolated container with nobody watching it: everything but MCP is on.
@@ -165,17 +169,17 @@ Off
 
 **await or suspend.** `await` holds the turn open until you answer. `suspend` ends the turn and reopens one with your answer, so it survives a process restart.
 
-**Every profile carries the Akan tools and skills.** `review` gets only the Akan tools that change nothing.
+**Every profile but `office` carries the Akan tools and skills.** `review` gets only the Akan tools that change nothing.
 
 **`web` asks before `write` and `edit` only.** `bash` never waits for approval there. `local` is the reverse: it asks before `bash` and never before a file write.
 
 **`a` stops asking about one command for the session.** It remembers the program, and the sub-command for tools like `git` and `bun`. `/allowed` lists them and `/allowed clear` forgets them. A networking command, one that sends something out (`git push`) or runs another (`sudo`), `rm` and writing a file with `>` are asked about every time.
 
-**MCP servers come from two files.** `~/.akan/code/mcp.json` is yours and `.akan/code/mcp.json` is the checkout's; on a shared name the workspace entry wins.
+**MCP servers come from two files.** `~/.akan/code/mcp.json` is yours and `.akan/code/mcp.json` is the checkout's; on a shared name the workspace entry wins. A tool of theirs may take ten minutes; an entry's `timeout`, in milliseconds, changes that.
 
 **`--app` is a real boundary.** It moves the profile's root to `apps/<app>`, and file tools refuse any path outside it. That holds better than a prompt politely asking the agent to stay there.
 
-**The deny list is not a sandbox for bash.** A command that names `.env` is refused, but a shell can still reach any path. The real boundary is the container the `pod` profile runs in.
+**The deny list is not a sandbox for bash.** A command that names `.env` is refused, but a shell can still reach any path. `--sandbox workspace-write` has the operating system limit what a command may write; the real boundary is the container the `pod` profile runs in.
 
 Related Pages
 
