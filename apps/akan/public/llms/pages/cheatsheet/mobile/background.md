@@ -178,7 +178,7 @@ export default background({
 
 **A desktop app keeps time while it runs.** What it missed runs once after the next start. With `desktop: { quitOnLastWindowClosed: false }` it goes on after its window is closed; give Windows and Linux a tray icon to bring it back with.
 
-**The build reads the names and times as they are written,** so write them out. An update over the air may change them. `background.run("schedule", "readAhead")` tries one in a debug build.
+**The build reads the names and times as they are written,** so write them out. An update over the air may change them. `background.run("schedule", "readAhead")` tries one in a debug build, and `schedule.list()` says when each ran last.
 
 ## Agent Notes
 
