@@ -188,7 +188,7 @@ export class BuiltinRoutes {
     this.#openApiDocument ??= createOpenApiDocument(FetchSerializer.serializeRegistry(this.#di.live).signal, {
       title: `${appName} API`,
       version: "0.0.0",
-      servers: this.#getOpenApiServers(),
+      ...this.#getOpenApiServers(),
       resolveDescription: BuiltinRoutes.#createDescriptionResolver(),
     });
     return this.#openApiDocument;
@@ -199,11 +199,11 @@ export class BuiltinRoutes {
     return (key: string) => lookup.text(key);
   }
 
+  //? Relative to where the document was read, so it holds under a path a proxy takes off and whatever scheme it hides.
   #getOpenApiServers() {
-    const serverHttpUri = (this.#owner.env as { serverHttpUri?: string }).serverHttpUri;
-    if (!serverHttpUri) return undefined;
-    const withoutPrefix = serverHttpUri.replace(/\/$/, "");
-    const prefix = this.#owner.prefix;
-    return [{ url: withoutPrefix.endsWith(prefix) ? withoutPrefix.slice(0, -prefix.length) : withoutPrefix }];
+    const { prefix } = this.#owner;
+    const named = (this.#owner.env as { serverHttpUri?: string }).serverHttpUri?.replace(/\/$/, "");
+    const root = named?.endsWith(prefix) ? named.slice(0, -prefix.length) : (named ?? ".");
+    return { servers: [{ url: `${root}${prefix}` }], rootServers: [{ url: root }] };
   }
 }

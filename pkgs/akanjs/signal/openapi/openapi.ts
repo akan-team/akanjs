@@ -1,7 +1,8 @@
 import { crudEndpointsOf } from "akanjs/common";
 import { FetchClient, GeneratedEndpoints } from "akanjs/fetch";
-import { type JsonSchema, JsonSchemaBuilder } from "../schema";
+import type { JsonSchema } from "../schema";
 import type { EndpointErrors, SerializedArg, SerializedEndpoint, SerializedSignal } from "../types";
+import { ComponentSchemas } from "./componentSchemas";
 
 type OpenApiParameter = Record<string, unknown>;
 type OpenApiOperation = Record<string, unknown>;
@@ -11,6 +12,8 @@ export interface OpenApiDocumentOptions {
   title?: string;
   version?: string;
   servers?: { url: string; description?: string }[];
+  /** Where an endpoint declared `globalPrefix: false` is mounted, beside the prefix `servers` ends with. */
+  rootServers?: { url: string; description?: string }[];
   description?: string;
   resolveDescription?: (key: string) => string | undefined;
   excludeSignals?: string[];
@@ -38,7 +41,8 @@ const httpMethods = {
   mutation: "post",
 } as const;
 
-const schema = new JsonSchemaBuilder();
+//? A form field is text, and the server reads these as they are; it JSON-parses every other type.
+const formTextTypes = new Set(["String", "ID", "Int", "Float", "Boolean", "Date"]);
 
 // The wire shape every error answers with; `error` is the dictionary key, which `Err.fromJSON` restores the class from.
 const akanErrorSchema: JsonSchema = {
@@ -63,6 +67,7 @@ export const createOpenApiDocument = (
   options: OpenApiDocumentOptions = {},
 ): OpenApiDocument => {
   const paths: Record<string, OpenApiPathItem> = {};
+  const models = new ComponentSchemas();
   const excludeSignals = new Set(options.excludeSignals ?? ["base"]);
   let hasProtectedOperation = false;
   let declaresErrors = false;
@@ -76,7 +81,7 @@ export const createOpenApiDocument = (
 
       const path = toOpenApiPath(FetchClient.makeHttpUrl(endpointKey, endpoint, signal.prefix, new Map()));
       if (!options.includeNonStandardPaths && isNonStandardOpenApiPath(path)) continue;
-      const operation = createOperation(refName, endpointKey, endpoint, options);
+      const operation = createOperation(refName, endpointKey, endpoint, options, models);
       if (operation.security) hasProtectedOperation = true;
       if (endpoint.errors) declaresErrors = true;
       paths[path] ??= {};
@@ -95,7 +100,7 @@ export const createOpenApiDocument = (
     paths,
     components: {
       schemas: {
-        ...schema.referencedSchemas(paths, schema.allModelSchemas()),
+        ...models.settle(),
         ...(declaresErrors ? { AkanError: akanErrorSchema } : {}),
       },
       ...(hasProtectedOperation
@@ -143,6 +148,7 @@ const createOperation = (
   endpointKey: string,
   endpoint: SerializedEndpoint,
   options: OpenApiDocumentOptions,
+  models: ComponentSchemas,
 ): OpenApiOperation => {
   const { paramArgs, searchArgs, bodyArgs, uploadArgs } = FetchClient.classifyHttpArgs(endpoint.args);
   const description = options.resolveDescription?.(`${refName}.signal.${endpointKey}.desc`);
@@ -152,15 +158,18 @@ const createOperation = (
     operationId: endpointKey,
     summary: options.resolveDescription?.(`${refName}.signal.${endpointKey}`) ?? endpointKey,
     ...(description ? { description } : {}),
-    parameters: [
-      ...paramArgs.map((arg) => createParameter(refName, endpointKey, arg, "path", options)),
-      ...searchArgs.map((arg) => createParameter(refName, endpointKey, arg, "query", options)),
-    ],
-    ...(bodyArgs.length || uploadArgs.length ? { requestBody: createRequestBody(bodyArgs, uploadArgs) } : {}),
+    ...(endpoint.globalPrefix === false && options.rootServers?.length ? { servers: options.rootServers } : {}),
+    parameters: models.request([
+      ...paramArgs.map((arg) => createParameter(refName, endpointKey, arg, "path", options, models)),
+      ...searchArgs.map((arg) => createParameter(refName, endpointKey, arg, "query", options, models)),
+    ]),
+    ...(bodyArgs.length || uploadArgs.length
+      ? { requestBody: models.request(createRequestBody(bodyArgs, uploadArgs, models)) }
+      : {}),
     responses: {
       "200": {
         description: "Successful response",
-        content: createResponseContent(endpoint),
+        content: models.response(createResponseContent(endpoint, models)),
       },
       ...createErrorResponses(endpoint, options),
       default: {
@@ -204,25 +213,42 @@ const createParameter = (
   arg: SerializedArg,
   location: "path" | "query",
   options: OpenApiDocumentOptions,
+  { schema }: ComponentSchemas,
 ): OpenApiParameter => ({
   name: arg.name,
   in: location,
   required: location === "path",
-  schema: schema.arg(arg),
+  schema: arg.refName === "Any" ? createJsonTextArg(arg) : schema.arg(arg),
   ...(arg.example !== undefined ? { example: arg.example } : {}),
   ...(options.resolveDescription?.(`${refName}.signal.${endpointKey}.arg.${arg.name}.desc`)
     ? { description: options.resolveDescription(`${refName}.signal.${endpointKey}.arg.${arg.name}.desc`) }
     : {}),
 });
 
-const createRequestBody = (bodyArgs: SerializedArg[], uploadArgs: SerializedArg[]) => {
+//? OpenAPI's own `content: { "application/json": … }` says the same, but most generators skip it and write an object as
+//? `args[a]=1`, which the server reads as no argument at all; a string is sent as it is by every one.
+const jsonText = (contentSchema?: JsonSchema): JsonSchema => ({
+  type: "string",
+  contentMediaType: "application/json",
+  ...(contentSchema ? { contentSchema } : {}),
+  description: "The value as JSON text.",
+});
+
+const createJsonTextArg = (arg: SerializedArg): JsonSchema =>
+  arg.arrDepth ? { type: "array", items: jsonText() } : jsonText();
+
+const createRequestBody = (bodyArgs: SerializedArg[], uploadArgs: SerializedArg[], { schema }: ComponentSchemas) => {
   const required = [...bodyArgs, ...uploadArgs].filter((arg) => !arg.nullable).map((arg) => arg.name);
   const bodySchema = {
     type: "object",
     properties: Object.fromEntries(
       [...bodyArgs, ...uploadArgs].map((arg) => [
         arg.name,
-        uploadArgs.includes(arg) ? schema.upload(arg) : schema.arg(arg),
+        uploadArgs.includes(arg)
+          ? schema.upload(arg)
+          : uploadArgs.length && (arg.arrDepth || !formTextTypes.has(arg.refName))
+            ? jsonText(schema.arg(arg))
+            : schema.arg(arg),
       ]),
     ),
     ...(required.length ? { required } : {}),
@@ -237,7 +263,7 @@ const createRequestBody = (bodyArgs: SerializedArg[], uploadArgs: SerializedArg[
   };
 };
 
-const createResponseContent = (endpoint: SerializedEndpoint) =>
+const createResponseContent = (endpoint: SerializedEndpoint, { schema }: ComponentSchemas) =>
   isBinaryResponseEndpoint(endpoint)
     ? {
         "application/octet-stream": {
@@ -255,7 +281,6 @@ const getProtectedGuards = (guards?: string[]) =>
 
 const isBinaryResponseEndpoint = (endpoint: SerializedEndpoint) =>
   endpoint.returns.refName === "Upload" ||
-  endpoint.returns.refName === "Binary" ||
   endpoint.returns.refName === "ByteStream" ||
   (endpoint.returns.refName === "Any" &&
     Boolean(endpoint.path?.includes("*") || endpoint.path?.toLowerCase().includes("blob")));
