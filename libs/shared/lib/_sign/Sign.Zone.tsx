@@ -342,7 +342,7 @@ export const SSOButtons = ({
         <a
           key={ssoType}
           onClick={() => {
-            void st.do.ssoSigninUser(ssoType, { signinRedirect, signupRedirect, errorRedirect, replace });
+            st.do.ssoSigninUser(ssoType, { signinRedirect, signupRedirect, errorRedirect, replace });
           }}
         >
           <SsoMainButton ssoType={ssoType} />
@@ -354,7 +354,7 @@ export const SSOButtons = ({
             <a
               key={ssoType}
               onClick={() => {
-                void st.do.ssoSigninUser(ssoType, { signinRedirect, signupRedirect, errorRedirect, replace });
+                st.do.ssoSigninUser(ssoType, { signinRedirect, signupRedirect, errorRedirect, replace });
               }}
             >
               <SsoSubButton ssoType={ssoType} />

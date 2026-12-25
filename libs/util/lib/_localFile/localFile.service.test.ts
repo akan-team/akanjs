@@ -70,7 +70,7 @@ describe("LocalFileService.serveLocalFile", () => {
       expect(ranged.status).toBe(206);
       expect(await ranged.text()).toBe(stored["memo/rows.csv"].slice(3, 12));
     } finally {
-      await server.stop(true);
+      server.stop(true);
     }
   });
 });

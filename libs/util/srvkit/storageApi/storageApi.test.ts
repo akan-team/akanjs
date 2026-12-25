@@ -78,8 +78,8 @@ describe("StorageApi.uploadDataFromLocal content type", () => {
   let storage: StorageApi;
   const htmlPath = `${workspace}/page.html`;
 
-  afterAll(async () => {
-    await server?.stop(true);
+  afterAll(() => {
+    server?.stop(true);
   });
 
   test("stores a local file under the mimetype it is given, not the one its name implies", async () => {
@@ -203,8 +203,8 @@ describe("BlobStorageApi keeps every key under its root", () => {
 describe("StorageApi streams a body to object storage", () => {
   const megabyte = 1024 * 1024;
   const servers: ReturnType<typeof Bun.serve>[] = [];
-  afterAll(async () => {
-    await Promise.all(servers.map((server) => server.stop(true)));
+  afterAll(() => {
+    for (const server of servers) server.stop(true);
   });
 
   const xmlOf = (body: string) => new Response(`<?xml version="1.0"?>${body}`);
@@ -417,8 +417,8 @@ describe("ObjectStorageApi on MinIO", () => {
       endpoint: `http://127.0.0.1:${server.port}`,
     });
   });
-  afterAll(async () => {
-    await server?.stop(true);
+  afterAll(() => {
+    server?.stop(true);
   });
   const textOf = async (path: string) => await new Response(await storage.readData(path)).text();
 
@@ -481,7 +481,7 @@ describe("StorageApi.getDataSize", () => {
       });
       expect(await storage.getDataSize("a.json")).toBe(7);
     } finally {
-      await server.stop(true);
+      server.stop(true);
     }
   });
 });
@@ -577,7 +577,7 @@ describe("StorageApi.listObjects", () => {
       expect(deleted.at(-1)?.endsWith(`/${root}/backup/a.sql`)).toBe(true);
       expect(deleted.at(-1)?.includes(`backend/${root}`)).toBe(false);
     } finally {
-      await server.stop(true);
+      server.stop(true);
     }
   });
 });
