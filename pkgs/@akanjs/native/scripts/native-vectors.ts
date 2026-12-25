@@ -14,6 +14,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { shareActivationRule, shareExtensionSources } from "../packages/cli/src/lib/share-extension.ts";
 import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from "../packages/cli/src/lib/toolchains.ts";
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
 
@@ -184,6 +185,23 @@ exit(failed == 0 ? 0 : 1)
   );
 }
 
+/** The same shared texts in Swift, the iPhone's inbox and what its share sheet offers the app for. */
+function swiftIncoming(): boolean {
+  const exe = join(work, "swift-incoming");
+  const sources = shareExtensionSources().filter((file) => /(Inbox|SharedText|Rules)\.swift$/.test(file));
+  const test = join(REPO, "plugins/incoming/test");
+  return (
+    run(["xcrun", "swiftc", "-swift-version", "6", ...sources, join(test, "ios/main.swift"), "-o", exe]) &&
+    run([
+      exe,
+      join(test, "vectors/shared-text.json"),
+      shareActivationRule({ text: true, links: true, files: ["image/*", "application/pdf"] }),
+      shareActivationRule({ links: true }),
+      shareActivationRule({ files: ["image/*"] }),
+    ])
+  );
+}
+
 async function kotlinHttp(): Promise<boolean> {
   const jdk = resolveJdk();
   if (!jdk) return false;
@@ -282,7 +300,7 @@ let ok = true;
 try {
   if (!which || which === "kotlin") ok = (await kotlinSharedText()) && ok;
   if (!which || which === "ts") ok = typescript() && ok;
-  if (!which || which === "swift") ok = swift() && swiftHttp() && ok;
+  if (!which || which === "swift") ok = swift() && swiftHttp() && swiftIncoming() && ok;
   if (!which || which === "kotlin") ok = (await kotlin()) && (await kotlinHttp()) && (await kotlinSeries()) && ok;
 } finally {
   rmSync(work, { recursive: true, force: true });

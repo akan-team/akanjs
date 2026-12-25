@@ -86,7 +86,11 @@ describe("the extensions of an iOS app", () => {
     ...over,
   });
   const widgets = (config: WidgetsConfig) =>
-    widgetExtension(config, { appId, appDir: root, pluginIds: new Set(["widget", "live-activity"]) });
+    widgetExtension(config, {
+      appGroup: `group.${appId}`,
+      appDir: root,
+      pluginIds: new Set(["widget", "live-activity"]),
+    });
   const plain = (): IosExtension => {
     writeFileSync(join(root, "Share.swift"), "class Share {}");
     writeFileSync(join(root, "logo.png"), "png");
@@ -188,7 +192,10 @@ describe("the extensions of an iOS app", () => {
       `widgets.images.logo: ${join(root, "logo.png")} not found`,
     );
     expect(() =>
-      widgetExtension({ kinds: [{ id: "a", name: "A" }] }, { appId, appDir: root, pluginIds: new Set() }),
+      widgetExtension(
+        { kinds: [{ id: "a", name: "A" }] },
+        { appGroup: `group.${appId}`, appDir: root, pluginIds: new Set() },
+      ),
     ).toThrow('add "widget" to plugins');
   });
 

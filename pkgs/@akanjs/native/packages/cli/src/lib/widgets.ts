@@ -12,7 +12,7 @@ export const DEFAULT_WIDGET_FAMILIES: WidgetKindConfig["families"] = [
 //? WidgetBundleBuilder takes at most ten widgets in one body.
 export const MAX_WIDGET_KINDS = 10;
 const KIND_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
-const APP_GROUP = /^group\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+export const APP_GROUP = /^group\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 const MAX_ACTIVITY_KINDS = 32;
 
@@ -126,14 +126,7 @@ export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string
   return problems;
 }
 
-export const widgetAppGroup = (widgets: WidgetsConfig, appId: string) => widgets.appGroup ?? `group.${appId}`;
-
-export const widgetGroupEntitlements = (group: string): Record<string, PlistValue> => ({
-  "com.apple.security.application-groups": [group],
-});
-
-export const appWidgetInfoPlist = (widgets: WidgetsConfig, appId: string): Record<string, PlistValue> => ({
-  AkanNativeAppGroup: widgetAppGroup(widgets, appId),
+export const appWidgetInfoPlist = (widgets: WidgetsConfig): Record<string, PlistValue> => ({
   AkanNativeWidgetKinds: (widgets.kinds ?? []).map((k) => k.id),
   ...(widgets.controls?.length ? { AkanNativeControls: widgets.controls.map((c) => c.id) } : {}),
   ...(widgets.liveActivities

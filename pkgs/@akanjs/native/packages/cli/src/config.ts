@@ -394,9 +394,15 @@ export interface AkanNativeConfig {
   widgets?: WidgetsConfig;
   /**
    * What other apps may send to this one: the incoming plugin keeps it on the device until the page is done with it.
-   * Android only so far; elsewhere the app is not in the share sheet.
+   * Android and iOS so far. An iOS device build needs the App Group on the App IDs of the app and of
+   * "<bundle id>.share", and a profile for each.
    */
   incoming?: IncomingConfig;
+  /**
+   * The App Group an iOS app shares files through with its extensions, for widgets and `incoming.share`. Default
+   * "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own data.
+   */
+  appGroup?: string;
   /** Launch screen on iOS and Android (SH-6). Desktop windows stay hidden until the first page load instead. */
   splash?: {
     /** Default: shell.backgroundColor / shell.backgroundColorDark. */
@@ -446,7 +452,7 @@ export interface WidgetsConfig {
   kinds?: WidgetKindConfig[];
   liveActivities?: LiveActivitiesConfig;
   controls?: WidgetControlConfig[];
-  /** Default "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own widget data. */
+  /** The same as `appGroup` beside `widgets`. */
   appGroup?: string;
   /** PNGs a template draws with `w.image(name)`, each path from the app's folder; the extension carries them. */
   images?: Record<string, string>;
