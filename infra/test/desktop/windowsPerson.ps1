@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -29,6 +30,9 @@ public static class Person {
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
   [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string kind, string title);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
   static object Create(string clsid) { return Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(clsid), true)); }
 
@@ -63,6 +67,22 @@ public static class Person {
     mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
   }
 
+  // EnumWindows, and UI Automation's root with it, leave out the windows of Windows itself: a banner, the notification
+  // center, the questions of a first start. A window that is there but not drawn is "cloaked" (DWMWA_CLOAKED).
+  public static IntPtr[] Shown() {
+    var shown = new List<IntPtr>();
+    for (var window = FindWindowExW(IntPtr.Zero, IntPtr.Zero, null, null); window != IntPtr.Zero; window = FindWindowExW(IntPtr.Zero, window, null, null)) {
+      int cloaked;
+      if (IsWindowVisible(window) && (DwmGetWindowAttribute(window, 14, out cloaked, 4) != 0 || cloaked == 0)) shown.Add(window);
+    }
+    return shown.ToArray();
+  }
+
+  public static void PressEnter() {
+    keybd_event(0x0D, 0, 0, UIntPtr.Zero);
+    keybd_event(0x0D, 0, 2, UIntPtr.Zero);
+  }
+
   public static void PressWindowsAndN() {
     keybd_event(0x5B, 0, 0, UIntPtr.Zero);
     keybd_event(0x4E, 0, 0, UIntPtr.Zero);
@@ -72,72 +92,115 @@ public static class Person {
 }
 '@
 
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+$within = [Windows.Automation.TreeScope]::Subtree
+
+# Every window on the screen. One that goes away while it is read is left out.
+function Get-Shown {
+  foreach ($window in [Person]::Shown()) { try { [Windows.Automation.AutomationElement]::FromHandle($window) } catch { } }
+}
+
 function Get-Windows {
-  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-  $everything = [Windows.Automation.Condition]::TrueCondition
-  $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, $everything)
-  return ($windows | ForEach-Object {
-    $owner = (Get-Process -Id $_.Current.ProcessId -ErrorAction SilentlyContinue).ProcessName
-    $line = "$($_.Current.Name) [$($_.Current.ClassName), $owner]"
-    # The app's own window says a whole page; a question of Windows, or of a program, says why it is there.
-    if ($_.Current.ClassName -match 'CoreWindow|ControlCenter|#32770|Shell_Dialog|ApplicationFrame') {
-      $window = $_
-      $said = try { $window.FindAll([Windows.Automation.TreeScope]::Descendants, $everything) | ForEach-Object { $_.Current.Name } } catch { "$_" }
-      $line += ': ' + (($said | Where-Object { $_ } | Select-Object -First 60) -join ' | ')
-    }
-    $line
+  return (Get-Shown | ForEach-Object {
+    $window = $_
+    try {
+      $owner = (Get-Process -Id $window.Current.ProcessId -ErrorAction SilentlyContinue).ProcessName
+      $line = "$($window.Current.Name) [$($window.Current.ClassName), $owner]"
+      # The app's own window says a whole page; one of Windows says why it is there.
+      if ($window.Current.ClassName -match 'CoreWindow|ControlCenter|#32770|Shell_|ApplicationFrame|Xaml') {
+        $said = $window.FindAll($within, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
+        $line += ': ' + (($said | Where-Object { $_ } | Select-Object -Unique -First 60) -join ' | ')
+      }
+      $line
+    } catch { }
   }) -join "`n     "
 }
 
+function New-Match($property, $value) { return New-Object Windows.Automation.PropertyCondition($property, $value) }
+
+function Find-Shown($condition) {
+  foreach ($window in Get-Shown) {
+    try { $found = $window.FindFirst($within, $condition) } catch { $found = $null }
+    if ($found) { return $found }
+  }
+}
+
 function Find-OnScreen([string]$text, [int]$seconds) {
-  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-  $root = [Windows.Automation.AutomationElement]::RootElement
-  $named = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $text)
+  $named = New-Match ([Windows.Automation.AutomationElement]::NameProperty) $text
   $until = (Get-Date).AddSeconds($seconds)
   do {
-    # A window that goes away while it is read is an error of the whole search.
-    try { $found = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $named) } catch { $found = $null }
+    $found = Find-Shown $named
     if ($found) { return $found }
     Start-Sleep -Milliseconds 200
   } while ((Get-Date) -lt $until)
   throw "nothing on the screen says '$text' after $seconds s. The windows:`n     $(Get-Windows)"
 }
 
+function Save-Picture([string]$file) {
+  $screen = [Windows.Forms.SystemInformation]::VirtualScreen
+  $picture = New-Object Drawing.Bitmap $screen.Width, $screen.Height
+  [Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+  $picture.Save($file)
+}
+
+function Open-NotificationCenter([string]$how) {
+  switch ($how) {
+    'link' { Start-Process 'ms-actioncenter:' }
+    'clock' {
+      $clock = Get-Shown | Where-Object { $_.Current.ClassName -eq 'Shell_TrayWnd' } | ForEach-Object {
+        $_.FindAll($within, [Windows.Automation.Condition]::TrueCondition)
+      } | Where-Object { $_.Current.Name -match 'Notification|Clock|disturb' } | Sort-Object { $_.Current.BoundingRectangle.X } | Select-Object -Last 1
+      if ($clock) { Click-Middle $clock | Out-Null }
+    }
+    'keys' { [Person]::PressWindowsAndN() }
+  }
+}
+
 # Do Not Disturb, which is on at a hosted runner, shows no banner: the notification is in the notification center then.
 function Find-Notification([string]$text) {
   try { return Find-OnScreen $text 5 } catch { }
-  Start-Process 'ms-actioncenter:'
-  try { return Find-OnScreen $text 10 } catch { }
-  [Person]::PressWindowsAndN()
-  return Find-OnScreen $text 10
+  foreach ($how in 'link', 'clock', 'keys') {
+    try { Open-NotificationCenter $how } catch { }
+    try { return Find-OnScreen $text 6 } catch { $last = $_ }
+    Save-Picture (Join-Path $Folder "$next-center-by-$how.png")
+  }
+  throw $last
 }
 
 # A PC that nobody used yet asks for its owner's privacy settings, over the whole screen and before there is a taskbar.
 function Close-FirstQuestions {
-  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-  $root = [Windows.Automation.AutomationElement]::RootElement
-  $isButton = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
-  $isTaskbar = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
-  $pressed = @()
+  $kind = [Windows.Automation.AutomationElement]::ClassNameProperty
+  $isButton = New-Match ([Windows.Automation.AutomationElement]::ControlTypeProperty) ([Windows.Automation.ControlType]::Button)
+  $done = @()
   $until = (Get-Date).AddSeconds(120)
   do {
-    $button = $null
-    foreach ($name in 'Accept', 'Next') {
-      $isNamed = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)
-      $isIt = New-Object Windows.Automation.AndCondition($isButton, $isNamed)
-      if (-not $button) { try { $button = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $isIt) } catch { } }
-    }
-    if ($button) {
-      $pressed += $button.Current.Name
-      try { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Click-Middle $button | Out-Null }
-      Start-Sleep -Milliseconds 1500
+    $asks = Find-Shown (New-Match $kind 'Shell_OOBEProxy')
+    if (-not $asks) {
+      if (Find-Shown (New-Match $kind 'Shell_TrayWnd')) { return "a taskbar; before it: $($done -join ', ')" }
+      Start-Sleep -Milliseconds 500
       continue
     }
-    $taskbar = $root.FindFirst([Windows.Automation.TreeScope]::Children, $isTaskbar)
-    if ($taskbar -and -not $taskbar.Current.IsOffscreen) { return "a taskbar; pressed before it: $($pressed -join ', ')" }
-    Start-Sleep -Milliseconds 500
+    $button = $null
+    foreach ($name in 'Accept', 'Next') {
+      $isNamed = New-Match ([Windows.Automation.AutomationElement]::NameProperty) $name
+      if (-not $button) { $button = Find-Shown (New-Object Windows.Automation.AndCondition($isButton, $isNamed)) }
+    }
+    if ($button) {
+      $done += $button.Current.Name
+      Click-Middle $button | Out-Null
+    } elseif ($done.Count % 2) {
+      $done += 'Enter'
+      [Person]::PressEnter()
+    } else {
+      # Where that button is, for a page that tells nobody of its buttons.
+      $done += 'a click'
+      $screen = [Windows.Forms.SystemInformation]::PrimaryMonitorSize
+      [Person]::Click([int]($screen.Width * 0.847), [int]($screen.Height * 0.855))
+    }
+    Start-Sleep -Milliseconds 2000
+    if ($done.Count -le 6) { Save-Picture (Join-Path $Folder "$next-question-$($done.Count).png") }
   } while ((Get-Date) -lt $until)
-  throw "no taskbar after 120 s; pressed: $($pressed -join ', '). The windows:`n     $(Get-Windows)"
+  throw "no taskbar after 120 s; done: $($done -join ', '). The windows:`n     $(Get-Windows)"
 }
 
 function Click-Middle($element) {
@@ -168,14 +231,7 @@ function Invoke-Act {
       Start-Sleep -Milliseconds 600
       return Click-Middle (Find-OnScreen $asked.one 2)
     }
-    'picture' {
-      Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-      $screen = [Windows.Forms.SystemInformation]::VirtualScreen
-      $picture = New-Object Drawing.Bitmap $screen.Width, $screen.Height
-      [Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
-      $picture.Save($asked.one)
-      return $asked.one
-    }
+    'picture' { Save-Picture $asked.one; return $asked.one }
   }
   throw "no act $($asked.act)"
 }

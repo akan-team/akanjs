@@ -83,7 +83,7 @@ Show ${process.pid} 0`);
     console.info(`   ${await this.person("closeFirstQuestions", "", "", 150_000)}`);
   }
 
-  async person(act: string, one = "", two = "", timeout = 60_000): Promise<string> {
+  async person(act: string, one = "", two = "", timeout = 120_000): Promise<string> {
     this.doing = `a person for "${act} ${one}"`;
     return await this.#person.ask(act, one, two, timeout);
   }

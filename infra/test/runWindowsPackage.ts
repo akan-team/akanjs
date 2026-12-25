@@ -195,7 +195,6 @@ $made.Thumbprint`);
       AKAN_NATIVE_WEBVIEW2_DEBUG_PORT: String(WindowsPackageRun.#port),
     });
     try {
-      await this.#desk.closeFirstQuestions();
       console.info(`   process ${await this.#desk.person("start", `${this.#package.family}!App`)}`);
       await this.#answers();
       let output = "";
