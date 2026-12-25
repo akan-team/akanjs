@@ -17,6 +17,7 @@ import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
 import { readPageCookies, writePageCookie } from "../common/pageStorage";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
+import { waitingJwt } from "./clientRuntime";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
 import { signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
@@ -136,7 +137,7 @@ const sentAuthToken = (): string | undefined => {
     return (fetch.instance as { jwt?: string | null } | undefined)?.jwt ?? undefined;
   } catch {
     // No client runtime is registered yet, so nothing has been sent.
-    return undefined;
+    return waitingJwt();
   }
 };
 
