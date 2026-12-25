@@ -117,11 +117,11 @@ describe("Oauth Signal", () => {
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(fields).toString(),
     });
-  const grant = async (asClient = clientId, jwt = owner.accessToken.jwt) =>
+  const grant = async (asClient = clientId, jwt = owner.accessToken.jwt, params: Record<string, string> = {}) =>
     await json<TokenResponse>(
       await token({
         grant_type: "authorization_code",
-        code: await approvedCode(asClient, jwt),
+        code: await approvedCode(asClient, jwt, params),
         code_verifier: verifier,
         redirect_uri: redirectUri,
         client_id: asClient,
@@ -387,6 +387,29 @@ describe("Oauth Signal", () => {
     for (const live of [tokens.refresh_token, sibling.refresh_token]) {
       const next = await token({ grant_type: "refresh_token", refresh_token: live, client_id: clientId });
       expect(next.status).toBe(200);
+    }
+  });
+
+  it("refreshes a connected app for the resource the server has now, and one on another resource for its own", async () => {
+    const { oauthOption } = await liveOauthService();
+    const before = { resource: oauthOption.resource, extraResourcePaths: oauthOption.extraResourcePaths };
+    const extra = `${base}/files/mcp`;
+    const refreshed = async ({ refresh_token }: TokenResponse, named: Record<string, string> = {}) =>
+      await token({ grant_type: "refresh_token", refresh_token, client_id: clientId, ...named });
+    try {
+      oauthOption.extraResourcePaths = ["/files/mcp"];
+      const main = await grant();
+      const onExtra = await grant(clientId, owner.accessToken.jwt, { resource: extra });
+      expect([main, onExtra].map(({ access_token }) => decode(access_token).aud)).toEqual([resource, extra]);
+
+      Object.assign(oauthOption, { resource: `${base}/tools/mcp`, extraResourcePaths: [] });
+      const moved = await json<TokenResponse>(await refreshed(main, { resource: `${base}/tools/mcp` }));
+      expect(decode(moved.access_token).aud).toBe(`${base}/tools/mcp`);
+      const kept = await json<TokenResponse>(await refreshed(onExtra));
+      expect(decode(kept.access_token).aud).toBe(extra);
+      expect((await json(await refreshed(kept, { resource: `${base}/tools/mcp` }))).error).toBe("invalid_target");
+    } finally {
+      Object.assign(oauthOption, before);
     }
   });
 

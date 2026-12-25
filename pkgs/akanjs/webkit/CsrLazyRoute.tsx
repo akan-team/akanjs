@@ -175,6 +175,12 @@ export class CsrLazyRoute {
       default: marked(async (props: never) => {
         return await atCall((loaded) => loaded.default(props));
       }) as never,
+      generateHead: async (props) => {
+        const failure = module.default && CsrLazyRoute.#failures.get(module.default);
+        //? The page asks again for a script that did not come, as a person tells it to; its title asks for none.
+        if (failure && !held.module && !held.loading) throw failure.error;
+        return await atCall((loaded) => loaded.generateHead?.(props) ?? loaded.head);
+      },
       ...(declaration.pageConfig ? { pageConfig: declaration.pageConfig } : {}),
     };
     if (module.default) CsrLazyRoute.#loads.set(module.default, load);

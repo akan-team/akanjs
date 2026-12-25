@@ -8,6 +8,7 @@ import type { ClientManifest } from "../artifact";
 import type { RouteCacheRenderState } from "../shared/cachePolicy";
 import { concatBytes, encodeAkanRedirectDigest } from "../shared/rscHttp";
 import type { RscTraceMetadata } from "../shared/ssrTypes";
+import type { Unready } from "../shared/unready";
 import { RouteElementComposer } from "./routeElementComposer";
 import type { RouteShellGate } from "./routeShellGate";
 import { isAkanNotFoundError, isAkanRedirectError } from "./rscRenderControl";
@@ -40,6 +41,7 @@ export interface FlightRenderOptions {
   requestId?: string;
   collectChunks?: boolean;
   status?: number;
+  unready?: Unready | null;
   trace?: RscTraceMetadata;
   /** Raised by a render that answered `router.notFound()` in place, which React never reports as an error. */
   notFoundProbe?: { hit: boolean };
@@ -205,6 +207,7 @@ export class RscFlightStream {
       requestId: options.requestId,
       theme: this.#reportedTheme,
       status: options.status,
+      unready: options.unready,
       trace: options.trace,
     });
   }

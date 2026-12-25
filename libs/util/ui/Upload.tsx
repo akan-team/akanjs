@@ -7,6 +7,7 @@ import { BiFile, BiLoaderAlt, BiTrash } from "react-icons/bi";
 
 import { formatBytes } from "../common/formatBytes";
 import { useFileDrop } from "../webkit/useFileDrop";
+import { usePressBox } from "../webkit/usePressBox";
 import { badgeRecipe, buttonRecipe, tableRecipe } from "./Recipe";
 import { UploadImage, UploadImages } from "./UploadImage";
 import { EmptyUpload, Progress, warnUploadRejected } from "./UploadParts";
@@ -33,9 +34,10 @@ export const Upload = ({ className, onChange, multiple, accept, children, disabl
     disabled,
     onFiles: (files) => onChange?.(files),
   });
+  const box = usePressBox(openPicker);
   if (disabled) return <>{children}</>;
   return (
-    <div className={className} onClick={openPicker}>
+    <div className={className} {...box}>
       <input
         ref={inputRef}
         type="file"
@@ -82,7 +84,10 @@ export const File = ({ className, uploadClassName, file, render, onChange, onRem
         onClick={openPicker}
         {...dropProps}
         className={cn(
-          buttonRecipe({ variant: "default" }, "group relative flex size-full flex-col items-center border-2 py-5"),
+          buttonRecipe(
+            { variant: "default" },
+            "group relative flex size-full flex-col items-center border-2 border-border py-5",
+          ),
           uploadClassName,
           isDragging && !isUploading && "border-2 border-dashed border-success",
           isUploading && "hover:bg-muted",
@@ -253,7 +258,10 @@ export const FileList = ({
             disabled={!canAdd}
             onClick={openPicker}
             className={cn(
-              buttonRecipe({ variant: "default" }, "group flex size-full flex-col items-center border-2 py-5"),
+              buttonRecipe(
+                { variant: "default" },
+                "group flex size-full flex-col items-center border-2 border-border py-5",
+              ),
               uploadClassName,
               isDragging && "border-2 border-dashed border-success",
             )}

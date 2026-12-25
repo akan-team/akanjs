@@ -67,7 +67,7 @@ export const DefaultPagination = ({
     <div
       role="navigation"
       aria-label={ariaLabel ?? l("base.pages")}
-      className={cn("flex items-center justify-center gap-1", classNames?.className)}
+      className={cn("flex max-w-full items-center justify-center gap-1", classNames?.className)}
     >
       <button
         aria-label={l("base.previousPage")}
@@ -83,7 +83,7 @@ export const DefaultPagination = ({
       {displayNumbers.map((pageNum, index) => {
         if (pageNum === "...")
           return (
-            <span className="flex size-9 items-center justify-center text-foreground/60" key={index}>
+            <span className="flex size-9 items-center justify-center text-foreground/60" key={`skipped-${index}`}>
               {ellipsis ?? <BiDotsHorizontalRounded />}
             </span>
           );
@@ -96,7 +96,7 @@ export const DefaultPagination = ({
                 ? recipe({ variant: "primary", size: "icon" }, classNames?.activePageNumClassName)
                 : recipe({ variant: "ghost", size: "icon" }, ["text-foreground/60", classNames?.pageNumClassName])
             }
-            key={index}
+            key={pageNum}
             onClick={() => {
               onPageSelect(Number(pageNum));
             }}

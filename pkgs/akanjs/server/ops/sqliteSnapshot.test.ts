@@ -317,10 +317,14 @@ describe("SqliteSnapshot", () => {
     }
   });
 
-  test("cluster mode is refused", async () => {
+  test("cluster mode is refused, before the command asks for a key", async () => {
     process.env.AKAN_DATABASE_MODE = "cluster";
     resetEnvCache();
     try {
+      const refused = await runCommand(["snapshot", "--id", "s5", "--out", path.join(root, "command"), "--db", main]);
+      expect(refused.code).toBe(1);
+      expect(refused.stderr).toContain("SQLite database modes only");
+      expect(refused.stderr).not.toContain("AKAN_BACKUP_RECIPIENT");
       await expect(
         SqliteSnapshot.capture({ id: "s4", dir: path.join(root, "snapshots"), sources: { main, solid } }),
       ).rejects.toThrow("SQLite database modes only");
