@@ -199,7 +199,7 @@ export class ChatMessageSlice extends slice(
 
 **The room uses the slice's guards.** A live room delivers the same rows the list would, so name the guards on `init()`.
 
-**Of the insight, only `count` follows.** Any other counter keeps its value until the list is read again.
+**The insight follows too.** `count` moves with the event, and the other counters are read again within seconds. A list loaded with `{ insight: false }` reads none.
 
 `.live()` takes these options:
 
