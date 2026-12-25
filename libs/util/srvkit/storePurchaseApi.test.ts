@@ -60,7 +60,8 @@ describe("StorePurchaseApi", () => {
       "receiptInvalid",
     );
     const next = { transactionId: "2000000009", webOrderLineItemId: "7001", expiresDate: plan.expiresDate + 60_000 };
-    const renewal = await verify({ ...next, productId: "basic" });
+    const renewal = await verify({ ...next, productId: "basic", purchaseDate: plan.expiresDate });
+    expect(renewal.purchasedAt.valueOf()).toBe(plan.expiresDate);
     expect(renewal).toMatchObject({ productId: "basic", originalKey: open.originalKey });
     expect(renewal.key).not.toBe(open.key);
   });
