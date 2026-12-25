@@ -1,7 +1,8 @@
 import { usePage } from "@apps/akan/client";
 import { Code, Docs, DocsToc, ExternalLink } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
-import { Link, page } from "akanjs/client";
+import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
