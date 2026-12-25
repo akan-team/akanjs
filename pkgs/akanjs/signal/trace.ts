@@ -10,6 +10,7 @@ import {
   round,
 } from "akanjs/common";
 import { markFailureLogged } from "../common/loggedFailure";
+import { OutsideRefusal } from "../common/outsideRefusal";
 import { TraceContext } from "../common/TraceContext";
 import { type ErrorReportContext, ErrorReporting } from "./errorReporting";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
@@ -438,8 +439,7 @@ export class SignalTrace {
   }
 
   static #describeError(error: unknown): string {
-    const text = error instanceof Error ? error.message : String(error);
-    const line = text.split("\n")[0] ?? "";
+    const line = OutsideRefusal.messageOf(error).split("\n")[0] ?? "";
     return line.length > CANONICAL_ERROR_CHARS ? `${line.slice(0, CANONICAL_ERROR_CHARS)}…` : line;
   }
 }
@@ -481,7 +481,7 @@ interface CrashLine {
 export const logCrash = (trace: SignalTrace | null, { name, type, key, error, status }: CrashLine): void => {
   ErrorReporting.report(error, { source: "server", ...reportedTraceOf(trace), endpoint: `${type}:${key}` });
   if (trace && getCanonicalLineMode() !== "off") return;
-  const message = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+  const message = OutsideRefusal.messageOf(error).split("\n")[0] ?? "";
   Logger.emit({
     level: "error",
     name,

@@ -1400,7 +1400,7 @@ File
 
 - .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
-[Cut here. 98 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 99 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -1805,7 +1805,7 @@ What the caller does
 
 - moduleNotMounted: The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. — Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`.
 
-[Cut here. 153 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
+[Cut here. 154 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
 
 ## akanjs/fetch
 
@@ -3912,7 +3912,7 @@ signal — *.signal.ts
 
 - Running a business action
 
-[Cut here. 183 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
+[Cut here. 184 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
 
 ## model.signal.ts
 

@@ -605,6 +605,7 @@ describe("ApiRouter.buildWebsocketHandlers", () => {
       cssAssets: {},
       dictionaryStamp: "/_akan/dict/en-a.js",
       hmrRuntime: "r1",
+      startedAt: performance.timeOrigin,
     });
     expect(sent).toHaveLength(1);
   });

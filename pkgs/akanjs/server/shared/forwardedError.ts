@@ -1,4 +1,5 @@
 import { AkanError } from "akanjs/base";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 
 export interface SerializedError {
   name: string;
@@ -27,7 +28,7 @@ export class ForwardedError extends AkanError {
     const cause = depth < ForwardedError.#causeDepth && error.cause !== undefined ? error.cause : undefined;
     return {
       name: error.name,
-      message: text(error.message) ?? "",
+      message: text(OutsideRefusal.messageOf(error)) ?? "",
       stack: text(error.stack),
       code: typeof code === "string" ? code.slice(0, 200) : null,
       cause: cause === undefined ? null : ForwardedError.serialize(cause, depth + 1),
