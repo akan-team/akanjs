@@ -855,9 +855,9 @@ if (permission.always === "granted")
               {l.trans({
                 en: (
                   <span>
-                    With <code>permissions: ["microphone"]</code> and <code>background: ["recording"]</code>, a recording
-                    the user starts goes on when the phone is locked. Record as in a browser, and write each piece to a
-                    file:
+                    With <code>permissions: ["microphone"]</code> and <code>background: ["recording"]</code>, a
+                    recording the user starts goes on when the phone is locked. Record as in a browser, and write each
+                    piece to a file:
                   </span>
                 ),
                 ko: (
@@ -891,14 +891,15 @@ for (const track of stream.getTracks()) track.stop();`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Start it on the screen.</strong> Android shows a notification with the page's title until the last track is stopped, and an
-                      iPhone its orange dot. Neither lets an app begin to record behind another one.
+                      <strong>Start it on the screen.</strong> Android shows a notification with the page's title until
+                      the last track is stopped, and an iPhone its orange dot. Neither lets an app begin to record
+                      behind another one.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>화면에서 시작합니다.</strong> 마지막 트랙을 멈출 때까지 Android는 페이지 제목으로 알림을, iPhone은 주황색 점을 보여 줍니다. 다른 앱 뒤에서 녹음을
-                      시작하는 것은 둘 다 막습니다.
+                      <strong>화면에서 시작합니다.</strong> 마지막 트랙을 멈출 때까지 Android는 페이지 제목으로 알림을,
+                      iPhone은 주황색 점을 보여 줍니다. 다른 앱 뒤에서 녹음을 시작하는 것은 둘 다 막습니다.
                     </span>
                   ),
                 })}
@@ -907,13 +908,14 @@ for (const track of stream.getTracks()) track.stop();`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A file outlives the page.</strong> Swiping the app away ends the page and the recording, and what was only in
-                      memory is gone.
+                      <strong>A file outlives the page.</strong> Swiping the app away ends the page and the recording,
+                      and what was only in memory is gone.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>파일은 페이지보다 오래 남습니다.</strong> 앱을 밀어서 끄면 페이지와 녹음이 끝나고, 메모리에만 있던 것은 사라집니다.
+                      <strong>파일은 페이지보다 오래 남습니다.</strong> 앱을 밀어서 끄면 페이지와 녹음이 끝나고,
+                      메모리에만 있던 것은 사라집니다.
                     </span>
                   ),
                 })}
@@ -922,14 +924,14 @@ for (const track of stream.getTracks()) track.stop();`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Only the microphone goes on.</strong> The camera stops when the app leaves the screen, and so does Web Audio on an iPhone:
-                      give the recorder the stream itself. A phone call interrupts both.
+                      <strong>Only the microphone goes on.</strong> The camera stops when the app leaves the screen, and
+                      so does Web Audio on an iPhone: give the recorder the stream itself. A phone call interrupts both.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>이어지는 것은 마이크뿐입니다.</strong> 카메라는 앱이 화면을 떠나면 멈추고, iPhone에서는 Web Audio도 멈춥니다. 녹음기에는 스트림을 그대로 줍니다. 전화가
-                      오면 끊깁니다.
+                      <strong>이어지는 것은 마이크뿐입니다.</strong> 카메라는 앱이 화면을 떠나면 멈추고, iPhone에서는
+                      Web Audio도 멈춥니다. 녹음기에는 스트림을 그대로 줍니다. 전화가 오면 끊깁니다.
                     </span>
                   ),
                 })}

@@ -14,6 +14,7 @@
 - On a Schedule (#background-schedule)
 - Record the Way (#background-track)
 - At a Place (#background-places)
+- Record Sound (#background-recording)
 
 ## Content
 
@@ -259,6 +260,35 @@ export default background({
 **At most 20 places, 100 meters or wider.** `set()` takes the place of the last list. An iPhone notices within minutes. Android looks every half hour, so a short visit may pass unseen there.
 
 **Both stores ask about it.** Google wants a form, a video, a notice in the app and a privacy policy, and refuses an app that works without it. A release build prints what to prepare.
+
+### Record Sound
+
+With `permissions: ["microphone"]` and `background: ["recording"]`, a recording the user starts goes on when the phone is locked. Record as in a browser, and write each piece to a file:
+
+**apps/myapp/webkit/useInterview.tsx**
+
+```ts
+const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+const recorder = new MediaRecorder(stream);
+const path = recorder.mimeType.includes("mp4") ? "interview.m4a" : "interview.webm";
+let written = Promise.resolve();
+recorder.ondataavailable = ({ data }) => {
+  const url = URL.createObjectURL(data);
+  written = written
+    .then(() => filesystem.writeFile({ base: "data", path, url, append: true }))
+    .finally(() => URL.revokeObjectURL(url));
+};
+recorder.start(5_000);
+
+recorder.stop();
+for (const track of stream.getTracks()) track.stop();
+```
+
+**Start it on the screen.** Android shows a notification with the page's title until the last track is stopped, and an iPhone its orange dot. Neither lets an app begin to record behind another one.
+
+**A file outlives the page.** Swiping the app away ends the page and the recording, and what was only in memory is gone.
+
+**Only the microphone goes on.** The camera stops when the app leaves the screen, and so does Web Audio on an iPhone: give the recorder the stream itself. A phone call interrupts both.
 
 ## Agent Notes
 
