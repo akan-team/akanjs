@@ -9,6 +9,8 @@ import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
 // The real Bun watcher, not a fake: it may report a save, one of several, or none, and each save must be handed over.
 const TEST_TIMEOUT_MS = 15_000;
+//? Longer than a test runs: only a report makes the watcher look.
+const NEVER_MS = 600_000;
 
 const started: HmrWatcher[] = [];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -75,6 +77,25 @@ describe("HmrWatcher", () => {
 
       expect(await handedOver(source)).toBe(true);
       expect(batches.map((batch) => batch.files)).toEqual([[source]]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  //? The only test that needs a real report. macOS drops some, so the save is repeated until one is reported.
+  test.concurrent(
+    "looks at once when fs.watch reports a save",
+    async () => {
+      const root = await makeRoot();
+      const source = await seedOld(root, "lib/a.ts");
+      const { batches } = await watch(root, { pollMs: NEVER_MS });
+
+      const deadline = Date.now() + TEST_TIMEOUT_MS - 1_000;
+      for (let n = 2; batches.length === 0 && Date.now() < deadline; n++) {
+        await writeFile(source, `export const x = ${n};\n`);
+        await sleep(200);
+      }
+
+      expect(batches[0]?.files).toEqual([source]);
     },
     TEST_TIMEOUT_MS,
   );

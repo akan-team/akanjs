@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
-import fs from "node:fs";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { Logger } from "akanjs/common";
 import type { ChangeBatch } from "akanjs/server/buildContract";
 import type { App } from "../command";
-import { seedOld, tempDirs, until, writeText } from "../test/testHelpers";
+import { reportsByHand, seedOld, tempDirs, until, writeText } from "../test/testHelpers";
 
 let root = "";
 mock.module("../frontendBuild/watchRootResolver", () => ({
@@ -24,6 +23,8 @@ const logger = {
   error: () => undefined,
 } as unknown as Logger;
 const makeRoot = tempDirs("akan-idle-suspend-poll-");
+//? Nothing in this file is ever reported.
+reportsByHand();
 
 let previous: string | undefined;
 beforeEach(() => {
@@ -33,8 +34,6 @@ afterEach(() => {
   if (previous === undefined) delete process.env.AKAN_DEV_IDLE_SUSPEND_MS;
   else process.env.AKAN_DEV_IDLE_SUSPEND_MS = previous;
 });
-
-const silentWatcher = { on: () => silentWatcher, close: () => undefined };
 
 const suspendOf = (idleMs: string) => {
   process.env.AKAN_DEV_IDLE_SUSPEND_MS = idleMs;
@@ -61,7 +60,6 @@ const suspendOf = (idleMs: string) => {
 test("a save wakes the suspended host though the file watcher never reports it", async () => {
   root = await makeRoot();
   const source = await seedOld(root, "webkit/useShell.tsx");
-  const watch = spyOn(fs, "watch").mockImplementation((() => silentWatcher) as unknown as typeof fs.watch);
   const { idle, seen } = suspendOf("5");
   try {
     idle.arm();
@@ -69,10 +67,8 @@ test("a save wakes the suspended host though the file watcher never reports it",
     await writeText(source, "export const x = 10;\n");
     expect(await until(() => seen.wokenWith.length > 0, HmrWatcher.pollMs * 3)).toBe(true);
     expect(seen.wokenWith[0]?.files).toEqual([source]);
-    expect(watch).toHaveBeenCalled();
   } finally {
     idle.stop();
-    watch.mockRestore();
   }
 }, 15_000);
 
@@ -80,7 +76,6 @@ test("a save the builder had not noticed when the host suspended wakes it", asyn
   root = await makeRoot();
   const source = await seedOld(root, "webkit/useShell.tsx");
   await seedOld(root, "webkit/useOther.tsx");
-  const watch = spyOn(fs, "watch").mockImplementation((() => silentWatcher) as unknown as typeof fs.watch);
   const { idle, seen } = suspendOf("500");
   try {
     idle.arm();
@@ -90,6 +85,5 @@ test("a save the builder had not noticed when the host suspended wakes it", asyn
     expect(seen.wokenWith.map((batch) => batch?.files)).toEqual([[source]]);
   } finally {
     idle.stop();
-    watch.mockRestore();
   }
 }, 15_000);

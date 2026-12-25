@@ -1,9 +1,7 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import fs from "node:fs";
+import { describe, expect, test } from "bun:test";
 import { unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
 import type { Logger } from "akanjs/common";
-import { seedOld, tempDirs, until } from "../test/testHelpers";
+import { reportsByHand, seedOld, tempDirs, until } from "../test/testHelpers";
 import { type ChangeBatch, HmrWatcher, type WatcherOptions } from "./hmrWatcher";
 import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
@@ -18,22 +16,7 @@ const logger = {
 } as unknown as Logger;
 const makeRoot = tempDirs("akan-hmr-watcher-reports-");
 
-type Listener = (event: string, filename: string) => void;
-const listeners = new Map<string, Listener>();
-const silent = { on: () => silent, close: () => undefined };
-const watchSpy = spyOn(fs, "watch");
-beforeAll(() => {
-  watchSpy.mockImplementation(((root: string, _options: object, listener: Listener) => {
-    listeners.set(root, listener);
-    return silent;
-  }) as unknown as typeof fs.watch);
-});
-beforeEach(() => listeners.clear());
-afterAll(() => watchSpy.mockRestore());
-
-const report = (root: string, ...files: string[]) => {
-  for (const file of files) listeners.get(root)?.("change", path.relative(root, file));
-};
+const report = reportsByHand();
 const watcherOf = (root: string, options: Partial<WatcherOptions> = {}) => {
   const batches: ChangeBatch[] = [];
   const watcher = new HmrWatcher({
@@ -80,9 +63,10 @@ describe("HmrWatcher and what fs.watch reports", () => {
         const baseline = new SourceMtimeIndex({ roots: [root] });
         await baseline.prime();
         const collectChanges = baseline.collectChanges.bind(baseline);
-        baseline.collectChanges = () => {
+        baseline.collectChanges = async () => {
+          const found = await collectChanges();
           looks[name]++;
-          return collectChanges();
+          return found;
         };
         Object.defineProperty(baseline, "scanMs", { value: scanMs });
         return baseline;
