@@ -41,11 +41,7 @@ export class ServiceResolver {
         return await this.__libsPostUpdate(doc);
       },
       async __remove(this: DatabaseService, id: string): Promise<Doc> {
-        await this.__libsPreRemove(id);
-        const doc = await this.__databaseModel.__remove(id);
-        const removed = await this.__libsPostRemove(doc);
-        await cascade.run(refName, removed as Record<string, unknown>);
-        return removed;
+        return await cascade.remove(refName, this, id);
       },
       async __removeMany(this: DatabaseService, query: QueryOf<any>) {
         return await this.__databaseModel.__removeMany(query);

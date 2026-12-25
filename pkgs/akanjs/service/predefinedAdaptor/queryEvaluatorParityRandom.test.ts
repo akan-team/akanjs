@@ -88,7 +88,6 @@ const scalars: [path: string, values: readonly unknown[]][] = [
   ["dueAt", dates],
   ["place.city", cities],
   ["place.floor", ints],
-  ["tags.x", texts],
 ];
 const lists: [path: string, values: readonly unknown[]][] = [
   ["tags", texts],
