@@ -626,7 +626,7 @@ CLI commands, production builds, and native app commands all read this file.
 
 Config Shape
 
-[Cut here. 243 more lines and 18 code samples at /llms/pages/docs/core/config.md]
+[Cut here. 244 more lines and 18 code samples at /llms/pages/docs/core/config.md]
 
 ## Data Layer
 
@@ -2391,6 +2391,8 @@ Export
 
 - useCamera, useGeoLocation: Camera and location through the native runtime's plugins, with a browser fallback and the permission prompts.
 
+- useIncoming: The text, links and files other apps shared with this one, for the signed-in account.
+
 - usePushNotification: Not in this module: the push hook lives in `@libs/util/webkit`.
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
@@ -2429,9 +2431,7 @@ Other Exports
 
 **Call the hooks from a client file.** They are React hooks, so they need a file with `"use client"`. Put `lazy()` in the `ui/<Folder>/index_.tsx` boundary file.
 
-**Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
-
-[Cut here. 166 more lines and 12 code samples at /llms/pages/references/akanjs/webkit.md]
+[Cut here. 167 more lines and 12 code samples at /llms/pages/references/akanjs/webkit.md]
 
 ## Agent
 
@@ -6152,7 +6152,7 @@ Declare the manifest in one of two ways: a static `manifest.json` linked from `.
 
 Deploy, check that every URL in the manifest loads, then test installation.
 
-[Cut here. 79 more lines and 3 code samples at /llms/pages/cheatsheet/dev/pwa.md]
+[Cut here. 80 more lines and 3 code samples at /llms/pages/cheatsheet/dev/pwa.md]
 
 ## Script
 
@@ -6986,6 +6986,7 @@ Priority: P2
 
 Headings:
 - Sound
+- Files
 
 Sound
 
@@ -7003,7 +7004,15 @@ Play an `<audio>` and fill in `navigator.mediaSession`, as in a browser. It draw
 
 **The stores ask about it.** A release build prints what to write to App Review and in the Play Console.
 
-[Cut here. 2 code samples at /llms/pages/cheatsheet/mobile/background.md]
+Files
+
+With `"transfers"` a download or an upload goes on behind another app, after a lost network and after a restart. It reaches the servers the page may fetch from (`native.csp`).
+
+**The file is there when `end` says `done`.** The event waits on the device until a page on the screen listens, and comes once.
+
+**Give a `title` to what the user asked for, and only to that.** Android 14 shows it in a notification with a cancel button and sets no time limit. Without one the system runs the transfer when it sees fit, ten minutes at a time.
+
+[Cut here. 3 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/background.md]
 
 ## Contacts
 
@@ -7079,6 +7088,42 @@ With `--sign`, Authenticode signs every PE file of the app — the executable, i
 - AKAN_NATIVE_WINDOWS_THUMBPRINT: A certificate in the Windows store by its SHA-1 thumbprint: a USB token's or an HSM's.
 
 [Cut here. 27 more lines and 2 code samples at /llms/pages/cheatsheet/mobile/desktop-release.md]
+
+## Receiving Shares
+
+Source: /cheatsheet/mobile/incoming
+Mirror: /llms/pages/cheatsheet/mobile/incoming.md
+Priority: P2
+
+Headings:
+- Join The Share Sheet
+- Show And Save
+
+Join The Share Sheet
+
+Name what your app takes in `native.incoming`, and it appears in the share sheet for it. What arrives is kept on the device, and the app opens on `page`.
+
+Field
+
+Android
+
+Installed web app
+
+- share
+
+  - text: Plain text.
+
+  - links: A web address, told apart from the words before it.
+
+  - files: MIME types, up to `maxFiles` (10) at once.
+
+Supported
+
+Not available
+
+A web app declares the same page in its manifest. Chrome and Edge offer it once the app is installed:
+
+[Cut here. 10 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/incoming.md]
 
 ## Deep Links
 
@@ -7805,6 +7850,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Background: /llms/pages/cheatsheet/mobile/background.md
 - Contacts: /llms/pages/cheatsheet/mobile/contacts.md
 - Desktop Release: /llms/pages/cheatsheet/mobile/desktop-release.md
+- Receiving Shares: /llms/pages/cheatsheet/mobile/incoming.md
 - Deep Links: /llms/pages/cheatsheet/mobile/links.md
 - In-App Purchase: /llms/pages/cheatsheet/mobile/purchase.md
 - Push Notifications: /llms/pages/cheatsheet/mobile/push.md

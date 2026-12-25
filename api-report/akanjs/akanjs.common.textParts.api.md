@@ -14,5 +14,6 @@ export interface TextPlaceholder {
     forms?: Record<string, TextPart[]>;
 }
 
+/** @internal */
 export declare const textPartsOf: (raw: string) => TextPart[];
 ```
