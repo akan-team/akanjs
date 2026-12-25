@@ -35,6 +35,10 @@ protocol AkanNativePlugin: AnyObject {
     /// The page's document (one page load) ended, after its calls, listeners and owned resources
     /// (AkanNativeDocument.own) were closed: for per-page state kept by document id.
     func documentEnded(_ document: String)
+    /// Hands a link the app was opened with to the plugin's library (GIDSignIn's handle, Kakao's handleOpenUrl).
+    /// True: it was this plugin's answer, and app.urlOpen and getLaunchUrl do not get it. Every link of the
+    /// app comes here, so take only your own; an answer after the process ended has no call waiting any more.
+    func claimsLink(_ url: URL) -> Bool
 }
 
 extension AkanNativePlugin {
@@ -42,6 +46,7 @@ extension AkanNativePlugin {
     func startListening(_ event: String) {}
     func stopListening(_ event: String) {}
     func documentEnded(_ document: String) {}
+    func claimsLink(_ url: URL) -> Bool { false }
 }
 
 /// One bridge call. Resolve or reject exactly once, from any thread: WebKit aborts the app if a

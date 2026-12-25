@@ -67,6 +67,7 @@ export interface AkanNativeConfig {
         })[];
     };
     native?: {
+        values?: Record<string, string>;
         ios?: {
             infoPlist?: Record<string, NativeValue>;
             entitlements?: Record<string, NativeValue>;
@@ -247,6 +248,7 @@ export interface BundleInfo {
         hash: string;
         inputs: NativeApi;
     };
+    libraries?: string[];
     web: {
         hash: string;
         files: number;
@@ -407,6 +409,7 @@ export interface LockReport {
         libraries: number;
     }[];
     unlicensed: string[];
+    vulnerabilities: KnownProblem[] | null;
 }
 
 export interface LogEvent {
@@ -715,6 +718,10 @@ export declare function lockLibraries(options: Pick<TaskOptions, "appDir" | "log
     check?: boolean;
 }): Promise<LockReport>;
 
+export declare function lockProblem(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
+    configs: AkanNativeConfig[];
+}): Promise<null | string>;
+
 export declare function macosDistributionFromEnv(env?: Record<string, string | undefined>): Pick<MacosBuild, "notarize" | "signing">;
 
 export declare function manifestBytes(manifest: UpdateManifest): Uint8Array;
@@ -723,6 +730,8 @@ export declare function openEnvelope(text: string, publicKeys: readonly string[]
     manifest: Uint8Array;
     keyId: string;
 };
+
+export declare function outsideLibraries(dir: string): string[];
 
 export declare function packAppUpdate(options: TaskOptions & {
     platform: DesktopOs;
@@ -857,6 +866,13 @@ interface Distribution {
 interface DistributionRequest {
     sign?: boolean;
     notarize?: boolean;
+}
+
+interface KnownProblem {
+    library: string;
+    id: string;
+    summary: string;
+    fixedIn?: string;
 }
 
 interface LaunchOptions {

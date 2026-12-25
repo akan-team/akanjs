@@ -142,6 +142,8 @@ Check a change in one run: sync, lint with fixes, typecheck, whether each app's 
 
 - server: Loads each app's `server.ts` without starting it, an app that only uses a changed library included, and says what would refuse the start: two different indexes of one name, an injected service the app does not mount, a cycle of injections, a cascade to a model that is not mounted. It opens no database or port and runs no `onInit`.
 
+- akan.native-lock: The app's `native/native.lock.json` does not fit the Android libraries of its plugins. Checked without the network, only in an app whose plugins bring some.
+
 - build: Skipped while lint, typecheck or the server check reports an error. It writes to `dist/verify/<app>`, so a build in `dist/apps/<app>` stays as `akan build` left it.
 
 - exit code: `0` passes, `1` fails, and `2` means a target is not in the workspace.

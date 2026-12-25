@@ -7,6 +7,7 @@ import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors"
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Formatter } from "@akanjs/devkit/lint/formatter";
 import { Linter } from "@akanjs/devkit/lint/linter";
+import { NativeLibraries } from "@akanjs/devkit/mobile";
 import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";
 import { RuntimeModuleFacts } from "@akanjs/devkit/routeAnalysis/runtimeModuleFacts";
 import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
@@ -113,6 +114,8 @@ export class VerifyPipeline {
       );
     //? Every app of the scope, one that only uses an edited lib as well: two layers can each be right and clash together.
     const servers = scope.targets.filter((target) => target.type === "app");
+    if (!lintOnly && synced)
+      await this.#each("native", await this.#withNativeLibraries(servers), (app) => this.#lock(app));
     if (!lintOnly && servers.length) {
       if (this.#clean)
         await this.#each("server", servers, (target) => this.#server(target), VerifyPipeline.#concurrency);
@@ -212,6 +215,18 @@ export class VerifyPipeline {
         : [],
     ]);
     return found.flat();
+  }
+
+  //? Only the apps whose plugins name outside libraries, so no other app pays for loading the native build.
+  async #withNativeLibraries(targets: VerifyTarget[]) {
+    const apps = targets.map((target) => AppExecutor.from(this.#workspace, target.name));
+    const declared = await Promise.all(apps.map((app) => NativeLibraries.declaredIn(app)));
+    return apps.filter((_, index) => declared[index]);
+  }
+
+  async #lock(app: AppExecutor): Promise<StepOutcome> {
+    const problem = await NativeLibraries.problem(app);
+    return { diagnostics: problem ? [VerifyDiagnostics.fromMessage("native", problem, "akan.native-lock")] : [] };
   }
 
   async #lint(

@@ -1,4 +1,5 @@
 import type { NativeLockReport } from "@akanjs/devkit/mobile";
+import type { AddedNativeLibrary } from "./native.runner";
 
 const counted = (entries: { name: string; libraries: number }[]) =>
   entries.map(({ name, libraries }) => `${name} (${libraries})`).join(", ");
@@ -14,6 +15,7 @@ const brought = (entries: { name: string; libraries: string[] }[]) =>
 /** What `akan lock-native` says: one line on the lock, then what the app takes on. */
 export const nativeLockLines = (report: NativeLockReport, appName: string) => {
   const { state, libraries, bytes, hosts, added, removed, changed, raised, licenses, unlicensed } = report;
+  const { vulnerabilities } = report;
   const file = `apps/${appName}/native/native.lock.json`;
   if (state === "unneeded")
     return { summary: `${appName} needs no lock: its plugins bring no libraries beyond akanjs's own`, details: [] };
@@ -36,5 +38,31 @@ export const nativeLockLines = (report: NativeLockReport, appName: string) => {
     ["licences", counted(licenses)],
     ["no licence named", unlicensed.join(", ")],
   ];
-  return { summary, details: rows.filter(([, text]) => text).map(([name, text]) => `  ${name}: ${text}`) };
+  const known = vulnerabilities?.map(
+    ({ library, id, summary: what, fixedIn }) =>
+      `  known vulnerability: ${library} ${id} ${what}${fixedIn ? ` (fixed in ${fixedIn})` : ""}`,
+  );
+  const unasked = state === "outdated" ? [] : ["  known vulnerabilities: not checked, osv.dev did not answer"];
+  return {
+    summary,
+    details: [...rows.filter(([, text]) => text).map(([name, text]) => `  ${name}: ${text}`), ...(known ?? unasked)],
+  };
 };
+
+/** What `akan add-native-library` says: where the library is named, each app's lock, then who still lacks it. */
+export const addedLibraryLines = (
+  { folder, created, locks, waiting }: AddedNativeLibrary,
+  library: string,
+  plugin: string,
+) => [
+  `${folder}/native-plugin.json names ${library}`,
+  ...(created ? [`  new plugin "${plugin}": write its calls in ${folder}/android and ${folder}/src/index.ts`] : []),
+  ...locks.flatMap(({ appName, report }) => {
+    const { summary, details } = nativeLockLines(report, appName);
+    return [summary, ...details];
+  }),
+  ...waiting.map(
+    (appName) =>
+      `${appName} ships it once its native.plugins names "${plugin}"; then run \`akan lock-native ${appName}\``,
+  ),
+];

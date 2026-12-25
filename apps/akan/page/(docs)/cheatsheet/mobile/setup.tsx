@@ -553,6 +553,21 @@ export default page()
       },
     ];
 
+    const libraryCalls = [
+      l.trans({
+        en: '`launched` runs when the app\'s process starts: before the page, and without one when a notification starts it. In Swift it is `static func launched()`; in Kotlin `fun launched(app: Application)` in the companion object, with `"launched": true` under `android` in the manifest.',
+        ko: '`launched`는 앱의 프로세스가 시작될 때, 페이지보다 먼저 실행됩니다. 알림이 앱을 깨우면 페이지 없이도 실행됩니다. Swift에서는 `static func launched()`, Kotlin에서는 companion object의 `fun launched(app: Application)`이며 manifest의 `android`에 `"launched": true`를 적습니다.',
+      }),
+      l.trans({
+        en: "`claimsLink` gets every link the app is opened with. Return `true` for the answer of the library's own sign-in, and no page receives it as a deep link.",
+        ko: "`claimsLink`는 앱을 연 링크를 모두 받습니다. 라이브러리의 로그인 응답이면 `true`를 돌려주며, 그 링크는 페이지에 딥링크로 가지 않습니다.",
+      }),
+      l.trans({
+        en: "`onActivityResult`, on Android, gets the result of a screen the library opened by itself.",
+        ko: "`onActivityResult`는 Android에서 라이브러리가 직접 연 화면의 결과를 받습니다.",
+      }),
+    ];
+
     const pluginNotes = [
       l.trans({
         en: (
@@ -1718,16 +1733,18 @@ export const usePrintReceipt = () => ({
               {l.trans({
                 en: (
                   <span>
-                    A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's own{" "}
+                    A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's{" "}
                     <code>{"native/<id>/"}</code> folder. Nothing lists it: every target ships it, and its manifest says
-                    what runs on each platform. A lib's <code>native/</code> plugins reach the apps that depend on it.
+                    what runs on each platform. A lib's plugins reach the apps that depend on it; with an outside
+                    library, only an app that names it in <code>native.plugins</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     키오스크의 부팅 수신처럼 빌트인에 없는 장치 기능은 앱의 <code>{"native/<id>/"}</code> 폴더에
                     플러그인으로 둡니다. 어디에도 적지 않습니다. 모든 target에 들어가고, 플랫폼마다 무엇이 도는지는
-                    manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다.
+                    manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다. 다만
+                    아래의 외부 라이브러리를 가져오는 플러그인은 <code>native.plugins</code>에 적은 앱에만 들어갑니다.
                   </span>
                 ),
               })}
@@ -1774,11 +1791,16 @@ android/KioskPlugin.kt`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "A plugin names its Android libraries under `android.maven`, each with one exact version. This one brings Google's document scanner; the Kotlin class that opens it is yours to write. Size, terms and privacy answers of such a library are your app's own responsibility.",
-                  ko: "플러그인은 Android 라이브러리를 `android.maven`에 정확한 버전 하나와 함께 적습니다. 아래는 Google 문서 스캐너를 가져오는 예이며, 스캐너를 여는 Kotlin 클래스는 직접 만듭니다. 이런 라이브러리의 크기, 약관, 개인정보 답변은 앱의 책임입니다.",
+                  en: "A login or a scanner from another company is a Maven library that a plugin of yours calls. This command writes it into the plugin's `android.maven`, makes the plugin when it is missing, and locks the library. The Kotlin code that calls it is yours to write, and the library's size, terms and privacy answers are your app's own responsibility.",
+                  ko: "다른 회사의 로그인이나 스캐너는 내 플러그인이 부르는 Maven 라이브러리입니다. 이 명령은 라이브러리를 플러그인의 `android.maven`에 적고, 플러그인이 없으면 만들고, 라이브러리를 고정합니다. 부르는 Kotlin 코드는 직접 쓰며, 라이브러리의 크기, 약관, 개인정보 답변은 앱의 책임입니다.",
                 })}
               </Docs.CodeText>
             </div>
+            <Code.Snippet
+              className="w-full"
+              language="bash"
+              code={`akan add-native-library com.google.android.gms:play-services-mlkit-document-scanner:16.0.0 myapp --plugin scanner`}
+            />
             <Code.Snippet
               className="w-full"
               title="apps/myapp/native/scanner/native-plugin.json"
@@ -1796,19 +1818,35 @@ android/KioskPlugin.kt`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "`akan lock-native myapp` then finds what the libraries need in turn and writes every file with its hash into `apps/myapp/native/native.lock.json`. Commit that file. A build takes only what it names, and stops when it no longer fits the plugins, for example after an update of Akan. The sets of `push` and `iap` need no lock.",
-                  ko: "그다음 `akan lock-native myapp`이 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 해시와 함께 `apps/myapp/native/native.lock.json`에 씁니다. 이 파일은 커밋합니다. 빌드는 여기 적힌 것만 쓰며, Akan 업데이트 후처럼 플러그인과 맞지 않게 되면 멈춥니다. `push`와 `iap`의 조합에는 필요 없습니다.",
+                  en: "Every file the libraries need is written with its hash into `apps/myapp/native/native.lock.json`. Commit that file: a build takes only what it names. `akan verify` and the build say when it no longer fits the plugins, for example after an update of Akan, and `akan lock-native myapp` writes it again. The sets of `push` and `iap` need no lock.",
+                  ko: "라이브러리에 필요한 모든 파일은 해시와 함께 `apps/myapp/native/native.lock.json`에 적힙니다. 이 파일은 커밋합니다. 빌드는 여기 적힌 것만 씁니다. Akan 업데이트 후처럼 플러그인과 맞지 않게 되면 `akan verify`와 빌드가 알려 주고, `akan lock-native myapp`이 다시 씁니다. `push`와 `iap`의 조합에는 필요 없습니다.",
                 })}
               </Docs.CodeText>
             </div>
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: 'A library that neither Google\'s repository nor Maven Central has needs the vendor\'s own, beside `maven`: `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`. Those groups are looked for only there.',
-                  ko: 'Google 저장소와 Maven Central에 없는 라이브러리에는 `maven` 옆에 회사 저장소를 적습니다: `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`. 이 그룹은 그곳에서만 찾습니다.',
+                  en: 'A library that neither Google\'s repository nor Maven Central has needs `--repository` with the vendor\'s address. The manifest then holds it as `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`, and those groups are looked for only there.',
+                  ko: 'Google 저장소와 Maven Central에 없는 라이브러리에는 `--repository`에 회사 저장소 주소를 줍니다. manifest에는 `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`로 적히고, 이 그룹은 그곳에서만 찾습니다.',
                 })}
               </Docs.CodeText>
             </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A key the vendor gave your app goes into `native.values`. The build puts it into the plugin's `infoPlist`, `entitlements`, `applicationXml` and `manifestXml`, and into the library's own manifest, and stops when one is missing. Anyone who has the app can read it, so a secret stays on the server.",
+                  ko: "회사가 앱에 발급한 키는 `native.values`에 적습니다. 빌드가 플러그인의 `infoPlist`, `entitlements`, `applicationXml`, `manifestXml`과 라이브러리의 manifest에 채워 넣고, 빠진 값이 있으면 멈춥니다. 앱을 가진 누구나 읽을 수 있으므로 비밀 값은 서버에 둡니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              code={`// apps/myapp/akan.config.ts
+native: { values: { loginKey: "a1b2c3" } },
+
+// apps/myapp/native/login/native-plugin.json
+"applicationXml": "<meta-data android:name=\\"com.example.key\\" android:value=\\"\${loginKey}\\" />"`}
+            />
             <div>
               <Docs.CodeText>
                 {l.trans({
@@ -1836,6 +1874,19 @@ android/KioskPlugin.kt`}
   },
 }`}
             />
+            <div>
+              {l.trans({
+                en: "Some libraries want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:",
+                ko: "다른 때에 불러 달라는 라이브러리도 있습니다. 플러그인의 Kotlin이나 Swift 클래스에 그때마다 함수가 있습니다.",
+              })}
+            </div>
+            <ul className={bulletList}>
+              {libraryCalls.map((call, idx) => (
+                <li key={idx}>
+                  <Docs.CodeText>{call}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

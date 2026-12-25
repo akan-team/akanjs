@@ -136,16 +136,16 @@ export class NativeApp {
     stageBin?: boolean;
     arch?: DesktopArch;
   }) {
-    const [appConfig, plugins, nativePlugins, publicEnv] = await Promise.all([
+    const [appConfig, plugins, folders, publicEnv] = await Promise.all([
       this.app.getConfig(),
       this.app.collectPlugins(),
-      NativePluginFolders.of(this.app),
+      NativePluginFolders.ofTarget(this.app, this.target.config),
       NativePublicEnv.inlined(this.app),
     ]);
     const desktop = platform === "macos" || platform === "windows" || platform === "linux";
     const carried = desktop && stageBin ? await new DesktopBin(this.app, appConfig).stage(this.binDir, arch) : [];
     const { url: serverUrl } = await this.#serverOf(appConfig.routes, publicEnv, server);
-    return NativeConfig.build({
+    const built = NativeConfig.build({
       appPath: this.app.cwdPath,
       target: this.target.config,
       webDir: this.web.dir,
@@ -154,21 +154,23 @@ export class NativeApp {
       i18n: appConfig.i18n,
       env: this.env,
       platform,
-      nativePlugins,
+      nativePlugins: folders.shipped,
       //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
       publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
       ...(server ? { desktopServer: server } : {}),
       ...(carried.length ? { desktopBin: this.binDir } : {}),
     });
+    return { ...built, unnamed: folders.unnamed };
   }
 
   /** The API and the config it is about to build, refused here when the runtime would refuse it later. */
   async prepare(platform: NativePlatform, server?: DesktopServerBundle, arch?: DesktopArch) {
-    const [api, { config, warnings }] = await Promise.all([
+    const [api, { config, warnings, unnamed }] = await Promise.all([
       NativeApi.load(this.app.cwdPath),
       this.config({ platform, ...(server ? { server } : {}), ...(arch ? { arch } : {}) }),
     ]);
     for (const warning of warnings) this.app.logger.warn(warning);
+    for (const plugin of unnamed) this.app.log(NativePluginFolders.leftOut(plugin));
     this.#assertValid(api, config);
     return { api, config };
   }
