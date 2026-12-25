@@ -1,11 +1,12 @@
+import { isRecord } from "akanjs/common";
 import type { AkanPreviewConfig } from "./types";
 
 export class AkanPreview {
   static parse(value: unknown, owner: string): AkanPreviewConfig {
     if (value === undefined) return {};
-    if (typeof value !== "object" || value === null || Array.isArray(value))
+    if (!isRecord(value))
       throw new Error(`[preview] ${owner} declares \`preview\`, which has to be an object: { signIn, examples }`);
-    const { signIn, examples, ...unknown } = value as Record<string, unknown>;
+    const { signIn, examples, ...unknown } = value;
     const [stray] = Object.keys(unknown);
     if (stray) throw new Error(`[preview] ${owner} declares preview.${stray}; it takes signIn and examples`);
     if (signIn !== undefined && typeof signIn !== "function")

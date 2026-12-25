@@ -30,7 +30,7 @@ export class SearchScope {
     if (isDocumentQueryNode(query))
       return query.kind === "all" ? query.queries.flatMap((sub) => SearchScope.valuesOf(sub, paths)) : [];
     return paths.flatMap((path) => {
-      const values = Object.hasOwn(query, path) ? SearchScope.#listed((query as Record<string, unknown>)[path]) : null;
+      const values = Object.hasOwn(query, path) ? SearchScope.#listed(query[path]) : null;
       return values?.length && values.every(SearchScope.#isScopable) ? [[...new Set(values as string[])]] : [];
     });
   }

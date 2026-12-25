@@ -69,7 +69,7 @@ export class DocPath {
     const segments = DocPath.segments(path);
     let node: Record<string, unknown> | unknown[] = doc;
     for (const segment of segments.slice(0, -1)) {
-      const next = DocPath.#holds(node, segment) ? (node as Record<string, unknown>)[segment] : undefined;
+      const next = DocPath.#holds(node, segment) ? node[segment] : undefined;
       if (next && typeof next === "object") {
         node = next as Record<string, unknown>;
         continue;

@@ -1,6 +1,7 @@
 import { TrustedProxy } from "akanjs/common";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import { makeAkanChildProxyHeaders } from "../akanAppHeaders";
+import { dialWebSocket } from "../dialWebSocket";
 import { WsPipe, type WsPipeData } from "../routing/wsPipe";
 import { WsUpgrade } from "../routing/wsUpgrade";
 import type { GatewayChildren } from "./gatewayChildren";
@@ -45,9 +46,9 @@ export class GatewayWebSocketRelay {
     const clientIp = TrustedProxy.clientAddress(req.headers, peer?.address);
     const refused = this.#refuseWebSocket(clientIp);
     if (refused) return refused;
-    const upstreamWs = new WebSocket(`ws://${upstream.host}:${upstream.port}${url.pathname}${url.search}`, {
+    const upstreamWs = dialWebSocket(`ws://${upstream.host}:${upstream.port}${url.pathname}${url.search}`, {
       headers: makeAkanChildProxyHeaders(req, child.idx, peer),
-    } as unknown as string[]);
+    });
     // No socket id on this hop: the child mints the one its room bookkeeping and endpoints see.
     const upgraded = server.upgrade(req, {
       data: { childIdx: child.idx, upstream: upstreamWs, clientIp, pending: [], pendingBytes: 0 },

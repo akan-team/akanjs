@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { dictLabel } from "../Data/dataText";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Modal } from "../Modal";
+import { namedStore, useModelState } from "../namedStore";
 import View from "./View";
 
 interface ViewToolsProps {
@@ -47,14 +48,12 @@ export default function ViewModal({
   renderAction,
   renderView,
 }: ViewModalProps) {
-  const storeUse = st.use as unknown as { [key: string]: () => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => void };
   const { l } = usePage();
   const { refName } = slice;
   const names = modelNames(refName);
-  const model = storeUse[names.model]() as { id: string; [key: string]: any } | null;
-  const modelModal = storeUse[names.modelModal]() as string | null;
-  const modelLoading = storeUse[names.modelLoading]() as string | boolean;
+  const model = useModelState(names, "model");
+  const modelModal = useModelState(names, "modelModal");
+  const modelLoading = useModelState(names, "modelLoading");
   const isModalOpen =
     modelModal === (modal ?? "view") &&
     (id === undefined ? !!modelLoading || !!model : modelLoading === id || model?.id === id);
@@ -68,7 +67,7 @@ export default function ViewModal({
   const action = isModalOpen && model && !modelLoading && renderAction ? renderAction(model) : null;
 
   const closeView = () => {
-    storeDo[names.resetModel]();
+    void namedStore.do[names.resetModel]();
   };
   return (
     <>

@@ -2,12 +2,13 @@
 import { cn, usePage } from "akanjs/client";
 import { lowerlize, modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
-import { type DraftState, st } from "akanjs/store";
+import { st } from "akanjs/store";
 import { useMemo } from "react";
 import { AiOutlineDelete, AiOutlineHistory, AiOutlineRollback } from "react-icons/ai";
 
 import { agentAttrs } from "../agentAttrs";
 import { Button } from "../Button";
+import { namedStore, useModelState } from "../namedStore";
 import { RecentTime } from "../RecentTime";
 import { createOverridable } from "../UiOverride";
 
@@ -71,19 +72,17 @@ export default function DraftBar({ className, slice }: DraftBarProps) {
   const { refName } = slice;
   const modelName = useMemo(() => lowerlize(refName), []);
   const names = useMemo(() => modelNames(modelName), []);
-  const storeUse = st.use as { [key: string]: (option?: { agent?: boolean }) => unknown };
-  const storeDo = st.do as unknown as { [key: string]: () => void };
   // `agent: false`: the value is the whole form, which would ride every later turn; the tools below are the surface.
-  const draft = storeUse[names.modelDraft]({ agent: false }) as DraftState | null;
+  const draft = useModelState(names, "modelDraft", { agent: false });
 
   const restoreDraft = st
     .tool(draft?.pending ? names.restoreModelFormDraft : null)
     .desc(`Put the unsaved ${modelName} the user left behind back into the open form.`)
-    .exec(() => storeDo[names.restoreModelFormDraft]());
+    .exec(() => namedStore.do[names.restoreModelFormDraft]());
   const discardDraft = st
     .tool(draft?.pending || draft?.appliedAt ? names.discardModelFormDraft : null)
     .desc(`Throw away the recovered ${modelName} draft and keep the form as it was opened.`)
-    .exec(() => storeDo[names.discardModelFormDraft]());
+    .exec(() => namedStore.do[names.discardModelFormDraft]());
 
   if (draft?.pending)
     return (

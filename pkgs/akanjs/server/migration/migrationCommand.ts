@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import type { UndeclaredIndex } from "akanjs/service";
+import { isOneOf } from "../../base/isOneOf";
 import { MigrationError, type MigrationErrorCode } from "./migrationError";
 import type { MigrationListItem, MigrationRunner } from "./migrationRunner";
 
@@ -61,10 +62,8 @@ export class MigrationCommand {
   static parse(argv: string[], invokedAs?: string): MigrationArgs {
     const usage = MigrationCommand.usageOf(invokedAs);
     const { values, positionals } = MigrationCommand.#parseArgs(argv, usage);
-    const [name = "list", target = "", ...extra] = positionals;
-    if (!migrationActions.includes(name as MigrationAction))
-      throw new MigrationError("usage", `Unknown action "${name}"\n${usage}`);
-    const action = name as MigrationAction;
+    const [action = "list", target = "", ...extra] = positionals;
+    if (!isOneOf(migrationActions, action)) throw new MigrationError("usage", `Unknown action "${action}"\n${usage}`);
     if (MigrationCommand.#untargeted.has(action) ? target : !target)
       throw new MigrationError("usage", `${action} ${target ? "takes no id" : "needs an id"}\n${usage}`);
     if (extra.length) throw new MigrationError("usage", `Unexpected arguments: ${extra.join(" ")}`);

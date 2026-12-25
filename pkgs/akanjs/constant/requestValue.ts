@@ -12,7 +12,7 @@ export class RequestValue {
   static readonly #key = Symbol.for("akanjs.constant.requestValues");
 
   static get #values(): WeakSet<object> {
-    const holder = globalThis as unknown as Record<symbol, WeakSet<object> | undefined>;
+    const holder = globalThis as Record<symbol, WeakSet<object> | undefined>;
     const values = holder[RequestValue.#key] ?? new WeakSet<object>();
     holder[RequestValue.#key] = values;
     return values;

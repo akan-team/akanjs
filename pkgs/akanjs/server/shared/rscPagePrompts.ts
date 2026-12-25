@@ -79,7 +79,7 @@ export class RscPagePrompts {
     const searchParams = Object.fromEntries(
       definition.args
         .filter((arg) => arg.kind === "search" && input.arguments[arg.name] !== undefined)
-        .map((arg) => [arg.name, RscPagePrompts.#searchValue(arg.list, input.arguments[arg.name] as string)]),
+        .map((arg) => [arg.name, RscPagePrompts.#searchValue(arg.list, input.arguments[arg.name])]),
     );
     let resolved: Record<string, unknown>;
     try {
@@ -109,7 +109,7 @@ export class RscPagePrompts {
         //? An app runs its load alone: no layout body and no `.render()`, so the snapshot holds only what it draws.
         if (entry.kind === "app")
           element = await (definition as PageDefinition).loadApp(entry.name, { lang, ...resolved });
-        else for (const render of renders) await render.render({ ...props, children: null } as never);
+        else for (const render of renders) await render.render({ ...props, children: null });
       } catch (error) {
         return refused(RscPagePrompts.#refusal(error));
       }

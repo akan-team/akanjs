@@ -5,6 +5,7 @@
 // click's user activation.
 
 import { base64ToBytes, checkFlag, checkObject } from "../../../packages/core/src/args.ts";
+import { errorName } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
 import { checkLimit, checkMime, checkName, checkSaveSource, checkTypes, isHidden, type SaveSource } from "./common.ts";
 import type { DirectoryFile, FilePickerApi, PickDirectoryResult, PickedFile, SaveFileResult } from "./index.ts";
@@ -127,7 +128,7 @@ export const web = defineWebPlugin<FilePickerApi>({
           return { saved: true, name: handle.name };
         },
         async (error: unknown) => {
-          const kind = (error as { name?: string })?.name;
+          const kind = errorName(error);
           if (kind === "AbortError") return { saved: false };
           // No user activation left (an await before the call): fall back to a download.
           if (kind === "SecurityError" || kind === "NotAllowedError")

@@ -117,7 +117,7 @@ describe("GatewayStatus readiness", () => {
     ready(1, "ready");
     pong(1, "restarting");
     const relay = new GatewayWebSocketRelay(config, children);
-    const upstreams: WebSocket[] = [];
+    const upstreams: Bun.WebSocket[] = [];
     const server = {
       requestIP: () => null,
       upgrade: (_req: Request, { data }: { data: GatewayWsData }) => {

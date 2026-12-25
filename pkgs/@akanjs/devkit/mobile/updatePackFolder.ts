@@ -156,7 +156,7 @@ export class UpdatePackFolder {
     if (!(await template.exists()))
       throw new Error(`${pack.out} holds no ${templateFile}: give the folder \`akan pack-update\` wrote.`);
     const { files = [] } = (await template.json()) as Partial<UpdateManifest>;
-    const hashes = [...new Set(files.map((file) => file.sha256 as unknown))];
+    const hashes = [...new Set(files.map((file) => file.sha256))];
     if (!hashes.every((hash): hash is string => typeof hash === "string" && UpdatePackFolder.#sha256.test(hash)))
       throw new Error(`${pack.out}/${templateFile} lists a file whose sha256 is not 64 hex digits.`);
     const present = await Promise.all(

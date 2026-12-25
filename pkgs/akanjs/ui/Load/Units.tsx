@@ -4,12 +4,12 @@ import { cn, router } from "akanjs/client";
 import { lowerlize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import { usePageTool, useScreenScope } from "akanjs/webkit";
 import { type ReactNode, type RefObject, useMemo } from "react";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { More } from "../More";
+import { namedStore } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { UiError } from "../uiError";
 import { LoadingMark } from "./LoadingMark";
@@ -103,7 +103,6 @@ function Render<RefName extends string, Light extends { id: string }>({
   pagination,
   staleTime,
 }: RenderProps<RefName, Light>) {
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const { refName, sliceName } = init;
   const modelName = lowerlize(refName);
   const cnst = ConstantRegistry.getDatabase(refName);
@@ -112,7 +111,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   const { paging, modelList, modelListLoading, isRefreshing, modelInitList } = useUnitsSlice(init, staleTime);
   const { loaded, page, total } = paging;
 
-  const moreProps = useMoreProps(paging, storeDo[loadMoreOfModel], storeDo[setPageOfModel], reverse);
+  const moreProps = useMoreProps(paging, namedStore.do[loadMoreOfModel], namedStore.do[setPageOfModel], reverse);
   usePageTool({
     name: pagination && paging.paged ? namesOfSlice.setPageOfModel : null,
     model: modelName,

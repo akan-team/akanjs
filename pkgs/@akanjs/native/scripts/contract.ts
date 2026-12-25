@@ -258,7 +258,7 @@ const kotlin = (c: Contract, ids: [string, IdSpec][]) => {
 /** Every generated file: repository path → content. */
 export function render(): Record<string, string> {
   const c = JSON.parse(readFileSync(join(REPO, "packages/core/contract.json"), "utf8")) as Contract;
-  const ids = Object.entries(c.ids).filter(([k]) => k !== "about") as [string, IdSpec][];
+  const ids = Object.entries(c.ids).filter(([k]) => k !== "about");
   return {
     "packages/core/src/contract.ts": ts(c, ids),
     "native/desktop/src/contract.rs": rust(c, ids),

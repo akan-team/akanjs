@@ -1,5 +1,5 @@
 //? Pinned to `globalThis` like the trace ALS: the app bundle and the framework runtime may each load this module.
-const store = globalThis as unknown as { __akanLoggedFailures?: WeakSet<object> };
+const store = globalThis as { __akanLoggedFailures?: WeakSet<object> };
 store.__akanLoggedFailures ??= new WeakSet<object>();
 const logged = store.__akanLoggedFailures;
 

@@ -1,3 +1,4 @@
+import { isRecord } from "akanjs/common";
 import { McpErrorCode, type McpJsonRpcResponse } from "../../signal/mcp";
 
 export interface McpErrorOptions {
@@ -24,8 +25,7 @@ export class McpWire {
   static arguments(params: Record<string, unknown>) {
     const args = params.arguments;
     if (args === undefined || args === null) return {};
-    if (typeof args !== "object" || Array.isArray(args)) return null;
-    return args as Record<string, unknown>;
+    return isRecord(args) ? args : null;
   }
 
   static meta(params: Record<string, unknown>) {

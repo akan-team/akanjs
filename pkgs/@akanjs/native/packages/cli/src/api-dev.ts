@@ -202,7 +202,7 @@ export async function gatewaySession(options: DevOptions, warnings: string[]): P
               ...launchOptions,
               reverse: [gateway.port, ...(options.reversePorts ?? [])],
             })
-          : await PLATFORM_TARGETS[options.platform].launch(built.ctx, built.artifact, launchOptions as never);
+          : await PLATFORM_TARGETS[options.platform].launch(built.ctx, built.artifact, launchOptions);
     } catch (error) {
       throw toAkanNativeError(error, "DEVICE_FAILED");
     }
@@ -329,7 +329,7 @@ export async function liveSession(options: DevOptions, warnings: string[]): Prom
                 url = ready;
               },
             })
-          : await PLATFORM_TARGETS[platform].launch(ctx, artifact, { ...opts, ...(device ? { device } : {}) } as never);
+          : await PLATFORM_TARGETS[platform].launch(ctx, artifact, { ...opts, ...(device ? { device } : {}) });
     } catch (error) {
       throw toAkanNativeError(error, "DEVICE_FAILED");
     }

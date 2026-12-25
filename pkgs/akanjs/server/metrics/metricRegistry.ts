@@ -256,6 +256,6 @@ export class MetricRegistry {
 }
 
 // Pinned to `process`, as the trace aggregator is: the app bundle and the framework runtime may each load this module.
-const metricProcessStore = process as unknown as { __akanMetricRegistry?: MetricRegistry };
+const metricProcessStore = process as { __akanMetricRegistry?: MetricRegistry };
 metricProcessStore.__akanMetricRegistry ??= new MetricRegistry();
 export const metricRegistry: MetricRegistry = metricProcessStore.__akanMetricRegistry;

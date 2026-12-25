@@ -1,5 +1,6 @@
-import { type Cls, type EnumInstance, isEnum, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { PrimitiveRegistry } from "akanjs/base";
 import { deserialize, type FieldToValue, type ParamFieldType } from "akanjs/constant";
+import { isEnumRef, isScalarRef } from "../../constant/refKind";
 import { MigrationError } from "./migrationError";
 import { MigrationScriptError } from "./migrationScriptError";
 
@@ -93,7 +94,7 @@ export class MigrationParams {
       throw new MigrationError("invalidParam", `Param "${info.name}" is required`);
     }
     //* A date alone is midnight UTC, so a plan hashes the same on a laptop and in a container.
-    const input = (info.type as unknown) === Date && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00.000Z` : raw;
+    const input = info.type === Date && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00.000Z` : raw;
     let value: unknown;
     try {
       value = MigrationParams.#deserialize(info, input);
@@ -106,21 +107,20 @@ export class MigrationParams {
   }
 
   static #deserialize(info: MigrationParamInfo, value: unknown) {
-    const enumRef = isEnum(info.type as Cls) ? (info.type as EnumInstance) : undefined;
-    const scalar = (enumRef ? enumRef.type : info.type) as typeof PrimitiveScalar;
-    return deserialize(scalar as never, 0, value, { key: info.name, enum: enumRef });
+    const { type } = info;
+    return isEnumRef(type)
+      ? deserialize(type.type, 0, value, { key: info.name, enum: type })
+      : deserialize(type, 0, value, { key: info.name });
   }
 
   static #choices(info: MigrationParamInfo): readonly (string | number)[] | undefined {
-    if (isEnum(info.type as Cls)) return (info.type as EnumInstance).values as readonly (string | number)[];
+    if (isEnumRef(info.type)) return info.type.values;
     return info.enum;
   }
 
   static #typeName(info: MigrationParamInfo) {
     const choices = MigrationParams.#choices(info);
     if (choices) return `one of ${choices.join(", ")}`;
-    return PrimitiveRegistry.has(info.type as Cls)
-      ? PrimitiveRegistry.getName(info.type as typeof PrimitiveScalar)
-      : "a value";
+    return isScalarRef(info.type) ? PrimitiveRegistry.getName(info.type) : "a value";
   }
 }

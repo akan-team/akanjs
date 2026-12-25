@@ -129,7 +129,7 @@ export class RscFlightStream {
           this.#readProbe();
           if (this.#controlRef.current) return await this.#cancelWith(reader, this.#controlRef.current, false);
         }
-        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value as ArrayBufferLike);
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
         this.#bytes += chunk.byteLength;
         this.#chunksCount += 1;
         if (this.#holding) this.#held = this.#held ? concatBytes(this.#held, chunk) : chunk;

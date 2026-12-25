@@ -1,4 +1,5 @@
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
+import { dialWebSocket } from "../dialWebSocket";
 import { WsPipe, type WsPipeData } from "../routing/wsPipe";
 import type { HostedApp, HostedAppLease } from "./hostedApp";
 import { HostedAppRelay } from "./hostedAppRelay";
@@ -42,7 +43,7 @@ export class HostedAppSocket {
     }
     //? Bun refuses a `ws+unix:` URL holding a backslash, and dials the same Windows socket spelled with slashes.
     const socketPath = process.platform === "win32" ? lease.socketPath.replaceAll("\\", "/") : lease.socketPath;
-    const upstream = new WebSocket(`ws+unix://${socketPath}:${target}`, { headers } as unknown as string[]);
+    const upstream = dialWebSocket(`ws+unix://${socketPath}:${target}`, { headers });
     const data: HostedWsData = {
       kind: HostedAppSocket.kind,
       upstream,

@@ -177,7 +177,7 @@ const releaseTargets = ({ public: target }: NativeBuilderContext) => ({
     .option("allowLocalRelease", Boolean, allowLocalOption("release"))
     .option("publicEnv", String, publicEnvOption("the release"))
     .exec(async function (app, assembleType, target, env, write, allowLocalRelease, publicEnv) {
-      await this.nativeScript.releaseAndroid(app, assembleType as "aab" | "apk", {
+      await this.nativeScript.releaseAndroid(app, assembleType, {
         target,
         env,
         write,

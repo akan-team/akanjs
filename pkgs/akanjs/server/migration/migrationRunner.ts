@@ -439,7 +439,7 @@ export class MigrationRunner {
   ) {
     const scope = this.#readScope(definition.settings.batchSize, pulse);
     const plan = definition.planStage ? await definition.planStage(this.#context(id, params, scope)) : { summary: {} };
-    return plan as MigrationPlan;
+    return plan;
   }
 
   async #verify(

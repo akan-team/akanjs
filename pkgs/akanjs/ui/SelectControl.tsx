@@ -129,7 +129,7 @@ export const SelectControl = <T,>({
           ) : null}
           {!multiple && hasSelection ? (
             <div id={valueId} className="px-2 py-1">
-              {selectedLabel(selectedValues[0] as T)}
+              {selectedLabel(selectedValues[0])}
             </div>
           ) : null}
           {!hasSelection && !searchable && placeholder ? (

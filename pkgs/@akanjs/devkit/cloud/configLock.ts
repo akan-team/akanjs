@@ -1,5 +1,6 @@
 import { mkdir, open, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { errorCodeOf } from "../util/errorCodeOf";
 
 interface LockHolder {
   pid: number;
@@ -91,7 +92,7 @@ export class ConfigLock {
       return true;
     } catch (error) {
       // EPERM is a pid that exists under another user, which still counts as holding the lock.
-      return (error as NodeJS.ErrnoException).code === "EPERM";
+      return errorCodeOf(error) === "EPERM";
     }
   }
 }

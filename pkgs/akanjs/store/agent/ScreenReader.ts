@@ -332,8 +332,7 @@ export class ScreenReader {
     }
     const raw =
       tag === "SELECT"
-        ? ((el as unknown as HTMLSelectElement).selectedOptions?.[0]?.textContent ??
-          (el as unknown as HTMLSelectElement).value)
+        ? ((el as HTMLSelectElement).selectedOptions?.[0]?.textContent ?? (el as HTMLSelectElement).value)
         : input.value;
     const value = (raw ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
     this.#buffer += ` [${tag === "SELECT" ? "select" : "input"} ${name}${off}: ${JSON.stringify(value)}]`;

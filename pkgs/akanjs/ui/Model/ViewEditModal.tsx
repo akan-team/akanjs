@@ -7,12 +7,14 @@ import type { ReactNode } from "react";
 import { AiOutlineEdit, AiOutlineSave } from "react-icons/ai";
 import { BiDotsVertical, BiTrash } from "react-icons/bi";
 
+import { modelStateAt } from "../../store/modelState";
 import { servedEndpointOf } from "../../store/servedEndpointOf";
 import { agentAttrs } from "../agentAttrs";
 import { buttonRecipe } from "../Button";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Dropdown } from "../Dropdown";
 import { Modal } from "../Modal";
+import { namedStore, useModelState } from "../namedStore";
 import Remove from "./Remove";
 import View from "./View";
 
@@ -106,17 +108,14 @@ export default function ViewEditModal({
   saveLabel,
 }: ViewEditModalProps) {
   const { l } = usePage();
-  const storeUse = st.use as unknown as { [key: string]: (option?: { agent?: boolean }) => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => void };
-  const storeSel = st.sel as unknown as <Ret, Val>(selector: (state: { [key: string]: Val }) => Ret) => Ret;
   const { refName, sliceName } = slice;
   const names = modelNames(refName);
-  const model = storeUse[names.model]() as { id: string; [key: string]: any } | null;
-  const modelModal = storeUse[names.modelModal]() as string | null;
-  const modelLoading = storeUse[names.modelLoading]() as string | boolean;
-  const modelFormLoading = storeUse[names.modelFormLoading]() as string | boolean;
-  const modelFormId = storeSel<string, { id: string }>((state) => state[names.modelForm].id);
-  const isUploading = Object.keys(storeUse[names.modelFormUploading]({ agent: false }) as object).length > 0;
+  const model = useModelState(names, "model");
+  const modelModal = useModelState(names, "modelModal");
+  const modelLoading = useModelState(names, "modelLoading");
+  const modelFormLoading = useModelState(names, "modelFormLoading");
+  const modelFormId = namedStore.sel((state) => modelStateAt(state, names, "modelForm").id);
+  const isUploading = Object.keys(useModelState(names, "modelFormUploading", { agent: false })).length > 0;
   const canUpdate = !!servedEndpointOf(fetch, names.updateModel);
   const canRemove = !!servedEndpointOf(fetch, names.removeModel);
   const isModalOpen = modelModal === "view" || (modelModal === "edit" && (!!modelFormLoading || !!modelFormId));
@@ -129,7 +128,7 @@ export default function ViewEditModal({
   };
   const Template = renderTemplate;
   const closeView = () => {
-    storeDo[names.resetModel]();
+    void namedStore.do[names.resetModel]();
   };
 
   return (
@@ -174,7 +173,7 @@ export default function ViewEditModal({
               label={editLabel ?? l("base.edit")}
               closeView={closeView}
               onAct={() => {
-                if (model) storeDo[names.editModel](model.id);
+                if (model) void namedStore.do[names.editModel](model.id);
               }}
             />
           ) : null
@@ -185,7 +184,7 @@ export default function ViewEditModal({
             closeView={closeView}
             isBlocked={isUploading}
             onAct={() => {
-              storeDo[names.submitModel]({ sliceName, modal: "view" });
+              void namedStore.do[names.submitModel]({ sliceName, modal: "view" });
             }}
           />
         )

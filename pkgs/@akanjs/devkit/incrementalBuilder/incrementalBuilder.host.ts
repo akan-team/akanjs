@@ -179,8 +179,8 @@ export class IncrementalBuilderHost {
     this.#proc = proc;
     // Re-attached per spawn, not once per host: a recycle or a crash-restart brings new pipes.
     if (this.#stdio === "pipe" && this.#onOutput) {
-      void this.#drain(proc.stdout as unknown as ReadableStream<Uint8Array> | undefined, "stdout");
-      void this.#drain(proc.stderr as unknown as ReadableStream<Uint8Array> | undefined, "stderr");
+      void this.#drain(proc.stdout, "stdout");
+      void this.#drain(proc.stderr, "stderr");
     }
     this.logger.verbose(`builder spawned pid=${proc.pid} entry=${this.entry}${isRestart ? " restart=1" : ""}`);
   }

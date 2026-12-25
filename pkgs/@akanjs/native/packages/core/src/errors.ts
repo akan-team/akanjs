@@ -93,3 +93,18 @@ function isDomException(value: unknown): boolean {
 export function isAkanNativeError(error: unknown, code?: ErrorCode): error is AkanNativeError {
   return error instanceof AkanNativeError && (code === undefined || error.code === code);
 }
+
+const textField = (error: unknown, key: "name" | "message" | "code"): string | undefined => {
+  if (typeof error !== "object" || error === null) return undefined;
+  const value = (error as { [field: string]: unknown })[key];
+  return typeof value === "string" ? value : undefined;
+};
+
+/** The `name` of anything caught, a DOMException's included (`NotFoundError`). */
+export const errorName = (error: unknown) => textField(error, "name");
+
+/** The `code` a failed system call carries (`ENOENT`, `EPERM`). */
+export const errorCode = (error: unknown) => textField(error, "code");
+
+/** The message of anything caught, or the value itself as text. */
+export const errorMessage = (error: unknown) => textField(error, "message") ?? String(error);

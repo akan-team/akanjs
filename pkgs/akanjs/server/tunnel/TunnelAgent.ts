@@ -1,4 +1,5 @@
 import { Logger } from "akanjs/common";
+import { dialWebSocket } from "../dialWebSocket";
 import { TunnelDataSocket } from "./TunnelDataSocket";
 import { TunnelError } from "./tunnelError";
 import { tunnelCloseCode, type TunnelControlFromAgent, type TunnelReadyFrame, tunnelWireContract } from "./tunnelWire";
@@ -50,7 +51,7 @@ export class TunnelAgent {
   readonly #options: TunnelAgentOptions;
   readonly logger = new Logger("TunnelAgent");
   readonly #sockets = new Set<TunnelDataSocket>();
-  #ws: WebSocket | null = null;
+  #ws: Bun.WebSocket | null = null;
   #ready: TunnelReadyFrame | null = null;
   #heartbeat: ReturnType<typeof setInterval> | null = null;
   #retry: ReturnType<typeof setTimeout> | null = null;
@@ -112,9 +113,9 @@ export class TunnelAgent {
   #connect(onReady: (ready: TunnelReadyFrame) => void, onFatal: (error: Error) => void) {
     if (this.#stopped) return;
     const { gatewayUrl, token, hostnames, name } = this.#options;
-    const ws = new WebSocket(`${gatewayUrl}${tunnelWireContract.controlPath}`, {
+    const ws = dialWebSocket(`${gatewayUrl}${tunnelWireContract.controlPath}`, {
       headers: { authorization: `${tunnelWireContract.authScheme} ${token}` },
-    } as unknown as string[]);
+    });
     this.#ws = ws;
     ws.onopen = () => {
       this.#lastInboundAt = Date.now();
@@ -211,7 +212,7 @@ export class TunnelAgent {
       if (Date.now() - this.#lastInboundAt > intervalMs * 3) {
         this.logger.warn(`Tunnel control socket is silent, reconnecting`);
         // `close()` would wait up to 30 s for the Close frame a dead gateway never sends before `onclose` reconnects.
-        (ws as unknown as Bun.WebSocket).terminate();
+        ws.terminate();
         return;
       }
       this.#say({ type: "ping", at: Date.now() });

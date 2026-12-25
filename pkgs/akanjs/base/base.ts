@@ -33,7 +33,7 @@ export const enumOf = <RefName extends string, const T = string | number>(
   refName: RefName,
   values: readonly T[],
 ): EnumInstance<RefName, T> => {
-  const valueMap = new Map(values.map((value, idx) => [value, idx] as [T, number]));
+  const valueMap = new Map(values.map((value, idx) => [value, idx]));
   const firstValue = values.at(0) as string | number | undefined;
   if (firstValue === undefined) throw new EnumLookupError("emptyEnum", "Enum values are empty");
   const type =

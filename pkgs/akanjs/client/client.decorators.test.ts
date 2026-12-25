@@ -75,4 +75,16 @@ describe("Toast decorator", () => {
     ]);
     expect(logCalls[0]).toEqual(["remove action error return: Error: boom"]);
   });
+
+  test("a rejection that names no reason is toasted and logged too, not rethrown", async () => {
+    const wrapped = await applyToast({ value: () => Promise.reject() }, "remove");
+
+    await expect(wrapped()).resolves.toBeUndefined();
+
+    expect(messageCalls).toEqual([
+      ["loading", "user.remove-loading", { key: "remove", duration: 5 }],
+      ["error", "undefined", { key: "remove", duration: 5 }],
+    ]);
+    expect(logCalls).toHaveLength(1);
+  });
 });

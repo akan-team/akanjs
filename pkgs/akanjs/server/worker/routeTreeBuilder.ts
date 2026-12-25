@@ -176,7 +176,7 @@ export class RouteTreeBuilder {
       targetRouteMap.set(targetPath, {
         ...(targetRouteMap.get(targetPath) ?? { path: targetPath, children: new Map<string, Route>() }),
         renderOverrides: this.#makeOverridesRender(filePath, loader),
-      } as Route);
+      });
       return;
     }
 
@@ -189,7 +189,7 @@ export class RouteTreeBuilder {
             renderPage: routeRender,
             pageIncludesOwnLayout: parsed.leaf === "_index",
           }),
-    } as Route);
+    });
   }
 
   #getPathRoutes(route: Route, parent: RouteLayer<RouteRender> | null = null, parentHead?: ResolveHead): PathRoute[] {
@@ -285,8 +285,8 @@ export class RouteTreeBuilder {
     };
     const loadSynced = async () => {
       const { module: mod } = await loadModule();
-      routeRender.Loading = mod.Loading as never;
-      if (kind === "layout") syncFallbacks(mod as LayoutModule);
+      routeRender.Loading = mod.Loading;
+      if (kind === "layout") syncFallbacks(mod);
       return mod;
     };
     const pageConfigOf = async () => {
@@ -297,7 +297,7 @@ export class RouteTreeBuilder {
       isAsync: true,
       resolveLoading: async () => {
         const { module: mod } = await loadModule();
-        routeRender.Loading = mod.Loading as never;
+        routeRender.Loading = mod.Loading;
       },
       render: async (props: LayoutProps | PageProps) => {
         const mod = await loadSynced();
@@ -359,15 +359,15 @@ export class RouteTreeBuilder {
     const loadModule = RouteTreeBuilder.#makeLazyModule(key, "overrides", loader);
     return {
       isAsync: true,
-      render: (async ({ children }: LayoutProps) => {
+      render: async ({ children }: LayoutProps) => {
         const { module: mod } = await loadModule();
         if (!mod.default)
           throw new AkanError(
             "invalidRoute",
             `[route-convention] ${key} generated override wrapper has no default export`,
           );
-        return createElement(mod.default as never, { children } as never);
-      }) as RouteRender["render"],
+        return createElement(mod.default, { children } as never);
+      },
       getSearchNames: () => [],
       getParamNames: () => [],
     };

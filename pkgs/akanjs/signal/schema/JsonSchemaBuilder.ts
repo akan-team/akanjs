@@ -1,4 +1,4 @@
-import { type Cls, getNonArrayModel, ID, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { type Cls, getNonArrayModel, ID, PrimitiveRegistry } from "akanjs/base";
 import {
   type ConstantCls,
   ConstantRegistry,
@@ -8,6 +8,7 @@ import {
   type FieldPlanEntry,
   fieldValueSchema,
 } from "akanjs/constant";
+import { isScalarRef } from "../../constant/refKind";
 import type { SerializedArg, SerializedReturns } from "../types";
 
 export type JsonSchema = Record<string, unknown>;
@@ -165,16 +166,16 @@ export class JsonSchemaBuilder {
   #ref(refName: string, modelType?: ConstantType): JsonSchema {
     if (!modelType) return JsonSchemaBuilder.primitive(refName, { face: this.#face });
     const modelRef = ConstantRegistry.getModelRef(refName, modelType);
-    return { $ref: `${this.#refPrefix}${ConstantRegistry.getModelName(modelRef as Cls)}` };
+    return { $ref: `${this.#refPrefix}${ConstantRegistry.getModelName(modelRef)}` };
   }
 
   #modelRef(modelRef: Cls, { relations = "inline", idPattern = true }: JsonSchemaModelOptions = {}): JsonSchema {
-    if (PrimitiveRegistry.has(modelRef))
-      return JsonSchemaBuilder.primitive(PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar), {
+    if (isScalarRef(modelRef))
+      return JsonSchemaBuilder.primitive(PrimitiveRegistry.getName(modelRef), {
         idPattern,
         face: this.#face,
       });
-    if (relations !== "inline" && !ConstantRegistry.isScalar(modelRef as ConstantCls)) {
+    if (relations !== "inline" && !ConstantRegistry.isScalar(modelRef)) {
       if (relations === "id") return JsonSchemaBuilder.primitive("ID", { idPattern });
       return { type: "object", description: ConstantRegistry.getModelName(modelRef) };
     }
@@ -203,10 +204,10 @@ export class JsonSchemaBuilder {
       const valueOptions = options.relations === "id" ? { ...options, relations: "inline" as const } : options;
       return {
         type: "object",
-        additionalProperties: JsonSchemaBuilder.#arrayed(this.#modelRef(valueRef as Cls, valueOptions), valueArrDepth),
+        additionalProperties: JsonSchemaBuilder.#arrayed(this.#modelRef(valueRef, valueOptions), valueArrDepth),
       };
     }
-    return this.#modelRef(field.modelRef as Cls, options);
+    return this.#modelRef(field.modelRef, options);
   }
 
   #enum(refName: string): JsonSchema {

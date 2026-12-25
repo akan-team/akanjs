@@ -34,7 +34,7 @@ const TabContext = /* @__PURE__ */ sharedContext<TabContextType>("tab", {
   defaultMenu: null,
   menu: null,
   setMenu: (value: string | null) => null,
-  menus: null as unknown as RefObject<Map<string, boolean>>,
+  menus: { current: new Map() },
   switchTab: (menu: string) => null,
 });
 
@@ -110,15 +110,14 @@ export const Menu = ({
   const { id, menu: currentMenu, setMenu, menus, switchTab } = useContext(TabContext);
   const { tabId, panelId } = idsOf(id, menu);
   useEffect(() => {
-    if (!menus.current) return;
     menus.current.set(menu, disabled);
     return () => {
-      menus.current?.delete(menu);
+      menus.current.delete(menu);
     };
   }, [menu, disabled]);
   useEffect(() => {
-    if (!disabled || !menus.current) return;
-    if (currentMenu === menu) setMenu([...menus.current].find(([key, off]) => key !== menu && !off)?.[0] ?? null);
+    if (disabled && currentMenu === menu)
+      setMenu([...menus.current].find(([key, off]) => key !== menu && !off)?.[0] ?? null);
   }, [disabled]);
 
   const active = menu === currentMenu;

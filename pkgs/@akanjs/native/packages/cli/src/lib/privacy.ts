@@ -4,6 +4,7 @@
 // data practices (config.privacy). Categories and reasons:
 // https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
 
+import { isOneOf } from "../../../core/src/args.ts";
 import type { AkanNativeConfig } from "../config.ts";
 import type { PlistValue } from "./plist.ts";
 
@@ -30,7 +31,7 @@ export function privacyApiProblems({ who, apis }: PrivacySource): string[] {
     return [`${who}: privacy APIs must be an object like { "UserDefaults": ["CA92.1"] }`];
   const problems: string[] = [];
   for (const [category, reasons] of Object.entries(apis)) {
-    if (!(PRIVACY_API_CATEGORIES as readonly string[]).includes(category))
+    if (!isOneOf(PRIVACY_API_CATEGORIES, category))
       problems.push(
         `${who}: unknown Required Reason API category ${JSON.stringify(category)} (${PRIVACY_API_CATEGORIES.join(", ")})`,
       );
@@ -57,7 +58,7 @@ export function privacyManifest(
   return {
     NSPrivacyTracking: privacy.tracking ?? false,
     NSPrivacyTrackingDomains: privacy.trackingDomains ?? [],
-    NSPrivacyCollectedDataTypes: (privacy.collectedDataTypes ?? []) as PlistValue[],
+    NSPrivacyCollectedDataTypes: privacy.collectedDataTypes ?? [],
     NSPrivacyAccessedAPITypes: [...merged]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([category, reasons]) => ({

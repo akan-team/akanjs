@@ -82,7 +82,7 @@ export class SearchMirror {
     expression: (segments: MirrorSegment[], path: string, role: string) => string,
   ): SearchColumns | null {
     const paths = constant.full.text;
-    const fields = database.doc[FIELD_META] as unknown as FieldObject;
+    const fields = database.doc[FIELD_META];
     if (!paths || !fields) return null;
     const columns = {} as SearchColumns;
     let declared = false;

@@ -11,7 +11,7 @@ type Env = Record<string, string | undefined>;
 const loggerName = "Otlp";
 
 // Pinned to `process`: the worker's app bundle and the framework runtime may each load this module.
-const slot = process as unknown as { __akanOtlpExporter?: OtlpExporter };
+const slot = process as { __akanOtlpExporter?: OtlpExporter };
 
 const spanOf = (traceId: string): { spanId: string; sampled: boolean } | null => {
   const trace = getCurrentTrace();

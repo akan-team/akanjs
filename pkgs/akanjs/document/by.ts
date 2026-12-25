@@ -89,11 +89,11 @@ export function by<ModelCls extends ConstantModelCls, const AddDbModels extends 
   ...addRefs: AddDbModels
 ): DatabaseCls<ByInstance<ModelCls, AddDbModels>>;
 export function by(modelRef: ConstantModelCls, ...addRefs: DatabaseCls[]): DatabaseCls {
-  const refName = ConstantRegistry.getRefName(modelRef as Cls);
+  const refName = ConstantRegistry.getRefName(modelRef);
   const databaseCls = class DatabaseCls {
     static refName = refName;
     static [FIELD_META] = modelRef[FIELD_META];
   };
-  applyMixins(databaseCls as Cls, addRefs);
-  return databaseCls as unknown as DatabaseCls;
+  applyMixins(databaseCls, addRefs);
+  return databaseCls;
 }

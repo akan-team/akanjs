@@ -136,13 +136,11 @@ export async function startMain(workerUrl: string): Promise<never> {
       if (/^(WEBVIEW2_|WEBKIT_INSPECTOR|WEBKIT_DISABLE_SANDBOX)|^SSLKEYLOGFILE$/.test(key)) delete process.env[key];
 
   // A Worker's process.argv has no launch arguments unless they are passed (single-instance reads them).
-  const worker = new Worker(workerUrl, { argv: process.argv.slice(2) } as WorkerOptions);
+  const worker = new Worker(workerUrl, { argv: process.argv.slice(2) });
   // "ready" ends the plugins' launch phase (DesktopContext.launch): initial bounds, or exit.
   const launch = await new Promise<Launch>((resolve) => {
     const timer = setTimeout(() => fail(`plugin host did not start within ${LAUNCH_TIMEOUT / 1000} s`), LAUNCH_TIMEOUT);
-    worker.addEventListener("error", (event) =>
-      fail("plugin host failed to start", (event as ErrorEvent).message ?? event),
-    );
+    worker.addEventListener("error", (event) => fail("plugin host failed to start", event.message ?? event));
     worker.addEventListener("message", (event) => {
       const data = (event as MessageEvent).data as { type?: string } & Partial<Launch>;
       if (data?.type === "openedUrls")

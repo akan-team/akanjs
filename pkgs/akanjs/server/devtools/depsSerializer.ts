@@ -1,6 +1,6 @@
 import { type BaseEnv, INJECT_META } from "akanjs/base";
 import { modelNames } from "akanjs/common";
-import type { AdaptorCls, InjectInfo, ServiceCls } from "akanjs/service";
+import type { AdaptorCls, InjectInfo } from "akanjs/service";
 import type { DiLifecycle } from "../di/diLifecycle";
 import type { DepEdge, DepEdgeKind, DepNode, DepNodeKind, DepsData } from "./types";
 
@@ -56,8 +56,8 @@ export class DepsSerializer {
     di.registry.serviceCls.forEach((cls, refName) => {
       this.#node("service", refName, {
         className: cls.refName,
-        serviceType: (cls as ServiceCls).type,
-        enabled: (cls as ServiceCls).enabled,
+        serviceType: cls.type,
+        enabled: cls.enabled,
         ...(serviceStageOf.has(refName) ? { stage: serviceStageOf.get(refName) } : {}),
         ...(di.modules.database.has(refName) ? { cnstRefName: refName } : {}),
       });

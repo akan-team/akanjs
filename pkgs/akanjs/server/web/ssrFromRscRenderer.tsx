@@ -56,7 +56,7 @@ export class SsrChunkRegistry<T> {
     let entry = uniqueKeys
       .map((key) => this.#entriesByKey.get(key))
       .find((item): item is SsrChunkRegistryEntry<T> => Boolean(item));
-    entry ??= { keys: new Set(), lruKey: uniqueKeys[0] as string, value };
+    entry ??= { keys: new Set(), lruKey: uniqueKeys[0], value };
     entry.value = value;
 
     for (const key of uniqueKeys) {
@@ -81,7 +81,7 @@ export class SsrChunkRegistry<T> {
   #evict(protectedEntry: SsrChunkRegistryEntry<T>): void {
     const maxEntries = this.maxEntries > 0 ? this.maxEntries : DEFAULT_SSR_CHUNK_REGISTRY_MAX_ENTRIES;
     while (this.#entriesByKey.size > maxEntries) {
-      const oldest = this.#lru.entries().next().value as [string, SsrChunkRegistryEntry<T>] | undefined;
+      const oldest = this.#lru.entries().next().value;
       if (!oldest) return;
       const [lruKey, entry] = oldest;
       if (entry === protectedEntry && this.#lru.size === 1) return;
@@ -404,7 +404,7 @@ export class SsrFromRscRenderer {
   }
 
   static #installWebpackShims(): void {
-    const g = globalThis as unknown as {
+    const g = globalThis as {
       __rsc_ssr_shims_installed__?: boolean;
       __webpack_chunk_load__?: (id: string) => Promise<void>;
       __webpack_require__?: (id: string) => Record<string, unknown>;
@@ -478,7 +478,7 @@ export class SsrFromRscRenderer {
 
   //? On globalThis beside the shims they track: the server bundles carry their own copy of this module.
   static #chunkLoads(): Set<Promise<void>> {
-    const g = globalThis as unknown as { __rsc_ssr_chunk_loads__?: Set<Promise<void>> };
+    const g = globalThis as { __rsc_ssr_chunk_loads__?: Set<Promise<void>> };
     g.__rsc_ssr_chunk_loads__ ??= new Set();
     return g.__rsc_ssr_chunk_loads__;
   }

@@ -16,7 +16,7 @@ type OutboundReader = () => string | undefined;
 
 // Pinned to `process`: the worker evaluates the app bundle and the framework runtime as separate module realms.
 const slot: { __akanTraceparentReader?: OutboundReader | null } =
-  typeof process === "undefined" ? {} : (process as unknown as { __akanTraceparentReader?: OutboundReader | null });
+  typeof process === "undefined" ? {} : (process as { __akanTraceparentReader?: OutboundReader | null });
 
 const traceparentShape = /^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/;
 const hexIdShape = /^[0-9a-f]{32}$/;

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { ChangeBatch, ChangeKind } from "akanjs/server/buildContract";
+import { CliError } from "../util/cliError";
 import { HmrChangeClassifier } from "./hmrChangeClassifier";
 import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
@@ -79,7 +80,7 @@ export class HmrWatcher {
         this.#watchers.push(w);
         this.#logger.verbose(`[hmr] watching ${root}`);
       } catch (err) {
-        this.#logger.error(`[hmr] failed to watch ${root}: ${(err as Error).message}`);
+        this.#logger.error(`[hmr] failed to watch ${root}: ${CliError.messageOf(err)}`);
       }
     }
     try {
@@ -91,7 +92,7 @@ export class HmrWatcher {
       this.#schedulePoll();
     } catch (err) {
       this.#logger.error(
-        `[hmr] mtime index unavailable; falling back to watcher events alone, which drop concurrent saves: ${(err as Error).message}`,
+        `[hmr] mtime index unavailable; falling back to watcher events alone, which drop concurrent saves: ${CliError.messageOf(err)}`,
       );
     }
   }
@@ -188,7 +189,7 @@ export class HmrWatcher {
         try {
           await this.#onBatch({ files, kinds, trace });
         } catch (e) {
-          this.#logger.error(`[hmr] onBatch error: ${(e as Error).message}`);
+          this.#logger.error(`[hmr] onBatch error: ${CliError.messageOf(e)}`);
         }
       }
     } finally {
@@ -206,7 +207,7 @@ export class HmrWatcher {
 
   async #collectDetectedChanges(): Promise<void> {
     const detected = await this.#index.collectChanges().catch((err) => {
-      this.#logger.error(`[hmr] mtime scan failed: ${(err as Error).message}`);
+      this.#logger.error(`[hmr] mtime scan failed: ${CliError.messageOf(err)}`);
       return [] as string[];
     });
     this.#reportCoverageGaps();

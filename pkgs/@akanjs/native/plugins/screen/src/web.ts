@@ -87,7 +87,7 @@ export const web = defineWebPlugin<ScreenApi, ScreenEvents>({
       watchScale();
       window.addEventListener("resize", check);
       // Chromium fires `change` on window.screen when its attributes change.
-      const target = window.screen as unknown as Partial<EventTarget>;
+      const target = window.screen as Partial<EventTarget>;
       target.addEventListener?.("change", check);
       return () => {
         query?.removeEventListener("change", onScale);

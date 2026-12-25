@@ -2,7 +2,7 @@ export const getNonArrayModel = <T>(arraiedModel: T | T[]): [T, number] => {
   let arrDepth = 0;
   let target: T | T[] = arraiedModel;
   while (Array.isArray(target)) {
-    target = target[0] as T;
+    target = target[0];
     arrDepth++;
   }
   return [target, arrDepth];

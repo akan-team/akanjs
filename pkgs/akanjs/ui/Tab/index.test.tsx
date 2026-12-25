@@ -108,6 +108,19 @@ describe("Tab", () => {
     unmount();
   });
 
+  test("a menu drawn outside a Tab is a button that switches nothing, not a page that breaks", () => {
+    const { container, unmount } = mount(
+      <Tab.Menus>
+        <Tab.Menu menu="spec">Spec</Tab.Menu>
+        <Tab.Menu menu="review" disabled>
+          Review
+        </Tab.Menu>
+      </Tab.Menus>,
+    );
+    expect([...container.querySelectorAll("button")].map((button) => button.disabled)).toEqual([false, true]);
+    unmount();
+  });
+
   test("a hidden panel unmounts the moment its loading turns to every, and mounts again for eager", () => {
     const { container, unmount } = mount(<ReviewLoadingHost initial="eager" />);
     expect(container.textContent).toContain("review body");

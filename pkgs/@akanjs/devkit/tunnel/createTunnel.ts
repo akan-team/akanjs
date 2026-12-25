@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { ConnectConfig } from "ssh2";
 import type { AppExecutor } from "../executors";
+import { errorCodeOf } from "../util/errorCodeOf";
 import { ShellOnlyEnv } from "../util/shellOnlyEnv";
 import { DevEnv } from "../workspace/devEnv";
 import { loadSsh2 } from "./ssh2Module";
@@ -26,7 +27,7 @@ const readTunnelKey = (purpose: string, keyPath: string) => {
   try {
     return readFileSync(keyPath);
   } catch (error) {
-    const reason = (error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.message : String(error));
+    const reason = errorCodeOf(error) ?? (error instanceof Error ? error.message : String(error));
     throw new Error(`${purpose} could not read the key SSH_TUNNEL_PRIVATE_KEY_PATH names, ${keyPath} (${reason}).`, {
       cause: error,
     });

@@ -222,7 +222,7 @@ export class CascadeRunner {
     // A wildcard child may name any model as its owner, so any query-level removal would skip its children.
     if (this.#anyEdges.length) return true;
     if (mod.schema.preHooks.get("remove")?.length || mod.schema.postHooks.get("remove")?.length) return true;
-    if ((mod.srvRef as unknown as { [LIBS_REMOVE_HOOK]?: boolean })[LIBS_REMOVE_HOOK]) return true;
+    if ((mod.srvRef as { [LIBS_REMOVE_HOOK]?: boolean })[LIBS_REMOVE_HOOK]) return true;
     const proto = mod.srvRef.prototype as { _preRemove?: unknown; _postRemove?: unknown };
     if (typeof proto._preRemove === "function" || typeof proto._postRemove === "function") return true;
     const plan = this.#plans.get(refName);

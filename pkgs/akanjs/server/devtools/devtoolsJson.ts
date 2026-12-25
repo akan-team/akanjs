@@ -36,7 +36,7 @@ export class DevtoolsJson {
       case "bigint":
         return DevtoolsJson.#mark("bigint", String(value));
       case "symbol":
-        return DevtoolsJson.#mark("symbol", (value as symbol).description);
+        return DevtoolsJson.#mark("symbol", value.description);
       case "function": {
         const isClass = /^\s*class\s/.test(Function.prototype.toString.call(value));
         return DevtoolsJson.#mark(isClass ? "class" : "function", (value as () => unknown).name || undefined);

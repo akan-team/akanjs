@@ -43,7 +43,7 @@ export interface HmrHost {
   addEventListener(type: "unhandledrejection", listener: (event: { reason?: unknown }) => void): void;
 }
 
-export const hmrHost = () => self as unknown as HmrHost;
+export const hmrHost = () => self as HmrHost;
 
 //? A reload while the dev server restarts leaves the tab on the browser's own error page, which never asks again. One
 //? answer is not enough: the backend being stopped still gives it, and then drops the page it was asked for.

@@ -121,11 +121,9 @@ export interface AkanConsoleContext extends Record<string, unknown> {
 }
 
 export const assertAkanConsoleAllowed = (env: Partial<Pick<BaseEnv, "environment" | "operationMode">> = {}) => {
-  const environment = env.environment ?? ((process.env.AKAN_PUBLIC_ENV ?? "debug") as BaseEnv["environment"]);
+  const environment = env.environment ?? process.env.AKAN_PUBLIC_ENV ?? "debug";
   const operationMode =
-    env.operationMode ??
-    ((process.env.AKAN_PUBLIC_OPERATION_MODE ??
-      (environment === "local" ? "local" : "cloud")) as BaseEnv["operationMode"]);
+    env.operationMode ?? process.env.AKAN_PUBLIC_OPERATION_MODE ?? (environment === "local" ? "local" : "cloud");
   const isProductionLike =
     environment === "main" || operationMode === "cloud" || operationMode === "edge" || !isDevBuild();
   if (!isProductionLike || process.env.AKAN_CONSOLE === "1") return;
@@ -165,7 +163,7 @@ const createAkanConsoleContext = (server: AkanServer, globals: Record<string, un
   return {
     server,
     env: server.env,
-    get: server.get.bind(server) as AkanServer["get"],
+    get: server.get.bind(server),
     service: server.getService.bind(server),
     signal: server.getSignal.bind(server),
     adaptor: server.getAdaptor.bind(server),

@@ -2,12 +2,13 @@
 import { cn, router, type usePage } from "akanjs/client";
 import { lowerlize, modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
-import { type CreateOption, st, type Submit } from "akanjs/store";
+import { type CreateOption, st } from "akanjs/store";
 import { type ReactNode, useMemo } from "react";
 import { AiOutlinePlus, AiOutlineSave } from "react-icons/ai";
 
 import { agentAttrs } from "../agentAttrs";
 import { Button } from "../Button";
+import { namedStore, useModelState } from "../namedStore";
 
 interface SubmitButtonOptions<Full extends { id: string }> {
   slice: SliceMeta;
@@ -36,21 +37,18 @@ export const useSubmitButton = <Full extends { id: string }>({
 }: SubmitButtonOptions<Full>) => {
   const { refName, sliceName } = slice;
   const names = useMemo(() => modelNames(lowerlize(refName)), []);
-  const storeUse = st.use as { [key: string]: (option?: { agent?: boolean }) => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   return useMemo<() => ReactNode>(
     () =>
       renderSubmit === false
         ? () => <></>
         : typeof renderSubmit === "function"
-          ? () => renderSubmit(storeUse[names.modelForm]() as Full)
+          ? () => renderSubmit(namedStore.use[names.modelForm]() as Full)
           : () => {
-              const modelSubmit = storeUse[names.modelSubmit]() as Submit;
-              const isUploading =
-                Object.keys(storeUse[names.modelFormUploading]({ agent: false }) as object).length > 0;
+              const modelSubmit = useModelState(names, "modelSubmit");
+              const isUploading = Object.keys(useModelState(names, "modelFormUploading", { agent: false })).length > 0;
               const isBlocked = modelSubmit.disabled || isUploading || !!disabled;
               const handleSubmit = async ({ onError }: { onError?: (e: string) => void } = {}) => {
-                await storeDo[names.submitModel]({
+                await namedStore.do[names.submitModel]({
                   ...submitOption,
                   sliceName,
                   onError: (e: string) => {
@@ -61,7 +59,7 @@ export const useSubmitButton = <Full extends { id: string }>({
                     if (typeof onSubmit === "function") onSubmit(model);
                     void submitOption?.onSuccess?.(model);
                     if (onSubmit === "back") router.back();
-                    else if (onSubmit === "reset") void storeDo[names.resetModel]();
+                    else if (onSubmit === "reset") void namedStore.do[names.resetModel]();
                     else if (typeof onSubmit === "string")
                       router.replace(onSubmit.replace(new RegExp(`\\[${names.modelId}\\]`, "g"), model.id));
                   },

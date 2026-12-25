@@ -2,31 +2,29 @@
 import { type DynamicRecord, isQueryEqual, lowerlize } from "akanjs/common";
 import type { BaseInsight } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import { useRef } from "react";
+import { modelStateNow, useModelState } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 
 const lastPageOf = (total: number, limit: number) => (limit > 0 ? Math.max(Math.ceil(total / limit), 1) : 1);
 
 export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">) => {
-  const storeUse = st.use as { [key: string]: () => unknown };
-  const storeGet = st.get as unknown as <T>() => { [key: string]: T };
   const model = lowerlize(source.refName);
   const { names, namesOfSlice } = sliceNamesOf(model, source.sliceName);
-  const init = names.modelInitAt in source ? (source as unknown as DynamicRecord) : null;
+  const init = names.modelInitAt in source ? (source as DynamicRecord) : null;
   const loadedQueryArgs = useRef<object[] | null>(null);
-  const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
-  const modelInsight = storeUse[namesOfSlice.modelInsight]() as BaseInsight;
-  const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
-  const pageOfModel = storeUse[namesOfSlice.pageOfModel]() as number;
-  const hasMoreOfModel = storeUse[namesOfSlice.hasMoreOfModel]() as boolean;
+  const modelListLoading = useModelState(namesOfSlice, "modelListLoading");
+  const modelInsight = useModelState(namesOfSlice, "modelInsight");
+  const limitOfModel = useModelState(namesOfSlice, "limitOfModel");
+  const pageOfModel = useModelState(namesOfSlice, "pageOfModel");
+  const hasMoreOfModel = useModelState(namesOfSlice, "hasMoreOfModel");
 
   const initQueryArgs = init ? (init[names.queryArgsOfModel] as object[]) : null;
   if (init && initQueryArgs) {
     const inStore =
       !modelListLoading &&
-      isQueryEqual(storeGet<object[]>()[namesOfSlice.queryArgsOfModel], initQueryArgs) &&
-      storeGet<Date>()[namesOfSlice.modelInitAt].getTime() >= (init[names.modelInitAt] as Date).getTime();
+      isQueryEqual(modelStateNow(namesOfSlice, "queryArgsOfModel"), initQueryArgs) &&
+      modelStateNow(namesOfSlice, "modelInitAt").getTime() >= (init[names.modelInitAt] as Date).getTime();
     if (inStore) loadedQueryArgs.current = initQueryArgs;
   }
   // Keyed on the args, not the mount: one slice store serves every route, and a route change swaps `init` in place.

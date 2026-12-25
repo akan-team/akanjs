@@ -1,4 +1,3 @@
-import type { DatabaseMode } from "@akanjs/devkit/akanConfig";
 import { App, command, type CommandBuilderContext, Workspace } from "@akanjs/devkit/command";
 import { DbScript } from "./db.script";
 
@@ -13,7 +12,7 @@ const databaseTargets = ({ public: target }: DbBuilderContext) => ({
       nullable: true,
     })
     .exec(async function (workspace, mode) {
-      await this.dbScript.dbupDeclared(workspace, mode as DatabaseMode | null);
+      await this.dbScript.dbupDeclared(workspace, mode);
     }),
   dbExport: target({ desc: "Write every model table of an app to one NDJSON file each" })
     .with(App)

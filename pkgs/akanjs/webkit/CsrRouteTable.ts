@@ -34,7 +34,6 @@ import { CsrLazyRoute, type CsrRouteDeclaration } from "./CsrLazyRoute";
 import { PageNotFound } from "./PageNotFound";
 import { WebkitError } from "./webkitError";
 
-type RouteModuleWithConfig = RouteModule & { pageConfig?: PageConfig };
 type CsrRouteModuleLoader = () => Promise<RouteModuleSource>;
 export type CsrRouteModuleEntry =
   | CsrRouteModuleLoader
@@ -205,9 +204,9 @@ export class CsrRouteTable {
         render: page.default as never,
         isAsync: asyncDefaultMap[filePath] || page.default?.constructor.name === "AsyncFunction",
         kind: parsed.kind === "layout" ? "layout" : "page",
-        ...(parsed.kind === "layout" && (page as RouteModuleWithConfig).pageConfig?.keep ? { keep: true } : {}),
+        ...(parsed.kind === "layout" && page.pageConfig?.keep ? { keep: true } : {}),
         paramNames: CsrRouteTable.#paramNamesOf(parsed.pattern),
-        Loading: page.Loading as never,
+        Loading: page.Loading,
         guard: page.guard,
         NotFound: layoutPage?.NotFound,
         Error: layoutPage?.Error,
@@ -220,15 +219,15 @@ export class CsrRouteTable {
           ? {
               renderLayout: routeRender,
               isRootLayout: parsed.isInternalRootLayout,
-              layoutPageConfig: (page as RouteModuleWithConfig).pageConfig,
+              layoutPageConfig: page.pageConfig,
             }
           : {
               renderPage: routeRender,
               pageIncludesOwnLayout: parsed.leaf === "_index",
-              pageConfig: (page as RouteModuleWithConfig).pageConfig,
-              PageConfig: (page as RouteModuleWithConfig).pageConfig,
+              pageConfig: page.pageConfig,
+              PageConfig: page.pageConfig,
             }),
-      } as Route);
+      });
     }
     assertUniqueRoutePatterns(pagePatterns);
     const notFoundRoutes: NotFoundRoute[] = [];
@@ -333,8 +332,8 @@ export class CsrRouteTable {
           ...(child ?? {}),
           pathSegment,
           ...(index === pathSegments.length - 1 ? { pathRoute } : {}),
-          children: (child?.children as { [key: string]: RouteGuide } | undefined) ?? {},
-        } as RouteGuide;
+          children: child?.children ?? {},
+        };
         routeGuide.children[pathSegment] = next;
         return next;
       }, routeGuide);
@@ -379,7 +378,7 @@ export class CsrRouteTable {
 
   static #check(key: string, resolved: ResolvedRouteModule) {
     CsrRouteTable.#validateRouteModuleExports(key, resolved.module);
-    validatePageConfig(key, (resolved.module as RouteModuleWithConfig).pageConfig);
+    validatePageConfig(key, resolved.module.pageConfig);
   }
 
   static #validateRouteModuleExports(key: string, mod: RouteModule) {

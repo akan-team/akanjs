@@ -1,5 +1,5 @@
 import { App, command, type CommandBuilderContext } from "@akanjs/devkit/command";
-import { type DesktopPlatform, MOBILE_ENVS } from "@akanjs/devkit/mobile";
+import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import {
   allowLocalOption,
   nativeTargetOption,
@@ -10,7 +10,6 @@ import {
   writeOption,
 } from "../application/commandOptions";
 import { UpdateScript } from "./update.script";
-import type { UpdatePlatform } from "./updatePlatform";
 
 const packUpdateDesc =
   "Pack an unsigned update for whoever holds the update key: a phone's web bundle, or with --platform desktop this OS's app as an archive; records it in <out>/pack.json. Exits 2 when --against needs a new store build, 1 on any other failure";
@@ -77,7 +76,7 @@ const packTargets = ({ public: target }: UpdateBuilderContext) => ({
           await this.updateScript.packAppUpdate(app, {
             target,
             env,
-            ...(platform === "desktop" ? {} : { os: platform as DesktopPlatform }),
+            ...(platform === "desktop" ? {} : { os: platform }),
             ...(out ? { out } : {}),
             ...(arch ? { arch } : {}),
             ...(sign ? { sign } : {}),
@@ -115,7 +114,7 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
     })
     .option("target", String, nativeTargetOption)
     .exec(async function (app, platform, target) {
-      await this.updateScript.updateKeygen(app, platform as "desktop" | "android" | "ios", { target });
+      await this.updateScript.updateKeygen(app, platform, { target });
     }),
   publishUpdate: target({
     desc: "Build and sign an update release installed apps take (desktop, android or ios), sign a desktop pack built elsewhere with --pack, or with --republish sign an earlier desktop release again",
@@ -197,7 +196,7 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
           ?.split(",")
           .map((keyId) => keyId.trim())
           .filter(Boolean);
-        await this.updateScript.publishUpdate(app, platform as UpdatePlatform, {
+        await this.updateScript.publishUpdate(app, platform, {
           ...(target ? { target } : {}),
           ...(env ? { env } : {}),
           ...(sign ? { sign } : {}),

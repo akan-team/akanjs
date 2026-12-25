@@ -268,7 +268,7 @@ export function run(
               ...(options.onReady ? { onReady: options.onReady } : {}),
             }
           : {}),
-      } as never);
+      });
     } catch (error) {
       throw toAkanNativeError(error, "DEVICE_FAILED");
     }

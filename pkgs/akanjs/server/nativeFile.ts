@@ -5,6 +5,7 @@ import path from "node:path";
 import { AkanError, getEnv } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import type { AkanIpcMessage } from "akanjs/service";
+import { errorCodeOf } from "../common/errorCodeOf";
 
 export type NativeFileMode = "read" | "write" | "folder";
 
@@ -56,7 +57,7 @@ export class NativeFile {
         real = realpathSync.native(current);
       } catch (error) {
         //? Refused like a path outside the grant, not a 500: the status alone would tell what lies behind a link.
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT" || path.dirname(current) === current)
+        if (errorCodeOf(error) !== "ENOENT" || path.dirname(current) === current)
           throw NativeFile.#refused(`${target} cannot be followed.`, error);
         if (NativeFile.#exists(current)) throw NativeFile.#refused(`${target} is a link to nothing.`);
         rest.unshift(path.basename(current));

@@ -100,7 +100,7 @@ export class StoreCatalogue {
   }
 
   static #isList(value: object) {
-    return "values" in value && Array.isArray((value as { values: unknown }).values);
+    return "values" in value && Array.isArray(value.values);
   }
 
   static #refNameOf(value: unknown) {

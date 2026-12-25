@@ -1,4 +1,5 @@
 import { type KeyObject, sign, verify } from "node:crypto";
+import { isRecord } from "akanjs/common";
 import { decodeJwtHeader, decodeJwtPayload } from "../common/jwtDecode";
 
 export interface EdDsaJwtVerifyOptions {
@@ -50,7 +51,7 @@ export class EdDsaJwt {
   static #record(read: () => unknown): Record<string, unknown> | null {
     try {
       const value = read();
-      return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+      return isRecord(value) ? value : null;
     } catch {
       return null;
     }
