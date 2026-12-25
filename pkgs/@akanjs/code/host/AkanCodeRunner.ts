@@ -12,6 +12,7 @@ import { WorkspaceTrust, type WorkspaceTrustKind } from "../agent/WorkspaceTrust
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import type { CodeTuiExit } from "../tui/CodeTui";
 import { codeAgentPresets, type CodeAgentProfile, isCodeAgentPresetName } from "../wire";
+import { codeStartLine } from "./codeStartLine";
 import { CodeTrustPrompt, type CodeTrustPromptStreams } from "./CodeTrustPrompt";
 
 //? @akanjs/code must not depend on the CLI that loads it, so the CLI hands in what only it has.
@@ -281,7 +282,7 @@ export class AkanCodeRunner {
       ...(subagentDefaults ? { subagentDefaults } : {}),
       ...(options.coordinator ? { coordinator: true } : {}),
     };
-    return { agent, warnings: [...AkanCodeRunner.startWarnings(profile, options.ask === false), ...trust] };
+    return { agent, warnings: [...AkanCodeRunner.startWarnings(profile), ...trust] };
   }
 
   static systemPromptOf({ systemPromptFile, appendSystemPromptFile }: CodeRunOptions) {
@@ -361,17 +362,9 @@ export class AkanCodeRunner {
     return hostAttached || (interactive && profile.ui.canPrompt);
   }
 
-  static startWarnings(profile: CodeAgentProfile, unasked = false) {
-    return [
-      ...AkanCodeEnv.ignored(),
-      ...(profile.name === "local"
-        ? [
-            unasked
-              ? "--no-ask: this session runs shell commands and network requests without asking. The local profile is not a sandbox: it refuses known secret files, but a command can read anything you can. Use --profile pod inside a container to isolate it."
-              : "The local profile is not a sandbox: it refuses known secret files and asks before a shell command and an unlisted host, but a command you approve can read anything you can. Use --profile pod inside a container to isolate it.",
-          ]
-        : []),
-    ];
+  static startWarnings(profile: CodeAgentProfile) {
+    const line = codeStartLine(profile);
+    return [...AkanCodeEnv.ignored(), ...(line ? [line] : [])];
   }
 
   static async trust(
