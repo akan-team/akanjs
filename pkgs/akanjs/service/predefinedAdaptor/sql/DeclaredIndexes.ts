@@ -141,7 +141,10 @@ export class DeclaredIndexes {
     return where && this.#indexPredicate(where, name ?? Object.keys(fields).join("_"));
   }
 
-  /** What the hash takes in for a key of a `Map` with a dot in it: earlier releases indexed the levels the dots make. */
+  /**
+   * What the hash takes in for a path an earlier release indexed level by level: one to a key of a `Map` with a dot in it
+   * or, on SQLite, to a place in a list.
+   */
   #keysOf(columns: IndexColumn[]) {
     const keys = columns
       .filter(({ path }) => path.includes("."))
