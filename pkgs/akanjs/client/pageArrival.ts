@@ -99,7 +99,9 @@ export class PageArrival {
     if (!left && !place) return;
     const at = document.activeElement;
     //? React draws a link of the next page into the element of the one pressed, where both pages have one in that place.
-    const isStillThere = isLive(left) && ((!!href && hrefOf(left) === href) || left.textContent === text);
+    //? A field's text is what is typed into it, by which it is no other element.
+    const isStillThere =
+      isLive(left) && (left.matches(FIELDS) || (!!href && hrefOf(left) === href) || left.textContent === text);
     if (isStillThere || (at !== left && isLive(at)) || firstLive('[aria-modal="true"]')) return;
     PageArrival.#last = null;
     const kept = place?.element.deref();
