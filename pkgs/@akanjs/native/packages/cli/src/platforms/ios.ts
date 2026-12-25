@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { appExtensionEntries, appIosEntitlements } from "../lib/app-group.ts";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
@@ -55,11 +56,12 @@ import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib
 import { privacyApiProblems, privacyManifest, withLibraryPrivacy } from "../lib/privacy.ts";
 import { dependencyProblems, type IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
+import { SHARE_MODULE, shareExtensionSources } from "../lib/share-extension.ts";
 import { validIdentities } from "../lib/signing.ts";
 import { stripSwift, symbolsFolder } from "../lib/symbols.ts";
 import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
-import { appIosEntitlements, appWidgetEntries, WIDGET_MODULE, widgetCheckSources } from "../lib/widget-extension.ts";
+import { WIDGET_MODULE, widgetCheckSources } from "../lib/widget-extension.ts";
 import {
   ensureSimulator,
   phoneDevice,
@@ -377,7 +379,7 @@ export async function iosAppInfo(
     ...(config.deepLinks.schemes.length
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
-    ...appWidgetEntries(config, iosAppId(ctx)),
+    ...appExtensionEntries(config, iosAppId(ctx)),
     ...assets.infoPlist, // CFBundleIcons from actool
     // O4-3: a dev build for an iPhone fetches pages from the Mac over the LAN (plain http, and the
     // local network permission). Never in release builds, and not for the loopback gateway.
@@ -760,10 +762,17 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
       join(dir, "AkanNativeVectorData.swift"),
       ...bindings,
     ]);
-    const drawsWidgets = plugins.some(({ plugin }) => ["widget", "live-activity"].includes(plugin.manifest.id));
-    if (shell.code !== 0 || !drawsWidgets) return shell;
-    const extension = await compile(WIDGET_MODULE, ["-application-extension", ...widgetCheckSources(dir)]);
-    return { ...extension, stderr: `${shell.stderr}${extension.stderr}` };
+    const has = (...ids: string[]) => plugins.some(({ plugin }) => ids.includes(plugin.manifest.id));
+    let result = shell;
+    for (const [module, sources] of [
+      ...(has("widget", "live-activity") ? [[WIDGET_MODULE, widgetCheckSources(dir)] as const] : []),
+      ...(has("incoming") ? [[SHARE_MODULE, shareExtensionSources()] as const] : []),
+    ]) {
+      if (result.code !== 0) break;
+      const extension = await compile(module, ["-application-extension", ...sources]);
+      result = { ...extension, stderr: `${result.stderr}${extension.stderr}` };
+    }
+    return result;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

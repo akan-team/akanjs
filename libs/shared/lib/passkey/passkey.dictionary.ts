@@ -46,16 +46,19 @@ export const dictionary = modelDictionary(["en", "ko"])
       .arg((t) => ({ userId: t(["User ID", "사용자 ID"]).desc(["The member", "회원"]) })),
   }))
   .endpoint<PasskeyEndpoint>((fn) => ({
-    startPasskey: fn(["Start Adding A Passkey", "패스키 추가 시작"])
+    getPasskeyPrompt: fn(["Get Passkey Prompt", "패스키 추가 옵션 조회"])
       .desc([
         "Answers the options a new passkey is made with, or the proof still missing",
         "새 패스키를 만들 옵션이나 먼저 필요한 확인을 돌려줍니다",
       ])
+      .arg((t) => ({})),
+    startPasskey: fn(["Start Adding A Passkey", "패스키 추가 시작"])
+      .desc([
+        "Answers the options a new passkey is made with, for a sign-in that is not recent",
+        "로그인한 지 오래됐을 때 비밀번호를 확인하고 새 패스키를 만들 옵션을 돌려줍니다",
+      ])
       .arg((t) => ({
-        password: t(["Password", "비밀번호"]).desc([
-          "The account's password, when the sign-in is not recent",
-          "로그인한 지 오래됐을 때 필요한 계정 비밀번호",
-        ]),
+        password: t(["Password", "비밀번호"]).desc(["The account's password", "계정 비밀번호"]),
       })),
     addPasskey: fn(["Add Passkey", "패스키 추가"])
       .desc(["Stores the passkey the browser made", "브라우저가 만든 패스키를 저장합니다"])

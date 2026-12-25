@@ -6,7 +6,13 @@
   "codegen": true,
   "web": "./src/web.ts",
   "desktop": null,
-  "ios": null,
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "IncomingPlugin",
+    "privacyApis": {
+      "FileTimestamp": ["C617.1"]
+    }
+  },
   "android": {
     "sources": ["android/*.kt"],
     "class": "com.akanjs.plugins.incoming.IncomingPlugin"

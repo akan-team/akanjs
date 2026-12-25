@@ -83,8 +83,8 @@ const breaking: BreakingRow[] = [
   {
     name: { en: "Points, stock, counters", ko: "포인트, 재고, 카운터" },
     change: {
-      en: "On Postgres, two requests at once can undo each other's save, also inside a transaction. Our own sample of moving points did.",
-      ko: "Postgres에서는 동시에 온 두 요청 중 하나가 다른 하나의 저장을 되돌릴 수 있습니다. 트랜잭션 안에서도 그렇고, 포인트를 옮기는 문서 예제도 그랬습니다.",
+      en: "On Postgres, two requests at once can undo each other's save, also inside a transaction. Code that add-mutation made before, and our own earlier samples, save like that.",
+      ko: "Postgres에서는 동시에 온 두 요청 중 하나가 다른 하나의 저장을 되돌릴 수 있습니다. 트랜잭션 안에서도 그렇습니다. 전에 add-mutation으로 만든 코드와 예전 문서의 예제도 그렇게 저장합니다.",
     },
     action: {
       en: "Save with { refuseOverwrite: true }.",
@@ -434,8 +434,8 @@ const afterUpdate: UpgradeStep[] = [
   {
     title: { en: "Finish on the database, once", ko: "데이터베이스를 한 번 정리하세요" },
     desc: {
-      en: "When no server of 4.0.0 is left, run akan migrate <app> prune-indexes. On Postgres, a model that lost its only text fields under 4.0.0 and got them back needs one statement more for its search.",
-      ko: "4.0.0 서버가 하나도 남지 않으면 akan migrate <app> prune-indexes를 실행하세요. Postgres에서 4.0.0을 쓰는 동안 텍스트 필드를 모두 없앴다가 되돌린 모델은 검색을 위해 SQL 한 줄을 더 실행합니다.",
+      en: "When no server of 4.0.0 is left, run akan migrate <app> prune-indexes. On Postgres, a model that lost its only text fields under 4.0.0 and got them back needs one SQL statement for its search: once in the app's schema, and in each one if several apps share the database.",
+      ko: "4.0.0 서버가 하나도 남지 않으면 akan migrate <app> prune-indexes를 실행하세요. Postgres에서 4.0.0을 쓰는 동안 텍스트 필드를 모두 없앴다가 되돌린 모델이 있으면 검색을 위해 SQL 한 줄을 앱의 스키마에서 한 번 실행합니다. 여러 앱이 데이터베이스 하나를 함께 쓰면 스키마마다 실행합니다.",
     },
     href: upgradeHref,
   },

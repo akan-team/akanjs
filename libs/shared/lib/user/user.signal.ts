@@ -27,7 +27,7 @@ import * as cnst from "../cnst";
 import { Err } from "../dict";
 import * as srv from "../srv";
 
-export class UserInternal extends internal(srv.user, ({ cron }) => ({
+export class UserInternal extends internal(srv.user.with(srv.passkey), ({ cron }) => ({
   // Every mode, unlike the summary cron: an expired restriction has to end wherever the app runs.
   releaseExpiredRestrictions: cron("*/10 * * * *", { serverMode: "batch" }).exec(async function () {
     await this.userService.releaseExpiredRestrictions();
@@ -36,7 +36,9 @@ export class UserInternal extends internal(srv.user, ({ cron }) => ({
     await this.userService.purgeEndedSignups();
   }),
   purgeDepartures: cron("35 * * * *", { serverMode: "batch" }).exec(async function () {
-    await this.userService.purgeDepartures();
+    await this.userService.purgeDepartures({
+      purgePasskeys: async (userId) => await this.passkeyService.purgeOfUser(userId),
+    });
   }),
 })) {}
 
@@ -421,8 +423,9 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
   setAccountIdByAdmin: mutation(Boolean, { guards: [Admin, Person], mcp: false })
     .param("userId", ID)
     .body("accountId", String)
-    .exec(async function (userId, accountId) {
-      await this.signService.setAccountIdByAdmin(userId, accountId);
+    .body("toAnotherPerson", Boolean, { nullable: true })
+    .exec(async function (userId, accountId, toAnotherPerson) {
+      await this.signService.setAccountIdByAdmin(userId, accountId, !!toAnotherPerson);
       return true;
     }),
   setPasswordByAdmin: mutation(Boolean, { guards: [Admin, Person], mcp: false })
@@ -435,8 +438,9 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
   setPhoneByAdmin: mutation(Boolean, { guards: [Admin, Person], mcp: false })
     .param("userId", ID)
     .body("phone", String)
-    .exec(async function (userId, phone) {
-      await this.signService.setPhoneByAdmin(userId, phone);
+    .body("toAnotherPerson", Boolean, { nullable: true })
+    .exec(async function (userId, phone, toAnotherPerson) {
+      await this.signService.setPhoneByAdmin(userId, phone, !!toAnotherPerson);
       return true;
     }),
   // Mints a token for someone else, so on an agent shelf it is a way around every other guard in the catalogue:
