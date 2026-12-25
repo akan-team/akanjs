@@ -1,6 +1,5 @@
 import path from "node:path";
 import type { App } from "../command";
-import { CssCompiler } from "../frontendBuild/cssCompiler";
 import { rawPaletteClass } from "../lint/plugin/colorClass";
 import { daisyuiColorSlot } from "../lint/plugin/rules/noDaisyuiColorSlot";
 import { daisyuiComponentClass } from "../lint/plugin/rules/noDaisyuiLegacyClass";
@@ -31,6 +30,7 @@ export class VerifyDeadClasses {
         .map((entry) => ({ ...entry, file, text })),
     );
     if (!written.length) return [];
+    const { CssCompiler } = await import("../frontendBuild/cssCompiler");
     const designs = await new CssCompiler(app).designs();
     if (!designs.length) return [];
     const names = [...new Set(written.map(({ name }) => name))];
