@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { type Dayjs, dayjs, Float, ID, Int } from "akanjs/base";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { type Dayjs, dayjs, Float, ID, Int, TimeZone } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
   by,
@@ -206,6 +206,107 @@ const describeDriver = (kind: SqlDriverKind) => {
       }
     });
 
+    describe("in a time zone", () => {
+      const own = process.env.TZ;
+      const changes = [
+        "1920-03-28T07:00:00Z",
+        "1945-08-14T23:00:00Z",
+        "1969-10-26T06:00:00Z",
+        "1987-05-09T17:00:00Z",
+        "1988-10-08T17:00:00Z",
+        "2011-12-30T10:00:00Z",
+        "2026-03-08T07:00:00Z",
+        "2026-03-29T01:00:00Z",
+        "2026-04-04T15:00:00Z",
+        "2026-10-03T15:30:00Z",
+        "2026-10-25T01:00:00Z",
+        "2026-11-01T06:00:00Z",
+        "2099-07-01T00:00:00Z",
+      ].map((at) => Date.parse(at));
+      const times = changes.flatMap((at) =>
+        Array.from({ length: 24 * 4 }, (_, idx) => [at + (idx - 48) * hour - 1, at + (idx - 48) * hour]).flat(),
+      );
+      const isChange = { status: "change" };
+
+      beforeAll(async () => {
+        const insert = `INSERT INTO "groupPost" ("id", "createdAt", "updatedAt", "removedAt", "_doc") VALUES (?, ?, ?, ?, ${driver.dialect.docValuePlaceholder()})`;
+        await driver.database.transaction(async () => {
+          for (const [idx, at] of times.entries())
+            await driver.database
+              .getConnection()
+              .execute(insert, [
+                idOf("d", idx),
+                at,
+                at,
+                null,
+                JSON.stringify({
+                  org,
+                  status: "change",
+                  pinned: false,
+                  stars: 1,
+                  price: 0,
+                  sentAt: at,
+                  tags: [],
+                  text: "",
+                }),
+              ]);
+        });
+      });
+      afterAll(async () => {
+        await driver.database.getConnection().execute(`DELETE FROM "groupPost" WHERE "id" LIKE ?`, ["d%"]);
+      });
+      afterEach(() => {
+        process.env.TZ = own;
+      });
+
+      test.each([
+        "America/New_York",
+        "Europe/Paris",
+        "Australia/Lord_Howe",
+        "Pacific/Apia",
+        "Asia/Seoul",
+        "Africa/Monrovia",
+        "UTC",
+      ])("cuts days where the clocks of %s say midnight, whichever zone the server runs in", async (timeZone) => {
+        const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short" });
+        const days = new Map<string, number>();
+        for (const at of times) days.set(calendar.format(at), (days.get(calendar.format(at)) ?? 0) + 1);
+        const expected = [...days].sort(([a], [b]) => (a < b ? -1 : 1));
+        for (const server of ["UTC", "Asia/Seoul", "America/New_York"]) {
+          process.env.TZ = server;
+          for (const of of ["createdAt", "sentAt"] as const) {
+            const groups = await store.group(isChange, { day: { of, timeZone }, sum: ["stars"] });
+            expect(groups.map(({ day, count }) => [day, count])).toEqual(expected);
+            expect(groups.map(({ sum }) => sum.stars)).toEqual(expected.map(([, count]) => count));
+          }
+        }
+      });
+
+      test("holds in each day what the range of that day does", async () => {
+        const zone = TimeZone.of("America/New_York");
+        const groups = await store.group(isChange, {
+          day: { of: "sentAt", timeZone: "America/New_York" },
+          by: ["status"],
+        });
+        for (const { day, count } of groups) {
+          const { from, to } = zone.range("day", day);
+          expect(await store.count(q.all(isChange, { sentAt: q.gte(from) }, { sentAt: q.lt(to) }))).toBe(count);
+        }
+      });
+
+      test("keeps a row without the date in a group of its own", async () => {
+        const groups = await store.group({}, { day: { of: "sentAt", timeZone: "Asia/Seoul" } });
+        expect(groups[0]).toMatchObject({ day: null, count: live(({ sentAt }) => sentAt === undefined).length });
+      });
+
+      test("writes the zone's clock changes once", async () => {
+        const [sent] = await sentQueries(driver, () =>
+          store.group({}, { day: { of: "sentAt", timeZone: "America/New_York" }, by: ["status"] }),
+        );
+        expect(sent?.sql.split(String(Date.parse("2026-03-08T07:00:00Z")))).toHaveLength(2);
+      });
+    });
+
     test("answers the bounds of dates as dates and of numbers as numbers", async () => {
       const [group] = await store.group(
         { status: "open" },
@@ -294,9 +395,15 @@ const describeDriver = (kind: SqlDriverKind) => {
         { day: { of: "status" } },
         { day: { of: "createdAt", utcOffset: 9.5 } },
         { day: { of: "createdAt", utcOffset: 1000 } },
+        { day: { of: "createdAt", utcOffset: 540, timeZone: "Asia/Seoul" } },
+        { day: { of: "status", timeZone: "Asia/Seoul" } },
       ];
       for (const options of refused)
         await expect(store.group({}, options as never)).rejects.toThrow(`(on "groupPost")`);
+      for (const timeZone of ["Asia/Seul", "", null])
+        await expect(store.group({}, { day: { of: "createdAt", timeZone } } as never)).rejects.toThrow(
+          "is not a time zone",
+        );
       await expect(store.group({ removedAt: 1 } as never, { by: ["status"] })).rejects.toThrow("can never match");
       await expect(store.latestPer({}, { by: "tags" })).rejects.toThrow(`(on "groupPost")`);
       await expect(store.latestPer({}, { by: "room", at: "status" as never })).rejects.toThrow("not a date");
