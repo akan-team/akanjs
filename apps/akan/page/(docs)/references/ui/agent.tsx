@@ -472,15 +472,16 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>The launcher appears after hydration.</strong> The panel is a{" "}
-            <code>lazy(…, {"{ ssr: false }"})</code> boundary, so its chunk loads once the page has hydrated. That is
-            normal.
+            <strong>The launcher appears after hydration, and the chat loads when it is first wanted.</strong> A pointer
+            over the launcher, its focus, a press, the shortcut or <code>open</code> fetches the rest. For a button of
+            your own, call <code>Agent.Chat.preload()</code> on hover.
           </>
         ),
         ko: (
           <>
-            <strong>런처는 하이드레이션 뒤에 나타납니다.</strong> 패널이 <code>lazy(…, {"{ ssr: false }"})</code>{" "}
-            경계라서 코드 청크가 하이드레이션이 끝난 뒤에 로드됩니다. 정상 동작입니다.
+            <strong>런처는 하이드레이션 뒤에 나타나고, 채팅은 처음 필요할 때 로드됩니다.</strong> 런처에 포인터를
+            올리거나 포커스가 갔을 때, 누르거나 단축키를 썼을 때, <code>open</code>을 켰을 때 나머지를 받습니다. 직접
+            만든 버튼이라면 hover할 때 <code>Agent.Chat.preload()</code>를 호출하세요.
           </>
         ),
       }),
