@@ -11,6 +11,8 @@ export class CutRollbacks {
   readonly from: number | null;
   /** Where the runs with it got to: a change from there up was undone or left for good. */
   readonly reached: number | null;
+  /** Whether nothing but the walk itself wrote rows, so a change it undid is undone and needs no second look. */
+  readonly isDefault: boolean;
   /** Whether a row that holds an earlier value was given it by an app, as no run put it back without naming it. */
   readonly isNamed: boolean;
   readonly #runIds: string[];
@@ -23,6 +25,7 @@ export class CutRollbacks {
       checkpoint?.undone === CutRollbacks.marker.undone ? "named" : "unnamed",
     );
     this.#runIds = cut.map(({ id }) => id);
+    this.isDefault = isDefault;
     //? A custom rollback may visit the changes in any order, and put rows back by writes of its own.
     this.isNamed = isDefault && !unnamed.length;
     this.from = isDefault ? CutRollbacks.#lowest(unnamed) : null;

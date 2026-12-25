@@ -31,11 +31,14 @@ export class MigrationUndo {
   async #undo(changes: MigrationChange[]) {
     await this.#scope.beat();
     return await this.#scope.transaction(async () => {
-      const outcomes = await this.#cut.undone(this.#scope.connection(), changes);
+      const undone = await this.#cut.undone(this.#scope.connection(), changes);
+      const outcomes = new Map(this.#cut.isDefault ? undone : []);
       const left = changes.filter(({ seq }) => !outcomes.has(seq));
       for (const [table, own] of Map.groupBy(left, (change) => change.table))
         for (const [seq, outcome] of await new MigrationEdits(table, this.#scope).undo(own, this.#cut))
           outcomes.set(seq, outcome);
+      //* A script may have written the row again before it asks, so there the log speaks only for what is left as it is.
+      for (const [seq, outcome] of undone) outcomes.set(seq, outcome);
       const last = changes.at(-1);
       if (last && last.seq < (this.#cut.reached ?? Number.POSITIVE_INFINITY))
         await this.#scope.reach("seq", String(last.seq));

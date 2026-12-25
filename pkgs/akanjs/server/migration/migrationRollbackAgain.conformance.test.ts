@@ -209,6 +209,38 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await docOf(0)).toEqual({ step: 0 });
     });
 
+    test("a script that writes a row before it reverts it gets it put back by the second run as by the first", async () => {
+      const once = () =>
+        migration("Undoes what an app edited as well")
+          .config({ transaction: false })
+          .apply(async ({ table }) => {
+            await table(tableName).rewrite(() => ({ step: 1 }));
+          });
+      const forced = once().rollback(async ({ table }, changes) => {
+        for await (const change of changes) {
+          await table(tableName).set(change.id, { step: 1 });
+          await changes.revert(change);
+        }
+      });
+      const twice = once().rollback(async ({ table }, changes) => {
+        for await (const change of changes) {
+          await changes.revert(change);
+          await table(tableName).set(change.id, { step: 1 });
+          await changes.revert(change);
+        }
+      });
+      for (const [own, commits, reverted] of [
+        [forced, 5, 4],
+        [twice, 8, 8],
+      ] as const) {
+        const { table, rollbackKilledAfter, rollback, write } = await open(own, 4);
+        await write(3, { step: 9 });
+        await rollbackKilledAfter(commits);
+        expect(await rollback()).toMatchObject({ reverted, skipped: [] });
+        expect((await table.find()).map(({ _doc }) => _doc.step)).toEqual([0, 0, 0, 0]);
+      }
+    });
+
     test("what an earlier release put back and did not name is judged by its value, as that release did", async () => {
       const once = migration("One write of each row")
         .config({ transaction: false })
