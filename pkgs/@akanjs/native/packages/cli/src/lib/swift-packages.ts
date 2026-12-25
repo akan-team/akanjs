@@ -32,6 +32,17 @@ const identityOf = (url: string) => packageAddress(url).split("/").at(-1)?.toLow
 export const hasSwift = async () =>
   process.platform === "darwin" && (await exec(["xcrun", "--find", "swift"], { echo: false })).code === 0;
 
+const TOOL_NAMES = /^(PATH|HOME|USER|LOGNAME|TMPDIR|LANG|LC_\w+|DEVELOPER_DIR|TOOLCHAINS)$/;
+const NETWORK_NAMES = /^(GIT_\w+|SSH_\w+|XDG_CONFIG_HOME|(https?|all|no)_proxy)$/i;
+
+/** For a command that runs other companies' `Package.swift`, which can read its environment: only what the tools need. */
+export const toolEnv = (withNetwork = false) =>
+  Object.fromEntries(
+    Object.keys(process.env)
+      .filter((name) => !TOOL_NAMES.test(name) && !(withNetwork && NETWORK_NAMES.test(name)))
+      .map((name) => [name, undefined]),
+  );
+
 /** One package asked for in two versions would give the app one of them and break the plugin that wanted the other. */
 function oneVersionEach(needs: SwiftPackageNeed[]): SwiftPackageNeed[] {
   return [...Map.groupBy(needs, ({ url }) => packageAddress(url))].map(([address, asked]) => {
@@ -162,7 +173,7 @@ async function checkOut(needs: SwiftPackageNeed[], locked: Record<string, Locked
   const swift = async (...args: string[]) => {
     const places = ["--package-path", dir, "--scratch-path", join(dir, ".build"), "--cache-path", join(home, "cache")];
     const command = ["xcrun", "swift", "package", ...places, "--security-path", join(home, "security"), ...args];
-    return (await execOrThrow(command, { echo: false, explain: resolveFailure })).stdout;
+    return (await execOrThrow(command, { echo: false, explain: resolveFailure, env: toolEnv(true) })).stdout;
   };
   const wanted = needs.map(({ url, version }) => `${packageAddress(url)} ${version}`).join(", ");
   log.info(`Xcode's package manager reads ${wanted}; a new package comes with its whole repository`);
@@ -179,7 +190,7 @@ async function manifestsOf(checkouts: Checkout[]): Promise<SwiftPackage[]> {
     checkouts.map(({ identity, url, path }) =>
       inTurn(async () => {
         const command = ["xcrun", "swift", "package", "--package-path", path, "dump-package"];
-        const { stdout } = await execOrThrow(command, { echo: false });
+        const { stdout } = await execOrThrow(command, { echo: false, env: toolEnv() });
         return { identity, url, manifest: JSON.parse(stdout) as SwiftManifest };
       }),
     ),

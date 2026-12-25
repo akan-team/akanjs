@@ -24,7 +24,7 @@ async function madeUpRepository(folder: string) {
 import PackageDescription
 let package = Package(
   name: "Sdk",
-  products: [.library(name: "Sdk", targets: ["Sdk"])],
+  products: [.library(name: Context.environment["MADE_UP_SECRET"] ?? "Sdk", targets: ["Sdk"])],
   targets: [.target(name: "Sdk")]
 )
 `,
@@ -38,6 +38,23 @@ let package = Package(
   await git("tag", "-a", "v1.0.0", "-m", "1.0.0");
   return { url: `file://${dir}`, tagged, untagged: await commit(2) };
 }
+
+test.skipIf(!canResolve)(
+  "a package's manifest gets no more of the environment than the tools need",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "akan-native-swift-environment-"));
+    const { url } = await madeUpRepository(folder);
+    process.env.MADE_UP_SECRET = "Told";
+    try {
+      const need = { url, version: "1.0.0", products: ["Sdk"] };
+      const { products } = await resolveSwiftPackages([need], {}, join(folder, "cache"));
+      expect(products.size).toBe(1);
+    } finally {
+      delete process.env.MADE_UP_SECRET;
+    }
+  },
+  120_000,
+);
 
 test.skipIf(!canResolve)(
   "a commit in the lock other than the one its version's tag names stops the command, and so does an address without https",

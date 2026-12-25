@@ -1042,7 +1042,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 
 ### 고정 iOS 라이브러리 (#1542)
 - 앱의 플러그인만 쓴다. manifest의 `ios.swiftPackages`(https 주소, 정확한 버전, 제품)와 `ios.xcframeworks`(ZIP 주소와 SHA-256)를 `akan lock-native`(`lib/lock-ios.ts`)가 `native/native.lock.json`의 `ios`에 쓴다.
-  - 패키지는 Xcode의 패키지 관리자가 푼다(`lib/swift-packages.ts`): 정확한 버전만 적은 작은 패키지를 만들어 `swift package resolve`, `show-dependencies`, `dump-package`를 부른다. 남의 `Package.swift`는 그 관리자의 샌드박스 안에서 실행된다. 앱 전체를 한 번에 풀고, 한 패키지를 두 버전으로 적으면 멈춘다. 다음 실행에는 잠긴 커밋을 `Package.resolved`로 주어 간접 패키지가 조용히 올라가지 않는다.
+  - 패키지는 Xcode의 패키지 관리자가 푼다(`lib/swift-packages.ts`): 정확한 버전만 적은 작은 패키지를 만들어 `swift package resolve`, `show-dependencies`, `dump-package`를 부른다. 남의 `Package.swift`는 그 관리자의 샌드박스 안에서 실행되며, 환경 변수는 도구와 Git에 필요한 것만 받는다. 앱 전체를 한 번에 풀고, 한 패키지를 두 버전으로 적으면 멈춘다. 다음 실행에는 잠긴 커밋을 `Package.resolved`로 주어 간접 패키지가 조용히 올라가지 않는다.
   - 제품에서 대상(target)을 따라가 바이너리의 주소와 체크섬, 링커 설정의 시스템 프레임워크와 라이브러리를 모은다(`lib/swift-graph.ts`). 주석과 import뿐인 대상은 바이너리를 묶는 껍데기로 보고, 자기 코드가 있으면 거절한다.
   - 잠금에는 패키지의 커밋, ZIP의 SHA-256과 크기, 프레임워크마다 이름, `static`/`dynamic`, 서명한 회사가 있다. 같은 버전의 커밋이나 해시가 달라지면 이름을 대고 멈춘다.
   - 서명(`lib/signer.ts`)은 XCFramework 전체를 덮으므로 고정할 때만 읽는다. Apple이 그 팀에 발급한 인증서인지 `codesign`의 요구 사항으로 확인하고 `회사 (팀)`으로, 아니면 인증서의 해시로 적는다. 팀이나 해시가 달라지면 `--accept-signer`가 필요하다. 서명이 없는 것은 그대로 받고 보고에 적는다.
