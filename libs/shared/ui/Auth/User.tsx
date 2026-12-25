@@ -4,6 +4,7 @@ import { getAccount } from "akanjs/client";
 import { Load } from "akanjs/ui";
 
 import { Bridge } from "./Bridge";
+import { NotSentFiles } from "./NotSentFiles";
 
 export const User = () => {
   const account = getAccount<{ me?: { id: string }; self?: { id: string } }>();
@@ -18,6 +19,7 @@ export const User = () => {
         <>
           <Bridge selfPromise={selfPromise} />
           <UserModule.Util.TokenRefresh />
+          <NotSentFiles />
         </>
       )}
     />

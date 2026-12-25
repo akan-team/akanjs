@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -277,8 +278,12 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                       <strong>
                         <code>transfers.upload</code> sends a file of the app
                       </strong>{" "}
-                      as the body, or as a field of a form with <code>form</code>. A download goes on where it stopped,
-                      an upload starts over.
+                      as the body, or as a field of a form with <code>form</code>. It starts over when the line breaks;
+                      a video goes in parts, see{" "}
+                      <Link href="/cheatsheet/general/file#large-files" className="text-primary">
+                        Large Files
+                      </Link>
+                      .
                     </span>
                   ),
                   ko: (
@@ -286,8 +291,12 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                       <strong>
                         <code>transfers.upload</code>는 앱의 파일을 보냅니다.
                       </strong>{" "}
-                      본문 그대로, 또는 <code>form</code>으로 폼의 한 칸에 담습니다. 내려받기는 멈춘 곳부터 이어지고
-                      올리기는 처음부터 다시 합니다.
+                      본문 그대로, 또는 <code>form</code>으로 폼의 한 칸에 담습니다. 연결이 끊기면 처음부터 다시 하므로,
+                      영상은{" "}
+                      <Link href="/cheatsheet/general/file#large-files" className="text-primary">
+                        큰 파일
+                      </Link>
+                      처럼 조각으로 보냅니다.
                     </span>
                   ),
                 })}
@@ -397,12 +406,15 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>It is help, not a promise.</strong> A phone delivers a silent push when it sees fit, a few an hour at most, and an iPhone none after the user swiped the app away. Read the server again when the app opens.
+                      <strong>It is help, not a promise.</strong> A phone delivers a silent push when it sees fit, a few
+                      an hour at most, and an iPhone none after the user swiped the app away. Read the server again when
+                      the app opens.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>도움이지 약속이 아닙니다.</strong> 휴대폰은 조용한 푸시를 알맞은 때에 한 시간에 몇 번만 전하고, iPhone은 사용자가 앱을 밀어서 끄면 전하지 않습니다. 앱이 열리면 서버를 다시 읽습니다.
+                      <strong>도움이지 약속이 아닙니다.</strong> 휴대폰은 조용한 푸시를 알맞은 때에 한 시간에 몇 번만
+                      전하고, iPhone은 사용자가 앱을 밀어서 끄면 전하지 않습니다. 앱이 열리면 서버를 다시 읽습니다.
                     </span>
                   ),
                 })}
@@ -411,14 +423,15 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A page in front comes first.</strong> If it listens for the push plugin's <code>received</code> or the transfer's <code>end</code>, it gets the
-                      event and the handler does not run.
+                      <strong>A page in front comes first.</strong> If it listens for the push plugin's{" "}
+                      <code>received</code> or the transfer's <code>end</code>, it gets the event and the handler does
+                      not run.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>화면에 있는 페이지가 먼저입니다.</strong> 푸시 플러그인의 <code>received</code>나 전송의 <code>end</code>를 듣고 있으면 그 페이지가 받고 핸들러는
-                      실행되지 않습니다.
+                      <strong>화면에 있는 페이지가 먼저입니다.</strong> 푸시 플러그인의 <code>received</code>나 전송의{" "}
+                      <code>end</code>를 듣고 있으면 그 페이지가 받고 핸들러는 실행되지 않습니다.
                     </span>
                   ),
                 })}
@@ -427,14 +440,16 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>One event at a time, 25 seconds each.</strong> The second argument's <code>signal</code> aborts at 20. An event whose handler fails goes to the next page
-                      that listens, a push with <code>late: true</code>.
+                      <strong>One event at a time, 25 seconds each.</strong> The second argument's <code>signal</code>{" "}
+                      aborts at 20. An event whose handler fails goes to the next page that listens, a push with{" "}
+                      <code>late: true</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>한 번에 하나씩, 25초까지입니다.</strong> 두 번째 인자의 <code>signal</code>이 20초에 중단을 알립니다. 핸들러가 실패한 이벤트는 다음에 듣는 페이지로
-                      가며, 푸시에는 <code>late: true</code>가 붙습니다.
+                      <strong>한 번에 하나씩, 25초까지입니다.</strong> 두 번째 인자의 <code>signal</code>이 20초에
+                      중단을 알립니다. 핸들러가 실패한 이벤트는 다음에 듣는 페이지로 가며, 푸시에는{" "}
+                      <code>late: true</code>가 붙습니다.
                     </span>
                   ),
                 })}
@@ -443,16 +458,18 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>No component and no store.</strong> The build refuses them and names the import. Plugins that need no window work: <code>badge</code>,{" "}
-                      <code>filesystem</code>, <code>http</code>, <code>local-notifications</code>,{" "}
-                      <code>preferences</code>, <code>secure-storage</code>, <code>sqlite</code>, <code>widget</code>.
+                      <strong>No component and no store.</strong> The build refuses them and names the import. Plugins
+                      that need no window work: <code>badge</code>, <code>filesystem</code>, <code>http</code>,{" "}
+                      <code>local-notifications</code>, <code>preferences</code>, <code>secure-storage</code>,{" "}
+                      <code>sqlite</code>, <code>widget</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>컴포넌트와 스토어는 없습니다.</strong> 빌드가 거부하고 import 경로를 알려 줍니다. 창이 필요 없는 플러그인은 동작합니다: <code>badge</code>,{" "}
-                      <code>filesystem</code>, <code>http</code>, <code>local-notifications</code>,{" "}
-                      <code>preferences</code>, <code>secure-storage</code>, <code>sqlite</code>, <code>widget</code>.
+                      <strong>컴포넌트와 스토어는 없습니다.</strong> 빌드가 거부하고 import 경로를 알려 줍니다. 창이
+                      필요 없는 플러그인은 동작합니다: <code>badge</code>, <code>filesystem</code>, <code>http</code>,{" "}
+                      <code>local-notifications</code>, <code>preferences</code>, <code>secure-storage</code>,{" "}
+                      <code>sqlite</code>, <code>widget</code>.
                     </span>
                   ),
                 })}
@@ -461,14 +478,16 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Try it in a debug build.</strong> <code>await background.run("push", {"{ data: { kind: \"chat\" } }"})</code> runs the handler and answers with
-                      its outcome and time. A dev server has no such page: build the app first.
+                      <strong>Try it in a debug build.</strong>{" "}
+                      <code>await background.run("push", {'{ data: { kind: "chat" } }'})</code> runs the handler and
+                      answers with its outcome and time. A dev server has no such page: build the app first.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>디버그 빌드에서 시험합니다.</strong> <code>await background.run("push", {"{ data: { kind: \"chat\" } }"})</code>가 핸들러를 실행하고 결과와 걸린
-                      시간을 답합니다. 개발 서버에는 이 페이지가 없으니 먼저 앱을 빌드합니다.
+                      <strong>디버그 빌드에서 시험합니다.</strong>{" "}
+                      <code>await background.run("push", {'{ data: { kind: "chat" } }'})</code>가 핸들러를 실행하고
+                      결과와 걸린 시간을 답합니다. 개발 서버에는 이 페이지가 없으니 먼저 앱을 빌드합니다.
                     </span>
                   ),
                 })}

@@ -116,40 +116,70 @@ async function put(part: string, file: string) {
   }
 }
 
-/** The body of a form upload, written once, so that every try sends a file whose length is known. */
-export async function writeForm(record: TransferRecord, part: string, file: string) {
+const boundaryOf = ({ id }: TransferRecord) => `akan-${id}`;
+
+/** A form's body, written before it is sent, so that every try sends a file whose length is known. */
+export async function writeForm(record: TransferRecord, body: string, file: string, index?: number) {
   if (!record.form) return;
-  const { head, tail, type } = formEnds(record.form, `akan-${record.id}`);
-  const out = Bun.file(part).writer();
-  out.write(head);
-  for await (const chunk of Bun.file(file).stream()) {
-    out.write(chunk);
-    await out.flush();
+  const { size, field } = record.parts ?? {};
+  const cut = size === undefined || index === undefined ? null : { from: index * size, to: (index + 1) * size };
+  const { head, tail } = formEnds(record.form, boundaryOf(record), field ? { [field]: `${index}` } : {});
+  const out = await open(body, "w", 0o600); // Bun's writer() leaves the end of a longer file that was there
+  try {
+    await out.writeFile(head);
+    for await (const chunk of (cut ? Bun.file(file).slice(cut.from, cut.to) : Bun.file(file)).stream())
+      await out.writeFile(chunk);
+    await out.writeFile(tail);
+  } finally {
+    await out.close();
   }
-  out.write(tail);
-  await out.end();
-  record.headers = [...record.headers, ["Content-Type", type]];
 }
 
 async function upload(record: TransferRecord, part: string, file: string, env: RequestEnv): Promise<Outcome> {
-  const body = Bun.file(record.form ? part : file);
-  if (!(await body.exists())) throw new FinalFailure(`${record.file.path} is gone`);
-  const headers = new Headers(record.headers);
-  if (!headers.has("content-type")) headers.set("Content-Type", "application/octet-stream");
+  if (!record.parts) return await sendWhole(record, record.form ? part : file, env);
+  const source = Bun.file(file);
+  if (!(await source.exists())) throw new FinalFailure(`${record.file.path} is gone`);
+  record.total = source.size;
+  for (;;) {
+    record.bytes = record.sent * record.parts.size;
+    env.moved();
+    await final(writeForm(record, part, file, record.sent));
+    const end = await send(record, part, env);
+    if (end.result !== "done" && (end.status === 408 || end.status === 429 || end.status >= 500))
+      throw new Error(`the server answered ${end.status}`);
+    if (end.result !== "done") return end;
+    record.sent += 1;
+    record.bytes = Math.min(record.sent * record.parts.size, record.total);
+    env.began();
+    env.moved();
+    if (record.bytes === record.total) return end;
+  }
+}
+
+async function sendWhole(record: TransferRecord, path: string, env: RequestEnv): Promise<Outcome> {
+  if (!(await Bun.file(path).exists())) throw new FinalFailure(`${record.file.path} is gone`);
   record.bytes = 0;
-  record.total = body.size;
+  record.total = Bun.file(path).size;
   env.moved();
+  const end = await send(record, path, env);
+  record.bytes = record.total;
+  env.moved();
+  return end;
+}
+
+async function send(record: TransferRecord, path: string, env: RequestEnv) {
+  const headers = new Headers(record.headers);
+  if (record.form) headers.set("Content-Type", `multipart/form-data; boundary=${boundaryOf(record)}`);
+  else if (!headers.has("content-type")) headers.set("Content-Type", "application/octet-stream");
   const response = await env.send(record.url, {
     method: record.method,
     headers,
-    body,
+    body: Bun.file(path),
     redirect: "manual",
     signal: env.signal,
   });
-  record.bytes = body.size;
-  env.moved();
   const answer = { status: response.status, body: await start(response) };
-  return { result: response.ok ? "done" : "failed", ...answer };
+  return { result: response.ok ? "done" : "failed", ...answer } satisfies Outcome;
 }
 
 async function start(response: Response) {

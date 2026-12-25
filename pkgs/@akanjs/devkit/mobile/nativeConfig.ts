@@ -102,7 +102,12 @@ export class NativeConfig {
         liveActivities: !!target.widgets?.liveActivities,
       },
       granted.plugins,
-      [...background.plugins, ...(backgroundHandlers ? ["background"] : []), ...listed, ...nativePlugins.map((plugin) => plugin.dir)],
+      [
+        ...background.plugins,
+        ...(backgroundHandlers ? ["background"] : []),
+        ...listed,
+        ...nativePlugins.map((plugin) => plugin.dir),
+      ],
     );
     const pluginIds = plugins.map(
       (spec) => nativePlugins.find((plugin) => plugin.dir === spec)?.id ?? NativeConfig.#pluginId(appPath, spec),
