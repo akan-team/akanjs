@@ -19,6 +19,7 @@ import { autostart } from "@akanjs/native/plugins/autostart";
 import { badge } from "@akanjs/native/plugins/badge";
 import { biometric } from "@akanjs/native/plugins/biometric";
 import { browser } from "@akanjs/native/plugins/browser";
+import { calendar } from "@akanjs/native/plugins/calendar";
 import { camera } from "@akanjs/native/plugins/camera";
 import { clipboard } from "@akanjs/native/plugins/clipboard";
 import { contactPicker } from "@akanjs/native/plugins/contact-picker";
@@ -1240,6 +1241,17 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     const canPick = contactPicker.isSupported("pickContacts");
     assert(isAkanNativeError(pick, canPick ? "INVALID_ARGS" : "UNSUPPORTED"), "fields");
     return canPick ? "pickContacts, addContact" : "addContact";
+  });
+
+  await check("calendar (validation only, its form needs a user)", async () => {
+    const start = Date.now();
+    const backwards = await rejects(calendar.addEvent({ title: "Dentist", start, end: start - 1 }));
+    assert(isAkanNativeError(backwards, "INVALID_ARGS"), "end before start");
+    assert(
+      isAkanNativeError(await rejects(calendar.addEvent({ title: " ", start, end: start })), "INVALID_ARGS"),
+      "title",
+    );
+    return calendar.implementation("addEvent");
   });
 
   await check("local-notifications", async () => {

@@ -159,7 +159,7 @@ export default layout()
             audience: "agent",
           },
           {
-            name: l.trans({ en: "Contacts", ko: "연락처" }),
+            name: l.trans({ en: "Contacts & Calendar", ko: "연락처와 캘린더" }),
             href: "/cheatsheet/mobile/contacts",
             audience: "agent",
           },

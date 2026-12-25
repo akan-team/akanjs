@@ -432,7 +432,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | – | ✓ | ✓ |
 | `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
-| `calendar`† | P3 | 읽기·추가 | – | ✓ | ✓ | ✓ |
+| `calendar`† | ✓(추가) | `addEvent({ title, start, end, allDay, location, notes, alertMinutes }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △ | ✓ | ✓ |
 
 - **geolocation**
   - WebView의 `navigator.geolocation`
@@ -457,6 +457,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - iOS에서도 권한을 묻지 않지만 usage 문구는 넣는다. Apple은 선택기에 접근 권한이 필요 없다고만 적고(<https://developer.apple.com/documentation/contactsui/cncontactpickerviewcontroller>), 추가 화면과 App Store 업로드 검사에 대해서는 적지 않는다. 문구 없이 연락처에 접근하면 앱이 죽는다. iOS 26.5에서는 문구 없이도 둘 다 됐고, 18.4~26.4는 확인하지 않았다. `contacts`와 문구가 다르면 빌드가 실패하므로 두 플러그인의 문구는 같다.
   - iOS 선택기는 다른 프로세스가 그리므로 `present` 뒤 그 프로세스가 답해야 뜬다(처음에는 2초 넘게, 시뮬레이터에서 확인 2026-12-25). 그래서 `context.present(_, patience: 10)`으로 거절 판단을 미룬다.
   - 데스크톱: vCard를 앱 임시 폴더에 쓰고 기본 앱으로 연다(`packages/desktop/src/openText.ts`). 폴더는 다음 시작 때 비운다. macOS 선택기(`CNContactPicker`)는 만들지 않았다: 권한을 묻는지 Apple 문서에 없고, 확인하려면 실제 주소록이 필요하다.
+- **calendar**: 시스템의 입력 화면으로 일정을 추가하기만 한다. 전체 일정 읽기·쓰기와 할 일(Reminders)은 앱의 플러그인이 맡는다: iOS 17은 전체 접근, Android는 권한 두 개를 요구하고, 캘린더 앱 말고는 필요한 앱이 드물다.
+  - iOS: `EKEventEditViewController`. iOS 17부터 앱 밖에서 돌아 권한도 usage 문구도 필요 없다(<https://developer.apple.com/documentation/eventkit/accessing-calendar-using-eventkit-and-eventkitui>). 최소 버전이 18.4라 예전 경로는 없다.
+  - Android: `CalendarContract.Events`의 `ACTION_INSERT`. 결과가 문서에 없어 화면을 열자마자 `unknown`을 준다. 알림을 넘기는 extra는 없다.
+  - 하루 종일 일정의 `end`는 마지막 날이다. iOS도 그렇고, iCalendar에는 그 다음 날을 쓴다. Android에는 첫날 정오와 마지막 날 13시를 넘긴다: 입력 화면은 기기 시간대로 날짜를 읽고, 자정에 끝나면 하루를 뺀다(Etar에서 확인 2026-12-25, Google·삼성 캘린더는 <https://github.com/ja2375/add_2_calendar/issues/76>). UTC 자정을 넘기면 로스앤젤레스에서 하루 이르고 서울에서 하루 길었다.
+  - Google 캘린더는 Google 계정이 없으면 입력 화면 대신 로그인 화면을 연다.
+  - 데스크톱과 브라우저: iCalendar 파일. `contact-picker`의 vCard와 같은 코드로 쓰고 연다(`contentLines.ts`, `openText.ts`, `download.ts`).
 - **nfc**: iOS CoreNFC는 entitlement와 실기기가 필요하다. Android는 `android.nfc`를 쓴다.
 - **센서**: 웹 표준(devicemotion)으로 충분하다. Capacitor motion도 순수 JS다. iOS에서는 사용자 제스처 안에서 `DeviceMotionEvent.requestPermission()`을 불러야 한다.
 
