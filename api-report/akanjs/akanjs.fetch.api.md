@@ -542,6 +542,8 @@ export declare function headers(options?: {
 /** @internal */
 export declare function memoizeRequestQuery<T>(key: string, factory: () => Promise<T>): Promise<T>;
 
+export declare const movedFrom: () => null | string;
+
 /** @internal */
 export declare function recordRequestQuery(record: RequestQueryRecord): void;
 

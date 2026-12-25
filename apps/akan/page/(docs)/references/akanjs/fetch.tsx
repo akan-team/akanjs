@@ -510,6 +510,14 @@ export default page()
         }),
       },
       {
+        key: "movedFrom()",
+        type: "string | null",
+        desc: l.trans({
+          en: "The route a move comes from, its layouts still on screen; `null` for a page read anew. Never decide access by it.",
+          ko: "옮기기 전 route이며 그 layout은 아직 화면에 있습니다. 새로 읽는 page에서는 `null`입니다. 권한을 판단하는 데 쓰지 마세요.",
+        }),
+      },
+      {
         key: "cookies()",
         type: "Map<string, { name, value }>",
         desc: l.trans({
