@@ -134,7 +134,7 @@ describe("files a desktop app is opened with", () => {
 
   test("one still being looked up is for who opened it, not for who signs in meanwhile", async () => {
     const slow = Promise.withResolvers<{ path: string; size: number; changedAt: number }>();
-    const { send, list, call, receiving } = await start(mkdtempSync(join(root, "data-")), { find: () => slow.promise });
+    const { send, list, receiving } = await start(mkdtempSync(join(root, "data-")), { find: () => slow.promise });
     signIn("ann");
     send(file("slow.board"));
     signIn("bob");
