@@ -211,13 +211,19 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       mark = JSON.parse(localStorage.getItem(MARK) ?? "null");
     } catch {}
     localStorage.removeItem(MARK);
+    let refused: string | undefined;
     if (!mark || Date.now() - mark.at > 30_000) {
       localStorage.setItem(MARK, JSON.stringify({ at: Date.now() }));
       await hostCall("crash");
-      await new Promise((r) => setTimeout(r, 8000)); // this page ends with its process
+      // This page ends with its process, unless the system keeps the app from ending it.
+      for (const until = Date.now() + 8000; !refused && Date.now() < until;) {
+        await new Promise((r) => setTimeout(r, 200));
+        ({ refused } = await hostCall("gone"));
+      }
       localStorage.removeItem(MARK);
     }
     await check("a page whose process ended loads again (N2)", async () => {
+      if (refused?.includes("App Sandbox")) return `not checked: ${refused}`;
       assert(mark, "the page's process did not end");
       const { count } = await hostCall("gone");
       assert(count >= 1, `the host saw ${count} ended processes`);
@@ -445,7 +451,8 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
   });
   await check("updates of a package (UP-1)", async () => {
     const { packagedAs } = await appPlugin.getInfo();
-    if (!packagedAs) return "not from a package";
+    const inSandbox = platform === "macos" && !packagedAs && !updates.isSupported("download");
+    if (!packagedAs && !inSandbox) return "not from a package";
     const { available } = await updates.check();
     assert(!available, "a package's updates come from its package manager");
     const refused = await updates.download().then(
@@ -453,7 +460,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       (error) => (isAkanNativeError(error) ? error.code : String(error)),
     );
     assert(refused === "UNSUPPORTED" && !updates.isSupported("download"), `download ${refused}`);
-    return packagedAs;
+    return packagedAs ?? "in the App Sandbox";
   });
   await check("env", () => {
     assert(typeof env.PUBLIC_API_URL === "string", "PUBLIC_API_URL missing");
