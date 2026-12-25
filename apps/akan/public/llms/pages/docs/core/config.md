@@ -461,6 +461,8 @@ const config: AppConfig = {
 
 - desktop.publisher (string, default the app name): Who publishes the app: on Windows the installed app's Publisher and its executable's company name, in a .deb its Maintainer.
 
+- desktop.msix ({ identity: string; publisher: string }, default none): The app's names in Partner Center, for `build-desktop --package msix`: Package/Identity/Name and Package/Identity/Publisher. Outside the Store the publisher is the subject of the certificate that signs. Changed later, Windows takes it for another app.
+
 - desktop.externalView.allowOrigins (string[], default []): The exact origins (scheme://host[:port], no path or wildcard) an external-view may be opened for; a view's own allowOrigins narrow within them. With none, no view opens.
 
 - desktop.externalView.evaluate (boolean, default false): Lets a page run script in an external view: evaluate and open's initScript.

@@ -64,6 +64,8 @@ An update release must be signed the same way: the updater checks the installed 
 
 - Windows — <fileName>-<version>-<arch>-setup.exe — A per-user NSIS setup (`/S` installs silently). The setup and the uninstaller it writes are signed too.
 
+- Windows — <fileName>-<version>-<arch>.msix — With `--package msix`: a package for the Microsoft Store, or for a company's device management once you sign it. The next `.msix` updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `msix`. Windows 11 has the WebView2 Runtime it needs; an older Windows 10 may not.
+
 - Linux — <fileName>-<version>-<arch>.AppImage — One executable file for any distribution with WebKitGTK 4.1 and GTK 3. The build needs `mksquashfs` (squashfs-tools). An AppImage cannot update itself.
 
 - Linux — <fileName>-<version>-<arch>.tar.gz — The app folder with `install.sh`, which installs it for the user in `~/.local/opt/<app id>` with its launcher entry, no root needed. This install takes `updates`; `uninstall.sh --purge` removes its data too.
@@ -76,11 +78,40 @@ A Linux app runs on systems whose glibc is at least as new as the building compu
 
 ### Microsoft Store
 
-The Store lists the same setup program. In Partner Center make an MSI or EXE app and give the address of the `-setup.exe`. Microsoft's rules ask for:
+The Store takes the app in two ways: as an `.msix` it hosts, signs and updates, or as the address of the setup program you sign and host yourself.
 
-Open Microsoft's package requirements
+In Partner Center make an MSIX or PWA app, copy its names from Product management > Product identity into `native.desktop.msix`, and upload what `--package msix` makes. It needs no certificate.
+
+Open Microsoft's MSIX requirements
+
+**akan.config.ts**
+
+```typescript
+native: {
+  desktop: {
+    publisher: "Acme Ltd",
+    msix: { identity: "12345Acme.MyApp", publisher: "CN=01234567-89AB-CDEF-0123-456789ABCDEF" },
+  },
+}
+```
 
 Setting
+
+- desktop.msix.identity: Package/Identity/Name, as Partner Center shows it. Windows keeps an app's data by it: never change it.
+
+- desktop.msix.publisher: Package/Identity/Publisher. Outside the Store: your certificate's subject, letter for letter.
+
+- desktop.publisher: Package/Properties/PublisherDisplayName, the name people see.
+
+- The app's version: From 1.0.0 up. The build number is not in the package, so each upload needs a new version.
+
+Windows runs such an app from a folder it cannot write, and removes what the app keeps in AppData together with the app. Data that should outlive it belongs on a server or in a folder the person picks.
+
+The setup program
+
+In Partner Center make an MSI or EXE app and give the address of the `-setup.exe`. Microsoft's rules ask for:
+
+Open Microsoft's package requirements
 
 - /S: The silent install parameter. The setup shows no window with it.
 
@@ -94,7 +125,7 @@ Setting
 
 - Privacy policy: Its address is asked for in Partner Center, whose account is free.
 
-The Store does not update such an app: `updates` goes on doing it. New people get the version whose address you submitted last.
+The Store does not update an app installed by its setup program: `updates` goes on doing it. New people get the version whose address you submitted last.
 
 ### Native Addons
 

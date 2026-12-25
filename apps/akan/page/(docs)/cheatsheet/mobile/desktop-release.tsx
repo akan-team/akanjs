@@ -201,6 +201,14 @@ export default page()
         }),
       },
       {
+        os: "Windows",
+        file: "<fileName>-<version>-<arch>.msix",
+        desc: l.trans({
+          en: "With `--package msix`: a package for the Microsoft Store, or for a company's device management once you sign it. The next `.msix` updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `msix`. Windows 11 has the WebView2 Runtime it needs; an older Windows 10 may not.",
+          ko: "`--package msix`로 만듭니다. Microsoft Store에 올리거나, 직접 서명해 회사의 기기 관리로 배포하는 패키지입니다. 업데이트는 다음 `.msix`가 하므로 `updates`는 서버에 묻지 않고, `app.getInfo().packagedAs`는 `msix`입니다. 필요한 WebView2 Runtime은 Windows 11에 있지만 오래된 Windows 10에는 없을 수 있습니다.",
+        }),
+      },
+      {
         os: "Linux",
         file: "<fileName>-<version>-<arch>.AppImage",
         desc: l.trans({
@@ -267,6 +275,37 @@ export default page()
         desc: l.trans({
           en: "Its address is asked for in Partner Center, whose account is free.",
           ko: "Partner Center에서 주소를 묻습니다. 계정은 무료입니다.",
+        }),
+      },
+    ];
+
+    const msixRows = [
+      {
+        name: "desktop.msix.identity",
+        desc: l.trans({
+          en: "Package/Identity/Name, as Partner Center shows it. Windows keeps an app's data by it: never change it.",
+          ko: "Partner Center에 표시된 Package/Identity/Name입니다. Windows가 이 이름으로 앱 데이터를 관리하므로 바꾸지 않습니다.",
+        }),
+      },
+      {
+        name: "desktop.msix.publisher",
+        desc: l.trans({
+          en: "Package/Identity/Publisher. Outside the Store: your certificate's subject, letter for letter.",
+          ko: "Package/Identity/Publisher입니다. Store 밖에서 배포하면 인증서의 주체(subject)를 글자 그대로 적습니다.",
+        }),
+      },
+      {
+        name: "desktop.publisher",
+        desc: l.trans({
+          en: "Package/Properties/PublisherDisplayName, the name people see.",
+          ko: "Package/Properties/PublisherDisplayName이며 사용자에게 보이는 이름입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The app's version", ko: "앱 버전" }),
+        desc: l.trans({
+          en: "From 1.0.0 up. The build number is not in the package, so each upload needs a new version.",
+          ko: "1.0.0 이상입니다. 빌드 번호는 패키지에 들어가지 않으므로 올릴 때마다 버전을 높입니다.",
         }),
       },
     ];
@@ -366,8 +405,44 @@ akan build-desktop myapp --env main --installer true --sign true                
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The Store lists the same setup program. In Partner Center make an MSI or EXE app and give the address of the `-setup.exe`. Microsoft's rules ask for:",
-                ko: "Store에는 같은 설치 프로그램을 올립니다. Partner Center에서 MSI 또는 EXE 앱을 만들고 `-setup.exe`의 주소를 적습니다. Microsoft의 규칙이 요구하는 것입니다:",
+                en: "The Store takes the app in two ways: as an `.msix` it hosts, signs and updates, or as the address of the setup program you sign and host yourself.",
+                ko: "Store에 올리는 방법은 두 가지입니다. `.msix`는 Store가 호스팅·서명·업데이트를 맡고, 설치 프로그램은 직접 서명하고 호스팅해 그 주소를 적습니다.",
+              })}
+            </div>
+            <Docs.SubSubTitle>.msix</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "In Partner Center make an MSIX or PWA app, copy its names from Product management > Product identity into `native.desktop.msix`, and upload what `--package msix` makes. It needs no certificate.",
+                ko: "Partner Center에서 MSIX 또는 PWA 앱을 만들고, Product management > Product identity의 이름을 `native.desktop.msix`에 옮긴 뒤 `--package msix`가 만든 파일을 올립니다. 인증서는 필요 없습니다.",
+              })}
+              <ExternalLink
+                href="https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements"
+                label={l.trans({ en: "Open Microsoft's MSIX requirements", ko: "Microsoft MSIX 요구 사항 열기" })}
+              />
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="akan.config.ts"
+              language="typescript"
+              code={`native: {
+  desktop: {
+    publisher: "Acme Ltd",
+    msix: { identity: "12345Acme.MyApp", publisher: "CN=01234567-89AB-CDEF-0123-456789ABCDEF" },
+  },
+}`}
+            />
+            <Docs.IntroTable type={l.trans({ en: "Setting", ko: "항목" })} items={msixRows} />
+            <div>
+              {l.trans({
+                en: "Windows runs such an app from a folder it cannot write, and removes what the app keeps in AppData together with the app. Data that should outlive it belongs on a server or in a folder the person picks.",
+                ko: "이 앱은 쓸 수 없는 폴더에서 실행되며, 앱을 제거하면 AppData에 둔 데이터도 함께 지워집니다. 남아야 하는 데이터는 서버나 사용자가 고른 폴더에 둡니다.",
+              })}
+            </div>
+            <Docs.SubSubTitle>{l.trans({ en: "The setup program", ko: "설치 프로그램" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "In Partner Center make an MSI or EXE app and give the address of the `-setup.exe`. Microsoft's rules ask for:",
+                ko: "Partner Center에서 MSI 또는 EXE 앱을 만들고 `-setup.exe`의 주소를 적습니다. Microsoft의 규칙이 요구하는 것입니다:",
               })}
               <ExternalLink
                 href="https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/app-package-requirements"
@@ -377,8 +452,8 @@ akan build-desktop myapp --env main --installer true --sign true                
             <Docs.IntroTable type={l.trans({ en: "Setting", ko: "항목" })} items={storeRows} />
             <div>
               {l.trans({
-                en: "The Store does not update such an app: `updates` goes on doing it. New people get the version whose address you submitted last.",
-                ko: "이렇게 올린 앱은 Store가 업데이트하지 않으므로 `updates`가 계속 맡습니다. 새로 설치하는 사람은 마지막으로 제출한 주소의 버전을 받습니다.",
+                en: "The Store does not update an app installed by its setup program: `updates` goes on doing it. New people get the version whose address you submitted last.",
+                ko: "설치 프로그램으로 올린 앱은 Store가 업데이트하지 않으므로 `updates`가 계속 맡습니다. 새로 설치하는 사람은 마지막으로 제출한 주소의 버전을 받습니다.",
               })}
             </div>
           </Docs.Description>
