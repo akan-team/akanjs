@@ -21,6 +21,7 @@ export interface ReactFontPath {
   declarations?: ReactFontDeclaration[];
 }
 
+/** @internal */
 export interface ReactFontFace {
   font: ReactFont;
   path: ReactFontPath;
@@ -35,16 +36,22 @@ export const loadFonts = <T extends ReactFont[]>(fonts: T) =>
 
 const FONT_URL_PREFIX = "/_akan/fonts";
 
+/** @internal */
 export const getFontVariableName = (font: ReactFont) => font.variable ?? `--font-${font.name}`;
+/** @internal */
 export const getFontFallbackName = (font: ReactFont) => font.fallbackName ?? `${font.name} fallback`;
+/** @internal */
 export const isFontOptimizationEnabled = (font: ReactFont) => font.optimize !== false;
+/** @internal */
 export const isFontPreloadEnabled = (font: ReactFont) => font.preload !== false;
 
+/** @internal */
 export const getFontStyles = (font: ReactFont): ReactFontStyle[] => {
   const styles: ReactFontStyle[] = font.styles?.length ? font.styles : ["normal"];
   return [...new Set(styles)];
 };
 
+/** @internal */
 export const getFontFaces = (font: ReactFont): ReactFontFace[] => {
   const enabledStyles = new Set(getFontStyles(font));
   return font.paths
@@ -62,6 +69,7 @@ export const getFontFaces = (font: ReactFont): ReactFontFace[] => {
     .filter((face) => enabledStyles.has(face.style));
 };
 
+/** @internal */
 export const getOptimizedFontSrc = (font: ReactFont, path: ReactFontPath) => {
   const style = path.style ?? "normal";
   const hash = hashFontConfig({

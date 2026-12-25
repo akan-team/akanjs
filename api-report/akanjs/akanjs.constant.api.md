@@ -204,12 +204,16 @@ export interface ConstrainedField {
     type?: FieldPreset;
 }
 
+/** @internal */
 export type Converter = (value: unknown) => unknown;
 
+/** @internal */
 export type CrystalizeFunc<Model> = (self: GetStateObject<Model>, isChild?: boolean) => Model;
 
+/** @internal */
 export declare const DEFAULT_PAGE_SIZE = 20;
 
+/** @internal */
 export interface DatabaseConstantStatics<Schema = any, FieldObj extends FieldObject = FieldObject> {
     [FIELD_META]: FieldObj;
     getDefault: () => DefaultOf<Schema>;
@@ -235,6 +239,7 @@ export type DefaultOfSchema<Schema, RelationKey = never> = [
     [K in keyof Schema]: (K extends RelationKey ? null : never) | Schema[K];
 };
 
+/** @internal */
 export interface DefaultPlan {
     shared: Record<string, unknown>;
     perCall: Map<string, (thunkArg?: unknown) => unknown>;
@@ -274,6 +279,7 @@ export type FieldInfoObjectToFieldObject<Obj extends FieldInfoObject> = {
     [K in keyof Obj]: ConstantFieldFromInfo<Obj[K]>;
 };
 
+/** @internal */
 export interface FieldListSchema {
     minItems?: number;
     maxItems?: number;
@@ -283,6 +289,7 @@ export interface FieldObject {
     [key: string]: ConstantField;
 }
 
+/** @internal */
 export declare class FieldPlan {
     static of(cls: PlanOwner): FieldPlan;
     static find(model: unknown): FieldPlan | null;
@@ -293,6 +300,7 @@ export declare class FieldPlan {
     get resolvesAsync(): boolean;
 }
 
+/** @internal */
 export interface FieldPlanEntry {
     key: string;
     field: ConstantField;
@@ -310,6 +318,7 @@ export interface FieldPlanEntry {
     visual: boolean;
 }
 
+/** @internal */
 export type FieldPlanKind = "computed" | "masked" | "relation" | "scalar" | "value";
 
 export type FieldPreset = (typeof fieldPresets)[number];
@@ -321,6 +330,7 @@ export interface FieldProps extends ConstantFieldBuildProps {
     isMap: boolean;
 }
 
+/** @internal */
 export interface FieldQueryMeta {
     refName: string;
     queryKey: null | string;
@@ -337,6 +347,7 @@ export type FieldToValue<Field, MapValue = any> = Field extends null ? FieldToVa
     [SERVER_VALUE]: infer V;
 } ? V : Field extends Cls ? UnCls<Field> : never;
 
+/** @internal */
 export interface FieldValueSchema {
     minimum?: number;
     maximum?: number;
@@ -345,10 +356,12 @@ export interface FieldValueSchema {
     format?: string;
 }
 
+/** @internal */
 export type GetPlainObject<T, O extends string> = Omit<{
     [K in keyof T as T[K] extends (...args: never[]) => unknown ? never : K extends "refresh" | "save" | "set" ? never : K]: T[K];
 }, O>;
 
+/** @internal */
 export declare class HydrationPlan {
     static of(cls: PlanOwner): HydrationPlan;
     constructor(fieldObj: FieldObject);
@@ -356,6 +369,7 @@ export declare class HydrationPlan {
     assign(instance: object, source: Record<string, unknown>): void;
 }
 
+/** @internal */
 export declare class InputParser {
     static parse(argRef: Cls, arrDepth: number, value: unknown, option: ParseOption): unknown;
     static isRequired(field: ConstantField): boolean;
@@ -374,6 +388,7 @@ export interface MaskModel {
     name: string;
 }
 
+/** @internal */
 export interface MissingFieldRule {
     masksSecrets: boolean;
     copiesThunkArrays: boolean;
@@ -381,6 +396,7 @@ export interface MissingFieldRule {
     nullsUndefinedPrimitive: boolean;
 }
 
+/** @internal */
 export type MissingFieldUse = keyof typeof missingFieldRules;
 
 export type NonFunctionalKeys<T> = {
@@ -449,6 +465,7 @@ export type PurifyFunc<Input, _DefaultInput = DefaultOf<Input>, _PurifiedInput =
 
 export type QueryOf<_T = any> = any;
 
+/** @internal */
 export declare class RequestValue {
     static admit(value: unknown, path: string): void;
     static isFrom(value: unknown): boolean;
@@ -493,6 +510,7 @@ export type UploadableClientArg<T> = [
     File[]
 ] ? FileList | File[] : T;
 
+/** @internal */
 export declare const agentRead: (modelRef: unknown, value: unknown, arrDepth?: number) => unknown;
 
 export declare const cascadeActions: readonly [
@@ -501,18 +519,23 @@ export declare const cascadeActions: readonly [
     "removeWithAny"
 ];
 
+/** @internal */
 export declare const converterOf: (props: FieldProps) => Converter;
 
 export declare const crystalize: (field: FieldProps, value: unknown) => unknown;
 
+/** @internal */
 export declare const dateAccessorOf: (key: string) => PropertyDescriptor;
 
+/** @internal */
 export declare const dateSlotOf: (key: string) => symbol;
 
+/** @internal */
 export declare const defaultPlanOf: (fieldObj: FieldObject, use?: MissingFieldUse) => DefaultPlan;
 
 export declare const deserialize: (argRef: ConstantModelRef | PrimitiveScalar, arrDepth: number, value: unknown, { key, nullable, convertFn, enum: enumRef }: DeserializeOption) => null | object[];
 
+/** @internal */
 export declare const deserializeValue: <Value>(modelRef: Cls | Cls[], value: Value, nullable?: boolean, of?: Cls | Cls[]) => Value;
 
 export declare const field: {
@@ -522,8 +545,10 @@ export declare const field: {
     secret<ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>): FieldInfo<"secret", Value | null, ExplicitType | null, MapValue>;
 };
 
+/** @internal */
 export declare const fieldListExpectation: (field: ConstrainedField, list: readonly unknown[]) => null | string;
 
+/** @internal */
 export declare const fieldListSchema: (field: ConstrainedField) => FieldListSchema;
 
 export declare const fieldPresets: readonly [
@@ -532,20 +557,25 @@ export declare const fieldPresets: readonly [
     "url"
 ];
 
+/** @internal */
 export declare const fieldQueryMetaOf: (refName: string, field: string) => FieldQueryMeta | undefined;
 
 export declare const fieldValueExpectation: (field: ConstrainedField, value: unknown) => null | string;
 
+/** @internal */
 export declare const fieldValueSchema: (field: ConstrainedField) => FieldValueSchema;
 
+/** @internal */
 export declare const freshPrimitiveValue: <T>(value: T) => T;
 
 export declare const getDefault: <T>(fieldObj: FieldObject) => DefaultOf<T>;
 
+/** @internal */
 export declare const hasMissingFieldValue: (plan: DefaultPlan, key: string) => boolean;
 
 export declare const immerify: <T extends object>(modelRef: ConstantModelRef, objOrArr: T) => T;
 
+/** @internal */
 export declare const isDateSlotField: (props: {
     modelRef: unknown;
     isArray: boolean;
@@ -554,14 +584,17 @@ export declare const isDateSlotField: (props: {
 
 export declare const labelOf: (model: unknown, value: unknown) => string | undefined;
 
+/** @internal */
 export declare const leakingFieldsOf: (model: MaskModel, value: Record<string, unknown>) => string[];
 
 export declare const makePurify: <I>(modelRef: ConstantModelRef<I>) => PurifyFunc<I>;
 
 export declare const mask: (model: MaskModel, value: unknown) => unknown;
 
+/** @internal */
 export declare const maskFieldsOf: (model: MaskModel) => FieldObject | null;
 
+/** @internal */
 export declare const missingFieldRules: {
     readonly form: {
         readonly masksSecrets: true;
@@ -583,12 +616,15 @@ export declare const missingFieldRules: {
     };
 };
 
+/** @internal */
 export declare const missingFieldValue: (plan: DefaultPlan, key: string, thunkArg?: unknown) => unknown;
 
 export declare const resolve: <ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>) => FieldInfo<"resolve", Value, ExplicitType, MapValue>;
 
+/** @internal */
 export declare const resolvePageLimit: (limit: unknown, fallback?: number) => number;
 
+/** @internal */
 export declare const resolvePageSkip: (skip: unknown) => number;
 
 export declare const serialize: (argRef: ConstantModelRef | PrimitiveScalar, arrDepth: number, value: unknown, serializeType: "input" | "object" | undefined, { nullable, key }: {
@@ -596,12 +632,15 @@ export declare const serialize: (argRef: ConstantModelRef | PrimitiveScalar, arr
     key?: string;
 }) => null | object[];
 
+/** @internal */
 export declare const serializeCarried: (inputRef: ConstantCls, value: Record<string, unknown>) => {
     [k: string]: unknown;
 };
 
+/** @internal */
 export declare const serializeValue: <Value>(modelRef: Cls | Cls[], value: Value, nullable?: boolean, of?: Cls | Cls[]) => Value;
 
+/** @internal */
 export declare const stripSecrets: (model: MaskModel, value: unknown) => unknown;
 
 export declare const textFieldRoles: readonly [
@@ -612,8 +651,10 @@ export declare const textFieldRoles: readonly [
     "filter"
 ];
 
+/** @internal */
 export declare const toDateValue: (value: unknown) => Date | null | undefined;
 
+/** @internal */
 export declare const unsetDate: Dayjs;
 
 export declare function via<Obj extends BaseObject, ObjFieldObj extends FieldObject, K extends NonFunctionalKeys<OmitBase<Obj>>, ResolveField extends (resolve: FieldResolver) => FieldInfoObject, LightModels extends Cls[], _DirectSchema extends object = ObjectAssign<[
@@ -658,6 +699,7 @@ export declare function via<Obj, ObjFieldObj extends FieldObject, Light, LightFi
     [FIELD_META]: LightFieldObj;
 }>, resolveField: ResolveField, ...fullModelRefs: FullModels): ConstantCls<_Schema, _FieldObj, _Schema, _FieldObj, "full">;
 
+/** @internal */
 export declare const withSharedInstances: <T>(hydrate: () => T) => T;
 ```
 

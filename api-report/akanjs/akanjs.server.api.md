@@ -30,6 +30,7 @@ export interface AkanAppOptions {
     solo?: boolean;
 }
 
+/** @internal */
 export interface AkanConsoleContext extends Record<string, unknown> {
     server: AkanServer;
     env: AkanServer["env"];
@@ -41,6 +42,7 @@ export interface AkanConsoleContext extends Record<string, unknown> {
     debug: () => ReturnType<AkanServer["inspectConsole"]>;
 }
 
+/** @internal */
 export interface AkanConsoleOptions {
     prompt?: string;
     globals?: Record<string, unknown>;
@@ -221,6 +223,7 @@ export interface AkanServerOptions {
     disableLibs?: string[];
 }
 
+/** @internal */
 export interface AkanServerProps extends AkanLibProps {
     env?: BackendEnv;
     prefix?: string;
@@ -263,6 +266,7 @@ export interface AppWorkerOptions<Message = unknown> {
     onExit?: (exitCode: null | number) => void;
 }
 
+/** @internal */
 export type BaseBuildArtifact = {
     rscClientUrl: string;
     rscRuntimeClientManifest?: ClientManifest;
@@ -286,6 +290,7 @@ export type BaseBuildArtifact = {
     web?: AkanWebConfig;
 };
 
+/** @internal */
 export interface BuildChangesPayload {
     workspaceRoot: string;
     changes: AkanChangeMap | {
@@ -293,18 +298,22 @@ export interface BuildChangesPayload {
     };
 }
 
+/** @internal */
 export interface BuildFrameworkPayload {
     workspaceRoot: string;
     framework: FrameworkMap | null;
 }
 
+/** @internal */
 export interface BuildGraphPayload {
     workspaceRoot: string;
     graph: AkanGraph;
 }
 
+/** @internal */
 export type BuildPhase = "backend" | "barrel" | "csr" | "css" | "pages" | "route" | "scan" | "ssr";
 
+/** @internal */
 export interface BuildRouteClientResult {
     manifestDelta: ClientManifest;
     ssrManifestDelta: SsrManifest;
@@ -316,17 +325,20 @@ export interface BuildRouteClientResult {
     dictionaryGroups?: null | string[];
 }
 
+/** @internal */
 export type BuildRouteResultPayload = Omit<BuildRouteClientResult, "ssrManifestDelta"> & {
     ssrManifestDelta: SsrManifest["moduleMap"];
     routeId?: string;
     generation?: number;
 };
 
+/** @internal */
 export type BuilderControl = {
     type: "builder-shutdown";
     reason: string;
 };
 
+/** @internal */
 export type BuilderCsrReq = {
     type: "build-csr";
     id: number;
@@ -334,6 +346,7 @@ export type BuilderCsrReq = {
     shell?: boolean;
 };
 
+/** @internal */
 export type BuilderCsrRes = {
     type: "build-csr-res";
     id: number;
@@ -346,6 +359,7 @@ export type BuilderCsrRes = {
     ok: true;
 };
 
+/** @internal */
 export type BuilderEvent = {
     type: "backend-ready";
     pid: number;
@@ -380,8 +394,10 @@ export type BuilderEvent = {
     data: SsrUpdatedPayload;
 };
 
+/** @internal */
 export type BuilderFailureKind = "unavailable";
 
+/** @internal */
 export type BuilderGraphReq = {
     type: "build-graph";
     id: number;
@@ -391,6 +407,7 @@ export type BuilderGraphReq = {
     framework?: boolean;
 };
 
+/** @internal */
 export type BuilderGraphRes = {
     type: "build-graph-res";
     id: number;
@@ -404,14 +421,17 @@ export type BuilderGraphRes = {
     data: BuildChangesPayload | BuildFrameworkPayload | BuildGraphPayload;
 };
 
+/** @internal */
 export type BuilderMessage = BuilderControl | BuilderEvent | BuilderRequest | BuilderResponse;
 
+/** @internal */
 export interface BuilderMetrics {
     rssBytes: number;
     generation: number;
     workCount: number;
 }
 
+/** @internal */
 export type BuilderReq = {
     type: "build-route";
     id: number;
@@ -422,8 +442,10 @@ export type BuilderReq = {
     generation?: number;
 };
 
+/** @internal */
 export type BuilderRequest = BuilderCsrReq | BuilderGraphReq | BuilderReq;
 
+/** @internal */
 export type BuilderRes = {
     type: "build-route-res";
     id: number;
@@ -437,28 +459,36 @@ export type BuilderRes = {
     data: BuildRouteResultPayload;
 };
 
+/** @internal */
 export type BuilderResponse = BuilderCsrRes | BuilderGraphRes | BuilderRes;
 
+/** @internal */
 export interface BuilderRpcTimeout extends Error {
     timeoutMs: number;
 }
 
+/** @internal */
 export interface BuilderRpcUnavailable extends Error {
     kind: "unavailable";
 }
 
+/** @internal */
 export type BuilderStateReason = "builder-recycle";
 
+/** @internal */
 export interface ChangeBatch {
     files: string[];
     kinds: Set<Exclude<ChangeKind, "ignore">>;
     trace?: HmrTrace;
 }
 
+/** @internal */
 export type ChangeKind = "code" | "config" | "css" | "ignore";
 
+/** @internal */
 export type ClientManifest = Record<string, ClientManifestEntry>;
 
+/** @internal */
 export interface ClientManifestEntry {
     id: string;
     chunks: string[];
@@ -482,6 +512,7 @@ export interface CsrHead {
 
 export type CsrHeadHook = (req: Request) => PromiseOrObject<CsrHead | Response | null | undefined>;
 
+/** @internal */
 export interface CsrUpdatedPayload {
     generation: number;
     mode: "registry";
@@ -492,12 +523,14 @@ export interface CsrUpdatedPayload {
     trace?: HmrTrace;
 }
 
+/** @internal */
 export interface CssAsset {
     cssUrl: string;
     cssRelPath: string;
     splitFontSrcs?: Record<string, string>;
 }
 
+/** @internal */
 export interface CssPayload {
     cssAssets: Record<string, {
         cssUrl: string;
@@ -516,6 +549,7 @@ export interface DatabaseModule {
     signal: DatabaseSignal;
 }
 
+/** @internal */
 export interface DefaultSitemapOptions {
     origin: string;
     basePath?: null | string;
@@ -523,10 +557,12 @@ export interface DefaultSitemapOptions {
     i18n: AkanI18nConfig;
 }
 
+/** @internal */
 export declare class DevBuildRecovery {
     static recovers(previous: DevBuildStatus | undefined, status: DevBuildStatus): boolean;
 }
 
+/** @internal */
 export interface DevBuildStatus {
     generation: number;
     phase: BuildPhase;
@@ -536,8 +572,10 @@ export interface DevBuildStatus {
     scope?: string;
 }
 
+/** @internal */
 export type DevChangeAction = "rebuild-client" | "rebuild-css" | "report-error" | "restart-backend" | "restart-dev-host";
 
+/** @internal */
 export interface DevChangePlan {
     generation: number;
     files: string[];
@@ -549,8 +587,10 @@ export interface DevChangePlan {
     restartsBackend: boolean;
 }
 
+/** @internal */
 export type DevChangeRole = "barrel" | "client" | "config" | "css" | "server" | "shared";
 
+/** @internal */
 export interface DictAsset {
     url: string;
     relPath: string;
@@ -572,6 +612,7 @@ export interface DictAsset {
     };
 }
 
+/** @internal */
 export declare class DocPath {
     static segments(path: string): string[];
     static read(doc: Record<string, unknown>, path: string): DocSlot;
@@ -593,6 +634,7 @@ export type DocSlot = [
 ] | [
 ];
 
+/** @internal */
 export interface HmrTrace {
     eventAt?: number;
     flushAt?: number;
@@ -641,6 +683,7 @@ export interface HostedAppsOption {
 
 export type HttpRoutes = Bun.Serve.Options<unknown>["routes"];
 
+/** @internal */
 export interface InvalidateClientEntriesOptions {
     routePredicate: (routeId: string) => boolean;
     staleEntries: Iterable<string>;
@@ -655,6 +698,7 @@ export interface LocalFile {
     localPath: string;
 }
 
+/** @internal */
 export type LocalPublish = (roomId: string, data: Uint8Array | null | object | object[]) => void;
 
 export declare class LocaleWebProxy implements WebProxy {
@@ -662,6 +706,7 @@ export declare class LocaleWebProxy implements WebProxy {
     use(request: Bun.BunRequest): Response | import("./types").WebProxyResult;
 }
 
+/** @internal */
 export declare class MachineAccount implements Middleware {
     static readonly refName = "MachineAccount";
     static readonly passesAnswer = true;
@@ -703,6 +748,7 @@ export type MachineTokenVerdict = {
     expiresAt?: number;
 };
 
+/** @internal */
 export interface MatchedRoute {
     entry: RouteSeedEntry;
     params: Record<string, string>;
@@ -731,6 +777,7 @@ export interface McpServerOption {
     structuredContent?: McpStructuredContentMode;
 }
 
+/** @internal */
 export interface MergedManifest {
     generation: number;
     clientManifest: ClientManifest;
@@ -738,6 +785,7 @@ export interface MergedManifest {
     knownEntries: Set<string>;
 }
 
+/** @internal */
 export type MigrationAction = (typeof migrationActions)[number];
 
 export interface MigrationApplyResult {
@@ -749,6 +797,7 @@ export interface MigrationApplyResult {
     problems: string[];
 }
 
+/** @internal */
 export interface MigrationArgs {
     action: MigrationAction;
     target: string;
@@ -793,6 +842,7 @@ export declare class MigrationChanges implements AsyncIterable<MigrationChange> 
     revertAll(): Promise<void>;
 }
 
+/** @internal */
 export declare class MigrationCommand {
     static usageOf(invokedAs?: string): string;
     static jsonOf(argv: string[]): boolean;
@@ -804,6 +854,7 @@ export declare class MigrationCommand {
     static render(result: MigrationCommandResult, json: boolean): string;
 }
 
+/** @internal */
 export interface MigrationCommandResult {
     ok: boolean;
     action: MigrationAction | null;
@@ -912,6 +963,7 @@ export interface MigrationListItem {
     error?: string;
 }
 
+/** @internal */
 export declare class MigrationLock {
     static readonly key = "migration:lock";
     static readonly ttlMs = 60000;
@@ -984,6 +1036,7 @@ export interface MigrationPruneResult {
     failed: PrunedIndex[];
 }
 
+/** @internal */
 export declare class MigrationPulse {
     static readonly holdWarnMs = 5000;
     readonly lock: MigrationLock;
@@ -1160,6 +1213,7 @@ export declare class Migrations {
     command(server: AkanServer, argv: string[], invokedAs?: string): Promise<0 | 1 | 2 | 3>;
 }
 
+/** @internal */
 export interface MobileDeepLinkAssociation {
     targetName: string;
     iosAppId: null | string;
@@ -1169,12 +1223,14 @@ export interface MobileDeepLinkAssociation {
     androidSha256CertFingerprints?: string[];
 }
 
+/** @internal */
 export declare class ModulePreloadPlan {
     constructor(table: ModulePreloadTable, clientManifest?: ClientManifest);
     knows(url: string): boolean;
     urlsOf(chunkUrls: Iterable<string>): string[];
 }
 
+/** @internal */
 export interface ModulePreloadTable {
     runtime: string[];
     vendors: Record<string, string[]>;
@@ -1442,6 +1498,7 @@ export interface OAuthTokenSuccess {
 
 export type OAuthTokenTypeHint = "access_token" | "refresh_token";
 
+/** @internal */
 export interface PagesBundlePayload {
     bundlePath: string;
     buildId: number;
@@ -1452,6 +1509,7 @@ export interface PagesBundlePayload {
     serverTouched?: boolean;
 }
 
+/** @internal */
 export declare class ProcessMetricsCollector {
     static parseLagWarnMs(value?: string | undefined): number;
     static parseMemoryLogIntervalMs(value?: string | undefined): number;
@@ -1462,6 +1520,7 @@ export declare class ProcessMetricsCollector {
     static format(metrics: AkanMetricsReport): string;
 }
 
+/** @internal */
 export declare const ROUTE_SEED_INDEX_JSON = "route-seed-index.json";
 
 export interface RemoteAccess {
@@ -1668,6 +1727,7 @@ export interface RemoteTokens {
     expiresAt?: number;
 }
 
+/** @internal */
 export interface RenderState {
     buildId: number;
     cssAssets: Record<string, CssAsset>;
@@ -1678,8 +1738,10 @@ export interface RenderState {
     dictionaryStamp?: string;
 }
 
+/** @internal */
 export type ResolvedAkanImageConfig = Required<AkanImageConfig>;
 
+/** @internal */
 export declare class RouteClientCache {
     merged: MergedManifest;
     constructor({ buildRoute, onMerge }: RouteClientCacheOptions);
@@ -1696,17 +1758,20 @@ export declare class RouteClientCache {
     clear(): string[];
 }
 
+/** @internal */
 export interface RouteSeedEntry {
     routeId: string;
     pattern: string;
     seeds: string[];
 }
 
+/** @internal */
 export interface RouteSeedIndex {
     entries: RouteSeedEntry[];
     globalLayoutFiles: string[];
 }
 
+/** @internal */
 export declare class RouteSeedIndexStore {
     static load(artifactDir: string): Promise<RouteSeedIndex>;
     static normalize(index: SerializedRouteSeedIndex, artifactDir: string): RouteSeedIndex;
@@ -1714,6 +1779,7 @@ export declare class RouteSeedIndexStore {
     static matchPrefix(pathname: string, entries: RouteSeedEntry[]): MatchedRoute | null;
 }
 
+/** @internal */
 export interface RoutesManifest {
     routeIds: string[];
     clientManifest: ClientManifest;
@@ -1722,6 +1788,7 @@ export interface RoutesManifest {
     modulePreloads?: ModulePreloadTable;
 }
 
+/** @internal */
 export declare class RoutesManifestStore {
     static serialize(manifest: RoutesManifest, artifactDir: string): RoutesManifest;
     static read(artifactDir: string): Promise<RoutesManifest | null>;
@@ -1733,6 +1800,7 @@ export interface ScalarModule {
     database: DatabaseCls;
 }
 
+/** @internal */
 export declare class ScheduleResolver {
     static holdClockJobs(isHeld: boolean): void;
     static resolve(internalCls: InternalCls, internal: Internal, serverMode: ServerMode): void;
@@ -1751,6 +1819,7 @@ export interface ScheduledJob {
     skipReason?: string;
 }
 
+/** @internal */
 export declare class Semaphore {
     constructor(limit: number);
     get running(): number;
@@ -1765,16 +1834,19 @@ export interface ServiceModule {
 
 export type SessionRefreshHook = (request: Request) => PromiseOrObject<null | string[] | undefined>;
 
+/** @internal */
 export interface SignalRouteOptions {
     globalPrefix?: false;
 }
 
+/** @internal */
 export type SignalRoutes = {
     routes: HttpRoutes;
     wsRoutes: WebsocketRoutes;
     routeOptions?: Record<string, SignalRouteOptions>;
 };
 
+/** @internal */
 export interface SsrManifest {
     moduleLoading: null | {
         prefix: string;
@@ -1783,6 +1855,7 @@ export interface SsrManifest {
     moduleMap: Record<string, Record<string, SsrManifestEntry>>;
 }
 
+/** @internal */
 export interface SsrManifestEntry {
     id: string;
     chunks: string[];
@@ -1790,6 +1863,7 @@ export interface SsrManifestEntry {
     async?: boolean;
 }
 
+/** @internal */
 export interface SsrUpdatedPayload {
     generation: number;
     reload: boolean;
@@ -1863,20 +1937,24 @@ export type WebProxyResult = {
 
 export type WebProxyReturn = Response | WebProxyResult | undefined;
 
+/** @internal */
 export interface WebProxyRunResult {
     request: Request;
     response?: Response;
     responseHeaders?: Headers;
 }
 
+/** @internal */
 export declare class WebProxyRunner {
     static create(registrations?: WebProxyRegistration[]): WebProxyRunner | null;
     constructor(registrations?: WebProxyRegistration[]);
     run(input: Request): Promise<WebProxyRunResult>;
 }
 
+/** @internal */
 export type WebsocketRoute = (ws: Bun.ServerWebSocket<unknown>, data: unknown[], event?: "message" | "subscribe" | "unsubscribe", request?: Pick<WebsocketReqData, "reads" | "rejoin" | "since" | "token">) => PromiseOrObject<unknown>;
 
+/** @internal */
 export type WebsocketRoutes = Record<string, WebsocketRoute>;
 
 export declare class WsCredentialRevocation {
@@ -1890,36 +1968,51 @@ export declare class WsCredentialRevocation {
     }): Promise<void>;
 }
 
+/** @internal */
 export declare const assertAkanConsoleAllowed: (env?: Partial<Pick<BaseEnv, "environment" | "operationMode">>) => void;
 
+/** @internal */
 export declare const copyBunRequestFields: (target: Request, source: Request) => Request;
 
+/** @internal */
 export declare function createDefaultAkanOption(): AkanOption<BackendEnv>;
 
+/** @internal */
 export declare function createDefaultSitemapUrls(options: DefaultSitemapOptions): string[];
 
+/** @internal */
 export declare function createDefaultSitemapXml(options: DefaultSitemapOptions): string;
 
+/** @internal */
 export declare function createSitemapXml(urls: (SitemapUrl | string)[]): string;
 
+/** @internal */
 export declare const defaultAkanImageConfig: ResolvedAkanImageConfig;
 
+/** @internal */
 export declare const evaluateAkanConsoleInput: (source: string, context: Record<string, unknown>) => Promise<unknown>;
 
+/** @internal */
 export declare const getAkanConsoleMethods: (value: unknown) => string[];
 
+/** @internal */
 export declare function getAkanImageWidths(config: Pick<AkanImageConfig, "deviceSizes" | "imageSizes">): number[];
 
+/** @internal */
 export declare function getSitemapBasePath(pathname: string, basePaths: readonly string[], headerBasePath?: null | string): null | string | undefined;
 
+/** @internal */
 export declare const getWebConfigFromEnv: () => AkanWebConfig;
 
+/** @internal */
 export declare const isAkanConsoleInputComplete: (source: string) => boolean;
 
+/** @internal */
 export declare function mergeAkanImageConfig(config?: Partial<AkanImageConfig>): ResolvedAkanImageConfig;
 
 export declare const migration: (title: string) => MigrationDefinition<Record<never, never>, MigrationPlan<unknown>>;
 
+/** @internal */
 export declare const migrationActions: readonly [
     "list",
     "plan",
@@ -1930,8 +2023,10 @@ export declare const migrationActions: readonly [
     "prune-indexes"
 ];
 
+/** @internal */
 export declare const resolveWebConfig: (web: Partial<AkanWebConfig> | undefined) => AkanWebConfig;
 
+/** @internal */
 export declare const startAkanConsole: (server: AkanServer, options?: AkanConsoleOptions) => Promise<void>;
 ```
 

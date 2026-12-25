@@ -30,6 +30,7 @@ enableMapSet();
 type StoreStateRecord = Record<string, unknown>;
 type Slices = { [refName: string]: { [suffix: string]: SerializedSlice } };
 
+/** @internal */
 export type ReactAPI = {
   useSyncExternalStore: <T>(
     subscribe: (onStoreChange: () => void) => () => void,

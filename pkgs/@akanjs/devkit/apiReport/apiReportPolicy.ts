@@ -1,6 +1,8 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { GitRevision } from "../workspace/gitRevision";
+import { type ApiName, ApiNames } from "./apiNames";
+import type { ApiNameUse } from "./apiNameUse";
 import { ApiReport } from "./apiReport";
 import { type ApiBreak, ApiReportDiff } from "./apiReportDiff";
 import { ChangesetBump } from "./changesetBump";
@@ -45,16 +47,21 @@ export class ApiReportPolicy {
     return reports;
   }
 
-  async check(base: string): Promise<ApiPolicyVerdict | null> {
-    if ((await this.#git.run(["rev-parse", "--verify", "--quiet", `${base}^{commit}`])) === null) return null;
-    const mergeBase = (await this.#git.run(["merge-base", base, "HEAD"]))?.trim();
+  /** The exports the branch adds under a new name that no page explains and no `@internal` marks; null without a base. */
+  async unexplainedSince(base: string, use: ApiNameUse): Promise<ApiName[] | null> {
+    const mergeBase = await this.#mergeBaseOf(base);
     if (!mergeBase) return null;
-    const before = new Map<string, string>();
-    const treeDir = this.#reportDir.split(path.sep).join("/");
-    const listed = (await this.#git.run(["ls-tree", "--name-only", `${mergeBase}:${treeDir}`])) ?? "";
-    for (const file of listed.split("\n").filter((name) => name.endsWith(ApiReport.extension)))
-      before.set(file, (await this.#git.run(["show", `${mergeBase}:${treeDir}/${file}`])) ?? "");
-    const breaks = ApiReportDiff.breaks(before, await this.readReports());
+    return new ApiNames(await this.readReports()).unexplained(use, new ApiNames(await this.#reportsAt(mergeBase)));
+  }
+
+  async check(base: string): Promise<ApiPolicyVerdict | null> {
+    const mergeBase = await this.#mergeBaseOf(base);
+    if (!mergeBase) return null;
+    const before = await this.#reportsAt(mergeBase);
+    const names = new ApiNames(before);
+    const breaks = ApiReportDiff.breaks(before, await this.readReports()).filter(
+      ({ kind, report, name }) => kind === "removed" || !names.isFree(report, name),
+    );
     if (!breaks.length) return { breaks, bumped: false, compatible: null, breaking: null, released: null };
     const removes = breaks.some(({ kind }) => kind === "removed");
     const added = [
@@ -86,6 +93,20 @@ export class ApiReportPolicy {
       breaking: changesets.find(({ breaking }) => breaking)?.breaking ?? null,
       released: await this.#released(mergeBase, removes),
     };
+  }
+
+  async #mergeBaseOf(base: string) {
+    if ((await this.#git.run(["rev-parse", "--verify", "--quiet", `${base}^{commit}`])) === null) return null;
+    return (await this.#git.run(["merge-base", base, "HEAD"]))?.trim() || null;
+  }
+
+  async #reportsAt(revision: string) {
+    const treeDir = this.#reportDir.split(path.sep).join("/");
+    const listed = (await this.#git.run(["ls-tree", "--name-only", `${revision}:${treeDir}`])) ?? "";
+    const reports = new Map<string, string>();
+    for (const file of listed.split("\n").filter((name) => name.endsWith(ApiReport.extension)))
+      reports.set(file, (await this.#git.run(["show", `${revision}:${treeDir}/${file}`])) ?? "");
+    return reports;
   }
 
   static #compatibleReasonOf(text: string) {

@@ -71,12 +71,14 @@ export class Exception extends AkanError {
 /**
  * Forwarded to the caller instead of generalized: an `Exception`, a dictionary `Err`, a `NoDocumentError`, or a restored
  * remote one. Any other `AkanError` is answered by `SignalFailure` with its code and status only.
+ * @internal
  */
 export interface ExceptionLike {
   statusCode: number;
   toJSON: () => object;
 }
 
+/** @internal */
 export const isExceptionLike = (error: unknown): error is ExceptionLike =>
   AkanError.is(error)
     ? error.forwarded

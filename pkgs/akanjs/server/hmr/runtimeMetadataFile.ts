@@ -2,6 +2,7 @@ import path from "node:path";
 
 const APP_RUNTIME_METADATA_BASENAMES = new Set(["dict.ts", "sig.ts", "useClient.ts"]);
 
+/** @internal */
 export function isAkanRuntimeMetadataFile(file: string): boolean {
   const resolved = path.resolve(file);
   const parts = resolved.split(/[\\/]+/).filter(Boolean);

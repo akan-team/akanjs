@@ -135,6 +135,7 @@ type InMsg =
   | LivenessMsg
   | StopMsg;
 
+/** @internal */
 export class RscRenderer {
   readonly #logger = new Logger("RscWorker");
   readonly #logForwarder: LogForwarder;

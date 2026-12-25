@@ -24,15 +24,18 @@ export declare class DictionaryLookup {
     text(key: string): string | undefined;
 }
 
+/** @internal */
 export interface DictionaryModuleInfo {
     kind: DictionaryModuleKind;
     languages: string[];
 }
 
+/** @internal */
 export type DictionaryModuleKind = "model" | "scalar" | "service";
 
 export type DictionaryNode = Record<string, unknown>;
 
+/** @internal */
 export declare class DictionaryRegistry {
     static register(root: RootDictionary, transMap: Record<string, DictModule<string, string>>): void;
     static getRoot(): RootDictionary;
@@ -44,6 +47,7 @@ export declare class DictionaryRegistry {
     static clear(): void;
 }
 
+/** @internal */
 export type EnumTrans<EnumValue extends number | string> = {
     [key in EnumValue]: Trans;
 };
@@ -78,6 +82,7 @@ export interface ErrRestoreOption {
     timestamp?: string;
 }
 
+/** @internal */
 export interface LocaleGap {
     locale: string;
     total: number;
@@ -200,6 +205,7 @@ export declare class ModelDictInfo<Languages extends [
     };
 }
 
+/** @internal */
 export type ModelTrans<T extends string, Model extends BaseObject, Insight extends BaseInsight, Filter, Slice, Endpoint, ErrorKey extends string, EtcKey extends string> = {
     modelName: Trans;
     modelDesc: Trans;
@@ -273,6 +279,7 @@ export declare class ScalarDictInfo<Languages extends [
     _registerToRoot(refName: string, rootDict: RootDictionary): void;
 }
 
+/** @internal */
 export type ScalarTrans<_T extends string, Model, ErrorKey extends string, EtcKey extends string> = {
     name: Trans;
     desc: Trans;
@@ -320,6 +327,7 @@ export declare class ServiceDictInfo<Languages extends [
     _registerToRoot(refName: string, rootDict: RootDictionary): void;
 }
 
+/** @internal */
 export type ServiceTrans<_T extends string, Endpoint, ErrorKey extends string, EtcKey extends string> = {
     api: {
         [K in keyof DictEndpointShape<Endpoint>]: FnTrans<DictArgNames<DictEndpointShape<Endpoint>[K]>>;
@@ -343,12 +351,14 @@ export interface TransMessageOption {
     data?: TranslationData;
 }
 
+/** @internal */
 export type Translate<Checker> = {
     [K in keyof GetStateObject<Checker>]: Translation;
 } & Record<string, Translation> & {
     modelName: Translation;
 };
 
+/** @internal */
 export type Translation = TranslationSingle | TranslationWithParam;
 
 export type TranslationData = Record<string, unknown>;

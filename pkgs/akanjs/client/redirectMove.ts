@@ -9,5 +9,7 @@ export const redirectMoveOptions = (): RouteOptions => {
 };
 
 /** Whether a `RouterInstance` was handed the move by `router.redirect()` or `router.notFound()`: the page it was sent
- * from draws nothing. */
+ * from draws nothing.
+ * @internal
+ */
 export const isRedirectMove = (options: RouteOptions | undefined) => !!options && redirectMoves.has(options);

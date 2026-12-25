@@ -3,17 +3,20 @@ import type { SsrManifest } from "../shared/ssrTypes";
 import type { ClientManifest } from "./clientManifest";
 
 // Sent over IPC by devkit's fs watcher.
+/** @internal */
 export type ChangeKind = "code" | "css" | "config" | "ignore";
 
+/** @internal */
 export interface ChangeBatch {
   files: string[];
   kinds: Set<Exclude<ChangeKind, "ignore">>;
   trace?: HmrTrace;
 }
 
-/** Re-announces a recycled builder's artifact (not an edit); the host drops it when the hashed output did not move. */
+/** @internal Re-announces a recycled builder's artifact (not an edit); the host drops it when the hashed output did not move. */
 export type BuilderStateReason = "builder-recycle";
 
+/** @internal */
 export interface CssPayload {
   cssAssets: Record<string, { cssUrl: string; cssRelPath: string }>;
   cssBase64ByUrl: Record<string, string>;
@@ -22,8 +25,10 @@ export interface CssPayload {
   reason?: BuilderStateReason;
 }
 
+/** @internal */
 export type DevChangeRole = "server" | "client" | "shared" | "barrel" | "config" | "css";
 
+/** @internal */
 export type DevChangeAction =
   | "restart-backend"
   | "rebuild-client"
@@ -31,6 +36,7 @@ export type DevChangeAction =
   | "restart-dev-host"
   | "report-error";
 
+/** @internal */
 export interface DevChangePlan {
   generation: number;
   files: string[];
@@ -42,8 +48,10 @@ export interface DevChangePlan {
   restartsBackend: boolean;
 }
 
+/** @internal */
 export type BuildPhase = "scan" | "barrel" | "csr" | "ssr" | "pages" | "css" | "route" | "backend";
 
+/** @internal */
 export interface DevBuildStatus {
   generation: number;
   phase: BuildPhase;
@@ -54,6 +62,7 @@ export interface DevBuildStatus {
   scope?: string;
 }
 
+/** @internal */
 export type BuilderReq = {
   type: "build-route";
   id: number;
@@ -67,9 +76,11 @@ export type BuilderReq = {
 /**
  * Only the dev host writes it, on a reply no builder answered (stopped, not started, gone mid-request); a builder's own
  * failure has none. Optional, so a dev host and a server released before it still talk to ones released after.
+ * @internal
  */
 export type BuilderFailureKind = "unavailable";
 
+/** @internal */
 export type BuilderRes =
   | { type: "build-route-res"; id: number; ok: true; data: BuildRouteResultPayload }
   | { type: "build-route-res"; id: number; ok: false; error: string; kind?: BuilderFailureKind };
@@ -77,30 +88,34 @@ export type BuilderRes =
 /**
  * Sent by the first `/__csr` or `?csr=true` request (a device WebView in mobile dev) to arm the lazy dev CSR build.
  * `shell` asks once for the single-file build an MCP Apps view boots from, whatever the dev CSR mode, and arms nothing.
+ * @internal
  */
 export type BuilderCsrReq = { type: "build-csr"; id: number; reason: string; shell?: boolean };
 
+/** @internal */
 export type BuilderCsrRes =
   | { type: "build-csr-res"; id: number; ok: true }
   | { type: "build-csr-res"; id: number; ok: false; error: string; kind?: BuilderFailureKind };
 
+/** @internal */
 export interface BuildGraphPayload {
   workspaceRoot: string;
   graph: AkanGraph;
 }
 
+/** @internal */
 export interface BuildChangesPayload {
   workspaceRoot: string;
   changes: AkanChangeMap | { error: string };
 }
 
-/** `framework` is null when the workspace holds no framework source: neither `pkgs/akanjs` nor `node_modules/akanjs`. */
+/** @internal `framework` is null when the workspace holds no framework source: neither `pkgs/akanjs` nor `node_modules/akanjs`. */
 export interface BuildFrameworkPayload {
   workspaceRoot: string;
   framework: FrameworkMap | null;
 }
 
-/** `changes` asks for the Change Map since `since`, or since HEAD forked from the default branch when it is null. */
+/** @internal `changes` asks for the Change Map since `since`, or since HEAD forked from the default branch when it is null. */
 export type BuilderGraphReq = {
   type: "build-graph";
   id: number;
@@ -108,6 +123,7 @@ export type BuilderGraphReq = {
   framework?: boolean;
 };
 
+/** @internal */
 export type BuilderGraphRes =
   | {
       type: "build-graph-res";
@@ -117,10 +133,10 @@ export type BuilderGraphRes =
     }
   | { type: "build-graph-res"; id: number; ok: false; error: string; kind?: BuilderFailureKind };
 
-/** Drain and exit (the only way bundler memory returns to the OS); draining, not killing, keeps a rebuild whole. */
+/** @internal Drain and exit (the only way bundler memory returns to the OS); draining, not killing, keeps a rebuild whole. */
 export type BuilderControl = { type: "builder-shutdown"; reason: string };
 
-/** Epoch-ms marks a save picks up on its way to the page, so a slow update says which hop it waited in. */
+/** @internal Epoch-ms marks a save picks up on its way to the page, so a slow update says which hop it waited in. */
 export interface HmrTrace {
   eventAt?: number; // first fs event of the watcher window
   flushAt?: number; // the watcher handed the batch over
@@ -133,6 +149,7 @@ export interface HmrTrace {
   broadcastAt?: number; // the backend sent it to the tabs
 }
 
+/** @internal */
 export interface PagesBundlePayload {
   bundlePath: string;
   buildId: number;
@@ -144,7 +161,7 @@ export interface PagesBundlePayload {
   serverTouched?: boolean;
 }
 
-/** `Bun.build` keeps native arenas `Bun.gc(true)` never frees (macOS returns none when idle): hence recycling. */
+/** @internal `Bun.build` keeps native arenas `Bun.gc(true)` never frees (macOS returns none when idle): hence recycling. */
 export interface BuilderMetrics {
   /** A peak sampled when the queues drain; stale within seconds on Linux, so the host re-reads RSS from the OS. */
   rssBytes: number;
@@ -154,6 +171,7 @@ export interface BuilderMetrics {
   workCount: number;
 }
 
+/** @internal */
 export interface CsrUpdatedPayload {
   generation: number;
   mode: "registry";
@@ -164,7 +182,7 @@ export interface CsrUpdatedPayload {
   trace?: HmrTrace;
 }
 
-/** A new generation of the SSR dev registry, where SSR pages load their client code from: a patch, or a reload. */
+/** @internal A new generation of the SSR dev registry, where SSR pages load their client code from: a patch, or a reload. */
 export interface SsrUpdatedPayload {
   generation: number;
   reload: boolean;
@@ -181,6 +199,7 @@ export interface SsrUpdatedPayload {
   first?: boolean;
 }
 
+/** @internal */
 export type BuilderEvent =
   // No builder sends `buildId`: readiness is the whole signal, and the build id travels with `pages-updated`.
   | { type: "builder-ready"; buildId?: string }
@@ -201,12 +220,16 @@ export type BuilderEvent =
   /** The boot builds settled (the SSR registry's, and CSR's when the env arms it): their workers are a boot's peak. */
   | { type: "boot-armed" };
 
+/** @internal */
 export type BuilderRequest = BuilderReq | BuilderCsrReq | BuilderGraphReq;
 
+/** @internal */
 export type BuilderResponse = BuilderRes | BuilderCsrRes | BuilderGraphRes;
 
+/** @internal */
 export type BuilderMessage = BuilderRequest | BuilderResponse | BuilderControl | BuilderEvent;
 
+/** @internal */
 export interface BuildRouteClientResult {
   manifestDelta: ClientManifest;
   ssrManifestDelta: SsrManifest;
@@ -220,6 +243,7 @@ export interface BuildRouteClientResult {
   dictionaryGroups?: string[] | null;
 }
 
+/** @internal */
 export type BuildRouteResultPayload = Omit<BuildRouteClientResult, "ssrManifestDelta"> & {
   ssrManifestDelta: SsrManifest["moduleMap"];
   routeId?: string;

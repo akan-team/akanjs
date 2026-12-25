@@ -4,6 +4,7 @@ import { isDayjs } from "./isDayjs";
 
 const entriesOf = (value: unknown) => (value instanceof Map || value instanceof Set ? [...value] : value);
 
+/** @internal */
 export const isQueryEqual = (value1: unknown, value2: unknown): boolean => {
   if (value1 === value2) return true;
   const [v1, v2] = [entriesOf(value1), entriesOf(value2)];

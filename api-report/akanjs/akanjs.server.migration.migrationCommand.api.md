@@ -3,8 +3,10 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export type MigrationAction = (typeof migrationActions)[number];
 
+/** @internal */
 export interface MigrationArgs {
     action: MigrationAction;
     target: string;
@@ -15,6 +17,7 @@ export interface MigrationArgs {
     json: boolean;
 }
 
+/** @internal */
 export declare class MigrationCommand {
     static usageOf(invokedAs?: string): string;
     static jsonOf(argv: string[]): boolean;
@@ -26,6 +29,7 @@ export declare class MigrationCommand {
     static render(result: MigrationCommandResult, json: boolean): string;
 }
 
+/** @internal */
 export interface MigrationCommandResult {
     ok: boolean;
     action: MigrationAction | null;
@@ -35,6 +39,7 @@ export interface MigrationCommandResult {
     [key: string]: unknown;
 }
 
+/** @internal */
 export declare const migrationActions: readonly [
     "list",
     "plan",

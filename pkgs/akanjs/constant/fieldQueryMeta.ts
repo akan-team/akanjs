@@ -2,7 +2,7 @@ import { FIELD_META } from "akanjs/base";
 import { isRecord } from "akanjs/common";
 import { ConstantRegistry } from "./constantRegistry";
 
-/** The query a field's value counts, declared with `.meta(...)`; read structurally, so any builder can produce it. */
+/** @internal The query a field's value counts, declared with `.meta(...)`; read structurally, so any builder can produce it. */
 export interface FieldQueryMeta {
   refName: string;
   /** One of that model's declared filter keys. */
@@ -19,6 +19,7 @@ const isFieldQueryMeta = (meta: unknown): meta is FieldQueryMeta => {
   return queryArgs === undefined || Array.isArray(queryArgs) || typeof queryArgs === "function";
 };
 
+/** @internal */
 export const fieldQueryMetaOf = (refName: string, field: string): FieldQueryMeta | undefined => {
   const cnst = ConstantRegistry.getDatabase(refName, { allowEmpty: true });
   const fieldMap = cnst?.full[FIELD_META];

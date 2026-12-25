@@ -22,6 +22,7 @@ const standInLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123
 /**
  * A signal test's server runs on stand-ins for its secrets and reaches no host but its own, unless the run is
  * `akan test <target> --live`. A refused connection fails where it was made and is listed in `outboundCalls()`.
+ * @internal
  */
 export class SignalSandbox {
   static #isInstalled = false;

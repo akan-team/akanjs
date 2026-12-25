@@ -271,6 +271,10 @@ What changed
 
 - An outside service's refusal: Let past an endpoint, `RestClient`'s error answers 502, not its 401 or 404. What your code catches is the same.
 
+Names marked @internal
+
+`akanjs` also exports names only the framework itself needs. Your editor now shows `@internal` when you point at one. They still work, but a patch may change one and a major may drop it. If your app needs one, open an issue, so that it gets a page instead.
+
 ### Verify
 
 The upgrade is done when these four pass for every app and library.
