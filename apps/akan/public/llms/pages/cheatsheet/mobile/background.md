@@ -99,7 +99,7 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
 
 **Give a `title` to what the user asked for, and only to that.** Android 14 shows it in a notification with a cancel button and sets no time limit. Without one the system runs the transfer when it sees fit, ten minutes at a time.
 
-**`transfers.upload` sends a file of the app** as the body, or as a field of a form with `form`. A download goes on where it stopped, an upload starts over.
+**`transfers.upload` sends a file of the app** as the body, or as a field of a form with `form`. It starts over when the line breaks; a video goes in parts, see Large Files.
 
 **Swiping the app away stops a transfer on iOS.** It goes on when the app is opened again. `list()`, `pause()`, `resume()` and `cancel()` are there for a screen of your own.
 
