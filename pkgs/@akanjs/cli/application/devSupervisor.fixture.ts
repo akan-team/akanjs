@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { App } from "@akanjs/devkit/command";
 import type { DevSupervisorView } from "./devSupervisor";
@@ -32,18 +32,25 @@ const isAlive = (pid: number) => {
   }
 };
 
-const childrenAlive = () =>
-  readFileSync(pidsFile, "utf8")
+const beatOf = (pid: number | string) => path.join(root, `beat-${pid}`);
+
+//? Windows gives the number of an ended process to the next one, so a live number alone may be a stranger's.
+const childrenAlive = async (watchedMs: number) => {
+  const since = Date.now();
+  await Bun.sleep(watchedMs);
+  return readFileSync(pidsFile, "utf8")
     .split("\n")
     .filter(Boolean)
     .map((line) => line.split(" ") as [string, string])
-    .filter(([, pid]) => isAlive(Number(pid)));
+    .filter(([, pid]) => isAlive(Number(pid)) && statSync(beatOf(pid)).mtimeMs >= since);
+};
 
 //? The supervisor starts its own entry file for each app, so this file is both the session and the app it runs.
 const runApp = () => {
+  writeFileSync(beatOf(process.pid), "");
   appendFileSync(pidsFile, `${name} ${process.pid}\n`);
   if (process.env.WEDGED) process.on("SIGTERM", () => undefined);
-  setInterval(() => undefined, 1_000);
+  setInterval(() => writeFileSync(beatOf(process.pid), ""), 50);
   setTimeout(() => {
     process.send?.({ app: name, state: "ready" });
     process.send?.({ app: name, booted: true });
@@ -79,8 +86,7 @@ const runSession = async (scenario: SupervisorScenario) => {
   await isReady;
   const running: SupervisorOutcome["running"] = {};
   const count = async () => {
-    await Bun.sleep(1_500);
-    for (const [app] of childrenAlive()) running[app] = (running[app] ?? 0) + 1;
+    for (const [app] of await childrenAlive(1_500)) running[app] = (running[app] ?? 0) + 1;
   };
   if (scenario === "restartQueued") await supervisor.restart("two");
   else if (scenario === "restartTwice") await Promise.all([supervisor.restart("one"), supervisor.restart("one")]);
@@ -90,15 +96,15 @@ const runSession = async (scenario: SupervisorScenario) => {
   if (scenario !== "restartThenQuit") await count();
   pressQuit();
   await session;
-  await Bun.sleep(500);
+  const left = await childrenAlive(500);
   const outcome: SupervisorOutcome = {
     running,
-    left: childrenAlive().length,
+    left: left.length,
     exitCodes: supervisor.statuses.map(({ exitCode }) => exitCode),
     shareUrls,
     notes,
   };
-  for (const [, pid] of childrenAlive()) process.kill(Number(pid), "SIGKILL");
+  for (const [, pid] of left) process.kill(Number(pid), "SIGKILL");
   process.stdout.write(`${JSON.stringify(outcome)}\n`);
   process.exit(0);
 };
