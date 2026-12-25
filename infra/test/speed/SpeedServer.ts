@@ -1,5 +1,4 @@
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { type CpuReading, ProcessCpu } from "./ProcessCpu";
 
@@ -28,7 +27,9 @@ export class SpeedServer {
   }
 
   static async start(build: string, mode: SpeedMode, cpus: string | null): Promise<SpeedServer> {
-    const folder = await mkdtemp(path.join(tmpdir(), "akan-speed-"));
+    //? Beside the build, so that all of it finds the one React of its own `node_modules`: elsewhere Bun takes the
+    //? packages from its cache, and a build of 4.0.0, which loads its pages by their first path, then has two.
+    const folder = await mkdtemp(path.join(path.dirname(path.resolve(build)), "speed-"));
     const app = path.join(folder, "app");
     await cp(build, app, { recursive: true });
     const file = new Uint8Array(SpeedServer.#fileBytes);
@@ -47,6 +48,8 @@ export class SpeedServer {
         AKAN_PUBLIC_LOG_LEVEL: "warn",
         AKAN_STATUS_TOKEN: SpeedServer.#statusToken,
         JWT_SECRET: crypto.randomUUID() + crypto.randomUUID(),
+        //? A build names "cloud", where minimal stores no memo for anybody, and its server lets the environment win.
+        AKAN_PUBLIC_OPERATION_MODE: "local",
         AKAN_REPLICA: `0,0,${mode === "direct" ? 1 : mode}`,
         AKAN_SOLO: String(mode === "direct"),
       },
@@ -71,10 +74,7 @@ export class SpeedServer {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ data: { name: `Memo ${stored}` } }),
       });
-      if (!answer.ok)
-        throw new Error(
-          `a memo was answered with ${answer.status}: minimal stores one only when it is built with AKAN_PUBLIC_OPERATION_MODE=local`,
-        );
+      if (!answer.ok) throw new Error(`a memo was answered with ${answer.status}: ${await answer.text()}`);
       ({ id } = (await answer.json()) as { id: string });
     }
     return id;
