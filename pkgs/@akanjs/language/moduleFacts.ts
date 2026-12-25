@@ -1,5 +1,6 @@
 import { ownerOf as sysOwnerOf } from "akanjs/common/moduleConvention.ts";
 import type { AkanAst } from "./ast";
+import { type CallShapeFact, createCallShapeReader } from "./callShape";
 import {
   createGuardFactReader,
   type GuardCallFact,
@@ -37,12 +38,14 @@ export interface SliceKeyFact extends MemberFact {
   guards: string[];
   live: boolean;
   argCount: number;
+  call: CallShapeFact;
 }
 
 export interface EndpointKeyFact extends MemberFact {
   verb: string | null;
   guards: string[];
   argCount: number;
+  call: CallShapeFact;
 }
 
 export interface FieldFact extends NamedFact {
@@ -75,12 +78,17 @@ export interface ModuleClassFact extends NamedFact {
   model: string | null;
 }
 
-export interface SliceClassFact extends ModuleClassFact {
+interface CallableClassFact extends ModuleClassFact {
+  /** Some of its keys cannot be read here: a spread, a computed key, a builder that returns no literal. */
+  partial: boolean;
+}
+
+export interface SliceClassFact extends CallableClassFact {
   guards: string[];
   keys: SliceKeyFact[];
 }
 
-export interface EndpointClassFact extends ModuleClassFact {
+export interface EndpointClassFact extends CallableClassFact {
   keys: EndpointKeyFact[];
 }
 
@@ -350,9 +358,11 @@ const sourceReaderOf = (ts: Ts) => {
 const signalKeyReaderOf = (
   ts: Ts,
   ast: AkanAst,
-  { spanOf, extentOf, returnedObject, optionObjectOf, chainOf, verbReaderOf }: SyntaxReader,
+  { spanOf, extentOf, unwrap, returnedObject, optionObjectOf, chainOf, verbReaderOf }: SyntaxReader,
   guardsIn: ReturnType<typeof createGuardFactReader>["guardsIn"],
 ) => {
+  const callShapeOf = createCallShapeReader(ts, ast, { unwrap });
+
   const sliceKeysOf = (
     source: TS.SourceFile,
     builder: TS.ArrowFunction | TS.FunctionExpression | undefined,
@@ -372,6 +382,7 @@ const signalKeyReaderOf = (
           guards: root ? guardsIn(source, optionObjectOf(root), made, `${model}.${name}`) : [],
           live: methods.includes("live"),
           argCount: methods.filter((method) => argMethods.has(method)).length,
+          call: callShapeOf(source, property, root),
         },
       ];
     });
@@ -396,12 +407,18 @@ const signalKeyReaderOf = (
           verb: root ? verbOf(root.expression) : null,
           guards: root ? guardsIn(source, optionObjectOf(root), made, `${model}.${name}`) : [],
           argCount: methods.filter((method) => argMethods.has(method)).length,
+          call: callShapeOf(source, property, root),
         },
       ];
     });
   };
 
-  return { sliceKeysOf, endpointKeysOf };
+  const isPartial = (builder: TS.ArrowFunction | TS.FunctionExpression | undefined) =>
+    !returnedObject(builder)?.properties.every(
+      (property) => ts.isPropertyAssignment(property) && ast.nodeName(property.name) !== null,
+    );
+
+  return { sliceKeysOf, endpointKeysOf, isPartial };
 };
 
 const jobKeyReaderOf = (
@@ -618,7 +635,7 @@ export const createFactReader = (ts: Ts, ast: AkanAst) => {
   const { spanOf, extentOf, unwrap, moduleRefOf, returnedObject, builderOf, chainOf, objectKeys } = syntax;
   const { docOf, importsIn } = sourceReaderOf(ts);
   const { guardsIn, guardsOf } = createGuardFactReader(ts, ast, { spanOf, extentOf, unwrap, docOf });
-  const { sliceKeysOf, endpointKeysOf } = signalKeyReaderOf(ts, ast, syntax, guardsIn);
+  const { sliceKeysOf, endpointKeysOf, isPartial } = signalKeyReaderOf(ts, ast, syntax, guardsIn);
   const { internalKeysOf } = jobKeyReaderOf(ts, ast, syntax);
   const { plugsOf, adaptorBindingsIn, methodsOf } = serviceReaderOf(ts, ast, syntax);
   const { constantOf, enumValuesOf, filterQueriesOf } = constantReaderOf(ts, ast, syntax);
@@ -676,6 +693,7 @@ export const createFactReader = (ts: Ts, ast: AkanAst) => {
           model,
           guards: guardsIn(source, call.arguments.find(ts.isObjectLiteralExpression), madeInPlace, member),
           keys: sliceKeysOf(source, builder, madeInPlace, member),
+          partial: isPartial(builder),
         });
       } else if (callee === "internal")
         facts.internals.push({
@@ -698,6 +716,7 @@ export const createFactReader = (ts: Ts, ast: AkanAst) => {
           ...name,
           model,
           keys: endpointKeysOf(source, builder, madeInPlace, model ?? name.name),
+          partial: isPartial(builder),
         });
       } else if (callee === "store")
         facts.stores.push({

@@ -1,57 +1,24 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { capitalize } from "akanjs/common";
-import { moduleRoleOf } from "akanjs/common/moduleConvention.ts";
-import { GitRevision } from "../workspace/gitRevision";
+import type { ChangedSources, VerifiedApp } from "./changedSources";
 import { type StoredFieldChange, StoredFields } from "./storedFields";
 import type { VerifyDiagnostic } from "./verifyDiagnostics";
-
-export interface VerifiedApp {
-  name: string;
-  libs: string[];
-}
 
 /** Names the stored fields a change renames, retypes or newly requires while it carries no migration for an app. */
 export class VerifyMigrations {
   static readonly code = "akan.migration.missing";
 
-  static async found(root: string, apps: VerifiedApp[]): Promise<VerifyDiagnostic[]> {
-    const git = new GitRevision(root);
-    //? Without the history to compare with, the lint gate has failed this run already and said how to fetch it.
-    const forkPoint = apps.length ? await git.forkPointOf(null, { strict: true }) : null;
-    if (!forkPoint?.sha) return [];
-    const changed = await git.changedFilesSince(forkPoint.sha);
-    const constants = changed.filter(({ file }) => moduleRoleOf(file) === "constant");
-    if (!constants.length) return [];
+  static async found(sources: ChangedSources, apps: VerifiedApp[]): Promise<VerifyDiagnostic[]> {
     const isMigrated = ({ name }: VerifiedApp) =>
-      changed.some(({ file, change }) => change === "added" && file.startsWith(`apps/${name}/script/migration/`));
-    const owing = apps
-      .filter((app) => !isMigrated(app))
-      .map(({ name, libs }) => ({ name, owners: [`apps/${name}`, ...libs.map((lib) => `libs/${lib}`)] }))
-      .filter(({ owners }) => constants.some(({ file }) => owners.some((owner) => file.startsWith(`${owner}/`))));
-    if (!owing.length) return [];
-
-    const owners = [...new Set(owing.flatMap((app) => app.owners))];
-    const base = await git.filesAt(forkPoint.sha, (file) => moduleRoleOf(file) === "constant", owners);
-    const working = new Map(base);
-    for (const { file, change } of constants) {
-      const text = change === "removed" ? null : await readFile(path.join(root, file), "utf8").catch(() => null);
-      if (text === null) working.delete(file);
-      else working.set(file, text);
-    }
-    return VerifyMigrations.between(base, working, owing);
-  }
-
-  /** `base` and `working` hold the constant files of each side; an app's owners are its folder and its libraries'. */
-  static between(
-    base: ReadonlyMap<string, string>,
-    working: ReadonlyMap<string, string>,
-    apps: { name: string; owners: string[] }[],
-  ): VerifyDiagnostic[] {
-    const before = new StoredFields(base);
-    const after = new StoredFields(working, before);
+      sources.files.some(({ file, change }) => change === "added" && file.startsWith(`apps/${name}/script/migration/`));
+    const sides = await sources.sidesOf(
+      "constant",
+      apps.filter((app) => !isMigrated(app)),
+    );
+    if (!sides) return [];
+    const before = new StoredFields(sides.base);
+    const after = new StoredFields(sides.working, before);
     const found = new Map<string, { changes: StoredFieldChange[]; apps: Set<string> }>();
-    for (const app of apps)
+    for (const app of sides.apps)
       for (const change of StoredFields.changesBetween(before, after, app.owners)) {
         const one = change.kind === "required" ? (change.was ?? "") : change.field;
         const key = [change.kind, change.file, change.holder, one].join("\n");

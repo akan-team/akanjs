@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { TestFolders, writeText } from "../test/testHelpers";
 import { GitRevision } from "../workspace/gitRevision";
+import { ChangedSources } from "./changedSources";
 import { VerifyMigrations } from "./verifyMigrations";
 
 const roots: string[] = [];
@@ -47,10 +48,12 @@ const repo = async () => {
   git("switch", "-q", "-c", "work");
   return { root, git, write, commit };
 };
-const lines = async (root: string, apps = [shop, cafe]) =>
-  (await VerifyMigrations.found(root, apps)).map(
+const lines = async (root: string, apps = [shop, cafe]) => {
+  const sources = await ChangedSources.since(root);
+  return (sources ? await VerifyMigrations.found(sources, apps) : []).map(
     ({ file, line, severity, message, fix }) => `${file}:${line} ${severity} ${message} | ${fix}`,
   );
+};
 
 describe("VerifyMigrations", () => {
   test("names what a branch did to stored fields, committed or not, with the command for it", async () => {

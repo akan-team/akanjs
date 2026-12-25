@@ -283,6 +283,23 @@ export default page()
       },
     ];
 
+    const oldBuildRows = [
+      {
+        name: l.trans({ en: "Keeps working", ko: "계속 동작" }),
+        desc: l.trans({
+          en: "A new endpoint, a new argument that is optional (`.search()` or `{ nullable: true }`), one more field in an answer, a body argument the server stops reading.",
+          ko: "새 endpoint, 생략할 수 있는 새 인자(`.search()`나 `{ nullable: true }`), 응답에 늘어난 필드, 서버가 더는 읽지 않는 body 인자입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Breaks", ko: "깨짐" }),
+        desc: l.trans({
+          en: "A renamed or removed endpoint or slice, a `query` turned into a `mutation`, a new required argument, a `.param()` added or removed, a renamed `.body()` or `.search()` argument, another type for an argument or an answer.",
+          ko: "이름을 바꾸거나 지운 endpoint와 slice, `mutation`으로 바꾼 `query`, 새 필수 인자, 늘거나 준 `.param()`, 이름을 바꾼 `.body()`나 `.search()` 인자, 타입을 바꾼 인자나 응답입니다.",
+        }),
+      },
+    ];
+
     const relatedLinks = [
       {
         href: "/cheatsheet/interface/crud",
@@ -298,6 +315,14 @@ export default page()
         desc: l.trans({
           en: "cache, method, path, prefix and the rest of the options object.",
           ko: "cache, method, path, prefix 등 옵션 객체의 나머지 항목입니다.",
+        }),
+      },
+      {
+        href: "/cheatsheet/observability/logging#request-line",
+        title: l.trans({ en: "Request line", ko: "요청 라인" }),
+        desc: l.trans({
+          en: "What the one line per call carries, and how to search it.",
+          ko: "호출마다 한 줄에 담기는 것과 그 줄을 찾는 방법입니다.",
         }),
       },
       {
@@ -1129,6 +1154,176 @@ export const Publish = ({ className, postId }: PublishProps) => {
                     <span>
                       <strong>모델이 아니라 id를 받습니다.</strong> Util prop 타입을 <code>cnst.Post</code>로 두면
                       lint에 걸립니다. <code>postId: string</code>을 넘깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="retire" title={l.trans({ en: "Retire An Endpoint", ko: "Endpoint 걷어내기" })}>
+          <Docs.Title>{l.trans({ en: "Retire An Endpoint", ko: "Endpoint 걷어내기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A browser tab gets new code at its next load. An app from a store keeps calling the endpoints of its own build until the person updates it. So once an app has shipped, rename or remove an endpoint in four steps:",
+                ko: "브라우저 탭은 다음에 열릴 때 새 코드를 받습니다. 스토어에서 받은 앱은 사용자가 업데이트할 때까지 자기 빌드의 endpoint를 계속 부릅니다. 그래서 앱을 한 번 배포한 뒤에는 endpoint 이름을 바꾸거나 지울 때 네 단계를 거칩니다:",
+              })}
+            </div>
+            <ol className="my-4 list-decimal space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Add the new one beside the old.</strong> The old one keeps its name, arguments and answer,
+                      and gets <code>{"/** @deprecated use pausePost */"}</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>새 endpoint를 옆에 추가합니다.</strong> 옛 endpoint는 이름, 인자, 응답을 그대로 두고{" "}
+                      <code>{"/** @deprecated use pausePost */"}</code>를 붙입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Deploy the server, then release the app</strong> that calls the new one.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>서버를 배포한 다음,</strong> 새 endpoint를 부르는 앱을 출시합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Watch who still calls the old one.</strong> With <code>AKAN_LOG_CANONICAL=1</code> the
+                      server writes one line per call, and an installed app's line names its build.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>옛 endpoint를 아직 부르는 빌드를 지켜봅니다.</strong> <code>AKAN_LOG_CANONICAL=1</code>
+                      이면 서버가 호출마다 한 줄을 쓰고, 설치된 앱의 줄에는 빌드가 적힙니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Remove it when no line comes any more.</strong>
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>더는 줄이 찍히지 않으면 지웁니다.</strong>
+                    </span>
+                  ),
+                })}
+              </li>
+            </ol>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan logs myapp --endpoint "mutation:holdPost"
+# ok mutation:holdPost ms=4.1 status=200 appBuild=ios-1.4.2+57`}
+            />
+            <Docs.IntroTable type={l.trans({ en: "An old build", ko: "옛 빌드" })} items={oldBuildRows} />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    In an app that declares <code>native</code>, <code>akan verify</code> warns of the second row with{" "}
+                    <code>akan.endpoint.old-build</code>. It compares your branch with the one it left, and is silent
+                    for an endpoint that was marked <code>@deprecated</code> there.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>native</code>를 선언한 앱이라면 <code>akan verify</code>가 둘째 줄의 변경을{" "}
+                    <code>akan.endpoint.old-build</code>로 경고합니다. 작업 브랜치를 갈라져 나온 브랜치와 비교하며,
+                    거기서 이미 <code>@deprecated</code>였던 endpoint를 지울 때는 알리지 않습니다.
+                  </span>
+                ),
+              })}
+            </div>
+
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Ask an old build to update", ko: "옛 빌드에 업데이트 권하기" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>CallerApp</code> hands the handler the <code>platform</code>, <code>version</code> and{" "}
+                    <code>build</code> of the app that calls, or <code>null</code> for a browser. The app reads the
+                    answer at its start and shows an update screen:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>CallerApp</code>은 부른 앱의 <code>platform</code>, <code>version</code>, <code>build</code>를
+                    핸들러에 넘기고, 브라우저면 <code>null</code>입니다. 앱은 시작할 때 답을 읽어 업데이트 화면을
+                    띄웁니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/lib/_release/release.signal.ts"
+              code={`import { CallerApp, endpoint, internal, Public } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class ReleaseInternal extends internal(srv.release, () => ({})) {}
+
+export class ReleaseEndpoint extends endpoint(srv.release, ({ query }) => ({
+  isUpdateNeeded: query(Boolean, { guards: [Public] })
+    .with(CallerApp, { nullable: true })
+    .exec((app) => !!app && app.build < 57),
+})) {}`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It is the app's own word.</strong> Never let a guard rest on it. It names no device and no
+                      person.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>앱이 스스로 밝힌 값입니다.</strong> guard의 근거로 쓰지 않습니다. 기기나 사람은 드러나지
+                      않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Apps built before 4.0.1 name no build.</strong> Their calls look like a browser's.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>4.0.1 전에 빌드한 앱은 빌드를 밝히지 않습니다.</strong> 브라우저의 호출과 똑같이 보입니다.
                     </span>
                   ),
                 })}
