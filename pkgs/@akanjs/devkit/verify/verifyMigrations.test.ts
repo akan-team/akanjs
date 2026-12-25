@@ -126,6 +126,8 @@ describe("VerifyMigrations", () => {
     roots.push(clone);
     git("switch", "-q", "work");
     git("clone", "-q", "--depth", "1", "--branch", "work", `file://${root}`, path.join(clone, "shallow"));
+    //? Git from 2.49 leaves it out of a clone of one named branch.
+    git("-C", path.join(clone, "shallow"), "remote", "set-head", "origin", "work");
     await writeText(path.join(clone, "shallow", task), model("Task", "heading: field(String), count: field(Int),"));
     expect(await lines(path.join(clone, "shallow"))).toHaveLength(1);
     //? What a CI checkout holds: its one commit, and no branch to compare it with.
