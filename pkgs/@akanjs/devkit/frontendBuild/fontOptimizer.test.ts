@@ -468,17 +468,7 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 }
 @font-face {
   font-family: "Assistant fallback";
-  src: local("Noto Sans");
-  size-adjust: 87.3418%;
-  ascent-override: 116.8971%;
-  descent-override: 32.8594%;
-  line-gap-override: 0%;
-  font-weight: 400;
-  font-style: normal;
-}
-@font-face {
-  font-family: "Assistant fallback";
-  src: local("Arial");
+  src: local("Liberation Sans"), local("Liberation Sans Regular"), local("LiberationSans-Regular");
   size-adjust: 92.8666%;
   ascent-override: 109.9427%;
   descent-override: 30.9045%;
@@ -488,7 +478,27 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 }
 @font-face {
   font-family: "Assistant fallback";
-  src: local("Helvetica Neue");
+  src: local("Noto Sans"), local("Noto Sans Regular"), local("NotoSans-Regular");
+  size-adjust: 87.3418%;
+  ascent-override: 116.8971%;
+  descent-override: 32.8594%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Arial"), local("Arial Regular"), local("Arial-Regular"), local("ArialMT");
+  size-adjust: 92.8666%;
+  ascent-override: 109.9427%;
+  descent-override: 30.9045%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Helvetica Neue"), local("Helvetica Neue Regular"), local("HelveticaNeue-Regular"), local("HelveticaNeue");
   size-adjust: 92%;
   ascent-override: 110.9783%;
   descent-override: 31.1957%;
@@ -498,7 +508,7 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 }
 @font-face {
   font-family: "Assistant fallback";
-  src: local("Segoe UI");
+  src: local("Segoe UI"), local("Segoe UI Regular"), local("SegoeUI-Regular"), local("SegoeUI");
   size-adjust: 93.378%;
   ascent-override: 109.3406%;
   descent-override: 30.7353%;
