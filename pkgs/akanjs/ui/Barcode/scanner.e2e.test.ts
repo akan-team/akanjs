@@ -26,7 +26,7 @@ describe.skipIf(!enabled)("a scanner in a browser", () => {
     expect([run.scanned, run.whileHeld, run.again]).toEqual([true, [ticket], true]);
     expect(run.whileHidden).toEqual(["ended"]);
     expect(run.shownAgain).toEqual(["ended", "live"]);
-    expect(run.left).toMatchObject({ isSupported: true, denials: 0, cameras: ["ended", "ended"] });
+    expect(run.left).toMatchObject({ hasCamera: true, denials: 0, cameras: ["ended", "ended"] });
 
     expect(run.focused).toBe(true);
     expect(run.answered).toMatchObject({ answers: [ticket, null], cameras: ["ended", "ended", "ended", "ended"] });
