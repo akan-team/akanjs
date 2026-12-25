@@ -9,6 +9,7 @@
 ## Headings
 
 - Docker (#overview)
+- From Build To Image (#image)
 - Minimal Compose (#compose)
 - Container Env (#env)
 - Scale With AKAN_REPLICA (#replica)
@@ -32,7 +33,9 @@ What it means for you
 
 - PORT=8282: The app listens on 8282, so publish `8282:8282`.
 
-- /workspace/sqlite: The sqlite files land here, so mount a volume on it to survive restarts.
+- /workspace/sqlite, /workspace/local: The SQLite files and the uploads land here. Without a volume on each, both go with the container.
+
+- Asia/Seoul: Every `cron` and local date runs on Korean time, unless `docker: { env: { TZ: "UTC" } }` names another zone.
 
 - AKAN_LOG_TO_FILE=0: File logging is off, so collect stdout or set it to 1 and mount a log volume.
 
@@ -42,13 +45,33 @@ What it means for you
 
 **Why file logging is off:** a container's writable layer is thrown away with the container, so the files would only fill the disk. stdout is the collection path.
 
+From Build To Image
+
+`akan build` writes everything a server needs into `dist/apps/myapp`: `main.js`, the pages, `package.json` with its lock, and a `Dockerfile`. That folder is the whole build context.
+
+**The two variables name the deployment.** A build for any environment but `local` asks for them. A new workspace has both in its `.env`; put your own domain there.
+
+**An image belongs to one environment.** `--env main` bundles `env/env.server.main.ts`, so `develop` is a build of its own.
+
+**Sign-in needs HTTPS.** Outside `local` the session cookie is `Secure`, so put a proxy with a certificate in front, or a browser drops it.
+
+Run it
+
+Two named volumes hold the data. `JWT_SECRET` has to stay the same from one container to the next, so keep it in a file or a secret store:
+
+Without Docker
+
+Any machine with Bun runs the same folder. Copy it there, install its packages once and start `main.js` inside it, since the data lands beside it in `sqlite/` and `local/`:
+
 Minimal Compose
 
 A simplified compose file for one app. Replace `myapp` and the image name with your own:
 
 **`restart: unless-stopped`** brings the container back after a power cut or a reboot.
 
-**Two volumes** keep the sqlite files and the log files on the host. A volume the server's user cannot write stops the boot with `directoryNotWritable`, and the message gives the `chown` or `chmod` to run.
+**Two volumes** keep the SQLite files and the uploads when the container is replaced. Leave the second out and the database goes on naming files that are gone.
+
+**Named volumes, not host folders.** A folder Docker makes belongs to root, and the server runs as uid 1000: it stops with `directoryNotWritable` until you `chown 1000:1000` the folder.
 
 **`AKAN_PUBLIC_OPERATION_MODE: edge`** marks an on-premise box. The image default is `cloud`.
 
@@ -69,6 +92,14 @@ The app does not start without these three.
 - AKAN_PUBLIC_REPO_NAME (string, default from the build): The workspace name.
 
 - AKAN_PUBLIC_SERVE_DOMAIN (string, default from the build): The base domain the app derives its own origins from.
+
+Required — only you have it
+
+No secret goes into the image, so a container is given each one. A missing one stops the start, and the message names it.
+
+- JWT_SECRET (string, libs/util): Signs every session of an app that uses `libs/util`. Without it that app does not start. — Example: `openssl rand -hex 32`
+
+- <KEY>__<PATH> (string): Each other secret of the server env, such as `MAILER__AUTH__PASS`. `akan secret-env` lists the names.
 
 Commonly changed
 
@@ -222,7 +253,7 @@ Runs on
 
 The app's build has to declare the mode, as in `database: { modes: ["multiple"] }` in `akan.config.ts`. Then run the image with a compose file like this:
 
-**One database file for every replica.** `SQLITE_DATABASE_PATH` points each container at the same file on the `app-data` volume.
+**One database file for every replica.** Every container mounts the `app-data` volume on `/workspace/sqlite` and opens the same file there.
 
 **`REDIS_URI` is required.** The cache, queue and pubsub live in that Redis, and a deployed app has no fallback for it.
 
@@ -308,11 +339,13 @@ Tips
 
 **Keep the first compose file boring.** Add services only when the app really needs them.
 
-**Back up the sqlite volume before replacing edge hardware.** It holds `<app>-<env>.db` and `<app>-<env>_solid.db`.
+**Back up both volumes before replacing edge hardware.** The database is copied with `bun main.js ops snapshot`, never as a file of a running server, and `/workspace/local` beside it.
 
-**A restart loop shows up in stdout.** Read `docker logs myapp`, not the mounted folder: file logging is off in the image unless you turned it back on.
+**A restart loop shows up in stdout.** Read `docker logs myapp`.
 
 Read next
+
+- Back Up And Restore — A copy of the database and the uploads, and the drill that proves it works.
 
 - Akan Runtime — The runtime environment variables in depth, including the logging ones.
 
@@ -325,6 +358,39 @@ Read next
 - Logging — Reading and filtering the logs a container writes.
 
 ## Code Examples
+
+### Terminal
+
+```bash
+export AKAN_PUBLIC_REPO_NAME=myorg
+export AKAN_PUBLIC_SERVE_DOMAIN=example.com
+akan build myapp --env main
+
+docker build -t registry.mydomain.com/myorg/myapp:latest dist/apps/myapp
+docker push registry.mydomain.com/myorg/myapp:latest
+```
+
+### Terminal
+
+```bash
+openssl rand -hex 32 > jwt-secret && chmod 600 jwt-secret
+
+docker run -d --name myapp --restart unless-stopped -p 8282:8282 \
+  -v myapp-sqlite:/workspace/sqlite \
+  -v myapp-local:/workspace/local \
+  -e JWT_SECRET="$(cat jwt-secret)" \
+  registry.mydomain.com/myorg/myapp:latest
+
+curl http://localhost:8282/_akan/app/ready
+```
+
+### Terminal
+
+```bash
+cd myapp
+bun install --production --frozen-lockfile
+JWT_SECRET="$(cat ../jwt-secret)" bun main.js
+```
 
 ### docker-compose.yaml
 
@@ -344,12 +410,13 @@ services:
       AKAN_PUBLIC_OPERATION_MODE: edge
       AKAN_DATABASE_MODE: single
       AKAN_REPLICA: "0,0,1"
-      AKAN_SQLITE_DIR: /workspace/sqlite
-      AKAN_LOG_TO_FILE: "1"
-      AKAN_LOG_DIR: /workspace/logs
+      JWT_SECRET: ${JWT_SECRET}
     volumes:
-      - ./sqlite:/workspace/sqlite
-      - ./logs:/workspace/logs
+      - myapp-sqlite:/workspace/sqlite
+      - myapp-local:/workspace/local
+volumes:
+  myapp-sqlite:
+  myapp-local:
 ```
 
 ### docker-compose.yaml
@@ -365,10 +432,10 @@ services:
     environment:
       AKAN_DATABASE_MODE: multiple
       REDIS_URI: redis://redis:6379
-      SQLITE_DATABASE_PATH: /data/myapp.db
       AKAN_STORAGE_SHARED: "true"
+      JWT_SECRET: ${JWT_SECRET}
     volumes:
-      - app-data:/data
+      - app-data:/workspace/sqlite
       - app-files:/workspace/local
 volumes:
   app-data:

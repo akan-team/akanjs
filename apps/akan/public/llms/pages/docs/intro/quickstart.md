@@ -64,6 +64,14 @@ Build the app for production:
 
 The result is generated in the dist/apps/myapp directory.
 
+From Build To Image
+
+Build it for a real server, make the image and run it, with or without Docker.
+
+Sign-In, From An Empty App
+
+Accounts, sign-up and an administrator for the app you just made.
+
 ## Code Examples
 
 ### Terminal

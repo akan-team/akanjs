@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -751,6 +752,36 @@ export default page()
                 <li key={idx}>{step}</li>
               ))}
             </ol>
+            <Docs.Alert type="info">
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>No accounts in your app yet?</strong> The callers judged here come from{" "}
+                    <code>libs/shared</code>, which a new workspace does not have. Start with{" "}
+                    <Link
+                      href="/cheatsheet/general/signin"
+                      className="font-semibold underline decoration-primary/30 underline-offset-4 hover:text-primary"
+                    >
+                      Sign-In, From An Empty App
+                    </Link>
+                    .
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>앱에 아직 계정이 없나요?</strong> 여기서 판정하는 호출자는 <code>libs/shared</code>에서
+                    나오는데, 새 workspace에는 이 라이브러리가 없습니다.{" "}
+                    <Link
+                      href="/cheatsheet/general/signin"
+                      className="font-semibold underline decoration-primary/30 underline-offset-4 hover:text-primary"
+                    >
+                      빈 앱에 로그인 붙이기
+                    </Link>
+                    부터 시작하세요.
+                  </span>
+                ),
+              })}
+            </Docs.Alert>
             <Docs.SubSubTitle>
               {l.trans({ en: "Words used on this page", ko: "이 페이지에서 쓰는 말" })}
             </Docs.SubSubTitle>
@@ -1411,6 +1442,14 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
             <Docs.SubSubTitle>{l.trans({ en: "Related pages", ko: "함께 볼 페이지" })}</Docs.SubSubTitle>
             <Docs.LinkGrid
               items={[
+                {
+                  href: "/cheatsheet/general/signin",
+                  title: l.trans({ en: "Sign-In, From An Empty App", ko: "빈 앱에 로그인 붙이기" }),
+                  desc: l.trans({
+                    en: "The accounts these guards judge: install, sign-up, sign-in and the first administrator.",
+                    ko: "이 가드들이 판정하는 계정: 설치, 회원가입, 로그인, 첫 관리자.",
+                  }),
+                },
                 {
                   href: "/cheatsheet/general/session",
                   title: l.trans({ en: "Sessions", ko: "세션" }),

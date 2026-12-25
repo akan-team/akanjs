@@ -196,6 +196,8 @@ Every builder except `resolveField` takes these options as its last argument:
 
 - enabled (boolean | () => boolean, default true): `false` turns the job off and keeps its code; a function is asked when a server registers its jobs.
 
+A `cron` reads the clock of the machine: your own zone under `akan start`, Korean time (`Asia/Seoul`) in the image `akan build` describes, until `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` names another.
+
 **Match the service's `serverMode`.** When the service declares one, the internal must declare the same, or the job is scheduled where that service is switched off.
 
 **A deployed cron runs on Korean time unless told otherwise.** The image `akan build` writes is set to `Asia/Seoul`. Name a `timeZone`, or set `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` for the whole server.

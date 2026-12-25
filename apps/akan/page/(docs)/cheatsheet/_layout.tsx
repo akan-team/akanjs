@@ -16,6 +16,11 @@ export default layout()
             audience: "human",
           },
           {
+            name: l.trans({ en: "Sign-In", ko: "로그인 붙이기" }),
+            href: "/cheatsheet/general/signin",
+            audience: "both",
+          },
+          {
             name: l.trans({ en: "Sessions", ko: "세션" }),
             href: "/cheatsheet/general/session",
             audience: "both",
@@ -183,6 +188,11 @@ export default layout()
           { name: l.trans({ en: "Console", ko: "콘솔" }), href: "/cheatsheet/dev/console", audience: "agent" },
           { name: l.trans({ en: "Docker", ko: "도커" }), href: "/cheatsheet/dev/docker", audience: "agent" },
           { name: l.trans({ en: "Kubernetes", ko: "쿠버네티스" }), href: "/cheatsheet/dev/k8s", audience: "agent" },
+          {
+            name: l.trans({ en: "Backup", ko: "백업" }),
+            href: "/cheatsheet/dev/backup",
+            audience: "both",
+          },
           {
             name: l.trans({ en: "Build Pipeline", ko: "빌드 파이프라인" }),
             href: "/cheatsheet/dev/pipeline",

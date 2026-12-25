@@ -256,6 +256,26 @@ void run();
               ko: "결과물은 dist/apps/myapp 디렉터리에 생성됩니다.",
             })}
           </div>
+          <Docs.LinkGrid
+            items={[
+              {
+                href: "/cheatsheet/dev/docker#image",
+                title: l.trans({ en: "From Build To Image", ko: "빌드에서 이미지까지" }),
+                desc: l.trans({
+                  en: "Build it for a real server, make the image and run it, with or without Docker.",
+                  ko: "실제 서버용으로 빌드해 이미지를 만들고, Docker로 또는 Docker 없이 실행합니다.",
+                }),
+              },
+              {
+                href: "/cheatsheet/general/signin",
+                title: l.trans({ en: "Sign-In, From An Empty App", ko: "빈 앱에 로그인 붙이기" }),
+                desc: l.trans({
+                  en: "Accounts, sign-up and an administrator for the app you just made.",
+                  ko: "방금 만든 앱에 계정과 회원가입, 관리자를 더합니다.",
+                }),
+              },
+            ]}
+          />
         </Scroll.Slide>
         <DocsToc />
       </Scroll>

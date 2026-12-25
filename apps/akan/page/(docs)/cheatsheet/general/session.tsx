@@ -437,8 +437,8 @@ export default page()
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "An hour is short, so something has to renew the token while a tab stays open. Mount `Auth.User` and `Auth.Admin` in the root layout: each renews its own identity, the user's `self` or the admin's `me`. A new app's layout already has both.",
-                  ko: "1시간은 짧아서, 탭이 열려 있는 동안 누군가 토큰을 갱신해야 합니다. 루트 레이아웃에 `Auth.User`와 `Auth.Admin`을 마운트하세요. 각각 자기 신원, 즉 사용자의 `self`와 관리자의 `me`를 갱신합니다. 새로 만든 앱의 레이아웃에는 둘 다 들어 있습니다.",
+                  en: "An hour is short, so something has to renew the token while a tab stays open. Mount `Auth.User` and `Auth.Admin` in the root layout: each renews its own identity, the user's `self` or the admin's `me`. An app created with `--libs true` has both already.",
+                  ko: "1시간은 짧아서, 탭이 열려 있는 동안 누군가 토큰을 갱신해야 합니다. 루트 레이아웃에 `Auth.User`와 `Auth.Admin`을 마운트하세요. 각각 자기 신원, 즉 사용자의 `self`와 관리자의 `me`를 갱신합니다. `--libs true`로 만든 앱에는 둘 다 이미 들어 있습니다.",
                 })}
               </Docs.CodeText>
             </div>

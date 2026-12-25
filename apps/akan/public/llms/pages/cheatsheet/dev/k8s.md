@@ -19,7 +19,21 @@
 
 Kubernetes
 
-Every Akan app deploys with the same Helm chart, `infra/app`. It creates four resources in the namespace `<appName>-<branch>`:
+The chart on this page is the one that deploys this site: `infra/app` in the framework's own repository. A workspace of yours has no `infra/`, so copy the chart in once, from the release your app runs on. From then on it is your file to change:
+
+In the repository
+
+For your app
+
+- infra/app — The chart. Copy it, and write a values file of your own in `values/`.
+
+- infra/app/values/akan-values.yaml — This site's own values. Read it as an example, then delete it.
+
+- infra/monitoring — Prometheus rules and a Grafana dashboard. Copy them if you run those.
+
+- Jenkinsfile · infra/master — The maintainers' build server, `bun run downloadSecret` included. Use your own pipeline instead.
+
+The chart creates four resources in the namespace `<appName>-<branch>`:
 
 Resource
 
@@ -268,6 +282,14 @@ Related pages
 - Health And Metrics — Read the numbers before you raise requests and limits.
 
 ## Code Examples
+
+### Terminal
+
+```bash
+version=$(bun -p 'require("akanjs/package.json").version')
+git clone --depth 1 --branch "v$version" https://github.com/akan-team/akanjs.git /tmp/akanjs
+mkdir -p infra && cp -R /tmp/akanjs/infra/app infra/app
+```
 
 ### infra/app/values/myapp-values.yaml
 
