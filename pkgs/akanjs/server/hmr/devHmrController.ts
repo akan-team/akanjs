@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
@@ -101,6 +102,9 @@ export class DevHmrController {
   readonly #clientFileEntries = new Map<string, Set<string>>();
   readonly #clientEntryRouteIds = new Map<string, Set<string>>();
   readonly #clientEntriesByRouteId = new Map<string, Set<string>>();
+  readonly #routeAskedAt = new Map<string, number>();
+  /** When the newest build of each entry was asked for: every file of the entry was read after that. */
+  readonly #clientEntryAskedAt = new Map<string, number>();
   readonly #dirty = new Set<Exclude<ChangeKind, "ignore">>();
   readonly #dirtyFiles = new Set<string>();
   readonly #buildStatusByPhase = new Map<DevBuildStatus["phase"], DevBuildStatus>();
@@ -195,6 +199,7 @@ export class DevHmrController {
 
   #createBuilderRpc() {
     return new BuilderRpc({
+      onBuilderReady: () => void this.#dropClientEntriesSavedUnseen(),
       onInvalidate: (ev) => {
         this.#recordInvalidate(ev.files, new Set(ev.kinds), ev.generation);
       },
@@ -422,6 +427,7 @@ export class DevHmrController {
     return new RouteClientCache({
       buildRoute: async (routeId, { seeds, knownEntries, generation }) => {
         const expandedSeeds = [...new Set([...this.#seedIndex.globalLayoutFiles, ...seeds])];
+        this.#routeAskedAt.set(routeId, Date.now());
         return this.#builderRpc.buildRoute(routeId, {
           seeds: expandedSeeds,
           graphSeeds: this.#graphSeeds,
@@ -508,13 +514,36 @@ export class DevHmrController {
     //? saved with it can, and a route built before the builder took the batch into its discovery missed that.
     for (const file of files)
       if (staleClientEntries.has(path.resolve(file))) this.#earlyInvalidated.set(path.resolve(file), generation);
+    this.#dropClientEntries(files, staleClientEntries, generation);
+  }
+
+  #dropClientEntries(files: string[], staleClientEntries: Set<string>, batch?: number): void {
     const routeIds = this.#routeIdsForFiles(files, staleClientEntries);
     this.routeCache.invalidateClientEntries({
       routePredicate: (routeId) => !routeIds || routeIds.includes(routeId),
       staleEntries: this.#clientEntryManifestKeys(staleClientEntries),
       files,
-      batch: generation,
+      batch,
     });
+  }
+
+  //? Nobody watched while a builder was away (released for idleness, recycled, crashed), and the one in its place starts
+  //? from the disk without naming what moved: the client code the server holds from before such a save goes here. The
+  //? pages bundle comes with the new builder's boot state.
+  async #dropClientEntriesSavedUnseen(): Promise<void> {
+    const sources = [...this.#clientFileEntries].filter(([file]) => !file.includes(`${path.sep}.akan${path.sep}`));
+    const checked = await Promise.all(
+      sources.map(async ([file, entries]) => {
+        const askedAt = Math.min(...[...entries].map((entry) => this.#clientEntryAskedAt.get(entry) ?? 0));
+        const stats = await stat(file).catch(() => null);
+        //? The change time as well: a file moved into place keeps an older time of its own.
+        return stats && Math.max(stats.mtimeMs, stats.ctimeMs) <= askedAt ? [] : [file];
+      }),
+    );
+    const files = checked.flat();
+    if (files.length === 0) return;
+    this.#logger.verbose(`[hmr] ${files.length} client file(s) saved while no builder watched`);
+    this.#dropClientEntries(files, this.#staleClientEntriesForFiles(files));
   }
 
   #invalidateRoutes(
@@ -564,6 +593,7 @@ export class DevHmrController {
   #rememberClientDeps(routeId: string, deps: string[], depsByEntry: Record<string, string[]> = {}) {
     for (const [entry, entryDeps] of Object.entries(depsByEntry)) {
       const resolvedEntry = path.resolve(entry);
+      this.#clientEntryAskedAt.set(resolvedEntry, this.#routeAskedAt.get(routeId) ?? 0);
       this.#recentClientEntries.add(resolvedEntry);
       DevHmrController.#addTo(this.#clientEntryRouteIds, resolvedEntry, routeId);
       for (const dep of entryDeps) {
