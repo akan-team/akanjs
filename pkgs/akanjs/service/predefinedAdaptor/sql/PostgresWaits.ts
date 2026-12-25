@@ -119,13 +119,21 @@ export class PostgresWaits {
     return !!given?.is;
   }
 
+  //? Within a transaction Postgres answers from its first look at the sessions until it is told to look again. Behind a
+  //? pooler, the connection seen then may work for somebody else by now.
+  static async #lookAgain(send: PostgresSend) {
+    await send("SELECT pg_stat_clear_snapshot()");
+  }
+
   /** Ends the statement of `worker` that runs. */
   static async cancel(send: PostgresSend, worker: IndexWorker) {
+    await PostgresWaits.#lookAgain(send);
     await send(`SELECT pg_cancel_backend("pid") FROM (${PostgresWaits.#runningOf(worker)}) AS "running"`);
   }
 
   /** Ends a connection that does nothing, and with it the locks it holds. The one that is asked gives them back. */
   static async dismiss(send: PostgresSend, pid: number) {
+    await PostgresWaits.#lookAgain(send);
     const [ended] = await send(
       `SELECT CASE WHEN "pid" = pg_backend_pid() THEN pg_advisory_unlock_all() IS NOT NULL ELSE pg_terminate_backend("pid") END AS "is"
          FROM pg_stat_activity WHERE "pid" = ${pid} AND ("state" = 'idle' OR "pid" = pg_backend_pid())`,
@@ -134,9 +142,8 @@ export class PostgresWaits {
   }
 
   static async #read(send: PostgresSend, from: string, keys: string[], bound: number | null = null) {
-    //? Within a transaction Postgres answers from its first look at the sessions until it is told to look again. The
-    //? one that answers does nothing else.
-    await send("SELECT pg_stat_clear_snapshot()");
+    await PostgresWaits.#lookAgain(send);
+    //? The one that answers does nothing else.
     const rows = await send(
       `WITH RECURSIVE "first"("pid") AS (${from}), "reached"("pid") AS (
          SELECT "pid" FROM "first" UNION SELECT "next"."pid" FROM "reached" CROSS JOIN LATERAL (

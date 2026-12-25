@@ -19,6 +19,8 @@ export interface DeclaredIndex {
   metaKey: string;
   /** The name it is built under instead while an index made outside akan holds `name`. */
   aside: string;
+  /** As a release before directed indexes built it, under the same name or, in its turn, under `aside`. */
+  earlier?: Pick<DeclaredIndex, "aside" | "hash" | "props">;
   hash: string;
   /** Every descriptor that declares this very index, so a copy an earlier release built under any of them serves it. */
   hashes: Set<string>;
@@ -66,9 +68,11 @@ export class DeclaredIndexes {
         const create = (target: string, concurrently: boolean) =>
           this.#dialect.createIndex({ ...props, name: target, concurrently });
         const definition = create("", false);
+        const isDirected = columns.some(({ descending }) => descending);
         return {
           named: !!descriptor.name,
-          isDirected: columns.some(({ descending }) => descending),
+          isDirected,
+          earlier: isDirected ? await this.#earlierOf(props) : undefined,
           base,
           definition,
           // Hashed with the predicate: before a `where` reached the DDL, the same descriptor built a whole index.
@@ -79,10 +83,10 @@ export class DeclaredIndexes {
         };
       }),
     );
-    const earlier = await this.#earlierHashes();
+    const earlierHashes = await this.#earlierHashes();
     const namedDefinitions = new Set(candidates.filter(({ named }) => named).map(({ definition }) => definition));
     const indexes = new Map<string, DeclaredIndex>();
-    for (const { named, isDirected, base, definition, hash, suffix, props, create } of candidates) {
+    for (const { named, isDirected, earlier, base, definition, hash, suffix, props, create } of candidates) {
       if (!named && namedDefinitions.has(definition)) continue;
       // Two different indexes claiming one name: a named one keeps it, an automatic one adds what tells it apart. Next to
       // one that is written in directions, the ascending one keeps the name an earlier release built it under.
@@ -107,13 +111,20 @@ export class DeclaredIndexes {
       indexes.set(naming.name, {
         ...naming,
         aside: `${declared}_${suffix}`,
+        ...(earlier && { earlier: { ...earlier, aside: `${declared}_${earlier.hash.slice(0, 8)}` } }),
         hash,
-        hashes: new Set([hash, ...(earlier.get(definition) ?? [])]),
+        hashes: new Set([hash, ...(earlierHashes.get(definition) ?? [])]),
         props,
         create,
       });
     }
     return [...indexes.values()];
+  }
+
+  async #earlierOf(props: DeclaredIndex["props"]) {
+    const columns = props.columns.map(({ descending: _, ...column }) => column);
+    const definition = this.#dialect.createIndex({ ...props, columns, name: "", concurrently: false });
+    return { props: { ...props, columns }, hash: await descriptorHash(definition) };
   }
 
   /** By definition, the hashes under which an earlier release recorded an ascending index it built for a mixed sort. */
