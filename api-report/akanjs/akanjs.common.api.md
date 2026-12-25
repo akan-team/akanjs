@@ -1279,6 +1279,7 @@ export declare const isValidDate: (d: Date | Dayjs | string) => boolean;
 /** @internal */
 export declare const legacyAuthTokenKey = "jwt";
 
+/** @internal */
 export declare const localeLibDir = "__locale";
 
 export declare const localeOfFile: (file: string) => null | string;

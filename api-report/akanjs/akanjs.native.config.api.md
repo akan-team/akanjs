@@ -3,7 +3,9 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.19.0";
+export declare const API_VERSION = "0.18.0";
+
+export declare const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>>;
 
 /** @internal */
 export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
@@ -239,6 +241,19 @@ export interface AkanNativeConfig {
     };
 }
 
+export interface AppBackground {
+    plugins: readonly string[];
+    backgroundModes: readonly string[];
+    duties: Readonly<Record<"android" | "ios", string>>;
+}
+
+export type AppBackgroundName = "audio";
+
+export interface AppBackgroundSettings {
+    plugins: string[];
+    backgroundModes: string[];
+}
+
 /** @internal */
 export interface AppFeatures {
     deepLinkSchemes: boolean;
@@ -363,6 +378,8 @@ export interface WidgetsConfig {
     appGroup?: string;
     images?: Record<string, string>;
 }
+
+export declare function appBackgroundSettings(names: readonly AppBackgroundName[]): AppBackgroundSettings;
 
 /** @internal */
 export declare function appCsp(asked?: CspDirectives, plainOrigins?: readonly string[]): Record<string, string[]>;

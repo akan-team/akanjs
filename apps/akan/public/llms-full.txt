@@ -1631,6 +1631,8 @@ More in akanjs/common
 
 - splitVersion, mergeVersion: Splits "1.2.3" into major, minor and patch, and joins them back. — Example: `splitVersion("1.2.3"); // { major: "1", minor: "2", patch: "3" }`
 
+- StoreAccountId.toUuid, StoreAccountId.fromUuid: Puts an id into the UUID the App Store keeps with a purchase, and reads it back on your server.
+
 - objectify, plainFieldsOf: Copy data fields without methods, and only `plainFieldsOf` keeps a model's `Date` fields.
 
 - deepObjectify: Makes a deep plain copy, JSON-ready when you pass `serializable` or `convertDate`.
@@ -1649,9 +1651,7 @@ More in akanjs/common
 
 The same import also carries route-convention helpers and wire contracts that the framework uses itself. App code rarely needs them.
 
-Logger
-
-[Cut here. 97 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
+[Cut here. 98 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
 
 ## akanjs/constant
 
@@ -2117,7 +2117,7 @@ AkanApp
 
 `AkanApp` is what `main.ts` starts. It decides how many server processes run, and keeps them running until the container stops.
 
-[Cut here. 218 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
+[Cut here. 219 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
 
 ## akanjs/service
 
@@ -2431,7 +2431,7 @@ Other Exports
 
 **Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
 
-[Cut here. 162 more lines and 12 code samples at /llms/pages/references/akanjs/webkit.md]
+[Cut here. 166 more lines and 12 code samples at /llms/pages/references/akanjs/webkit.md]
 
 ## Agent
 
@@ -2575,7 +2575,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - update-keygen, publish-update, pack-update, push-update, register-binary: Sign and publish releases installed apps update themselves to, or pack a phone update for a signer elsewhere.
 
-[Cut here. 368 more lines and 35 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 372 more lines and 36 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -3079,7 +3079,7 @@ Runs
 
 - akan sd — akan start-desktop
 
-[Cut here. 122 more lines at /llms/pages/references/cli/overview.md]
+[Cut here. 123 more lines at /llms/pages/references/cli/overview.md]
 
 ## Package
 
@@ -5828,7 +5828,7 @@ Make A Key Once
 
 A snapshot leaves the machine, so it is encrypted for a key of yours. Make one on your own computer with `age` (`brew install age`, `apt install age`):
 
-[Cut here. 71 more lines and 9 code samples at /llms/pages/cheatsheet/dev/backup.md]
+[Cut here. 75 more lines and 9 code samples at /llms/pages/cheatsheet/dev/backup.md]
 
 ## Console
 
@@ -6978,6 +6978,33 @@ Another provider, another format.
 
 [Cut here. 44 more lines and 6 code samples at /llms/pages/cheatsheet/interface/webhook.md]
 
+## Background
+
+Source: /cheatsheet/mobile/background
+Mirror: /llms/pages/cheatsheet/mobile/background.md
+Priority: P2
+
+Headings:
+- Sound
+
+Sound
+
+A phone stops an app soon after it leaves the screen. With `"audio"` in `native.background`, a sound the user started plays on. The desktops need no setting.
+
+Play an `<audio>` and fill in `navigator.mediaSession`, as in a browser. It draws the lock screen's controls, and a handler hears their buttons:
+
+**Start it while the app is open.** Android refuses to start one from the background. The next track of a list may follow by itself.
+
+**Play and pause need no handler.** Without one they act on the element that played last, and so does the seek bar. A call pauses the sound and gives it back.
+
+**Ten minutes after a pause Android lets the app go.** Its controls leave the lock screen, and the user opens the app to play on.
+
+**Use `<audio>` on iOS.** It stops a `<video>` and Web Audio when the app leaves the screen.
+
+**The stores ask about it.** A release build prints what to write to App Review and in the Play Console.
+
+[Cut here. 2 code samples at /llms/pages/cheatsheet/mobile/background.md]
+
 ## Contacts
 
 Source: /cheatsheet/mobile/contacts
@@ -7089,6 +7116,44 @@ Write `deepLinks` in `native`, and the values that verify a domain in its `ios` 
 
 [Cut here. 45 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/links.md]
 
+## In-App Purchase
+
+Source: /cheatsheet/mobile/purchase
+Mirror: /llms/pages/cheatsheet/mobile/purchase.md
+Priority: P2
+
+Headings:
+- In-App Purchase
+- What The Store Says
+- Give It Out Once
+- Sell It In The App
+
+In-App Purchase
+
+`usePurchase` sells in the app, and your server decides whether a purchase counts: `StorePurchaseApi.verify` answers what the store says of it, and a unique index gives it out once.
+
+The example sells coins on iOS and Android. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.
+
+What The Store Says
+
+Name your app as each store knows it in `env.server.*`, and leave out a store you do not sell in. A purchase made in another app is refused:
+
+`StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`:
+
+Field
+
+- key: The store's own id of this sale. Keep it once, and nothing is given out twice.
+
+- originalKey: The `key` of a subscription's first sale. Every renewal repeats it, so it tells whose a renewal is.
+
+- productId, quantity: What was sold, and how many.
+
+- accountId: The `accountId` the app gave `usePurchase`, or `null` when it gave none.
+
+- state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.
+
+[Cut here. 43 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
+
 ## Push Notifications
 
 Source: /cheatsheet/mobile/push
@@ -7172,7 +7237,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 218 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 226 more lines and 22 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 
@@ -7421,7 +7486,7 @@ What it answers
 
 Words used on this page
 
-[Cut here. 144 more lines and 12 code samples at /llms/pages/cheatsheet/observability/metrics.md]
+[Cut here. 145 more lines and 12 code samples at /llms/pages/cheatsheet/observability/metrics.md]
 
 ## Caching
 
@@ -7737,9 +7802,11 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Form: /llms/pages/cheatsheet/interface/form.md
 - MCP Server: /llms/pages/cheatsheet/interface/mcp.md
 - Webhook: /llms/pages/cheatsheet/interface/webhook.md
+- Background: /llms/pages/cheatsheet/mobile/background.md
 - Contacts: /llms/pages/cheatsheet/mobile/contacts.md
 - Desktop Release: /llms/pages/cheatsheet/mobile/desktop-release.md
 - Deep Links: /llms/pages/cheatsheet/mobile/links.md
+- In-App Purchase: /llms/pages/cheatsheet/mobile/purchase.md
 - Push Notifications: /llms/pages/cheatsheet/mobile/push.md
 - Setup: /llms/pages/cheatsheet/mobile/setup.md
 - UI & Keyboard: /llms/pages/cheatsheet/mobile/ui.md

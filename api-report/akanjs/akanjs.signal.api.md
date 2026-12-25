@@ -275,6 +275,10 @@ export declare class CallerAccount implements InternalArg<unknown> {
     getArg(context: SignalContext): unknown;
 }
 
+export declare class CallerApp implements InternalArg<AppBuild | null> {
+    getArg(context: SignalContext): AppBuild | null;
+}
+
 /** @internal */
 export type CanonicalLineMode = "all" | "off" | "slow";
 
@@ -1629,6 +1633,7 @@ export declare class SignalContext<Ctx extends HttpExecutionContext | WebSocketE
     getHttpContext<Appended = unknown>(): HttpExecutionContext<Appended>;
     getWebSocketContext<Appended = unknown>(): WebSocketExecutionContext<Appended>;
     get<T = unknown>(key: string): T | null;
+    getAppBuild(): AppBuild | null;
     getClientIp(): null | string;
     static carryClientIp(target: Request, source: Request): void;
     static clientIpOf(req: Request): null | string;

@@ -45,7 +45,8 @@ export declare const generatedModuleUiIndexPattern: RegExp;
 export declare const internalLibDirs: readonly [
     "__lib",
     "__scalar",
-    "__client"
+    "__client",
+    "__locale"
 ];
 
 /** @internal */
@@ -53,6 +54,11 @@ export declare const isGeneratedFile: (relativePath: string) => boolean;
 
 /** @internal */
 export declare const isInternalLibDir: (dirname: string) => boolean;
+
+/** @internal */
+export declare const localeLibDir = "__locale";
+
+export declare const localeOfFile: (file: string) => null | string;
 
 /** @internal */
 export declare const moduleAbstractFileOf: (name: string) => string;
