@@ -231,6 +231,32 @@ const useFrameTransitionStart = ({
   return { shouldPrepareFrameTransition, startFrameTransition };
 };
 
+const landingOf = (
+  requested: "push" | "replace",
+  from: Location,
+  target: Location,
+  { cachedLocationMap }: CsrNavigationInput["nav"]["history"]["current"],
+) => {
+  //? A push that changes only the query or hash of the page on screen is that page in another state (a filter, a day, an
+  //? open record), not a screen to stack: it rewrites the entry as a replace does, so one back leaves it.
+  const isElsewhere = CsrServer.isElsewhere(from.entryId);
+  const isSamePage = !isElsewhere && target.pathname === from.pathname;
+  const kind = requested === "push" && isSamePage ? "replace" : requested;
+  //? A replace within one route rewrites the entry it is on, so the page on screen stays mounted; a `cache` page visited
+  //? again at the same address is the location it keeps, so nothing it reads changes as it comes back. The same route on
+  //? another server is another page.
+  if (kind === "replace" && !isElsewhere && target.pathRoute.path === from.pathRoute.path)
+    return { kind, toLocation: { ...target, entryId: from.entryId } };
+  const kept = target.pathRoute.pageState.cache ? cachedLocationMap.get(target.pathRoute.path) : undefined;
+  const isKept =
+    !!kept &&
+    !CsrServer.isElsewhere(kept.entryId) &&
+    kept.pathname === target.pathname &&
+    kept.search === target.search &&
+    kept.hash === target.hash;
+  return { kind, toLocation: isKept ? kept : target };
+};
+
 export const useCsrNavigation = (input: CsrNavigationInput) => {
   const { viewport, slots, setTransitionPageStateSnapshot, refs, nav, frame } = input;
   const { clearPendingSlots, promotePendingSlots } = slots;
@@ -266,27 +292,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
     (requested: "push" | "replace", href: string, options?: RouteOptions) => {
       const fromLocation = getCurrentLocation();
       const target = getLocation(href);
-      //? A push that changes only the query or hash of the page on screen is that page in another state (a filter, a
-      //? day, an open record), not a screen to stack: it rewrites the entry as a replace does, so one back leaves it.
-      const isElsewhere = CsrServer.isElsewhere(fromLocation.entryId);
-      const isSamePage = !isElsewhere && target.pathname === fromLocation.pathname;
-      const kind = requested === "push" && isSamePage ? "replace" : requested;
-      const kept = target.pathRoute.pageState.cache
-        ? nav.history.current.cachedLocationMap.get(target.pathRoute.path)
-        : undefined;
-      const cached = CsrServer.isElsewhere(kept?.entryId) ? undefined : kept;
-      //? A replace within one route rewrites the entry it is on, so the page on screen stays mounted; a `cache` page
-      //? visited again at the same address is the location it keeps, so nothing it reads changes as it comes back. The
-      //? same route on another server is another page.
-      const toLocation =
-        kind === "replace" && !isElsewhere && target.pathRoute.path === fromLocation.pathRoute.path
-          ? { ...target, entryId: fromLocation.entryId }
-          : cached &&
-              cached.pathname === target.pathname &&
-              cached.search === target.search &&
-              cached.hash === target.hash
-            ? cached
-            : target;
+      const { kind, toLocation } = landingOf(requested, fromLocation, target, nav.history.current);
       const scrollTop = pageContentRef.current?.scrollTop ?? 0;
       const isStill = CsrSlide.settleMove(kind, fromLocation, toLocation);
       const slides =
