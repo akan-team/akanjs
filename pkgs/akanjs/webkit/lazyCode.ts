@@ -31,8 +31,9 @@ export class LazyCode<Module> {
     return this.#failure;
   }
 
-  get isWanted(): boolean {
-    return !this.#loaded && this.#listeners.size > 0;
+  /** Whether more than so many listeners still wait for it. */
+  isWanted(besides: number): boolean {
+    return !this.#loaded && this.#listeners.size > besides;
   }
 
   subscribe = (listener: () => void): (() => void) => {

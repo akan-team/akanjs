@@ -9,15 +9,18 @@ export interface FrameworkBoundary {
 interface Fiber {
   type: unknown;
   stateNode: (Partial<FrameworkBoundary> & Partial<Component>) | null;
+  memoizedState: { dehydrated?: unknown } | null;
   return: Fiber | null;
 }
+
+export const fiberOf = (component: Component) => Reflect.get(component, "_reactInternals") as Fiber | undefined;
 
 /**
  * Whether an error thrown by `component` would reach a boundary of the app. React asks nobody before it hands an error
  * up, so this reads the way it goes; where React does not show it, the error is thrown as any other.
  */
 export const isTakenByApp = (component: Component): boolean => {
-  const own = Reflect.get(component, "_reactInternals") as Fiber | undefined;
+  const own = fiberOf(component);
   if (!own) return true;
   for (let at = own.return; at; at = at.return) {
     if (typeof at.type !== "function") continue;

@@ -2,6 +2,7 @@ import * as React from "react";
 import { lostChunkOf, servedAgain, statusOf } from "../client/goneChunk";
 import type { LazyCode, LazyFailure } from "./lazyCode";
 import { isTakenByApp } from "./partBoundary";
+import { ServedPlaces } from "./servedPlaces";
 
 type PartProps = Record<string, unknown>;
 type PartModule = { default: React.ComponentType<PartProps> };
@@ -15,6 +16,15 @@ interface SpotProps {
 //? React draws a failed part a second time before it hands the failure to a boundary, which must not fetch it again.
 const shownMs = 1_000;
 const neverChanges = () => () => undefined;
+const useHydrating =
+  process.env.AKAN_PUBLIC_RENDER_ENV === "csr"
+    ? () => false
+    : () =>
+        React.useSyncExternalStore(
+          neverChanges,
+          () => false,
+          () => true,
+        );
 
 const Waiting = ({ loaded }: { loaded: Promise<void> }) => {
   React.use(loaded);
@@ -26,36 +36,23 @@ export class LazyPart {
   readonly code: LazyCode<PartModule>;
   readonly fallback: () => React.ReactNode;
   readonly Part: React.LazyExoticComponent<React.ComponentType<PartProps>>;
+  /** None in a CSR bundle, which has no HTML of the server's to hydrate. */
+  readonly served: ServedPlaces | null;
   #isPursued = false;
-  #loaded: Promise<void> | null = null;
+  #told: "lost" | "gone" | null = null;
 
   constructor(code: LazyCode<PartModule>, fallback: () => React.ReactNode) {
     this.code = code;
     this.fallback = fallback;
+    this.served = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? null : new ServedPlaces(code);
     const place = { default: this.#Place };
     this.Part = React.lazy(() => code.read(typeof window === "undefined" ? undefined : place));
   }
 
-  readonly #Place = (shown: PartProps): React.ReactElement => {
-    const isHydrating = React.useSyncExternalStore(
-      neverChanges,
-      () => false,
-      () => true,
-    );
-    return React.createElement(spot(), { part: this, shown, isHydrating });
-  };
+  readonly #Place = (shown: PartProps): React.ReactElement =>
+    React.createElement(spot(), { part: this, shown, isHydrating: useHydrating() });
 
-  /** For a part React waits for to hydrate, which never mounts to hear of anything. */
-  get loaded(): Promise<void> {
-    this.#loaded ??= new Promise((resolve) =>
-      this.code.subscribe(() => {
-        if (this.code.module || !lostChunkOf(this.code.failure?.error)) resolve();
-      }),
-    );
-    return this.#loaded;
-  }
-
-  /** Asks while the part stands somewhere, until the files are in or only another document can name them. */
+  /** Asks while the part stands somewhere, a 404 too: a deploy in turns has the file again as its next server answers. */
   async pursue(): Promise<void> {
     if (this.#isPursued) return;
     this.#isPursued = true;
@@ -64,8 +61,12 @@ export class LazyPart {
       const url = lostChunkOf(error);
       if (!url) break;
       const isGone = (await statusOf(url)) === 404;
-      if (isGone || turn === 0) LazyPart.tell(error);
-      if (isGone || !(await servedAgain(() => (this.code.isWanted ? [url] : []), turn))) break;
+      if (!this.#told || (isGone && this.#told === "lost")) {
+        this.#told = isGone ? "gone" : "lost";
+        LazyPart.tell(error);
+      }
+      if (!(await servedAgain(() => (this.code.isWanted(this.served?.idleListeners ?? 0) ? [url] : []), turn, isGone)))
+        break;
       await this.code.preload();
     }
     this.#isPursued = false;
@@ -92,7 +93,8 @@ const makeSpot = () =>
       const { code } = this.props.part;
       this.#leave = code.subscribe(() => this.setState({ failure: code.failure }));
       if (code.module) this.forceUpdate();
-      else if (!this.state.failure) void code.preload();
+      else if (this.state.failure) void this.props.part.pursue();
+      else void code.preload();
     }
 
     override componentWillUnmount() {
@@ -108,7 +110,9 @@ const makeSpot = () =>
         if (!lostChunkOf(failure.error) || isTakenByApp(this)) throw failure.error;
         void part.pursue();
       }
-      return isHydrating ? React.createElement(Waiting, { loaded: part.loaded }) : part.fallback();
+      if (process.env.AKAN_PUBLIC_RENDER_ENV !== "csr" && isHydrating && part.served)
+        return React.createElement(Waiting, { loaded: part.served.loadedIn(this) });
+      return React.createElement(part.fallback);
     }
   };
 let made: ReturnType<typeof makeSpot> | undefined;

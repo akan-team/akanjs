@@ -1,6 +1,6 @@
 import "../test/registerDom";
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
-import { act, Component, type ReactNode, type Ref } from "react";
+import { act, Activity, Component, type ReactNode, type Ref, Suspense, useState } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { watchChunkFetches } from "../client/goneChunk";
@@ -22,10 +22,11 @@ const origin = "http://localhost";
 (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`${origin}/`);
 const url = `${origin}/_akan/client/chunks/part.js`;
 const lostFile = () => new TypeError(`Failed to fetch dynamically imported module: ${url}`);
-const Body = ({ ref }: { ref?: Ref<HTMLParagraphElement> }) => <p ref={ref}>part</p>;
+const Body = ({ ref }: { ref?: Ref<HTMLParagraphElement>; count?: number }) => <p ref={ref}>part</p>;
 
 let root: Root | undefined;
 let told: unknown[] = [];
+let asked = 0;
 const spies: { mockRestore: () => void }[] = [];
 
 beforeEach(() => {
@@ -41,7 +42,12 @@ afterEach(async () => {
 });
 
 const answerWith = (status: number) =>
-  spies.push(spyOn(globalThis, "fetch").mockImplementation((async () => new Response(null, { status })) as never));
+  spies.push(
+    spyOn(globalThis, "fetch").mockImplementation((async () => {
+      asked++;
+      return new Response(null, { status });
+    }) as never),
+  );
 /** A part whose file is lost until `isBack`. */
 const lostPart = (option?: Parameters<typeof lazy>[1]) => {
   const file = { tries: 0, isBack: false, error: lostFile as () => unknown };
@@ -162,13 +168,100 @@ describe("a lazy piece whose script was lost", () => {
     expect([box.querySelector("p") === served, recovered, file.tries]).toEqual([true, [], 2]);
   });
 
-  test("a script a deploy took is told to the page and not asked for again", async () => {
+  test("a script a deploy took is told to the page once, however often it is drawn, and opens if it comes back", async () => {
     answerWith(404);
     const { file, Part } = lostPart();
-    const box = await draw(<Part />);
+    const Counting = () => {
+      const [count, setCount] = useState(0);
+      return (
+        <>
+          <button onClick={() => setCount(count + 1)}>{count}</button>
+          <Part count={count} />
+        </>
+      );
+    };
+    const box = await draw(<Counting />);
+    const before = asked;
+    for (let i = 0; i < 20; i++) await again(box);
+    expect([box.textContent, told.length, file.tries, asked]).toEqual(["20", 1, 1, before]);
+
+    await lineIsBack();
+    expect([box.textContent, told.length, file.tries, asked - before]).toEqual(["20", 1, 1, 1]);
+    answerWith(200);
+    file.isBack = true;
+    await lineIsBack();
+    expect([box.textContent, told.length, typedIn(box)]).toEqual(["20part", 1, "typed before"]);
+  });
+
+  test("a script that was lost and then is gone is told to the page a second time", async () => {
+    answerWith(503);
+    const { Part } = lostPart();
+    await draw(<Part />);
+    expect(told.length).toBe(1);
+    answerWith(404);
     for (let i = 0; i < 3; i++) await lineIsBack();
 
-    expect([file.tries, told.length, typedIn(box)]).toEqual([1, 1, "typed before"]);
+    expect(told.length).toBe(2);
+  });
+
+  test("one that was hidden while it waited opens as it is shown again", async () => {
+    answerWith(200);
+    const { file, Part } = lostPart({ loading: () => <i>loading</i> });
+    let show: (mode: "hidden" | "visible") => void = () => undefined;
+    const Tab = () => {
+      const [mode, setMode] = useState<"hidden" | "visible">("visible");
+      show = setMode;
+      return (
+        <Activity mode={mode}>
+          <Part />
+        </Activity>
+      );
+    };
+    const box = await draw(<Tab />);
+    await act(async () => show("hidden"));
+    await lineIsBack();
+    expect(file.tries).toBe(1);
+
+    file.isBack = true;
+    await act(async () => show("visible"));
+    expect(box.textContent).toBe("loading");
+    await lineIsBack();
+    expect([box.textContent, told.length, typedIn(box)]).toEqual(["part", 1, "typed before"]);
+  });
+
+  test("its `loading` may use a hook", async () => {
+    answerWith(200);
+    const Loading = () => <i>{useState("loading")[0]}</i>;
+    const { Part } = lostPart({ loading: Loading });
+
+    expect((await draw(<Part />)).textContent).toBe("loading");
+  });
+
+  test("one that waits to hydrate is asked for while its HTML stands, and no longer once it is left", async () => {
+    answerWith(200);
+    const Served = lazy(async () => ({ default: Body }));
+    const { file, Part } = lostPart();
+    let leave: () => void = () => undefined;
+    const Page = ({ piece }: { piece: ReactNode }) => {
+      const [isLeft, setLeft] = useState(false);
+      leave = () => setLeft(true);
+      return isLeft ? <b>next</b> : <Suspense>{piece}</Suspense>;
+    };
+    const box = document.body.appendChild(document.createElement("div"));
+    const stream = await renderToReadableStream(<Page piece={<Served />} />);
+    await stream.allReady;
+    box.innerHTML = await new Response(stream).text();
+    await act(async () => {
+      root = hydrateRoot(box, <Page piece={<Part />} />);
+      await Bun.sleep(5);
+    });
+    await lineIsBack();
+    expect([box.textContent, file.tries]).toEqual(["part", 2]);
+
+    await act(async () => leave());
+    const before = asked;
+    for (let i = 0; i < 3; i++) await lineIsBack();
+    expect([box.textContent, file.tries, asked - before]).toEqual(["next", 2, 0]);
   });
 
   test("a part that is drawn nowhere any more is not asked for, and is when it is drawn again", async () => {

@@ -9,6 +9,7 @@ and appears by itself. The framework's own late parts, such as those of `Model` 
 
 An error boundary of the app gets the error as before, and its "try again" draws the part anew.
 
-A file a deploy took still loads the page anew, once.
+A file a deploy took still loads the page anew, once. If that does not help, the part goes on asking, and appears if the file
+comes back, as it does while servers are replaced one after another.
 
 API-compatible: `RouteLevelBoundary` has a read-only member more; nothing is removed.

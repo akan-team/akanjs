@@ -92,8 +92,9 @@ export const statusOf = (url: string): Promise<number | null> => {
   return probe;
 };
 
+const isServed = (status: number | null) => status !== null && status < 400;
 //? A 404 counts as served: a deploy that finished meanwhile no longer has the chunk, and the document names the new one.
-const isAnswer = (status: number | null) => status !== null && (status < 400 || status === 404);
+const isAnswer = (status: number | null) => isServed(status) || status === 404;
 const waitOrLineBack = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     const done = () => {
@@ -104,15 +105,15 @@ const waitOrLineBack = (ms: number): Promise<void> =>
     const timer = setTimeout(done, ms);
     window.addEventListener("online", done);
   });
-/** One of the scripts, once the server answers for all of them; null once there is none to ask for. */
-export const servedAgain = async (urlsOf: () => string[], turnsBefore = 0): Promise<string | null> => {
+/** One of the scripts, once the server answers for all of them, with a 404 too unless `isGone`; null for none to ask. */
+export const servedAgain = async (urlsOf: () => string[], turnsBefore = 0, isGone = false): Promise<string | null> => {
   for (let turn = turnsBefore; ; turn++) {
     const wait = Math.min(1_000 * 2 ** turn, 15_000);
     //? Spread out: every tab one restart emptied would ask in the same second.
     await waitOrLineBack(wait * (0.5 + Math.random() / 2));
     const urls = urlsOf();
     if (!urls.length) return null;
-    if ((await Promise.all(urls.map(statusOf))).every(isAnswer)) return urls[0] ?? null;
+    if ((await Promise.all(urls.map(statusOf))).every(isGone ? isServed : isAnswer)) return urls[0] ?? null;
   }
 };
 
