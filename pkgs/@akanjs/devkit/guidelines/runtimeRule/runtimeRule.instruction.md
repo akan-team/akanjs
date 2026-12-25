@@ -245,8 +245,8 @@ refuses a call to it — write `.info()`. `AKAN_PUBLIC_LOG_LEVEL` takes one of t
   30 to 60 minutes, which the page's `Server-Timing` gives, and one with an older id is answered with the next. Its text
   is cleaned of query strings, email addresses and credentials. A native app's bundled page, from another origin, gets
   its id by a `GET` from a shell origin (`app://localhost`, `https://app.localhost`), counted per address and sampled
-  like a page view, and its reports carry `shell`. With more than one gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a
-  secret, 32+ characters, the same on each) so each takes the others' ids.
+  like a page view, and its reports carry `shell`; kind `crash` is an earlier run that ended badly. With more than one
+  gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a secret, 32+ characters, the same on each) so each takes the others' ids.
 - **Not everything carries context, by design.** The primitive query fast path (an unauthenticated GET of a
   primitive with no args, guards or middlewares) skips it; the schedule adaptor's own `started/finished/error`
   lines wrap the traced handler from outside; gateway lines written outside a request have none. `akan logs

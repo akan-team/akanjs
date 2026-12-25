@@ -723,8 +723,8 @@ export default page()
         platform: "Android",
         file: "mapping.txt",
         use: l.trans({
-          en: "Upload it to the release in Play Console, or run the SDK's `retrace mapping.txt`.",
-          ko: "Play Console의 해당 릴리스에 올리거나, SDK의 `retrace mapping.txt`로 읽습니다.",
+          en: "An AAB carries it, so Play Console shows names by itself. For an APK, run the SDK's `retrace mapping.txt`.",
+          ko: "AAB에 들어 있어 Play Console이 이름을 스스로 보여 줍니다. APK는 SDK의 `retrace mapping.txt`로 읽습니다.",
         }),
       },
       {

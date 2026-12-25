@@ -16,6 +16,7 @@ import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../c
 import { appBinFirst, createCommands } from "./commands.ts";
 import { claimForPackage, linkArguments, registerDeepLinks } from "./deeplinks.ts";
 import { createDispatcher, type Dispatcher, type HostServices } from "./dispatcher.ts";
+import { createEnds, type DesktopEnds, endsDir } from "./ends.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
 import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
@@ -202,9 +203,10 @@ function hostBuiltins(host: {
   windows: Set<number>;
   nativeListeners: NativeListeners;
   served: ReadonlyMap<string, string | null>;
+  ends: DesktopEnds | null;
   dispatcher: () => Dispatcher;
 }): NonNullable<HostServices["builtins"]> {
-  const { acl, boot, shell, counters, windows, nativeListeners, served } = host;
+  const { acl, boot, shell, counters, windows, nativeListeners, served, ends } = host;
   return {
     // Page console forwarding (dev builds, WV-3): print, do not dispatch.
     //? One stream and one tag per line, `[page<+><#window> <level>]`: the akan CLI reads the level back from it
@@ -225,6 +227,13 @@ function hostBuiltins(host: {
           );
         }
         await shell("webview.print", { window });
+        return;
+      }
+      // What an earlier run ended with (packages/core/src/ends.ts).
+      if (req.method === "ends") return { ends: (await ends?.read()) ?? [] };
+      if (req.method === "endsSent") {
+        const at = (req.args as { at?: unknown } | undefined)?.at;
+        ends?.sent(Array.isArray(at) ? at.filter((time) => typeof time === "number") : []);
         return;
       }
       if (req.method === "crash" && boot.dev) {
@@ -328,6 +337,7 @@ function nativeEventHandler(host: {
   counters: HostCounters;
   shellConfig: ShellJson;
   appId: string;
+  ends: DesktopEnds | null;
 }): (event: NativeEvent) => void {
   const { shellCalls, nativeListeners, lifecycle, counters, shellConfig } = host;
   // Once per process: the browser process ends for every window at once, and each window reports it.
@@ -366,6 +376,7 @@ function nativeEventHandler(host: {
     // The page's web content process ended (N2): its document is gone; the shell loads it again.
     else if (event.type === "webview" && event.event === "processTerminated") {
       counters.gone++;
+      host.ends?.pageEnded(String(event.reason));
       console.error(`[akan-native] window ${window}: the page's process ended (${String(event.reason)})`);
       dispatcher.reset(window);
       // desktop.recovery "reload": every window lost its page for good; the shell quits by itself if this fails.
@@ -553,6 +564,9 @@ export function startHost(plugins: DesktopPlugin[]): void {
     windows: async () => appWindows((await shell("window.list")) as { id: number; auxiliary?: boolean }[]),
   });
 
+  const ends = boot.dev ? null : createEnds({ dir: endsDir(boot.app.id), app: boot.app });
+  if (ends) lifecycle.onQuit(ends.quit);
+
   const server = readServer(paths.resources, serverDataDir(boot.app.id, boot.dev === true));
   const dispatcher = createDispatcher(
     plugins,
@@ -578,6 +592,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
         windows: tracker.windows,
         nativeListeners,
         served,
+        ends,
         dispatcher: () => dispatcher,
       }),
       focusOrder: tracker.focusOrder,
@@ -609,6 +624,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
     counters,
     shellConfig,
     appId: boot.app.id,
+    ends,
   });
   const drain = nativeDrain(native, dispatcher, onEvent, alerts);
   const wake = new JSCallback(drain, { args: [], returns: "void", threadsafe: true });
@@ -629,6 +645,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
   // after it: a second instance handing over to the first (single-instance) must not open its data.
   void dispatcher.launched
     .then(async (launch) => {
+      if (typeof launch.exit === "number") ends?.quit();
       const env = typeof launch.exit === "number" ? undefined : await startServer();
       self.postMessage({ type: "ready", ...launch, ...(env ? { env } : {}) });
       if (typeof launch.exit === "number") return;

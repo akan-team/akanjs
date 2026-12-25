@@ -66,6 +66,7 @@ final class AkanNativeAppServices {
             bundleSelections += 1
         }
         #if AKAN_NATIVE_UPDATES
+        AkanNativeEnds.shared.running(AkanNativeUpdates.active?.bundle)
         return AkanNativeUpdates.active.map { AkanNativeUpdates.bundleDirectory($0.bundle) }
         #else
         return nil
@@ -82,6 +83,7 @@ final class AkanNativeAppServices {
     func start() {
         guard !started else { return }
         started = true
+        AkanNativeEnds.shared.start()
         // Before didFinishLaunching returns, as the SDK asks, so a tap that launched the app arrives (C5).
         UNUserNotificationCenter.current().delegate = AkanNativeNotifications.shared
         for plugin in AkanNativeGeneratedPlugins.all { plugin.type.launched() }

@@ -19,17 +19,22 @@ export class ClientErrorSession {
     this.#askAgainAt = Date.now() + ClientErrorSession.windowMs;
   }
 
-  send(error: unknown, kind: BrowserErrorKind, routeId: string | null) {
-    if (RscClientErrorSender.isReportedByServer(error, kind)) return;
+  /** Resolves false for a report the server never heard, and true for one it took or wants none of. */
+  async send(error: unknown, kind: BrowserErrorKind, routeId: string | null): Promise<boolean> {
+    if (RscClientErrorSender.isReportedByServer(error, kind)) return true;
     const now = Date.now();
     if (!this.#sender || now >= this.#askAgainAt) {
       this.#askAgainAt = now + ClientErrorSession.windowMs;
-      this.#sender = this.#ask().catch(() => {
+      this.#sender = this.#ask().catch((error: unknown) => {
         this.#askAgainAt = now + ClientErrorSession.retryMs;
-        return null;
+        throw error;
       });
     }
-    void this.#sender.then((sender) => sender?.send(error, kind, routeId));
+    const sender = this.#sender;
+    return await sender.then(
+      (sender) => sender?.send(error, kind, routeId) ?? true,
+      () => false,
+    );
   }
 
   async #ask(): Promise<RscClientErrorSender | null> {

@@ -810,6 +810,22 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - VM에서의 실제 로그오프는 확인하지 못했다.
 - **드래그앤드롭 좌표(N6).** WebView2는 물리 픽셀을 준다. 창의 DPI(`GetDpiForWindow`/96)로 나눠 CSS 픽셀로 보낸다(단위 테스트: 150%).
 
+### 지난 실행이 어떻게 끝났는지 (2026-12-25, #1420)
+페이지는 부팅할 때 `$host.ends`로 나쁘게 끝난 지난 실행을 묻고, 앱의 에러 보고가 받은 것을 `$host.endsSent`로 알린다(`packages/core/src/ends.ts`). 보낼 서버를 셸은 모른다. 규칙은 `endRules.ts`가 기준이고 `AkanNativeEndRules.{swift,kt}`가 같은 것이며, `vectors/ends.json`이 셋을 확인한다.
+- 서로 다른 끝을 다섯 개, 14일까지 둔다. 같은 끝은 하나로 세고, 보낸 뒤 하루 안에는 다시 보내지 않는다. 첫 페이지 전에 죽는 앱은 페이지까지 간 첫 실행이 횟수와 함께 보낸다.
+- 예외의 클래스와 프레임만 적고 메시지는 적지 않는다. 버전·빌드·웹 번들은 끝난 실행의 것이다. Android는 그것을 스스로 적어 둔다(`ran`): 시스템이 프로세스 옆에 두는 `setProcessStateSummary`는 자리가 하나뿐이고 WebView가 제 것을 덮어쓴다.
+- 한 프로세스에서 한 끝은 한 페이지에만 준다(여러 창, 다시 만든 액티비티).
+
+| | 네이티브 크래시 | 응답 없음 | 메모리 | 페이지 프로세스 | 말하지 않는 것 |
+|---|---|---|---|---|---|
+| Android | 예외 처리기가 프레임을, API 31부터 tombstone | API 30부터 `ApplicationExitInfo` | 앞에 있을 때만 | `onRenderProcessGone`(죽었거나 앞에 있을 때) | 최근 앱에서 밀기, 강제 종료, 업데이트 |
+| iOS | MetricKit(실기기만) | 시스템이 끝낸 것은 MetricKit의 크래시로 온다 | 알 방법이 없다 | 앱이 앞에 있을 때 | 밀기, 뒤에서 끝난 앱 |
+| macOS | `~/Library/Logs/DiagnosticReports`의 `.ips` | 없다 | 없다 | `processTerminated` | 보고가 없는 끝(강제 종료) |
+| Windows·Linux | Rust panic의 자리. 다른 것은 `unclean` | `unclean` | `unclean` | `processTerminated` | 시스템이 다시 시작한 것 |
+
+- 데스크톱은 실행마다 `<app local data>/akan-native-ends/run-<pid>.json`을 두고 quit 훅이 지운다. 남은 표식이 나쁜 끝이다. Windows·Linux에서 작업 관리자로 끝낸 앱은 크래시와 구별되지 않아 `unclean`이다. dev 빌드는 적지 않는다.
+- 옛 셸은 `$host.ends`에 `NOT_FOUND`로 답하고 페이지는 아무것도 보내지 않는다.
+
 ### 데스크톱 다중 창 (SH-6)
 - 창 id: u32. `akan_native_run`이 여는 창이 1, `window.create`가 2, 3, …(재사용 없음). 창과 WebView가 id를 공유한다: 프레임의 `webviewId`, 네이티브 이벤트의 `window`, 셸 op의 `window` 인자가 모두 같은 값이다. 셸은 `id → (Window, WebView)`와 TAO `WindowId → id` 맵, 포커스 순서를 가진다.
 - 페이지가 자기 창을 아는 방법: init.js 응답에 `window.__AKAN_NATIVE__.windowId=N`을 덧붙인다. 커스텀 프로토콜 핸들러가 WebView id를 알아서 창마다 다르게 줄 수 있고, 페이지는 왕복 없이 동기로 안다(`currentWindowId`, `getCurrentWindow()`). 호스트 쪽은 IPC 프레임의 `webviewId`로 호출한 창을 안다.

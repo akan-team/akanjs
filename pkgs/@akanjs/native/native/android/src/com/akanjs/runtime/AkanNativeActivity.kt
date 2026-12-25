@@ -435,6 +435,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
             // subscriptions stop, so what arrives meanwhile waits for the next page (a renderer that
             // ends ends the document, architecture review stage 3).
             bridge.endDocument()
+            // A page in the background is the system's to free, and one that hung on trial was ended by readyTimeout.
+            if (!rendererEnded && (detail.didCrash() || view.windowVisibility == View.VISIBLE)) AkanNativeEnds.pageEnded(detail.didCrash())
             recreate()
             return true
         }
@@ -894,6 +896,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
     private var rendererProbe: Runnable? = null
 
+    private var rendererEnded = false
     private val readyTimeout = Runnable {
         if (!AkanNativeFeatures.UPDATES || !AkanNativeUpdates.onTrial) return@Runnable
         val (root, report) = AkanNativeUpdates.rollback()
@@ -905,7 +908,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         val probe = Runnable {
             if (answered) return@Runnable serveBundle(root)
             report?.let { AkanNativeUpdateReports.amend(it, AkanNativeUpdateReason.HANG) }
-            if (webView.webViewRenderProcess?.terminate() == true) return@Runnable
+            rendererEnded = webView.webViewRenderProcess?.terminate() == true
+            if (rendererEnded) return@Runnable
             startActivity(Intent.makeRestartActivityTask(ComponentName(this, javaClass)))
             Runtime.getRuntime().exit(0)
         }
@@ -944,6 +948,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         webView.removeCallbacks(readyTimeout)
         rendererProbe?.let(webView::removeCallbacks)
         server.root = root
+        if (AkanNativeFeatures.UPDATES) AkanNativeEnds.running(AkanNativeUpdates.active?.bundle)
         webView.loadUrl("${AkanNativeAssetServer.ORIGIN}/")
     }
 

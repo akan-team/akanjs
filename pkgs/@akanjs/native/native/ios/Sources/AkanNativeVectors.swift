@@ -219,6 +219,31 @@ enum AkanNativeVectors {
             check(got == c[1] as? String, "report time \(c[0]): \(got)")
         }
 
+        // What is kept of runs that ended badly (AkanNativeEndRules).
+        let ends = load("ends")
+        let endLimits = ends["limits"] as? [String: Any]
+        let ownEndLimits = [Int64(AkanNativeEndRules.kept), AkanNativeEndRules.keptForMs, AkanNativeEndRules.repeatMs, Int64(AkanNativeEndRules.stackLimit)]
+        check(ownEndLimits == ["kept", "keptForMs", "repeatMs", "stack"].map { (endLimits?[$0] as? NSNumber)?.int64Value ?? -1 }, "end limits: \(ownEndLimits)")
+        for c in rows(ends, "stacks") {
+            let got = AkanNativeEndRules.stack(Array(repeating: c[0] as! String, count: (c[1] as! NSNumber).intValue).joined(separator: "\n")).utf16.count
+            check(got == (c[2] as! NSNumber).intValue, "end stack \(c): \(got)")
+        }
+        for c in rows(ends, "cases") {
+            var kept: [AkanNativeEnd] = []
+            for step in c[1] as! [[Any]] {
+                let now = (step[1] as! NSNumber).int64Value
+                switch step[0] as! String {
+                case "note":
+                    kept = AkanNativeEndRules.note(kept, AkanNativeEnd(kind: .crash, name: step[2] as! String, stack: "at \(step[2])", version: step[3] as! String, build: "1", bundle: nil, at: now))
+                case "sent":
+                    kept = AkanNativeEndRules.sent(kept, at: (step[2] as! [NSNumber]).map(\.int64Value), now: now)
+                default:
+                    let got = AkanNativeEndRules.toSend(kept, now: now).map { "\($0.name) \($0.version) x\($0.count) @\($0.at)" }
+                    check(got == step[2] as? [String], "end \(c[0]): \(got)")
+                }
+            }
+        }
+
         // A missing or truncated file must not pass as fewer checks.
         for (name, count) in AkanNativeVectorData.counts where ran[name, default: 0] != count {
             failures.append("\(name): \(ran[name, default: 0]) of \(count) checks ran")
