@@ -647,7 +647,6 @@ pkgs/akanjs/server/lifecycle/listenerDrain.test.ts
   clocks 2 -- held when the count came in
 pkgs/akanjs/server/liveFirstRead.test.ts
 pkgs/akanjs/server/liveOrder.test.ts
-  waits 1 -- held when the count came in
 pkgs/akanjs/server/mcp/McpExecutionContext.ts
   casts 2
 pkgs/akanjs/server/mcp/McpSearch.test.ts

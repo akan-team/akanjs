@@ -16,6 +16,7 @@ import { slice } from "../signal/slice";
 import { WsCleanups } from "../signal/wsCleanups";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
+import { until } from "../test/until";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 
@@ -127,9 +128,7 @@ const freePort = () => {
   void probe.stop(true);
   return port as number;
 };
-const settled = async (done: () => boolean) => {
-  for (let waited = 0; waited < 300 && !done(); waited += 1) await Bun.sleep(10);
-};
+const settled = async (done: () => boolean) => await until(done, 3_000, 10);
 
 let dir: string;
 let port = 0;
