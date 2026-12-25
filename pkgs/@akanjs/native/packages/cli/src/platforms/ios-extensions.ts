@@ -2,17 +2,19 @@
 
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { appGroupOf } from "../lib/app-group.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha } from "../lib/fingerprint.ts";
 import { extensionBundleId, extensionInfoPlist, type IosExtension } from "../lib/ios-extension.ts";
 import { chooseSigning, type ProvisioningProfile, type SigningQuery } from "../lib/iossigning.ts";
-import { dim, log } from "../lib/log.ts";
+import { CliError, dim, log } from "../lib/log.ts";
 import type { NativePlugin } from "../lib/native-plugins.ts";
 import { languagePlist } from "../lib/nativeconfig.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import { type BuildContext, iosAppId, nativeAppName } from "../lib/prepare.ts";
 import { privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest } from "../lib/project.ts";
+import { shareExtension } from "../lib/share-extension.ts";
 import type { SigningIdentity } from "../lib/signing.ts";
 import { stripSwift } from "../lib/symbols.ts";
 import { widgetExtension } from "../lib/widget-extension.ts";
@@ -36,7 +38,14 @@ const INTENT_PROTOCOLS = [
 export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManifest>[]): IosExtension[] {
   const { config, appDir } = ctx.project;
   const pluginIds = new Set(plugins.map((p) => p.plugin.manifest.id));
-  return config.widgets ? [widgetExtension(config.widgets, { appId: iosAppId(ctx), appDir, pluginIds })] : [];
+  const appGroup = appGroupOf(config, iosAppId(ctx));
+  const share = config.incoming?.share;
+  if (share && !pluginIds.has("incoming"))
+    throw new CliError('incoming.share needs the incoming plugin: add "incoming" to plugins');
+  return [
+    ...(config.widgets ? [widgetExtension(config.widgets, { appGroup, appDir, pluginIds })] : []),
+    ...(share ? [shareExtension(share, appGroup)] : []),
+  ];
 }
 
 export interface ExtensionBuild {

@@ -10,9 +10,10 @@ import {
   androidWidgetProviderXml,
   androidWidgetReceiverXml,
 } from "../src/lib/android-widgets.ts";
+import { appExtensionEntries, appIosEntitlements } from "../src/lib/app-group.ts";
 import { extensionInfoPlist } from "../src/lib/ios-extension.ts";
 import type { ResolvedConfig } from "../src/lib/project.ts";
-import { appIosEntitlements, appWidgetEntries, widgetExtension } from "../src/lib/widget-extension.ts";
+import { widgetExtension } from "../src/lib/widget-extension.ts";
 import { swiftString, swiftWidgetBundle, widgetConfigProblems } from "../src/lib/widgets.ts";
 
 const base: AkanNativeConfig = {
@@ -150,7 +151,10 @@ describe("widget extension inputs", () => {
         device: true,
         buildEnvironment: { DTSDKName: "iphoneos26.5" },
       },
-      widgetExtension({ kinds }, { appId: "com.akanjs.w.debug", appDir: "/app", pluginIds: new Set(["widget"]) }),
+      widgetExtension(
+        { kinds },
+        { appGroup: "group.com.akanjs.w.debug", appDir: "/app", pluginIds: new Set(["widget"]) },
+      ),
     );
     expect(plist).toMatchObject({
       CFBundleDevelopmentRegion: "ko",
@@ -177,12 +181,12 @@ describe("widget extension inputs", () => {
       "com.apple.security.application-groups": ["group.own", "group.shared"],
       other: true,
     });
-    expect(appWidgetEntries(config, "com.akanjs.w")).toEqual({
+    expect(appExtensionEntries(config, "com.akanjs.w")).toEqual({
       AkanNativeAppGroup: "group.shared",
       AkanNativeWidgetKinds: ["order"],
     });
     const live = { widgets: { liveActivities: { kinds: ["delivery"], frequentUpdates: true } } } as ResolvedConfig;
-    expect(appWidgetEntries(live, "com.akanjs.w")).toEqual({
+    expect(appExtensionEntries(live, "com.akanjs.w")).toEqual({
       AkanNativeAppGroup: "group.com.akanjs.w",
       AkanNativeWidgetKinds: [],
       AkanNativeActivityKinds: ["delivery"],
@@ -191,7 +195,7 @@ describe("widget extension inputs", () => {
     });
     const none = { native: { ios: { entitlements: { other: true } } } } as unknown as ResolvedConfig;
     expect(appIosEntitlements(none, "com.akanjs.w")).toEqual({ other: true });
-    expect(appWidgetEntries(none, "com.akanjs.w")).toEqual({});
+    expect(appExtensionEntries(none, "com.akanjs.w")).toEqual({});
   });
 });
 
