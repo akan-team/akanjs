@@ -1,4 +1,5 @@
 import { AkanError } from "akanjs/base";
+import { isAskedFor } from "./lateFiles";
 
 //? Chromium names the `import()` target, and Firefox the module that failed to fetch (115 named the target). WebKit
 //? names none, but words only a failed fetch this way: its syntax, link, MIME and evaluation errors read otherwise.
@@ -43,7 +44,7 @@ const noteFailedChunkFetches = (entries: PerformanceEntryList): void => {
 //? WebKit's memory cache answers for a failed `modulepreload` with that failure, in the document a script loads next
 //? too, until the same address is asked for as something else, answered or not.
 const forgetFailedPreload = ({ target }: Event): void => {
-  if (target instanceof HTMLLinkElement && target.rel === "modulepreload")
+  if (target instanceof HTMLLinkElement && target.rel === "modulepreload" && !isAskedFor(target.href))
     void fetch(target.href).catch(() => undefined);
 };
 let loadedPathname: string | null = null;

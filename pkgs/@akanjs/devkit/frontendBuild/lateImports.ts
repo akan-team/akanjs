@@ -19,7 +19,7 @@ interface WrittenImports {
 /**
  * The `import()`s of a built chunk, written so that the page asks for every file they need before it runs them
  * (`client/lateFiles` of akanjs). Bun writes `(helper("<id>"),import("<file>"))`: the helper asks for the files the
- * chunk needs and the `import()` runs beside it, which in WebKit and Firefox loses a part for good with the first file.
+ * chunk needs and the `import()` runs beside it, which in WebKit and older Firefox loses a part for good with the first file.
  */
 export class LateImports {
   static readonly #name = "__akanLate";
