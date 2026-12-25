@@ -38,12 +38,31 @@ export class PostgresWaits {
 
   /** From whoever holds the advisory lock `key`, an SQL expression. */
   static async ofLock(send: PostgresSend, key: string) {
-    return await PostgresWaits.#read(
-      send,
-      `SELECT "pid" FROM pg_locks WHERE "locktype" = 'advisory' AND "granted" AND "objsubid" = 1
-         AND "database" = (SELECT "oid" FROM pg_database WHERE "datname" = current_database())
-         AND ("classid"::bigint << 32 | "objid"::bigint) = ${key}::bigint`,
+    return await PostgresWaits.#read(send, `SELECT "pid" FROM pg_locks WHERE ${PostgresWaits.#isLock(key)}`);
+  }
+
+  static #isLock(key: string) {
+    return `"locktype" = 'advisory' AND "granted" AND "objsubid" = 1
+      AND "database" = (SELECT "oid" FROM pg_database WHERE "datname" = current_database())
+      AND ("classid"::bigint << 32 | "objid"::bigint) = ${key}::bigint`;
+  }
+
+  /** Takes the lock `key` if nobody has it, and says on which process of Postgres. */
+  static async take(send: PostgresSend, key: string, { within }: { within: "session" | "transaction" }) {
+    //? Postgres gives a session a lock it has already, and behind a pooler that may be the lock of another server.
+    const [answer] = await send(
+      `SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_locks WHERE "pid" = pg_backend_pid() AND ${PostgresWaits.#isLock(key)})
+         THEN false ELSE pg_try_advisory_${within === "transaction" ? "xact_" : ""}lock(${key}) END AS "held", pg_backend_pid() AS "pid"`,
     );
+    return answer?.held ? Number(answer.pid) : null;
+  }
+
+  /** Gives a session's lock back if it is the process `pid` that gets this, and otherwise keeps that one for a moment. */
+  static async giveBack(send: PostgresSend, key: string, pid: number) {
+    const [given] = await send(
+      `SELECT CASE WHEN pg_backend_pid() = ${pid} THEN pg_advisory_unlock(${key}) ELSE pg_sleep(0.05) IS NULL END AS "is"`,
+    );
+    return !!given?.is;
   }
 
   /** Ends the statement that works on an index under the lock of `holder`. */
@@ -53,16 +72,18 @@ export class PostgresWaits {
     );
   }
 
-  /** Ends a connection that does nothing, and with it the locks it holds. */
+  /** Ends a connection that does nothing, and with it the locks it holds. The one that is asked gives them back. */
   static async dismiss(send: PostgresSend, pid: number) {
     const [ended] = await send(
-      `SELECT pg_terminate_backend("pid") AS "is" FROM pg_stat_activity WHERE "pid" = ${pid} AND "state" = 'idle'`,
+      `SELECT CASE WHEN "pid" = pg_backend_pid() THEN pg_advisory_unlock_all() IS NOT NULL ELSE pg_terminate_backend("pid") END AS "is"
+         FROM pg_stat_activity WHERE "pid" = ${pid} AND ("state" = 'idle' OR "pid" = pg_backend_pid())`,
     );
     return !!ended?.is;
   }
 
   static async #read(send: PostgresSend, holder: string) {
-    //? Within a transaction Postgres answers from its first look at the sessions until it is told to look again.
+    //? Within a transaction Postgres answers from its first look at the sessions until it is told to look again. The
+    //? one that answers does nothing else.
     await send("SELECT pg_stat_clear_snapshot()");
     const rows = await send(
       `WITH RECURSIVE "first"("pid") AS (${holder}), "reached"("pid") AS (
@@ -71,7 +92,8 @@ export class PostgresWaits {
            SELECT "pid" FROM pg_stat_activity
            WHERE "state" = 'active' AND "query" LIKE '/* ${PostgresWaits.#mark} ' || "reached"."pid" || ' */%'
          ) AS "next"("pid"))
-       SELECT "pid", array_to_string(pg_blocking_pids("pid"), ',') AS "by", "application_name" AS "application", "state",
+       SELECT "pid", array_to_string(pg_blocking_pids("pid"), ',') AS "by", "application_name" AS "application",
+         CASE WHEN "pid" = pg_backend_pid() THEN 'idle' ELSE "state" END AS "state",
          extract(epoch FROM clock_timestamp() - coalesce("xact_start", "state_change"))::int AS "seconds",
          substring("query" FROM '^/\\* ${PostgresWaits.#mark} (\\d+) \\*/') AS "under",
          coalesce(${PostgresWaits.#indexing}, false) AS "indexing",
@@ -96,6 +118,11 @@ export class PostgresWaits {
   #workerOf(holder: number | null) {
     const workers = [...this.#seen.values()].filter(({ under }) => under !== null && under === holder);
     return workers.find(({ pid }) => pid !== holder) ?? this.#seen.get(holder ?? 0);
+  }
+
+  /** Whether Postgres runs a statement that works under the lock. */
+  get isWorking() {
+    return [...this.#seen.values()].some(({ under }) => under !== null && under === this.holder);
   }
 
   get isHeldUp() {
