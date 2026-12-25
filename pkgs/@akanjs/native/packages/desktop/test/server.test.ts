@@ -118,6 +118,7 @@ describe("the server a desktop app carries", () => {
       HOME: "/Users/me",
       AKAN_PUBLIC_APP_NAME: "demo",
       BUN_BE_BUN: "1",
+      BUN_ENABLE_CRASH_REPORTING: "0",
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: join(data, "runtime", "transpiler-cache"),
       PORT: "52345",
       AKAN_LISTEN_HOST: "127.0.0.1",
