@@ -18,7 +18,7 @@ const POSTGRES_FIELD =
   /^(?:\(\("_doc" #>> '\{([\w,]+)\}'\) COLLATE "C"\)|NULLIF\(\("_doc" #> '\{([\w,]+)\}'\), 'null'::jsonb\))/;
 //? How each dialect asks a list for one element, `q.oneOf()` for one of several.
 const SQLITE_ELEMENT =
-  /^\(?EXISTS \(SELECT 1 FROM json_each\(json_extract\("_doc", '\$\.([\w.]+)'\)\) WHERE json_each\.value = \?\)/;
+  /^\(?EXISTS \(SELECT 1 FROM json_each\(json_extract\("_doc", '\$\.([\w.]+)'\)\) WHERE json_each\.value (?:= \?|IN \([?, ]+\))\)/;
 const POSTGRES_ELEMENT = /^\(*"_doc" #> '\{([\w,]+)\}'\) @> \?::text::jsonb/;
 const COLUMN = /^"(\w+)"/;
 const OPERATORS: [TermKind, RegExp][] = [
