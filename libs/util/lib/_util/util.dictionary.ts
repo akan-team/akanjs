@@ -54,6 +54,14 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "An e-mail address holds at most 64 characters before the @ and 254 in all",
       "이메일 주소는 @ 앞 64자, 전체 254자까지 쓸 수 있습니다.",
     ],
+    textNotSent: [
+      "The text message could not be sent. Try again later",
+      "문자를 보내지 못했습니다. 잠시 후 다시 시도하면 됩니다.",
+    ],
+    textUnanswered: [
+      "The text service did not answer, so the text may or may not be on its way. If none arrives, ask for a new one",
+      "문자 서비스가 응답하지 않아 문자가 발송되었는지 알 수 없습니다. 문자가 오지 않으면 새로 요청하면 됩니다.",
+    ],
     tooManyRecipients: ["A mail goes to at most {max} addresses", "메일은 {max}곳까지 보낼 수 있습니다."],
     untrustedUrlRejected: ["This URL cannot be fetched: {reason}", "이 주소는 가져올 수 없습니다: {reason}"],
     untrustedFetchFailed: ["The download failed with status {status}", "상태 {status}로 다운로드에 실패했습니다."],

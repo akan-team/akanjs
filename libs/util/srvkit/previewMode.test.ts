@@ -7,13 +7,6 @@ void mock.module("nodemailer", () => ({
     return { sendMail: async () => ({ accepted: ["x"] }) };
   },
 }));
-void mock.module("solapi", () => ({
-  SolapiMessageService: class {
-    async send() {
-      sdkCalls.push("solapi.send");
-    }
-  },
-}));
 void mock.module("firebase-admin", () => ({
   apps: [],
   messaging: () => ({
@@ -103,7 +96,7 @@ describe("external sends while the preview marker is set", () => {
 
     expect(await api.sendPhoneCode("010-1234-5678", "929292", "hash")).toBe(true);
     expect(await new PurpleApi().send("01099998888", "x")).toBe(true);
-    expect(sdkCalls).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("***5678");
     expect(lines.join("\n")).not.toContain("929292");
