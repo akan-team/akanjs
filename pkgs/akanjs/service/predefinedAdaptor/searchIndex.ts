@@ -185,39 +185,44 @@ export class SearchIndex {
   }
 
   /**
-   * `onChunk` reports whether this process still holds the claim, or an outlived backfill writes under the new holder's
-   * `DELETE`. Returns whether the whole table was covered.
+   * Writes every live row over what the mirror holds and takes out what no longer belongs, a stretch of ids at a time,
+   * so a search finds the rows all the while. `onChunk` reports whether this process still holds the claim; returns
+   * whether the whole table was covered.
    */
   async reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>) {
     const conn = this.#owner.getConnection();
-    await conn.execute(`DELETE FROM ${quoteIdent(DOC_TABLE)} WHERE "ref" = ?`, [ref]);
     let cursor = "";
-    let isLarge = false;
     for (;;) {
       const rows = await conn
         .prepare(
           `SELECT "id" FROM ${quoteIdent(ref)} WHERE "removedAt" IS NULL AND "id" > ? ORDER BY "id" LIMIT ${BACKFILL_CHUNK}`,
         )
         .all<{ id: string }>(cursor);
-      const last = rows.at(-1)?.id;
-      if (!last) break;
+      const last = rows.length < BACKFILL_CHUNK ? null : (rows.at(-1)?.id ?? null);
+      const isWithin = (id: string) => (last === null ? `${id} > ?` : `${id} > ? AND ${id} <= ?`);
+      const bounds = last === null ? [cursor] : [cursor, last];
+      //? Before the write, not after it: a row that comes back to life meanwhile is put in again by the write.
+      await conn.execute(
+        `DELETE FROM ${quoteIdent(DOC_TABLE)} WHERE "ref" = ? AND ${isWithin('"refId"')} AND NOT EXISTS (
+           SELECT 1 FROM ${quoteIdent(ref)} AS "live" WHERE "live"."id" = "refId" AND "live"."removedAt" IS NULL)`,
+        [ref, ...bounds],
+      );
       await conn.execute(
         `INSERT INTO ${quoteIdent(DOC_TABLE)}("ref", "refId", ${SearchMirror.docColumns(columns)})
          SELECT '${ref}', NEW."id", ${SearchMirror.columnList(columns)}
          FROM ${quoteIdent(ref)} AS NEW
-         WHERE NEW."removedAt" IS NULL AND NEW."id" > ? AND NEW."id" <= ? ${this.#engine.backfillLock}
+         WHERE NEW."removedAt" IS NULL AND ${isWithin('NEW."id"')} ${this.#engine.backfillLock}
          ${SearchMirror.upsertTail(columns)}`,
-        [cursor, last],
+        bounds,
       );
-      if (rows.length < BACKFILL_CHUNK) break;
-      isLarge = true;
+      if (last === null) break;
       cursor = last;
       if (onChunk && !(await onChunk())) {
         this.#logger.warn(`Search backfill for ${ref} stopped: another process took the claim over`);
         return false;
       }
     }
-    if (isLarge) await this.#engine.analyze?.();
+    if (cursor) await this.#engine.analyze?.();
     return true;
   }
 
