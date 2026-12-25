@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -76,6 +77,14 @@ export default page()
         desc: l.trans({
           en: "Camera and location through the native runtime's plugins, with a browser fallback and the permission prompts.",
           ko: "네이티브 런타임의 플러그인으로 카메라와 위치를 씁니다. 브라우저 대체 경로와 권한 요청까지 처리합니다.",
+        }),
+      },
+      {
+        name: "usePasskey",
+        href: "#usePasskey",
+        desc: l.trans({
+          en: "Makes and uses passkeys in the browser, for a sign-in your own server checks.",
+          ko: "브라우저에서 패스키를 만들고 씁니다. 확인은 앱의 서버가 합니다.",
         }),
       },
       {
@@ -441,6 +450,30 @@ export default page()
         desc: l.trans({
           en: "Text of the native picker sheet. A missing one comes from the `base` dictionary.",
           ko: "네이티브 선택 시트의 문구입니다. 빠진 것은 `base` 사전에서 현재 언어로 가져옵니다.",
+        }),
+      },
+    ];
+
+    const passkeyRows = [
+      {
+        name: "isSupported",
+        desc: l.trans({
+          en: "`true` once the page runs in a browser that knows passkeys, over https or on localhost. Never in a native app.",
+          ko: "패스키를 아는 브라우저가 https나 localhost에서 페이지를 실행하면 `true`가 됩니다. 네이티브 앱에서는 늘 `false`입니다.",
+        }),
+      },
+      {
+        name: "create(options)",
+        desc: l.trans({
+          en: "Makes a passkey. Throws `passkeyHeldHere` when the device already holds one of the account's.",
+          ko: "패스키를 만듭니다. 기기에 이미 그 계정의 패스키가 있으면 `passkeyHeldHere`를 던집니다.",
+        }),
+      },
+      {
+        name: "get(options, { autofill })",
+        desc: l.trans({
+          en: '`autofill: true` waits under a field marked `autocomplete="username webauthn"` instead of opening a sheet.',
+          ko: '`autofill: true`면 창을 띄우지 않고 `autocomplete="username webauthn"`인 입력 칸의 자동 완성에서 기다립니다.',
         }),
       },
     ];
@@ -1521,6 +1554,43 @@ export const useMapCenter = () => {
                 })}
               </li>
             </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="usePasskey" title="usePasskey">
+          <Docs.Title>usePasskey</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The browser's half of a passkey. <code>create</code> and <code>get</code> take the options your
+                    server made and resolve to the answer it checks, or to <code>null</code> when the person closed the
+                    sheet. With the shared library, <code>Passkey.Zone.Signin</code> and <code>Passkey.Zone.Self</code>{" "}
+                    do both halves:{" "}
+                    <Link href="/cheatsheet/general/signin#passkey" className="text-primary">
+                      Passkeys
+                    </Link>
+                    .
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    패스키에서 브라우저가 맡는 절반입니다. <code>create</code>와 <code>get</code>은 서버가 만든 옵션을
+                    받아 서버가 확인할 응답을 돌려주고, 사용자가 창을 닫으면 <code>null</code>을 돌려줍니다. shared
+                    라이브러리의 <code>Passkey.Zone.Signin</code>과 <code>Passkey.Zone.Self</code>는 서버 쪽까지 모두
+                    처리합니다:{" "}
+                    <Link href="/cheatsheet/general/signin#passkey" className="text-primary">
+                      패스키
+                    </Link>
+                    .
+                  </span>
+                ),
+              })}
+            </div>
+            <code className={chip}>usePasskey()</code>
+            <Docs.IntroTable type={memberLabel} items={passkeyRows} />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

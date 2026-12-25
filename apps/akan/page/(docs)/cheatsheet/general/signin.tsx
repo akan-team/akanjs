@@ -76,6 +76,14 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "Offer passkeys", ko: "패스키 켜기" }),
+        href: "#passkey",
+        desc: l.trans({
+          en: "Optional: one env line and two components, for signing in by fingerprint, face or screen lock.",
+          ko: "선택 사항입니다. env 한 줄과 컴포넌트 두 개로 지문, 얼굴, 화면 잠금 로그인을 더합니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "Test it", ko: "테스트" }),
         href: "#test",
         desc: l.trans({
@@ -289,6 +297,40 @@ export default page()
         body: l.trans({
           en: "They are two tables and two sessions: the `Admin` guard asks for the one, `User` for the other, and one browser may hold both.",
           ko: "테이블도 세션도 따로입니다. `Admin` 가드는 관리자를, `User` 가드는 회원을 확인하며, 한 브라우저가 둘 다 가질 수 있습니다.",
+        }),
+      },
+    ];
+
+    const passkeyNotes: Note[] = [
+      {
+        lead: l.trans({ en: "A lost device locks nobody out.", ko: "기기를 잃어도 계정은 남습니다." }),
+        body: l.trans({
+          en: "Only an account with an account id or a phone number can add a passkey, so its password, code or provider still signs in. The member then removes the lost one from the list.",
+          ko: "계정 ID나 전화번호가 있는 계정만 패스키를 추가할 수 있으므로, 비밀번호나 인증번호, 소셜 로그인은 그대로 쓸 수 있습니다. 로그인한 뒤 목록에서 잃어버린 패스키를 삭제하면 됩니다.",
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "A password reset removes no passkey.",
+          ko: "비밀번호를 재설정해도 패스키는 남습니다.",
+        }),
+        body: l.trans({
+          en: "The member gets a mail that names those still signing in. Adding or removing one sends a mail as well.",
+          ko: "아직 로그인할 수 있는 패스키를 메일로 알려 줍니다. 패스키를 추가하거나 삭제할 때도 메일을 보냅니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "An administrator sees and removes them.", ko: "관리자는 보고 삭제할 수 있습니다." }),
+        body: l.trans({
+          en: "`Passkey.Zone.List` with `fetch.initPasskeyInUser(userId)` lists a member's passkeys in the console. An administrator cannot add one or sign in with one.",
+          ko: "콘솔에서는 `Passkey.Zone.List`와 `fetch.initPasskeyInUser(userId)`로 회원의 패스키를 봅니다. 관리자가 대신 추가하거나 그 패스키로 로그인할 수는 없습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Browsers only, for now.", ko: "아직 브라우저에서만 됩니다." }),
+        body: l.trans({
+          en: "In an iOS, Android or desktop app both components show nothing to add or sign in with.",
+          ko: "iOS, Android, 데스크톱 앱에서는 추가 버튼과 로그인 버튼이 나오지 않습니다.",
         }),
       },
     ];
@@ -704,6 +746,86 @@ export default page().render(() => <Console />);`}
             </div>
             {notes(adminNotes)}
           </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="passkey" title={l.trans({ en: "Passkeys", ko: "패스키" })}>
+          <Docs.Title>{l.trans({ en: "Passkeys", ko: "패스키" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A passkey signs a member in with a fingerprint, a face or the screen lock. It is made for one domain, `rpId`, and works on its subdomains too. Choose it once: after a change no passkey made before works.",
+                  ko: "패스키는 지문, 얼굴, 화면 잠금으로 회원을 로그인시킵니다. 도메인 하나(`rpId`)에 묶이고 그 하위 도메인에서도 쓸 수 있습니다. 나중에 바꾸면 이미 만든 패스키를 모두 못 쓰게 되니 처음에 정해 두세요.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/env/env.server.main.ts"
+            code={`import type { ModulesOptions } from "../lib/option";
+import { libEnv } from "./env.server.type";
+
+export const env: ModulesOptions = {
+  ...libEnv,
+  security: { verifies: [], sso: {}, passkey: { rpId: "koyo.com", name: "Koyo" } }, // [!code highlight]
+};`}
+          />
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'On your own machine it is `rpId: "localhost"`. Then put the button under the sign-in form; the form\'s first field offers the passkeys of the device by itself:',
+                  ko: '내 컴퓨터에서는 `rpId: "localhost"`로 둡니다. 그다음 로그인 폼 아래에 버튼을 놓습니다. 폼의 첫 입력 칸은 기기에 있는 패스키를 알아서 제안합니다:',
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/page/signin/_index.tsx"
+            code={`import { Passkey, User } from "@libs/shared/client";
+import { page } from "akanjs/client";
+
+export default page()
+  .search("redirect", String)
+  .render(({ redirect = "/me" }) => (
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-4 px-6">
+      <User.Util.SignInPassword redirect={redirect} signupHref="/signup" />
+      <Passkey.Zone.Signin redirect={redirect} />
+    </main>
+  ));`}
+          />
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Members add, rename and remove theirs on a page of the account. Adding asks for the password again when the sign-in is more than ten minutes old:",
+                  ko: "회원은 계정 페이지에서 패스키를 추가하고, 이름을 바꾸고, 삭제합니다. 로그인한 지 10분이 지났으면 추가할 때 비밀번호를 다시 묻습니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/page/passkeys.tsx"
+            code={`import { fetch, Passkey } from "@libs/shared/client";
+import { signedIn } from "@libs/shared/webkit";
+import { page } from "akanjs/client";
+
+export default page()
+  .guard((_, { path }) => signedIn({ path }))
+  .render(() => {
+    const { passkeyInitInSelf } = fetch.initPasskeyInSelf();
+    return (
+      <main className="mx-auto flex max-w-sm flex-col px-6 py-16">
+        <Passkey.Zone.Self init={passkeyInitInSelf} />
+      </main>
+    );
+  });`}
+          />
+          <Docs.Description>{notes(passkeyNotes)}</Docs.Description>
         </Scroll.Slide>
         <Divider />
 
