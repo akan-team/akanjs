@@ -176,8 +176,37 @@ describe("NativeConfig.build", () => {
     expect(plain.native).toBeUndefined();
     expect(plain.android?.autoplay).toBeUndefined();
     expect(() => build({ background: ["sound" as "audio"] })).toThrow(
-      `Native target 'default': native.background holds "sound"; it takes audio.`,
+      `Native target 'default': native.background holds "sound"; it takes audio, transfers.`,
     );
+  });
+
+  test('background "transfers" reaches the servers the page may fetch from, and no other', () => {
+    const urls = (csp?: AkanNativeTarget["csp"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: [], deepLinks: undefined, background: ["transfers"], csp },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+        publicEnv: { AKAN_PUBLIC_ENV: "local" },
+      }).config;
+
+    const config = urls();
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "http", "transfers"]);
+    expect(config.native).toBeUndefined();
+    const allowed = (csp?: AkanNativeTarget["csp"]) =>
+      urls(csp).capabilities?.[0]?.permissions.flatMap((permission) =>
+        typeof permission !== "string" && permission.identifier === "transfers:default"
+          ? (permission.allow ?? []).map(({ url }) => url)
+          : [],
+      );
+    expect(allowed()).toEqual(["https://*:*", "http://localhost:*"]);
+    expect(allowed(false)).toEqual(["https://*:*", "http://*:*"]);
+    expect(allowed("strict")).toEqual([]);
+    expect(
+      allowed("connect-src 'self' wss://a.test https://a.test:8443 *.b.test https://c.test/files/ https://c.test/one"),
+    ).toEqual(["https://a.test:8443", "https://*.b.test", "https://c.test/files/*", "https://c.test/one"]);
   });
 
   test("a release names what the stores ask of its background work, on the phones alone", () => {
@@ -397,6 +426,24 @@ describe("NativeConfig.build", () => {
     expect(build({ controls: [{ id: "light", name: "Light", symbol: "lightbulb", toggle: true }] }).plugins).toContain(
       "widget",
     );
+  });
+
+  test("what other apps may send reaches the runtime with its plugin; the page it opens stays with the web app", () => {
+    const build = (incoming?: AkanNativeTarget["incoming"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...adminTarget, ...(incoming ? { incoming } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "android",
+      }).config;
+    const share = { links: true, files: ["image/*"], maxFiles: 5 };
+    const config = build({ page: "/incoming", share });
+    expect(config.incoming).toEqual({ share });
+    expect(config.plugins).toContain("incoming");
+    expect(build().incoming).toBeUndefined();
+    expect(build().plugins).not.toContain("incoming");
   });
 
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {

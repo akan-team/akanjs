@@ -116,7 +116,7 @@ export default defineDesktopPlugin<ClipboardApi>({ id: "clipboard", methods: { a
   - `"gaveUp"`: 이 세션에는 다시 띄우지 않는다
   - `"stopped"`: 앱이 끝나는 중
   - 페이지는 `app` 플러그인의 `serverState` 이벤트로 같은 값을 받는다(첫 페이지가 들을 때 지금 값, 그 뒤 바뀔 때마다).
-  - `session`: 앱의 이번 실행. `takeBack(session)`은 서버를 끝내고, 그 실행이 마이그레이션하기 전의 DB를 되돌린다(architecture.md의 "마이그레이션"). updates가 롤백에 쓴다.
+  - `session`: 앱의 이번 실행. setup에서 부르는 `resume(session)`은 앞선 그 실행을 이어 간다(updates의 trial). `takeBack(session)`은 서버를 끝내고, 그 실행이 마이그레이션하기 전의 DB를 되돌린다(architecture.md의 "마이그레이션"). updates가 롤백에 쓴다.
 - 네이티브 셸: `ctx.shell("window.setTitle", { title })`(main 스레드에서 실행, 결과는 Promise), `ctx.onNativeEvent("window" | "opened" | "pageLoad", cb)`. 새 창 op가 필요하면 `native/desktop/src/lib.rs`의 `window_op`에 추가한다. 나중에 답하는 op(시트, 권한 요청)는 모듈 파일에 두고 요청 id로 `reply`한다(`panels.rs`: `panel.open`·`panel.save`·`alert.show`, 부른 창의 시트). macOS UI는 새 crate 없이 objc2·objc2-app-kit·block2, 그 밖의 Apple 프레임워크는 objc2 런타임(`msg_send!`)으로 부른다(plugins.md Q-P6).
 - 다중 창(SH-6): 앱에는 창이 여러 개일 수 있다(창 id, 1은 앱이 연 창).
   - 메서드 호출의 `ctx.window`는 부른 페이지의 창이다(setup·이벤트 소스에서는 undefined). 그 호출 안의 `ctx.shell`은 `args.window`가 없으면 그 창에 적용되므로, 창 op를 부르는 기존 플러그인은 부른 창을 대상으로 한다. 다른 창은 `ctx.shell(op, { window: 2 })`.
@@ -251,6 +251,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
 - 결과는 `JSONObject`/`JSONArray`/기본 값. `context.activity`, `context.webView`, `context.startActivityForResult(key, intent, cb)`, `context.requestPermissions(perms, cb)`, `context.permissionState(perm)`, `context.captureTarget(name)`(다른 앱에 넘길 content:// URI), `context.registerFile(file, mime)`, `context.file(ref)`(FileRef → 파일), `context.insets`/`onInsetsChanged`, `context.setBackInterceptor(cb)`, `context.hideSplash(fadeOutMs)`(시스템 스플래시를 놓는다, 이미 걷혔으면 아무 일도 없음).
 - 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과. 페이지가 가져갈 때까지 `AkanNativeRestored`에 둔다), `destroy`. 처음 띄운 인텐트는 `context.activity.intent`로 읽되 `context.isReplay(intent)`가 true면 하지 않는다. 백그라운드에서 끝난 앱이 다시 열리면 Android가 예전 인텐트를 한 번 더 준다.
 - 취소와 문서 범위: `call.onCancel { }`(main 스레드), `call.isCancelled`, `call.document?.own { }` / `disown(token)`, 플러그인의 `documentEnded(document)`. `reject(code, message, data, retryable)`.
+- iOS가 창 없이 앱을 켤 때 받아야 할 것(끝난 백그라운드 `URLSession` 등)은 플러그인의 `static func launched()`에서 받는다. 셸이 모든 플러그인의 것을 `didFinishLaunching`이 끝나기 전에 부른다. 세션을 가진 플러그인은 그 이벤트를 다 들은 뒤 `AkanNativeAppServices.shared.sessionHandlers`에서 자기 세션의 핸들러를 꺼내 부른다. 예: `plugins/transfers`.
 - WebView에 없는 웹 API를 채우는 플러그인은 `"android": { "pageScript": "./src/page.ts" }`를 둔다. 빌드가 한 파일로 묶어 앱에 넣고, 셸이 init.js 끝에서 페이지의 어떤 스크립트보다 먼저 실행한다(페이지가 뜨면서 `"mediaSession" in navigator`를 볼 수 있다). 페이지 런타임은 전역 하나를 함께 쓰므로 그 안에서 `definePlugin`을 그대로 부른다. 예: `plugins/media-session`.
 - manifest의 `android.applicationXml`은 `<application>` 안에, `android.manifestXml`은 `<manifest>` 바로 아래(예: `<queries>`)에 들어간다. `${applicationId}`는 앱 id로 바뀐다. `applicationXml`에 적은 컴포넌트 클래스(receiver 등)는 release(R8)에서 자동으로 keep된다. 리플렉션처럼 추가 규칙이 필요하면 `android.proguard: ["-keep ..."]`.
 - 매니페스트에 권한을 선언하면 앱 매니페스트에 합쳐진다. 선언이 동작을 바꾸는 경우가 있다(예: CAMERA를 선언하면 캡처 intent가 권한을 요구한다).

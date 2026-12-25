@@ -6,7 +6,13 @@ import type { CsrLocationState } from "./useCsrLocationState";
 import type { CsrRefs } from "./useCsrRefs";
 import type { ResolvedFrame } from "./useResolvedFrame";
 
-const CSR_RUNTIME_SEARCH_PARAMS = ["csr", "akanMobileTarget", "akanMobileBasePath", "akanMobileIndexPath"] as const;
+const CSR_RUNTIME_SEARCH_PARAMS = [
+  "csr",
+  "akanMobileTarget",
+  "akanMobileBasePath",
+  "akanMobileIndexPath",
+  "akanMobileIncomingPage",
+] as const;
 
 export const getSyncRouteHref = (location: {
   pathname: string;

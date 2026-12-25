@@ -203,6 +203,10 @@ export interface AkanNativeSettings {
     csp?: Record<string, string | string[]> | false | string;
     openUrls?: string[];
     widgets?: AkanNativeConfig["widgets"];
+    incoming?: {
+        page: string;
+        share: NonNullable<NonNullable<AkanNativeConfig["incoming"]>["share"]>;
+    };
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
     desktop?: AkanNativeDesktopConfig;
@@ -536,7 +540,7 @@ export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
 
-export type NativeBackground = "audio";
+export type NativeBackground = "audio" | "transfers";
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 

@@ -12,7 +12,7 @@ import {
   from,
   into,
 } from "akanjs/document";
-import { SqlDocumentStore } from "akanjs/service";
+import { type PostgresDatabase, SqlDocumentStore } from "akanjs/service";
 import { DeclaredIndexes } from "../../service/predefinedAdaptor/sql/DeclaredIndexes";
 import { PostgresDialect } from "../../service/predefinedAdaptor/sql/dialect/postgres";
 import { SqliteDialect } from "../../service/predefinedAdaptor/sql/dialect/sqlite";
@@ -114,6 +114,10 @@ describe("the index of a sort that mixes directions", () => {
     );
     expect(byHand({ org: 1, pinned: -1, order: 1 }, board, { unique: true })).toBe("org, pinned, order");
     expect(byHand({ removedAt: 1, tags: 1, pinned: -1, order: 1 }, board)).toBe("removedAt, tags, pinned, order");
+    const longer = { ...board, longer: { pinned: -1, order: 1, kind: 1 } } as const;
+    expect(byHand({ removedAt: 1, org: 1, pinned: -1, order: 1, kind: 1 }, longer)).toBe(
+      "removedAt, org, pinned, order down, kind down, id down as written",
+    );
     const alike = { ...board, alike: { pinned: 1, order: 1 } } as const;
     expect(byHand({ removedAt: 1, org: 1, pinned: -1, order: 1 }, alike)).toBe("removedAt, org, pinned, order, id");
   });
@@ -175,6 +179,11 @@ const describeDriver = (kind: SqlDriverKind) => {
       driver = await ConformanceEnv.openSqlDriver(kind);
       const store = await bootOn(driver, schema);
       const ids = (await store.createMany(rows)).map(({ id }) => String(id));
+      await driver.database
+        .getConnection()
+        .execute(
+          `UPDATE "boardConf" SET "createdAt" = "made"."at" FROM (SELECT "id" AS "of", 1700000000000 + 60000 * ROW_NUMBER() OVER (ORDER BY "id") AS "at" FROM "boardConf") AS "made" WHERE "id" = "made"."of"`,
+        );
       await driver.database.getConnection().execute(kind === "postgres" ? `ANALYZE "boardConf"` : "ANALYZE");
       return { store, ids };
     };
@@ -269,14 +278,17 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(plan).toContain("boardConf_removedAt_room_createdAt");
     });
 
-    test("has its index replaced by the first start on an earlier release's database, and by no later one", async () => {
-      const fields = modelSchemaOf(boardConstant, boardDatabase).indexes;
+    const earlierSchema = () => {
       const earlier = new DocumentSchema();
-      for (const index of fields)
+      for (const index of modelSchemaOf(boardConstant, boardDatabase).indexes)
         if (!index.directed) earlier.index(index.fields);
         else if ("order" in index.fields) earlier.index({ removedAt: 1, ...board, id: 1 });
         else earlier.index({ removedAt: 1, room: 1, createdAt: -1 });
-      const { ids } = await open(earlier);
+      return earlier;
+    };
+
+    test("has its index replaced by the first start on an earlier release's database, and by no later one", async () => {
+      const { ids } = await open(earlierSchema());
       const definitionsNow = async () => {
         const { sql, params } = driver.dialect.indexesOf("boardConf");
         const found = await driver.database
@@ -314,6 +326,47 @@ const describeDriver = (kind: SqlDriverKind) => {
       const store = await bootOn(driver, modelSchemaOf(boardConstant, boardDatabase));
       expect(await store.findIds({}, { sort: board, limit: 20 })).toEqual(inOrder(ids, board).slice(0, 20));
     });
+
+    test.if(kind === "postgres")(
+      "has each index replaced once by servers that start together",
+      async () => {
+        await open(earlierSchema());
+        const servers = await Promise.all([driver.sibling(), driver.sibling(), driver.sibling()]);
+        const built: string[] = [];
+        for (const { database } of servers as { database: PostgresDatabase }[]) {
+          const build = database.buildIndexConcurrently.bind(database);
+          database.buildIndexConcurrently = async ({ create, ...index }) =>
+            await build({
+              ...index,
+              create: (at) => {
+                built.push(index.name);
+                return create(at);
+              },
+            });
+        }
+        let isStarting = true;
+        //? A build waits for the writes begun before each of its steps, so these make a small table as slow as a large one.
+        const writers = [0, 100].map(async (ms) => {
+          await Bun.sleep(ms);
+          while (isStarting)
+            await driver.database.transaction(async () => {
+              await driver.database
+                .getConnection()
+                .execute(`UPDATE "boardConf" SET "updatedAt" = "updatedAt" WHERE false`);
+              await Bun.sleep(200);
+            });
+        });
+        const started = await Promise.allSettled(
+          servers.map(async (server) => await bootOn(server, modelSchemaOf(boardConstant, boardDatabase))),
+        );
+        isStarting = false;
+        await Promise.all(writers);
+        for (const { close } of servers) await close();
+        expect(started.filter(({ status }) => status === "rejected")).toEqual([]);
+        expect(built.sort()).toEqual(["boardConf_removedAt_pinned_order_id", "boardConf_removedAt_room_createdAt"]);
+      },
+      30_000,
+    );
   });
 };
 

@@ -12,7 +12,7 @@ export {
   appBackgroundSettings,
 } from "./lib/app-background.ts";
 export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
-export { APP_CSP, appCsp } from "./lib/csp.ts";
+export { APP_CSP, appCsp, connectUrls } from "./lib/csp.ts";
 export { folderFileName } from "./lib/filename.ts";
 export {
   APP_PERMISSIONS,
@@ -408,6 +408,11 @@ export interface AkanNativeConfig {
    * device build needs the App Group on the App IDs of the app and of "<bundle id>.widgets", and a profile for each.
    */
   widgets?: WidgetsConfig;
+  /**
+   * What other apps may send to this one: the incoming plugin keeps it on the device until the page is done with it.
+   * Android only so far; elsewhere the app is not in the share sheet.
+   */
+  incoming?: IncomingConfig;
   /** Launch screen on iOS and Android (SH-6). Desktop windows stay hidden until the first page load instead. */
   splash?: {
     /** Default: shell.backgroundColor / shell.backgroundColorDark. */
@@ -461,6 +466,21 @@ export interface WidgetsConfig {
   appGroup?: string;
   /** PNGs a template draws with `w.image(name)`, each path from the app's folder; the extension carries them. */
   images?: Record<string, string>;
+}
+
+export interface IncomingConfig {
+  /** Puts the app into the share sheet for what is named here. */
+  share?: IncomingShareConfig;
+}
+
+export interface IncomingShareConfig {
+  text?: boolean;
+  /** Links, told apart from the words around them. A caption beside one comes along. */
+  links?: boolean;
+  /** MIME types in lower case, `image/*` for every image. */
+  files?: string[];
+  /** The most files one share brings, 10 unless set and at most 100. */
+  maxFiles?: number;
 }
 
 export interface DmgConfig {

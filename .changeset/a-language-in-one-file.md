@@ -7,14 +7,16 @@
 An app can add a language without touching the framework or a library. List it in `i18n.locales` and put its texts in
 `lib/__locale/<lang>.json`, by dotted key: `{ "base.cancel": "キャンセル", "task.title": "タイトル" }`. The file comes last, so it
 also rewords a text of the framework or of a library in a language they have. A text the file lacks is shown in the
-default language, and an app whose default language is such a file shows another language's text rather than the key.
+default language. An app whose default language is neither English nor Korean shows another language's text rather than the
+key, with a file or without one.
 
 `akan sync` refuses a file for a language `i18n.locales` does not list, a key no dictionary has (and names the nearest
 one), and a `{value}` the text is not given. A dev server takes a saved file up like a dictionary.
 
 `akan locale-status <app>` counts the texts each language has. `akan export-locale <app> --lang <lang>` prints the ones
-it lacks as JSON, in the words shown instead; `--screens` leaves out what describes the API. At start the server warns
-of the same count of texts, where it used to list the dictionaries that do not declare a language.
+it lacks as JSON, in the words shown instead; `--screens` leaves out what describes the API. Send it to a file beside the
+language's own, which a shell would empty first. At start the server warns of the same count of texts, where it used to
+list the dictionaries that do not declare a language.
 
 Fourteen texts of the framework's fields and of `libs/util` and `libs/shared`, such as "New Tag" and "Copied", moved from
 their components into the dictionaries, where another language reaches them. They read as before in English and Korean.

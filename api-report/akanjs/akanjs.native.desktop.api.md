@@ -138,6 +138,7 @@ interface DesktopServerStatus {
     readonly state: DesktopServerState;
     onState(listener: (state: DesktopServerState) => void): () => void;
     readonly session: string;
+    resume(session: string | undefined): void;
     takeBack(session: string | undefined): Promise<boolean>;
 }
 

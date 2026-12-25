@@ -10,10 +10,9 @@ export type TextPart = TextPlaceholder | string;
 export interface TextPlaceholder {
     name: string;
     written: string;
-    kind?: "number" | "plural";
+    kind?: "count" | "number" | "plural";
     forms?: Record<string, TextPart[]>;
 }
 
-/** @internal */
-export declare const textPartsOf: (text: string) => TextPart[];
+export declare const textPartsOf: (raw: string) => TextPart[];
 ```

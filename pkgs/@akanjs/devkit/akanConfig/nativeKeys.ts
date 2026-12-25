@@ -21,6 +21,7 @@ export const nativeKeys = {
     "csp",
     "openUrls",
     "widgets",
+    "incoming",
     "ios",
     "android",
     "desktop",
@@ -56,6 +57,8 @@ export const nativeKeys = {
   dmg: ["background", "background2x", "window", "iconSize", "textSize", "app", "applications"],
   deepLinks: ["schemes", "domains"],
   widgets: ["kinds", "liveActivities", "controls", "appGroup", "images"],
+  incoming: ["page", "share"],
+  incomingShare: ["text", "links", "files", "maxFiles"],
   serverUrl: ["debug", "develop", "main"],
   allowedServerOrigins: ["debug", "develop", "main"],
 } as const;

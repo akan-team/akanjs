@@ -231,6 +231,7 @@ export interface AkanNativeConfig {
         backgroundColor?: string;
     };
     widgets?: WidgetsConfig;
+    incoming?: IncomingConfig;
     splash?: {
         backgroundColor?: string | {
             light: string;
@@ -265,6 +266,7 @@ export interface AppFeatures {
     updates: boolean;
     widgets: boolean;
     liveActivities: boolean;
+    incoming?: boolean;
 }
 
 /** @internal */
@@ -330,6 +332,17 @@ export interface DmgConfig {
         x: number;
         y: number;
     };
+}
+
+export interface IncomingConfig {
+    share?: IncomingShareConfig;
+}
+
+export interface IncomingShareConfig {
+    text?: boolean;
+    links?: boolean;
+    files?: string[];
+    maxFiles?: number;
 }
 
 export interface LiveActivitiesConfig {

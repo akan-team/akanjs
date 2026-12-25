@@ -151,11 +151,27 @@ describe("app permissions (plugins.md C8)", () => {
     ]);
     expect(
       appPlugins(
-        { deepLinkSchemes: false, desktopServer: true, updates: true, widgets: true, liveActivities: true },
+        {
+          deepLinkSchemes: false,
+          desktopServer: true,
+          updates: true,
+          widgets: true,
+          liveActivities: true,
+          incoming: true,
+        },
         ["push"],
         ["./native/kiosk"],
       ),
-    ).toEqual([...BASE_PLUGINS, "push", "single-instance", "updates", "widget", "live-activity", "./native/kiosk"]);
+    ).toEqual([
+      ...BASE_PLUGINS,
+      "push",
+      "single-instance",
+      "updates",
+      "widget",
+      "live-activity",
+      "incoming",
+      "./native/kiosk",
+    ]);
     expect(singleInstanceNeeds({ deepLinkSchemes: true, desktopServer: true })).toEqual(["deepLinks", "desktopServer"]);
     expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false })).toEqual([]);
   });

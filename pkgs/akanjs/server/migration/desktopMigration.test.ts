@@ -187,6 +187,31 @@ describe("the server a desktop app carries migrates its own database", () => {
     expect(titles()).toEqual(["one", "two"]);
   }, 60_000);
 
+  test.each([
+    ["finished in its first start", [FIRST]],
+    ["came halfway in each start", [FIRST, "202601030000_fails"]],
+  ])(
+    "a trial of several starts goes back to the rows from before the first: a migration that %s",
+    async (_, release) => {
+      await usedApp([]);
+      const first = await launch(release);
+      await first.stop();
+      const { session } = first.status;
+      write("three");
+      for (const _start of [2, 3]) {
+        const later = await launch(release, { setup: async (status) => status.resume(session) });
+        expect(later.ready).toBe(first.ready);
+        await later.stop();
+        expect(titles()).toEqual(["onea", "three", "twoa"]);
+        expect(titles(copy)).toEqual(["one", "two"]);
+      }
+      await launch([], { setup: async (status) => void (await status.takeBack(session)) });
+      expect(titles()).toEqual(["one", "two"]);
+      expect(titles(`${database}.rolled-back`)).toEqual(["onea", "three", "twoa"]);
+    },
+    90_000,
+  );
+
   test("a migration that fails, or whose verify finds problems, writes nothing and starts no server", async () => {
     await usedApp([]);
     for (const broken of ["202601030000_fails", "202601030000_unverified"]) {

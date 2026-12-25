@@ -1,0 +1,74 @@
+# `akanjs/client/native/incoming`
+
+Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
+
+```ts
+export declare const INCOMING_STORAGE_KEY = "akan:incoming";
+
+export interface IncomingApi {
+    list(): Promise<IncomingList>;
+    done(args: {
+        id: string;
+    }): Promise<void>;
+    setAccount(args: {
+        account: null | string;
+    }): Promise<void>;
+    takeArrived(): Promise<{
+        count: number;
+    }>;
+}
+
+export interface IncomingEvents {
+    changed: Record<string, never>;
+}
+
+export interface IncomingFile extends FileRef {
+    name: string;
+}
+
+export interface IncomingItem {
+    id: string;
+    kind: IncomingKind;
+    at: number;
+    title?: string;
+    text?: string;
+    url?: string;
+    files: IncomingFile[];
+    skipped: SkippedPart[];
+}
+
+export type IncomingKind = "open" | "share";
+
+export interface IncomingList {
+    items: IncomingItem[];
+    receiving: number;
+}
+
+export interface SharedText {
+    text?: string;
+    url?: string;
+}
+
+export type SkipReason = "count" | "size" | "type" | "unreadable";
+
+export interface SkippedPart {
+    name: string;
+    reason: SkipReason;
+}
+
+export declare const incoming: import("akanjs/client/native.ts").Plugin<IncomingApi, IncomingEvents>;
+
+export declare const splitSharedText: (shared: string) => SharedText;
+```
+
+## Referenced, not exported
+
+The declarations above name these, and no entry point exports them.
+
+```ts
+interface FileRef {
+    url: string;
+    mime: string;
+    size: number;
+}
+```

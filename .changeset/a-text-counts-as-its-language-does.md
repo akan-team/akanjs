@@ -11,9 +11,14 @@ wherever a text does: `l()`, `l.rich()`, a toast, a server's `translate`, and th
 fell back to another language counts as that language does. `{name}` is what it was, and what cannot be read is shown as
 written.
 
+Such a text quotes as ICU MessageFormat does: `'#'` and `'{'` are the characters themselves, for a colour or a link in a
+form, and `''` is an apostrophe right before a brace. `don't` needs nothing. A text of `{name}` alone keeps every
+apostrophe as typed, so `Can't find '{name}'` reads as before.
+
 The English texts of the framework, `libs/util` and `libs/shared` that name a number use it, so one of something no
 longer reads "Select at least 1 item(s)" or "try again in 1 seconds". The same texts write 1200 as `1,200`.
 
-`akan sync` warns of a placeholder that one language of a text has and another lacks, and of one it cannot read.
+`akan sync` warns of a placeholder that one language of a text has and another lacks, of one it cannot read, such as
+`{n, plurals, …}`, and of a form a language counts with and its text leaves out, such as `few` in Polish.
 
 API-compatible: `interpolateTranslation` takes the language as a third, optional argument.

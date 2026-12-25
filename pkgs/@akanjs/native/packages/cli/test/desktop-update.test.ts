@@ -100,7 +100,8 @@ describe("publishing a desktop release", () => {
     expect(names.filter((name) => name.split("/").some((part) => part.startsWith("._")))).toEqual([]);
   });
 
-  test("a macOS release names the first macOS it opens on, and no other release does", async () => {
+  //? Only the tar of macOS can leave a Mac's own metadata out of the archive.
+  test.if(process.platform === "darwin")("a macOS release names the first macOS it opens on", async () => {
     const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
     roots.push(root);
     const resources = join(root, "Sample.app", "Contents", "Resources");
@@ -115,7 +116,12 @@ describe("publishing a desktop release", () => {
       1000,
     );
     expect(manifest.minimumOs).toBe(MACOS_MIN);
-    expect((await publish(root, join(root, "linux"), {}, 1000)).manifest.minimumOs).toBeUndefined();
+  });
+
+  test("a release for another system names no first version of it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
+    roots.push(root);
+    expect((await publish(root, join(root, "out"), {}, 1000)).manifest.minimumOs).toBeUndefined();
   });
 
   test("names the app folder of a Windows release in plain letters, which an older app's tar.exe reads", async () => {

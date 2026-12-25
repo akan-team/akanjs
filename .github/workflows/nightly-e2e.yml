@@ -36,7 +36,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e deb-package gates host-bound packages-macos docker-image native-vectors advisories native-compile macos-15-app android-37-app native-selftest
+          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e deb-package gates host-bound packages-macos docker-image native-vectors advisories native-compile macos-15-app android-37-app native-selftest speed speed-since-release
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -491,7 +491,96 @@ jobs:
       - run: bun scripts/hosted/selftest.ts
         timeout-minutes: 40
 
+  # What a request costs, on numbers that pass or fail nothing: so it runs when it is named, and not on schedule.
+  speed:
+    name: What a request costs, directly and behind the gateway
+    if: ${{ contains(format(' {0} ', inputs.suites), ' speed ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    env:
+      AKAN_PUBLIC_REPO_NAME: akanjs
+      AKAN_PUBLIC_SERVE_DOMAIN: example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      - run: bun run runAkan build minimal --fast --env debug
+        timeout-minutes: 10
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ inputs.against }}
+        with:
+          ref: ${{ inputs.against }}
+          path: local/against
+      - if: ${{ inputs.against }}
+        run: |
+          bun install --frozen-lockfile
+          bun run buildAkan
+          bun run runAkan build minimal --fast --env debug
+        working-directory: local/against
+        timeout-minutes: 15
+      - run: bun infra/test/runSpeed.ts $BUILDS --write=local/speed/rounds.json
+        timeout-minutes: 50
+        env:
+          BUILDS: ${{ inputs.against && 'before=local/against/dist/apps/minimal after=dist/apps/minimal' || 'dist/apps/minimal' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: speed
+          path: local/speed/
+          if-no-files-found: warn
 
+  # Both builds are of the release's own minimal, served in turns on one runner: a hosted runner's speed varies from
+  # night to night by more than a regression does, and a page that gained a paragraph is no slower server.
+  speed-since-release:
+    name: A request costs what it cost at the last release
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' speed-since-release ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AKAN_PUBLIC_REPO_NAME: akanjs
+      AKAN_PUBLIC_SERVE_DOMAIN: example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Find the last release
+        id: release
+        env:
+          AGAINST: ${{ inputs.against }}
+        run: |
+          tag=$(git ls-remote --tags --refs origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -V | tail -1)
+          echo "ref=${AGAINST:-$tag}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.release.outputs.ref }}
+          path: local/release
+      - name: Build the release's minimal with the release
+        run: |
+          bun install --frozen-lockfile
+          bun run buildAkan
+          bun run runAkan build minimal --fast --env debug
+        working-directory: local/release
+        timeout-minutes: 15
+      # An app of the last release that this commit no longer builds fails here.
+      - name: Build it with this commit
+        run: |
+          rm -r apps/minimal
+          cp -R local/release/apps/minimal apps/minimal
+          bun run buildAkan
+          bun run runAkan build minimal --fast --env debug
+        timeout-minutes: 15
+      - run: >-
+          bun infra/test/runSpeed.ts "$RELEASE=local/release/dist/apps/minimal" "this commit=dist/apps/minimal"
+          --servers=direct --cases=json,find,list,page --rounds=32 --seconds=3 --limit=1.15
+          --write=local/speed/ratios.json
+        timeout-minutes: 25
+        env:
+          RELEASE: ${{ steps.release.outputs.ref }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: speed-since-release
+          path: local/speed/
+          if-no-files-found: warn
 
   report:
     name: Open or close the failure issue
@@ -512,6 +601,8 @@ jobs:
       - macos-15-app
       - android-37-app
       - native-selftest
+      - speed
+      - speed-since-release
     # A run started by hand, on main or on a branch, tells whoever started it: only the schedule speaks for main.
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

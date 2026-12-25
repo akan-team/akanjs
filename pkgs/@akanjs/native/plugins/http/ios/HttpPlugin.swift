@@ -87,25 +87,14 @@ struct HttpPlan: Sendable {
         }
         self.url = url
         let method = args.method?.rawValue ?? "GET"
-        var headers: [(name: String, value: String)] = []
-        var seen = Set<String>()
-        for (name, value) in (args.headers ?? [:]).sorted(by: { $0.key < $1.key }) {
-            guard !name.isEmpty, name.utf8.allSatisfy(Self.isToken) else { throw HttpFailure(.invalidArgs, "header name \"\(name)\" is not valid") }
-            let lower = name.lowercased()
-            guard !Self.reserved.contains(lower) else { throw HttpFailure(.invalidArgs, "header \(name) is set by the HTTP stack") }
-            guard seen.insert(lower).inserted else { throw HttpFailure(.invalidArgs, "header \(name) is given twice") }
-            guard !value.utf8.contains(where: { $0 == 0x0D || $0 == 0x0A || $0 == 0 }) else {
-                throw HttpFailure(.invalidArgs, "headers.\(name) must not contain CR, LF or NUL")
-            }
-            headers.append((name, value.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))))
-        }
+        var headers = try Self.headers(args.headers)
         var body: Data?
         if let text = args.body {
             guard method != "GET", method != "HEAD" else { throw HttpFailure(.invalidArgs, "a \(method) request cannot have a body") }
             let base64 = args.bodyEncoding == .base64
             guard let data = base64 ? AkanNativeBase64.decode(text) : Data(text.utf8) else { throw HttpFailure(.invalidArgs, "body is not valid base64") }
             body = data
-            if !seen.contains("content-type") {
+            if !headers.contains(where: { $0.name.lowercased() == "content-type" }) {
                 headers.append(("Content-Type", base64 ? "application/octet-stream" : "text/plain;charset=UTF-8"))
             }
         }
@@ -116,6 +105,20 @@ struct HttpPlan: Sendable {
             throw HttpFailure(.invalidArgs, "timeout must be a number of milliseconds between 1 and 2147483647")
         }
         self.timeout = timeout
+    }
+
+    static func headers(_ given: [String: String]?) throws -> [(name: String, value: String)] {
+        var seen = Set<String>()
+        return try (given ?? [:]).sorted(by: { $0.key < $1.key }).map { name, value in
+            guard !name.isEmpty, name.utf8.allSatisfy(Self.isToken) else { throw HttpFailure(.invalidArgs, "header name \"\(name)\" is not valid") }
+            let lower = name.lowercased()
+            guard !Self.reserved.contains(lower) else { throw HttpFailure(.invalidArgs, "header \(name) is set by the HTTP stack") }
+            guard seen.insert(lower).inserted else { throw HttpFailure(.invalidArgs, "header \(name) is given twice") }
+            guard !value.utf8.contains(where: { $0 == 0x0D || $0 == 0x0A || $0 == 0 }) else {
+                throw HttpFailure(.invalidArgs, "headers.\(name) must not contain CR, LF or NUL")
+            }
+            return (name, value.trimmingCharacters(in: CharacterSet(charactersIn: " \t")))
+        }
     }
 
     /// An RFC 9110 token character.

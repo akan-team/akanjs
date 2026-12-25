@@ -45,6 +45,12 @@ export class UserFilter extends from(cnst.User, (filter) => ({
           ...(statuses?.length ? { status: q.oneOf(statuses) } : {}),
         };
       }),
+    byMailbox: filter()
+      .arg("accountId", String)
+      .opt("statuses", [cnst.UserStatus])
+      .query((accountId, statuses, q) =>
+        q.all(AccountIdHolders.ofMailbox(accountId), statuses?.length ? { status: q.oneOf(statuses) } : null),
+      ),
     byPhone: filter()
       .arg("phone", String)
       .opt("statuses", [cnst.UserStatus])
@@ -303,18 +309,22 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     if (user.accountId === accountId) return user.verifies;
     return user.verifies.filter((verify) => verify === "phone" || verify === "wallet");
   }
-  // An email proof vouches for the address it was earned under, so the new address starts without one.
+  // An email proof vouches for the address it was earned under, so another address starts without one.
   async setAccountIdInActiveUser(userId: string, typedId: string) {
     const accountId = spellAccountId(typedId);
     return await this.holdSignKeys([accountId], async () => await this.moveAccountId(userId, accountId));
   }
   private async moveAccountId(userId: string, accountId: string) {
     if (await this.accountIdHolders.isTakenFor(userId, accountId)) throw new Err("user.error.accountIdAlreadyExists");
-    const { verifies } = (await this.User.pickById(userId, { verifies: true })) as Pick<User, "verifies">;
+    const { accountId: storedId, verifies } = (await this.User.pickById(userId, {
+      accountId: true,
+      verifies: true,
+    })) as Pick<User, "verifies"> & { accountId?: string | null };
+    const isSameMailbox = !!storedId && spellAccountId(storedId) === accountId;
     return await this.claimAccountId(
       userId,
       accountId,
-      verifies.filter((verify) => !cnst.Verify.isEmailProof(verify)),
+      isSameMailbox ? verifies : verifies.filter((verify) => !cnst.Verify.isEmailProof(verify)),
     );
   }
   // The id leaves every draft that typed it, taking a verify earned under it along when one is named.

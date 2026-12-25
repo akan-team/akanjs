@@ -33,6 +33,11 @@ final class AkanNativeAppDelegate: UIResponder, UIApplicationDelegate {
         completionHandler(handled ? .newData : .noData)
     }
 
+    /// The system finished transfers of a background URLSession while the app was not running or suspended.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        AkanNativeAppServices.shared.sessionHandlers[identifier] = completionHandler
+    }
+
     /// The scene delegate is given in code, not by class name in Info.plist (swiftc does not
     /// substitute $(PRODUCT_MODULE_NAME)). name: nil, or UIKit logs a missing plist configuration.
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
@@ -69,6 +74,8 @@ final class AkanNativeAppServices {
     private(set) var bundleSelections = 0
     /// Windows (view controllers) made in this process.
     var windows = 0
+    /// By URLSession identifier: the plugin that owns the session calls it once it has heard every event.
+    var sessionHandlers: [String: () -> Void] = [:]
     private var started = false
     private var bundleChosen = false
 
@@ -77,6 +84,7 @@ final class AkanNativeAppServices {
         started = true
         // Before didFinishLaunching returns, as the SDK asks, so a tap that launched the app arrives (C5).
         UNUserNotificationCenter.current().delegate = AkanNativeNotifications.shared
+        for plugin in AkanNativeGeneratedPlugins.all { plugin.type.launched() }
     }
 }
 

@@ -26,7 +26,7 @@ const isLive = (element: Element | null | undefined): element is HTMLElement =>
 
 const firstLive = (selector: string) => [...document.querySelectorAll(selector)].find(isLive);
 
-//? A CSR link draws no `href`, and names its path as `data-href` instead.
+//? A CSR link in a shell draws no `href`, and names its path as `data-href` instead.
 const hrefOf = (element: Element | null) =>
   element?.getAttribute("href") ?? element?.getAttribute("data-href") ?? undefined;
 
@@ -99,7 +99,9 @@ export class PageArrival {
     if (!left && !place) return;
     const at = document.activeElement;
     //? React draws a link of the next page into the element of the one pressed, where both pages have one in that place.
-    const isStillThere = isLive(left) && ((!!href && hrefOf(left) === href) || left.textContent === text);
+    //? A field's text is what is typed into it, by which it is no other element.
+    const isStillThere =
+      isLive(left) && (left.matches(FIELDS) || (!!href && hrefOf(left) === href) || left.textContent === text);
     if (isStillThere || (at !== left && isLive(at)) || firstLive('[aria-modal="true"]')) return;
     PageArrival.#last = null;
     const kept = place?.element.deref();

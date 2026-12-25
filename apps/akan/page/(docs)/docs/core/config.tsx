@@ -253,6 +253,12 @@ const nativeFields = [
     ko: "app link·universal link 호스트이며, 호스트만 남도록 정규화됩니다.",
   },
   {
+    key: "incoming",
+    type: "{ page, share: { text?, links?, files?, maxFiles? } }",
+    en: "What other apps may share with this one, and the route that shows it. Android.",
+    ko: "다른 앱이 이 앱에 공유할 수 있는 것과 그것을 보여 줄 경로입니다. Android에서 동작합니다.",
+  },
+  {
     key: "updates",
     type: "{ url, publicKeys, revokedKeys?, channel?, readyTimeout?, report?, automatic? }",
     en: "Where installed apps find new releases. Each updates itself: a phone from its next start, a desktop app as it quits.",

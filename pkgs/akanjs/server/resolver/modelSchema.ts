@@ -77,12 +77,14 @@ export const modelSchemaOf = (constant: ConstantModel, database: DatabaseModel):
   const holdsList = (fields: DocumentIndexDescriptor["fields"]) =>
     Object.keys(fields).some((key) => constant.full[FIELD_META][key]?.getProps().isArray);
   const uniform = sorts.filter((sort) => !IndexOrder.isMixed(sort));
+  const mixed = sorts.filter((sort) => IndexOrder.isMixed(sort) && !holdsList(Object.fromEntries(sort)));
+  // The longest first: an index written for that one gives a shorter sort it begins with, and not the other way round.
+  for (const sortFields of [...mixed].sort((one, other) => other.length - one.length))
+    for (const index of declared) if (!holdsList(index.fields)) directForSort(index, sortFields, uniform);
   for (const sortFields of sorts) {
     const indexed = indexedSortOf(sortFields);
-    const isDirected = IndexOrder.isMixed(sortFields) && !holdsList(Object.fromEntries(sortFields));
-    if (isDirected) {
-      for (const index of declared) if (!holdsList(index.fields)) directForSort(index, sortFields, uniform);
-    } else if (indexed.length > sortFields.length && !IndexOrder.isMixed(sortFields))
+    const isDirected = mixed.includes(sortFields);
+    if (indexed.length > sortFields.length && !IndexOrder.isMixed(sortFields))
       for (const index of declared) completeForSort(index, sortFields);
     const terms = isDirected ? fromAscending(indexed) : indexed;
     const fields = Object.fromEntries([["removedAt", 1] as const, ...terms]);

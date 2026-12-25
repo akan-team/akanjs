@@ -1,4 +1,5 @@
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "none", cache: true, bottomInset: 64 })
@@ -6,6 +7,9 @@ export default page()
   .render(() => (
     <main>
       <h1>Notes</h1>
-      <input aria-label="note" className="border border-border bg-background" />
+      <Link data-e2e="fragment" href="#note">
+        To the note
+      </Link>
+      <input id="note" aria-label="note" className="border border-border bg-background" />
     </main>
   ));

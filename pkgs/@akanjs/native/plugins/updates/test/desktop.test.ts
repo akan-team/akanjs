@@ -524,18 +524,22 @@ describe("desktop updates: a release whose server migrated the database", () => 
     expect(markerOf(app)).toBe("previous");
   });
 
-  test("a trial that was cut off is taken back by the run after it, for the run that migrated", async () => {
+  test("a trial that was cut off goes on for its first start, which its last one is taken back to", async () => {
     let installed = "";
-    const server = migratingServer(() => installed);
-    const { app } = await harness({
-      server: server.status,
-      state: (app) => {
-        installed = app;
-        return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1, pid: 1, session: "the run before" } };
-      },
-    });
-    await until(() => markerOf(app) === "previous");
-    expect(server.taken).toEqual([{ session: "the run before", app: "installed" }]);
+    const cutOff = (attempts: number) => (app: string) => {
+      installed = app;
+      return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts, pid: 1, session: "the first start" } };
+    };
+    const second = migratingServer(() => installed);
+    const { state } = await harness({ server: second.status, state: cutOff(1), readyTimeout: 5000 });
+    expect(state()).toMatchObject({ trial: { attempts: 2, session: "the first start" }, failed: [] });
+    expect(second.status.session).toBe("the first start");
+    expect(second.taken).toEqual([]);
+
+    const fourth = migratingServer(() => installed);
+    const { app } = await harness({ server: fourth.status, state: cutOff(3), readyTimeout: 5000 });
+    expect(fourth.taken).toEqual([{ session: "the first start", app: "installed" }]);
+    expect(markerOf(app)).toBe("previous");
   });
 
   test("a rollback cut short, or refused by a database still open, is made again at the next start", async () => {
@@ -543,18 +547,19 @@ describe("desktop updates: a release whose server migrated the database", () => 
     const server = migratingServer(() => installed, { refuses: 1 });
     const { state, app, root } = await harness({
       server: server.status,
+      readyTimeout: 5000,
       state: (app) => {
         installed = app;
-        return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1, pid: 1, session: "the run before" } };
+        return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 3, pid: 1, session: "the first start" } };
       },
     });
     await until(() => state().trial === undefined);
     expect(markerOf(app)).toBe("installed");
-    expect(state()).toMatchObject({ rollback: { attempts: 1, session: "the run before" } });
+    expect(state()).toMatchObject({ rollback: { attempts: 1, session: "the first start" } });
 
     const next = migratingServer(() => installed);
     await harness({ server: next.status, root });
-    expect(next.taken).toEqual([{ session: "the run before", app: "installed" }]);
+    expect(next.taken).toEqual([{ session: "the first start", app: "installed" }]);
     expect(markerOf(app)).toBe("previous");
   });
 

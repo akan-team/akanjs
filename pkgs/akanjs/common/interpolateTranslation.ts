@@ -29,10 +29,11 @@ const rulesOf = (lang: string): CountRules => {
 const amountOf = (value: unknown) =>
   typeof value === "number" || (typeof value === "string" && value.trim()) ? Number(value) : Number.NaN;
 
-const written = (parts: TextPart[], data: Record<string, unknown>, lang: string, count?: string): string => {
+const written = (parts: TextPart[], data: Record<string, unknown>, lang: string, count = ""): string => {
   let text = "";
   for (const part of parts) {
-    if (typeof part === "string") text += count === undefined ? part : part.split("#").join(count);
+    if (typeof part === "string") text += part;
+    else if (part.kind === "count") text += count;
     else {
       const value = data[part.name];
       if (value === undefined) text += part.written;

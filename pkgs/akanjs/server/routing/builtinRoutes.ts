@@ -155,7 +155,7 @@ export class BuiltinRoutes {
     const { defaultLocale } = parseAkanI18nEnv();
     for (const { locale, texts, api } of DictionaryRegistry.getLocaleCoverage()) {
       if (texts.written === texts.total) continue;
-      const shown = locale === defaultLocale ? "a language that has them" : `"${defaultLocale}"`;
+      const shown = locale === defaultLocale ? "another language or as their keys" : `"${defaultLocale}"`;
       this.#logger.warn(
         `Locale "${locale}" has ${texts.written} of ${texts.total} texts and ${api.written} of ${api.total} API descriptions; the others are shown in ${shown}. \`akan export-locale ${this.#owner.name} --lang ${locale}\` writes them out to be translated.`,
       );
