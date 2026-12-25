@@ -2,7 +2,7 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { AkanError, type PromiseOrObject } from "akanjs/base";
 import { type Logger, trimSlashes } from "akanjs/common";
-import { ForwardedPrefix } from "../forwardedPrefix";
+import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import type { HttpRoutes } from "../routeTypes";
 import { WsUpgrade } from "../routing/wsUpgrade";
