@@ -1,4 +1,4 @@
-import { Logger } from "akanjs/common";
+import { isRecord, Logger } from "akanjs/common";
 import { msg } from "./useClient";
 
 interface ToastProps {
@@ -21,7 +21,7 @@ export const Toast = ({ root, duration = 3 }: ToastProps = {}) => {
         msg.success(`${root ? `${root}.` : ""}${key}-success` as any, { key, duration });
         return result;
       } catch (err) {
-        const errKey = typeof err === "string" ? err : (err as Error).message;
+        const errKey = isRecord(err) && typeof err.message === "string" ? err.message : String(err);
         msg.error(errKey as any, { key, duration });
         Logger.error(`${key} action error return: ${err}`);
       }
