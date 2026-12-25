@@ -1,10 +1,10 @@
-import { sessionPerson } from "../client/sessionIdentity";
+import { NativeAccount } from "./nativeAccount";
 
 //? Imported dynamically: a static import puts @akanjs/native/core on every web page that renders `useIncoming`.
 const load = async () => (await import("akanjs/client/native/incoming")).incoming;
 type Incoming = Awaited<ReturnType<typeof load>>;
 
-/** The inbox of what other apps sent, told who is signed in for as long as somebody watches it. */
+/** The inbox of what other apps sent to who is signed in. */
 export class IncomingInbox {
   /** `onReady` once the account is known, null where no app can send anything; `onChange` for each change after it. */
   static watch({
@@ -22,9 +22,7 @@ export class IncomingInbox {
         onReady(null);
         return;
       }
-      const claim = () => incoming.setAccount({ account: IncomingInbox.#account() });
-      window.addEventListener("akan:auth", () => void claim().catch(() => undefined), { signal: watching.signal });
-      await claim();
+      await NativeAccount.told(watching.signal);
       if (watching.signal.aborted) return;
       incoming.listen("changed", () => onChange(incoming), { signal: watching.signal });
       onReady(incoming);
@@ -37,10 +35,5 @@ export class IncomingInbox {
 
   static async done(id: string) {
     await (await load()).done({ id });
-  }
-
-  static #account() {
-    const person = sessionPerson();
-    return person === "anon" ? null : person;
   }
 }

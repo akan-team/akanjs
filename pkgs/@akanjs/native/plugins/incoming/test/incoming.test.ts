@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { openedType } from "../../../packages/core/src/fileTypes.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
+import { account } from "../../account/src/index.ts";
 import { incoming, INCOMING_STORAGE_KEY, splitSharedText } from "../src/index.ts";
 import { takesType } from "../src/sharedText.ts";
 import vectors from "./vectors/shared-text.json";
@@ -33,7 +34,7 @@ const ids = async () => (await incoming.list()).items.map(({ id }) => id);
 beforeEach(() => stored.clear());
 
 afterEach(async () => {
-  await incoming.setAccount({ account: null }).catch(() => undefined);
+  await account.set({ account: null }).catch(() => undefined);
   host?.uninstall();
   host = null;
   Object.assign(globalThis, original);
@@ -111,14 +112,14 @@ describe("the inbox of a browser", () => {
   test("an item is of who was signed in when it was claimed, and one nobody claimed of who signs in next", async () => {
     store([{ id: "one", at: Date.now(), text: "x" }]);
     expect(await ids()).toEqual(["one"]);
-    await incoming.setAccount({ account: "ann" });
+    await account.set({ account: "ann" });
     expect(await ids()).toEqual(["one"]);
-    await incoming.setAccount({ account: "bob" });
+    await account.set({ account: "bob" });
     expect(await ids()).toEqual([]);
     store([...kept(), { id: "two", at: Date.now(), text: "y" }]);
-    await incoming.setAccount({ account: null });
+    await account.set({ account: null });
     expect(await ids()).toEqual(["two"]);
-    await incoming.setAccount({ account: "ann" });
+    await account.set({ account: "ann" });
     expect(await ids()).toEqual(["one", "two"]);
   });
 

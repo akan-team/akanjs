@@ -169,6 +169,7 @@ describe("app permissions (plugins.md C8)", () => {
       "updates",
       "widget",
       "live-activity",
+      "account",
       "incoming",
       "./native/kiosk",
     ]);

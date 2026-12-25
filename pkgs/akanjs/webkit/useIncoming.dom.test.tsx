@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import type { IncomingItem } from "akanjs/client/native/incoming";
 import { configureTestEnv } from "akanjs/test";
@@ -7,9 +7,18 @@ import { until } from "akanjs/test/until";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server.browser";
+import { announceAuth } from "../client/cookie";
+import * as sessionIdentity from "../client/sessionIdentity";
 import { type UseIncoming, useIncoming } from "./useIncoming";
 
 configureTestEnv();
+
+const session = { owner: "anon" };
+mock.module("../client/sessionIdentity", () => ({ ...sessionIdentity, sessionOwner: () => session.owner }));
+const signIn = (owner: string) => {
+  session.owner = owner;
+  announceAuth();
+};
 
 let host: MockHost | null = null;
 let root: Root | null = null;
@@ -40,6 +49,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   document.body.replaceChildren();
   localStorage.clear();
+  session.owner = "anon";
   host?.uninstall();
   host = null;
 });
@@ -53,7 +63,6 @@ describe("useIncoming", () => {
         incoming: {
           methods: {
             list: () => ({ ...inbox }),
-            setAccount: () => undefined,
             done: ({ id }: { id: string }) => {
               inbox.items = inbox.items.filter((kept) => kept.id !== id);
               host?.emit("incoming", "changed", {});
@@ -78,6 +87,27 @@ describe("useIncoming", () => {
     localStorage.setItem("akan:incoming", JSON.stringify([{ id: "one", at: Date.now(), text: "x" }]));
     await draw();
     await reads("ready one 0");
+  });
+
+  test("a browser's inbox is told who is signed in while a page shows it", async () => {
+    host = installMockHost({ platform: "web" });
+    const keep = (id: string) =>
+      localStorage.setItem("akan:incoming", JSON.stringify([{ id, at: Date.now(), text: "x" }]));
+    keep("one");
+    await draw();
+    await reads("ready one 0");
+    signIn("ann");
+    const claimed = () => !!localStorage.getItem("akan:incoming")?.includes('"account":"ann"');
+    await act(async () => void (await until(claimed)));
+    signIn("ben");
+    await reads("ready  0");
+    signIn("ann");
+    await reads("ready one 0");
+    await act(async () => root?.unmount());
+    keep("two");
+    signIn("ben");
+    await Bun.sleep(5);
+    expect(localStorage.getItem("akan:incoming")).not.toContain("account");
   });
 
   test("where no app can send anything it is ready and empty, and on the server it is not ready yet", async () => {

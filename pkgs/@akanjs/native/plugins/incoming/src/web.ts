@@ -1,4 +1,5 @@
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
+import { hearsAccount } from "../../account/src/web.ts";
 import type { IncomingApi, IncomingEvents, IncomingItem } from "./index.ts";
 import { OpenedFiles } from "./openedFiles.ts";
 import { splitSharedText } from "./sharedText.ts";
@@ -66,6 +67,19 @@ const itemOf = (share: StoredShare): IncomingItem => {
   };
 };
 
+hearsAccount("incoming", async (next) => {
+  const before = account;
+  account = next; // before any wait: a later call must win
+  const shares = read();
+  const unclaimed = next === null ? [] : shares.filter((share) => share.account === undefined);
+  if (unclaimed.length && next !== null) {
+    for (const share of unclaimed) share.account = next;
+    write(shares);
+  }
+  const claimed = next !== null && (await opened.claim(next));
+  if (next !== before || unclaimed.length || claimed) changed();
+});
+
 export const web = defineWebPlugin<IncomingApi, IncomingEvents>({
   methods: {
     async list() {
@@ -81,19 +95,6 @@ export const web = defineWebPlugin<IncomingApi, IncomingEvents>({
       const left = shares.filter(({ id }) => id !== args.id);
       if (left.length !== shares.length) write(left);
       else if (!(await opened.done(args.id))) return;
-      changed();
-    },
-    async setAccount(args) {
-      const [before, next] = [account, args?.account ?? null];
-      account = next; // before any wait: a later call must win
-      const shares = read();
-      const unclaimed = next === null ? [] : shares.filter((share) => share.account === undefined);
-      if (unclaimed.length && next !== null) {
-        for (const share of unclaimed) share.account = next;
-        write(shares);
-      }
-      const claimed = next !== null && (await opened.claim(next));
-      if (next === before && !unclaimed.length && !claimed) return;
       changed();
     },
     //* A browser opens the address the manifest names, so there is no page to open for an item.

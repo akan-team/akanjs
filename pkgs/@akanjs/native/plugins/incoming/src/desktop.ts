@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { openedType } from "../../../packages/core/src/fileTypes.ts";
 import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
 import { claimLinks, defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { hearsAccount } from "../../account/src/desktopAccount.ts";
 import { DesktopInbox, type OpenedFile, type OpenedItem } from "./desktopInbox.ts";
 import type { IncomingApi, IncomingEvents, IncomingFile, IncomingItem, SkippedPart } from "./index.ts";
 
@@ -120,6 +121,9 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
   return defineDesktopPlugin<IncomingApi, IncomingEvents>({
     id: "incoming",
     setup(ctx) {
+      hearsAccount("incoming", (account) => {
+        if (open(ctx).setAccount(account)) ctx.emit("changed", {});
+      });
       if (!ctx.fileTypes.length) return;
       claimLinks(isFileUrl);
       ctx.onNativeEvent("opened", (event) => {
@@ -143,9 +147,6 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
         if (typeof args?.id !== "string" || !args.id)
           throw new AkanNativeError("INVALID_ARGS", "id must be the id of an item");
         if (open(ctx).done(args.id)) ctx.emit("changed", {});
-      },
-      setAccount(args, ctx) {
-        if (open(ctx).setAccount(args?.account || null)) ctx.emit("changed", {});
       },
       takeArrived: (_args, ctx) => ({ count: open(ctx).takeArrived() }),
     },
