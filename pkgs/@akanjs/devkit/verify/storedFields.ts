@@ -7,8 +7,8 @@ import {
   type FieldFact,
   type FileFacts,
 } from "@akanjs/language";
-import { capitalize } from "akanjs/common/capitalize";
-import { modulePathOf, moduleRoleOf, ownerOf } from "akanjs/common/moduleConvention";
+import { capitalize } from "akanjs/common";
+import { modulePathOf, moduleRoleOf, ownerOf } from "akanjs/common/moduleConvention.ts";
 import { parseSource, ts } from "../util/typescript";
 
 export interface StoredFieldChange {
