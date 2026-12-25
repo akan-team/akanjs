@@ -437,6 +437,13 @@ akan logout --host https://cloud.example.com`,
             }),
           },
           {
+            name: "akan update-library",
+            desc: l.trans({
+              en: "Named in the last line when `libs/util` or `libs/shared` is still of an older release.",
+              ko: "`libs/util`이나 `libs/shared`가 아직 이전 릴리스면 마지막 줄에서 알려 줍니다.",
+            }),
+          },
+          {
             name: "akan agent install",
             desc: l.trans({
               en: "Run it next: it brings the agent guide to the new release.",

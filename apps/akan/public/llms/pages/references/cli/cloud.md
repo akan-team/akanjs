@@ -172,6 +172,8 @@ Move the global `akan` CLI and this workspace's Akan.js packages to the newest v
 
 - global install: Follows the workspace, with `bun add -g`. If either fails, the message says what moved and how to finish.
 
+- akan update-library: Named in the last line when `libs/util` or `libs/shared` is still of an older release.
+
 - akan agent install: Run it next: it brings the agent guide to the new release.
 
 - version mismatch: When the global CLI's major.minor differs from the workspace's `akanjs`, every command that writes to the workspace (sync, the generators, `workflow apply`, `verify`, `lint`, `start`, `build`) is refused until `akan update` moves both; commands that only read warn. `akan update` itself is never refused, and `AKAN_ALLOW_VERSION_MISMATCH=1` runs a refused command anyway.

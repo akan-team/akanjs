@@ -191,6 +191,8 @@ Internal and development-only commands are left out on purpose.
 
   - install-library <libName>: Installs a pre-built library such as `shared` or `util`.
 
+  - update-library <lib>: Merges a newer release into an installed library and keeps your edits.
+
   - library-status: Reports whether each library still matches the source it was installed from.
 
 - Module — Generate database modules, service modules, and a module's optional UI files.

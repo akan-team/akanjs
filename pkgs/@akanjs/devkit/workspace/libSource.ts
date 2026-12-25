@@ -1,16 +1,22 @@
 import type { LibExecutor } from "../executors";
+import { FileSys } from "../util/fileSys";
 import { listIgnoredFiles } from "../util/ignoredFiles";
+import { compareSemver } from "../util/semver";
 import type { PackageJson } from "./types";
 
 export interface LibSourceStamp {
   /** Where the copy came from: a git remote URL, or `akanjs` for the published package. */
   origin: string;
-  /** The origin's commit sha, or the package version when the origin is a registry. */
+  /** The origin's commit id, or the package version when the origin is a registry. */
   sha: string;
+  /** The akanjs release that commit is; absent for a default branch, and in a stamp written before 4.0.1. */
+  version?: string;
   /** Content hash of the library as installed, so a later edit is detectable without the origin. */
   hash: string;
   syncedAt: string;
 }
+
+export type LibSourceOrigin = Pick<LibSourceStamp, "origin" | "sha" | "version">;
 
 export type LibDrift = "clean" | "drifted" | "unstamped";
 
@@ -19,6 +25,8 @@ export interface LibStatus {
   drift: LibDrift;
   stamp: LibSourceStamp | null;
   hash: string;
+  /** The installed akanjs, when the library is of an older release. */
+  behind?: string;
 }
 
 // In package.json, not a file of its own: every akan manifest write spreads the existing object, so the key survives.
@@ -36,25 +44,34 @@ export class LibSource {
     return `libs/${this.#lib.name}/`;
   }
 
-  #isHashed(file: string) {
-    const relative = file.slice(this.#prefix.length);
-    return !LibSource.unhashedDirs.includes(relative.split("/")[0] ?? "");
-  }
-
   static unstamped(manifestContent: string) {
     const manifest = JSON.parse(manifestContent) as PackageJson;
     delete manifest[LibSource.manifestKey];
     return JSON.stringify(manifest);
   }
 
+  static isKept(relative: string) {
+    return LibSource.unhashedDirs.includes(relative.split("/")[0] ?? "");
+  }
+
+  //? Git writes a text file with CRLF on Windows, and a copy nobody edited has to hash the same there.
+  static asCommitted(content: string) {
+    return content.includes("\r\n") && !content.includes("\0") ? content.replaceAll("\r\n", "\n") : content;
+  }
+
   //* `package.json` cannot hash the stamp it carries, so the key comes off before hashing.
-  static async hashFiles(files: string[], manifestFile: string, read: (file: string) => Promise<string>) {
+  static async hashFiles(
+    files: string[],
+    manifestFile: string,
+    read: (file: string) => Promise<string>,
+    textOf = LibSource.asCommitted,
+  ) {
     const hasher = new Bun.CryptoHasher("sha256");
     for (const file of files) {
       const content = await read(file);
       hasher.update(file);
       hasher.update("\0");
-      hasher.update(file === manifestFile ? LibSource.unstamped(content) : content);
+      hasher.update(file === manifestFile ? LibSource.unstamped(content) : textOf(content));
       hasher.update("\0");
     }
     return hasher.digest("hex").slice(0, 32);
@@ -62,15 +79,26 @@ export class LibSource {
 
   // Untracked files count: a freshly copied library is not committed yet. Outside a git repository, walk the folder
   // with the workspace's `.gitignore` rules so the stamped hash still matches once `git init` runs.
-  async computeHash() {
+  async ownFiles() {
     const dir = `libs/${this.#lib.name}`;
     const listed =
       (await this.#lib.workspace.tryListGitFiles([dir])) ??
       (await listIgnoredFiles(this.#lib.workspace.workspaceRoot, dir));
-    const files = listed.filter((file) => this.#isHashed(file));
-    return await LibSource.hashFiles(files, `${this.#prefix}package.json`, (file) =>
-      this.#lib.workspace.readFile(file),
-    );
+    //? Git still lists a file that was deleted and not committed.
+    const isThere = await Promise.all(listed.map((file) => FileSys.entryExists(this.#lib.workspace.getPath(file))));
+    return listed.filter((file, idx) => isThere[idx] && !LibSource.isKept(file.slice(this.#prefix.length)));
+  }
+
+  async computeHash(textOf = LibSource.asCommitted) {
+    const files = await this.ownFiles();
+    const read = async (file: string) => await this.#lib.workspace.readFile(file);
+    return await LibSource.hashFiles(files, `${this.#prefix}package.json`, read, textOf);
+  }
+
+  async #isAsStamped(stamp: LibSourceStamp, hash: string) {
+    if (stamp.hash === hash) return true;
+    //? Before 4.0.1 a stamp was the hash of the files as they lay on disk, CRLF included.
+    return !stamp.version && stamp.hash === (await this.computeHash((content) => content));
   }
 
   async read(): Promise<LibSourceStamp | null> {
@@ -79,20 +107,27 @@ export class LibSource {
     return akan?.source ?? null;
   }
 
-  async write({ origin, sha }: Pick<LibSourceStamp, "origin" | "sha">) {
-    const [manifest, hash] = await Promise.all([this.#lib.getPackageJson(), this.computeHash()]);
+  static stampOf({ origin, sha, version }: LibSourceOrigin, hash: string): LibSourceStamp {
+    return { origin, sha, ...(version ? { version } : {}), hash, syncedAt: new Date().toISOString() };
+  }
+
+  async write(source: LibSourceOrigin) {
+    const [manifest, hash] = await Promise.all([this.#lib.getPackageJson({ refresh: true }), this.computeHash()]);
     const akan = (manifest[LibSource.manifestKey] ?? {}) as Record<string, unknown>;
-    const stamp: LibSourceStamp = { origin, sha, hash, syncedAt: new Date().toISOString() };
+    const stamp = LibSource.stampOf(source, hash);
     await this.#lib.setPackageJson({ ...manifest, [LibSource.manifestKey]: { ...akan, source: stamp } });
     return stamp;
   }
 
-  async status(): Promise<LibStatus> {
+  async status(installedAkan?: string): Promise<LibStatus> {
     const [stamp, hash] = await Promise.all([this.read(), this.computeHash()]);
-    const drift = !stamp ? "unstamped" : stamp.hash === hash ? "clean" : "drifted";
-    return { lib: this.#lib.name, drift, stamp, hash };
+    const drift = !stamp ? "unstamped" : (await this.#isAsStamped(stamp, hash)) ? "clean" : "drifted";
+    const isBehind = !!installedAkan && !!stamp?.version && compareSemver(installedAkan, stamp.version) > 0;
+    return { lib: this.#lib.name, drift, stamp, hash, ...(isBehind ? { behind: installedAkan } : {}) };
   }
 }
+
+const shortShaOf = (sha: string) => (/^[0-9a-f]{40}$/.test(sha) ? sha.slice(0, 12) : sha);
 
 export function formatLibStatuses(statuses: LibStatus[]) {
   const marks = { clean: "clean    ", drifted: "DRIFTED  ", unstamped: "unstamped" } as const;
@@ -100,8 +135,11 @@ export function formatLibStatuses(statuses: LibStatus[]) {
     "Akan Library Source Status",
     "",
     ...statuses.map((status) => {
-      const origin = status.stamp ? `${status.stamp.origin}@${status.stamp.sha}` : "no akan.source in package.json";
-      return `  ${marks[status.drift]} libs/${status.lib}  ${origin}`;
+      const { stamp, behind } = status;
+      const origin = stamp ? `${stamp.origin}@${shortShaOf(stamp.sha)}` : "no akan.source in package.json";
+      const release = stamp?.version ? `  ${stamp.version}` : "";
+      const late = behind ? `, behind akanjs ${behind}: akan update-library ${status.lib}` : "";
+      return `  ${marks[status.drift]} libs/${status.lib}  ${origin}${release}${late}`;
     }),
     "",
     `drifted: ${statuses.filter((status) => status.drift === "drifted").length} / ${statuses.length}`,
