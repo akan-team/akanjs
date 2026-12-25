@@ -63,7 +63,8 @@ export interface QueueAdaptor {
   registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
   /**
    * Starts no further job and waits for the running ones, `budgetMs` at most; one that runs on after it waits in the
-   * queue again, its attempt not spent. A stop calls it while all that a job uses is still there. Jobs may be queued on.
+   * queue again, its attempt not spent. A stop calls it while all that a job uses is still there, and once more if it
+   * turns out to have less time: the least counts. Jobs may be queued on.
    */
   drain?(budgetMs?: number): Promise<void>;
 }
@@ -84,7 +85,6 @@ export class BullQueue
   #workers: WorkerLike[] = [];
   readonly #runs = new JobRuns();
   readonly #hooks = new Set<Promise<void>>();
-  #draining: Promise<void> | null = null;
   readonly #logs = new OnceAMinute();
   #Queue!: QueueConstructor;
   #Worker!: WorkerConstructor;
@@ -107,12 +107,11 @@ export class BullQueue
       await Promise.race([worker.waitUntilReady().catch(() => undefined), Bun.sleep(2_000)]);
       await worker.close();
     };
-    const workersEnd = async () => {
+    const endWorkers = async () => {
       await Promise.all(this.#workers.splice(0).map(close));
       await Promise.all(this.#hooks);
     };
-    this.#draining ??= this.#runs.settle(workersEnd, budgetMs, this.logger);
-    return this.#draining;
+    return this.#runs.settle(endWorkers, budgetMs, this.logger);
   }
   // bullmq scopes a Worker to a queue, not a job name, so one queue per key keeps each worker on its own jobs. App and
   // environment ride bullmq's `prefix`, as a queue name may not contain `:`.

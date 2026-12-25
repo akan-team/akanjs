@@ -613,7 +613,7 @@ class CarriedServer implements DesktopServer {
     const child = this.#proc;
     if (!child) return;
     try {
-      child.send({ type: "shutdown", signal: "SIGTERM" });
+      child.send({ type: "shutdown", signal: "SIGTERM", killAt: Date.now() + this.#grace });
     } catch {
       // The channel closed with the child: exited is settling on its own.
     }
