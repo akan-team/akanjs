@@ -240,7 +240,9 @@ export class ArticleService extends serve(db.article, ({ plug }) => ({
 }
 ```
 
-`PageCacheControl.invalidate` drops pages on every server. Write first, then drop the endpoint's answers, then the pages; inside `this.transaction()` the pages wait for the commit, and stay if it rolls back. A path is written without language or base path. It covers every language and everything under it, so `/` is every page.
+`PageCacheControl.invalidate` drops pages on every server. Write first, then drop the endpoint's answers, then the pages. Inside `this.transaction()` the pages wait for the commit, and stay if it rolls back. `EndpointCacheControl` does not wait: a request in between stores the old answer again, and the new page is made from it. Call both after the commit.
+
+A path is written without language or base path. It covers every language and everything under it, so `/` is every page.
 
 It answers `false` when a server could not be told at once: Redis is away, or a script runs apart from the app without Redis. The message is sent when Redis is back, over the channel `<key prefix>ws:pages`, which a Redis ACL must allow. A CDN and the visitor's browser keep their own copies.
 

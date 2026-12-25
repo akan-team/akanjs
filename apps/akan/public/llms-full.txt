@@ -7424,7 +7424,7 @@ Four ways to cache
 
 - Local Memory — A plain field on this process only. Fastest, but not shared, and gone after a restart. — `memory(Int, { local: true, default: 0 })`
 
-[Cut here. 100 more lines and 6 code samples at /llms/pages/cheatsheet/performance/caching.md]
+[Cut here. 101 more lines and 6 code samples at /llms/pages/cheatsheet/performance/caching.md]
 
 ## Image Optimization
 
