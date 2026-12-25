@@ -11,7 +11,7 @@ import type { SubagentDefaults } from "../agent/SubagentPool";
 import { WorkspaceTrust, type WorkspaceTrustKind } from "../agent/WorkspaceTrust";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import type { CodeTuiExit } from "../tui/CodeTui";
-import { codeAgentPresets, type CodeAgentProfile, isCodeAgentPresetName } from "../wire";
+import { codeAgentPresets, type CodeAgentProfile, type CodeAgentStopReason, isCodeAgentPresetName } from "../wire";
 import { CodeTrustPrompt, type CodeTrustPromptStreams } from "./CodeTrustPrompt";
 
 //? @akanjs/code must not depend on the CLI that loads it, so the CLI hands in what only it has.
@@ -87,6 +87,7 @@ interface CodeStartMode {
 }
 
 export class AkanCodeRunner {
+  static readonly #finished = new Set<CodeAgentStopReason>(["done", "awaiting"]);
   readonly #host: AkanCodeHost;
 
   constructor(host: AkanCodeHost) {
@@ -223,7 +224,11 @@ export class AkanCodeRunner {
     for (const warning of start.warnings) process.stderr.write(`${warning}\n`);
     const agent = await CodeAgent.create(start.agent);
     const printer = new CodeAgentStreamPrinter({ json: options.json, thinking: options.thinking });
-    agent.on((event) => printer.print(event));
+    let stopReason: CodeAgentStopReason | undefined;
+    agent.on((event) => {
+      printer.print(event);
+      if (event.type === "turn_end") stopReason = event.stopReason;
+    });
     agent.announce();
     //* A stop ends the turn as `aborted` and lets the engine finish writing the session, so it can be resumed.
     let stopped: NodeJS.Signals | undefined;
@@ -245,6 +250,7 @@ export class AkanCodeRunner {
       agent.dispose();
     }
     if (stopped) process.exitCode = stopped === "SIGINT" ? 130 : 143;
+    else if (stopReason && !AkanCodeRunner.#finished.has(stopReason)) process.exitCode = 1;
   }
 
   async #prepare(options: CodeRunOptions, mode: CodeStartMode) {

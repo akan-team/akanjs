@@ -622,6 +622,19 @@ describe("CodeTui", () => {
     await harness.drawn("no such model");
   });
 
+  test("a turn whose model call failed says why, or a wrong key reads as a blank answer", async () => {
+    const harness = mount();
+    await harness.ready();
+    harness.emit({ type: "turn_start", turnId: "t1" });
+    harness.emit({
+      type: "turn_end",
+      turnId: "t1",
+      stopReason: "error",
+      error: { kind: "auth", message: "401 invalid key", status: 401 },
+    });
+    await harness.drawn("auth: 401 invalid key");
+  });
+
   test("an unknown slash command answers in an overlay and leaves the transcript alone", async () => {
     const harness = mount();
     await harness.ready();

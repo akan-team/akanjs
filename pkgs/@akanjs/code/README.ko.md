@@ -30,6 +30,17 @@ import { CodeAgent } from "@akanjs/code";
 함께 배포되는 akan 스킬은 `@akanjs/devkit`(`@akanjs/devkit/codeAgent`)에 남아 있으므로 `akan agent install`은 이
 패키지 없이도 동작합니다.
 
+## 한 번 실행의 종료 코드
+
+`akan code "<프롬프트>"`와 `akan-office "<프롬프트>"`는 스크립트가 읽을 수 있는 코드로 끝납니다. `--json`이면 마지막
+`turn_end`에도 같은 내용이 있습니다.
+
+| 코드 | 의미 |
+| --- | --- |
+| `0` | 턴이 끝났거나, 답을 기다리려고 턴을 닫았습니다. 글이 없는 답도 끝난 턴이며, stderr에 그렇게 적습니다. |
+| `1` | 재시도 뒤에도 모델 호출이 실패했거나, 답이 출력 한도에서 잘렸거나, 실행을 시작하지 못했습니다. 이유는 stderr에 나옵니다. |
+| `130`, `143` | SIGINT나 SIGTERM이 실행을 끝냈습니다. 세션은 남습니다. |
+
 ## office 프로필
 
 `akan code --profile office`는 워크스페이스가 아닌 아무 폴더에서나 에이전트를 실행합니다. akan 도구와

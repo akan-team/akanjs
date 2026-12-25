@@ -1,7 +1,7 @@
 import { render } from "ink";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
-import { CodeTranscript } from "../wire";
+import { codeAgentEventLabel, CodeTranscript } from "../wire";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import { CodeTuiCommands } from "./CodeTuiCommands";
@@ -163,6 +163,7 @@ export class CodeTui {
       this.#transcript.apply(event);
       if (event.type === "question") this.#question.open(event.question);
       if (event.type === "turn_end" && event.usage) this.#frame.addCost(event.usage.cost);
+      if (event.type === "turn_end" && event.error) this.#transcript.note("error", codeAgentEventLabel(event));
       if (event.type === "tasks") this.#frame.setBackgroundTasks(event.tasks.length);
       this.#scheduleFrame();
     });
