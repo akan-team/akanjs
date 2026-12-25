@@ -1,6 +1,7 @@
 import { type Logger, sleep } from "akanjs/common";
+import { dialWebSocket } from "../dialWebSocket";
 import { TunnelHttpStream } from "./TunnelHttpStream";
-import { type TunnelStream, type TunnelStreamLink, wsBytes } from "./tunnelStream";
+import type { TunnelStream, TunnelStreamLink } from "./tunnelStream";
 import { TunnelTcpStream } from "./TunnelTcpStream";
 import { TunnelWebsocketStream } from "./TunnelWebsocketStream";
 import { type TunnelDataFromAgent, type TunnelOpenFrame, tunnelWireContract } from "./tunnelWire";
@@ -26,7 +27,7 @@ const highWaterMark = tunnelWireContract.chunkBytes * 8;
 /** Carries one stream at a time, which is what lets a payload frame be bare bytes with no stream id. */
 export class TunnelDataSocket {
   readonly #options: TunnelDataSocketOptions;
-  #ws: WebSocket | null = null;
+  #ws: Bun.WebSocket | null = null;
   #stream: TunnelStream | null = null;
   #streamId: string | null = null;
   #gone: boolean = false;
@@ -41,9 +42,9 @@ export class TunnelDataSocket {
 
   open() {
     const { gatewayUrl, token, sessionId, logger } = this.#options;
-    const ws = new WebSocket(`${gatewayUrl}${tunnelWireContract.dataPath}`, {
+    const ws = dialWebSocket(`${gatewayUrl}${tunnelWireContract.dataPath}`, {
       headers: { authorization: `${tunnelWireContract.authScheme} ${token}` },
-    } as unknown as string[]);
+    });
     ws.binaryType = "arraybuffer";
     this.#ws = ws;
     ws.onopen = () => this.#send({ type: "attach", version: tunnelWireContract.version, sessionId });
@@ -142,7 +143,7 @@ export class TunnelDataSocket {
   async #sendPayload(payload: Uint8Array) {
     const ws = this.#ws;
     if (ws?.readyState !== WebSocket.OPEN) return;
-    ws.send(wsBytes(payload));
+    ws.send(payload);
     // A client WebSocket has no drain event: polling bufferedAmount is what paces an origin faster than the tunnel.
     while (ws.readyState === WebSocket.OPEN && ws.bufferedAmount > highWaterMark) await sleep(1);
   }

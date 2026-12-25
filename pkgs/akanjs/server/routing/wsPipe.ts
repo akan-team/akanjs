@@ -1,5 +1,5 @@
 export interface WsPipeData {
-  upstream: WebSocket;
+  upstream: Bun.WebSocket;
   pending: (string | ArrayBuffer)[];
   pendingBytes: number;
 }
@@ -35,7 +35,7 @@ export class WsPipe {
     upstream.addEventListener("message", (event) => {
       const result = ws.send(event.data as string | ArrayBuffer);
       if (result === 0) upstream.close();
-      else if (result === -1) (upstream as unknown as Bun.WebSocket).pause();
+      else if (result === -1) upstream.pause();
     });
     upstream.addEventListener("close", (event) => {
       if (openTimer) clearTimeout(openTimer);
@@ -67,7 +67,7 @@ export class WsPipe {
   }
 
   static drain(ws: Bun.ServerWebSocket<WsPipeData>) {
-    (ws.data.upstream as unknown as Bun.WebSocket).resume();
+    ws.data.upstream.resume();
   }
 
   static close(ws: Bun.ServerWebSocket<WsPipeData>, code: number, reason: string) {
