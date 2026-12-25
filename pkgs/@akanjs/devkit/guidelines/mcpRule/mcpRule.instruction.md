@@ -160,7 +160,8 @@ export default page()
   scalar return has no structured half at all: it ships as the value itself, not as JSON.
 - **An `outputSchema` names no `hidden`, `secret`, or `visual` field.** Every response has the first two stripped,
   so publishing them promises a property no answer can carry — and on a model like `user` the names are the leak.
-  Your *input* schema keeps all three: they are legal to send, and the same model describes a request body.
+  Your *input* schema keeps all three: they are legal to send, and the same model describes a request body. It also
+  lists an enum's values, where an `outputSchema` only describes them: a stored row may hold a value taken out since.
 - **A `field.visual` is stripped from every MCP result.** It is the marker for a field the page renders and no
   question is answered from — a blur placeholder, a rendered HTML body — and it is cost rather than secrecy, so
   nothing is refused over one. The strip happens in the MCP dispatcher rather than in `resolveReturn`, which every
