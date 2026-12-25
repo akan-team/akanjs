@@ -791,7 +791,7 @@ pkgs/akanjs/webkit/McpAppApprovals.ts
 pkgs/akanjs/webkit/RenderLayer.tsx
   casts 6
 pkgs/akanjs/webkit/lazy.tsx
-  casts 2
+  casts 1
 pkgs/akanjs/webkit/lazyCode.ts
   suppressions 1
 pkgs/use-agentic/wire/Compaction.ts
