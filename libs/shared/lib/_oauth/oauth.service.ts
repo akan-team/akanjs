@@ -1,14 +1,20 @@
 import { isFinalRefreshError, type Me, type Self } from "@libs/shared/common";
 import {
   type AuthTokenMeta,
+  buildOAuthMetadataResponse,
   getRefreshSession,
+  isSameOAuthIssuer,
+  issuerForOAuthResource,
   listRefreshSessions,
   type OauthAccessClaims,
   oauthClientRecordOf,
   type OauthCodeGrantParams,
+  oauthDisabledResponse,
   oauthDynamicClientPrefix,
+  oauthErrorReason,
   type OauthLineage,
   oauthLineageOfAccessClaims,
+  oauthRedirectResponse,
   type OauthRefreshParams,
   oauthStaticClientRecord,
   type OauthSubject,
@@ -16,10 +22,14 @@ import {
   refreshRotationGraceMs,
   type RefreshSession,
   type ResolvedOAuthOptions,
+  resolveOAuthIssuer,
+  resolveOAuthResource,
   RevokedSessions,
   revokeRefreshSessionBySid,
   rotateRefreshSession,
   type SerAccount,
+  SigninClient,
+  type SigninDevice,
 } from "@libs/shared/srvkit";
 import { createOpaqueToken, hashToken } from "@libs/util/srvkit";
 import { dayjs, Int } from "akanjs/base";
@@ -31,7 +41,6 @@ import {
   type OAuthClientIdMetadataRead,
   type OAuthClientRecord,
   OAuthErrors,
-  OAuthMetadata,
   OAuthPkce,
   OAuthRedirect,
   OAuthRegistration,
@@ -39,6 +48,7 @@ import {
   OAuthToken,
 } from "akanjs/server";
 import { RateLimit, serve } from "akanjs/service";
+import { SignalContext } from "akanjs/signal";
 
 import * as cnst from "../cnst";
 import { Err } from "../dict";
@@ -82,21 +92,13 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     );
   }
 
-  metadata(): Response {
-    if (!this.oauthOption.enabled) return this.disabled();
-    const { issuer, dynamicRegistration, clientIdMetadata } = this.oauthOption;
-    return OAuthMetadata.response({
-      issuer,
-      authorizationEndpoint: `${issuer}/oauth/authorize`,
-      tokenEndpoint: `${issuer}/oauth/token`,
-      registrationEndpoint: dynamicRegistration ? `${issuer}/oauth/register` : undefined,
-      revocationEndpoint: `${issuer}/oauth/revoke`,
-      clientIdMetadataDocumentSupported: clientIdMetadata.enabled,
-    });
+  async metadata(req?: Request): Promise<Response> {
+    if (!this.oauthOption.enabled) return oauthDisabledResponse();
+    return await buildOAuthMetadataResponse(this.oauthOption, req);
   }
 
   async register(body: unknown, ip: string | null): Promise<Response> {
-    if (!this.oauthOption.enabled || !this.oauthOption.dynamicRegistration) return this.disabled();
+    if (!this.oauthOption.enabled || !this.oauthOption.dynamicRegistration) return oauthDisabledResponse();
     const address = ip ?? "unknown";
     const count = await this.registrations.incr(addressBlockOf(address), 1, { expireAt: dayjs().add(1, "hour") });
     // Callers whose address could not be resolved share one bucket, so it is wider: a deployment whose proxy
@@ -145,9 +147,11 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
   }
 
   async authorize(req: Request, account: SerAccount | null): Promise<Response> {
-    if (!this.oauthOption.enabled) return this.disabled();
-    const { issuer, resource, consentPath, consentRoute, signinPath } = this.oauthOption;
+    if (!this.oauthOption.enabled) return oauthDisabledResponse();
+    const { consentPath, consentRoute, signinPath } = this.oauthOption;
     const url = new URL(req.url);
+    const issuer = await resolveOAuthIssuer(this.oauthOption, req);
+    const resource = resolveOAuthResource(this.oauthOption, issuer, url.searchParams.get("resource"));
     const clientId = url.searchParams.get("client_id");
     const client = clientId ? await this.resolveClient(clientId) : null;
     if (client === "unreachable")
@@ -171,6 +175,9 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
       codeChallenge: params.codeChallenge,
       state: params.state ?? "",
       resource: params.resource,
+      spansTeams:
+        this.oauthOption.consentSpansTeams &&
+        OAuthAuthorize.sameResource(params.resource, resolveOAuthResource(this.oauthOption, issuer)),
       scope: params.scope ?? "",
       subjectType: subject?.type ?? "user",
       subjectId: subject?.id ?? "",
@@ -182,7 +189,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
         expireAt: this.requestExpiry(request).add(this.codeSeconds, "second"),
       });
     const query = `?request=${request.requestId}`;
-    return OauthService.redirect(
+    return oauthRedirectResponse(
       subject ? `${consentPath}${query}` : `${signinPath}?redirect=${encodeURIComponent(`${consentRoute}${query}`)}`,
     );
   }
@@ -215,7 +222,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     if (!(await this.requests.getDel(requestId))) throw new Err("oauth.error.requestNotFound");
     request.status = approved ? "approved" : "denied";
     await this.requests.set(requestId, request, { expireAt: this.requestExpiry(request) });
-    const { issuer } = this.oauthOption;
+    const issuer = issuerForOAuthResource(this.oauthOption, request.resource);
     if (!approved)
       return OAuthErrors.redirect(request.redirectUri, {
         error: "access_denied",
@@ -244,8 +251,8 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     });
   }
 
-  async exchange(req: Request, ip: string | null = null): Promise<Response> {
-    if (!this.oauthOption.enabled) return this.disabled();
+  async exchange(req: Request, ip: string | null = SignalContext.clientIpOf(req)): Promise<Response> {
+    if (!this.oauthOption.enabled) return oauthDisabledResponse();
     const parsed = await OAuthToken.parse(req);
     if (!parsed.ok) return parsed.response;
     const { params } = parsed;
@@ -267,12 +274,12 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     try {
       const answer =
         params.grantType === "authorization_code"
-          ? await this.exchangeCode(client, params)
-          : await this.refresh(client, params);
+          ? await this.exchangeCode(client, params, req)
+          : await this.refresh(client, params, req, ip);
       if (answer.ok) await this.keepClient(client);
       return answer;
     } catch (error) {
-      this.logger.error(`OAuth token request of client ${client.clientId} not answered: ${OauthService.reason(error)}`);
+      this.logger.error(`OAuth token request of client ${client.clientId} not answered: ${oauthErrorReason(error)}`);
       return OauthService.unavailable();
     }
   }
@@ -283,8 +290,8 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
    * token or an access token both name one grant, and revoking the grant is what "revoke" means here: the refresh
    * lineage is closed and the lineage id is denylisted for as long as an access token minted from it can still be valid.
    */
-  async revoke(req: Request, ip: string | null = null): Promise<Response> {
-    if (!this.oauthOption.enabled) return this.disabled();
+  async revoke(req: Request, ip: string | null = SignalContext.clientIpOf(req)): Promise<Response> {
+    if (!this.oauthOption.enabled) return oauthDisabledResponse();
     const parsed = await OAuthRevocation.parse(req);
     if (!parsed.ok) return parsed.response;
     const { params } = parsed;
@@ -458,7 +465,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     return dayjs().add(this.securityService.refreshTokenDays, "day");
   }
 
-  private async exchangeCode(client: OAuthClientRecord, params: OauthCodeGrantParams): Promise<Response> {
+  private async exchangeCode(client: OAuthClientRecord, params: OauthCodeGrantParams, req: Request): Promise<Response> {
     const codeHash = hashToken(params.code);
     const waiting = await this.grants.get(codeHash);
     const identity = waiting && (await this.identityOf({ type: waiting.subjectType, id: waiting.subjectId }));
@@ -469,6 +476,8 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     if (!grant || dayjs(grant.expiresAt).isBefore(dayjs()))
       return invalid("The authorization code is unknown, expired or already used.");
     if (grant.clientId !== client.clientId) return invalid("The authorization code belongs to another client.");
+    if (!(await isSameOAuthIssuer(this.oauthOption, req, grant.resource)))
+      return invalid("The authorization code belongs to another issuer.");
     // RFC 6749 §4.1.3: the token request may leave redirect_uri out only when the authorization request did.
     const redirectUri =
       params.redirectUri ?? ((await this.implicitRedirects.getDel(grant.requestId)) ? grant.redirectUri : undefined);
@@ -482,14 +491,17 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
       );
     if (!identity) return invalid("The account this code was issued for is no longer available.");
     const subject = { type: grant.subjectType, id: grant.subjectId };
-    return await this.issue(client, subject, identity, grant.userAgent || undefined);
+    return await this.issue(client, subject, identity, grant.userAgent || undefined, grant.resource);
   }
 
-  private async refresh(client: OAuthClientRecord, params: OauthRefreshParams): Promise<Response> {
+  private async refresh(
+    client: OAuthClientRecord,
+    params: OauthRefreshParams,
+    req: Request,
+    ip: string | null = null,
+  ): Promise<Response> {
     const presented = hashToken(params.refreshToken);
     const invalid = (description: string) => OAuthErrors.token("invalid_grant", description, params.client);
-    if (params.resource && !OAuthAuthorize.sameResource(params.resource, this.oauthOption.resource))
-      return OAuthErrors.token("invalid_target", `This server issues tokens for ${this.oauthOption.resource} only.`);
     // User and admin sessions live in their own model's cache; the token says nothing about which minted it.
     const userCache = this.userService.userModel.userCache;
     const adminCache = this.adminService.adminModel.adminCache;
@@ -498,13 +510,26 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     const stored = await getRefreshSession(cache, presented);
     if (!stored) return invalid("The refresh token is unknown, expired, revoked or already used.");
     if (stored.clientId !== client.clientId) return invalid("The refresh token belongs to another client.");
+    const targetResource = stored.resource || this.oauthOption.resource;
+    if (!(await isSameOAuthIssuer(this.oauthOption, req, targetResource)))
+      return invalid("The refresh token belongs to another issuer.");
+    if (params.resource && !OAuthAuthorize.sameResource(params.resource, targetResource))
+      return OAuthErrors.token(
+        "invalid_target",
+        `This server issues tokens for ${targetResource} only.`,
+        params.client,
+      );
     const subject = { type: stored.subject, id: stored.subjectId };
     const identity = await this.identityOf(subject);
     if (!identity) return invalid("The account this token was issued for is no longer available.");
     const next = this.securityService.createRefreshToken();
-    const session = await this.rotate(cache, presented, next, client);
+    const caller: SigninDevice = {
+      userAgent: SigninClient.userAgentOf(req.headers),
+      network: SigninClient.networkOf(ip),
+    };
+    const session = await this.rotate(cache, presented, next, client, caller);
     if (!session) return invalid("The refresh token is unknown, expired, revoked or already used.");
-    return await this.mint(client, subject, identity, session.id, next.refreshToken);
+    return await this.mint(client, subject, identity, session.id, next.refreshToken, targetResource);
   }
 
   /**
@@ -516,16 +541,18 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     presented: string,
     next: ReturnType<srv.util.SecurityService["createRefreshToken"]>,
     client: OAuthClientRecord,
+    caller?: SigninDevice,
   ) {
     try {
       return await rotateRefreshSession(cache, presented, next.refreshTokenHash, next.refreshTokenExpiresAt, {
         graceMs: refreshRotationGraceMs,
         reuseRevokes: "lineage",
         clientId: client.clientId,
+        caller,
       });
     } catch (error) {
       if (!isFinalRefreshError(error)) throw error;
-      const reason = OauthService.reason(error);
+      const reason = oauthErrorReason(error);
       // An unknown hash is the normal miss on the first of the two caches; anything else is worth a line.
       if (reason !== "shared.error.invalidRefreshToken")
         this.logger.warn(`OAuth refresh refused for client ${client.clientId}: ${reason}`);
@@ -549,7 +576,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
         Err.is(error, "user.error.userNotActive") ||
         Err.is(error, "oauth.error.adminSubjectNotAllowed");
       if (!isRefusal) throw error;
-      this.logger.warn(`OAuth token for ${subject.type}:${subject.id} refused: ${OauthService.reason(error)}`);
+      this.logger.warn(`OAuth token for ${subject.type}:${subject.id} refused: ${oauthErrorReason(error)}`);
       return null;
     }
   }
@@ -559,6 +586,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     subject: OauthSubject,
     identity: OauthIdentity,
     userAgent?: string,
+    resource = this.oauthOption.resource,
   ): Promise<Response> {
     const { refreshToken, refreshTokenHash, refreshTokenExpiresAt } = this.securityService.createRefreshToken();
     //? A client whose `grant_types` leave `refresh_token` out uses none. Its session is still kept, for the list of
@@ -566,14 +594,18 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     const refreshes = client.grantTypes.includes("refresh_token");
     const expiresAt = refreshes ? refreshTokenExpiresAt : this.accessExpiry().toDate();
     const model = subject.type === "user" ? this.userService.userModel : this.adminService.adminModel;
+    //? The main resource goes unnamed, so a connected app follows the option when it changes; another one is what the
+    //? person agreed to, and falls back to nothing wider.
+    const isMain = OAuthAuthorize.sameResource(resource, this.oauthOption.resource);
     const session = await model.createRefreshSession(
       subject.id,
       refreshTokenHash,
       expiresAt,
       userAgent,
       client.clientId,
+      isMain ? {} : { resource },
     );
-    return await this.mint(client, subject, identity, session.id, refreshes ? refreshToken : undefined);
+    return await this.mint(client, subject, identity, session.id, refreshes ? refreshToken : undefined, resource);
   }
 
   /** The identity plus the OAuth claims: `AccountMiddleware` reads `self`/`me` as before, `McpAuth` reads `aud`. */
@@ -582,11 +614,12 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     subject: OauthSubject,
     identity: OauthIdentity,
     sid: string,
-    refreshToken?: string,
+    refreshToken: string | undefined,
+    resource: string,
   ) {
-    const { issuer, resource } = this.oauthOption;
+    const iss = issuerForOAuthResource(this.oauthOption, resource);
     const { jwt } = await this.securityService.signAccessToken(
-      { ...identity, iss: issuer, aud: resource, client_id: client.clientId, sub: `${subject.type}:${subject.id}` },
+      { ...identity, iss, aud: resource, client_id: client.clientId, sub: `${subject.type}:${subject.id}` },
       { sid, jti: crypto.randomUUID(), expiresAt: this.accessExpiry() },
     );
     return OAuthToken.success({ accessToken: jwt, expiresIn: this.oauthOption.accessTokenSeconds, refreshToken });
@@ -605,7 +638,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
       const read = source === "metadataDocument" ? await this.clients.get(clientId) : null;
       if (read) await this.documentCopies.set(clientId, read, { expireAt: this.copyExpiry() });
     } catch (error) {
-      this.logger.warn(`OAuth client ${clientId} keeps its former expiry: ${OauthService.reason(error)}`);
+      this.logger.warn(`OAuth client ${clientId} keeps its former expiry: ${oauthErrorReason(error)}`);
     }
   }
 
@@ -615,13 +648,6 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
 
   private requestExpiry(request: cnst.OauthRequest) {
     return dayjs(request.createdAt).add(this.requestMinutes, "minute");
-  }
-
-  private disabled() {
-    return Response.json(
-      { error: "not_found", error_description: "OAuth is disabled on this server." },
-      { status: 404 },
-    );
   }
 
   private static unavailable(retrySeconds = 5) {
@@ -638,13 +664,5 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
       clientName: client.clientName ?? "",
       clientSecretHash: client.clientSecretHash ?? "",
     });
-  }
-
-  private static reason(error: unknown) {
-    return error instanceof Error ? error.message : String(error);
-  }
-
-  private static redirect(location: string) {
-    return new Response(null, { status: 302, headers: { location, "cache-control": "no-store" } });
   }
 }

@@ -187,6 +187,29 @@ describe("VerifyPipeline", () => {
     expect(await linesOf()).toEqual([listed]);
   }, 60_000);
 
+  test("says that types went unchecked after a sync that failed, with a line for each page it refused", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    await linted(root);
+    for (const name of ["about", "team"])
+      await writeText(
+        path.join(root, `apps/demo/page/${name}.tsx`),
+        "export default function Page() {\n  return null;\n}\n",
+      );
+    const scope = VerifyScope.resolve([{ code: "??", file: "apps/demo/page/about.tsx" }], {
+      apps: ["demo"],
+      libs: [],
+      pkgs: [],
+    });
+
+    const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+
+    const [header, ...lines] = VerifyReport.text(result).split("\n");
+    expect(header).toMatch(/sync 2 errors .* typecheck skipped · server skipped · build skipped/);
+    expect(lines[0]).toStartWith("apps/demo/page/about.tsx ");
+    expect(lines[1]).toStartWith("apps/demo/page/team.tsx ");
+    expect(lines[1]).toContain(" route-convention apps/demo/page/team.tsx has no route chain as its default export");
+  }, 60_000);
+
   test("renames a module file's #private methods and drops a legacy-class warning the app's CSS defines", async () => {
     const { root, workspace } = await createTempApp("demo");
     await linted(root);

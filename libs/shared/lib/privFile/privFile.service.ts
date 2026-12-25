@@ -1,11 +1,20 @@
 import { FileManager, StorageApi } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
-import { createDocumentId } from "akanjs/document";
+import { createDocumentId, documentQueryHelper, isDocumentId } from "akanjs/document";
 import type { LocalFile } from "akanjs/server";
 import { serve } from "akanjs/service";
 
 import * as db from "../db";
 import { Err } from "../dict";
+
+interface UploadingFile {
+  filename: string;
+  mimetype: string;
+  encoding: string;
+  size: number;
+  purpose: string;
+  group: string;
+}
 
 export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
   privStorageApi: plug(StorageApi),
@@ -25,7 +34,7 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
     const { size } = await FileManager.getFileStat(localFile);
     const id = createDocumentId();
     const privatePath = PrivFileService.privatePathOf(id, localFile.filename, purpose, group);
-    const privFile = await this._createUploading(id, privatePath, alias, { ...localFile, size });
+    const privFile = await this._createUploading(id, privatePath, alias, { ...localFile, size, purpose, group });
     try {
       await this.privStorageApi.uploadDataFromLocal({
         path: privatePath,
@@ -49,7 +58,7 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
   ): Promise<db.PrivFile> {
     const id = createDocumentId();
     const privatePath = PrivFileService.privatePathOf(id, file.filename, purpose, group);
-    const privFile = await this._createUploading(id, privatePath, alias, { ...file, size: 0 });
+    const privFile = await this._createUploading(id, privatePath, alias, { ...file, size: 0, purpose, group });
     const uploaded = await this.privStorageApi
       .uploadDataFromReadableStream({ path: privatePath, body, mimetype: file.mimetype, access: "private" })
       .catch(async (error: unknown) => {
@@ -75,7 +84,7 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
     const privatePath = PrivFileService.privatePathOf(id, file.filename, purpose, group);
     const uploadUrl = this.privStorageApi.presignUpload(privatePath, expiresInSec);
     if (!uploadUrl) throw new Err("privFile.error.presignUnsupported");
-    const privFile = await this._createUploading(id, privatePath, alias, { ...file, size: 0 });
+    const privFile = await this._createUploading(id, privatePath, alias, { ...file, size: 0, purpose, group });
     return { privFile, uploadUrl };
   }
 
@@ -135,17 +144,66 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
     return await this.removePrivFile(privFile.id);
   }
 
+  /** Throws while the row still names the object the storage did not delete, so the caller can try again. */
+  async erasePrivFile(privFileId: string) {
+    const privFile = await this.loadPrivFile(privFileId);
+    if (!privFile) return;
+    if (privFile.privatePath) {
+      if (!(await this._eraseObject(privFile.privatePath))) throw new Err("privFile.error.eraseFailed");
+      await privFile.set({ privatePath: undefined }).save();
+    }
+    await this.removePrivFile(privFile.id);
+  }
+
+  /**
+   * Deletes for good every private file kept under one purpose and group, object and row, removed rows included.
+   * Answers how many are still stored: an upload in flight, an object the storage did not delete, or a file from
+   * before rows named their group that may be another group's.
+   */
+  async eraseGroup(purpose: string, group: string) {
+    if (!purpose || !group) throw new Err("privFile.error.groupUnnamed");
+    const { own, unsure } = await this._listGroup(purpose, group);
+    if (unsure.length)
+      this.logger.warn(
+        `${unsure.length} private files of ${purpose} name no group and are kept; erase them by id, or write their group`,
+      );
+    const erased = await Promise.all(
+      own.map(async ({ id, status, removedAt, privatePath }) => {
+        const isUploading = status === "uploading" && !removedAt;
+        return !isUploading && privatePath && (await this._eraseObject(privatePath)) ? id : null;
+      }),
+    );
+    const erasedIds = erased.filter((id) => id !== null);
+    if (erasedIds.length) await this.privFileModel.PrivFile.purgeMany({ id: documentQueryHelper.oneOf(erasedIds) });
+    return own.length + unsure.length - erasedIds.length;
+  }
+
+  //? A folder drops letters of a name, so groups can share one and only the row tells them apart. A row that names none
+  //? is the group's where no other name leaves this folder: under a document id.
+  private async _listGroup(purpose: string, group: string) {
+    const privFiles = await this.privFileModel.listInFolder(PrivFileService.folderOf(purpose, group));
+    const unnamed = privFiles.filter((privFile) => !privFile.group);
+    const named = privFiles.filter((privFile) => privFile.purpose === purpose && privFile.group === group);
+    const isOwnFolder = isDocumentId(group) && PrivFileService.segmentOf(purpose) === purpose;
+    return isOwnFolder ? { own: [...named, ...unnamed], unsure: [] } : { own: named, unsure: unnamed };
+  }
+
   async removeStaleUploads() {
     const staleFiles = await this.privFileModel.listStaleUploads(dayjs().subtract(1, "day"));
     for (const privFile of staleFiles) await this._discardUpload(privFile.id);
     return staleFiles.length;
   }
 
+  private async _eraseObject(privatePath: string) {
+    if (await this.privStorageApi.deleteDataByPath(privatePath)) return true;
+    return (await this.privStorageApi.getDataSize(privatePath)) === null;
+  }
+
   private async _createUploading(
     id: string,
     privatePath: string,
     alias: string,
-    { filename, mimetype, encoding, size }: { filename: string; mimetype: string; encoding: string; size: number },
+    { filename, mimetype, encoding, size, purpose, group }: UploadingFile,
   ) {
     return await this.privFileModel.createPrivFile({
       id,
@@ -155,6 +213,8 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
       encoding,
       privatePath,
       size,
+      purpose: purpose || "default",
+      group: group || "default",
       progress: 0,
       status: "uploading",
     });
@@ -167,9 +227,14 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
     });
   }
 
+  static segmentOf(name: string | null) {
+    return name?.replace(/[^A-Za-z0-9_-]/g, "") || "default";
+  }
+  static folderOf(purpose: string, group: string | null) {
+    return `private/${PrivFileService.segmentOf(purpose)}/${PrivFileService.segmentOf(group)}/`;
+  }
   static privatePathOf(id: string, filename: string, purpose: string, group: string | null) {
-    const segmentOf = (value: string | null) => value?.replace(/[^A-Za-z0-9_-]/g, "") || "default";
     const ext = /\.([A-Za-z0-9]{1,10})$/.exec(filename)?.[1];
-    return `private/${segmentOf(purpose)}/${segmentOf(group)}/${id}${ext ? `.${ext}` : ""}`;
+    return `${PrivFileService.folderOf(purpose, group)}${id}${ext ? `.${ext}` : ""}`;
   }
 }

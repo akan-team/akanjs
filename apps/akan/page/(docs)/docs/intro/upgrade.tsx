@@ -359,6 +359,62 @@ export default page()
         }),
       },
       {
+        name: "st.do.verifyPhoneInPrepareUser(userId, options)",
+        desc: l.trans({
+          en: "`(userId, phone, options)`. `null` for the phone checks the number the draft already holds.",
+          ko: "`(userId, phone, options)`입니다. phone에 `null`을 주면 draft에 있는 번호를 확인합니다.",
+        }),
+      },
+      {
+        name: "User.Util.VerifyPhoneInPrepareUser",
+        desc: l.trans({
+          en: "Takes a new prop, `phone`: the number the code was texted to.",
+          ko: "새 prop `phone`을 받습니다. 인증 코드를 문자로 받은 번호입니다.",
+        }),
+      },
+      {
+        name: "refreshBeforeMs",
+        desc: l.trans({
+          en: "Import it from `@libs/shared/common`. It was in `@libs/shared/webkit`.",
+          ko: "`@libs/shared/webkit`이 아니라 `@libs/shared/common`에서 가져옵니다.",
+        }),
+      },
+      {
+        name: ["SsoMainButton", "SsoSubButton"],
+        desc: l.trans({
+          en: '`type="submit"` now. Give each a `<form>` of its own, or a press submits the form around it.',
+          ko: '이제 `type="submit"`입니다. 버튼마다 `<form>`을 따로 둡니다. 다른 form 안에 있으면 그 form이 제출됩니다.',
+        }),
+      },
+      {
+        name: "RestrictInfo.until",
+        desc: l.trans({
+          en: "Empty for a restriction without an end. Ask `RestrictInfo.isOver(info)` instead of comparing the date.",
+          ko: "끝이 없는 제한이면 비어 있습니다. 날짜를 비교하지 말고 `RestrictInfo.isOver(info)`에 묻습니다.",
+        }),
+      },
+      {
+        name: ["PageSession.use(renew)", "userService.renewPageSession"],
+        desc: l.trans({
+          en: "`SessionRenewal.use(kind, renew)`, once for `user` and once for `admin`. The library calls it itself.",
+          ko: "`SessionRenewal.use(kind, renew)`를 `user`와 `admin`에 한 번씩 부릅니다. 라이브러리는 이미 부릅니다.",
+        }),
+      },
+      {
+        name: ["EmailApi.getHtmlContent", "EmailApi.getVerificationCodeHtml"],
+        desc: l.trans({
+          en: "`AccountMail.passwordReset` and `AccountMail.code`, which write the subject and a plain text as well.",
+          ko: "`AccountMail.passwordReset`과 `AccountMail.code`를 씁니다. 제목과 일반 텍스트도 함께 만듭니다.",
+        }),
+      },
+      {
+        name: "EmailApiOptions",
+        desc: l.trans({
+          en: "`SmtpMailerOptions` where code reads `auth` or `address`: `mailer` may hold Amazon SES keys instead.",
+          ko: "`auth`나 `address`를 읽는 코드에서는 `SmtpMailerOptions`를 씁니다. `mailer`에 Amazon SES 키가 올 수도 있습니다.",
+        }),
+      },
+      {
         name: ["LexicalDemo", "/lexicalDemo"],
         desc: l.trans({
           en: "Nothing: a demo that every app served in development.",
@@ -370,6 +426,13 @@ export default page()
         desc: l.trans({
           en: "For `useYjsRelay`, pass on the third argument, `events`, so an editor catches up after a lost line.",
           ko: "`useYjsRelay`에 주는 함수라면 세 번째 인자 `events`도 넘깁니다. 그래야 끊겼던 편집기가 따라잡습니다.",
+        }),
+      },
+      {
+        name: "useYjsRelay().providerFactory",
+        desc: l.trans({
+          en: "`null` until the document is joined. Draw the editor once it is there.",
+          ko: "문서에 연결될 때까지 `null`입니다. 값이 생긴 뒤에 편집기를 그립니다.",
         }),
       },
       {
@@ -415,6 +478,13 @@ export default page()
         desc: l.trans({
           en: "Let past an endpoint, `RestClient`'s error answers 502, not its 401 or 404. What your code catches is the same.",
           ko: "엔드포인트가 그대로 던진 `RestClient` 에러는 401이나 404가 아니라 502로 답합니다. 직접 잡는 에러는 그대로입니다.",
+        }),
+      },
+      {
+        name: ["userService.restrictUser(id, reason)", "st.do.restrictUser(id, reason)"],
+        desc: l.trans({
+          en: "Lasts until an administrator lifts it, where it lasted a year. Pass an end to keep one.",
+          ko: "1년이 아니라 관리자가 풀 때까지 이어집니다. 끝이 있어야 하면 끝을 넘깁니다.",
         }),
       },
     ];
@@ -672,6 +742,13 @@ export default page()
         desc: l.trans({
           en: "Drops the indexes that only 4.0.0 used. Run it once no server of 4.0.0 is left.",
           ko: "4.0.0만 쓰던 인덱스를 지웁니다. 4.0.0 서버가 하나도 남지 않은 뒤에 실행합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A restriction without an end", ko: "끝이 없는 제한" }),
+        desc: l.trans({
+          en: "Set none until the last 4.0.0 server is gone: that server lifts it when the person signs in.",
+          ko: "마지막 4.0.0 서버가 사라질 때까지 걸지 않습니다. 그 서버는 그 사람이 로그인할 때 제한을 풉니다.",
         }),
       },
       {
@@ -1171,7 +1248,9 @@ akan verify`}
               descLabel={l.trans({ en: "Instead", ko: "대신" })}
               items={switchRows}
             />
-            <Docs.SubSubTitle>{l.trans({ en: "In libs/shared", ko: "libs/shared에서" })}</Docs.SubSubTitle>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "In libs/shared And libs/util", ko: "libs/shared와 libs/util에서" })}
+            </Docs.SubSubTitle>
             <div>
               {l.trans({
                 en: "The copy of 4.0.1 has these changes. What is left is your own code that calls one, and a library file you edited.",

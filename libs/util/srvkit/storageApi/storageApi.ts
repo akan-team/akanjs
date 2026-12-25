@@ -62,6 +62,11 @@ export class StorageApi
     return this.blobStorageApi;
   }
 
+  /** Whether a private file has somewhere to go: a bucket of its own, or this server's disk when no bucket is set. */
+  get hasPrivateStorage() {
+    return !!this.privateStorageOptions || !this.objectStorageOptions;
+  }
+
   #route(path: string, access?: "public" | "private") {
     return access === "private" || path.startsWith("private/") ? this.#privateBackend : this.#backend;
   }

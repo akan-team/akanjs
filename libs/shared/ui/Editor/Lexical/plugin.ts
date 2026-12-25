@@ -18,7 +18,13 @@ export interface EditorSlashOption {
   group?: EditorSlashGroup;
   /** Widen search matching beyond the label. */
   keywords?: string[];
+  icon?: ReactNode;
   run: (editor: LexicalEditor) => void;
+}
+
+export interface EditorSelectionAction {
+  key: string;
+  render: () => ReactNode;
 }
 
 /**
@@ -40,6 +46,8 @@ export interface EditorSlashOption {
  *   the editor itself and only the search behavior arrives here.
  * - `readMentionLink` — recognises a pasted link to one of the app's own
  *   documents, which the editor then swaps for that document's chip.
+ * - `selectionActions` — buttons after the marks in the floating toolbar over a
+ *   text selection, rendered inside `<LexicalComposer>` like `render`.
  * - `render` — returns extra plugin components rendered inside `<LexicalComposer>`
  *   (e.g. a mutation listener for cleanup on node deletion). May freely use
  *   `useLexicalComposerContext` and the host lib's own hooks/stores.
@@ -50,6 +58,7 @@ export interface EditorPlugin {
   slashOptions?: readonly EditorSlashOption[];
   mentionSources?: readonly MentionSource[];
   readMentionLink?: MentionLinkReader;
+  selectionActions?: readonly EditorSelectionAction[];
   render?: () => ReactNode;
 }
 
@@ -72,3 +81,6 @@ export const collectPluginMentionSources = (plugins: readonly EditorPlugin[] | u
 /** Every plugin's link reader, for `MentionPastePlugin`. */
 export const collectPluginMentionLinkReaders = (plugins: readonly EditorPlugin[] | undefined): MentionLinkReader[] =>
   (plugins ?? []).flatMap((plugin) => (plugin.readMentionLink ? [plugin.readMentionLink] : []));
+
+export const collectPluginSelectionActions = (plugins: readonly EditorPlugin[] | undefined): EditorSelectionAction[] =>
+  (plugins ?? []).flatMap((plugin) => [...(plugin.selectionActions ?? [])]);

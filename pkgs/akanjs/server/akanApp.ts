@@ -419,10 +419,14 @@ export class AkanApp {
   #handleHostMessage(message: BuilderMessage) {
     if (!message || typeof message !== "object") return;
     switch (message.type) {
+      case "pages-updated":
+        //? A replica respawned from here on boots without it, and has it replayed once it is ready.
+        process.env.AKAN_DEV_AWAIT_REPLAY = "1";
+        this.#children.fanoutToFederation(message);
+        return;
       case "builder-ready":
       case "invalidate":
       case "css-updated":
-      case "pages-updated":
       case "csr-updated":
       case "ssr-updated":
       case "build-status":

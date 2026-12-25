@@ -26,6 +26,8 @@ export class ChildProcess {
     "TMP",
     "TZ",
     FetchCap.key,
+    //? Whether a crashed Bun sends a report to Bun's service: a child is a Bun of its own.
+    "BUN_ENABLE_CRASH_REPORTING",
   ];
 
   //? A source run starts in a folder whose `.env` Bun would load into a child that was handed none of it.

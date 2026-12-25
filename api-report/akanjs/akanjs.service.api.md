@@ -1790,12 +1790,13 @@ export interface SearchConfig {
 }
 
 export declare class SearchIndex {
-    constructor(owner: SearchIndexOwner, { enabled, tokenizer, maxTerms, maxLength, }: SearchIndexOptions, engine?: SearchEngine);
+    constructor(owner: SearchIndexOwner, { enabled, tokenizer, maxTerms, maxLength, startWaitMs, }: SearchIndexOptions, engine?: SearchEngine);
     get enabled(): boolean;
     ensureSchema(): Promise<void>;
     ensureRef(constant: ConstantModel, database: DatabaseModel, scopePaths?: readonly string[]): Promise<boolean>;
+    close(): Promise<void>;
     retryPending(): Promise<number>;
-    reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>): Promise<boolean>;
+    reconcileRef(ref: string, columns: SearchColumns, onStep?: () => Promise<boolean>): Promise<boolean>;
     optimize(): Promise<boolean>;
     suspend(database: DatabaseModel): Promise<void>;
     resume(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
@@ -1807,6 +1808,7 @@ export interface SearchIndexOptions {
     tokenizer: string;
     maxTerms?: number;
     maxLength?: number;
+    startWaitMs?: number;
 }
 
 export interface SentStatement {
@@ -3009,11 +3011,16 @@ type PostgresLink = PostgresSessionLink | {
 
 declare class PostgresPool {
     static checkMs: number;
-    constructor(props: PostgresPoolProps);
+    constructor(props: PostgresPoolProps, keeping?: {
+        count: number;
+    });
     run<T>(work: PostgresWork<T>, asks?: PostgresAsks): Promise<T>;
     get pooled(): boolean;
     lone(): PostgresPool;
-    end(): Promise<void>;
+    patiently<T>(work: () => Promise<T>): Promise<T>;
+    end({ atOnce }?: {
+        atOnce?: boolean | undefined;
+    }): Promise<void>;
 }
 
 interface PostgresPoolProps {
@@ -3099,11 +3106,18 @@ type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
 interface SearchEngine {
     schemaDescriptor(): unknown;
     ensureSchema(current: boolean): Promise<string[]>;
-    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[]): SearchColumns | null;
+    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[], isForTable?: boolean): SearchColumns | null;
     modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
-    createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean): Promise<void>;
+    holdsModelTriggers(ref: string, triggers: ModelTriggers): Promise<boolean>;
+    createModelTriggers(ref: string, triggers: ModelTriggers): Promise<void>;
     dropModelTriggers(ref: string): Promise<void>;
+    holdsScope(): Promise<boolean>;
+    indexRows?(ref: string, after: string, upTo: null | string): Promise<void>;
     readonly backfillLock: string;
+    readonly unindexed: string;
+    readonly rowSize: string;
+    readonly sizesAtOnce: number;
+    readonly backfillRestMs: number;
     readonly merges: boolean;
     merge(): Promise<void>;
     analyze?(): Promise<void>;
@@ -3117,6 +3131,8 @@ interface SearchIndexOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
     searchLayout?(ref: string): string;
+    preparing?<T>(run: () => Promise<T>): Promise<T>;
+    transactionKey?(): object | undefined;
 }
 
 interface SearchJoin extends SqlFrag {

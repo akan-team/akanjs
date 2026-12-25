@@ -39,6 +39,8 @@ export interface HmrStateSource {
   };
   /** The browser runtimes dev pages are served with; a tab running others reloads onto them. */
   hmrRuntime?: string;
+  /** What a hello waits for: until then this server runs another pages build than the open tabs. */
+  replay?: () => Promise<void> | null;
   /** Called before each hello: brings what the state says about the dev registries up to what is on disk. */
   refresh?: () => void;
   /** Sent right after hello: the build statuses failing now, which the socket connected too late to hear. */
@@ -186,24 +188,10 @@ export class ApiRouter {
         // HMR and app sockets share this upgrade; HMR ones are tagged `kind: "akan-hmr"` at upgrade time.
         const data = ws.data as WsTaggedData | undefined;
         if (data?.kind === "akan-hmr" && hmrHub && hmrState) {
-          hmrHub.attach(ws as Bun.ServerWebSocket<HmrWsData>);
-          hmrState.refresh?.();
-          const errors = hmrState.errors?.() ?? [];
-          ws.send(
-            JSON.stringify({
-              type: "hello",
-              buildId: hmrState.state.buildId,
-              cssAssets: hmrState.state.cssAssets,
-              csrGeneration: hmrState.state.csrGeneration,
-              ssrGeneration: hmrState.state.ssrGeneration,
-              ssrEpoch: hmrState.state.ssrEpoch,
-              dictionaryStamp: hmrState.state.dictionaryStamp,
-              startedAt: performance.timeOrigin,
-              hmrRuntime: hmrState.hmrRuntime,
-              ...(hmrState.errors ? { failingPhases: errors.map((status) => status.phase) } : {}),
-            }),
-          );
-          for (const status of errors) ws.send(JSON.stringify(status));
+          const greet = () => ApiRouter.#greetTab(ws as Bun.ServerWebSocket<HmrWsData>, hmrHub, hmrState);
+          const replay = hmrState.replay?.();
+          if (replay) void replay.then(() => (ws.readyState === WebSocket.OPEN ? greet() : undefined));
+          else greet();
           return;
         }
         SignalResolver.handleWsOpen(ws, registry);
@@ -283,6 +271,28 @@ export class ApiRouter {
         SignalResolver.handleWsClose(ws, registry, live);
       },
     };
+  }
+
+  static #greetTab(ws: Bun.ServerWebSocket<HmrWsData>, hub: HmrWsHub, source: HmrStateSource): void {
+    hub.attach(ws);
+    source.refresh?.();
+    const { state } = source;
+    const errors = source.errors?.() ?? [];
+    ws.send(
+      JSON.stringify({
+        type: "hello",
+        buildId: state.buildId,
+        cssAssets: state.cssAssets,
+        csrGeneration: state.csrGeneration,
+        ssrGeneration: state.ssrGeneration,
+        ssrEpoch: state.ssrEpoch,
+        dictionaryStamp: state.dictionaryStamp,
+        startedAt: performance.timeOrigin,
+        hmrRuntime: source.hmrRuntime,
+        ...(source.errors ? { failingPhases: errors.map((status) => status.phase) } : {}),
+      }),
+    );
+    for (const status of errors) ws.send(JSON.stringify(status));
   }
 
   static #frameOf(message: string | Buffer): WebsocketReqData {

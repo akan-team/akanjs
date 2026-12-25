@@ -8,6 +8,7 @@ import { type AgentToolsAdaptor, AgentToolsRole, type DatabaseService } from "ak
 import { changedFieldsKey } from "../common/changedFields";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import type { Sheet, SheetData } from "./modelUpdate.fixture";
 
 setTestEnv("sheetTest");
@@ -25,13 +26,6 @@ type SheetService = DatabaseService & {
 type Do = Record<string, (...args: unknown[]) => Promise<void>>;
 type Body = { data: Record<string, unknown> } & Record<string, unknown>;
 
-const portOf = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
-
 let dir: string;
 let server: InstanceType<typeof AkanServer>;
 let service: SheetService;
@@ -47,7 +41,7 @@ const wire = {
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "akan-model-update-"));
-  const port = portOf();
+  const port = TestPort.next();
   process.env.PORT = String(port);
   const env = {
     workspaceRoot: dir,
@@ -358,7 +352,7 @@ describe("`refuseOverwrite`", () => {
     const { id, mina } = await bothEdit();
     await service.updateSheet(id, { title: "Jun's", body: "jun" });
     expect(await refusalOf(mina.do.submitSheet({ refuseOverwrite: true }))).toMatchObject({
-      key: "base.error.changedMeanwhile",
+      key: "base.error.changedWhileEditing",
       status: 409,
       data: { field: "title" },
     });
@@ -383,6 +377,16 @@ describe("`refuseOverwrite`", () => {
     await mina.do.setTokenOnSheet("new");
     await mina.do.submitSheet({ refuseOverwrite: true });
     expect(await storedOf(id)).toMatchObject({ place: { city: "Jeju" }, token: "new" });
+  });
+
+  test("words the refusal for a call that is no form, which sending again does not replace", async () => {
+    const { id } = await service.createSheet(firstSheet);
+    await service.updateSheet(id, { title: "Jun's" });
+    const send = async () =>
+      await openTab().fetch.updateSheet(id, { title: "Mina's" }, { changed: { title: firstSheet.title } });
+    const refusal = { key: "base.error.changedMeanwhile", status: 409, data: { field: "title" } };
+    expect(await refusalOf(send())).toMatchObject(refusal);
+    expect(await refusalOf(send())).toMatchObject(refusal);
   });
 
   test("tells a caller its guard refuses nothing about the stored value", async () => {
