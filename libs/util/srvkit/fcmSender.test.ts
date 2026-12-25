@@ -10,7 +10,7 @@ import {
 } from "node:http2";
 import { jwtVerify } from "jose";
 import { FcmClient } from "./fcmClient";
-import { FcmSender } from "./fcmSender";
+import { FcmSender } from "./fcmSender.helper";
 import { PushNotificationServer } from "./pushNotificationServer";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });

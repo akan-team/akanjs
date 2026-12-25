@@ -1,7 +1,7 @@
 import { type ClientHttp2Session, type ClientHttp2Stream, connect, constants } from "node:http2";
 import { Err } from "../lib/dict";
 import { FcmClient } from "./fcmClient";
-import { GoogleAccessToken, type GoogleServiceAccount } from "./googleAccessToken";
+import { GoogleAccessToken, type GoogleServiceAccount } from "./googleAccessToken.helper";
 import type { MessageOptions } from "./pushNotificationServer.type";
 
 export interface FcmPayload {

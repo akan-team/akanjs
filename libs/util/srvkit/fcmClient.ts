@@ -1,4 +1,4 @@
-import type { FcmPayload, FcmSender, FcmSendResponse } from "./fcmSender";
+import type { FcmPayload, FcmSender, FcmSendResponse } from "./fcmSender.helper";
 
 export class FcmClient {
   //? FCM has not taken the push: no connection was made, or it was closed before this push had its turn.

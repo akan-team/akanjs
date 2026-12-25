@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { FcmClient } from "./fcmClient";
-import { FcmSender, type FcmSendResponse } from "./fcmSender";
+import { FcmSender, type FcmSendResponse } from "./fcmSender.helper";
 
 const payload = { notification: { title: "New reply", body: "Mina answered" } };
 const ok: FcmSendResponse = { success: true };
