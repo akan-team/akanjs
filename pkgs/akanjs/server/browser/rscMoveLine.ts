@@ -46,10 +46,8 @@ export class RscMoveLine {
     if (RscMoveLine.#undrawn) RscMoveLine.#awaited = { line: RscMoveLine.#undrawn, page };
   }
 
-  //? React draws a transition later, and a replay of the page on screen sets the same thenable, which draws nothing.
   drawnWith(page: object) {
-    if (page === RscMoveLine.#drawnPage) this.drawn();
-    else RscMoveLine.#awaited = { line: this, page };
+    RscMoveLine.#awaited = { line: this, page };
   }
 
   /** The move wrote its entry and handed its page to React, which draws it once what stands above any fallback is in. */
@@ -57,6 +55,8 @@ export class RscMoveLine {
     this.#entryIdx = this.#options.scroll.entryIdx;
     if (this.#isDrawn) this.#options.scroll.shownAt(this.#entryIdx);
     else RscMoveLine.#undrawn = this;
+    //? React draws a transition later, and a replay of the page on screen, or of the one under its patch, draws nothing.
+    if (page === RscMoveLine.#drawnPage) RscMoveLine.pageDrawn(page);
     this.#options.retry.mend(page, () => (this.isHeld() ? this.#undo() : this.#options.isCurrent()));
   }
 
@@ -65,6 +65,7 @@ export class RscMoveLine {
     if (RscMoveLine.#undrawn === this) RscMoveLine.#undrawn = null;
     RedirectCircle.drawn();
     if (this.#entryIdx !== null) this.#options.scroll.shownAt(this.#entryIdx);
+    this.#options.scroll.arrived();
     PendingNavigation.end(this.#pending);
   }
 

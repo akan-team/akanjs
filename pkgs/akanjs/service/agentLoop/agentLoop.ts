@@ -370,17 +370,18 @@ export class AgentLoop {
     const sizeOf = (listed: AgentTool[]) =>
       LoopCompaction.tokensOf(this.#messages) + LoopCompaction.frameTokensOf(this.#turnOf(listed));
     const threshold = Math.min(compact.at, this.#overflowAt);
-    if (!forced && sizeOf(tools) < Math.max(threshold, this.#compactFloor)) return null;
+    const size = sizeOf(tools);
+    if (!forced && size < Math.max(threshold, this.#compactFloor)) return null;
     const at = LoopCompaction.cutAt(this.#messages, compact.keep ?? Compaction.defaults.keep);
     if (at <= 0) return null;
-    const digest = Compaction.digest(this.#messages.slice(0, at));
+    const digest = LoopCompaction.digest(this.#messages.slice(0, at), Math.min(threshold, size));
     let text = "";
     try {
       const request: LlmTurnRequest = {
         messages: [{ role: "user", text: digest }],
         tools: [],
         context: [],
-        instructions: Compaction.instruction,
+        instructions: LoopCompaction.instruction,
         ...(model ? { model } : {}),
       };
       text = (yield* this.#metered(request, false, false)).text.trim();

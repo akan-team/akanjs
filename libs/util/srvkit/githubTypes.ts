@@ -167,3 +167,59 @@ export interface GithubOptions {
   privateKey?: string;
   webhookSecret: string;
 }
+export interface GithubTreeDto {
+  truncated?: boolean;
+  tree?: { path: string; type: "blob" | "tree" | "commit"; size?: number }[];
+}
+export interface GithubTree {
+  //? GitHub cuts a recursive tree past 100,000 entries or 7 MB and says so only with this flag.
+  isTruncated: boolean;
+  entries: { path: string; type: "file" | "dir" | "submodule"; size?: number }[];
+}
+export interface GithubBranchDto {
+  name: string;
+  commit: { sha: string };
+  protected?: boolean;
+}
+export interface GithubCommitDto {
+  sha: string;
+  commit: { message: string; author?: { name?: string; date?: string } | null };
+  author?: { login?: string } | null;
+  files?: GithubFileDiffDto[];
+}
+export interface GithubFileDiffDto {
+  filename: string;
+  previous_filename?: string;
+  status: string;
+  additions?: number;
+  deletions?: number;
+  //? Absent for a binary file and for a diff GitHub finds too large to inline.
+  patch?: string;
+}
+export interface GithubCompareDiffDto {
+  status?: "ahead" | "behind" | "diverged" | "identical";
+  total_commits?: number;
+  commits?: GithubCommitDto[];
+  files?: GithubFileDiffDto[];
+}
+export interface GithubCommitSummary {
+  sha: string;
+  message: string;
+  author: string;
+  at: string | null;
+}
+export interface GithubFileDiff {
+  path: string;
+  previousPath?: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  patch?: string;
+}
+export interface GithubDiff {
+  status: string;
+  commits: GithubCommitSummary[];
+  files: GithubFileDiff[];
+  //? The compare API lists at most 300 files and 250 commits, saying nothing when it stops there.
+  isCut: boolean;
+}

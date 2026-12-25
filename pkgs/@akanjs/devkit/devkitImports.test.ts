@@ -14,7 +14,6 @@ const reachesCli = (file: string, specifier: string) => {
 const cliReferences = async () => {
   const found: string[] = [];
   for await (const relative of new Bun.Glob("**/*.{ts,tsx,mts,js}").scan({ cwd: devkitDir })) {
-    //? `local/` holds the temp workspaces other test files create and delete while this one reads.
     if (/^(node_modules|local)[\\/]/.test(relative) || relative === path.basename(import.meta.path)) continue;
     const file = path.join(devkitDir, relative);
     const source = await Bun.file(file).text();
