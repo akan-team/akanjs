@@ -121,7 +121,7 @@ export interface CodeAgentApprovalRequest {
   /** Rendered and clipped. */
   summary: string;
   policy: CodeAgentApprovalPolicy;
-  /** The command names an `approve` with `remember: "session"` stops asking about; absent when that is not offered. */
+  /** What an `approve` with `remember: "session"` covers: command names, or the very line. Absent when not offered. */
   remember?: string[];
 }
 
