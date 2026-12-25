@@ -165,27 +165,9 @@ export class BuiltinRoutes {
     if (this.#ops !== undefined) return this.#ops;
     this.#ops = OpsRoute.fromEnv({
       detail: () => AppInfo.detail({ serverMode: this.#owner.serverMode, solo: true, replicaIdx: 0 }),
-      sources: () => this.#sqliteSources(),
+      sources: () => SqliteFiles.ofServer((refName) => this.#di.getAdaptor(refName)),
     });
     return this.#ops;
-  }
-
-  //* The adaptors' own resolved paths, so a file an app placed through `env.server.ts` is the one copied.
-  #sqliteSources() {
-    const fromEnv = SqliteFiles.fromEnv();
-    const filePathOf = (refName: string) => {
-      try {
-        return (this.#di.getAdaptor(refName) as { config?: { filePath?: unknown } }).config?.filePath;
-      } catch {
-        return undefined;
-      }
-    };
-    const main = filePathOf("sqliteDatabase");
-    const solid = filePathOf("solidQueue") ?? filePathOf("solidCache");
-    return {
-      main: typeof main === "string" ? main : fromEnv.main,
-      solid: fromEnv.solid && typeof solid === "string" ? solid : fromEnv.solid,
-    };
   }
 
   #getOpenApiDocument(appName: string, req: Request) {

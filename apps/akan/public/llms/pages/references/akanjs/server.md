@@ -289,6 +289,18 @@ Snapshots And The Ops Channel
 
 - AKAN_OPS_SNAPSHOT_FILE_MODE (octal, default 600): The file mode of a snapshot.
 
+- AKAN_BACKUP_SCHEDULE (cron): Has the server take a backup at these times, as `0 3 * * *`. Unset, it takes none by itself.
+
+- AKAN_BACKUP_TARGET (folder | s3://<bucket>/<prefix>, default scheduled/ in the snapshot folder): Where those backups go. The folder has to be there already.
+
+- AKAN_BACKUP_KEEP (number, default 7): How many of them stay. `0` removes none.
+
+- AKAN_BACKUP_S3_ENDPOINT (https URL, default AWS, by the region): The service of the bucket, where that is not AWS.
+
+- AKAN_BACKUP_S3_REGION (string, default auto): The bucket's region. AWS needs it.
+
+- AKAN_BACKUP_S3_ACCESS_KEY_ID (string): The key of the bucket, with `AKAN_BACKUP_S3_SECRET_ACCESS_KEY`. It lists, writes, reads and deletes there.
+
 - AKAN_BACKUP_RECIPIENT (age recipient): Encrypts each snapshot for this key. Without it a snapshot is refused outside `local`.
 
 - AKAN_BACKUP_PLAINTEXT (0 | 1, default 0): `1` allows a snapshot that is not encrypted.

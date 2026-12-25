@@ -467,6 +467,7 @@ export class AkanServer {
       if (await this.#start.stoppedDuring(() => this.#attachWeb())) return this;
       this.#sendReady(bound);
     }
+    if (this.#schedules) await this.#di.startBackups(() => this.status === "running");
     if (this.#schedules && this.status === "running") await this.#di.runSchedulerInit();
     ShutdownManager.register(this.logger, async (signal) => {
       if (signal && (await this.#parent.leadsStop())) return await Promise.withResolvers<void>().promise;
