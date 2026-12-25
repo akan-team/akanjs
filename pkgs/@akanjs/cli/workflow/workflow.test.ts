@@ -1063,7 +1063,7 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
       ["UserProfile", "Use userProfile"],
       ["class", "reserved word"],
       ["base", "the generated files already use"],
-      ["demo", "is the name of apps/demo/lib/_demo"],
+      ["demo", "is the name of apps/demo/lib/_demo, the service module every app starts with. Delete that folder"],
     ] as const)
       for (const [workflow, input] of [
         ["create-module", "module"],

@@ -125,9 +125,14 @@ export class NewName {
     const others = (await ModuleLayout.modulesOf(sys.cwdPath)).filter(
       (module) => module.name !== name || module.kind !== (kind === "module" ? "database" : kind),
     );
+    const own = `_${NewName.ownModuleOf(sys.name)}`;
+    const holderOf = (folder: string) =>
+      folder === own
+        ? `${root}/lib/${folder}, the service module every ${sys.type} starts with. Delete that folder if nothing uses it, or choose another name`
+        : `${root}/lib/${folder}`;
     return new Map([
       ...NewName.sysNames("lib", libDeps),
-      ...others.map((module): [string, string] => [module.name.toLowerCase(), `${root}/lib/${module.folder}`]),
+      ...others.map((module): [string, string] => [module.name.toLowerCase(), holderOf(module.folder)]),
     ]);
   }
 
