@@ -215,6 +215,8 @@ Instead
 
 - "prompt-with-rationale": A new value of the camera's permission: a type of your own or a `switch` over every value gains it.
 
+- akan create-*: Refused over files that are there, which it used to replace. Edit them, or delete them first to start over.
+
 In libs/shared
 
 Only an app that calls these itself, or keeps its own copy of the library, changes anything.

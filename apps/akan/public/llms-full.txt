@@ -1396,7 +1396,7 @@ File
 
 - .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
 
-[Cut here. 95 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 96 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -2259,7 +2259,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - release-ios, release-android: Build the app for an App Store or Play Store release.
 
-[Cut here. 358 more lines and 33 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 361 more lines and 33 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -2475,7 +2475,7 @@ Registers the Akan MCP server in the project config of Cursor, Claude Code and C
 
 - --mode (String, default apply, readonly | plan | apply): The mode the editor starts `akan mcp` in. The default here is `apply`, not `readonly`.
 
-[Cut here. 94 more lines and 5 code samples at /llms/pages/references/cli/context.md]
+[Cut here. 95 more lines and 5 code samples at /llms/pages/references/cli/context.md]
 
 ## Guideline
 
@@ -2618,7 +2618,7 @@ Related Pages
 
 create-workspace
 
-[Cut here. 43 more lines and 5 code samples at /llms/pages/references/cli/library.md]
+[Cut here. 45 more lines and 5 code samples at /llms/pages/references/cli/library.md]
 
 ## Module
 
@@ -3339,7 +3339,7 @@ Takes the plan file, not a workflow name, and writes the source changes. A plan 
 
 3. Validate
 
-[Cut here. 107 more lines and 2 code samples at /llms/pages/references/cli/workflow.md]
+[Cut here. 108 more lines and 2 code samples at /llms/pages/references/cli/workflow.md]
 
 ## Workspace
 
@@ -3411,7 +3411,7 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - --app (String, required): First app's name in letters, digits and hyphens, lowercased with spaces as hyphens. Asked for when omitted.
 
-[Cut here. 58 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
+[Cut here. 59 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
 
 ## Assets (public/ private/)
 
