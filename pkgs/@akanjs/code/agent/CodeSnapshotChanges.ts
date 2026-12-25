@@ -36,6 +36,12 @@ export interface CodeSnapshotText {
   mode: string;
 }
 
+interface CodeSnapshotTexts {
+  atCheckpoint: ReadonlySet<string>;
+  /** Texts the session brought back, and that no earlier checkpoint has. */
+  broughtBack: ReadonlySet<string>;
+}
+
 interface CodeSnapshotOrigin {
   /** What the session's last steps in a row began with: the checkpoint's content, or what somebody else left there. */
   content: string;
@@ -189,13 +195,19 @@ export class CodeSnapshotChanges {
     else this.#last.delete(file);
   }
 
+  /** Texts of somebody else's that were in no file at the mark, and that the session has brought back since. */
+  broughtBackSince(mark: CodeSnapshotMark): Set<string> {
+    const steps = this.since(mark).flatMap((file) => this.#between(file, mark).steps);
+    return new Set(steps.filter(({ metAt }) => metAt && metAt < mark.began).map(({ to }) => to));
+  }
+
   //? What anybody else does breaks the chain of the session's own steps, and the steps after it begin with that.
   originOf(
     file: string,
     mark: CodeSnapshotMark,
     checkpoint: string,
     now: string,
-    atCheckpoint: ReadonlySet<string>,
+    { atCheckpoint, broughtBack }: CodeSnapshotTexts,
   ): CodeSnapshotOrigin | undefined {
     const { steps, takenBack } = this.#sinceContent(file, mark, checkpoint);
     if (!steps.length && !takenBack.length) return undefined;
@@ -217,7 +229,7 @@ export class CodeSnapshotChanges {
         copies = [];
       }
       for (const source of CodeSnapshotChanges.#madeOf(step)) sources.add(source);
-      if ((step.metAt ?? 0) >= mark.began) {
+      if (step.metAt && (step.metAt >= mark.began || !checkpoint || broughtBack.has(step.to))) {
         theirs.push(step.to);
         copies.push({ content: step.to, mode: step.toMode });
       }
@@ -225,7 +237,10 @@ export class CodeSnapshotChanges {
     }
     const made = steps.find(({ from }) => !from)?.to;
     //? What the person replaced or deleted themselves is missed by nobody, nor what was gone at the checkpoint already.
-    const isMissed = (source: string) => atCheckpoint.has(source) || (this.#taken.get(source) ?? 0) >= mark.began;
+    const isMissed = (source: string) => {
+      const metAt = this.#taken.get(source);
+      return atCheckpoint.has(source) || (!!metAt && (metAt >= mark.began || broughtBack.has(source)));
+    };
     const missed = [...sources].filter(isMissed);
     return { content, mode, theirs, isReached: reached.has(now), made, copies, sources: missed };
   }

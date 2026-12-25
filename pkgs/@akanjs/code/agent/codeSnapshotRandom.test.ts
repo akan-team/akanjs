@@ -24,6 +24,9 @@ class UndoPlay {
   /** Each text the person wrote and has not replaced or deleted since. */
   #owed = new Set<string>();
   #untouched: Untouched[] = [];
+  /** What the agent took out of the workspace, as `git stash` does, and what it brought back of it. */
+  readonly #shelf: string[] = [];
+  readonly #broughtBack = new Set<string>();
   #next = -1;
   #texts = 0;
 
@@ -149,6 +152,8 @@ class UndoPlay {
       "swap",
       "folder",
       "stash",
+      "shelve",
+      "unshelve",
       "check",
     ]);
     this.#acts.push(`agent: ${kind} ${file} ${to} ${other}`);
@@ -160,6 +165,19 @@ class UndoPlay {
       await command(() => git("stash", "-qu"));
       if (git("stash", "list")) await command(() => git("stash", "pop", "-q"));
       return expect(this.#disk()).toEqual(before);
+    }
+    if (kind === "shelve") {
+      if (text === undefined) return;
+      this.#shelf.push(text);
+      this.#follow({ [file]: null });
+      return await command(() => rmSync(at(file)));
+    }
+    if (kind === "unshelve") {
+      const shelved = this.#shelf.pop();
+      if (shelved === undefined) return;
+      this.#broughtBack.add(shelved);
+      this.#follow({ shelf: file });
+      return await command(() => write(file, shelved));
     }
     if (kind === "tool") return edit(file, `${this.#random() < 0.5 ? (text ?? "") : ""}${this.#text("agent")}`);
     const move = (from: string, target: string) => {
@@ -243,8 +261,11 @@ class UndoPlay {
     }
     const isIn = (disk: Disk) => (text: string) => [...disk.values()].some((held) => held.startsWith(text));
     const here = new Set(before.values());
-    expect([...this.#owed].filter((text) => here.has(text) && !texts.has(text))).toEqual([]);
-    expect([...this.#owed].filter(isIn(before)).filter((text) => !isIn(after)(text))).toEqual([]);
+    //? What the agent brought back over another version of the file goes with the undo, when an earlier one has it.
+    const earlier = new Set(this.#prompts.slice(0, index).flatMap((prompt) => [...prompt.disk.values()]));
+    const owed = [...this.#owed].filter((text) => !this.#broughtBack.has(text) || !earlier.has(text));
+    expect(owed.filter((text) => here.has(text) && !texts.has(text))).toEqual([]);
+    expect(owed.filter(isIn(before)).filter((text) => !isIn(after)(text))).toEqual([]);
     //? A command may put a text over one of the person's, and lose its own place since: the one that is on disk stays.
     const isTaken = (file: string) => {
       const text = after.get(file) ?? "";

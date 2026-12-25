@@ -31,7 +31,8 @@ export const snapshotSession = async () => {
   git("init", "-q");
   git("add", "-A");
   git("commit", "-qm", "first");
-  const store = new CodeSnapshotStore(at("."), path.join(root, "stores"));
+  const stores = path.join(root, "stores");
+  const store = new CodeSnapshotStore(at("."), stores);
   const edit = (file: string, text: string) => {
     const written = store.watchFile(at(file));
     write(file, text);
@@ -44,5 +45,5 @@ export const snapshotSession = async () => {
   };
   const command = (run: () => unknown) => watched(false, run);
   const check = (run: () => unknown) => watched(true, run);
-  return { at, write, read, edit, command, check, git, store };
+  return { at, write, read, edit, command, check, git, store, stores };
 };

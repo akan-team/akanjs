@@ -41,6 +41,15 @@ export class CodeSnapshotTrees {
     return new Set([...(await this.contentsAsync(tree)).values()].map(({ content }) => content));
   }
 
+  /** Those of the texts that none of the trees has. */
+  async textsInNoneAsync(texts: Set<string>, trees: string[]): Promise<Set<string>> {
+    if (!texts.size || !trees.length) return texts;
+    const stdin = trees.map((tree) => `${tree}\n`).join("");
+    const listed = await this.#git(["rev-list", "--objects", "--stdin"], { stdin });
+    const held = new Set(listed.stdout.split("\n").map((line) => line.split(" ", 1)[0]));
+    return new Set([...texts].filter((text) => !held.has(text)));
+  }
+
   async differencesAsync(from: CodeSnapshotState, to: CodeSnapshotState, checkpointId: string) {
     const steps = await this.stepsAsync(from, to);
     if (!steps) throw new Error(`The checkpoint ${checkpointId} cannot be read. No file was changed.`);
