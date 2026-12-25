@@ -10,7 +10,7 @@ interface AddressParts {
 }
 
 const socketVerbs = new Set(["pubsub", "message"]);
-//? The server finds a parameter by its place, so its name is no part of the address.
+//? An older build fills the values in where they stand, so a parameter's name is no part of the address.
 const isSamePart = (one: string | boolean, other: string | boolean) =>
   `${one}`.replace(/:\w+/g, ":") === `${other}`.replace(/:\w+/g, ":");
 
@@ -20,18 +20,25 @@ export class EndpointAddress {
 
   /** `model` is the name a model's module puts before its endpoints; empty for a service's. */
   constructor(name: string, verb: string | null, { route, args }: CallShapeFact, model: string) {
-    const { options, partial } = verb && socketVerbs.has(verb) ? { options: {}, partial: false } : route;
+    //? The server mounts a pubsub or a message by its bare name, whatever module or options it has.
+    const isSocket = !!verb && socketVerbs.has(verb);
+    const { options, partial } = isSocket ? { options: {}, partial: false } : route;
     const optionOr = (option: string | false | undefined, fallback: string) =>
       option === undefined ? (partial ? null : fallback) : option || "";
     const params = args.flatMap((arg) => (arg.kind === "param" ? `:${arg.name}` : []));
     const path = options.path || (partial ? null : [options.name || name, ...params].join("/"));
-    const prefix = optionOr(options.prefix, model);
+    const prefix = isSocket ? "" : optionOr(options.prefix, model);
     this.#parts = {
-      method: verb === "mutation" ? optionOr(options.method, "POST") : verb && (socketVerbs.has(verb) ? verb : "GET"),
+      method: verb === "mutation" ? optionOr(options.method, "POST") : verb && (isSocket ? verb : "GET"),
       isOutside: options.globalPrefix === false || (partial ? null : false),
       prefix: prefix === null ? null : trimSlashes(prefix.trim()),
       path: path && trimSlashes(path),
     };
+  }
+
+  /** Whether it left the app's own prefix; null where the code does not show it. */
+  get isOutside(): boolean | null {
+    return this.#parts.isOutside;
   }
 
   /** `POST /invoice/hold/:id`; null where the code does not show all of it. */
@@ -54,8 +61,7 @@ export class EndpointAddress {
 
   /** The same for every endpoint that would take this call; null where the code does not show all of it. */
   get key(): string | null {
-    const { text } = this;
-    const { isOutside } = this.#parts;
+    const { text, isOutside } = this;
     return text === null || isOutside === null ? null : `${isOutside} ${text.replace(/:\w+/g, ":")}`;
   }
 }

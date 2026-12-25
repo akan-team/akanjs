@@ -377,11 +377,13 @@ An old build
 
 - Breaks: names: A renamed or removed endpoint or named slice, a renamed `.body()` or `.search()` argument.
 
-- Breaks: address: An endpoint moved to another model's module. Its `prefix` option can keep the old address.
+- Breaks: address: An endpoint moved to another model's module without its old `prefix`, or a new `api.prefix` in `akan.config.ts`.
+
+- Breaks: library: A module of your own in place of a library's, without spreading the library's `...user.endpoints`.
 
 - Breaks: shape: A new required argument, a `.param()` more or less, another type, a `query` turned into a `mutation`.
 
-In an app that declares `native`, `akan verify` warns of each break as `akan.endpoint.old-build`. It compares your branch with the one it left, and is silent for an endpoint that was marked `@deprecated` there.
+In an app that declares `native`, `akan verify` warns of each break as `akan.endpoint.old-build`. It compares your branch with the one it left, and is silent for an endpoint that was marked `@deprecated` there. Once the change is committed, name the app: `akan verify myapp`.
 
 Ask an old build to update
 

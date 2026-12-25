@@ -53,7 +53,7 @@ const lines = async (root: string, apps: VerifiedApp[] = [shop, cafe]) => {
 };
 const beside = "keep it beside the new one, marked `@deprecated`, until the request log shows no call of it";
 const anew = "keep it as it was and give the new shape an endpoint of its own";
-const stay = "keep the old address with the options `name`, `path`, `prefix` or `method`";
+const stay = "keep the old address with the options `name`, `path`, `prefix`, `globalPrefix` or `method`";
 
 describe("VerifyOldBuilds", () => {
   test("names the endpoints a branch took from installed builds, committed or not", async () => {
@@ -74,8 +74,8 @@ describe("VerifyOldBuilds", () => {
     await write(member, signal("member", act("banMember")));
 
     expect(await lines(root, [shop, cafe, { name: "tool", libs: [] }])).toEqual([
-      `${member}:4 warning installed builds of shop, cafe may still call fetch.blockMember, which is gone | ${beside}`,
       `${invoice}:0 warning installed builds of shop may still call fetch.holdInvoice, fetch.payInvoice, which are gone | ${beside}`,
+      `${member}:4 warning installed builds of shop, cafe may still call fetch.blockMember, which is gone | ${beside}`,
     ]);
     expect(await lines(root, [])).toEqual([]);
   });
@@ -95,6 +95,37 @@ describe("VerifyOldBuilds", () => {
     expect(await lines(root)).toHaveLength(2);
     await write(note, "export class Note extends via((field) => ({})) {}\n");
     expect(await lines(root)).toEqual([]);
+  });
+
+  test("an app's own module that covers a library's is told at the module, with the spread it lacks", async () => {
+    const { root, write } = await repo();
+    const own = "apps/shop/lib/member/member.signal.ts";
+    await write(own, signal("member", act("greetMember")));
+    expect(await lines(root)).toEqual([
+      `${own}:3 warning installed builds of shop may still call fetch.blockMember, which the member module of apps/shop does not take over from libs/shared | spread the library's own into its classes: \`...member.endpoints\`, \`...member.slices\``,
+    ]);
+    await write(own, signal("member", act("greetMember")).replace("})) {}", "}), ...member.endpoints) {}"));
+    expect(await lines(root)).toEqual([]);
+  });
+
+  test("another API or socket prefix is told once for the app, since each build took the old one along", async () => {
+    const { root, write, commit } = await repo();
+    const file = "apps/shop/akan.config.ts";
+    const config = (api: string) => `export default {\n  native: {},\n  api: { ${api} },\n};\n`;
+    await write(file, config('prefix: "/backend"'));
+    expect(await lines(root)).toEqual([]);
+    commit("a config of its own");
+    Bun.spawnSync(["git", "branch", "-f", "main", "HEAD"], { cwd: root });
+
+    await write(file, config('prefix: "/v2"'));
+    expect(await lines(root)).toEqual([
+      `${file}:3 warning installed builds of shop call the server under /backend, which is /v2 now | keep \`api.prefix\` as it was: each build took it along`,
+    ]);
+    await write(file, config('prefix: "/backend", websocketPrefix: "/socket"'));
+    expect(await lines(root)).toEqual([
+      `${file}:3 warning installed builds of shop open their socket at /backend/ws, which is /backend/socket now | keep \`api.websocketPrefix\` as it was: each build took it along`,
+    ]);
+    expect(await lines(root, [cafe])).toEqual([]);
   });
 
   test("has nothing to say of an endpoint the branch itself added, nor without a history to compare with", async () => {

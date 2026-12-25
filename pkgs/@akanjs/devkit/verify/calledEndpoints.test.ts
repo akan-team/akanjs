@@ -9,19 +9,19 @@ const desk = "apps/shop/lib/_desk/desk.signal.ts";
 const util = "apps/shop/lib/_util/util.signal.ts";
 const shared = "libs/shared/lib/user/user.signal.ts";
 
-const signal = (endpoints: string, { model = "invoice", slices = "" } = {}) => `
+const signal = (endpoints: string, { model = "invoice", slices = "", spreads = "" } = {}) => `
 import { endpoint, internal, slice } from "akanjs/signal";
 export class Internal extends internal(srv.${model}, () => ({})) {}
-export class Slice extends slice(srv.${model}, { guards: { root: Admin, get: Public, cru: User } }, (init) => ({ ${slices} })) {}
+export class Slice extends slice(srv.${model}, { guards: { root: Admin, get: Public, cru: User } }, (init) => ({ ${slices} })${spreads && `, ...${model}.slices`}) {}
 export class Endpoint extends endpoint(srv.${model}, ({ query, mutation, pubsub, message }) => ({
   ${endpoints}
-})) {}`;
+})${spreads && `, ...${model}.endpoints`}) {}`;
 
 type Files = Record<string, string>;
-const between = (before: Files, after: Files, renamed?: RenamedClasses) => {
+const between = (before: Files, after: Files, renamed?: RenamedClasses, of = owners) => {
   const base = new CalledEndpoints(new Map(Object.entries(before)));
   const working = new CalledEndpoints(new Map(Object.entries(after)), base);
-  return CalledEndpoints.changesBetween(base, working, owners, renamed);
+  return CalledEndpoints.changesBetween(base, working, of, renamed);
 };
 const told = (changes: ReturnType<typeof between>) =>
   changes.map(({ name, problem }) => `${name} ${problem ?? "is gone"}`);
@@ -45,7 +45,9 @@ describe("CalledEndpoints", () => {
       "an address outside the API",
       hold(""),
       hold("", { option: ", globalPrefix: false" }),
-      ["hold has another address"],
+      [
+        "hold was at POST /invoice/hold under the app's API prefix and is at POST /invoice/hold outside the app's API prefix",
+      ],
     ],
     [
       "a new address beside options that are spread in",
@@ -58,6 +60,12 @@ describe("CalledEndpoints", () => {
       hold("", { option: ', method: "PUT"' }),
       hold(""),
       ["hold was at PUT /invoice/hold and is at POST /invoice/hold"],
+    ],
+    [
+      "two values of a written path that change places",
+      hold('.param("org", ID).param("id", ID)', { option: ', path: "/hold/:org/:id"' }),
+      hold('.param("org", ID).param("id", ID)', { option: ', path: "/hold/:id/:org"' }),
+      ['hold takes "id" in the place of "org"'],
     ],
     ["a new path part", hold(""), hold('.param("id", ID)'), ['hold newly requires "id"']],
     [
@@ -134,6 +142,13 @@ describe("CalledEndpoints", () => {
     ],
     ["an answer of any shape", hold("", { returns: "String" }), hold("", { returns: "Any" })],
     ["an argument whose options are kept elsewhere", hold(""), hold('.body("why", String, optional)')],
+    ["an argument that may be nullable", hold(""), hold('.body("why", String, { nullable: !strict })')],
+    ["the same, written in short", hold(""), hold('.body("why", String, { nullable })')],
+    [
+      "values declared in another order beside a written path",
+      hold('.param("org", ID).param("id", ID)', { option: ', path: "/hold/:org/:id"' }),
+      hold('.param("id", ID).param("org", ID)', { option: ', path: "/hold/:org/:id"' }),
+    ],
     ["a list of endpoints that is spread in", hold(""), "...shared,"],
     [
       "the kept address of a renamed endpoint",
@@ -209,6 +224,66 @@ describe("CalledEndpoints", () => {
     expect(moved({ [billFile]: signal(hold("", { option: ", ...route" }), { model: "bill" }) })).toEqual([]);
   });
 
+  test("a pubsub and a message are mounted by their bare name, so a move to another module is no change", () => {
+    const sockets = hold("", { verb: "pubsub" }) + hold("", { verb: "message" }).replace("hold", "say");
+    const ofBill = signal(sockets, { model: "bill" });
+    expect(told(between({ [invoiceFile]: signal(sockets) }, { [billFile]: ofBill }))).toEqual([]);
+    expect(told(between({ [invoiceFile]: signal(sockets) }, { [billFile]: ofBill.replace("say", "tell") }))).toEqual([
+      "say is gone",
+    ]);
+  });
+
+  test("an app's own module takes the place of a library's, whose endpoints it holds only by spreading them", () => {
+    const ofShop = "apps/shop/lib/user/user.signal.ts";
+    const model = "user";
+    const inOrg = "inOrg: init({ guards: [User] }).exec(function () { return {}; }),";
+    const lib = { [shared]: signal(hold(""), { model, slices: inOrg }) };
+    const own = (option: string, spreads = "") => ({
+      [ofShop]: signal(option && hold("", { option }), { model, spreads }),
+    });
+    const lost = ["hold", "userListInOrg"].map((name) => ({
+      name,
+      problem: "the user module of apps/shop does not take over from libs/shared",
+      kind: "covered" as const,
+      file: ofShop,
+      line: name === "hold" ? 5 : 4,
+    }));
+
+    expect(between(lib, { ...lib, ...own("") })).toEqual(lost);
+    expect(between({ ...lib, ...own("", "spread") }, { ...lib, ...own("") })).toEqual(lost);
+    expect(between(lib, { ...lib, ...own("", "spread") })).toEqual([]);
+    expect(told(between(lib, { ...lib, ...own(', name: "enter"', "spread") }))).toEqual([
+      "hold was at POST /user/hold and is at POST /user/enter",
+    ]);
+    const marked = { [shared]: signal(`/** @deprecated */\n${hold("")}`, { model }) };
+    expect(between(marked, { ...marked, ...own("") })).toEqual([]);
+    expect(told(between(lib, own("")))).toEqual(["hold is gone", "userListInOrg is gone"]);
+  });
+
+  test("among libraries the one that uses the other wins, and each has to spread the one below", () => {
+    const [inner, outer] = ["libs/util/lib/user/user.signal.ts", shared];
+    const ofApp = ["apps/shop", "libs/util", "libs/shared"];
+    const at = (option: string, spreads = "") => signal(option && hold("", { option }), { model: "user", spreads });
+    const both = (outermost: string) => ({ [inner]: at(', name: "in"'), [outer]: outermost });
+    const change = (before: string, after: string) => told(between(both(before), both(after), undefined, ofApp));
+    expect(change(at(', name: "out"'), at("", "spread"))).toEqual([
+      "hold was at POST /user/out and is at POST /user/in",
+    ]);
+    expect(change(at("", "spread"), at(""))).toEqual([
+      "hold the user module of libs/shared does not take over from libs/util",
+    ]);
+  });
+
+  test("a slice that is no longer live leaves the older builds without its changes", () => {
+    const inOrg = (live: string) => ({
+      [invoiceFile]: signal("", { slices: `inOrg: init({ guards: [User] }).exec(function () { return {}; })${live},` }),
+    });
+    expect(told(between(inOrg(".live()"), inOrg("")))).toEqual([
+      "invoiceListInOrg no longer tells of changes, since it lost its `.live()`",
+    ]);
+    expect(between(inOrg(""), inOrg(".live()"))).toEqual([]);
+  });
+
   test("a move is no change between services, and where an app takes over the model of a lib", () => {
     const service = (model: string) => signal(hold(""), { model });
     expect(told(between({ [util]: service("util") }, { [desk]: service("desk") }))).toEqual([]);
@@ -243,18 +318,18 @@ describe("CalledEndpoints", () => {
   });
 
   test("calls it a move only where the address is what changed", () => {
-    const isMoved = (after: string) =>
-      between({ [invoiceFile]: signal(hold("")) }, { [invoiceFile]: signal(after) }).map((change) => change.isMoved);
-    expect(isMoved(hold("", { option: ', path: "/pause"' }))).toEqual([true]);
-    expect(isMoved(hold('.param("id", ID)'))).toEqual([false]);
-    expect(isMoved(hold("").replace("mutation(", "query("))).toEqual([false]);
+    const kindOf = (after: string) =>
+      between({ [invoiceFile]: signal(hold("")) }, { [invoiceFile]: signal(after) }).map(({ kind }) => kind);
+    expect(kindOf(hold("", { option: ', path: "/pause"' }))).toEqual(["moved"]);
+    expect(kindOf(hold('.param("id", ID)'))).toEqual(["reshaped"]);
+    expect(kindOf(hold("").replace("mutation(", "query("))).toEqual(["reshaped"]);
   });
 
   test("places a gone endpoint where it stood, and at no line once its file is gone", () => {
     const was = { [invoiceFile]: signal(hold("")) };
     expect(between(was, { [invoiceFile]: signal("") })).toEqual([
-      { name: "hold", problem: null, isMoved: false, file: invoiceFile, line: 6 },
+      { name: "hold", problem: null, kind: "gone", file: invoiceFile, line: 6 },
     ]);
-    expect(between(was, {})).toEqual([{ name: "hold", problem: null, isMoved: false, file: invoiceFile, line: 0 }]);
+    expect(between(was, {})).toEqual([{ name: "hold", problem: null, kind: "gone", file: invoiceFile, line: 0 }]);
   });
 });
