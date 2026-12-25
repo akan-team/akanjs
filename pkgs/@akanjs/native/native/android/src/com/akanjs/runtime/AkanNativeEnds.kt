@@ -20,7 +20,7 @@ import org.json.JSONObject
 /**
  * Runs of this app that ended badly, kept until a page has sent them (\$host.ends, packages/core/src/ends.ts).
  *
- * noBackupFilesDir/akan-native-ends.json: { seen, caught: [time], ends: [{ kind, name, stack, version, build, bundle, at, count, sentAt }] }.
+ * noBackupFilesDir/akan-native-ends.json: { seen, caught: [time], ran: { version, build, bundle }, ends: [{ kind, name, stack, version, build, bundle, at, count, sentAt }] }.
  * A Kotlin or Java exception writes its own frames as the process ends; for everything else the system is asked at the
  * next start why the process ended (API 30, developer.android.com/reference/android/app/ApplicationExitInfo). What a
  * person or an update did is not kept: a swipe out of the recents, a force stop, an installation.
@@ -35,13 +35,19 @@ object AkanNativeEnds {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "akan-native-ends").apply { isDaemon = true } }
     private var file: AtomicFile? = null
     private lateinit var context: Context
-    private val version by lazy { context.packageManager.getPackageInfo(context.packageName, 0).let { it.versionName.orEmpty() to it.longVersionCode.toString() } }
+    private val installed by lazy { context.packageManager.getPackageInfo(context.packageName, 0) }
     @Volatile private var bundle: String? = null
     /** Every page asks, a recreated activity's too, and one of them is told. The worker's own. */
     private val told = HashSet<Long>()
 
+    /**
+     * What was running, so that an end names the version it happened in after an update as well. The system has a place for
+     * this beside the process (setProcessStateSummary), but one for all: the WebView writes its own over ours.
+     */
+    private data class Ran(val version: String, val build: String, val bundle: String?)
+
     /** [caught]: when our own handler noted an exception, which the system tells of again at the next start that gets to ask. */
-    private class State(var seen: Long, var caught: List<Long>, var ends: List<AkanNativeEnd>)
+    private class State(var seen: Long, var caught: List<Long>, var ran: Ran?, var ends: List<AkanNativeEnd>)
 
     /** From the application's onCreate, in the app's own process alone: a plugin's second process would tell of itself. */
     fun start(context: Context) {
@@ -57,19 +63,22 @@ object AkanNativeEnds {
             }
             before?.uncaughtException(thread, error)
         }
-        if (Build.VERSION.SDK_INT >= 30) worker.execute {
-            quietly {
-                Api30.name(context, summary())
-                Api30.collect(context)
-            }
-        }
+        if (Build.VERSION.SDK_INT >= 30) worker.execute { quietly { Api30.collect(context) } }
     }
 
     /** The web bundle this process serves now, null for the APK's own: a crash names the bundle it happened in. */
     fun running(bundle: String?) {
-        if (file == null || this.bundle == bundle) return
+        if (file == null) return
         this.bundle = bundle
-        if (Build.VERSION.SDK_INT >= 30) worker.execute { quietly { Api30.name(context, summary()) } }
+        if (Build.VERSION.SDK_INT >= 30) worker.execute {
+            quietly {
+                synchronized(this) {
+                    val state = load()
+                    val ran = ran(bundle)
+                    if (state.ran != ran) save(state.apply { this.ran = ran })
+                }
+            }
+        }
     }
 
     /** The page's own process ended while the app was in front. */
@@ -91,17 +100,12 @@ object AkanNativeEnds {
     private fun note(kind: AkanNativeEndKind, name: String, stack: String, also: State.(Long) -> Unit = {}) = synchronized(this) {
         val now = System.currentTimeMillis()
         save(load().apply {
-            ends = AkanNativeEndRules.note(ends, AkanNativeEnd(kind, name, stack, version.first, version.second, bundle, now))
+            ends = AkanNativeEndRules.note(ends, ran(bundle).let { AkanNativeEnd(kind, name, stack, it.version, it.build, it.bundle, now) })
             also(now)
         })
     }
 
-    /** What the system keeps beside this process and gives back with its end: at most 128 bytes. */
-    private fun summary(): ByteArray {
-        val (name, build) = version
-        val named = "$name\n$build\n${bundle.orEmpty()}".toByteArray()
-        return if (named.size <= 128) named else "\n$build\n".toByteArray()
-    }
+    private fun ran(bundle: String?) = Ran(installed.versionName.orEmpty(), installed.longVersionCode.toString(), bundle)
 
     private inline fun quietly(block: () -> Unit) {
         try {
@@ -119,12 +123,15 @@ object AkanNativeEnds {
         }
         val ends = o.optJSONArray("ends") ?: JSONArray()
         val caught = o.optJSONArray("caught") ?: JSONArray()
-        return State(o.optLong("seen"), (0 until caught.length()).map(caught::optLong), (0 until ends.length()).mapNotNull { ends.optJSONObject(it)?.let(::end) })
+        val ran = o.optJSONObject("ran")?.let { Ran(it.optString("version"), it.optString("build"), if (it.isNull("bundle")) null else it.optString("bundle")) }
+        return State(o.optLong("seen"), (0 until caught.length()).map(caught::optLong), ran, (0 until ends.length()).mapNotNull { ends.optJSONObject(it)?.let(::end) })
     }
 
     private fun save(state: State) {
         val file = file ?: return
-        val text = JSONObject().put("seen", state.seen).put("caught", JSONArray(state.caught)).put("ends", JSONArray(state.ends.map(::json))).toString()
+        val ran = state.ran?.let { JSONObject().put("version", it.version).put("build", it.build).put("bundle", it.bundle ?: JSONObject.NULL) }
+        val text = JSONObject().put("seen", state.seen).put("caught", JSONArray(state.caught)).put("ran", ran)
+            .put("ends", JSONArray(state.ends.map(::json))).toString()
         val out = file.startWrite()
         try {
             out.write(text.toByteArray())
@@ -145,27 +152,29 @@ object AkanNativeEnds {
     )
 
     private object Api30 {
-        fun name(context: Context, summary: ByteArray) = manager(context).setProcessStateSummary(summary)
-
-        /** The ends the system recorded since the last look. One without our summary ended in a version before this one. */
+        /** The ends the system recorded since the last look. One of an earlier version that kept no record is left out. */
         fun collect(context: Context) = synchronized(AkanNativeEnds) {
             val state = load()
-            val exits = manager(context).getHistoricalProcessExitReasons(context.packageName, 0, 0)
+            val exits = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 0)
                 .filter { it.timestamp > state.seen && it.processName == context.packageName }.sortedBy { it.timestamp }
             if (exits.isEmpty()) return@synchronized
             for (exit in exits) {
-                val ran = exit.processStateSummary?.let { String(it, Charsets.UTF_8).split('\n') }?.takeIf { it.size == 3 } ?: continue
+                val ran = ranAt(exit.timestamp, state.ran) ?: continue
                 val kind = kind(exit) ?: continue
                 if (exit.reason == ApplicationExitInfo.REASON_CRASH && state.caught.any { Math.abs(it - exit.timestamp) < SAME_END_MS }) continue
                 val (name, stack) = told(exit)
-                state.ends = AkanNativeEndRules.note(state.ends, AkanNativeEnd(kind, name, stack, ran[0], ran[1], ran[2].ifEmpty { null }, exit.timestamp))
+                state.ends = AkanNativeEndRules.note(state.ends, AkanNativeEnd(kind, name, stack, ran.version, ran.build, ran.bundle, exit.timestamp))
             }
             state.seen = exits.last().timestamp
             state.caught = emptyList()
             save(state)
         }
 
-        private fun manager(context: Context) = context.getSystemService(ActivityManager::class.java)
+        /** [last] is of the version before, or missing, when this one ended before it could note itself. */
+        private fun ranAt(time: Long, last: Ran?): Ran? {
+            if (time < installed.lastUpdateTime) return last
+            return last?.takeIf { it == ran(it.bundle) } ?: ran(null)
+        }
 
         private fun kind(exit: ApplicationExitInfo): AkanNativeEndKind? = when (exit.reason) {
             ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> AkanNativeEndKind.CRASH

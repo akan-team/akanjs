@@ -56,8 +56,7 @@ object AkanNativeApp {
             }
             bundleSelections++
         }
-        if (!AkanNativeFeatures.UPDATES) return null
-        val active = AkanNativeUpdates.active
+        val active = if (AkanNativeFeatures.UPDATES) AkanNativeUpdates.active else null
         AkanNativeEnds.running(active?.bundle)
         return active?.let { AkanNativeUpdates.bundleDirectory(it.bundle) }
     }

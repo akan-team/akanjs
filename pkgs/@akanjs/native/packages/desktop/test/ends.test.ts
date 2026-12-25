@@ -6,7 +6,7 @@ import { createEnds, type EndsOptions, readCrashReport } from "../src/ends.ts";
 
 const root = mkdtempSync(join(tmpdir(), "akan-native-ends-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
-const app = { id: "com.example.shop", version: "1.4.0", build: "57" };
+const app = { id: "com.example.shop", version: "1.4.0", build: 57 };
 //? No process has a PID past the systems' limits (99999, 4194304).
 const GONE = 99_999_999;
 

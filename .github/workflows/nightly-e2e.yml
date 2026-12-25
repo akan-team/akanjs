@@ -356,13 +356,14 @@ jobs:
     name: An Android app that targets API 37
     if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' android-37-app ') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     defaults:
       run:
         shell: bash
         working-directory: pkgs/@akanjs/native
     env:
       IMAGE: system-images;android-37.0;google_apis;x86_64
+      SAMPLE_ANDROID_TARGET: "37"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -378,18 +379,26 @@ jobs:
         timeout-minutes: 20
       # /dev/kvm is root's on the runner, and an emulator without it takes longer to boot than this job has.
       - name: Start the emulator
+        id: emulator
         run: |
           sudo chmod 666 /dev/kvm
           nohup "$ANDROID_HOME/emulator/emulator" -avd akan37 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done; getprop ro.build.version.sdk_full'
         timeout-minutes: 12
       - name: Build the sample app for it and run its self-test
-        env:
-          SAMPLE_ANDROID_TARGET: "37"
         run: |
           bun run akan-native test android --app examples/sample --timeout 600
           "$ANDROID_HOME/platform-tools/adb" shell dumpsys package com.akanjs.sample | grep 'targetSdk=37'
         timeout-minutes: 30
+      # Each installs the sample anew and leaves the emulator on.
+      - name: Crash it, and read what the next start tells
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        run: bun scripts/vm/android-ends-check.ts
+        timeout-minutes: 15
+      - name: Update its web part, and roll one back that does not start
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        run: bun scripts/vm/phone-update-check.ts android
+        timeout-minutes: 20
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
         with:

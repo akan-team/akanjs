@@ -5,8 +5,11 @@
 // The sample asks for no ends, so each stays in the app's record, which a debug build lets this script read. An app that
 // stops answering is not among them: only a person ends one on an emulator.
 //   an uncaught exception, twice the same      one crash with its frames, counted twice
-//   a signal in native code                    a crash with the signal and the frames of the tombstone
+//   a signal in native code, then an update    a crash with the signal and the frames of the tombstone
 //   swiped away, forced to stop, updated       nothing
+//   the page's own process crashes             a page's end, and the app runs on
+//   a page asks                                all three, once; what it sent is not told to a later page
+// An emulator that already runs is used, and left on.
 
 import { readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -56,7 +59,34 @@ const expectEnds = (what: string, expected: [string, RegExp, RegExp, number][]) 
   if (!right) throw new Error(`${what}: not the ends expected`);
 };
 
+/** One command to the running app's page, over the WebView's inspector; a crash answers nothing. */
+const inspect = async (method: string, params = {}): Promise<unknown> => {
+  const forward = Bun.spawnSync([adb, "forward", "tcp:0", `localabstract:webview_devtools_remote_${pid()}`]);
+  const port = forward.stdout.toString().trim();
+  const pages = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as { webSocketDebuggerUrl: string }[];
+  const socket = new WebSocket(pages[0]?.webSocketDebuggerUrl ?? "");
+  const { promise, resolve: done, reject } = Promise.withResolvers<string>();
+  socket.onmessage = ({ data }) => String(data).startsWith('{"id":1,') && done(String(data));
+  socket.onerror = () => reject(new Error(`the inspector on port ${port} does not answer`));
+  socket.onopen = () => socket.send(JSON.stringify({ id: 1, method, params }));
+  const answer = await Promise.race([promise, Bun.sleep(5_000).then(() => "{}")]);
+  socket.close();
+  Bun.spawnSync([adb, "forward", "--remove", `tcp:${port}`]);
+  return (JSON.parse(answer) as { result?: unknown }).result;
+};
+/** What `$host.<method>` answers the page. */
+const ask = async (method: "ends" | "endsSent", args = {}) => {
+  const request = JSON.stringify({ v: 1, plugin: "$host", method, args });
+  const send = `(rt) => rt.transport.send({ ...${request}, id: ++rt.nextId }).then(JSON.stringify)`;
+  const expression = `(${send})(__AKAN_NATIVE__.__runtime)`;
+  const { result } = (await inspect("Runtime.evaluate", { expression, awaitPromise: true })) as {
+    result: { value: string };
+  };
+  return JSON.parse(result.value) as { ok: boolean; result: { ends: KeptEnd[] } };
+};
+
 const avd = process.argv[2];
+const running = Bun.spawnSync([adb, "devices"], { timeout: 60_000 }).stdout.toString().includes("emulator-");
 try {
   step("build, boot and install");
   const cli = ["bun", resolve(import.meta.dir, "../../packages/cli/src/index.ts")];
@@ -86,16 +116,18 @@ try {
   for (let i = 0; i < 2; i++) {
     await start();
     const before = pid();
-    sh("am", "crash", appId);
+    //? By its number: under the package's name `am` may pick the page's process, which belongs to it as well.
+    sh("am", "crash", before);
     await gone(before);
   }
   await start();
   expectEnds("exception", [["crash", /Exception$/, /^at android\./, 2]]);
 
-  step("a signal in native code");
+  step("a signal in native code, and an update before the next start");
   const before = pid();
   sh("run-as", appId, "kill", "-SEGV", before);
   await gone(before);
+  install("-r");
   await start();
   const exception: [string, RegExp, RegExp, number] = ["crash", /Exception$/, /./, 2];
   const signal: [string, RegExp, RegExp, number] = ["crash", /^SIGSEGV$/, /^at \S+\.so 0x[0-9a-f]+/, 1];
@@ -111,7 +143,30 @@ try {
   install("-r");
   await start();
   expectEnds("ends a person or an update makes", [exception, signal]);
+
+  step("the page's own process crashes");
+  await inspect("Page.crash");
+  await until("record of it", () => kept().length === 3);
+  await Bun.sleep(3_000);
+  expectEnds("page", [exception, signal, ["page", /^PageProcessEnded$/, /^\(crashed\)$/, 1]]);
+
+  step("a page asks");
+  const { ends } = (await ask("ends")).result;
+  if (
+    ends.map(({ name, count }) => `${name} x${count}`).join() !==
+    kept()
+      .map((e) => `${e.name} x${e.count}`)
+      .join()
+  )
+    throw new Error(`the page was told of ${JSON.stringify(ends)}`);
+  if ((await ask("ends")).result.ends.length) throw new Error("the page was told twice");
+  await ask("endsSent", { at: ends.map(({ at }) => at) });
+  await until("mark of what was sent", () => kept().every(({ sentAt }) => sentAt));
+  sh("am", "force-stop", appId);
+  await start();
+  if ((await ask("ends")).result.ends.length) throw new Error("a later page was told of what had been sent");
+  console.info("  all three, once");
   console.info("\nPASS");
 } finally {
-  Bun.spawnSync([adb, "emu", "kill"], { timeout: 30_000 });
+  if (!running) Bun.spawnSync([adb, "emu", "kill"], { timeout: 30_000 });
 }
