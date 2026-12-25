@@ -1,32 +1,33 @@
 # notification Abstract
-사용자별 푸시 발송과 관리자 작성 알림 기록을 관리한다.
+Sends push notifications per user and keeps the ones an administrator wrote.
 
 ## Rules
-- 발송 대상은 `user.notiInfo.deviceTokens` 이고, 토큰마다 자기 `provider` 로 나간다: `apns` 는 APNs 로 직접,
-  `fcm` 은 firebase-admin 으로. 토픽은 쓰지 않는다 — 수신 설정을 서버에서 평가해야 하고, 죽은 토큰을
-  잘라내야 하며, FCM 토픽은 APNs 토큰에 닿지 않는다.
-- 수신 여부는 `NotificationService.accepts` 한 곳에서만 판정한다: `block`/`disagree` 는 전부 차단,
-  `fewer` 는 `actionRequired`/`essential` 만, `pauseUntil` 이 미래면 차단, 토큰이 없으면 제외.
-  전체 확성기(`type: all`)도 같은 판정을 거친다.
-- APNs 가 410 이나 `BadDeviceToken` 으로, FCM 이 `registration-token-not-registered` 로 답한 토큰은 그 자리에서
-  사용자에게서 지운다 — 한 번의 발송에서 나온 죽은 토큰은 사용자별로 묶어 한 번에 쓴다. 로그아웃한 기기의 토큰도 지운다. 이게 없으면 재설치로 죽은 토큰이 쌓이고,
-  넘겨받은 기기가 앞 사람의 알림을 받는다.
-- `push()` 는 Notification 문서를 만들지 않는다. 채팅 한 건마다 수신자 수만큼 행을 쓰는 일을 피하고,
-  안 읽은 것은 이미 `channelMember.unreadNum` 이 들고 있다. 문서 생성은 관리자 작성분
-  (`sendPushNotification`)에만 남는다.
-- APNs 와 FCM 이 "바쁘다"고 답하거나 연결이 열리지 않은 푸시만 7초 안에 세 번까지 다시 보낸다(`ApnsClient`, `FcmClient`).
-  닿았을 수도 있는 APNs 푸시는 다시 보내지 않고, 그사이 같은 `tag` 의 새 알림이 나간 기기에도 보내지 않는다.
-- iOS 앱 아이콘 숫자는 서버가 정한다. 아이콘은 마지막 푸시가 적은 숫자를 그대로 둔다. 앱이 `useBadgeCounter` 로 사용자별
-  숫자를 세는 함수를 넘기면 `push()` 는 iPhone 마다 주인의 숫자를 싣고, `syncBadgeOfUser` 는 알림 없이 숫자만 보낸다.
-- 공용 라이브러리는 한국어 문구를 들 수 없으므로 `contentKey` 로 자기 모듈 딕셔너리를 가리킨다.
-  해석 로케일은 앱의 `defaultLocale` 이다 — 사용자별 로케일 필드는 아직 없다.
-- 알림 기록은 받는 사람(`userId`)을 담고 그 필드는 secret 이 아니다. 그래서 슬라이스 `get` 은 `Admin` 이다.
-- 한 사람 알림(`type: user`)은 받는 사람이 없으면 기록하지 않고 거부한다. 그대로 두면 아무에게도 가지 않는다.
-- 기기 토큰을 다루는 엔드포인트는 MCP 에 오르지 않는다 — MCP 호출자에게는 기기가 없다.
-- 웹 푸시의 그림은 앱이 정한다: `pushNoti.webIcon`(알림 아이콘)과 `pushNoti.webBadge`(Android 상태 표시줄 글리프), 둘 다
-  앱 `public/` 아래 경로다. 배지는 알파 채널만 쓰이므로 투명 배경의 실루엣이어야 한다 — 색이 꽉 찬 아이콘은 흰 사각형이 된다.
-  설정하지 않으면 브라우저 기본 모양이다.
+- A push goes to `user.notiInfo.deviceTokens`, each token by its own `provider`: `apns` straight to APNs, `fcm` through
+  firebase-admin. Topics are not used: what a person accepts is judged on the server, dead tokens have to be cut, and an FCM
+  topic does not reach an APNs token.
+- `NotificationService.accepts` is the one place that decides whether a person gets it: `block` and `disagree` take nothing,
+  `fewer` takes `actionRequired` and `essential` alone, a `pauseUntil` in the future takes nothing, and nobody without a token
+  is sent to. An announcement to everybody (`type: all`) passes the same judgement.
+- A token APNs answers with 410 or `BadDeviceToken`, or FCM with `registration-token-not-registered`, is dropped from its user
+  there and then; the dead tokens of one send are written once per user. A signed-out device's token goes too. Without this,
+  tokens killed by a reinstall pile up, and whoever is handed a device gets the last person's notifications.
+- `push()` makes no Notification document. A chat message would otherwise write a row per recipient, and what is unread is
+  already in `channelMember.unreadNum`. Documents are kept for what an administrator writes (`sendPushNotification`).
+- Only a push that APNs or FCM called busy, or whose connection did not open, is sent again, up to three times in 7 seconds
+  (`ApnsClient`, `FcmClient`). An APNs push that may have arrived is not, nor is one to a device that got a newer notification
+  of the same `tag` in the meantime.
+- The server decides the number on an iOS app icon, which keeps whatever the last push wrote. An app that passes a function
+  counting a user's number to `useBadgeCounter` has `push()` carry the owner's number to each iPhone, and `syncBadgeOfUser`
+  sends the number alone, without a notification.
+- A shared library cannot hold texts for every app, so it points to its own module's dictionary by `contentKey`. The locale is
+  the app's `defaultLocale`; there is no locale per user yet.
+- A kept notification holds who received it (`userId`), and that field is not secret, so the slice's `get` is `Admin`.
+- A notification to one person (`type: user`) without a recipient is refused rather than kept: it would reach nobody.
+- The endpoints for device tokens are not on MCP: an MCP caller has no device.
+- An app chooses the pictures of a web push: `pushNoti.webIcon` (the icon) and `pushNoti.webBadge` (the glyph in Android's status
+  bar), both paths under its `public/`. Only a badge's alpha channel is drawn, so it has to be a silhouette on a transparent
+  background; a filled icon becomes a white square. Unset, the browser draws its own.
 
 ## Workflow
-- 앱이나 브라우저가 권한을 받고 토큰을 등록한다 -> 도메인 이벤트가 `push()` 를 부른다 -> 수신 게이트를
-  통과한 기기에 provider 별로 발송하고 죽은 토큰을 정리한다.
+- The app or browser gets the permission and registers a token -> a domain event calls `push()` -> each device the person
+  accepts it on is sent to by its provider, and dead tokens are cleaned up.
