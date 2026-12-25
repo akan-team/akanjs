@@ -484,8 +484,7 @@ describe("desktop updates: the trial of a release that carries a server", () => 
       serverBootAllowance: 5000,
       state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1, pid: process.ppid } }),
     });
-    await until(() => state().trial === undefined);
-    expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+    expect(state()).toMatchObject({ trial: { attempts: 2, pid: process.pid } });
   });
 });
 
@@ -580,6 +579,41 @@ describe("desktop updates: a release whose server migrated the database", () => 
 });
 
 describe("desktop updates: while a release is on trial", () => {
+  test("an app closed before its release was confirmed runs it on trial again, and a later start confirms it", async () => {
+    const closed = await harness({ readyTimeout: 5000, state: onTrial });
+    expect(closed.state()).toMatchObject({ trial: { bundle: "2000-aaaaaaaa", attempts: 1 }, failed: [] });
+    const again = await harness({ readyTimeout: 5000, root: closed.root });
+    expect(again.state()).toMatchObject({ trial: { bundle: "2000-aaaaaaaa", attempts: 2 }, failed: [] });
+    const third = await harness({ readyTimeout: 5000, root: closed.root });
+    expect(third.state()).toMatchObject({ trial: { bundle: "2000-aaaaaaaa", attempts: 3 }, failed: [] });
+    expect([closed, again, third].flatMap(({ quits, relaunches }) => [...quits, ...relaunches])).toEqual([]);
+    expect(markerOf(third.app)).toBe("installed");
+    expect(await third.call("notifyReady")).toMatchObject({ ok: true });
+    expect(third.state()).toMatchObject({ current: { bundle: "2000-aaaaaaaa" }, failed: [] });
+    expect(third.state().trial).toBeUndefined();
+  });
+
+  test("a release that never confirmed in three starts is given up at the next", async () => {
+    const first = await harness({ readyTimeout: 5000, state: onTrial });
+    for (const start of [2, 3]) {
+      const { state } = await harness({ readyTimeout: 5000, root: first.root });
+      expect(state()).toMatchObject({ trial: { attempts: start }, failed: [] });
+    }
+    const { state, relaunches, app } = await harness({ readyTimeout: 5000, root: first.root });
+    await until(() => state().trial === undefined && relaunches.length > 0);
+    expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+    expect(markerOf(app)).toBe("previous");
+  });
+
+  test("a release whose page ran out its time is given up in that start, also after one that was closed early", async () => {
+    const closed = await harness({ readyTimeout: 5000, state: onTrial });
+    const { state, fire, quits, app } = await harness({ readyTimeout: 20, root: closed.root });
+    fire("pageLoad", { event: "finished" });
+    await until(() => quits.length > 0);
+    expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+    expect(markerOf(app)).toBe("previous");
+  });
+
   test("its own release is not newer than itself, and nothing is applied over it", async () => {
     const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));
     roots.push(root);
@@ -638,8 +672,7 @@ describe("desktop updates: while a release is on trial", () => {
         trial: { ...onTrial(app).trial, attempts: 1, pid: process.ppid, boot: 1 },
       }),
     });
-    await until(() => state().trial === undefined);
-    expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+    expect(state()).toMatchObject({ trial: { attempts: 2, pid: process.pid } });
   });
 
   test("a process under the recorded PID of this boot is a second instance, which leaves the trial alone", async () => {
@@ -770,7 +803,7 @@ describe("desktop updates: what a restart finds", () => {
 
   test("an unreadable state.json falls back to the one it replaced", async () => {
     const { state, stateDir } = await harness({
-      state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1 } }),
+      state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 3 } }),
     });
     await until(() => state().trial === undefined);
     writeFileSync(join(stateDir, "state.json"), "");
@@ -1995,7 +2028,7 @@ describe("desktop updates: what became of a release is reported (updates.report.
     expect(reports.bodies.flatMap((b) => b.events.map((e) => e.id))).toEqual([0, 1, 2]);
   });
 
-  test("a trial put back says why: no notifyReady() in time, started again, or its server not up", async () => {
+  test("a trial put back says why: no notifyReady() in time, started three times without it, or its server not up", async () => {
     const timeout = receiver();
     const late = await harness({ state: onTrial, readyTimeout: 20, reportUrl: timeout.url });
     late.fire("pageLoad", { event: "finished" });
@@ -2008,7 +2041,7 @@ describe("desktop updates: what became of a release is reported (updates.report.
 
     const relaunch = receiver();
     const again = await harness({
-      state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1 } }),
+      state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 3 } }),
       reportUrl: relaunch.url,
     });
     await until(() => again.quits.length > 0);
