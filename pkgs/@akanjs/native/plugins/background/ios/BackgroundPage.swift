@@ -17,7 +17,7 @@ final class BackgroundPage: NSObject, WKNavigationDelegate {
         }
         configuration.setURLSchemeHandler(files, forURLScheme: "app")
         configuration.userContentController.addScriptMessageHandler(AkanNativeScriptHandler(bridge), contentWorld: .page, name: "akanNative")
-        // WebKit suspends a page that is in no window otherwise.
+        // Not slowed down while it runs. What keeps it running is the call in didFinish.
         if #available(iOS 17.0, *) { configuration.preferences.inactiveSchedulingPolicy = .none }
         webView = WKWebView(frame: .zero, configuration: configuration)
         if #available(iOS 16.4, *) { webView.isInspectable = config.devtools }
@@ -53,6 +53,12 @@ final class BackgroundPage: NSObject, WKNavigationDelegate {
         let found = response.response.mimeType == "text/html"
         decisionHandler(found ? .allow : .cancel)
         if !found { end("its page is missing") }
+    }
+
+    /// WebKit lets a page in no window rest once it has loaded, whatever its scheduling policy says, and only a call into the
+    /// page that waits for its answer keeps it running. The promise stays reachable, since the call ends with it.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.callAsyncJavaScript("await new Promise((done) => { globalThis.rest = done })", in: nil, in: .defaultClient)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { end("its page did not load: \(error.localizedDescription)") }
