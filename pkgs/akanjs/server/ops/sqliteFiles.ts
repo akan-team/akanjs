@@ -1,5 +1,6 @@
 import path from "node:path";
 import { getEnv } from "../../base/baseEnv";
+import { DatabaseModes } from "../../base/databaseModes";
 import { defaultSqliteFile } from "../../service/predefinedAdaptor/sqlitePath";
 import type { SnapshotSources } from "./snapshotTypes";
 
@@ -38,8 +39,15 @@ export class SqliteFiles {
     return process.env.AKAN_OPS_SNAPSHOT_DIR ?? path.join(path.dirname(sources.main), "snapshots");
   }
 
-  /** False only where the app says its data is in Postgres: a shell that names no mode is not refused. */
-  static holdTheData() {
-    return getEnv().databaseMode !== "cluster";
+  /** The mode that says where the app's data is. Throws, as its server would, where the shell leaves that open. */
+  static modeOfData() {
+    return (
+      getEnv().databaseMode ??
+      DatabaseModes.resolve({
+        requested: process.env.AKAN_DATABASE_MODE,
+        declared: process.env.AKAN_DATABASE_MODES,
+        local: false,
+      })
+    );
   }
 }
