@@ -65,6 +65,8 @@ Use this whenever generating constants or scalar constants. It defines the curre
 - A `null` on an optional field skips the limits, and an update is checked only on the fields it carries.
 - `type: "password"` and `type: "url"` check nothing: they choose the sample `sampleOf()` makes. Use `validate` for
   a format of your own.
+- Every write refuses NaN, an infinity and an invalid date (400 `base.error.invalidField`), and `null` for a required
+  field.
 - The limits bind what a caller sends, not what server code writes: a service that sets a field itself, a plain
   endpoint argument (`.body("password", String)`) and a field outside the input model are not checked.
 

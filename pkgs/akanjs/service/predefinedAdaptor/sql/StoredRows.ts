@@ -3,7 +3,7 @@ import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 import type { DocumentDatabaseOwner, DocumentRecord, ProjectedSqliteDocumentRow, SqliteDocumentRow } from "./types";
-import { stableJson } from "./values";
+import { isLostInJson, stableJson } from "./values";
 
 export type StoredRow = Omit<SqliteDocumentRow, "id">;
 
@@ -74,7 +74,7 @@ export class StoredRows {
     }
     const changes: DocumentRecord = {};
     for (const field of new Set([...read.keys(), ...held.keys()]))
-      if (read.get(field) !== held.get(field)) changes[field] = doc[field];
+      if (read.get(field) !== held.get(field) || isLostInJson(doc[field])) changes[field] = doc[field];
     return changes;
   }
 

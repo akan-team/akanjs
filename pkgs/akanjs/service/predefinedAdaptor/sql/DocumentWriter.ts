@@ -65,7 +65,7 @@ export class DocumentWriter {
     const doc = this.#newDocument(data, Date.now());
     if (runSaveHooks) await this.#runHooks("save", "create", doc, "pre");
     await this.#runHooks("create", "create", doc, "pre");
-    const row = this.#codec.toRow(doc);
+    const row = this.#rowOf(doc);
     await this.#insertStmt().run(row.id, row.createdAt, row.updatedAt, row.removedAt, row._doc);
     await this.#written(doc);
     await this.#runHooks("create", "create", doc, "post");
@@ -81,7 +81,7 @@ export class DocumentWriter {
       await this.#runHooks("save", "create", doc, "pre");
       await this.#runHooks("create", "create", doc, "pre");
     }
-    const written = docs.map((doc) => ({ doc, row: this.#codec.toRow(doc) }));
+    const written = docs.map((doc) => ({ doc, row: this.#rowOf(doc) }));
     const write = async () => {
       for (let start = 0; start < written.length; start += DocumentWriter.#insertBatchRows) {
         const batch = written.slice(start, start + DocumentWriter.#insertBatchRows);
@@ -113,6 +113,11 @@ export class DocumentWriter {
     );
   }
 
+  #rowOf(doc: DocumentRecord, stored?: DocumentRecord) {
+    this.#codec.assertStorable(doc, stored);
+    return this.#codec.toRow(doc);
+  }
+
   async upsertById(
     data: DocumentRecord & { id: string },
     { preserveTimestamps = false, where, withRemoved }: UpsertByIdOptions = {},
@@ -125,7 +130,7 @@ export class DocumentWriter {
       createdAt: keepsCreatedAt ? data.createdAt : now,
       updatedAt: preserveTimestamps ? (data.updatedAt ?? now) : now,
     });
-    const row = this.#codec.toRow(prepared);
+    const row = this.#rowOf(prepared);
     const kept = keepsCreatedAt ? `"createdAt" = excluded."createdAt", ` : "";
     const update = `DO UPDATE SET ${kept}"updatedAt" = excluded."updatedAt", "removedAt" = excluded."removedAt", "_doc" = excluded."_doc"`;
     if (where) return await this.#upsertWhere(data.id, row, update, where, { withRemoved });
@@ -204,14 +209,15 @@ export class DocumentWriter {
     originalData: DocumentRecord,
     { runSaveHooks = true, crudType = "update", touch = true }: WriteHookOptions = {},
   ) {
-    const prepared = this.#codec.prepareDocument({ ...data, id, updatedAt: touch ? dayjs() : originalData.updatedAt });
-    this.#assertImmutableUnchanged(prepared, originalData);
+    const updatedAt = touch ? dayjs() : originalData.updatedAt;
+    const prepared = this.#codec.prepareDocument({ ...data, id, updatedAt }, originalData);
+    this.#assertImmutableUnchanged(prepared, originalData, data);
     const doc = this.#store.hydrate(prepared, originalData);
     // `update()` re-read the row rather than trusting the caller's document, so this is the stored pre-state.
     const previous = originalData;
     if (runSaveHooks) await this.#runHooks("save", crudType, doc, "pre", previous);
     await this.#runHooks(crudType, crudType, doc, "pre", previous);
-    const row = this.#codec.toRow(doc);
+    const row = this.#rowOf(doc, originalData);
     const read = (originalData as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
     const stored = await this.#writeChanges(
       id,
@@ -277,12 +283,14 @@ export class DocumentWriter {
 
   // The document path only, as mongoose exempts `bulkWrite`; checked before save hooks so the error names the
   // caller's change, not a hook's.
-  #assertImmutableUnchanged(prepared: DocumentRecord, originalData: DocumentRecord) {
+  #assertImmutableUnchanged(prepared: DocumentRecord, originalData: DocumentRecord, data: DocumentRecord) {
     this.#immutableKeys ??= Object.entries(this.#store.database.doc[FIELD_META])
       .filter(([, fieldMeta]) => fieldMeta.getProps().immutable)
       .map(([key]) => key);
     if (!this.#immutableKeys.length) return;
-    const changed = this.#immutableKeys.filter((key) => jsonStr(prepared[key]) !== jsonStr(originalData[key]));
+    const changed = this.#immutableKeys.filter(
+      (key) => data[key] !== originalData[key] && jsonStr(prepared[key]) !== jsonStr(originalData[key]),
+    );
     if (!changed.length) return;
     // The values are left out: an immutable field may also be `field.secret`.
     throw new Err(

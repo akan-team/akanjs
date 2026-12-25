@@ -1,4 +1,7 @@
+import { FIELD_META } from "akanjs/base";
+import { defaultPlanOf, FieldPlan, missingFieldValue } from "akanjs/constant";
 import {
+  baseDocumentColumns,
   type DocumentPurgeOptions,
   type DocumentQuery,
   type DocumentScopeOptions,
@@ -23,7 +26,7 @@ import type {
   MutableDocumentRecord,
   SqlDialect,
 } from "./types";
-import { assertStorableJson, jsonStr, quoteIdent, stableJson } from "./values";
+import { assertStorableJson, invalidField, isLostInJson, jsonStr, quoteIdent, stableJson } from "./values";
 
 export interface QueryWriterOptions {
   owner: DocumentDatabaseOwner;
@@ -36,6 +39,7 @@ export interface QueryWriterOptions {
 
 export class QueryWriter {
   static readonly #purgeBatchRows = 1000;
+  static readonly #arithmetic = new Set<DocumentUpdateNode["op"]>(["inc", "mul", "min", "max"]);
   readonly #owner: DocumentDatabaseOwner;
   readonly #store: SqlDocumentStore;
   readonly #dialect: SqlDialect;
@@ -179,13 +183,28 @@ export class QueryWriter {
   }
 
   #compiledUpdate(update: DocumentUpdate, { touch = true }: DocumentTouchOptions = {}) {
-    for (const raw of Object.values(update))
-      assertStorableJson(jsonStr(isDocumentUpdateNode(raw) ? raw.value : raw), this.#store.table);
+    for (const [path, raw] of Object.entries(update)) if (raw !== undefined) this.#assertWritable(path, raw);
     const { assignments, params } = this.#store.updateCompiler.compile(update);
     const updatedAt = quoteIdent("updatedAt");
     if (touch) return { assignments: [`${updatedAt} = ?`, ...assignments], params: [Date.now(), ...params] };
     //? A SET needs one assignment: a write left with none still matches and counts, and changes nothing.
     return { assignments: assignments.length ? assignments : [`${updatedAt} = ${updatedAt}`], params };
+  }
+
+  #assertWritable(path: string, raw: unknown) {
+    const { op, value }: DocumentUpdateNode = isDocumentUpdateNode(raw)
+      ? raw
+      : { kind: "update", op: "set", value: raw };
+    const { table, database } = this.#store;
+    assertStorableJson(jsonStr(value), table);
+    if (isLostInJson(QueryWriter.#arithmetic.has(op) ? Number(value) : value)) throw invalidField(path, table);
+    if (FieldPlan.of(database.doc).entryOf(path)?.field.nullable !== false) return;
+    //? A field that is not there reads as its default, so `unset` empties only what has none.
+    const hasDefault =
+      !baseDocumentColumns.has(path) &&
+      missingFieldValue(defaultPlanOf(database.doc[FIELD_META], "read"), path) != null;
+    if ((op === "unset" && !hasDefault) || (op === "set" && value == null))
+      throw new DocumentStoreError("invalidDocument", `Field is not nullable: ${path}`);
   }
 
   #extractInsertBase(query: DocumentQuery): Record<string, unknown> {
