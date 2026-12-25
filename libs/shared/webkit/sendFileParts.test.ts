@@ -10,6 +10,7 @@ const calls: [method: string, args: Record<string, unknown>][] = [];
 let granted = true;
 let isDiskFull = false;
 let copies: { name: string; mtime: number }[] = [];
+let listed: { id: string; state: string; file: { base: string; path: string } }[] = [];
 
 const record = (method: string) => async (args: Record<string, unknown>) => {
   const { url } = args;
@@ -26,7 +27,10 @@ beforeAll(async () => {
     transfers: {
       isSupported,
       upload: record("upload"),
-      list: async () => ({ transfers: [{ file: { base: "data", path: "akan-uploads/sent" } }] }),
+      list: async () => ({ transfers: listed }),
+      cancel: async ({ id }: { id: string }) => {
+        listed = listed.filter((transfer) => transfer.id !== id);
+      },
     },
   }));
   mock.module("akanjs/client/native/filesystem", () => ({
@@ -70,6 +74,7 @@ afterEach(() => {
   granted = true;
   isDiskFull = false;
   copies = [];
+  listed = [];
 });
 
 const keyUntil = (expiresAt = dayjs().add(1, "hour")) => ({ fileId: "f1", key: "k1", partSize: 4, expiresAt });
@@ -92,16 +97,22 @@ describe("sendFileParts in a page", () => {
     expect(calls).toEqual([]);
   });
 
-  test("stops at a refusal, and at the end of its key", async () => {
-    const { sendFileParts } = await import("./sendFileParts");
+  test("stops at a refusal, and at the end of its key, and says so", async () => {
+    const { sendFileParts, takeNotSentFiles } = await import("./sendFileParts");
+    let toldNum = 0;
+    const tell = () => {
+      toldNum += 1;
+    };
     statuses.push(401);
-    await sendFileParts(film, keyUntil());
-    await until(() => posts.length === 1);
+    await sendFileParts(film, keyUntil(), {}, tell);
+    await until(() => toldNum === 1);
     statuses.push("down");
-    await sendFileParts(film, keyUntil(dayjs().subtract(1, "minute")));
-    await until(() => posts.length === 2);
-    await Bun.sleep(0);
+    await sendFileParts(film, keyUntil(dayjs().subtract(1, "minute")), {}, tell);
+    await until(() => toldNum === 2);
     expect(posts.length).toBe(2);
+    await sendFileParts(film, keyUntil(), {}, tell);
+    await until(() => posts.length === 5);
+    expect([toldNum, await takeNotSentFiles()]).toEqual([2, 0]);
   });
 });
 
@@ -145,6 +156,7 @@ describe("sendFileParts in an app", () => {
     const { sendFileParts } = await import("./sendFileParts");
     shell.__AKAN_NATIVE__ = { platform: "ios" };
     const old = Date.now() - 2 * 24 * 60 * 60 * 1000;
+    listed = [{ id: "t0", state: "running", file: { base: "data", path: "akan-uploads/sent" } }];
     copies = [
       { name: "sent", mtime: old },
       { name: "left", mtime: old },
@@ -154,6 +166,20 @@ describe("sendFileParts in an app", () => {
     expect(calls.filter(([method]) => method === "remove")).toEqual([
       ["remove", { base: "data", path: "akan-uploads/left" }],
     ]);
+  });
+
+  test("tells once of the files the server refused, and leaves the app's own transfers alone", async () => {
+    const { takeNotSentFiles } = await import("./sendFileParts");
+    shell.__AKAN_NATIVE__ = { platform: "ios" };
+    const transferOf = (id: string, state: string, path: string) => ({ id, state, file: { base: "data", path } });
+    listed = [
+      transferOf("t1", "failed", "akan-uploads/f1"),
+      transferOf("t2", "running", "akan-uploads/f2"),
+      transferOf("t3", "failed", "films/own"),
+    ];
+    expect(await takeNotSentFiles()).toBe(1);
+    expect(await takeNotSentFiles()).toBe(0);
+    expect(listed.map(({ id }) => id)).toEqual(["t2", "t3"]);
   });
 
   test("sends from the page where the app does not name transfers", async () => {

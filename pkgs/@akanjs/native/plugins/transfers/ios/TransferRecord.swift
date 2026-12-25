@@ -64,18 +64,30 @@ final class TransferRecord {
         end = json["end"].flatMap { try? TransfersTransferEnd(akanNative: $0, at: "end") }
     }
 
+    private static var files: [URL] { (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] }
+
+    /// Forms of an upload whose app ended while they were written, together as large as the file: nothing would send them.
+    static func dropStrayForms(keeping ids: Set<String>) {
+        for file in files where file.pathExtension == "form" && !ids.contains(String(file.lastPathComponent.prefix { $0 != "#" && $0 != "." })) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     static func all() -> [TransferRecord] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == "json" }.compactMap { file in
+        files.filter { $0.pathExtension == "json" }.compactMap { file in
             guard let data = try? Data(contentsOf: file), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let record = TransferRecord(json)
             else {
+                NSLog("[akan-native] transfers: %@ cannot be read and is dropped", file.lastPathComponent)
                 try? FileManager.default.removeItem(at: file)
                 return nil
             }
             return record
         }
     }
+
+    /// Nobody waits for its end, but the person has to hear that it was refused.
+    var lost: Bool { plan.forget && end?.result == .failed }
 
     var boundary: String { "akan-\(id)" }
     private(set) lazy var pieces: [Piece] = ((try? plan.cuts(of: length)) ?? [nil]).enumerated().map { index, cut in
@@ -114,6 +126,6 @@ final class TransferRecord {
     }
 
     var listed: TransfersTransfer {
-        TransfersTransfer(id: id, kind: plan.kind, url: plan.url, file: plan.file, state: paused ? .paused : bytes > 0 ? .running : .waiting, bytes: bytes, total: total)
+        TransfersTransfer(id: id, kind: plan.kind, url: plan.url, file: plan.file, state: lost ? .failed : paused ? .paused : bytes > 0 ? .running : .waiting, bytes: bytes, total: total)
     }
 }

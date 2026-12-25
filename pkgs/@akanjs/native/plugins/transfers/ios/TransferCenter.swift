@@ -41,6 +41,7 @@ final class TransferCenter: NSObject {
     /// At every start of the process, before the system hands over what ended without it.
     func launched() {
         for record in TransferRecord.all() { records[record.id] = record }
+        TransferRecord.dropStrayForms(keeping: Set(records.keys))
         guard !records.isEmpty else { return }
         _ = session
         // What ended meanwhile is told right after the session is made; only then is a transfer without a task a lost one.
@@ -69,11 +70,11 @@ final class TransferCenter: NSObject {
 
     /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen.
     private func tell() {
-        let seen = UIApplication.shared.applicationState != .background
-        for record in ordered() {
+        guard UIApplication.shared.applicationState != .background else { return }
+        for record in ordered() where !record.lost {
             guard let end = record.end else { continue }
-            var taken = record.plan.forget
-            for (owner, window) in windows where seen {
+            var taken = false
+            for (owner, window) in windows {
                 if window(end) { taken = true } else { windows[owner] = nil }
             }
             if taken { forget(record) }
@@ -88,7 +89,14 @@ final class TransferCenter: NSObject {
         for piece in record.left { go(record, piece) }
     }
 
-    func list() -> [TransfersTransfer] { ordered().filter { $0.end == nil }.map(\.listed) }
+    func list() -> [TransfersTransfer] { ordered().filter { $0.end == nil || $0.lost }.map(\.listed) }
+
+    /// Whether it was one that is kept only to be told.
+    func forgetLost(_ id: String) -> Bool {
+        guard let record = records[id], record.lost else { return false }
+        forget(record)
+        return true
+    }
 
     func underWay(_ id: String) -> TransferRecord? { records[id].flatMap { $0.end == nil ? $0 : nil } }
 
@@ -158,10 +166,13 @@ final class TransferCenter: NSObject {
         guard record.end == nil else { return }
         record.end = end
         record.dropBodies()
-        if record.plan.forget { try? FileManager.default.removeItem(at: record.plan.location) }
-        record.save()
         misplaced[record.id] = nil
         for piece in record.pieces { drop(piece) }
+        if record.plan.forget {
+            if !record.plan.isFolder { try? FileManager.default.removeItem(at: record.plan.location) }
+            if !record.lost { return forget(record) }
+        }
+        record.save()
         tell()
     }
 
@@ -208,6 +219,7 @@ final class TransferCenter: NSObject {
     /// The system deletes its copy once this returns.
     fileprivate func arrived(_ task: URLSessionTask, _ copy: URL) {
         guard let record = underWay(task.taskDescription ?? ""), Self.succeeded(task), stayedInside(task, record) else { return }
+        guard !record.plan.isFolder else { return misplaced[record.id] = "\(record.plan.file.path) is a folder" }
         let files = FileManager.default
         let place = record.plan.location
         do {
@@ -237,7 +249,7 @@ final class TransferCenter: NSObject {
     private func answered(_ task: URLSessionTask, _ record: TransferRecord, _ piece: TransferRecord.Piece) {
         guard piece.cut != nil, stayedInside(task, record) else { return finish(record, outcome(task, record, piece)) }
         let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
-        if [408, 429].contains(status) || status >= 500, Date().timeIntervalSince(record.created) < Self.patience {
+        if [408, 425, 429].contains(status) || status >= 500, Date().timeIntervalSince(record.created) < Self.patience {
             drop(piece)
             record.tries += 1
             record.save()

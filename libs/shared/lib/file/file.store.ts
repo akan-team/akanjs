@@ -1,3 +1,4 @@
+import { msg } from "@libs/shared/client";
 import { type NativeFile, type SendFileOptions, sendFileParts } from "@libs/shared/webkit";
 import { dayjs } from "akanjs/base";
 import { store } from "akanjs/store";
@@ -31,7 +32,7 @@ export class FileStore extends store(sig.file, () => ({
       type,
       parentId ?? null,
     );
-    await sendFileParts(file, key, options);
+    await sendFileParts(file, key, options, () => msg.error("file.notSent"));
     onFile?.(await fetch.lightFile(key.fileId));
   }
 }

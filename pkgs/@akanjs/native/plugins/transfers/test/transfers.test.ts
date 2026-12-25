@@ -192,6 +192,36 @@ describe("a download", () => {
     expect(readdirSync(join(root, "data"))).toEqual([]);
   });
 
+  test("never takes the place of a folder", async () => {
+    const root = folder();
+    mkdirSync(join(root, "data/maps"));
+    writeFileSync(join(root, "data/maps/seoul"), "kept");
+    const app = start(root);
+    const to = { base: "data", path: "maps" };
+    expect(await codeOf(app.call("download", { url: `${origin}/file`, to }))).toBe("INVALID_ARGS");
+    expect(seen).toEqual([]);
+    expect(readFileSync(join(root, "data/maps/seoul"), "utf8")).toBe("kept");
+
+    await app.call("download", { url: `${origin}/file`, to: { base: "data", path: "later" } });
+    mkdirSync(join(root, "data/later"));
+    expect((await app.ended())[0]).toMatchObject({ result: "failed" });
+    expect(readdirSync(join(root, "data/later"))).toEqual([]);
+  });
+
+  test("goes on beside a record that cannot be read, which is dropped", async () => {
+    const root = folder();
+    const first = start(root);
+    const { id } = await first.call("download", { url: `${origin}/slow`, to: { base: "data", path: "a" } });
+    for (const quit of quits.splice(0)) quit();
+    const records = join(root, "state/transfers");
+    for (const [name, text] of Object.entries({ torn: '{"id":', empty: "{}", other: `{"id":"${id}"}` }))
+      writeFileSync(join(records, `${name}.json`), text);
+    writeFileSync(join(records, "torn.part"), "half");
+    const second = start(root);
+    expect((await second.call("list")).transfers).toMatchObject([{ id, state: "waiting" }]);
+    expect(readdirSync(records)).toEqual([`${id}.json`]);
+  });
+
   test("goes on after the app quit, and its end waits for a page", async () => {
     const root = folder();
     const first = start(root, { listens: false });
@@ -270,7 +300,6 @@ describe("an upload", () => {
     from: { base: "cache", path: "film" },
     form: { field: "part", fields: { key: "k" } },
     parts: { size, field: "index" },
-    forget: true,
   });
 
   test("in parts sends each once more only when the server asks for it, and goes on after a quit", async () => {
@@ -288,9 +317,7 @@ describe("an upload", () => {
     ]);
     expect(app.told.at(-1)).toMatchObject({ bytes: 300_000, total: 300_000 });
     expect(app.told.map(({ bytes }) => bytes)).toEqual(app.told.map(({ bytes }) => bytes).toSorted((a, b) => a - b));
-    await until(() => !existsSync(join(root, "cache/film")));
 
-    writeFileSync(join(root, "cache/film"), FILE);
     seen = [];
     refusals = [201, ...Array.from({ length: 200 }, () => 500)];
     await app.call("upload", inParts());
@@ -303,17 +330,35 @@ describe("an upload", () => {
     expect((await partsOf()).map(([, index]) => index)).toEqual(["1", "2"]);
   });
 
-  test("in parts ends at a refusal, and keeps nothing for a page that is not there", async () => {
+  test("to forget deletes its file and tells no end; a refused one is listed until it is cancelled", async () => {
+    const root = folder();
+    const film = join(root, "cache/film");
+    writeFileSync(film, FILE);
+    const app = start(root);
+    await app.call("upload", { ...inParts(), forget: true });
+    await until(() => !existsSync(film) && !readdirSync(join(root, "state/transfers")).length);
+
+    writeFileSync(film, FILE);
+    seen = [];
+    refusals = [401];
+    const { id } = await app.call("upload", { ...inParts(), forget: true });
+    await until(() => !existsSync(film));
+    expect(seen.length).toBe(1);
+    for (const quit of quits.splice(0)) quit();
+    const next = start(root);
+    next.listen();
+    expect((await next.call("list")).transfers).toMatchObject([{ id, state: "failed" }]);
+    expect(await codeOf(next.call("pause", { id }))).toBe("NOT_FOUND");
+    await next.call("cancel", { id });
+    expect((await next.call("list")).transfers).toEqual([]);
+    expect(readdirSync(join(root, "state/transfers"))).toEqual([]);
+    expect([...app.ends, ...next.ends]).toEqual([]);
+  });
+
+  test("in more than a thousand parts is refused", async () => {
     const root = folder();
     writeFileSync(join(root, "cache/film"), FILE);
-    refusals = [401];
-    const app = start(root, { listens: false });
-    await app.call("upload", inParts());
-    await until(() => !readdirSync(join(root, "state/transfers")).length);
-    expect(seen.length).toBe(1);
-    expect(existsSync(join(root, "cache/film"))).toBe(false);
-    writeFileSync(join(root, "cache/film"), FILE);
-    expect(await codeOf(app.call("upload", inParts(299)))).toBe("INVALID_ARGS");
+    expect(await codeOf(start(root).call("upload", inParts(299)))).toBe("INVALID_ARGS");
   });
 
   test("a file that is not there and a URL outside the scope are refused at once", async () => {

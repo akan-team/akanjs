@@ -175,6 +175,7 @@ export const dictionary = modelDictionary(["en", "ko"])
     ],
   })
   .translate({
+    notSent: ["A file could not be sent. Please send it again.", "보내지 못한 파일이 있습니다. 다시 보내 주세요."],
     maxFilesExceeded: [
       "Up to {max, plural, one {# file} other {# files}} can be attached here.",
       "여기에는 파일을 {max}개까지 올릴 수 있습니다.",
