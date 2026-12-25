@@ -25,6 +25,7 @@ import { ClientChunkLinker, type LinkedClientChunks } from "./clientChunkLinker"
 import { type ClientBundleRoot, ClientRouteRoots } from "./clientRouteRoots";
 import { CompileHint } from "./compileHint";
 import { GeneratedEntry } from "./generatedEntry";
+import { ModuleGraph } from "./moduleGraph";
 import { WorkerChunks } from "./workerChunks";
 
 export class ClientEntriesBundler {
@@ -249,6 +250,7 @@ export class ClientEntriesBundler {
 
   #graph(): ClientBundleGraph {
     const absOf = (input: string) => this.#absFromEntryPoint(input);
+    const inputs = new ModuleGraph(this.#metafileInputs, absOf, this.#metafileOutputsByAbs);
     const importsByModule = new Map<string, ClientModuleImport[]>();
     const shownByModule = new Map<string, ClientModuleImport[]>();
     const linkedByInput = new Map<string, ClientLinkedInput>();
@@ -258,7 +260,9 @@ export class ClientEntriesBundler {
         .filter((imported) => !imported.external)
         .map((imported) => ({ path: absOf(imported.path), lazy: imported.kind === "dynamic-import" }))
         .filter((imported) => imported.path !== module);
-      linkedByInput.set(input, { module, imports: own, chunks: [] });
+      //? No page loads a root: it loads the parts found in the chunks the root left, each with its own needs.
+      if (!this.#opaqueEntries?.rootByAlias.has(module))
+        linkedByInput.set(input, { input, module, needs: inputs.importsOf(input), chunks: [] });
       const held = importsByModule.getOrInsert(module, []);
       for (const imported of own)
         if (!held.some((known) => known.path === imported.path && known.lazy === imported.lazy)) held.push(imported);
