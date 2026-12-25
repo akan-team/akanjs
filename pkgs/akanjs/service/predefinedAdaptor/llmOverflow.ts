@@ -50,14 +50,21 @@ export class LlmOverflow {
     return {};
   }
 
-  /** `contextOverflow` when the prompt did not fit (the chat compacts and asks again), else `llmRequestFailed`. */
-  static refusal(host: string, status: number, reason: string): Error {
+  /**
+   * `contextOverflow` when the prompt did not fit (the chat compacts and asks again), else `llmRequestFailed`, whose
+   * data carries `retryAfter` when the provider named a wait, in seconds.
+   */
+  static refusal(host: string, status: number, reason: string, retryAfter?: number): Error {
     const provider = llmProviderOf(host);
     const overflow = LlmOverflow.match(reason);
     if (overflow) return new Err("agent.error.contextOverflow", { provider, ...overflow });
     // A provider's sentence can quote part of the API key or an account id, so only the server log carries it.
     LlmOverflow.#logger.warn(`${provider} refused a turn with status ${status}: ${reason}`);
-    return new Err("agent.error.llmRequestFailed", { provider, status: String(status) });
+    return new Err("agent.error.llmRequestFailed", {
+      provider,
+      status: String(status),
+      ...(retryAfter === undefined ? {} : { retryAfter }),
+    });
   }
 
   /**

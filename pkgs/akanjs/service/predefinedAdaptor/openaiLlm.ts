@@ -2,13 +2,13 @@ import { adapt } from "../adapt";
 import {
   type LlmAccepts,
   type LlmAdaptor,
-  llmCallSignal,
   type LlmLimits,
   type LlmOption,
   llmProviderOf,
   type LlmTurnAnswer,
   type LlmTurnRequest,
 } from "./llm.adaptor";
+import { LlmCall } from "./llmCall";
 import { LlmOverflow } from "./llmOverflow";
 import { LlmSpend } from "./llmSpend";
 import { type OpenaiAnswer, OpenaiDialect } from "./openaiDialect";
@@ -62,20 +62,26 @@ export class OpenaiLlm
     }
     try {
       const { accepts } = this;
-      if (!onDelta) {
-        const answer = await this.#api<OpenaiAnswer>(
-          "/chat/completions",
-          OpenaiDialect.requestBody(model, request, { accepts }),
-          signal,
-        );
-        return { ...OpenaiDialect.turnAnswer(answer), model };
-      }
-      const body = await this.#apiStream(
-        "/chat/completions",
-        OpenaiDialect.requestBody(model, request, { accepts, stream: true }),
+      const { response, call } = await LlmCall.post({
+        url: `${this.#host}/chat/completions`,
+        headers: { "content-type": "application/json", authorization: `Bearer ${this.llmOption.apiKey}` },
+        body: JSON.stringify(OpenaiDialect.requestBody(model, request, { accepts, stream: !!onDelta })),
+        streamed: !!onDelta,
         signal,
-      );
-      return { ...(await OpenaiDialect.consumeStream(body, onDelta, this.#host, request.tools)), model };
+        until: request.until,
+        timeoutMs: this.llmOption.timeoutMs,
+        provider: llmProviderOf(this.#host),
+        logger: this.logger,
+      });
+      try {
+        if (!response.ok || !response.body) throw await OpenaiLlm.refusal(this.#host, response);
+        const answer = onDelta
+          ? await OpenaiDialect.consumeStream(call.heard(response.body), onDelta, this.#host, request.tools)
+          : OpenaiDialect.turnAnswer((await response.json()) as OpenaiAnswer);
+        return { ...answer, model };
+      } finally {
+        call.end();
+      }
     } catch (error) {
       // Rethrown, not `null`: the user needs the provider's refusal, and `null` reads as "no model is configured".
       if (!signal?.aborted) LlmOverflow.failed(this.logger, "LLM", error);
@@ -83,29 +89,12 @@ export class OpenaiLlm
     }
   }
 
-  async #api<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
-    const response = await fetch(`${this.#host}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${this.llmOption.apiKey}` },
-      body: JSON.stringify(body),
-      signal: llmCallSignal(signal),
-    });
-    if (!response.ok) throw await OpenaiLlm.refusal(this.#host, response);
-    return (await response.json()) as T;
-  }
-
-  async #apiStream(path: string, body: object, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    const response = await fetch(`${this.#host}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${this.llmOption.apiKey}` },
-      body: JSON.stringify(body),
-      signal: llmCallSignal(signal),
-    });
-    if (!response.ok || !response.body) throw await OpenaiLlm.refusal(this.#host, response);
-    return response.body;
-  }
-
   static async refusal(host: string, response: Response): Promise<Error> {
-    return LlmOverflow.refusal(host, response.status, await OpenaiDialect.reasonOf(response));
+    return LlmOverflow.refusal(
+      host,
+      response.status,
+      await OpenaiDialect.reasonOf(response),
+      LlmCall.retryAfterOf(response.headers),
+    );
   }
 }

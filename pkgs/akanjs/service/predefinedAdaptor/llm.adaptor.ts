@@ -79,6 +79,11 @@ export interface LlmTurnRequest {
    * model that differs in them needs an adaptor of its own. Set by server code only: `runAgentTurn` takes no model.
    */
   model?: string;
+  /**
+   * Aborted once nobody waits for the answer. A plain call takes no `signal`, so that a request the provider works on
+   * runs to its counts; this ends the wait before another try instead.
+   */
+  until?: AbortSignal;
 }
 
 export interface LlmTurnAnswer {
@@ -146,19 +151,26 @@ export interface LlmOption {
   maxTokens?: number;
   /** In tokens. Left out, the chat learns it from the first refusal that names it. */
   contextWindow?: number;
+  /**
+   * How long the provider may stay silent, in milliseconds; 120,000 left out. A streamed answer may take as long as it
+   * likes while pieces of it arrive, a ping included. A plain one says nothing before its end, so this is all it gets.
+   */
+  timeoutMs?: number;
 }
 
-//? A model turn regularly outlives the usual 20s adapter budget; long tool turns finish well within this.
+export const llmTimeoutMs = 120_000;
+
+export const llmStopped = (cause: unknown): DOMException =>
+  Object.assign(new DOMException("The caller stopped this model call.", "AbortError"), { cause });
+
+//? The limit is on the whole call, so an adaptor that streams passes one its longest answer fits in.
 //? `fetch` rejects with the abort reason as given, and `LlmSpend` keys a stopped call's counts on that object: one
 //? reason shared by every call on a controller would bill a call what another streamed, so each call gets its own.
-export const llmCallSignal = (signal?: AbortSignal): AbortSignal => {
-  const timeout = AbortSignal.timeout(120_000);
+export const llmCallSignal = (signal?: AbortSignal, timeoutMs: number = llmTimeoutMs): AbortSignal => {
+  const timeout = AbortSignal.timeout(timeoutMs);
   if (!signal) return timeout;
   const call = new AbortController();
-  const stop = () =>
-    call.abort(
-      Object.assign(new DOMException("The caller stopped this model call.", "AbortError"), { cause: signal.reason }),
-    );
+  const stop = () => call.abort(llmStopped(signal.reason));
   if (signal.aborted) stop();
   else {
     signal.addEventListener("abort", stop, { once: true });

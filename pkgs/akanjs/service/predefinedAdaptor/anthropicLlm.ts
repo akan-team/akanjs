@@ -11,14 +11,15 @@ import {
   type AgentWireToolResult,
   type LlmAccepts,
   type LlmAdaptor,
-  llmCallSignal,
   type LlmLimits,
   type LlmOption,
+  llmProviderOf,
   type LlmTurnAnswer,
   type LlmTurnRequest,
   type LlmUsage,
   pageContentInstruction,
 } from "./llm.adaptor";
+import { LlmCall, type LlmPosting } from "./llmCall";
 import { LlmContext } from "./llmContext";
 import { LlmOverflow } from "./llmOverflow";
 import { LlmSpend } from "./llmSpend";
@@ -173,26 +174,30 @@ export class AnthropicLlm
     try {
       const { accepts } = this;
       const { maxTokens, body } = this.llmOption;
-      const stream = !!onDelta;
-      const response = await this.#send(
+      const streamed = !!onDelta;
+      const { response, stream, call } = await this.#send(
         model,
         AnthropicLlm.#conversationOf(request.messages),
         (thinking, toolChanges) => {
-          const built = AnthropicLlm.requestBody(model, request, { accepts, stream, maxTokens, thinking, toolChanges });
+          const built = AnthropicLlm.requestBody(model, request, {
+            accepts,
+            stream: streamed,
+            maxTokens,
+            thinking,
+            toolChanges,
+          });
           return body ? body(built, request) : built;
         },
-        signal,
+        { streamed, signal, until: request.until },
       );
-      if (!onDelta)
-        return {
-          ...this.#reported(AnthropicLlm.turnAnswer((await response.json()) as AnthropicAnswer, this.#host)),
-          model,
-        };
-      if (!response.body) throw await AnthropicLlm.refusal(this.#host, response);
-      return {
-        ...this.#reported(await AnthropicLlm.consumeStream(response.body, onDelta, this.#host, request.tools)),
-        model,
-      };
+      try {
+        const answer = onDelta
+          ? await AnthropicLlm.consumeStream(call.heard(stream), onDelta, this.#host, request.tools)
+          : AnthropicLlm.turnAnswer((await response.json()) as AnthropicAnswer, this.#host);
+        return { ...this.#reported(answer), model };
+      } finally {
+        call.end();
+      }
     } catch (error) {
       if (!signal?.aborted) LlmOverflow.failed(this.logger, "Anthropic", error);
       throw LlmSpend.attach(error, { model });
@@ -225,8 +230,8 @@ export class AnthropicLlm
     model: string,
     conversation: string | null,
     bodyOf: (thinking: AnthropicThinkingReplay | undefined, toolChanges: boolean) => AnthropicSentBody,
-    signal?: AbortSignal,
-  ): Promise<Response> {
+    waits: Pick<LlmPosting, "streamed" | "signal" | "until">,
+  ) {
     let thinking: AnthropicThinkingReplay | undefined =
       conversation && this.#dropped.has(conversation) ? "drop" : undefined;
     let toolChanges = !this.#plainTools.has(model);
@@ -241,17 +246,21 @@ export class AnthropicLlm
           ...(this.llmOption.betas ?? []),
         ]),
       ];
-      const response: Response = await fetch(`${this.#host}/messages`, {
-        method: "POST",
+      const { response, call } = await LlmCall.post({
+        ...waits,
+        url: `${this.#host}/messages`,
         headers: betas.length ? { ...this.#headers, "anthropic-beta": betas.join(",") } : this.#headers,
         body: JSON.stringify(body),
-        signal: llmCallSignal(signal),
+        timeoutMs: this.llmOption.timeoutMs,
+        provider: llmProviderOf(this.#host),
+        logger: this.logger,
       });
-      if (response.ok) {
+      if (response.ok && response.body) {
         if (unproven) this.#sendPlain(model, unproven);
-        return response;
+        return { response, stream: response.body, call };
       }
       const reason = await AnthropicLlm.reasonOf(response);
+      call.end();
       const retry: AnthropicThinkingReplay | null =
         response.status === 400 && (thinking === "drop" || AnthropicLlm.replaysThinking(body.messages))
           ? AnthropicLlm.thinkingRetry(thinking, reason)
@@ -261,7 +270,8 @@ export class AnthropicLlm
         toolChanges = false;
         continue;
       }
-      if (!retry) throw LlmOverflow.refusal(this.#host, response.status, reason);
+      if (!retry)
+        throw LlmOverflow.refusal(this.#host, response.status, reason, LlmCall.retryAfterOf(response.headers));
       if (retry === "drop" && conversation) this.#remember(conversation);
       thinking = retry;
     }
@@ -312,7 +322,12 @@ export class AnthropicLlm
   }
 
   static async refusal(host: string, response: Response): Promise<Error> {
-    return LlmOverflow.refusal(host, response.status, await AnthropicLlm.reasonOf(response));
+    return LlmOverflow.refusal(
+      host,
+      response.status,
+      await AnthropicLlm.reasonOf(response),
+      LlmCall.retryAfterOf(response.headers),
+    );
   }
 
   /** The API answers a refusal as `{ error: { type, message } }`, and the sentence is the half worth printing. */
