@@ -150,17 +150,19 @@ enum AkanNativeUpdates {
     /// The served bundle has not confirmed yet (notifyReady), so the ready timer runs.
     private(set) static var onTrial = false
     private static var clock = AkanNativeTrialClock(timeout: 0)
-    private static var uptime: Double { ProcessInfo.processInfo.systemUptime * 1000 }
+    private static let began = SuspendingClock.now
+    //? Not ProcessInfo.systemUptime: the App Store refuses an app that reads it and declares no reason.
+    private static var awake: Double { began.duration(to: .now) / .milliseconds(1) }
 
     /// The page on trial is in front: the time it has left to confirm itself, nil without a trial.
     static func runTrial() -> TimeInterval? {
         guard onTrial else { return nil }
-        let now = uptime
+        let now = awake
         clock.run(now)
         return clock.left(now) / 1000
     }
 
-    static func pauseTrial() { clock.stop(uptime) }
+    static func pauseTrial() { clock.stop(awake) }
 
     nonisolated static func isBundleId(_ s: String) -> Bool { AkanNativeKernel.isBundleId(s) }
 
