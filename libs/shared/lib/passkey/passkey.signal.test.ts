@@ -3,7 +3,7 @@ import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
 import { PasskeyVerifier, type SecuritySignal, setSecuritySignalHook } from "@libs/shared/srvkit";
 import { dayjs } from "akanjs/base";
-import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, until } from "akanjs/test";
+import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, runInternal, until } from "akanjs/test";
 
 import type * as option from "../option";
 import type * as srv from "../srv";
@@ -201,6 +201,61 @@ describe("Passkey Signal", () => {
         const { Passkey } = service().passkeyModel;
         expect((await Passkey.findById(passkey.id, { user: true }, { withRemoved: true }))?.removedAt).toBeTruthy();
       });
+
+    describe("with `leave.purgeAfterDays`", () => {
+      const setPurgeAfterDays = (purgeAfterDays: number | null) => {
+        service().userService.leavePolicy.purgeAfterDays = purgeAfterDays;
+      };
+      const rowNumOf = async ({ id }: passkeySpec.Member) =>
+        await service().passkeyModel.Passkey.count({ user: id }, { withRemoved: true });
+      const getMemberWhoRemovedOne = async () => {
+        const owner = await getMember();
+        const { passkey } = await addPasskey(owner);
+        await owner.fetch.removePasskeyOfSelf(passkey.id, null);
+        return { owner, soft: (await addPasskey(owner)).soft };
+      };
+      afterEach(() => {
+        setPurgeAfterDays(null);
+      });
+
+      it("deletes the passkeys of whoever was removed, those removed earlier too, and nobody else's", async () => {
+        const [left, removed, stayed] = [
+          await getMemberWhoRemovedOne(),
+          await getMemberWhoRemovedOne(),
+          await getMemberWhoRemovedOne(),
+        ];
+        await waysOut["by themselves"](left.owner);
+        await waysOut["by an administrator"](removed.owner);
+        const rowNums = async () => await Promise.all([left, removed, stayed].map(({ owner }) => rowNumOf(owner)));
+        await runInternal("user", "purgeDepartures");
+        expect(await rowNums()).toEqual([2, 2, 2]);
+
+        setPurgeAfterDays(30);
+        await runInternal("user", "purgeDepartures");
+        expect(await rowNums()).toEqual([0, 0, 2]);
+        await expect(signinWith(left.soft)).rejects.toThrow(notAccepted);
+        expect((await (await signinWith(stayed.soft)).fetch.getSelf())?.id).toBe(stayed.owner.id);
+        const newcomer = await getMember();
+        await addPasskey(newcomer, left.soft);
+        expect((await (await signinWith(left.soft)).fetch.getSelf())?.id).toBe(newcomer.id);
+      });
+
+      it("tries again in the next run what the database refused", async () => {
+        const { owner } = await getMemberWhoRemovedOne();
+        await waysOut["by themselves"](owner);
+        setPurgeAfterDays(30);
+        const purge = spyOn(service(), "purgeOfUser").mockRejectedValue(new Error("the statement timed out"));
+        try {
+          await runInternal("user", "purgeDepartures");
+          expect(purge).toHaveBeenCalledWith(owner.id);
+        } finally {
+          purge.mockRestore();
+        }
+        expect(await rowNumOf(owner)).toBe(2);
+        await runInternal("user", "purgeDepartures");
+        expect(await rowNumOf(owner)).toBe(0);
+      });
+    });
 
     it("answers for a member an older server removed as for any other passkey it does not take", async () => {
       const owner = await getMember();

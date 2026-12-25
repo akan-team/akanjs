@@ -27,7 +27,7 @@ import * as cnst from "../cnst";
 import { Err } from "../dict";
 import * as srv from "../srv";
 
-export class UserInternal extends internal(srv.user, ({ cron }) => ({
+export class UserInternal extends internal(srv.user.with(srv.passkey), ({ cron }) => ({
   // Every mode, unlike the summary cron: an expired restriction has to end wherever the app runs.
   releaseExpiredRestrictions: cron("*/10 * * * *", { serverMode: "batch" }).exec(async function () {
     await this.userService.releaseExpiredRestrictions();
@@ -36,7 +36,9 @@ export class UserInternal extends internal(srv.user, ({ cron }) => ({
     await this.userService.purgeEndedSignups();
   }),
   purgeDepartures: cron("35 * * * *", { serverMode: "batch" }).exec(async function () {
-    await this.userService.purgeDepartures();
+    await this.userService.purgeDepartures({
+      purgePasskeys: async (userId) => await this.passkeyService.purgeOfUser(userId),
+    });
   }),
 })) {}
 

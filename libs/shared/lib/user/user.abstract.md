@@ -120,9 +120,10 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   before the removal (no write reaches a removed row) and answers with the session cookies cleared.
 - A removed user's row and pictures stay, unless the app sets `leave.purgeAfterDays`. Then an hourly cron (`purgeDepartures`)
   empties the row of whoever is removed, by themselves or by an administrator, before the option was set or after: the
-  nickname, every secret field, an app's own too, and the pictures in `image` and `images`. The survey, the restriction, the
-  agreed policies and an Apple token Apple did not revoke (it is asked once more) stay until the row is purged, which happens
-  the given number of days after the removal. What stays for good is the keyed departure record.
+  nickname, every secret field, an app's own too, and the pictures in `image` and `images`; the rows of the passkeys are
+  deleted, through the internal, since `PasskeyService` depends on this one. The survey, the restriction, the agreed policies
+  and an Apple token Apple did not revoke (it is asked once more) stay until the row is purged, which happens the given number
+  of days after the removal. What stays for good is the keyed departure record.
 - Only a picture the member uploaded (`file.uploader`) is deleted, and only while no other record names it in a `File` field:
   a banner or a notification made with it keeps it. A removed record does not count, and an id or address kept as plain text
   is not seen. What an administrator set, the server fetched, or was uploaded before uploaders were recorded stays too. The

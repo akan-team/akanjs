@@ -15,6 +15,8 @@ In `libs/shared`, a member can sign in with a passkey: a fingerprint, a face or 
   member's confirmed address. A new password removes none, whoever sets it, and a mail says which still sign in.
 - An administrator who changes the address or phone number an account has removes its passkeys, and the console says so
   before it is saved: the account may be another person's from then on.
+- A member who leaves, or whom an administrator removes, signs in with none from that moment on. With
+  `leave.purgeAfterDays` their passkeys are deleted within the hour, names and all.
 - Browsers only: an iOS, Android or desktop app shows nothing of it yet.
 
 Taking the new `libs/shared` adds the package `@simplewebauthn/server` and a table `passkey`, which stays empty while
