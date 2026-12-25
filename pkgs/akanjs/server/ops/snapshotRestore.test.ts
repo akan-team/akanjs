@@ -1,6 +1,16 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -230,5 +240,52 @@ describe("SnapshotRestore", () => {
     expect(text).toContain(`restored main → ${live}\n`);
     expect(text).toMatch(/moved .*app\.db-wal → .*app\.db\.pre-restore-.*-wal\n/);
     expect(text).toMatch(/moved .*app\.db-shm → .*app\.db\.pre-restore-.*-shm\n/);
+  });
+
+  test("the command refuses where the data is in Postgres or no mode says where it is, unless a file is named", async () => {
+    const live = crashed(liveDir());
+    const before = readFileSync(live);
+    const env = {
+      AKAN_PUBLIC_ENV: "main",
+      AKAN_PUBLIC_OPERATION_MODE: "cloud",
+      AKAN_DATABASE_MODE: "cluster",
+      SQLITE_DATABASE_PATH: live,
+    };
+    const kept = [...Object.keys(env), "AKAN_DATABASE_MODES"].map((key) => [key, process.env[key]] as const);
+    const err: string[] = [];
+    const written = spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
+      err.push(String(chunk));
+      return true;
+    });
+    const silent = spyOn(process.stdout, "write").mockImplementation(() => true);
+    Object.assign(process.env, env);
+    resetEnvCache();
+    try {
+      expect(await OpsCommand.run(["restore", manifestPath, "--force"])).toBe(1);
+      expect(err.join("")).toContain('this app keeps its data in Postgres ("cluster")');
+      expect(readFileSync(live).equals(before)).toBe(true);
+      const unknown = [
+        [{ AKAN_DATABASE_MODE: "", AKAN_DATABASE_MODES: "single,cluster" }, "AKAN_DATABASE_MODE names neither"],
+        [{ AKAN_DATABASE_MODE: "clustr", AKAN_DATABASE_MODES: "cluster" }, 'not "clustr"'],
+        [{ AKAN_DATABASE_MODE: "", AKAN_DATABASE_MODES: "cluster" }, "keeps its data in Postgres"],
+      ] as const;
+      for (const [modes, reason] of unknown) {
+        Object.assign(process.env, modes);
+        resetEnvCache();
+        err.length = 0;
+        expect(await OpsCommand.run(["restore", manifestPath, "--force"])).toBe(1);
+        expect(err.join("")).toContain(reason);
+        expect(readFileSync(live).equals(before)).toBe(true);
+      }
+      expect(await OpsCommand.run(["restore", manifestPath, "--db", live, "--force"])).toBe(0);
+    } finally {
+      for (const [key, value] of kept) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      resetEnvCache();
+      written.mockRestore();
+      silent.mockRestore();
+    }
   });
 });

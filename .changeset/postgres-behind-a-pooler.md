@@ -11,7 +11,8 @@ with one in transaction mode without any setting.
 - When the pooler has had no connection to Postgres for anything asked in 60 seconds, what waits answers 503 and the next
   calls are refused at once until it has. `database.postgres.poolerTimeoutMs` sets the time; `0` waits for as long as the
   pooler lets it.
-- An index built at boot no longer leaves its lock on a connection of the pooler, where the next start waited for it.
+- A lock that an index build left on a connection of the pooler no longer stops the next start, which frees it once it has
+  gone unused for 30 seconds.
 
 `POSTGRES_INSIGHT_URL` must still reach Postgres itself, or a pooler in session mode.
 
