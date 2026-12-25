@@ -26,3 +26,5 @@ Which setting does what, running an app and its logs, and the native commands: t
   `process.env.<NAME>` there.
 - `akan sync` writes a missing, gitignored `env/env.<side>.<env>.ts`: in a git worktree a copy of the main
   checkout's. Never symlink one from another checkout: its `../lib/option` import resolves over there.
+- An option every environment shares goes in the tracked `env/env.server.ts`, never a secret; `env.server.type.ts` is
+  sync's own, and an edit there stops it.

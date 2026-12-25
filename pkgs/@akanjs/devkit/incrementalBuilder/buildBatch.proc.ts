@@ -301,23 +301,16 @@ class BuildBatch {
 
   async #optimizeFonts(): Promise<OptimizedFonts> {
     const previous = this.#request.optimizedFonts;
-    if (previous && !BuildBatch.#shouldReoptimizeFonts(previous, this.#request.changedFiles)) {
+    const optimizer = new FontOptimizer(this.#app, this.#target);
+    if (previous && (await optimizer.isUntouched(previous, this.#request.changedFiles))) {
       this.#logger.verbose(`font-optimize cached files=${previous.files.length}`);
       return previous;
     }
     const started = Date.now();
-    const optimizedFonts = await new FontOptimizer(this.#app, this.#target).optimize();
+    const optimizedFonts = await optimizer.optimize();
     this.#result.optimizedFonts = optimizedFonts;
     this.#logger.verbose(`font-optimize ok files=${optimizedFonts.files.length} (${Date.now() - started}ms)`);
     return optimizedFonts;
-  }
-
-  static #shouldReoptimizeFonts(previous: OptimizedFonts, changedFiles: string[]): boolean {
-    return changedFiles.some((file) => {
-      const normalized = path.resolve(file);
-      if (/\.(woff2?|ttf|otf)$/i.test(normalized)) return true;
-      return previous.files.some((fontFile) => path.resolve(fontFile) === normalized);
-    });
   }
 
   // Bounded, so a runner that never releases this process cannot keep the bundler arenas alive.

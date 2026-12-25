@@ -6,7 +6,7 @@ import type { LintSeverity } from "@akanjs/devkit/lint/linter";
 import { VerifyDiagnostics } from "./verifyDiagnostics";
 
 describe("VerifyDiagnostics", () => {
-  test("keeps the head of a TypeScript message chain", () => {
+  test("keeps the head of a TypeScript message chain, and the lines under it apart", () => {
     const [diagnostic] = VerifyDiagnostics.fromTypecheck([
       {
         file: "apps/minimal/main.ts",
@@ -18,6 +18,7 @@ describe("VerifyDiagnostics", () => {
       },
     ]);
     expect(diagnostic?.message).toBe("Type '{ a: string; }' is not assignable to type 'Memo'.");
+    expect(diagnostic?.detail).toBe("  Property 'b' is missing.");
   });
 
   test("names the dictionary to edit when an error key is missing, not the cut-off key union", () => {

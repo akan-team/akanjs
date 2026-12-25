@@ -104,11 +104,15 @@ File
 
 - local, testing, debug, develop, main: Suffixes chosen by AKAN_PUBLIC_ENV: your machine, tests, two shared stages, production.
 
-- env.*.type.ts: The shape of env values, so a missing or misspelled setting is caught while coding.
+- env.server.ts: Picks the current environment's file. Git tracks it: options every environment shares go here, secrets never.
+
+- env.client.type.ts: The shape of the client values, so a missing or misspelled one is caught while coding.
+
+- env.server.type.ts: Generated: the libraries' own defaults, as `libEnv`. `akan sync` writes it, so put nothing here.
 
 Client env and publicEnv are different. env.client.* stores app values for each environment, while publicEnv only allows selected process.env names to be exposed to browser builds.
 
-Server env can also include options from shared libraries through env.server.type.ts. This lets an app keep one final server env object while reusing library-level defaults.
+Git ignores every other server env file, so a team mate's clone never sees an option you set there. Spread one that all environments share over the chosen file:
 
 Server Option
 
@@ -626,6 +630,16 @@ export const env: ModulesOptions = {
     verifies: [["password", "phone"]],
     sso: {},
   },
+};
+```
+
+### env/env.server.ts
+
+```ts
+// …the imports and envConfigs the file already has
+export const env = {
+  ...envConfigs[currentEnv as keyof typeof envConfigs],
+  signup: { activateVerifies: [] },
 };
 ```
 

@@ -16,6 +16,8 @@ export class VerifyComments {
     "keep only a fact the code cannot say (vendor quirk, constraint, security, domain meaning, rejected alternative); delete the rest";
   static readonly #codeFile = /\.[cm]?[jt]sx?$/;
   static readonly #trackedTodo = /^(\/\/|\/\*+)\s*TODO:?\s*https?:\/\/\S[^\n]*$/;
+  static readonly #transition =
+    /^\/\/[?*]?\s*[\w*]+(?:\s*[|,/]\s*\w+)*(?:\s*(?:<?->|→|↔)\s*\w+(?:\s*[|,/]\s*\w+)*)+(?::\s[^\n]*)?$/;
   static #templateCommentsLoad: Promise<Set<string>> | undefined;
 
   static async added(root: string, files: string[]): Promise<VerifyDiagnostic[]> {
@@ -41,7 +43,7 @@ export class VerifyComments {
       const source = typescript.parseSource(file, text, file.endsWith("x") ? TSX : TS);
       for (const comment of SourceComments.of(typescript, source)) {
         if (SourceComments.isDirective(comment)) continue;
-        if (VerifyComments.#trackedTodo.test(comment.raw)) continue;
+        if (VerifyComments.#trackedTodo.test(comment.raw) || VerifyComments.#transition.test(comment.raw)) continue;
         if (VerifyComments.#scaffolded(comment, templateComments)) continue;
         if (lines && !VerifyComments.#touches(comment, lines)) continue;
         found.push({

@@ -20,7 +20,7 @@ export interface SourceCode {
 export interface RuleContext {
   filename: string;
   sourceCode: SourceCode;
-  report(descriptor: { node: AstNode | Comment; messageId: string }): void;
+  report(descriptor: { node: AstNode | Comment; messageId: string; data?: Record<string, string> }): void;
 }
 
 export type RuleVisitor = { [Type in AstNode["type"]]?: (node: Extract<AstNode, { type: Type }>) => void };

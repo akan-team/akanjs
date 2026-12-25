@@ -176,6 +176,16 @@ describe("akan lint rules", () => {
     expect(fixtures.flatMap(ruleIdsOf).filter((id) => !rules[id])).toEqual([]);
   });
 
+  test("no-deep-internal-import writes out the import a library's model has instead", () => {
+    const fixture = fixtures.find(({ name }) => name === "no-deep-internal-import/library-model");
+    expect(fixture && messagesOf(fixture, "bad").map(({ message }) => message)).toEqual([
+      expect.stringContaining('`import { cnst as crew } from "@libs/crew"`, then `crew.Member`'),
+      expect.stringContaining(
+        'A model of shared comes from the library itself: `import { cnst as shared } from "@libs/shared"`, then `shared.File`, as in `field(shared.File)`.',
+      ),
+    ]);
+  });
+
   for (const fixture of fixtures) {
     test(`${fixture.name} reports each marked line in bad once, at its marker's severity`, async () => {
       const messages = messagesOf(fixture, "bad");

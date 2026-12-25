@@ -4,9 +4,10 @@ import type { ReactFont, ReactFontDeclaration, ReactFontFace, ReactFontPath, Rea
 import type { FontCategory } from "fontaine";
 import type { App } from "../command";
 import { FileSys } from "../util/fileSys";
-import { getModifiers, parseSource, ts } from "../util/typescript";
+import { getModifiers, parseSource } from "../util/typescript";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
 import type { BuildTarget } from "./buildTarget";
+import { FontDeclarations } from "./fontDeclarations";
 import { FontLetters } from "./fontLetters";
 import { FontSubsetter } from "./fontSubsetter";
 import { UnicodeRange } from "./unicodeRange";
@@ -106,6 +107,20 @@ export class FontOptimizer {
     return result;
   }
 
+  /** Whether a save left every font as the last build made it: its files, and the list a root layout declares. */
+  async isUntouched(built: OptimizeAppFontsResult, changedFiles: string[]): Promise<boolean> {
+    const files = changedFiles.map((file) => path.resolve(file));
+    const made = new Set(built.files.map((file) => path.resolve(file)));
+    if (files.some((file) => /\.(woff2?|ttf|otf)$/i.test(file) || made.has(file))) return false;
+    if (!files.some((file) => path.basename(file).startsWith("_layout."))) return true;
+    return this.#stableStringify(await this.discoverFonts()) === this.#stableStringify(built.fonts);
+  }
+
+  //? Under the declared `.woff2` name either way: a browser reads a font's format off its first bytes.
+  get #format() {
+    return this.#target.shipped ? "woff2" : "woff";
+  }
+
   get #cachePath() {
     return path.join(this.#cacheRoot, "fontCache.json");
   }
@@ -134,6 +149,7 @@ export class FontOptimizer {
     return this.#cacheDigest({
       version: FontOptimizer.#cacheVersion,
       command: this.#target.production ? "build" : "start",
+      format: this.#format,
       lockfile,
       fonts,
       sources,
@@ -252,7 +268,7 @@ export class FontOptimizer {
         if (!(await file.exists())) return;
         const source = await file.text();
         if (!source.includes("fonts")) return;
-        fonts.push(...this.#extractFontsExport(source, filePath));
+        fonts.push(...this.#fontsDeclaredIn(source, filePath));
       }),
     );
     return [...new Map(fonts.map((font) => [JSON.stringify(font), font] as const)).values()];
@@ -285,96 +301,18 @@ export class FontOptimizer {
     if (faceCss.length > 0) this.#cssParts.push(...faceCss, this.#buildRootVariableRule(font, hasFallbackFace));
   }
 
-  #extractFontsExport(source: string, filePath: string): ReactFont[] {
-    const sourceFile = parseSource(filePath, source, ts.ScriptKind.TSX);
-    const declaration = this.#findFontsDeclaration(sourceFile);
-    if (!declaration) return [];
-    const value = this.#literalToValue(declaration);
-    const entries: unknown[] = Array.isArray(value) ? value : [];
-    const fonts = entries.filter((entry): entry is ReactFont => this.#isReadableFont(entry));
-    if (fonts.length !== entries.length || !Array.isArray(value))
-      this.#app.logger.warn(
-        `[font] ${path.relative(this.#app.cwdPath, filePath)} declares fonts the build cannot read without evaluating the module — write the list inline, or nothing is subset for it and every /_akan/fonts request 404s`,
-      );
+  #fontsDeclaredIn(source: string, filePath: string): ReactFont[] {
+    const file = path.relative(this.#app.workspace.workspaceRoot, filePath).split(path.sep).join("/");
+    const { fonts, unread } = new FontDeclarations(source, file);
+    const [first] = unread;
+    if (first) {
+      const [at, text] = first;
+      const others = unread.size > 1 ? ` (and ${unread.size - 1} more)` : "";
+      const message = `[font] ${at} the build cannot read \`${text}\`${others} in the font list: write it out there, or in a const of the same file. Unread, the list gets no font files, and every request for one answers 404.`;
+      if (this.#target.production) throw new Error(message);
+      this.#app.logger.warn(message);
+    }
     return fonts.map((font) => ({ ...font, subsets: [...FontLetters.subsetsOf(font)] }));
-  }
-
-  #isReadableFont(value: unknown): value is ReactFont {
-    if (!value || typeof value !== "object") return false;
-    const font = value as Partial<ReactFont>;
-    return typeof font.name === "string" && Array.isArray(font.paths);
-  }
-
-  #findFontsDeclaration(sourceFile: ts.SourceFile): ts.Expression | null {
-    for (const statement of sourceFile.statements) {
-      if (ts.isExportAssignment(statement)) {
-        if (statement.isExportEquals) continue;
-        const stage = this.#findChainStageArgument(statement.expression, "fonts");
-        if (stage) return stage;
-        continue;
-      }
-      if (!ts.isVariableStatement(statement)) continue;
-      const modifiers = ts.canHaveModifiers(statement) ? getModifiers(statement) : undefined;
-      if (!modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
-      for (const declaration of statement.declarationList.declarations) {
-        if (!ts.isIdentifier(declaration.name) || declaration.name.text !== "fonts") continue;
-        if (declaration.initializer) return declaration.initializer;
-      }
-    }
-    return null;
-  }
-
-  // Outermost call first, so `??=` keeps the stage that wins at runtime.
-  #findChainStageArgument(expression: ts.Expression, stageName: string): ts.Expression | null {
-    let node = this.#unwrapExpression(expression);
-    let argument: ts.Expression | null = null;
-    while (node && ts.isCallExpression(node)) {
-      const callee = this.#unwrapExpression(node.expression);
-      if (!callee) return null;
-      if (ts.isIdentifier(callee)) return callee.text === "rootLayout" ? argument : null;
-      if (!ts.isPropertyAccessExpression(callee)) return null;
-      if (callee.name.text === stageName) argument ??= node.arguments[0] ?? null;
-      node = this.#unwrapExpression(callee.expression);
-    }
-    return null;
-  }
-
-  #unwrapExpression(expression?: ts.Expression): ts.Expression | undefined {
-    let current = expression;
-    while (
-      current &&
-      (ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isParenthesizedExpression(current))
-    ) {
-      current = current.expression;
-    }
-    return current;
-  }
-
-  #literalToValue(node: ts.Node): unknown {
-    if (ts.isStringLiteralLike(node)) return node.text;
-    if (ts.isNumericLiteral(node)) return Number(node.text);
-    if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
-    if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
-    if (ts.isArrayLiteralExpression(node)) return node.elements.map((element) => this.#literalToValue(element));
-    if (ts.isObjectLiteralExpression(node)) {
-      const obj: Record<string, unknown> = {};
-      for (const prop of node.properties) {
-        if (!ts.isPropertyAssignment(prop)) continue;
-        const name = this.#getPropertyName(prop.name);
-        if (!name) continue;
-        obj[name] = this.#literalToValue(prop.initializer);
-      }
-      return obj;
-    }
-    if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) {
-      return this.#literalToValue(node.expression);
-    }
-    return undefined;
-  }
-
-  #getPropertyName(name: ts.PropertyName): string | null {
-    if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) return name.text;
-    return null;
   }
 
   #getFontVariableName(font: ReactFont) {
@@ -475,11 +413,11 @@ export class FontOptimizer {
     sourceBuffer: Buffer,
     sourcePath: string,
   ): Promise<FontPart[]> {
-    const subsetter = await FontSubsetter.open(sourceBuffer, face.weight);
+    const subsetter = await FontSubsetter.open(sourceBuffer, face.weight, { format: this.#format });
     if (font.subset === false) {
       //? fonteditor-core rewrites only the tables it knows, which would leave a variable font with one weight.
-      const isVariable = !!subsetter.tables?.has("fvar");
-      const bytes = isVariable ? await subsetter.toWoff2() : await this.#convertToWoff2(sourceBuffer, sourcePath);
+      const isRewritten = this.#target.shipped && !subsetter.tables?.has("fvar");
+      const bytes = isRewritten ? await this.#convertToWoff2(sourceBuffer, sourcePath) : await subsetter.whole();
       return [{ src: face.optimizedSrc, bytes }];
     }
     const texts =
@@ -498,7 +436,7 @@ export class FontOptimizer {
         this.#app.logger.warn(
           `[font] ${font.name} (${face.src}) loses its weights when it is subset, so the whole file is served`,
         );
-        return [{ src: face.optimizedSrc, bytes: await subsetter.toWoff2() }];
+        return [{ src: face.optimizedSrc, bytes: await subsetter.whole() }];
       }
       isAxisKept ||= subset.isAxisKept;
       subsets.push({ text, bytes: subset.bytes });

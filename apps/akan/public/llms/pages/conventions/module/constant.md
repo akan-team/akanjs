@@ -374,7 +374,7 @@ Check these before you commit a constant file.
 
 **Comments only for business meaning.** A short trailing comment on a field whose meaning is not obvious, and nowhere else.
 
-**Import other constants by file path.** `../file/file.constant`, not a barrel; it is the sanctioned exception to the deep-import rule.
+**Import other constants by file path.** `../file/file.constant`, not a barrel; it is the sanctioned exception to the deep-import rule. A library's model comes from the library: `import { cnst as shared } from "@libs/shared"`, then `field(shared.File)`.
 
 Common Mistakes
 

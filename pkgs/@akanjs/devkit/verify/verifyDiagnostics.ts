@@ -19,6 +19,8 @@ export interface VerifyDiagnostic {
   code: string;
   severity: "error" | "warning";
   message: string;
+  /** What TypeScript adds under the message: each line says why the one above it holds, and the last one is the cause. */
+  detail?: string;
   fix?: string;
 }
 
@@ -27,8 +29,8 @@ type MaintainabilityEntry = ReturnType<typeof MaintainabilityReport.entriesOf>[n
 export class VerifyDiagnostics {
   static fromTypecheck(records: TypecheckRecord[]): VerifyDiagnostic[] {
     return records.map((record) => {
-      //? A TS message chain repeats the head in each elaboration; the first line is the one a fix starts from.
-      const message = record.message.split("\n")[0] ?? record.message;
+      const [message = "", ...chain] = record.message.split("\n");
+      const detail = chain.join("\n").trimEnd();
       return {
         step: "typecheck",
         file: record.file,
@@ -36,7 +38,7 @@ export class VerifyDiagnostics {
         col: record.col,
         code: record.code,
         severity: record.severity,
-        ...(VerifyDiagnostics.#dictionaryKeyMiss(message) ?? { message }),
+        ...(VerifyDiagnostics.#dictionaryKeyMiss(message) ?? { message, ...(detail ? { detail } : {}) }),
       };
     });
   }
