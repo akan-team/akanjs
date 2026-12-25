@@ -19,6 +19,7 @@ signal, the frames, and the version, build and web bundle that ended.
 An end is sent once, by the first start that reaches a page. The same end again is counted and sent a day later at the
 earliest. An app swiped away, forced to quit or replaced by an update is not reported on phones and macOS. No exception
 message and nothing about the person is sent, and an app whose server takes no reports sends none.
+`akan release-ios` and `release-android` name the crash data to declare in the store's privacy form.
 
 **An App Bundle carries the R8 mapping**, so Play Console shows a crash's own class and method names without an upload. The
 APKs Play serves do not carry it.

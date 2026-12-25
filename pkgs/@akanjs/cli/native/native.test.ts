@@ -92,6 +92,31 @@ describe("NativeScript", () => {
   });
 });
 
+describe("NativeScript store releases", () => {
+  const released = async (adHoc: boolean) => {
+    const script = CommandContainer.get(NativeScript);
+    const recorder = createCallRecorder();
+    const app = createFakeExecutor(
+      "demo",
+      { logger: { info: (...args: unknown[]) => recorder.record("info", ...args) } },
+      recorder,
+    );
+    script.nativeRunner.releaseIos = async () => recorder.record("built");
+    script.nativeRunner.releaseAndroid = async () => recorder.record("built");
+    script.nativeRunner.storePrivacyNote = async (_, platform) => `declare for ${platform}`;
+    await script.releaseIos(app as never, { adHoc });
+    await script.releaseAndroid(app as never, "aab");
+    return recorder.calls.filter(({ name }) => name === "info" || name === "built");
+  };
+
+  test("the privacy form is named once, after the build that goes to the store", async () => {
+    const built = { name: "built", args: [] };
+    const told = (platform: string) => ({ name: "info", args: [`declare for ${platform}`] });
+    expect(await released(false)).toEqual([built, told("ios"), built, told("android")]);
+    expect(await released(true)).toEqual([built, built, told("android")]);
+  });
+});
+
 describe("NativeScript desktop", () => {
   test("startDesktop runs the target on this computer's desktop platform, with no device or team to pick", async () => {
     const script = CommandContainer.get(NativeScript);
