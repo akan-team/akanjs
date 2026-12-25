@@ -404,8 +404,8 @@ export default page()
       {
         name: ["akan_outside_calls_total", "akan_outside_call_duration_seconds"],
         desc: l.trans({
-          en: "Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout`, or `canceled` by your own signal. Counted where the code runs a call in `outsideCall(name, fn)` or gives `RestClient` a `name`.",
-          ko: "다른 서비스를 부른 횟수와 시간입니다. `service`와 `outcome`(`ok`, `failed`, `timeout`, 내 signal이 끊은 `canceled`) label이 붙습니다. `outsideCall(name, fn)`으로 감싸거나 `RestClient`에 `name`을 준 호출만 셉니다.",
+          en: "Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout`, or `canceled` by your own signal. Counted for `outsideCall(name, fn)`, a `RestClient` with a `name`, and the senders, file storage and sign-in of `util` and `shared`.",
+          ko: "다른 서비스를 부른 횟수와 시간입니다. `service`와 `outcome`(`ok`, `failed`, `timeout`, 내 signal이 끊은 `canceled`) label이 붙습니다. `outsideCall(name, fn)`, `name`을 준 `RestClient`, `util`·`shared`의 발송·파일 저장소·소셜 로그인 호출을 셉니다.",
         }),
       },
       {

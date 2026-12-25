@@ -1,3 +1,4 @@
+import { outsideCall } from "akanjs/server";
 import { adapt } from "akanjs/service";
 import { Err } from "../lib/dict";
 import type { ModulesOptions } from "../lib/option";
@@ -37,8 +38,12 @@ export class DiscordApi extends adapt("discordApi", ({ env }) => ({
       //? No mentions are parsed, so text that reaches a message can never ping @everyone or a role.
       allowed_mentions: { parse: [] },
     });
+    const { webhook } = this.options;
+    await outsideCall("discord", async () => await DiscordApi.#ask(webhook, text));
+  }
+  static async #ask(webhook: string, text: string) {
     for (let waitedMs = 0; ;) {
-      const response = await fetch(this.options.webhook, {
+      const response = await fetch(webhook, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: text,

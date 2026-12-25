@@ -1,6 +1,8 @@
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
 import { type ClientHttp2Session, connect, constants } from "node:http2";
 
+import { outsideCall } from "akanjs/server";
+
 import { hashToken } from "./authToken";
 import type { PushNotificationMessage } from "./pushNotificationServer.type";
 
@@ -312,9 +314,15 @@ export class ApnsClient {
     if (this.#streamNum < ApnsClient.streamMaxNum) this.#streamNum += 1;
     else await new Promise<void>((resolve) => this.#waiters.push(resolve));
     try {
-      const response = await this.#ask(environment, deviceToken, payload, headers);
-      if (!this.#renewRefusedToken(response)) return response;
-      return await this.#ask(environment, deviceToken, payload, headers);
+      const ask = async () =>
+        await outsideCall("apns", async () => await this.#ask(environment, deviceToken, payload, headers), {
+          outcomeOfAnswer: (response) => {
+            if (response.status === 200 || ApnsClient.isGone(response)) return "ok";
+            return response.reason === "Timeout" ? "timeout" : "failed";
+          },
+        });
+      const response = await ask();
+      return this.#renewRefusedToken(response) ? await ask() : response;
     } finally {
       const next = this.#waiters.shift();
       if (next) next();

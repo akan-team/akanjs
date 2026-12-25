@@ -1,6 +1,7 @@
 import { rename, rm } from "node:fs/promises";
 import type { CloudFrontClient } from "@aws-sdk/client-cloudfront";
 import { Logger } from "akanjs/common";
+import { outsideCall } from "akanjs/server";
 import { S3Client } from "bun";
 import { Err } from "../../lib/dict";
 import { ensureReadableStreamReady } from "./ensureReadableStreamReady";
@@ -83,9 +84,23 @@ export class ObjectStorageApi implements StorageBackend {
   #urlOf(Key: string) {
     return `${this.urlPrefix}/${Key.split("/").map(encodeURIComponent).join("/")}`;
   }
+  //? A file that is not there is an answer like any other, not a failure of the storage.
+  static async #counted<T>(call: () => Promise<T>): Promise<T> {
+    return await outsideCall("storage", call, {
+      outcomeOfError: (error) => (ObjectStorageApi.#isMissing(error) ? "ok" : undefined),
+    });
+  }
+  static #isMissing(error: unknown) {
+    return error instanceof Err
+      ? error.data?.status === 404
+      : (error as { code?: unknown } | null)?.code === "NoSuchKey";
+  }
+  async #answered<T>(call: Promise<T>): Promise<T> {
+    return await ObjectStorageApi.#counted(async () => await this.#inTime(call));
+  }
   //? Bun's S3 client takes no signal and waits five minutes for a server that says nothing, so what ends is the wait: a
   //? write or a delete may still have been done.
-  async #answered<T>(call: Promise<T>, ms = ObjectStorageApi.#quietMs): Promise<T> {
+  async #inTime<T>(call: Promise<T>, ms = ObjectStorageApi.#quietMs): Promise<T> {
     const { promise: silence, reject } = Promise.withResolvers<never>();
     const timer = setTimeout(() => reject(ObjectStorageApi.#unanswered(ms)), ms);
     try {
@@ -95,17 +110,22 @@ export class ObjectStorageApi implements StorageBackend {
     }
   }
   static #unanswered(ms: number) {
-    return new Err("util.error.storageUnanswered", { seconds: Math.round(ms / 1000) });
+    return Object.assign(new Err("util.error.storageUnanswered", { seconds: Math.round(ms / 1000) }), {
+      cause: new DOMException("The storage said nothing in time.", "TimeoutError"),
+    });
   }
   async readData(path: string) {
     const reader = this.#s3.file(`${this.root}/${path}`).stream().getReader();
+    let isOpen = false;
     return new ReadableStream<Uint8Array>(
       {
         pull: async (controller) => {
-          const next = await this.#answered(reader.read()).catch((error: unknown) => {
+          const read = isOpen ? this.#inTime(reader.read()) : this.#answered(reader.read());
+          const next = await read.catch((error: unknown) => {
             void reader.cancel(error).catch(() => undefined);
             throw error;
           });
+          isOpen = true;
           if (next.done) controller.close();
           else controller.enqueue(next.value);
         },
@@ -207,6 +227,7 @@ export class ObjectStorageApi implements StorageBackend {
     const reader = body.getReader();
     const { promise: silence, reject } = Promise.withResolvers<never>();
     let loaded = 0;
+    let isCut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     //? Bun asks for more only as a part has left and holds up to 25 MB till then, so a slow line is quiet too: one that
     //? takes 64 KB a second never meets this limit.
@@ -223,7 +244,10 @@ export class ObjectStorageApi implements StorageBackend {
       {
         async pull(controller) {
           clearTimeout(timer);
-          const next = await reader.read();
+          const next = await reader.read().catch((error: unknown) => {
+            isCut = true;
+            throw error;
+          });
           if (next.done) controller.close();
           else {
             loaded += next.value.length;
@@ -242,7 +266,10 @@ export class ObjectStorageApi implements StorageBackend {
       partSize: 5 * 1024 * 1024,
     });
     try {
-      await Promise.race([write, silence]);
+      //? A sender that went away in the middle is not the storage's failure.
+      await outsideCall("storage", async () => await Promise.race([write, silence]), {
+        outcomeOfError: () => (isCut ? "canceled" : undefined),
+      });
     } finally {
       clearTimeout(timer);
     }
@@ -312,14 +339,15 @@ export class ObjectStorageApi implements StorageBackend {
       if (signal.aborted) throw ObjectStorageApi.#unanswered(ms);
       throw error;
     };
-    const response = await fetch(url, { method, headers: this.#signer.headersOf(method, url, headers), signal }).catch(
-      failed,
-    );
-    const text = await response.text().catch(failed);
-    //? A copy that fails on its way is answered 200 with the error in the body.
-    if (response.ok && !/<Error>/.test(text)) return text;
-    const reason = /<Code>([^<]*)</.exec(text)?.[1] ?? String(response.status);
-    throw new Err("util.error.storageRequestFailed", { status: response.status, reason });
+    const signed = this.#signer.headersOf(method, url, headers);
+    return await ObjectStorageApi.#counted(async () => {
+      const response = await fetch(url, { method, headers: signed, signal }).catch(failed);
+      const text = await response.text().catch(failed);
+      //? A copy that fails on its way is answered 200 with the error in the body.
+      if (response.ok && !/<Error>/.test(text)) return text;
+      const reason = /<Code>([^<]*)</.exec(text)?.[1] ?? String(response.status);
+      throw new Err("util.error.storageRequestFailed", { status: response.status, reason });
+    });
   }
   async deleteData(url: string, host?: string) {
     try {
@@ -412,19 +440,18 @@ export class ObjectStorageApi implements StorageBackend {
     const { CreateInvalidationCommand } = await loadCloudFront();
     const cloudFront = await this.#getCloudFront();
     const paths = [...new Set(keys.flatMap((key) => this.#edgePathsOf(`${this.root}/${key}`)))];
-    await cloudFront.send(
-      new CreateInvalidationCommand({
-        DistributionId: this.distributionId,
-        InvalidationBatch: {
-          Paths: {
-            Quantity: paths.length,
-            Items: paths,
-          },
-          CallerReference: crypto.randomUUID(),
+    const command = new CreateInvalidationCommand({
+      DistributionId: this.distributionId,
+      InvalidationBatch: {
+        Paths: {
+          Quantity: paths.length,
+          Items: paths,
         },
-      }),
-      { abortSignal: AbortSignal.timeout(ObjectStorageApi.#quietMs) },
-    );
+        CallerReference: crypto.randomUUID(),
+      },
+    });
+    const abortSignal = AbortSignal.timeout(ObjectStorageApi.#quietMs);
+    await outsideCall("cloudfront", async () => await cloudFront.send(command, { abortSignal }));
   }
   async makePublic(path: string) {
     return await this.#setAcl(path, "public-read");
