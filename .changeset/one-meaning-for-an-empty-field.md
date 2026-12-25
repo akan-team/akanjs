@@ -20,7 +20,8 @@ A filter finds the same rows on SQLite, on Postgres and in a live list, also whe
 - `q.not()` over a whole object leaves out the rows without one on SQLite, as on Postgres.
 - `.skip(n)` without `.limit()` works on SQLite, where it was a syntax error.
 - `q.oneOf()` over a list field takes more than 1,000 values on SQLite and reads each row's list once, not once per
-  value. `q.any()`, `q.all()` and a list of objects take as many.
+  value. `q.any()`, `q.all()` and a list of objects take as many. On Postgres a list of objects over a list field is asked
+  in one subquery: 1,200 of them took over ten seconds.
 - `q.lt(Infinity)` and the like compare on Postgres as they do on SQLite.
 
 An index whose `where` holds a list with a `null` in it is built again at the next start.

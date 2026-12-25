@@ -1,6 +1,6 @@
 import type { DocumentUpdateOperator } from "akanjs/document";
 import type { CreateIndexProps, SqlDialect, SqlFrag } from "../types";
-import { encodeSqlValue, holdsObject, joinedSql, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
+import { encodeSqlValue, halvedSql, holdsObject, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
 
 export class SqliteDialect implements SqlDialect {
   readonly name = "sqlite" as const;
@@ -87,7 +87,7 @@ export class SqliteDialect implements SqlDialect {
   }
   inList(path: string, values: unknown[]): SqlFrag {
     if (values.some(holdsObject))
-      return joinedSql(
+      return halvedSql(
         values.map((value) => this.eq(path, value)),
         "OR",
       );
@@ -98,7 +98,7 @@ export class SqliteDialect implements SqlDialect {
   }
   notInList(path: string, values: unknown[]): SqlFrag {
     if (values.some(holdsObject))
-      return joinedSql(
+      return halvedSql(
         values.map((value) => this.ne(path, value)),
         "AND",
       );
@@ -120,12 +120,13 @@ export class SqliteDialect implements SqlDialect {
   arrayHas(path: string, value: unknown): SqlFrag {
     if (Array.isArray(value)) {
       const isList = { sql: `json_type(${this.docColumn()}, ${this.#path(path)}) IS 'array'`, params: [] };
-      return joinedSql([isList, ...value.map((item) => this.arrayHas(path, item))], "AND");
+      return halvedSql([isList, ...value.map((item) => this.arrayHas(path, item))], "AND");
     }
     const { sql, params } = SqliteDialect.#isElement(value);
     return { sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE ${sql})`, params };
   }
-  arrayHasAny(path: string, values: unknown[]): SqlFrag {
+  arrayHasAny(path: string, values: unknown[]): SqlFrag | null {
+    if (values.some(holdsObject)) return null;
     return {
       sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE json_each.value IN (${values.map(() => "?").join(", ")}))`,
       params: values.map(encodeSqlValue),

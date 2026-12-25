@@ -91,11 +91,15 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await found({ parts: q.notOneOf([{ m: 2, n: 1 }, { n: 1199 }, "x"]) })).toEqual(["c", "d", "e", "f"]);
     });
 
-    test("more than a thousand objects, or as many conditions, are one filter", async () => {
+    test("more than a thousand objects are one filter", async () => {
       const objects = Array.from({ length: 1_200 }, (_, n) => ({ n }));
       expect(await found({ parts: q.oneOf(objects) })).toEqual(["a"]);
       expect(await found({ meta: q.oneOf(objects) })).toEqual(["a", "b"]);
       expect(await found({ meta: q.notOneOf(objects) })).toEqual(["e"]);
+      expect(await found({ parts: q.notOneOf([...objects, 7]) })).toEqual(["c", "e", "f"]);
+    });
+
+    test("more than a thousand conditions are one filter", async () => {
       const either = Array.from({ length: 1_200 }, (_, idx) => ({ title: `t${idx}`, meta: idx }));
       expect(await found(q.any(...either, { title: "c" }, { title: "f" }))).toEqual(["c", "f"]);
       expect(await found(q.all(...either.map((each) => q.not(each)), { title: "c" }))).toEqual(["c"]);
@@ -104,8 +108,14 @@ const describeDriver = (kind: SqlDriverKind) => {
 
     test("a list of a few conditions is written side by side, as before", async () => {
       const [sent] = await sentQueries(driver, () => store.find(q.any({ title: "a" }, { title: "b" }, { title: "c" })));
-      expect(sent?.sql.match(/ OR /g)).toHaveLength(2);
-      expect(sent?.sql).not.toContain(") OR (((");
+      const { sql } = driver.dialect.eq("title", "a", "text");
+      expect(sent?.sql).toContain(`((${sql}) OR (${sql}) OR (${sql}))`);
+    });
+
+    test("a list field is asked for all the objects of a list in one subquery", async () => {
+      const [{ sql }] = await sentQueries(driver, () => store.find({ parts: q.oneOf([{ n: 1 }, { n: 2 }, { n: 3 }]) }));
+      if (kind === "postgres") expect(sql.match(/EXISTS/g)).toHaveLength(1);
+      else expect(sql.match(/EXISTS/g)).toHaveLength(3);
     });
 
     test("a skip without a limit reads every row from there on", async () => {
