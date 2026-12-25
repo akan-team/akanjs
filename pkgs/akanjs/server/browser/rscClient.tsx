@@ -43,7 +43,12 @@ import {
 } from "./rscClientChunks";
 import { pageErrorReporter } from "./rscClientErrors";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
-import { commitRscPatch, type RscPatchedResult, validateRscPatchForGuardedCommit } from "./rscClientPatch";
+import {
+  commitRscPatch,
+  commitRscPatchWithBase,
+  type RscPatchedResult,
+  validateRscPatchForGuardedCommit,
+} from "./rscClientPatch";
 import { RscDocumentLoad } from "./rscDocumentLoad";
 import { RscEarlyInput } from "./rscEarlyInput";
 import { RscEmptiedPage } from "./rscEmptiedPage";
@@ -120,40 +125,44 @@ function navigateAfterRscRedirect(target: string, replace = true): void {
 
 function commitRscPatchNavigation({
   target,
+  rendered = target,
   patch,
   fromCache,
+  layBase,
   replace,
   requestScroll,
 }: {
   target: string;
+  rendered?: string;
   patch: RscPatched;
   fromCache: boolean;
+  /** Lays the page the patch goes under, when that one is not on screen. */
+  layBase?: () => void;
   replace?: boolean;
   requestScroll?: () => void;
 }): boolean {
-  const committed = commitRscPatch(
-    target,
-    patch,
-    () => {
-      commitHistory(target, replace);
-      shownNode = null;
-      parkedRedirect.clear();
-      requestScroll?.();
-    },
-    //? Not a navigation, which the server answers with a patch again, laid before the same late row arrives.
-    () => {
-      if (currentSegmentTree === patch.tree && !pendingRequest && !RscDocumentLoad.isUnderWay)
-        void globalThis.__AKAN_RSC_REFRESH__?.();
-    },
-  );
+  const onCommitted = () => {
+    commitHistory(target, replace, rendered);
+    shownNode = null;
+    parkedRedirect.clear();
+    requestScroll?.();
+  };
+  //? Not a navigation, which the server answers with a patch again, laid before the same late row arrives.
+  const onLateControl = () => {
+    if (currentSegmentTree === patch.tree && !pendingRequest && !RscDocumentLoad.isUnderWay)
+      void globalThis.__AKAN_RSC_REFRESH__?.();
+  };
+  const committed = layBase
+    ? commitRscPatchWithBase(rendered, patch, layBase, onCommitted, onLateControl)
+    : commitRscPatch(rendered, patch, onCommitted, onLateControl);
   if (!committed) return false;
   currentCommitFromCache = fromCache;
   rememberPatchedRouteState(patch.tree, patch.patchedNode);
   return true;
 }
 
-function akanHistoryState(replace: boolean, shallow = false) {
-  const shallowState = shallow ? { shallow: true, rendered: renderedHref } : {};
+function akanHistoryState(replace: boolean, shallowOver?: string) {
+  const shallowState = shallowOver ? { shallow: true, rendered: shallowOver } : {};
   const entryState = replace ? scrollRestoration.replaceEntry() : scrollRestoration.pushEntry();
   return { __akanRouter: { ...entryState, ...shallowState } };
 }
@@ -162,12 +171,13 @@ function akanHistoryState(replace: boolean, shallow = false) {
 let renderedHref = normalizeHref(window.location.href);
 const scrollRestoration = new RscScrollRestoration();
 
-function commitHistory(target: string, replace: boolean | undefined) {
-  if (replace) csrLocation.replace(akanHistoryState(true), target);
-  else csrLocation.push(akanHistoryState(false), target);
+function commitHistory(target: string, replace: boolean | undefined, rendered = target) {
+  const state = akanHistoryState(!!replace, rendered === target ? undefined : rendered);
+  if (replace) csrLocation.replace(state, target);
+  else csrLocation.push(state, target);
   entryWritten();
-  renderedHref = target;
-  writeRscShallowQuery(null);
+  renderedHref = rendered;
+  showShallowQuery(target);
 }
 
 //? A shallow entry draws nothing, so its query reaches the page on screen only through this; back on the render, none.
@@ -179,8 +189,8 @@ function showShallowQuery(href: string): void {
 /** Writes the entry without asking the server for the page; only a change that keeps the rendered path qualifies. */
 function navigateShallow(target: string, replace: boolean | undefined): boolean {
   if (pathnameOf(target) !== pathnameOf(renderedHref)) return false;
-  if (replace) csrLocation.replace(akanHistoryState(true, true), target);
-  else csrLocation.push(akanHistoryState(false, true), target);
+  if (replace) csrLocation.replace(akanHistoryState(true, renderedHref), target);
+  else csrLocation.push(akanHistoryState(false, renderedHref), target);
   scrollRestoration.shownAt();
   showShallowQuery(target);
   return true;
@@ -205,6 +215,10 @@ async function fetchRsc(
     options.navId === undefined
       ? undefined
       : { navId: options.navId, href, replace: options.replaceOnRedirect ?? (() => true) };
+  //? A refresh asks for the address, which a query changed in place may have moved off the page kept under it.
+  const onRefused = () => {
+    if (caches.forgetIfLetIn(href, ...(options.keepsPage ? [renderedHref] : []))) forgetLayouts();
+  };
   const asked = caches.askedNow();
   let whole = Promise.resolve();
   const thenableOf = (rows: FlightRowPass) => {
@@ -220,6 +234,7 @@ async function fetchRsc(
     replaceOnRedirect: options.replaceOnRedirect,
     sendRouterState: options.sendRouterState,
     shouldApplyNavigation,
+    onRefused,
     signal: options.signal,
     silence: options.line?.silence,
     prefetched: options.prefetched,
@@ -279,6 +294,7 @@ async function fetchRsc(
   const handleRedirect = (redirect: RscRedirectRow) => {
     const node = nodeRef.current;
     if (node) deleteRscCacheEntryIfCurrent(caches.pages, href, node);
+    onRefused();
     const applies = shouldApplyNavigation();
     //? A later navigation may have replayed this page, under another fragment or back from elsewhere, and still show it.
     if (!applies && node !== shownNode) return;
@@ -327,7 +343,9 @@ const initialNode = createRscNavigationCacheNode({
   streamed: initialRsc.streamed,
 });
 caches.pages.set(initialNode.href, initialNode);
+//? What the next request names as the layouts on screen: `null` asks for the next page whole.
 let currentRouterState: AkanRouterStateV1 | null = initialRouterState;
+let shownRouteId = initialRouterState?.routeId ?? null;
 let currentSegmentTree: RscSegmentCacheNode | null = createAkanSegmentCacheTree(initialNode);
 let currentFullNode: RscCacheNode | null = initialNode;
 let shownNode: RscCacheNode | null = initialNode;
@@ -381,6 +399,7 @@ function supersedeKeepingPage(): void {
   supersedeNavigation();
   settleOwedRefresh();
   PendingNavigation.clear();
+  if (!pendingRequest) refreshRetry.cutShort();
   parkedRedirect.resume(stillOnItsEntry, navigateAfterRscRedirect);
 }
 
@@ -449,6 +468,7 @@ function rememberCommittedRouteState(node: RscCacheNode): void {
   parkedRedirect.clear();
   caches.forgetPatchesOfLostBases(node);
   currentRouterState = node.routerState;
+  shownRouteId = node.routerState?.routeId ?? null;
   currentSegmentTree = createAkanSegmentCacheTree(node);
   currentCommitKind = "full";
   shownNotFound = false;
@@ -460,6 +480,7 @@ function forgetCommittedRouteState(): void {
   refreshRetry.settled();
   parkedRedirect.clear();
   currentRouterState = null;
+  shownRouteId = null;
   currentSegmentTree = null;
   currentFullNode = null;
   currentCommitKind = "full";
@@ -468,16 +489,20 @@ function forgetCommittedRouteState(): void {
 
 function rememberPatchedRouteState(tree: RscSegmentCacheNode, patchedNode: RscSegmentCacheNode): void {
   currentRouterState = patchedNode.routerState;
+  shownRouteId = patchedNode.routerState.routeId;
   currentSegmentTree = tree;
   currentCommitKind = "patch";
   shownNotFound = false;
 }
 
-function forgetPagesOfAnotherAccount(): void {
-  if (!caches.forgetAnotherAccount()) return;
-  //? The layouts on screen were rendered for the other account too, so the next page is not patched onto them.
+function forgetLayouts(): void {
   currentRouterState = null;
   currentSegmentTree = null;
+}
+
+//? The layouts on screen were rendered for the other account too.
+function forgetPagesOfAnotherAccount(): void {
+  if (caches.forgetAnotherAccount()) forgetLayouts();
 }
 
 globalThis.__AKAN_RSC_PREFETCH__ = (href, priority) => caches.prefetch(href, priority);
@@ -507,8 +532,11 @@ function installCacheClear(): void {
       return;
     }
     const here = pageKeyOf(normalizeHref(window.location.href));
-    if (!currentFullNode || pageKeyOf(currentFullNode.href) !== here) return;
-    if (!rendersSameRoute(currentFullNode, currentRouterState)) return;
+    const isOfHere = !!currentFullNode && pageKeyOf(currentFullNode.href) === here;
+    if (!currentFullNode || !isOfHere || !rendersSameRoute(currentFullNode, currentRouterState)) {
+      forgetLayouts();
+      return;
+    }
     resetAkanSegmentOutletPatches();
     caches.pages.set(currentFullNode.href, currentFullNode);
   };
@@ -521,7 +549,11 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
     refreshRetry.asked({ replayed });
     const navId = supersedeForRefresh();
     const target = normalizeHref(window.location.href);
-    if (!replayed) caches.clear();
+    forgetPagesOfAnotherAccount();
+    if (!replayed) {
+      caches.clear();
+      forgetLayouts();
+    }
     const isRebuild = options.buildId !== undefined;
     const silence = isRebuild ? undefined : new RscSilence();
     const failed = (error: unknown) => {
@@ -546,6 +578,10 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
       if (next.type === "redirected") return;
       if (next.type === "not-found") {
         refreshRetry.settled();
+        if (replayed) {
+          RscDocumentLoad.start(target, true, new RscRouteNotFound(target));
+          return;
+        }
         console.warn(`[rscClient] refresh target ${target} no longer resolves; keeping the current page`);
         return;
       }
@@ -572,6 +608,7 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
           currentCommitFromCache = false;
           resetAkanSegmentOutletPatches();
           setThenable(node.thenable);
+          RscMoveLine.laidOver(node.thenable);
           renderedHref = target;
           writeRscShallowQuery(null);
         },
@@ -620,21 +657,25 @@ function installNavigate(
     let endsPending = true;
     //? A redirect replaces the entry this navigation is on, which a push does not write until its page commits.
     let replay: RscThenable | undefined;
+    let isBaseOutdated = false;
     const replaceOnRedirect = () => !pending.drop;
     const scrollY = options.scrollY ?? ((options.scrollToTop ?? true) ? 0 : undefined);
     const hash = options.scrollY === undefined ? new URL(target).hash : "";
     const requestScroll = scrollY === undefined ? undefined : () => setScrollRequest({ scrollY, hash });
     try {
-      const replayed = caches.replayedPageOf(target);
+      const kept = caches.keptHrefOf(target, options.rendered);
+      const replayed = caches.replayedPageOf(kept);
       let nextNode = replayed;
       let notFound = false;
       let servedFromCache = !!nextNode;
       if (!nextNode) {
-        const commitPatch = (patch: RscPatched, fromCache: boolean) => {
+        const commitPatch = (patch: RscPatched, fromCache: boolean, layBase?: () => void) => {
           const committed = commitRscPatchNavigation({
             target,
+            rendered: fromCache ? kept : target,
             patch,
             fromCache,
+            layBase,
             replace: options.replace,
             requestScroll,
           });
@@ -646,7 +687,18 @@ function installNavigate(
           whenAkanSegmentOutletDraws(patch.outletKey, thenable, () => line.drawn());
           return true;
         };
-        if (caches.replayPatch(target, navId, (patch) => commitPatch(patch, true))) return;
+        const below = options.traversal ? caches.patchWithBaseOf(kept) : undefined;
+        if (below) {
+          const layBase = () => {
+            setThenable(below.base.thenable);
+            rememberCommittedRouteState(below.base);
+          };
+          if (commitPatch(below.patch, true, layBase)) {
+            isBaseOutdated = caches.isOutdated(below.base.thenable);
+            return;
+          }
+        }
+        if (caches.replayPatch(kept, navId, (patch) => commitPatch(patch, true))) return;
         const taken = caches.takePrefetch(target, signal);
         if (!taken?.arrived) PendingNavigation.wait(pending);
         const prefetched = (await taken?.response) ?? undefined;
@@ -716,7 +768,7 @@ function installNavigate(
           endsPending = false;
           line.drawnWith(node.thenable);
         },
-        updateHistory: () => commitHistory(target, options.replace),
+        updateHistory: () => commitHistory(target, options.replace, replayed ? kept : target),
         requestScroll,
         navId,
         getCurrentNavId: () => navigationSeq,
@@ -740,7 +792,7 @@ function installNavigate(
     } finally {
       settleRequestOf(navId);
       if (endsPending) PendingNavigation.end(pending);
-      if (replay && navId === navigationSeq && caches.isOutdated(replay))
+      if (replay && navId === navigationSeq && (isBaseOutdated || caches.isOutdated(replay)))
         void globalThis.__AKAN_RSC_REFRESH__?.({ replayed: true });
     }
   };
@@ -755,7 +807,13 @@ window.addEventListener("popstate", (event) => {
   // The URL already moved, so a refused route falls back to the document route's real not-found page.
   if (!keepsPage)
     void globalThis
-      .__AKAN_RSC_NAVIGATE__?.(window.location.href, { replace: true, scrollToTop: false, scrollY, traversal: true })
+      .__AKAN_RSC_NAVIGATE__?.(window.location.href, {
+        replace: true,
+        scrollToTop: false,
+        scrollY,
+        traversal: true,
+        rendered: entry?.shallow ? entry.rendered : undefined,
+      })
       ?.catch((error: unknown) => {
         if (!RscFetchFailed.isUnanswered(error)) RscDocumentLoad.start(window.location.href, true, error);
         else if (scrollRestoration.returnToShown()) globalThis.__AKAN_RSC_MOVE_UNANSWERED__?.();
@@ -776,7 +834,7 @@ window.addEventListener("popstate", (event) => {
 });
 
 window.addEventListener("unhandledrejection", (event) => loadDocumentForLazyChunkFailure(event.reason));
-const reportPageError = pageErrorReporter(() => currentRouterState?.routeId ?? null);
+const reportPageError = pageErrorReporter(() => shownRouteId);
 const rootOptions = isBuildBundle()
   ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError, RscEmptiedPage.onEmptied)
   : undefined;

@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 let { client, close: closeFrame, drawnWithin, elapse, mountFrame } = {} as CsrFrame;
 beforeAll(
@@ -156,9 +157,9 @@ const askedInTurn = (asks: Step[][] | null, name: string) => {
     const answer = (as: "admitted" | "sentOn" | "failed") => {
       trace(`${name} ${as} ${ask}`);
       if (as === "failed") ownFailed.add(name);
+      if (as === "admitted") ownAdmitted.add(name);
       if (ask !== asked || own.get(name) !== "asked") return;
       own.set(name, as);
-      if (as === "admitted") ownAdmitted.add(name);
     };
     own.set(name, "asked");
     return await run(
@@ -282,15 +283,22 @@ const play = async (plan: Plan) => {
     await act(async () => perform(does));
   }
   await drawnWithin(12_000);
-  for (let waited = 0; waited < 90_000; waited += 1_000) await elapse(1_000);
-  const moves = client.router.navigationCount();
-  for (let waited = 0; waited < 20_000; waited += 1_000) await elapse(1_000);
+  //? Until nothing has moved for longer than the notice of a page that never answers takes. Twenty turns of pages that
+  //? answer slowly are long, and end on an error all the same.
+  let moves = client.router.navigationCount();
+  let still = 0;
+  for (let waited = 0; still < 90_000 && waited < 900_000; waited += 1_000) {
+    await elapse(1_000);
+    const made = client.router.navigationCount();
+    still = made === moves ? still + 1_000 : 0;
+    moves = made;
+  }
   const page = frame.container.querySelector('[data-page-type="current"]');
   const isLoading = !!page?.querySelector("[data-loading]");
   const segment = frame.seen.latest?.location.pathname.split("/")[2] ?? "";
   const isError = frame.isErrorShown();
   const fault =
-    client.router.navigationCount() !== moves
+    still < 90_000
       ? "circle"
       : isLoading && !isError
         ? "waits for ever"
@@ -421,6 +429,61 @@ describe("a visitor sent about while a guard runs", () => {
     expect([frame.text(), frame.seen.latest?.location.pathname]).toEqual(["home", "/en/home"]);
   });
 
+  test("a link pressed while a Back plays the page's leave opens once drawn, over the page the Back leads to", async () => {
+    for (const goBack of [() => client.router.back(), () => window.history.back()]) {
+      const frame = mountFrame("/en/feed", [
+        { segment: "feed" },
+        { segment: "home", transition: "stack" },
+        { segment: "news", guard: slowly(400) },
+      ]);
+      await act(async () => void client.router.push("/home"));
+      await drawnWithin(1000);
+      await act(async () => void goBack());
+      await drawnWithin(25);
+      await act(async () => void client.router.push("/news"));
+      await drawnWithin(600);
+      expect([frame.text(), window.location.pathname]).toEqual(["news", "/en/news"]);
+      const { prevLocation } = frame.seen.latest ?? {};
+      expect([frame.stack(), prevLocation?.pathname]).toEqual([["/en/feed", "/en/news"], "/en/feed"]);
+      await closeFrame();
+    }
+  });
+
+  test("a tab left and come back to in one step is no longer on its way", async () => {
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed", cache: true },
+      { segment: "home", cache: true },
+    ]);
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(1000);
+    await act(async () => {
+      client.router.replace("/feed");
+      client.router.replace("/home");
+    });
+    await drawnWithin(1000);
+    expect(frame.text()).toBe("home");
+    expect(CsrPendingNavigation.target()).toBeUndefined();
+  });
+
+  test("a page the browser's Forward returns to before React saw it leave asks the guard given up on the way", async () => {
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      { segment: "home", transition: "stack", guard: slowly(300) },
+      { segment: "news", transition: "stack" },
+    ]);
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(150);
+    await act(async () => void client.router.redirect("/news"));
+    await drawnWithin(25);
+    await act(async () => window.history.back());
+    await drawnWithin(100);
+    await act(async () => window.history.forward());
+    //? In one turn of React, as on a busy phone: the leave ends and the Forward lands.
+    await elapse(1000);
+    await drawnWithin(1000);
+    expect([frame.text(), frame.stack()]).toEqual(["home", ["/en/feed", "/en/home"]]);
+  });
+
   test("a guard that never answers gets a notice after a minute, and its late answer still opens the page", async () => {
     const quiet = spyOn(Logger, "error").mockImplementation(() => undefined);
     let answer: () => void = () => undefined;
@@ -450,7 +513,11 @@ describe("a visitor sent about while a guard runs", () => {
       if (isBroken) throw new Error("this page broke");
       return <main>home</main>;
     };
-    const frame = mountFrame("/en/feed", [{ segment: "feed" }, { segment: "home", draw: async () => <Crash /> }]);
+    const frame = mountFrame("/en/feed", [
+      { segment: "feed" },
+      { segment: "home", draw: async () => <Crash /> },
+      { segment: "news" },
+    ]);
     await act(async () => void client.router.push("/home"));
     await drawnWithin(200);
     expect(frame.isErrorShown()).toBe(true);
@@ -463,6 +530,16 @@ describe("a visitor sent about while a guard runs", () => {
     await act(async () => void client.router.push("/feed"));
     await drawnWithin(200);
     expect([frame.isErrorShown(), frame.text()]).toEqual([false, "feed"]);
+
+    await act(async () => void client.router.push("/home"));
+    await drawnWithin(200);
+    expect(frame.isErrorShown()).toBe(true);
+    await act(async () => void client.router.push("/news"));
+    await drawnWithin(200);
+    isBroken = false;
+    await act(async () => void client.router.back());
+    await drawnWithin(1000);
+    expect([frame.isErrorShown(), frame.text()]).toEqual([false, "home"]);
     quiet.mockRestore();
   });
 });
@@ -485,7 +562,10 @@ describe("the page the visitor ends on", () => {
   const count = Number(process.env.CSR_MODEL_RUNS ?? 150);
   test(`is drawn or tells an error, whatever ${count} random plans do`, async () => {
     const quiet = [
-      spyOn(Logger, "error").mockImplementation((message: unknown) => void logged.push(String(message))),
+      //? Without the stack, whose file names read as pages.
+      spyOn(Logger, "error").mockImplementation(
+        (message: unknown) => void logged.push(String(message).split("\n")[0] ?? ""),
+      ),
       spyOn(Logger, "warn").mockImplementation(() => undefined),
       spyOn(Logger, "info").mockImplementation(() => undefined),
     ];
@@ -520,5 +600,5 @@ describe("the page the visitor ends on", () => {
         );
     }
     expect(faults).toEqual([]);
-  }, 600_000);
+  }, 3_600_000);
 });

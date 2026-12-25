@@ -166,7 +166,7 @@ export const loadCsrFrame = async () => {
             <div data-page-type={pageType}>
               <client.pageActivityContext.Provider value={{ activity, focused: activity === "current" }}>
                 <client.pathContext.Provider value={{ location } as never}>
-                  <CsrPageBoundary location={location}>
+                  <CsrPageBoundary location={location} isWanted={activity === "current" || activity === "pending"}>
                     <RenderLayer
                       renders={[
                         ...location.pathRoute.renderLayouts.filter(({ isAsync }) => isAsync),

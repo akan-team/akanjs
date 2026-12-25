@@ -7,6 +7,7 @@ import { fetchRscPrefetchResponse } from "./rscClientFetch";
 import type { RscPatchedResult } from "./rscClientPatch";
 import {
   type AkanSegmentCacheNode,
+  createAkanSegmentCacheTree,
   createRscPatchNavigationCacheNode,
   forgetRscPatchesOfLostBases,
   rememberRscCacheEntry,
@@ -50,7 +51,7 @@ export interface RscAskedAt {
 }
 
 export class RscClientCache<T extends object> {
-  static readonly maxEntries = 32;
+  static readonly maxEntries = 16;
   static readonly freshMs = RscPrefetchCache.defaultTtlMs;
   readonly pages = new Map<string, RscNavigationCacheNode<T>>();
   readonly prefetches: RscPrefetchCache<RscNavigationCacheNode<T> | null>;
@@ -85,7 +86,7 @@ export class RscClientCache<T extends object> {
   }
 
   isOutdated(thenable: T): boolean {
-    const asked = this.#askedAt.get(thenable) ?? this.#documentAskedAt;
+    const asked = this.#askedOf(thenable);
     return asked.writes !== this.#writes || Date.now() - asked.at >= RscClientCache.freshMs;
   }
 
@@ -101,6 +102,13 @@ export class RscClientCache<T extends object> {
     this.#account = account;
     this.clear();
     return true;
+  }
+
+  //? Security: whoever is refused a page that was let in before may have lost the others with it, a room or a role.
+  forgetIfLetIn(...refused: string[]): boolean {
+    const wasLetIn = refused.some((href) => !!this.pageOf(href) || !!this.#patchOf(pageKeyOf(href)));
+    if (wasLetIn) this.clear();
+    return wasLetIn;
   }
 
   noteFailedRender(thenable: T): void {
@@ -121,6 +129,35 @@ export class RscClientCache<T extends object> {
     const node = this.pageOf(target);
     if (node) rememberRscCacheNode(this.pages, node, RscClientCache.maxEntries);
     return node;
+  }
+
+  //? An entry whose query was changed in place shows the page it was written over, unless a refresh has rendered the
+  //? entry's own address since.
+  keptHrefOf(target: string, rendered: string | undefined): string {
+    const askedAt = (href: string) => {
+      const node = this.pageOf(href) ?? this.#patchOf(pageKeyOf(href));
+      return node ? this.#askedOf(node.thenable).at : -1;
+    };
+    return rendered && askedAt(rendered) > askedAt(target) ? rendered : target;
+  }
+
+  /** The kept patch of a page and the kept page it went under, when another one is on screen. */
+  patchWithBaseOf(target: string): { base: RscNavigationCacheNode<T>; patch: RscPatchedResult<T> } | undefined {
+    const node = this.#patchOf(pageKeyOf(target));
+    if (!node || node.base === this.#screen.base() || this.#failed.has(node.base.thenable)) return undefined;
+    const laid = resolveCachedRscPatchNavigation({
+      currentTree: createAkanSegmentCacheTree(node.base),
+      currentBase: node.base,
+      node,
+    });
+    if (laid.status !== "patched") return undefined;
+    rememberRscCacheNode(this.pages, node.base, RscClientCache.maxEntries);
+    rememberRscCacheEntry(this.#patches, pageKeyOf(target), node, RscClientCache.maxEntries);
+    const { tree, patchedNode, outletKey, headSnapshot } = laid;
+    return {
+      base: node.base,
+      patch: { type: "patched", tree, patchedNode, patch: node.patch, outletKey, headSnapshot },
+    };
   }
 
   replayPatch(target: string, navId: number, commit: (patch: RscPatchedResult<T>) => boolean): boolean {
@@ -170,6 +207,10 @@ export class RscClientCache<T extends object> {
     const replayable = this.pageOf(target) || (!!cachedPatch && this.#patchReplayOf(cachedPatch).status === "patched");
     if (account === this.#account && replayable) return none;
     return this.prefetches.request(key, account, priority, this.#screen.base());
+  }
+
+  #askedOf(thenable: T): RscAskedAt {
+    return this.#askedAt.get(thenable) ?? this.#documentAskedAt;
   }
 
   #patchOf(key: string): RscPatchNavigationCacheNode<T> | undefined {

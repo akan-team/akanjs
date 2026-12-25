@@ -3,6 +3,7 @@ import {
   type CsrContextType,
   csrLocation,
   debugFrame,
+  getAuthToken,
   Href,
   isRedirectMove,
   type Location,
@@ -22,7 +23,9 @@ import { CsrLazyRoute } from "./CsrLazyRoute";
 import { CsrMoves } from "./CsrMoves";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrRefresh } from "./csrRefresh";
+import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
+import { CsrStack } from "./CsrStack";
 import { NativeNavigation } from "./nativeNavigation";
 import { RouteRun } from "./RouteRun";
 import { useCsrKeyboard } from "./useCsrKeyboard";
@@ -141,7 +144,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
 
 const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
-  const { getCurrentLocation, getPrevLocation, getScrollTop, location, findPage, setHistoryBack } = nav;
+  const { getCurrentLocation, getPrevLocation, getScrollTop, history, location, findPage, setHistoryBack } = nav;
   const { cancelPendingNavigation, runForwardNavigation, broadcastSyncNavigation, settle } = navigation;
   const { shouldPrepareFrameTransition, startFrameTransition } = navigation;
   const getRouter = useCallback((): RouterInstance => {
@@ -151,15 +154,21 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       const location = getCurrentLocation();
       debugFrame(`router.${kind}`, { from: location.href, to: href, scrollToTop });
       if (Href.hasWebScheme(href)) return leaveDocument(kind, href);
+      //? Before the move is weighed: one that changes the server as it begins is told of only after, and the same
+      //? address there would pass for the page on screen.
+      if ((history.current.account?.server ?? null) !== CsrServer.active)
+        CsrStack.redrawFor(history.current, location, getAuthToken() ?? null);
+      const isElsewhere = CsrServer.isElsewhere(location.entryId);
       const pending = pendingNavigation.current;
       //? The page on its way may itself lead back to the one that redirected to it, which is then asked again.
       const isLedBack = !!pending && RouteRun.askerOf(options) === pending.to.entryId;
       const isStale = isRedirectMove(options) && !isLedBack && !!pending && sentByRedirect.has(pending);
-      if (pending && (pending.to.href === href || (location.href === href && isStale))) return CsrMoves.of(pending);
+      const isAsked = !!pending && pending.to.href === href && !CsrServer.isElsewhere(pending.to.entryId);
+      if (pending && (isAsked || (location.href === href && isStale))) return CsrMoves.of(pending);
       //? A replace takes the place of the move it cancels, as a guard refusing the page on its way redirects.
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
-      if (location.href === href) {
+      if (location.href === href && !isElsewhere) {
         CsrMoves.settle(cancelled);
         CsrPendingNavigation.end();
         if (cancelled) NativeNavigation.turnedBack();
@@ -243,7 +252,8 @@ export const useCsrValues = (rootRouteGuide: RouteGuide, pathRoutes: PathRoute[]
     pageContentRef: refs.pageContentRef,
   });
   const navigation = useCsrNavigation({ viewport, slots, setTransitionPageStateSnapshot, refs, nav, frame, keyboard });
-  useLayoutEffect(() => CsrPendingNavigation.drawn(nav.location), [nav.location]);
+  //? At every render: a move off a page and back to it in one step leaves the location React holds the same.
+  useLayoutEffect(() => CsrPendingNavigation.drawn(nav.location));
   useCsrRenderTrace({ viewport, frameSlots: slots.frameSlots, refs, nav, frame, keyboard });
   const router = useCsrRouter({ refs, nav, navigation });
   useSyncNavigation({

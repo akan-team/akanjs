@@ -84,6 +84,8 @@ export async function fetchRscNavigationResponse(
     replaceOnRedirect?: () => boolean;
     sendRouterState?: boolean;
     shouldApplyNavigation?: () => boolean;
+    /** The server sent the visitor elsewhere or found no page, whether or not the answer still applies. */
+    onRefused?: () => void;
     prefetched?: Response;
   } & PageRequest,
 ): Promise<RscClientFetchResponseResult> {
@@ -112,6 +114,7 @@ export async function fetchRscNavigationResponse(
     const statusHeader = response.headers.get("X-Akan-Redirect-Status");
     const status = statusHeader ? Number(statusHeader) : undefined;
     const replace = method !== "push" && (options.replaceOnRedirect?.() ?? true);
+    options.onRefused?.();
     if (shouldApplyNavigation()) {
       RedirectCircle.sentOn();
       if (RedirectCircle.ends()) throw redirectCircleAt(href);
@@ -120,6 +123,7 @@ export async function fetchRscNavigationResponse(
     return { type: "redirected", status };
   }
   if (response.status === 404) {
+    options.onRefused?.();
     // A view is a whole document whatever patch its trace names; a bare 404 carries `0:null`, a Flight root of null
     // that would commit an empty tree over the document if decoded.
     if (response.headers.get(AKAN_RSC_NOT_FOUND_HEADER) === "view")

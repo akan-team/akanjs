@@ -8,10 +8,13 @@ import { RenderFailure } from "./RenderFailure";
 interface CsrPageBoundaryProps {
   /** What the page draws: another location starts afresh. */
   location: Location;
+  /** On screen, or drawn ahead of it: a page that crashed is drawn again as the visitor comes back to it. */
+  isWanted: boolean;
   children?: ReactNode;
 }
 interface CsrPageBoundaryState {
   locationId: string;
+  isWanted: boolean;
   failure: { error: unknown } | null;
 }
 
@@ -22,6 +25,7 @@ interface CsrPageBoundaryState {
 export class CsrPageBoundary extends Component<CsrPageBoundaryProps, CsrPageBoundaryState> {
   override state: CsrPageBoundaryState = {
     locationId: CsrRefresh.idOf(this.props.location),
+    isWanted: this.props.isWanted,
     failure: null,
   };
 
@@ -30,11 +34,12 @@ export class CsrPageBoundary extends Component<CsrPageBoundaryProps, CsrPageBoun
   }
 
   static getDerivedStateFromProps(
-    { location }: CsrPageBoundaryProps,
+    { location, isWanted }: CsrPageBoundaryProps,
     state: CsrPageBoundaryState,
   ): Partial<CsrPageBoundaryState> | null {
     const locationId = CsrRefresh.idOf(location);
-    return locationId === state.locationId ? null : { locationId, failure: null };
+    const isKept = locationId === state.locationId && (state.isWanted || !isWanted);
+    return { locationId, isWanted, failure: isKept ? state.failure : null };
   }
 
   //? The layers that reported whether the page is drawn went with it, and a page drawn ahead is waited for until one does.

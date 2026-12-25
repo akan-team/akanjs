@@ -359,7 +359,8 @@ export interface History {
 export interface CsrStackAccount {
   token: string | null; // what `getAuthToken()` answered for the pages the stack holds
   generation: number; // account changes so far: a page drawn again mounts under a key of its generation
-  leaving?: { key: string; generation: number }; // the page on screen at the change, kept as drawn until it is left
+  leaving?: { key: string; generation: number; entryId?: string }; // the page on screen at the change, kept as drawn until it is left; with `entryId`, until that very entry is
+  server?: string | null; // the server they were drawn for, `null` for the home server
 }
 
 export interface RouterProps {

@@ -553,7 +553,7 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
             prefix={prefix}
           >
             <AgentActivity active={activity === "current"}>
-              <CsrPageBoundary location={location}>
+              <CsrPageBoundary location={location} isWanted={activity === "current" || activity === "pending"}>
                 <RenderLayer
                   renders={renders}
                   index={0}

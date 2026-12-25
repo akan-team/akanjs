@@ -1283,6 +1283,46 @@ describe("RenderLayer", () => {
     }
   });
 
+  test.each([
+    ["the line", "hidden"],
+    ["the line", "prev"],
+    ["the page", "hidden"],
+    ["the page", "prev"],
+  ] as const)(
+    "a page %s failed is asked again as the visitor comes back from %s, without the old notice",
+    async (by, activity) => {
+      routerOf();
+      const logged = spyOn(Logger, "error").mockImplementation(() => undefined);
+      let runs = 0;
+      let answer: () => void = () => undefined;
+      const feed: RouteRender = {
+        kind: "page",
+        isAsync: true,
+        Loading: (() => <i>loading</i>) as unknown as RouteRender["Loading"],
+        render: (async () => {
+          runs += 1;
+          if (runs === 1) throw by === "the line" ? new UnreachableErr() : new Error("feed.error.closed");
+          await new Promise<void>((resolve) => (answer = resolve));
+          return <p>feed</p>;
+        }) as RouteRender["render"],
+      };
+      const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
+      const { container, show } = stackOf([feed], pathRoute);
+      try {
+        await show({});
+        expect(container.querySelector("[role=alert]")).not.toBeNull();
+        await show({ activity });
+        await show({});
+        expect(container.textContent).toBe("loading");
+        await act(async () => answer());
+        await settle();
+        expect([container.innerHTML, runs]).toEqual(["<p>feed</p>", 2]);
+      } finally {
+        logged.mockRestore();
+      }
+    },
+  );
+
   test("the notice's button asks at once, though a try of its own is on the way", async () => {
     routerOf();
     let runs = 0;

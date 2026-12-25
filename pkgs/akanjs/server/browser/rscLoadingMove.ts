@@ -5,6 +5,7 @@ interface MoveOptions {
   replace?: boolean;
   shallow?: boolean;
   traversal?: boolean;
+  rendered?: string;
 }
 
 export const pathnameOf = (href: string) => new URL(href).pathname;

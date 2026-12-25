@@ -1,5 +1,6 @@
 import { type ReactNode, startTransition } from "react";
 import { AkanError } from "../../base/akanError";
+import { writeRscRoutePatch } from "../../client/rscRoutePatch";
 import { type FlightLineRowHandler, type FlightRowPass, flightRowPassOf } from "../shared/flightRowReader";
 import {
   type AkanHeadSnapshotV1,
@@ -18,7 +19,12 @@ import {
   type AkanSegmentPatchResult,
   applyAkanSegmentCachePatch,
 } from "./rscNavigationState";
-import { commitAkanSegmentOutletPatch, hasAkanSegmentOutlet, resetAkanSegmentOutletPatches } from "./rscSegmentOutlet";
+import {
+  commitAkanSegmentOutletPatch,
+  hasAkanSegmentOutlet,
+  layAkanSegmentOutletPatch,
+  resetAkanSegmentOutletPatches,
+} from "./rscSegmentOutlet";
 
 const RSC_PATCH_REDIRECT_ROW_RE = /^[0-9a-z]+:E\{[^\n]*"digest":"AKAN_REDIRECT(?:;[^"]*)?"[^\n]*\}\n?$/;
 //? An empty digest is React's dev-only debug row (a rejected promise a component caught), not a failed render.
@@ -131,6 +137,27 @@ export async function validateRscPatchForGuardedCommit<T extends PromiseLike<unk
   if (!patchResult.patchedNode.thenable) return { status: "rejected", reason: "decode-error" };
   if (!hasAkanSegmentOutlet(patchResult.outletKey)) return { status: "rejected", reason: "outlet-missing" };
   return { ...patchResult, headSnapshot: input.patch.headSnapshot };
+}
+
+/** Lays a kept patch together with the page it went under, whose outlet and head mount with it. */
+export function commitRscPatchWithBase<T extends PromiseLike<ReactNode>>(
+  target: string,
+  patch: RscPatchedResult<T>,
+  layBase: () => void,
+  onCommitted: () => void,
+  onLateControl: () => void,
+): boolean {
+  const patchThenable = patch.patchedNode.thenable;
+  if (!patchThenable || patchesWithControlRows.has(patchThenable)) return false;
+  startTransition(() => {
+    resetAkanSegmentOutletPatches();
+    layBase();
+    writeRscRoutePatch({ href: target, head: patch.headSnapshot });
+    layAkanSegmentOutletPatch(patch.outletKey, patchThenable);
+    onCommitted();
+    lateControlHandlers.set(patchThenable, onLateControl);
+  });
+  return true;
 }
 
 export function commitRscPatch<T extends PromiseLike<ReactNode>>(

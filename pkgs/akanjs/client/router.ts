@@ -25,6 +25,7 @@ import { redirectMoveOptions } from "./redirectMove";
 import { AkanNotFoundError, AkanRedirectError, type RedirectOptions } from "./routeControl";
 import { RouterHistory } from "./routerHistory";
 import type { PrefetchPriority, RefreshOptions } from "./rscNavigation";
+import { serverStepOf } from "./serverMove";
 import { TranslatorState } from "./translatorState";
 
 export interface RouteOptions {
@@ -303,6 +304,13 @@ class Router {
       },
       replace: (href: string, routeOptions) => {
         const to = posted(href);
+        const step = serverStepOf(routeOptions);
+        if (step) {
+          step.change();
+          const made = options.router.replace(to, routeOptions);
+          step.tell();
+          return made;
+        }
         this.#history.askedHref = to;
         // for avoiding set state while rendering in redirect
         return new Promise<void>((made) =>

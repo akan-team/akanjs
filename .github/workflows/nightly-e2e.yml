@@ -69,6 +69,23 @@ jobs:
         env:
           AKAN_BROWSER_E2E: "1"
 
+  random-plans:
+    name: Pages in random plans
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # Plans no night has played before: ci.yml plays the same few each time. A fault names its plan, and a plan may
+      # need those before it: the same two variables play the night again.
+      - run: |
+          export CSR_MODEL_RUNS=10000
+          export CSR_MODEL_SEED=$(($(date -u +%s) / 86400 * CSR_MODEL_RUNS))
+          echo "CSR_MODEL_SEED=$CSR_MODEL_SEED CSR_MODEL_RUNS=$CSR_MODEL_RUNS"
+          bun test --isolate ./webkit ./server/browser -t "random plans"
+        working-directory: pkgs/akanjs
+        timeout-minutes: 20
+
   desktop-e2e:
     name: Desktop apps and their updates
     runs-on: ubuntu-latest
@@ -127,7 +144,7 @@ jobs:
 
   report:
     name: Open or close the failure issue
-    needs: [dev-registry-e2e, dev-stability, browser-e2e, desktop-e2e, gates, packages-macos]
+    needs: [dev-registry-e2e, dev-stability, browser-e2e, random-plans, desktop-e2e, gates, packages-macos]
     # A run dispatched on a branch tells whoever dispatched it; the issue is about main.
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

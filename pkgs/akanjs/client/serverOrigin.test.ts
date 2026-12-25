@@ -4,9 +4,10 @@ import { getEnv, getServerOrigin, resetEnvCache } from "akanjs/base";
 import type { SerializedSignal } from "akanjs/signal";
 import { FetchClient } from "../fetch/client/fetchClient";
 import { registerClientRuntime } from "./clientRuntime";
-import { getStoredAuthToken, setAuth } from "./cookie";
+import { followTabAccount, getStoredAuthToken, setAuth } from "./cookie";
 import { resolveServerUrl } from "./resolveServerUrl";
-import { serverKeyOf, setServerOrigin } from "./serverOrigin";
+import { serverKeyOf } from "./serverKey";
+import { setServerOrigin } from "./serverOrigin";
 import { storedAuthTokenKeyOf } from "./storageKeys";
 
 const hub = "https://hub.example";
@@ -29,8 +30,8 @@ const record = (event: Event) =>
   events.push(event.type === "akan:origin" ? `origin ${(event as CustomEvent).detail.origin}` : event.type);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const tokenOf = (server: string) =>
-  `header.${Buffer.from(JSON.stringify({ appName: "portal", environment: "main", server })).toString("base64url")}.sig`;
+const tokenOf = (server: string, id = "someone") =>
+  `header.${Buffer.from(JSON.stringify({ appName: "portal", environment: "main", server, self: { id } })).toString("base64url")}.sig`;
 const widget: SerializedSignal = {
   prefix: "widget",
   getGuards: ["Public"],
@@ -127,6 +128,57 @@ describe("setServerOrigin", () => {
     expect(client.instance.jwt).toBe(tokenOf(acme));
     const toAcme = sent.filter(({ url }) => new URL(url).origin === acme);
     expect(toAcme.map(({ authorization }) => authorization)).not.toContain(`Bearer ${tokenOf(hub)}`);
+  });
+
+  test("changes the server and its session in one step, told of once", async () => {
+    setAuth({ jwt: tokenOf(hub) });
+    await settle();
+    events.length = 0;
+    const heard: (string | null)[] = [];
+    const hear = () => heard.push(client.instance.jwt);
+    window.addEventListener("akan:origin", hear);
+    await setServerOrigin(acme, { jwt: tokenOf(acme) });
+    window.removeEventListener("akan:origin", hear);
+    expect(heard).toEqual([tokenOf(acme)]);
+    expect(events).toEqual([`origin ${acme}`, "akan:auth"]);
+    expect(window.localStorage.getItem(`${homeTokenKey}@${acme}`)).toBe(tokenOf(acme));
+    expect(window.localStorage.getItem(homeTokenKey)).toBe(tokenOf(hub));
+    await client.countWidgets();
+    expect(sent.map(({ authorization }) => authorization)).toEqual([`Bearer ${tokenOf(acme)}`]);
+
+    events.length = 0;
+    await setServerOrigin(null, { jwt: null });
+    expect(client.instance.jwt).toBeNull();
+    expect(window.localStorage.getItem(homeTokenKey)).toBeNull();
+    expect(window.localStorage.getItem(`${homeTokenKey}@${acme}`)).toBe(tokenOf(acme));
+    expect(events).toEqual([`origin ${hub}`, "akan:auth"]);
+  });
+
+  test("a session for the server the app calls already is one sign-in there", async () => {
+    await setServerOrigin(null, { jwt: tokenOf(hub) });
+    expect([client.instance.jwt, events]).toEqual([tokenOf(hub), ["akan:auth"]]);
+  });
+
+  test("refuses a session that is none of this app's, and changes nothing", async () => {
+    setAuth({ jwt: tokenOf(hub) });
+    events.length = 0;
+    const foreign = `header.${Buffer.from(JSON.stringify({ appName: "other", environment: "main" })).toString("base64url")}.sig`;
+    for (const jwt of ["", foreign, "no token"]) {
+      const error = (await setServerOrigin(acme, { jwt }).catch((reason: unknown) => reason)) as { code?: string };
+      expect([jwt, error.code]).toEqual([jwt, "serverOriginRefused"]);
+    }
+    expect([getServerOrigin(), client.instance.jwt, events]).toEqual([hub, tokenOf(hub), []]);
+  });
+
+  test("the account of the next server is no move another tab made", async () => {
+    setAuth({ jwt: tokenOf(hub, "someone") });
+    await setServerOrigin(acme, { jwt: tokenOf(acme, "someone else") });
+    let moves = 0;
+    const stop = followTabAccount(() => void (moves += 1));
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    stop();
+    expect([moves, client.instance.jwt]).toEqual([0, tokenOf(acme, "someone else")]);
   });
 
   test("hands no server a token another app or environment minted", async () => {
