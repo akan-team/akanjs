@@ -3,6 +3,7 @@ import { isRecord } from "akanjs/common";
 interface PropertyPath {
   key: string;
   above: PropertyPath | null;
+  depth: number;
 }
 
 /** An argument the server wants repeated in the `Mcp-Param-<name>` header, and where it sits in the arguments. */
@@ -13,6 +14,9 @@ export interface RemoteMcpParam {
 
 /** What the `2026-07-28` revision has a client repeat from the body of a request into its headers. */
 export class RemoteMcpHeaders {
+  //? A listing is the remote's to choose, and each mark is one more header of every call.
+  static readonly maxMarks = 32;
+  static readonly maxDepth = 16;
   static readonly #mark = "x-mcp-header";
   static readonly #plain = /^[\x21-\x7E](?:[\x20-\x7E\t]*[\x21-\x7E])?$/;
   static readonly #token = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
@@ -69,6 +73,7 @@ export class RemoteMcpHeaders {
         if (typeof name !== "string" || !RemoteMcpHeaders.#token.test(name) || names.has(name.toLowerCase()))
           return null;
         if (!reachable || !path || !RemoteMcpHeaders.#isMarkable(schema.type)) return null;
+        if (params.length >= RemoteMcpHeaders.maxMarks || path.depth > RemoteMcpHeaders.maxDepth) return null;
         names.add(name.toLowerCase());
         params.push({ name, path: RemoteMcpHeaders.#keysOf(path) });
       }
@@ -79,8 +84,9 @@ export class RemoteMcpHeaders {
           continue;
         }
         const inside = reachable && keyword === "properties";
+        const depth = (path?.depth ?? 0) + 1;
         for (const [key, property] of Object.entries(value))
-          pending.push({ schema: property, path: inside ? { key, above: path } : null, reachable: inside });
+          pending.push({ schema: property, path: inside ? { key, above: path, depth } : null, reachable: inside });
       }
     }
     return params;
@@ -93,7 +99,7 @@ export class RemoteMcpHeaders {
 
   static #keysOf(path: PropertyPath): string[] {
     const keys: string[] = [];
-    for (let at: PropertyPath | null = path; at; at = at.above) keys.unshift(at.key);
-    return keys;
+    for (let at: PropertyPath | null = path; at; at = at.above) keys.push(at.key);
+    return keys.reverse();
   }
 }

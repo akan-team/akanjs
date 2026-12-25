@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import Ajv2020 from "ajv/dist/2020";
+import { isRecord, Logger } from "akanjs/common";
 import schema from "../mcp/mcpSchema.2026-07-28.fixture.json";
 import { RemoteError } from "./remoteError";
 import { RemoteFetch } from "./RemoteFetch";
@@ -130,6 +131,20 @@ describe("RemoteMcp with a server of 2026-07-28 alone", () => {
     expect(seen.slice(-2).map(({ headers }) => headers.get("mcp-param-region"))).toEqual(["us-west1", null]);
   });
 
+  test("says in one line which tools of a listing it left out", async () => {
+    const broken = Array.from({ length: 1000 }, (_, at) => tool(`broken${at}`, { "x-mcp-header": "A" }));
+    const { fetcher } = modernOf(({ id }) => resultOf(id, { tools: [...broken, tool("whole")], ...listed }));
+    const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    try {
+      expect((await new RemoteMcp(fetcher, url, "good").listTools()).map(({ name }) => name)).toEqual(["whole"]);
+      expect(warn.mock.calls.map(([line]) => line)).toEqual([
+        'Left out tools of a remote, their x-mcp-header marks broken or too many: "broken0", "broken1", "broken2", "broken3", "broken4" and 995 more.',
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("lists again and calls once more when a call is refused for a mark it had not read", async () => {
     let ran = 0;
     let lists = true;
@@ -255,6 +270,56 @@ describe("RemoteMcpHeaders", () => {
       { $defs: { a: mark("A") } },
     ];
     expect(refused.map(RemoteMcpHeaders.paramsOf)).toEqual(refused.map(() => null));
+  });
+
+  describe("with many marks", () => {
+    const mark = (at: number) => ({ type: "string", "x-mcp-header": `H${at}` });
+    const beside = (count: number) => ({
+      properties: Object.fromEntries(Array.from({ length: count }, (_, at) => [`p${at}`, mark(at)])),
+    });
+    const nested = (depth: number, isMarked = (_at: number) => true) => {
+      let schemaOf: object = {};
+      for (let at = depth; at > 0; at -= 1)
+        schemaOf = { ...(isMarked(at) ? mark(at) : {}), properties: { [`k${at}`]: schemaOf } };
+      return { properties: { root: schemaOf } };
+    };
+    /** The schema, and how often anything in it was looked into. */
+    const counted = (schemaOf: object) => {
+      const steps = { num: 0 };
+      const watch = (value: unknown): unknown =>
+        isRecord(value)
+          ? new Proxy(value, {
+              get: (target, key) => {
+                steps.num += 1;
+                return watch(Reflect.get(target, key));
+              },
+            })
+          : value;
+      return { schema: watch(schemaOf), steps };
+    };
+
+    test("takes as many and as deep as a header list holds, and leaves a tool out past either", () => {
+      const { maxMarks, maxDepth } = RemoteMcpHeaders;
+      expect(RemoteMcpHeaders.paramsOf(beside(maxMarks))).toHaveLength(maxMarks);
+      expect(RemoteMcpHeaders.paramsOf(beside(maxMarks + 1))).toBeNull();
+      const deepest = RemoteMcpHeaders.paramsOf(nested(maxDepth, (at) => at === maxDepth));
+      expect(deepest?.map(({ path }) => path)).toEqual([
+        ["root", ...Array.from({ length: maxDepth - 1 }, (_, at) => `k${at + 1}`)],
+      ]);
+      expect(RemoteMcpHeaders.paramsOf(nested(maxDepth + 1, (at) => at === maxDepth + 1))).toBeNull();
+    });
+
+    test("looks no further into a schema than the mark that leaves the tool out", () => {
+      const stepsOf = (schemaOf: object) => {
+        const { schema: watched, steps } = counted(schemaOf);
+        expect(RemoteMcpHeaders.paramsOf(watched)).toBeNull();
+        return steps.num;
+      };
+      for (const size of [1_000, 10_000]) {
+        expect(stepsOf(nested(size))).toBeLessThan(150);
+        expect(stepsOf(beside(size))).toBeLessThan(size + 150);
+      }
+    });
   });
 
   test("reads a schema nested past what a stack holds", () => {

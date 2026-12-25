@@ -80,16 +80,20 @@ export class RemoteMcp {
   async listTools(): Promise<RemoteMcpTool[]> {
     await this.#initialized();
     const tools: RemoteMcpTool[] = [];
+    const leftOut: string[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < RemoteMcp.maxToolPages; page += 1) {
       const result = RemoteMcp.#resultOf(await this.#call("tools/list", cursor ? { cursor } : {}));
       const listed = Array.isArray(result.tools) ? (result.tools as unknown[]) : [];
-      tools.push(...listed.filter(RemoteMcp.#isTool).filter((tool) => this.#takes(tool)));
+      for (const tool of listed.filter(RemoteMcp.#isTool))
+        if (this.#takes(tool)) tools.push(tool);
+        else leftOut.push(tool.name);
       const next = result.nextCursor;
       //? Handing back the cursor it was given is a server that would page forever.
-      if (typeof next !== "string" || !next || next === cursor) return tools;
+      if (typeof next !== "string" || !next || next === cursor) break;
       cursor = next;
     }
+    if (leftOut.length) RemoteMcp.#logger.warn(RemoteMcp.#leftOutLine(leftOut));
     return tools;
   }
 
@@ -223,11 +227,13 @@ export class RemoteMcp {
     if (!this.#isModern) return true;
     const params = RemoteMcpHeaders.paramsOf(tool.inputSchema);
     if (params) this.#params.set(tool.name, params);
-    else
-      RemoteMcp.#logger.warn(
-        `Left out a remote's tool ${JSON.stringify(clipRemoteText(tool.name, 80))}: bad x-mcp-header.`,
-      );
     return !!params;
+  }
+
+  static #leftOutLine(names: readonly string[]): string {
+    const named = names.slice(0, 5).map((name) => JSON.stringify(clipRemoteText(name, 80)));
+    const more = names.length > named.length ? ` and ${names.length - named.length} more` : "";
+    return `Left out tools of a remote, their x-mcp-header marks broken or too many: ${named.join(", ")}${more}.`;
   }
 
   async #post(
