@@ -118,6 +118,21 @@ export const createOpenApiDocument = (
   };
 };
 
+/** The same document under another address, without describing the app anew. */
+export const addressOpenApiDocument = (
+  document: OpenApiDocument,
+  { servers, rootServers }: Required<Pick<OpenApiDocumentOptions, "servers" | "rootServers">>,
+): OpenApiDocument => ({
+  ...document,
+  servers,
+  paths: mapValues(document.paths, (item) =>
+    mapValues(item, (operation) => (operation.servers ? { ...operation, servers: rootServers } : operation)),
+  ),
+});
+
+const mapValues = <Value>(record: Record<string, Value>, map: (value: Value) => Value): Record<string, Value> =>
+  Object.fromEntries(Object.entries(record).map(([key, value]) => [key, map(value)]));
+
 // On OpenAPI's copy alone: on the shared one, MCP and the in-page agent would print it in each tool's description.
 const missingIdErrors: EndpointErrors = { 404: ["base.error.documentNotFound"] };
 

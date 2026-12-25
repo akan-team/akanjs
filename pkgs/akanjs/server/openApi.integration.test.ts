@@ -1,9 +1,13 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BackendEnv } from "akanjs/base";
+import { AppHosts, TrustedProxy } from "akanjs/common";
+import { HttpPeer } from "../signal/httpPeer";
+import type { OpenApiDocument } from "../signal/openapi";
 import { setTestEnv } from "../store/store.fixture";
+import { ForwardedPrefix } from "./forwardedPrefix";
 import { OpenApiClient } from "./openApiClient.fixture";
 
 setTestEnv("apiTest");
@@ -165,32 +169,104 @@ describe("a client made from /openapi.json alone", () => {
     });
   });
 
-  test("calls the right address behind a proxy that takes a path of its own off, and says nothing of it", async () => {
-    const proxy = Bun.serve({
+  test("is given the address it was read at, whole, so nothing has to be set or resolved", () => {
+    expect(client.document.servers).toEqual([{ url: `${origin}/api` }]);
+    expect(client.document.paths["/feeds/members/{kind}"]?.get?.servers).toEqual([{ url: origin }]);
+  });
+});
+
+describe("the address in the document, behind a proxy that takes a path of its own off", () => {
+  const mount = "/apps/shop";
+  let proxy: Bun.Server<undefined>;
+  let mounted: string;
+  let forwarded: Record<string, string>;
+  beforeAll(() => {
+    proxy = Bun.serve({
       port: 0,
       fetch: (req) => {
         const { pathname, search } = new URL(req.url);
-        if (!pathname.startsWith("/apps/shop/")) return new Response("no app here", { status: 404 });
-        return fetch(`${origin}${pathname.slice("/apps/shop".length)}${search}`, {
+        if (!pathname.startsWith(`${mount}/`)) return new Response("no app here", { status: 404 });
+        const headers = new Headers(req.headers);
+        headers.delete("host");
+        for (const [name, value] of Object.entries(forwarded)) headers.set(name, value);
+        return fetch(`${origin}${pathname.slice(mount.length)}${search}`, {
           method: req.method,
-          headers: req.headers,
+          headers,
           body: req.body,
         });
       },
     });
+    mounted = `http://localhost:${proxy.port}${mount}`;
+  });
+  afterEach(() => {
+    delete process.env[ForwardedPrefix.adoptEnv];
+    TrustedProxy.reset();
+  });
+  afterAll(() => proxy.stop(true));
+
+  const callsArrive = async () => {
+    const outside = await OpenApiClient.load(`${mounted}/openapi.json`);
+    expect(await outside.call("memberPicture")).toMatchObject({
+      url: `${mounted}/api/apiMember/memberPicture`,
+      status: 200,
+    });
+    expect(await outside.call("memberFeed", { path: { kind: "new" } })).toMatchObject({
+      url: `${mounted}/feeds/members/new`,
+      status: 200,
+    });
+    return outside.document.servers;
+  };
+
+  test("is the proxy's, path and all, where the operator lets the proxy name it", async () => {
+    process.env[ForwardedPrefix.adoptEnv] = "trusted-proxies";
+    TrustedProxy.configure("127.0.0.1,::1");
+    forwarded = { "x-forwarded-host": `localhost:${proxy.port}`, "x-forwarded-prefix": mount };
+    expect(await callsArrive()).toEqual([{ url: `${mounted}/api` }]);
+  });
+
+  test("is relative to the document where the path is not the proxy's to name", async () => {
+    forwarded = { "x-forwarded-host": `localhost:${proxy.port}`, "x-forwarded-prefix": mount };
+    expect(await callsArrive()).toEqual([{ url: "./api" }]);
+  });
+});
+
+describe("the address in the document, for a caller that writes headers of its own", () => {
+  const serversFor = async (headers: Record<string, string>) => {
+    const answer = await fetch(`${origin}/openapi.json`, { headers });
+    expect(answer.headers.get("vary")?.toLowerCase()).toContain("x-forwarded-host");
+    const { servers, paths } = (await answer.json()) as OpenApiDocument;
+    const beside = paths["/feeds/members/{kind}"]?.get?.servers as { url: string }[] | undefined;
+    return [servers?.[0]?.url, beside?.[0]?.url];
+  };
+  const forged = { "x-forwarded-host": "evil.example", "x-forwarded-proto": "https", "x-forwarded-prefix": "/evil" };
+
+  test("is never one the app does not answer to, and is not kept for the next caller", async () => {
+    const own = [`${origin}/api`, origin];
+    AppHosts.declare(["shop.example.com"]);
+    const shop = { "x-forwarded-host": "shop.example.com", "x-forwarded-proto": "https" };
     try {
-      const mounted = `http://localhost:${proxy.port}/apps/shop`;
-      const outside = await OpenApiClient.load(`${mounted}/openapi.json`);
-      expect(await outside.call("memberPicture")).toMatchObject({
-        url: `${mounted}/api/apiMember/memberPicture`,
-        status: 200,
-      });
-      expect(await outside.call("memberFeed", { path: { kind: "new" } })).toMatchObject({
-        url: `${mounted}/feeds/members/new`,
-        status: 200,
-      });
+      expect(await serversFor({ host: "evil.example" })).toEqual(["./api", "."]);
+      expect(await serversFor({})).toEqual(own);
+      expect(await serversFor(shop)).toEqual(["https://shop.example.com/api", "https://shop.example.com"]);
+      expect(await serversFor(forged)).toEqual(["./api", "."]);
+      expect(await serversFor({})).toEqual(own);
+
+      const { resolver } = HttpPeer;
+      HttpPeer.resolver = () => ({ address: "198.51.100.4", port: 50_000 });
+      try {
+        const calls: Record<string, string>[] = [
+          { host: "evil.example" },
+          { host: "shop.example.com" },
+          shop,
+          forged,
+          {},
+        ];
+        for (const headers of calls) expect([headers, await serversFor(headers)]).toEqual([headers, ["./api", "."]]);
+      } finally {
+        HttpPeer.resolver = resolver;
+      }
     } finally {
-      await proxy.stop(true);
+      AppHosts.reset();
     }
   });
 });
