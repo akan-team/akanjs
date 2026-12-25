@@ -5,7 +5,7 @@ import { translate } from "../lib/dict";
 
 type TransKey = Parameters<typeof translate>[1];
 
-interface Words<Key extends string = TransKey> {
+interface Words<Key extends string> {
   lang: string;
   say: (key: Key) => string;
 }
@@ -30,8 +30,9 @@ export class AccountMail {
   static readonly #writtenLangs = ["en", "ko"];
 
   //? A code goes to an address that belongs to no account yet, so there is no language to read: the app's own leads.
-  static #wordsOf<Key extends string = TransKey>(
+  static #wordsOf<Key extends string>(
     { brand, lang }: AccountMailOptions,
+    unwritten: (key: Key) => string,
     params: Record<string, string> = {},
   ): [Words<Key>, Words<Key>?] {
     const { defaultLocale, locales } = parseAkanI18nEnv();
@@ -40,13 +41,13 @@ export class AccountMail {
     const wordsIn = (language: string): Words<Key> => {
       const lookup = new DictionaryLookup(language);
       const say = (key: Key) =>
-        interpolateTranslation(lookup.text(key) ?? translate("en", key as unknown as TransKey), {
-          brand: brand.name,
-          ...params,
-        });
+        interpolateTranslation(lookup.text(key) ?? unwritten(key), { brand: brand.name, ...params });
       return { lang: lookup.language, say };
     };
     return other ? [wordsIn(lead), wordsIn(other)] : [wordsIn(lead)];
+  }
+  static #inEnglish(key: TransKey) {
+    return translate("en", key);
   }
   static #translationOf<Key extends string>(words: Words<Key> | undefined, title: Key, paragraphs: Key[]) {
     return words && { lang: words.lang, title: words.say(title), paragraphs: paragraphs.map(words.say) };
@@ -55,7 +56,7 @@ export class AccountMail {
     return { subject, html: MailLayout.html(content), text: MailLayout.text(content) };
   }
   static code(code: string, options: AccountMailOptions) {
-    const [{ lang, say }, other] = AccountMail.#wordsOf(options, { code });
+    const [{ lang, say }, other] = AccountMail.#wordsOf(options, AccountMail.#inEnglish, { code });
     return AccountMail.#written(say("util.codeMailSubject"), {
       brand: options.brand,
       lang,
@@ -73,7 +74,7 @@ export class AccountMail {
     });
   }
   static passwordReset(accountId: string, password: string, signinUrl: string, options: AccountMailOptions) {
-    const [{ lang, say }, other] = AccountMail.#wordsOf(options);
+    const [{ lang, say }, other] = AccountMail.#wordsOf(options, AccountMail.#inEnglish);
     const action = { label: say("util.resetMailButton"), href: signinUrl, hint: say("util.mailLinkHint") };
     return AccountMail.#written(say("util.resetMailSubject"), {
       brand: options.brand,
@@ -95,7 +96,7 @@ export class AccountMail {
   }
   static notice<Key extends string>(notice: MailNotice<Key>, options: AccountMailOptions) {
     const { subject, title, paragraphs, notes = [], footer, rows = [] } = notice;
-    const [{ lang, say }, other] = AccountMail.#wordsOf<Key>(options);
+    const [{ lang, say }, other] = AccountMail.#wordsOf(options, (key: Key) => key);
     return AccountMail.#written(say(subject), {
       brand: options.brand,
       lang,
