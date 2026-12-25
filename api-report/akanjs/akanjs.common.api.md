@@ -780,6 +780,8 @@ export interface RestClientOptions {
 }
 
 export interface RestRefusal {
+    method: string;
+    host: string;
     status: number;
     body: string;
 }

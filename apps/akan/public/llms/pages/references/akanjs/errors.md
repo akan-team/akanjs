@@ -318,9 +318,11 @@ Codes
 
 - AkanError (499, answers code and status, base/akanError.ts): renderAborted
 
+- RestRequestError (status set when thrown, answers code and status, common/restRequestError.ts): requestFailed
+
 - LogControlError (500, answers code and status, server/logging/logControlError.ts): requestFailed, socketClosed, socketInUse, unexpectedReply
 
-- RestRequestError (502, answers code and status, common/restRequestError.ts): requestFailed
+- AkanError (502, answers code and status, base/akanError.ts): requestFailed
 
 - FetchClientError (400, answers code and status, fetch/client/fetchClientError.ts): requiredArgument, streamNotReplayable
 

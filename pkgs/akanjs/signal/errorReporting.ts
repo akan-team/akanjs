@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { OutsideRefusal } from "../common/outsideRefusal";
 
 export type ErrorReportSource = "server" | "render" | "client" | "process";
 
@@ -69,9 +70,10 @@ export class ErrorReporting {
       ErrorReporting.#reported.add(error);
     }
     if (!ErrorReporting.#admitted(input.source, input.traceId ?? null)) return;
+    const served = OutsideRefusal.served(error);
     const reported =
-      error instanceof Error
-        ? error
+      served instanceof Error
+        ? served
         : new AkanError("nonErrorThrown", ErrorReporting.#describe(error), { cause: error });
     const context: ErrorReportContext = {
       source: input.source,

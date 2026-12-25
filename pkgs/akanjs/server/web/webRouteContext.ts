@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { CookieJar, getBasePathFromPathname, Logger, parseAkanI18nEnv, RequestLocale } from "akanjs/common";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import { type MergedManifest, type RouteClientCache, type RouteSeedIndex, RouteSeedIndexStore } from "../artifact";
 import {
   applySecurityHeaders,
@@ -210,7 +211,7 @@ export class WebRouteContext {
 
   errorPageResponse(req: Request, scope: string, err: unknown, route: string): Promise<Response> {
     if (WebRouteContext.#isExpectedRequestAbort(err)) return Promise.resolve(WebRouteContext.#clientClosedResponse());
-    const message = err instanceof Error ? err.message : String(err);
+    const message = OutsideRefusal.messageOf(err);
     this.logger.error(`[SSR] render failed scope=${scope}: ${message}`);
     PageFailure.answered(err, route);
     this.#hub()?.broadcast({ type: "error", message });
@@ -230,7 +231,7 @@ export class WebRouteContext {
   //? Without a `route` nothing was thrown here: the worker's render answered 5xx and sent the reporter its error.
   rscErrorResponse(scope: string, err: unknown, route?: string): Response {
     if (WebRouteContext.#isExpectedRequestAbort(err)) return WebRouteContext.#clientClosedResponse();
-    const message = err instanceof Error ? err.message : String(err);
+    const message = OutsideRefusal.messageOf(err);
     this.logger.error(`[SSR] render failed scope=${scope}: ${message}`);
     if (route !== undefined) PageFailure.answered(err, route);
     this.#hub()?.broadcast({ type: "error", message });

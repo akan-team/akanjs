@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Logger } from "akanjs/common";
 import { markFailureLogged } from "../../common/loggedFailure";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import { RscRenderFallbacks } from "./rscRenderFallbacks";
 
 const answer = async (error: unknown) => {
@@ -34,5 +35,17 @@ describe("RscRenderFallbacks.answerThrown", () => {
     const told = await answer(logged);
     expect(told.errors).toEqual([]);
     expect(told.sent).toEqual([{ type: "error", requestId: "r1", message: "render broke" }]);
+  });
+
+  test("names the call of a page that an outside service refused, in its line and to its host", async () => {
+    const { errors, sent } = await answer(
+      OutsideRefusal.of({ method: "GET", host: "api.example.com", status: 404, body: "nothing at /plans/7" }),
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(
+      "render[r1] failed url=http://localhost/broken: Error: GET api.example.com answered 404",
+    );
+    expect(errors[0]).not.toContain("/plans/7");
+    expect(sent).toEqual([{ type: "error", requestId: "r1", message: "GET api.example.com answered 404" }]);
   });
 });
