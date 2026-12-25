@@ -332,7 +332,7 @@ describe("User Credentials", () => {
     const agent = await userSpec.getUserAgentWithPassword();
     const userService = await liveUserService(agent);
     const accountId = (await agent.fetch.myAccountId()) ?? "";
-    const legacy = sample.string({ length: 5 });
+    const legacy = "old-1";
     await userService.userModel.User.updateOne({ id: agent.user.id }, { password: legacy, verifies: ["email"] });
     expect((await fetch.signinWithPassword(accountId, legacy)).jwt).toBeTruthy();
     const { password } = (await userService.userModel.User.pickById(agent.user.id, { password: true })) as {
