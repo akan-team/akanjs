@@ -6,6 +6,7 @@ import type { AkanIpcMessage } from "akanjs/service";
 import { TestFolders } from "../test/testFolders";
 import { AkanApp, type AkanAppOptions } from "./akanApp";
 import type { BuilderMessage } from "./artifact";
+import { GatewayConfig } from "./gateway/gatewayConfig";
 import { LogControlSocket } from "./logging/logControlSocket";
 
 type ChildMessage = AkanIpcMessage | BuilderMessage;
@@ -149,7 +150,7 @@ test.each(["SIGTERM", "SIGINT"] as const)("a %s shuts every replica down, then e
   process.emit(signal, signal);
 
   expect(await settles(running)).toBe("stopped");
-  for (const child of children) expect(child.sent).toContainEqual({ type: "shutdown", signal });
+  for (const child of children) expect(child.sent.at(-1)).toMatchObject({ type: "shutdown", signal });
   expect(exitCodes).toEqual([0]);
 });
 
@@ -161,6 +162,20 @@ test("tells its replicas of the stop first, so one the same signal reached waits
   expect(children.map(({ sent }) => sent.at(-1)?.type)).toEqual(["leaving", "leaving"]);
   expect(await settles(running)).toBe("stopped");
   expect(children.map(({ sent }) => sent.at(-1)?.type)).toEqual(["shutdown", "shutdown"]);
+});
+
+test("names the time of the kill to its replicas, never a later one ahead of the stop than with it", async () => {
+  const { running, children } = await startGateway({ replica: 1 });
+  const since = Date.now();
+
+  process.emit("SIGTERM", "SIGTERM");
+  expect(await settles(running)).toBe("stopped");
+
+  const [ahead = 0, withIt = 0] = children[0].sent.map((message) => ("killAt" in message ? message.killAt : undefined));
+  expect(ahead).toBeGreaterThanOrEqual(since + GatewayConfig.childShutdownWaitMs());
+  expect(ahead).toBeLessThan(Date.now() + GatewayConfig.childShutdownWaitMs());
+  //? `Date.now()` counts whole milliseconds, so the two may differ by one.
+  expect(withIt).toBeGreaterThan(ahead - 2);
 });
 
 test("a second signal during the shutdown exits 1 at once", async () => {
@@ -277,6 +292,6 @@ test("shuts down once the host's IPC channel closes, so a killed dev host strand
   process.emit("disconnect");
 
   expect(await settles(running)).toBe("stopped");
-  expect(children[0].sent).toContainEqual({ type: "shutdown", signal: "ipc-disconnect" });
+  expect(children[0].sent.at(-1)).toMatchObject({ type: "shutdown", signal: "ipc-disconnect" });
   expect(exitCodes).toEqual([0]);
 });
