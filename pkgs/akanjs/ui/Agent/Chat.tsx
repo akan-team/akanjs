@@ -315,4 +315,4 @@ export const DefaultChat = ({
   );
 };
 
-export default createOverridable("AgentChat", DefaultChat);
+export default /* @__PURE__ */ createOverridable("AgentChat", DefaultChat);
