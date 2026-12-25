@@ -6,6 +6,7 @@ const tasks: BackgroundTask[] = [];
 const done: { id: string; outcome: string }[] = [];
 const auth: unknown[] = [];
 const reported: unknown[] = [];
+let readToken = async () => "token";
 const realReportError = globalThis.reportError;
 
 beforeEach(() => {
@@ -16,7 +17,7 @@ beforeEach(() => {
     },
   }));
   mock.module("../client/cookie", () => ({
-    getStoredAuthToken: async () => "token",
+    getStoredAuthToken: async () => await readToken(),
     initAuth: (option: unknown) => auth.push(option),
   }));
   globalThis.reportError = (error) => void reported.push(error);
@@ -25,6 +26,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const list of [tasks, done, auth, reported]) list.length = 0;
   globalThis.reportError = realReportError;
+  readToken = async () => "token";
 });
 
 const boot = async (handlers: BackgroundHandlers) => (await import("./bootBackground")).bootBackground(handlers);
@@ -62,6 +64,17 @@ describe("bootBackground", () => {
       { id: "a", outcome: "new" },
       { id: "b", outcome: "failed" },
     ]);
+  });
+
+  test("works signed out when the key chain cannot be read", async () => {
+    tasks.push(push("a"));
+    readToken = async () => {
+      throw new Error("locked");
+    };
+    await boot({ push: () => undefined });
+    expect(auth).toEqual([{}]);
+    expect(done).toEqual([{ id: "a", outcome: "new" }]);
+    expect(reported).toEqual([new Error("locked")]);
   });
 
   test("aborts before the shell takes the page away", async () => {
