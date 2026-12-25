@@ -174,6 +174,22 @@ describe("ApnsClient", () => {
     client.close();
   });
 
+  test("sends a silent push as a background one at the low priority, its data beside an aps with nothing to show", async () => {
+    const production = await apnsStandIn(() => ({ status: 200 }));
+    const client = new ApnsClient(credentials, { hosts: { production: production.url, sandbox: production.url } });
+
+    const push = { data: { kind: "sync" }, tag: "sync", expireAt: new Date(1_800_000_000_500) };
+    expect(await client.sendSilent("a1b2", push)).toEqual({ ok: true });
+    const [{ headers, body }] = production.received as [Received];
+    expect(body).toEqual({ aps: { "content-available": 1 }, kind: "sync" });
+    expect(headers["apns-push-type"]).toBe("background");
+    expect(headers["apns-priority"]).toBe("5");
+    expect(headers["apns-topic"]).toBe("com.example.app");
+    expect(headers["apns-collapse-id"]).toBe("sync");
+    expect(headers["apns-expiration"]).toBe("1800000000");
+    client.close();
+  });
+
   test("sends a Live Activity push to the liveactivity topic, its data as the extension's content state", async () => {
     const production = await apnsStandIn(() => ({ status: 200 }));
     const client = new ApnsClient(credentials, { hosts: { production: production.url, sandbox: production.url } });
