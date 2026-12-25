@@ -1824,7 +1824,13 @@ describe("rscClient patch cache", () => {
     headKey,
   });
   const flight = (value: unknown) => `0:${JSON.stringify(value)}\n`;
-  const wholeResponseOf = (pathname: string, frame: string, state: AkanRouterStateV1, page: unknown = pathname) => {
+  const wholeResponseOf = (
+    pathname: string,
+    frame: string,
+    state: AkanRouterStateV1,
+    page: unknown = pathname,
+    { hasRouteHead = true }: { hasRouteHead?: boolean } = {},
+  ) => {
     const head = {
       layouts: { version: 1, nodes: [] },
       page: { version: 1, nodes: [{ tag: "title", text: pathname }] },
@@ -1838,7 +1844,7 @@ describe("rscClient patch cache", () => {
     };
     const html = {
       children: [
-        ["$", "head", "h", { children: ["$", "$L2", null, head] }],
+        ["$", "head", "h", { children: hasRouteHead ? ["$", "$L2", null, head] : null }],
         ["$", "body", "b", body],
       ],
     };
@@ -1847,8 +1853,8 @@ describe("rscClient patch cache", () => {
       headers: { "Content-Type": "text/x-component", [AKAN_RSC_RESPONSE_STATE_HEADER]: encodeAkanRouterState(state) },
     });
   };
-  const patchResponseOf = (pathname: string, state: AkanRouterStateV1) =>
-    new Response(flight(`${pathname} patched`), {
+  const patchResponseOf = (pathname: string, state: AkanRouterStateV1, text = `${pathname} patched`) =>
+    new Response(flight(text), {
       headers: {
         "Content-Type": "text/x-component",
         "X-Akan-Rsc-Partial": "patch",
@@ -1857,7 +1863,7 @@ describe("rscClient patch cache", () => {
         [AKAN_RSC_PATCH_SEGMENT_PATH_HEADER]: encodeAkanRscPatchSegmentPath(state.segments.map(({ key }) => key)),
         [AKAN_RSC_PATCH_HEAD_SAFE_HEADER]: "1",
         [AKAN_RSC_PATCH_HEAD_SNAPSHOT_HEADER]:
-          encodeAkanHeadSnapshot({ version: 1, nodes: [{ tag: "title", text: `${pathname} patched` }] }) ?? "",
+          encodeAkanHeadSnapshot({ version: 1, nodes: [{ tag: "title", text }] }) ?? "",
         [AKAN_RSC_RESPONSE_STATE_HEADER]: encodeAkanRouterState(state),
       },
     });
@@ -2042,20 +2048,85 @@ describe("rscClient patch cache", () => {
     expect(ends).toEqual(["/shelf/a"]);
   });
 
-  test("a page laid as a patch is read again whole when it is shown again a while later", async () => {
+  test("a page laid as a patch is read again alone when it is shown again a while later", async () => {
     framed("/drawer/a", "drawer");
     framed("/drawer/b", "drawer");
     framed("/drawer/c", "drawer");
     await navigate("/drawer/a");
     await navigate("/drawer/b");
     await navigate("/drawer/c");
+    served.set("/drawer/b", (headers) => {
+      const from = decodeAkanRouterState(headers.get(AKAN_RSC_CURRENT_STATE_HEADER));
+      expect(from?.routeId).toBe("/drawer/c");
+      return patchResponseOf("/drawer/b", stateOf("/drawer/b", "drawer layouts"), "/drawer/b anew");
+    });
     await later(16_000, async () => {
       await navigate("/drawer/b");
-      await waitFor(() => shown() === "/drawer/b");
+      await waitFor(() => shown() === "/drawer/b anew");
     });
-    expect(shown()).toBe("/drawer/b");
-    expect(document.title).toBe("/drawer/b");
+    expect(shown()).toBe("/drawer/b anew");
+    expect(document.title).toBe("/drawer/b anew");
     expect(fetchCountOf("/drawer/b")).toBe(2);
+    await navigate("/drawer/a");
+    await navigate("/drawer/b");
+    expect(shown()).toBe("/drawer/b anew");
+    expect(fetchCountOf("/drawer/b")).toBe(2);
+  });
+
+  //? A document whose head holds a script has no route head, and is drawn from memory before the answer comes.
+  test("a page read again alone needs no route head on screen: it brings the page it goes under", async () => {
+    const state = stateOf("/porch/a", "porch layouts");
+    served.set("/porch/a", () => wholeResponseOf("/porch/a", "porch", state, "/porch/a", { hasRouteHead: false }));
+    framed("/porch/b", "porch", "other layouts");
+    await navigate("/porch/a");
+    await navigate("/porch/b");
+    const answer = Promise.withResolvers<void>();
+    served.set("/porch/a", async (headers) => {
+      await answer.promise;
+      return headers.has(AKAN_RSC_CURRENT_STATE_HEADER)
+        ? patchResponseOf("/porch/a", stateOf("/porch/a", "other layouts"), "/porch/a anew")
+        : wholeResponseOf("/porch/a", "porch", state, "/porch/a whole");
+    });
+    await later(16_000, async () => {
+      await navigate("/porch/a");
+      await waitFor(() => shown() === "/porch/a");
+      await act(async () => answer.resolve());
+      await waitFor(() => shown() !== "/porch/a");
+    });
+    expect(shown()).toBe("/porch/a anew");
+    expect(fetchCountOf("/porch/a")).toBe(2);
+  });
+
+  test("a page read again behind itself is laid whole where the layouts do not hold for it any more", async () => {
+    framed("/chest/a", "chest");
+    framed("/chest/b", "chest");
+    await navigate("/chest/a");
+    await navigate("/chest/b");
+    await navigate("/chest/a");
+    framed("/chest/b", "chest", "other layouts");
+    await later(16_000, async () => {
+      await navigate("/chest/b");
+      await waitFor(() => shown() === "/chest/b");
+    });
+    expect(shown()).toBe("/chest/b");
+    expect(document.title).toBe("/chest/b");
+  });
+
+  test("a page whose line breaks as it is read again behind itself stays as it was", async () => {
+    framed("/safe/a", "safe");
+    framed("/safe/b", "safe");
+    await navigate("/safe/a");
+    await navigate("/safe/b");
+    await navigate("/safe/a");
+    served.set("/safe/b", () => Promise.reject(new TypeError("Failed to fetch")));
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    await later(16_000, async () => {
+      await navigate("/safe/b");
+      await waitFor(() => warn.mock.calls.length > 0);
+    });
+    warn.mockRestore();
+    expect(shown()).toBe("/safe/b patched");
+    expect(sentRouterStateFor("/safe/b")).toBe(false);
   });
 
   test("a patch cached under one fragment of a page is replayed for another fragment of it", async () => {

@@ -35,7 +35,7 @@ interface ValidateRscSegmentPatchInput<T extends PromiseLike<unknown>> {
   href: string;
   response: Response;
   patch: AkanRscPatchMetadata;
-  currentTree: AkanSegmentCacheNode<T> | null;
+  currentTree: AkanSegmentCacheNode<T> | null | undefined;
   createThenable: (rows: FlightRowPass) => T;
   navId?: number;
   getCurrentNavId?: () => number;

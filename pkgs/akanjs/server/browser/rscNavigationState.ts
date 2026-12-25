@@ -177,7 +177,7 @@ export function applyAkanSegmentCachePatch<T>({
   getCurrentNavId,
   decodeFailed,
 }: {
-  currentTree: AkanSegmentCacheNode<T> | null;
+  currentTree: AkanSegmentCacheNode<T> | null | undefined;
   targetRouterState: AkanRouterStateV1 | null;
   patch: AkanRscPatchMetadata;
   href: string;
@@ -232,10 +232,6 @@ export function applyAkanSegmentCachePatch<T>({
   return { status: "patched", tree: patchedTree, patchedNode, outletKey };
 }
 
-export function rendersSameRoute(node: { routerState: AkanRouterStateV1 | null }, state: AkanRouterStateV1 | null) {
-  return node.routerState && state ? node.routerState.routeId === state.routeId : node.routerState === state;
-}
-
 export function rememberRscCacheEntry<T>(
   cache: RscNavigationCache<T>,
   href: string,
@@ -271,7 +267,7 @@ export function resolveCachedRscPatchNavigation<T>({
   navId,
   getCurrentNavId,
 }: {
-  currentTree: AkanSegmentCacheNode<T> | null;
+  currentTree: AkanSegmentCacheNode<T> | null | undefined;
   currentBase: RscNavigationCacheNode<T> | null;
   node: RscPatchNavigationCacheNode<T>;
   navId?: number;

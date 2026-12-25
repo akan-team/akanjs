@@ -39,6 +39,10 @@ export class RscMoveLine {
   /** The root drew `page`, which ends the move that waited for it. */
   static pageDrawn(page: object) {
     RscMoveLine.#drawnPage = page;
+    RscMoveLine.patchDrawn(page);
+  }
+
+  static patchDrawn(page: object) {
     const awaited = RscMoveLine.#awaited;
     if (awaited?.page !== page) return;
     RscMoveLine.#awaited = null;

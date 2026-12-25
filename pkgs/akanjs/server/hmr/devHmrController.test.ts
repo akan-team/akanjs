@@ -187,6 +187,7 @@ describe("DevHmrController pages-updated broadcast", () => {
       "browser/rscPrefetchCache.ts",
       "browser/rscScrollRestoration.ts",
       "browser/rscSegmentOutlet.tsx",
+      "browser/rscScreen.ts",
       "browser/rscPressLoading.tsx",
       "shared/rscHttp.ts",
       "shared/routeState.ts",

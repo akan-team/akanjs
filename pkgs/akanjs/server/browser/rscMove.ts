@@ -100,7 +100,7 @@ export class RscMove {
     const { caches, screen } = this.#navigation;
     try {
       this.#kept = caches.keptHrefOf(this.#target, this.#options.rendered);
-      const replayed = caches.replayedPageOf(this.#kept);
+      const replayed = caches.replayedPageOf(this.#kept, this.#options);
       if (!replayed && this.#laysKeptPatch()) return;
       const page = replayed ? { node: replayed, fromCache: true, isReplay: true } : await this.#askedPage();
       if (!page) return;
@@ -108,7 +108,7 @@ export class RscMove {
       this.#watchRender(node);
       // Awaited before committing so use() never suspends the root transition (see trackRscThenable).
       await node.thenable;
-      if (!notFound && mountsNewRouteLevels(screen.routerState, node.routerState))
+      if (!notFound && mountsNewRouteLevels(screen.frame?.routerState ?? null, node.routerState))
         await settledOrAfter(node.streamed, NEW_ROUTE_LEVEL_WAIT_MS);
       //? Nothing awaited from here to `#end`: a move started in between would cut the stream of the page just laid.
       this.#lay(page);
@@ -125,7 +125,7 @@ export class RscMove {
     if (below) {
       const layBase = () => {
         this.#root.setThenable(below.base.thenable);
-        this.#navigation.showPage(below.base);
+        this.#navigation.showPage(below.base, { fromMemory: true });
       };
       if (this.#laysPatch(below.patch, true, layBase)) {
         this.#isBaseOutdated = caches.isOutdated(below.base.thenable);
@@ -140,22 +140,17 @@ export class RscMove {
    * when that one is not on screen.
    */
   #laysPatch(patch: RscPatched, fromCache: boolean, layBase?: () => void): boolean {
-    const { entries, parked, requests, screen } = this.#navigation;
+    const { entries, parked, screen } = this.#navigation;
     const rendered = fromCache ? this.#kept : this.#target;
     const onCommitted = () => {
       entries.commit(this.#target, this.#options.replace, rendered);
-      screen.leaveNode();
       parked.clear();
       this.#requestScroll?.();
     };
-    //? Not a navigation, which the server answers with a patch again, laid before the same late row arrives.
-    const onLateControl = () => {
-      if (screen.tree === patch.tree && !requests.isPending && !RscDocumentLoad.isUnderWay)
-        void globalThis.__AKAN_RSC_REFRESH__?.();
-    };
+    const onLateControl = () => this.#navigation.askAgainOver(patch);
     if (!commitRscPatch(rendered, patch, { layBase, onCommitted, onLateControl })) return false;
     screen.isFromCache = fromCache;
-    screen.showPatch(patch);
+    screen.showPatch(patch, { fromMemory: fromCache });
     const { thenable } = patch.patchedNode;
     if (!thenable) return true;
     this.#endsPending = false;
@@ -190,7 +185,7 @@ export class RscMove {
     }
     this.#navigation.caches.forgetPatch(this.#target);
     PendingNavigation.wait(this.#pending);
-    const whole = this.#found(await fetchRscPage(this.#navigation, this.#target, { ...asked, sendRouterState: false }));
+    const whole = this.#found(await fetchRscPage(this.#navigation, this.#target, { ...asked, rereadUnder: null }));
     if (whole?.type === "patched") throw new AkanError("invalidRscResponse", "[rscClient] fallback is a patch");
     return whole && { ...whole, fromCache };
   }
@@ -237,7 +232,7 @@ export class RscMove {
     if (!committed) return;
     if (isReplay) this.#replay = node.thenable;
     if (notFound) this.#navigation.showNotFound();
-    else this.#navigation.showPage(node);
+    else this.#navigation.showPage(node, { fromMemory: !!isReplay });
     this.#line.laid(node.thenable);
   }
 

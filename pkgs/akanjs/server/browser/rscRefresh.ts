@@ -2,21 +2,53 @@ import { startTransition } from "react";
 import { writeRscShallowQuery } from "../../client/rscShallowQuery";
 import { RscSilence } from "./rscBody";
 import { normalizeHref, RscClientCache } from "./rscClientCache";
+import { commitRscPatch } from "./rscClientPatch";
 import { RscDocumentLoad } from "./rscDocumentLoad";
 import { RscFetchFailed, RscRedirectNavigationStarted, RscRouteNotFound } from "./rscMoveErrors";
 import { RscMoveLine } from "./rscMoveLine";
 import type { RscNavigation } from "./rscNavigation";
 import { commitLatestRscNavigation, observeRscNavigationNode } from "./rscNavigationState";
-import { fetchRscPage } from "./rscPageRequest";
-import { resetAkanSegmentOutletPatches } from "./rscSegmentOutlet";
+import { fetchRscPage, type RscPageAsked } from "./rscPageRequest";
+import type { RscPageNode, RscPatched } from "./rscScreen";
+import { resetAkanSegmentOutletPatches, whenAkanSegmentOutletDraws } from "./rscSegmentOutlet";
 import type { RscThenable } from "./rscThenable";
+
+type SetThenable = (thenable: RscThenable) => void;
+
+/** False where the page read again alone cannot go under the layouts it was asked for. */
+const laysReread = (
+  navigation: RscNavigation,
+  setThenable: SetThenable,
+  { target, patch, base }: { target: string; patch: RscPatched; base: RscPageNode },
+): boolean => {
+  const { caches, entries, parked, screen } = navigation;
+  const { thenable } = patch.patchedNode;
+  if (!thenable) return false;
+  const laid = commitRscPatch(target, patch, {
+    layBase: () => {
+      setThenable(base.thenable);
+      navigation.showPage(base, { fromMemory: true });
+    },
+    onCommitted: () => {
+      entries.renderedHref = target;
+      writeRscShallowQuery(null);
+      parked.clear();
+    },
+    onLateControl: () => navigation.askAgainOver(patch),
+  });
+  if (!laid) return false;
+  screen.isFromCache = false;
+  screen.showPatch(patch, { fromMemory: false });
+  caches.rememberPatch(target, patch);
+  RscMoveLine.laidOver(thenable);
+  whenAkanSegmentOutletDraws(patch.outletKey, thenable, () => RscMoveLine.patchDrawn(thenable));
+  navigation.scroll.shownAt();
+  return true;
+};
 
 /** Draws the page on screen again from the server, at the address the tab shows. */
 export const refreshOf =
-  (
-    navigation: RscNavigation,
-    setThenable: (thenable: RscThenable) => void,
-  ): NonNullable<typeof globalThis.__AKAN_RSC_REFRESH__> =>
+  (navigation: RscNavigation, setThenable: SetThenable): NonNullable<typeof globalThis.__AKAN_RSC_REFRESH__> =>
   async ({ replayed, buildId } = {}) => {
     const { caches, entries, requests, retry, screen } = navigation;
     const isRebuild = buildId !== undefined;
@@ -39,16 +71,25 @@ export const refreshOf =
       console.warn(`[rscClient] ${target} stays as it was last rendered: ${String(error)}`);
       retry.failed();
     };
+    const under = replayed ? screen.left : null;
+    const asked: RscPageAsked = {
+      buildId,
+      replaceOnRedirect: () => true,
+      rereadUnder: under,
+      navId,
+      signal: requests.signalOf(navId, target),
+      line: { silence },
+      keepsPage: !isRebuild,
+    };
     try {
-      const next = await fetchRscPage(navigation, target, {
-        buildId,
-        replaceOnRedirect: () => true,
-        sendRouterState: false,
-        navId,
-        signal: requests.signalOf(navId, target),
-        line: { silence },
-        keepsPage: !isRebuild,
-      });
+      let next = await fetchRscPage(navigation, target, asked);
+      if (next.type === "patched") {
+        const { thenable } = next.patchedNode;
+        if (thenable) await retry.whole(thenable);
+        if (navId !== requests.navId) return;
+        if (under && laysReread(navigation, setThenable, { target, patch: next, base: under.base })) return;
+        next = await fetchRscPage(navigation, target, { ...asked, rereadUnder: null });
+      }
       if (next.type === "redirected") return;
       if (next.type === "not-found") {
         retry.settled();
@@ -91,7 +132,7 @@ export const refreshOf =
       });
       if (!committed) return;
       if (next.notFound) navigation.showNotFound();
-      else navigation.showPage(next.node);
+      else navigation.showPage(next.node, { fromMemory: false });
       navigation.scroll.shownAt();
     } catch (error) {
       if (error instanceof RscRedirectNavigationStarted) return;

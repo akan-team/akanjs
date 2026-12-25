@@ -39,8 +39,7 @@ const isConstrainedNetwork = () => {
 };
 
 interface RscClientScreen<T> {
-  routerState: () => AkanRouterStateV1 | null;
-  tree: () => AkanSegmentCacheNode<T> | null;
+  frame: () => { routerState: AkanRouterStateV1; tree: AkanSegmentCacheNode<T> } | null;
   base: () => RscNavigationCacheNode<T> | null;
   navId: () => number;
   pendingTarget: () => string | undefined;
@@ -67,7 +66,7 @@ export class RscClientCache<T extends object> {
   constructor(screen: RscClientScreen<T>) {
     this.#screen = screen;
     this.prefetches = new RscPrefetchCache({
-      fetchResponse: (href, signal) => fetchRscPrefetchResponse(href, signal, screen.routerState()),
+      fetchResponse: (href, signal) => fetchRscPrefetchResponse(href, signal, screen.frame()?.routerState),
       baseOf: () => this.#screen.base(),
     });
     //? A page prefetched before this tab's own write would commit as current, showing what the write changed as it was.
@@ -126,8 +125,12 @@ export class RscClientCache<T extends object> {
     );
   }
 
-  replayedPageOf(target: string): RscNavigationCacheNode<T> | undefined {
+  /** The kept whole page, unless a patch of it can be laid in its place: one kept beside it was asked for since. */
+  replayedPageOf(target: string, { traversal }: { traversal?: boolean } = {}): RscNavigationCacheNode<T> | undefined {
     const node = this.pageOf(target);
+    const patch = this.#patchOf(pageKeyOf(target));
+    if (patch && (this.#patchReplayOf(patch).status === "patched" || (traversal && this.patchWithBaseOf(target))))
+      return undefined;
     if (node) rememberRscCacheNode(this.pages, node, RscClientCache.maxEntries);
     return node;
   }
@@ -136,7 +139,7 @@ export class RscClientCache<T extends object> {
   //? entry's own address since.
   keptHrefOf(target: string, rendered: string | undefined): string {
     const askedAt = (href: string) => {
-      const node = this.pageOf(href) ?? this.#patchOf(pageKeyOf(href));
+      const node = this.#patchOf(pageKeyOf(href)) ?? this.pageOf(href);
       return node ? this.#askedOf(node.thenable).at : -1;
     };
     return rendered && askedAt(rendered) > askedAt(target) ? rendered : target;
@@ -216,7 +219,7 @@ export class RscClientCache<T extends object> {
 
   #patchReplayOf(node: RscPatchNavigationCacheNode<T>, navId?: number) {
     return resolveCachedRscPatchNavigation({
-      currentTree: this.#screen.tree(),
+      currentTree: this.#screen.frame()?.tree,
       currentBase: this.#screen.base(),
       node,
       navId,

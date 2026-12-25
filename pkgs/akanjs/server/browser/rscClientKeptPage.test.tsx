@@ -5,14 +5,17 @@ import { TransformStream } from "node:stream/web";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { act, type ReactNode, useEffect } from "react";
 import { AkanError } from "../../base/akanError";
+import { StaleReads } from "../../fetch/staleReads";
 import { RouteLevelBoundary } from "../../webkit/RouteLevelBoundary";
 import { RouteClientCache } from "../artifact";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { defaultAkanImageConfig } from "../imageConfig";
 import {
   AKAN_RSC_CURRENT_ROUTE_HEADER,
+  AKAN_RSC_CURRENT_STATE_HEADER,
   AKAN_RSC_PATCH_START_INDEX_HEADER,
   AKAN_RSC_RESPONSE_STATE_HEADER,
+  decodeAkanRouterState,
 } from "../shared/routeState";
 import { RscWorker } from "../web/rscWorkerHost";
 import { WebRouteContext } from "../web/webRouteContext";
@@ -71,13 +74,14 @@ const savedEnv = Object.fromEntries(Object.keys(workerEnv).map((key) => [key, pr
 
 let rsc: RscWorker;
 let ask: (req: Request) => Promise<Response>;
-const answers: { href: string; from: string | null; drawn: "patch" | "whole" }[] = [];
+const answers: { href: string; from: string | null; under?: string; drawn: "patch" | "whole" }[] = [];
 const answerOf = async (href: string, headers?: HeadersInit) => {
   const request = new Request(`${origin}/__rsc?url=${encodeURIComponent(href)}`, { headers });
   const response = await ask(request);
   answers.push({
     href,
     from: request.headers.get(AKAN_RSC_CURRENT_ROUTE_HEADER),
+    under: decodeAkanRouterState(request.headers.get(AKAN_RSC_CURRENT_STATE_HEADER))?.href,
     drawn: response.headers.has(AKAN_RSC_PATCH_START_INDEX_HEADER) ? "patch" : "whole",
   });
   return response;
@@ -177,5 +181,33 @@ describe("a page drawn alone and the same page drawn whole", () => {
     expect(await go("/en/room/b", { lines: "b -", work: "shut" })).toBe("patch");
     expect(mounts.filter((name) => name === "work" || name === "root")).toEqual([]);
     expect(workDraw()).toBe(draw);
+  }, 30_000);
+});
+
+describe("a page shown from memory", () => {
+  test("is read again alone, for the layouts drawn last, and goes under those", async () => {
+    await go("/en/room/c?window=w", { lines: "c -", work: "w" });
+    await go("/en/room/c", { lines: "c -", work: "shut" });
+    await go("/en/room/c?window=w", { lines: "c -", work: "w" });
+    await go("/en/room/d?window=w", { lines: "d -", work: "w" });
+    expect(await go("/en/room/d", { lines: "d -", work: "shut" })).toBe("whole");
+    const newest = workDraw();
+    StaleReads.mark();
+    mounts.length = 0;
+    answers.length = 0;
+
+    await go("/en/room/c", { lines: "c -", work: "shut" });
+    await until(() => answers.length === 1 && workDraw() === newest, "the page asked for behind it");
+
+    expect(answers).toEqual([
+      { href: `${origin}/en/room/c`, from: null, under: `${origin}/en/room/d`, drawn: "patch" },
+    ]);
+    expect(mounts).toEqual(["lines", "room"]);
+
+    await go("/en/room/d", { lines: "d -", work: "shut" });
+    await until(() => answers.length === 2, "the other page asked for behind it");
+    await go("/en/room/c", { lines: "c -", work: "shut" });
+    expect(answers.map(({ drawn }) => drawn)).toEqual(["patch", "patch"]);
+    expect(workDraw()).toBe(newest);
   }, 30_000);
 });

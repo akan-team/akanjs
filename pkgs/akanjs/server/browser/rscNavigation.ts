@@ -15,7 +15,7 @@ import { createRscNavigationCacheNode, deleteRscCacheEntryIfCurrent } from "./rs
 import { RscParkedRedirect } from "./rscParkedRedirect";
 import { RscRefreshRetry } from "./rscRefreshRetry";
 import { RscRequests } from "./rscRequests";
-import { type RscPageNode, RscScreen } from "./rscScreen";
+import { type RscPageNode, type RscPatched, RscScreen } from "./rscScreen";
 import { RscScrollRestoration } from "./rscScrollRestoration";
 import { type RscThenable, trackRscThenable } from "./rscThenable";
 
@@ -30,8 +30,7 @@ export class RscNavigation {
   readonly entries = new RscHistory(this.scroll);
   readonly requests = new RscRequests();
   readonly caches: RscClientCache<RscThenable> = new RscClientCache({
-    routerState: () => this.screen.routerState,
-    tree: () => this.screen.tree,
+    frame: () => this.screen.frame,
     base: () => this.screen.base,
     navId: () => this.requests.navId,
     pendingTarget: () => this.requests.pendingTarget,
@@ -62,8 +61,9 @@ export class RscNavigation {
     return thenable;
   }
 
-  showPage(node: RscPageNode): void {
-    this.screen.showPage(node);
+  showPage(node: RscPageNode, from: { fromMemory: boolean }): void {
+    this.screen.showPage(node, from);
+    if (!from.fromMemory) this.caches.forgetPatch(node.href);
     this.retry.settled();
     this.parked.clear();
     this.caches.forgetPatchesOfLostBases(node);
@@ -73,6 +73,13 @@ export class RscNavigation {
     this.screen.showNotFound();
     this.retry.settled();
     this.parked.clear();
+  }
+
+  /** For a redirect or a not-found row that came once the patch was laid. */
+  askAgainOver({ tree }: RscPatched): void {
+    //? Not a navigation, which the server answers with a patch again, laid before the same late row arrives.
+    if (this.screen.frame?.tree === tree && !this.requests.isPending && !RscDocumentLoad.isUnderWay)
+      void globalThis.__AKAN_RSC_REFRESH__?.();
   }
 
   //? The layouts on screen were rendered for the other account too.

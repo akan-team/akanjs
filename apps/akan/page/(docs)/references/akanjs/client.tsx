@@ -797,8 +797,8 @@ export default page()
         type: "boolean",
         default: "false",
         desc: l.trans({
-          en: "`true` renders the page alone, keeping the layouts above it as drawn, on a move from a sibling page or another param or query of itself. Its `.head()` must be plain `title`, `meta` and `link` tags, and the layouts above must draw on the server only from args they declare with `.param()` or `.search()`. Otherwise it is fetched whole.",
-          ko: "`true`면 형제 페이지에서, 또는 같은 페이지의 다른 param·쿼리에서 이 페이지로 옮길 때 페이지만 렌더하고 위 layout은 그려진 그대로 둡니다. `.head()`는 `title`·`meta`·`link` 태그만 써야 하고, 위 layout은 `.param()`·`.search()`로 선언한 인자로만 서버에서 그려야 합니다. 그렇지 않으면 페이지는 통째로 받아 통째로 반영합니다.",
+          en: "`true` renders the page alone under the layouts on screen: on a move from a sibling page or another param or query, and when a kept page is read again. Its `.head()` must be plain `title`, `meta` and `link` tags; layouts may draw on the server only from args declared with `.param()` or `.search()`. Otherwise it comes whole.",
+          ko: "`true`면 형제 페이지나 다른 param·쿼리에서 옮길 때, 그리고 기억해 둔 페이지를 다시 읽을 때 화면의 layout은 그대로 두고 페이지만 렌더합니다. `.head()`는 `title`·`meta`·`link` 태그만 써야 하고, layout은 `.param()`·`.search()`로 선언한 인자로만 서버에서 그려야 합니다. 그렇지 않으면 페이지를 통째로 받습니다.",
         }),
       },
       {
