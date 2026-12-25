@@ -449,14 +449,13 @@ akan build-ios myapp --target default
 akan release-ios myapp --target default --env main
 ```
 
-A build machine names its certificate and profiles in the environment, and the signing is found without them otherwise. A path is relative to the app folder; `_WIDGETS_PROFILE` is for an app with widgets:
+A build machine names its certificate and a folder of profiles in the environment; without them the signing is found on the Mac. The folder, relative to the app's, holds one profile for the app and one for each extension, such as widgets, and each is found by its bundle id:
 
 **Terminal**
 
 ```bash
 export AKAN_NATIVE_IOS_IDENTITY="Apple Distribution: Acme Inc. (ABCDE12345)"
-export AKAN_NATIVE_IOS_PROFILE=secrets/shop.mobileprovision
-export AKAN_NATIVE_IOS_WIDGETS_PROFILE=secrets/shop-widgets.mobileprovision
+export AKAN_NATIVE_IOS_PROFILES=secrets/ios-profiles
 ```
 
 ### Desktop
