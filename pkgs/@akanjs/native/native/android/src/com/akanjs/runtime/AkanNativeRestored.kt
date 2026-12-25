@@ -16,7 +16,7 @@ class AkanNativeRestored<T : Any>(private val now: () -> Long = SystemClock::ela
 
     /** A result came for the call with [mark] and is being read; [arrived] follows. */
     fun expect(mark: String) {
-        answer(null)
+        handOut(null)
         this.mark = mark
         since = now()
         ready = false
@@ -27,7 +27,7 @@ class AkanNativeRestored<T : Any>(private val now: () -> Long = SystemClock::ela
     fun arrived(value: T?) {
         ready = true
         this.value = value
-        if (asking != null) answer(value)
+        if (asking != null) handOut(value)
     }
 
     /** Answers now, or once the result was read; null when nothing is kept for [mark]. */
@@ -35,10 +35,10 @@ class AkanNativeRestored<T : Any>(private val now: () -> Long = SystemClock::ela
         if (mark != this.mark || now() - since > KEPT_MS) return answer(null)
         asking?.invoke(null)
         asking = answer
-        if (ready) answer(value)
+        if (ready) handOut(value)
     }
 
-    private fun answer(value: T?) {
+    private fun handOut(value: T?) {
         val waiting = asking ?: return
         asking = null
         mark = null
