@@ -1,7 +1,7 @@
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { toError } from "akanjs/common";
-import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
+import { gitTarOptions, tarCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { Executor, type WorkspaceExecutor } from "../executors";
 import { FileSys } from "../util/fileSys";
 import { DevEnv } from "../workspace/devEnv";
@@ -25,6 +25,8 @@ export class SubspaceClone {
   static readonly subspaceOwnedDirs = ["env"];
   static readonly secretsMarkers = ["# akan:secrets (managed by akan.config.ts — do not edit)", "# akan:secrets:end"];
   static readonly holdDir = ".akan-subspace-hold";
+  //? Git for Windows converts line ends by default, and a new file stored with CRLF would reach the customer with LF.
+  static readonly #storedLineEnds = "core.autocrlf=false";
 
   static isSubspaceOwned(file: string) {
     const segments = file.split("/");
@@ -58,6 +60,7 @@ export class SubspaceClone {
       await mkdir(path.dirname(this.#clonePath), { recursive: true });
       await this.#workspace.spawn("git", ["clone", "--quiet", "--", this.#declaration.repo, this.#clonePath]);
     }
+    await this.#keepStoredLineEnds();
     //* The clone outlives a changed `repo`, and would go on pushing to the old one.
     const folder = path.resolve(this.#workspace.workspaceRoot, this.#declaration.repo);
     const origin = (await FileSys.dirExists(folder)) ? folder : this.#declaration.repo;
@@ -65,6 +68,15 @@ export class SubspaceClone {
     await this.#clone.spawn("git", ["fetch", "--quiet", "--", "origin", branch]);
     await this.#clone.spawn("git", ["checkout", "--quiet", "-f", "-B", branch, `origin/${branch}`]);
     await this.#clone.spawn("git", ["clean", "-qfd"]);
+  }
+
+  /** What was checked out before the setting may be converted, so an empty index has every file written again. */
+  async #keepStoredLineEnds() {
+    const [key = "", value = ""] = SubspaceClone.#storedLineEnds.split("=");
+    const current = await this.#clone.spawn("git", ["config", "--local", key]).catch(() => "");
+    if (current.trim() === value) return;
+    await this.#clone.spawn("git", ["config", "--local", key, value]);
+    await this.#clone.spawn("git", ["read-tree", "--empty"]);
   }
 
   async applySlice(
@@ -237,9 +249,11 @@ export class SubspaceClone {
   // `git archive` emits only tracked files, so generated barrels, lib symlinks, env values and secrets never enter.
   async #extract(paths: string[], excludes: string[] = []) {
     const archivePath = path.relative(this.#workspace.workspaceRoot, `${this.#clonePath}.tar`);
-    await this.#workspace.spawn("git", ["archive", "-o", archivePath, "HEAD", "--", ...paths]);
+    const archive = ["-c", SubspaceClone.#storedLineEnds, "archive", "-o", archivePath];
+    await this.#workspace.spawn("git", [...archive, "HEAD", "--", ...paths]);
     try {
       await this.#workspace.spawn(tarCommand(), [
+        ...gitTarOptions(),
         "-x",
         "-f",
         archivePath,
@@ -305,7 +319,7 @@ export class SubspaceClone {
     const gitignorePath = path.join(this.#clonePath, ".gitignore");
     if (!(await FileSys.fileExists(gitignorePath))) return;
     const [begin = "", end = ""] = SubspaceClone.secretsMarkers;
-    // `git archive` checks text out as CRLF under Windows Git's default `core.autocrlf=true`.
+    // `git archive` writes CRLF where the workspace's `.gitattributes` asks for it.
     const lines = (await FileSys.readText(gitignorePath)).split(/\r?\n/);
     const beginIdx = lines.indexOf(begin);
     const endIdx = lines.indexOf(end);
