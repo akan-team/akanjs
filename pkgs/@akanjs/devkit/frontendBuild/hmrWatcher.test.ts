@@ -259,24 +259,6 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test.concurrent(
-    "stops reporting after stop()",
-    async () => {
-      const root = await makeRoot();
-      const source = await seed(root, "lib/a.ts");
-      const { watcher, batches } = await watch(root);
-
-      watcher.stop();
-      //? FSEvents on a busy machine delivers the seed's creation after the stream is up, as a batch of its own.
-      const reportedBeforeStop = batches.length;
-      await writeFile(source, "export const x = 5;\n");
-      await sleep(SETTLE_MS);
-
-      expect(batches).toHaveLength(reportedBeforeStop);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
   test.concurrent.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
     "warns at startup when part of the tree cannot be read",
     async () => {
@@ -298,6 +280,26 @@ describe("HmrWatcher", () => {
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain("will not rebuild");
       expect(warnings[0]).toContain("EACCES");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  //? Alone and last: a `fs.watch` that closes makes Bun restart the one FSEvents stream of the process, and what the
+  //? other tests save in that moment reaches no watcher.
+  test(
+    "stops reporting after stop()",
+    async () => {
+      const root = await makeRoot();
+      const source = await seed(root, "lib/a.ts");
+      const { watcher, batches } = await watch(root);
+
+      watcher.stop();
+      //? FSEvents on a busy machine delivers the seed's creation after the stream is up, as a batch of its own.
+      const reportedBeforeStop = batches.length;
+      await writeFile(source, "export const x = 5;\n");
+      await sleep(SETTLE_MS);
+
+      expect(batches).toHaveLength(reportedBeforeStop);
     },
     TEST_TIMEOUT_MS,
   );
