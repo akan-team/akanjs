@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { AkanNativeConfig } from "../src/api.ts";
 import { type BuildProfile, prepare } from "../src/lib/prepare.ts";
 import { projectFromConfig } from "../src/lib/project.ts";
-import { NATIVE_DIR, shellSourceDigest, writeDesktopResources } from "../src/platforms/desktop.ts";
+import { markPackaged, NATIVE_DIR, shellSourceDigest, writeDesktopResources } from "../src/platforms/desktop.ts";
 
 const root = mkdtempSync(join(tmpdir(), "akan-native-desktop-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -72,6 +72,23 @@ describe("shell source digest", () => {
 });
 
 describe("desktop resources", () => {
+  test("a page of a package's app is told that the app does not update itself", () => {
+    const file = join(root, "packaged.json");
+    const boot = (methods: string[], app: object) => ({
+      v: 1,
+      app: { id: "dev.test", ...app },
+      plugins: { app: { methods: ["getInfo"], events: [] }, updates: { methods, events: ["progress"] } },
+    });
+    const read = () => JSON.parse(readFileSync(file, "utf8")) as unknown;
+    writeFileSync(file, JSON.stringify(boot(["getState", "check", "download", "apply", "setChannel", "reset"], {})));
+    markPackaged(file, "deb");
+    expect(read()).toEqual(boot(["getState", "check", "reset"], { packagedAs: "deb" }));
+
+    writeFileSync(file, JSON.stringify({ v: 1, app: { id: "dev.test" }, plugins: {} }));
+    markPackaged(file, "deb");
+    expect(read()).toEqual({ v: 1, app: { id: "dev.test", packagedAs: "deb" }, plugins: {} });
+  });
+
   test("the page knows an app nobody attends, which asks no question", async () => {
     expect((await resources("attended", "release")).boot).not.toHaveProperty("unattended");
     expect((await resources("kiosk", "release", { recovery: "reload" })).boot.unattended).toBe(true);

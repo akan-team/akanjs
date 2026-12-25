@@ -72,7 +72,7 @@ describe("a Debian package", () => {
       chmodSync(join(folder, "board"), 0o700);
       writeFileSync(join(folder, deep), "1");
       writeFileSync(join(folder, "resources", "icon.png"), "png");
-      writeFileSync(join(folder, "resources", "boot.json"), JSON.stringify({ v: 1, app: { id: board.id } }));
+      writeFileSync(join(folder, "resources", "boot.json"), JSON.stringify({ app: { id: board.id }, plugins: {} }));
       symlinkSync("boot.json", join(folder, "resources", "current"));
       const ctx = {
         outDir: root,
@@ -105,8 +105,11 @@ describe("a Debian package", () => {
       expect(launcher).toContain("\nMimeType=x-scheme-handler/board;\n");
       expect(launcher).not.toContain("NoDisplay");
       const bootOf = (dir: string) => JSON.parse(readFileSync(join(dir, "resources", "boot.json"), "utf8")) as unknown;
-      expect(bootOf(join(unpacked, "opt", board.id))).toEqual({ v: 1, app: { id: board.id, packagedAs: "deb" } });
-      expect(bootOf(folder)).toEqual({ v: 1, app: { id: board.id } });
+      expect(bootOf(join(unpacked, "opt", board.id))).toEqual({
+        app: { id: board.id, packagedAs: "deb" },
+        plugins: {},
+      });
+      expect(bootOf(folder)).toEqual({ app: { id: board.id }, plugins: {} });
     },
   );
 });

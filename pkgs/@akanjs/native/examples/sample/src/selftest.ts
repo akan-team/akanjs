@@ -452,7 +452,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       () => null,
       (error) => (isAkanNativeError(error) ? error.code : String(error)),
     );
-    assert(refused === "NOT_ALLOWED", `download ${refused}`);
+    assert(refused === "UNSUPPORTED" && !updates.isSupported("download"), `download ${refused}`);
     return packagedAs;
   });
   await check("env", () => {

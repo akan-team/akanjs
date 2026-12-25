@@ -34,6 +34,9 @@ export interface AppInfo {
   packagedAs?: "deb";
 }
 
+/** What `updates` cannot do for an app from a package, whose next one replaces it: `isSupported` is false for these. */
+export const NOT_IN_A_PACKAGE: readonly string[] = ["download", "apply", "setChannel"];
+
 export interface AkanNativeBoot {
   v: 1;
   platform: Platform;
