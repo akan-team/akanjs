@@ -803,8 +803,8 @@ export default page()
       {
         name: l.trans({ en: "The first start on SQLite", ko: "SQLite에서 첫 시작" }),
         desc: l.trans({
-          en: "If the log says `Search indexes are written on behind the start`, a search finds less until it says they `are whole`. Much text takes minutes; with little text neither line appears.",
-          ko: "로그에 `Search indexes are written on behind the start`가 나오면 `are whole`이 나올 때까지 검색 결과가 덜 나옵니다. 글이 많으면 몇 분 걸리고, 적으면 두 줄 모두 나오지 않습니다.",
+          en: "A search finds less until the log says that the indexes `are whole`. With little text it says nothing: do not wait.",
+          ko: "로그에 인덱스가 `are whole`이라고 나올 때까지 검색 결과가 덜 나옵니다. 글이 적으면 로그가 없고, 기다리지 않아도 됩니다.",
         }),
       },
       {
@@ -817,8 +817,8 @@ export default page()
       {
         name: "akan migrate <app> prune-indexes",
         desc: l.trans({
-          en: "Drops the indexes that only 4.0.0 used. Run it once no server of 4.0.0 is left; on a deployed server it is `bun main.js ops migrate prune-indexes`.",
-          ko: "4.0.0만 쓰던 인덱스를 지웁니다. 4.0.0 서버가 하나도 남지 않은 뒤에 실행합니다. 배포한 서버에서는 `bun main.js ops migrate prune-indexes`입니다.",
+          en: "Drops indexes only 4.0.0 used, once its last server is gone. Deployed: `bun main.js ops migrate prune-indexes`.",
+          ko: "4.0.0만 쓰던 인덱스를 지웁니다. 4.0.0 서버가 모두 내려간 뒤에 실행합니다. 배포 서버에서는 `bun main.js ops migrate prune-indexes`입니다.",
         }),
       },
       {
