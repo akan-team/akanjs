@@ -369,6 +369,30 @@ interface ChatPanelProps extends Pick<
   sticky: RefObject<boolean>;
 }
 
+const useKeptEnd = (listRef: ChatPanelProps["listRef"], sticky: ChatPanelProps["sticky"]) => {
+  //? The keyboard shortens the log with no new message, so a log read to its end is kept there as it shrinks.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const toEnd = () => {
+      if (sticky.current && !list.hasAttribute("data-akan-keyboard-glide")) list.scrollTop = list.scrollHeight;
+    };
+    const observer = new ResizeObserver(toEnd);
+    observer.observe(list);
+    //? So does a turn whose look is loaded late, as it grows. Only until the log is touched: a tool row that a person
+    //? opens at the end grows it too, and has to stay under the finger.
+    const late = new ResizeObserver(toEnd);
+    if (list.firstElementChild) late.observe(list.firstElementChild);
+    const leave = () => late.disconnect();
+    list.addEventListener("pointerdown", leave);
+    list.addEventListener("keydown", leave);
+    return () => {
+      observer.disconnect();
+      leave();
+    };
+  }, []);
+};
+
 const ChatPanel = ({
   bubbles,
   chrome,
@@ -397,27 +421,7 @@ const ChatPanel = ({
   sticky,
   title,
 }: ChatPanelProps) => {
-  //? The keyboard shortens the log with no new message, so a log read to its end is kept there as it shrinks.
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list || typeof ResizeObserver === "undefined") return;
-    const toEnd = () => {
-      if (sticky.current && !list.hasAttribute("data-akan-keyboard-glide")) list.scrollTop = list.scrollHeight;
-    };
-    const observer = new ResizeObserver(toEnd);
-    observer.observe(list);
-    //? So does a turn whose look is loaded late, as it grows. Only until the log is touched: a tool row that a person
-    //? opens at the end grows it too, and has to stay under the finger.
-    const late = new ResizeObserver(toEnd);
-    if (list.firstElementChild) late.observe(list.firstElementChild);
-    const leave = () => late.disconnect();
-    list.addEventListener("pointerdown", leave);
-    list.addEventListener("keydown", leave);
-    return () => {
-      observer.disconnect();
-      leave();
-    };
-  }, []);
+  useKeptEnd(listRef, sticky);
   const clear = () => {
     files.clear();
     queue.take();
