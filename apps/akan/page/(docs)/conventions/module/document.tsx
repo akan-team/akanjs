@@ -1500,7 +1500,7 @@ export class Ticket extends by(cnst.Ticket) {
             title="apps/koyo/lib/ticket/ticket.service.ts"
             code={`async open(ticketId: string, userId: string) {
   const ticket = await this.getTicket(ticketId);
-  return await ticket.open().assign(userId).save();
+  return await ticket.open().assign(userId).save({ refuseOverwrite: true });
 }`}
           />
           <Docs.Description>
@@ -1533,7 +1533,7 @@ export class Ticket extends by(cnst.Ticket) {
                         Never <code>save()</code> inside.
                       </strong>{" "}
                       The caller saves once, so chains compose:{" "}
-                      <code className="wrap-anywhere">org.removeUser(id).removeInvite(id).save()</code>.
+                      <code className="wrap-anywhere">org.removeUser(id).removeInvite(id)</code>.
                     </span>
                   ),
                   ko: (
@@ -1542,7 +1542,7 @@ export class Ticket extends by(cnst.Ticket) {
                         메서드 안에서 <code>save()</code>하지 않습니다.
                       </strong>{" "}
                       저장은 호출한 쪽이 한 번만 하므로{" "}
-                      <code className="wrap-anywhere">org.removeUser(id).removeInvite(id).save()</code>처럼 이어 붙일 수
+                      <code className="wrap-anywhere">org.removeUser(id).removeInvite(id)</code>처럼 이어 붙일 수
                       있습니다.
                     </span>
                   ),
@@ -1552,8 +1552,8 @@ export class Ticket extends by(cnst.Ticket) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two saves at once.</strong> A save writes only the fields it changed. One made from its
-                      old value, a list with one more, still undoes another save of it.{" "}
+                      <strong>Two saves at once.</strong> A save writes only the fields it changed. One that hangs on
+                      its old value, a status checked first or a list with one more, still undoes another save of it.{" "}
                       <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
                       <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: call{" "}
                       <code>refresh()</code>, change it again and save.
@@ -1561,8 +1561,8 @@ export class Ticket extends by(cnst.Ticket) {
                   ),
                   ko: (
                     <span>
-                      <strong>동시에 저장할 때.</strong> 저장은 바뀐 필드만 씁니다. 하지만 배열에 하나를 더하듯 이전
-                      값으로 만든 필드는 그 사이의 다른 저장을 되돌립니다.{" "}
+                      <strong>동시에 저장할 때.</strong> 저장은 바뀐 필드만 씁니다. 하지만 먼저 검사한 상태나 하나를
+                      더한 배열처럼 이전 값에 기대는 필드는 그 사이의 다른 저장을 되돌립니다.{" "}
                       <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는 대신{" "}
                       <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
                       <code>refresh()</code>

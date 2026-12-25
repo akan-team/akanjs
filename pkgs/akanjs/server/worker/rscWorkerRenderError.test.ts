@@ -5,7 +5,9 @@ import type { BaseBuildArtifact } from "../buildArtifact";
 import { mapFlightLineRows } from "../shared/flightRowReader";
 import { rscErrorRowWatcher } from "../shared/rscHttp";
 import type { SsrLateControl } from "../shared/ssrTypes";
+import type { RscRenderResult } from "../web/rscHostRenderStream";
 import { RscWorker } from "../web/rscWorkerHost";
+import { renderPastFirstByte } from "./rscWorkerFirstByte.fixture";
 
 interface Rendered {
   status: number | "not-found" | "redirect";
@@ -15,6 +17,7 @@ interface Rendered {
 
 interface Harness {
   render: (route: string) => Promise<Rendered>;
+  renderLate: (route: string) => Promise<Rendered>;
   loggedError: (text: string) => Promise<LogRecord | undefined>;
 }
 
@@ -35,6 +38,13 @@ const readsAsFailed = async (body: string): Promise<boolean> => {
     ),
   ).text();
   return failed;
+};
+
+const renderedOf = async (result: RscRenderResult): Promise<Rendered> => {
+  if (result.type === "not-found") return { status: "not-found", body: "", lateControl: null };
+  if (result.type === "redirect") return { status: "redirect", body: result.location, lateControl: null };
+  const body = await new Response(result.stream).text();
+  return { status: result.status ?? 200, body, lateControl: await result.lateControl };
 };
 
 const withRenderErrorWorker = async (nodeEnv: string, run: (harness: Harness) => Promise<void>) => {
@@ -62,13 +72,8 @@ const withRenderErrorWorker = async (nodeEnv: string, run: (harness: Harness) =>
     await rsc.ready;
     rsc.setLogLevel(logSeverity.error);
     await run({
-      render: async (route) => {
-        const result = await rsc.renderWithMeta(new Request(`http://localhost/en/${route}`));
-        if (result.type === "not-found") return { status: "not-found", body: "", lateControl: null };
-        if (result.type === "redirect") return { status: "redirect", body: result.location, lateControl: null };
-        const body = await new Response(result.stream).text();
-        return { status: result.status ?? 200, body, lateControl: await result.lateControl };
-      },
+      render: async (route) => await renderedOf(await rsc.renderWithMeta(new Request(`http://localhost/en/${route}`))),
+      renderLate: async (route) => await renderedOf(await renderPastFirstByte(rsc, route)),
       loggedError: async (text) => {
         for (let attempt = 0; attempt < 100; attempt++) {
           const record = logged.find((entry) => entry.level === "error" && entry.message.includes(text));
@@ -89,12 +94,12 @@ const withRenderErrorWorker = async (nodeEnv: string, run: (harness: Harness) =>
 
 describe("RscWorker render error digest in production", () => {
   test("is an id the error's log line carries, never the thrown message, a typed Err's key included", async () => {
-    await withRenderErrorWorker("production", async ({ render, loggedError }) => {
+    await withRenderErrorWorker("production", async ({ renderLate, loggedError }) => {
       for (const [route, thrown] of [
         ["driver", "email=alice@example.com"],
         ["denied", "drawing.error.denied"],
       ] as const) {
-        const rendered = await render(route);
+        const rendered = await renderLate(route);
         expect(rendered.status).toBe(200);
         expect(rendered.body).toContain("loading");
         expect(rendered.body).not.toContain(thrown);
@@ -109,12 +114,12 @@ describe("RscWorker render error digest in production", () => {
   }, 20_000);
 
   test("keeps a redirect, a not-found and the .error() view's digest as they were", async () => {
-    await withRenderErrorWorker("production", async ({ render }) => {
-      const moved = await render("moved");
+    await withRenderErrorWorker("production", async ({ render, renderLate }) => {
+      const moved = await renderLate("moved");
       expect(errorRowDigest(moved.body)).toMatch(/^AKAN_REDIRECT;/);
       expect(moved.lateControl).toMatchObject({ type: "redirect", location: "/en/target" });
 
-      const gone = await render("gone");
+      const gone = await renderLate("gone");
       expect(errorRowDigest(gone.body)).toBe("AKAN_NOT_FOUND");
       expect(gone.lateControl).toEqual({ type: "not-found" });
 
@@ -128,15 +133,15 @@ describe("RscWorker render error digest in production", () => {
 
 describe("RscWorker render error digest in development", () => {
   test("is the thrown message, a typed Err's key included", async () => {
-    await withRenderErrorWorker("development", async ({ render }) => {
-      expect(errorRowDigest((await render("driver")).body)).toBe(driverMessage);
-      expect(errorRowDigest((await render("denied")).body)).toBe("drawing.error.denied");
+    await withRenderErrorWorker("development", async ({ renderLate }) => {
+      expect(errorRowDigest((await renderLate("driver")).body)).toBe(driverMessage);
+      expect(errorRowDigest((await renderLate("denied")).body)).toBe("drawing.error.denied");
     });
   }, 20_000);
 
   test("is never empty, so the browser reads the failure, while a rejection a component caught reads as none", async () => {
-    await withRenderErrorWorker("development", async ({ render }) => {
-      const blank = (await render("blank")).body;
+    await withRenderErrorWorker("development", async ({ render, renderLate }) => {
+      const blank = (await renderLate("blank")).body;
       expect(errorRowDigest(blank)).toBe("AKAN_RENDER_ERROR");
       expect(await readsAsFailed(blank)).toBe(true);
 

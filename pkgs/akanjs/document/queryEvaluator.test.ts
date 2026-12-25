@@ -182,10 +182,9 @@ describe("DocumentQueryEvaluator composition", () => {
     expect(evaluator.evaluate({ id: "a".repeat(24) }, row)).toBe(true);
   });
 
-  test("a nested path reads through objects and stops at an array", () => {
+  test("a nested path reads through objects and stops at a list the model does not declare", () => {
     expect(matches({ "owner.tier": "gold" }, { owner: { tier: "gold" } })).toBe(true);
     expect(matches({ "owner.tier": "gold" }, { owner: {} })).toBe(false);
-    // `$.list.0` is an object-key lookup in SQLite and finds nothing in an array.
     expect(matches({ "list.0": 1 }, { list: [1, 2] })).toBe(false);
   });
 });

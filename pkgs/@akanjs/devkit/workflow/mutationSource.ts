@@ -125,7 +125,7 @@ export class MutationSource {
           `// TODO: ${this.spec.guards.join(" and ")} admits any signed-in caller; refuse a ${acting.serviceParam} that may not ${this.#verb} this ${this.#noun}.`,
         ]
       : [];
-    const chained = `${this.model}.${this.chainMethod}().save()`;
+    const chained = `${this.model}.${this.chainMethod}().save({ refuseOverwrite: true })`;
     const head = `  async ${this.serviceMethod}(${params.join(", ")}) {`;
     if (!this.spec.withCalls.length && !this.spec.afterCalls.length)
       return [head, `    ${load}`, ...owned.map((line) => `    ${line}`), `    return await ${chained};`, "  }"].join(

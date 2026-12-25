@@ -183,8 +183,9 @@ const initForegroundDisplay = async (messaging: Messaging, registration: Service
     // and a background notification take the one deep-link path instead of two that can drift apart.
     void registration.showNotification(title ?? "", {
       body,
-      icon: payload.notification?.icon ?? data.icon,
-      tag: data.tag,
+      icon: payload.notification?.icon ?? data.senderAvatarUrl ?? data.icon,
+      //? The worker hands one push to every open tab, and each of them draws it: only a tag of the push's own keeps it to one.
+      tag: data.tag ?? payload.messageId,
       data: { url: data.url ?? payload.fcmOptions?.link, FCM_MSG: payload },
     });
   });

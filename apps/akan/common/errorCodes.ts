@@ -156,6 +156,7 @@ export const errorCodes: ErrorCodeData = {
         "notInMainJs",
         "plaintextRefused",
         "serverNotExported",
+        "unsupportedDatabaseMode",
       ],
       byStatus: false,
       statusCode: 500,
@@ -1184,6 +1185,11 @@ export const errorCodes: ErrorCodeData = {
     },
     {
       key: "base.error.changedMeanwhile",
+      en: "{field} was changed meanwhile. Look at it again and try once more.",
+      ko: "그 사이 {field}이(가) 바뀌었습니다. 다시 확인한 뒤 한 번 더 시도해주세요.",
+    },
+    {
+      key: "base.error.changedWhileEditing",
       en: "Someone else changed {field} while you were editing. Save again to replace it.",
       ko: "편집하는 동안 다른 사람이 {field}을(를) 바꿨습니다. 다시 저장하면 덮어씁니다.",
     },

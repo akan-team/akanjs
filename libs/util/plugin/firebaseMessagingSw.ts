@@ -60,6 +60,8 @@ const appBadgeCache = ${JSON.stringify(appBadgeCache)};
 const readsUrl = (pageHref, url) => {
   const page = new URL(pageHref, self.location.origin);
   const target = new URL(url, self.location.origin);
+  const redirect = target.pathname === "/signin" ? target.searchParams.get("redirect") : null;
+  if (redirect?.startsWith("/") && !redirect.startsWith("/signin")) return readsUrl(pageHref, redirect);
   if (!page.pathname.endsWith(target.pathname)) return false;
   for (const [key, value] of target.searchParams) if (page.searchParams.get(key) !== value) return false;
   return true;
@@ -136,7 +138,7 @@ if (firebaseConfig) {
     if (!data.title && !data.body) return;
     self.registration.showNotification(data.title || "", {
       body: data.body,
-      icon: data.icon,
+      icon: data.senderAvatarUrl || data.icon,
       image: data.image,
       tag: data.tag,
       // renotify without a tag throws; together they re-alert an update that replaced its predecessor.

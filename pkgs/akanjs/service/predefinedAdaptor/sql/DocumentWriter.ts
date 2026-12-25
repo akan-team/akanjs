@@ -239,16 +239,20 @@ export class DocumentWriter {
     const prepared = this.#codec.prepareDocument({ ...data, id, updatedAt }, originalData);
     this.#assertImmutableUnchanged(prepared, originalData, data);
     const doc = this.#store.hydrate(prepared, originalData);
+    const refused = DocumentWriter.#refusedDefaults(data, prepared);
+    for (const field of refused) doc[field] = originalData[field];
     // `update()` re-read the row rather than trusting the caller's document, so this is the stored pre-state.
     const previous = originalData;
     if (runSaveHooks) await this.#runHooks("save", crudType, doc, "pre", previous);
     await this.#runHooks(crudType, crudType, doc, "pre", previous);
+    const left = new Set(refused.filter((field) => doc[field] === originalData[field]));
     const row = this.#rowOf(doc, originalData);
     const read = (originalData as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
     const stored = await this.#writeChanges(
       id,
       read && !("fields" in read) ? read : this.#codec.toRow(originalData),
       row,
+      left,
       touch,
       expected,
     );
@@ -259,12 +263,25 @@ export class DocumentWriter {
     return this.#rows.withStoredRow(doc, stored);
   }
 
+  /** The fields read as a default they do not take themselves, such as `""` for an enum, which `prepared` holds as null. */
+  static #refusedDefaults(data: DocumentRecord, prepared: DocumentRecord) {
+    return Object.keys(prepared).filter((field) => prepared[field] === null && data[field] != null);
+  }
+
   /**
    * Merges only the fields that changed into the stored `_doc`, so a concurrent write to another field survives. A key
-   * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by.
+   * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by,
+   * except those in `left`: the row goes on without a value there.
    * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
-  async #writeChanges(id: string, read: StoredRow, written: StoredRow, touch: boolean, expected?: ReadValues) {
+  async #writeChanges(
+    id: string,
+    read: StoredRow,
+    written: StoredRow,
+    left: ReadonlySet<string>,
+    touch: boolean,
+    expected?: ReadValues,
+  ) {
     const before = StoredRows.encodedFields(read);
     const after = StoredRows.encodedFields(written);
     //? Self-assigned untouched, so a write that landed after the read keeps the updatedAt it stamped.
@@ -279,7 +296,7 @@ export class DocumentWriter {
     const set: [string, string][] = [];
     const removed: string[] = [];
     for (const field of new Set([...before.keys(), ...after.keys()])) {
-      if (baseDocumentColumns.has(field) || before.get(field) === after.get(field)) continue;
+      if (baseDocumentColumns.has(field) || left.has(field) || before.get(field) === after.get(field)) continue;
       if (after.has(field)) set.push([field, JSON.stringify(payload[field])]);
       else removed.push(field);
     }

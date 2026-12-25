@@ -236,7 +236,7 @@ export declare class DocumentQueryEvaluator {
     static rowViewOf({ id, createdAt, updatedAt, removedAt, ...payload }: Record<string, unknown>): DocumentRowView;
     evaluate(query: DocumentQuery | undefined, row: DocumentRowView): boolean;
     equalityConjuncts(query: DocumentQuery | undefined): EqualityConjunct[];
-    static keyAt(path: string, row: DocumentRowView): null | string;
+    static keyAt(path: ModelPathRef, row: DocumentRowView): null | string;
 }
 
 export type DocumentQueryHelper = ReturnType<typeof createDocumentQueryHelper>;
@@ -961,6 +961,8 @@ type MergedFilterInstance<Full, LibFilters extends FilterCls[], Filter extends F
     query: FilterQuery<Full, LibFilters, Filter>;
     sort: FilterSort<LibFilters, Filter>;
 };
+
+type ModelPathRef = readonly (number | string)[] | string;
 
 type ModelTypeOf<ModelCls> = ModelCls extends {
     _ModelType: infer ModelType;

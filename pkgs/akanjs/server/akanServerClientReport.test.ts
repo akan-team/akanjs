@@ -7,6 +7,7 @@ import { ClientErrorSession } from "../client/clientErrorSession";
 import { BrowserError } from "../signal/browserError";
 import { type ErrorReportContext, ErrorReporting } from "../signal/errorReporting";
 import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 import { AkanServer } from "./akanServer";
@@ -49,16 +50,9 @@ afterEach(async () => {
   setEnv(saved);
 });
 
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response(null) });
-  const { port } = probe;
-  probe.stop(true);
-  return port;
-};
-
 const serve = async (option: AkanOption, extra: Record<string, string> = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "akan-client-report-"));
-  const port = freePort();
+  const port = TestPort.next();
   setEnv({ ...env, ...extra, AKAN_RUNTIME_DIR: join(dir, "runtime"), PORT: String(port) });
   const listeners = new Map(processEvents.map((event) => [event, [...process.listeners(event)]]));
   const lib = new AkanLib("clientReportTest", {
@@ -197,7 +191,10 @@ test("a web page served as CSR reports for as long as its tab is open, five erro
   const session = new ClientErrorSession(null, given);
   const failFor = async (hours: number) => {
     clock.mockReturnValue(openedAt + hours * 60 * 60_000);
+    const due = reported.length + ClientErrorReport.perPageView;
     for (let i = 0; i < 200; i += 1) session.send(new Error(`${hours} h: feed ${i}`), "error", "/:lang/board");
+    //? One that arrives after the clock has moved on is given another id.
+    while (reported.length < due) await Bun.sleep(5);
     await Bun.sleep(100);
     await ErrorReporting.flush();
   };

@@ -1,4 +1,4 @@
-import { RichEditor } from "@libs/shared/common";
+import { RichEditor, RichTrim } from "@libs/shared/common";
 import type { SerializedEditorState } from "lexical";
 
 /**
@@ -36,8 +36,8 @@ export const toSerializedEditorState = (value: unknown): SerializedEditorState |
   return text.trim() ? (RichEditor.contentFromText(text) as unknown as SerializedEditorState) : null;
 };
 
-/** Whether `value` has anything to render — `[]`, `null` and an empty document are all nothing. */
+/** Whether `value` has anything to render — `[]`, `null`, an empty document and blank blocks are all nothing. */
 export const hasEditorContent = (value: unknown) => {
-  const children = toSerializedEditorState(value)?.root.children;
-  return Array.isArray(children) && children.length > 0;
+  const state = toSerializedEditorState(value);
+  return !!state && !RichTrim.isBlank(state);
 };
