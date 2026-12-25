@@ -6,6 +6,13 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
 - A phone number is one number however it is typed. Storage, send limits and departure records use the `spellPhone`
   spelling (010-1234-5678, or +country for a foreign one), and a lookup also finds a row stored as typed before this rule
   (`phoneSpellingsOf`). A text nobody can dial is refused.
+- An address is one mailbox however its capitals were typed. A new accountId is stored trimmed and in lower case
+  (`spellAccountId`), the part before the `@` too: the mail standard lets a host tell capitals apart there, and none in wide
+  use does. Sign-in, reset, SSO, the lock after misses and the check that an id is free also find a row stored as typed before
+  this rule (`accountIdHolders`); the generated `byAccountId` finders compare exactly. A `+tag` or a dot stays a different id.
+- Two accounts made in two spellings before that both keep signing in, each by its own; any other spelling reaches the
+  lower-case one. Which of them stays is the app's decision, for which `mailboxReport` lists them. A reset is mailed to the
+  address as the account holds it, never as the caller typed it.
 - A prepare user's id alone allows nothing. Every sign-up step and the activation come with the signup token bound to that
   draft (`typ: "signup"`, 24 hours), and `generatePrepareUser` resumes only a live draft by its token. An administrator's
   activation (`activateUserByAdmin`) skips the sign-up policy and issues no session.

@@ -1,5 +1,6 @@
-import { isDialable, phoneSpellingsOf, spellPhone } from "@libs/shared/common";
+import { isDialable, phoneSpellingsOf, spellAccountId, spellPhone } from "@libs/shared/common";
 import {
+  AccountIdHolders,
   CacheLock,
   createRefreshSession,
   hashPassword,
@@ -116,6 +117,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     //? `createdAt` follows the field because the finders sort by it; without it SQLite walks every member instead.
     schema.index({ removedAt: 1, phone: 1, createdAt: 1 }, { name: "user_phone" });
     schema.index({ removedAt: 1, accountId: 1, createdAt: 1 }, { name: "user_accountId_createdAt" });
+    schema.index({ createdAt: 1 }, { name: "user_accountId_capitals", where: AccountIdHolders.capitalInside });
     schema.index({ removedAt: 1, nickname: 1, status: 1, createdAt: 1 }, { name: "user_nickname_createdAt" });
     schema.index({ removedAt: 1, status: 1, createdAt: 1 }, { name: "user_status_createdAt" });
     schema.index({ removedAt: 1, lastLoginAt: -1 }, { name: "user_lastLoginAt" });
@@ -173,6 +175,9 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     const liveNum = await this.User.count(ended);
     await this.User.purgeMany(ended);
     return liveNum;
+  }
+  get accountIdHolders() {
+    return new AccountIdHolders(this.User);
   }
   get signChallenge() {
     return new SignChallenge(this.userCache);
@@ -269,7 +274,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   /** Runs `activate` with the draft's id and number held, so of two drafts with one of them a single one activates. */
   async holdSignKeysOf<T>(userId: string, activate: () => Promise<T>) {
     const { accountId, phone } = await this.signKeysOf(userId);
-    return await this.holdSignKeys([accountId, phone && spellPhone(phone)], activate);
+    return await this.holdSignKeys([accountId && spellAccountId(accountId), phone && spellPhone(phone)], activate);
   }
   private async signKeysOf(userId: string) {
     return (await this.User.pickById(userId, { accountId: true, phone: true })) as {
@@ -279,14 +284,14 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   }
   async assertSignKeysFree(userId: string) {
     const { accountId, phone } = await this.signKeysOf(userId);
-    if (accountId && (await this.existsByAccountId(accountId, ["active", "dormant", "restricted"])))
+    if (accountId && (await this.accountIdHolders.exists(accountId)))
       throw new Err("user.error.accountIdAlreadyExists");
     if (phone && (await this.existsByPhone(phone, ["active", "dormant", "restricted"])))
       throw new Err("user.error.phoneAlreadyExists");
   }
-  async setAccountIdInPrepareUser(userId: string, accountId: string, resignupDays = 0) {
-    const userExists = await this.existsByAccountId(accountId, ["active", "dormant", "restricted"]);
-    if (userExists) throw new Err("user.error.accountIdAlreadyExists");
+  async setAccountIdInPrepareUser(userId: string, typedId: string, resignupDays = 0) {
+    const accountId = spellAccountId(typedId);
+    if (await this.accountIdHolders.exists(accountId)) throw new Err("user.error.accountIdAlreadyExists");
     await this.signChallenge.assertResignable(accountId, resignupDays);
     return await this.claimAccountId(userId, accountId, await this.verifiesKeptOnAccountId(userId, accountId));
   }
@@ -299,12 +304,12 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     return user.verifies.filter((verify) => verify === "phone" || verify === "wallet");
   }
   // An email proof vouches for the address it was earned under, so the new address starts without one.
-  async setAccountIdInActiveUser(userId: string, accountId: string) {
+  async setAccountIdInActiveUser(userId: string, typedId: string) {
+    const accountId = spellAccountId(typedId);
     return await this.holdSignKeys([accountId], async () => await this.moveAccountId(userId, accountId));
   }
   private async moveAccountId(userId: string, accountId: string) {
-    const userExists = await this.existsByAccountId(accountId, ["active", "dormant", "restricted"]);
-    if (userExists) throw new Err("user.error.accountIdAlreadyExists");
+    if (await this.accountIdHolders.isTakenFor(userId, accountId)) throw new Err("user.error.accountIdAlreadyExists");
     const { verifies } = (await this.User.pickById(userId, { verifies: true })) as Pick<User, "verifies">;
     return await this.claimAccountId(
       userId,
@@ -332,7 +337,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     SignChallenge.assertPassword(password);
     const { accountId: existingAccountId } = await this.User.pickById(userId, { accountId: true });
     if (!existingAccountId) throw new Err("user.error.noAccountIdInUser");
-    if (existingAccountId !== accountId) throw new Err("user.error.invalidAccountId");
+    if (spellAccountId(existingAccountId) !== spellAccountId(accountId)) throw new Err("user.error.invalidAccountId");
     return await this.setPasswordInActiveUser(userId, password);
   }
   async setPasswordInActiveUser(userId: string, password: string) {
@@ -416,9 +421,9 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     return !!modifiedCount;
   }
 
-  async setSsoInPrepareUser(userId: string, accountId: string, ssoType: cnst.SsoType["value"], resignupDays = 0) {
-    const userExists = await this.existsByAccountId(accountId, ["active", "dormant", "restricted"]);
-    if (userExists) throw new Err("user.error.accountIdAlreadyExists");
+  async setSsoInPrepareUser(userId: string, givenId: string, ssoType: cnst.SsoType["value"], resignupDays = 0) {
+    const accountId = spellAccountId(givenId);
+    if (await this.accountIdHolders.exists(accountId)) throw new Err("user.error.accountIdAlreadyExists");
     await this.signChallenge.assertResignable(accountId, resignupDays);
     const verifies = await this.verifiesKeptOnAccountId(userId, accountId);
     //? Whoever opened the draft may have typed its password; the provider vouches for the person signing in, not for that.
