@@ -394,8 +394,8 @@ export default page()
         key: "attachLimits",
         type: "{ perFileBytes?, perMessageBytes?, perMessageCount? }",
         desc: l.trans({
-          en: "Size and count caps. Defaults: 4 MB per file, 8 MB and five files per message.",
-          ko: "크기와 개수 한도입니다. 기본값은 파일당 4MB, 메시지당 8MB와 5개입니다.",
+          en: "Size and count caps: 4 MB a file once a photo is shrunk, 8 MB and five files a message.",
+          ko: "크기와 개수 한도입니다. 사진은 줄인 뒤에 재고, 파일당 4MB, 메시지당 8MB와 5개입니다.",
         }),
       },
       {

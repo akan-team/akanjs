@@ -146,7 +146,7 @@ Composer Input
 
 - attach (AttachReader): Turns a file into an attachment; `null` falls back to the built-in reader for images and text.
 
-- attachLimits ({ perFileBytes?, perMessageBytes?, perMessageCount? }): Size and count caps. Defaults: 4 MB per file, 8 MB and five files per message.
+- attachLimits ({ perFileBytes?, perMessageBytes?, perMessageCount? }): Size and count caps: 4 MB a file once a photo is shrunk, 8 MB and five files a message.
 
 - reference / mentions (ReferenceSource[] / boolean): `@` menu sources, each with a `search`. `mentions` draws pointers as names, on when sources exist.
 

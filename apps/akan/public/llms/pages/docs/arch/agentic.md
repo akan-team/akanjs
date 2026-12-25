@@ -120,7 +120,7 @@ Attachments
 
 **Nothing is stored.** The bytes ride one turn's request; after a reload the transcript keeps only the file name.
 
-**Limits are per message:** 4 MB per file, 8 MB and five files per message, and the same file twice is refused by name. A provider refuses the sum, and a request that cannot be sent leaves the user emptying the composer.
+**Limits are per message:** 4 MB per file, 8 MB and five files per message, and the same file twice is refused by name. A photo over 1 MB is first redrawn to the 2,576 pixels a model reads. A provider refuses the sum, and a request that cannot be sent leaves the user emptying the composer.
 
 **Limits count what attach produced,** so a url costs nothing. `attachLimits` raises them for a provider that carries more.
 
