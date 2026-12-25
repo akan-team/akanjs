@@ -14,4 +14,8 @@ export const dictionary = scalarDictionary(["en", "ko"])
     sessionId: t(["Session Id", "세션 Id"]).desc(["Session that asked for the key", "키를 요청한 세션"]),
     partSize: t(["Part Size", "조각 크기"]).desc(["Bytes of a part", "조각의 바이트 수"]),
     path: t(["Path", "경로"]).desc(["Where the file goes in storage", "스토리지에서 파일이 놓일 곳"]),
+    tries: t(["Tries", "시도 횟수"]).desc([
+      "How often the server began to put the parts together",
+      "서버가 조각을 합치기 시작한 횟수",
+    ]),
   }));

@@ -18,7 +18,7 @@ import {
   withoutPhotoPlace,
 } from "@libs/util/srvkit";
 import { type Dayjs, dayjs, getApiPrefix } from "akanjs/base";
-import { StoredFileUrl } from "akanjs/common";
+import { KeyedQueue, StoredFileUrl } from "akanjs/common";
 import { createDocumentId } from "akanjs/document";
 import type { Account } from "akanjs/fetch";
 import type { LocalFile } from "akanjs/server";
@@ -44,7 +44,13 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   private static readonly partSize = 8 * 1024 * 1024;
   //? A phone's `transfers` plugin sends no more parts of one file.
   private static readonly maxParts = 1000;
-  private static readonly stalePerRun = 100;
+  //? More than one account may open in the five minutes between two runs (`startFileUpload`), so none outruns the cleaning.
+  private static readonly stalePerRun = 500;
+  private static readonly joinTries = 5;
+  //? A picture is cleaned whole in memory, so a process joins one after another; films only pass through, three at a time.
+  private static readonly joins = new KeyedQueue();
+  private static readonly joining = new Set<string>();
+  private static readonly filmJoins = 3;
   private static readonly progressIntervalMs = 1000;
   private static readonly servedTypePattern = /^(?:(?:image|video|audio)\/[a-z0-9][a-z0-9.+-]*|application\/pdf)$/;
   static readonly maxUploadBytes = 100 * 1024 * 1024;
@@ -57,13 +63,11 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     return file;
   }
   async failStaleUploads() {
-    for (const file of await this.fileModel.listDroppedJoins(dayjs(), FileService.stalePerRun)) {
-      if (file.partsUntil?.add(1, "day").isBefore(dayjs())) await this._giveUpParts(file);
-      else await this._join(file);
-    }
+    const failed = await this.fileModel.failStaleUploads(dayjs().subtract(15, "minute"));
+    for (const file of await this.fileModel.listDroppedJoins(dayjs(), FileService.stalePerRun)) this._join(file);
     for (const file of await this.fileModel.listLapsedParts(dayjs(), FileService.stalePerRun))
       await this._giveUpParts(file);
-    return await this.fileModel.failStaleUploads(dayjs().subtract(15, "minute"));
+    return failed;
   }
   //? A part that arrives while its file is removed, or one storage would not delete, belongs to no row any more.
   async sweepFileParts() {
@@ -185,7 +189,13 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
         keyHash: hashToken(key),
         sessionId: account?.selfSid ?? account?.meSid ?? account?.sid,
         partSize,
-        path: FileService.pathOf({ id, filename: upload.filename, mimetype }, purpose, group),
+        //? A disk refuses a folder name past 255 bytes, which would show only once the whole file is here.
+        path: FileService.pathOf(
+          { id, filename: upload.filename, mimetype },
+          purpose.slice(0, 100),
+          group.slice(0, 100),
+        ),
+        tries: 0,
       },
     });
     return new cnst.FileUploadKey().set({ fileId: id, key, partSize, expiresAt });
@@ -195,8 +205,10 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     const { parts, partsUntil } = file ?? {};
     if (!file || !parts || parts.keyHash !== hashToken(key) || !partsUntil?.isAfter(dayjs()))
       throw new Err("file.error.invalidUploadKey", undefined, { statusCode: 401 });
+    //? A sender deletes its copy after an answer that all went well, so a file given up here must not get one.
+    if (file.status === "failed") throw new Err("file.error.invalidUploadKey", undefined, { statusCode: 401 });
     //? A part whose answer was lost comes again, also the last one.
-    if (file.status !== "uploading" || file.joiningUntil?.isAfter(dayjs())) return file;
+    if (file.status === "active" || file.joiningUntil) return file;
     if (await RevokedSessions.has(parts.sessionId)) {
       await this._giveUpParts(file);
       throw new Err("file.error.invalidUploadKey", undefined, { statusCode: 401 });
@@ -211,7 +223,7 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     const stored = await this.storageApi.listObjects(FileService.partsPrefixOf(file));
     const loaded = stored.reduce((sum, { size }) => sum + size, 0);
     if (loaded < file.size) await this.fileModel.progressUpload(file.id, loaded, file.size);
-    else await this._join(file);
+    else if (await this.fileModel.readyToJoin(file.id)) this._join(file);
     return file;
   }
   async isUploadedBy(fileIds: string[], uploader: string) {
@@ -299,12 +311,30 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   }
 
   // The parts of one file become the file in the background: the sender need not wait, nor be there at all.
-  private async _join(file: db.File) {
-    if (!(await this.fileModel.holdJoin(file.id, FileService.joinHold()))) return;
-    //? A join that fails keeps its parts, and `failStaleUploads` tries it again once the hold has run out.
-    void this._joinHeld(file).catch((error) => {
-      this.logger.error(`Joining the parts of file ${file.id} failed: ${String(error)}`);
-    });
+  private _join({ id, mimetype }: db.File) {
+    if (FileService.joining.has(id)) return;
+    FileService.joining.add(id);
+    const line = mimetype.startsWith("image/") ? "picture" : `film ${Bun.hash.crc32(id) % FileService.filmJoins}`;
+    void FileService.joins
+      .run(line, async () => await this._takeJoin(id))
+      .catch((error) => this.logger.error(`Taking the parts of file ${id} failed: ${String(error)}`))
+      .finally(() => FileService.joining.delete(id));
+  }
+  // Its turn has come, maybe hours after the last part: another instance may have it by now, or it was removed.
+  private async _takeJoin(id: string) {
+    const file = await this.fileModel.loadFile(id);
+    if (!file?.parts) return;
+    const tries = file.parts.tries + 1;
+    if (!(await this.fileModel.holdJoin(id, { ...file.parts, tries }, FileService.joinHold()))) return;
+    const isJoined =
+      tries <= FileService.joinTries &&
+      (await this._joinHeld(file).catch((error) => {
+        this.logger.error(`Joining the parts of file ${id} failed: ${String(error)}`);
+        return false;
+      }));
+    if (isJoined) return;
+    if (tries >= FileService.joinTries) await this._giveUpParts(file);
+    else await this.fileModel.keepJoin(id, dayjs().add(10 * 2 ** tries, "minute"));
   }
   private async _joinHeld(file: db.File) {
     const prefix = FileService.partsPrefixOf(file);
@@ -318,6 +348,7 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
       : null;
     const cleaned = image && !this.uploadPolicy.keepPhotoPlace ? await withoutPhotoPlace(image) : image;
     let heldAt = Date.now();
+    let isJoined = false;
     await this.storageApi.uploadDataFromStream({
       path: file.parts?.path ?? "",
       body: cleaned?.stream() ?? body,
@@ -332,9 +363,11 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
       uploadSuccess: async (url) => {
         const abstract = cleaned ? await getImageAbstract(Buffer.from(await cleaned.arrayBuffer())) : {};
         if (!(await this.fileModel.finishUpload(file.id, url, abstract))) await this.storageApi.deleteData(url);
+        isJoined = true;
         await this._deleteParts(file);
       },
     });
+    return isJoined;
   }
   private async _giveUpParts(file: db.File) {
     await this.fileModel.failUpload(file.id);
