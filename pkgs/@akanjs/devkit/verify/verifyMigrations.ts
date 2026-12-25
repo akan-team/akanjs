@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { capitalize } from "akanjs/common/capitalize";
-import { moduleRoleOf } from "akanjs/common/moduleConvention";
+import { capitalize } from "akanjs/common";
+import { moduleRoleOf } from "akanjs/common/moduleConvention.ts";
 import { GitRevision } from "../workspace/gitRevision";
 import { type StoredFieldChange, StoredFields } from "./storedFields";
 import type { VerifyDiagnostic } from "./verifyDiagnostics";
