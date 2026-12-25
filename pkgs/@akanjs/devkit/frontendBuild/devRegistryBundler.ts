@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { CSR_DEV_MANIFEST_FILE, type CsrDevManifest } from "akanjs/server/hmr/csrDevManifest";
 import { isAkanRuntimeMetadataFile } from "akanjs/server/hmr/runtimeMetadataFile";
@@ -127,15 +126,8 @@ export abstract class DevRegistryBundler {
   }
 
   async metadataFingerprint(): Promise<string> {
-    const libsContainer = path.resolve(this.app.workspace.workspaceRoot, "libs");
-    const roots = await new WatchRootResolver(this.app).resolve();
-    // The whole container comes back when the lib dependencies are unknown (before the first sync).
-    const libRoots = roots.includes(libsContainer)
-      ? fs.readdirSync(libsContainer).map((name) => path.join(libsContainer, name))
-      : roots.filter((root) => path.dirname(root) === libsContainer);
-    return await RegistryMetadataFingerprint.of([path.resolve(this.app.cwdPath), ...libRoots], (file) =>
-      this.isMetadataFile(file),
-    );
+    const scopes = await new WatchRootResolver(this.app).resolveScopes();
+    return await RegistryMetadataFingerprint.of(scopes, (file) => this.isMetadataFile(file));
   }
 
   //? Compiled before anything is written: a build that fails (a module the user broke) leaves the registry the tabs
