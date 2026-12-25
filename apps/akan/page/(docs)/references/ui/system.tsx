@@ -416,16 +416,18 @@ export default page()
               <span>
                 <strong>Three toasts are the framework's own.</strong> <code>base.newVersion</code> and{" "}
                 <code>base.pageLoadFailed</code> ask before a reload would clear what was typed, and{" "}
-                <code>base.lineLost</code> tells of a lost line. A <code>ToastItem</code> slot knows them by{" "}
-                <code>message.key</code>; <code>.notices()</code> on the root layout sets when they appear.
+                <code>base.lineLost</code> tells of a part that waits over 5 seconds. A <code>ToastItem</code> slot
+                knows them by <code>message.key</code>; <code>.notices()</code> on the root layout sets when they
+                appear.
               </span>
             ),
             ko: (
               <span>
                 <strong>토스트 세 개는 프레임워크가 직접 띄웁니다.</strong> <code>base.newVersion</code>과{" "}
                 <code>base.pageLoadFailed</code>는 새로고침으로 입력한 내용이 사라지기 전에 묻고,{" "}
-                <code>base.lineLost</code>는 연결이 끊겼다고 알립니다. <code>ToastItem</code> 슬롯에서는{" "}
-                <code>message.key</code>로 구분하고, 언제 뜰지는 root layout의 <code>.notices()</code>로 정합니다.
+                <code>base.lineLost</code>는 5초 넘게 기다리는 부분이 있을 때 알립니다. <code>ToastItem</code>{" "}
+                슬롯에서는 <code>message.key</code>로 구분하고, 언제 뜰지는 root layout의 <code>.notices()</code>로
+                정합니다.
               </span>
             ),
           }),

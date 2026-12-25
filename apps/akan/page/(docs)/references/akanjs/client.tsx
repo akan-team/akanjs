@@ -650,8 +650,8 @@ export default page()
         type: '{ newVersion?: "whenTyped" | "always" | "never"; lineLost?: boolean }',
         default: '{ newVersion: "whenTyped", lineLost: true }',
         desc: l.trans({
-          en: "A page whose files a deploy replaced, or whose link leads to a page that fails, loads anew by itself. `whenTyped` asks first where a filled-in field or a changed form would be lost; `never` shows no toast, and the part that is gone offers the refresh in its place. `lineLost` says so once a part of the page has waited 5 seconds.",
-          ko: "배포로 파일이 바뀌었거나 링크한 페이지가 실패하면 페이지를 새로 불러옵니다. `whenTyped`는 입력한 필드나 고친 폼이 사라질 때만 먼저 묻고, `never`는 토스트 없이 불러오지 못한 자리에만 새로고침 버튼을 둡니다. `lineLost`는 페이지의 일부를 5초 넘게 기다릴 때 알려 줍니다.",
+          en: "Says when a deploy or a failed page needs a reload: `whenTyped` asks before losing typed text, `never` shows no toast.",
+          ko: "배포나 페이지 실패로 새로고침이 필요할 때의 알림입니다. `whenTyped`는 입력한 내용이 사라질 때만 묻고, `never`는 토스트를 띄우지 않습니다.",
         }),
       },
     ];
