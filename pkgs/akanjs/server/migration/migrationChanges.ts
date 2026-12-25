@@ -25,7 +25,7 @@ export class MigrationChanges implements AsyncIterable<MigrationChange> {
   readonly #undo: MigrationPageUndo | null;
   #reached: number | null;
 
-  /** `from`: a seq a rollback cut short got down to, so walking resumes under it. `undo`: what `revertAll` tries first. */
+  /** `from`: a seq a rollback cut short got down to, so walking resumes under it. `undo`: tried before `table`. */
   constructor(
     page: (below: number | null, limit: number) => Promise<MigrationChange[]>,
     table: (name: string) => MigrationTable,
@@ -61,7 +61,8 @@ export class MigrationChanges implements AsyncIterable<MigrationChange> {
 
   /** Undone only if the row still holds what the change wrote; a row edited since is skipped and reported. */
   async revert(change: MigrationChange): Promise<MigrationRevertOutcome> {
-    return this.#count(change, await this.#table(change.table).revert(change));
+    const outcomes = await this.#undo?.([change]);
+    return this.#count(change, outcomes?.get(change.seq) ?? (await this.#table(change.table).revert(change)));
   }
 
   #count(change: MigrationChange, outcome: MigrationRevertOutcome) {

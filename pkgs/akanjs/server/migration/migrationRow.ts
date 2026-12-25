@@ -11,6 +11,8 @@ export interface MigrationEdit {
   write: { id: string; _doc: Record<string, unknown> | null; removedAt: number | null };
   before: Record<string, DocSlot>;
   after: Record<string, DocSlot>;
+  /** The seq of the change it undoes. */
+  undoes?: number;
 }
 
 /** What a write or its undoing makes of a row, worked out without the database. */
@@ -43,11 +45,12 @@ export class MigrationRow {
 
   /**
    * The edit that undoes a logged change, if the row still holds what the change wrote. A row already back where the
-   * change found it counts as undone, so a rollback cut short can run again.
+   * change found it counts as undone, unless `isNamed` says that no rollback put it there.
    */
   static undo(
     row: TransferRow | null,
     change: MigrationChange,
+    isNamed: boolean,
   ): { outcome: MigrationRevertOutcome; edit?: MigrationEdit | null } {
     if (change.op === "delete")
       throw new MigrationScriptError(
@@ -64,7 +67,7 @@ export class MigrationRow {
       };
     }
     if (!row) return { outcome: "missing" };
-    if (MigrationRow.#holds(row, change.before)) return { outcome: "reverted" };
+    if (!isNamed && MigrationRow.#holds(row, change.before)) return { outcome: "reverted" };
     if (!MigrationRow.#holds(row, change.after)) return { outcome: "changed" };
     const { $removedAt, ...docSlots } = change.before;
     const removedSlot: DocSlot | undefined = $removedAt;

@@ -32,7 +32,10 @@ export class MigrationEdits {
   }
 
   /** Undoes `changes`, given newest first, and answers for each by its seq: a row edited since is left by itself. */
-  async undo(changes: MigrationChange[]): Promise<Map<number, MigrationRevertOutcome>> {
+  async undo(
+    changes: MigrationChange[],
+    { isNamed = false, reached = null }: { isNamed?: boolean; reached?: number | null } = {},
+  ): Promise<Map<number, MigrationRevertOutcome>> {
     const outcomes = new Map<number, MigrationRevertOutcome>();
     const batch = this.batch();
     for (const part of await this.#parts(changes)) {
@@ -40,10 +43,12 @@ export class MigrationEdits {
       const rows = new Map(found.map((row) => [row.id, row]));
       for (const change of part) {
         const row = rows.get(change.id) ?? null;
-        const { outcome, edit } = MigrationRow.undo(row, change);
-        outcomes.set(change.seq, outcome);
-        if (!edit || !row) continue;
-        await batch.add(edit);
+        const { outcome, edit } = MigrationRow.undo(row, change, isNamed);
+        //? A run before left it, and may have undone an older change of the row by now: this one would come too late.
+        const isLate = !!edit && reached !== null && change.seq >= reached;
+        outcomes.set(change.seq, isLate ? "changed" : outcome);
+        if (!edit || !row || isLate) continue;
+        await batch.add({ ...edit, undoes: change.seq });
         const { _doc, removedAt } = edit.write;
         if (_doc) rows.set(row.id, { ...row, _doc, removedAt });
         else rows.delete(row.id);
@@ -74,7 +79,7 @@ export class MigrationEdits {
     return parts;
   }
 
-  async log({ op, write, before, after }: MigrationEdit) {
-    await this.#scope.log?.append({ table: this.raw.name, id: write.id, op, before, after });
+  async log({ op, write, before, after, undoes }: MigrationEdit) {
+    await this.#scope.log?.append({ table: this.raw.name, id: write.id, op, before, after }, undoes);
   }
 }

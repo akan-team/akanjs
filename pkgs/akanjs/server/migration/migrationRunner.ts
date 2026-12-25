@@ -12,7 +12,8 @@ import {
   type UndeclaredIndex,
 } from "akanjs/service";
 import { requiredFieldsOf } from "../../constant/getDefault";
-import { MigrationChangeLog } from "./migrationChangeLog";
+import { CutRollbacks } from "./cutRollbacks";
+import { MigrationChangeLog, type MigrationChangeLogOption } from "./migrationChangeLog";
 import { MigrationChanges, type MigrationSkip } from "./migrationChanges";
 import { MigrationContext, type MigrationGet } from "./migrationContext";
 import { MigrationDefinition, type MigrationPlan, type MigrationSettings } from "./migrationDefinition";
@@ -477,29 +478,32 @@ export class MigrationRunner {
       );
     const settings = definition?.settings ?? MigrationRunner.#settingsOf(apply);
     const rollbackStage = definition?.rollbackStage ?? null;
-    //? Only the default walk resumes: a custom rollback may visit the changes in any order.
-    const from = rollbackStage || settings.transaction ? null : await this.#reachedBefore(apply);
+    const cut = new CutRollbacks(await this.#ledger.runsOf(apply.migrationId), apply, { isDefault: !rollbackStage });
+    const checkpoint = rollbackStage ? null : CutRollbacks.marker;
     const run = await this.#begin("rollback", entry ?? { id: apply.migrationId, checksum: apply.checksum }, {
       params: apply.params ?? {},
       actor,
       target: apply.id,
+      checkpoint,
     });
     const pulse = new MigrationPulse(lock, this.#holdWarning(apply.migrationId, settings.transaction));
-    const log = this.#changeLog(run.id);
+    const log = this.#changeLog(run.id, { namesUndone: true });
     const scope = new MigrationScope({
       database: this.#database,
       readOnly: false,
       batchSize: settings.batchSize,
       log,
+      checkpoints:
+        checkpoint && !settings.transaction ? { runId: run.id, ledger: this.#ledger, resumed: checkpoint } : null,
       beat: async () => await pulse.beat({ strict: true }),
     });
     const params = definition ? definition.params.revive(apply.params ?? {}) : (apply.params ?? {});
     const ctx = this.#context(apply.migrationId, params, scope);
-    const undo = new MigrationUndo(scope, { ownsTransaction: !settings.transaction });
+    const undo = new MigrationUndo(scope, cut, { ownsTransaction: !settings.transaction });
     const changes = new MigrationChanges(
       async (below, limit) => await MigrationChangeLog.page(this.#database.getConnection(), apply.id, below, limit),
       (name) => ctx.table(name),
-      from,
+      cut.from,
       async (page) => await undo.page(page),
     );
     const summary = () => ({ reverted: changes.reverted, skipped: changes.skipped });
@@ -513,23 +517,11 @@ export class MigrationRunner {
         await this.#ledger.complete(run.id, { summary: summary() });
       });
     } catch (error) {
-      if ((await this.#ledger.get(run.id))?.status !== "done") {
-        if (!rollbackStage && !settings.transaction && changes.reached !== null)
-          await this.#ledger.saveCheckpoint(run.id, { seq: String(changes.reached) });
+      if ((await this.#ledger.get(run.id))?.status !== "done")
         throw await this.#failed(run.id, error, { summary: summary() });
-      }
       this.#committedThenFailed(apply.migrationId, error);
     }
     return { runId: run.id, target: apply.id, ...summary() };
-  }
-
-  /** Where the newest default rollback of `apply` that was cut short got down to: every newer change is handled. */
-  async #reachedBefore(apply: MigrationRun) {
-    const cut = (await this.#ledger.runsOf(apply.migrationId))
-      .filter((run) => run.kind === "rollback" && run.target === apply.id && run.status === "failed")
-      .map((run) => Number(run.checkpoint?.seq))
-      .filter((seq) => Number.isInteger(seq));
-    return cut.at(-1) ?? null;
   }
 
   async #plan(
@@ -598,10 +590,10 @@ export class MigrationRunner {
     this.#logger.warn(`${id} committed, but what ran after the commit failed: ${MigrationError.messageOf(error)}`);
   }
 
-  #changeLog(runId: string, { keepBefore }: { keepBefore?: boolean } = {}) {
+  #changeLog(runId: string, option: Pick<MigrationChangeLogOption, "keepBefore" | "namesUndone">) {
     const isPostgres = this.#database.dialect?.name === "postgres";
     return new MigrationChangeLog(runId, () => this.#database.getConnection(), {
-      keepBefore,
+      ...option,
       transactionKey: isPostgres ? () => this.#database.transactionKey?.() : undefined,
     });
   }

@@ -979,7 +979,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await table.get("a1")).toMatchObject({ _doc: { name: "Kenny" } });
       await markA3("update");
       const [resumed] = (await runner.rollback("m1")).runs;
-      expect(resumed).toMatchObject({ reverted: 1, skipped: [] });
+      expect(resumed).toMatchObject({ reverted: 3, skipped: [] });
       expect(await docsOf(table)).toEqual({ a1: { name: "Kenny" }, a3: { name: "Eve" } });
       expect((await runner.list())[0]?.status).toBe("pending");
     });

@@ -821,8 +821,8 @@ export interface MigrationChange {
 
 export declare class MigrationChangeLog {
     readonly runId: string;
-    constructor(runId: string, connection: () => AkanSqlClient, { keepBefore, transactionKey }?: MigrationChangeLogOption);
-    append(change: Omit<MigrationChange, "runId" | "seq">): Promise<void>;
+    constructor(runId: string, connection: () => AkanSqlClient, { keepBefore, namesUndone, transactionKey }?: MigrationChangeLogOption);
+    append(change: Omit<MigrationChange, "runId" | "seq">, undoes?: number): Promise<void>;
     together<T>(fn: () => Promise<T>): Promise<T>;
     static count(connection: AkanSqlClient, runId: string): Promise<number>;
     static page(connection: AkanSqlClient, runId: string, below: null | number, limit: number): Promise<MigrationChange[]>;
@@ -2138,6 +2138,7 @@ type McpStructuredContentMode = "always" | "declared";
 
 interface MigrationChangeLogOption {
     keepBefore?: boolean;
+    namesUndone?: boolean;
     transactionKey?: () => object | undefined;
 }
 
