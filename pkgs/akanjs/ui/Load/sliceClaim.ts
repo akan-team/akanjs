@@ -23,10 +23,19 @@ interface SliceHolder {
   restoring: string | null;
 }
 
+//? Closures, as a page drawn by the next release brings a second copy of this module, and no copy can read the
+//? `#private` fields of another's instance.
+interface ShownList {
+  holds: (epoch: number) => boolean;
+  reclaim: () => void;
+}
+
 interface ClaimRegistry {
   epoch: number;
   holders: Map<string, SliceHolder>;
-  shown: Map<string, Set<SliceClaim>>;
+  lists?: Map<string, Set<ShownList>>;
+  /** Where the copies of an older release keep their instances, which only they can read. */
+  shown: Map<string, Set<object>>;
 }
 
 declare global {
@@ -66,13 +75,18 @@ export class SliceClaim {
   }
 
   show() {
-    const shown = SliceClaim.#registry.shown.get(this.sliceName) ?? new Set<SliceClaim>();
-    SliceClaim.#registry.shown.set(this.sliceName, shown);
-    shown.add(this);
+    const lists = SliceClaim.#listsOf(this.sliceName);
+    const list: ShownList = {
+      holds: (epoch) => this.#epoch === epoch,
+      reclaim: () => {
+        if (this.#activity === "current") this.#takeBack(true);
+      },
+    };
+    lists.add(list);
     return () => {
       this.#hidden = true;
       this.#owed?.stop();
-      shown.delete(this);
+      lists.delete(list);
       //? A tick later, as StrictMode or a remount lets go and shows again within one commit.
       queueMicrotask(() => SliceClaim.#settle(this.sliceName));
     };
@@ -103,9 +117,17 @@ export class SliceClaim {
 
   static #settle(sliceName: string) {
     const holder = SliceClaim.#registry.holders.get(sliceName);
-    const shown = [...(SliceClaim.#registry.shown.get(sliceName) ?? [])];
-    if (!holder || shown.some((claim) => claim.#epoch === holder.epoch)) return;
-    for (const claim of shown) if (claim.#activity === "current") claim.#takeBack(true);
+    const lists = [...SliceClaim.#listsOf(sliceName)];
+    if (!holder || lists.some((list) => list.holds(holder.epoch))) return;
+    for (const list of lists) list.reclaim();
+  }
+
+  static #listsOf(sliceName: string) {
+    const registry = SliceClaim.#registry;
+    registry.lists ??= new Map();
+    const lists = registry.lists.get(sliceName) ?? new Set<ShownList>();
+    registry.lists.set(sliceName, lists);
+    return lists;
   }
 
   #takeBack(orphaned: boolean) {
