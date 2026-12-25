@@ -46,6 +46,8 @@ describe("RscRenderFallbacks.answerThrown", () => {
       "render[r1] failed url=http://localhost/broken: Error: GET api.example.com answered 404",
     );
     expect(errors[0]).not.toContain("/plans/7");
-    expect(sent).toEqual([{ type: "error", requestId: "r1", message: "GET api.example.com answered 404", unready: null }]);
+    expect(sent).toEqual([
+      { type: "error", requestId: "r1", message: "GET api.example.com answered 404", unready: null },
+    ]);
   });
 });
