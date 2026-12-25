@@ -1,6 +1,7 @@
 import "../../test/registerDom";
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
-import { act, type ReactNode } from "react";
+import { act, createElement, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { mount, setTestEnv } from "../testHelpers.fixture";
 
@@ -301,53 +302,6 @@ describe("CsrLink", () => {
     unmount();
   });
 
-  describe("with a control inside", () => {
-    const take = (event: { stopPropagation: () => void }) => event.stopPropagation();
-    const pressIn = (inner: ReactNode, init: MouseEventInit = {}) => {
-      pushes.length = 0;
-      const { container, unmount } = mount(<CsrLink href="/faq">{inner}</CsrLink>);
-      const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
-      container.querySelector("[data-press]")?.dispatchEvent(event);
-      unmount();
-      return { isKept: event.defaultPrevented, pushes: [...pushes] };
-    };
-
-    test("opens nothing for a click the control stops, with a modifier either", () => {
-      const button = (
-        <button type="button" data-press="" onClick={take}>
-          pin
-        </button>
-      );
-      const wrapper = (
-        <div onClick={take}>
-          <span data-press="">edit</span>
-        </div>
-      );
-      for (const inner of [button, wrapper])
-        for (const init of [{}, { metaKey: true }]) expect(pressIn(inner, init)).toEqual({ isKept: true, pushes: [] });
-    });
-
-    test("opens its page for a click nobody stops, and leaves a modified one to the browser", () => {
-      const quiet = (
-        <button type="button" data-press="" onClick={() => undefined}>
-          pin
-        </button>
-      );
-      expect(pressIn(quiet)).toEqual({ isKept: true, pushes: ["/en/faq"] });
-      expect(pressIn(quiet, { metaKey: true })).toEqual({ isKept: false, pushes: [] });
-    });
-
-    test("leaves a stopped click to a control the browser acts for", () => {
-      const acting = [
-        <input key="tick" type="checkbox" data-press="" onClick={take} />,
-        <label key="label" data-press="" onClick={take}>
-          label
-        </label>,
-      ];
-      for (const inner of acting) expect(pressIn(inner)).toEqual({ isKept: false, pushes: [] });
-    });
-  });
-
   const shells = { "a phone shell": { __AKAN_NATIVE__: { platform: "ios" } }, "an MCP view": { __AKAN_EMBED__: {} } };
   for (const [name, mark] of Object.entries(shells)) {
     test(`has no address in ${name}, where Tab, Enter and every click take it`, () => {
@@ -449,6 +403,62 @@ describe("CsrLink", () => {
     expect(opens).toEqual([]);
     unmount();
   });
+});
+
+describe("a press inside a link that is not the link's", () => {
+  const take = (event: { stopPropagation: () => void }) => event.stopPropagation();
+  const links = { CsrLink: () => CsrLink, SsrLink: () => SsrLink };
+  for (const [name, linkOf] of Object.entries(links)) {
+    const pressIn = (inner: ReactNode, init: MouseEventInit = {}, href = "/faq") => {
+      pushes.length = 0;
+      const { unmount } = mount(createElement(linkOf(), { href }, inner));
+      const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+      document.querySelector("[data-press]")?.dispatchEvent(event);
+      unmount();
+      return { isKept: event.defaultPrevented, pushes: [...pushes] };
+    };
+    const quiet = (
+      <button type="button" data-press="" onClick={() => undefined}>
+        pin
+      </button>
+    );
+
+    test(`${name} opens nothing for a click a control stops, with a modifier either`, () => {
+      const button = (
+        <button type="button" data-press="" onClick={take}>
+          pin
+        </button>
+      );
+      const wrapper = (
+        <div onClick={take}>
+          <span data-press="">edit</span>
+        </div>
+      );
+      for (const inner of [button, wrapper])
+        for (const href of ["/faq", "#usage", "https://example.com/x"])
+          for (const init of [{}, { metaKey: true }])
+            expect(pressIn(inner, init, href)).toEqual({ isKept: true, pushes: [] });
+    });
+
+    test(`${name} takes a click nobody stops, and leaves a modified one to the browser`, () => {
+      expect(pressIn(quiet)).toEqual({ isKept: true, pushes: ["/en/faq"] });
+      expect(pressIn(quiet, { metaKey: true })).toEqual({ isKept: false, pushes: [] });
+    });
+
+    test(`${name} leaves a stopped click to a control the browser acts for`, () => {
+      const acting = [
+        <input key="tick" type="checkbox" data-press="" onClick={take} />,
+        <label key="label" data-press="" onClick={take}>
+          label
+        </label>,
+      ];
+      for (const inner of acting) expect(pressIn(inner)).toEqual({ isKept: false, pushes: [] });
+    });
+
+    test(`${name} takes no click in a dialog that was opened from it`, () => {
+      expect(pressIn(createPortal(quiet, document.body))).toEqual({ isKept: false, pushes: [] });
+    });
+  }
 });
 
 describe("Link", () => {
