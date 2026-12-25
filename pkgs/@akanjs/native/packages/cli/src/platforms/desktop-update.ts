@@ -25,6 +25,7 @@ import { CliError, dim, log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { hostArch, sha256, type UpdateEnvelope, type UpdateManifest } from "../lib/updates.ts";
 import { resourcesOf } from "./desktop.ts";
+import { MACOS_MIN } from "./macos.ts";
 
 type Patch = NonNullable<UpdateManifest["patches"]>[number];
 
@@ -143,6 +144,7 @@ function appManifest(
     archive: { sha256: tarSha, url: `app/${tarSha}.tar.gz`, size: gz.length, gzSha256: sha256(gz) },
     patches: release.patches,
     server: existsSync(join(resources, "server.json")),
+    ...(os === "macos" ? { minimumOs: MACOS_MIN } : {}),
   };
 }
 

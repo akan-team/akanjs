@@ -279,8 +279,8 @@ akan build-desktop myapp --env main --installer true --sign true                
             </ul>
             <div>
               {l.trans({
-                en: "`--arch arm64` or `--arch x64` builds a Windows or Linux app for that CPU of the OS: the Rust library, Bun's executable, the server's `bun install --cpu` and each `bin` file follow it. A macOS app is Apple silicon (arm64) only; Intel Macs are not a target.",
-                ko: "`--arch arm64` 또는 `--arch x64`는 Windows·Linux 앱을 그 OS의 해당 CPU용으로 빌드합니다. Rust 라이브러리, Bun 실행 파일, 서버의 `bun install --cpu`, `bin` 파일이 모두 따릅니다. macOS 앱은 Apple silicon(arm64)만 만들며, Intel Mac은 대상이 아닙니다.",
+                en: "`--arch arm64` or `--arch x64` builds a Windows or Linux app for that CPU of the OS: the Rust library, Bun's executable, the server's `bun install --cpu` and each `bin` file follow it. A macOS app opens on macOS 15.4 and later, on Apple silicon (arm64) only; Intel Macs are not a target.",
+                ko: "`--arch arm64` 또는 `--arch x64`는 Windows·Linux 앱을 그 OS의 해당 CPU용으로 빌드합니다. Rust 라이브러리, Bun 실행 파일, 서버의 `bun install --cpu`, `bin` 파일이 모두 따릅니다. macOS 앱은 Apple silicon(arm64)의 macOS 15.4 이상에서 열리며, Intel Mac은 대상이 아닙니다.",
               })}
             </div>
           </Docs.Description>

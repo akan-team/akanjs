@@ -76,6 +76,7 @@ interface HarnessOptions {
   /** The relaunch helper refuses (another relaunch is under way). */
   relaunchRefuses?: boolean;
   quitHookTimeout?: number;
+  macosVersion?: string;
 }
 
 async function harness(options: HarnessOptions = {}) {
@@ -125,6 +126,7 @@ async function harness(options: HarnessOptions = {}) {
       relaunches.push({ exe, moves, ...(recover ? { recover } : {}), ...(start ? {} : { start: false as const }) });
     },
     ...(options.signatureTool ? { signatureTool: options.signatureTool } : {}),
+    ...(options.macosVersion ? { macosVersion: options.macosVersion } : {}),
   });
   const listeners = new Map<string, Set<(event: NativeEvent) => void>>();
   const quits: number[] = [];
@@ -702,6 +704,9 @@ interface ReleaseOptions {
   archiveGate?: Promise<unknown>;
   /** The release is a macOS app, "Sample.app". */
   mac?: boolean;
+  /** The first macOS the manifest says the release opens on, and the one its Info.plist says. */
+  minimumOs?: string;
+  opensOn?: string;
   /** Protocol v2: the envelope `<os>-<arch>/main/app.json` signed by `signer`, and no v1 pair. */
   signer?: KeyObject;
   target?: string;
@@ -719,14 +724,14 @@ const keyIdOf = (raw: string) =>
 const newKey = () => generateKeyPairSync("ed25519").privateKey;
 
 /** A macOS app as a release carries it: its executable, and the Info.plist naming the app. */
-const writeMacApp = (dir: string) => {
+const writeMacApp = (dir: string, opensOn?: string) => {
   mkdirSync(join(dir, "Contents", "MacOS"), { recursive: true });
   mkdirSync(join(dir, "Contents", "Resources"), { recursive: true });
   writeFileSync(join(dir, "Contents", "MacOS", EXE), "");
   writeFileSync(
     join(dir, "Contents", "Info.plist"),
     `<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${APP_ID}</string></dict></plist>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${APP_ID}</string>${opensOn ? `<key>LSMinimumSystemVersion</key><string>${opensOn}</string>` : ""}</dict></plist>
 `,
   );
 };
@@ -775,6 +780,8 @@ function releaseFiles(
     bundle = "2000-abcdef12",
     build = 1999,
     mac = false,
+    minimumOs,
+    opensOn,
     signer,
     target,
     revokeKeys,
@@ -786,7 +793,7 @@ function releaseFiles(
 ): Record<string, Blob> {
   const built = join(root, "built");
   const name = mac ? "Sample.app" : "Sample";
-  if (mac) writeMacApp(join(built, name));
+  if (mac) writeMacApp(join(built, name), opensOn);
   else writeApp(join(built, name), "new", { server: carries });
   const tarPath = join(root, "release.tar");
   const packed = Bun.spawnSync([process.platform === "win32" ? "tar.exe" : "tar", "-cf", tarPath, "-C", built, name]);
@@ -809,6 +816,7 @@ function releaseFiles(
       arch: process.arch,
       archive: { sha256: hash(tar), url: "app/release.tar.gz", size: gz.length, gzSha256: hash(gz) },
       ...(server === undefined ? {} : { server }),
+      ...(minimumOs === undefined ? {} : { minimumOs }),
       ...(target === undefined ? {} : { target }),
       ...(revokeKeys ? { revokeKeys } : {}),
       ...(resetSequence === undefined ? {} : { resetSequence }),
@@ -1543,6 +1551,69 @@ describe("desktop updates: the signer of a release", () => {
     });
     expect(await call("download")).toMatchObject({ ok: true });
     expect(ops).toEqual([]);
+  });
+});
+
+describe("desktop updates: the macOS a release opens on", () => {
+  const onMac = async (macosVersion: string, options: ReleaseOptions) => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-updates-macos-"));
+    roots.push(root);
+    const release = serveRelease(root, options);
+    const mac = await harness({
+      url: release.url,
+      publicKey: release.publicKey,
+      platform: "darwin",
+      macosVersion,
+      signatureTool: async () => ({ code: 0, output: "TeamIdentifier=not set\n" }),
+    });
+    return { ...mac, release };
+  };
+
+  test("an earlier Mac is offered nothing, and the release is there once macOS is updated", async () => {
+    const { call, state, install, release } = await onMac("15.8.5", { minimumOs: "26.0" });
+    try {
+      expect(await call("check")).toMatchObject({ ok: true, result: { available: false, downloadSize: null } });
+      const refused = await call("download");
+      expect(refused).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
+      expect(refused.error?.message).toContain("opens on macOS 26.0 and later, and this Mac has 15.8.5");
+      expect(release.archiveRequests()).toBe(0);
+      expect(state().failed ?? []).toEqual([]);
+      expect(readdirSync(install)).toEqual(["Renamed App"]);
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a Mac at the version or past it is offered the release, as is one whose manifest names none", async () => {
+    for (const [macosVersion, minimumOs] of [
+      ["15.4", "15.4"],
+      ["15.10", "15.4"],
+      ["26.0", "15.4"],
+      ["15.4.1", undefined],
+    ] as const) {
+      const { call, release } = await onMac(macosVersion, { minimumOs });
+      expect(await call("check")).toMatchObject({ ok: true, result: { available: true } });
+      release.stop();
+    }
+  });
+
+  test("a release whose manifest names none is refused by the app it unpacks to, and the installed app stays", async () => {
+    if (process.platform !== "darwin") return;
+    const { call, state, install, release } = await onMac("15.8.5", { mac: true, opensOn: "26.0" });
+    try {
+      expect(await call("download")).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
+      expect(state()).toMatchObject({ failed: ["2000-abcdef12"] });
+      expect(state().pending).toBeUndefined();
+      expect(readdirSync(install)).toEqual(["Renamed App"]);
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a manifest whose version is not text is refused", async () => {
+    const { call, release } = await onMac("15.4", { minimumOs: 26 as unknown as string });
+    expect(await call("check")).toMatchObject({ ok: false, error: { message: "invalid release manifest" } });
+    release.stop();
   });
 });
 

@@ -100,14 +100,18 @@ const readText = (path: string): string => {
   }
 };
 
+/** "15.5", or "" where the file cannot be read. */
+export const macosVersion = () =>
+  /<key>ProductVersion<\/key>\s*<string>([^<]*)<\/string>/
+    .exec(readText("/System/Library/CoreServices/SystemVersion.plist"))?.[1]
+    ?.trim() ?? "";
+
 /** "macOS 15.5", "Windows 10.0.26200", "Linux Ubuntu 24.04.1 LTS": printable ASCII, 64 characters at most. */
 export function osLabel(platform: NodeJS.Platform = process.platform): string {
   //? The files, not sw_vers or lsb_release: an app started from the Finder has no PATH to find a tool on.
   const version =
     platform === "darwin"
-      ? /<key>ProductVersion<\/key>\s*<string>([^<]*)<\/string>/.exec(
-          readText("/System/Library/CoreServices/SystemVersion.plist"),
-        )?.[1]
+      ? macosVersion()
       : platform === "linux"
         ? /^PRETTY_NAME="?([^"\n]*)"?$/m.exec(readText("/etc/os-release"))?.[1]
         : undefined;
