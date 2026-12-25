@@ -83,8 +83,8 @@ const breaking: BreakingRow[] = [
   {
     name: { en: "Points, stock, counters", ko: "포인트, 재고, 카운터" },
     change: {
-      en: "On Postgres, two requests at once can undo each other's save, also inside a transaction. Our own sample of moving points did.",
-      ko: "Postgres에서는 동시에 온 두 요청 중 하나가 다른 하나의 저장을 되돌릴 수 있습니다. 트랜잭션 안에서도 그렇고, 포인트를 옮기는 문서 예제도 그랬습니다.",
+      en: "On Postgres, two requests at once can undo each other's save, also inside a transaction. Code that add-mutation made before, and our own earlier samples, save like that.",
+      ko: "Postgres에서는 동시에 온 두 요청 중 하나가 다른 하나의 저장을 되돌릴 수 있습니다. 트랜잭션 안에서도 그렇습니다. 전에 add-mutation으로 만든 코드와 예전 문서의 예제도 그렇게 저장합니다.",
     },
     action: {
       en: "Save with { refuseOverwrite: true }.",
