@@ -1,5 +1,5 @@
 "use client";
-import { fetch, msg, Passkey, st, usePage } from "@libs/shared/client";
+import { fetch, Passkey, st, usePage } from "@libs/shared/client";
 import { buttonRecipe } from "@libs/util/ui";
 import { Button, Input, Loading, Modal, Model } from "akanjs/ui";
 import { usePasskey } from "akanjs/webkit";
@@ -16,22 +16,10 @@ export const Add = ({ className }: AddProps) => {
   const passkeyPrompt = st.use.passkeyPrompt();
   const [isCreating, setIsCreating] = useState(false);
   useEffect(() => {
-    if (passkeyAdding && !passkeyPrompt) void st.do.startPasskey();
+    if (passkeyAdding && !passkeyPrompt) void st.do.getPasskeyPrompt();
   }, [passkeyAdding, !passkeyPrompt]);
   if (!isSupported) return null;
   const { ticket, asks } = passkeyPrompt ?? {};
-  const createOnDevice = async () => {
-    await st.do.renewPasskeyPrompt();
-    const { ticket, options } = st.get().passkeyPrompt ?? {};
-    if (!ticket) return;
-    const answer = await create(options as PublicKeyCredentialCreationOptionsJSON).catch(
-      ({ code }: { code?: string }) => {
-        msg.error(code === "passkeyHeldHere" ? "passkey.heldHere" : "passkey.failed");
-        return null;
-      },
-    );
-    if (answer) await st.do.addPasskey(ticket, answer);
-  };
   return (
     <>
       <button
@@ -57,7 +45,7 @@ export const Add = ({ className }: AddProps) => {
               disabled={isCreating}
               onClick={() => {
                 setIsCreating(true);
-                void createOnDevice().finally(() => setIsCreating(false));
+                void st.do.addPasskey(create).finally(() => setIsCreating(false));
               }}
             >
               {l("passkey.create")}

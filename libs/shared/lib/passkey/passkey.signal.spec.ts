@@ -123,7 +123,7 @@ export class SoftPasskey {
 }
 
 export const addPasskey = async ({ fetch }: Pick<Member, "fetch">, soft = new SoftPasskey(), option?: AnswerOption) => {
-  const prompt = await fetch.startPasskey(null);
+  const prompt = await fetch.getPasskeyPrompt();
   const passkey = await fetch.addPasskey(prompt.ticket ?? "", soft.create(prompt, option));
   return { soft, passkey };
 };
