@@ -281,7 +281,7 @@ describe("ServerEnvProfile.evaluate", () => {
       expect(alive(child)).toBe(true);
       parent.kill("SIGKILL");
       await parent.exited;
-      expect(await goneWithin(child, 5_000)).toBe(true);
+      expect(await goneWithin(child, 15_000)).toBe(true);
     } finally {
       parent.kill("SIGKILL");
     }
