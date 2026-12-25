@@ -80,6 +80,12 @@ struct TransferPlan: Sendable {
 
     private static let maxParts = 1000
 
+    /// A download takes the place of a file and of nothing else: FileManager removes a folder with all that is in it.
+    var isFolder: Bool {
+        var folder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: location.path, isDirectory: &folder) && folder.boolValue
+    }
+
     func request(boundary: String) -> URLRequest? {
         guard let target = URL(string: url) else { return nil }
         var request = URLRequest(url: target)

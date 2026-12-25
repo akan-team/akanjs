@@ -196,7 +196,7 @@ final class TransferCenter: NSObject {
         misplaced[record.id] = nil
         for piece in record.pieces { drop(piece) }
         if record.plan.forget {
-            try? FileManager.default.removeItem(at: record.plan.location)
+            if !record.plan.isFolder { try? FileManager.default.removeItem(at: record.plan.location) }
             if !record.lost { return forget(record) }
         }
         record.save()
@@ -246,6 +246,7 @@ final class TransferCenter: NSObject {
     /// The system deletes its copy once this returns.
     fileprivate func arrived(_ task: URLSessionTask, _ copy: URL) {
         guard let record = underWay(task.taskDescription ?? ""), Self.succeeded(task), stayedInside(task, record) else { return }
+        guard !record.plan.isFolder else { return misplaced[record.id] = "\(record.plan.file.path) is a folder" }
         let files = FileManager.default
         let place = record.plan.location
         do {
@@ -275,7 +276,7 @@ final class TransferCenter: NSObject {
     private func answered(_ task: URLSessionTask, _ record: TransferRecord, _ piece: TransferRecord.Piece) {
         guard piece.cut != nil, stayedInside(task, record) else { return finish(record, outcome(task, record, piece)) }
         let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
-        if [408, 429].contains(status) || status >= 500, Date().timeIntervalSince(record.created) < Self.patience {
+        if [408, 425, 429].contains(status) || status >= 500, Date().timeIntervalSince(record.created) < Self.patience {
             drop(piece)
             record.tries += 1
             record.save()
