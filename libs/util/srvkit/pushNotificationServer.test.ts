@@ -99,7 +99,27 @@ describe("PushNotificationServer.fcmPayloadOf", () => {
     expect(Buffer.byteLength(JSON.stringify(ApnsClient.payloadOf(message)))).toBeLessThan(4_096);
     expect(Buffer.byteLength(JSON.stringify(PushNotificationServer.fcmPayloadOf(message)))).toBeLessThan(4_096);
     expect(message.body).toEndWith("가…");
+    const wordy = PushNotificationServer.clipped({
+      title: "제목".repeat(400),
+      subtitle: "부제".repeat(400),
+      body: "가".repeat(5_000),
+      sender: { name: "이름".repeat(400) },
+      url: "/notice/1",
+      tag: "notice-1",
+    });
+    expect([wordy.title, wordy.subtitle, wordy.sender?.name].map((text) => text?.length)).toEqual([100, 100, 100]);
+    expect(wordy.title).toEndWith("제…");
+    expect(Buffer.byteLength(JSON.stringify(ApnsClient.payloadOf(wordy)))).toBeLessThan(4_096);
+    const wordyForFcm = PushNotificationServer.fcmPayloadOf(wordy);
+    expect(Buffer.byteLength(JSON.stringify(wordyForFcm))).toBeWithin(4_000, 4_097);
+    expect(wordyForFcm.notification.body).toEndWith("가…");
+    const crowded = PushNotificationServer.fcmPayloadOf({
+      title: "t",
+      body: "b".repeat(500),
+      data: { x: "y".repeat(5_000) },
+    });
+    expect(crowded.data).toEqual({ x: "y".repeat(5_000) });
     const short = { title: "Notice", body: "🙂".repeat(500) };
-    expect(PushNotificationServer.clipped(short)).toBe(short);
+    expect(PushNotificationServer.clipped(short)).toEqual(short);
   });
 });
