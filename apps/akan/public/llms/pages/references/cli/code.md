@@ -119,7 +119,7 @@ Saved
 
 - Waits for your answer (await)
 
-  - local: The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session (`--no-ask` turns asking off).
+  - local: The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session. Where nobody can answer, only the project's ordinary commands run (`--no-ask` turns asking off).
 
   - review: A reviewer: only `read`, `ls`, `grep` and `find`, no `AGENTS.md`, sessions in memory.
 
@@ -139,7 +139,11 @@ Off
 
 **`web` asks before `write` and `edit` only.** `bash` never waits for approval there. `local` is the reverse: it asks before `bash` and never before a file write.
 
-**`a` stops asking about one command for the session.** It remembers the program, and the sub-command for tools like `git` and `bun`. `/allowed` lists them and `/allowed clear` forgets them. A networking command, one that sends something out (`git push`) or runs another (`sudo`), `rm` and writing a file with `>` are asked about every time.
+**`a` stops asking about one command for the session.** It remembers the program, and the sub-command for tools like `git` and `bun`; code handed to an interpreter (`python3 -c`) is remembered as that exact line. `/allowed` lists them and `/allowed clear` forgets them.
+
+**Some commands are asked about every time.** They use the network (`curl`), send something out (`git push`), run another command (`sudo`), throw work away (`rm`, `git reset --hard`), or write a file with `>`.
+
+**One run and a sub-agent have nobody to ask.** In `local` they run the project's own commands, `git` that keeps your work, and searches. A command that runs code from elsewhere, throws work away, reaches the network or cannot be read is refused, and the refusal names the option that allows it, such as `--no-ask-commands`.
 
 **MCP servers come from two files.** `~/.akan/code/mcp.json` is yours and `.akan/code/mcp.json` is the checkout's; on a shared name the workspace entry wins.
 
