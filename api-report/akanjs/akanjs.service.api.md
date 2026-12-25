@@ -1584,6 +1584,7 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     hasValidIndex(name: string): Promise<boolean>;
     indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     buildIndexConcurrently({ name, next, create, replace, table, declared, record }: ConcurrentIndexBuild): Promise<void>;
+    dropIndexLeftAside(name: string, table: string, declared: string[]): Promise<void>;
     dropIndexConcurrently(name: string, table?: string, declared?: string[]): Promise<void>;
 }
 
@@ -2879,6 +2880,7 @@ interface DocumentDatabaseOwner {
     grantInsight?(table: string): Promise<void>;
     buildIndexConcurrently?(build: ConcurrentIndexBuild): Promise<void>;
     dropIndexConcurrently?(name: string, table?: string, declared?: string[]): Promise<void>;
+    dropIndexLeftAside?(name: string, table: string, declared: string[]): Promise<void>;
 }
 
 type DocumentLike = {

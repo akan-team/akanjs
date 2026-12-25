@@ -432,6 +432,16 @@ export class PostgresDatabase
     StatementProbe.schemaChanged();
   }
 
+  async dropIndexLeftAside(name: string, table: string, declared: string[]) {
+    const drop = async (send: PostgresSend) => {
+      await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
+      this.logger.info(`Dropped index ${name} on ${table}, which a start that ended early left there`);
+    };
+    //? Whoever has the locks may be building this very one. A start does not wait for that; the next one looks again.
+    await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name, ...declared], table), drop, async () => true);
+    StatementProbe.schemaChanged();
+  }
+
   async dropIndexConcurrently(name: string, table?: string, declared: string[] = []) {
     await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name, ...declared], table), async (send) => {
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);

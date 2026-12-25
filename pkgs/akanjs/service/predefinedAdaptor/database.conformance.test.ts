@@ -1292,6 +1292,36 @@ const describeDriver = (kind: SqlDriverKind) => {
       await store.create({ label: "again", code: "A" });
     });
 
+    test.if(onPostgres)(
+      "[DDL-4] an index that a start left beside the declared one goes at the next start",
+      async () => {
+        await storeOf(driver, uniqueConstant, uniqueDatabase, codeIndex(false));
+        await driver.database
+          .getConnection()
+          .execute(`CREATE UNIQUE INDEX "uniqueConf_code_next" ON "uniqueConf" (("_doc"->>'code'))`);
+        const next = await storeOf(await sibling(), uniqueConstant, uniqueDatabase, codeIndex(false));
+        expect(await validIndexNamesOf(driver, "uniqueConf")).toEqual(["uniqueConf_code"]);
+        await next.create({ label: "first", code: "A" });
+        await next.create({ label: "repeat", code: "A" });
+      },
+    );
+
+    test.if(onPostgres)(
+      "[DDL-4] a start does not wait for a server that builds an index beside the declared one",
+      async () => {
+        await storeOf(driver, uniqueConstant, uniqueDatabase, codeIndex(false));
+        await driver.database.getConnection().execute(`CREATE INDEX "uniqueConf_code_next" ON "uniqueConf" ("id")`);
+        const builder = await sibling();
+        await builder.database.transaction(async () => {
+          await builder.database
+            .getConnection()
+            .execute(`SELECT pg_advisory_xact_lock(hashtext(current_schema() || 'akan:index:uniqueConf_code'))`);
+          await storeOf(await sibling(), uniqueConstant, uniqueDatabase, codeIndex(false));
+        });
+        expect(await validIndexNamesOf(driver, "uniqueConf")).toContain("uniqueConf_code_next");
+      },
+    );
+
     test("a unique index with `where` binds only the rows it matches, so a removed row gives its key back", async () => {
       const store = await storeOf(
         driver,
