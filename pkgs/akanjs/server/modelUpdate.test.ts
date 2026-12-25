@@ -358,7 +358,7 @@ describe("`refuseOverwrite`", () => {
     const { id, mina } = await bothEdit();
     await service.updateSheet(id, { title: "Jun's", body: "jun" });
     expect(await refusalOf(mina.do.submitSheet({ refuseOverwrite: true }))).toMatchObject({
-      key: "base.error.changedMeanwhile",
+      key: "base.error.changedWhileEditing",
       status: 409,
       data: { field: "title" },
     });
@@ -383,6 +383,16 @@ describe("`refuseOverwrite`", () => {
     await mina.do.setTokenOnSheet("new");
     await mina.do.submitSheet({ refuseOverwrite: true });
     expect(await storedOf(id)).toMatchObject({ place: { city: "Jeju" }, token: "new" });
+  });
+
+  test("words the refusal for a call that is no form, which sending again does not replace", async () => {
+    const { id } = await service.createSheet(firstSheet);
+    await service.updateSheet(id, { title: "Jun's" });
+    const send = async () =>
+      await openTab().fetch.updateSheet(id, { title: "Mina's" }, { changed: { title: firstSheet.title } });
+    const refusal = { key: "base.error.changedMeanwhile", status: 409, data: { field: "title" } };
+    expect(await refusalOf(send())).toMatchObject(refusal);
+    expect(await refusalOf(send())).toMatchObject(refusal);
   });
 
   test("tells a caller its guard refuses nothing about the stored value", async () => {

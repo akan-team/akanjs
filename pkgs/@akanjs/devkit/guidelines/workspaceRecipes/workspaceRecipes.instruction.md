@@ -269,14 +269,14 @@ export class Task extends by(cnst.Task) {
   start() {
     if (this.status !== "todo") throw new Err("task.error.cannotStartFromNonTodo");
     this.status = "inProgress";
-    return this;  // Return this for chaining: task.start().save()
+    return this;  // Return this for chaining
   }
 }
 
 // 2. <model>.service.ts — Service method wrapping document
 async startTask(taskId: string) {
   const task = await this.getTask(taskId);
-  return task.start().save();
+  return await task.start().save({ refuseOverwrite: true });
 }
 
 // 3. <model>.signal.ts — Mutation endpoint

@@ -872,7 +872,7 @@ export class StoryService extends serve(db.story, ({ service }) => ({
 })) {
   async approve(storyId: string) {
     const story = await this.storyModel.getStory(storyId);
-    return await story.approve().save();
+    return await story.approve().save({ refuseOverwrite: true });
   }
 }`}
             />

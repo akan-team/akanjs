@@ -257,6 +257,17 @@ const describeDriver = (kind: SqlDriverKind) => {
         await expect(second.set({ score: second.score + 1 }).save(save)).rejects.toMatchObject(refusal);
       });
 
+      test("a list two push to in place refuses the later, and one that changes nothing is saved", async () => {
+        const { id } = await store.create({ title: "Draft", tags: ["a"] });
+        const [first, second, third] = [await store.pickById(id), await other.pickById(id), await other.pickById(id)];
+        first.tags.push("b");
+        await first.save(save);
+        second.tags.push("c");
+        await expect(second.save(save)).rejects.toMatchObject({ ...refusal, data: { field: "tags" } });
+        await third.save(save);
+        expect((await storedOf(id)).tags).toEqual(["a", "b"]);
+      });
+
       test("a write to another field, before the save or while its hooks run, refuses nothing and stays", async () => {
         const { id } = await store.create({ title: "Draft", score: 1 });
         const doc = await store.pickById(id);
