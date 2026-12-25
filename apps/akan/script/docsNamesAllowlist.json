@@ -137,6 +137,7 @@
   "remote.callTimeoutMs": "option of libs/shared; the library's README lists it",
   "remoteAuthorization": "model of libs/shared, whose source the workspace holds",
   "remoteGrant": "model of libs/shared, whose source the workspace holds",
+  "customizations.vscode": "field of a devcontainer.json, not an Akan name",
   "localNotifications": "a native plugin, documented on the native page by the plugin's name",
   "dialog.confirm": "native plugin call, documented on the native page by the plugin's name"
 }
