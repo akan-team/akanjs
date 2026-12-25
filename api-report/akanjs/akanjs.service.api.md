@@ -1963,7 +1963,7 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     stats(names: string[]): Promise<import("./queue.adaptor").QueueStats[]>;
     wake(name?: string): void;
     claimJob(name: string): Promise<AkanJob | null>;
-    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): Promise<void>;
+    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): Promise<void>;
     failStalled(name: string, { onFailed }?: ProcessWorkerOptions): Promise<void>;
 }
 
@@ -3077,17 +3077,10 @@ declare class RedisLink {
     write<T>(command: () => Promise<T>): Promise<T>;
 }
 
-type ReportedJob = AkanJob & {
-    timestamp: number;
-    processedOn?: null | number;
-};
-
 interface ReportedQueue {
     readonly client: Promise<Redis>;
     toKey(type: string): string;
     getJobCounts(...states: string[]): Promise<Record<string, number>>;
-    getJobs(states: string[], start: number, end: number, isOldestFirst: boolean): Promise<(ReportedJob | undefined)[]>;
-    getJob(id: string): Promise<ReportedJob | undefined>;
 }
 
 declare const Scheduler_base: import("..").AdaptorCls<{}, {
@@ -3287,6 +3280,7 @@ interface WireMessage {
 
 type WorkerLike = AkanWorker & BullEmitter & {
     readonly client: Promise<Redis>;
+    on(event: "completed", listener: (job: BullJob) => void): unknown;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
 
