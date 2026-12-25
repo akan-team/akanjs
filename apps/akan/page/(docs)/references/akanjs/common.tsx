@@ -774,17 +774,19 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                   en: (
                     <span>
                       <strong>
-                        Seoul's <code>02</code> numbers keep the dashes they are typed with.
+                        Seoul's <code>02</code> and the relay numbers of <code>050x</code> are the exception.
                       </strong>{" "}
-                      Without any, <code>formatPhone("0212345678")</code> gives <code>021-234-5678</code>.
+                      They split after the area code: <code>formatPhone("0212345678")</code> gives{" "}
+                      <code>02-1234-5678</code>, and <code>0507</code> numbers end as <code>0507-1234-5678</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        서울 <code>02</code> 번호는 대시까지 쳐야 합니다.
+                        서울 <code>02</code>와 안심번호 <code>050x</code>만 예외입니다.
                       </strong>{" "}
-                      대시 없이 넣은 <code>formatPhone("0212345678")</code>은 <code>021-234-5678</code>이 됩니다.
+                      지역번호 뒤에서 나누므로 <code>formatPhone("0212345678")</code>은 <code>02-1234-5678</code>이
+                      되고, <code>0507</code> 번호는 <code>0507-1234-5678</code>이 됩니다.
                     </span>
                   ),
                 })}
