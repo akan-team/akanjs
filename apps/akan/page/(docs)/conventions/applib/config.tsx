@@ -1421,15 +1421,16 @@ export default config;`}
                   en: (
                     <span>
                       <strong>Dates follow the page's language.</strong> <code>dayjs</code> from{" "}
-                      <code>akanjs/base</code> writes in it on the server and in the browser. For a language dayjs does
-                      not have, the build warns and the dates are in English.
+                      <code>akanjs/base</code> writes in it on the server and in the browser, also in <code>zhChs</code>{" "}
+                      and <code>zhCht</code>. For a language dayjs does not have, the build warns and the dates are in
+                      English.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>날짜도 페이지 언어를 따릅니다.</strong> <code>akanjs/base</code>의 <code>dayjs</code>는
-                      서버와 브라우저에서 모두 그 언어로 씁니다. dayjs에 없는 언어면 빌드가 경고하고 날짜는 영어로
-                      나옵니다.
+                      서버와 브라우저에서 모두 그 언어로 쓰고, <code>zhChs</code>와 <code>zhCht</code>도 압니다. dayjs에
+                      없는 언어면 빌드가 경고하고 날짜는 영어로 나옵니다.
                     </span>
                   ),
                 })}
