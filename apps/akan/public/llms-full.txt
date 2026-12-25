@@ -1288,6 +1288,8 @@ To create it yourself, run the workspace creator. It asks for a workspace name a
 
 Or use the globally installed akan command:
 
+A global akan runs the CLI of the workspace you are in, so one install serves workspaces of any release.
+
 Run the App
 
 Start the app with one command:
@@ -1320,9 +1322,7 @@ From Build To Image
 
 Build it for a real server, make the image and run it, with or without Docker.
 
-Sign-In, From An Empty App
-
-[Cut here. 1 more lines and 8 code samples at /llms/pages/docs/intro/quickstart.md]
+[Cut here. 2 more lines and 8 code samples at /llms/pages/docs/intro/quickstart.md]
 
 ## Upgrade to 4.0
 
