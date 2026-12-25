@@ -186,5 +186,7 @@
   "akan test-platforms": "maintainer-only: runs the framework's own tests on other systems",
   "contentHash": "field of akan.subspace.json, written and read by the CLI",
   "User.Util.SetAccountIdByAdmin": "component of libs/shared, whose source the workspace holds",
-  "--overwrite": "option of akan subspace push, printed by the refusal that asks for it"
+  "--overwrite": "option of akan subspace push, printed by the refusal that asks for it",
+  "web_search": "tool of akan code, named to the model and not to a person",
+  "Promise.reject": "JavaScript's own"
 }
