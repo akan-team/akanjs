@@ -3,7 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.19.0";
+export declare const API_VERSION = "0.18.0";
 
 export interface AkanNativeConfig {
     app: {
@@ -385,6 +385,8 @@ export interface MacosBuild {
     signing?: MacosSigning;
     notarize?: MacosNotarization;
     dmg?: boolean;
+    pkg?: boolean;
+    pkgSigning?: MacosSigning;
 }
 
 export interface MacosNotarization {
@@ -670,7 +672,7 @@ export declare function iosSigningFromEnv(env?: Record<string, string | undefine
 
 export declare const keyIdOf: (publicKey: string) => string;
 
-export declare function macosDistributionFromEnv(env?: Record<string, string | undefined>): Pick<MacosBuild, "notarize" | "signing">;
+export declare function macosDistributionFromEnv(env?: Record<string, string | undefined>): Pick<MacosBuild, "notarize" | "pkgSigning" | "signing">;
 
 export declare function manifestBytes(manifest: UpdateManifest): Uint8Array;
 
@@ -726,7 +728,7 @@ export declare function republishUpdate(options: Pick<TaskOptions, "appDir" | "c
     resetSequence?: boolean;
 }): Promise<RepublishResult>;
 
-export declare function requestedDistribution(platform: string, profile: "debug" | "release", { sign, notarize }: DistributionRequest, env?: Record<string, string | undefined>): Distribution;
+export declare function requestedDistribution(platform: string, profile: "debug" | "release", { sign, notarize, pkg }: DistributionRequest, env?: Record<string, string | undefined>): Distribution;
 
 export declare function run(options: TaskOptions & Omit<BuildTargets, "ios"> & Pick<WebLaunchOptions, "hostname" | "onReady" | "port"> & {
     profile?: BuildProfile;
@@ -800,6 +802,7 @@ type DesktopOs = (typeof DESKTOP_OSES)[number];
 interface Distribution {
     macos?: {
         signing?: MacosSigning;
+        pkgSigning?: MacosSigning;
         notarize?: MacosNotarization;
     };
     windows?: {
@@ -812,6 +815,7 @@ interface Distribution {
 interface DistributionRequest {
     sign?: boolean;
     notarize?: boolean;
+    pkg?: boolean;
 }
 
 interface LaunchOptions {

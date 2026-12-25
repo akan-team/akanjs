@@ -38,6 +38,8 @@ A desktop app is built on its own OS: a Mac builds the macOS app, a Windows PC t
 
 - AKAN_NATIVE_MACOS_CERTIFICATE + _PASSWORD: A .p12 file and its password. The build imports it into a keychain of its own and deletes it afterwards: the CI way.
 
+- AKAN_NATIVE_MACOS_INSTALLER_IDENTITY or AKAN_NATIVE_MACOS_INSTALLER_CERTIFICATE + _PASSWORD: The same two for a `.pkg`, which takes a certificate of its own: a Developer ID Installer.
+
 - AKAN_NATIVE_MACOS_NOTARY_KEY + _KEY_ID + _ISSUER: An App Store Connect API key (the AuthKey_XXXX.p8 file, its key id, the issuer id): the credentials `--notarize` submits and staples with.
 
 - AKAN_NATIVE_MACOS_NOTARY_PROFILE: Instead of the key: a profile `xcrun notarytool store-credentials` saved in the keychain.
@@ -57,6 +59,8 @@ An update release must be signed the same way: the updater checks the installed 
 ### Installers And CPU
 
 - macOS — <fileName>-<version>-<arch>.dmg — The app beside an Applications link, opening on a drag-to-Applications window with the app's icon on the disk. `native.desktop.dmg` replaces the background (`background`, `background2x`) and moves the window and icons. Signed, notarized and stapled like the app.
+
+- macOS — <fileName>-<version>-<arch>.pkg — With `--package pkg`: what a company's device management installs into /Applications, without asking anybody. The next `.pkg` updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `pkg`. Give people the dmg.
 
 - Windows — <fileName>-<version>-<arch>-setup.exe — A per-user NSIS setup (`/S` installs silently). The setup and the uninstaller it writes are signed too.
 

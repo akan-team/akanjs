@@ -125,6 +125,13 @@ export default page()
         }),
       },
       {
+        key: "AKAN_NATIVE_MACOS_INSTALLER_IDENTITY or AKAN_NATIVE_MACOS_INSTALLER_CERTIFICATE + _PASSWORD",
+        desc: l.trans({
+          en: "The same two for a `.pkg`, which takes a certificate of its own: a Developer ID Installer.",
+          ko: "`.pkg`를 서명할 때 쓰는 같은 두 가지입니다. `.pkg`에는 별도의 Developer ID Installer 인증서가 필요합니다.",
+        }),
+      },
+      {
         key: "AKAN_NATIVE_MACOS_NOTARY_KEY + _KEY_ID + _ISSUER",
         desc: l.trans({
           en: "An App Store Connect API key (the AuthKey_XXXX.p8 file, its key id, the issuer id): the credentials `--notarize` submits and staples with.",
@@ -175,6 +182,14 @@ export default page()
         desc: l.trans({
           en: "The app beside an Applications link, opening on a drag-to-Applications window with the app's icon on the disk. `native.desktop.dmg` replaces the background (`background`, `background2x`) and moves the window and icons. Signed, notarized and stapled like the app.",
           ko: "앱과 Applications 바로가기가 든 디스크 이미지입니다. 열면 Applications로 끌어다 놓으라는 창이 뜨고, 디스크 아이콘은 앱 아이콘입니다. `native.desktop.dmg`로 배경(`background`, `background2x`)을 바꾸고 창과 아이콘 위치를 옮깁니다. 앱처럼 서명·공증·staple합니다.",
+        }),
+      },
+      {
+        os: "macOS",
+        file: "<fileName>-<version>-<arch>.pkg",
+        desc: l.trans({
+          en: "With `--package pkg`: what a company's device management installs into /Applications, without asking anybody. The next `.pkg` updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `pkg`. Give people the dmg.",
+          ko: "`--package pkg`로 만듭니다. 회사의 기기 관리가 사용자에게 묻지 않고 /Applications에 설치하는 패키지입니다. 업데이트는 다음 `.pkg`가 하므로 `updates`는 서버에 묻지 않고, `app.getInfo().packagedAs`는 `pkg`입니다. 개인 사용자에게는 dmg를 줍니다.",
         }),
       },
       {
