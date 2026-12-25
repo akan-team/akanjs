@@ -170,6 +170,24 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     );
   });
 
+  test("a rule covers exactly the line it names, so another option takes a rule of its own", async () => {
+    const root = await makeTempRoot();
+    const refused = (matches: string[], command: string) => {
+      const rules = matches.map((match) => ({ tool: "bash", match, effect: "allow" as const }));
+      const gate = new CodeAgentGate(
+        codeAgentPresets.local(root),
+        new CodePolicyEngine({ workspaceRoot: root, user: { rules } }),
+      );
+      return !!gate.unattendedRefusal("bash", gate.verdict("bash", { command }));
+    };
+    expect(refused(["bun install"], "bun install")).toBe(false);
+    for (const command of ["bun install --frozen-lockfile", "bun install zod", "bun install && git push"])
+      expect(refused(["bun install"], command)).toBe(true);
+    const both = ["bun install", "bun install --frozen-lockfile"];
+    expect(both.map((command) => refused(both, command))).toEqual([false, false]);
+    expect(refused(both, "bun install zod")).toBe(true);
+  });
+
   test("CodeAgentGate protects .git/config, .git/hooks and .akan/code/policy.json, and flags symlinks in trust", async () => {
     const root = await makeTempRoot();
     const policy = new CodePolicyEngine({

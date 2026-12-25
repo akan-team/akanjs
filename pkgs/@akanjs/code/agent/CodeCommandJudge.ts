@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { CodeAgentCommandLine, type CommandRisk, type ShellCommand, type ShellWord } from "./CodeAgentCommandLine";
-import { asksForVersion, type CommandPlace, commandRules, type JudgedCommand } from "./CodeCommandRules";
+import { asksAboutItself, type CommandPlace, commandRules, type JudgedCommand } from "./CodeCommandRules";
 import { realOrResolved } from "./codePaths";
+import { codeToolRules } from "./CodeToolRules";
 
 export interface CommandJudgement {
   remember?: string[];
@@ -18,8 +19,14 @@ interface Where {
   seen: Folders;
 }
 
+interface PackageScripts {
+  dir: string;
+  scripts: Record<string, unknown>;
+}
+
 const maxFolders = 16;
 const maxNesting = 8;
+/** Of one line, the ones in the package scripts it starts included. */
 const maxCommands = 200;
 
 export class CodeCommandJudge {
@@ -36,6 +43,8 @@ export class CodeCommandJudge {
   readonly #dirs: string[];
   /** Whose code is the project's own: the same, and the workspace around a root narrowed to one app. */
   readonly #project: string[];
+  #left = 0;
+  #running: string[] = [];
 
   constructor(root: string, { dirs = [], workspaceRoot = root }: { dirs?: string[]; workspaceRoot?: string } = {}) {
     this.#root = path.resolve(root);
@@ -48,7 +57,9 @@ export class CodeCommandJudge {
   judge(line: string): CommandJudgement {
     const commands = CodeAgentCommandLine.read(line);
     if (!commands || commands.length > maxCommands) return { risk: "unread" };
-    const judged = this.#walk(commands);
+    this.#left = maxCommands;
+    this.#running = [];
+    const judged = this.#walk(commands, this.#root, 0);
     const risk = (judged.find((command) => command.once) ?? judged.find((command) => command.risk))?.risk;
     if (judged.some((command) => command.once)) return { risk };
     const names = judged.flatMap(({ name }) => name ?? []);
@@ -59,14 +70,14 @@ export class CodeCommandJudge {
     return { remember: [exact], risk };
   }
 
-  #walk(commands: ShellCommand[]): JudgedCommand[] {
+  #walk(commands: ShellCommand[], from: string, nesting: number): JudgedCommand[] {
     const judged: JudgedCommand[] = [];
     const around: Where[] = [];
-    let where: Where = { now: [this.#root], seen: [this.#root] };
+    let where: Where = { now: [from], seen: [from] };
     for (const { words, depth, andThen } of commands) {
       while (around.length < depth) around.push(where);
       while (around.length > depth) where = around.pop() ?? where;
-      judged.push(this.#command(words, where.now, 0));
+      judged.push(this.#command(words, where.now, nesting));
       const next = CodeCommandJudge.#changesFolder(words) ? CodeCommandJudge.#into(words, where.now) : where.now;
       const seen = CodeCommandJudge.#union(where.seen, where.now, next);
       where = { now: andThen ? next : seen, seen };
@@ -94,7 +105,9 @@ export class CodeCommandJudge {
 
   #command(words: ShellWord[], folders: Folders, nesting: number): JudgedCommand {
     const [program, ...args] = words;
-    if (!program || program.expands || nesting > maxNesting || !CodeCommandJudge.#program.test(program.text))
+    this.#left -= 1;
+    if (this.#left < 0 || nesting > maxNesting) return { risk: "unread", once: true };
+    if (!program || program.expands || !CodeCommandJudge.#program.test(program.text))
       return { risk: "unread", once: true };
     // Lowercased: a case-insensitive disk runs `CURL` as `curl`.
     const base = path.posix.basename(program.text).toLowerCase();
@@ -114,17 +127,46 @@ export class CodeCommandJudge {
       ? /(?:^|\/)node_modules\/\.bin$/.test(dir) && place.inside({ ...program, text: `${dir}/../..` })
       : !rule && place.tool(program.text);
     if (byPath && !installed && !place.inside(program)) return { risk: "code" };
-    if (asksForVersion(args, !!rule)) return { name: `${program.text} ${args[0]?.text}` };
-    if (rule)
-      return rule({
-        program: program.text,
-        args,
-        place,
-        again: (inner) => this.#command(inner, folders, nesting + 1),
-      });
-    if (byPath && !installed) return { name: program.text };
-    if (!installed) return { risk: "unknown" };
-    return place.within && args.every(place.inside) ? { name: program.text } : { risk: "code" };
+    if (asksAboutItself(args, { ruled: !!rule, installed })) return { name: `${program.text} ${args[0]?.text}` };
+    if (!rule && byPath && !installed) return { name: program.text };
+    const judge = rule ?? (installed ? codeToolRules.get(base) : undefined);
+    if (!judge) return { risk: "unknown" };
+    return judge({
+      program: program.text,
+      args,
+      place,
+      again: (inner) => this.#command(inner, folders, nesting + 1),
+      script: (name, passed) => this.#script(name, passed, folders, nesting + 1),
+    });
+  }
+
+  #script(name: string, passed: ShellWord[], folders: Folders, nesting: number): JudgedCommand | undefined {
+    const manifests = folders.flatMap((dir) => {
+      const manifest = dir === undefined ? undefined : CodeCommandJudge.#scriptsAt(dir);
+      return manifest && CodeCommandJudge.#textOf(manifest, name) !== undefined ? manifest : [];
+    });
+    if (!manifests.length || manifests.length < folders.length) return undefined;
+    // `"lint": "bun lint"` starts the linter, not itself: read once more for the words it hands over, then no further.
+    const key = [...manifests.map(({ dir }) => dir), name].join("\0");
+    if (this.#running.filter((running) => running === key).length > 1) return undefined;
+    this.#running.push(key);
+    const judged = manifests.flatMap((manifest) =>
+      [`pre${name}`, name, `post${name}`].flatMap((each): JudgedCommand[] => {
+        const text = CodeCommandJudge.#textOf(manifest, each);
+        if (text === undefined) return [];
+        const commands = CodeAgentCommandLine.readScript(text, each === name ? passed : []);
+        return commands ? this.#walk(commands, manifest.dir, nesting) : [{ risk: "unread", once: true }];
+      }),
+    );
+    this.#running.pop();
+    const risky = judged.find((command) => command.once) ?? judged.find((command) => command.risk);
+    // The text behind a script's name can change before the same line runs again, so no session answer covers it.
+    return risky ? { risk: risky.risk, once: true } : {};
+  }
+
+  static #textOf({ scripts }: PackageScripts, name: string) {
+    const text = Object.hasOwn(scripts, name) ? scripts[name] : undefined;
+    return typeof text === "string" ? text : undefined;
   }
 
   #placeOf(folders: Folders): CommandPlace {
@@ -142,7 +184,6 @@ export class CodeCommandJudge {
       within: every((dir) => CodeCommandJudge.#owned(this.#project, dir)),
       inside: staysIn(this.#project),
       writable: staysIn(this.#dirs),
-      script: (name) => every((dir) => CodeCommandJudge.#scriptsAt(dir).includes(name)),
       tool: (name) =>
         every((dir) =>
           CodeCommandJudge.#upward(dir).some((up) => existsSync(path.join(up, "node_modules", ".bin", name))),
@@ -175,16 +216,16 @@ export class CodeCommandJudge {
     return dirs;
   }
 
-  static #scriptsAt(dir: string): string[] {
-    const manifest = CodeCommandJudge.#upward(dir)
-      .map((up) => path.join(up, "package.json"))
-      .find((file) => existsSync(file));
-    if (!manifest) return [];
+  static #scriptsAt(from: string): PackageScripts | undefined {
+    const dir = CodeCommandJudge.#upward(from).find((up) => existsSync(path.join(up, "package.json")));
+    if (dir === undefined) return undefined;
     try {
-      const { scripts } = JSON.parse(readFileSync(manifest, "utf8")) as { scripts?: Record<string, unknown> };
-      return Object.keys(scripts ?? {});
+      const { scripts } = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as {
+        scripts?: Record<string, unknown>;
+      };
+      return { dir, scripts: scripts ?? {} };
     } catch {
-      return [];
+      return undefined;
     }
   }
 }

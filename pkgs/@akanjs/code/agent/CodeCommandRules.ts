@@ -12,7 +12,6 @@ export interface CommandPlace {
   inside: (word: ShellWord) => boolean;
   /** As `inside`, for a program that writes: `--app` holds it to one folder and still runs the workspace's code. */
   writable: (word: ShellWord) => boolean;
-  script: (name: string) => boolean;
   tool: (name: string) => boolean;
 }
 
@@ -21,16 +20,18 @@ export interface CommandCall {
   args: ShellWord[];
   place: CommandPlace;
   again: (words: ShellWord[]) => JudgedCommand;
+  /** What the package script of that name does with these words behind it; `undefined` where there is none. */
+  script: (name: string, passed: ShellWord[]) => JudgedCommand | undefined;
 }
 
-type CommandRule = (call: CommandCall) => JudgedCommand;
+export type CommandRule = (call: CommandCall) => JudgedCommand;
 type RiskyOptions = Record<string, CommandRisk>;
 
-const asked = (risk: CommandRisk): JudgedCommand =>
+export const asked = (risk: CommandRisk): JudgedCommand =>
   risk === "loss" || risk === "unread" ? { risk, once: true } : { risk };
 
 const plainSub = /^[A-Za-z0-9@][\w@.:/-]*$/;
-const versionFlags = new Set(["--version", "-v", "-V"]);
+const selfFlags = new Set(["--version", "-v", "-V", "--help"]);
 
 const namesOption = ({ text }: ShellWord, option: string) => {
   if (!text.startsWith("-")) return false;
@@ -67,7 +68,7 @@ const readsUnless =
 const writesInside: CommandRule = ({ program, args, place }) =>
   args.every(place.writable) ? { name: program } : asked("write");
 
-const ofProject = (name: string, { args, place }: CommandCall, options: RiskyOptions = {}): JudgedCommand => {
+export const ofProject = (name: string, { args, place }: CommandCall, options: RiskyOptions = {}): JudgedCommand => {
   if (!place.within || !args.every(place.inside)) return asked("code");
   const risk = riskOf(args, options);
   return risk ? asked(risk) : { name };
@@ -82,10 +83,10 @@ const interpreter =
     return ofProject(`${program} ${script.text}`, call);
   };
 
-type SubRule = (call: CommandCall, name: string) => JudgedCommand;
+export type SubRule = (call: CommandCall, name: string) => JudgedCommand;
 
 /** `<program> <sub>`: the word right after the program or nothing, as `git -C <dir> push` would be read as `git <dir>`. */
-const bySub =
+export const bySub =
   (subs: Record<string, SubRule>, otherwise: SubRule): CommandRule =>
   (call) => {
     const [sub, ...args] = call.args;
@@ -94,7 +95,7 @@ const bySub =
     return (rule ?? otherwise)({ ...call, args }, `${call.program} ${sub.text}`);
   };
 
-const each = <Value>(names: string, value: Value): Record<string, Value> =>
+export const each = <Value>(names: string, value: Value): Record<string, Value> =>
   Object.fromEntries(names.split(" ").map((name) => [name, value]));
 
 const named: SubRule = (_call, name) => ({ name });
@@ -255,12 +256,14 @@ const isFile = (text: string) => /[\\/]|\.[cm]?[jt]sx?$/.test(text);
 /** `bun run <target>` runs a package script, a file, or any program on PATH, so the target is judged for what it is. */
 const runTarget = (call: CommandCall, name: string): JudgedCommand => {
   const words = after(call.args, /^(?:-b|--(?:bun|silent|smol|watch|hot|if-present))$/);
-  const [target] = words;
+  const [target, ...behind] = words;
   if (!target?.text || target.head !== undefined || target.text.startsWith("-")) return asked("code");
-  const own = () => ofProject(`${name} ${target.text}`, { ...call, args: words });
-  if (isFile(target.text)) return own();
+  const own = `${name} ${target.text}`;
+  const script = call.script(target.text, behind[0]?.text === "--" ? behind.slice(1) : behind);
+  if (script?.risk) return script;
+  if (isFile(target.text)) return ofProject(own, { ...call, args: words });
   const { name: inner, ...judged } = call.again(words);
-  if (call.place.script(target.text) && !(runsOthers.has(target.text) && judged.risk)) return own();
+  if (script && !(runsOthers.has(target.text) && judged.risk)) return { name: own };
   return { ...judged, ...(inner ? { name: `${name} ${inner}` } : {}) };
 };
 
@@ -274,9 +277,17 @@ const runTool = (call: CommandCall, name: string, plain: RegExp): JudgedCommand 
   return { ...judged, ...(inner ? { name: `${name} ${inner}` } : {}) };
 };
 
+/** `bun lint` starts the package script of that name where there is one, unless `--no-script` stands behind it. */
+const scriptOrOwn: SubRule = (call, name) => {
+  const option = call.args.find(({ text }) => text === "--no-script" || text === "--");
+  const script = option?.text === "--no-script" ? undefined : call.script(name.slice(name.indexOf(" ") + 1), call.args);
+  return script?.risk ? script : ofProject(name, call);
+};
+
 const bunSubs = bySub(
   {
-    ...each("test build lint fmt check why", project()),
+    ...each("test build why", project()),
+    ...each("lint fmt check", scriptOrOwn),
     run: runTarget,
     x: (call, name) => runTool(call, name, /^(?:-b|--bun|--silent)$/),
     pm: namedWhen("ls bin", "network"),
@@ -298,34 +309,38 @@ const bun: CommandRule = (call) => {
   return /^[./~]/.test(first) ? runTarget(call, call.program) : bunSubs(call);
 };
 
-const packageScript =
-  (own: string | undefined): SubRule =>
-  (call, name) => {
-    const end = call.args.findIndex(({ text }) => text === "--");
-    const options = (end < 0 ? call.args : call.args.slice(0, end)).filter(({ text }) => text.startsWith("-"));
-    if (options.some(({ text }) => !/^(?:-s|-w|-ws|-r|--silent|--workspaces?|--if-present|--filter)(?:=|$)/.test(text)))
-      return asked("unread");
-    if (own) return ofProject(name, call);
-    const script = call.args.find(({ text }) => !text.startsWith("-"));
-    return script && call.place.script(script.text) ? ofProject(`${name} ${script.text}`, call) : asked("code");
-  };
+const packageScript = (call: CommandCall, name: string, own?: string): JudgedCommand => {
+  const end = call.args.findIndex(({ text }) => text === "--");
+  const before = end < 0 ? call.args : call.args.slice(0, end);
+  const behind = end < 0 ? [] : call.args.slice(end + 1);
+  // Any other option can start the script of another package or with another shell.
+  if (before.some(({ text }) => text.startsWith("-") && !/^(?:-s|--silent|--if-present)$/.test(text)))
+    return asked("unread");
+  const words = before.filter(({ text }) => !text.startsWith("-"));
+  const target = own ?? words.shift()?.text;
+  const script = target === undefined ? undefined : call.script(target, [...words, ...behind]);
+  if (!script) return own ? ofProject(name, call) : asked("code");
+  return script.risk ? script : { name: own ? name : `${name} ${target}` };
+};
 const npm = bySub(
   {
-    ...each("test t start stop", packageScript("own")),
-    ...each("run run-script", packageScript(undefined)),
+    ...each("test t", (call: CommandCall, name: string) => packageScript(call, name, "test")),
+    start: (call, name) => packageScript(call, name, "start"),
+    stop: (call, name) => packageScript(call, name, "stop"),
+    ...each("run run-script", (call: CommandCall, name: string) => packageScript(call, name)),
     ...each("ls list why prefix root", named),
     ...each("exec x dlx create init", askedSub("code")),
   },
   (call, name) => {
     const script = name.slice(name.indexOf(" ") + 1);
-    return !/^npm\b/.test(name) && call.place.script(script) ? packageScript("own")(call, name) : asked("network");
+    return !/^npm\b/.test(name) && call.script(script, []) ? packageScript(call, name, script) : asked("network");
   },
 );
 
 const akan = bySub(
   {
     ...each(
-      "verify test sync sync-all sync-library sync-package lint lint-all typecheck build build-package build-ios build-android build-desktop script workflow quality doctor context guideline repair agent version logs studio dbup library-status plan-slice create-application create-library create-package create-module create-service create-scalar create-view create-unit create-template create-ui create-crud-page create-migration add-field add-enum-field",
+      "verify test sync sync-all sync-library sync-package lint lint-all typecheck build build-package build-ios build-android build-desktop script workflow quality doctor context guideline repair agent version logs studio dbup library-status plan-slice mcp-install create-application create-library create-package create-module create-service create-scalar create-view create-unit create-template create-ui create-crud-page create-migration add-field add-enum-field",
       project(),
     ),
     // Its arguments are page paths, so `/orders` is not a folder outside the project.
@@ -441,5 +456,10 @@ export const commandRules = new Map<string, CommandRule>(
   } satisfies Record<string, CommandRule>),
 );
 
-export const asksForVersion = (args: ShellWord[], known: boolean) =>
-  args.length === 1 && !!args[0] && (args[0].text === "--version" || (known && versionFlags.has(args[0].text)));
+/** `--version` or `--help` and nothing else; what a short option means is known only for a program with a rule. */
+export const asksAboutItself = (args: ShellWord[], { ruled, installed }: { ruled: boolean; installed: boolean }) => {
+  const [only, ...others] = args;
+  if (!only || others.length) return false;
+  if (only.text === "--version") return true;
+  return ruled ? selfFlags.has(only.text) : installed && only.text === "--help";
+};

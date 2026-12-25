@@ -55,9 +55,16 @@ export class CodeAgentCommandLine {
     ...["eval", "builtin", "source", ".", "trap", "alias", "coproc"].map((name) => [name, "wrapper"] as const),
     ...["export", "declare", "typeset", "readonly", "git config"].map((name) => [name, "wrapper"] as const),
     ["rm", "loss"],
-    ...["git push", "npm publish", "pnpm publish", "yarn publish", "yarn npm", "bun publish", "cargo publish"].map(
-      (name) => [name, "network"] as const,
-    ),
+    ...[
+      "git push",
+      "npm publish",
+      "pnpm publish",
+      "yarn publish",
+      "yarn npm",
+      "bun publish",
+      "cargo publish",
+      "changeset publish",
+    ].map((name) => [name, "network"] as const),
     ["docker push", "network"],
     ["gh api", "network"],
   ]);
@@ -100,6 +107,16 @@ export class CodeAgentCommandLine {
     const parsed = new CodeAgentCommandLine(line);
     if (!parsed.#read()) return undefined;
     return parsed.#commands.length ? parsed.#commands : undefined;
+  }
+
+  /** A package script as its runner starts it: the words of the call stand behind the script's text. */
+  static readScript(text: string, passed: ShellWord[]): ShellCommand[] | undefined {
+    const places = new Map(passed.map((word, at) => [`\u0001${at}\u0001`, word]));
+    const commands = CodeAgentCommandLine.read([text, ...places.keys()].join(" "))?.map((command) => ({
+      ...command,
+      words: command.words.map((word) => places.get(word.text) ?? word),
+    }));
+    return commands?.some(({ words }) => words.some((word) => word.text.includes("\u0001"))) ? undefined : commands;
   }
 
   static parse(line: string): string[][] | undefined {
