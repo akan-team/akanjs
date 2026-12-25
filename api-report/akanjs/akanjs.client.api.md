@@ -1522,6 +1522,16 @@ export declare const setCookie: (key: string, value: string, { path, sameSite, s
 
 export declare const setServerOrigin: (origin: null | string, option?: SetServerOriginOption) => Promise<void>;
 
+export declare const shareTarget: (page: string) => {
+    action: string;
+    method: "GET";
+    params: {
+        title: "akan-share-title";
+        text: "akan-share-text";
+        url: "akan-share-url";
+    };
+};
+
 export declare const sharedContext: <T>(name: string, initial: T) => Context<T>;
 
 export declare const sig: Record<PropertyKey, unknown>;

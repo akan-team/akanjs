@@ -25,6 +25,13 @@ object AkanNativeCompat {
         return if (type.isInstance(value)) type.cast(value) else null
     }
 
+    /** [parcelableExtra] for a list; what is not a [type] is left out. */
+    fun <T : Parcelable> parcelableArrayListExtra(intent: Intent, name: String, type: Class<T>): List<T> {
+        val values: List<Any?> = if (Build.VERSION.SDK_INT >= 34) Api33.parcelableArrayListExtra(intent, name, type).orEmpty()
+        else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra<Parcelable>(name).orEmpty()
+        return values.filterIsInstance(type)
+    }
+
     /**
      * The app's own light or dark setting below API 31, which has no per-app night mode
      * (UiModeManager.setApplicationNightMode): AkanNativeActivity applies it as an override configuration
@@ -51,5 +58,7 @@ object AkanNativeCompat {
 
     private object Api33 {
         fun <T : Parcelable> parcelableExtra(intent: Intent, name: String, type: Class<T>): T? = intent.getParcelableExtra(name, type)
+
+        fun <T : Parcelable> parcelableArrayListExtra(intent: Intent, name: String, type: Class<T>): List<T>? = intent.getParcelableArrayListExtra(name, type)
     }
 }

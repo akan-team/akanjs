@@ -364,6 +364,24 @@ describe("NativeConfig.build", () => {
     );
   });
 
+  test("what other apps may send reaches the runtime with its plugin; the page it opens stays with the web app", () => {
+    const build = (incoming?: AkanNativeTarget["incoming"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...adminTarget, ...(incoming ? { incoming } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "android",
+      }).config;
+    const share = { links: true, files: ["image/*"], maxFiles: 5 };
+    const config = build({ page: "/incoming", share });
+    expect(config.incoming).toEqual({ share });
+    expect(config.plugins).toContain("incoming");
+    expect(build().incoming).toBeUndefined();
+    expect(build().plugins).not.toContain("incoming");
+  });
+
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {
     const splashOf = (splash: Parameters<typeof NativeConfig.build>[0]["target"]["splash"]) =>
       NativeConfig.build({

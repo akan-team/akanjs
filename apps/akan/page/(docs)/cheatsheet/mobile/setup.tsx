@@ -1902,15 +1902,15 @@ akan release-ios myapp --target default --env main`}
               {l.trans({
                 en: (
                   <span>
-                    A build machine names its certificate and profiles in the environment, and the signing is found
-                    without them otherwise. A path is relative to the app folder; <code>_WIDGETS_PROFILE</code> is for
-                    an app with widgets:
+                    A build machine names its certificate and a folder of profiles in the environment; without them the
+                    signing is found on the Mac. The folder, relative to the app's, holds one profile for the app and
+                    one for each extension, such as widgets, and each is found by its bundle id:
                   </span>
                 ),
                 ko: (
                   <span>
-                    빌드 머신은 인증서와 프로필을 환경 변수로 적습니다. 적지 않으면 맞는 서명을 찾습니다. 경로는 앱 폴더
-                    기준이고, <code>_WIDGETS_PROFILE</code>은 위젯이 있는 앱만 씁니다:
+                    빌드 머신은 인증서와 프로필 폴더를 환경 변수로 적습니다. 적지 않으면 Mac에서 맞는 서명을 찾습니다.
+                    폴더 경로는 앱 폴더 기준이고, 앱과 위젯 같은 확장마다 프로필을 하나씩 넣어 두면 번들 id로 찾습니다:
                   </span>
                 ),
               })}
@@ -1920,8 +1920,7 @@ akan release-ios myapp --target default --env main`}
               title="Terminal"
               language="bash"
               code={`export AKAN_NATIVE_IOS_IDENTITY="Apple Distribution: Acme Inc. (ABCDE12345)"
-export AKAN_NATIVE_IOS_PROFILE=secrets/shop.mobileprovision
-export AKAN_NATIVE_IOS_WIDGETS_PROFILE=secrets/shop-widgets.mobileprovision`}
+export AKAN_NATIVE_IOS_PROFILES=secrets/ios-profiles`}
             />
           </Docs.Description>
         </Scroll.Slide>

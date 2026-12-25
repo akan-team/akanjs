@@ -421,6 +421,12 @@ export interface AkanNativeSettings {
    * default "group.<appId>").
    */
   widgets?: AkanNativeConfig["widgets"];
+  /**
+   * Puts the app into the system's share sheet for what `share` names. An item is kept on the device until the page is
+   * done with it: `useIncoming()` (`akanjs/webkit`) lists them, and `page`, a route of this app, opens when one
+   * arrives. Android so far; a web app installed from the browser declares `shareTarget()` in its web manifest.
+   */
+  incoming?: { page: string; share: NonNullable<NonNullable<AkanNativeConfig["incoming"]>["share"]> };
   ios?: AkanNativeIosConfig;
   android?: AkanNativeAndroidConfig;
   desktop?: AkanNativeDesktopConfig;

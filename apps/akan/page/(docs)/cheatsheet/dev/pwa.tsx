@@ -325,6 +325,14 @@ export default page()
 
     const relatedLinks = [
       {
+        href: "/cheatsheet/mobile/incoming",
+        title: l.trans({ en: "Receiving Shares", ko: "공유 받기" }),
+        desc: l.trans({
+          en: "The installed app in the share sheet of Chrome and Edge, with shareTarget().",
+          ko: "shareTarget()으로 설치한 앱을 Chrome과 Edge의 공유 목록에 넣습니다.",
+        }),
+      },
+      {
         href: "/docs/core/routing#root-layout-exports",
         title: l.trans({ en: "Root Layout Stages", ko: "루트 레이아웃 단계" }),
         desc: l.trans({

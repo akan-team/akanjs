@@ -147,6 +147,7 @@ export interface AkanNativeConfig {
         backgroundColor?: string;
     };
     widgets?: WidgetsConfig;
+    incoming?: IncomingConfig;
     splash?: {
         backgroundColor?: string | {
             light: string;
@@ -342,6 +343,7 @@ export interface IosSigning {
     identity?: string;
     provisioningProfile?: string;
     widgetsProvisioningProfile?: string;
+    provisioningProfiles?: string;
     teamId?: string;
     distribution?: "ad-hoc" | "app-store";
 }

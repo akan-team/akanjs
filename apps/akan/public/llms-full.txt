@@ -626,7 +626,7 @@ CLI commands, production builds, and native app commands all read this file.
 
 Config Shape
 
-[Cut here. 241 more lines and 18 code samples at /llms/pages/docs/core/config.md]
+[Cut here. 242 more lines and 18 code samples at /llms/pages/docs/core/config.md]
 
 ## Data Layer
 
@@ -2079,6 +2079,8 @@ Export
 
 - useCamera, useGeoLocation: Camera and location through the native runtime's plugins, with a browser fallback and the permission prompts.
 
+- useIncoming: The text, links and files other apps shared with this one, for the signed-in account.
+
 - usePushNotification: Not in this module: the push hook lives in `@libs/util/webkit`.
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
@@ -2117,9 +2119,7 @@ Other Exports
 
 **Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
 
-Writing Your Own Hook
-
-[Cut here. 135 more lines and 10 code samples at /llms/pages/references/akanjs/webkit.md]
+[Cut here. 136 more lines and 10 code samples at /llms/pages/references/akanjs/webkit.md]
 
 ## Agent
 
@@ -5837,7 +5837,7 @@ Declare the manifest in one of two ways: a static `manifest.json` linked from `.
 
 Deploy, check that every URL in the manifest loads, then test installation.
 
-[Cut here. 79 more lines and 3 code samples at /llms/pages/cheatsheet/dev/pwa.md]
+[Cut here. 80 more lines and 3 code samples at /llms/pages/cheatsheet/dev/pwa.md]
 
 ## Script
 
@@ -6700,6 +6700,42 @@ With `--sign`, Authenticode signs every PE file of the app — the executable, i
 
 [Cut here. 14 more lines and 2 code samples at /llms/pages/cheatsheet/mobile/desktop-release.md]
 
+## Receiving Shares
+
+Source: /cheatsheet/mobile/incoming
+Mirror: /llms/pages/cheatsheet/mobile/incoming.md
+Priority: P2
+
+Headings:
+- Join The Share Sheet
+- Show And Save
+
+Join The Share Sheet
+
+Name what your app takes in `native.incoming`, and it appears in the share sheet for it. What arrives is kept on the device, and the app opens on `page`.
+
+Field
+
+Android
+
+Installed web app
+
+- share
+
+  - text: Plain text.
+
+  - links: A web address, told apart from the words before it.
+
+  - files: MIME types, up to `maxFiles` (10) at once.
+
+Supported
+
+Not available
+
+A web app declares the same page in its manifest. Chrome and Edge offer it once the app is installed:
+
+[Cut here. 10 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/incoming.md]
+
 ## Deep Links
 
 Source: /cheatsheet/mobile/links
@@ -7384,6 +7420,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - MCP Server: /llms/pages/cheatsheet/interface/mcp.md
 - Webhook: /llms/pages/cheatsheet/interface/webhook.md
 - Desktop Release: /llms/pages/cheatsheet/mobile/desktop-release.md
+- Receiving Shares: /llms/pages/cheatsheet/mobile/incoming.md
 - Deep Links: /llms/pages/cheatsheet/mobile/links.md
 - Push Notifications: /llms/pages/cheatsheet/mobile/push.md
 - Setup: /llms/pages/cheatsheet/mobile/setup.md

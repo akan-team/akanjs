@@ -82,6 +82,13 @@ export interface ScreenScopeItem {
     label?: string;
 }
 
+export interface UseIncoming {
+    items: IncomingItem[];
+    receiving: number;
+    ready: boolean;
+    done: (id: string) => Promise<void>;
+}
+
 export interface VisualViewportFrame {
     keyboardHeight: number;
     height: number;
@@ -173,6 +180,8 @@ export declare const useGeoLocation: () => {
         enableHighAccuracy?: boolean;
     }) => Promise<import("@akanjs/native/plugins/geolocation").Position | undefined>;
 };
+
+export declare const useIncoming: () => UseIncoming;
 
 export declare const useInterval: (callback: (() => Promise<void>) | (() => void), delay: number) => import("react").RefObject<(() => Promise<void>) | (() => void) | null>;
 
