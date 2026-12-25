@@ -169,6 +169,22 @@ describe("the notice of a newer version", () => {
   });
 });
 
+test("a notice stands on an opaque ground, as it stays, and a passing toast lets the page through", async () => {
+  await mount({ newVersion: "always" });
+  await ask();
+  await act(async () => st.do.showMessage({ type: "info", key: "passing", content: "passing", duration: 3 }));
+  await act(async () => st.do.showMessage({ type: "info", key: "staying", content: "staying", duration: -1 }));
+  const grounds = [...document.querySelectorAll('#toast [class*="bg-popover"]')].map(({ classList }) => [
+    classList.contains("bg-popover"),
+    classList.contains("bg-popover/95"),
+  ]);
+  expect(grounds).toEqual([
+    [true, false],
+    [false, true],
+    [true, false],
+  ]);
+});
+
 describe("the notice of a lost line", () => {
   const parts: { isAwaited: boolean }[] = [];
   const partOf = () => {

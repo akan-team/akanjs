@@ -14,6 +14,8 @@ part is in.
 A link to a page whose file is gone leaves the page before it on screen until the new one is there. It was emptied for a
 moment before.
 
+A toast shown with `duration: 0` has an opaque ground now: it stays until it is closed, and the page showed through it.
+
 `rootLayout().notices({ newVersion, lineLost })` changes both toasts: `newVersion` is `"whenTyped"` (default), `"always"` or
 `"never"`, and `lineLost: false` switches the second one off. An app that draws its own toasts knows them by their keys,
 `base.newVersion` and `base.lineLost`. The first load of a page grows by about 0.5 KB compressed.
