@@ -438,6 +438,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - iOS: `CNContactPickerViewController`(앱 밖에서 돈다)와 `CNContactViewController(forNewContact:)`. 선택기는 delegate가 목록을 받는 메서드를 가지면 여러 명 선택이 되므로 delegate 클래스가 둘이다.
   - Android 17: `ACTION_PICK_CONTACTS`. 컴파일 SDK가 36이라 상수는 문자열이다. target이 36 이하인 앱은 extra `USE_SYSTEM_CONTACTS_PICKER`를 함께 줘야 한다. 없으면 "No apps can perform this action"만 뜬다(에뮬레이터에서 확인 2026-12-25). 전화번호만 요청하면 사용자가 번호를 하나씩 고르고, 여러 종류를 요청하면 사람을 고른다. Android 10~16: 전화번호나 이메일 행의 `ACTION_PICK`. 연락처를 고르면 이름만 읽을 수 있고 번호는 읽을 수 없어서 행을 고른다.
   - Android 추가(`ACTION_INSERT`)는 결과가 문서에 없어, `RESULT_OK`가 아니면 `cancelled` 대신 `unknown`을 준다. Google 주소록(4.74)은 처음 뜨는 시트에서 저장하면 `RESULT_OK`를 주지 않고, "More details"의 전체 화면에서 저장하면 준다.
+  - iOS에서도 권한을 묻지 않지만 usage 문구는 넣는다. Apple은 선택기에 접근 권한이 필요 없다고만 적고(<https://developer.apple.com/documentation/contactsui/cncontactpickerviewcontroller>), 추가 화면과 App Store 업로드 검사에 대해서는 적지 않는다. 문구 없이 연락처에 접근하면 앱이 죽는다. iOS 26.5에서는 문구 없이도 둘 다 됐고, 18.4~26.4는 확인하지 않았다. `contacts`와 문구가 다르면 빌드가 실패하므로 두 플러그인의 문구는 같다.
   - iOS 선택기는 다른 프로세스가 그리므로 `present` 뒤 그 프로세스가 답해야 뜬다(처음에는 2초 넘게, 시뮬레이터에서 확인 2026-12-25). 그래서 `context.present(_, patience: 10)`으로 거절 판단을 미룬다.
   - 데스크톱: vCard를 앱 임시 폴더에 쓰고 기본 앱으로 연다(`packages/desktop/src/openText.ts`). 폴더는 다음 시작 때 비운다. macOS 선택기(`CNContactPicker`)는 만들지 않았다: 권한을 묻는지 Apple 문서에 없고, 확인하려면 실제 주소록이 필요하다.
 - **nfc**: iOS CoreNFC는 entitlement와 실기기가 필요하다. Android는 `android.nfc`를 쓴다.

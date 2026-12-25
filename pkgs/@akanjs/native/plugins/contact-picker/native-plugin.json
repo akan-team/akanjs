@@ -12,7 +12,10 @@
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "ContactPickerPlugin",
-    "frameworks": ["Contacts", "ContactsUI"]
+    "frameworks": ["Contacts", "ContactsUI"],
+    "infoPlist": {
+      "NSContactsUsageDescription": "Use your contacts."
+    }
   },
   "android": {
     "sources": ["android/*.kt"],

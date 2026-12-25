@@ -4,6 +4,7 @@ import { basename, dirname } from "node:path";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import { type DesktopContext, limitExternalOpens } from "../../../packages/desktop/src/plugin.ts";
+import contactsManifest from "../../contacts/native-plugin.json";
 import manifest from "../native-plugin.json";
 import { checkContact, checkPick, vcard } from "../src/common.ts";
 import { createDesktopContactPicker } from "../src/desktop.ts";
@@ -145,7 +146,7 @@ describe("contact-picker", () => {
     expect(existsSync(first) || existsSync(second)).toBe(false);
   });
 
-  test("manifest: no permission anywhere, no picker on desktops", () => {
+  test("manifest: no Android permission, a usage text `contacts` can stand beside, no picker on desktops", () => {
     const plugin = { spec: "contact-picker", dir: `${import.meta.dir}/..`, manifest: manifest as never };
     for (const platform of ["ios", "android"] as const)
       expect(pluginDecls([plugin], platform)).toEqual({
@@ -154,6 +155,6 @@ describe("contact-picker", () => {
     for (const platform of ["macos", "windows", "linux"] as const)
       expect(pluginDecls([plugin], platform)).toEqual({ "contact-picker": { methods: ["addContact"], events: [] } });
     expect("permissions" in manifest.android).toBe(false);
-    expect("infoPlist" in manifest.ios).toBe(false);
+    expect(manifest.ios.infoPlist).toEqual(contactsManifest.ios.infoPlist);
   });
 });
