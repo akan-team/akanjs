@@ -375,7 +375,6 @@ export declare class LocalePath {
         path: string;
         isPrefixed: boolean;
     };
-    static isStrayFile(pathname: string, { locales }: Pick<LocaleRouting, "locales">): boolean;
     static join(locale: string, path: string, i18n: Omit<LocaleRouting, "locales">): string;
 }
 
