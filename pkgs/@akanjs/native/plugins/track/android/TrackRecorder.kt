@@ -73,9 +73,10 @@ internal class TrackRecorder private constructor(private val app: Context) {
     }
 
     /** What the page has not had yet. It stays in the file, so what fails goes with the next ones. */
-    private fun handOver() {
+    fun handOver() {
         val page = AkanNativeBackground.pageFor("positions") ?: return
         val from = store.handed
+        val since = store.since
         val points = if (handing) return else store.points(from, limit = AT_ONCE)
         if (points.isEmpty()) return
         handing = true
@@ -86,9 +87,9 @@ internal class TrackRecorder private constructor(private val app: Context) {
         page.run(AkanNativeBackgroundWork("positions", data)) { outcome ->
             handing = false
             if (awake.isHeld) awake.release()
-            if (outcome == AkanNativeBackgroundOutcome.FAILED || store.handed != from) return@run
+            if (outcome == AkanNativeBackgroundOutcome.FAILED || store.since != since) return@run
             store.handed = from + points.size
-            if (points.size == AT_ONCE) handOver()
+            if (points.size == AT_ONCE || !recording) handOver()
         }
     }
 

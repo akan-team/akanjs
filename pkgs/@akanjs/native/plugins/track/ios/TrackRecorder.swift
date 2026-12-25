@@ -15,6 +15,7 @@ final class TrackRecorder: NSObject, CLLocationManagerDelegate {
     private(set) var recording = false
     private let manager = CLLocationManager()
     private var asked: [@MainActor (Bool) -> Void] = []
+    private var startedAt = Date.distantPast
     private var handedAt = Date.distantPast
     private var handing = false
 
@@ -33,7 +34,8 @@ final class TrackRecorder: NSObject, CLLocationManagerDelegate {
 
     func start(distance: Double, append: Bool) {
         if !append || store.since == nil { store.begin() }
-        handedAt = Date()
+        startedAt = Date()
+        handedAt = startedAt
         manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.distanceFilter = distance > 0 ? distance : kCLDistanceFilterNone
         manager.pausesLocationUpdatesAutomatically = false
@@ -53,7 +55,9 @@ final class TrackRecorder: NSObject, CLLocationManagerDelegate {
 
     private func moved(_ points: [TrackPoint]) {
         guard recording else { return }
-        for point in points {
+        // CoreLocation begins with the last place it knows, which may be hours old.
+        let oldest = (startedAt.timeIntervalSince1970 - 30) * 1000
+        for point in points where point.timestamp >= oldest {
             do { try store.add(point) } catch { return AkanNativeLog.info("track: a point was not written: \(error.localizedDescription)") }
             onPoint?(point)
         }
@@ -61,18 +65,19 @@ final class TrackRecorder: NSObject, CLLocationManagerDelegate {
     }
 
     /// What the page has not had yet. It stays in the file, so what fails goes with the next ones.
-    private func handOver() {
+    func handOver() {
         guard !handing, let page = AkanNativeBackground.pageFor("positions") else { return }
         let from = store.handed
+        let since = store.since
         let points = store.points(from: from, limit: Self.atOnce)
         guard !points.isEmpty else { return }
         handing = true
         handedAt = Date()
         page.run(AkanNativeBackgroundWork(kind: "positions", data: ["points": points.map(\.akanNativeJSON)])) { [self] outcome in
             handing = false
-            guard outcome != .failed, store.handed == from else { return }
+            guard outcome != .failed, store.since == since else { return }
             store.handed = from + points.count
-            if points.count == Self.atOnce { handOver() }
+            if points.count == Self.atOnce || !recording { handOver() }
         }
     }
 
