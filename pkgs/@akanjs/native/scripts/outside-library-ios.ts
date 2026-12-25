@@ -116,6 +116,7 @@ const plugin = (id: string, frameworks: MadeUpFramework[]) => {
     }),
     [`ios/${className}.swift`]: `import ${name}
 final class ${className}: AkanNativePlugin {
+    static let id = "${id}"
     init(context: AkanNativePluginContext) {}
     func handle(_ call: AkanNativeCall) { call.resolve(${name}Greeter().greeting()) }
 }

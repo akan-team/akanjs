@@ -1,6 +1,7 @@
 import UIKit
 
 final class <%= Plugin %>Plugin: AkanNativePlugin {
+    static let id = "<%= id %>"
     private let context: AkanNativePluginContext
 
     init(context: AkanNativePluginContext) {

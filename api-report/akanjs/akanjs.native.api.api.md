@@ -406,6 +406,7 @@ export interface LockReport {
     }[];
     unlicensed: string[];
     vulnerabilities: KnownProblem[] | null;
+    ios: IosLockReport | null;
 }
 
 export interface LogEvent {
@@ -667,6 +668,8 @@ export interface WindowsSigning {
 
 export declare function androidSigningFromEnv(env?: Record<string, string | undefined>): AndroidSigning | undefined;
 
+export declare function binaryHash(url: string): Promise<string>;
+
 export declare function build(options: TaskOptions & BuildTargets & {
     profile?: BuildProfile;
 }): Promise<BuildResult>;
@@ -711,6 +714,7 @@ export declare const keyIdOf: (publicKey: string) => string;
 export declare function lockLibraries(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
     configs: AkanNativeConfig[];
     check?: boolean;
+    acceptSigner?: boolean;
 }): Promise<LockReport>;
 
 export declare function lockProblem(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
@@ -863,6 +867,19 @@ interface DistributionRequest {
     notarize?: boolean;
 }
 
+interface IosLockReport {
+    packages: {
+        url: string;
+        version: string;
+    }[];
+    binaries: ({
+        url: string;
+    } & Pick<LockedBinary, "frameworks" | "size">)[];
+    added: string[];
+    removed: string[];
+    open: string[];
+}
+
 interface KnownProblem {
     library: string;
     id: string;
@@ -876,10 +893,29 @@ interface LaunchOptions {
     onLine?: (line: string) => void;
 }
 
+interface License {
+    name: string;
+    url?: string;
+}
+
 declare class LiveReload {
     response(): Response;
     reload(): void;
     static readonly CLIENT = ";(function(){try{var s=new EventSource('/__akan_native/dev/events');s.onmessage=function(){location.reload()}}catch(e){}})();\n";
+}
+
+interface LockedBinary {
+    sha256: string;
+    size: number;
+    frameworks: LockedFramework[];
+    licenses?: License[];
+}
+
+interface LockedFramework {
+    name: string;
+    linkage: "dynamic" | "static";
+    signedBy?: string;
+    simulator?: false;
 }
 
 type LogLevel = "error" | "info" | "ok" | "step" | "tool" | "warn";

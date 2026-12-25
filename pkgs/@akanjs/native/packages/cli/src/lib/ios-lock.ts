@@ -47,7 +47,7 @@ export interface IosLock {
   binaries: Record<string, LockedBinary>;
 }
 
-const isHttps = (url: string) => URL.canParse(url) && new URL(url).protocol === "https:";
+export const isHttps = (url: string) => URL.canParse(url) && new URL(url).protocol === "https:";
 
 function binaryProblem(url: string, binary: Partial<LockedBinary> | undefined): string | null {
   if (!binary) return `${url} is listed without its file`;

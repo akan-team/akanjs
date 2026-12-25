@@ -193,10 +193,12 @@ describe("XCFrameworks", () => {
     expect(phone?.simulator).toBeUndefined();
   });
 
-  test("a ZIP without one, or with a link in the part, is refused", () => {
+  test("a ZIP without one, with a link in the part or a name that leads out, is refused", () => {
     const zip = (name: string, mode = 0) =>
       writeZip([{ ...fileEntry(name, new TextEncoder().encode("../../secret"), true), mode }]);
     expect(() => xcframeworksIn(zip("Sdk.framework/Sdk"), "a.zip")).toThrow("a.zip holds no XCFramework");
+    const outside = madeUpXcframeworks([{ ...LINKED, name: "..", library: "Linked" }]);
+    expect(() => xcframeworksIn(outside, "a.zip")).toThrow('"Sdk/...xcframework" is no name for a framework');
     const slice = { folder: "Sdk.xcframework/ios-arm64", library: "Sdk.framework" };
     const entry = fileEntry("Sdk.xcframework/ios-arm64/Sdk.framework/Sdk", new TextEncoder().encode("../x"), true);
     const linked = writeZip([entry]);
@@ -267,6 +269,7 @@ describe("the iOS part of an app's lock", () => {
       frameworks: [{ name: "Linked", linkage: "static" as const, signedBy: "Example (ABCDE12345)" }],
     };
     write({ ...ios, binaries: { "https://ios.example.com/linked-1.zip": signed as never } });
+    expect(String(await lock([first]).catch(String))).toContain("is not signed, and the locked one was signed by");
     const next = plugin("linked", { xcframeworks: [need("linked-2", LINKED)] });
     expect(String(await lock([next]).catch(String))).toContain("--accept-signer");
     expect(await lock([next], { acceptSigner: true })).toMatchObject({
@@ -353,6 +356,24 @@ describe("iOS libraries in a build", () => {
       privacy: [],
     });
     expect((await prepare(true)).search[1]).toContain("device");
+  });
+
+  test("two frameworks that would lie in one place stop the build", async () => {
+    const { appDir, cache, fetcher, need, write } = app();
+    const both = async (other: MadeUpFramework) => {
+      const needs = [need("linked", LINKED), need(`other-${other.name}`, other)];
+      const binary = (sha256: string) => ({ sha256, size: 1, frameworks: [] });
+      write({
+        packages: {},
+        products: {},
+        binaries: Object.fromEntries(needs.map(({ url, sha256 }) => [url, binary(sha256)])),
+      });
+      return prepareIosLibraries(appDir, [plugin("both", { xcframeworks: needs })], true, cache, fetcher);
+    };
+    expect((await both(BESIDE)).names).toEqual(["Linked", "Beside"]);
+    const stopped = "two of the app's iOS libraries bring a framework named";
+    expect(String(await both({ ...LINKED, name: "linked" }).catch(String))).toContain(stopped);
+    expect(String(await both({ ...LINKED, name: "Other", library: "Linked" }).catch(String))).toContain(stopped);
   });
 
   test("a file changed in the cache, or one the lock does not name, stops the build with its name", async () => {

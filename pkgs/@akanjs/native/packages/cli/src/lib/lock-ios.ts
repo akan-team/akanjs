@@ -3,7 +3,7 @@
 
 import { readFileSync, statSync } from "node:fs";
 import type { IosLock, LockedBinary, LockedFramework, LockedPackage, LockedProduct } from "./ios-lock.ts";
-import { unlockedForIos } from "./ios-lock.ts";
+import { isHttps, unlockedForIos } from "./ios-lock.ts";
 import { CliError } from "./log.ts";
 import type { PublicLibrary } from "./osv.ts";
 import { pinnedFile, type RemoteFile } from "./pinned-files.ts";
@@ -49,6 +49,8 @@ export async function lockIos(options: IosLockOptions): Promise<{ lock: IosLock 
     ? await resolveSwiftPackages(needs, before?.packages ?? {}, cache)
     : { packages: {}, products: new Map(), downloaded: () => "" };
   sameCommits(resolved.packages, before?.packages ?? {});
+  const unsafe = Object.keys(resolved.packages).filter((url) => !isHttps(url));
+  if (unsafe.length) throw new CliError(`${unsafe.join(", ")}: a Swift package is taken from an https address only`);
   const wanted = new Map<string, string>();
   for (const { url, sha256 } of [...direct, ...[...resolved.products.values()].flatMap(({ binaries }) => binaries)]) {
     if ((wanted.get(url) ?? sha256) !== sha256)
@@ -119,7 +121,6 @@ async function lockBinary(
       `${url} is not the file that was locked\n  locked ${known.sha256}\n  now    ${sha256}\nIf the vendor changed it on purpose, take it out of the lock and lock again.`,
     );
   const path = await pinnedFile({ ...binaryFile(url), sha256, earlier }, cache, fetcher);
-  if (known) return known;
   const archive = new Uint8Array(readFileSync(path));
   const inside = xcframeworksIn(archive, url);
   const signers = await signersOf(path, inside.map(rootOf), url, cache);

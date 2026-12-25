@@ -78,6 +78,8 @@ export function xcframeworksIn(archive: Uint8Array, label: string): Xcframework[
   );
   if (!roots.length) throw new CliError(`${label} holds no XCFramework`);
   return roots.sort().map((root) => {
+    const name = root.slice(root.lastIndexOf("/") + 1, -".xcframework".length);
+    if (!PART_NAME.test(name)) throw new CliError(`${label}: ${JSON.stringify(root)} is no name for a framework`);
     const info = entries.get(`${root}/Info.plist`);
     const slices = slicesOf(root, info ? readPlist(contentOf(info)) : {}, label);
     const device = slices.find(({ simulator }) => !simulator)?.slice;
@@ -85,7 +87,6 @@ export function xcframeworksIn(archive: Uint8Array, label: string): Xcframework[
     const code = device && entries.get(`${device.folder}/${codeOf(device)}`);
     if (!device || !code) throw new CliError(`${label}: ${root} has no part for iPhones (arm64)`);
     const linkage = isDynamicLibrary(contentOf(code)) ? "dynamic" : "static";
-    const name = root.slice(root.lastIndexOf("/") + 1, -".xcframework".length);
     return { name, linkage, device, ...(simulator ? { simulator } : {}) };
   });
 }

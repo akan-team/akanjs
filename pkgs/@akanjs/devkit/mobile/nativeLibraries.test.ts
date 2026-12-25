@@ -79,7 +79,9 @@ describe("NativeLibraries.declare", () => {
       NativeLibraries.declare(shop, { library, plugin: "login", product });
     const { created, undo } = await add("https://github.com/example/login-ios.git@2.0.0", "Login");
     expect(created).toEqual(["ios"]);
-    expect(await read("login/ios/LoginPlugin.swift")).toContain("final class LoginPlugin: AkanNativePlugin");
+    expect(await read("login/ios/LoginPlugin.swift")).toContain(
+      'final class LoginPlugin: AkanNativePlugin {\n    static let id = "login"',
+    );
     await add("https://github.com/example/login-ios@2.1.0", "LoginButton");
     const { ios, android } = JSON.parse(await read("login/native-plugin.json"));
     expect(android.maven).toEqual([LIBRARY]);

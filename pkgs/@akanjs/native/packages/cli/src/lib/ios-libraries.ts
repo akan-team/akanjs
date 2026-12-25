@@ -114,20 +114,23 @@ export async function prepareIosLibraries(
   const files = await Promise.all(
     binaries.map(({ url, sha256 }) => inTurn(() => pinnedFile({ ...binaryFile(url), sha256 }, cache, fetcher))),
   );
+  const taken = new Set<string>();
   const out: IosLibraries = { names: [], search: [], link: [], dynamic: [], bundles: [], privacy: [] };
   for (const [i, { url, sha256 }] of binaries.entries()) {
     const archive = new Uint8Array(readFileSync(files[i] ?? ""));
     for (const framework of xcframeworksIn(archive, url)) {
       const slice = device ? framework.device : framework.simulator;
       if (!slice) throw new CliError(`${framework.name} from ${url} has no part for the simulator on Apple silicon`);
-      if (out.names.includes(framework.name))
+      const name = basename(slice.library, ".framework");
+      const names = [framework.name, name].map((one) => one.toLowerCase());
+      if (names.some((one) => taken.has(one)))
         throw new CliError(
           `two of the app's iOS libraries bring a framework named ${framework.name}, one of them ${url}`,
         );
+      for (const one of names) taken.add(one);
       const dir = join(cache, "unpacked", sha256, device ? "device" : "simulator", framework.name);
       syncUnpacked(dir, filesOf(archive, slice, url), url, cache);
       out.names.push(framework.name);
-      const name = basename(slice.library, ".framework");
       const isFramework = slice.library.endsWith(".framework");
       out.search.push(...(isFramework ? ["-F", dir] : ["-I", dir]));
       if (slice.headers) out.search.push("-I", join(dir, slice.headers));
