@@ -15,7 +15,7 @@ export interface AgentUsageReport {
   usage: LlmUsage;
   /**
    * Some of `usage` is the framework's estimate, not the provider's count: a stream cut short sends no counts of its
-   * own, so what was sent and streamed stands in for them, erring high.
+   * own, and some providers send none at all, so what was sent and written stands in for them, erring high.
    */
   estimated?: boolean;
   /** `aborted` is a turn whose caller went away before the answer, `failed` one the provider or the network ended. */
@@ -33,6 +33,13 @@ export interface AgentMeterScope {
   turn?: AgentTurnContext;
   request?: LlmTurnRequest;
   signal?: AbortSignal;
+}
+
+export interface AgentMeteredAnswer {
+  usage?: LlmUsage;
+  /** Stands in for `usage` where the provider sent no counts. */
+  estimate?: LlmUsage;
+  model?: string;
 }
 
 export type AgentUsageHook = (report: AgentUsageReport) => PromiseOrObject<void>;
@@ -67,7 +74,7 @@ export class AgentMeter {
     return { id: crypto.randomUUID(), headers: headers ?? new Headers(), account, ip: ip ?? null };
   }
 
-  static async run<T extends { usage?: LlmUsage; model?: string } | null>(
+  static async run<T extends AgentMeteredAnswer | null>(
     account: unknown,
     turn: () => Promise<T>,
     scope: AgentMeterScope = {},
@@ -123,7 +130,7 @@ export class AgentMeter {
     }
   }
 
-  static async #spend<T extends { usage?: LlmUsage; model?: string } | null>(
+  static async #spend<T extends AgentMeteredAnswer | null>(
     { account, turn: context }: AgentQuotaCheck,
     turn: () => Promise<T>,
     signal: AbortSignal | undefined,
@@ -154,7 +161,8 @@ export class AgentMeter {
         account,
         turn: context,
         model: result?.model ?? null,
-        usage: result?.usage ?? AgentMeter.#unspent(),
+        usage: result?.estimate ?? result?.usage ?? AgentMeter.#unspent(),
+        ...(result?.estimate ? { estimated: true } : {}),
         outcome: "ok",
       },
       settled,

@@ -40,6 +40,8 @@ export interface AgentLoopAnswer {
   toolCalls: AgentWireToolCall[];
   stop: "end" | "toolUse" | "length";
   usage?: LlmUsage;
+  /** Stands in for `usage` where the provider sent no counts. */
+  estimate?: LlmUsage;
   model?: string;
   providerContent?: AgentWireProviderContent;
 }
@@ -326,9 +328,11 @@ export class AgentLoop {
       streamed ? toText : null,
     );
     if (streamed && !deltas && answer.text) yield { type: "text", delta: answer.text, round };
-    if (answer.usage) {
-      this.#tokens += answer.usage.inputTokens + answer.usage.outputTokens;
-      yield { type: "usage", usage: answer.usage, ...(answer.model ? { model: answer.model } : {}), round };
+    const usage = answer.estimate ?? answer.usage;
+    if (usage) {
+      this.#tokens += usage.inputTokens + usage.outputTokens;
+      const estimated = answer.estimate ? { estimated: true as const } : {};
+      yield { type: "usage", usage, ...estimated, ...(answer.model ? { model: answer.model } : {}), round };
     }
     return answer;
   }

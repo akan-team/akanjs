@@ -100,7 +100,7 @@ export interface AgentLoopToolSearch {
 }
 
 export interface AgentLoopBudget {
-  /** Input and output tokens summed over this run's model calls, compactions included. */
+  /** Input and output tokens summed over this run's model calls, compactions included; estimated where none are sent. */
   tokens?: number;
   toolCalls?: number;
   /**
@@ -263,7 +263,8 @@ export type AgentLoopEvent =
   | { type: "text"; delta: string; round: number }
   | { type: "toolCall"; call: AgentWireToolCall; round: number }
   | { type: "toolResult"; result: AgentWireToolResult; round: number; view?: AgentLoopView }
-  | { type: "usage"; usage: LlmUsage; model?: string; round: number }
+  /** `estimated`: the provider sent no counts, so the framework's estimate of what was sent and written stands in. */
+  | { type: "usage"; usage: LlmUsage; estimated?: true; model?: string; round: number }
   /**
    * The first `replaced` messages of the transcript as it stands, `onMessage`'s included, are now `summary`. Store it
    * whole: its `tainted` carries the run's taint across a resume.
