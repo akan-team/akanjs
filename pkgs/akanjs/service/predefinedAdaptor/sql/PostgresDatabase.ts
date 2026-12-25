@@ -69,6 +69,7 @@ export class PostgresDatabase
   readonly #meta = new MetaTable(
     () => this.getConnection(),
     (position) => `$${position}`,
+    "C",
   );
   readonly #steadyCounts = new PostgresSteadyCounts(async (sql, params, at, text) => {
     const [answer] = await this.#client.askFor<SteadyAnswer>({ sql, params }, text, [at, ...params]);

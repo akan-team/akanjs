@@ -3,9 +3,12 @@ import type { AkanSqlClient } from "./types";
 export class MetaTable {
   readonly #connection: () => AkanSqlClient;
   readonly #param: (position: number) => string;
-  constructor(connection: () => AkanSqlClient, param: (position: number) => string) {
+  readonly #key: string;
+  /** `bytewise` is the collation that sorts by character code, in which the keys of a prefix are one range. */
+  constructor(connection: () => AkanSqlClient, param: (position: number) => string, bytewise: "BINARY" | "C") {
     this.#connection = connection;
     this.#param = param;
+    this.#key = `"key" COLLATE "${bytewise}"`;
   }
 
   async get(key: string) {
@@ -24,9 +27,12 @@ export class MetaTable {
   }
 
   async list(prefix: string) {
+    const past = `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`;
     return await this.#connection()
-      .prepare(`SELECT "key", "value" FROM "_akan_meta" WHERE substr("key", 1, ${this.#param(1)}) = ${this.#param(2)}`)
-      .all<{ key: string; value: string }>(prefix.length, prefix);
+      .prepare(
+        `SELECT "key", "value" FROM "_akan_meta" WHERE ${this.#key} >= ${this.#param(1)} AND ${this.#key} < ${this.#param(2)}`,
+      )
+      .all<{ key: string; value: string }>(prefix, past);
   }
 
   async delete(key: string) {

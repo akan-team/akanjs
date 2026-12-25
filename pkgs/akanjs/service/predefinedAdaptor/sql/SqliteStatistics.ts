@@ -52,7 +52,9 @@ export class SqliteStatistics {
   /** The indexes of a filled `table` with none, a new one among them: SQLite expects ten rows of each, whatever is asked. */
   missingOf(db: Database, table: string): string[] {
     const known = new Set(
-      SqliteStatistics.#read(db).flatMap(({ name, stat }) => (SqliteStatistics.#assumed.test(stat) ? [] : [name])),
+      SqliteStatistics.#read(db, table).flatMap(({ name, stat }) =>
+        SqliteStatistics.#assumed.test(stat) ? [] : [name],
+      ),
     );
     return SqliteStatistics.#all<{ name: string }>(
       db,
@@ -81,7 +83,7 @@ export class SqliteStatistics {
    * for ten rows and reads every tenant's through the index of the sort.
    */
   untoldOf(db: Database, table?: string): SqliteIndex[] {
-    const told = new Set(SqliteStatistics.#read(db).map(({ name }) => name));
+    const told = new Set(SqliteStatistics.#read(db, table).map(({ name }) => name));
     const indexes = SqliteStatistics.#all<SqliteIndex>(
       db,
       `SELECT "tbl_name" AS "table", "name", "sql" AS "definition" FROM "sqlite_master" WHERE "type" = 'index'${table ? ` AND "tbl_name" = ?` : ""}`,
@@ -208,11 +210,18 @@ export class SqliteStatistics {
   }
 
   static #exists(db: Database) {
-    return SqliteStatistics.#all(db, `SELECT 1 FROM "sqlite_master" WHERE "name" = 'sqlite_stat1'`).length > 0;
+    return SqliteStatistics.#all(db, "SELECT 1 FROM pragma_table_info('sqlite_stat1')").length > 0;
   }
 
-  static #read(db: Database): IndexStatistics[] {
+  static #read(db: Database, table?: string): IndexStatistics[] {
     if (!SqliteStatistics.#exists(db)) return [];
+    //? Without the definitions, which SQLite finds only by reading those of every table.
+    if (table)
+      return SqliteStatistics.#all<IndexStatistics>(
+        db,
+        `SELECT "tbl" AS "table", "idx" AS "name", "stat", NULL AS "definition" FROM "sqlite_stat1" WHERE "tbl" = ?`,
+        table,
+      );
     return SqliteStatistics.#all<IndexStatistics>(
       db,
       `SELECT s."tbl" AS "table", s."idx" AS "name", s."stat" AS "stat", m."sql" AS "definition"
