@@ -1,5 +1,13 @@
 import type { PostgresSend } from "./PostgresTransaction";
 
+/** Work on an index: the process that holds the lock for it, and what tells it from other work under that process. */
+export interface IndexWorker {
+  holder: number;
+  id: string;
+  /** The holder does nothing else: its transaction stays open for this work. */
+  isBound: boolean;
+}
+
 interface Waiter {
   pid: number;
   /** What it waits for, by the ids of the processes that hold it. */
@@ -7,42 +15,63 @@ interface Waiter {
   application: string | null;
   state: string | null;
   seconds: number;
+  /** Whether it waits for the lock that was asked about. */
+  wants: boolean;
   /** The process that holds the lock it works on an index under. */
   under: number | null;
   indexing: boolean;
 }
 
-/** Who waits for whom in Postgres, followed from the holder of a lock on. */
+/** Who waits for whom in Postgres, followed on from the holder of a lock or from what works under it. */
 export class PostgresWaits {
   static readonly #mark = "akan:index under";
   static readonly #indexing = `"state" = 'active' AND "query" ~* '^\\s*(/\\*.*\\*/)?\\s*(create|drop|alter)\\M.*\\mindex\\M'`;
   readonly #seen: Map<number, Waiter>;
-  readonly holders: number[];
+  /** The processes everything is followed on from. */
+  readonly first: number[];
+  readonly #bound: number | null;
   /** Whether any process of the database works on an index. */
   readonly isIndexing: boolean;
 
-  private constructor(holders: number[], seen: Waiter[], isIndexing: boolean) {
-    this.holders = holders;
+  private constructor(first: number[], seen: Waiter[], isIndexing: boolean, bound: number | null) {
+    this.first = first;
+    this.#bound = bound;
     this.#seen = new Map(seen.map((waiter) => [waiter.pid, waiter]));
     this.isIndexing = isIndexing;
   }
 
   //? Behind a pooler one process holds the lock while another builds, and Postgres knows of nothing that joins them.
-  static marked(statement: string, holder: number) {
-    return `/* ${PostgresWaits.#mark} ${holder} */ ${statement}`;
+  static marked(statement: string, worker: IndexWorker) {
+    return `${PostgresWaits.#markOf(worker)} ${statement}`;
   }
 
-  static async ofHolder(send: PostgresSend, pid: number) {
-    return await PostgresWaits.#read(send, `SELECT ${pid}`);
+  static #markOf({ holder, id }: IndexWorker) {
+    return `/* ${PostgresWaits.#mark} ${holder} as ${id} */`;
   }
 
-  /** From whoever holds one of the advisory locks `keys`, SQL expressions. */
+  //? Not from the holder: behind a pooler that may be a connection somebody else works over by now.
+  /** From the statement of `worker` that runs, under the advisory locks `keys`, SQL expressions. */
+  static async ofWorker(send: PostgresSend, worker: IndexWorker, keys: string[]) {
+    return await PostgresWaits.#read(
+      send,
+      PostgresWaits.#runningOf(worker),
+      keys,
+      worker.isBound ? worker.holder : null,
+    );
+  }
+
+  static #runningOf(worker: IndexWorker) {
+    return `SELECT "pid" FROM pg_stat_activity WHERE "state" = 'active' AND "query" LIKE '${PostgresWaits.marked("%", worker)}'`;
+  }
+
+  /** From whoever holds one of the advisory locks `keys`. */
   static async ofLocks(send: PostgresSend, keys: string[]) {
-    return await PostgresWaits.#read(send, `SELECT "pid" FROM pg_locks WHERE ${PostgresWaits.#isLock(keys)}`);
+    const holders = `SELECT "pid" FROM pg_locks WHERE "granted" AND ${PostgresWaits.#isLock(keys)}`;
+    return await PostgresWaits.#read(send, holders, keys);
   }
 
   static #isLock(keys: string[]) {
-    return `"locktype" = 'advisory' AND "granted" AND "objsubid" = 1
+    return `"locktype" = 'advisory' AND "objsubid" = 1
       AND "database" = (SELECT "oid" FROM pg_database WHERE "datname" = current_database())
       AND ("classid"::bigint << 32 | "objid"::bigint) IN (${keys.map((key) => `${key}::bigint`).join(", ")})`;
   }
@@ -74,7 +103,7 @@ export class PostgresWaits {
     //? Postgres gives a session a lock it has already, and behind a pooler that may be the lock of another server.
     const [answer] = await send(
       `WITH "tried" AS MATERIALIZED (SELECT "key", ${how}("key") AS "is" FROM ${PostgresWaits.#listOf(keys)}
-         WHERE NOT EXISTS (SELECT 1 FROM pg_locks WHERE "pid" = pg_backend_pid() AND ${PostgresWaits.#isLock(keys)})),
+         WHERE NOT EXISTS (SELECT 1 FROM pg_locks WHERE "pid" = pg_backend_pid() AND "granted" AND ${PostgresWaits.#isLock(keys)})),
        "all" AS (SELECT count(*) FILTER (WHERE "is") = ${keys.length} AS "held" FROM "tried")
        SELECT "held", pg_backend_pid() AS "pid"${otherwise} FROM "all"`,
     );
@@ -90,11 +119,9 @@ export class PostgresWaits {
     return !!given?.is;
   }
 
-  /** Ends the statement that works on an index under the lock of `holder`. */
-  static async cancel(send: PostgresSend, holder: number) {
-    await send(
-      `SELECT pg_cancel_backend("pid") FROM pg_stat_activity WHERE "state" = 'active' AND "query" LIKE '${PostgresWaits.marked("%", holder)}'`,
-    );
+  /** Ends the statement of `worker` that runs. */
+  static async cancel(send: PostgresSend, worker: IndexWorker) {
+    await send(`SELECT pg_cancel_backend("pid") FROM (${PostgresWaits.#runningOf(worker)}) AS "running"`);
   }
 
   /** Ends a connection that does nothing, and with it the locks it holds. The one that is asked gives them back. */
@@ -106,21 +133,22 @@ export class PostgresWaits {
     return !!ended?.is;
   }
 
-  static async #read(send: PostgresSend, holder: string) {
+  static async #read(send: PostgresSend, from: string, keys: string[], bound: number | null = null) {
     //? Within a transaction Postgres answers from its first look at the sessions until it is told to look again. The
     //? one that answers does nothing else.
     await send("SELECT pg_stat_clear_snapshot()");
     const rows = await send(
-      `WITH RECURSIVE "first"("pid") AS (${holder}), "reached"("pid") AS (
+      `WITH RECURSIVE "first"("pid") AS (${from}), "reached"("pid") AS (
          SELECT "pid" FROM "first" UNION SELECT "next"."pid" FROM "reached" CROSS JOIN LATERAL (
            SELECT unnest(pg_blocking_pids("reached"."pid")) UNION ALL
            SELECT "pid" FROM pg_stat_activity
-           WHERE "state" = 'active' AND "query" LIKE '/* ${PostgresWaits.#mark} ' || "reached"."pid" || ' */%'
+           WHERE "state" = 'active' AND "query" LIKE '/* ${PostgresWaits.#mark} ' || "reached"."pid" || ' %'
          ) AS "next"("pid"))
        SELECT "pid", array_to_string(pg_blocking_pids("pid"), ',') AS "by", "application_name" AS "application",
          CASE WHEN "pid" = pg_backend_pid() THEN 'idle' ELSE "state" END AS "state",
          extract(epoch FROM clock_timestamp() - coalesce("xact_start", "state_change"))::int AS "seconds",
-         substring("query" FROM '^/\\* ${PostgresWaits.#mark} (\\d+) \\*/') AS "under",
+         substring("query" FROM '^/\\* ${PostgresWaits.#mark} (\\d+) ') AS "under",
+         EXISTS (SELECT 1 FROM pg_locks WHERE "pid" = "reached"."pid" AND NOT "granted" AND ${PostgresWaits.#isLock(keys)}) AS "wants",
          coalesce(${PostgresWaits.#indexing}, false) AS "indexing",
          "pid" IN (SELECT "pid" FROM "first") AS "first",
          EXISTS (SELECT 1 FROM pg_stat_activity WHERE "datname" = current_database() AND ${PostgresWaits.#indexing}) AS "any"
@@ -133,13 +161,15 @@ export class PostgresWaits {
       application: (row.application as string | null) || null,
       state: row.state as string | null,
       seconds: Number(row.seconds ?? 0),
+      wants: !!row.wants,
       under: row.under ? Number(row.under) : null,
       indexing: !!row.indexing,
     }));
     return new PostgresWaits(
       first.map(({ pid }) => Number(pid)),
       seen,
-      !!first[0]?.any,
+      !!rows[0]?.any,
+      bound,
     );
   }
 
@@ -149,24 +179,24 @@ export class PostgresWaits {
     return workers.find(({ pid }) => pid !== holder) ?? this.#seen.get(holder ?? 0);
   }
 
-  /** Whether Postgres runs a statement that works under the lock. */
-  get isWorking() {
-    return [...this.#seen.values()].some(({ under }) => under !== null && under === this.holders[0]);
-  }
-
   get isHeldUp() {
-    return !!this.#workerOf(this.holders[0])?.by.length;
+    return this.first.some((pid) => !!this.#seen.get(pid)?.by.length);
   }
 
   /** Whether one that the work waits for waits, in the end, for that work to be over. */
   get isCircle() {
-    const own = [this.holders[0], this.#workerOf(this.holders[0])?.pid];
-    return [...this.#seen.values()].some(({ by }) => by.some((pid) => own.includes(pid)));
+    const own = [...this.first, this.#bound];
+    return this.isWanted || [...this.#seen.values()].some(({ by }) => by.some((pid) => own.includes(pid)));
   }
 
-  /** The holders that do nothing at all, not even within a transaction. */
+  /** Whether another waits for the lock that the work, in the end, waits for. */
+  get isWanted() {
+    return [...this.#seen.values()].some(({ wants }) => wants);
+  }
+
+  /** Those of the first that do nothing at all, not even within a transaction. */
   get idle() {
-    return this.holders.filter((pid) => this.#seen.get(pid)?.state === "idle");
+    return this.first.filter((pid) => this.#seen.get(pid)?.state === "idle");
   }
 
   /** The processes everything waits for in the end. */
