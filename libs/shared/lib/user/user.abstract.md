@@ -128,7 +128,10 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   another lib's pre-remove hook refuses the removal, neither the survey nor a departure is kept. Writing the survey is best
   effort: a failure is logged and the departure still answers as done. `leaveAndSignoutSelf` takes the device's push token off
   before the removal (no write reaches a removed row) and answers with the session cookies cleared. What another lib must
-  finish first (`useLeavePreparer`) runs ahead of the removal, outside its transaction, so both endpoints get ten minutes.
+  finish first (`useLeavePreparer`) runs once ahead of the removal, outside its transaction, so both endpoints get ten
+  minutes. Both go through `leave`, so an app that overrides it is asked on every way out.
+- A sign-in step that failed (`SignStep`) is told by the `SignProblemNote` that stands for it, and in a toast on a screen
+  that has none.
 - A draft that takes a provider's identity (`setSsoInPrepareUser`) loses the password written on it before, whether its
   accountId changes or not, so whoever opened the draft holds no password to the account.
 - One JWT may carry `self` and `me` together, and each identity follows its own session id (`selfSid`/`meSid`). An access token
