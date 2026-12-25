@@ -9,6 +9,7 @@ import {
   type ServerHttp2Stream,
 } from "node:http2";
 import { jwtVerify } from "jose";
+import { FcmClient } from "./fcmClient";
 import { FcmSender } from "./fcmSender";
 import { PushNotificationServer } from "./pushNotificationServer";
 
@@ -211,7 +212,7 @@ describe("FcmSender", () => {
       );
     };
     const dead = await google(() => null);
-    expect(await codesOf(dead.at)).toEqual({ [FcmSender.slowCode]: 100, [FcmSender.unsentCode]: 300 });
+    expect(await codesOf(dead.at)).toEqual({ [FcmClient.slowCode]: 100, [FcmClient.unsentCode]: 300 });
     expect(dead.received).toHaveLength(100);
     const slow = await google((token, stream) => {
       if (token === "phone-0") return null;
@@ -221,7 +222,7 @@ describe("FcmSender", () => {
       }, 150);
       return null;
     });
-    expect(await codesOf(slow.at)).toEqual({ [FcmSender.slowCode]: 1, sent: 399 });
+    expect(await codesOf(slow.at)).toEqual({ [FcmClient.slowCode]: 1, sent: 399 });
   });
 
   test("tells a push FCM never had from one it may have", async () => {
@@ -232,11 +233,11 @@ describe("FcmSender", () => {
     });
     const sender = new FcmSender(account, { ...at, requestTimeoutMs: 100 });
     const codeOf = async (token: string, from = sender) => (await from.send([token], payload))[0]?.error?.code;
-    expect(await codeOf("refused")).toBe(FcmSender.unsentCode);
-    expect(await codeOf("cut")).toBe(FcmSender.cutCode);
-    expect(await codeOf("silent")).toBe(FcmSender.slowCode);
+    expect(await codeOf("refused")).toBe(FcmClient.unsentCode);
+    expect(await codeOf("cut")).toBe(FcmClient.cutCode);
+    expect(await codeOf("silent")).toBe(FcmClient.slowCode);
     const nowhere = new FcmSender(account, { ...at, origin: "http://localhost:1" });
-    expect(await codeOf("a", nowhere)).toBe(FcmSender.unsentCode);
+    expect(await codeOf("a", nowhere)).toBe(FcmClient.unsentCode);
   });
 
   test("asks for an access token again after a refusal, and tells a refused key from a line that is down", async () => {
@@ -250,7 +251,7 @@ describe("FcmSender", () => {
     );
     const sender = new FcmSender(account, at);
     const first = async (token = "a") => (await sender.send([token], payload))[0]?.error;
-    expect(await first()).toMatchObject({ code: FcmSender.unsentCode });
+    expect(await first()).toMatchObject({ code: FcmClient.unsentCode });
     expect(await first()).toEqual({
       code: FcmSender.refusedKeyCode,
       message: "Google gave no access token: Invalid JWT Signature.",

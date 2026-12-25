@@ -36,7 +36,7 @@ describe("FcmClient", () => {
 
   test("sends the rest of a batch whose connection was closed under it, and nobody a second one", async () => {
     const { sender, calls } = fcmStandIn((tokens, callIdx) =>
-      callIdx > 0 ? tokens.map(() => ok) : [ok, failed(FcmSender.unsentCode)],
+      callIdx > 0 ? tokens.map(() => ok) : [ok, failed(FcmClient.unsentCode)],
     );
     const client = new FcmClient({ retryDelaysMs: [1] });
     expect((await client.send(sender, ["a", "b"], payload)).every(({ success }) => success)).toBe(true);
@@ -44,7 +44,7 @@ describe("FcmClient", () => {
   });
 
   test("a push that may have arrived goes again only under a tag, where the second takes the first one's place", async () => {
-    for (const code of [FcmSender.cutCode, FcmSender.slowCode]) {
+    for (const code of [FcmClient.cutCode, FcmClient.slowCode]) {
       const cut = () => fcmStandIn((tokens, callIdx) => tokens.map(() => (callIdx > 0 ? ok : failed(code))));
       const plain = cut();
       const [lost] = await new FcmClient({ retryDelaysMs: [1] }).send(plain.sender, ["a"], payload);
