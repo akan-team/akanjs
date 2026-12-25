@@ -13,3 +13,5 @@ A Mac app you build opens on macOS 15.4 and later. It needed macOS 26 until now,
   and an app on an earlier macOS is not offered it until that Mac is updated.
 - `build-desktop` warns about a server addon or a `bin` program that is built for a later macOS than 15.4. A compiler
   takes the version of the Mac it runs on unless it is told another: build yours with `MACOSX_DEPLOYMENT_TARGET=15.4`.
+- On a Mac, `device.getInfo().webViewVersion` names the engine your pages run in: macOS's own WebKit. It named the
+  installed Safari, which can be newer than that, and was empty for some copies of Safari.

@@ -376,6 +376,9 @@ jobs:
       - name: Build the sample app, open it and run its self-test
         run: |
           sw_vers
+          for bundle in /System/Library/Frameworks/WebKit.framework/Resources /Applications/Safari.app/Contents; do
+            echo "$bundle $(plutil -extract CFBundleVersion raw "$bundle/Info.plist")"
+          done
           bun run akan-native test macos --app examples/sample --timeout 300
         timeout-minutes: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
