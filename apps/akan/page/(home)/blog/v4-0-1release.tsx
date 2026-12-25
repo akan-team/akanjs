@@ -235,7 +235,7 @@ const changes: Change[] = [
         ko: "전에는 부하 중에 Postgres가 재시작하면 서버 프로세스가 통째로 죽을 수 있었고, 도중에 끊긴 트랜잭션이 일부만 저장될 수도 있었습니다. 이제 Postgres가 내려가 있는 동안 데이터베이스가 필요한 호출은 503을 받고, 트랜잭션은 전부 저장되거나 하나도 저장되지 않습니다.",
       },
       {
-        en: "A deploy cuts less too. A server that is told to stop finishes the requests it has taken, for up to 15 seconds. It waits as long for a running queue job, and one that needs longer goes back to the queue. On one core shared with six busy processes, 139 of 400 stops used to cut some request. Now 3 do.",
+        en: "A deploy cuts less too. A server told to stop finishes the requests it has, for up to 15 seconds. It waits as long for a running queue job, and one that needs longer goes back to the queue. On one core shared with six busy processes, 139 of 400 stops cut a request before. Now 3 do.",
         ko: "배포할 때도 덜 끊깁니다. 종료 신호를 받은 서버는 이미 받은 요청을 15초까지 마저 처리합니다. 실행 중인 queue job도 그만큼 기다리고, 더 걸리는 job은 queue로 돌려보냅니다. 바쁜 프로세스 여섯 개와 코어 하나를 나눠 쓰는 환경에서 서버를 400번 내렸을 때, 요청이 끊긴 경우가 139번에서 3번으로 줄었습니다.",
       },
     ],
@@ -254,8 +254,8 @@ const changes: Change[] = [
     },
     body: [
       {
-        en: "Cutting the client code by route took the heaviest page of a large app from 525 JavaScript files to 118, and from 1,148 KB to 855 KB. On a simulated phone, two heavy pages answered a tap after 2.6 seconds instead of 3.5, and after 2.8 instead of 3.4.",
-        ko: "클라이언트 코드를 경로별로 나누자 한 대형 앱에서 가장 무거운 페이지의 JavaScript 파일이 525개에서 118개로, 용량은 1,148KB에서 855KB로 줄었습니다. 휴대폰을 흉내 낸 환경에서 무거운 페이지 두 개가 탭에 반응하기까지 걸린 시간은 3.5초에서 2.6초로, 3.4초에서 2.8초로 줄었습니다.",
+        en: "Cutting the client code by route took the heaviest page of a large app from 525 files of its own code to 118, and from 1,148 KB to 855 KB. On a simulated phone, two heavy pages answered a tap after 2.6 seconds instead of 3.5, and after 2.8 instead of 3.4.",
+        ko: "클라이언트 코드를 경로별로 나누자 한 대형 앱에서 가장 무거운 페이지가 받는 앱 코드 파일이 525개에서 118개로, 용량은 1,148KB에서 855KB로 줄었습니다. 휴대폰을 흉내 낸 환경에서 무거운 페이지 두 개가 탭에 반응하기까지 걸린 시간은 3.5초에서 2.6초로, 3.4초에서 2.8초로 줄었습니다.",
       },
       {
         en: "On the server, the first 20 of 100,000 rows on Postgres take 0.2 ms instead of 9.5. On SQLite, one project's tasks sorted by score, out of a million with a fifth of them removed, take 10 ms instead of 8.8 seconds.",
@@ -394,8 +394,8 @@ const stats: Stat[] = [
   {
     value: "−78%",
     label: {
-      en: "JavaScript files of a large app's heaviest page",
-      ko: "대형 앱에서 가장 무거운 페이지의 JavaScript 파일",
+      en: "files of its own code on a large app's heaviest page",
+      ko: "대형 앱에서 가장 무거운 페이지의 앱 코드 파일",
     },
     detail: "525 → 118",
   },
@@ -649,7 +649,7 @@ export default page()
                 {l.trans({ en: "What got better", ko: "나아진 것" })}
               </p>
               <h2 className="mt-3 text-3xl font-black">
-                {l.trans({ en: "Five changes worth knowing", ko: "알아 둘 변경 다섯 가지" })}
+                {l.trans({ en: "Six changes worth knowing", ko: "알아 둘 변경 여섯 가지" })}
               </h2>
             </Scroll.Slide>
 
