@@ -47,12 +47,15 @@ export class UploadReport {
       ...(uploads.unreadable ? [`${uploads.unreadable} could not be read when the snapshot was taken`] : []),
     ];
     print(`uploads: ${parts.join(", ")}`);
-    if (full || !wrong) return !wrong;
-    if (counts.here) for (const line of kept) print(line);
+    if (full || !listed) return !wrong;
     const command = `bun main.js ops uploads ${manifestPath}`;
     if (!counts.here) print(`copy them to ${folders.public} and ${folders.private}, then run: ${command}`);
-    else if (wrong > kept.length) print(`… and ${wrong - kept.length} more, which this names: ${command}`);
-    return false;
+    else {
+      for (const line of kept) print(line);
+      const more = wrong > kept.length ? `… and ${wrong - kept.length} more. ` : "";
+      print(`${more}Only their sizes were compared; this reads them all and names every one that differs: ${command}`);
+    }
+    return !wrong;
   }
 
   //? A name comes from whoever uploaded the file, and an escape sequence in it would run in the operator's terminal.

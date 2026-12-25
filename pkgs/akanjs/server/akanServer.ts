@@ -397,7 +397,7 @@ export class AkanServer {
     if (!requestedWeb.ssr) {
       const csrOnly = requestedWeb.csr ? await (await import("./web/webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
-      const apiOnly = apiOnlyOf(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      const apiOnly = apiOnlyOf(base, await this.#builtinRoutes.timed(null, this.#initTimings));
       if (!csrOnly) {
         if (requestedWeb.csr)
           this.logger.warn("AKAN_CSR is on, but this build has no CSR document to serve: serving the api only");
@@ -422,7 +422,7 @@ export class AkanServer {
     if (!webRouter) {
       this.web = { ssr: false, csr: false };
       this.logger.warn("web off: no build artifact under .akan/artifact; serving api only");
-      return apiOnlyOf(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      return apiOnlyOf(base, await this.#builtinRoutes.timed(null, this.#initTimings));
     }
     this.#webRouter = webRouter;
     this.web = webRouter.web;
@@ -432,7 +432,7 @@ export class AkanServer {
     this.#initTimings.set("web", performance.now() - webStart);
     return {
       ...base,
-      builtinRoutes: this.#builtinRoutes.timed(webRouter, this.#initTimings),
+      builtinRoutes: await this.#builtinRoutes.timed(webRouter, this.#initTimings),
       renderEnvRoutes,
       hmrHub,
       webProxyRunner: WebProxyRunner.create(this.#di.webProxies),
