@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
+import { LibExecutor } from "@akanjs/devkit/executors";
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
@@ -537,5 +538,36 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
       build: "skip",
     });
     expect(builds).toEqual([]);
+  }, 60_000);
+
+  test("leaves a failed sync on record for the target it failed for, beside the ones that passed", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/main.ts"), "export const port = 8282;\n");
+    await writeJson(path.join(root, "libs/util/package.json"), { name: "util", version: "1.0.0", dependencies: {} });
+    await writeJson(path.join(root, "libs/util/tsconfig.json"), {});
+    await writeText(path.join(root, "libs/util/akan.config.ts"), "export default {};\n");
+    await mkdir(path.join(root, "libs/util/lib/__scalar"), { recursive: true });
+    const scan = spyOn(LibExecutor.prototype, "scan").mockRejectedValue(new Error("libs/util cannot be read"));
+    const applicationRunner = { build: async () => ({}) } as unknown as ApplicationRunner;
+    const changed = ["libs/util/index.ts", "apps/demo/main.ts"].map((file) => ({ code: "??", file }));
+    try {
+      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner).run(
+        VerifyScope.resolve(changed, { apps: ["demo"], libs: ["util"], pkgs: [] }),
+      );
+      expect(result.steps.find((step) => step.name === "sync")?.status).toBe("fail");
+    } finally {
+      scan.mockRestore();
+    }
+
+    expect((await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness).toMatchObject({
+      status: "stale",
+      message: expect.stringContaining("The last sync failed for util at "),
+      refreshCommand: "akan sync util",
+      targets: [
+        { target: "demo", status: "fresh" },
+        { target: "util", status: "stale" },
+      ],
+    });
   }, 60_000);
 });

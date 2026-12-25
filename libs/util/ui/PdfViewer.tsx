@@ -32,7 +32,7 @@ export const PdfViewer = ({ className, file, navigation, loadSuccess, renderSucc
 
   useEffect(() => {
     fillPdfBuiltIns();
-    void import("react-pdf").then(({ Document, Page, pdfjs }) => {
+    import("react-pdf").then(({ Document, Page, pdfjs }) => {
       pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
       setPdfComponents({ Document, Page });
     });

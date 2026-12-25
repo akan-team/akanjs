@@ -20,6 +20,7 @@ import {
   writeJson,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
+import { writeGeneratedSyncState } from "@akanjs/devkit/workflow/artifacts";
 import { LibSource } from "@akanjs/devkit/workspace/libSource";
 import { MCP_FAILURE_META } from "akanjs/common";
 import { AgentRunner } from "../agent/agent.runner";
@@ -106,6 +107,39 @@ describe("ContextRunner", () => {
     expect(strict.repairActions.map((action) => action.command)).toContain(
       "akan repair module-shape --app demo --module post",
     );
+  });
+
+  test("gives generated files the state of the worst record, and leaves out one of a target that is gone", async () => {
+    const { workspace } = track(await createTempApp("demo"));
+    for (const lib of ["shared", "util"])
+      await writeText(`${workspace.workspaceRoot}/libs/${lib}/akan.config.ts`, "export default {};\n");
+    const record = async (target: string, status: "passed" | "failed", day: number) =>
+      await writeGeneratedSyncState(workspace, {
+        schemaVersion: 1,
+        target,
+        status,
+        syncedAt: `2026-12-0${day}T00:00:00.000Z`,
+        command: `akan sync ${target}`,
+        generatedFiles: [],
+      });
+    const said = async () => (await new ContextRunner().doctor(workspace)).output;
+
+    await record("removed", "failed", 1);
+    expect(await said()).toContain("Status: unknown");
+    await record("demo", "passed", 2);
+    expect(await said()).toContain("Status: fresh");
+
+    await record("util", "failed", 1);
+    const one = await said();
+    expect(one).toContain("Status: stale\nThe last sync failed for util at 2026-12-01T00:00:00.000Z.");
+    expect(one).toContain("Refresh: akan sync util\n");
+
+    await record("shared", "failed", 3);
+    const two = await said();
+    expect(two).toContain(
+      "The last sync failed for shared at 2026-12-03T00:00:00.000Z and util at 2026-12-01T00:00:00.000Z.",
+    );
+    expect(two).toContain("Refresh: akan sync shared && akan sync util\n");
   });
 
   test("passes strict on a new app and library, whose own service modules come with an abstract", async () => {
