@@ -233,13 +233,15 @@ Instead
 
 - akan create-*: Refused over files that are there, which it used to replace. Edit them, or delete them first to start over.
 
-In libs/shared
+In libs/shared and libs/util
 
 Only an app that calls these itself, or keeps its own copy of the library, changes anything.
 
 Before
 
 Now
+
+- firebase-admin: Not used by the library. Remove the package, or call `initializeApp` yourself where your code imports it.
 
 - User.addBadgeCount(), User.subBadgeCount(): `userService.addBadgeCount(userId)` or `userModel.addBadgeCount(userId)`, and `subBadgeCount` the same way.
 

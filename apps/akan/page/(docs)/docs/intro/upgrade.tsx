@@ -330,6 +330,13 @@ export default page()
 
     const libraryRows = [
       {
+        name: "firebase-admin",
+        desc: l.trans({
+          en: "Not used by the library. Remove the package, or call `initializeApp` yourself where your code imports it.",
+          ko: "라이브러리가 더 이상 쓰지 않습니다. 패키지를 지우고, 직접 import하는 앱은 `initializeApp`도 직접 부릅니다.",
+        }),
+      },
+      {
         name: ["User.addBadgeCount()", "User.subBadgeCount()"],
         desc: l.trans({
           en: "`userService.addBadgeCount(userId)` or `userModel.addBadgeCount(userId)`, and `subBadgeCount` the same way.",
@@ -946,7 +953,9 @@ akan agent install`}
               descLabel={l.trans({ en: "Instead", ko: "대신" })}
               items={switchRows}
             />
-            <Docs.SubSubTitle>{l.trans({ en: "In libs/shared", ko: "libs/shared에서" })}</Docs.SubSubTitle>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "In libs/shared and libs/util", ko: "libs/shared와 libs/util에서" })}
+            </Docs.SubSubTitle>
             <div>
               {l.trans({
                 en: "Only an app that calls these itself, or keeps its own copy of the library, changes anything.",

@@ -183,8 +183,6 @@ import
 
   - nodemailer: Sends mail, about 16 MiB.
 
-  - firebase-admin: Push notifications, about 2 MiB.
-
   - An image encoder: Heavy, and only the apps that process images need it.
 
 - Keep eager: every request uses it

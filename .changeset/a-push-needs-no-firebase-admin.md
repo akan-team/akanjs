@@ -9,6 +9,6 @@
 - A push FCM took no word about for 15 seconds goes again only under a `tag`, where the second takes the first one's
   place. The package sent any of them again.
 
-API-breaking: if your own code imports `firebase-admin`, run `bun add firebase-admin` once you have taken the new
-`libs/util`, and call `initializeApp` yourself, which `libs/util` no longer does. If none does, run
-`bun remove firebase-admin`.
+API-breaking: code of your own that imports `firebase-admin` calls `initializeApp` itself, which `libs/util` no longer
+does; in a new workspace, run `bun add firebase-admin` first. If none of yours imports it, run
+`bun remove firebase-admin` once you have taken the new `libs/util`.
