@@ -55,9 +55,11 @@ What it does
 
 - app-ingress: Connects your domains to the Service and gets their TLS certificate. — Ingress
 
+- app-route: Only with `httpRoute.parentRefs`: connects the same domains to a Gateway. — HTTPRoute
+
 - sqlite-data: Single mode: keeps the database and the uploads across pod restarts and deploys. — PersistentVolumeClaim
 
-As it comes, the chart expects a default StorageClass, ingress-nginx, and cert-manager with a ClusterIssuer called `letsencrypt-prod`. Point `<appName>-<branch>.<serveDomain>` at the Ingress in your DNS.
+As it comes, the chart expects a default StorageClass, ingress-nginx (or another controller you name), and cert-manager with a ClusterIssuer called `letsencrypt-prod`. Point `<appName>-<branch>.<serveDomain>` at the Ingress in your DNS.
 
 The namespace picks the branch
 
@@ -239,13 +241,17 @@ A key that starts with `<branch>` goes under a branch block such as `main:`, and
 
 - automountServiceAccountToken (boolean, default false): `true` mounts a Kubernetes API token into the pod, for an app that calls that API.
 
+- ingress.enabled (boolean, default true): `false` renders no Ingress, once an HTTPRoute or a route of your own carries the traffic.
+
 - ingress.className (string, default nginx): The Ingress class. `nginx` is ingress-nginx; any other gets the plain path `/` with `Prefix`.
 
 - ingress.annotations (Record<string, string>, default {}): Added to the chart's own annotations, each replacing the one of its name. An empty string drops it.
 
-- ingress.proxyBodySize (string, default 128m): The largest request body the Ingress passes on, the server's own upload limit. Raise it together with `AKAN_MAX_UPLOAD_BODY`; `"0"` passes any size.
+- ingress.proxyBodySize (string, default 128m): The largest request body ingress-nginx passes on, the server's own upload limit. Raise it together with `AKAN_MAX_UPLOAD_BODY`; `"0"` passes any size.
 
 - ingress.cors.enabled (boolean, default false): Off, the app answers CORS itself: its native shells and the origins in `option.setCrossSite({ allowedOrigins })`, and `Access-Control-Allow-Origin: *` on fonts only. `true` has ingress-nginx answer every preflight and add that header to every response.
+
+- httpRoute.parentRefs ({ name: string; namespace?: string; sectionName?: string }[], default []): The Gateways an HTTPRoute with every host of the app attaches to. Empty renders none.
 
 - <branch>.domains (string[], default []): Extra hosts and TLS names for that branch, such as a production domain.
 
@@ -290,6 +296,30 @@ volumePermissions: { enabled: false }
 ```
 
 **Some settings are not values.** Port 8282, the 40-second termination grace period and the probes, apart from `readinessPath`, are fixed in `templates/app.yaml`. Changing them means editing the chart.
+
+Another ingress controller
+
+ingress-nginx was archived in March 2026 and gets no more security fixes. Give a new cluster a maintained controller, such as Traefik, and name its class. The body limit and the sticky cookie are ingress-nginx's own annotations: write that controller's in `ingress.annotations` if you need them.
+
+**infra/app/values/_common-values.yaml**
+
+```yaml
+ingress:
+  className: traefik
+```
+
+With the Gateway API, name the Gateway instead. Its listener holds the TLS certificate and has to admit routes from the app's namespace.
+
+**infra/app/values/_common-values.yaml**
+
+```yaml
+httpRoute:
+  parentRefs:
+    - name: public
+      namespace: gateway
+```
+
+The HTTPRoute comes beside the Ingress, so a running app can move without an outage: deploy, point your DNS at the Gateway, then set `ingress.enabled: false`.
 
 ### Scale
 
