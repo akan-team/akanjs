@@ -133,6 +133,8 @@ interface DesktopServerStatus {
     readonly ready: Promise<boolean>;
     readonly state: DesktopServerState;
     onState(listener: (state: DesktopServerState) => void): () => void;
+    readonly session: string;
+    takeBack(session: string | undefined): Promise<boolean>;
 }
 
 interface DesktopSpawnOptions {

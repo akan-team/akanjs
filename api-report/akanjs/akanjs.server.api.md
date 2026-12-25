@@ -1041,6 +1041,10 @@ export declare class MigrationRunner {
     static readonly defaultItemNum = 100;
     constructor(entries: MigrationEntry[], { database, get, buildId, logger }: MigrationRunnerOption);
     list(): Promise<MigrationListItem[]>;
+    pending(from?: null | string): Promise<string[]>;
+    baseline({ actor }?: {
+        actor?: null | string;
+    }): Promise<void>;
     undeclaredIndexes(): Promise<UndeclaredIndex[]>;
     pruneIndexes({ actor }?: {
         actor?: null | string;
@@ -1049,9 +1053,10 @@ export declare class MigrationRunner {
         actor?: null | string;
         items?: number;
     }): Promise<MigrationPlanResult>;
-    apply(id: string, raw?: Record<string, string>, { expect, actor }?: {
+    apply(id: string, raw?: Record<string, string>, { expect, actor, strict, }?: {
         expect?: null | string;
         actor?: null | string;
+        strict?: boolean;
     }): Promise<MigrationApplyResult>;
     verify(id: string, raw?: Record<string, string>, { actor }?: {
         actor?: null | string;
@@ -1158,6 +1163,7 @@ export declare class Migrations {
     constructor(entries: MigrationEntry[]);
     runner(server: AkanServer): MigrationRunner;
     command(server: AkanServer, argv: string[], invokedAs?: string): Promise<0 | 1 | 2 | 3>;
+    beforeServing(server: AkanServer): Promise<void>;
 }
 
 export interface MobileDeepLinkAssociation {

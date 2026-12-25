@@ -55,11 +55,11 @@ describe("DesktopServerStage", () => {
   });
 
   test("tells the server to migrate only when the config does, and which migration comes first", () => {
-    const migrates = (migrate?: boolean | { from: string }) =>
-      DesktopServerStage.env(appConfig(), "main", { migrate }).AKAN_MIGRATE_AT_START ?? null;
+    const migrates = (migrate?: boolean | { from: string }): string | undefined =>
+      DesktopServerStage.env(appConfig(), "main", { migrate }).AKAN_MIGRATE_AT_START;
     expect([undefined, false, true, { from: "202610211000_orderToppings" }].map(migrates)).toEqual([
-      null,
-      null,
+      undefined,
+      undefined,
       "all",
       "202610211000_orderToppings",
     ]);
