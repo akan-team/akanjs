@@ -14,9 +14,11 @@
   stderr, instead of after 30 seconds. One tool call may take ten minutes instead of 30 seconds, and `timeout`, in
   milliseconds, on a server's entry in `mcp.json` changes that. Both the limit and an interrupted turn tell the server
   to stop the call.
-- **Checkpoints:** a session deletes its copy of the workspace when it closes, and copies that earlier sessions left are
-  removed when the next one starts. Each workspace and git worktree kept one for good, 70 MB for a repository of 7,700
-  files. The copies made before this version go after 14 days without use.
+- **Checkpoints:** in a git repository a session stores only the files that differ from the last commit and reads the
+  others from the workspace's own git, to which it writes nothing. The first checkpoint of a repository of 6,900 files
+  takes about 1 second and 5 MB instead of 8 seconds and 70 MB. A session deletes its checkpoints when it closes, and
+  what earlier sessions left is removed when the next one starts. Every workspace and git worktree kept a full copy for
+  good. The copies made before this version go after 14 days without use. An undo no longer changes a file's line endings.
 - **`/undo`, `/redo` and `/rewind`** list the files they changed. An undo takes back every change since your prompt, your
   own edits too. The agent's first tool call waits for the checkpoint, which no longer holds edits it already made.
 - **Editor:** after a module folder is deleted or renamed, go to definition and the names derived from it follow without
